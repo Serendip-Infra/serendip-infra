@@ -427,6 +427,14 @@ func TestTemplateCreate_Refusals(t *testing.T) {
 	if n := w.named(t, resource.KindComponent, "e-web"); n != 0 {
 		t.Errorf("refusals made %d Components", n)
 	}
+	// No body at all (the CLI and MCP send none without fields): the
+	// request's own problems, as for an empty object.
+	for _, verb := range []string{"preview", "create"} {
+		raw, _ := w.use(t, "tok-owner", template.WebServerID, verb, nil, http.StatusBadRequest)
+		if !strings.Contains(string(raw), `"errors"`) || !strings.Contains(string(raw), `"field":"application"`) {
+			t.Errorf("%s with no body: %s", verb, raw)
+		}
+	}
 }
 
 // TestTemplateCreate_IntoExistingApplication: the Components join the

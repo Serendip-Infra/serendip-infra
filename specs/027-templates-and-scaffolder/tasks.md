@@ -336,8 +336,34 @@ Reviews:
   `mcp/server_test.go`.
 - **Verify:** `go test ./api/... ./cmd/serendip/... ./mcp/...`, with
   `catalog_parity_test` covering each new route.
-  `serendip templates list` and `serendip template create-from --id …
-  --file req.json` run against a local `serendipd`.
+  `serendip templates list` and `serendip templates create-from <id>
+  --project … --applicationName … --parameters @params.json` run against
+  a local `serendipd`. (Corrected: the path is `templates create-from`,
+  and a field-bodied operation takes each field as a flag, as
+  `approvals request` does, so there's no `--file`.)
+
+**Done as** (2026-11-28): the operations were already in the catalogue
+(T006, T007), and the help text is generated from them. This task:
+- the `parameters` description says a number or true/false must be
+  JSON (the CLI's `name=value` pairs give only text);
+- the CLI prints a problem's `errors` list one per line (`printFailure`);
+  MCP already shows them all, in the problem's detail;
+- the server takes an empty preview or create body
+  (`decodeOptionalBody`) and answers with the request's field problems.
+  The CLI and MCP send no body when no field is given, which was a
+  "malformed body" 400 before.
+
+Tests: `cmd/serendip/templates_test.go` (the requests each command sends,
+the built-ins listed, preview writes nothing, every problem one per line,
+create-from sets `createdFrom`, the help); `mcp/server_test.go` (the
+template tools listed, a create's fields as the body, every problem in a
+refusal); `template_create_test.go` (no body, both verbs).
+
+Live, against a local `serendipd` (SQLite, an API key):
+`templates list` showed the three built-ins; a preview with a misspelt
+and a mistyped parameter printed both and exited 1; `templates
+create-from` made Application `site` and Component `web` (nginx:1.27,
+8080), each with `createdFrom`.
 
 ## T009: Console
 

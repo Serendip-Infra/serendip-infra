@@ -545,6 +545,12 @@ type problem struct {
 	Type   string `json:"type"`
 	Title  string `json:"title"`
 	Detail string `json:"detail"`
+	// Errors is every problem with a request's fields, when the answer
+	// lists them (a template's preview and create give all at once).
+	Errors []struct {
+		Field  string `json:"field"`
+		Detail string `json:"detail"`
+	} `json:"errors"`
 }
 
 func printFailure(ctx context.Context, c *apiClient, op catalog.Operation, args map[string]any, resp response, g globals, stdout, stderr io.Writer) int {
@@ -552,6 +558,11 @@ func printFailure(ctx context.Context, c *apiClient, op catalog.Operation, args 
 	_ = json.Unmarshal(resp.Body, &p)
 	if g.json {
 		stdout.Write(append(bytes.TrimSpace(resp.Body), '\n'))
+	} else if len(p.Errors) > 0 {
+		fmt.Fprintf(stderr, "serendip: %s:\n", clean(p.Title))
+		for _, e := range p.Errors {
+			fmt.Fprintf(stderr, "  %s: %s\n", clean(e.Field), clean(e.Detail))
+		}
 	} else if p.Title != "" || p.Detail != "" {
 		fmt.Fprintf(stderr, "serendip: %s: %s\n", clean(p.Title), clean(p.Detail))
 	} else {

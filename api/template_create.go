@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"regexp"
@@ -125,13 +126,15 @@ func (h *TemplateHandler) useTemplate(w http.ResponseWriter, r *http.Request, cr
 		return
 	}
 	var raw json.RawMessage
-	if !decodeBody(w, r, &raw) {
+	// Every field is optional, so a client that gives none (the CLI and
+	// MCP send no body then) gets the request's field problems, not 400.
+	if !decodeOptionalBody(w, r, &raw) {
 		return
 	}
 	var req templateUseRequest
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
+	if err := dec.Decode(&req); err != nil && (len(raw) > 0 || !errors.Is(err, io.EOF)) {
 		WriteProblem(w, http.StatusBadRequest, "invalid body", "the body must be a JSON object of version, parameters, project, application or applicationName, prefix and environment: "+err.Error(), reqID)
 		return
 	}

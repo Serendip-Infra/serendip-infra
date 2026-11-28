@@ -89,7 +89,7 @@ var (
 	// templateUseParams are the body of a template's preview and create.
 	templateUseParams = []Param{
 		{Name: "version", In: InField, Description: "The version's label; the latest when omitted"},
-		{Name: "parameters", In: InField, Type: Object, Description: "The parameters' values, by name (see the version's parameters schema)"},
+		{Name: "parameters", In: InField, Type: Object, Description: "The parameters' values, by name, as a JSON object (see the version's parameters schema). A number or true/false must be JSON, not text"},
 		{Name: "project", In: InField, Description: "ID of the Project a new Application goes in"},
 		{Name: "application", In: InField, Description: "ID of an existing Application to add the Components to (or give applicationName)"},
 		{Name: "applicationName", In: InField, Description: "Name of a new Application to create in project (or give application)"},

@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-28 (spec 027 T001 to T007 done; T008 next)
+Last updated: 2026-11-28 (spec 027 T001 to T008 done; T009 next)
 
 ## Current phase
 
@@ -128,15 +128,16 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      - `template_preview` and `template_create_from` were pulled forward
        into the catalogue.
      - RP-111 accepted: plain parameter values are kept in `createdFrom`.
-   - **Next: T008** (CLI and MCP): the catalogue operations exist now.
-     What's left is the help text, the `cmd/serendip` and `mcp` tests,
-     and the live run of `serendip templates list` and `templates
-     create-from`. The CLI path is `templates create-from`, not plan
-     decision 12's `template create-from`.
+   - **T008 done:** `cmd/serendip/templates_test.go`, MCP tests. The CLI
+     prints a problem's `errors` one per line; the server takes an empty
+     preview/create body (the CLI and MCP send none without fields).
+     Live against a local `serendipd`: list, preview problems, create-from.
+     A field-bodied command takes flags, not `--file` (verify corrected).
+   - **Next: T009** (Console).
    - **GitHub:** task issues #385 to #398 are all open and linked under
      #68. Epic #68's body is in epic #1's layout with the `## Tasks`
-     checklist (T001–T007 ticked, status line says so), and #385–#391
-     are closed. T008 is #392.
+     checklist (T001–T008 ticked, status line says so), and #385–#392
+     are closed. T009 is #393.
 
 **Results on the L480 today (evidence in `~/.serendip-l480/rp096/` and
 `rp083-after-uninstall.txt` on the desktop):**
