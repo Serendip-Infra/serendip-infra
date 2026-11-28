@@ -2760,3 +2760,19 @@ The text below is the T013 record.
   to parameters for every substitution.
 - **Revisit:** when templates with many parameters are published, or if
   people report that the list is hard to follow.
+
+## RP-113 — Component names aren't unique within an Application
+
+- **Kind:** behaviour (naming). **Status:** Open, 2026-11-28. **Found:**
+  spec 027 T011 (live); older than spec 027.
+- **What:** `POST /v1/components` accepts a second Component with a name
+  its Application already has, and so does a template's create (it
+  admits each Component as if made by hand). Cluster objects are named
+  from IDs, so nothing clashes in Kubernetes, but two `web`s in one
+  Application are ambiguous in the console, the CLI and logs, and a
+  template's dependencies name Components by name within the template.
+- **Fix:** a unique key on (Application, name) for Components, with a
+  migration that reports existing duplicates rather than failing the
+  start. Bug #399.
+- **Revisit:** before spec 035 (the console's create flows), or sooner if
+  anyone reports it.

@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-28 (spec 027 T001 to T010 done; T011 next)
+Last updated: 2026-11-28 (spec 027 T001 to T011 done; T012/T013 next)
 
 ## Current phase
 
@@ -148,12 +148,29 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
    - **T010 done:** `api/spec027_acceptance_test.go`, one test per
      criterion 3–11 and 13, end to end over `world026`. `authzWorld`
      keeps its event bus (`w.bus`).
-   - **Next: T011** (live check on kind, `verification.md`), using the
-     `serendip-t018` cluster and `serendipd` on :8088 left running.
+   - **T011 done:** `verification.md` (kind). Every criterion has a
+     result: 1–3, 7, 9–12 PASS live; 4, 5, 6, 8 and 13 are unit-tested
+     (with live spot checks); 14 is T012's.
+     - Scripts are in `~/.serendip-t018/t027/live/` (IDs in `ids.txt`);
+       evidence in `t027/evidence/c*.txt`.
+     - **F1, fixed:** `approvals_request`'s kind enum lacked
+       `TemplateVersion` and `Heartbeat` (`approvableKinds()`, plus the
+       parity test `TestApprovalRequestKindsMatchTheAPI`).
+     - **F2, pre-existing:** Component names aren't unique within an
+       Application (bug #399, RP-113, open; the RP table rows for
+       RP-104 onward are T013's).
+     - **New repo** `serendipinfra/serendip-t027-source` (nginx on 8080,
+       the user's choice) makes `service-from-source` serve with only
+       `repository`.
+     - **Clean-up later:** the `t027v-*` Applications, the criterion 11
+       Deployments left by RP-095, and F2's duplicate `web`s in
+       `t027v-web`.
+   - **Next: T012** (the L480, after the reinstall for daily use), or
+     T013 (docs, `[A]`), which doesn't need the node.
    - **GitHub:** task issues #385 to #398 are all open and linked under
      #68. Epic #68's body is in epic #1's layout with the `## Tasks`
-     checklist (T001–T010 ticked, status line says so), and #385–#394
-     are closed. T011 is #395.
+     checklist (T001–T011 ticked, status line says so), and #385–#395
+     are closed. T012 is #396.
 
 **Results on the L480 today (evidence in `~/.serendip-l480/rp096/` and
 `rp083-after-uninstall.txt` on the desktop):**

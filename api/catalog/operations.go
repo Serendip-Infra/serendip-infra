@@ -64,6 +64,16 @@ func kindNames() []string {
 	return out
 }
 
+// approvableKinds are the kinds an approval request may name: every
+// generic kind, plus the singleton and nested kinds whose DELETE leaves an
+// Approval (the api package's singletonKinds and approvableNested).
+func approvableKinds() []string {
+	return append(kindNames(), "Heartbeat", "TemplateVersion")
+}
+
+// ApprovableKinds is approvals_request's kind list, for the parity test.
+func ApprovableKinds() []string { return approvableKinds() }
+
 func otherPaths() []string {
 	var out []string
 	for _, k := range kinds {
@@ -253,7 +263,7 @@ var operations = func() []Operation {
 			Summary: "Ask for a delete that needs a person's approval. A person decides it; the requester never can",
 			Method:  "POST", Path: "/v1/approvals",
 			Params: []Param{
-				{Name: "kind", In: InField, Required: true, Enum: kindNames(), Description: "Kind of the resource to delete"},
+				{Name: "kind", In: InField, Required: true, Enum: approvableKinds(), Description: "Kind of the resource to delete"},
 				{Name: "id", In: InField, Required: true, Description: "ID of the resource to delete"},
 				{Name: "cascade", In: InField, Type: Boolean, Description: "Also delete everything it owns"},
 				{Name: "reason", In: InField, Description: "Why; required when a person must decide"},
