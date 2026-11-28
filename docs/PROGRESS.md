@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-28 (spec 027 T001 to T011 done; T012/T013 next)
+Last updated: 2026-11-28 (spec 027 T001 to T011 and T013 done; T012, then T014, next)
 
 ## Current phase
 
@@ -165,12 +165,16 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      - **Clean-up later:** the `t027v-*` Applications, the criterion 11
        Deployments left by RP-095, and F2's duplicate `web`s in
        `t027v-web`.
-   - **Next: T012** (the L480, after the reinstall for daily use), or
-     T013 (docs, `[A]`), which doesn't need the node.
+   - **T013 done** (`2527d4c`, pushed; #397 closed, ticked on #68): new
+     `docs/architecture/templates.md`; resource-model, application-platform,
+     `docs/cli-and-mcp.md` (a Templates section), build-vs-adopt and the
+     RP table rows RP-104 to RP-113. `authorization.md` was already current.
+   - **Next: T012** (the L480, after the reinstall for daily use: step 5
+     above), then T014 (close the spec).
    - **GitHub:** task issues #385 to #398 are all open and linked under
      #68. Epic #68's body is in epic #1's layout with the `## Tasks`
-     checklist (T001–T011 ticked, status line says so), and #385–#395
-     are closed. T012 is #396.
+     checklist (T001–T011 and T013 ticked, status line says so), and #385–#395
+     are closed, and #397 (T013). T012 is #396, T014 #398.
 
 **Results on the L480 today (evidence in `~/.serendip-l480/rp096/` and
 `rp083-after-uninstall.txt` on the desktop):**
