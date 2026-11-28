@@ -271,9 +271,23 @@ reads, and Contributor and Owner have `*`.
   each. Without it, a Template with versions is 409.
 - **An approval request** may name a `TemplateVersion`
   (`approvableNested`), so an agent's version delete can be asked for.
-- **Using a template** (preview and create, T007) needs
-  `serendip/templates/versions/read` at it; every resource it creates is
-  then admitted as on its own route.
+- **Using a template** (`POST /v1/templates/{id}/preview` and
+  `…/create`, `api/template_create.go`) needs
+  `serendip/templates/versions/read` at it (Azure:
+  `templateSpecs/versions/read`); a built-in passes for anyone signed in.
+  Every resource it makes is then admitted as on its own route, each
+  decided before what it names is looked up:
+  - a new Application: `serendip/applications/write` at the Project;
+    an existing one: `serendip/components/write` at it;
+  - each Component: `serendip/components/write` at its Application, then
+    `ComponentHandler.admit` (dependencies' read, the source's
+    credential, `serendip/secrets/value/read` on each Secret it names);
+  - each Deployment: `serendip/deployments/write` at the Environment,
+    then `DeploymentHandler.admit` (the Component's read, the pipeline).
+
+  A create's 403 is audited (kind `Template`, the template's ID) and
+  makes nothing; a preview's isn't, since it changes nothing. Each
+  created resource's audit row names its own decisions.
 
 ## The evaluation (`core/policy`)
 

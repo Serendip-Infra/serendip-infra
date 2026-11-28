@@ -86,6 +86,16 @@ var (
 		Description: "Also delete everything the resource owns. Answered with the blast radius, decided like the delete itself"}
 	resourceBody = Param{Name: "resource", In: InBody, Type: Object, Required: true,
 		Description: "The resource document: metadata (name, ownerRefs as [{\"kind\": \"Project\", \"id\": \"...\"}], labels) and spec. On update, include the metadata.resourceVersion you read: a stale version is refused as a conflict"}
+	// templateUseParams are the body of a template's preview and create.
+	templateUseParams = []Param{
+		{Name: "version", In: InField, Description: "The version's label; the latest when omitted"},
+		{Name: "parameters", In: InField, Type: Object, Description: "The parameters' values, by name (see the version's parameters schema)"},
+		{Name: "project", In: InField, Description: "ID of the Project a new Application goes in"},
+		{Name: "application", In: InField, Description: "ID of an existing Application to add the Components to (or give applicationName)"},
+		{Name: "applicationName", In: InField, Description: "Name of a new Application to create in project (or give application)"},
+		{Name: "prefix", In: InField, Description: "Put before each Component's name, such as shop-"},
+		{Name: "environment", In: InField, Description: "ID of an Environment to deploy the new Components to, with the latest release"},
+	}
 	principalTypes = []string{"person", "group", "agent", "apiKey"}
 	scopeParam     = Param{Name: "scope", In: InQuery,
 		Description: `A scope: "/" or "Kind/id", such as "Project/0190…"`}
@@ -317,6 +327,15 @@ var operations = func() []Operation {
 			Summary: "Delete one version of a template. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request",
 			Method:  "DELETE", Path: "/v1/templates/{id}/versions/{version}",
 			Params: []Param{id("Template"), versionParam}, Hints: Hints{Destructive: true, Idempotent: true}},
+		// Using a template (spec 027 plan decision 4): preview, then create.
+		Operation{Name: "template_preview", CLI: []string{"templates", "preview"}, MCP: true,
+			Summary: "What creating from a template would make, without making it, or every problem with the request at once. IDs it would assign show as new:<Kind>/<name>",
+			Method:  "POST", Path: "/v1/templates/{id}/preview",
+			Params: append([]Param{id("Template")}, templateUseParams...), Hints: Hints{Idempotent: true}},
+		Operation{Name: "template_create_from", CLI: []string{"templates", "create-from"}, MCP: true,
+			Summary: "Create an Application's Components (and the Application, if new) from a template, all or nothing, each checked as if made by hand. Optionally deploys them to one Environment",
+			Method:  "POST", Path: "/v1/templates/{id}/create",
+			Params: append([]Param{id("Template")}, templateUseParams...)},
 
 		// Builds (spec 022).
 		Operation{Name: "builds_trigger", CLI: []string{"builds", "trigger"}, MCP: true,

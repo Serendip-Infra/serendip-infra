@@ -258,6 +258,77 @@ target isn't the deleted ID (`sqlite/approval.go`).
   - a missing builds package gives 409;
   - adding to an existing Application.
 
+**Done as** (2026-11-28): `api/template_create.go`. Preview and create
+share one path, under the rule `serendip/templates/versions/read` at the
+template (`builtInPublic`). The path:
+- decodes the body strictly;
+- picks the version (the latest when none is named; 404 for none);
+- collects the request's own problems and `template.Render`'s into one
+  400 with the problem's new `errors` list (`writeFieldErrors`, which
+  `writeStoreErr` now uses for any `FieldErrors`);
+- admits through a `pendingView`. A new Application needs
+  `serendip/applications/write` at the Project, and an existing one
+  `serendip/components/write` at it. Each Component needs
+  `serendip/components/write` at its Application, then
+  `ComponentHandler.admit`. Each Deployment needs
+  `serendip/deployments/write` at the Environment, then
+  `DeploymentHandler.admit`. Every permission is decided before what it
+  names is looked up;
+- writes a create through `store.Atomic`, each resource with its own
+  context, so its audit row names its own decisions.
+
+A body's `requires` gives a 409 naming the package, checked after the
+first write decision (readiness is shown by `GET /v1/packages` only at
+`/`). `createdFrom` is set on everything made, with the parameters on
+the new Application, or on each Component when they join an existing
+one. Preview shows the IDs it would assign as `new:<Kind>/<name>`. A
+create's 403 is audited (kind `Template`), and a preview's isn't.
+
+Also in this task:
+- **`template.Render`** now refuses a parameter the version doesn't
+  declare (a misspelt name), once, even when the schema allows extra
+  properties.
+- **Pulled forward from T008:** `template_preview` and
+  `template_create_from` in the catalogue (the parity test needs them;
+  the plan's names), and their `docs/cli-and-mcp.md` rows.
+
+Tests in `template_create_test.go`:
+- criterion 2 and 4: preview equals create minus IDs and write times,
+  with the depends-on edge stored;
+- criterion 4: every problem at once, the same list from both verbs;
+- criterion 3: a refusal on the last Component, and a trigger failing
+  the last insert, each leave no row, audit or edge;
+- criterion 7: three audited 403s, each naming its scope, then success;
+- criterion 9: five rows share the request ID, the parameters in the
+  Application's row;
+- the builds package: 409, a 403 for a caller with no role, an unknown
+  package, then success once it's ready;
+- adding to an existing Application, and editing the result keeps
+  `createdFrom`;
+- a table of the request's other refusals.
+
+Reviews:
+- **go-reviewer:** fixed:
+  - the lock now covers only a create's admission and write, not the
+    audit or the response;
+  - a preview doesn't take the lock;
+  - a cancelled request stops after the lock;
+  - a failed refusal audit is logged, as `auditRefusal` does;
+  - a missing dependency ID is an error;
+  - the tests, which were too loose.
+
+  By design: names aren't unique per owner in the store, by hand or
+  from a template, so there's no collision to preview.
+- **contract-guardian:** PASS. Its findings:
+  - plain parameter values in `createdFrom` are RP-111, accepted (the
+    same exposure as a hand-typed `env`);
+  - the package check moved after the first write decision (fixed);
+  - refusals are audited against the Template, by design: the text names
+    the action and scope;
+  - a dependency inside the batch still needs Component read, failing
+    closed, by design;
+  - the singular operation names are the plan's (decision 12).
+
 ## T008: CLI and MCP [P]
 
 - **Do:** add the catalogue operations (decision 12) and their help text.

@@ -468,9 +468,11 @@ tools.
 | `serendip template-versions get <id> <version>` | `template_versions_get` | `GET /v1/templates/{id}/versions/{version}` | One version of a template, by its label: its parameters (a JSON Schema object) and its body |
 | `serendip template-versions list <id>` | `template_versions_list` | `GET /v1/templates/{id}/versions` | A template's versions, oldest first; the one published most recently is marked latest |
 | `serendip templates create` | `templates_create` | `POST /v1/templates` | Create a Template |
+| `serendip templates create-from <id>` | `template_create_from` | `POST /v1/templates/{id}/create` | Create an Application's Components (and the Application, if new) from a template, all or nothing, each checked as if made by hand. Optionally deploys them to one Environment |
 | `serendip templates delete <id>` | `templates_delete` | `DELETE /v1/templates/{id}` | Delete a Template. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip templates get <id>` | `templates_get` | `GET /v1/templates/{id}` | Get one Template |
 | `serendip templates list` | `templates_list` | `GET /v1/templates` | List templates the caller may read |
+| `serendip templates preview <id>` | `template_preview` | `POST /v1/templates/{id}/preview` | What creating from a template would make, without making it, or every problem with the request at once. IDs it would assign show as new:<Kind>/<name> |
 | `serendip templates update <id>` | `templates_update` | `PUT /v1/templates/{id}` | Replace a Template's spec (send the version read, for a conflict check) |
 | `serendip volumes create` | — | `POST /v1/volumes` | Create a Volume |
 | `serendip volumes delete <id>` | — | `DELETE /v1/volumes/{id}` | Delete a Volume. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |

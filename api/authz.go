@@ -94,7 +94,8 @@ type rule struct {
 	allowNeedsApproval bool
 	// builtInPublic lets anyone signed in through when {id} is a built-in
 	// template's (spec 027 plan decision 5): they're starters, readable
-	// like the built-in role definitions. Only on reads.
+	// like the built-in role definitions. Only on reads, and on using a
+	// template, whose every write is checked by its handler.
 	builtInPublic bool
 }
 
@@ -321,6 +322,11 @@ func templateRoutes() map[string]rule {
 		"GET /v1/templates/{id}/versions/{version}":    {action: action(ver, "read"), target: targetResource, kind: tmpl, builtInPublic: true},
 		"POST /v1/templates/{id}/versions":             {action: action(ver, "write"), target: targetResource, kind: tmpl},
 		"DELETE /v1/templates/{id}/versions/{version}": {action: action(ver, "delete"), target: targetTemplateVersion, kind: ver},
+		// Using a template needs reading its versions (Azure:
+		// templateSpecs/versions/read); every resource it makes is then
+		// admitted as its own route would (template_create.go).
+		"POST /v1/templates/{id}/preview": {action: action(ver, "read"), target: targetResource, kind: tmpl, builtInPublic: true},
+		"POST /v1/templates/{id}/create":  {action: action(ver, "read"), target: targetResource, kind: tmpl, builtInPublic: true},
 	}
 }
 

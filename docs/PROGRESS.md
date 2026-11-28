@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-28 (spec 027 T001 to T006 done; T007 next)
+Last updated: 2026-11-28 (spec 027 T001 to T007 done; T008 next)
 
 ## Current phase
 
@@ -117,14 +117,26 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      parity tests need them). A version PUT is 404, not 405 (plan
      corrected). RP-110 accepted (an orphan version in a publish/delete
      race).
-   - **Next: T007** (preview and create, `api/template_create.go`): build
-     a `pendingView` and call the two `admit`s, write through
-     `Atomically`, set `createdFrom`, and add the problem `errors`
-     extension.
+   - **T007 done:** `api/template_create.go`.
+     - `POST /v1/templates/{id}/preview` and `/create` (rule: versions
+       read, `builtInPublic`). Every resource gets its route's write
+       check, then the two `admit`s over a `pendingView`. A create is
+       one `Atomically` under `workloadWrites`; a preview takes no lock.
+     - Problems carry an `errors` list (`writeFieldErrors`, also in
+       `writeStoreErr`), and `Render` refuses undeclared parameters.
+     - Preview shows IDs as `new:<Kind>/<name>`.
+     - `template_preview` and `template_create_from` were pulled forward
+       into the catalogue.
+     - RP-111 accepted: plain parameter values are kept in `createdFrom`.
+   - **Next: T008** (CLI and MCP): the catalogue operations exist now.
+     What's left is the help text, the `cmd/serendip` and `mcp` tests,
+     and the live run of `serendip templates list` and `templates
+     create-from`. The CLI path is `templates create-from`, not plan
+     decision 12's `template create-from`.
    - **GitHub:** task issues #385 to #398 are all open and linked under
      #68. Epic #68's body is in epic #1's layout with the `## Tasks`
-     checklist (T001–T006 ticked, status line says so), and #385–#390
-     are closed. T007 is #391.
+     checklist (T001–T007 ticked, status line says so), and #385–#391
+     are closed. T008 is #392.
 
 **Results on the L480 today (evidence in `~/.serendip-l480/rp096/` and
 `rp083-after-uninstall.txt` on the desktop):**

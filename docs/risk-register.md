@@ -2728,3 +2728,20 @@ The text below is the T013 record.
   version added after its check (`ErrStale`, 409).
 - **Revisit:** if the store gains owner-existence checks on create, or a
   read inside `Atomically`, publish in one transaction.
+
+## RP-111 — A template's plain parameter values are kept in `createdFrom`
+
+- **Kind:** risk. **Status:** Accepted, 2026-11-28. **Found:** spec 027
+  T007 (contract-guardian).
+- **What:** `createdFrom.parameters` keeps the values used (plan
+  decision 9), on the new Application or on each Component, so anyone
+  who may read that resource sees them. A template author could declare
+  a plain string parameter for a password and put it in `env`. The
+  value would then be readable in the Component's `env` and in
+  `createdFrom`, without `serendip/secrets/value/read`. That's the same
+  exposure as typing the value into `env` by hand. Secrets go through a
+  Secret parameter (`x-serendip-ref: Secret`), which records only the
+  Secret's ID and needs the value read (plan decision 6).
+- **Revisit:** if templates are shared beyond their authors' Projects
+  (a gallery or import), drop values marked `writeOnly` from
+  `createdFrom` and refuse them in `env`.

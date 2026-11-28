@@ -44,6 +44,13 @@
     version is addressed by its Template and label, so its DELETE uses
     `targetTemplateVersion` (the Approval names the version's ID), and
     `approvableNested` lets an approval request name it.
+  - Using a template (`template_create.go`): preview and create share
+    one path. It holds `workloadWrites`, admits each resource through a
+    `pendingView` with its own permission check first, and writes the
+    batch through `store.Atomic` with each resource's own context, so
+    its audit row names its decisions. Never add a created kind without
+    its route's write check. Field problems answer one 400 with the
+    problem's `errors` list (`writeFieldErrors`).
   - Server-set spec fields (`createdFrom`) are refused on a client's
     create and kept or refused on update (`keepCreatedFrom`;
     `WithServerFields` on a generic handler).

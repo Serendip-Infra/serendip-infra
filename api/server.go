@@ -364,7 +364,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// decision 7); a template's create layers its pending batch on it.
 	workloads := storedView{comps: compStore, apps: appStore, deploys: deployStore,
 		existsIn: resourceExistsIn(db), ancestorsOf: workloadGraph.Ancestors}
-	(&ComponentHandler{
+	comps := &ComponentHandler{
 		ResourceHandler:  NewResourceHandler[resource.ComponentSpec, resource.ComponentStatus](compStore, "components"),
 		comps:            compStore,
 		apps:             appStore,
@@ -376,10 +376,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		dependents:       workloadGraph.Dependents,
 		secretEnvChanged: opts.secretEnvChanged,
 		mu:               workloadWrites,
-	}).Register(apiMux)
+	}
+	comps.Register(apiMux)
 	(&PlatformHandler{platform: opts.platform}).Register(apiMux)
 	// Deployments (spec 020): their own Create, Update and Promote.
-	(&DeploymentHandler{
+	deploys := &DeploymentHandler{
 		ResourceHandler: NewResourceHandler[resource.DeploymentSpec, resource.DeploymentStatus](deployStore, "deployments"),
 		deployments:     deployStore, envs: envStore, comps: compStore,
 		apps:         appStore,
@@ -389,11 +390,23 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		secretEnv:    secretEnv,
 		view:         workloads,
 		mu:           workloadWrites,
-	}).Register(apiMux)
+	}
+	deploys.Register(apiMux)
 	(&SchemaHandler{comps: compStore, schemas: opts.schemas}).Register(apiMux)
-	// Templates and their versions (spec 027).
-	NewTemplateHandler(sqlite.NewStore[resource.TemplateSpec, resource.TemplateStatus](db, resource.KindTemplate).SetBus(bus),
-		templateVersionStore(db, bus)).Register(apiMux)
+	// Templates and their versions (spec 027), and creating from them:
+	// the Component and Deployment handlers' admission over the pending
+	// batch, written in one transaction.
+	templates := NewTemplateHandler(sqlite.NewStore[resource.TemplateSpec, resource.TemplateStatus](db, resource.KindTemplate).SetBus(bus),
+		templateVersionStore(db, bus))
+	templates.use = &templateUse{
+		comps: comps, deploys: deploys, view: workloads,
+		atomic: sqlite.NewDB(db), apps: appStore, compsTx: compStore, deplTx: deployStore,
+		packages:     map[string]func() error{"builds": buildReady},
+		recordDenied: recordDeniedIn(db),
+		mu:           workloadWrites,
+		now:          time.Now,
+	}
+	templates.Register(apiMux)
 	runtime := NewRuntimeHandler(deployStore, envStore, opts.runtime)
 	runtime.Register(apiMux)
 	// Builds (spec 022): triggered and cancelled through the store; logs

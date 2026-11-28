@@ -26,6 +26,8 @@ import (
 //	GET    /v1/templates/{id}/versions/{version}    get by label
 //	POST   /v1/templates/{id}/versions              publish
 //	DELETE /v1/templates/{id}/versions/{version}    delete
+//	POST   /v1/templates/{id}/preview               what create would make (template_create.go)
+//	POST   /v1/templates/{id}/create                create from a version (template_create.go)
 //
 // There's no version update: a published version never changes, and a
 // PUT answers 404, as for any method a path isn't served with.
@@ -33,7 +35,9 @@ type TemplateHandler struct {
 	templates store.Store[resource.TemplateSpec, resource.TemplateStatus]
 	versions  store.Store[resource.TemplateVersionSpec, resource.TemplateVersionStatus]
 	generic   *ResourceHandler[resource.TemplateSpec, resource.TemplateStatus]
-	now       func() time.Time
+	// use serves preview and create (template_create.go); nil answers 503.
+	use *templateUse
+	now func() time.Time
 }
 
 // NewTemplateHandler serves templates from templates and versions. The
@@ -75,6 +79,8 @@ func (h *TemplateHandler) Register(mux Mux) {
 	mux.HandleFunc("GET "+p+"/{id}/versions/{version}", h.GetVersion)
 	mux.HandleFunc("POST "+p+"/{id}/versions", h.Publish)
 	mux.HandleFunc("DELETE "+p+"/{id}/versions/{version}", h.DeleteVersion)
+	mux.HandleFunc("POST "+p+"/{id}/preview", h.Preview)
+	mux.HandleFunc("POST "+p+"/{id}/create", h.CreateFrom)
 }
 
 // errBuiltIn refuses a change to a built-in template.
@@ -165,14 +171,22 @@ func (h *TemplateHandler) Delete(w http.ResponseWriter, r *http.Request) {
 // templateVersions returns a template's versions, oldest first: a
 // built-in's, or a stored Template's (404 when it doesn't exist).
 func (h *TemplateHandler) templateVersions(ctx context.Context, id string) ([]resource.TemplateVersion, bool, error) {
+	_, vs, builtIn, err := h.lookup(ctx, id)
+	return vs, builtIn, err
+}
+
+// lookup returns a template and its versions, oldest first, and whether
+// it's a built-in.
+func (h *TemplateHandler) lookup(ctx context.Context, id string) (resource.Template, []resource.TemplateVersion, bool, error) {
 	if b, ok := template.LookupBuiltIn(id); ok {
-		return b.Versions, true, nil
+		return b.Template, b.Versions, true, nil
 	}
-	if _, err := h.templates.Get(ctx, id); err != nil {
-		return nil, false, err
+	t, err := h.templates.Get(ctx, id)
+	if err != nil {
+		return t, nil, false, err
 	}
 	list, err := h.versions.List(ctx, store.ListOptions{OwnerID: id})
-	return list, false, err
+	return t, list, false, err
 }
 
 // latestIndex is the index of the version created most recently, or -1.

@@ -111,6 +111,27 @@ func TestRender_ParameterErrors(t *testing.T) {
 	}
 }
 
+// A misspelt parameter is refused once, whether or not the schema allows
+// additional properties.
+func TestRender_UndeclaredParameter(t *testing.T) {
+	for _, c := range []struct {
+		name, params string
+		want         []string
+	}{
+		{"open schema", `{"type":"object","properties":{"port":{"type":"integer","default":80}}}`, []string{"parameters.prot"}},
+		{"closed schema, reported once", `{"type":"object","additionalProperties":false,"properties":{"port":{"type":"integer","default":80}}}`, []string{"parameters.prot"}},
+		{"and the declared one missing", `{"type":"object","required":["port"],"properties":{"port":{"type":"integer"}}}`, []string{"parameters.port", "parameters.prot"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, v := version(c.params, `{"name":"web","image":"nginx","ports":[{"name":"http","port":{"$param":"port"}}]}`)
+			_, errs := Render(v, map[string]any{"prot": 8080})
+			if got := slices.Sorted(slices.Values(fields(errs))); !slices.Equal(got, c.want) {
+				t.Errorf("errors %v, want %v", errs, c.want)
+			}
+		})
+	}
+}
+
 func TestRender_ParameterTypes(t *testing.T) {
 	_, v := twoTier()
 	cases := []struct {

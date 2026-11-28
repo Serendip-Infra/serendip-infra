@@ -17,6 +17,10 @@ type Problem struct {
 	Status   int    `json:"status"`
 	Detail   string `json:"detail,omitempty"`
 	Instance string `json:"instance,omitempty"` // request ID
+	// Errors lists every problem found, each naming its field
+	// (specs/027-templates-and-scaffolder plan decision 4): an RFC 7807
+	// extension member, which clients that don't know it ignore.
+	Errors []resource.FieldError `json:"errors,omitempty"`
 }
 
 // WriteProblem writes an RFC 7807 problem+json response.
@@ -30,15 +34,19 @@ func WriteProblem(w http.ResponseWriter, status int, title, detail, requestID st
 const ProblemNeedsApproval = "urn:serendip:problem:needs-approval"
 
 func writeProblemType(w http.ResponseWriter, typ string, status int, title, detail, requestID string) {
+	writeProblem(w, Problem{Type: typ, Title: title, Status: status, Detail: detail, Instance: requestID})
+}
+
+// writeFieldErrors writes a 400 listing every problem in errs.
+func writeFieldErrors(w http.ResponseWriter, errs resource.FieldErrors, requestID string) {
+	writeProblem(w, Problem{Title: "validation failed", Status: http.StatusBadRequest,
+		Detail: errs.Error(), Instance: requestID, Errors: errs})
+}
+
+func writeProblem(w http.ResponseWriter, p Problem) {
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(Problem{
-		Type:     typ,
-		Title:    title,
-		Status:   status,
-		Detail:   detail,
-		Instance: requestID,
-	})
+	w.WriteHeader(p.Status)
+	_ = json.NewEncoder(w).Encode(p)
 }
 
 // MapStoreError maps a core/store (or core/resource validation) error to

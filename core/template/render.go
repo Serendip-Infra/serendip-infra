@@ -164,6 +164,15 @@ func resolve(schema json.RawMessage, defs []resource.TemplateParam, params map[s
 			return nil, resource.FieldErrors{{Field: "parameters", Detail: "must be JSON values"}}
 		}
 	}
+	// A value for a parameter the version doesn't declare is refused, not
+	// dropped (it's most likely a misspelt name), even when the schema
+	// allows additional properties.
+	var unknown []string
+	for _, name := range slices.Sorted(maps.Keys(values)) {
+		if !slices.ContainsFunc(defs, func(p resource.TemplateParam) bool { return p.Name == name }) {
+			unknown = append(unknown, name)
+		}
+	}
 	for _, p := range defs {
 		if _, given := values[p.Name]; !given && p.Default != nil {
 			values[p.Name] = p.Default
@@ -183,6 +192,12 @@ func resolve(schema json.RawMessage, defs []resource.TemplateParam, params map[s
 			field += "." + pr.Path
 		}
 		errs = append(errs, resource.FieldError{Field: field, Detail: pr.Message})
+	}
+	for _, name := range unknown {
+		field := "parameters." + name
+		if !slices.ContainsFunc(errs, func(e resource.FieldError) bool { return e.Field == field }) {
+			errs = append(errs, resource.FieldError{Field: field, Detail: "not a parameter of this version"})
+		}
 	}
 	if errs != nil {
 		return nil, errs
