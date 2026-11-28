@@ -12,6 +12,9 @@ This document describes the Application Platform capability
   ("Environments and Deployments (spec 020)" below; ADR 0019).
 - spec 022's builds from source, as the optional `build` package
   ("Builds (spec 022)" below; ADR 0020).
+- spec 027's templates, which make an Application's Components (and
+  Deployments) in one request. They're Serendip's own kinds and reach
+  this capability only as the Components they make: `templates.md`.
 
 ADR 0005 is the authoritative record for *why* OpenChoreo;
 ADR 0010 for *why the foundation shells out to `helm`* (a per-capability

@@ -497,6 +497,20 @@ run each criterion as a user meets it, beside the per-handler unit tests:
 - **Verify:** every new route and action named in the docs exists in
   `routeTable()` (grep), and the RP numbers are unique.
 
+**Done as** (2026-11-28): a new `docs/architecture/templates.md` (the
+kinds, parameters, body, checks at publish, preview and create,
+`createdFrom`, built-ins, routes, costs), listed in the architecture
+README. `authorization.md`'s "Templates (spec 027)" section was already
+written in T006 and T007 and still matches, so it's unchanged.
+`cli-and-mcp.md` is `docs/cli-and-mcp.md`, not under `architecture/`. It
+gains a "Templates" section; its command table already came from the
+catalogue. The risk register's table gains RP-104 to RP-113 (their
+sections were written as each one was found). Verify: all six template
+routes are in `templateRoutes()`, the generic ones come from
+`resourcePaths`, and the actions come from the `templates` and
+`templates/versions` namespaces. No RP number repeats in the table or
+the sections. `go test ./api/catalog` passes.
+
 ## T014: Close the spec
 
 - **Do:**

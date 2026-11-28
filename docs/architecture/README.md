@@ -8,7 +8,7 @@ standalone in under ~5 minutes and contain decisions, not exploration.
 | File | Contents | Status |
 |------|----------|--------|
 | `overview.md` | What Serendip is, positioning, the planes, build-vs-adopt table | Done |
-| `resource-model.md` | Org → Team → Project, which owns Applications (→ Component → Build, spec 022) and Environments (→ Deployment, spec 020, ADR 0019); Site/Cluster/Node; Network/Database/Storage; Incident/Alert, and spec 024's AlertRule, Alert, NotificationChannel, SMTPServer and Heartbeat. Fields, relationships, status conventions | Done |
+| `resource-model.md` | Org → Team → Project, which owns Applications (→ Component → Build, spec 022) and Environments (→ Deployment, spec 020, ADR 0019); Site/Cluster/Node; Network/Database/Storage; Incident/Alert, and spec 024's AlertRule, Alert, NotificationChannel, SMTPServer and Heartbeat; spec 027's Template and TemplateVersion. Fields, relationships, status conventions | Done |
 | `capability-model.md` | Capability list, capability spec format, default providers per capability | Done |
 | `provider-model.md` | Provider interface contracts (Go), registration, lifecycle, replacement, "bring your own capability" | Done |
 | `deployment-profiles.md` | edge-1 / small-3 / standard-5 / private-cloud; what each enables; upgrade paths between them; topology planner behavior | Done |
@@ -20,6 +20,7 @@ standalone in under ~5 minutes and contain decisions, not exploration.
 | `ai-operations.md` | Severity-based autonomy matrix, approval engine, what context AI receives, MCP surface (the `serendip` CLI, `serendip mcp`, `/mcp`; spec 021, ADRs 0017 and 0018; reference in `../cli-and-mcp.md`) | Done |
 | `identity.md` | Three identities (human, platform, workload); workload identity abstraction over Entra/Keycloak/Thunder/ServiceAccount; subjects and groups for authorization; agent identities; CLI sign-in and delegated AI assistants (`Via`) | Done |
 | `application-platform.md` | The Application Platform capability on OpenChoreo: object mapping, conditions, exposure, and spec 020's environments, Deployments, promotion, runtime view, schemas, dependencies, platform view and packages, and spec 026's secret variables (ADRs 0005, 0010, 0019, 0024) | Done |
+| `templates.md` | Templates and their versions (spec 027, ADR 0025): parameters as JSON Schema, the body and its placeholders, checks at publish, preview and all-or-nothing create, `createdFrom`, the built-ins | Done |
 | `approvals.md` | The `Approval` kind: a record for every destructive action, decided by policy unless it needs a person; phases, conditions, routes, who may decide, execution with stale checks, clean-up and verification, audit, the console (ADR 0016) | Done |
 | `authorization.md` | Azure-RBAC model (ADR 0014): roles at scopes, inheritance, data actions, constrained delegation; enforcement in `api/authz.go`; evaluation; bootstrap and break-glass; the console's Access control (IAM) | Done |
 | `secrets.md` | The Secrets capability on OpenBao (ADR 0009): init, unseal and re-unseal, credential custody, the `Secret` kind and value routes, deletes, audit; secret variables reaching workloads and the cluster's encryption at rest (spec 026, ADR 0024) | Done |

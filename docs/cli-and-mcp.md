@@ -240,6 +240,31 @@ the process list shows it:
   package; a build's logs and events answer 503. Listing and reading
   builds work either way.
 
+## Templates
+
+Spec 027; the model is in `architecture/templates.md`.
+
+- **`serendip templates list`** shows the built-ins first, then the
+  templates the caller may read. `serendip template-versions list <id>`
+  marks the latest.
+- **Publishing** takes a JSON file: `serendip templates create --file
+  t.json`, then `serendip template-versions create <id> --file v.json`
+  (`metadata.name` is the label). A version can't be changed; publish
+  another label. JSON only: YAML would need a dependency.
+- **Using one** takes flags, not `--file`: `serendip templates preview
+  <id>` and `serendip templates create-from <id>`, with `--project`,
+  `--application` or `--applicationName`, `--prefix`, `--environment`,
+  `--version` and `--parameters JSON|@file|-` (for example
+  `--parameters image=nginx`). The MCP tools are `template_preview` and
+  `template_create_from`.
+- **A refused request lists every problem,** one per line
+  (`parameters.port: …`, `components[web].image: …`), from the
+  problem's `errors` list. Preview first: it shows what would be made,
+  with IDs as `new:<Kind>/<name>`, and makes nothing.
+- **Agents** use templates like anyone: each created resource needs its
+  own permission, and deleting a template or version goes through an
+  Approval (`approvals_request` may name a `TemplateVersion`).
+
 ## AI assistants: `serendip mcp` (local)
 
 `serendip mcp` serves Serendip's MCP tools on standard input and output

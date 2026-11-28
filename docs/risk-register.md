@@ -124,6 +124,16 @@ purpose), **Closed** (fixed).
 | RP-101 | Delivering secret variables: two cluster GETs per Deployment per pass, an apply 404 read as pending, and best-effort clearing of value buffers | Performance; correctness; security (memory) | Accepted | Spec 026 T003, T004 |
 | RP-102 | A secret variable may share a name with a variable the platform injects (spec 025's trace variables); it isn't refused | Correctness | Accepted | Spec 026 T002 |
 | RP-103 | The encryption-at-rest status is read at `/`, so a Project-only user's console shows no banner | Usability | Decided | Spec 026 T006 (plan decision 9) |
+| RP-104 | A template's "latest" version is the newest created, not the highest label | Usability | Accepted | Spec 027 plan decision 1 |
+| RP-105 | `createdFrom` sits in the spec of user-writable kinds, guarded only by their handlers | Security (provenance) | Accepted | Spec 027 plan decision 9 |
+| RP-106 | Built-in templates are readable by anyone signed in | Security | Accepted | Spec 027 plan decision 5 |
+| RP-107 | Resources made from a template don't follow later versions of it | Usability | Accepted | Spec 027 plan (spec Out) |
+| RP-108 | A template create holds SQLite's write lock for the whole batch: 13–14 ms for 41 creates on the L480 | Performance | Accepted | Spec 027 plan decision 8; T004 |
+| RP-109 | An image's form was checked by the reconciler, not at write | Correctness | Closed | Spec 027 T003; fixed T005 |
+| RP-110 | A version published while its Template is deleted can be orphaned | Correctness | Accepted | Spec 027 T006 |
+| RP-111 | A template's plain parameter values are kept in `createdFrom`, readable by whoever reads the resource | Security | Accepted | Spec 027 T007 |
+| RP-112 | A rendered Component's error is listed under the form, not beside the parameter that caused it | Usability | Accepted | Spec 027 T009 |
+| RP-113 | Component names aren't unique within an Application (bug #399) | Behaviour (naming) | Open | Spec 027 T011 |
 
 ---
 
