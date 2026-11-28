@@ -19,6 +19,9 @@ import { formatAge } from "../lib/time";
 import { ApplicationAlerts } from "./Alerts";
 import { ApplicationLogSearch } from "./Observability";
 import { dnsLabelError, UpdatedLine } from "./common";
+import { provenance } from "../lib/template";
+import type { TemplateOrigin } from "../api/types";
+import { templatesPath } from "./Templates";
 
 export function ApplicationList() {
   const now = useNow();
@@ -30,11 +33,16 @@ export function ApplicationList() {
       <PageHeader
         title="Applications"
         actions={
-          canCreate && (
-            <Link className="button button--primary" to="/applications/new">
-              Create application
+          <>
+            <Link className="button" to={templatesPath}>
+              Templates
             </Link>
-          )
+            {canCreate && (
+              <Link className="button button--primary" to="/applications/new">
+                Create application
+              </Link>
+            )}
+          </>
         }
         meta={<UpdatedLine at={apps.updatedAt} now={now} />}
       />
@@ -43,7 +51,9 @@ export function ApplicationList() {
       ) : !apps.data ? (
         <LoadingState what="applications" />
       ) : apps.data.length === 0 ? (
-        <EmptyState title="No applications yet">An application groups the components you deploy together. Create one to start.</EmptyState>
+        <EmptyState title="No applications yet" action={<Link to={templatesPath}>Start from a template</Link>}>
+          An application groups the components you deploy together. Create one to start, or start from a template that makes one and its components for you.
+        </EmptyState>
       ) : (
         <div className="table-wrap">
           <table className="table">
@@ -196,6 +206,8 @@ export function ApplicationDetail({ id }: { id: string }) {
         meta={<UpdatedLine at={app.updatedAt} now={now} />}
       />
 
+      {a.spec.createdFrom && <Provenance origin={a.spec.createdFrom} />}
+
       {deleting && (
         <DeleteConfirm
           target={{ kind: "Application", id, name: a.metadata.name }}
@@ -259,5 +271,14 @@ export function ApplicationDetail({ id }: { id: string }) {
 
       <ApiEquivalent request={{ method: "GET", path: `/v1/applications/${id}` }} />
     </>
+  );
+}
+
+/** Which template made the application; it stays after the template is deleted (spec 027). */
+function Provenance({ origin }: { origin: TemplateOrigin }) {
+  return (
+    <p>
+      <Link to={`${templatesPath}/${encodeURIComponent(origin.template)}`}>{provenance(origin)}</Link>
+    </p>
   );
 }

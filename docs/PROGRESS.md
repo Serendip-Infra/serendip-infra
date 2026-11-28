@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-28 (spec 027 T001 to T008 done; T009 next)
+Last updated: 2026-11-28 (spec 027 T001 to T009 done; T010 next)
 
 ## Current phase
 
@@ -133,11 +133,23 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      preview/create body (the CLI and MCP send none without fields).
      Live against a local `serendipd`: list, preview problems, create-from.
      A field-bodied command takes flags, not `--file` (verify corrected).
-   - **Next: T009** (Console).
+   - **T009 done:** `ui/src/screens/Templates.tsx` (gallery at
+     `/applications/templates`, a template's page, create-from with
+     preview), `ui/src/lib/template.ts`, `ApiError.fieldErrors`,
+     provenance on the Application page, gallery links on Applications.
+     Live on `serendip-t018` (headless Chrome as `admin`): all three
+     built-ins created, errors beside their fields. RP-112 accepted (a
+     rendered Component's error is listed, not beside its parameter).
+     - **Left running:** `serendip-t018` and `serendipd` on :8088
+       (`~/.serendip-t018/t027/start.sh`, store `t027/t027.db`). Six test
+       Applications (`t027-*`, `t027c-*`) are in `t014-builds`. Deleting
+       them needs Approvals; they're kept for T011, or delete them in the
+       console.
+   - **Next: T010** (api acceptance tests, `api/spec027_acceptance_test.go`).
    - **GitHub:** task issues #385 to #398 are all open and linked under
      #68. Epic #68's body is in epic #1's layout with the `## Tasks`
-     checklist (T001–T008 ticked, status line says so), and #385–#392
-     are closed. T009 is #393.
+     checklist (T001–T009 ticked, status line says so), and #385–#393
+     are closed. T010 is #394.
 
 **Results on the L480 today (evidence in `~/.serendip-l480/rp096/` and
 `rp083-after-uninstall.txt` on the desktop):**

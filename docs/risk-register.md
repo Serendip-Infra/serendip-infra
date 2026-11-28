@@ -2745,3 +2745,18 @@ The text below is the T013 record.
 - **Revisit:** if templates are shared beyond their authors' Projects
   (a gallery or import), drop values marked `writeOnly` from
   `createdFrom` and refuse them in `env`.
+
+## RP-112 — A rendered Component's error isn't shown beside the parameter that caused it
+
+- **Kind:** trade-off. **Status:** Accepted, 2026-11-28. **Found:** spec
+  027 T009 (live in the console).
+- **What:** the console shows a problem's `parameters.<name>` errors
+  beside their fields, but an error in a rendered Component (for
+  example `components[web].image` from a bad `webImage`) lands in the
+  list under the form, because the server names the resource's field,
+  not the parameter that filled it. The list names the Component and
+  the field, so the cause is findable. Tracing each placeholder back to
+  its parameter in `core/template` would need a map from rendered paths
+  to parameters for every substitution.
+- **Revisit:** when templates with many parameters are published, or if
+  people report that the list is hard to follow.

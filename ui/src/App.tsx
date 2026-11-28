@@ -20,6 +20,7 @@ import { ApplicationTopology } from "./screens/Topology";
 import { PackagesPage, PlatformPage } from "./screens/Platform";
 import { Overview } from "./screens/Overview";
 import { SignIn } from "./screens/SignIn";
+import { CreateFromTemplate, TemplateDetail, TemplateGallery } from "./screens/Templates";
 
 type SessionState = { kind: "checking" } | { kind: "signedIn"; info: SessionInfo } | { kind: "signedOut"; ended: boolean } | { kind: "error"; error: ApiError | NetworkError };
 
@@ -96,6 +97,9 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   }
   if (path === "/applications") return <ApplicationList />;
   if (path === "/applications/new") return <NewApplication />;
+  if (path === "/applications/templates") return <TemplateGallery />;
+  if ((p = match("/applications/templates/:id/create", path))) return <CreateFromTemplate id={p.id!} />;
+  if ((p = match("/applications/templates/:id", path))) return <TemplateDetail id={p.id!} />;
   if ((p = match("/applications/:app/components/new", path))) return <ComponentForm appId={p.app!} />;
   if ((p = match("/applications/:app/components/:id/edit", path))) return <ComponentForm appId={p.app!} id={p.id!} />;
   if ((p = match("/applications/:app/components/:comp/deployments/:id/configure", path))) return <DeploymentConfigure appId={p.app!} compId={p.comp!} id={p.id!} />;

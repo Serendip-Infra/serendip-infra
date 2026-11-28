@@ -380,6 +380,38 @@ create-from` made Application `site` and Component `web` (nginx:1.27,
   local `serendipd`, create from each built-in through the browser;
   preview shows errors per field.
 
+**Done as** (2026-11-28): the screens live under Applications at
+`/applications/templates` (the gallery), `/applications/templates/{id}`
+(its versions, parameters, and what each makes) and `.../create`. The
+routes went into `App.tsx`, where the console's routes are, not
+`lib/router.tsx`. The Applications header links to the gallery too, not
+only the empty state.
+
+- `ApiError` keeps a problem's `errors` (`fieldErrors`), and
+  `lib/template.ts`'s `sortErrors` puts each beside its parameter or
+  request field. A rendered Component's errors are listed under the form
+  (RP-112). Two errors on one field are joined with "; ".
+- The parameter fields start at their defaults, so what's sent is what's
+  shown. Secret parameters get a picker.
+- The "needs the builds package" notice shows only while the build
+  capability isn't ready (`useOptional`, as the source form does). The
+  server's 409 and 403 are shown as they come, not as `FormFailure`'s
+  "someone changed this".
+- Tests: `ui/src/screens/templates.test.tsx` (8). The whole suite and
+  the build pass (131.5 KiB gz JS).
+
+Live, against `serendipd` on :8088 with `serendip-t018` (headless Chrome,
+signed in as `admin` on ThunderID; script and screenshots in
+`~/.serendip-t018/t027/`): all three built-ins previewed and created
+into Project `t014-builds`.
+- `web-server` deployed to `t014-dev` (`Deployed`).
+- A bad prefix showed beside Name prefix. A bad image or repository
+  showed as `components[web]: image: …` or
+  `components[service]: source.repository: …`.
+- Each Application page showed "Created from <template> 1.0 by admin on
+  Nov 28, 2026". The API showed `createdFrom` with the parameters, and
+  `web`'s `API_URL` dependency on `api`.
+
 ## T010: Acceptance tests (api) [A]
 
 - **Do:** add `spec027_acceptance_test.go` for criteria 3–11 and 13 end
