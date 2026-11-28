@@ -419,6 +419,39 @@ into Project `t014-builds`.
 - **Files:** `api/spec027_acceptance_test.go`.
 - **Verify:** `go test ./api/ -run Spec027` passes; `go vet ./...`.
 
+**Done as** (2026-11-28): one test per criterion (`TestSpec027Criterion3`
+to `…13`), over `world026` (spec 026's deploy world with Secrets). They
+run each criterion as a user meets it, beside the per-handler unit tests:
+- 3: a bad image on the second Component, a missing Application write,
+  and a failed insert of the second Component each leave no resource,
+  mutation audit row or event; the same request then succeeds.
+- 4: a Project's own two-Component template; preview equals create, and
+  five problems are named at once by both.
+- 5: a version has no PUT or PATCH, its label can't be republished and
+  its body doesn't change; with 2.0 published, no version gets 2.0 and
+  `1.0` still renders 1.0.
+- 6: seven hostile values land literally in `env`, stored as answered;
+  three hostile images are refused and make nothing.
+- 7: a Contributor in another Project reads the built-in but gets 403 on
+  preview (not audited) and create (audited) here, and succeeds with a
+  role here.
+- 8: a Project's template is invisible to nobody and to the neighbour
+  (list, get, version, preview); a `/` template needs write at `/`;
+  built-ins are read by anyone and refuse PUT, DELETE and publish.
+- 9: provenance in the API; three audit rows, all with the request's ID,
+  the parameters on the Application's; three created events; a written
+  Secret value is in none of the answer, the audit log, the events or
+  the standard log.
+- 10: a cascade delete leaves an Approval whose blast radius is only the
+  Template and its versions; the Application is byte for byte the same.
+- 11: edit, deploy, promote to staging and delete, through the ordinary
+  routes, each delete with its Approval.
+- 13: nine malformed versions, each 400 or 422 naming its field; none
+  published, and the label then publishes.
+
+`authzWorld` keeps its event bus (`w.bus`) for criterion 3 and 9.
+`go test ./api/` and `go vet ./...` pass.
+
 ## T011: Live check on kind
 
 - **Do:** on a kind cluster with the platform and the builds package:

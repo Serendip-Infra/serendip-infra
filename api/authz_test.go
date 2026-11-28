@@ -35,6 +35,8 @@ type authzWorld struct {
 	id map[string]string // name -> resource ID
 	// registry, when grants sets it, serves GET /v1/readiness.
 	registry *provider.Registry
+	// bus is the server's event bus, for tests that watch events.
+	bus event.Bus
 }
 
 // people maps each test token to its person.
@@ -98,6 +100,7 @@ func newAuthzWorld(t *testing.T, grants func(w *authzWorld), opts ...api.ServerO
 
 	authn := &fakeAuthn{tokens: people}
 	bus := event.NewInProcessBus()
+	w.bus = bus
 	secrets := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](w.db, resource.KindSecret).SetBus(bus)
 	rec := reconcile.NewSecretReconciler(secrets, newFakeSecretsProvider())
 	w.h = api.NewServer(w.db, bus, map[string]string{"key-ci": "ci"}, authn, rec, w.registry, nil, opts...).Handler

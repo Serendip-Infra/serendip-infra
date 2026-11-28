@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-28 (spec 027 T001 to T009 done; T010 next)
+Last updated: 2026-11-28 (spec 027 T001 to T010 done; T011 next)
 
 ## Current phase
 
@@ -145,11 +145,15 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
        Applications (`t027-*`, `t027c-*`) are in `t014-builds`. Deleting
        them needs Approvals; they're kept for T011, or delete them in the
        console.
-   - **Next: T010** (api acceptance tests, `api/spec027_acceptance_test.go`).
+   - **T010 done:** `api/spec027_acceptance_test.go`, one test per
+     criterion 3–11 and 13, end to end over `world026`. `authzWorld`
+     keeps its event bus (`w.bus`).
+   - **Next: T011** (live check on kind, `verification.md`), using the
+     `serendip-t018` cluster and `serendipd` on :8088 left running.
    - **GitHub:** task issues #385 to #398 are all open and linked under
      #68. Epic #68's body is in epic #1's layout with the `## Tasks`
-     checklist (T001–T009 ticked, status line says so), and #385–#393
-     are closed. T010 is #394.
+     checklist (T001–T010 ticked, status line says so), and #385–#394
+     are closed. T011 is #395.
 
 **Results on the L480 today (evidence in `~/.serendip-l480/rp096/` and
 `rp083-after-uninstall.txt` on the desktop):**
