@@ -67,6 +67,11 @@ over `t + "." + body` (the body and headers are in `operations.md`).
   in-house LAN address that an Owner allows with a reason
   (`allowPrivateDestination`). Loopback and the cluster's own addresses
   are always refused.
+- **Incidents use the same channels** (spec 028). An Alert in an
+  Incident doesn't notify by itself; its Incident does, with a
+  `serendip.incident.v1` body (`event` is `opened`, `severityRaised`,
+  `reopened` or `resolved`), signed the same way. A receiver tells the
+  two apart by `version`. The body is in `operations.md` "Incidents".
 
 ### Checking the signature (Node.js)
 

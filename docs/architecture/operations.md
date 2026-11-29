@@ -28,7 +28,11 @@ Alert → Incident → Diagnosis → Recommendation → Approval → Action → 
 - **Postmortem** — recorded root cause, timeline, and action taken, once
   resolved.
 
-### Incident shape (illustrative)
+### Incident shape (the target, illustrative)
+
+The built Incident is in "Incidents (spec 028)" below; its numbers are
+`INC-<n>` and its severities `high` to `informational`. This sketch is
+where spec 029 takes it: diagnosis and proposed actions on top.
 
 ```yaml
 Incident:
@@ -54,7 +58,8 @@ rather than free text — see `ai-operations.md`.
 ## Alerts (spec 024)
 
 The first step of the lifecycle is built: alert rules, Alerts and
-notification channels. Incidents, correlation and runbooks are not yet.
+notification channels. Incidents and correlation are spec 028's
+("Incidents (spec 028)" below); runbooks are not built yet.
 `serendipd` evaluates every rule itself and sends every notification
 through one validating client (ADR 0022). OpenChoreo's alerting path,
 Alertmanager and the Prometheus Operator aren't used. Design detail:
@@ -233,6 +238,192 @@ must not run on the same machine (the guide).
 - **Console:** Alerts on a Component's Observability tab and on an
   Application, the bell in the top bar and `/alerts`, and Settings ›
   Notifications (channels, SMTP servers, the heartbeat).
+
+## Incidents (spec 028)
+
+The second step of the lifecycle. An Incident groups related Alerts,
+gives the problem an owner, keeps notes, shows what changed before it
+began, and records what was learnt. ADR 0026; design detail in
+`specs/028-incidents/plan.md`. The model is Microsoft Sentinel's
+incident (severity, New/Active/Closed, an owner, a classification to
+close, a sequential number, comments, alert grouping on the rule, the
+Responder role). **The one departure** is a Resolved step and a
+postmortem: Sentinel leaves verification and postmortems to ticketing
+tools, and Serendip has none.
+
+### The Incident
+
+Owned by a Project, or by the platform (no owner) for platform Alerts
+(the built-in disk rule) and Incidents made at `/`.
+- **Spec (people set it):** `title`, `description`, `severity` (`high`,
+  `medium`, `low`, `informational`), `status` (`new`, `active`,
+  `resolved`, `closed`), `owner` (a principal such as `person:ana`),
+  `classification` (`truePositive`, `benignPositive`, `falsePositive`,
+  `undetermined`) with `classificationComment`, `resolution` (`summary`,
+  `overrideReason`), `affected` (resources added by hand) and
+  `postmortem` (`summary`, `impact`, `rootCause`, up to 20 `actions` with
+  `text`, `owner`, `done`; 8 000 characters a field).
+- **Status (the server sets it):** `number` (shown as `INC-<n>`), a copy
+  of each Alert (`alerts`: rule, Component, Application, Environment,
+  severity, summary, state, start, resolution, when it joined, whether
+  by hand), `affected` (its Alerts' Components, Applications and
+  Environments plus `spec.affected`), `severityPinned`, `openedAt`,
+  `resolvedAt`, `closedAt`, `openedBy` (a rule or a principal) and
+  `deliveries`. The copies keep the record after the Alerts' 30-day
+  retention.
+- **Numbers** come from one store-wide sequence (`sqlite.NextSequence`,
+  migration 0011), never reused, even after a failed create or a delete.
+- **Comments** (`IncidentComment`, its children): plain text, at most
+  30 000 characters and 100 an Incident; the author is set by the
+  server, and only the author edits one. The console never renders
+  them as HTML or Markdown, and they're data, never instructions to an
+  AI.
+
+### The lifecycle
+
+`resource.ValidateIncidentTransition` holds every rule; status changes
+go through `POST /v1/incidents/{id}/status`, never the whole-document
+`PUT`, so a client can't skip one. A refused change is 422.
+
+```
+new ──take/owner──▶ active ──resolve──▶ resolved ──close──▶ closed
+ │                    ▲                    │                  │
+ └──close (false or benign positive)───────┼──────────────────▶
+                      └────reopen──────────┴───────reopen─────┘
+```
+
+- **Resolve** needs `resolution.summary`, and is refused while an Alert
+  fires unless `resolution.overrideReason` says why (the Verification
+  step).
+- **Close** needs a `classification`. A `high` `truePositive` also needs
+  a postmortem with a summary and a root cause (the Postmortem step).
+  Only a false or benign positive closes straight from `new` or
+  `active`; the rest resolve first.
+- **The postmortem** is written from `resolved` on, and stays editable
+  after `closed`, the only thing that does.
+- **Reopen** (`closed` or `resolved` → `active`) is open to anyone with
+  write.
+- **Severity** follows the Alerts (`critical` → `high`, `warning` →
+  `medium`, `info` → `low`) until a person sets it; then the person's
+  choice stays (`severityPinned`), and a higher Alert joining is noted on
+  the timeline only.
+
+### From Alerts to Incidents
+
+The alert evaluator calls the correlator (`core/reconcile/incidents.go`)
+in its own path when an Alert opens, reopens or resolves, before it
+queues the Alert's notifications.
+- **A rule's `incidents` settings** (Sentinel: an analytics rule's
+  incident settings): `create` (default: only `critical` rules create
+  Incidents), `grouping` and `windowMinutes` (5 minutes to 7 days,
+  default 5 hours).
+- **Grouping:** `none` (the default): each Alert opens its own Incident.
+  `applicationEnvironment` (Sentinel: matching entities): it joins an
+  open (`new` or `active`) Incident on the same Application and
+  Environment, including one made by hand (RP-122). `rule` (Sentinel:
+  all alerts from the rule): it joins an open Incident from the same
+  rule. Only Incidents opened within the window take it.
+- **A resolved Incident** whose Alert fires again goes back to `active`.
+  A closed one never takes new Alerts.
+- **At most 150 Alerts an Incident** (Sentinel's cap); the next opens a
+  new one. An Alert is in at most one Incident (`AlertStatus.incidentId`).
+- **An Alert in an Incident doesn't notify by itself;** the Incident does.
+  If placing it fails, the Alert notifies as before: a missed Incident
+  never means a missed alert.
+- **Alert retention skips** Alerts in an Incident that isn't closed
+  (RP-117).
+
+### By hand
+
+`POST /v1/incidents` opens one with a title and severity, optionally
+with `alertIds`. `POST /v1/incidents/{id}/alerts` (`{add, remove}`) adds
+or removes Alerts; one already in another Incident that isn't closed is
+refused with 409, naming that Incident. A hand-made Incident notifies
+its Alerts' rules' channels, or the Project's default channels when it
+has none (RP-118).
+
+### Notifications
+
+An Incident notifies on **opened**, **severityRaised**, **reopened** (an
+Alert fired again in a resolved one) and **resolved**, through the
+channels of its Alerts' rules, each at its `minSeverity` (`high` counts
+as `critical`, `medium` as `warning`, `low` and `informational` as
+`info`). A person's resolve, reopen or higher severity notifies too. The
+delivery loop sends them with the Alerts' rules: retries, rate limits,
+digests and the recorded outcome per delivery.
+- **Telegram and email** use the Alert layouts: "INC-7 opened: <title>",
+  the Alert count and how many fire, and a link to the Incident's page.
+  A resolution replies to the opening.
+- **Webhook, `serendip.incident.v1`**, signed like `serendip.alert.v1`:
+
+  ```json
+  {
+    "version": "serendip.incident.v1",
+    "event": "opened",
+    "incident": {
+      "id": "…", "number": 7, "title": "checkout memory above 400 MiB",
+      "severity": "high", "status": "new", "alerts": 1, "firing": 1,
+      "project": "shop", "application": "storefront",
+      "environment": "production",
+      "openedAt": "2026-11-29T09:12:03Z",
+      "consoleUrl": "https://…/incidents/…"
+    }
+  }
+  ```
+
+  `event` is `opened`, `severityRaised`, `reopened` or `resolved`.
+  `project`, `application`, `environment`, `resolvedAt` and `consoleUrl`
+  are left out when empty.
+
+### The timeline
+
+`GET /v1/incidents/{id}/timeline` is built on read
+(`api/incident_timeline.go`); nothing extra is stored (RP-116). Oldest
+first:
+- the Alerts (joined, fired, resolved), from the Incident's copies and
+  its audit rows;
+- the Incident's own changes (status, severity, owner, classification,
+  Alerts added or removed, the postmortem), with who made each and
+  through which interface;
+- the comments;
+- **changes** from 24 hours before it opened until it closed (or now),
+  from the audit log, to the affected resources (Components,
+  Applications, Environments, those Components' Deployments there,
+  Alert rules, what was added by hand) and the related ones, one
+  `depends-on` step each way. Secrets count only for value writes, and
+  status-only and label-only writes don't show.
+
+A change to a resource the reader can't read keeps its kind, time and
+change, without a name or diff (RP-120: a deleted resource's changes
+are judged at `/`). At most 50 resources are read; the rest are counted
+(`omittedResources`), and past 1 000 rows the answer says `truncated`.
+On the L480 a timeline of 50 Alerts and 200 changes took 49.8 ms
+(median; spec 028 T013).
+
+### Retention and deletes
+
+- **Deleting an Incident** goes through an Approval, with `cascade=true`
+  for its comments. Its Alerts stay and no longer name it. Deleting a
+  comment needs `serendip/incidents/comments/delete` (Contributor and
+  Owner), also through an Approval.
+- **Closed Incidents older than 365 days** are removed hourly, at most
+  500 a pass, through policy-decided Approvals (`sqlite.PurgeClosedIncidents`),
+  as resolved Alerts are.
+
+### Where to use it
+
+- **API:** `/v1/incidents` (list with `status`, `severity` and `owner`
+  filters, newest first; create, get, update, delete), `…/status`,
+  `…/alerts`, `…/timeline`, `…/comments` (list, create) and
+  `…/comments/{commentId}` (update, delete). Authorization:
+  `authorization.md` "Incidents".
+- **CLI and MCP:** `docs/cli-and-mcp.md` "Incidents".
+- **Console:** `/incidents` (counts by status, filters), an Incident's
+  page (take, resolve, close, reopen; Alerts; affected and related
+  resources; the timeline; comments; the postmortem), a link from each
+  Alert (or open an Incident from it) and from a Component's Overview,
+  and the rule form's incident settings. Incident Responder is in Access
+  control's role list.
 
 ## Networking (spec 025)
 

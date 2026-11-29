@@ -66,6 +66,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Secrets Officer | `serendip/secrets/*` | `serendip/secrets/value/*` |
 | Secrets User | `serendip/secrets/read` | `serendip/secrets/value/read` |
 | Log Reader | `*/read`, including logs and traces | none |
+| Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write` | none |
 
 **Logs are their own action** (`serendip/components/logs/read`, spec 020):
 they can carry sensitive data, so the read-only and access-management
@@ -272,7 +273,7 @@ reads, and Contributor and Owner have `*`.
 - **An approval request** may name a `TemplateVersion`
   (`approvableNested`), so an agent's version delete can be asked for.
 - **Using a template** (`POST /v1/templates/{id}/preview` and
-  `�/create`, `api/template_create.go`) needs
+  `…/create`, `api/template_create.go`) needs
   `serendip/templates/versions/read` at it (Azure:
   `templateSpecs/versions/read`); a built-in passes for anyone signed in.
   Every resource it makes is then admitted as on its own route, each
@@ -288,6 +289,51 @@ reads, and Contributor and Owner have `*`.
   A create's 403 is audited (kind `Template`, the template's ID) and
   makes nothing; a preview's isn't, since it changes nothing. Each
   created resource's audit row names its own decisions.
+
+## Incidents (spec 028)
+
+`api/authz.go`'s `incidentRoutes()`, plus the generic CRUD; plan
+decision 9. Like a Microsoft Sentinel incident, an Incident is a
+resource at its Project (or at `/`, a platform Incident), and its
+comments inherit from it. The model is in `operations.md` "Incidents".
+
+| Route | Action, scope |
+|---|---|
+| `GET /v1/incidents` | `serendip/incidents/read`, each Incident kept only if readable |
+| `POST /v1/incidents` | `serendip/incidents/write` at its Project (or `/`), plus `serendip/alerts/read` on each Alert it names |
+| `GET`, `PUT`, `DELETE /v1/incidents/{id}` | `serendip/incidents/{read,write,delete}` at the Incident; the delete through an Approval |
+| `POST /v1/incidents/{id}/status` | `serendip/incidents/write` at the Incident |
+| `POST /v1/incidents/{id}/alerts` | `serendip/incidents/write` at the Incident, plus `serendip/alerts/read` on each Alert added or removed |
+| `GET /v1/incidents/{id}/timeline` | `serendip/incidents/read` at the Incident; each entry filtered by the reader's read on its resource |
+| `GET /v1/incidents/{id}/comments` | `serendip/incidents/read` at the Incident |
+| `POST /v1/incidents/{id}/comments` | `serendip/incidents/comments/write` at the Incident |
+| `PUT /v1/incidents/{id}/comments/{commentId}` | `serendip/incidents/comments/write` at the comment, and only its author (403 otherwise, audited) |
+| `DELETE /v1/incidents/{id}/comments/{commentId}` | `serendip/incidents/comments/delete` at the comment, through an Approval that names it |
+
+- **Incident Responder** (role ID `…0009`; Azure: **Microsoft Sentinel
+  Responder**, Sentinel Reader plus `incidents/*` without delete): reads
+  what Reader reads (no logs or traces), and works Incidents: takes,
+  assigns, changes status and severity, adds and removes Alerts,
+  comments, writes the postmortem. It can't delete an Incident or a
+  comment, or change rules, Applications or anything else.
+- **Reader** reads Incidents, their timelines and comments through
+  `*/read`. **Contributor and Owner** do everything, including deleting
+  anyone's comment (as Sentinel's Contributor).
+- **Platform Incidents** are decided at `/`: Incident Responder at `/`
+  works every Incident.
+- **The timeline** carries the route flag `readsOthers`, which puts the
+  reader's read filter on the request; without it the timeline fails
+  closed. A change to a resource the reader can't read keeps only its
+  kind, time and change (RP-120).
+- **An approval request** may name an `IncidentComment`
+  (`approvableNested`), so an agent's comment delete can be asked for.
+- **Agents** can hold Incident Responder. Over MCP they read, take,
+  resolve and close through `incidents_status`, edit, comment and read
+  the timeline (`incidents_list` answers at most 20); their deletes need
+  a person, as always.
+- **Status is the server's:** the generic `PUT` refuses a change to
+  `status`, `classification` or `resolution` (400, naming the status
+  route), and a body's `status` block is ignored.
 
 ## The evaluation (`core/policy`)
 

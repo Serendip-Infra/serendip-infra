@@ -62,7 +62,8 @@ type IncidentInfo struct {
 	Title    string
 	Severity string
 	Status   string
-	// Event is the Incident's: opened, severityRaised or resolved.
+	// Event is the Incident's: opened, severityRaised, reopened or
+	// resolved.
 	Event  string
 	Alerts int
 	Firing int

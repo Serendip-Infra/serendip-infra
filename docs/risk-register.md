@@ -2882,9 +2882,11 @@ The text below is the T013 record.
 - **Bounds:** the audit index gains `at` (migration 0011), so each query
   is a range scan of one resource's rows; the 50-resource cap; the
   console reads the timeline only on an Incident's page.
-- **Revisit:** if spec 028 T013's measurement (an Incident with 50 Alerts
-  and 200 changes, target under 500 ms on the L480) fails, or when audit
-  retention is built (RP-003).
+- **Measured** (spec 028 T013, the L480): an Incident with 50 Alerts and
+  200 changes, 49.8 ms median against the 500 ms target.
+- **Revisit:** if a timeline read nears 500 ms on the L480 (an install
+  with a much longer audit log), or when audit retention is built
+  (RP-003).
 
 ## RP-117 — Alerts in open Incidents outlive Alert retention
 

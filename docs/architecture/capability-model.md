@@ -53,7 +53,7 @@ escape hatch").
 | Observability (telemetry collection) | Yes | OpenTelemetry | — |
 | Tracing (`tracing`, optional package) | No | OpenChoreo's tracing module (its OTel Collector, on Serendip's config) into the logs package's OpenObserve (spec 025, `networking.md`) | — |
 | Observability (backend) | Yes | OpenObserve (logs) and plain Prometheus (metrics), through OpenChoreo's adapters (ADR 0021) | SigNoz for larger installs; OpenSearch rejected for edge-1 |
-| Ticketing / ITSM | No | Native Serendip Incidents | Zammad, GLPI, ServiceNow, Jira |
+| Ticketing / ITSM | No | Native Serendip Incidents (built in spec 028, ADR 0026; `operations.md` "Incidents") | Zammad, GLPI, ServiceNow, Jira |
 | API analytics | No | Native (via kgateway/Envoy + OTel) | Moesif adapter |
 | Compute (VM) | No | *not v1* | Harvester (KubeVirt) — see `deployment-profiles.md` |
 | AI inference | Yes | *unresolved* | See `ai-operations.md` open questions |
