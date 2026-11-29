@@ -28,7 +28,7 @@ purpose), **Closed** (fixed).
 | RP-005 | A deleted Secret's value is erased after its record | Consistency | Decided | Spec 019 T004 |
 | RP-006 | Approval pages can come back short | Behaviour | Decided | Spec 019 T007a |
 | RP-007 | An agent's sponsor can approve its requests | Security | Open | Spec 019 plan |
-| RP-008 | No measurement on a real T470 yet | Performance evidence | Open | Spec 019 T009 |
+| RP-008 | No measurement on a real T470 yet (the L480, a stronger 8 GB node, is measured) | Performance evidence | Open | Spec 019 T009 |
 | RP-009 | Approval list cost scales with page size | Performance | Watch | Spec 019 T009 |
 | RP-010 | Timestamps from before fixed-width writes can misorder | Correctness | Watch | Spec 019 T007a |
 | RP-011 | A delete path could skip its Approval | Correctness | Closed | Spec 019 planning |
@@ -115,8 +115,8 @@ purpose), **Closed** (fixed).
 | RP-092 | The trace collector accepts spans from any pod, with only a memory limit: one Component can fill the shared logs store | Availability (logs, traces); footprint (disk) | Accepted | Spec 025 T014 |
 | RP-093 | Hubble's request metrics carry source and destination pods, so their series grow with pod pairs; not counted at the bench | Footprint (Prometheus memory, disk) | Watch | Spec 025 plan; T015 |
 | RP-094 | OpenBao stayed sealed after its pod restarts, until `serendipd` restarted; it's now unsealed again with the stored key | Availability (secrets, secret variables) | Closed | Spec 026 T009; fixed T012 |
-| RP-095 | Deleting a Component leaves its Deployments behind, waiting for it | Behaviour (clean-up) | Open | Spec 026 T009 |
-| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk | Security | Accepted | Spec 026 plan; T005 |
+| RP-095 | Deleting a Component leaves its Deployments behind, waiting for it | Behaviour (clean-up) | Open (bug #402) | Spec 026 T009 |
+| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug #403) | Security | Accepted | Spec 026 plan; T005 |
 | RP-097 | Secret references aren't part of a release, so a rollback keeps today's references | Behaviour | Decided | Spec 026 plan decision 5 |
 | RP-098 | A rotation rolls every Deployment using the Secret, and rotating any one of a Deployment's Secrets rolls it | Availability (single replicas) | Accepted | Spec 026 plan |
 | RP-099 | Every Deployment rolls once on the upgrade to spec 026; a downgrade drops secret variables from running pods | Availability (upgrade, downgrade) | Accepted | Spec 026 T001, T009, T010 |
@@ -134,6 +134,7 @@ purpose), **Closed** (fixed).
 | RP-111 | A template's plain parameter values are kept in `createdFrom`, readable by whoever reads the resource | Security | Accepted | Spec 027 T007 |
 | RP-112 | A rendered Component's error is listed under the form, not beside the parameter that caused it | Usability | Accepted | Spec 027 T009 |
 | RP-113 | Component names aren't unique within an Application (bug #399) | Behaviour (naming) | Open | Spec 027 T011 |
+| RP-114 | The bench harness read K3s host-path volumes as the whole disk | Performance evidence | Closed | The L480, 2026-11-28 |
 
 ---
 
@@ -271,6 +272,13 @@ purpose), **Closed** (fixed).
 - **Revisit when:** real reference hardware is available; re-run the
   spec 013 harness and the write benchmarks there before changing any
   durability or profile default.
+- **2026-11-28, the first real node:** a ThinkPad L480 (i5-8250U, 4
+  cores / 8 threads, 8 GB, NVMe, K3s v1.36.4 with Cilium). `bench-edge1`
+  ran twice there (`002-edge1-footprint.md`, "The L480"), and RP-108's
+  store benchmark too. It has twice a T470's cores, so CPU and timing
+  figures are better than a T470's would be; memory and disk are real.
+  The 2-core class and the spec 019 write benchmarks are still to run
+  on real hardware.
 
 ## RP-009 — Approval list cost scales with page size
 
@@ -2111,9 +2119,14 @@ The text below is the T013 record.
   charts directory (`/var/lib/rancher/k3s/server/static/charts/`,
   referenced by the HelmChart) and the images into K3s's airgap images
   directory, both shipped by the agent.
-- **Not checked:** what `k3s-uninstall.sh` leaves of Cilium on a real host
-  (its interfaces, BPF mounts, `/etc/cni/net.d`): only containers were
-  used. Check on the reference hardware before calling uninstall clean.
+- **Uninstall, checked on the L480 (2026-11-28):** `k3s-uninstall.sh`
+  leaves Cilium's links (`cilium_host`, `cilium_net`, `cilium_vxlan`),
+  the pod-range route through `cilium_host`, `/run/cilium` with its
+  cgroup2 mount, BPF maps pinned in `/sys/fs/bpf`, 44 iptables rules (no
+  ip6tables), `/etc/cni/net.d/05-cilium.conflist` and
+  `/opt/cni/bin/{cilium-cni,loopback}`. Deleting those three files and
+  rebooting left the host clean (`operations.md`, "Networking"). The
+  agent has no uninstall command, so this stays a documented step.
 
 ## RP-084 — Connection records are de-duplicated per page, and the collector's config leans on the logs chart
 
@@ -2336,9 +2349,20 @@ The text below is the T013 record.
   comfortably. So Cilium stays edge-1's default (`serendip-agent
   bootstrap --cni cilium`), and `--cni default` stays for tighter
   machines (ADR 0023).
+- **Measured on the L480** (8 GB, 4 cores; two runs, 2026-11-28):
+  Cilium's pods were 246–252 MiB and 93–97 mcores at platform idle, and
+  254 MiB with 3 Components, inside the simulation's 236–302 MiB. The
+  whole node was 1965–1972 MiB at idle, 32% of an 8 GB machine less
+  2 GB for the OS, and about 3.1 GiB (working set) with the
+  observability package and nginx. A Flannel run on the same node, for
+  the total difference, wasn't made.
+- **8 GB is enough** for edge-1 with Cilium (decided 2026-11-29): the
+  platform, Cilium and one optional package leave about half the
+  budget free, so `--cni default` isn't recommended for 8 GB. The
+  builds and tracing packages haven't been measured on real hardware.
 - **Revisit:**
-  - on real hardware (the L470: 2 cores, 8 to 16 GB): if half a GiB is
-    too much on an 8 GB machine, recommend `--cni default` for it;
+  - on a 2-core node (a T470 or L470): Cilium's CPU there, and whether
+    half a GiB still fits beside builds;
   - if the node is tight, measure kube-proxy-free first (plan decision
     6).
 
@@ -2504,6 +2528,9 @@ The text below is the T013 record.
 - **Revisit:** with the next spec that touches Deployments: either answer
   409 naming the Deployments (as Secrets do), or delete them by cascade
   as Applications do.
+- **Hit on real hardware** (the L480, 2026-11-28) and again in spec 027's
+  criterion 11: the records were left, reading `Ready=False`. Bug
+  #402.
 
 ## RP-096 — Secret variables rest in the cluster as plain Secrets
 
@@ -2524,10 +2551,21 @@ The text below is the T013 record.
   - `on` means the node's `k3s.io/encryption-config-hash` annotation is
     there: encryption was configured when K3s started. It doesn't prove
     that Secrets written earlier were re-encrypted;
-  - whether `k3s secrets-encrypt disable` removes the annotation isn't
-    checked, so `on` might outlive a disable;
-  - the steps to turn it on for an existing install (`operations.md`)
-    haven't been run against a Serendip install yet;
+  - **`on` outlives a disable (a bug, checked on the L480,
+    2026-11-28).** K3s sets `k3s.io/encryption-config-hash`
+    (`start-<hash>`) once and never changes it: not on `disable`, not on
+    a reencrypt, not even its hash. So `/v1/secrets/status` said `on`
+    while `k3s secrets-encrypt status` said `Disabled`. A read-only
+    signal that does follow it is the API server's `/metrics`:
+    `apiserver_storage_transformation_operations_total{resource="secrets",
+    transformation_type="to_storage"}` has `transformer_prefix`
+    `k8s:enc:aescbc:v1:` for encrypted writes and `identity` for plain
+    ones (and `apiserver_encryption_config_controller_last_config_info`
+    carries the config's hash). The fix has to decide what to report
+    when no Secret was written since the API server started. Bug #403;
+  - the steps to turn it on or off for an existing install were run on
+    the L480, both ways, and `operations.md` now has the ones that work
+    (wait for `/readyz`, then `reencrypt --force --skip`);
   - kind and external clusters read `unknown`.
 - **What holds:** the value is in no Serendip store, audit row, API
   answer (other than the value route), condition, log line or OpenChoreo
@@ -2539,8 +2577,8 @@ The text below is the T013 record.
   of the cluster store, as AKS's Key Vault CSI driver and workload
   identity do. Environment variables stay as built, because they can't
   avoid a cluster Secret (AKS's CSI `secretObjects` sync makes one too).
-  On the L470, run the enable steps and check the annotation after a
-  disable.
+  The enable and disable steps and the annotation were checked on the
+  L480 (above).
 
 ## RP-097 — Secret references aren't part of a release
 
@@ -2787,3 +2825,24 @@ The text below is the T013 record.
   start. Bug #399.
 - **Revisit:** before spec 035 (the console's create flows), or sooner if
   anyone reports it.
+
+## RP-114 — The bench harness read K3s host-path volumes as the whole disk
+
+- **Kind:** performance evidence. **Status:** Closed, 2026-11-29.
+  **Found:** the L480's benchmark runs, 2026-11-28.
+- **What:** on kind the kubelet reports nothing for local-path
+  (host-path) volumes, so `bench-edge1`'s du probe filled them in. On
+  K3s the kubelet does report them, from statfs of the filesystem that
+  holds them, which on edge-1 is `/`. The harness kept the kubelet's
+  figure, so every volume read as about 12 GB used of 116 GB, and its
+  growth as everything written to the node ("5 GB a day"). Memory and
+  CPU were unaffected.
+- **Fix:** the probe's du figure now replaces the kubelet's for
+  host-path volumes, and samples without a probe drop them
+  (`cmd/bench-edge1/disk.go`). Checked on the L480 with `bench-edge1
+  sample`: ThunderID's database read 1.8 MiB of 1024 MiB.
+- **Left as is:** the 2026-11-28 L480 results keep their wrong volume
+  tables (the raw figures can't be recomputed); `002-edge1-footprint.md`
+  says so. If the first probe of a phase fails, that sample keeps the
+  kubelet's figure, since the harness doesn't know yet which volumes
+  are host-path.

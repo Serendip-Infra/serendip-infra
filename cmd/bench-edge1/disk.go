@@ -303,16 +303,26 @@ func (c *cluster) deleteStaleProbes(ctx context.Context, podPath string) {
 	}
 }
 
-// addHostPathUsage fills in volumes the kubelet didn't report, leaving
-// any it did as they are.
+// addHostPathUsage puts the probe's readings into a sample, over any the
+// kubelet gave for the same claims. On kind the kubelet reports nothing
+// for host-path volumes. On K3s it does report them, but from statfs of
+// the filesystem holding them (on edge-1, /), so every volume read as
+// the whole disk's use and its growth as everything written to the
+// node (2026-11-28 on the L480). du is the volume's own figure.
 func addHostPathUsage(s *Sample, usage map[string]VolumeUsage) {
 	for claim, u := range usage {
-		if _, ok := s.Volumes[claim]; ok {
-			continue
-		}
 		if s.Volumes == nil {
 			s.Volumes = map[string]VolumeUsage{}
 		}
 		s.Volumes[claim] = u
+	}
+}
+
+// dropVolumes removes claims from a sample: host-path volumes on a
+// sample without a probe reading, whose kubelet figure (if any) is the
+// whole filesystem's.
+func dropVolumes(s *Sample, claims map[string]bool) {
+	for claim := range claims {
+		delete(s.Volumes, claim)
 	}
 }
