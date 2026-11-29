@@ -1,6 +1,6 @@
 # Tasks: Spec 028, Incidents
 
-Status: Draft, 2026-11-29. Plan: `plan.md`. Epic #69.
+Status: Approved, 2026-11-29. Plan: `plan.md`. Epic #69.
 
 [P] can run beside the task before it. [A] can be handed to a subagent
 (tests, docs).

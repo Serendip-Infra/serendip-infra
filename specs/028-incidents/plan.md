@@ -1,6 +1,6 @@
 # Plan: Spec 028, Incidents
 
-Status: Draft, 2026-11-29.
+Status: Approved, 2026-11-29.
 
 Spec: `spec.md` (approved 2026-11-29). Epic #69.
 
