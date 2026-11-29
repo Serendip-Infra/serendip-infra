@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 night (spec 028 T001–T007 done, T008 next; #408 open until the L480 check; L480 package benchmark running)
+Last updated: 2026-11-29 night (spec 028 T001–T008 done, T009 next; #408 open until the L480 check; L480 package benchmark running)
 
 ## Current phase
 
@@ -87,8 +87,8 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   follow Sentinel's defaults (off, 5 hours; the user's choice); the one
   departure is the Resolved step and the postmortem.
   - **Task issues:** T001 #409 … T015 #423, all opened and linked under
-    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T007
-    ticked, and #409–#415 are closed (T007 checked 2026-11-29 night). From
+    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T008
+    ticked, and #409–#416 are closed (T008 checked 2026-11-29 night). From
     T007 on: commit with `Closes #N`, push, close the issue and tick #69
     as each task finishes.
   - **T001 done:** ADR 0026, the spec's answers, RP-116, RP-117.
@@ -122,9 +122,22 @@ user's request ("fix the bugs, clean up kind, then spec 028").
     a hand-opened Incident notifies its Alerts' rules' channels, or the
     Project's default channels; `serendipd` hands the evaluator's
     correlator to the API (`api.WithIncidentCorrelator`), one lock.
-  - **Next: T008** (`api/incident_timeline.go`, `GET
-    /v1/incidents/{id}/timeline`: route rule + catalogue entry + the
-    `docs/cli-and-mcp.md` row too, or the parity tests fail).
+  - **T008 done** (`7269505`, pushed; contract-guardian PASS, its
+    findings fixed): `api/incident_timeline.go`, `GET
+    /v1/incidents/{id}/timeline` built on read: Alerts, the Incident's own
+    audit rows, comments, and changes to affected resources (Components,
+    Applications, Environments, Alert rules, the Components' Deployments
+    there) and related ones (`graph.Dependencies`, new, plus
+    `Dependents`), 24 h before opening to closing. Status-only writes
+    skipped; a Secret counts only for value writes. 50-resource cap
+    (`omittedResources`), `truncated` past 1000 rows. Unreadable changes
+    keep kind, time and change only. Rule flag `readsOthers` puts the read
+    filter on the context; the timeline fails closed without it. RP-120
+    (a deleted resource's changes show hidden below `/`). On the
+    catalogue as `incidents_timeline`.
+  - **Next: T009** (CLI and MCP: plan decision 12's commands from the
+    catalogue plus `take`, `resolve`, `close`, `reopen`; MCP tool tests;
+    live against a local `serendipd`).
 
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
