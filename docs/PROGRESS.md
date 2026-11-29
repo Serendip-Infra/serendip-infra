@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 (spec 027 merged, PR #400; the L480 follow-ups done on `fix-l480-followups`, its PR waiting for the user's OK to merge)
+Last updated: 2026-11-29 afternoon (bug PRs #405–#407 merged, #408 open; L480 package benchmark running; spec 028 draft waiting for review)
 
 ## Current phase
 
@@ -36,12 +36,56 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
   2026-11-28 (checked in each issue's timeline). The milestone
   description says 024–036.
 
-**Current work (2026-11-29):** branch `fix-l480-followups` (two
-commits plus this file): the bench harness fix and the L480 write-up
-(steps 3 and 4 below). Its PR is opened by Yasindu007; merge it only
-after the user says so (then as `serendipinfra`, merge commit). **Next
-after it:** the optional package run (step 2), or spec 028, the user's
-choice.
+**Current work (2026-11-29, afternoon):** everything below was the
+user's request ("fix the bugs, clean up kind, then spec 028").
+- **Merged:** PR #404 (`fix-l480-followups`, `67a7908`): the bench
+  harness disk fix (RP-114) and the L480 write-up.
+- **Bug fixes, each its own `fix-*` branch and PR (opened by Yasindu007).
+  #405, #406 and #407 were MERGED on the user's word (`435eaa6`,
+  `0126893`, `318151c`; #399, #401, #402 closed). #408 stays open:**
+  - **#405** (`fix-component-unique-names`, closes #399): Component names
+    unique in their Application. 409 naming the other; store key
+    `resource.ComponentKey` via the new `SetResourceUniqueKey`;
+    **migration 0010** (keys the oldest of duplicates, notes the rest; an
+    unkeyed row gets its key on the first update once free). RP-113
+    closed. Live on kind.
+  - **#406** (`fix-component-delete-deployments`, closes #402): a
+    Component's Deployments go with it (`resource.GoesWithDependency`,
+    `graph.CascadeChildren`; `Descendants` and the store's cascade use
+    it). Plain delete is 409 naming them; `cascade=true` removes them.
+    Console Component delete cascades. RP-095 closed. Live on kind.
+  - **#407** (`fix-console-projects-environments`, closes #401): console
+    Projects list/create/page, Add environment (optionally promoted from
+    another, extending the pipeline). Live on kind in Chrome.
+  - **#408** (`fix-encryption-status`, closes #403): encryption status
+    from the API server's `/metrics` (transformer prefix of Secret
+    writes; data-less probe Secret when none; cached 5 min). RP-115
+    accepted. Live on kind (`off`, `NoEncryptionConfig`). **Don't merge
+    before the L480 check:** `on` now, then `off` after `k3s
+    secrets-encrypt disable` (needs the user's sudo; do it during the
+    daily-use rebuild).
+  - #405 and #406 both touch `api/topology_handler.go` and
+    `core/store/sqlite/store.go`: merge one, then check the other still
+    merges cleanly.
+- **Kind test bed `serendip-t018`:** running again (the old L480 tunnel
+  loop holding 30080 was killed). Cleaned: the 14 `t027*` Applications
+  and 3 orphaned Deployments deleted. Store copies: `t027/t027.db` (has
+  migration 0010 from the #405 build), `t027/s402/t027.db` (without; used
+  for #402/#401/#403), backup in `t027/backup-before-399/`. A
+  `serendipd-403.exe` may still be running on :8088.
+- **Package benchmark on the L480:** running since 05:31 UTC
+  (`~/bench/2026-11-29-l480-packages/run1`, console log beside it; the
+  desktop watcher task reports when it ends). Observability with load,
+  traffic, tracing, then a 61-minute disk phase with the fixed probe.
+  Then: record RP-089's package costs, then the **daily-use rebuild**
+  (the user's sudo steps, as before), the #408 check, `serendipd` from
+  `main` back as the service (`sudo systemctl enable --now serendipd`),
+  and `demo`/`web`/`web-and-api` recreated. The old daily store is in
+  `~/old-serendip-2026-11-29/`.
+- **Spec 028 (Incidents, epic #69):** `specs/028-incidents/spec.md`
+  drafted on `spec-028` (not committed), **waiting for the user's
+  review**. Sentinel-incident model, Incident Responder role, timeline
+  with audit-log changes, postmortem; AI and runbooks are spec 029.
 
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
