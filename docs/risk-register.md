@@ -2358,8 +2358,22 @@ The text below is the T013 record.
   the total difference, wasn't made.
 - **8 GB is enough** for edge-1 with Cilium (decided 2026-11-29): the
   platform, Cilium and one optional package leave about half the
-  budget free, so `--cni default` isn't recommended for 8 GB. The
-  builds and tracing packages haven't been measured on real hardware.
+  budget free, so `--cni default` isn't recommended for 8 GB.
+- **The packages on the L480** (2026-11-29, one run;
+  `profiles/edge-1/bench/002-edge1-footprint.md`):
+  - **Cilium:** its pods were 248 MiB at idle and 284 MiB with both
+    packages under load.
+  - **Observability:** +951 MiB idle beyond the platform, and +1184 MiB
+    at most under the log load.
+  - **Tracing:** +415 MiB.
+  - **Everything at once:** 3934 MiB at most, 64% of 8 GB less 2 GB.
+    So 8 GB still fits.
+  - **Against the stated requirements:** both packages' own pods match
+    the simulation, but the node overhead around them (kube-apiserver
+    and containerd, which live outside pods on K3s) doesn't. The stated
+    idle costs are about 340 and 235 MiB low on real hardware. Raising
+    them is open. Disk is under the stated figure: 878 MiB a day for
+    logs and traces, against 1226. Builds aren't measured yet.
 - **Revisit:**
   - on a 2-core node (a T470 or L470): Cilium's CPU there, and whether
     half a GiB still fits beside builds;

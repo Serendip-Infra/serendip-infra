@@ -307,11 +307,57 @@ runs, each on a fresh cluster with no packages. Raw data:
 - **Traefik (finding 4) costs 20–24 MiB and 1–3 mcores** at idle.
 - **8 GB is enough** (RP-089, decided 2026-11-29): the idle node is 32% of
   8 GB less 2 GB for the OS. A spot reading with the observability
-  package and nginx was about 3.1 GiB (working set). The builds and
-  tracing packages weren't measured here.
+  package and nginx was about 3.1 GiB (working set). The observability
+  and tracing packages were measured the next day (below); builds
+  weren't.
 - **The volume tables in both summaries are wrong** (RP-114, now fixed in
   the harness): every volume reads as the whole root filesystem (about
   12 GB) and its growth as everything written to the node. Ignore them.
+
+### The L480 with the observability and tracing packages (2026-11-29)
+
+One run, `bench-edge1 --package` on a fresh cluster, `serendipd` and the
+harness at `659bfb7` (with the disk fix, RP-114). The phases were: the
+platform; the observability package idle and then under the log load;
+HTTP traffic untraced and then traced; and a 60-minute disk phase,
+still under load and with tracing on. Raw data:
+`results/2026-11-29-l480-packages/run1/`.
+
+| Measure | The L480 | Stated (simulated T470) |
+|---|---|---|
+| Platform at idle (node) | 1975 MiB, 498 mcores | 1981 MiB |
+| Observability installed (create → Ready) | 3 m 10 s | — |
+| Observability idle, the node beyond the platform | **+951 MiB**, +119 mcores | +608 MiB, +21 mcores |
+| Observability's own pods, idle | 267 MiB, 35 mcores | ~275 MiB |
+| Observability under the log load, node max beyond the platform | **+1184 MiB** | +967 MiB peak |
+| Tracing (traced − untraced traffic), node mean | **+415 MiB** (+477 at max), +22 mcores | +180 MiB (+370 peak), +10 mcores |
+| Tracing's collector | 50 MiB, 5 mcores | ~50 MiB |
+| Heaviest node sample (disk phase, both packages, load) | 3934 MiB, 64% of 8 GB less 2 GB | — |
+| Logs store growth (disk phase, logs and traces) | 878 MiB a day | 496 (logs) + 730 (traces) |
+| Metrics store growth | 77 MiB a day | — |
+| `serendipd` | 28.2 → 29.0 (idle) → 30.0 MiB (disk phase), 0.4 → 5.7 mcores | — |
+| Cilium's pods | 248 MiB idle, 284 MiB in the disk phase | 236–302 MiB |
+| Log queries (the load driver) | 648, mean 0.90 s, max 6.4 s | — |
+
+- **The packages' own pods match the simulation**, but the node
+  overhead around them doesn't. Outside pods it grew by 674 MiB with
+  observability idle (1436 → 2110 MiB). On K3s, kube-apiserver and
+  containerd live in that overhead, and their share of the package
+  (the CRDs, the watches, the images' page cache) counts there, so
+  the stated idle cost is about 340 MiB low on real hardware. Tracing's
+  is about 235 MiB low, for the same reason.
+- **The summary's "Stated cost" line (1960 MiB peak)** mixes
+  in tracing, because the disk phase ran after tracing was installed.
+  The observability-only peak is the load phase's: +1184 MiB.
+- **Disk is under the stated figures:** 878 MiB a day for logs and
+  traces together, against 1226 stated. That's 2.6 GiB of the logs
+  store's 5 GiB after its 3 days. It's a 1-hour slope, so RP-063
+  still applies.
+- **8 GB still fits** (RP-089): everything at once under load peaks at
+  3.9 GiB, about 2.2 GiB under the 6 GiB budget.
+- **The stated requirements** (`providers/observability/openchoreo/requirements.go`)
+  still say what the simulated T470 measured. Whether to raise them to
+  these numbers is open (RP-089).
 
 ## Findings carried forward
 
