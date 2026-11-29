@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 (spec 027 done: T001 to T014; its PR #400 `spec-027` → `main` is open, waiting for `serendipinfra` to merge)
+Last updated: 2026-11-29 (spec 027 merged, PR #400; the L480 follow-ups done on `fix-l480-followups`, its PR waiting for the user's OK to merge)
 
 ## Current phase
 
@@ -36,6 +36,13 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
   2026-11-28 (checked in each issue's timeline). The milestone
   description says 024–036.
 
+**Current work (2026-11-29):** branch `fix-l480-followups` (two
+commits plus this file): the bench harness fix and the L480 write-up
+(steps 3 and 4 below). Its PR is opened by Yasindu007; merge it only
+after the user says so (then as `serendipinfra`, merge commit). **Next
+after it:** the optional package run (step 2), or spec 028, the user's
+choice.
+
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
    `run2/{result.json,summary.md}` are copied into
@@ -53,21 +60,24 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
    /opt/cni/bin/loopback && sudo reboot`, then `sudo ./serendip-agent
    bootstrap --cni cilium --confirm`, then copies the kubeconfig to
    `~/.kube/config`.
-3. **Step 6, record everything** on branch `spec-027` or a small branch:
-   - the L480 results;
-   - RP-089 (Cilium's cost is measured now);
-   - RP-083, closed with its clean-up;
-   - RP-096, its bug below;
-   - the harness disk bug;
-   - `operations.md`'s encryption steps, corrected;
-   - `002-edge1-footprint.md`.
-4. **Step 7, `bug` issues:**
-   - the console can't create Projects or Environments;
-   - RP-095 (a Component delete leaves an orphaned Deployment) was hit
-     on real hardware;
-   - Serendip reports encryption `on` while K3s has it disabled
-     (below);
-   - the harness's disk probe measures the whole filesystem on K3s.
+3. ~~Step 6, record everything~~: **done 2026-11-29** on branch
+   `fix-l480-followups` (PR, see "Current work" below):
+   - `002-edge1-footprint.md` "The L480: first real hardware", and
+     `results/2026-11-28-l480/` (run1, run2, a README) committed;
+   - RP-008 (the L480 measured; a 2-core node still to do), RP-083 (the
+     uninstall's leftovers and clean-up), RP-089 (Cilium 246–252 MiB on
+     the L480; **8 GB judged enough** with Cilium, my call, open to
+     change), RP-095 (hit on real hardware), RP-096 (the annotation
+     bug), new RP-114 (the harness disk bug, closed);
+   - `operations.md`: the Cilium uninstall clean-up and the encryption
+     steps as run on K3s 1.36; `secrets.md` and `bootstrap-agent.md`
+     point at them.
+   - **The harness disk bug is fixed** (`cmd/bench-edge1/disk.go`: du
+     wins over the kubelet's statfs for host-path volumes), checked on
+     the L480 with `bench-edge1 sample`.
+4. ~~Step 7, `bug` issues~~: **done 2026-11-29**: #401 (the console can't
+   create Projects or Environments), #402 (RP-095), #403 (encryption
+   `on` after a disable). The harness bug was fixed instead of filed.
 5. ~~Reinstall for daily use~~: **done 2026-11-29** (see T012 below).
    Was: a fresh cluster, `sudo systemctl enable
    --now serendipd` (move the old `~/.serendip/serendipd.db` and
@@ -78,8 +88,9 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      them are stale, so refill them.
    - The new `admin` password is in the Secret
      `serendip-identity/serendip-identity-admin`.
-6. **Spec 027 (Templates and a scaffolder, #68): DONE 2026-11-29 on
-   `spec-027` (pushed); PR open, not merged yet.** Spec, plan and tasks approved 2026-11-28 and
+6. **Spec 027 (Templates and a scaffolder, #68): DONE 2026-11-29.**
+   PR #400 merged by `serendipinfra` (`76ab602`, merge commit); #68 and
+   every task issue (#385–#398) are closed. Spec, plan and tasks approved 2026-11-28 and
    committed (`3575691`).
    - **T001 done** (`1a5b569`): spec rewording, ADR 0025, the
      provider's unmapped-field test, RP-104 to RP-108.
@@ -180,10 +191,6 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      criterion 1–14 PASS, F1 fixed, F2 = bug #399), epic #68's body
      rewritten DONE, PR #400 `spec-027` → `main` (`Closes #68`)
      opened as Yasindu007.
-   - **Next:** `serendipinfra` merges PR #400 with a merge commit (that
-     closes #68); then check #68 and #385–#398 are all closed. After
-     that, the L480 items in "Resume here" (steps 2–4) or the next spec,
-     the user's choice.
    - **The L480 now (daily use):** a fresh cluster (2026-11-28 evening),
      no packages. `serendipd` runs `spec-027` `409718d`
      (`~/.serendip/bin/serendipd`; `serendipd.ae70292` and

@@ -386,7 +386,7 @@ doesn't prove that Secrets written earlier were re-encrypted, and the
 message for `on` says so. The key sits on the server's own disk, so
 encryption protects a copied datastore, not a stolen disk.
 
-**Known bug (RP-096):** K3s never changes or removes the annotation, not
+**Known bug (RP-096, #403):** K3s never changes or removes the annotation, not
 even on `k3s secrets-encrypt disable`, so `on` outlives a disable
 (checked on the L480). The API server's storage-transformation metrics
 are the planned signal.

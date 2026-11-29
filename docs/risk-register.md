@@ -115,8 +115,8 @@ purpose), **Closed** (fixed).
 | RP-092 | The trace collector accepts spans from any pod, with only a memory limit: one Component can fill the shared logs store | Availability (logs, traces); footprint (disk) | Accepted | Spec 025 T014 |
 | RP-093 | Hubble's request metrics carry source and destination pods, so their series grow with pod pairs; not counted at the bench | Footprint (Prometheus memory, disk) | Watch | Spec 025 plan; T015 |
 | RP-094 | OpenBao stayed sealed after its pod restarts, until `serendipd` restarted; it's now unsealed again with the stored key | Availability (secrets, secret variables) | Closed | Spec 026 T009; fixed T012 |
-| RP-095 | Deleting a Component leaves its Deployments behind, waiting for it | Behaviour (clean-up) | Open | Spec 026 T009 |
-| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug) | Security | Accepted | Spec 026 plan; T005 |
+| RP-095 | Deleting a Component leaves its Deployments behind, waiting for it | Behaviour (clean-up) | Open (bug #402) | Spec 026 T009 |
+| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug #403) | Security | Accepted | Spec 026 plan; T005 |
 | RP-097 | Secret references aren't part of a release, so a rollback keeps today's references | Behaviour | Decided | Spec 026 plan decision 5 |
 | RP-098 | A rotation rolls every Deployment using the Secret, and rotating any one of a Deployment's Secrets rolls it | Availability (single replicas) | Accepted | Spec 026 plan |
 | RP-099 | Every Deployment rolls once on the upgrade to spec 026; a downgrade drops secret variables from running pods | Availability (upgrade, downgrade) | Accepted | Spec 026 T001, T009, T010 |
@@ -2529,8 +2529,8 @@ The text below is the T013 record.
   409 naming the Deployments (as Secrets do), or delete them by cascade
   as Applications do.
 - **Hit on real hardware** (the L480, 2026-11-28) and again in spec 027's
-  criterion 11: the records were left, reading `Ready=False`. Tracked
-  as a `bug` issue.
+  criterion 11: the records were left, reading `Ready=False`. Bug
+  #402.
 
 ## RP-096 — Secret variables rest in the cluster as plain Secrets
 
@@ -2562,8 +2562,7 @@ The text below is the T013 record.
     `k8s:enc:aescbc:v1:` for encrypted writes and `identity` for plain
     ones (and `apiserver_encryption_config_controller_last_config_info`
     carries the config's hash). The fix has to decide what to report
-    when no Secret was written since the API server started. Tracked as
-    a `bug` issue;
+    when no Secret was written since the API server started. Bug #403;
   - the steps to turn it on or off for an existing install were run on
     the L480, both ways, and `operations.md` now has the ones that work
     (wait for `/readyz`, then `reencrypt --force --skip`);
