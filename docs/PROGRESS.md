@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 evening (spec 028 T001–T006 done, T007 next; #408 open until the L480 check; L480 package benchmark running)
+Last updated: 2026-11-29 night (spec 028 T001–T007 done, T008 next; #408 open until the L480 check; L480 package benchmark running)
 
 ## Current phase
 
@@ -87,8 +87,8 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   follow Sentinel's defaults (off, 5 hours; the user's choice); the one
   departure is the Resolved step and the postmortem.
   - **Task issues:** T001 #409 … T015 #423, all opened and linked under
-    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T006
-    ticked, and #409–#414 are closed (checked 2026-11-29 evening). From
+    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T007
+    ticked, and #409–#415 are closed (T007 checked 2026-11-29 night). From
     T007 on: commit with `Closes #N`, push, close the issue and tick #69
     as each task finishes.
   - **T001 done:** ADR 0026, the spec's answers, RP-116, RP-117.
@@ -106,10 +106,24 @@ user's request ("fix the bugs, clean up kind, then spec 028").
     `serendip.incident.v1` webhook, Alert retention skips Alerts in
     non-closed Incidents.
   - **T006 done:** `sqlite.PurgeClosedIncidents`, run in the hourly pass.
-  - **Next: T007** (API: `api/incident_handler.go`, routes in plan
-    decision 10; `serendipd` wiring of `Stores.Incidents`, `NextIncident`,
-    `PurgeIncidents` too). The generic `/v1/incidents` mount in
-    `api/server.go` (spec 001's) is replaced there.
+  - **T007 done** (`de21893`, pushed; contract-guardian PASS, its
+    non-blocking findings fixed): `api/incident_handler.go` (all of plan
+    decision 10's routes except the timeline), `targetIncidentComment`
+    (a comment's DELETE Approval names the comment; `IncidentComment` in
+    `nestedPaths`/`approvableNested`), correlator `OpenByHand`,
+    `EditAlerts`, `Edit` (`core/reconcile/incident_edit.go`),
+    `resource.IncidentAffected`, `IncidentStatus.Notify`. A person's
+    resolve, reopen or higher severity notifies the Incident's channels
+    (`api.WithIncidentDelivery` wakes the loop). `serendipd` now places
+    Alerts into Incidents, runs Incident retention, and clears a deleted
+    Incident's Alerts in the approval clean-up. Incident is on MCP
+    (`incidents_*`, list capped at 20 for agents). Status-route refusals
+    are 422. RP-118 (by-hand Incidents never notify: no Project default
+    channels exist; plan decision 5 amended), RP-119 (rare double
+    placement: the API's correlator isn't the evaluator's).
+  - **Next: T008** (`api/incident_timeline.go`, `GET
+    /v1/incidents/{id}/timeline`: route rule + catalogue entry + the
+    `docs/cli-and-mcp.md` row too, or the parity tests fail).
 
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
