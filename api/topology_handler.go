@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
@@ -91,7 +92,31 @@ func (h *ComponentHandler) admit(ctx context.Context, v workloadView, c resource
 	if ctx, err = h.source.check(ctx, v, c, current); err != nil {
 		return ctx, err
 	}
-	return h.checkSecretEnv(ctx, v, c, current)
+	if ctx, err = h.checkSecretEnv(ctx, v, c, current); err != nil {
+		return ctx, err
+	}
+	return ctx, h.checkUniqueName(ctx, c)
+}
+
+// checkUniqueName refuses a name another Component of the same
+// Application already has (bug #399), naming it: 409, like a taken
+// template version label. The store's unique key (resource.ComponentKey)
+// catches a race past this check.
+func (h *ComponentHandler) checkUniqueName(ctx context.Context, c resource.Component) error {
+	appID := owner(c.Metadata, resource.KindApplication)
+	if appID == "" || h.comps == nil {
+		return nil
+	}
+	siblings, err := h.comps.List(ctx, store.ListOptions{OwnerID: appID})
+	if err != nil {
+		return err
+	}
+	for _, s := range siblings {
+		if s.Metadata.ID != c.Metadata.ID && s.Metadata.Name == c.Metadata.Name {
+			return deployRefuse(http.StatusConflict, "already exists", "metadata.name: Component %s in this Application is already named %s; choose another name", s.Metadata.ID, c.Metadata.Name)
+		}
+	}
+	return nil
 }
 
 // checkDependencies checks c's dependencies against the Components they
@@ -315,6 +340,40 @@ func (h *ComponentHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if len(callers) > 0 {
 		h.fail(w, r, deployRefuse(http.StatusConflict, "conflict", "Component %s depends on this one; remove that dependency first", callers[0].Metadata.Name))
 		return
+	}
+	// Its Deployments go with it, but only when asked (bug #402): a plain
+	// delete names them, as a resource with children does.
+	if r.URL.Query().Get("cascade") != "true" && h.view != nil {
+		all, err := h.view.deployments(r.Context())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		// Name only those the caller may read; count the rest.
+		var names []string
+		hidden := 0
+		for _, d := range all {
+			if d.Spec.Component != c.Metadata.ID {
+				continue
+			}
+			ok, err := allowedAt(r.Context(), policy.Action{Name: "serendip/deployments/read"}, resource.Scope{Kind: resource.KindDeployment, ID: d.Metadata.ID})
+			if err != nil {
+				h.fail(w, r, err)
+				return
+			}
+			if ok {
+				names = append(names, d.Metadata.Name+" ("+d.Metadata.ID+")")
+			} else {
+				hidden++
+			}
+		}
+		if hidden > 0 {
+			names = append(names, fmt.Sprintf("%d you can't read", hidden))
+		}
+		if len(names) > 0 {
+			h.fail(w, r, deployRefuse(http.StatusConflict, "resource has children", "Component %s has Deployments: %s; delete with cascade=true to remove them too", c.Metadata.Name, strings.Join(names, ", ")))
+			return
+		}
 	}
 	h.ResourceHandler.Delete(w, r)
 }

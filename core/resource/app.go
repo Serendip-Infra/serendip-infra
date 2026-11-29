@@ -52,6 +52,18 @@ type ComponentSpec struct {
 	CreatedFrom *TemplateOrigin `json:"createdFrom,omitempty"`
 }
 
+// ComponentKey is a Component's unique key in the store: its
+// Application and its name, so two Components of one Application can't
+// share a name (bug #399). A Component without an Application has no key.
+func ComponentKey(c Resource[ComponentSpec, ComponentStatus]) string {
+	for _, o := range c.Metadata.OwnerRefs {
+		if o.Kind == KindApplication && o.ID != "" && c.Metadata.Name != "" {
+			return o.ID + "/" + c.Metadata.Name
+		}
+	}
+	return ""
+}
+
 // ComponentDependency is one call to another Component's port: Env names
 // the variable that receives its address.
 type ComponentDependency struct {

@@ -259,6 +259,13 @@ ADR 0019 records the decisions; this is how they're built. Code:
 `topology_handler.go`, and the provider's `deployments.go`, `runtime.go`,
 `schema.go` and `platform.go`.
 
+**In the console** (bug #401): Projects (`/projects`) lists them and
+creates one, and a Project's page adds Environments. An Environment can be
+promoted from an existing one, which adds that step to the Project's
+pipeline (a second write; if it fails the Environment stays and the page
+says so). Before, only the CLI and API could, and a first Application made
+in the console had no Project to deploy through.
+
 ### Deploying, promoting, rolling back
 
 - **A `Deployment`** (owned by its Environment, `depends-on` its Component)
@@ -740,8 +747,8 @@ provider's `secretenv.go`.
   the Secret (the new pods wait for it).
 - **Clean-up:** `Undeploy`, an emptied list, and a Component delete
   (in every Environment it's bound to) delete the Secret; not-found is
-  done. Deleting the namespace removes it too. A Component delete still
-  leaves its Deployment records behind (RP-095).
+  done. Deleting the namespace removes it too. A Component's Deployments
+  go with it on a cascade (bug #402, RP-095 closed).
 - **Upgrade:** the type changed, and it's part of the release hash, so
   every Deployment following the latest rolled once. A pinned one
   reports `NeedsNewRelease` if it gains secret variables. A downgrade

@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 
 const nav: Array<{ label: string; to?: string }> = [
   { label: "Overview", to: "/" },
+  { label: "Projects", to: "/projects" },
   { label: "Applications", to: "/applications" },
   { label: "Secrets", to: "/secrets" },
   { label: "Approvals", to: "/approvals" },

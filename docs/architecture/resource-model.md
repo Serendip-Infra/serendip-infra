@@ -53,7 +53,8 @@ was owned by one Environment; migration 0008 moved existing ones up.
   `image`, `ports` (`[{name, port, expose}]`), a plain `env` map and, since
   spec 020, `dependencies` (`[{component, port, env}]`: calls to other
   Components of the same Application). It is owned by exactly one
-  Application. It runs nowhere by itself: it's `Released` once its current
+  Application, and its name is unique within it (409 naming the other;
+  the store's unique key backs it, bug #399). It runs nowhere by itself: it's `Released` once its current
   spec is a release.
   - **`createdFrom`** (spec 027, on Applications and Components):
     `resource.TemplateOrigin`, the template's ID and name, the version's
@@ -91,6 +92,12 @@ was owned by one Environment; migration 0008 moved existing ones up.
   `endpoints`. At most one per Component per Environment. Deploying,
   promoting and rolling back write it; undeploying deletes it, through an
   Approval. Releases themselves are provider-reported, not a kind.
+  **It goes with its Component** (bug #402): though its Environment owns
+  it, a delete treats its `depends-on` edge to the Component as an owns
+  edge (`resource.GoesWithDependency`, `graph.CascadeChildren`). A plain
+  Component delete with Deployments answers 409 naming them;
+  `cascade=true` (and an Application's or Project's cascade) removes
+  them, each checked for delete and listed in the Approval.
 
 ### Templates (spec 027)
 

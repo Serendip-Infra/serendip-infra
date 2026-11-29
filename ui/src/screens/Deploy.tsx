@@ -75,7 +75,7 @@ export function DeployTab({ app, comp }: { app: Application; comp: Component }) 
 
   if (!projectId) {
     return (
-      <EmptyState title="Not in a Project">
+      <EmptyState title="Not in a Project" action={<Link to="/projects">Go to projects</Link>}>
         This application isn't in a Project, so it has no Environments to deploy to. Applications created in a Project deploy through its pipeline.
       </EmptyState>
     );

@@ -364,6 +364,7 @@ func TestComponentSource(t *testing.T) {
 	// An image Component doesn't need it.
 	img := sourceComponent(w.app, nil)
 	img["spec"] = map[string]any{"image": "nginx"}
+	img["metadata"].(map[string]any)["name"] = "from-image" // names are unique in an Application (#399)
 	w.call(t, "tok-devops", http.MethodPost, "/v1/components", img, http.StatusCreated)
 
 	w.registry.SetReadiness("build", provider.Readiness{Ready: true, Reason: "Ready"})

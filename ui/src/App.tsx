@@ -19,6 +19,7 @@ import { DeploymentConfigure } from "./screens/Deploy";
 import { ApplicationTopology } from "./screens/Topology";
 import { PackagesPage, PlatformPage } from "./screens/Platform";
 import { Overview } from "./screens/Overview";
+import { NewProject, ProjectDetail, ProjectList } from "./screens/Projects";
 import { SignIn } from "./screens/SignIn";
 import { CreateFromTemplate, TemplateDetail, TemplateGallery } from "./screens/Templates";
 
@@ -95,6 +96,9 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
     const scope = parseScopeParam(query.get("scope"));
     return scope ? <AccessPage scope={scope} /> : <NotFound />;
   }
+  if (path === "/projects") return <ProjectList />;
+  if (path === "/projects/new") return <NewProject />;
+  if ((p = match("/projects/:id", path))) return <ProjectDetail id={p.id!} />;
   if (path === "/applications") return <ApplicationList />;
   if (path === "/applications/new") return <NewApplication />;
   if (path === "/applications/templates") return <TemplateGallery />;
