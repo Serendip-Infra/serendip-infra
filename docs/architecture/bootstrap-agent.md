@@ -150,8 +150,9 @@ Serendip-specific surprises in either direction.
   with no cache), so `--timeout` defaults to 10 minutes with `cilium`
   (5 with `default`; RP-083).
 - Changing the CNI later is a reinstall (`operations.md`,
-  "Networking"); what `k3s-uninstall.sh` leaves of Cilium on a real host
-  isn't checked yet.
+  "Networking"). `k3s-uninstall.sh` leaves Cilium's links, BPF maps,
+  iptables rules and CNI files behind; the clean-up (delete three files,
+  then reboot) is in `operations.md` (RP-083).
 
 **Spec 026: secrets encryption is on.** With either CNI, K3s gets
 `--secrets-encryption` (first in `INSTALL_K3S_EXEC`), so Secrets rest

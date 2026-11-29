@@ -1,0 +1,5348 @@
+{
+  "startedAt": "2026-11-28T11:47:29.918844085Z",
+  "machine": {
+    "hostOS": "linux/amd64",
+    "hostCPU": "Intel(R) Core(TM) i5-8250U CPU @ 1.60GHz",
+    "nodeName": "serendip-l480",
+    "nodeKernel": "6.8.0-151-generic",
+    "nodeOSImage": "Ubuntu 24.04.5 LTS",
+    "containerRuntime": "containerd://2.3.4-k3s1.36",
+    "kubeletVersion": "v1.36.4+k3s1",
+    "nodeCPUCapacity": "8",
+    "nodeMemoryCapacity": "7892580Ki"
+  },
+  "simulation": {},
+  "settleSeconds": 180,
+  "sampleIntervalSeconds": 10,
+  "workloadComponents": 3,
+  "platform": {
+    "groups": {
+      "Application platform: control plane": {
+        "cpuMillicores": {
+          "mean": 11.374241249999999,
+          "max": 15.269971
+        },
+        "memoryMiB": {
+          "mean": 55.669270833333336,
+          "max": 56.76953125
+        }
+      },
+      "Application platform: data plane": {
+        "cpuMillicores": {
+          "mean": 0.07275325,
+          "max": 0.505739
+        },
+        "memoryMiB": {
+          "mean": 6.5224609375,
+          "max": 6.7421875
+        }
+      },
+      "Certificates (cert-manager)": {
+        "cpuMillicores": {
+          "mean": 4.623977833333332,
+          "max": 6.440524
+        },
+        "memoryMiB": {
+          "mean": 70.45638020833333,
+          "max": 75.23828125
+        }
+      },
+      "Gateway (kgateway)": {
+        "cpuMillicores": {
+          "mean": 12.469633416666667,
+          "max": 17.140746
+        },
+        "memoryMiB": {
+          "mean": 57.462565104166664,
+          "max": 60.8828125
+        }
+      },
+      "Identity (ThunderID)": {
+        "cpuMillicores": {
+          "mean": 0.6750361666666667,
+          "max": 1.499684
+        },
+        "memoryMiB": {
+          "mean": 12.016276041666666,
+          "max": 12.12890625
+        }
+      },
+      "Kubernetes system": {
+        "cpuMillicores": {
+          "mean": 20.52599475,
+          "max": 23.979646
+        },
+        "memoryMiB": {
+          "mean": 66.275390625,
+          "max": 67.60546875
+        }
+      },
+      "Networking (Cilium)": {
+        "cpuMillicores": {
+          "mean": 92.67874416666666,
+          "max": 100.947911
+        },
+        "memoryMiB": {
+          "mean": 251.56803385416666,
+          "max": 267.75
+        }
+      },
+      "Secrets (OpenBao)": {
+        "cpuMillicores": {
+          "mean": 14.152427666666668,
+          "max": 15.590605
+        },
+        "memoryMiB": {
+          "mean": 17.941080729166668,
+          "max": 18.98828125
+        }
+      }
+    },
+    "pods": [
+      {
+        "name": "kube-system/cilium-8svvq",
+        "group": "Networking (Cilium)",
+        "memoryMiB": {
+          "mean": 197.52571614583334,
+          "max": 209.0078125
+        },
+        "cpuMillicores": {
+          "mean": 72.88810350000001,
+          "max": 81.949736
+        }
+      },
+      {
+        "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+        "group": "Networking (Cilium)",
+        "memoryMiB": {
+          "mean": 39.575520833333336,
+          "max": 44.3203125
+        },
+        "cpuMillicores": {
+          "mean": 11.172795333333331,
+          "max": 12.763448
+        }
+      },
+      {
+        "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+        "group": "Gateway (kgateway)",
+        "memoryMiB": {
+          "mean": 37.894205729166664,
+          "max": 41.34765625
+        },
+        "cpuMillicores": {
+          "mean": 3.253234833333334,
+          "max": 7.939993
+        }
+      },
+      {
+        "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+        "group": "Certificates (cert-manager)",
+        "memoryMiB": {
+          "mean": 30.010091145833332,
+          "max": 31.24609375
+        },
+        "cpuMillicores": {
+          "mean": 1.5246479166666667,
+          "max": 3.686695
+        }
+      },
+      {
+        "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+        "group": "Certificates (cert-manager)",
+        "memoryMiB": {
+          "mean": 27.557942708333332,
+          "max": 28.53515625
+        },
+        "cpuMillicores": {
+          "mean": 2.061727,
+          "max": 4.249184
+        }
+      },
+      {
+        "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+        "group": "Application platform: control plane",
+        "memoryMiB": {
+          "mean": 22.234375,
+          "max": 22.328125
+        },
+        "cpuMillicores": {
+          "mean": 9.42391075,
+          "max": 11.578529
+        }
+      },
+      {
+        "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 22.20703125,
+          "max": 22.9765625
+        },
+        "cpuMillicores": {
+          "mean": 12.380766166666666,
+          "max": 15.871927
+        }
+      },
+      {
+        "name": "kube-system/traefik-59b7647586-z6jvh",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 19.591145833333332,
+          "max": 20.0390625
+        },
+        "cpuMillicores": {
+          "mean": 1.14356625,
+          "max": 4.207728
+        }
+      },
+      {
+        "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+        "group": "Gateway (kgateway)",
+        "memoryMiB": {
+          "mean": 19.568359375,
+          "max": 19.66796875
+        },
+        "cpuMillicores": {
+          "mean": 9.216398583333332,
+          "max": 9.693762
+        }
+      },
+      {
+        "name": "serendip-system/openbao-0",
+        "group": "Secrets (OpenBao)",
+        "memoryMiB": {
+          "mean": 17.941080729166668,
+          "max": 18.98828125
+        },
+        "cpuMillicores": {
+          "mean": 14.152427666666668,
+          "max": 15.590605
+        }
+      },
+      {
+        "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+        "group": "Application platform: control plane",
+        "memoryMiB": {
+          "mean": 14.992838541666666,
+          "max": 15.87890625
+        },
+        "cpuMillicores": {
+          "mean": 0.6294175,
+          "max": 2.040208
+        }
+      },
+      {
+        "name": "kube-system/coredns-54996dc9b4-9lbpk",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 14.58203125,
+          "max": 15.36328125
+        },
+        "cpuMillicores": {
+          "mean": 6.77017625,
+          "max": 7.319404
+        }
+      },
+      {
+        "name": "kube-system/cilium-envoy-wc95j",
+        "group": "Networking (Cilium)",
+        "memoryMiB": {
+          "mean": 14.466796875,
+          "max": 14.484375
+        },
+        "cpuMillicores": {
+          "mean": 8.617845333333333,
+          "max": 9.389206
+        }
+      },
+      {
+        "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+        "group": "Certificates (cert-manager)",
+        "memoryMiB": {
+          "mean": 12.888346354166666,
+          "max": 15.4609375
+        },
+        "cpuMillicores": {
+          "mean": 1.0376029166666665,
+          "max": 1.269261
+        }
+      },
+      {
+        "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+        "group": "Identity (ThunderID)",
+        "memoryMiB": {
+          "mean": 12.016276041666666,
+          "max": 12.12890625
+        },
+        "cpuMillicores": {
+          "mean": 0.6750361666666667,
+          "max": 1.499684
+        }
+      },
+      {
+        "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+        "group": "Application platform: control plane",
+        "memoryMiB": {
+          "mean": 9.926106770833334,
+          "max": 10.10546875
+        },
+        "cpuMillicores": {
+          "mean": 0.76428025,
+          "max": 2.506352
+        }
+      },
+      {
+        "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 8.945963541666666,
+          "max": 8.94921875
+        },
+        "cpuMillicores": {
+          "mean": 0.2314860833333333,
+          "max": 0.606463
+        }
+      },
+      {
+        "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+        "group": "Application platform: control plane",
+        "memoryMiB": {
+          "mean": 8.515950520833334,
+          "max": 8.828125
+        },
+        "cpuMillicores": {
+          "mean": 0.5566327499999999,
+          "max": 1.452521
+        }
+      },
+      {
+        "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+        "group": "Application platform: data plane",
+        "memoryMiB": {
+          "mean": 6.5224609375,
+          "max": 6.7421875
+        },
+        "cpuMillicores": {
+          "mean": 0.07275325,
+          "max": 0.505739
+        }
+      },
+      {
+        "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 0.94921875,
+          "max": 0.94921875
+        },
+        "cpuMillicores": {
+          "mean": 0,
+          "max": 0
+        }
+      }
+    ],
+    "nodeCpuMillicores": {
+      "mean": 526.7296303333334,
+      "max": 656.240126
+    },
+    "nodeMemoryMiB": {
+      "mean": 1964.5934244791667,
+      "max": 1982.69921875
+    },
+    "nodeOverheadMiB": {
+      "mean": 1426.6819661458333,
+      "max": 1443.71875
+    },
+    "nodeOverheadMillicores": {
+      "mean": 370.15682183333325,
+      "max": 500.300156
+    },
+    "nodeFsUsedMiB": 11936.625,
+    "imageFsUsedMiB": 3154.921875,
+    "volumes": [
+      {
+        "name": "serendip-identity/thunderid-certs-pvc",
+        "group": "Identity (ThunderID)",
+        "firstUsedMiB": 11919.80078125,
+        "lastUsedMiB": 11926.7109375,
+        "capacityMiB": 118554.671875,
+        "intervals": 11,
+        "spanSeconds": 115.505315903
+      },
+      {
+        "name": "serendip-identity/thunderid-database-pvc",
+        "group": "Identity (ThunderID)",
+        "firstUsedMiB": 11919.80078125,
+        "lastUsedMiB": 11926.7109375,
+        "capacityMiB": 118554.671875,
+        "intervals": 11,
+        "spanSeconds": 115.505315903
+      },
+      {
+        "name": "serendip-identity/thunderid-secrets-pvc",
+        "group": "Identity (ThunderID)",
+        "firstUsedMiB": 11919.80078125,
+        "lastUsedMiB": 11926.7109375,
+        "capacityMiB": 118554.671875,
+        "intervals": 11,
+        "spanSeconds": 115.505315903
+      },
+      {
+        "name": "serendip-system/openbao-data",
+        "group": "Secrets (OpenBao)",
+        "firstUsedMiB": 11919.8046875,
+        "lastUsedMiB": 11926.8671875,
+        "capacityMiB": 118554.671875,
+        "intervals": 11,
+        "spanSeconds": 115.505315903
+      }
+    ]
+  },
+  "workload": {
+    "groups": {
+      "Application platform: control plane": {
+        "cpuMillicores": {
+          "mean": 13.15321125,
+          "max": 17.745612
+        },
+        "memoryMiB": {
+          "mean": 66.10579427083333,
+          "max": 66.22265625
+        }
+      },
+      "Application platform: data plane": {
+        "cpuMillicores": {
+          "mean": 0.12492941666666667,
+          "max": 0.653091
+        },
+        "memoryMiB": {
+          "mean": 7.474283854166667,
+          "max": 7.90234375
+        }
+      },
+      "Certificates (cert-manager)": {
+        "cpuMillicores": {
+          "mean": 4.456828833333333,
+          "max": 6.845721
+        },
+        "memoryMiB": {
+          "mean": 69.08756510416667,
+          "max": 69.2421875
+        }
+      },
+      "Gateway (kgateway)": {
+        "cpuMillicores": {
+          "mean": 11.733282500000001,
+          "max": 14.481098
+        },
+        "memoryMiB": {
+          "mean": 59.180013020833336,
+          "max": 63.3203125
+        }
+      },
+      "Identity (ThunderID)": {
+        "cpuMillicores": {
+          "mean": 0.6657223333333333,
+          "max": 1.549736
+        },
+        "memoryMiB": {
+          "mean": 12.021158854166666,
+          "max": 12.02734375
+        }
+      },
+      "Kubernetes system": {
+        "cpuMillicores": {
+          "mean": 20.171649416666668,
+          "max": 24.558408
+        },
+        "memoryMiB": {
+          "mean": 71.58333333333333,
+          "max": 72.59765625
+        }
+      },
+      "Networking (Cilium)": {
+        "cpuMillicores": {
+          "mean": 96.57046124999998,
+          "max": 107.625799
+        },
+        "memoryMiB": {
+          "mean": 254.1064453125,
+          "max": 254.7109375
+        }
+      },
+      "Secrets (OpenBao)": {
+        "cpuMillicores": {
+          "mean": 13.868117583333335,
+          "max": 14.944919
+        },
+        "memoryMiB": {
+          "mean": 18.516276041666668,
+          "max": 18.72265625
+        }
+      },
+      "Workloads": {
+        "cpuMillicores": {
+          "mean": 0,
+          "max": 0
+        },
+        "memoryMiB": {
+          "mean": 21.55859375,
+          "max": 21.55859375
+        }
+      }
+    },
+    "pods": [
+      {
+        "name": "kube-system/cilium-8svvq",
+        "group": "Networking (Cilium)",
+        "memoryMiB": {
+          "mean": 200.9951171875,
+          "max": 201.59375
+        },
+        "cpuMillicores": {
+          "mean": 75.70157766666667,
+          "max": 84.054707
+        }
+      },
+      {
+        "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+        "group": "Gateway (kgateway)",
+        "memoryMiB": {
+          "mean": 39.129231770833336,
+          "max": 43.26953125
+        },
+        "cpuMillicores": {
+          "mean": 3.206984333333333,
+          "max": 5.940501
+        }
+      },
+      {
+        "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+        "group": "Networking (Cilium)",
+        "memoryMiB": {
+          "mean": 38.024739583333336,
+          "max": 38.03515625
+        },
+        "cpuMillicores": {
+          "mean": 11.024829666666669,
+          "max": 13.570767
+        }
+      },
+      {
+        "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+        "group": "Application platform: control plane",
+        "memoryMiB": {
+          "mean": 32.228190104166664,
+          "max": 32.26171875
+        },
+        "cpuMillicores": {
+          "mean": 11.365862333333332,
+          "max": 16.346941
+        }
+      },
+      {
+        "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+        "group": "Certificates (cert-manager)",
+        "memoryMiB": {
+          "mean": 29.7431640625,
+          "max": 29.74609375
+        },
+        "cpuMillicores": {
+          "mean": 1.4130502500000002,
+          "max": 1.954125
+        }
+      },
+      {
+        "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+        "group": "Certificates (cert-manager)",
+        "memoryMiB": {
+          "mean": 26.755859375,
+          "max": 26.875
+        },
+        "cpuMillicores": {
+          "mean": 2.004127,
+          "max": 4.364466
+        }
+      },
+      {
+        "name": "kube-system/traefik-59b7647586-z6jvh",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 23.600911458333332,
+          "max": 24.53515625
+        },
+        "cpuMillicores": {
+          "mean": 0.9748528333333333,
+          "max": 3.842208
+        }
+      },
+      {
+        "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 23.234700520833332,
+          "max": 23.3828125
+        },
+        "cpuMillicores": {
+          "mean": 12.229691833333332,
+          "max": 16.774151
+        }
+      },
+      {
+        "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+        "group": "Gateway (kgateway)",
+        "memoryMiB": {
+          "mean": 20.05078125,
+          "max": 20.05078125
+        },
+        "cpuMillicores": {
+          "mean": 8.526298166666665,
+          "max": 8.868214
+        }
+      },
+      {
+        "name": "serendip-system/openbao-0",
+        "group": "Secrets (OpenBao)",
+        "memoryMiB": {
+          "mean": 18.516276041666668,
+          "max": 18.72265625
+        },
+        "cpuMillicores": {
+          "mean": 13.868117583333335,
+          "max": 14.944919
+        }
+      },
+      {
+        "name": "kube-system/cilium-envoy-wc95j",
+        "group": "Networking (Cilium)",
+        "memoryMiB": {
+          "mean": 15.086588541666666,
+          "max": 15.09765625
+        },
+        "cpuMillicores": {
+          "mean": 9.844053916666667,
+          "max": 10.124973
+        }
+      },
+      {
+        "name": "kube-system/coredns-54996dc9b4-9lbpk",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 14.9033203125,
+          "max": 15.34375
+        },
+        "cpuMillicores": {
+          "mean": 6.692647583333334,
+          "max": 7.393861
+        }
+      },
+      {
+        "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+        "group": "Application platform: control plane",
+        "memoryMiB": {
+          "mean": 14.5078125,
+          "max": 14.515625
+        },
+        "cpuMillicores": {
+          "mean": 0.3285976666666666,
+          "max": 1.254094
+        }
+      },
+      {
+        "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+        "group": "Certificates (cert-manager)",
+        "memoryMiB": {
+          "mean": 12.588541666666666,
+          "max": 12.8203125
+        },
+        "cpuMillicores": {
+          "mean": 1.0396515833333333,
+          "max": 2.007126
+        }
+      },
+      {
+        "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+        "group": "Identity (ThunderID)",
+        "memoryMiB": {
+          "mean": 12.021158854166666,
+          "max": 12.02734375
+        },
+        "cpuMillicores": {
+          "mean": 0.6657223333333333,
+          "max": 1.549736
+        }
+      },
+      {
+        "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+        "group": "Application platform: control plane",
+        "memoryMiB": {
+          "mean": 10.324869791666666,
+          "max": 10.375
+        },
+        "cpuMillicores": {
+          "mean": 0.8332526666666668,
+          "max": 2.171132
+        }
+      },
+      {
+        "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+        "group": "Application platform: control plane",
+        "memoryMiB": {
+          "mean": 9.044921875,
+          "max": 9.10546875
+        },
+        "cpuMillicores": {
+          "mean": 0.6254985833333334,
+          "max": 1.083871
+        }
+      },
+      {
+        "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 8.895182291666666,
+          "max": 8.953125
+        },
+        "cpuMillicores": {
+          "mean": 0.27445716666666664,
+          "max": 0.837099
+        }
+      },
+      {
+        "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+        "group": "Application platform: data plane",
+        "memoryMiB": {
+          "mean": 7.474283854166667,
+          "max": 7.90234375
+        },
+        "cpuMillicores": {
+          "mean": 0.12492941666666667,
+          "max": 0.653091
+        }
+      },
+      {
+        "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+        "group": "Workloads",
+        "memoryMiB": {
+          "mean": 7.21484375,
+          "max": 7.21484375
+        },
+        "cpuMillicores": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      {
+        "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+        "group": "Workloads",
+        "memoryMiB": {
+          "mean": 7.1796875,
+          "max": 7.1796875
+        },
+        "cpuMillicores": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      {
+        "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+        "group": "Workloads",
+        "memoryMiB": {
+          "mean": 7.1640625,
+          "max": 7.1640625
+        },
+        "cpuMillicores": {
+          "mean": 0,
+          "max": 0
+        }
+      },
+      {
+        "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+        "group": "Kubernetes system",
+        "memoryMiB": {
+          "mean": 0.94921875,
+          "max": 0.94921875
+        },
+        "cpuMillicores": {
+          "mean": 0,
+          "max": 0
+        }
+      }
+    ],
+    "nodeCpuMillicores": {
+      "mean": 571.6183749166668,
+      "max": 766.338097
+    },
+    "nodeMemoryMiB": {
+      "mean": 2044.7535807291667,
+      "max": 2052.0625
+    },
+    "nodeOverheadMiB": {
+      "mean": 1465.1201171875,
+      "max": 1468.22265625
+    },
+    "nodeOverheadMillicores": {
+      "mean": 410.8741723333333,
+      "max": 602.5831679999999
+    },
+    "nodeFsUsedMiB": 12009.55078125,
+    "imageFsUsedMiB": 3205.4140625,
+    "volumes": [
+      {
+        "name": "serendip-identity/thunderid-certs-pvc",
+        "group": "Identity (ThunderID)",
+        "firstUsedMiB": 12009.3515625,
+        "lastUsedMiB": 12009.5546875,
+        "capacityMiB": 118554.671875,
+        "intervals": 11,
+        "spanSeconds": 115.676466148
+      },
+      {
+        "name": "serendip-identity/thunderid-database-pvc",
+        "group": "Identity (ThunderID)",
+        "firstUsedMiB": 12009.3515625,
+        "lastUsedMiB": 12009.5546875,
+        "capacityMiB": 118554.671875,
+        "intervals": 11,
+        "spanSeconds": 115.676466148
+      },
+      {
+        "name": "serendip-identity/thunderid-secrets-pvc",
+        "group": "Identity (ThunderID)",
+        "firstUsedMiB": 12009.3515625,
+        "lastUsedMiB": 12009.5546875,
+        "capacityMiB": 118554.671875,
+        "intervals": 11,
+        "spanSeconds": 115.676466148
+      },
+      {
+        "name": "serendip-system/openbao-data",
+        "group": "Secrets (OpenBao)",
+        "firstUsedMiB": 12009.36328125,
+        "lastUsedMiB": 12009.55078125,
+        "capacityMiB": 118554.671875,
+        "intervals": 11,
+        "spanSeconds": 115.676466148
+      }
+    ]
+  },
+  "platformSamples": [
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 9897199,
+          "workingSetBytes": 59342848,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 359947,
+              "workingSetBytes": 8990720
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 8600180,
+              "workingSetBytes": 23412736
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 408230,
+              "workingSetBytes": 10293248
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 528842,
+              "workingSetBytes": 16646144
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 6946816,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 6946816
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 4706492,
+          "workingSetBytes": 78893056,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1822325,
+              "workingSetBytes": 29917184
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1695498,
+              "workingSetBytes": 32763904
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1188669,
+              "workingSetBytes": 16211968
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11249190,
+          "workingSetBytes": 63840256,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2580851,
+              "workingSetBytes": 43356160
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8668339,
+              "workingSetBytes": 20484096
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 485420,
+          "workingSetBytes": 12664832,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 485420,
+              "workingSetBytes": 12664832
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 18229324,
+          "workingSetBytes": 69025792,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6627798,
+              "workingSetBytes": 14823424
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 26395,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 10971618,
+              "workingSetBytes": 22814720
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 603513,
+              "workingSetBytes": 21012480
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 91874089,
+          "workingSetBytes": 280756224,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 72742750,
+              "workingSetBytes": 219160576
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 8305738,
+              "workingSetBytes": 15138816
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10825601,
+              "workingSetBytes": 46456832
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14269441,
+          "workingSetBytes": 19910656,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14269441,
+              "workingSetBytes": 19910656
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12498817024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12498817024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12498817024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12498821120,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:53:11.055099551Z",
+      "nodeNanoCores": 475354965,
+      "nodeWorkingSetBytes": 2079010816,
+      "nodeFsUsedBytes": 12498964480,
+      "imageFsUsedBytes": 3303624704
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 11296160,
+          "workingSetBytes": 59105280,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 526921,
+              "workingSetBytes": 8994816
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 9057586,
+              "workingSetBytes": 23158784
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 1448607,
+              "workingSetBytes": 10305536
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 263046,
+              "workingSetBytes": 16646144
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 47156,
+          "workingSetBytes": 6946816,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 47156,
+              "workingSetBytes": 6946816
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 6187983,
+          "workingSetBytes": 74526720,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1232027,
+              "workingSetBytes": 29917184
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 3686695,
+              "workingSetBytes": 31346688
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1269261,
+              "workingSetBytes": 13262848
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 12495665,
+          "workingSetBytes": 63840256,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 3041398,
+              "workingSetBytes": 43356160
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 9454267,
+              "workingSetBytes": 20484096
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 1017117,
+          "workingSetBytes": 12718080,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 1017117,
+              "workingSetBytes": 12718080
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 20422039,
+          "workingSetBytes": 69521408,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 7247272,
+              "workingSetBytes": 15142912
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 110159,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 12628456,
+              "workingSetBytes": 22990848
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 436152,
+              "workingSetBytes": 21012480
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 90999260,
+          "workingSetBytes": 267620352,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 71507681,
+              "workingSetBytes": 206008320
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 8607413,
+              "workingSetBytes": 15138816
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10884166,
+              "workingSetBytes": 46473216
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13894706,
+          "workingSetBytes": 18518016,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13894706,
+              "workingSetBytes": 18518016
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12498817024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12498817024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12498817024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12498821120,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:53:21.104271879Z",
+      "nodeNanoCores": 553332560,
+      "nodeWorkingSetBytes": 2064764928,
+      "nodeFsUsedBytes": 12506107904,
+      "imageFsUsedBytes": 3308236800
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 15269971,
+          "workingSetBytes": 59215872,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 526921,
+              "workingSetBytes": 8994816
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 11254235,
+              "workingSetBytes": 23265280
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 1448607,
+              "workingSetBytes": 10305536
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 2040208,
+              "workingSetBytes": 16650240
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 47156,
+          "workingSetBytes": 6946816,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 47156,
+              "workingSetBytes": 6946816
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3775553,
+          "workingSetBytes": 74526720,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1273358,
+              "workingSetBytes": 29917184
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1232934,
+              "workingSetBytes": 31346688
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1269261,
+              "workingSetBytes": 13262848
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 17140746,
+          "workingSetBytes": 59736064,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 7939993,
+              "workingSetBytes": 39251968
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 9200753,
+              "workingSetBytes": 20484096
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 1017117,
+          "workingSetBytes": 12718080,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 1017117,
+              "workingSetBytes": 12718080
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 23979646,
+          "workingSetBytes": 69607424,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6796245,
+              "workingSetBytes": 15175680
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 167756,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 15871927,
+              "workingSetBytes": 23044096
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 1143718,
+              "workingSetBytes": 21012480
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 91070203,
+          "workingSetBytes": 267620352,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 71507681,
+              "workingSetBytes": 206008320
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 8678356,
+              "workingSetBytes": 15138816
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10884166,
+              "workingSetBytes": 46473216
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14185347,
+          "workingSetBytes": 18538496,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14185347,
+              "workingSetBytes": 18538496
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12498821120,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:53:31.178359027Z",
+      "nodeNanoCores": 521647540,
+      "nodeWorkingSetBytes": 2061910016,
+      "nodeFsUsedBytes": 12506062848,
+      "imageFsUsedBytes": 3308175360
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 11960673,
+          "workingSetBytes": 59527168,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 464864,
+              "workingSetBytes": 9256960
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 8863935,
+              "workingSetBytes": 23289856
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 591666,
+              "workingSetBytes": 10330112
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 2040208,
+              "workingSetBytes": 16650240
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 6946816,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 6946816
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 4653759,
+          "workingSetBytes": 74539008,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 2077140,
+              "workingSetBytes": 29921280
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1682350,
+              "workingSetBytes": 31350784
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 894269,
+              "workingSetBytes": 13266944
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 12634059,
+          "workingSetBytes": 59465728,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 3433306,
+              "workingSetBytes": 38981632
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 9200753,
+              "workingSetBytes": 20484096
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 1499684,
+          "workingSetBytes": 12566528,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 1499684,
+              "workingSetBytes": 12566528
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 19601887,
+          "workingSetBytes": 69632000,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6796245,
+              "workingSetBytes": 15175680
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 167756,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11494168,
+              "workingSetBytes": 23068672
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 1143718,
+              "workingSetBytes": 21012480
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 93132806,
+          "workingSetBytes": 261021696,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 71361388,
+              "workingSetBytes": 206024704
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9007970,
+              "workingSetBytes": 15163392
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 12763448,
+              "workingSetBytes": 39833600
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14185347,
+          "workingSetBytes": 18538496,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14185347,
+              "workingSetBytes": 18538496
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12498821120,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:53:41.294098571Z",
+      "nodeNanoCores": 536675440,
+      "nodeWorkingSetBytes": 2054053888,
+      "nodeFsUsedBytes": 12506062848,
+      "imageFsUsedBytes": 3308175360
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 10231046,
+          "workingSetBytes": 58400768,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 464864,
+              "workingSetBytes": 9256960
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 8863935,
+              "workingSetBytes": 23289856
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 449791,
+              "workingSetBytes": 10596352
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 452456,
+              "workingSetBytes": 15257600
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 58302,
+          "workingSetBytes": 6946816,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 58302,
+              "workingSetBytes": 6946816
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 4268480,
+          "workingSetBytes": 74539008,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 2077140,
+              "workingSetBytes": 29921280
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1058974,
+              "workingSetBytes": 31350784
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1132366,
+              "workingSetBytes": 13266944
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11701755,
+          "workingSetBytes": 59465728,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2177857,
+              "workingSetBytes": 38981632
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 9523898,
+              "workingSetBytes": 20484096
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 605981,
+          "workingSetBytes": 12566528,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 605981,
+              "workingSetBytes": 12566528
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 22156183,
+          "workingSetBytes": 68976640,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6324622,
+              "workingSetBytes": 15224832
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 129665,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11494168,
+              "workingSetBytes": 23068672
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 4207728,
+              "workingSetBytes": 20307968
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 91563475,
+          "workingSetBytes": 261029888,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 71361388,
+              "workingSetBytes": 206024704
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9007970,
+              "workingSetBytes": 15163392
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 11194117,
+              "workingSetBytes": 39841792
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13976362,
+          "workingSetBytes": 18849792,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13976362,
+              "workingSetBytes": 18849792
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12498821120,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:53:51.365252457Z",
+      "nodeNanoCores": 485407026,
+      "nodeWorkingSetBytes": 2074624000,
+      "nodeFsUsedBytes": 12506062848,
+      "imageFsUsedBytes": 3308175360
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 9675857,
+          "workingSetBytes": 58150912,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 346235,
+              "workingSetBytes": 8994816
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 8427375,
+              "workingSetBytes": 23302144
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 449791,
+              "workingSetBytes": 10596352
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 452456,
+              "workingSetBytes": 15257600
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 58302,
+          "workingSetBytes": 6946816,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 58302,
+              "workingSetBytes": 6946816
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 6440524,
+          "workingSetBytes": 72781824,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 4249184,
+              "workingSetBytes": 28164096
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1058974,
+              "workingSetBytes": 31350784
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1132366,
+              "workingSetBytes": 13266944
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11329910,
+          "workingSetBytes": 59473920,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2177857,
+              "workingSetBytes": 38981632
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 9152053,
+              "workingSetBytes": 20492288
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 361434,
+          "workingSetBytes": 12566528,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 361434,
+              "workingSetBytes": 12566528
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 18959641,
+          "workingSetBytes": 68988928,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6324622,
+              "workingSetBytes": 15224832
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 51524,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11782101,
+              "workingSetBytes": 23080960
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 801394,
+              "workingSetBytes": 20307968
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 94202508,
+          "workingSetBytes": 261054464,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 73713355,
+              "workingSetBytes": 206049280
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 8935048,
+              "workingSetBytes": 15163392
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 11554105,
+              "workingSetBytes": 39841792
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13750246,
+          "workingSetBytes": 18739200,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13750246,
+              "workingSetBytes": 18739200
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12498821120,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:54:01.45313986Z",
+      "nodeNanoCores": 580811032,
+      "nodeWorkingSetBytes": 2051788800,
+      "nodeFsUsedBytes": 12506226688,
+      "imageFsUsedBytes": 3308175360
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 10347209,
+          "workingSetBytes": 57638912,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 1452521,
+              "workingSetBytes": 8749056
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 8427375,
+              "workingSetBytes": 23302144
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 211158,
+              "workingSetBytes": 10330112
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 256155,
+              "workingSetBytes": 15257600
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 505739,
+          "workingSetBytes": 7069696,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 505739,
+              "workingSetBytes": 7069696
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 6359574,
+          "workingSetBytes": 72781824,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 4249184,
+              "workingSetBytes": 28164096
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1300301,
+              "workingSetBytes": 31350784
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 810089,
+              "workingSetBytes": 13266944
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11825295,
+          "workingSetBytes": 59473920,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2673242,
+              "workingSetBytes": 38981632
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 9152053,
+              "workingSetBytes": 20492288
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 361434,
+          "workingSetBytes": 12566528,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 361434,
+              "workingSetBytes": 12566528
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 20156917,
+          "workingSetBytes": 69050368,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6989195,
+              "workingSetBytes": 15269888
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 224908,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11937136,
+              "workingSetBytes": 23097344
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 1005678,
+              "workingSetBytes": 20307968
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 94656666,
+          "workingSetBytes": 261079040,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 73713355,
+              "workingSetBytes": 206049280
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9389206,
+              "workingSetBytes": 15187968
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 11554105,
+              "workingSetBytes": 39841792
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13750246,
+          "workingSetBytes": 18739200,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13750246,
+              "workingSetBytes": 18739200
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12506226688,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:54:11.567882013Z",
+      "nodeNanoCores": 507276089,
+      "nodeWorkingSetBytes": 2053124096,
+      "nodeFsUsedBytes": 12506226688,
+      "imageFsUsedBytes": 3308175360
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 10896812,
+          "workingSetBytes": 57688064,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 555236,
+              "workingSetBytes": 8757248
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 9860659,
+              "workingSetBytes": 23343104
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 211158,
+              "workingSetBytes": 10330112
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 269759,
+              "workingSetBytes": 15257600
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 7069696,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 7069696
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3781068,
+          "workingSetBytes": 72781824,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1670678,
+              "workingSetBytes": 28164096
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1300301,
+              "workingSetBytes": 31350784
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 810089,
+              "workingSetBytes": 13266944
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 13114889,
+          "workingSetBytes": 59478016,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 3421127,
+              "workingSetBytes": 38985728
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 9693762,
+              "workingSetBytes": 20492288
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 623711,
+          "workingSetBytes": 12566528,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 623711,
+              "workingSetBytes": 12566528
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 19727209,
+          "workingSetBytes": 69062656,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6559487,
+              "workingSetBytes": 15282176
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 224908,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11937136,
+              "workingSetBytes": 23097344
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 1005678,
+              "workingSetBytes": 20307968
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 90550666,
+          "workingSetBytes": 261083136,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 71360981,
+              "workingSetBytes": 206053376
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 8414447,
+              "workingSetBytes": 15187968
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10775238,
+              "workingSetBytes": 39841792
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 15590605,
+          "workingSetBytes": 18780160,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 15590605,
+              "workingSetBytes": 18780160
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12506226688,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:54:21.65866029Z",
+      "nodeNanoCores": 475907524,
+      "nodeWorkingSetBytes": 2053201920,
+      "nodeFsUsedBytes": 12506230784,
+      "imageFsUsedBytes": 3308175360
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 13252204,
+          "workingSetBytes": 57843712,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 551056,
+              "workingSetBytes": 8790016
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 9860659,
+              "workingSetBytes": 23343104
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 2506352,
+              "workingSetBytes": 10452992
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 334137,
+              "workingSetBytes": 15257600
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 7069696,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 7069696
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3736839,
+          "workingSetBytes": 72798208,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1421783,
+              "workingSetBytes": 28172288
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1336301,
+              "workingSetBytes": 31350784
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 978755,
+              "workingSetBytes": 13275136
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 13114889,
+          "workingSetBytes": 59478016,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 3421127,
+              "workingSetBytes": 38985728
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 9693762,
+              "workingSetBytes": 20492288
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 623711,
+          "workingSetBytes": 12566528,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 623711,
+              "workingSetBytes": 12566528
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 20687744,
+          "workingSetBytes": 69455872,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6559487,
+              "workingSetBytes": 15282176
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 230918,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 13338370,
+              "workingSetBytes": 23490560
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 558969,
+              "workingSetBytes": 20307968
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 90426711,
+          "workingSetBytes": 261091328,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 70973290,
+              "workingSetBytes": 206061568
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 8414447,
+              "workingSetBytes": 15187968
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 11038974,
+              "workingSetBytes": 39841792
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14097872,
+          "workingSetBytes": 18784256,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14097872,
+              "workingSetBytes": 18784256
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12506226688,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:54:31.761397457Z",
+      "nodeNanoCores": 656240126,
+      "nodeWorkingSetBytes": 2056908800,
+      "nodeFsUsedBytes": 12516438016,
+      "imageFsUsedBytes": 3308175360
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 12728273,
+          "workingSetBytes": 57851904,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 551056,
+              "workingSetBytes": 8790016
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 11578529,
+              "workingSetBytes": 23351296
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 264551,
+              "workingSetBytes": 10452992
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 334137,
+              "workingSetBytes": 15257600
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 156384,
+          "workingSetBytes": 6393856,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 156384,
+              "workingSetBytes": 6393856
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3665248,
+          "workingSetBytes": 72798208,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1421783,
+              "workingSetBytes": 28172288
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1336301,
+              "workingSetBytes": 31350784
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 907164,
+              "workingSetBytes": 13275136
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11802828,
+          "workingSetBytes": 59592704,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2814120,
+              "workingSetBytes": 38985728
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8988708,
+              "workingSetBytes": 20606976
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 286203,
+          "workingSetBytes": 12566528,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 286203,
+              "workingSetBytes": 12566528
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 21878412,
+          "workingSetBytes": 69505024,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 7319404,
+              "workingSetBytes": 15331328
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 230918,
+              "workingSetBytes": 9379840
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 13338370,
+              "workingSetBytes": 23490560
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 989720,
+              "workingSetBytes": 20307968
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 90385830,
+          "workingSetBytes": 261091328,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 70973290,
+              "workingSetBytes": 206061568
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 8373566,
+              "workingSetBytes": 15187968
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 11038974,
+              "workingSetBytes": 39841792
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14097872,
+          "workingSetBytes": 18784256,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14097872,
+              "workingSetBytes": 18784256
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12506226688,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:54:41.88192763Z",
+      "nodeNanoCores": 499628345,
+      "nodeWorkingSetBytes": 2056916992,
+      "nodeFsUsedBytes": 12516438016,
+      "imageFsUsedBytes": 3308175360
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 10119346,
+          "workingSetBytes": 57851904,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 563699,
+              "workingSetBytes": 8790016
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 8674118,
+              "workingSetBytes": 23351296
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 590726,
+              "workingSetBytes": 10452992
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 290803,
+              "workingSetBytes": 15257600
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 6393856,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 6393856
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 4414419,
+          "workingSetBytes": 72790016,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1718749,
+              "workingSetBytes": 28164096
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1491462,
+              "workingSetBytes": 31350784
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1204208,
+              "workingSetBytes": 13275136
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11802828,
+          "workingSetBytes": 59592704,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2814120,
+              "workingSetBytes": 38985728
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8988708,
+              "workingSetBytes": 20606976
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 609311,
+          "workingSetBytes": 12566528,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 609311,
+              "workingSetBytes": 12566528
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 20381864,
+          "workingSetBytes": 70221824,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6897809,
+              "workingSetBytes": 15441920
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 606463,
+              "workingSetBytes": 9383936
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11887872,
+              "workingSetBytes": 24092672
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 989720,
+              "workingSetBytes": 20307968
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 92334805,
+          "workingSetBytes": 261099520,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 73492347,
+              "workingSetBytes": 206069760
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 8062163,
+              "workingSetBytes": 15187968
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10780295,
+              "workingSetBytes": 39841792
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14015544,
+          "workingSetBytes": 18784256,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14015544,
+              "workingSetBytes": 18784256
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12506226688,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:54:51.980077361Z",
+      "nodeNanoCores": 471462687,
+      "nodeWorkingSetBytes": 2057449472,
+      "nodeFsUsedBytes": 12516450304,
+      "imageFsUsedBytes": 3308175360
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 10816145,
+          "workingSetBytes": 57864192,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 316273,
+              "workingSetBytes": 8790016
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 9618343,
+              "workingSetBytes": 23363584
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 590726,
+              "workingSetBytes": 10452992
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 290803,
+              "workingSetBytes": 15257600
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 6393856,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 6393856
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3497795,
+          "workingSetBytes": 72790016,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1527373,
+              "workingSetBytes": 28164096
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1115684,
+              "workingSetBytes": 31350784
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 854738,
+              "workingSetBytes": 13275136
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11423547,
+          "workingSetBytes": 59609088,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2543820,
+              "workingSetBytes": 38985728
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8879727,
+              "workingSetBytes": 20623360
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 609311,
+          "workingSetBytes": 12566528,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 609311,
+              "workingSetBytes": 12566528
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 20131071,
+          "workingSetBytes": 70889472,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6799929,
+              "workingSetBytes": 16109568
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 606463,
+              "workingSetBytes": 9383936
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11887872,
+              "workingSetBytes": 24092672
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 836807,
+              "workingSetBytes": 20307968
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 100947911,
+          "workingSetBytes": 260911104,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 81949736,
+              "workingSetBytes": 205877248
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 8217820,
+              "workingSetBytes": 15187968
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10780355,
+              "workingSetBytes": 39845888
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14015544,
+          "workingSetBytes": 18784256,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14015544,
+              "workingSetBytes": 18784256
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12506062848,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12506226688,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:55:06.560415454Z",
+      "nodeNanoCores": 557012230,
+      "nodeWorkingSetBytes": 2056552448,
+      "nodeFsUsedBytes": 12516458496,
+      "imageFsUsedBytes": 3308175360
+    }
+  ],
+  "workloadSamples": [
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 11983665,
+          "workingSetBytes": 69402624,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 462913,
+              "workingSetBytes": 9547776
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 10290700,
+              "workingSetBytes": 33759232
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 1058562,
+              "workingSetBytes": 10878976
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 171490,
+              "workingSetBytes": 15216640
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 8286208,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 8286208
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3899510,
+          "workingSetBytes": 72491008,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1632544,
+              "workingSetBytes": 28168192
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1349376,
+              "workingSetBytes": 31154176
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 917590,
+              "workingSetBytes": 13168640
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11835226,
+          "workingSetBytes": 66379776,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2967012,
+              "workingSetBytes": 45355008
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8868214,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 587675,
+          "workingSetBytes": 12603392,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 587675,
+              "workingSetBytes": 12603392
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 20963990,
+          "workingSetBytes": 75866112,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6351491,
+              "workingSetBytes": 15642624
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 837099,
+              "workingSetBytes": 9388032
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 12873916,
+              "workingSetBytes": 24170496
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 901484,
+              "workingSetBytes": 25669632
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 91630686,
+          "workingSetBytes": 264515584,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 71500389,
+              "workingSetBytes": 208842752
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9735223,
+              "workingSetBytes": 15810560
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10395074,
+              "workingSetBytes": 39862272
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13992801,
+          "workingSetBytes": 19333120,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13992801,
+              "workingSetBytes": 19333120
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12592717824,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12592717824,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12592717824,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12592730112,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:59:07.238402265Z",
+      "nodeNanoCores": 551120648,
+      "nodeWorkingSetBytes": 2146177024,
+      "nodeFsUsedBytes": 12592803840,
+      "imageFsUsedBytes": 3361120256
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 17745612,
+          "workingSetBytes": 69423104,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 713925,
+              "workingSetBytes": 9547776
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 16346941,
+              "workingSetBytes": 33775616
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 423461,
+              "workingSetBytes": 10878976
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 261285,
+              "workingSetBytes": 15220736
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 48243,
+          "workingSetBytes": 8286208,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 48243,
+              "workingSetBytes": 8286208
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 4161681,
+          "workingSetBytes": 72536064,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1318233,
+              "workingSetBytes": 28168192
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1954125,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 889323,
+              "workingSetBytes": 13176832
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 10884355,
+          "workingSetBytes": 66379776,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2833393,
+              "workingSetBytes": 45355008
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8050962,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 395311,
+          "workingSetBytes": 12603392,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 395311,
+              "workingSetBytes": 12603392
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 18627436,
+          "workingSetBytes": 75644928,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 7393861,
+              "workingSetBytes": 15486976
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 108896,
+              "workingSetBytes": 9322496
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 10468082,
+              "workingSetBytes": 24170496
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 656597,
+              "workingSetBytes": 25669632
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 97899490,
+          "workingSetBytes": 265302016,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 76912233,
+              "workingSetBytes": 209629184
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9735223,
+              "workingSetBytes": 15810560
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 11252034,
+              "workingSetBytes": 39862272
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13992801,
+          "workingSetBytes": 19333120,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13992801,
+              "workingSetBytes": 19333120
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12592730112,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:59:17.34596464Z",
+      "nodeNanoCores": 766338097,
+      "nodeWorkingSetBytes": 2150608896,
+      "nodeFsUsedBytes": 12593025024,
+      "imageFsUsedBytes": 3361181696
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 12578799,
+          "workingSetBytes": 69431296,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 713925,
+              "workingSetBytes": 9547776
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 10428496,
+              "workingSetBytes": 33787904
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 1124275,
+              "workingSetBytes": 10878976
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 312103,
+              "workingSetBytes": 15216640
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 48243,
+          "workingSetBytes": 8286208,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 48243,
+              "workingSetBytes": 8286208
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 5702976,
+          "workingSetBytes": 72544256,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1741725,
+              "workingSetBytes": 28180480
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1954125,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 2007126,
+              "workingSetBytes": 13172736
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11579695,
+          "workingSetBytes": 66396160,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 3004883,
+              "workingSetBytes": 45371392
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8574812,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 489565,
+          "workingSetBytes": 12603392,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 489565,
+              "workingSetBytes": 12603392
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 17895573,
+          "workingSetBytes": 75685888,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6378029,
+              "workingSetBytes": 15523840
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 232393,
+              "workingSetBytes": 9322496
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 10468082,
+              "workingSetBytes": 24170496
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 817069,
+              "workingSetBytes": 25673728
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 97329477,
+          "workingSetBytes": 265310208,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 76912233,
+              "workingSetBytes": 209629184
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9818945,
+              "workingSetBytes": 15818752
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10598299,
+              "workingSetBytes": 39862272
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 12694752,
+          "workingSetBytes": 19337216,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 12694752,
+              "workingSetBytes": 19337216
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:59:27.433250188Z",
+      "nodeNanoCores": 517823260,
+      "nodeWorkingSetBytes": 2151743488,
+      "nodeFsUsedBytes": 12593025024,
+      "imageFsUsedBytes": 3361181696
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 12166804,
+          "workingSetBytes": 69431296,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 301930,
+              "workingSetBytes": 9547776
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 10428496,
+              "workingSetBytes": 33787904
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 1124275,
+              "workingSetBytes": 10878976
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 312103,
+              "workingSetBytes": 15216640
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 49507,
+          "workingSetBytes": 8286208,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 49507,
+              "workingSetBytes": 8286208
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3992192,
+          "workingSetBytes": 72548352,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1741725,
+              "workingSetBytes": 28180480
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1271356,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 979111,
+              "workingSetBytes": 13176832
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11579695,
+          "workingSetBytes": 66396160,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 3004883,
+              "workingSetBytes": 45371392
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8574812,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 489565,
+          "workingSetBytes": 12603392,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 489565,
+              "workingSetBytes": 12603392
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 19872636,
+          "workingSetBytes": 75866112,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6378029,
+              "workingSetBytes": 15523840
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 156074,
+              "workingSetBytes": 9322496
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 12834640,
+              "workingSetBytes": 24322048
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 503893,
+              "workingSetBytes": 25702400
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 104301989,
+          "workingSetBytes": 266608640,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 84054707,
+              "workingSetBytes": 210927616
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9648983,
+              "workingSetBytes": 15818752
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10598299,
+              "workingSetBytes": 39862272
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13550783,
+          "workingSetBytes": 19337216,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13550783,
+              "workingSetBytes": 19337216
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:59:37.53102776Z",
+      "nodeNanoCores": 645697869,
+      "nodeWorkingSetBytes": 2140966912,
+      "nodeFsUsedBytes": 12592902144,
+      "imageFsUsedBytes": 3361120256
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 13742375,
+          "workingSetBytes": 69439488,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 524884,
+              "workingSetBytes": 9547776
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 11304303,
+              "workingSetBytes": 33792000
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 659094,
+              "workingSetBytes": 10878976
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 1254094,
+              "workingSetBytes": 15220736
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 8286208,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 8286208
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3829552,
+          "workingSetBytes": 72536064,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1517433,
+              "workingSetBytes": 28168192
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1333008,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 979111,
+              "workingSetBytes": 13176832
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 14481098,
+          "workingSetBytes": 59883520,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 5940501,
+              "workingSetBytes": 38858752
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8540597,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 464807,
+          "workingSetBytes": 12603392,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 464807,
+              "workingSetBytes": 12603392
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 18442752,
+          "workingSetBytes": 76025856,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6533380,
+              "workingSetBytes": 15552512
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 156074,
+              "workingSetBytes": 9322496
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11249405,
+              "workingSetBytes": 24453120
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 503893,
+              "workingSetBytes": 25702400
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 107625799,
+          "workingSetBytes": 266616832,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 84054707,
+              "workingSetBytes": 210927616
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 10000325,
+              "workingSetBytes": 15818752
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 13570767,
+              "workingSetBytes": 39870464
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13550783,
+          "workingSetBytes": 19337216,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13550783,
+              "workingSetBytes": 19337216
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:59:47.650943688Z",
+      "nodeNanoCores": 546398724,
+      "nodeWorkingSetBytes": 2144534528,
+      "nodeFsUsedBytes": 12592902144,
+      "imageFsUsedBytes": 3361120256
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 11489787,
+          "workingSetBytes": 69419008,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 524884,
+              "workingSetBytes": 9547776
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 10196854,
+              "workingSetBytes": 33787904
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 571200,
+              "workingSetBytes": 10878976
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 196849,
+              "workingSetBytes": 15204352
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 8286208,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 8286208
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 6845721,
+          "workingSetBytes": 72605696,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 4364466,
+              "workingSetBytes": 27971584
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1270080,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1211175,
+              "workingSetBytes": 13443072
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11334116,
+          "workingSetBytes": 59887616,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 3156488,
+              "workingSetBytes": 38862848
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8177628,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 1549736,
+          "workingSetBytes": 12599296,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 1549736,
+              "workingSetBytes": 12599296
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 19224924,
+          "workingSetBytes": 76083200,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6327064,
+              "workingSetBytes": 15560704
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 193705,
+              "workingSetBytes": 9318400
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 12038766,
+              "workingSetBytes": 24498176
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 665389,
+              "workingSetBytes": 25710592
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 92540536,
+          "workingSetBytes": 266993664,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 71980241,
+              "workingSetBytes": 211304448
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 10124973,
+              "workingSetBytes": 15818752
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10435322,
+              "workingSetBytes": 39870464
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13858618,
+          "workingSetBytes": 19599360,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13858618,
+              "workingSetBytes": 19599360
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T11:59:57.779341585Z",
+      "nodeNanoCores": 502551198,
+      "nodeWorkingSetBytes": 2143367168,
+      "nodeFsUsedBytes": 12592902144,
+      "imageFsUsedBytes": 3361120256
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 14470922,
+          "workingSetBytes": 69296128,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 1083871,
+              "workingSetBytes": 9420800
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 12619002,
+              "workingSetBytes": 33792000
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 571200,
+              "workingSetBytes": 10878976
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 196849,
+              "workingSetBytes": 15204352
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 8286208,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 8286208
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 6241152,
+          "workingSetBytes": 72343552,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 4364466,
+              "workingSetBytes": 27971584
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1270080,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 606606,
+              "workingSetBytes": 13180928
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11267860,
+          "workingSetBytes": 59887616,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2709786,
+              "workingSetBytes": 38862848
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8558074,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 1549736,
+          "workingSetBytes": 12599296,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 1549736,
+              "workingSetBytes": 12599296
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 19365539,
+          "workingSetBytes": 76091392,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6327064,
+              "workingSetBytes": 15560704
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 37110,
+              "workingSetBytes": 9318400
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 12038766,
+              "workingSetBytes": 24498176
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 962599,
+              "workingSetBytes": 25718784
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 94603590,
+          "workingSetBytes": 267030528,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 74386313,
+              "workingSetBytes": 211341312
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 10124973,
+              "workingSetBytes": 15818752
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10092304,
+              "workingSetBytes": 39870464
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13858618,
+          "workingSetBytes": 19599360,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13858618,
+              "workingSetBytes": 19599360
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T12:00:07.889356215Z",
+      "nodeNanoCores": 587886258,
+      "nodeWorkingSetBytes": 2140274688,
+      "nodeFsUsedBytes": 12592906240,
+      "imageFsUsedBytes": 3361120256
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 16179596,
+          "workingSetBytes": 69169152,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 1083871,
+              "workingSetBytes": 9420800
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 12619002,
+              "workingSetBytes": 33792000
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 2171132,
+              "workingSetBytes": 10756096
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 305591,
+              "workingSetBytes": 15200256
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 653091,
+          "workingSetBytes": 7208960,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 653091,
+              "workingSetBytes": 7208960
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3825596,
+          "workingSetBytes": 72343552,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1588036,
+              "workingSetBytes": 27971584
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1229209,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1008351,
+              "workingSetBytes": 13180928
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11267860,
+          "workingSetBytes": 59887616,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2709786,
+              "workingSetBytes": 38862848
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8558074,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 550039,
+          "workingSetBytes": 12607488,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 550039,
+              "workingSetBytes": 12607488
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 19169383,
+          "workingSetBytes": 76107776,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6843793,
+              "workingSetBytes": 15568896
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 157105,
+              "workingSetBytes": 9322496
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11205886,
+              "workingSetBytes": 24502272
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 962599,
+              "workingSetBytes": 25718784
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 94950598,
+          "workingSetBytes": 267038720,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 74386313,
+              "workingSetBytes": 211341312
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9760342,
+              "workingSetBytes": 15818752
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10803943,
+              "workingSetBytes": 39878656
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14944919,
+          "workingSetBytes": 19369984,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14944919,
+              "workingSetBytes": 19369984
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T12:00:18.029719627Z",
+      "nodeNanoCores": 621265101,
+      "nodeWorkingSetBytes": 2144002048,
+      "nodeFsUsedBytes": 12592922624,
+      "imageFsUsedBytes": 3361120256
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 11923108,
+          "workingSetBytes": 69181440,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 558553,
+              "workingSetBytes": 9420800
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 10531054,
+              "workingSetBytes": 33796096
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 513222,
+              "workingSetBytes": 10752000
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 320279,
+              "workingSetBytes": 15212544
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 653091,
+          "workingSetBytes": 7208960,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 653091,
+              "workingSetBytes": 7208960
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3769252,
+          "workingSetBytes": 72343552,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1602384,
+              "workingSetBytes": 27971584
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1307954,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 858914,
+              "workingSetBytes": 13180928
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11722296,
+          "workingSetBytes": 59887616,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2954366,
+              "workingSetBytes": 38862848
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8767930,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 550039,
+          "workingSetBytes": 12607488,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 550039,
+              "workingSetBytes": 12607488
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 18826265,
+          "workingSetBytes": 76124160,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6773647,
+              "workingSetBytes": 15577088
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 157105,
+              "workingSetBytes": 9322496
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 11205886,
+              "workingSetBytes": 24502272
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 689627,
+              "workingSetBytes": 25726976
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 94507416,
+          "workingSetBytes": 267083776,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 74033242,
+              "workingSetBytes": 211386368
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9670231,
+              "workingSetBytes": 15818752
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 10803943,
+              "workingSetBytes": 39878656
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14296568,
+          "workingSetBytes": 19369984,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14296568,
+              "workingSetBytes": 19369984
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12592926720,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T12:00:28.161523961Z",
+      "nodeNanoCores": 512505347,
+      "nodeWorkingSetBytes": 2143158272,
+      "nodeFsUsedBytes": 12592922624,
+      "imageFsUsedBytes": 3361120256
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 11979531,
+          "workingSetBytes": 69181440,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 614976,
+              "workingSetBytes": 9420800
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 10531054,
+              "workingSetBytes": 33796096
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 513222,
+              "workingSetBytes": 10752000
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 320279,
+              "workingSetBytes": 15212544
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 46978,
+          "workingSetBytes": 7208960,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 46978,
+              "workingSetBytes": 7208960
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3853826,
+          "workingSetBytes": 72343552,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1686958,
+              "workingSetBytes": 27971584
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1307954,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 858914,
+              "workingSetBytes": 13180928
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11692003,
+          "workingSetBytes": 59887616,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 3152878,
+              "workingSetBytes": 38862848
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8539125,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 531175,
+          "workingSetBytes": 12611584,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 531175,
+              "workingSetBytes": 12611584
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 23977550,
+          "workingSetBytes": 72302592,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6773647,
+              "workingSetBytes": 15577088
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 227152,
+              "workingSetBytes": 9322496
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 13134543,
+              "workingSetBytes": 24518656
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 3842208,
+              "workingSetBytes": 21889024
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 95425266,
+          "workingSetBytes": 267083776,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 74033242,
+              "workingSetBytes": 211386368
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9670231,
+              "workingSetBytes": 15818752
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 11721793,
+              "workingSetBytes": 39878656
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 14296568,
+          "workingSetBytes": 19369984,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 14296568,
+              "workingSetBytes": 19369984
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12592926720,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T12:00:38.263746729Z",
+      "nodeNanoCores": 559811195,
+      "nodeWorkingSetBytes": 2140184576,
+      "nodeFsUsedBytes": 12592926720,
+      "imageFsUsedBytes": 3361120256
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 13112742,
+          "workingSetBytes": 69214208,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 614976,
+              "workingSetBytes": 9420800
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 11563180,
+              "workingSetBytes": 33828864
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 788461,
+              "workingSetBytes": 10752000
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 146125,
+              "workingSetBytes": 15212544
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 7208960,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 7208960
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3913875,
+          "workingSetBytes": 72343552,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1479408,
+              "workingSetBytes": 27971584
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1354668,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1079799,
+              "workingSetBytes": 13180928
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11692003,
+          "workingSetBytes": 59887616,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 3152878,
+              "workingSetBytes": 38862848
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8539125,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 395237,
+          "workingSetBytes": 12611584,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 395237,
+              "workingSetBytes": 12611584
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 24558408,
+          "workingSetBytes": 72577024,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 6960667,
+              "workingSetBytes": 16089088
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 227152,
+              "workingSetBytes": 9322496
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 16774151,
+              "workingSetBytes": 24276992
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 596438,
+              "workingSetBytes": 21893120
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 94102430,
+          "workingSetBytes": 266907648,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 73082656,
+              "workingSetBytes": 211193856
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 10006685,
+              "workingSetBytes": 15831040
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 11013089,
+              "workingSetBytes": 39882752
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13916714,
+          "workingSetBytes": 19369984,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13916714,
+              "workingSetBytes": 19369984
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12593025024,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12592926720,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T12:00:48.360680299Z",
+      "nodeNanoCores": 530629860,
+      "nodeWorkingSetBytes": 2141798400,
+      "nodeFsUsedBytes": 12592926720,
+      "imageFsUsedBytes": 3361120256
+    },
+    {
+      "groups": {
+        "Application platform: control plane": {
+          "nanoCores": 10465594,
+          "workingSetBytes": 69214208,
+          "pods": [
+            {
+              "name": "openchoreo-control-plane/cluster-gateway-5bd9f8b466-zf8ss",
+              "nanoCores": 307275,
+              "workingSetBytes": 9420800
+            },
+            {
+              "name": "openchoreo-control-plane/controller-manager-797956f968-vd9rd",
+              "nanoCores": 9531266,
+              "workingSetBytes": 33828864
+            },
+            {
+              "name": "openchoreo-control-plane/event-forwarder-7c9f75b8d9-4g75l",
+              "nanoCores": 480928,
+              "workingSetBytes": 10752000
+            },
+            {
+              "name": "openchoreo-control-plane/openchoreo-api-847865c56c-5f228",
+              "nanoCores": 146125,
+              "workingSetBytes": 15212544
+            }
+          ]
+        },
+        "Application platform: data plane": {
+          "nanoCores": 0,
+          "workingSetBytes": 7208960,
+          "pods": [
+            {
+              "name": "openchoreo-data-plane/cluster-agent-dataplane-6857bb49df-sn9cm",
+              "nanoCores": 0,
+              "workingSetBytes": 7208960
+            }
+          ]
+        },
+        "Certificates (cert-manager)": {
+          "nanoCores": 3446613,
+          "workingSetBytes": 72343552,
+          "pods": [
+            {
+              "name": "cert-manager/cert-manager-76ffbfcbfc-crdr5",
+              "nanoCores": 1012146,
+              "workingSetBytes": 27971584
+            },
+            {
+              "name": "cert-manager/cert-manager-cainjector-6468bc96c7-9z9hk",
+              "nanoCores": 1354668,
+              "workingSetBytes": 31191040
+            },
+            {
+              "name": "cert-manager/cert-manager-webhook-558c6d4f4d-l6g78",
+              "nanoCores": 1079799,
+              "workingSetBytes": 13180928
+            }
+          ]
+        },
+        "Gateway (kgateway)": {
+          "nanoCores": 11463183,
+          "workingSetBytes": 59895808,
+          "pods": [
+            {
+              "name": "kgateway-system/kgateway-75ff9596b5-bgq5t",
+              "nanoCores": 2896958,
+              "workingSetBytes": 38871040
+            },
+            {
+              "name": "kgateway-system/serendip-external-6f85f66999-7nwgv",
+              "nanoCores": 8566225,
+              "workingSetBytes": 21024768
+            }
+          ]
+        },
+        "Identity (ThunderID)": {
+          "nanoCores": 435783,
+          "workingSetBytes": 12607488,
+          "pods": [
+            {
+              "name": "serendip-identity/thunderid-deployment-78cd8cd5cd-59mg5",
+              "nanoCores": 435783,
+              "workingSetBytes": 12607488
+            }
+          ]
+        },
+        "Kubernetes system": {
+          "nanoCores": 21135337,
+          "workingSetBytes": 72351744,
+          "pods": [
+            {
+              "name": "kube-system/coredns-54996dc9b4-9lbpk",
+              "nanoCores": 7271099,
+              "workingSetBytes": 15863808
+            },
+            {
+              "name": "kube-system/local-path-provisioner-77b9867795-6l7rn",
+              "nanoCores": 803621,
+              "workingSetBytes": 9322496
+            },
+            {
+              "name": "kube-system/metrics-server-6dc596dfb8-lwnw8",
+              "nanoCores": 12464179,
+              "workingSetBytes": 24276992
+            },
+            {
+              "name": "kube-system/svclb-traefik-dfe81c02-db88r",
+              "nanoCores": 0,
+              "workingSetBytes": 995328
+            },
+            {
+              "name": "kube-system/traefik-59b7647586-z6jvh",
+              "nanoCores": 596438,
+              "workingSetBytes": 21893120
+            }
+          ]
+        },
+        "Networking (Cilium)": {
+          "nanoCores": 93928258,
+          "workingSetBytes": 266907648,
+          "pods": [
+            {
+              "name": "kube-system/cilium-8svvq",
+              "nanoCores": 73082656,
+              "workingSetBytes": 211193856
+            },
+            {
+              "name": "kube-system/cilium-envoy-wc95j",
+              "nanoCores": 9832513,
+              "workingSetBytes": 15831040
+            },
+            {
+              "name": "kube-system/cilium-operator-6f4dcb6cf5-zz6bh",
+              "nanoCores": 11013089,
+              "workingSetBytes": 39882752
+            }
+          ]
+        },
+        "Secrets (OpenBao)": {
+          "nanoCores": 13463486,
+          "workingSetBytes": 19632128,
+          "pods": [
+            {
+              "name": "serendip-system/openbao-0",
+              "nanoCores": 13463486,
+              "workingSetBytes": 19632128
+            }
+          ]
+        },
+        "Workloads": {
+          "nanoCores": 0,
+          "workingSetBytes": 22605824,
+          "pods": [
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-3814cbf1cb-env-d70068744f-31e4491d-85ff99cf7-6kwmz",
+              "nanoCores": 0,
+              "workingSetBytes": 7512064
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-84b340607d-env-d70068744f-c77373be-5d856f4dd7-7cssk",
+              "nanoCores": 0,
+              "workingSetBytes": 7528448
+            },
+            {
+              "name": "dp-openchoreo-co-app-82dfa788d-env-d7006874-ea31029e/cmp-bb9ca81644-env-d70068744f-8bd93abf-848b87bc7c-jl57x",
+              "nanoCores": 0,
+              "workingSetBytes": 7565312
+            }
+          ]
+        }
+      },
+      "volumes": {
+        "serendip-identity/thunderid-certs-pvc": {
+          "usedBytes": 12592930816,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-database-pvc": {
+          "usedBytes": 12592930816,
+          "capacityBytes": 124313583616
+        },
+        "serendip-identity/thunderid-secrets-pvc": {
+          "usedBytes": 12592930816,
+          "capacityBytes": 124313583616
+        },
+        "serendip-system/openbao-data": {
+          "usedBytes": 12592926720,
+          "capacityBytes": 124313583616
+        }
+      },
+      "at": "2026-11-28T12:01:02.914868413Z",
+      "nodeNanoCores": 517392942,
+      "nodeWorkingSetBytes": 2142138368,
+      "nodeFsUsedBytes": 12592926720,
+      "imageFsUsedBytes": 3361120256
+    }
+  ],
+  "serendipd": {
+    "rssMiB": {
+      "mean": 28.153645833333332,
+      "max": 28.26171875
+    },
+    "cpuMillicores": {
+      "mean": 1.0837570506050822,
+      "max": 6.966027427511155
+    }
+  },
+  "serendipdWorkload": {
+    "rssMiB": {
+      "mean": 28.5849609375,
+      "max": 28.84765625
+    },
+    "cpuMillicores": {
+      "mean": 2.866153435123181,
+      "max": 7.919007918099311
+    }
+  },
+  "polling": {
+    "clients": 3,
+    "requests": 159,
+    "errors": 0,
+    "requestsPerSecond": 1.2797596404135412,
+    "serendipd": {
+      "rssMiB": {
+        "mean": 29.0283203125,
+        "max": 29.50390625
+      },
+      "cpuMillicores": {
+        "mean": 6.108611503669036,
+        "max": 13.894550417814921
+      }
+    },
+    "cpuPercent": 0.07635764379586295,
+    "cpuPass": true,
+    "rssPass": true
+  },
+  "rule4": {
+    "rssMiB": 28.153645833333332,
+    "cpuPercent": 0.013546963132563528,
+    "rssPass": true,
+    "cpuPass": true,
+    "capacityCores": 8,
+    "note": "covers serendipd only: serendip-agent is not a long-running daemon yet and is not measured"
+  },
+  "headroom": {
+    "platformMiB": 1992.7470703125,
+    "perComponentMiB": 12.594292534722223,
+    "projectedMiB": 2118.689995659722,
+    "budgetMiB": 14336,
+    "fraction": 0.14778808563474624,
+    "verdict": "fits 16 GB comfortably"
+  },
+  "timings": {
+    "coldStart": 148.3,
+    "warmRestart": 35.6,
+    "timeToServing": [
+      52.2,
+      34.2,
+      34.1
+    ]
+  }
+}

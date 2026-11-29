@@ -6,6 +6,10 @@
 > (constitution rule 6). The rule-9 gate, and ADR 0005's named benchmark
 > gate, stay open until the same harness runs on a real T470 (see
 > `README.md`).
+>
+> **Except "The L480: first real hardware"**, measured on a real node
+> (2026-11-28). It isn't a T470 (twice the cores), so the T470 gate stays
+> open, but its memory and disk figures are real.
 
 Measured 2026-10-11 with `cmd/bench-edge1`; re-run 2026-10-17 after spec
 014 (see "Spec 014 re-run" below). Raw data:
@@ -270,6 +274,45 @@ The console lives in `serendipd`, not in the cluster.
 - Cold start: 325 s. Warm restart: 48 s.
 - Create → Serving: 32 s × 3.
 
+## The L480: first real hardware (2026-11-28)
+
+**Not a T470.** A ThinkPad L480: i5-8250U (4 cores / 8 threads, twice a
+T470's), 8 GB (7.5 GiB usable), a Samsung PM971 NVMe, Ubuntu 24.04.5.
+K3s v1.36.4+k3s1 with Cilium 1.20.5, installed by `serendip-agent
+bootstrap --cni cilium`. No `--sim-*` flags: memory and disk are real,
+and CPU and timings are better than a T470's would be (RP-008). Two
+runs, each on a fresh cluster with no packages. Raw data:
+`results/2026-11-28-l480/` (`run1/`, `run2/`).
+
+| Measure | Run 1 | Run 2 | Simulated T470 with Cilium (spec 025) |
+|---|---|---|---|
+| Node at idle | 1965 MiB, 527 mcores | 1972 MiB, 524 mcores | 1981 MiB |
+| Cilium's pods at idle | 252 MiB, 93 mcores | 246 MiB, 97 mcores | 236–302 MiB |
+| Node overhead outside pods | 1427 MiB | 1435 MiB | — |
+| With 3 light Components | 2045 MiB | 2066 MiB | — |
+| `serendipd` idle | 28.2 MiB, 0.01% CPU | 27.8 MiB, 0.02% CPU | — |
+| Rule 4 (and with 3 console tabs) | PASS | PASS | — |
+| Cold start | 148 s | 158 s | 358 s |
+| Warm restart | 36 s | 37 s | 42 s |
+| Component create → Serving | 52, 34, 34 s | 34, 34, 40 s | — |
+| 16 GB verdict | 15% | 15% | — |
+
+- **Repeatable:** run 2 against run 1 is within tolerance for every group
+  (PASS).
+- **The node total matches the simulation** within 1%, though kind ran
+  etcd and a separate API server where K3s runs one process with an
+  embedded datastore. On K3s that process, containerd and the page
+  cache are the "node overhead outside pods": about 1.4 GiB, the biggest
+  single share, as finding 3 expected.
+- **Traefik (finding 4) costs 20–24 MiB and 1–3 mcores** at idle.
+- **8 GB is enough** (RP-089, decided 2026-11-29): the idle node is 32% of
+  8 GB less 2 GB for the OS. A spot reading with the observability
+  package and nginx was about 3.1 GiB (working set). The builds and
+  tracing packages weren't measured here.
+- **The volume tables in both summaries are wrong** (RP-114, now fixed in
+  the harness): every volume reads as the whole root filesystem (about
+  12 GB) and its growth as everything written to the node. Ignore them.
+
 ## Findings carried forward
 
 1. **Time-to-`Serving` had a cliff between 14 s and 30 s. Fixed
@@ -308,8 +351,8 @@ The console lives in `serendipd`, not in the cluster.
    example not installing unused OpenChoreo or Gateway API kinds) would help
    more than trimming any Serendip component. This needs measurement on K3s
    before acting.
-4. **Traefik's idle cost on K3s is unmeasured** (finding 3's caveat). It is
-   the first thing the real T470 run should quantify.
+4. ~~**Traefik's idle cost on K3s is unmeasured**~~ (finding 3's caveat).
+   **Measured on the L480:** 20–24 MiB and 1–3 mcores at idle.
 5. **The harness had a hang**, fixed during this spec: after `serendipd`
    exited early, the harness's deferred stop waited forever on a one-shot
    signal. It now uses a closed channel and has a regression test.

@@ -244,10 +244,27 @@ Design: `networking.md`, ADR 0023. What an operator does with it:
 - **Changing a cluster's CNI is a reinstall.** K3s's CNI is fixed at
   install, and `serendipd` never changes it. To move from Flannel to
   Cilium (or back): back up what the store and the platform hold,
-  uninstall K3s (`k3s-uninstall.sh`; what Cilium leaves on a real host
-  isn't checked yet, RP-083), bootstrap again with `serendip-agent
+  uninstall K3s (below), bootstrap again with `serendip-agent
   bootstrap --cni cilium|default`, and let `serendipd` re-ensure the
   platform. The new networking provider is detected on its next pass.
+- **Uninstalling K3s with Cilium** (checked on the L480, 2026-11-28,
+  RP-083). `k3s-uninstall.sh` leaves Cilium's links (`cilium_host`,
+  `cilium_net`, `cilium_vxlan`), the route to the pod range through
+  `cilium_host`, `/run/cilium` with its cgroup2 mount, BPF maps pinned
+  in `/sys/fs/bpf`, about 44 iptables rules, and its CNI files. Clean up
+  with:
+
+  ```sh
+  sudo /usr/local/bin/k3s-uninstall.sh
+  sudo rm -f /etc/cni/net.d/05-cilium.conflist /opt/cni/bin/cilium-cni /opt/cni/bin/loopback
+  sudo reboot
+  ```
+
+  The reboot clears the links, route, mounts, maps and rules; the host
+  was clean afterwards. The uninstall's closing "Failed to reset failed
+  state of unit k3s.service" is harmless. Move `serendipd`'s store and
+  `openbao-init.json` aside before the next bootstrap: they belong to the
+  old cluster.
 - **Drift:** if Cilium's pinned values change (Hubble's metrics or
   export, or Envoy's retry and path settings), the facts say so. On the
   Envoy settings, request visibility is removed until they're back
@@ -277,21 +294,32 @@ Design: `secrets.md`, "Encryption at rest in the cluster". New installs
 by `serendip-agent bootstrap` start K3s with `--secrets-encryption`.
 Clusters installed before then keep Secrets unencrypted in the
 datastore, and Serendip reports `off` for them. To turn encryption on
-for a single K3s server, follow K3s's own `secrets-encrypt` guide. In
-outline:
+for a single K3s server, follow K3s's own `secrets-encrypt` guide. These
+steps were run on the L480 (K3s v1.36.4+k3s1, 2026-11-28), in both
+directions:
 
-1. `sudo k3s secrets-encrypt enable`
-2. `sudo systemctl restart k3s`
-3. `sudo k3s secrets-encrypt reencrypt`, so Secrets written earlier are
-   rewritten under the key.
-4. `sudo k3s secrets-encrypt status` should show `Enabled`.
+1. Back up the datastore and the key first, with K3s stopped so the
+   datastore copy is consistent: `/var/lib/rancher/k3s/server/db` and
+   `/var/lib/rancher/k3s/server/cred` (keep the archive 0600).
+2. `sudo k3s secrets-encrypt enable` (or `disable`).
+3. `sudo systemctl restart k3s`, then wait until
+   `kubectl get --raw /readyz` answers `ok`. `secrets-encrypt status`
+   fails with "runtime core not ready" until then.
+4. `sudo k3s secrets-encrypt reencrypt --force --skip`, so Secrets
+   written earlier are rewritten under the new setting (37 Secrets on
+   that node).
+5. `sudo k3s secrets-encrypt status` shows `Encryption Status: Enabled`
+   (or `Disabled`). Its stage stayed `start` rather than
+   `reencrypt_finished`, which didn't matter.
 
-These steps haven't been run against a Serendip install yet. Check them
-against K3s's guide for the pinned version first. The key is in
-`/var/lib/rancher/k3s/server/cred/`, so back it up with the datastore.
-A kind dev cluster always reads `unknown`. `on` means encryption was
-configured when K3s started, not that every older Secret was
-re-encrypted, which is why step 3 matters (RP-096).
+The key is in `/var/lib/rancher/k3s/server/cred/`, so back it up with the
+datastore. A kind dev cluster always reads `unknown`.
+
+**Known bug: Serendip's `on` doesn't follow a disable** (RP-096). It reads
+the node annotation `k3s.io/encryption-config-hash`, which K3s sets once
+and never changes, not on `disable`, a reencrypt or a key change. After
+a disable, `GET /v1/secrets/status` still says `on`. Until it's fixed,
+trust `sudo k3s secrets-encrypt status`.
 
 ### Running secret variables
 
