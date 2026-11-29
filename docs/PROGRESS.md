@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 (spec 028 T001–T011 done, T012 next; #408 open until the L480 check; L480 package benchmark running)
+Last updated: 2026-11-29 (spec 028 T001–T012 done, T013 next; #408 open until the L480 check; L480 package benchmark running)
 
 ## Current phase
 
@@ -73,12 +73,17 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   migration 0010 from the #405 build), `t027/s402/t027.db` (without; used
   for #402/#401/#403), backup in `t027/backup-before-399/`. A
   `serendipd-403.exe` on :8088 was stopped 2026-11-29 night.
-  - **Running now (T010):** `serendipd` from `spec-028` on :8088
-    (`~/.serendip-t018/t028/start.sh`, store `t028/t028.db`, a copy of
-    `t027.db` migrated to 0011). Rule `t028-mem` (critical, memory above
-    1 MiB on `t014-pub` in development; ID in `t028/ids.txt`) fires all
-    the time: keep it for T012, delete it after. INC-1 (closed, true
-    positive, with a postmortem) came from it.
+  - **Running now (after T012):** `serendipd` from `spec-028` with the
+    T012 fixes on :8088 (`~/.serendip-t018/t028/start.sh
+    /c/Users/malit/.serendip-t018/t028/bin/serendipd-f12.exe`, store
+    `t028/t028.db`, a copy of `t027.db` migrated to 0011). INC-1 to INC-9
+    are in it. Every T012 rule and `t028-mem` is **disabled**, not deleted
+    (`t028-mem` needs `cascade`: its Alert is its child). T012's
+    `t028-app` (`t028-api`, `t028-web`, `t028-other`), channel
+    `t028-recv` (receiver stopped) and ThunderID person `t028-responder`
+    (Incident Responder at `t014-builds`; password in
+    `t028/live/responder-password.txt`) are still there. The CLI in
+    `t028/bin/` is signed in as `t028-responder`.
 - **Package benchmark on the L480:** running since 05:31 UTC
   (`~/bench/2026-11-29-l480-packages/run1`, console log beside it; the
   desktop watcher task reports when it ends). Observability with load,
@@ -93,8 +98,8 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   follow Sentinel's defaults (off, 5 hours; the user's choice); the one
   departure is the Resolved step and the postmortem.
   - **Task issues:** T001 #409 … T015 #423, all opened and linked under
-    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T011
-    ticked, and #409–#419 are closed (T011 2026-11-29). From
+    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T012
+    ticked, and #409–#420 are closed (T012 2026-11-29). From
     T007 on: commit with `Closes #N`, push, close the issue and tick #69
     as each task finishes.
   - **T001 done:** ADR 0026, the spec's answers, RP-116, RP-117.
@@ -170,11 +175,29 @@ user's request ("fix the bugs, clean up kind, then spec 028").
     backdates a closed Incident through the store (the API stamps the
     wall clock); criterion 12 reopens the store file and rewires.
     Found nothing wrong in the product code.
-  - **Next: T012** (kind live check, `verification.md`: real `restarts`
-    and `logMatch` rules on one Application, a real release before the
-    Alert, an Incident Responder and an agent through MCP; `serendipd`
-    from `spec-028` is still on :8088 with rule `t028-mem`), then T013
-    (L480), T014 (docs), T015 (close-out).
+  - **T012 done** (`35861f3`, pushed; #420 closed, ticked on #69):
+    `verification.md`, every criterion with a result (15's RSS and
+    timeline timing are T013's). Real crashes (SIGKILL from the node,
+    `t028/live/kill.sh`) for the `restarts` rules, a real `logMatch`, a
+    release 12 minutes before the Alert, the Incident Responder as a
+    ThunderID person (made through ThunderID's management API,
+    `t028/live/thunder.py`) on the CLI and as `serendip mcp`'s agent.
+    Adding an API key for the responder was refused by the session's
+    permission check, so the person stood in. Evidence in
+    `t028/evidence/c*.txt`.
+    - **Fixed:** F1, the timeline lost an Alert's resolve when the same
+      Alert fired again (now read from the Incident's audit rows;
+      `TestIncidentEntries_AlertResolvedThenFiredAgain`). F2, an empty
+      comment list answered `null` (now `[]`).
+    - **RP-122 accepted:** `applicationEnvironment` grouping joins any open
+      Incident on the Application and Environment, including a by-hand
+      one (as plan decision 3 says; seen live when `g1` joined INC-3).
+  - **Next: T013** (the L480: criteria 1, 4, 14 spot checks, and 15:
+    `serendipd` idle RSS against 27.75 MiB, and an Incident with 50
+    Alerts and 200 changes answering its timeline under 500 ms). It needs
+    the L480 back in daily use first: the package benchmark's end, the
+    user's sudo rebuild steps, `serendipd` from `spec-028` there. Then
+    T014 (docs), T015 (close-out).
 
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
