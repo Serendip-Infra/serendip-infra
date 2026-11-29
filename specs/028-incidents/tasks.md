@@ -107,6 +107,15 @@ Status: Approved, 2026-11-29. Plan: `plan.md`. Epic #69.
 - **Files:** `cmd/serendip/`, tests.
 - **Verify:** `go test ./cmd/...`; live against a local `serendipd`:
   list, create, take, comment, resolve, close.
+- **Done 2026-11-29:** `take`, `resolve`, `close` and `reopen` are
+  CLI-only catalogue operations on the status route; MCP keeps the one
+  `incidents_status` tool. Alerts are `incidents alerts <id> --add …
+  --remove …`, one request, not `add|remove` subcommands. The CLI's table
+  shows an Incident's status and severity after its title, and a
+  comment's author and start (control characters removed). Live on
+  :8097: create, take, comment, resolve (refused without a summary),
+  close (a high true positive refused without a postmortem, closed after
+  `incidents update` wrote one), reopen, timeline.
 
 ## T010: Console
 

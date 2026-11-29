@@ -491,6 +491,43 @@ func incidentOperations() []Operation {
 				{Name: "classificationComment", In: InField, Description: "Why it's classified so"},
 				{Name: "resolution", In: InField, Type: Object, Description: "{\"summary\": what stopped the impact, \"overrideReason\": why it's resolved while an Alert fires}"},
 			}},
+		// take, resolve, close and reopen are the CLI's short forms of
+		// incidents_status (plan decision 12). An agent has the one
+		// status tool, so they aren't MCP tools.
+		{Name: "incidents_take", CLI: []string{"incidents", "take"},
+			Summary: "Make yourself an Incident's owner. A new Incident becomes active",
+			Method:  "POST", Path: "/v1/incidents/{id}/status", Params: []Param{incident},
+			body: func(map[string]any) (any, error) { return map[string]any{"take": true}, nil }},
+		{Name: "incidents_resolve", CLI: []string{"incidents", "resolve"},
+			Summary: "Resolve an Incident: what stopped the impact, and a reason while an Alert still fires",
+			Method:  "POST", Path: "/v1/incidents/{id}/status",
+			Params: []Param{incident,
+				{Name: "summary", In: InField, Required: true, Description: "What stopped the impact"},
+				{Name: "overrideReason", In: InField, Description: "Why it's resolved while an Alert fires"}},
+			body: func(args map[string]any) (any, error) {
+				res := map[string]any{"summary": args["summary"]}
+				if r, ok := args["overrideReason"]; ok {
+					res["overrideReason"] = r
+				}
+				return map[string]any{"status": "resolved", "resolution": res}, nil
+			}},
+		{Name: "incidents_close", CLI: []string{"incidents", "close"},
+			Summary: "Close an Incident with a classification. A high true positive needs its postmortem first (incidents update)",
+			Method:  "POST", Path: "/v1/incidents/{id}/status",
+			Params: []Param{incident,
+				{Name: "classification", In: InField, Required: true, Enum: []string{"truePositive", "benignPositive", "falsePositive", "undetermined"}, Description: "What it turned out to be"},
+				{Name: "comment", In: InField, Description: "Why it's classified so"}},
+			body: func(args map[string]any) (any, error) {
+				b := map[string]any{"status": "closed", "classification": args["classification"]}
+				if c, ok := args["comment"]; ok {
+					b["classificationComment"] = c
+				}
+				return b, nil
+			}},
+		{Name: "incidents_reopen", CLI: []string{"incidents", "reopen"},
+			Summary: "Reopen a resolved or closed Incident (it becomes active)",
+			Method:  "POST", Path: "/v1/incidents/{id}/status", Params: []Param{incident},
+			body: func(map[string]any) (any, error) { return map[string]any{"status": "active"}, nil }},
 		{Name: "incidents_alerts", CLI: []string{"incidents", "alerts"}, MCP: true,
 			Summary: "Add Alerts to an Incident or remove them. An Alert already in another Incident that isn't closed is refused, naming it",
 			Method:  "POST", Path: "/v1/incidents/{id}/alerts",

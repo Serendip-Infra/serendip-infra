@@ -504,6 +504,21 @@ func describe(item map[string]any) (id, name, status string) {
 	if verb := str(item, "spec", "action", "verb"); verb != "" {
 		name = fmt.Sprintf("%s %s/%s", verb, str(item, "spec", "action", "target", "kind"), str(item, "spec", "action", "target", "id"))
 	}
+	// An Incident's status is in its spec (new, active, resolved,
+	// closed), with its severity; its title follows its INC- name.
+	if sev := str(item, "spec", "severity"); sev != "" && str(item, "spec", "status") != "" {
+		return id, clean(name + " " + str(item, "spec", "title")), str(item, "spec", "status") + " (" + sev + ")"
+	}
+	// An Incident comment: its author and how it starts. People wrote
+	// it, so it's cleaned of control characters.
+	if text := str(item, "spec", "text"); text != "" && str(item, "status", "author") != "" {
+		if r := []rune(clean(text)); len(r) > 60 {
+			text = string(r[:60]) + "…"
+		} else {
+			text = string(r)
+		}
+		return id, clean(str(item, "status", "author")) + ": " + text, ""
+	}
 	// An Alert's status is its state: firing or resolved.
 	status = cmpOr(str(item, "status", "phase"), str(item, "status", "state"))
 	if st, _ := item["status"].(map[string]any); status == "" && st != nil {
