@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-28 (spec 027 T001 to T011 and T013 done; T012, then T014, next)
+Last updated: 2026-11-29 (spec 027 T001 to T013 done; T014, closing the spec, next)
 
 ## Current phase
 
@@ -68,7 +68,8 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
    - Serendip reports encryption `on` while K3s has it disabled
      (below);
    - the harness's disk probe measures the whole filesystem on K3s.
-5. **Reinstall for daily use:** a fresh cluster, `sudo systemctl enable
+5. ~~Reinstall for daily use~~: **done 2026-11-29** (see T012 below).
+   Was: a fresh cluster, `sudo systemctl enable
    --now serendipd` (move the old `~/.serendip/serendipd.db` and
    `openbao-init.json` aside first, because they belong to a cluster
    that's gone), then recreate Project `demo`, Environment `development`,
@@ -169,8 +170,35 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      `docs/architecture/templates.md`; resource-model, application-platform,
      `docs/cli-and-mcp.md` (a Templates section), build-vs-adopt and the
      RP table rows RP-104 to RP-113. `authorization.md` was already current.
-   - **Next: T012** (the L480, after the reinstall for daily use: step 5
-     above), then T014 (close the spec).
+   - **T012 done** (`d426948`, pushed; #396 closed, ticked on #68):
+     `verification.md`'s L480 section. `web-and-api` from the console
+     into `demo`/`development`, `web` 200 from the desktop and `api`
+     through `API_URL`. Criterion 14 as an A/B on the same node and
+     store: `ae70292` 27.25 MiB, `spec-027` 27.75 MiB (+0.5). RP-108
+     11.8–15.0 ms. `templates.md` and RP-108 got the numbers.
+   - **Next: T014** (close the spec): `verification.md`'s summary, epic
+     #68's body rewritten DONE, PR `spec-027` → `main` (`Closes #68`) as
+     Yasindu007 (`gh auth switch -u Yasindu007`, then back).
+   - **The L480 now (daily use):** a fresh cluster (2026-11-28 evening),
+     no packages. `serendipd` runs `spec-027` `409718d`
+     (`~/.serendip/bin/serendipd`; `serendipd.ae70292` and
+     `serendipd.spec027` beside it). The old store and
+     `openbao-init.json` are in `~/old-serendip-2026-11-28/`. New
+     `admin` password in the Secret
+     `serendip-identity/serendip-identity-admin`. Resources: `demo`,
+     `development`, `web` + `nginx` (IDs in `~/.serendip-l480/ids.txt`
+     on the desktop) and `web-and-api` (`api`, `web`), all Ready.
+     - The user's sudo password was typed into the node's shell twice
+       (it's in this session's chat); they were told to clear the
+       history and change it. A stopped `sudo` job, PID 6510, may still
+       be on the node: `sudo kill -9 6510`.
+   - **Desktop, changed for the tunnel:** the leftover local `serendipd`
+     (:8088, `t027.db`) was stopped, and kind `serendip-t018` is
+     **stopped** (`docker start serendip-t018-control-plane`). Tunnels:
+     `ssh -N -L 8088:localhost:8088 -L 127.0.0.1:30080:localhost:30080
+     serendip@192.168.1.22` (give 127.0.0.1 explicitly, or 30080 binds
+     IPv6 only and the CLI's sign-in fails). The CLI must use
+     `localhost:8088`: the server refuses another port as "not itself".
    - **GitHub:** task issues #385 to #398 are all open and linked under
      #68. Epic #68's body is in epic #1's layout with the `## Tasks`
      checklist (T001–T011 and T013 ticked, status line says so), and #385–#395
