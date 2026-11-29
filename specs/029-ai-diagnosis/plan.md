@@ -441,7 +441,7 @@ token**, and every later call uses it.
   the Incident until the person saves through the ordinary `PUT`
   (criterion 15).
 
-### 14. Hardware tier and the local-model package (T001 decides)
+### 14. Hardware tier and the local-model package (offered where it fits)
 
 - **Tiers.** `ai.TierFor` is a pure, table-tested function of free
   memory, cores and GPU memory, giving one of:
@@ -458,8 +458,9 @@ token**, and every later call uses it.
   - whether a runner is connected, and the watchers seen in the last 10
     minutes;
   - when `tooSmall`, a pointer to the plugin or a LAN endpoint.
-- **The package (`llama-server`)**, if T001 keeps it, is
-  `providers/ai/llamacpp`:
+- **The package (`llama-server`)** stays in v1 as an option, offered
+  only where the hardware allows (the user's choice, 2026-11-29). It
+  is `providers/ai/llamacpp`:
   - **What it applies:** a Deployment of the pinned
     `ghcr.io/ggml-org/llama.cpp:server` image and a 10 Gi PVC for the
     model cache.
@@ -472,10 +473,13 @@ token**, and every later call uses it.
     `backgroundOnly`. Its `Requirements` come from T014's measurement.
   - **When installed**, it sets the connection to `source: package`.
     Removing the package clears it.
-- **If T001 drops the package,** T014 shrinks to the readiness entry
-  alone, and criterion 10 runs against a LAN endpoint. That's
-  `llama-server` started by hand on the desktop, which is the same
-  OpenAI-compatible protocol.
+- **Where the tier is `tooSmall`,** the package isn't offered, and
+  the readiness entry points to the plugin or a LAN endpoint. A local
+  or LAN `llama-server`, Ollama or vLLM can still be connected by hand
+  (`source: manual`) on any hardware. T001's numbers set the
+  thresholds, so T470-class hardware may be `backgroundOnly` or
+  `tooSmall`; if no node here fits, criterion 10 runs against
+  `llama-server` started by hand on the desktop.
 
 ### 15. The curated context and past Incidents
 
@@ -559,7 +563,7 @@ token**, and every later call uses it.
     automatic creation, notification), `incidents.go`, `delivery.go`,
     `core/notify/body.go`.
 - **providers:** `providers/ai/openaicompat/` (new), and
-  `providers/ai/llamacpp/` (new, if T001 keeps it) with its
+  `providers/ai/llamacpp/` (new) with its
   `requirements.go` and `VERSIONS.md`.
 - **api:**
   - `api/investigation_handler.go`, `runsession.go`, `runmask.go`,
@@ -608,7 +612,8 @@ MCP SDK.
   use. It's opt-in, and the guide says so.
 - **Sessions are lost on restart** (memory only). The lease expires and
   the investigation goes back to `pending`.
-- **Small local models** may be too slow or too weak. T001 decides, and
+- **Small local models** may be too slow or too weak. T001 sets the
+  tiers, so the package is offered only where it fits, and
   the score is recorded whatever it is.
 - **Idle unload is uncertain** (`--sleep-idle-seconds`), measured in
   T014.

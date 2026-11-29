@@ -21,18 +21,22 @@ Status: Approved, 2026-11-29. Plan:
     the time to the answer, peak RSS, RSS after `--sleep-idle-seconds`,
     whether the tool calls were well formed, and whether the cause was
     right.
-  - **Set the tiers' thresholds** from the numbers, and keep or drop the
-    package on that evidence.
+  - **Set the tiers' thresholds** from the numbers. The package is
+    offered only where they say a model fits (the user's choice,
+    2026-11-29).
   - **Check the model licences.**
 - **Files:**
   - `profiles/edge-1/bench/results/2026-11-xx-local-models/`
     (`summary.md`, `result.json`, the scripts);
   - `specs/029-ai-diagnosis/verification.md`.
 - **Verify:**
-  - the numbers are recorded for both machines and all three models;
-  - `verification.md` states the tiers and the package decision, with
-    the numbers behind them;
-  - the user agrees with the decision before T014 starts.
+  - the numbers are recorded for the simulated T470 (on the L480,
+    pinned to 2c/4t, and in the desktop's Docker sim) and all three
+    models. The L480's full 8-thread profile was skipped (the user's
+    choice, 2026-11-29);
+  - `verification.md` states the tiers' thresholds, with the numbers
+    behind them;
+  - the user agrees with the thresholds before T014 starts.
 
 ## T002: ADR, spec wording, risk rows [A]
 
@@ -296,13 +300,14 @@ Status: Approved, 2026-11-29. Plan:
   - installing from the fork with `claude plugin marketplace add` works
     on the desktop.
 
-## T014: The local-model package and hardware tier (T001 decides)
+## T014: The local-model package and hardware tier (offered where it fits)
 
 - **Do:**
   - **The hardware tier,** always: nodes' allocatable memory, CPUs and
     GPUs through the Kubernetes provider, fed to `TierFor` and the
     readiness entry.
-  - **If T001 kept the package:** `providers/ai/llamacpp`:
+  - **The package,** offered only where the tier allows:
+    `providers/ai/llamacpp`:
     - the manifests, the generated API key, the port-forward;
     - the catalogue entry, offered by tier, with `Requirements`
       measured on kind and the L480 (idle unloaded, peak);
@@ -313,8 +318,9 @@ Status: Approved, 2026-11-29. Plan:
   - `go test` for the tier wiring and the manifests;
   - **live on the L480:**
     - the readiness tier entry is shown;
-    - when the package is kept: install, the connection is set, the
-      test passes, and RSS after the idle timeout is recorded;
+    - where the tier allows it: install, the connection is set, the
+      test passes, and RSS after the idle timeout is recorded (on the
+      desktop's kind if no node here fits);
     - the package isn't offered where the tier is `tooSmall`.
 
 ## T015: Console, the Investigation panel and AI settings

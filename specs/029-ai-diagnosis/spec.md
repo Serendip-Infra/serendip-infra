@@ -172,8 +172,10 @@ record that **any agent can fill in** through the API.
      investigation run on the L480 and the simulated T470, for the
      candidate small models (Qwen3.5 4B, Gemma 4 E4B, Granite 4 3B). The
      measurements set the tiers, replacing the research's estimates.
-     If no model is useful on T470-class hardware, the package is
-     dropped from v1 and the tier entry stays.
+     The package stays in v1 as an option, offered only where the
+     measured tier says a model fits, even if T470-class hardware is
+     too slow for it (the user's choice, 2026-11-29). Any local or LAN
+     OpenAI-compatible endpoint can also be connected by hand.
 4. **Started on demand or automatically.**
    - **On demand:** from the console, the CLI, MCP or the plugin, by
      anyone allowed to start one.
@@ -339,8 +341,8 @@ Run on a real cluster (kind, then the L480) unless a unit test is named.
 
 1. **The hardware is measured first.** `llama-bench` and one real
    investigation per candidate model run on the L480 and the simulated
-   T470. The numbers are recorded, and the tiers are set from them, with
-   the package kept or dropped on that evidence.
+   T470. The numbers are recorded, and the tiers are set from them. The
+   package is offered only where they say a model fits.
 2. **Honest with no runner.** With no runner connected and no watcher,
    two things hold:
    - readiness says so and gives the node's tier;
