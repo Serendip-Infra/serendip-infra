@@ -12,16 +12,63 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 night (spec 028 DONE: PR #425 merged, epic #69 closed; #408 and #424 merged; the L480 rebuilt for daily use)
+Last updated: 2026-11-29 late night (spec 029's spec approved and committed on `spec-029`; plan.md next)
 
 ## Current phase
+
+**Spec 029 (AI diagnosis; epic #70): spec APPROVED 2026-11-29 (draft 3).**
+Branch `spec-029` (from `upstream/main` `a7e6462`, pushed to the fork),
+commit `7d51baa`. Epic #70's body is now the IN PROGRESS layout. **Next:
+write `plan.md` and `tasks.md` (`/plan-spec 029-ai-diagnosis`), then stop
+for the user's approval.** No task issues yet; they come as one paced
+batch when tasks.md is approved.
+- **The design, in short:** an `Investigation` (owned by an Incident) is
+  a job any agent fills in through Serendip's API, read-only enforced by
+  the server. Its report uses OpenChoreo's SRE-agent shape: root causes
+  with `high`/`medium`/`low` confidence (no number), excluded causes, an
+  investigation path, `noRootCauseIdentified` with an outcome, and
+  recommendations (`suggested`/`applied`/`dismissed`) that a person
+  applies under their own roles. The AI never executes anything in v1.
+- **Runners:**
+  1. A Claude Code plugin (skill, subagent, `.mcp.json` pointing at
+     `serendip mcp`) in a person's own Claude Code, on demand.
+  2. An opt-in `serendip investigate --watch` on the person's own
+     machine, which runs their own `claude -p` for automatic runs and
+     relays the chat card.
+  3. A built-in runner in `serendipd` against an OpenAI-compatible
+     endpoint, which can be the local-model package (llama.cpp's
+     `llama-server`, offered by hardware tier) or a LAN GPU.
+- **Also in:** the Incident chat card (`IncidentConversation`), Secret
+  values masked before sending, past Incidents' accepted causes as
+  context, a postmortem draft, and AlertRule `investigate` (off by
+  default).
+- **The user's calls (2026-11-29):**
+  - **API billing is deferred**, so hosted endpoints aren't tested.
+  - **Runbooks** are a future epic after v1 GA. Routine cleanups are
+    scheduled jobs, not AI.
+  - **HolmesGPT** gets a proof of concept later, when the user has a
+    full power supply for the GPU.
+  - **The subscription watcher** is OK as opt-in. Anthropic's terms are
+    a grey area for unattended personal use and clearly forbid routing
+    through others' plans, so it's a risk-register row.
+  - **`llama-bench`** on the L480 and the simulated T470 is approved,
+    as T001.
+- **Research notes (2026-11-29):**
+  - **OpenChoreo's SRE agent** (`agents/sre-agent`, Python and
+    LangChain): `RCA_LLM_BASE_URL` takes an OpenAI-compatible endpoint.
+    It reads through `openchoreo-api`, requests 1 GiB, and its
+    remediation agent writes and is on by default. Rejected.
+  - **Local models:** expected too small at 8 GB. About 4B models fit
+    16 GB, at roughly 10 minutes per 10k-token turn on a T470 (an
+    estimate). A LAN GPU is the realistic interactive tier.
+  - **Anthropic's terms:** `claude setup-token` exists "for CI pipelines
+    and scripts". Third parties may not offer claude.ai login or route
+    requests through others' plans.
 
 **Spec 028 (Incidents; epic #69): DONE 2026-11-29.** PR #425 merged on
 the user's word by `serendipinfra` (`a7e6462`, merge commit), CI green
 (Go, Console), and #69 closed with it. Every task issue (#409–#423) was
-closed first. **Next spec: 029 (AI diagnosis, epic #70)**, the next open
-v1 GA epic. Not started: propose its spec.md, don't start without the
-user's word.
+closed first.
 
 **Spec 026 (Secrets into Components; epic #67): DONE 2026-11-24.** PR
 #381 merged (`c5d6888`, merge commit), and #67 closed with it. Every
