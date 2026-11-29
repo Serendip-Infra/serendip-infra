@@ -48,8 +48,8 @@ const (
 type Store[S, St any] struct {
 	db        *sql.DB
 	kind      resource.Kind
-	bus       event.Bus      // nil is valid: Publish becomes a no-op
-	uniqueKey func(S) string // nil is valid: rows have no key
+	bus       event.Bus                             // nil is valid: Publish becomes a no-op
+	uniqueKey func(resource.Resource[S, St]) string // nil is valid: rows have no key
 }
 
 // NewStore returns a Store scoped to one resource kind, e.g.
@@ -72,20 +72,29 @@ func (s *Store[S, St]) SetBus(bus event.Bus) *Store[S, St] {
 // in step with its spec, refusing a change onto a key that's taken; a
 // store of the same kind without a key function leaves keys as they
 // are, so every store of a keyed kind can write it safely. A row
-// left unkeyed (a duplicate from before migration 0009) stays unkeyed,
-// so its own status writes still work until it's removed. Returns s for
-// chaining.
+// left unkeyed (a duplicate a migration couldn't key) stays unkeyed
+// while its key is taken, so its own writes still work; the first
+// update after its key is free (a rename, or the other row removed)
+// keys it. Returns s for chaining.
 func (s *Store[S, St]) SetUniqueKey(key func(S) string) *Store[S, St] {
+	s.uniqueKey = func(r resource.Resource[S, St]) string { return key(r.Spec) }
+	return s
+}
+
+// SetResourceUniqueKey is SetUniqueKey for a key that needs the
+// resource's metadata too, such as its name within its owner (a
+// Component's name in its Application, bug #399).
+func (s *Store[S, St]) SetResourceUniqueKey(key func(resource.Resource[S, St]) string) *Store[S, St] {
 	s.uniqueKey = key
 	return s
 }
 
-// keyOf is spec's unique key, NULL without one.
-func (s *Store[S, St]) keyOf(spec S) sql.NullString {
+// keyOf is r's unique key, NULL without one.
+func (s *Store[S, St]) keyOf(r resource.Resource[S, St]) sql.NullString {
 	if s.uniqueKey == nil {
 		return sql.NullString{}
 	}
-	k := s.uniqueKey(spec)
+	k := s.uniqueKey(r)
 	return sql.NullString{String: k, Valid: k != ""}
 }
 
@@ -220,7 +229,7 @@ func (s *Store[S, St]) createTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 		return fail(err)
 	}
 
-	key := s.keyOf(r.Spec)
+	key := s.keyOf(r)
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO resources
 			(id, kind, name, labels, owner_refs, relationships, spec, status,
@@ -303,15 +312,21 @@ func (s *Store[S, St]) Update(ctx context.Context, r resource.Resource[S, St]) (
 	}
 
 	now := time.Now().UTC()
+	key := s.keyOf(r)
 	result, err := tx.ExecContext(ctx, `
 		UPDATE resources
 		SET name = ?, labels = ?, owner_refs = ?, relationships = ?,
 		    spec = ?, status = ?, resource_version = resource_version + 1,
 		    updated_at = ?,
-		    unique_key = CASE WHEN unique_key IS NULL OR NOT ? THEN unique_key ELSE ? END
+		    unique_key = CASE
+		        WHEN NOT ? THEN unique_key
+		        WHEN unique_key IS NOT NULL THEN ?
+		        WHEN ? IS NOT NULL AND NOT EXISTS (
+		            SELECT 1 FROM resources o WHERE o.kind = ? AND o.unique_key = ?) THEN ?
+		        ELSE NULL END
 		WHERE id = ? AND kind = ? AND resource_version = ?`,
 		r.Metadata.Name, cols.labels, cols.ownerRefs, cols.relationships, cols.spec, cols.status,
-		now.Format(timeLayout), s.uniqueKey != nil, s.keyOf(r.Spec),
+		now.Format(timeLayout), s.uniqueKey != nil, key, key, string(s.kind), key, key,
 		r.Metadata.ID, string(s.kind), r.Metadata.ResourceVersion)
 	if err != nil {
 		if duplicateKey(err) {

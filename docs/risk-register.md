@@ -133,7 +133,7 @@ purpose), **Closed** (fixed).
 | RP-110 | A version published while its Template is deleted can be orphaned | Correctness | Accepted | Spec 027 T006 |
 | RP-111 | A template's plain parameter values are kept in `createdFrom`, readable by whoever reads the resource | Security | Accepted | Spec 027 T007 |
 | RP-112 | A rendered Component's error is listed under the form, not beside the parameter that caused it | Usability | Accepted | Spec 027 T009 |
-| RP-113 | Component names aren't unique within an Application (bug #399) | Behaviour (naming) | Open | Spec 027 T011 |
+| RP-113 | Component names aren't unique within an Application (bug #399) | Behaviour (naming) | Closed | Spec 027 T011 |
 | RP-114 | The bench harness read K3s host-path volumes as the whole disk | Performance evidence | Closed | The L480, 2026-11-28 |
 
 ---
@@ -2812,7 +2812,7 @@ The text below is the T013 record.
 
 ## RP-113 — Component names aren't unique within an Application
 
-- **Kind:** behaviour (naming). **Status:** Open, 2026-11-28. **Found:**
+- **Kind:** behaviour (naming). **Status:** Closed, 2026-11-29. **Found:**
   spec 027 T011 (live); older than spec 027.
 - **What:** `POST /v1/components` accepts a second Component with a name
   its Application already has, and so does a template's create (it
@@ -2825,6 +2825,13 @@ The text below is the T013 record.
   start. Bug #399.
 - **Revisit:** before spec 035 (the console's create flows), or sooner if
   anyone reports it.
+- **Closed 2026-11-29 (bug #399):** Component admission answers 409
+  naming the Component that has the name (by hand, on a rename, and in
+  a template's preview and create), and the store's unique key
+  (`resource.ComponentKey`, migration 0010) catches a race past it. The
+  migration keys only the oldest of existing duplicates and names the
+  rest in its notes; they stay writable, and the first update after
+  their name is free (a rename, or the other one removed) keys them.
 
 ## RP-114 — The bench harness read K3s host-path volumes as the whole disk
 

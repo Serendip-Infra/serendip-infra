@@ -91,7 +91,31 @@ func (h *ComponentHandler) admit(ctx context.Context, v workloadView, c resource
 	if ctx, err = h.source.check(ctx, v, c, current); err != nil {
 		return ctx, err
 	}
-	return h.checkSecretEnv(ctx, v, c, current)
+	if ctx, err = h.checkSecretEnv(ctx, v, c, current); err != nil {
+		return ctx, err
+	}
+	return ctx, h.checkUniqueName(ctx, c)
+}
+
+// checkUniqueName refuses a name another Component of the same
+// Application already has (bug #399), naming it: 409, like a taken
+// template version label. The store's unique key (resource.ComponentKey)
+// catches a race past this check.
+func (h *ComponentHandler) checkUniqueName(ctx context.Context, c resource.Component) error {
+	appID := owner(c.Metadata, resource.KindApplication)
+	if appID == "" || h.comps == nil {
+		return nil
+	}
+	siblings, err := h.comps.List(ctx, store.ListOptions{OwnerID: appID})
+	if err != nil {
+		return err
+	}
+	for _, s := range siblings {
+		if s.Metadata.ID != c.Metadata.ID && s.Metadata.Name == c.Metadata.Name {
+			return deployRefuse(http.StatusConflict, "already exists", "metadata.name: Component %s in this Application is already named %s; choose another name", s.Metadata.ID, c.Metadata.Name)
+		}
+	}
+	return nil
 }
 
 // checkDependencies checks c's dependencies against the Components they

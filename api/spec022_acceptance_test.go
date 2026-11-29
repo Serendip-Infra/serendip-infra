@@ -259,6 +259,11 @@ type world022 struct {
 	deps      *sqlite.Store[resource.DeploymentSpec, resource.DeploymentStatus]
 	instances *sqlite.Store[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus]
 
+	// sources counts createSource's Components: names are unique within
+	// an Application (bug #399), so each gets its own (api-src, api-src-2,
+	// …; world023 has an image Component named api already).
+	sources int
+
 	buildRecon    *reconcile.BuildReconciler
 	compRecon     *reconcile.ComponentReconciler
 	depRecon      *reconcile.DeploymentReconciler
@@ -389,7 +394,12 @@ func (w *world022) deployment(t *testing.T, id string) resource.Deployment {
 func (w *world022) createSource(t *testing.T, token string, src map[string]any) resource.Component {
 	t.Helper()
 	body := sourceComponent(w.app, src)
-	body["metadata"].(map[string]any)["name"] = "api"
+	w.sources++
+	name := "api-src"
+	if w.sources > 1 {
+		name = fmt.Sprintf("api-src-%d", w.sources)
+	}
+	body["metadata"].(map[string]any)["name"] = name
 	var c resource.Component
 	json.Unmarshal(w.call(t, token, http.MethodPost, "/v1/components", body, http.StatusCreated), &c)
 	return c
