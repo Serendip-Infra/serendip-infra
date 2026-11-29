@@ -188,10 +188,9 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      `serendip-identity/serendip-identity-admin`. Resources: `demo`,
      `development`, `web` + `nginx` (IDs in `~/.serendip-l480/ids.txt`
      on the desktop) and `web-and-api` (`api`, `web`), all Ready.
-     - The user's sudo password was typed into the node's shell twice
-       (it's in this session's chat); they were told to clear the
-       history and change it. A stopped `sudo` job, PID 6510, may still
-       be on the node: `sudo kill -9 6510`.
+     - The node's shell history was cleared 2026-11-29 (the sudo
+       password had been typed into it); changing that password is the
+       user's to do.
    - **Desktop, changed for the tunnel:** the leftover local `serendipd`
      (:8088, `t027.db`) was stopped, and kind `serendip-t018` is
      **stopped** (`docker start serendip-t018-control-plane`). Tunnels:
