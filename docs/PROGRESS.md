@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 (spec 028 T001–T013 done, T014 next; #408 open until the L480 check; the L480 still on the benchmark cluster, daily-use rebuild pending)
+Last updated: 2026-11-29 evening (spec 028 T001–T013 done, T014 next; #408 and #424 merged; the L480 rebuilt for daily use)
 
 ## Current phase
 
@@ -35,6 +35,27 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
   had shifted #73–#76 to 033–036. They were put back to 032–035 on
   2026-11-28 (checked in each issue's timeline). The milestone
   description says 024–036.
+
+**Latest (2026-11-29 evening):**
+- **#408 MERGED** (`24dc3c5`, #403 closed). Checked on the L480 first: `on`
+  before, `off` after `k3s secrets-encrypt disable` + restart +
+  reencrypt. Needed a merge of `main` (RP-095/096 rows conflicted).
+- **#424 MERGED** (`82db0a5`, `fix-l480-package-costs`): the L480 package
+  benchmark recorded (footprint doc, RP-089, `results/2026-11-29-l480-packages/`)
+  and the packages' stated costs raised to it (the user's choice):
+  observability idle 960 MiB / 120 mcores, peak 1960 / 670 (the disk
+  phase, tracing on: an upper bound); tracing 420 / 25, peak 480 MiB.
+  Disk keeps the simulated figures. contract-guardian's findings fixed.
+- **The L480 is in daily use again:** rebuilt (uninstall, reboot,
+  `bootstrap --cni cilium`), `serendipd` from `main` `318151c` as the
+  service (all capabilities ready in ~3 min; encryption `on`). `demo` /
+  `development` / `web` / nginx recreated (Ready in 35 s); IDs in
+  `~/.serendip-l480/ids.txt`. The node's CLI (`~/t013/bin/serendip`, a
+  spec-028 build) is signed in as `admin`, by `~/.serendip-l480/login-admin.mjs`
+  (CLI on the node over ssh, headless Chrome here through an ssh SOCKS
+  proxy, because kind holds 30080 on the desktop).
+- **Next: spec 028 T014** (docs), then T015. The bullets below about the
+  benchmark, the rebuild and #408 being pending are superseded by this.
 
 **Current work (2026-11-29, afternoon):** everything below was the
 user's request ("fix the bugs, clean up kind, then spec 028").
