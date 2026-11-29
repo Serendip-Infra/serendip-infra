@@ -38,7 +38,8 @@ through the API.
   `needsApproval: …`).
 - `targetName`, `targetVersion` and `ownerChain` as of the request.
 - `blastRadius`: every resource removed (the target first, then a
-  cascade's descendants) with kind, ID and name. Before execution it is
+  cascade's descendants: what it owns, and a Component's Deployments,
+  bug #402) with kind, ID and name. Before execution it is
   what would go; after, what did go. Each ref also keeps its last spec and
   a `cleanedUp` flag for clean-up. **The last spec is never returned by the
   API.**

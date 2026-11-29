@@ -740,8 +740,8 @@ provider's `secretenv.go`.
   the Secret (the new pods wait for it).
 - **Clean-up:** `Undeploy`, an emptied list, and a Component delete
   (in every Environment it's bound to) delete the Secret; not-found is
-  done. Deleting the namespace removes it too. A Component delete still
-  leaves its Deployment records behind (RP-095).
+  done. Deleting the namespace removes it too. A Component's Deployments
+  go with it on a cascade (bug #402, RP-095 closed).
 - **Upgrade:** the type changed, and it's part of the release hash, so
   every Deployment following the latest rolled once. A pinned one
   reports `NeedsNewRelease` if it gains secret variables. A downgrade

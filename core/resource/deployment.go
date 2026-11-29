@@ -129,6 +129,19 @@ func DeploymentRelationships(spec DeploymentSpec) []Relationship {
 	return secretEdges([]Relationship{{Type: EdgeDependsOn, TargetKind: KindComponent, TargetID: spec.Component}}, spec.Overrides.SecretEnv)
 }
 
+// GoesWithDependency lists the depends-on edges a delete follows as if
+// they were owns edges: a Deployment is deleted with its Component (bug
+// #402, RP-095). Without it a Component's delete left its Deployments
+// behind, waiting for a Component that's gone, because they're owned by
+// their Environment. It returns the kinds that go with a resource of
+// kind target.
+func GoesWithDependency(target Kind) []Kind {
+	if target == KindComponent {
+		return []Kind{KindDeployment}
+	}
+	return nil
+}
+
 // Limits on a Deployment's overrides.
 const (
 	maxReleaseNameLen  = 253

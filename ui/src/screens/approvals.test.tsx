@@ -78,7 +78,19 @@ describe("deleting through an approval", () => {
   it("confirms a component's delete with what it removes and the request, then shows its approval", async () => {
     goTo("/applications/app1/components/c1");
     mockFetch(
-      { "/v1/session": { actor: "person:pat", method: "session" }, [perms("Component/c1")]: owner, "/v1/components/c1": comp, "/v1/applications/app1": app },
+      {
+        "/v1/session": { actor: "person:pat", method: "session" },
+        [perms("Component/c1")]: owner,
+        "/v1/components/c1": comp,
+        "/v1/applications/app1": app,
+        // Its Deployments go with it (bug #402); other dependents don't.
+        "/v1/graph/Component/c1/children": [],
+        "/v1/graph/Component/c1/dependents": [
+          { Kind: "Deployment", ID: "d1" },
+          { Kind: "Component", ID: "c2" },
+        ],
+        "/v1/deployments/d1": { metadata: { id: "d1", name: "web-dev", kind: "Deployment" }, spec: { component: "c1" } },
+      },
       (url, init) => (init.method === "DELETE" ? json(204, undefined, { "Serendip-Approval-Id": "ap9" }) : url === "/v1/approvals/ap9" ? json(404, { title: "resource not found", status: 404 }) : undefined),
     );
     render(<App />);
@@ -87,14 +99,16 @@ describe("deleting through an approval", () => {
     const confirm = await screen.findByRole("group", { name: "Confirm deleting web" });
     const table = await within(confirm).findByRole("table");
     expect(within(table).getByText("web")).toBeTruthy();
+    expect(await within(table).findByText("web-dev")).toBeTruthy();
+    expect(within(table).queryByText("c2")).toBeNull();
     expect(within(confirm).getByText(/recorded as an approval/)).toBeTruthy();
-    expect(within(confirm).getByText("DELETE /v1/components/c1")).toBeTruthy();
+    expect(within(confirm).getByText("DELETE /v1/components/c1?cascade=true")).toBeTruthy();
     expect(calls.some((c) => c.init.method === "DELETE")).toBe(false); // nothing until confirmed
 
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete component" }));
     await waitFor(() => expect(window.location.pathname).toBe("/approvals/ap9"));
     const del = calls.filter((c) => c.init.method === "DELETE");
-    expect(del.map((c) => c.url)).toEqual(["/v1/components/c1"]);
+    expect(del.map((c) => c.url)).toEqual(["/v1/components/c1?cascade=true"]);
   });
 
   it("lists everything an application's cascade removes, and says Secrets' values are erased", async () => {

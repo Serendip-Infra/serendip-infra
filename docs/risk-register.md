@@ -115,7 +115,7 @@ purpose), **Closed** (fixed).
 | RP-092 | The trace collector accepts spans from any pod, with only a memory limit: one Component can fill the shared logs store | Availability (logs, traces); footprint (disk) | Accepted | Spec 025 T014 |
 | RP-093 | Hubble's request metrics carry source and destination pods, so their series grow with pod pairs; not counted at the bench | Footprint (Prometheus memory, disk) | Watch | Spec 025 plan; T015 |
 | RP-094 | OpenBao stayed sealed after its pod restarts, until `serendipd` restarted; it's now unsealed again with the stored key | Availability (secrets, secret variables) | Closed | Spec 026 T009; fixed T012 |
-| RP-095 | Deleting a Component leaves its Deployments behind, waiting for it | Behaviour (clean-up) | Open (bug #402) | Spec 026 T009 |
+| RP-095 | Deleting a Component leaves its Deployments behind, waiting for it | Behaviour (clean-up) | Closed (bug #402) | Spec 026 T009 |
 | RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug #403) | Security | Accepted | Spec 026 plan; T005 |
 | RP-097 | Secret references aren't part of a release, so a rollback keeps today's references | Behaviour | Decided | Spec 026 plan decision 5 |
 | RP-098 | A rotation rolls every Deployment using the Secret, and rotating any one of a Deployment's Secrets rolls it | Availability (single replicas) | Accepted | Spec 026 plan |
@@ -2513,7 +2513,7 @@ The text below is the T013 record.
 
 ## RP-095 — Deleting a Component leaves its Deployments behind
 
-- **Kind:** behaviour (clean-up). **Status:** Open, 2026-11-24.
+- **Kind:** behaviour (clean-up). **Status:** Closed, 2026-11-29 (opened 2026-11-24).
   **Found:** spec 026 T009 (criterion 7); older than spec 026.
 - **What:** `DELETE /v1/components/{id}` succeeds while Deployments of
   the Component exist, with no 409 and no `cascade`. The platform's own
@@ -2531,6 +2531,15 @@ The text below is the T013 record.
 - **Hit on real hardware** (the L480, 2026-11-28) and again in spec 027's
   criterion 11: the records were left, reading `Ready=False`. Bug
   #402.
+- **Closed 2026-11-29 (bug #402):** a delete now takes a Component's
+  Deployments with it, as if the Component owned them
+  (`resource.GoesWithDependency`, `graph.CascadeChildren`), so the
+  authorizer checks delete at each, the Approval lists them, and the
+  store removes them in the same transaction. A plain delete answers
+  409 naming them (only those the caller can read; the rest counted).
+  An Application's or Project's cascade takes them too; a Project's
+  reaches each twice and removes it once. The console's Component delete
+  cascades and lists them.
 
 ## RP-096 — Secret variables rest in the cluster as plain Secrets
 

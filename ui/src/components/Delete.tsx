@@ -56,7 +56,8 @@ export function BlastRadius({ refs, caption }: { refs: ApprovalRef[]; caption: s
 
 /**
  * useRemoved walks what deleting target would remove: the target, and with
- * cascade everything it owns, by the graph API. Resources the caller can't
+ * cascade everything it owns (and a Component's Deployments), by the graph
+ * API. Resources the caller can't
  * read aren't listed (the server hides them), and deleting them needs
  * delete there anyway, which the server checks.
  */
@@ -71,6 +72,12 @@ function useRemoved(target: ApprovalRef, cascade: boolean): { refs?: ApprovalRef
       for (let i = 0; i < out.length; i++) {
         const node = out[i]!;
         const children = (await apiFetch<GraphRef[] | null>("GET", `/v1/graph/${encodeURIComponent(node.kind)}/${encodeURIComponent(node.id)}/children`, undefined, ctl.signal)) ?? [];
+        // A Component's Deployments go with it (the server's
+        // resource.GoesWithDependency), though its Environment owns them.
+        if (node.kind === "Component") {
+          const deps = (await apiFetch<GraphRef[] | null>("GET", `/v1/graph/Component/${encodeURIComponent(node.id)}/dependents`, undefined, ctl.signal)) ?? [];
+          children.push(...deps.filter((d) => d.Kind === "Deployment"));
+        }
         for (const c of children) {
           const key = `${c.Kind}/${c.ID}`;
           if (seen.has(key)) continue;
