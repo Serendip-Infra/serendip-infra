@@ -12,15 +12,16 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 late night (spec 029's spec approved and committed on `spec-029`; plan.md next)
+Last updated: 2026-11-29 late night (spec 029's plan.md and tasks.md drafted on `spec-029`, uncommitted, waiting for the user's approval)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec APPROVED 2026-11-29 (draft 3).**
 Branch `spec-029` (from `upstream/main` `a7e6462`, pushed to the fork),
 commit `7d51baa`. Epic #70's body is now the IN PROGRESS layout. **Next:
-write `plan.md` and `tasks.md` (`/plan-spec 029-ai-diagnosis`), then stop
-for the user's approval.** No task issues yet; they come as one paced
+the user reviews `plan.md` and `tasks.md` (drafted, T001–T020,
+uncommitted); on approval, commit them and open the task issues as one
+paced batch, then start T001 (measure the local models).** No task issues yet; they come as one paced
 batch when tasks.md is approved.
 - **The design, in short:** an `Investigation` (owned by an Incident) is
   a job any agent fills in through Serendip's API, read-only enforced by

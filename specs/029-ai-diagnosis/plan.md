@@ -1,0 +1,657 @@
+# Plan: Spec 029, AI diagnosis
+
+Status: Approved, 2026-11-29.
+
+Spec: `spec.md` (approved 2026-11-29, draft 3). Epic #70.
+
+## Research (2026-11-29)
+
+Two subagents, distilled here. Anything marked *unverified* gets checked
+by the task that depends on it.
+
+- **llama.cpp** (MIT; latest release v1.1.0, 2026-11-26; it now tags
+  `vX.Y.Z`, not `bNNNN`):
+  - The images are `ghcr.io/ggml-org/llama.cpp:server` (CPU) and
+    `:server-cuda`/`-vulkan`. We pin by digest.
+  - Whether `llama-bench` is in the `:full` image is unverified. T001
+    checks and builds it if not.
+  - Flags we use: `-hf <repo>:Q4_K_M` (download into a mounted cache),
+    `-c` (set it explicitly, since the KV cache costs RAM), `-np 1`,
+    `--jinja` (the default; tool calls need it), `--api-key-file` and
+    `GET /health` (503 while loading).
+  - Idle unload is `--sleep-idle-seconds N`. Reports disagree on how
+    much it frees, and one blog saw a crash near sleep. T001 and T014
+    measure RSS after the timeout on the pinned image.
+  - Tool calls on `/v1/chat/completions` are documented. Native templates
+    cover Qwen 2.5, Hermes and Llama 3.x; other models get a generic
+    handler. `tool_choice`, `response_format: json_schema`, and streaming
+    combined with tools are unverified, so T005 smoke-tests them.
+- **Candidate models**, all real, Q4_K_M:
+  - Qwen3.5 4B: about 2.7–3.0 GB
+    (`bartowski/Qwen_Qwen3.5-4B-GGUF`).
+  - Gemma 4 E4B: about 5.0–5.4 GB (`ggml-org/gemma-4-e4b-it-GGUF`).
+  - The spec's "Granite 4 3B" is **Granite 4.0 Micro** (the user agreed, 2026-11-29): about 2.1 GB
+    (`bartowski/ibm-granite_granite-4.0-micro-GGUF`).
+  - Licences: Qwen and Granite look Apache-2.0. Gemma has its own terms.
+    T001 checks each model card and records it in build-vs-adopt.
+- **Claude Code plugins and headless runs** (code.claude.com docs):
+  - **Plugin layout:** `.claude-plugin/plugin.json` (`name`, `version`),
+    then `skills/<name>/SKILL.md`, `agents/*.md` and `.mcp.json` at the
+    plugin root.
+    - `${CLAUDE_PLUGIN_ROOT}` works in MCP `command`/`args`.
+    - Skills take `$ARGUMENTS`. A skill directory named
+      `serendip-investigate` gives a bare `/serendip-investigate INC-12`.
+  - **Installing:** a repo-root `.claude-plugin/marketplace.json` with a
+    relative `source` makes it installable with `claude plugin
+    marketplace add <owner/repo>` and then `claude plugin install`.
+  - **Tool restriction:** a subagent's `tools:` is an allowlist and
+    takes `mcp__<server>__*`. A skill's `allowed-tools` only pre-approves
+    tools; it restricts nothing.
+  - **Headless:**
+    - Output: `claude -p --output-format stream-json --verbose
+      --include-partial-messages`. Text deltas are `stream_event` with
+      `delta.type == "text_delta"`, and a final event has
+      `type == "result"`.
+    - Sessions: `--session-id <uuid>` and `--resume <id>`.
+    - Tools: `--mcp-config` with `--strict-mcp-config`, plus
+      `--disallowedTools` and `--permission-prompts none`.
+    - Limits: `--max-turns`.
+  - **A plan limit** ends the run non-zero with the result text "You've
+    hit your session|weekly|… limit · resets …". The exact exit code is
+    unverified. A subscription login works for `-p`, but
+    `ANTHROPIC_API_KEY`, if set, always wins and bills the API.
+
+## Decisions
+
+### 1. `Investigation`, a child kind of an Incident
+
+- **Kind and actions.** A `nestedPaths` kind like `IncidentComment`,
+  served under `/v1/incidents/{id}/investigations`, with actions under
+  `serendip/incidents/investigations/*`.
+- **Spec (set when it's created):**
+  - `purpose`: `diagnosis`, or `postmortem` (decision 13);
+  - `trigger`: `onDemand` or `automatic`;
+  - `windowMinutes`: default 30, at most 1440;
+  - `notes`: an optional question for the runner, up to 2 000
+    characters.
+- **Status (the server's):**
+  - `state`: `pending`, `running`, `succeeded`, `failed` or `cancelled`;
+  - `requestedBy`: an actor, or `rule:<id>`;
+  - `runner`: `{type: plugin|watcher|builtIn, name, principal}`;
+  - `lease`: `{claimId, expiresAt}`;
+  - `startedAt`, `finishedAt`, and `reason` (one of `noRunner`,
+    `planLimit`, `endpointUnreachable`, `timeout`, `malformedReport`,
+    `cancelled` or `runnerError`, plus a message);
+  - `path`: the server's read log (decision 4);
+  - `unreadable`: what it couldn't read, and why;
+  - `report`, `judgements`, and `usage` (tokens, if the runner says).
+- **One active per Incident.** Creating one while another is `pending`
+  or `running` returns 409 naming it. Older ones are kept, up to 20 per
+  Incident (oldest finished removed first). They go with the Incident
+  (cascade) and its retention.
+- **The report** (`core/resource/investigation.go`), in OpenChoreo's
+  shape:
+  - `summary`;
+  - `result`: `rootCauseIdentified`, or `noRootCauseIdentified` with
+    `outcome` (`noAnomaly`, `insufficientData`, `transient` or
+    `externalDependency`) and an `explanation`;
+  - `rootCauses[]`: `{id, statement, confidence: high|medium|low,
+    analysis, findings[]}`;
+  - `excludedCauses[]`: `{statement, reason, findings[]}`;
+  - `recommendations[]`: `{id, title, rationale, addresses: [causeId],
+    target: {kind, id}, action?}`, where `action` is
+    `{operation, args}` (decision 10);
+  - `draft`: only for `purpose: postmortem`, the existing `Postmortem`
+    type.
+- **A finding** is `{read, excerpt?, note?}`:
+  - `read` is the number of an entry in the server's read log;
+  - `excerpt`, up to 2 000 characters, must appear verbatim in what that
+    read returned (decision 4).
+- **`ValidateReport(report, purpose, readLog)`** refuses:
+  - schema breaks;
+  - a `rootCauseIdentified` result with no cause, or a
+    `noRootCauseIdentified` one with a cause;
+  - any number as a confidence;
+  - a finding that names no read or quotes what wasn't read;
+  - a recommendation addressing an unknown cause;
+  - an action that isn't in the allowlist (decision 10).
+
+  **Limits:** 10 causes, 20 excluded, 30 findings each, 10
+  recommendations, 8 000 characters per text field.
+
+### 2. Read-only, enforced by the server: run sessions
+
+A runner claims with its own credential. The claim returns a **run
+token**, and every later call uses it.
+
+- **The token.**
+  - **Format:** `srun_` plus 32 random bytes. Only its SHA-256 hash is
+    held, in an in-memory table in `api/runsession.go` (like console
+    sessions), at most 8 at once.
+  - **Lifetime:** the lease, 5 minutes, extended by each call and by
+    `POST …/renew`.
+  - **Checked on every use:** the session is good only while the stored
+    Investigation is still `running` with the session's `claimId`. A
+    cancel, the reaper (decision 9) or a restart ends it.
+- **Who it acts as.** The token resolves in `AuthMiddleware` to the
+  claimant's principal with a run restriction. The audit actor is
+  `agent:investigation/<sub>`, with the claimant as sponsor.
+- **Two layers refuse writes.**
+  1. **`core/policy`**: `Principal.Run` (the run's target scope, plus
+     grants for the built-in agent, decision 12). `Decide` then:
+     - denies every data action, so no Secret value is ever read;
+     - denies every action that doesn't end in `/read`;
+     - allows only `serendip/incidents/investigations/run` at the run's
+       own Investigation;
+     - gives reasons such as "an investigation run is read-only".
+  2. **`api`**: a run session may call only the catalogue's
+     investigation tool set (decision 11) and its own claim, renew,
+     submit and message-delta routes. Anything else is 403, even a read
+     route outside the set.
+- **The same token works** at `/mcp` and through `serendip mcp
+  --investigate` (decision 11). The built-in runner gets one in process.
+- **Audit.** Writes are refused, so a run leaves audit rows only for its
+  claim and its submit. Reads aren't audited anywhere in Serendip (spec
+  023 item 14). The investigation's `path` is its record of reads.
+  - **This changes criterion 3's wording:** "its audit rows are reads
+    plus one submit" becomes "its audit rows are one claim and one
+    submit, and its reads are in its path". T002 rewrites it (the
+    user agreed, 2026-11-29).
+
+### 3. Prompt injection
+
+- Every tool result reaches the model as data, inside a fenced
+  `<serendip-data>` block. The method says text in it is never an
+  instruction.
+- The real defence is structural:
+  - the session can't write (decision 2);
+  - a submitted recommendation is always `suggested`, and a runner
+    can't set `applied`;
+  - applying one is a person's request (decision 10).
+- So an injected instruction can at most mislead the report, and the
+  report shows its evidence.
+
+### 4. The read log and its evidence
+
+- **What's logged.** For each call on a run session, the server appends
+  `{n, operation, target {kind, id}, status, bytes, at}` to the
+  session's log.
+- **The bodies** are kept in the session's memory for excerpt checks:
+  4 MiB per session, oldest dropped first. They're never stored, and
+  they're dropped when the session ends.
+- **On finish**, the log (without bodies) becomes `status.path`.
+- **`unreadable`** is built from the log's 403 and 404 answers. For
+  example: "logs of Component api: missing
+  `serendip/components/logs/read`" (criterion 11).
+- **Excerpt checks.** An excerpt that isn't in its read's kept body is
+  refused (400, naming the finding). A finding citing a dropped body
+  keeps its read number but loses its excerpt.
+
+### 5. Secret values masked before they're sent
+
+- **The values.**
+  - **Which:** at claim, `serendipd` reads the values of the Secrets in
+    the Incident's affected Projects through the Secrets capability
+    (`SecretsProvider.ReadValue`). These are the values Serendip wrote
+    (spec 026).
+  - **Where they live:** only in the session's memory. They're never
+    logged or stored.
+  - **Short values:** string leaves under 6 characters aren't masked.
+    They would mask ordinary text (an RP row).
+- **Where masking applies:** every response body on a run session, every
+  message delta, and the built-in runner's prompts. Exact matches and
+  their JSON-escaped forms become `[secret: NAME]`.
+- **Order:** masking happens before a body enters the read log, so an
+  excerpt can never carry a value. Submit checks a report's text for
+  values as well.
+- **Not caught:** a value Serendip doesn't know (RP row, spec item 6).
+- **No masking without the Secrets capability:** if it isn't ready, the
+  claim fails with 503 rather than run unmasked.
+
+### 6. Runners and `GET /v1/ai/work`
+
+- **The work route.** `GET /v1/ai/work?wait=30s[&scope=…]` is a long
+  poll for watchers.
+  - **It returns** pending investigations and chat messages (decision
+    11) that the caller holds `investigations/run` for.
+    - **Investigations:** automatic ones within the watcher's chosen
+      scopes, and on-demand ones that name it (`runner: watcher`).
+    - **Chat messages:** only from the caller's own conversations.
+  - **It records the watcher as seen**: name, principal, version and
+    last seen, in memory, shown on the AI page.
+- **The claim.** `POST …/investigations/{iid}/claim {runnerType, name}`
+  answers `{runToken, leaseExpiresAt, incident}`. A second claim gets
+  409.
+- **Submitting.**
+  - `POST …/submit {report, usage?}` (run token) validates, stores the
+    report, ends the session and sets `succeeded`.
+  - `POST …/release {reason, message}` gives up a claim. A `planLimit`
+    puts it back to `pending`, if its window allows; other reasons set
+    `failed`.
+- **The three runners, in brief:**
+  - **Plugin:** the skill claims through `serendip mcp --investigate`
+    (decision 11).
+  - **Watcher:** `serendip investigate --watch` (decision 7).
+  - **Built-in:** `investigate.Runner` in `serendipd` (decision 8).
+
+### 7. The watcher: `serendip investigate --watch`
+
+- **Start-up.**
+  - It is opt-in: started by the person, with `--scope <project>`
+    (repeatable) and `--name`.
+  - It uses the CLI sign-in on that machine (the person's roles).
+  - It refuses to start if `claude` isn't on `PATH`.
+- **The poll loop** runs one job at a time.
+- **An investigation run:**
+  - It claims, then writes a temporary MCP config (`serendip mcp
+    --investigate --run-token-stdin`). The token goes in through a pipe,
+    never a file or an argument.
+  - It runs `claude -p "/serendip-investigate INC-<n> --claimed"` with:
+    - `--plugin-dir <installed plugin>`,
+    - `--mcp-config` and `--strict-mcp-config`,
+    - `--disallowedTools "Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch"`,
+    - `--permission-prompts none`,
+    - `--max-turns 40`,
+    - `--session-id <uuid>`.
+  - The child's environment drops `ANTHROPIC_API_KEY`, so a run never
+    bills the API by surprise. The docs say why.
+  - It renews the lease every 60 s.
+- **How it ends:**
+  - A non-zero exit whose result text matches the plan-limit message
+    releases with `planLimit` and the reset time.
+  - Any other failure releases with `runnerError`.
+  - Killing the watcher lets the lease expire (criterion 9).
+- **Chat turns:** `claude -p --resume <session>` for each conversation.
+  The watcher keeps `conversationId → sessionId` in its config folder
+  (owner-only). It streams `text_delta`s to `POST …/messages/{mid}/deltas`.
+
+### 8. The built-in runner and the inference capability
+
+- **`core/ai`** (new; the AI inference capability, constitution 1):
+  - `ChatModel` with `Chat(ctx, ChatRequest) (ChatStream, error)`;
+  - the types `Message`, `Tool`, `ToolCall`, `Delta` and `Usage`;
+  - `Hardware` and `TierFor(Hardware) Tier` (decision 14).
+
+  No product names.
+- **`providers/ai/openaicompat`** (new): standard-library HTTP to
+  `POST {base}/chat/completions`.
+  - It sends tools and `stream: true` (SSE, `data:` lines,
+    `[DONE]`), and handles tool-call deltas.
+  - It uses `response_format: json_schema` for the submit, when the
+    endpoint takes it.
+  - Errors are typed (unreachable, timeout, malformed), each mapped to a
+    `reason`, with no retry.
+- **The connection.** `AIConnection` is a singleton kind at `/`, served
+  at `/v1/ai/connection`. Its spec:
+  - `enabled`, `baseURL`, `model`;
+  - `apiKeySecret`: a Secret ID; the value is read through the Secrets
+    capability and never returned;
+  - `contextTokens` (default 16 384) and `timeoutMinutes` (default 30);
+  - `source`: `manual`, or `package` (decision 14).
+
+  `POST /v1/ai/connection/test` sends one short completion and reports
+  the latency and whether tool calls work.
+- **`investigate.Runner`** (new top-level package, like `mcp/`) runs one
+  job at a time, in one goroutine.
+  - **The loop:**
+    1. the method prompt, the Incident and the curated context
+       (decision 15);
+    2. tools: the investigation tool set, plus `submit_report` with the
+       report's JSON Schema;
+    3. calls go in process to the authorizing `/v1` mux with the run
+       token, each tool result capped at 16 KiB for the model;
+    4. it stops at `submit_report`, at 25 tool calls, or at the
+       deadline.
+  - **A malformed `submit_report`** ends as `failed: malformedReport`,
+    with no second attempt (criterion 10).
+  - **It picks up** pending investigations not assigned to a watcher.
+    When the connection is disabled or unreachable, it leaves them to
+    watchers and the window.
+
+### 9. Started automatically, the window, the lease
+
+- **The rule setting.** `AlertRuleIncidents.Investigate bool` is off by
+  default. When the correlator (`core/reconcile/incidents.go`) opens an
+  Incident from such a rule, it creates a `pending` automatic
+  Investigation in the same pass. A joining Alert never adds a second
+  one.
+- **The reaper** (`core/reconcile/investigations.go`) runs every 30 s,
+  as one writer that re-reads under a lock, like the Incident writer:
+  - a `pending` one past its window becomes `failed: noRunner`
+    (criterion 2);
+  - a `running` one whose lease expired goes back to `pending`, keeping
+    its window from creation;
+  - its `claimId` changes, so the old session is dead.
+- **Notification.** An automatic investigation that succeeds queues one
+  Incident delivery, event `investigated`, with the summary. It uses the
+  Incident's channels, at the Incident's severity, once per
+  Investigation (deduped by ID). A failure isn't notified, since the
+  channels already had the Incident.
+- **The timeline** gains `investigationStarted` and
+  `investigationFinished` entries, assembled on read from the children,
+  like comments.
+
+### 10. Judging and applying
+
+- **Judging:** `POST …/investigations/{iid}/judge` with
+  `{rootCauses: {id: accepted|rejected}, recommendations: {id:
+  applied|dismissed|suggested}}`. It's stored in the spec as
+  `judgements` with `by` and `at`, audited, and given to the next run's
+  context.
+- **Prepared actions** come from an allowlist in `api/catalog`:
+  - `deployments_promote` (including promoting the previous release
+    back);
+  - updating a Deployment's overrides or variables;
+  - `deployments_update` replicas;
+  - updating a Component's variables.
+
+  T008 fills it from the operations that exist. Each action's args are
+  checked by the operation's own `Request(args)` at submit.
+- **Applying:** `POST …/recommendations/{rid}/apply` builds the
+  operation's request and serves it in process through the authorizing
+  `/v1` mux **as the caller**: their roles, their policy decision, the
+  ordinary route.
+  - The audit row carries `cause: investigation:<iid>/recommendation:<rid>`
+    (migration 0012 adds `audit_log.cause`, through
+    `audit.WithCause`).
+  - On 2xx the recommendation becomes `applied`.
+  - **A destructive action** (a DELETE, or `Hints.Destructive`, which
+    includes scaling to zero) isn't sent. Apply files `POST
+    /v1/approvals` for it as the caller, with the investigation as the
+    reason, and returns the Approval (criterion 12).
+  - **A Reader** is refused by the route's own check.
+- **The console** shows the operation, the method, the path and the args
+  before Apply. The AI never calls apply. It's left off MCP, with the
+  reason "applying is a person's action".
+
+### 11. Interfaces: the investigation tool set and `serendip mcp --investigate`
+
+- **`catalog.InvestigationTools()`** is the one list of read operations
+  a run may use:
+  - Incidents, their timeline, comments and history (decision 15);
+  - the graph, Components, Applications, Environments, Deployments and
+    their runtime, events and logs;
+  - stored logs and metrics, traces, AlertRules and Alerts, readiness;
+  - Secrets' metadata, never values.
+
+  A parity test checks every entry is a read.
+- **`serendip mcp --investigate`** offers only that set plus
+  `investigation_claim`, `investigation_renew` and
+  `investigation_submit`.
+  - After a claim, every call is sent with the run token.
+  - Without a claim, it uses the person's delegated token, for reads
+    only.
+  - With `--run-token-stdin`, the watcher's token is used from the
+    start.
+- **Plain `serendip mcp` and `/mcp`** also get start, list, get, cancel
+  and judge for investigations, and conversation reads. Claim, submit,
+  apply and sending a chat message are excluded, each with its reason.
+- **CLI:**
+  - `serendip incidents investigations list|get|start|cancel|judge|apply`;
+  - `serendip incidents postmortem draft`;
+  - `serendip incidents conversations list|get` and `serendip
+    incidents chat INC-<n>` (an interactive prompt that streams);
+  - `serendip ai get|set|test|watchers`;
+  - `serendip investigate --watch`.
+- **Console:** see the files list.
+
+### 12. Authorization
+
+- **New actions:**
+  - `serendip/incidents/investigations/read`;
+  - `serendip/incidents/investigations/write` (start, cancel, judge,
+    and starting or writing in a chat);
+  - `serendip/incidents/investigations/run` (claim, renew, submit,
+    release, message deltas);
+  - `serendip/ai/connection/read` and `serendip/ai/connection/write`.
+- **Who gets them:**
+  - **Reader** gets `/read` through `*/read`.
+  - **Incident Responder** gains `investigations/write` and `/run`.
+  - **Contributor and Owner** get them through `*`.
+  - **Connection writes:** only an Owner at `/`. They go in
+    Contributor's `NotActions`, and the route is decided at `/`.
+- **Applying** needs whatever the target operation needs, and nothing
+  less.
+- **Chat privacy.**
+  - A conversation's `status.owner` is the person who started it.
+  - Every conversation and message route checks `investigations/read`
+    or `/write`, and then that the caller is the owner. Another person,
+    an Owner at `/` included, gets 404.
+  - The watcher's relay must be the same principal as the owner.
+- **The built-in agent principal** is `agent:serendip-ai`, with no
+  stored assignment. Its automatic runs carry `Principal.Run.Grants`:
+  Reader and Log Reader at the Incident's owning scope (Azure: the
+  agent's managed identity with Monitoring Reader). `core/policy`
+  accepts only read-only built-in roles as grants.
+  - On-demand runs of the built-in runner use the requester's own roles.
+    That's Azure's interactive case.
+- **What a reader sees.** When `GET` returns an investigation, each
+  finding whose read target the caller can't read becomes `{hidden:
+  true, kind}`, with no excerpt and no note (criterion 11). Each
+  `path` entry is filtered the same way.
+
+### 13. Postmortem draft
+
+- `POST /v1/incidents/{id}/postmortem/draft` needs `investigations/write`
+  and a `resolved` (or `closed`) Incident. It creates an Investigation
+  with `purpose: postmortem`, which runners handle like a diagnosis.
+- Its report carries `draft`, built from the timeline, the accepted
+  causes and the applied recommendations.
+- The console shows it in the postmortem editor. Nothing is written to
+  the Incident until the person saves through the ordinary `PUT`
+  (criterion 15).
+
+### 14. Hardware tier and the local-model package (T001 decides)
+
+- **Tiers.** `ai.TierFor` is a pure, table-tested function of free
+  memory, cores and GPU memory, giving one of:
+  - `fitsUseful` (with the model and its expected minutes);
+  - `backgroundOnly`;
+  - `tooSmall`.
+
+  T001's measurements set the thresholds.
+- **The readiness entry.** `serendipd` reads the nodes' allocatable
+  memory, CPUs and GPU resources (`nvidia.com/gpu`, `amd.com/gpu`)
+  through the Kubernetes provider, and reports capability `inference`
+  with:
+  - the tier;
+  - whether a runner is connected, and the watchers seen in the last 10
+    minutes;
+  - when `tooSmall`, a pointer to the plugin or a LAN endpoint.
+- **The package (`llama-server`)**, if T001 keeps it, is
+  `providers/ai/llamacpp`:
+  - **What it applies:** a Deployment of the pinned
+    `ghcr.io/ggml-org/llama.cpp:server` image and a 10 Gi PVC for the
+    model cache.
+  - **How it runs:** `-hf <model by tier> -c <by tier> -np 1
+    --sleep-idle-seconds 600 --api-key-file` (a key Serendip generates
+    into a Kubernetes Secret).
+  - **How `serendipd` reaches it:** through the existing port-forward
+    helper.
+  - **The catalogue entry** is offered only at `fitsUseful` or
+    `backgroundOnly`. Its `Requirements` come from T014's measurement.
+  - **When installed**, it sets the connection to `source: package`.
+    Removing the package clears it.
+- **If T001 drops the package,** T014 shrinks to the readiness entry
+  alone, and criterion 10 runs against a LAN endpoint. That's
+  `llama-server` started by hand on the desktop, which is the same
+  OpenAI-compatible protocol.
+
+### 15. The curated context and past Incidents
+
+- **The method and the context** live in one place. The method text is
+  `investigate/method.md`, embedded. The plugin's skill is generated
+  from the same file (a test checks they match), so all three runners
+  follow one method.
+- **What's given up front:** the Incident, its Alerts, affected and
+  related resources, the timeline (with changes), comments, earlier
+  investigations' judgements, and past causes.
+- **What's read through tools:** runtime, events, logs, metrics,
+  traces, rules and the graph.
+- **`GET /v1/incidents/{id}/history`** (a read) returns past causes:
+  closed Incidents from the last 90 days that share an AlertRule or a
+  Component with this one, and the accepted root causes of their
+  investigations.
+  - `resource.PastCauses(now, incident, candidates)` is pure and
+    table-tested for the 90-day edge (criterion 14).
+  - At most 20 Incidents, newest first, filtered to what the caller can
+    read.
+
+### 16. The chat card: `IncidentConversation` and `IncidentMessage`
+
+- **The kinds:**
+  - `IncidentConversation` is a child of the Incident, with `title` and
+    `status.owner`.
+  - `IncidentMessage` is a child of the conversation, with:
+    - `role`: `user` or `assistant`;
+    - `text`: up to 4 000 characters for a question and 16 000 for an
+      answer;
+    - `citations[]`: read numbers, resolved to links;
+    - `actions[]`: prepared actions, as in decision 10;
+    - `state`: `pending`, `streaming`, `done`, `failed` or `cancelled`,
+      with a reason.
+
+  Limits: 50 messages per conversation and 20 conversations per person
+  per Incident. Both are audited as creates.
+- **A turn:**
+  1. `POST …/conversations/{cid}/messages {text}` stores the question
+     and a `pending` answer, and returns both.
+  2. **The runner** is the built-in runner if it's connected, else the
+     owner's watcher if seen in the last 60 s. With neither, the answer
+     is at once `failed: noRunner`, and the card says so (criterion 13).
+  3. The runner claims the turn as a run session (decisions 2 and 5).
+     That gives it the same reads, the same masking and the same refusal
+     of writes, scoped to the Incident.
+- **Streaming.** `GET …/messages/{mid}/stream` is ndjson, like
+  following logs: `{delta}` lines, then `{done, message}`.
+  - An in-memory hub (`api/turnhub.go`) fans deltas from the runner
+    (`POST …/messages/{mid}/deltas` with the run token, or in process)
+    out to readers.
+  - The final text is stored at `done`.
+  - `POST …/messages/{mid}/cancel` ends the session and the runner's
+    request.
+- **Applying from chat:** an answer's action applies through
+  `POST …/messages/{mid}/actions/{n}/apply`, exactly as decision 10.
+  "Delete X" gets a text answer that the chat can't do it, since a run
+  session can't write and the delete allowlist is empty (criterion 13).
+- **Retention:** conversations go with the Incident (cascade) and its
+  retention.
+
+### 17. Footprint
+
+- No runner and no watcher means no goroutine beyond the reaper's
+  30-second tick, and no tables beyond the migration.
+- Run sessions are memory only, bounded at 8 sessions × 4 MiB.
+- The built-in runner is one goroutine, started on the first job.
+- T018 measures criterion 17.
+
+## Files
+
+- **core:**
+  - `core/resource/investigation.go`, `conversation.go` and `ai.go`
+    (new), and `alerting.go` (`Investigate`);
+  - `core/ai/` (new: `ai.go`, `tier.go`);
+  - `core/policy/engine.go`, `builtins.go` (actions, Incident Responder,
+    the run restriction, grants);
+  - `core/audit/context.go` (`WithCause`);
+  - `core/store/sqlite/migrations/0012_audit_cause.sql`;
+  - `core/reconcile/investigations.go` (new; the writer, the reaper,
+    automatic creation, notification), `incidents.go`, `delivery.go`,
+    `core/notify/body.go`.
+- **providers:** `providers/ai/openaicompat/` (new), and
+  `providers/ai/llamacpp/` (new, if T001 keeps it) with its
+  `requirements.go` and `VERSIONS.md`.
+- **api:**
+  - `api/investigation_handler.go`, `runsession.go`, `runmask.go`,
+    `conversation_handler.go`, `turnhub.go`, `ai_handler.go` (new);
+  - `middleware.go`, `authz.go`, `incident_timeline.go`,
+    `mcp_handler.go`;
+  - `api/catalog/operations.go` and `investigate.go` (the tool set and
+    the action allowlist).
+- **New packages:** `investigate/` (the runner, `method.md`, the
+  report's JSON Schema), and `mcp/server.go` (the investigate mode).
+- **cmd:** `cmd/serendip/` (`investigate.go` for the watcher, `chat.go`
+  for chat, and `mcp.go`'s flags); `cmd/serendipd/` (wiring, the
+  hardware tier, the package).
+- **Plugin:** `plugins/serendip/` (`.claude-plugin/plugin.json`,
+  `skills/serendip-investigate/SKILL.md`,
+  `agents/serendip-investigator.md`, `.mcp.json`), plus
+  `.claude-plugin/marketplace.json` at the repo root.
+- **ui:**
+  - `ui/src/screens/Incidents.tsx` (the Investigation panel,
+    recommendation cards, the postmortem draft, the chat card);
+  - `ui/src/screens/AISettings.tsx` (new);
+  - the navigation, and `lib/permissions`.
+- **Docs:** ADR 0027, `ai-operations.md`, `operations.md`,
+  `capability-model.md`, `authorization.md`, `resource-model.md`,
+  `cli-and-mcp.md`, the PRD, build-vs-adopt, the risk register, the
+  footprint doc, and a guide (`docs/guides/ai-diagnosis.md`) with the
+  plugin and watcher set-up.
+
+No new Go dependency: everything is standard library and the existing
+MCP SDK.
+
+## Risks (each an RP row in T002 unless noted)
+
+- **Data leaves the machine** with the plugin, the watcher or a hosted
+  endpoint. The guide says what is sent; the local model and a LAN
+  endpoint keep it inside.
+- **Prompt injection** can mislead a report, but can't act (decisions 2
+  and 3).
+- **Wrong diagnoses** are why confidence is a category, evidence must be
+  real reads, and people judge.
+- **Unknown secrets in logs** aren't masked. Neither are values under 6
+  characters.
+- **Plan limits mid-incident** fail the run as `planLimit` and put it
+  back to `pending`. The Incident was already notified.
+- **The subscription terms** are a grey area for unattended personal
+  use. It's opt-in, and the guide says so.
+- **Sessions are lost on restart** (memory only). The lease expires and
+  the investigation goes back to `pending`.
+- **Small local models** may be too slow or too weak. T001 decides, and
+  the score is recorded whatever it is.
+- **Idle unload is uncertain** (`--sleep-idle-seconds`), measured in
+  T014.
+- **The Claude Code CLI's flags and output** change often. The watcher
+  checks `claude --version` and the stream's event types, and fails
+  plainly on a mismatch.
+
+## Not done (spec "Out", plus the plan's own)
+
+- From the spec:
+  - runbooks and automatic execution;
+  - AI executing anything, and AI-made Incidents;
+  - HolmesGPT;
+  - testing hosted billed endpoints or the Anthropic protocol;
+  - a platform-wide assistant;
+  - OpenChoreo's RCA contract.
+- The plan's own:
+  - more than one built-in connection;
+  - running several built-in jobs in parallel;
+  - a vector store;
+  - a GPU-image variant of the package (a LAN endpoint covers GPUs);
+  - persisting run sessions across a restart;
+  - MCP elicitation.
+
+## Acceptance criteria → tasks
+
+| Criterion | Tasks |
+|---|---|
+| 1 (hardware measured) | T001 |
+| 2 (honest with no runner) | T006, T008, T014, T017 |
+| 3 (plugin) | T010, T013, T017 |
+| 4 (seeded faults) | T017, T018 |
+| 5 (no root cause) | T003, T017 |
+| 6 (read-only) | T004, T007, T011, T017 |
+| 7 (prompt injection) | T007, T011, T017 |
+| 8 (masking) | T007, T017 |
+| 9 (watcher) | T006, T012, T017 |
+| 10 (built-in runner) | T005, T011, T018 |
+| 11 (reader's view) | T007, T008, T017 |
+| 12 (apply and judge) | T008, T015, T017 |
+| 13 (chat card) | T009, T016, T017, T018 |
+| 14 (past Incidents) | T003, T008 |
+| 15 (postmortem draft) | T008, T015, T017 |
+| 16 (parity) | T010 |
+| 17 (measured) | T018 |
+| 18 (docs) | T002, T019 |
