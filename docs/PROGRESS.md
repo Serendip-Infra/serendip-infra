@@ -86,12 +86,14 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   Spec, plan and tasks approved 2026-11-29. Grouping and its window
   follow Sentinel's defaults (off, 5 hours; the user's choice); the one
   departure is the Resolved step and the postmortem.
-  - **Task issues:** T001 #409 … T015 #423 (opened by a paced background
-    script, `scratchpad/gh028/open028.py`, state in `open028-state.json`
-    beside it; one write every 90 s). **Not yet done by hand:** close
-    #409–#414 (their commits say Closes, but that only acts on merge to
-    main) and rewrite epic #69's body (IN PROGRESS, epic #1's layout, the
-    checklist). Do it after the script finishes, paced.
+  - **Task issues:** T001 #409 … T015 #423, all opened and linked under
+    #69 (the batch finished). A second small run (started 2026-11-29
+    evening, log `scratchpad/gh028/close.log` in the 1b44e026… session's
+    scratchpad) rewrites epic #69's body (IN PROGRESS, epic #1's layout,
+    T001–T006 ticked) and closes #409–#414 by hand, a minute apart.
+    **Check on resume:** #69's body and that #409–#414 are closed; redo
+    what's missing, paced. From T007 on: commit with `Closes #N`, push,
+    close the issue and tick #69 as each task finishes.
   - **T001 done:** ADR 0026, the spec's answers, RP-116, RP-117.
   - **T002 done:** `core/resource/incident.go` (kinds, validation,
     `ValidateIncidentTransition(before, after, firing)`, severity mapping,
