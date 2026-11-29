@@ -163,6 +163,12 @@ Status: Approved, 2026-11-29. Plan: `plan.md`. Epic #69.
   test world with a fake evaluator source.
 - **Files:** `api/spec028_acceptance_test.go`.
 - **Verify:** `go test ./api/ -run Spec028`.
+- **Done 2026-11-29:** 12 tests (`TestSpec028Criterion1`…`12`, `14`).
+  Alerts come from the real evaluator over a fake condition source on its
+  own clock, sharing its correlator and delivery loop with the server as
+  serendipd does. The approval reconciler's clean-up runs for the
+  delete; criterion 12 reopens the store and rewires everything.
+  Criterion 13 is the CLI, MCP and console tests (T009, T010).
 
 ## T012: Live check on kind
 
