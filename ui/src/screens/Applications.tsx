@@ -139,6 +139,11 @@ export function NewApplication() {
             options={[{ value: "", label: "None" }, ...projects.data!.map((p) => ({ value: p.metadata.id, label: p.metadata.name }))]}
           />
         )}
+        {projects.data?.length === 0 && (
+          <p className="field-hint">
+            There are no projects yet, so this application can't deploy anywhere. <Link to="/projects/new">Create a project</Link> and its environments first.
+          </p>
+        )}
         {failure && <FormFailure error={failure} />}
         <div className="form-actions">
           <button className="button button--primary" type="submit" disabled={busy}>
