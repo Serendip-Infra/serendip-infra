@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 evening (spec 028 T001–T013 done, T014 next; #408 and #424 merged; the L480 rebuilt for daily use)
+Last updated: 2026-11-29 evening (spec 028 T001–T014 done, T015 next; #408 and #424 merged; the L480 rebuilt for daily use)
 
 ## Current phase
 
@@ -54,8 +54,18 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
   spec-028 build) is signed in as `admin`, by `~/.serendip-l480/login-admin.mjs`
   (CLI on the node over ssh, headless Chrome here through an ssh SOCKS
   proxy, because kind holds 30080 on the desktop).
-- **Next: spec 028 T014** (docs), then T015. The bullets below about the
-  benchmark, the rebuild and #408 being pending are superseded by this.
+- **T014 done** (`c9ec5c2`, pushed; #422 closed, ticked on #69): Incidents
+  in operations.md, authorization.md, resource-model.md, cli-and-mcp.md
+  (plus the missing take/resolve/close/reopen rows), build-vs-adopt.md,
+  RP-116 (measured), and docs-keeper's findings (overview, README,
+  capability-model, the alert integrations guide, the illustrative
+  Incident shape relabelled as spec 029's target). Also fixed a cp1252
+  byte in authorization.md (on `main` too, from spec 027).
+- **Next: spec 028 T015** (close-out: `verification.md` summary, epic
+  #69's body, merge `main` into `spec-028` first (#408, #424 are on main),
+  the PR as Yasindu007 with `Closes #69`, ask before merging). The
+  bullets below about the benchmark, the rebuild and #408 being pending
+  are superseded by this.
 
 **Current work (2026-11-29, afternoon):** everything below was the
 user's request ("fix the bugs, clean up kind, then spec 028").
