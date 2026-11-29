@@ -435,8 +435,8 @@ func TestBuiltInRolesAreValid(t *testing.T) {
 			t.Errorf("built-in %s (%s): %v", r.RoleName, id, err)
 		}
 	}
-	if len(policy.BuiltInRoles()) != 8 {
-		t.Errorf("%d built-in roles, want 8", len(policy.BuiltInRoles()))
+	if len(policy.BuiltInRoles()) != 9 {
+		t.Errorf("%d built-in roles, want 9", len(policy.BuiltInRoles()))
 	}
 }
 
@@ -460,6 +460,38 @@ func TestLogsAreTheirOwnRead(t *testing.T) {
 			if got := policy.Allows(roles[id].Permissions, policy.Action{Name: a}); got != ok {
 				t.Errorf("%s: %s = %v, want %v", roles[id].RoleName, a, got, ok)
 			}
+		}
+	}
+}
+
+// Incident Responder (spec 028 plan decision 9) is Reader plus working
+// Incidents, as Microsoft Sentinel Responder: no deletes, no comment
+// deletes, nothing else changed, no logs or traces.
+func TestIncidentResponder(t *testing.T) {
+	roles := policy.BuiltInRoles()
+	for _, tt := range []struct {
+		role   string
+		action string
+		want   bool
+	}{
+		{policy.IncidentResponderRoleID, "serendip/incidents/read", true},
+		{policy.IncidentResponderRoleID, policy.ActionIncidentsWrite, true},
+		{policy.IncidentResponderRoleID, policy.ActionIncidentCommentsWrite, true},
+		{policy.IncidentResponderRoleID, "serendip/incidents/delete", false},
+		{policy.IncidentResponderRoleID, policy.ActionIncidentCommentsDelete, false},
+		{policy.IncidentResponderRoleID, "serendip/components/read", true},
+		{policy.IncidentResponderRoleID, "serendip/components/write", false},
+		{policy.IncidentResponderRoleID, "serendip/alertrules/write", false},
+		{policy.IncidentResponderRoleID, policy.ActionAlertAcknowledge, false},
+		{policy.IncidentResponderRoleID, policy.ActionComponentLogsRead, false},
+		{policy.IncidentResponderRoleID, policy.ActionComponentTracesRead, false},
+		{policy.ReaderRoleID, "serendip/incidents/read", true},
+		{policy.ReaderRoleID, policy.ActionIncidentCommentsWrite, false},
+		{policy.ContributorRoleID, policy.ActionIncidentCommentsDelete, true},
+		{policy.ContributorRoleID, "serendip/incidents/delete", true},
+	} {
+		if got := policy.Allows(roles[tt.role].Permissions, policy.Action{Name: tt.action}); got != tt.want {
+			t.Errorf("%s: %s = %v, want %v", roles[tt.role].RoleName, tt.action, got, tt.want)
 		}
 	}
 }
