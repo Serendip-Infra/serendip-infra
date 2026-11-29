@@ -238,3 +238,33 @@ func TestAlertIncidents_RetentionKeepsOpenIncidentsAlerts(t *testing.T) {
 		t.Fatalf("purge with the Incident closed = %d, %v; want 1", n, err)
 	}
 }
+
+// Incident retention runs in Alert retention's hourly pass, with a
+// year's cutoff (spec 028 T006).
+func TestAlertIncidents_RetentionPass(t *testing.T) {
+	f := newIncidentFixture(t)
+	var cutoffs []time.Time
+	f.e, f.d = reconcile.NewAlertEvaluator(reconcile.AlertEvaluatorOptions{
+		Stores: f.stores, Provider: f.provider,
+		Installed:    func(context.Context) (bool, error) { return true, nil },
+		Purge:        func(context.Context, time.Time, int) (int, error) { return 0, nil },
+		NextIncident: func(ctx context.Context) (int64, error) { return sqlite.NextSequence(ctx, f.db, "incident") },
+		PurgeIncidents: func(_ context.Context, cutoff time.Time, limit int) (int, error) {
+			if limit != reconcile.IncidentRetentionBatch {
+				t.Errorf("limit = %d", limit)
+			}
+			cutoffs = append(cutoffs, cutoff)
+			return 0, nil
+		},
+		Now: func() time.Time { return f.now },
+	}, reconcile.DeliveryOptions{Notifier: f.notifier})
+	f.tick(0)
+	f.tick(time.Minute)
+	if len(cutoffs) != 1 || !cutoffs[0].Equal(f.now.Add(-time.Minute-reconcile.IncidentRetention)) {
+		t.Fatalf("cutoffs = %v, want one, a year before the first tick", cutoffs)
+	}
+	f.tick(time.Hour)
+	if len(cutoffs) != 2 {
+		t.Errorf("passes = %d after an hour, want 2", len(cutoffs))
+	}
+}

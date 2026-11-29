@@ -138,8 +138,10 @@ type AlertEvaluator struct {
 	requests  func(ctx context.Context) (bool, string)
 	installed func(ctx context.Context) (bool, error)
 	purge     func(ctx context.Context, cutoff time.Time, limit int) (int, error)
-	deliver   func(alertID string)
-	now       func() time.Time
+	// purgeIncidents removes closed Incidents past IncidentRetention.
+	purgeIncidents func(ctx context.Context, cutoff time.Time, limit int) (int, error)
+	deliver        func(alertID string)
+	now            func() time.Time
 	// incidents places Alerts into Incidents (spec 028); nil without the
 	// Incident store.
 	incidents       *IncidentCorrelator
@@ -185,7 +187,10 @@ type AlertEvaluatorOptions struct {
 	// NextIncident hands out Incident numbers (spec 028); with
 	// Stores.Incidents it turns placing on.
 	NextIncident func(ctx context.Context) (int64, error)
-	Now          func() time.Time
+	// PurgeIncidents removes closed Incidents older than the cutoff, in
+	// the same hourly pass as Alert retention (spec 028 T006).
+	PurgeIncidents func(ctx context.Context, cutoff time.Time, limit int) (int, error)
+	Now            func() time.Time
 }
 
 // NewAlertEvaluator returns the evaluator and its delivery loop, sharing
@@ -199,7 +204,7 @@ func NewAlertEvaluator(o AlertEvaluatorOptions, d DeliveryOptions) (*AlertEvalua
 	loop := newDeliveryLoop(o.Stores, w, d, o.Now)
 	e := &AlertEvaluator{
 		s: o.Stores, writer: w, provider: o.Provider, tracing: o.Tracing, requests: o.RequestMetrics,
-		installed: o.Installed, purge: o.Purge,
+		installed: o.Installed, purge: o.Purge, purgeIncidents: o.PurgeIncidents,
 		deliver: loop.Enqueue, deliverIncident: loop.EnqueueIncident, now: o.Now,
 		rules: map[string]*ruleMemory{}, open: map[string]*openAlert{},
 	}
@@ -414,6 +419,16 @@ func (e *AlertEvaluator) finishTick(ctx context.Context, now time.Time) {
 			total += n
 			if n < AlertRetentionBatch {
 				break
+			}
+		}
+		if e.purgeIncidents != nil && !failed {
+			n, err := e.purgeIncidents(ctx, now.Add(-IncidentRetention), IncidentRetentionBatch)
+			switch {
+			case err != nil:
+				log.Printf("reconcile: incidents: retention: %v", err)
+				failed = true
+			case n > 0:
+				log.Printf("reconcile: incidents: retention removed %d closed Incidents", n)
 			}
 		}
 		if !failed {

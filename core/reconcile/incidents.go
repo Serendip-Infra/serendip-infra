@@ -18,6 +18,13 @@ import (
 // or resolves, so it knows before queuing an Alert's own notifications
 // whether an Incident notifies instead.
 
+// Incident retention (plan decision 11): closed Incidents are kept a
+// year, removed at most IncidentRetentionBatch an hour.
+const (
+	IncidentRetention      = 365 * 24 * time.Hour
+	IncidentRetentionBatch = 500
+)
+
 // IncidentCorrelatorOptions wires the correlator.
 type IncidentCorrelatorOptions struct {
 	Incidents store.Store[resource.IncidentSpec, resource.IncidentStatus]
