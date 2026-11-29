@@ -259,6 +259,13 @@ ADR 0019 records the decisions; this is how they're built. Code:
 `topology_handler.go`, and the provider's `deployments.go`, `runtime.go`,
 `schema.go` and `platform.go`.
 
+**In the console** (bug #401): Projects (`/projects`) lists them and
+creates one, and a Project's page adds Environments. An Environment can be
+promoted from an existing one, which adds that step to the Project's
+pipeline (a second write; if it fails the Environment stays and the page
+says so). Before, only the CLI and API could, and a first Application made
+in the console had no Project to deploy through.
+
 ### Deploying, promoting, rolling back
 
 - **A `Deployment`** (owned by its Environment, `depends-on` its Component)
