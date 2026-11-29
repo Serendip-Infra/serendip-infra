@@ -519,6 +519,10 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		recordDenied: recordDeniedIn(db),
 		now:          time.Now,
 		deliver:      opts.incidentDeliver,
+		tree:         graph.NewSQLiteGraph(db),
+		auditRows: func(ctx context.Context, kind, id string, from, to time.Time, limit int) ([]audit.Record, error) {
+			return sqlite.AuditRowsFor(ctx, db, kind, id, from, to, limit)
+		},
 	}).Register(apiMux)
 	(&alertsHandler{
 		alerts: alertStore,

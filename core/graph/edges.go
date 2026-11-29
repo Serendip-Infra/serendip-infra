@@ -176,6 +176,14 @@ func Dependents(ctx context.Context, q Queryer, ref ResourceRef) ([]ResourceRef,
 		string(resource.EdgeDependsOn), string(ref.Kind), ref.ID)
 }
 
+// Dependencies returns what ref declares a "depends-on" relationship to:
+// the other side of Dependents.
+func Dependencies(ctx context.Context, q Queryer, ref ResourceRef) ([]ResourceRef, error) {
+	return queryEdgeTargets(ctx, q, `
+		SELECT to_kind, to_id FROM edges WHERE edge_type = ? AND from_kind = ? AND from_id = ?`,
+		string(resource.EdgeDependsOn), string(ref.Kind), ref.ID)
+}
+
 // BlastRadius does a reverse-edge breadth-first traversal from ref across
 // every edge type: at each step, find everything pointing at the current
 // frontier (any edge where to = frontier node) and add its "from" side,

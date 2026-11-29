@@ -102,6 +102,10 @@ type rule struct {
 	// like the built-in role definitions. Only on reads, and on using a
 	// template, whose every write is checked by its handler.
 	builtInPublic bool
+	// readsOthers routes answer with other resources' details (an
+	// Incident's timeline): the read filter goes on the context, as on a
+	// graph route, and the handler passes each through it.
+	readsOthers bool
 }
 
 // resourcePaths maps each resource kind served under /v1 to its path
@@ -350,6 +354,7 @@ func incidentRoutes() map[string]rule {
 	return map[string]rule{
 		"POST /v1/incidents/{id}/status":                 {action: action(inc, "write"), target: targetResource, kind: inc},
 		"POST /v1/incidents/{id}/alerts":                 {action: action(inc, "write"), target: targetResource, kind: inc},
+		"GET /v1/incidents/{id}/timeline":                {action: action(inc, "read"), target: targetResource, kind: inc, readsOthers: true},
 		"GET /v1/incidents/{id}/comments":                {action: action(inc, "read"), target: targetResource, kind: inc},
 		"POST /v1/incidents/{id}/comments":               {action: action(com, "write"), target: targetResource, kind: inc},
 		"PUT /v1/incidents/{id}/comments/{commentId}":    {action: action(com, "write"), target: targetIncidentComment, kind: com},
@@ -583,7 +588,7 @@ func (a *authorizer) wrap(ru rule, h http.HandlerFunc) http.HandlerFunc {
 		}
 		evidence := strings.Join(decisions, "; ")
 		ctx = audit.WithPolicyDecision(ctx, evidence)
-		if ru.target == targetGraph {
+		if ru.target == targetGraph || ru.readsOthers {
 			ctx = context.WithValue(ctx, readFilterKey{}, readFilter(a.readable(caller)))
 		}
 		if r.Method == http.MethodDelete {

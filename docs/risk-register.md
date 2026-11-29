@@ -139,6 +139,7 @@ purpose), **Closed** (fixed).
 | RP-117 | Alerts in an Incident that isn't closed are kept past the 30-day Alert retention | Capacity | Accepted | Spec 028 plan |
 | RP-118 | An Incident opened by hand didn't notify | Behaviour (notifications) | Closed | Spec 028 T007 |
 | RP-119 | An Alert placed by the evaluator and added by hand at the same moment could land in two Incidents | Correctness | Closed | Spec 028 T007 |
+| RP-120 | A deleted resource's changes show on a timeline without details to anyone below `/` | Usability | Accepted | Spec 028 T008 |
 
 ---
 
@@ -2924,3 +2925,26 @@ The text below is the T013 record.
   one lock and the 409 check always sees the other Incident. The API
   builds its own only when no evaluator runs (no cluster), when nothing
   else places Alerts.
+
+## RP-120 — A deleted resource's changes show on a timeline without details
+
+- **Kind:** usability (authorization fails closed). **Status:** Accepted,
+  2026-11-29 (spec 028 T008).
+- **What:** a timeline shows each change only to someone who may read
+  its resource. Read is decided at the resource's scope, which inherits
+  through its owners' edges. Once a resource is deleted its edges are
+  gone, so only a role at `/` still allows read; a Project's own people
+  see its deleted Component's earlier changes as "a resource you can't
+  read".
+- **Why accepted:** it errs towards hiding. Deciding at the scope the
+  resource had would mean keeping its owners after the delete (the audit
+  row's `before` has them, but trusting a stored document's ownerRefs for
+  authorization is a new rule).
+- **Also found and fixed in T008:** the read filter was only on the
+  context of list and graph routes, and `filterReadableRefs` keeps
+  everything without one, so the timeline first showed the other
+  Project's API to a Reader. The route now carries `readsOthers`, and the
+  timeline treats a missing filter as nothing readable.
+- **Revisit:** if people miss deleted resources' changes on timelines
+  (spec 029's AI reads them too), decide at the owners the audit row's
+  `before` names.

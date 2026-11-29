@@ -49,6 +49,9 @@ type incidentsHandler struct {
 	// together. In-process only, as serendipd is one process (a --role
 	// split would need the cap in the store).
 	commentMu sync.Mutex
+	// tree and auditRows build the timeline (incident_timeline.go).
+	tree      timelineGraph
+	auditRows auditRowsFunc
 }
 
 func (h *incidentsHandler) Register(mux Mux) {
@@ -59,6 +62,7 @@ func (h *incidentsHandler) Register(mux Mux) {
 	mux.HandleFunc("DELETE /v1/incidents/{id}", h.delete)
 	mux.HandleFunc("POST /v1/incidents/{id}/status", h.status)
 	mux.HandleFunc("POST /v1/incidents/{id}/alerts", h.editAlerts)
+	mux.HandleFunc("GET /v1/incidents/{id}/timeline", h.timeline)
 	mux.HandleFunc("GET /v1/incidents/{id}/comments", h.listComments)
 	mux.HandleFunc("POST /v1/incidents/{id}/comments", h.createComment)
 	mux.HandleFunc("PUT /v1/incidents/{id}/comments/{commentId}", h.updateComment)
