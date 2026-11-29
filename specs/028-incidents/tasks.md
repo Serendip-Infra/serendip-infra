@@ -196,6 +196,15 @@ Status: Approved, 2026-11-29. Plan: `plan.md`. Epic #69.
 - **Files:** `verification.md`.
 - **Verify:** criterion 15's numbers recorded; RSS within a few MiB,
   the timeline under 500 ms.
+- **Done 2026-11-29:** on the package benchmark's cluster (still up,
+  with observability), a copy of its store, no sudo needed.
+  - **Criteria 1 and 4:** INC-1 from a real memory Alert; the full
+    lifecycle, including the 422 without a reason.
+  - **Criterion 15:** idle RSS `spec-028` 28.04 / 28.56 MiB against
+    `main` 28.30 / 28.42 (empty store / with the workload). The timeline
+    of 50 Alerts and 200 changes answers in 49.8 ms median (max 69.4).
+  - **Criterion 14** isn't repeated on the node: MCP refuses API keys,
+    and it passed on kind.
 
 ## T014: Docs [A]
 

@@ -1,9 +1,9 @@
-# Spec 028 verification (T012, kind)
+# Spec 028 verification (T012 on kind, T013 on the L480)
 
 Run 2026-11-29 on `serendip-t018` (kind, `kindest/node:v1.34.0`): the
 spec 017–027 stack (OpenBao, kgateway, OpenChoreo 1.3.1, ThunderID) with
 the observability package. Times are local (UTC+05:30) unless they end in
-`Z`. T013 (the L480) will be the last section.
+`Z`. T013 (the L480) is the last section.
 
 ## Summary (kind)
 
@@ -23,7 +23,7 @@ the observability package. Times are local (UTC+05:30) unless they end in
 | 12 | Numbers | PASS live (and unit-tested) |
 | 13 | Parity | PASS live: API, CLI, MCP here; the console in T010 |
 | 14 | Agents | PASS live |
-| 15 | Lightweight | On kind: no new pods, `go.mod` unchanged. RSS and the 500 ms timeline are T013's (the L480) |
+| 15 | Lightweight | PASS: no new pods, `go.mod` unchanged (kind); on the L480, idle RSS within 0.3 MiB of `main` and the timeline of 50 Alerts and 200 changes in 50 ms (median) |
 
 - **Findings, both fixed here:**
   - **F1:** an Alert that resolved and then fired again lost its
@@ -272,3 +272,85 @@ the observability package. Times are local (UTC+05:30) unless they end in
   deleted without `cascade`, because its Alert is its child.
 - **`t028-api`** is back to `MODE=idle`.
 - **Left on kind:** `t028-app`, the channel and the responder.
+
+## T013: the L480
+
+Run 2026-11-29 (UTC) on the L480 (ThinkPad L480, i5-8250U, 8 GB; Ubuntu
+24.04.5, K3s v1.36.4, Cilium 1.20.5). The node was the package
+benchmark's cluster (`~/bench/2026-11-29-l480-packages`), still up, with
+the observability package installed. `serendipd` ran by hand on
+127.0.0.1:8088 against a copy of the benchmark's store (the benchmark had
+removed its workload), with an API key. The builds were `main` at
+`318151c` and `spec-028` at `f56b1e6`, each with its own console. The
+script is `t013.py`, and the evidence is in
+`~/.serendip-l480/t013/evidence/` on the desktop (`~/t013/` on the node).
+
+**Setup:** Project `demo`, Environment `development`, Application `web`,
+Component `nginx` (`nginx:1.27`) and its Deployment, which was Ready in 40 s.
+
+1. **An Alert opens an Incident. PASS** (`c1.txt`).
+   - **The rule:** `t013-mem` (critical, memory above 0.1 MiB for 1
+     minute, ungrouped), on `nginx` in `development`.
+   - **The Alert:** it fired at 12:25:03Z on a real reading (7.2 MiB) and
+     opened **INC-1**, `new`, `high`, `openedBy rule:…`.
+   - **INC-1's contents:** one Alert, firing; affected: the Component, the
+     Application and the Environment.
+   - **The next tick** opened no second Incident.
+4. **Lifecycle. PASS** (`c4.txt`).
+   - **Take:** `active`, owner `t013`.
+   - **Resolve with no reason while the Alert fired:** refused, 422
+     naming `resolution.overrideReason`.
+   - **Resolve with an `overrideReason`:** `resolved`.
+   - **Reopen:** `active`. **Resolve again:** `resolved`.
+   - **Close:** `closed`, `benignPositive`.
+   - **The timeline** shows the changes (the Component, Application,
+     Environment and rule creates), the Alert's `alertFired` and
+     `alertJoined`, `opened` by `system:alerts`, and the five status
+     changes by `t013`.
+14. **Agents. Not repeated here.**
+    - **Why:** `serendip mcp` refuses an API key, and so does serendipd's
+      `/mcp`. An agent needs a person's session or an agent token, and on
+      this node that would mean a ThunderID person and a browser sign-in.
+    - **Where it's covered:** criterion 14 passed in full on kind (above),
+      through the same code. The L480 adds no MCP path of its own.
+15. **Lightweight. PASS.**
+    - **Idle RSS, A/B on the same node and store.** Each binary was
+      started, left 5 minutes, then sampled 20 times, 15 s apart
+      (`rss-ab.txt`, `rss-ab2.txt`):
+
+      | Store | Binary | RSS mean | Range |
+      |---|---|---|---|
+      | Empty (the benchmark's, after its clean-up) | `main` `318151c` | 28.30 MiB | 28.0–28.8 |
+      | Empty | `spec-028` | **28.04 MiB** | 27.8–28.2 |
+      | With the workload (`nginx`, 51 disabled rules, 2 Incidents, 51 Alerts) | `main` (on a copy) | 28.42 MiB | 28.2–28.7 |
+      | With the workload | `spec-028` | **28.56 MiB** | 28.2–28.8 |
+
+      - **Against `main`:** spec 028 is within 0.3 MiB on both stores.
+      - **Against spec 027's 27.75 MiB:** within 1 MiB. That figure came
+        from the daily-use node without the observability package.
+      - **An earlier reading of 32.6 MiB** (`rss-workload.txt`) didn't
+        come back. It was taken 3 s after the 51 rules were disabled,
+        while their Alerts resolved and the Incidents' notifications were
+        queued. The A/B, started 10 minutes later, settles at 28.56.
+      - **CPU** read 0.4% for both (`ps`, averaged over the process's
+        life).
+    - **Timeline, 50 Alerts and 200 changes. PASS: 50 ms median against
+      500** (`c15.txt`).
+      - **The Incident:** 50 rules on `nginx` (critical, memory, grouped
+        by Application and Environment, 5-hour window) filled **INC-2**
+        with 50 Alerts within 45 s.
+      - **The 200 changes:** the 50 rule creates, plus 150 summary edits
+        to 30 of its rules.
+      - **The timeline:** 301 entries (200 `change`, 50 `alertFired`, 50
+        `alertJoined`, 1 `opened`). `omittedResources` was 4 (54
+        resources against the cap of 50, so the 50 resource queries ran),
+        and `truncated` was false.
+      - **Timing:** 20 GETs on loopback: min 41.2 ms, **median 49.8 ms**,
+        p95 56.8 ms, max 69.4 ms.
+      - **Before the summary edits:** 150 label-only changes to the
+        Application showed nothing, though their rows were read (median
+        48.1 ms). That's by design: a change is a spec field or the name
+        (`changeEntry`), and labels are neither.
+- **Afterwards:** every T013 rule is disabled. INC-1 is closed and INC-2
+  is still open. `serendipd` (`spec-028`) still runs by hand on the node
+  until the daily-use rebuild.
