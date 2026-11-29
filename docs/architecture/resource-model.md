@@ -53,7 +53,8 @@ was owned by one Environment; migration 0008 moved existing ones up.
   `image`, `ports` (`[{name, port, expose}]`), a plain `env` map and, since
   spec 020, `dependencies` (`[{component, port, env}]`: calls to other
   Components of the same Application). It is owned by exactly one
-  Application. It runs nowhere by itself: it's `Released` once its current
+  Application, and its name is unique within it (409 naming the other;
+  the store's unique key backs it, bug #399). It runs nowhere by itself: it's `Released` once its current
   spec is a release.
   - **`createdFrom`** (spec 027, on Applications and Components):
     `resource.TemplateOrigin`, the template's ID and name, the version's

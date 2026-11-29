@@ -348,7 +348,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// An Application's createdFrom is the server's (spec 027).
 	NewResourceHandler[resource.ApplicationSpec, resource.ApplicationStatus](appStore, "applications").
 		WithServerFields(applicationCreatedFrom).Register(apiMux)
-	compStore := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).SetBus(bus)
+	compStore := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).SetBus(bus).SetResourceUniqueKey(resource.ComponentKey)
 	// Components (spec 020 T009): their own Create and Update keep declared
 	// dependencies coherent; plus dependencies and an Application's topology.
 	buildReady := buildReadiness(providers, opts.packages)
