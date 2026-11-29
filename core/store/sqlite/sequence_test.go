@@ -95,8 +95,11 @@ func TestAuditRowsFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Windows' clock is coarse: keep the create and the updates clear of
+	// the boundary on both sides.
+	time.Sleep(20 * time.Millisecond)
 	mid := time.Now().UTC()
-	time.Sleep(5 * time.Millisecond)
+	time.Sleep(20 * time.Millisecond)
 	for i := 0; i < 3; i++ {
 		got, err := orgs.Get(ctx, o.Metadata.ID)
 		if err != nil {
