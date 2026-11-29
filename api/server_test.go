@@ -23,7 +23,9 @@ var allKindPaths = []string{
 	"sites", "clusters", "nodes",
 	"applications", "components",
 	"capabilities", "providers", "provider-instances",
-	"incidents", "volumes",
+	"volumes",
+	// Incidents left in spec 028: their create needs a title and a
+	// severity, and has its own tests (incident_handler_test.go).
 }
 
 func TestNewServer_AllKindsRespondToPostAndGet(t *testing.T) {

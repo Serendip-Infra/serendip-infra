@@ -27,6 +27,12 @@ func TestEveryDeleteRouteCanNameItsApprovalTarget(t *testing.T) {
 				t.Errorf("%s: kind %q and path don't name a template version", pattern, ru.kind)
 			}
 			continue
+		case targetIncidentComment:
+			// The comment is named by {commentId}, beneath its Incident.
+			if ru.kind == "" || !approvableNested[ru.kind] || !strings.HasSuffix(pattern, "/{id}/comments/{commentId}") {
+				t.Errorf("%s: kind %q and path don't name an Incident's comment", pattern, ru.kind)
+			}
+			continue
 		default:
 			t.Errorf("%s: target %d isn't one policyApproval names", pattern, ru.target)
 		}

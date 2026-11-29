@@ -261,6 +261,16 @@ type serverOptions struct {
 	// rest, and the hook a Component's secret variables changing calls.
 	secretsStatus    reconcile.EncryptionReporter
 	secretEnvChanged func(ctx context.Context, componentID string)
+	// incidentDeliver wakes the delivery loop for an Incident a person's
+	// change queued notifications on (spec 028).
+	incidentDeliver func(incidentID string)
+}
+
+// WithIncidentDelivery wakes the alert delivery loop when a person's
+// change to an Incident (resolving, reopening, a higher severity) queues
+// notifications.
+func WithIncidentDelivery(f func(incidentID string)) ServerOption {
+	return func(o *serverOptions) { o.incidentDeliver = f }
 }
 
 // WithSecretsStatus lets GET /v1/secrets/status say whether the cluster
@@ -446,7 +456,6 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	}
 	instances.Register(apiMux)
 	(&PackageHandler{catalogue: opts.packages, instances: instStore}).Register(apiMux)
-	mountResource[resource.IncidentSpec, resource.IncidentStatus](apiMux, db, bus, resource.KindIncident, "incidents")
 	// Alerting (spec 024). Alerts are written only by serendipd, so they
 	// get only reads and acknowledge; the heartbeat is a singleton with its
 	// own routes. Status is the server's on every alerting kind: a rule's
@@ -484,8 +493,24 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		WithAuthorize(resource.KindSMTPServer, recordDeniedIn(db), smtpSecrets).
 		WithView(notifications.smtpView).Register(apiMux)
 	notifications.registerHeartbeat(apiMux)
+	alertStore := sqlite.NewStore[resource.AlertSpec, resource.AlertStatus](db, resource.KindAlert).SetBus(bus)
+	// Incidents (spec 028): numbered once for the install, with their
+	// comments beneath them.
+	incidentStore := sqlite.NewStore[resource.IncidentSpec, resource.IncidentStatus](db, resource.KindIncident).
+		SetBus(bus).SetResourceUniqueKey(resource.IncidentNumberKey)
+	(&incidentsHandler{
+		incidents: incidentStore,
+		comments:  sqlite.NewStore[resource.IncidentCommentSpec, resource.IncidentCommentStatus](db, resource.KindIncidentComment).SetBus(bus),
+		alerts:    alertStore,
+		work: incidentCorrelator(incidentStore, alertStore, graph.NewSQLiteGraph(db), func(ctx context.Context) (int64, error) {
+			return sqlite.NextSequence(ctx, db, resource.IncidentSequence)
+		}),
+		recordDenied: recordDeniedIn(db),
+		now:          time.Now,
+		deliver:      opts.incidentDeliver,
+	}).Register(apiMux)
 	(&alertsHandler{
-		alerts: sqlite.NewStore[resource.AlertSpec, resource.AlertStatus](db, resource.KindAlert).SetBus(bus),
+		alerts: alertStore,
 		rules:  ruleStore,
 		comps:  compStore,
 		now:    time.Now,

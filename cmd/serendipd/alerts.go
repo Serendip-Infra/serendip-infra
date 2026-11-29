@@ -58,6 +58,9 @@ func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider
 		Applications: sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication).SetBus(bus),
 		Projects:     sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject).SetBus(bus),
 		Owners:       graph.NewSQLiteGraph(db),
+		// Incidents (spec 028): numbered once for the install.
+		Incidents: sqlite.NewStore[resource.IncidentSpec, resource.IncidentStatus](db, resource.KindIncident).
+			SetBus(bus).SetResourceUniqueKey(resource.IncidentNumberKey),
 	}
 	instances := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
 	client := notify.NewClient(notify.Options{})
@@ -82,6 +85,12 @@ func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider
 		Installed:      installed(capObservability),
 		Purge: func(ctx context.Context, cutoff time.Time, limit int) (int, error) {
 			return sqlite.PurgeResolvedAlerts(ctx, db, bus, cutoff, limit)
+		},
+		NextIncident: func(ctx context.Context) (int64, error) {
+			return sqlite.NextSequence(ctx, db, resource.IncidentSequence)
+		},
+		PurgeIncidents: func(ctx context.Context, cutoff time.Time, limit int) (int, error) {
+			return sqlite.PurgeClosedIncidents(ctx, db, bus, cutoff, limit)
 		},
 	}
 	// Left a plain nil without a tracing handle: the evaluator refuses

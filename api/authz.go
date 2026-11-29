@@ -73,6 +73,11 @@ const (
 	// With none, it's decided at the Template, and the handler answers
 	// 404 (or 400 for a built-in).
 	targetTemplateVersion
+	// targetIncidentComment is the comment named by {commentId}, beneath
+	// the Incident named by {id} (spec 028), so a delete's Approval names
+	// the comment. A comment that isn't the Incident's is decided at the
+	// Incident, and the handler answers 404.
+	targetIncidentComment
 )
 
 // rule is one route's authorization requirement.
@@ -140,12 +145,16 @@ var nestedPaths = map[resource.Kind]string{
 	// A template's versions are published and deleted beneath it, and
 	// never updated (spec 027 plan decision 1).
 	resource.KindTemplateVersion: "templates/versions",
+	// An Incident's comments are written and deleted beneath it (spec 028
+	// plan decision 1), with their own write and delete actions.
+	resource.KindIncidentComment: "incidents/comments",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
 // they have a DELETE route of their own.
 var approvableNested = map[resource.Kind]bool{
 	resource.KindTemplateVersion: true,
+	resource.KindIncidentComment: true,
 }
 
 // singletonKinds are the kinds with one resource per install, served by
@@ -281,6 +290,7 @@ func routeTable() map[string]rule {
 	}
 	maps.Copy(t, alertingRoutes())
 	maps.Copy(t, templateRoutes())
+	maps.Copy(t, incidentRoutes())
 	for kind, path := range resourcePaths {
 		t["POST /v1/"+path] = rule{action: action(kind, "write"), target: targetParent, kind: kind}
 		t["GET /v1/"+path] = rule{list: true, action: action(kind, "read"), kind: kind}
@@ -327,6 +337,23 @@ func templateRoutes() map[string]rule {
 		// admitted as its own route would (template_create.go).
 		"POST /v1/templates/{id}/preview": {action: action(ver, "read"), target: targetResource, kind: tmpl, builtInPublic: true},
 		"POST /v1/templates/{id}/create":  {action: action(ver, "read"), target: targetResource, kind: tmpl, builtInPublic: true},
+	}
+}
+
+// incidentRoutes are spec 028's routes beyond the generic CRUD on
+// incidents (plan decisions 9 and 10). Status changes and Alerts are
+// writes on the Incident; adding or removing an Alert also needs read on
+// it, checked by the handler. Comments are decided at the Incident, which
+// they inherit from, except an edit or delete, decided at the comment.
+func incidentRoutes() map[string]rule {
+	inc, com := resource.KindIncident, resource.KindIncidentComment
+	return map[string]rule{
+		"POST /v1/incidents/{id}/status":                 {action: action(inc, "write"), target: targetResource, kind: inc},
+		"POST /v1/incidents/{id}/alerts":                 {action: action(inc, "write"), target: targetResource, kind: inc},
+		"GET /v1/incidents/{id}/comments":                {action: action(inc, "read"), target: targetResource, kind: inc},
+		"POST /v1/incidents/{id}/comments":               {action: action(com, "write"), target: targetResource, kind: inc},
+		"PUT /v1/incidents/{id}/comments/{commentId}":    {action: action(com, "write"), target: targetIncidentComment, kind: com},
+		"DELETE /v1/incidents/{id}/comments/{commentId}": {action: action(com, "delete"), target: targetIncidentComment, kind: com},
 	}
 }
 
@@ -645,6 +672,25 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		}
 		out[0].action = ru.action
 		return out, vid, nil
+	case targetIncidentComment:
+		cid := r.PathValue("commentId")
+		owners, err := a.tree.Owners(ctx, graph.ResourceRef{Kind: resource.KindIncidentComment, ID: cid})
+		if err != nil {
+			return nil, "", err
+		}
+		if !slices.Contains(owners, graph.ResourceRef{Kind: resource.KindIncident, ID: id}) {
+			return []check{{ru.action, resource.Scope{Kind: resource.KindIncident, ID: id}}}, "", nil
+		}
+		self := resource.Scope{Kind: resource.KindIncidentComment, ID: cid}
+		if r.Method != http.MethodDelete {
+			return []check{{ru.action, self}}, cid, nil
+		}
+		out, err := a.deleteChecks(ctx, self, false)
+		if err != nil {
+			return nil, "", err
+		}
+		out[0].action = ru.action
+		return out, cid, nil
 	case targetGraph:
 		kind := resource.Kind(r.PathValue("kind"))
 		if _, ok := actionPath(kind); !ok {

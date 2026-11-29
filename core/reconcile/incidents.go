@@ -34,7 +34,10 @@ type IncidentCorrelatorOptions struct {
 	// SetAlertIncident records the Incident on the Alert (the evaluator's
 	// alert writer, so the two never lose each other's writes).
 	SetAlertIncident func(ctx context.Context, alertID, incidentID string) error
-	Now              func() time.Time
+	// ClearAlertIncident removes the Incident from the Alert, if it still
+	// names incidentID (an Alert a person removed); nil leaves it.
+	ClearAlertIncident func(ctx context.Context, alertID, incidentID string) error
+	Now                func() time.Time
 }
 
 // IncidentCorrelator places Alerts into Incidents.
@@ -88,7 +91,7 @@ func (c *IncidentCorrelator) Place(ctx context.Context, r resource.AlertRule, a 
 				return false
 			}
 			i.Status.Alerts = append(i.Status.Alerts, copyOf)
-			i.Status.Affected = affectedOf(i.Status.Alerts, i.Spec.Affected)
+			i.Status.Affected = resource.IncidentAffected(i.Status.Alerts, i.Spec.Affected)
 			if m := resource.IncidentSeverityOf(a.Spec.Severity); !i.Status.SeverityPinned && m.Rank() > i.Spec.Severity.Rank() {
 				i.Spec.Severity = m
 				for _, ch := range channels {
@@ -126,7 +129,7 @@ func (c *IncidentCorrelator) Place(ctx context.Context, r resource.AlertRule, a 
 	if project != "" {
 		inc.Metadata.OwnerRefs = []resource.OwnerRef{{Kind: resource.KindProject, ID: project}}
 	}
-	inc.Status.Affected = affectedOf(inc.Status.Alerts, nil)
+	inc.Status.Affected = resource.IncidentAffected(inc.Status.Alerts, nil)
 	for _, ch := range channels {
 		inc.Status.AddDelivery(resource.AlertDelivery{ChannelID: ch, Event: resource.DeliveryEventOpened, State: resource.DeliveryPending, At: now})
 	}
@@ -269,30 +272,6 @@ func matches(grouping, ruleID string, x, y resource.IncidentAlert) bool {
 	return false
 }
 
-// affectedOf is an Incident's affected resources: its Alerts' Components,
-// Applications and Environments, then those added by hand, each once.
-func affectedOf(alerts []resource.IncidentAlert, byHand []resource.Scope) []resource.Scope {
-	var out []resource.Scope
-	add := func(k resource.Kind, id string) {
-		if id == "" {
-			return
-		}
-		s := resource.Scope{Kind: k, ID: id}
-		if !slices.Contains(out, s) {
-			out = append(out, s)
-		}
-	}
-	for _, a := range alerts {
-		add(resource.KindComponent, a.ComponentID)
-		add(resource.KindApplication, a.ApplicationID)
-		add(resource.KindEnvironment, a.EnvironmentID)
-	}
-	for _, s := range byHand {
-		add(s.Kind, s.ID)
-	}
-	return out
-}
-
 // incidentWriter re-reads an Incident under a lock before each change
 // and retries a conflict with the API's writes twice, as alertWriter.
 type incidentWriter struct {
@@ -301,6 +280,12 @@ type incidentWriter struct {
 }
 
 func (w *incidentWriter) update(ctx context.Context, id string, mutate func(*resource.Incident) bool) (resource.Incident, error) {
+	return w.edit(ctx, id, func(i *resource.Incident) (bool, error) { return mutate(i), nil })
+}
+
+// edit is update with a mutate that can refuse the change: its error is
+// returned, and nothing is written.
+func (w *incidentWriter) edit(ctx context.Context, id string, mutate func(*resource.Incident) (bool, error)) (resource.Incident, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for attempt := 0; ; attempt++ {
@@ -308,7 +293,11 @@ func (w *incidentWriter) update(ctx context.Context, id string, mutate func(*res
 		if err != nil {
 			return i, err
 		}
-		if !mutate(&i) {
+		changed, err := mutate(&i)
+		if err != nil {
+			return i, err
+		}
+		if !changed {
 			return i, nil
 		}
 		got, err := w.incidents.Update(ctx, i)

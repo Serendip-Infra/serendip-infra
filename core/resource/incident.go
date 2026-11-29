@@ -2,6 +2,7 @@ package resource
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -196,8 +197,38 @@ func (s *IncidentStatus) AddDelivery(d AlertDelivery) {
 	s.Deliveries = st.Deliveries
 }
 
+// Channels are the channels the Incident notifies: those its deliveries
+// name, in order, each once (an Incident opened by hand has none).
+func (s IncidentStatus) Channels() []string {
+	var out []string
+	for _, d := range s.Deliveries {
+		if !slices.Contains(out, d.ChannelID) {
+			out = append(out, d.ChannelID)
+		}
+	}
+	return out
+}
+
+// Notify queues event to each of the Incident's channels; it reports
+// whether any was queued.
+func (s *IncidentStatus) Notify(event string, at time.Time) bool {
+	chs := s.Channels()
+	for _, ch := range chs {
+		s.AddDelivery(AlertDelivery{ChannelID: ch, Event: event, State: DeliveryPending, At: at})
+	}
+	return len(chs) > 0
+}
+
+// Pending says whether any delivery waits to be sent.
+func (s IncidentStatus) Pending() bool {
+	return slices.ContainsFunc(s.Deliveries, func(d AlertDelivery) bool { return d.State == DeliveryPending })
+}
+
 // IncidentName is an Incident's display name: INC-<n>.
 func IncidentName(n int64) string { return fmt.Sprintf("INC-%d", n) }
+
+// IncidentSequence is the store sequence Incident numbers come from.
+const IncidentSequence = "incident"
 
 // IncidentNumberKey is the Incident store's unique key: its number.
 func IncidentNumberKey(r Incident) string {
@@ -228,6 +259,31 @@ func (s IncidentStatus) HighestAlertSeverity() IncidentSeverity {
 		}
 	}
 	return best
+}
+
+// IncidentAffected is an Incident's affected resources (plan decision 8):
+// its Alerts' Components, Applications and Environments, then those added
+// by hand, each once.
+func IncidentAffected(alerts []IncidentAlert, byHand []Scope) []Scope {
+	var out []Scope
+	add := func(k Kind, id string) {
+		if id == "" {
+			return
+		}
+		s := Scope{Kind: k, ID: id}
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, a := range alerts {
+		add(KindComponent, a.ComponentID)
+		add(KindApplication, a.ApplicationID)
+		add(KindEnvironment, a.EnvironmentID)
+	}
+	for _, s := range byHand {
+		add(s.Kind, s.ID)
+	}
+	return out
 }
 
 // IncidentCommentSpec is a comment's text: plain text, never rendered as
