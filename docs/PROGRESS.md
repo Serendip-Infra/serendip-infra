@@ -87,13 +87,10 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   follow Sentinel's defaults (off, 5 hours; the user's choice); the one
   departure is the Resolved step and the postmortem.
   - **Task issues:** T001 #409 … T015 #423, all opened and linked under
-    #69 (the batch finished). A second small run (started 2026-11-29
-    evening, log `scratchpad/gh028/close.log` in the 1b44e026… session's
-    scratchpad) rewrites epic #69's body (IN PROGRESS, epic #1's layout,
-    T001–T006 ticked) and closes #409–#414 by hand, a minute apart.
-    **Check on resume:** #69's body and that #409–#414 are closed; redo
-    what's missing, paced. From T007 on: commit with `Closes #N`, push,
-    close the issue and tick #69 as each task finishes.
+    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T006
+    ticked, and #409–#414 are closed (checked 2026-11-29 evening). From
+    T007 on: commit with `Closes #N`, push, close the issue and tick #69
+    as each task finishes.
   - **T001 done:** ADR 0026, the spec's answers, RP-116, RP-117.
   - **T002 done:** `core/resource/incident.go` (kinds, validation,
     `ValidateIncidentTransition(before, after, firing)`, severity mapping,
