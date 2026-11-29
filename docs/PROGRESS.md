@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 (spec 027 T001 to T013 done; T014, closing the spec, next)
+Last updated: 2026-11-29 (spec 027 done: T001 to T014; its PR `spec-027` → `main` is open, waiting for `serendipinfra` to merge)
 
 ## Current phase
 
@@ -78,8 +78,8 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      them are stale, so refill them.
    - The new `admin` password is in the Secret
      `serendip-identity/serendip-identity-admin`.
-6. **Spec 027 (Templates and a scaffolder, #68): IN PROGRESS on
-   `spec-027` (pushed).** Spec, plan and tasks approved 2026-11-28 and
+6. **Spec 027 (Templates and a scaffolder, #68): DONE 2026-11-29 on
+   `spec-027` (pushed); PR open, not merged yet.** Spec, plan and tasks approved 2026-11-28 and
    committed (`3575691`).
    - **T001 done** (`1a5b569`): spec rewording, ADR 0025, the
      provider's unmapped-field test, RP-104 to RP-108.
@@ -176,9 +176,14 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      through `API_URL`. Criterion 14 as an A/B on the same node and
      store: `ae70292` 27.25 MiB, `spec-027` 27.75 MiB (+0.5). RP-108
      11.8–15.0 ms. `templates.md` and RP-108 got the numbers.
-   - **Next: T014** (close the spec): `verification.md`'s summary, epic
-     #68's body rewritten DONE, PR `spec-027` → `main` (`Closes #68`) as
-     Yasindu007 (`gh auth switch -u Yasindu007`, then back).
+   - **T014 done** (closes #398): `verification.md`'s summary (every
+     criterion 1–14 PASS, F1 fixed, F2 = bug #399), epic #68's body
+     rewritten DONE, PR `spec-027` → `main` (`Closes #68`) opened as
+     Yasindu007.
+   - **Next:** `serendipinfra` merges the PR with a merge commit (that
+     closes #68); then check #68 and #385–#398 are all closed. After
+     that, the L480 items in "Resume here" (steps 2–4) or the next spec,
+     the user's choice.
    - **The L480 now (daily use):** a fresh cluster (2026-11-28 evening),
      no packages. `serendipd` runs `spec-027` `409718d`
      (`~/.serendip/bin/serendipd`; `serendipd.ae70292` and
@@ -201,7 +206,7 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
    - **GitHub:** task issues #385 to #398 are all open and linked under
      #68. Epic #68's body is in epic #1's layout with the `## Tasks`
      checklist (T001–T011 and T013 ticked, status line says so), and #385–#395
-     are closed, and #397 (T013). T012 is #396, T014 #398.
+     are closed, and #397 (T013). T012 is #396, T014 #398 (all closed now).
 
 **Results on the L480 today (evidence in `~/.serendip-l480/rp096/` and
 `rp083-after-uninstall.txt` on the desktop):**

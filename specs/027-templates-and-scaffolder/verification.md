@@ -5,6 +5,35 @@ spec 017–026 stack (OpenBao, kgateway, OpenChoreo 1.3.1, ThunderID) with
 the builds and observability packages. Times are local (UTC+05:30).
 T012 (the L480) is the last section.
 
+## Summary (T014)
+
+Every acceptance criterion has a result:
+
+| # | Criterion | Result |
+|---|---|---|
+| 1 | Starter templates work as installed | PASS live (kind; `web-and-api` on the L480 too) |
+| 2 | Multi-Component | PASS live (kind and the L480) |
+| 3 | All or nothing | PASS live; the write failure unit-tested (T004, T010) |
+| 4 | Preview matches create | PASS, unit-tested (T010), live spot check |
+| 5 | Versions are immutable | PASS, unit-tested, live spot check |
+| 6 | Parameters only substituted | PASS, unit-tested (T003, T010) |
+| 7 | No escalation | PASS live |
+| 8 | Scopes | PASS, unit-tested (T010), live spot check |
+| 9 | Provenance and audit | PASS live; no Secret values, unit-tested |
+| 10 | Deletes | PASS live (CLI, and MCP through Approvals) |
+| 11 | Ordinary afterwards | PASS live |
+| 12 | Parity | PASS live (API, CLI, MCP, console) |
+| 13 | Validation | PASS, unit-tested (T003, T006, T010) |
+| 14 | Lightweight | PASS on the L480: +0.5 MiB idle RSS, no pods, `go.mod` unchanged |
+
+- **Findings:** F1 (`approvals_request` couldn't name a
+  `TemplateVersion`) was fixed in T011. F2 (Component names aren't
+  unique within an Application) is older than spec 027 and stays open
+  as bug #399 and RP-113.
+- **Accepted risks:** RP-104 to RP-113 (`docs/risk-register.md`).
+- **Every task issue** (#385 to #397) was closed by its commit. T014
+  (#398) closes with this commit.
+
 ## Setup
 
 - **`serendipd`:** built from `spec-027` after T009 (T010 added tests
