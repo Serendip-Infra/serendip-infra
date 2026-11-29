@@ -565,9 +565,10 @@ In `openchoreo-observability-plane`, through a background package job:
 - **A cheap resync:** the fingerprint covers the charts and their
   values, the CR and Fluent Bit's config. While it matches, a few GETs
   check the pods, the DaemonSet, the CR and the policy, and repair drift.
-- **Measured cost** (`requirements.go`, T012): idle 608 MiB / 21
-  mcores, peak 967 MiB / 372 mcores, disk about 496 MiB a day, kept 3
-  days, budget 8192 MiB (RP-063). `GET /v1/packages` adds `usage`, the
+- **Measured cost** (`requirements.go`): idle 960 MiB / 120 mcores,
+  peak 1960 MiB / 670 mcores over an hour under load, with tracing on (the
+  L480, 2026-11-29; the simulated T470 read 608 and 967, RP-089), disk about 496 MiB a day, kept 3 days,
+  budget 8192 MiB (RP-063). `GET /v1/packages` adds `usage`, the
   volumes' current use from the kubelet (RP-061).
 - **Removal** shows the catalogue's sentence ("All stored logs and
   metrics history are deleted. …"), goes through an Approval, and reads

@@ -333,7 +333,7 @@ still under load and with tracing on. Raw data:
 | Tracing (traced − untraced traffic), node mean | **+415 MiB** (+477 at max), +22 mcores | +180 MiB (+370 peak), +10 mcores |
 | Tracing's collector | 50 MiB, 5 mcores | ~50 MiB |
 | Heaviest node sample (disk phase, both packages, load) | 3934 MiB, 64% of 8 GB less 2 GB | — |
-| Logs store growth (disk phase, logs and traces) | 878 MiB a day | 496 (logs) + 730 (traces) |
+| The package's volumes (disk phase, logs and traces) | 955 MiB a day (logs store 878) | 496 (logs) + 730 (traces) |
 | Metrics store growth | 77 MiB a day | — |
 | `serendipd` | 28.2 → 29.0 (idle) → 30.0 MiB (disk phase), 0.4 → 5.7 mcores | — |
 | Cilium's pods | 248 MiB idle, 284 MiB in the disk phase | 236–302 MiB |
@@ -348,16 +348,23 @@ still under load and with tracing on. Raw data:
   is about 235 MiB low, for the same reason.
 - **The summary's "Stated cost" line (1960 MiB peak)** mixes
   in tracing, because the disk phase ran after tracing was installed.
-  The observability-only peak is the load phase's: +1184 MiB.
-- **Disk is under the stated figures:** 878 MiB a day for logs and
-  traces together, against 1226 stated. That's 2.6 GiB of the logs
+  The 10-minute load phase alone peaked at +1184 MiB, but the package
+  kept growing as its stores filled, so the stated peak takes the
+  disk phase's figure as an upper bound.
+- **Disk is under the stated figures:** the package's three volumes
+  grew 955 MiB a day (878 of it the logs store, which holds the traces),
+  against 1226 stated for the two packages. That's 2.6 GiB of the logs
   store's 5 GiB after its 3 days. It's a 1-hour slope, so RP-063
   still applies.
 - **8 GB still fits** (RP-089): everything at once under load peaks at
   3.9 GiB, about 2.2 GiB under the 6 GiB budget.
 - **The stated requirements** (`providers/observability/openchoreo/requirements.go`)
-  still say what the simulated T470 measured. Whether to raise them to
-  these numbers is open (RP-089).
+  are raised to these numbers, rounded up (the user's choice,
+  2026-11-29): observability 960 MiB / 120 mcores idle and 1960 MiB /
+  670 mcores at peak (the disk phase's, so an upper bound: tracing was
+  on), tracing 420 MiB / 25 mcores idle and 480 MiB at
+  peak. Disk and tracing's peak CPU keep the simulated figures, which
+  are higher.
 
 ## Findings carried forward
 

@@ -2372,9 +2372,12 @@ The text below is the T013 record.
   - **Against the stated requirements:** both packages' own pods match
     the simulation, but the node overhead around them (kube-apiserver
     and containerd, which live outside pods on K3s) doesn't. The stated
-    idle costs are about 340 and 235 MiB low on real hardware. Raising
-    them is open. Disk is under the stated figure: 878 MiB a day for
-    logs and traces, against 1226. Builds aren't measured yet.
+    idle costs were about 340 and 235 MiB low on real hardware, so they
+    were raised to the L480's numbers (the user's choice, 2026-11-29):
+    observability 960 MiB idle and 1960 MiB at peak (an hour under
+    load, with tracing on, so an upper bound), tracing 420 / 480 MiB.
+    Disk is under the stated figure: 955 MiB a day for logs and traces,
+    against 1226. Builds aren't measured yet.
 - **Revisit:**
   - on a 2-core node (a T470 or L470): Cilium's CPU there, and whether
     half a GiB still fits beside builds;

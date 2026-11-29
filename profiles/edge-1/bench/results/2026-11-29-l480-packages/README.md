@@ -12,5 +12,6 @@ flags; `serendipd` and the harness at `659bfb7`, which has the disk fix
 - **Write-up:** `../../002-edge1-footprint.md`, "The L480 with the
   observability and tracing packages".
 - **The summary's "Stated cost" peak** (1960 MiB) includes tracing,
-  because the disk phase ran with it installed. The observability-only
-  peak is the load phase's, +1184 MiB.
+  because the disk phase ran with it installed. The 10-minute load
+  phase alone peaked at +1184 MiB; the stated peak takes the disk
+  phase's as an upper bound.
