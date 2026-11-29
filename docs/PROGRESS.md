@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 night (spec 028 T001–T009 done, T010 next; #408 open until the L480 check; L480 package benchmark running)
+Last updated: 2026-11-29 (spec 028 T001–T010 done, T011 next; #408 open until the L480 check; L480 package benchmark running)
 
 ## Current phase
 
@@ -72,7 +72,13 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   and 3 orphaned Deployments deleted. Store copies: `t027/t027.db` (has
   migration 0010 from the #405 build), `t027/s402/t027.db` (without; used
   for #402/#401/#403), backup in `t027/backup-before-399/`. A
-  `serendipd-403.exe` may still be running on :8088.
+  `serendipd-403.exe` on :8088 was stopped 2026-11-29 night.
+  - **Running now (T010):** `serendipd` from `spec-028` on :8088
+    (`~/.serendip-t018/t028/start.sh`, store `t028/t028.db`, a copy of
+    `t027.db` migrated to 0011). Rule `t028-mem` (critical, memory above
+    1 MiB on `t014-pub` in development; ID in `t028/ids.txt`) fires all
+    the time: keep it for T012, delete it after. INC-1 (closed, true
+    positive, with a postmortem) came from it.
 - **Package benchmark on the L480:** running since 05:31 UTC
   (`~/bench/2026-11-29-l480-packages/run1`, console log beside it; the
   desktop watcher task reports when it ends). Observability with load,
@@ -87,8 +93,8 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   follow Sentinel's defaults (off, 5 hours; the user's choice); the one
   departure is the Resolved step and the postmortem.
   - **Task issues:** T001 #409 … T015 #423, all opened and linked under
-    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T009
-    ticked, and #409–#417 are closed (T009 checked 2026-11-29 night). From
+    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T010
+    ticked, and #409–#418 are closed (T010 2026-11-29). From
     T007 on: commit with `Closes #N`, push, close the issue and tick #69
     as each task finishes.
   - **T001 done:** ADR 0026, the spec's answers, RP-116, RP-117.
@@ -142,9 +148,20 @@ user's request ("fix the bugs, clean up kind, then spec 028").
     `cmd/serendip/incidents_test.go`, MCP tests in `mcp/server_test.go`.
     Live on a scratch `serendipd` (:8097, stopped): the full lifecycle,
     including a high true positive closing only after its postmortem.
-  - **Next: T010** (Console: Incidents list and page, links from Alerts
-    and Components, Incident Responder in Access control, navigation;
-    live in Chrome on kind).
+  - **T010 done** (`ccd1de7`, pushed; #418 closed): `ui/src/screens/Incidents.tsx`,
+    `ui/src/lib/incidents.ts`, `incidents.test.tsx` (25 tests; 244 in
+    all; JS 142.2 KiB gz). The page `/incidents` (status filtered on the
+    page with counts, over the newest 500: RP-121), an Incident's page
+    (every route of decision 10), links from an Alert (or open one from
+    it) and a Component's Overview, Incidents in the rail; Incident
+    Responder comes from the API's role list. **Fixed:** the alert rule
+    form would have dropped a rule's `incidents` settings on save; it
+    keeps and edits them now. Live in headless Chrome on `serendip-t018`
+    (scripts `t028/console.mjs`, `console2.mjs`; evidence in
+    `t028/evidence/`): the full lifecycle on INC-1, from a real Alert.
+  - **Next: T011** (`api/spec028_acceptance_test.go`, one test per
+    criterion 1–12 and 14 over an API test world), then T012 (kind live
+    check, `verification.md`), T013 (L480), T014+ (docs, close-out).
 
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
