@@ -64,8 +64,8 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
 - **Spec 028 T015 done:** `main` (#408, #424) merged into `spec-028`
   (RP-115 and RP-116–122 conflicted in `docs/risk-register.md`; both
   kept), `verification.md`'s summary final (1–15 PASS), epic #69's body
-  DONE. **The PR (`spec-028` → `main`, `Closes #69`) is open as
-  Yasindu007. Next: the user's word to merge it** (as `serendipinfra`,
+  DONE. **PR #425 (`spec-028` → `main`, `Closes #69`) is open as
+  Yasindu007, mergeable; #409–#423 all closed. Next: the user's word to merge it** (as `serendipinfra`,
   merge commit), then check #69 closed.
 - **Disk:** C: was full (154 MB free); `go test` ran with `GOTMPDIR` and
   `GOCACHE` under `D:\gotmp`. Free space on C: before the next big build.
