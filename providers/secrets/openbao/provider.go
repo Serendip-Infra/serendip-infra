@@ -25,6 +25,8 @@ type Provider struct {
 	// unseal, when set (WithUnseal), unseals OpenBao again after its pod
 	// restarts.
 	unseal *unsealer
+	// enc caches EncryptionAtRest's cluster answer (encryptionCacheFor).
+	enc encryptionCache
 }
 
 // NewProvider builds a Provider around client. Every Secret this

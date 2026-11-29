@@ -369,27 +369,40 @@ Secrets, so whether the cluster's own store encrypts them matters.
 message. `EncryptionReporter` is optional on a `SecretsProvider`, like
 `PackageUsage` on an installer.
 
-`openbao.Provider.WithCluster(client)` gives the provider the cluster,
-and `EncryptionAtRest` reads its nodes with one LIST:
+`openbao.Provider.WithCluster(client)` gives the provider the cluster.
+Since bug #403, `EncryptionAtRest` reads what the API server actually
+does rather than a node annotation: its `/metrics` count every Secret it
+stores, by the transformer that wrote it
+(`apiserver_storage_transformation_operations_total{resource="secrets",
+transformation_type="to_storage",status="OK"}`, label
+`transformer_prefix`). The response is streamed and only matching lines
+are kept (8 MB on a busy L480), and the answer is cached for 5 minutes.
 
-| Nodes | Answer | Reason |
+| What the API server counted since it started | Answer | Reason |
 |---|---|---|
-| Every K3s server (`node.kubernetes.io/instance-type=k3s` plus the control-plane label) has `k3s.io/encryption-config-hash` | `on` | `EncryptionConfigured` |
-| No K3s server has it | `off` | `EncryptionNotConfigured` |
-| Some do, some don't | `unknown` | `ServersDisagree` |
-| No K3s server (kind, a managed cluster), or no cluster given | `unknown` | `NotReported` |
+| Secret writes with a `k8s:enc:<provider>:…` prefix only | `on` (naming the provider, e.g. aescbc) | `EncryptingWrites` |
+| Only `identity` | `off` | `PlainWrites` |
+| Both | `unknown` | `MixedWrites` |
+| None: Serendip writes `serendip-system/serendip-encryption-probe` (no data) and reads again; still none means no encryption configuration (kind) | `off` | `NoEncryptionConfig` |
+| `/metrics` answers 401 or 403 (a managed cluster) | `unknown` | `MetricsNotReadable` |
+| The probe can't be written | `unknown` | `NoSecretWrites` |
+| No cluster given | `unknown` | `NotReported` |
 
-K3s agents are skipped, because only servers carry the annotation. If
-the nodes can't be listed, the answer is an error, not a guess. The
-annotation shows that encryption was configured when K3s started. It
-doesn't prove that Secrets written earlier were re-encrypted, and the
-message for `on` says so. The key sits on the server's own disk, so
-encryption protects a copied datastore, not a stolen disk.
+The probe is an observation, not desired state: it holds no data, is
+written at most once per API server start (once a write is counted, the
+counters answer), stays in `serendip-system`, and isn't an audited
+Serendip mutation (RP-115). Any other failure reading `/metrics` is an
+error, not a guess. Changing
+the setting needs an API server restart, which resets the counters, so
+they describe the current setting. `on` says nothing about Secrets
+written before encryption was turned on: they stay plain until rewritten
+(`operations.md`'s reencrypt step), and the message says so. On K3s the
+key sits on the server's own disk, so encryption protects a copied
+datastore, not a stolen disk.
 
-**Known bug (RP-096, #403):** K3s never changes or removes the annotation, not
-even on `k3s secrets-encrypt disable`, so `on` outlives a disable
-(checked on the L480). The API server's storage-transformation metrics
-are the planned signal.
+spec 026 read K3s's `k3s.io/encryption-config-hash` node annotation, but
+K3s sets it once and never changes it, so `on` outlived `k3s
+secrets-encrypt disable` (checked on the L480, RP-096).
 
 The agent turns it on for new installs (`bootstrap-agent.md`). In
 `serendipd`, `lazySecrets` forwards the report, and is `unknown` for a
@@ -399,7 +412,7 @@ provider without one.
 message}` under `serendip/secrets/read` at `/` (so a Project-only user
 gets 403 and no console banner, RP-103). `ready` follows OpenBao's
 health. Without a reporter the reason is `NotConfigured`; while not
-ready, `NotReady`; a failed node read is `unknown` with `CheckFailed`
+ready, `NotReady`; a failed metrics read is `unknown` with `CheckFailed`
 (the cause is logged, not answered). The console's Secrets page shows it
 as a banner, the CLI as `serendip secrets status`, and MCP as
 `secrets_status`. Existing installs aren't changed: `operations.md`

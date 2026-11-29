@@ -158,10 +158,9 @@ Serendip-specific surprises in either direction.
 `--secrets-encryption` (first in `INSTALL_K3S_EXEC`), so Secrets rest
 AES-CBC-encrypted in its datastore under a key K3s keeps in
 `/var/lib/rancher/k3s/server/cred/`. The key is on the same disk: this
-protects a copied datastore, not a stolen disk. K3s then annotates the
-server node `k3s.io/encryption-config-hash`, which the secrets provider
-reads to report encryption at rest (`secrets.md`, "Encryption at rest
-in the cluster"). A running server keeps its flags until the installer
+protects a copied datastore, not a stolen disk. The secrets provider
+reports it from the API server's storage metrics (`secrets.md`,
+"Encryption at rest in the cluster"; bug #403). A running server keeps its flags until the installer
 is run again on it; `operations.md` gives the steps to turn encryption on
 for an existing one. Why it matters: secret variables (ADR 0024) rest
 in the cluster as plain Secrets (RP-096).
