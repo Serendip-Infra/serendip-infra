@@ -492,3 +492,53 @@ func TestIncidents_PersonsChangesNotify(t *testing.T) {
 		t.Errorf("lowering the severity queued %+v", got.Status.Deliveries)
 	}
 }
+
+// An Incident opened by hand notifies as one a rule opens (RP-118): its
+// Alerts' rules' channels, or with no Alerts, the Project's default
+// channels.
+func TestIncidents_ByHandNotifies(t *testing.T) {
+	var woken []string
+	w := newWorld028(t, api.WithIncidentDelivery(func(id string) { woken = append(woken, id) }))
+	channels := sqlite.NewStore[resource.NotificationChannelSpec, resource.NotificationChannelStatus](w.db, resource.KindNotificationChannel)
+	mkChannel := func(name string, dflt bool) string {
+		c, err := channels.Create(context.Background(), resource.NotificationChannel{
+			Metadata: resource.Metadata{Name: name, OwnerRefs: []resource.OwnerRef{{Kind: resource.KindProject, ID: w.proj}}},
+			Spec:     resource.NotificationChannelSpec{Type: "webhook", Default: dflt},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Metadata.ID
+	}
+	projectDefault, named := mkChannel("team", true), mkChannel("oncall", false)
+	namedRule := w.mkAs("tok-owner", "/v1/alertrules", alertRule("named", resource.Scope{Kind: resource.KindApplication, ID: w.app}, w.dev, named))
+	opened := func(i resource.Incident) []string {
+		var out []string
+		for _, d := range i.Status.Deliveries {
+			if d.Event == resource.DeliveryEventOpened && d.State == resource.DeliveryPending {
+				out = append(out, d.ChannelID)
+			}
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		alerts []string
+		want   string
+	}{
+		"a rule naming a channel": {[]string{w.alert(t, namedRule, w.web, resource.SeverityWarning, resource.AlertFiring)}, named},
+		"a rule naming none":      {[]string{w.alert(t, w.rule, w.web, resource.SeverityWarning, resource.AlertFiring)}, projectDefault},
+		"no Alerts":               {nil, projectDefault},
+	} {
+		spec := map[string]any{"title": name}
+		if c.alerts == nil {
+			spec["severity"] = "low"
+		}
+		inc := w.open(t, "tok-devops", spec, c.alerts...)
+		if got := opened(inc); len(got) != 1 || got[0] != c.want {
+			t.Errorf("%s: opened to %v, want [%s]", name, got, c.want)
+		}
+		if len(woken) == 0 || woken[len(woken)-1] != inc.Metadata.ID {
+			t.Errorf("%s: delivery not woken", name)
+		}
+	}
+}

@@ -648,12 +648,16 @@ func logIncidentMark(r *http.Request, incidentID string, err error) {
 	log.Printf("api: %s %s: Incident %s (request %s): %v", r.Method, r.URL.Path, incidentID, audit.RequestIDFrom(r.Context()), err)
 }
 
-// incidentCorrelator is the API's correlator over the Incident and Alert
-// stores: it numbers Incidents opened by hand and marks their Alerts.
+// incidentCorrelator is the API's own correlator, for when no alert
+// evaluator runs (WithIncidentCorrelator hands over the evaluator's, so
+// placing and a person's edits share one lock): it numbers Incidents
+// opened by hand, finds their channels and marks their Alerts.
 func incidentCorrelator(incidents store.Store[resource.IncidentSpec, resource.IncidentStatus], alerts reconcile.AlertStore,
+	rules store.Store[resource.AlertRuleSpec, resource.AlertRuleStatus],
+	channels store.Store[resource.NotificationChannelSpec, resource.NotificationChannelStatus],
 	owners reconcile.OwnerReader, next func(ctx context.Context) (int64, error)) *reconcile.IncidentCorrelator {
 	return reconcile.NewIncidentCorrelator(reconcile.IncidentCorrelatorOptions{
-		Incidents: incidents, Owners: owners, Next: next,
+		Incidents: incidents, Owners: owners, Next: next, Rules: rules, Channels: channels,
 		SetAlertIncident: reconcile.MarkAlert(alerts), ClearAlertIncident: reconcile.UnmarkAlert(alerts),
 		Now: func() time.Time { return time.Now().UTC() },
 	})

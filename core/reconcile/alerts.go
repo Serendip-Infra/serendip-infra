@@ -211,6 +211,20 @@ func NewAlertEvaluator(o AlertEvaluatorOptions, d DeliveryOptions) (*AlertEvalua
 	if o.Stores.Incidents != nil && o.NextIncident != nil {
 		e.incidents = NewIncidentCorrelator(IncidentCorrelatorOptions{
 			Incidents: o.Stores.Incidents, Owners: o.Stores.Owners, Next: o.NextIncident, Now: o.Now,
+			Rules: o.Stores.Rules, Channels: o.Stores.Channels,
+			ClearAlertIncident: func(ctx context.Context, alertID, incidentID string) error {
+				_, err := w.update(ctx, alertID, func(a *resource.Alert) bool {
+					if a.Status.IncidentID != incidentID {
+						return false
+					}
+					a.Status.IncidentID = ""
+					return true
+				})
+				if errors.Is(err, store.ErrNotFound) {
+					return nil
+				}
+				return err
+			},
 			SetAlertIncident: func(ctx context.Context, alertID, incidentID string) error {
 				_, err := w.update(ctx, alertID, func(a *resource.Alert) bool {
 					if a.Status.IncidentID == incidentID {
@@ -1024,18 +1038,30 @@ func (e *AlertEvaluator) flush(ctx context.Context, now time.Time) {
 // its Project's default channels; with none of those (or for a built-in
 // rule), the platform's default channels.
 func (e *AlertEvaluator) channelsFor(ctx context.Context, r resource.AlertRule) ([]string, error) {
+	return ruleChannels(ctx, e.s.Channels, e.s.Owners, r)
+}
+
+// ruleChannels is channelsFor over the given stores.
+func ruleChannels(ctx context.Context, channels store.Store[resource.NotificationChannelSpec, resource.NotificationChannelStatus], owners OwnerReader, r resource.AlertRule) ([]string, error) {
 	if len(r.Spec.ChannelIDs) > 0 {
 		return r.Spec.ChannelIDs, nil
 	}
-	all, err := e.s.Channels.List(ctx, store.ListOptions{})
-	if err != nil {
-		return nil, err
-	}
 	project := ""
 	if !r.Spec.BuiltIn {
-		if project, err = projectOf(ctx, e.s.Owners, graph.ResourceRef{Kind: resource.KindAlertRule, ID: r.Metadata.ID}); err != nil {
+		var err error
+		if project, err = projectOf(ctx, owners, graph.ResourceRef{Kind: resource.KindAlertRule, ID: r.Metadata.ID}); err != nil {
 			return nil, err
 		}
+	}
+	return defaultChannels(ctx, channels, project)
+}
+
+// defaultChannels are the Project's default channels, or with none (or
+// no Project), the platform's.
+func defaultChannels(ctx context.Context, channels store.Store[resource.NotificationChannelSpec, resource.NotificationChannelStatus], project string) ([]string, error) {
+	all, err := channels.List(ctx, store.ListOptions{})
+	if err != nil {
+		return nil, err
 	}
 	var mine, platform []string
 	for _, c := range all {

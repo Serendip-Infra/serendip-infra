@@ -137,8 +137,8 @@ purpose), **Closed** (fixed).
 | RP-114 | The bench harness read K3s host-path volumes as the whole disk | Performance evidence | Closed | The L480, 2026-11-28 |
 | RP-116 | An Incident's timeline is read from the audit log on demand, so its cost grows with the log | Performance | Accepted | Spec 028 plan |
 | RP-117 | Alerts in an Incident that isn't closed are kept past the 30-day Alert retention | Capacity | Accepted | Spec 028 plan |
-| RP-118 | An Incident opened by hand never notifies (no channels to send to) | Behaviour (notifications) | Accepted | Spec 028 T007 |
-| RP-119 | An Alert placed by the evaluator and added by hand at the same moment can land in two Incidents | Correctness | Accepted | Spec 028 T007 |
+| RP-118 | An Incident opened by hand didn't notify | Behaviour (notifications) | Closed | Spec 028 T007 |
+| RP-119 | An Alert placed by the evaluator and added by hand at the same moment could land in two Incidents | Correctness | Closed | Spec 028 T007 |
 
 ---
 
@@ -2897,36 +2897,30 @@ The text below is the T013 record.
 - **Revisit:** if open Incidents pile up (a Project that never closes
   them); a reminder or an auto-close policy would be its own spec.
 
-## RP-118 — An Incident opened by hand sends no notification of its own
+## RP-118 — An Incident opened by hand didn't notify
 
-- **Kind:** behaviour (notifications). **Status:** Accepted, 2026-11-29.
-  **Found:** spec 028 T007.
-- **What:** plan decision 5 said an Incident made by hand notifies
-  through "the Project's default channels", but Projects have no default
-  channels (no such setting exists). An Incident notifies the channels
-  it was opened with: a person's resolve, reopen or higher severity
-  queues to those (T007). One a person opens has none, so none of its
-  events notify. Incidents the evaluator opens notify as planned.
-- **Why accepted:** the person who opened it already knows; the Alerts it
-  took had notified on their own (they weren't in an Incident then); the
-  console and the list show it.
-- **Revisit:** if a Project default for notification channels is built
-  (spec 028 "Out": a Project default for incident settings), or if users
-  ask for a by-hand Incident to page others.
+- **Kind:** behaviour (notifications). **Status:** Closed, 2026-11-29
+  (found and fixed in spec 028 T007).
+- **What:** T007's first version queued no notification for an Incident
+  a person opened, on the mistaken reading that Projects have no default
+  channels. They do: a NotificationChannel marked `default`, owned by the
+  Project (spec 024), which rules naming no channel already use.
+- **Fix:** an Incident opened by hand notifies its Alerts' rules'
+  channels (each rule's named channels, or its Project's defaults), or
+  with no Alerts, the Project's default channels, or the platform's
+  (`IncidentCorrelator.OpenByHand`). Its later events (resolved,
+  reopened, a higher severity) go to the same channels, as for one a
+  rule opens.
 
-## RP-119 — An Alert can land in two Incidents when placed and added at once
+## RP-119 — An Alert could land in two Incidents when placed and added at once
 
-- **Kind:** correctness. **Status:** Accepted, 2026-11-29. **Found:**
-  spec 028 T007.
-- **What:** the API has its own correlator (it runs without the alert
-  evaluator, as in tests or without a cluster), so its lock isn't the
-  evaluator's. An Alert the evaluator places into one Incident in the
-  same moment a person adds it to another can end up in both Incidents'
-  lists; the Alert names whichever was written last. Each Incident's own
-  writes are still safe (resourceVersion conflicts, re-read and retry).
-- **Bounds:** the window is the few milliseconds between reading the
-  Alert and writing the Incident; the usual case (an Alert already in an
-  open Incident) is refused with 409. A person fixes it with
-  `POST /v1/incidents/{id}/alerts` `remove`.
-- **Revisit:** if it's seen; the fix is to hand the evaluator's
-  correlator to the API when both run in `serendipd`.
+- **Kind:** correctness. **Status:** Closed, 2026-11-29 (found and fixed
+  in spec 028 T007).
+- **What:** the API had its own correlator, so its lock wasn't the
+  evaluator's: an Alert the evaluator placed into one Incident at the
+  moment a person added it to another could end up in both.
+- **Fix:** `serendipd` hands the evaluator's correlator to the API
+  (`api.WithIncidentCorrelator`), so placing and a person's edits take
+  one lock and the 409 check always sees the other Incident. The API
+  builds its own only when no evaluator runs (no cluster), when nothing
+  else places Alerts.

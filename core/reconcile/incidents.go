@@ -37,7 +37,12 @@ type IncidentCorrelatorOptions struct {
 	// ClearAlertIncident removes the Incident from the Alert, if it still
 	// names incidentID (an Alert a person removed); nil leaves it.
 	ClearAlertIncident func(ctx context.Context, alertID, incidentID string) error
-	Now                func() time.Time
+	// Rules and Channels find where an Incident opened by hand notifies:
+	// its Alerts' rules' channels, or the Project's default channels
+	// (nil: it doesn't notify).
+	Rules    store.Store[resource.AlertRuleSpec, resource.AlertRuleStatus]
+	Channels store.Store[resource.NotificationChannelSpec, resource.NotificationChannelStatus]
+	Now      func() time.Time
 }
 
 // IncidentCorrelator places Alerts into Incidents.

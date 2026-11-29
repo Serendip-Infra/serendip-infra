@@ -156,7 +156,8 @@ goes into an Incident (decision 5).
   resolved one whose Alert fired again; added in T005's review) and
   **resolved**,
   through the channels of the rules of its Alerts (an Incident made by
-  hand: none, since Projects have no default channels; RP-118, T007),
+  hand: its Alerts' rules' channels, or with none, the Project's default
+  channels; RP-118),
   each at its `minSeverity`
   (`high` counts as `critical`, `medium` as `warning`, `low` and
   `informational` as `info`).

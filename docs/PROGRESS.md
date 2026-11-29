@@ -118,9 +118,10 @@ user's request ("fix the bugs, clean up kind, then spec 028").
     Alerts into Incidents, runs Incident retention, and clears a deleted
     Incident's Alerts in the approval clean-up. Incident is on MCP
     (`incidents_*`, list capped at 20 for agents). Status-route refusals
-    are 422. RP-118 (by-hand Incidents never notify: no Project default
-    channels exist; plan decision 5 amended), RP-119 (rare double
-    placement: the API's correlator isn't the evaluator's).
+    are 422. RP-118 and RP-119 found and fixed in the follow-up commit:
+    a hand-opened Incident notifies its Alerts' rules' channels, or the
+    Project's default channels; `serendipd` hands the evaluator's
+    correlator to the API (`api.WithIncidentCorrelator`), one lock.
   - **Next: T008** (`api/incident_timeline.go`, `GET
     /v1/incidents/{id}/timeline`: route rule + catalogue entry + the
     `docs/cli-and-mcp.md` row too, or the parity tests fail).

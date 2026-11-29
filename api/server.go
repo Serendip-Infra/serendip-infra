@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -264,6 +265,15 @@ type serverOptions struct {
 	// incidentDeliver wakes the delivery loop for an Incident a person's
 	// change queued notifications on (spec 028).
 	incidentDeliver func(incidentID string)
+	// incidents is the alert evaluator's correlator, when it runs.
+	incidents *reconcile.IncidentCorrelator
+}
+
+// WithIncidentCorrelator makes the API use the alert evaluator's
+// correlator, so an Alert being placed and a person adding it to an
+// Incident take the same lock and can't land in two Incidents.
+func WithIncidentCorrelator(c *reconcile.IncidentCorrelator) ServerOption {
+	return func(o *serverOptions) { o.incidents = c }
 }
 
 // WithIncidentDelivery wakes the alert delivery loop when a person's
@@ -502,9 +512,10 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		incidents: incidentStore,
 		comments:  sqlite.NewStore[resource.IncidentCommentSpec, resource.IncidentCommentStatus](db, resource.KindIncidentComment).SetBus(bus),
 		alerts:    alertStore,
-		work: incidentCorrelator(incidentStore, alertStore, graph.NewSQLiteGraph(db), func(ctx context.Context) (int64, error) {
-			return sqlite.NextSequence(ctx, db, resource.IncidentSequence)
-		}),
+		work: cmp.Or(opts.incidents, incidentCorrelator(incidentStore, alertStore, ruleStore, channelStore, graph.NewSQLiteGraph(db),
+			func(ctx context.Context) (int64, error) {
+				return sqlite.NextSequence(ctx, db, resource.IncidentSequence)
+			})),
 		recordDenied: recordDeniedIn(db),
 		now:          time.Now,
 		deliver:      opts.incidentDeliver,

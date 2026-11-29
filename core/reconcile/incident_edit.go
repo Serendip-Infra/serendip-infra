@@ -51,7 +51,9 @@ func (c *IncidentCorrelator) Edit(ctx context.Context, id string, mutate func(*r
 // inc's spec and owner are the caller's (checked already); its status is
 // set here, keeping only OpenedBy. With no severity given, it takes its
 // Alerts' highest, as one the correlator opens does; a severity given is
-// the person's choice, and stays.
+// the person's choice, and stays. It notifies its Alerts' rules'
+// channels, or with no Alerts, the Project's default channels (or the
+// platform's), as an Incident a rule opens does.
 func (c *IncidentCorrelator) OpenByHand(ctx context.Context, inc resource.Incident, alerts []resource.Alert) (resource.Incident, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -77,6 +79,13 @@ func (c *IncidentCorrelator) OpenByHand(ctx context.Context, inc resource.Incide
 	inc.Status.Affected = resource.IncidentAffected(copies, inc.Spec.Affected)
 	if err := resource.ValidateIncident(inc.Metadata, inc.Spec); err != nil {
 		return resource.Incident{}, err
+	}
+	chs, err := c.byHandChannels(ctx, projectOwner(inc), alerts)
+	if err != nil {
+		return resource.Incident{}, fmt.Errorf("reconcile: incidents: channels: %w", err)
+	}
+	for _, ch := range chs {
+		inc.Status.AddDelivery(resource.AlertDelivery{ChannelID: ch, Event: resource.DeliveryEventOpened, State: resource.DeliveryPending, At: now})
 	}
 	created, err := c.writer.create(ctx, inc)
 	if err != nil {
@@ -163,6 +172,43 @@ func (c *IncidentCorrelator) EditAlerts(ctx context.Context, id string, add []re
 		}
 	}
 	return got, nil
+}
+
+// byHandChannels are where an Incident opened by hand notifies: each of
+// its Alerts' rules' channels, once; with no Alerts, the Project's
+// default channels, or the platform's. A rule that's gone adds none.
+func (c *IncidentCorrelator) byHandChannels(ctx context.Context, project string, alerts []resource.Alert) ([]string, error) {
+	if c.o.Rules == nil || c.o.Channels == nil {
+		return nil, nil
+	}
+	if len(alerts) == 0 {
+		return defaultChannels(ctx, c.o.Channels, project)
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range alerts {
+		if seen[a.Spec.RuleID] {
+			continue
+		}
+		seen[a.Spec.RuleID] = true
+		r, err := c.o.Rules.Get(ctx, a.Spec.RuleID)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		chs, err := ruleChannels(ctx, c.o.Channels, c.o.Owners, r)
+		if err != nil {
+			return nil, err
+		}
+		for _, ch := range chs {
+			if !slices.Contains(out, ch) {
+				out = append(out, ch)
+			}
+		}
+	}
+	return out, nil
 }
 
 // copiesFor is the Incident's record of each Alert, joined by hand, after
