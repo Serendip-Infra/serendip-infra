@@ -128,7 +128,7 @@ purpose), **Closed** (fixed).
 | RP-105 | `createdFrom` sits in the spec of user-writable kinds, guarded only by their handlers | Security (provenance) | Accepted | Spec 027 plan decision 9 |
 | RP-106 | Built-in templates are readable by anyone signed in | Security | Accepted | Spec 027 plan decision 5 |
 | RP-107 | Resources made from a template don't follow later versions of it | Usability | Accepted | Spec 027 plan (spec Out) |
-| RP-108 | A template create holds SQLite's write lock for the whole batch: 13–14 ms for 41 creates on the L480 | Performance | Accepted | Spec 027 plan decision 8; T004 |
+| RP-108 | A template create holds SQLite's write lock for the whole batch: 12–15 ms for 41 creates on the L480 | Performance | Accepted | Spec 027 plan decision 8; T004 |
 | RP-109 | An image's form was checked by the reconciler, not at write | Correctness | Closed | Spec 027 T003; fixed T005 |
 | RP-110 | A version published while its Template is deleted can be orphaned | Correctness | Accepted | Spec 027 T006 |
 | RP-111 | A template's plain parameter values are kept in `createdFrom`, readable by whoever reads the resource | Security | Accepted | Spec 027 T007 |
@@ -2704,8 +2704,9 @@ The text below is the T013 record.
 - **Measured:** `BenchmarkAtomically_20Components` (an Application, 20
   Components and 20 Deployments, 41 creates with their edges and audit
   rows) takes **13–14 ms** on the L480 (i5-8250U) and 6 ms on the
-  desktop (Ryzen 7 7840HS). That's under the 50 ms limit, so the
-  20-Component limit stays.
+  desktop (Ryzen 7 7840HS). Re-run on the reinstalled L480 in T012
+  (2026-11-29, 5 × 50): **11.8–15.0 ms**. That's under the 50 ms limit,
+  so the 20-Component limit stays.
 - **Revisit:** if a template may create more than 20 Components, or the
   benchmark goes over 50 ms on the lowest-spec node.
 

@@ -3,7 +3,7 @@
 Run 2026-11-28 on `serendip-t018` (kind, `kindest/node:v1.34.0`): the
 spec 017–026 stack (OpenBao, kgateway, OpenChoreo 1.3.1, ThunderID) with
 the builds and observability packages. Times are local (UTC+05:30).
-T012 (the L480) adds its own section below when it runs.
+T012 (the L480) is the last section.
 
 ## Setup
 
@@ -133,7 +133,8 @@ T012 (the L480) adds its own section below when it runs.
       beside their fields (`t027/evidence/*.png`).
 13. **Validation.** Unit-tested (T003, T006, T010).
 14. **Lightweight.** No new pods and no new Go dependency (`go.mod`
-    unchanged on the branch). The RSS measurement is T012's, on the L480.
+    unchanged on the branch). The RSS measurement is T012's, on the L480
+    (below): **PASS**, +0.5 MiB.
 
 ## Findings
 
@@ -159,3 +160,56 @@ Left for the reinstall, or delete in the console (each delete needs
 Approvals): the Applications `t027v-*` (in `t014-builds` and
 `t023-other`), and the Deployments left by criterion 11 (RP-095). The
 duplicate `web` Components from F2 are in `t027v-web`.
+
+## T012: the L480
+
+Run 2026-11-29 (times UTC) on the ThinkPad L480 (i5-8250U, 8 GB, Ubuntu
+24.04.5), freshly reinstalled for daily use: K3s v1.36.4+k3s1 with Cilium
+1.20.5 through `serendip-agent bootstrap`, no packages, and `serendipd`
+as its systemd service. Evidence is in `~/.serendip-l480/t012/evidence/`
+on the desktop.
+
+- **`serendipd`:** built from `spec-027` `409718d` (linux/amd64, console
+  embedded), in place of `main` `ae70292` (kept on the node as
+  `serendipd.ae70292`). Every capability was ready at 03:33, 78 s after
+  the start.
+- **Daily-use resources, recreated with the CLI:** Project `demo`,
+  Environment `development`, Application `web`, and Component and
+  Deployment `nginx` (`nginx:1.27`), Ready.
+
+**Create from the console. PASS** (`console.txt`, `preview.png`,
+`after.png`). As `admin`, in headless Chrome over the SSH tunnel:
+- the gallery listed the three built-ins;
+- `web-and-api` into Project `demo`, Application name `web-and-api`,
+  deploying to `development`: the preview listed the Application, the
+  Components `api` and `web` (`web` exposed, `API_URL` from `api`) and
+  their two Deployments, with no errors;
+- Create led to the new Application's page, "Created from web-and-api
+  1.0 by admin";
+- both Deployments were Ready about 3 minutes later.
+
+**Reached from the desktop. PASS** (`reach.txt`): `web`'s endpoint
+through the tunnel's port 30080 answered **200** (14 ms), and so did
+`nginx`'s. From the `web` pod, `API_URL`
+(`<api service>.svc.cluster.local:80`) answered 200.
+
+**Criterion 14, idle RSS. PASS** (`rss-ab.txt`). Both binaries ran on the
+same node, store and workload (`demo` plus `web-and-api`, 3 Components):
+restarted, left 5 minutes, then 20 samples 15 s apart.
+
+| Binary | RSS mean | Range | VmHWM |
+|---|---|---|---|
+| `main` `ae70292` | 27.25 MiB | 27.0–27.8 | 27.2 MiB |
+| `spec-027` `409718d` | **27.75 MiB** | 27.5–28.1 | 27.8 MiB |
+
+- Spec 027 adds **+0.5 MiB**. It's also within 2 MiB of benchmark run 1
+  (28.2 MiB) and run 2 (27.8 MiB).
+- An earlier reading of about 30.0 MiB came after the console session,
+  without a restart. It was the process's state, not the build: the A/B
+  run, restarted, settles at 27.75.
+- CPU read 0.4% for both (`ps`, which averages over the process's life).
+
+**RP-108, the transaction benchmark. PASS.** `BenchmarkAtomically_20Components`
+(41 creates) cross-compiled and run on the node, 5 × 50 iterations:
+**11.8–15.0 ms** (11.8, 12.4, 12.5, 13.2, 15.0). That's under the 50 ms
+limit, so the 20-Component limit stays.

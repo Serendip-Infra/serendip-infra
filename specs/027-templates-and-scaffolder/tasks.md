@@ -481,6 +481,14 @@ run each criterion as a user meets it, beside the per-handler unit tests:
 - **Verify:** criterion 14 holds (within 2 MiB). The RP-108 time is
   recorded; if it's over 50 ms, lower the Component limit and say so.
 
+**Done as** (2026-11-29): the L480 reinstalled, running `spec-027`
+`409718d`. `web-and-api` was created from the console into `demo` and
+deployed to `development`; `web` answered 200 from the desktop and
+reached `api` through `API_URL`. Criterion 14 was an A/B on the same
+node and store: `ae70292` 27.25 MiB, `spec-027` 27.75 MiB (+0.5). RP-108:
+11.8–15.0 ms, so the limit stays. Also updated `templates.md`'s costs and
+RP-108 (T013 ran first).
+
 ## T013: Docs [A] [P]
 
 - **Do:**

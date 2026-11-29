@@ -210,8 +210,10 @@ preview (`ui/src/screens/Templates.tsx`).
 
 - No new pods, dependency or reconciler. The built-ins are a few KiB.
 - A create holds SQLite's write lock for its batch: 41 creates (an
-  Application, 20 Components, 20 Deployments) take 13–14 ms on the L480
+  Application, 20 Components, 20 Deployments) take 12–15 ms on the L480
   (RP-108).
+- `serendipd` idles 0.5 MiB higher with templates: 27.75 MiB against
+  27.25 MiB on the L480 (spec 027 `verification.md`, T012).
 - Not done: no template editor, re-apply or drift report, nested
   parameters, semver ordering, YAML input, cycles among a template's
   Components, or more than one Environment per create. Component names
