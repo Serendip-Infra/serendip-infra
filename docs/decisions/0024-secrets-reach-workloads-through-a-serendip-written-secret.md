@@ -74,6 +74,11 @@ CNIs). `GET /v1/secrets/status` reports `encryptionAtRest` as `on`,
 annotation. The key is on the same disk, so this protects a copied
 datastore, not a stolen disk.
 
+**Amended 2026-11-29 (bug #403):** the annotation never changes, so `on`
+outlived a disable. The report now comes from the API server's storage
+metrics: which transformer stored each Secret since it started
+(`secrets.md`, "Encryption at rest in the cluster").
+
 ## Alternatives rejected
 
 - **External Secrets Operator and `SecretReference`.** It adds a

@@ -106,8 +106,9 @@ Only its own objects, re-ensured on the interval:
   observability package Ready): OpenChoreo's tracing module 0.3.2, its
   OTel Collector only, writing to the logs package's OpenObserve. Its
   adapter, bundled store and tail sampling are off; a memory limiter and
-  the retention bound it (RP-092). Requirements (T013): idle 180 MiB /
-  10 mcores, peak 370 MiB / 200 mcores, about 730 MiB of disk a day at
+  the retention bound it (RP-092). Requirements: idle 420 MiB /
+  25 mcores, peak 480 MiB / 200 mcores (the L480, 2026-11-29; the
+  simulated T470 read 180 and 370, RP-089), about 730 MiB of disk a day at
   10 traced requests a second, kept 3 days in the logs store's 5 GiB
   (RP-088).
 - **Identity is attested, not claimed.** Serendip's collector config

@@ -116,7 +116,7 @@ purpose), **Closed** (fixed).
 | RP-093 | Hubble's request metrics carry source and destination pods, so their series grow with pod pairs; not counted at the bench | Footprint (Prometheus memory, disk) | Watch | Spec 025 plan; T015 |
 | RP-094 | OpenBao stayed sealed after its pod restarts, until `serendipd` restarted; it's now unsealed again with the stored key | Availability (secrets, secret variables) | Closed | Spec 026 T009; fixed T012 |
 | RP-095 | Deleting a Component leaves its Deployments behind, waiting for it | Behaviour (clean-up) | Closed (bug #402) | Spec 026 T009 |
-| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug #403) | Security | Accepted | Spec 026 plan; T005 |
+| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug #403, fixed) | Security | Accepted | Spec 026 plan; T005 |
 | RP-097 | Secret references aren't part of a release, so a rollback keeps today's references | Behaviour | Decided | Spec 026 plan decision 5 |
 | RP-098 | A rotation rolls every Deployment using the Secret, and rotating any one of a Deployment's Secrets rolls it | Availability (single replicas) | Accepted | Spec 026 plan |
 | RP-099 | Every Deployment rolls once on the upgrade to spec 026; a downgrade drops secret variables from running pods | Availability (upgrade, downgrade) | Accepted | Spec 026 T001, T009, T010 |
@@ -135,6 +135,7 @@ purpose), **Closed** (fixed).
 | RP-112 | A rendered Component's error is listed under the form, not beside the parameter that caused it | Usability | Accepted | Spec 027 T009 |
 | RP-113 | Component names aren't unique within an Application (bug #399) | Behaviour (naming) | Closed | Spec 027 T011 |
 | RP-114 | The bench harness read K3s host-path volumes as the whole disk | Performance evidence | Closed | The L480, 2026-11-28 |
+| RP-115 | A secrets status read may write a data-less probe Secret, not audited | Audit (observation) | Accepted | Bug #403 |
 | RP-116 | An Incident's timeline is read from the audit log on demand, so its cost grows with the log | Performance | Accepted | Spec 028 plan |
 | RP-117 | Alerts in an Incident that isn't closed are kept past the 30-day Alert retention | Capacity | Accepted | Spec 028 plan |
 | RP-118 | An Incident opened by hand didn't notify | Behaviour (notifications) | Closed | Spec 028 T007 |
@@ -2365,8 +2366,25 @@ The text below is the T013 record.
   the total difference, wasn't made.
 - **8 GB is enough** for edge-1 with Cilium (decided 2026-11-29): the
   platform, Cilium and one optional package leave about half the
-  budget free, so `--cni default` isn't recommended for 8 GB. The
-  builds and tracing packages haven't been measured on real hardware.
+  budget free, so `--cni default` isn't recommended for 8 GB.
+- **The packages on the L480** (2026-11-29, one run;
+  `profiles/edge-1/bench/002-edge1-footprint.md`):
+  - **Cilium:** its pods were 248 MiB at idle and 284 MiB with both
+    packages under load.
+  - **Observability:** +951 MiB idle beyond the platform, and +1184 MiB
+    at most under the log load.
+  - **Tracing:** +415 MiB.
+  - **Everything at once:** 3934 MiB at most, 64% of 8 GB less 2 GB.
+    So 8 GB still fits.
+  - **Against the stated requirements:** both packages' own pods match
+    the simulation, but the node overhead around them (kube-apiserver
+    and containerd, which live outside pods on K3s) doesn't. The stated
+    idle costs were about 340 and 235 MiB low on real hardware, so they
+    were raised to the L480's numbers (the user's choice, 2026-11-29):
+    observability 960 MiB idle and 1960 MiB at peak (an hour under
+    load, with tracing on, so an upper bound), tracing 420 / 480 MiB.
+    Disk is under the stated figure: 955 MiB a day for logs and traces,
+    against 1226. Builds aren't measured yet.
 - **Revisit:**
   - on a 2-core node (a T470 or L470): Cilium's CPU there, and whether
     half a GiB still fits beside builds;
@@ -2578,7 +2596,10 @@ The text below is the T013 record.
     `k8s:enc:aescbc:v1:` for encrypted writes and `identity` for plain
     ones (and `apiserver_encryption_config_controller_last_config_info`
     carries the config's hash). The fix has to decide what to report
-    when no Secret was written since the API server started. Bug #403;
+    when no Secret was written since the API server started. Bug #403,
+    **fixed 2026-11-29**: the report now reads those metrics (streamed,
+    cached 5 minutes), and writes a data-less probe Secret when the API
+    server hasn't stored one since it started (`secrets.md`);
   - the steps to turn it on or off for an existing install were run on
     the L480, both ways, and `operations.md` now has the ones that work
     (wait for `/readyz`, then `reencrypt --force --skip`);
@@ -2869,6 +2890,26 @@ The text below is the T013 record.
   says so. If the first probe of a phase fails, that sample keeps the
   kubelet's figure, since the harness doesn't know yet which volumes
   are host-path.
+
+## RP-115 — A secrets status read may write a probe Secret
+
+- **Kind:** audit (an observation's side effect). **Status:** Accepted,
+  2026-11-29. **Found:** bug #403's contract review.
+- **What:** `EncryptionAtRest` decides from the API server's count of
+  Secrets it stored since it started. When it has stored none, the
+  report applies `serendip-system/serendip-encryption-probe` (no data,
+  one annotation with the time) so the counters have something to say.
+  A status read (`GET /v1/secrets/status`, the console's banner) can
+  therefore write a cluster object. It's not desired state, isn't an
+  audited Serendip mutation, and nothing deletes it.
+- **Why accepted:** it holds nothing, is idempotent, is confined to
+  Serendip's own namespace, and happens at most once per API server
+  start (after one counted write, the counters answer). Auditing it would
+  put a row in the log for every API server restart with nothing a
+  person did.
+- **Revisit:** if the probe ever needs data, or a cluster forbids
+  Serendip writing Secrets in its namespace (the report then says
+  `unknown`, `NoSecretWrites`).
 
 ## RP-116 — An Incident's timeline reads the audit log on demand
 

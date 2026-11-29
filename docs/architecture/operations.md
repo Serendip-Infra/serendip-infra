@@ -506,11 +506,11 @@ directions:
 The key is in `/var/lib/rancher/k3s/server/cred/`, so back it up with the
 datastore. A kind dev cluster always reads `unknown`.
 
-**Known bug: Serendip's `on` doesn't follow a disable** (RP-096, #403). It reads
-the node annotation `k3s.io/encryption-config-hash`, which K3s sets once
-and never changes, not on `disable`, a reencrypt or a key change. After
-a disable, `GET /v1/secrets/status` still says `on`. Until it's fixed,
-trust `sudo k3s secrets-encrypt status`.
+**Serendip follows it** (bug #403, fixed): `serendip secrets status`
+reads how the API server stores Secrets since it started (`secrets.md`),
+so after step 3's restart it says `on` or `off` to match. Before the fix
+it read a K3s node annotation that never changes, and said `on` after a
+disable.
 
 ### Running secret variables
 
