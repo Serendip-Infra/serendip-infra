@@ -482,5 +482,10 @@ func writeStoreErr(w http.ResponseWriter, r *http.Request, err error) {
 		WriteProblem(w, status, title, "the request couldn't be completed; retry later, quoting the request ID", reqID)
 		return
 	}
+	var fe resource.FieldErrors
+	if status == http.StatusBadRequest && errors.As(err, &fe) {
+		writeFieldErrors(w, fe, reqID)
+		return
+	}
 	WriteProblem(w, status, title, err.Error(), reqID)
 }

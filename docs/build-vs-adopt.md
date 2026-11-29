@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-11-24.
+Last updated: 2026-11-28.
 
 ## Built (Serendip's own code)
 
@@ -49,6 +49,7 @@ Last updated: 2026-11-24.
 | Request visibility and the node metrics guard (spec 025 T004, T014) | A `CiliumNetworkPolicy` per Component that copies OpenChoreo's NetworkPolicy peers and adds an HTTP rule, so Envoy sees requests without widening isolation; and one deny-only cluster-wide policy closing Cilium's node metrics ports to workloads. Cilium has no observe-only L7 mode since the visibility annotation went | Spec 025 plan decision 4, T004, T014, RP-082, RP-091 |
 | Networking facts (`cilium`, `external` providers) | Detection of the running CNI from `kube-system`, its policy enforcement, pod ranges and drift from Serendip's values; nothing upstream reports these in one place | Spec 025 plan decisions 1–3, ADR 0023 |
 | Secret variables' delivery (`<component>-secret-env`) | Serendip reads the value from the Secrets capability and server-side applies one plain Secret per Deployment; the component type adds it with `envFrom`, and a metadata-only version annotation rolls the pods. Only the name and version reach OpenChoreo. Nothing new runs in the cluster (spec 026 T010) | Spec 026 plan decision 1, ADR 0024, RP-096 |
+| Templates (`Template`, `TemplateVersion`), substitution and the all-or-nothing create | Nothing upstream makes Serendip resources: Backstage's and OpenChoreo's scaffolders call `openchoreo-api`. Reuses `core/jsonschema` and `SchemaForm` for parameters, the handlers' admission over a pending view, and one store transaction (`Atomically`) | Spec 027 plan, ADR 0025 |
 | Re-unsealing OpenBao after its pod restarts | The provider unseals with the stored key when a call finds it sealed, at most every 10 s; auto-unseal needs a KMS or transit seal edge-1 doesn't have | Spec 026 T012, ADR 0009 (amended) |
 
 ## Adopted (other projects, integrated)
@@ -129,6 +130,10 @@ Last updated: 2026-11-24.
 | Rendering the Secret from the component type | The provider applies it outside the release | The value would sit in plaintext in `RenderedRelease`, readable by anyone who reads releases | Spec 026 plan decision 1 |
 | OpenBao's agent injector or CSI provider | A cluster Secret with `envFrom` | New pods, and they need workload identity (not built yet). Revisit with workload identity | Spec 026 plan decision 1, ADR 0024 |
 | Reloader (restart pods when a Secret changes) | A version annotation on the pod template | Another controller for what one annotation does | Spec 026 plan ("Build vs adopt") |
+| Backstage Software Templates and OpenChoreo's scaffolder actions | Serendip's own templates (spec 027) | Backstage is out (spec 020), and the actions call `openchoreo-api`, bypassing Serendip's RBAC, approvals and audit (ADR 0019) | Spec 027 plan ("Build vs adopt") |
+| A template language (Go `text/template`, CEL, Jsonnet) for templates | Whole-value and in-string placeholders on the decoded JSON tree | Text substitution invites injection, and conditionals and loops turn templates into programs | Spec 027 plan decision 3, ADR 0025 |
+| Helm charts as templates | `TemplateVersion` bodies of Components | Charts template cluster objects, not Serendip resources, and would bypass the resource model | Spec 027 plan ("Build vs adopt") |
+| ARM's parameter format for template parameters | A JSON Schema object | JSON Schema is already validated (`core/jsonschema`) and rendered (`SchemaForm`) here | Spec 027 plan decision 2 |
 
 ## Open (decided later)
 

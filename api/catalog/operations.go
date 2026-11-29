@@ -43,6 +43,7 @@ var kinds = []kind{
 	{"Volume", "volumes", false, ""},
 	{"Secret", "secrets", true, ""},
 	{"Deployment", "deployments", true, ""},
+	{"Template", "templates", true, ""},
 }
 
 // KindPaths maps each kind's name to its collection path, for the parity
@@ -63,6 +64,16 @@ func kindNames() []string {
 	return out
 }
 
+// approvableKinds are the kinds an approval request may name: every
+// generic kind, plus the singleton and nested kinds whose DELETE leaves an
+// Approval (the api package's singletonKinds and approvableNested).
+func approvableKinds() []string {
+	return append(kindNames(), "Heartbeat", "TemplateVersion")
+}
+
+// ApprovableKinds is approvals_request's kind list, for the parity test.
+func ApprovableKinds() []string { return approvableKinds() }
+
 func otherPaths() []string {
 	var out []string
 	for _, k := range kinds {
@@ -80,10 +91,21 @@ func id(what string) Param {
 var (
 	ownerParam   = Param{Name: "ownerId", In: InQuery, Description: "Only resources owned by this resource ID"}
 	labelsParam  = Param{Name: "labels", In: InLabels, Type: Object, Description: "Only resources with all of these labels (name to value)"}
+	versionParam = Param{Name: "version", In: InPath, Required: true, Description: "Version label, such as 1.0"}
 	cascadeParam = Param{Name: "cascade", In: InQuery, Type: Boolean,
 		Description: "Also delete everything the resource owns. Answered with the blast radius, decided like the delete itself"}
 	resourceBody = Param{Name: "resource", In: InBody, Type: Object, Required: true,
 		Description: "The resource document: metadata (name, ownerRefs as [{\"kind\": \"Project\", \"id\": \"...\"}], labels) and spec. On update, include the metadata.resourceVersion you read: a stale version is refused as a conflict"}
+	// templateUseParams are the body of a template's preview and create.
+	templateUseParams = []Param{
+		{Name: "version", In: InField, Description: "The version's label; the latest when omitted"},
+		{Name: "parameters", In: InField, Type: Object, Description: "The parameters' values, by name, as a JSON object (see the version's parameters schema). A number or true/false must be JSON, not text"},
+		{Name: "project", In: InField, Description: "ID of the Project a new Application goes in"},
+		{Name: "application", In: InField, Description: "ID of an existing Application to add the Components to (or give applicationName)"},
+		{Name: "applicationName", In: InField, Description: "Name of a new Application to create in project (or give application)"},
+		{Name: "prefix", In: InField, Description: "Put before each Component's name, such as shop-"},
+		{Name: "environment", In: InField, Description: "ID of an Environment to deploy the new Components to, with the latest release"},
+	}
 	principalTypes = []string{"person", "group", "agent", "apiKey"}
 	scopeParam     = Param{Name: "scope", In: InQuery,
 		Description: `A scope: "/" or "Kind/id", such as "Project/0190…"`}
@@ -241,7 +263,7 @@ var operations = func() []Operation {
 			Summary: "Ask for a delete that needs a person's approval. A person decides it; the requester never can",
 			Method:  "POST", Path: "/v1/approvals",
 			Params: []Param{
-				{Name: "kind", In: InField, Required: true, Enum: kindNames(), Description: "Kind of the resource to delete"},
+				{Name: "kind", In: InField, Required: true, Enum: approvableKinds(), Description: "Kind of the resource to delete"},
 				{Name: "id", In: InField, Required: true, Description: "ID of the resource to delete"},
 				{Name: "cascade", In: InField, Type: Boolean, Description: "Also delete everything it owns"},
 				{Name: "reason", In: InField, Description: "Why; required when a person must decide"},
@@ -296,6 +318,34 @@ var operations = func() []Operation {
 			Method:  "POST", Path: "/v1/deployments/{id}/promote",
 			Params: []Param{id("Deployment"), {Name: "to", In: InField, Required: true, Description: "ID of the Environment to promote to"}},
 			Hints:  Hints{Destructive: true, Idempotent: true}},
+
+		// Template versions (spec 027 plan decision 1): published, read and
+		// deleted beneath their Template; a version never changes.
+		Operation{Name: "template_versions_list", CLI: []string{"template-versions", "list"}, MCP: true,
+			Summary: "A template's versions, oldest first; the one published most recently is marked latest",
+			Method:  "GET", Path: "/v1/templates/{id}/versions",
+			Params: []Param{id("Template")}, Hints: Hints{ReadOnly: true}},
+		Operation{Name: "template_versions_get", CLI: []string{"template-versions", "get"}, MCP: true,
+			Summary: "One version of a template, by its label: its parameters (a JSON Schema object) and its body",
+			Method:  "GET", Path: "/v1/templates/{id}/versions/{version}",
+			Params: []Param{id("Template"), versionParam}, Hints: Hints{ReadOnly: true}},
+		Operation{Name: "template_versions_create", CLI: []string{"template-versions", "create"}, MCP: true,
+			Summary: "Publish a new version of a template. metadata.name is its label (such as 1.0); spec has parameters and body. It's checked by rendering it, and can't be changed afterwards",
+			Method:  "POST", Path: "/v1/templates/{id}/versions",
+			Params: []Param{id("Template"), resourceBody}},
+		Operation{Name: "template_versions_delete", CLI: []string{"template-versions", "delete"}, MCP: true,
+			Summary: "Delete one version of a template. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request",
+			Method:  "DELETE", Path: "/v1/templates/{id}/versions/{version}",
+			Params: []Param{id("Template"), versionParam}, Hints: Hints{Destructive: true, Idempotent: true}},
+		// Using a template (spec 027 plan decision 4): preview, then create.
+		Operation{Name: "template_preview", CLI: []string{"templates", "preview"}, MCP: true,
+			Summary: "What creating from a template would make, without making it, or every problem with the request at once. IDs it would assign show as new:<Kind>/<name>",
+			Method:  "POST", Path: "/v1/templates/{id}/preview",
+			Params: append([]Param{id("Template")}, templateUseParams...), Hints: Hints{Idempotent: true}},
+		Operation{Name: "template_create_from", CLI: []string{"templates", "create-from"}, MCP: true,
+			Summary: "Create an Application's Components (and the Application, if new) from a template, all or nothing, each checked as if made by hand. Optionally deploys them to one Environment",
+			Method:  "POST", Path: "/v1/templates/{id}/create",
+			Params: append([]Param{id("Template")}, templateUseParams...)},
 
 		// Builds (spec 022).
 		Operation{Name: "builds_trigger", CLI: []string{"builds", "trigger"}, MCP: true,

@@ -246,6 +246,49 @@ Checks beyond the route's own action:
 - **Status is the server's:** a body's `status` is ignored, so a silence
   can't be set through the generic `PUT`.
 
+## Templates (spec 027)
+
+`api/authz.go`'s `templateRoutes()`; plan decisions 1, 5 and 10. Like
+Azure's `templateSpecs` and `templateSpecs/versions`, a Template is a
+resource at its scope (its Project, or `/`), and its versions inherit
+from it. No built-in role changes: Reader's `*/read` includes both
+reads, and Contributor and Owner have `*`.
+
+| Route | Action, scope |
+|---|---|
+| `/v1/templates` CRUD | `serendip/templates/{read,write,delete}` at the Template (its Project, or `/`); one at `/` needs write at `/` |
+| `GET /v1/templates/{id}/versions`, `â€¦/versions/{version}` | `serendip/templates/versions/read` at the Template |
+| `POST /v1/templates/{id}/versions` | `serendip/templates/versions/write` at the Template |
+| `DELETE /v1/templates/{id}/versions/{version}` | `serendip/templates/versions/delete` at the version, through an Approval that names it |
+
+- **Built-in templates** (fixed IDs, `core/template`) are readable by
+  anyone signed in, like built-in role definitions: `GET` on one, its
+  versions, or the list, which merges them in first. Changing,
+  deleting or publishing to one is 400 (after the route's own check,
+  so 403 without a role).
+- **Deleting a Template** with `cascade=true` takes its versions under
+  one Approval, which needs `serendip/templates/versions/delete` for
+  each. Without it, a Template with versions is 409.
+- **An approval request** may name a `TemplateVersion`
+  (`approvableNested`), so an agent's version delete can be asked for.
+- **Using a template** (`POST /v1/templates/{id}/preview` and
+  `…/create`, `api/template_create.go`) needs
+  `serendip/templates/versions/read` at it (Azure:
+  `templateSpecs/versions/read`); a built-in passes for anyone signed in.
+  Every resource it makes is then admitted as on its own route, each
+  decided before what it names is looked up:
+  - a new Application: `serendip/applications/write` at the Project;
+    an existing one: `serendip/components/write` at it;
+  - each Component: `serendip/components/write` at its Application, then
+    `ComponentHandler.admit` (dependencies' read, the source's
+    credential, `serendip/secrets/value/read` on each Secret it names);
+  - each Deployment: `serendip/deployments/write` at the Environment,
+    then `DeploymentHandler.admit` (the Component's read, the pipeline).
+
+  A create's 403 is audited (kind `Template`, the template's ID) and
+  makes nothing; a preview's isn't, since it changes nothing. Each
+  created resource's audit row names its own decisions.
+
 ## The evaluation (`core/policy`)
 
 `Engine.Decide(principal, action, scope)`:

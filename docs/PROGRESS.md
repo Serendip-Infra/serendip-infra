@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-28 (the L480 node is up with the whole platform; steps 3–10 of the plan below next)
+Last updated: 2026-11-29 (spec 027 done: T001 to T014; its PR #400 `spec-027` → `main` is open, waiting for `serendipinfra` to merge)
 
 ## Current phase
 
@@ -36,7 +36,239 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
   2026-11-28 (checked in each issue's timeline). The milestone
   description says 024–036.
 
-**The plan agreed 2026-11-28 (in order):**
+**Resume here (after the `/clear` of 2026-11-28 evening):**
+1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
+   `run2/{result.json,summary.md}` are copied into
+   `profiles/edge-1/bench/results/2026-11-28-l480/run2/` (run1 and run2
+   still untracked).
+   - Cold start 158 s, warm restart 37 s, node at idle 1972 MiB / 524
+     mcores, Cilium 246 MiB, `serendipd` 27.8 MiB, Components to
+     serving 34, 34, 40 s, 16 GB verdict 15%.
+   - The volume table shows the harness disk bug again (every volume
+     "12 GB", "+469 MiB a day").
+2. **Optional package run** (observability and tracing) with `bench-edge1
+   --package …`. Each run needs a fresh cluster first: the user runs
+   `sudo /usr/local/bin/k3s-uninstall.sh && sudo rm -f
+   /etc/cni/net.d/05-cilium.conflist /opt/cni/bin/cilium-cni
+   /opt/cni/bin/loopback && sudo reboot`, then `sudo ./serendip-agent
+   bootstrap --cni cilium --confirm`, then copies the kubeconfig to
+   `~/.kube/config`.
+3. **Step 6, record everything** on branch `spec-027` or a small branch:
+   - the L480 results;
+   - RP-089 (Cilium's cost is measured now);
+   - RP-083, closed with its clean-up;
+   - RP-096, its bug below;
+   - the harness disk bug;
+   - `operations.md`'s encryption steps, corrected;
+   - `002-edge1-footprint.md`.
+4. **Step 7, `bug` issues:**
+   - the console can't create Projects or Environments;
+   - RP-095 (a Component delete leaves an orphaned Deployment) was hit
+     on real hardware;
+   - Serendip reports encryption `on` while K3s has it disabled
+     (below);
+   - the harness's disk probe measures the whole filesystem on K3s.
+5. ~~Reinstall for daily use~~: **done 2026-11-29** (see T012 below).
+   Was: a fresh cluster, `sudo systemctl enable
+   --now serendipd` (move the old `~/.serendip/serendipd.db` and
+   `openbao-init.json` aside first, because they belong to a cluster
+   that's gone), then recreate Project `demo`, Environment `development`,
+   Application `web` and nginx with the CLI.
+   - The JSON files are in `~/.serendip-l480/` on the desktop. The IDs in
+     them are stale, so refill them.
+   - The new `admin` password is in the Secret
+     `serendip-identity/serendip-identity-admin`.
+6. **Spec 027 (Templates and a scaffolder, #68): DONE 2026-11-29 on
+   `spec-027` (pushed); PR open, not merged yet.** Spec, plan and tasks approved 2026-11-28 and
+   committed (`3575691`).
+   - **T001 done** (`1a5b569`): spec rewording, ADR 0025, the
+     provider's unmapped-field test, RP-104 to RP-108.
+   - **T002 done** (`46dad0d`): `core/resource/template.go` (the kinds,
+     `TemplateOrigin`, `FieldErrors`, `ValidateTemplateVersion`), and
+     `createdFrom` on Applications and Components.
+   - **T003 done** (`747a430`): `core/template` (`Render`,
+     `ValidatePublish`, the three built-ins with fixed IDs
+     `0190d1c0-0027-…`). Parameters may give `examples` (the publish
+     stand-in; plan decision 3 updated). The reconciler's port checks are
+     now `resource.ValidateComponentPorts`, beside a new
+     `ValidateComponentImage` (RP-109: the API checks it at write from
+     T005/T006).
+   - **T004 done:** `store.Tx`, `store.Atomic` and `store.TxCreator`;
+     `sqlite.NewDB(db).Atomically` and `Store.CreateIn` (events after
+     commit, in order; a foreign or finished Tx gives `ErrForeignTx`).
+     `Create` now shares `createTx`. Inside `fn`, write only through the
+     Tx: one connection, so an own-transaction read would wait for ctx.
+     RP-108 accepted: 41 creates take 13–14 ms on the L480.
+   - **T005 done:** `api/workload_view.go` (`workloadView`,
+     `storedView`, `pendingView`). Component and Deployment admission
+     (`ComponentHandler.admit`, `DeploymentHandler.admit`) read a view;
+     a pending resource's permission is decided at its nearest stored
+     owner (`v.scope`), since the engine can't see unstored ones.
+     `createdFrom` is refused on create and kept or refused on update
+     (Applications through `WithServerFields`). Images are checked at
+     write: RP-109 closed. No existing test changed.
+   - **T006 done:** `api/template_handler.go`. `/v1/templates` (generic,
+     `Ready` on write, client IDs dropped, built-ins first in the list,
+     400 on changing one) and the versions routes (publish through
+     `ValidatePublish`, 409 on a taken label, no update, delete by label
+     through `targetTemplateVersion`, newest marked `latest`;
+     `LatestVersion` for T007). The `builtInPublic` rule lets anyone
+     signed in read built-ins. The catalogue's `templates` kind and four
+     `template_versions_*` operations were pulled forward from T008 (the
+     parity tests need them). A version PUT is 404, not 405 (plan
+     corrected). RP-110 accepted (an orphan version in a publish/delete
+     race).
+   - **T007 done:** `api/template_create.go`.
+     - `POST /v1/templates/{id}/preview` and `/create` (rule: versions
+       read, `builtInPublic`). Every resource gets its route's write
+       check, then the two `admit`s over a `pendingView`. A create is
+       one `Atomically` under `workloadWrites`; a preview takes no lock.
+     - Problems carry an `errors` list (`writeFieldErrors`, also in
+       `writeStoreErr`), and `Render` refuses undeclared parameters.
+     - Preview shows IDs as `new:<Kind>/<name>`.
+     - `template_preview` and `template_create_from` were pulled forward
+       into the catalogue.
+     - RP-111 accepted: plain parameter values are kept in `createdFrom`.
+   - **T008 done:** `cmd/serendip/templates_test.go`, MCP tests. The CLI
+     prints a problem's `errors` one per line; the server takes an empty
+     preview/create body (the CLI and MCP send none without fields).
+     Live against a local `serendipd`: list, preview problems, create-from.
+     A field-bodied command takes flags, not `--file` (verify corrected).
+   - **T009 done:** `ui/src/screens/Templates.tsx` (gallery at
+     `/applications/templates`, a template's page, create-from with
+     preview), `ui/src/lib/template.ts`, `ApiError.fieldErrors`,
+     provenance on the Application page, gallery links on Applications.
+     Live on `serendip-t018` (headless Chrome as `admin`): all three
+     built-ins created, errors beside their fields. RP-112 accepted (a
+     rendered Component's error is listed, not beside its parameter).
+     - **Left running:** `serendip-t018` and `serendipd` on :8088
+       (`~/.serendip-t018/t027/start.sh`, store `t027/t027.db`). Six test
+       Applications (`t027-*`, `t027c-*`) are in `t014-builds`. Deleting
+       them needs Approvals; they're kept for T011, or delete them in the
+       console.
+   - **T010 done:** `api/spec027_acceptance_test.go`, one test per
+     criterion 3–11 and 13, end to end over `world026`. `authzWorld`
+     keeps its event bus (`w.bus`).
+   - **T011 done:** `verification.md` (kind). Every criterion has a
+     result: 1–3, 7, 9–12 PASS live; 4, 5, 6, 8 and 13 are unit-tested
+     (with live spot checks); 14 is T012's.
+     - Scripts are in `~/.serendip-t018/t027/live/` (IDs in `ids.txt`);
+       evidence in `t027/evidence/c*.txt`.
+     - **F1, fixed:** `approvals_request`'s kind enum lacked
+       `TemplateVersion` and `Heartbeat` (`approvableKinds()`, plus the
+       parity test `TestApprovalRequestKindsMatchTheAPI`).
+     - **F2, pre-existing:** Component names aren't unique within an
+       Application (bug #399, RP-113, open; the RP table rows for
+       RP-104 onward are T013's).
+     - **New repo** `serendipinfra/serendip-t027-source` (nginx on 8080,
+       the user's choice) makes `service-from-source` serve with only
+       `repository`.
+     - **Clean-up later:** the `t027v-*` Applications, the criterion 11
+       Deployments left by RP-095, and F2's duplicate `web`s in
+       `t027v-web`.
+   - **T013 done** (`2527d4c`, pushed; #397 closed, ticked on #68): new
+     `docs/architecture/templates.md`; resource-model, application-platform,
+     `docs/cli-and-mcp.md` (a Templates section), build-vs-adopt and the
+     RP table rows RP-104 to RP-113. `authorization.md` was already current.
+   - **T012 done** (`d426948`, pushed; #396 closed, ticked on #68):
+     `verification.md`'s L480 section. `web-and-api` from the console
+     into `demo`/`development`, `web` 200 from the desktop and `api`
+     through `API_URL`. Criterion 14 as an A/B on the same node and
+     store: `ae70292` 27.25 MiB, `spec-027` 27.75 MiB (+0.5). RP-108
+     11.8–15.0 ms. `templates.md` and RP-108 got the numbers.
+   - **T014 done** (closes #398): `verification.md`'s summary (every
+     criterion 1–14 PASS, F1 fixed, F2 = bug #399), epic #68's body
+     rewritten DONE, PR #400 `spec-027` → `main` (`Closes #68`)
+     opened as Yasindu007.
+   - **Next:** `serendipinfra` merges PR #400 with a merge commit (that
+     closes #68); then check #68 and #385–#398 are all closed. After
+     that, the L480 items in "Resume here" (steps 2–4) or the next spec,
+     the user's choice.
+   - **The L480 now (daily use):** a fresh cluster (2026-11-28 evening),
+     no packages. `serendipd` runs `spec-027` `409718d`
+     (`~/.serendip/bin/serendipd`; `serendipd.ae70292` and
+     `serendipd.spec027` beside it). The old store and
+     `openbao-init.json` are in `~/old-serendip-2026-11-28/`. New
+     `admin` password in the Secret
+     `serendip-identity/serendip-identity-admin`. Resources: `demo`,
+     `development`, `web` + `nginx` (IDs in `~/.serendip-l480/ids.txt`
+     on the desktop) and `web-and-api` (`api`, `web`), all Ready.
+     - The node's shell history was cleared 2026-11-29 (the sudo
+       password had been typed into it); changing that password is the
+       user's to do.
+   - **Desktop, changed for the tunnel:** the leftover local `serendipd`
+     (:8088, `t027.db`) was stopped, and kind `serendip-t018` is
+     **stopped** (`docker start serendip-t018-control-plane`). Tunnels:
+     `ssh -N -L 8088:localhost:8088 -L 127.0.0.1:30080:localhost:30080
+     serendip@192.168.1.22` (give 127.0.0.1 explicitly, or 30080 binds
+     IPv6 only and the CLI's sign-in fails). The CLI must use
+     `localhost:8088`: the server refuses another port as "not itself".
+   - **GitHub:** task issues #385 to #398 are all open and linked under
+     #68. Epic #68's body is in epic #1's layout with the `## Tasks`
+     checklist (T001–T011 and T013 ticked, status line says so), and #385–#395
+     are closed, and #397 (T013). T012 is #396, T014 #398 (all closed now).
+
+**Results on the L480 today (evidence in `~/.serendip-l480/rp096/` and
+`rp083-after-uninstall.txt` on the desktop):**
+- **Step 9, the encryption off/on check (RP-096): a real bug.**
+  - The node annotation `k3s.io/encryption-config-hash` (`start-<hash>`)
+    is set once and **never changes**: not on `secrets-encrypt disable`,
+    not on a reencrypt, and not even its hash.
+  - So `/v1/secrets/status` said `on` while K3s reported `Encryption
+    Status: Disabled`.
+  - **A fix signal that works read-only:** the API server's `/metrics`
+    `apiserver_storage_transformation_operations_total{resource="secrets",
+    transformation_type="to_storage", transformer_prefix=…}`.
+    `k8s:enc:aescbc:v1:` means encrypted writes and `identity` means
+    plain. There is also
+    `apiserver_encryption_config_controller_last_config_info{hash}`.
+    Decide what to report when there have been no writes since a restart.
+  - **The K3s procedure that worked:** `disable` or `enable`, restart, wait
+    for `/readyz`, then `reencrypt --force --skip` (37 Secrets each time).
+    `status` fails with "runtime core not ready" right after a restart.
+    The stage stayed `start`, never `reencrypt_finished`.
+  - A backup of the datastore and key before the check is in
+    `~/k3s-backup-before-rp096.tgz` on the node (0600).
+- **Step 10, what `k3s-uninstall.sh` leaves of Cilium (RP-083):**
+  - the links `cilium_host`, `cilium_net` and `cilium_vxlan`;
+  - the route `10.42.0.0/24 via cilium_host`;
+  - `/run/cilium` with its cgroup2 mount;
+  - BPF maps pinned in `/sys/fs/bpf`;
+  - 44 iptables rules (no ip6tables rules);
+  - `/etc/cni/net.d/05-cilium.conflist`, `/opt/cni/bin/{cilium-cni,loopback}`.
+  - **The clean-up that worked:** delete those three files, then reboot.
+    The host was then clean. The uninstall's closing "Failed to reset
+    failed state of unit k3s.service" is harmless.
+- **Benchmark run 1** (fresh cluster, `bench-edge1` with no `--sim-*` flags):
+
+  | Measure | Result |
+  |---|---|
+  | Cold start | **148 s** |
+  | Warm restart | 36 s |
+  | Node at idle | **1965 MiB**, 527 mcores |
+  | With 3 Components | 2045 MiB |
+  | Component to serving | 52, 34, 34 s |
+  | `serendipd` | **28.2 MiB**, 0.01% CPU |
+  | Rule 4 | PASS (and with 3 console tabs) |
+  | 16 GB verdict | fits comfortably, 15% |
+
+  - Cilium is 252 MiB, inside the simulated 236–302. Node overhead
+    outside the pods is 1427 MiB: K3s's server process, containerd and
+    cache.
+  - **The harness disk bug:** on K3s, local-path volumes are on `/`, and
+    the du probe reported the whole filesystem (about 11.9 GB) as each
+    volume's use. That gave "5 GB a day" of growth. Memory and CPU are
+    unaffected.
+- **Node notes:**
+  - The link is now **1000 Mb/s**, after a reboot.
+  - The battery threshold files read inconsistently: 75/75 and 80/75 after
+    the last writes, and they swapped after a reboot. Judge by behaviour
+    (whether it charges below ~75%); it isn't charging at 91%.
+  - The `serendipd` service is **disabled** during the benchmarks.
+  - The desktop tunnel `ssh.exe` may still hold 8088 and 30080, but
+    nothing answers on the node's 8088 until the service is back.
+
+**The plan agreed 2026-11-28 (in order; steps 1–4, 9 and 10 are done; the user reordered so the benchmark runs on fresh clusters after step 10):**
 1. ~~Save the state here~~ (this update).
 2. `/clear`.
 3. The user deletes the old project-less `nginx` Application in the

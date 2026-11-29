@@ -76,7 +76,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	engine, stopPolicy := newPolicyEngine(db, bus)
 	migrateAPIKeys(engine, db, bus, apiKeys)
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
-	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db))}
+	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db), versionIDIn(templateVersionStore(db, nil)))}
 	registerAPI(apiMux, db, bus, engine, approvals, secretReconciler, providers, console, o)
 
 	topMux := http.NewServeMux()
@@ -345,7 +345,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	mountResource[resource.SiteSpec, resource.SiteStatus](apiMux, db, bus, resource.KindSite, "sites")
 	mountResource[resource.ClusterSpec, resource.ClusterStatus](apiMux, db, bus, resource.KindCluster, "clusters")
 	mountResource[resource.NodeSpec, resource.NodeStatus](apiMux, db, bus, resource.KindNode, "nodes")
-	NewResourceHandler[resource.ApplicationSpec, resource.ApplicationStatus](appStore, "applications").Register(apiMux)
+	// An Application's createdFrom is the server's (spec 027).
+	NewResourceHandler[resource.ApplicationSpec, resource.ApplicationStatus](appStore, "applications").
+		WithServerFields(applicationCreatedFrom).Register(apiMux)
 	compStore := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).SetBus(bus)
 	// Components (spec 020 T009): their own Create and Update keep declared
 	// dependencies coherent; plus dependencies and an Application's topology.
@@ -353,26 +355,32 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// Secret variables (spec 026) are checked on Components and
 	// Deployments alike.
 	workloadGraph := graph.NewSQLiteGraph(db)
-	secretEnv := secretEnvChecker{exists: resourceExistsIn(db), ancestors: workloadGraph.Ancestors}
+	secretEnv := secretEnvChecker{}
 	// One lock for Component and Deployment writes: each checks the
 	// other's variables.
 	workloadWrites := &sync.Mutex{}
 	deployStore := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment).SetBus(bus)
-	(&ComponentHandler{
+	// What Component and Deployment admission reads (spec 027 plan
+	// decision 7); a template's create layers its pending batch on it.
+	workloads := storedView{comps: compStore, apps: appStore, deploys: deployStore,
+		existsIn: resourceExistsIn(db), ancestorsOf: workloadGraph.Ancestors}
+	comps := &ComponentHandler{
 		ResourceHandler:  NewResourceHandler[resource.ComponentSpec, resource.ComponentStatus](compStore, "components"),
 		comps:            compStore,
 		apps:             appStore,
 		recordDenied:     recordDeniedIn(db),
-		source:           sourceChecker{ready: buildReady, exists: resourceExistsIn(db)},
+		source:           sourceChecker{ready: buildReady},
 		secretEnv:        secretEnv,
 		deployments:      deployStore,
+		view:             workloads,
 		dependents:       workloadGraph.Dependents,
 		secretEnvChanged: opts.secretEnvChanged,
 		mu:               workloadWrites,
-	}).Register(apiMux)
+	}
+	comps.Register(apiMux)
 	(&PlatformHandler{platform: opts.platform}).Register(apiMux)
 	// Deployments (spec 020): their own Create, Update and Promote.
-	(&DeploymentHandler{
+	deploys := &DeploymentHandler{
 		ResourceHandler: NewResourceHandler[resource.DeploymentSpec, resource.DeploymentStatus](deployStore, "deployments"),
 		deployments:     deployStore, envs: envStore, comps: compStore,
 		apps:         appStore,
@@ -380,9 +388,25 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		schemas:      opts.schemas,
 		recordDenied: recordDeniedIn(db),
 		secretEnv:    secretEnv,
+		view:         workloads,
 		mu:           workloadWrites,
-	}).Register(apiMux)
+	}
+	deploys.Register(apiMux)
 	(&SchemaHandler{comps: compStore, schemas: opts.schemas}).Register(apiMux)
+	// Templates and their versions (spec 027), and creating from them:
+	// the Component and Deployment handlers' admission over the pending
+	// batch, written in one transaction.
+	templates := NewTemplateHandler(sqlite.NewStore[resource.TemplateSpec, resource.TemplateStatus](db, resource.KindTemplate).SetBus(bus),
+		templateVersionStore(db, bus))
+	templates.use = &templateUse{
+		comps: comps, deploys: deploys, view: workloads,
+		atomic: sqlite.NewDB(db), apps: appStore, compsTx: compStore, deplTx: deployStore,
+		packages:     map[string]func() error{"builds": buildReady},
+		recordDenied: recordDeniedIn(db),
+		mu:           workloadWrites,
+		now:          time.Now,
+	}
+	templates.Register(apiMux)
 	runtime := NewRuntimeHandler(deployStore, envStore, opts.runtime)
 	runtime.Register(apiMux)
 	// Builds (spec 022): triggered and cancelled through the store; logs
@@ -522,6 +546,16 @@ func notFoundHandler(w http.ResponseWriter, r *http.Request) {
 func mountResource[S, St any](mux Mux, db *sql.DB, bus event.Bus, kind resource.Kind, path string) {
 	s := sqlite.NewStore[S, St](db, kind).SetBus(bus)
 	NewResourceHandler[S, St](s, path).Register(mux)
+}
+
+// templateVersionStore is the versions' store, a label unique within its
+// Template. bus may be nil for a store that only reads.
+func templateVersionStore(db *sql.DB, bus event.Bus) *sqlite.Store[resource.TemplateVersionSpec, resource.TemplateVersionStatus] {
+	s := sqlite.NewStore[resource.TemplateVersionSpec, resource.TemplateVersionStatus](db, resource.KindTemplateVersion).SetUniqueKey(resource.TemplateVersionKey)
+	if bus != nil {
+		s.SetBus(bus)
+	}
+	return s
 }
 
 func healthzHandler(w http.ResponseWriter, r *http.Request) {

@@ -32,6 +32,28 @@
   - Naming a Secret that the system will read for the caller (a build's
     `source.credentialSecret`) needs the value's data action at that
     Secret, checked by the handler (`sourceChecker`).
+  - Component and Deployment admission (`ComponentHandler.admit`,
+    `DeploymentHandler.admit`) reads a `workloadView`
+    (`workload_view.go`, spec 027), never the stores directly: the
+    handlers pass `storedView`, and a template's create a `pendingView`
+    over its unstored batch. Decide a permission at `v.scope(at)`, so a
+    pending resource is decided at its nearest stored owner.
+  - Templates (spec 027, `template_handler.go`): built-in templates have
+    fixed IDs and aren't stored. Reads of one are let through for anyone
+    signed in by the rule's `builtInPublic`; changing one is 400. A
+    version is addressed by its Template and label, so its DELETE uses
+    `targetTemplateVersion` (the Approval names the version's ID), and
+    `approvableNested` lets an approval request name it.
+  - Using a template (`template_create.go`): preview and create share
+    one path. It holds `workloadWrites`, admits each resource through a
+    `pendingView` with its own permission check first, and writes the
+    batch through `store.Atomic` with each resource's own context, so
+    its audit row names its decisions. Never add a created kind without
+    its route's write check. Field problems answer one 400 with the
+    problem's `errors` list (`writeFieldErrors`).
+  - Server-set spec fields (`createdFrom`) are refused on a client's
+    create and kept or refused on update (`keepCreatedFrom`;
+    `WithServerFields` on a generic handler).
   - Body-dependent checks on a generic `ResourceHandler` go in
     `WithAuthorize` (spec 024, `alerting_authz.go`): a rule's newly named
     channels need read on each, and a channel's allowances need the

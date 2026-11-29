@@ -44,7 +44,20 @@ export interface BaseStatus {
   conditions?: Condition[];
 }
 
-export type ApplicationSpec = Record<string, never>;
+/** Which template a resource was made from (spec 027): set by the server only. */
+export interface TemplateOrigin {
+  template: string;
+  templateName: string;
+  version: string;
+  versionId: string;
+  by: string;
+  at: string;
+  parameters?: Record<string, unknown>;
+}
+
+export interface ApplicationSpec {
+  createdFrom?: TemplateOrigin;
+}
 export type Application = Resource<ApplicationSpec, BaseStatus>;
 
 export interface ComponentPort {
@@ -83,6 +96,7 @@ export interface ComponentSpec {
   /** Variables set from Secrets' values (spec 026): names only, never a value. */
   secretEnv?: ComponentSecretEnv[];
   dependencies?: ComponentDependency[];
+  createdFrom?: TemplateOrigin;
 }
 
 /** One variable set from one key of a Secret's value (spec 026). */
@@ -132,6 +146,13 @@ export interface Problem {
   status: number;
   detail?: string;
   instance?: string;
+  /** Every problem found, each naming its field (spec 027). */
+  errors?: FieldError[];
+}
+
+export interface FieldError {
+  field: string;
+  detail: string;
 }
 
 // Authorization (spec 017): Azure-style roles at scopes.
@@ -385,6 +406,9 @@ export interface JSONSchema {
   maxLength?: number;
   pattern?: string;
   items?: JSONSchema;
+  examples?: unknown[];
+  /** "Secret" marks a template parameter as a Secret's ID (spec 027). */
+  "x-serendip-ref"?: string;
 }
 
 /** GET /v1/components/{id}/schemas */
@@ -804,4 +828,35 @@ export interface TelegramChat {
   id: string;
   type: string;
   title: string;
+}
+
+// Templates (spec 027): Azure's templateSpecs and templateSpecs/versions.
+
+export type Template = Resource<{ displayName?: string; description?: string }, BaseStatus> & { builtIn?: boolean };
+
+export interface TemplateVersionSpec {
+  template: string;
+  version: string;
+  parameters?: JSONSchema;
+  body: { requires?: string[]; components: Array<Record<string, unknown>> };
+}
+
+export type TemplateVersion = Resource<TemplateVersionSpec, BaseStatus> & { builtIn?: boolean; latest?: boolean };
+
+/** The body of POST /v1/templates/{id}/preview and /create. */
+export interface TemplateUseRequest {
+  version?: string;
+  parameters?: Record<string, unknown>;
+  project?: string;
+  application?: string;
+  applicationName?: string;
+  prefix?: string;
+  environment?: string;
+}
+
+/** What preview would make, or create made. */
+export interface TemplateResult {
+  application?: Application;
+  components: Component[];
+  deployments: Deployment[];
 }

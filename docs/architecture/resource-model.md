@@ -46,7 +46,8 @@ was owned by one Environment; migration 0008 moved existing ones up.
   staging, ...); carries its own capability configuration (e.g. "this
   Environment's Database is HA, that one isn't").
 - **Application** — a deployable unit a developer thinks in terms of.
-  `Application` still has no spec fields: it is pure grouping.
+  It's pure grouping: its only spec field is `createdFrom` (spec 027),
+  set by the server when a template made it.
 - **Component** — a piece of an Application (e.g. `frontend`, `backend`,
   `worker`); what a workload is made from. Its spec (spec 011) has an
   `image`, `ports` (`[{name, port, expose}]`), a plain `env` map and, since
@@ -54,6 +55,12 @@ was owned by one Environment; migration 0008 moved existing ones up.
   Components of the same Application). It is owned by exactly one
   Application. It runs nowhere by itself: it's `Released` once its current
   spec is a release.
+  - **`createdFrom`** (spec 027, on Applications and Components):
+    `resource.TemplateOrigin`, the template's ID and name, the version's
+    label and ID, who, when and the parameters used. Only the template
+    path sets it: a client's create with it is 400, and an update must
+    keep it. It's a field, not an edge, so it survives the template's
+    delete. Detail: `templates.md`.
   - **Since spec 022 it has exactly one of `image` or `source`.**
     `source` is `repository` (HTTPS or SSH), `branch` (default `main`),
     `path` (default `.`), `dockerfile` (default `Dockerfile`),
@@ -84,6 +91,20 @@ was owned by one Environment; migration 0008 moved existing ones up.
   `endpoints`. At most one per Component per Environment. Deploying,
   promoting and rolling back write it; undeploying deletes it, through an
   Approval. Releases themselves are provider-reported, not a kind.
+
+### Templates (spec 027)
+
+```
+Project (or none, at /) → Template → TemplateVersion
+```
+
+- **Template** — a named set of Components to make together, like
+  Azure's `templateSpecs`: `displayName` and `description`, owned by a
+  Project or platform-wide. Built-in ones are declared in Go, not stored.
+- **TemplateVersion** — owned by its Template, named by its label
+  (unique within the Template, the store's unique key): `parameters` (a
+  JSON Schema object) and `body` (the Components, with placeholders).
+  It can't be changed once published. Detail: `templates.md`.
 
 ### Infrastructure tree
 
@@ -177,7 +198,7 @@ Resources are connected by typed edges, not implicit foreign keys:
 
 | Edge | Example |
 |---|---|
-| `owns` | Project owns Environment and Application; Application owns Component; Component owns Build (spec 022); Environment owns Deployment; a Component or Application owns its AlertRules, and an AlertRule its Alerts (spec 024) |
+| `owns` | Project owns Environment and Application; Application owns Component; Component owns Build (spec 022); Environment owns Deployment; a Project (or none) owns a Template, and a Template its TemplateVersions (spec 027); a Component or Application owns its AlertRules, and an AlertRule its Alerts (spec 024) |
 | `runs-on` | Component runs-on Cluster; Cluster runs-on Node(s) |
 | `depends-on` | Deployment depends-on its Component; Component depends-on the Components it calls (spec 020); Component depends-on Database; AlertRule depends-on its channels, NotificationChannel on its Secrets and SMTP server, SMTPServer and Heartbeat on their Secrets (spec 024; deleting one still depended on is 409) |
 | `provided-by` | Database provided-by a Provider instance (e.g. CloudNativePG) |

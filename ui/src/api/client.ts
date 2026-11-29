@@ -1,7 +1,7 @@
 // The console's only way to talk to Serendip (constitution 7): same-origin
 // fetches to /v1 with the session cookie and the CSRF header. No token ever
 // passes through here; the browser holds only the HttpOnly cookie.
-import type { Problem } from "./types";
+import type { FieldError, Problem } from "./types";
 
 const TIMEOUT_MS = 15_000;
 
@@ -11,14 +11,17 @@ export class ApiError extends Error {
   readonly detail: string | undefined;
   readonly requestId: string | undefined;
   readonly retryAfterSeconds: number | undefined;
+  /** The problem's field-by-field list, when it gave one (spec 027). */
+  readonly fieldErrors: FieldError[];
 
-  constructor(status: number, title: string, detail?: string, requestId?: string, retryAfterSeconds?: number) {
+  constructor(status: number, title: string, detail?: string, requestId?: string, retryAfterSeconds?: number, fieldErrors: FieldError[] = []) {
     super(detail ? `${title}: ${detail}` : title);
     this.status = status;
     this.title = title;
     this.detail = detail;
     this.requestId = requestId;
     this.retryAfterSeconds = retryAfterSeconds;
+    this.fieldErrors = fieldErrors;
   }
 }
 
@@ -87,6 +90,7 @@ async function request(method: "GET" | "POST" | "PUT" | "DELETE", path: string, 
     typeof problem.detail === "string" ? problem.detail : undefined,
     typeof problem.instance === "string" ? problem.instance : (res.headers.get("X-Request-Id") ?? undefined),
     Number.isFinite(retry) && retry > 0 ? retry : undefined,
+    Array.isArray(problem.errors) ? problem.errors.filter((e): e is FieldError => typeof e?.field === "string" && typeof e?.detail === "string") : [],
   );
 }
 

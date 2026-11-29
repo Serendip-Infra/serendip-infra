@@ -103,7 +103,8 @@ func TestToolsListMirrorsTheCatalogue(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"applications_delete", "approvals_request", "secrets_read_value", "resources_list",
-		"packages_list", "builds_trigger", "builds_list", "builds_get", "builds_cancel", "builds_events", "builds_logs"} {
+		"packages_list", "builds_trigger", "builds_list", "builds_get", "builds_cancel", "builds_events", "builds_logs",
+		"templates_list", "template_versions_get", "template_preview", "template_create_from"} {
 		if byName[name] == nil {
 			t.Errorf("tool %s missing", name)
 		}
@@ -191,6 +192,13 @@ func TestCallTool(t *testing.T) {
 		{name: "a request filed for a person", tool: "approvals_request", args: map[string]any{"kind": "Application", "id": "a1", "reason": "retired"},
 			answer:  Response{Status: 201, Body: []byte(`{"metadata":{"id":"ap2"}}`)},
 			wantReq: `POST /v1/approvals {"action":{"target":{"id":"a1","kind":"Application"},"verb":"delete"},"reason":"retired"}`},
+		{name: "a template's fields are the body", tool: "template_create_from",
+			args:    map[string]any{"id": "t1", "project": "p1", "applicationName": "site", "parameters": map[string]any{"image": "nginx", "port": 8080}},
+			answer:  Response{Status: 201, Body: []byte(`{"resources":[]}`)},
+			wantReq: `POST /v1/templates/t1/create {"applicationName":"site","parameters":{"image":"nginx","port":8080},"project":"p1"}`},
+		{name: "every problem with a template request is shown", tool: "template_preview", args: map[string]any{"id": "t1"},
+			answer:  Response{Status: 400, Body: []byte(`{"title":"validation failed","detail":"validation failed: parameters.port: want an integer; project: give project or application","errors":[{"field":"parameters.port","detail":"want an integer"},{"field":"project","detail":"give project or application"}]}`)},
+			wantReq: "POST /v1/templates/t1/preview ", isError: true, textHas: []string{"parameters.port: want an integer", "project: give project or application"}},
 		{name: "an unreachable API says nothing about why", tool: "readiness_get",
 			err:     errors.New(`Get "http://10.0.0.1/v1/readiness?token=SECRET-SENTINEL": dial tcp: refused`),
 			wantReq: "GET /v1/readiness ", isError: true, textHas: []string{"couldn't be reached"}, textNot: []string{"SECRET-SENTINEL", "10.0.0.1"}},

@@ -124,6 +124,16 @@ purpose), **Closed** (fixed).
 | RP-101 | Delivering secret variables: two cluster GETs per Deployment per pass, an apply 404 read as pending, and best-effort clearing of value buffers | Performance; correctness; security (memory) | Accepted | Spec 026 T003, T004 |
 | RP-102 | A secret variable may share a name with a variable the platform injects (spec 025's trace variables); it isn't refused | Correctness | Accepted | Spec 026 T002 |
 | RP-103 | The encryption-at-rest status is read at `/`, so a Project-only user's console shows no banner | Usability | Decided | Spec 026 T006 (plan decision 9) |
+| RP-104 | A template's "latest" version is the newest created, not the highest label | Usability | Accepted | Spec 027 plan decision 1 |
+| RP-105 | `createdFrom` sits in the spec of user-writable kinds, guarded only by their handlers | Security (provenance) | Accepted | Spec 027 plan decision 9 |
+| RP-106 | Built-in templates are readable by anyone signed in | Security | Accepted | Spec 027 plan decision 5 |
+| RP-107 | Resources made from a template don't follow later versions of it | Usability | Accepted | Spec 027 plan (spec Out) |
+| RP-108 | A template create holds SQLite's write lock for the whole batch: 12–15 ms for 41 creates on the L480 | Performance | Accepted | Spec 027 plan decision 8; T004 |
+| RP-109 | An image's form was checked by the reconciler, not at write | Correctness | Closed | Spec 027 T003; fixed T005 |
+| RP-110 | A version published while its Template is deleted can be orphaned | Correctness | Accepted | Spec 027 T006 |
+| RP-111 | A template's plain parameter values are kept in `createdFrom`, readable by whoever reads the resource | Security | Accepted | Spec 027 T007 |
+| RP-112 | A rendered Component's error is listed under the form, not beside the parameter that caused it | Usability | Accepted | Spec 027 T009 |
+| RP-113 | Component names aren't unique within an Application (bug #399) | Behaviour (naming) | Open | Spec 027 T011 |
 
 ---
 
@@ -2640,3 +2650,140 @@ The text below is the T013 record.
   encryption banner.
 - **Revisit:** if Project-only users need it. The answer holds no
   Project data, so it could be open to any signed-in user.
+
+## RP-104 — A template's "latest" version is the newest created, not the highest
+
+- **Kind:** usability. **Status:** Accepted, 2026-11-28. **Found:** spec
+  027 plan (decision 1).
+- **What:** version labels are free text and aren't sorted as semver, so
+  publishing `1.1` after `2.0` makes `1.1` the latest. Azure has no
+  latest at all and makes you name a version.
+- **Mitigation:** the console shows each label's creation date.
+- **Revisit:** if people publish fixes to old lines, with an explicit
+  "latest" pointer on the Template.
+
+## RP-105 — `createdFrom` sits in the spec of user-writable kinds
+
+- **Kind:** security. **Status:** Accepted, 2026-11-28. **Found:** spec
+  027 plan (decision 9).
+- **What:** provenance is a field on `ApplicationSpec` and
+  `ComponentSpec`, set only by the template path. The Application and
+  Component handlers refuse it on create and refuse a change on update.
+  A future generic write path that skipped them could forge it.
+- **Revisit:** if a new write path for these kinds appears; a
+  store-level check is the backstop.
+
+## RP-106 — Built-in templates are readable by anyone signed in
+
+- **Kind:** security. **Status:** Accepted, 2026-11-28. **Found:** spec
+  027 plan (decision 5).
+- **What:** like built-in role definitions, the built-ins are
+  `authOnly`, so an agent or user with no role assignment can read them.
+  They hold no data, and using one still needs every permission the
+  created resources need.
+- **Revisit:** if a built-in ever carries install-specific data.
+
+## RP-107 — Resources made from a template don't follow it
+
+- **Kind:** usability. **Status:** Accepted, 2026-11-28. **Found:** spec
+  027 plan (spec Out).
+- **What:** creation copies the rendered body; a later version or fix
+  doesn't reach Applications made earlier, though users may expect it
+  to.
+- **Mitigation:** the console says so on the create screen, and
+  `createdFrom` names the version used.
+- **Revisit:** with a re-apply and drift report, if asked for.
+
+## RP-108 — A template create holds SQLite's write lock for the whole batch
+
+- **Kind:** performance. **Status:** Accepted, 2026-11-28 (measured in
+  spec 027 T004). **Found:** spec 027 plan (decision 8).
+- **What:** up to 20 Components plus their Deployments go in one
+  transaction, holding the write lock and the workload lock for the
+  batch.
+- **Measured:** `BenchmarkAtomically_20Components` (an Application, 20
+  Components and 20 Deployments, 41 creates with their edges and audit
+  rows) takes **13–14 ms** on the L480 (i5-8250U) and 6 ms on the
+  desktop (Ryzen 7 7840HS). Re-run on the reinstalled L480 in T012
+  (2026-11-29, 5 × 50): **11.8–15.0 ms**. That's under the 50 ms limit,
+  so the 20-Component limit stays.
+- **Revisit:** if a template may create more than 20 Components, or the
+  benchmark goes over 50 ms on the lowest-spec node.
+
+## RP-109 — An image's form is checked by the reconciler, not yet at write
+
+- **Kind:** risk. **Status:** Closed, 2026-11-28 (spec 027 T005: the
+  Component handler's `admit` checks the image on create and update).
+  **Found:** spec 027 T003 (contract-guardian).
+- **What:** `resource.ValidateComponentImage` (letters, digits and
+  `._/:@+-[]`, at most 512) runs in the Component reconciler and in
+  template rendering, but the API's Component create and update don't
+  call it yet. A hand-made Component with a malformed image is accepted
+  and then shows `InvalidSpec`. A stored Component whose image is outside
+  that set (none expected: it covers the OCI reference grammar's
+  characters) turns `InvalidSpec` on its next reconcile instead of
+  failing on the platform.
+- **Revisit:** spec 027 T005/T006, which reuse the pure validators at
+  write; close this then.
+
+## RP-110 — A version published while its Template is deleted can be orphaned
+
+- **Kind:** risk. **Status:** Accepted, 2026-11-28. **Found:** spec 027
+  T006 (contract-guardian).
+- **What:** publishing a version reads its Template, then creates the
+  version in a separate write. The store doesn't check that an owner
+  exists on create, as for every kind. A Template deleted in the
+  milliseconds between the two leaves a version whose owner is gone. It
+  can't be read through the API (its Template answers 404), and nothing
+  renders it. The other order is safe: a cascade delete refuses a
+  version added after its check (`ErrStale`, 409).
+- **Revisit:** if the store gains owner-existence checks on create, or a
+  read inside `Atomically`, publish in one transaction.
+
+## RP-111 — A template's plain parameter values are kept in `createdFrom`
+
+- **Kind:** risk. **Status:** Accepted, 2026-11-28. **Found:** spec 027
+  T007 (contract-guardian).
+- **What:** `createdFrom.parameters` keeps the values used (plan
+  decision 9), on the new Application or on each Component, so anyone
+  who may read that resource sees them. A template author could declare
+  a plain string parameter for a password and put it in `env`. The
+  value would then be readable in the Component's `env` and in
+  `createdFrom`, without `serendip/secrets/value/read`. That's the same
+  exposure as typing the value into `env` by hand. Secrets go through a
+  Secret parameter (`x-serendip-ref: Secret`), which records only the
+  Secret's ID and needs the value read (plan decision 6).
+- **Revisit:** if templates are shared beyond their authors' Projects
+  (a gallery or import), drop values marked `writeOnly` from
+  `createdFrom` and refuse them in `env`.
+
+## RP-112 — A rendered Component's error isn't shown beside the parameter that caused it
+
+- **Kind:** trade-off. **Status:** Accepted, 2026-11-28. **Found:** spec
+  027 T009 (live in the console).
+- **What:** the console shows a problem's `parameters.<name>` errors
+  beside their fields, but an error in a rendered Component (for
+  example `components[web].image` from a bad `webImage`) lands in the
+  list under the form, because the server names the resource's field,
+  not the parameter that filled it. The list names the Component and
+  the field, so the cause is findable. Tracing each placeholder back to
+  its parameter in `core/template` would need a map from rendered paths
+  to parameters for every substitution.
+- **Revisit:** when templates with many parameters are published, or if
+  people report that the list is hard to follow.
+
+## RP-113 — Component names aren't unique within an Application
+
+- **Kind:** behaviour (naming). **Status:** Open, 2026-11-28. **Found:**
+  spec 027 T011 (live); older than spec 027.
+- **What:** `POST /v1/components` accepts a second Component with a name
+  its Application already has, and so does a template's create (it
+  admits each Component as if made by hand). Cluster objects are named
+  from IDs, so nothing clashes in Kubernetes, but two `web`s in one
+  Application are ambiguous in the console, the CLI and logs, and a
+  template's dependencies name Components by name within the template.
+- **Fix:** a unique key on (Application, name) for Components, with a
+  migration that reports existing duplicates rather than failing the
+  start. Bug #399.
+- **Revisit:** before spec 035 (the console's create flows), or sooner if
+  anyone reports it.

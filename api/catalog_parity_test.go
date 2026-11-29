@@ -94,3 +94,25 @@ func TestCatalogueKindsMatchTheAPI(t *testing.T) {
 		t.Errorf("catalog kinds = %v, api resourcePaths = %v", got, want)
 	}
 }
+
+// TestApprovalRequestKindsMatchTheAPI: approvals_request offers exactly
+// the kinds POST /v1/approvals accepts (spec 027 T011: TemplateVersion
+// was missing, so an agent told to request a version's delete couldn't).
+func TestApprovalRequestKindsMatchTheAPI(t *testing.T) {
+	var want []string
+	for k := range resourcePaths {
+		want = append(want, string(k))
+	}
+	for k := range singletonKinds {
+		want = append(want, string(k))
+	}
+	for k := range approvableNested {
+		want = append(want, string(k))
+	}
+	got := catalog.ApprovableKinds()
+	slices.Sort(want)
+	got = slices.Sorted(slices.Values(got))
+	if !slices.Equal(got, want) {
+		t.Errorf("approvals_request kinds = %v, the API accepts %v", got, want)
+	}
+}

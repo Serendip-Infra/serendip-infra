@@ -240,6 +240,31 @@ the process list shows it:
   package; a build's logs and events answer 503. Listing and reading
   builds work either way.
 
+## Templates
+
+Spec 027; the model is in `architecture/templates.md`.
+
+- **`serendip templates list`** shows the built-ins first, then the
+  templates the caller may read. `serendip template-versions list <id>`
+  marks the latest.
+- **Publishing** takes a JSON file: `serendip templates create --file
+  t.json`, then `serendip template-versions create <id> --file v.json`
+  (`metadata.name` is the label). A version can't be changed; publish
+  another label. JSON only: YAML would need a dependency.
+- **Using one** takes flags, not `--file`: `serendip templates preview
+  <id>` and `serendip templates create-from <id>`, with `--project`,
+  `--application` or `--applicationName`, `--prefix`, `--environment`,
+  `--version` and `--parameters JSON|@file|-` (for example
+  `--parameters image=nginx`). The MCP tools are `template_preview` and
+  `template_create_from`.
+- **A refused request lists every problem,** one per line
+  (`parameters.port: …`, `components[web].image: …`), from the
+  problem's `errors` list. Preview first: it shows what would be made,
+  with IDs as `new:<Kind>/<name>`, and makes nothing.
+- **Agents** use templates like anyone: each created resource needs its
+  own permission, and deleting a template or version goes through an
+  Approval (`approvals_request` may name a `TemplateVersion`).
+
 ## AI assistants: `serendip mcp` (local)
 
 `serendip mcp` serves Serendip's MCP tools on standard input and output
@@ -463,6 +488,17 @@ tools.
 | `serendip teams get <id>` | — | `GET /v1/teams/{id}` | Get one Team |
 | `serendip teams list` | — | `GET /v1/teams` | List teams the caller may read |
 | `serendip teams update <id>` | — | `PUT /v1/teams/{id}` | Replace a Team's spec (send the version read, for a conflict check) |
+| `serendip template-versions create <id>` | `template_versions_create` | `POST /v1/templates/{id}/versions` | Publish a new version of a template. metadata.name is its label (such as 1.0); spec has parameters and body. It's checked by rendering it, and can't be changed afterwards |
+| `serendip template-versions delete <id> <version>` | `template_versions_delete` | `DELETE /v1/templates/{id}/versions/{version}` | Delete one version of a template. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
+| `serendip template-versions get <id> <version>` | `template_versions_get` | `GET /v1/templates/{id}/versions/{version}` | One version of a template, by its label: its parameters (a JSON Schema object) and its body |
+| `serendip template-versions list <id>` | `template_versions_list` | `GET /v1/templates/{id}/versions` | A template's versions, oldest first; the one published most recently is marked latest |
+| `serendip templates create` | `templates_create` | `POST /v1/templates` | Create a Template |
+| `serendip templates create-from <id>` | `template_create_from` | `POST /v1/templates/{id}/create` | Create an Application's Components (and the Application, if new) from a template, all or nothing, each checked as if made by hand. Optionally deploys them to one Environment |
+| `serendip templates delete <id>` | `templates_delete` | `DELETE /v1/templates/{id}` | Delete a Template. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
+| `serendip templates get <id>` | `templates_get` | `GET /v1/templates/{id}` | Get one Template |
+| `serendip templates list` | `templates_list` | `GET /v1/templates` | List templates the caller may read |
+| `serendip templates preview <id>` | `template_preview` | `POST /v1/templates/{id}/preview` | What creating from a template would make, without making it, or every problem with the request at once. IDs it would assign show as new:<Kind>/<name> |
+| `serendip templates update <id>` | `templates_update` | `PUT /v1/templates/{id}` | Replace a Template's spec (send the version read, for a conflict check) |
 | `serendip volumes create` | — | `POST /v1/volumes` | Create a Volume |
 | `serendip volumes delete <id>` | — | `DELETE /v1/volumes/{id}` | Delete a Volume. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip volumes get <id>` | — | `GET /v1/volumes/{id}` | Get one Volume |
