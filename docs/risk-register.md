@@ -135,6 +135,8 @@ purpose), **Closed** (fixed).
 | RP-112 | A rendered Component's error is listed under the form, not beside the parameter that caused it | Usability | Accepted | Spec 027 T009 |
 | RP-113 | Component names aren't unique within an Application (bug #399) | Behaviour (naming) | Closed | Spec 027 T011 |
 | RP-114 | The bench harness read K3s host-path volumes as the whole disk | Performance evidence | Closed | The L480, 2026-11-28 |
+| RP-116 | An Incident's timeline is read from the audit log on demand, so its cost grows with the log | Performance | Accepted | Spec 028 plan |
+| RP-117 | Alerts in an Incident that isn't closed are kept past the 30-day Alert retention | Capacity | Accepted | Spec 028 plan |
 
 ---
 
@@ -2862,3 +2864,33 @@ The text below is the T013 record.
   says so. If the first probe of a phase fails, that sample keeps the
   kubelet's figure, since the harness doesn't know yet which volumes
   are host-path.
+
+## RP-116 — An Incident's timeline reads the audit log on demand
+
+- **Kind:** performance. **Status:** Accepted, 2026-11-29. **Found:**
+  spec 028 plan, decision 4 (ADR 0026).
+- **What:** nothing is stored for a timeline. Each read runs one audit
+  query per affected or related resource (at most 50; the rest are
+  counted) over a window from 24 hours before the Incident opened. The
+  audit log keeps every row (RP-003), so the rows per resource grow over
+  the install's life.
+- **Bounds:** the audit index gains `at` (migration 0011), so each query
+  is a range scan of one resource's rows; the 50-resource cap; the
+  console reads the timeline only on an Incident's page.
+- **Revisit:** if spec 028 T013's measurement (an Incident with 50 Alerts
+  and 200 changes, target under 500 ms on the L480) fails, or when audit
+  retention is built (RP-003).
+
+## RP-117 — Alerts in open Incidents outlive Alert retention
+
+- **Kind:** capacity. **Status:** Accepted, 2026-11-29. **Found:** spec
+  028 plan, decision 3.
+- **What:** resolved Alerts are removed after 30 days (RP-071), except
+  those in an Incident that isn't closed, so the Incident's Alerts stay
+  readable while it's worked. An Incident left open keeps its Alerts
+  indefinitely.
+- **Bounds:** at most 150 Alerts per Incident; the Incident keeps its own
+  copy of each Alert's details, so the timeline doesn't need the Alert
+  once the Incident closes.
+- **Revisit:** if open Incidents pile up (a Project that never closes
+  them); a reminder or an auto-close policy would be its own spec.

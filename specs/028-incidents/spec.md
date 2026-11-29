@@ -241,6 +241,17 @@ Run on a real cluster (kind, then the L480) unless a unit test is named.
 
 ## Open questions (for the plan)
 
+**All answered in `plan.md` (2026-11-29):** 1 → decision 2 (the mapping as
+proposed; a person's severity sticks), 2 → decision 3 (grouping off by
+default and a 5-hour window, as Sentinel), 3 → decision 3 (on the
+AlertRule; no Project default in v1), 4 → decision 4 (assembled on read
+from the audit log), 5 → decision 4 (the kinds listed there; 24 hours
+before), 6 → decision 9 (decided at `/`; Incident Responder at `/` works
+every Incident), 7 → decision 6 (one sequence per install), 8 → decision
+11 (365 days, not per Project), 9 → decision 1 (30 000 characters, 100
+per Incident, author-only edit, delete with Contributor, data not
+instructions).
+
 1. **Severity mapping.** Alert `critical` → `high`, `warning` → `medium`,
    `info` → `low`, and an Incident's severity is the highest of its
    Alerts' until a person sets it. Confirm, and whether a person's
