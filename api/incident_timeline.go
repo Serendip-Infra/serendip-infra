@@ -155,7 +155,15 @@ func (h *incidentsHandler) buildTimeline(ctx context.Context, inc resource.Incid
 		return view, err
 	}
 	view.Truncated = len(own) >= maxTimelineRows
-	out = append(out, incidentEntries(own)...)
+	fromRows := incidentEntries(own)
+	// An Alert's current resolve is in both its copy and the rows; keep
+	// one.
+	out = slices.DeleteFunc(out, func(e timelineEntry) bool {
+		return e.Type == tlAlertResolved && slices.ContainsFunc(fromRows, func(r timelineEntry) bool {
+			return r.Type == tlAlertResolved && r.AlertID == e.AlertID && r.At.Equal(e.At)
+		})
+	})
+	out = append(out, fromRows...)
 	if len(inc.Status.Alerts) >= resource.MaxIncidentAlerts {
 		last := inc.Status.Alerts[len(inc.Status.Alerts)-1]
 		out = append(out, timelineEntry{At: last.JoinedAt, Type: tlFull,
@@ -308,6 +316,14 @@ func incidentEntries(rows []audit.Record) []timelineEntry {
 				out = append(out, e)
 			case i >= 0 && was[i].ResolvedAt != nil && a.ResolvedAt == nil:
 				e := at(tlAlertFiredAgain)
+				e.AlertID, e.RuleID, e.ComponentID, e.Severity, e.Summary = a.AlertID, a.RuleID, a.ComponentID, a.Severity, a.Summary
+				out = append(out, e)
+			case i >= 0 && was[i].ResolvedAt == nil && a.ResolvedAt != nil:
+				// From the rows, not only the Incident's copy: an Alert
+				// that fires again clears its copy's resolvedAt, and its
+				// earlier resolve would be lost (T012 finding F1).
+				e := at(tlAlertResolved)
+				e.At = *a.ResolvedAt
 				e.AlertID, e.RuleID, e.ComponentID, e.Severity, e.Summary = a.AlertID, a.RuleID, a.ComponentID, a.Severity, a.Summary
 				out = append(out, e)
 			}

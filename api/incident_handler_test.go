@@ -295,7 +295,9 @@ func TestIncidents_Roles(t *testing.T) {
 	// Reads: everyone with a role in the Project.
 	for _, tok := range []string{"tok-reader", "tok-responder", "tok-devops"} {
 		w.send(t, tok, http.MethodGet, base, nil, http.StatusOK)
-		w.send(t, tok, http.MethodGet, base+"/comments", nil, http.StatusOK)
+		if got := strings.TrimSpace(string(w.send(t, tok, http.MethodGet, base+"/comments", nil, http.StatusOK))); got != "[]" {
+			t.Errorf("no comments: %s, want [] (T012 finding F2)", got)
+		}
 		var list []resource.Incident
 		if err := json.Unmarshal(w.send(t, tok, http.MethodGet, "/v1/incidents", nil, http.StatusOK), &list); err != nil || len(list) != 1 {
 			t.Errorf("%s lists %d Incidents (%v), want 1", tok, len(list), err)

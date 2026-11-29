@@ -514,6 +514,9 @@ func (h *incidentsHandler) listComments(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	slices.SortStableFunc(list, func(a, b resource.IncidentComment) int { return a.Metadata.CreatedAt.Compare(b.Metadata.CreatedAt) })
+	if list == nil {
+		list = []resource.IncidentComment{} // [], not null (T012 finding F2)
+	}
 	writeJSON(w, http.StatusOK, list)
 }
 

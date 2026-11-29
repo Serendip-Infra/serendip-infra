@@ -91,3 +91,32 @@ func TestTimeline_FailsClosedAndCaps(t *testing.T) {
 		t.Fatalf("first entry %+v, related %d", e, len(v.Related))
 	}
 }
+
+// TestIncidentEntries_AlertResolvedThenFiredAgain: an Alert that resolves
+// and fires again keeps its resolve on the timeline, though firing again
+// cleared its copy's resolvedAt (spec 028 T012 finding F1).
+func TestIncidentEntries_AlertResolvedThenFiredAgain(t *testing.T) {
+	t0 := time.Date(2026, 11, 29, 11, 18, 39, 0, time.UTC)
+	resolved := t0.Add(8 * time.Minute)
+	doc := func(state resource.IncidentState, res *time.Time) json.RawMessage {
+		a := resource.IncidentAlert{AlertID: "a1", RuleID: "r1", State: resource.AlertFiring, StartedAt: t0, JoinedAt: t0}
+		if res != nil {
+			a.State, a.ResolvedAt = resource.AlertResolved, res
+		}
+		b, _ := json.Marshal(incidentDoc{Spec: resource.IncidentSpec{Status: state}, Status: resource.IncidentStatus{Alerts: []resource.IncidentAlert{a}}})
+		return b
+	}
+	rows := []audit.Record{
+		{At: t0, Actor: "system:alerts", After: doc(resource.IncidentNew, nil)},
+		{At: resolved, Actor: "system:alerts", Before: doc(resource.IncidentNew, nil), After: doc(resource.IncidentNew, &resolved)},
+		{At: resolved.Add(2 * time.Minute), Actor: "system:alerts", Before: doc(resource.IncidentNew, &resolved), After: doc(resource.IncidentNew, nil)},
+	}
+	var got []string
+	for _, e := range incidentEntries(rows) {
+		got = append(got, fmt.Sprintf("%s %s %s", e.At.Format("15:04"), e.Type, e.AlertID))
+	}
+	want := []string{"11:18 opened ", "11:26 alertResolved a1", "11:28 alertFiredAgain a1"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("entries %q, want %q", got, want)
+	}
+}

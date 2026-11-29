@@ -178,6 +178,15 @@ Status: Approved, 2026-11-29. Plan: `plan.md`. Epic #69.
   `verification.md`.
 - **Files:** `specs/028-incidents/verification.md`.
 - **Verify:** every criterion has a result in `verification.md`.
+- **Done 2026-11-29:** every criterion has a result (15's RSS and timeline
+  timing are T013's). Real `restarts` crashes (SIGKILL from the node) and
+  a real `logMatch` (`T028-KNOWN-ERROR` lines) on `t028-app`, a release 12
+  minutes before the Alert, the Incident Responder as a ThunderID person
+  (CLI) and as `serendip mcp`'s agent.
+  - **Fixed:** F1, the timeline lost an Alert's resolve when it fired
+    again; F2, an empty comment list was `null`.
+  - **Accepted:** RP-122 (grouping joins any open Incident on the
+    Application and Environment).
 
 ## T013: Live check on the L480
 

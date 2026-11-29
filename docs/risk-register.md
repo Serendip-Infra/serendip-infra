@@ -141,6 +141,7 @@ purpose), **Closed** (fixed).
 | RP-119 | An Alert placed by the evaluator and added by hand at the same moment could land in two Incidents | Correctness | Closed | Spec 028 T007 |
 | RP-120 | A deleted resource's changes show on a timeline without details to anyone below `/` | Usability | Accepted | Spec 028 T008 |
 | RP-121 | The console's Incident lists read the newest 500 and filter status and Component on the page | Usability | Accepted | Spec 028 T010 |
+| RP-122 | A grouped Alert joins any open Incident on its Application and Environment, including one made by hand or by an ungrouped rule | Behaviour (grouping) | Accepted | Spec 028 T012 |
 
 ---
 
@@ -2966,3 +2967,27 @@ The text below is the T013 record.
 - **Revisit:** if a cap is ever reached, add `status=open` and a
   `componentId` filter to `GET /v1/incidents` (the server already
   filters before authorization) and page with `after`.
+
+## RP-122 — A grouped Alert joins any open Incident on its Application and Environment
+
+- **Kind:** behaviour (grouping). **Status:** Accepted, 2026-11-29 (spec
+  028 T012).
+- **What:** with `applicationEnvironment` grouping, an Alert joins the
+  most recently opened Incident that's open (`new` or `active`), was
+  opened within the rule's window, and holds an Alert on the same
+  Application and Environment (plan decision 3). That includes an
+  Incident a person made by hand, and one opened by a rule without
+  grouping. Seen live on kind: a grouped `logMatch` Alert on `t028-api`
+  joined INC-3, which a person had built by hand from `t028-api`'s
+  warning Alert a minute before. Microsoft Sentinel groups only a rule's
+  own Alerts. Serendip groups across rules on purpose (spec criterion 2),
+  so it reaches further.
+- **Why accepted:** it's what the plan says. An Alert on the same
+  Application and Environment is usually part of the problem someone is
+  already working, and a person can remove it (`incidents alerts
+  --remove`) or close the Incident. Joining sends no notification of its
+  own, but the Alert shows on the Incident and its timeline.
+- **Revisit:** if people find Alerts joining Incidents they didn't expect,
+  limit grouping targets to Incidents a grouped rule opened (a flag in
+  the Incident's status), or to Incidents whose `openedBy` is a rule.
+
