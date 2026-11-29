@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 (spec 028 T001–T012 done, T013 next; #408 open until the L480 check; L480 package benchmark running)
+Last updated: 2026-11-29 (spec 028 T001–T013 done, T014 next; #408 open until the L480 check; the L480 still on the benchmark cluster, daily-use rebuild pending)
 
 ## Current phase
 
@@ -84,7 +84,7 @@ user's request ("fix the bugs, clean up kind, then spec 028").
     (Incident Responder at `t014-builds`; password in
     `t028/live/responder-password.txt`) are still there. The CLI in
     `t028/bin/` is signed in as `t028-responder`.
-- **Package benchmark on the L480:** running since 05:31 UTC
+- **Package benchmark on the L480:** **finished 07:54 UTC** (result in `run1/`; RP-089's package costs still to record). It ran from 05:31 UTC
   (`~/bench/2026-11-29-l480-packages/run1`, console log beside it; the
   desktop watcher task reports when it ends). Observability with load,
   traffic, tracing, then a 61-minute disk phase with the fixed probe.
@@ -192,12 +192,25 @@ user's request ("fix the bugs, clean up kind, then spec 028").
     - **RP-122 accepted:** `applicationEnvironment` grouping joins any open
       Incident on the Application and Environment, including a by-hand
       one (as plan decision 3 says; seen live when `g1` joined INC-3).
-  - **Next: T013** (the L480: criteria 1, 4, 14 spot checks, and 15:
-    `serendipd` idle RSS against 27.75 MiB, and an Incident with 50
-    Alerts and 200 changes answering its timeline under 500 ms). It needs
-    the L480 back in daily use first: the package benchmark's end, the
-    user's sudo rebuild steps, `serendipd` from `spec-028` there. Then
-    T014 (docs), T015 (close-out).
+  - **T013 done** (`736cf40`, pushed; #421 closed, ticked on #69). Run on
+    the package benchmark's cluster (still up, with observability) and a
+    copy of its store, `serendipd` by hand on the L480's :8088 with an API
+    key (`~/t013/env.sh`, script `t013.py`; evidence copied to
+    `~/.serendip-l480/t013/` on the desktop). INC-1 from a real memory
+    Alert, its full lifecycle; criterion 15: RSS `spec-028` 28.04/28.56 MiB
+    against `main` 28.30/28.42 (empty store / with workload), timeline of
+    50 Alerts and 200 changes 49.8 ms median. Criterion 14 not repeated
+    (MCP refuses API keys; passed on kind). Label-only changes don't show
+    on the timeline (by design; noted in `verification.md`).
+    - **Still running on the L480:** `serendipd.spec028` by hand (store
+      `~/t013/store`, INC-2 open, 51 rules disabled). Stop it
+      (`pkill -f t013/bin/serendipd`) before the daily-use rebuild.
+  - **Next: T014** (docs, docs-keeper review), then **T015** (close-out:
+    summary, epic body, the `spec-028` PR as Yasindu007, ask before
+    merging). Also pending, outside the spec: record RP-089's package
+    costs from `~/bench/2026-11-29-l480-packages/run1/summary.md`, then
+    the L480's daily-use rebuild (the user's sudo steps) and the #408
+    encryption check during it.
 
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
