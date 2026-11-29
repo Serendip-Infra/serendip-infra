@@ -180,6 +180,20 @@ type IncidentStatus struct {
 
 type Incident = Resource[IncidentSpec, IncidentStatus]
 
+// Incident delivery events (plan decision 5); a resolution uses
+// DeliveryEventResolved, as an Alert's does.
+const (
+	DeliveryEventOpened         = "opened"
+	DeliveryEventSeverityRaised = "severityRaised"
+)
+
+// AddDelivery appends d with the cap and order an Alert's deliveries have.
+func (s *IncidentStatus) AddDelivery(d AlertDelivery) {
+	st := AlertStatus{Deliveries: s.Deliveries}
+	st.AddDelivery(d)
+	s.Deliveries = st.Deliveries
+}
+
 // IncidentName is an Incident's display name: INC-<n>.
 func IncidentName(n int64) string { return fmt.Sprintf("INC-%d", n) }
 
