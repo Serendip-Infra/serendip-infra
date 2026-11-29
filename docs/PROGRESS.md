@@ -12,9 +12,16 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 night (spec 028 T001–T015 done, its PR open, waiting for the user's word to merge; #408 and #424 merged; the L480 rebuilt for daily use)
+Last updated: 2026-11-29 night (spec 028 DONE: PR #425 merged, epic #69 closed; #408 and #424 merged; the L480 rebuilt for daily use)
 
 ## Current phase
+
+**Spec 028 (Incidents; epic #69): DONE 2026-11-29.** PR #425 merged on
+the user's word by `serendipinfra` (`a7e6462`, merge commit), CI green
+(Go, Console), and #69 closed with it. Every task issue (#409–#423) was
+closed first. **Next spec: 029 (AI diagnosis, epic #70)**, the next open
+v1 GA epic. Not started: propose its spec.md, don't start without the
+user's word.
 
 **Spec 026 (Secrets into Components; epic #67): DONE 2026-11-24.** PR
 #381 merged (`c5d6888`, merge commit), and #67 closed with it. Every
@@ -64,9 +71,8 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
 - **Spec 028 T015 done:** `main` (#408, #424) merged into `spec-028`
   (RP-115 and RP-116–122 conflicted in `docs/risk-register.md`; both
   kept), `verification.md`'s summary final (1–15 PASS), epic #69's body
-  DONE. **PR #425 (`spec-028` → `main`, `Closes #69`) is open as
-  Yasindu007, mergeable; #409–#423 all closed. Next: the user's word to merge it** (as `serendipinfra`,
-  merge commit), then check #69 closed.
+  DONE. PR #425 (`spec-028` → `main`, `Closes #69`, opened as
+  Yasindu007) **merged** as `a7e6462`; #69 closed.
 - **Disk:** C: was full (154 MB free); `go test` ran with `GOTMPDIR` and
   `GOCACHE` under `D:\gotmp`. Free space on C: before the next big build.
 
