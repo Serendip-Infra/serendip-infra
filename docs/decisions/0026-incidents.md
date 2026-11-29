@@ -58,6 +58,8 @@ through their own route, so a whole-document update can't skip a rule.
   Verification step.
 - **Closed** needs a classification, as in Sentinel; a high-severity true
   positive also needs a postmortem: `operations.md`'s Postmortem step.
+  Only a false or benign positive closes straight from New or Active
+  (nothing to fix); the postmortem is written from Resolved on.
 - **Severity** follows the Alerts (critical → high, warning → medium,
   info → low) until a person sets it; then the person's choice stays.
 

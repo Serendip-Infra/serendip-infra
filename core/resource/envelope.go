@@ -5,7 +5,7 @@ import "time"
 // Kind identifies a resource type (e.g. "Organization", "Application").
 // Concrete values are declared as constants alongside each kind's Spec/
 // Status types (core/resource/orgtree.go, infra.go, app.go, capability.go,
-// ops.go).
+// incident.go).
 type Kind string
 
 // EdgeType identifies a typed relationship between two resources

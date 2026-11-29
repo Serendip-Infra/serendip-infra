@@ -80,7 +80,8 @@ Status: Approved, 2026-11-29. Plan: `plan.md`. Epic #69.
 
 - **Do:** `api/incident_handler.go`: the routes in plan decision 10, the
   server fields, the transition checks, the Alert add/remove rules (409
-  naming the other Incident), comments (author-only edit), list filters.
+  naming the other Incident), comments (author-only edit, at most 100 per
+  Incident: 409 past it), list filters.
   Route table and catalogue entries (pulled here for the parity tests).
 - **Files:** `api/incident_handler.go`, `api/authz.go`, `api/server.go`,
   `api/catalog/`, tests.

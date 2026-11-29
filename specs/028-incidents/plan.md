@@ -46,7 +46,7 @@ Serendip doesn't have. Grouping and its window follow Sentinel's defaults
   (`summary`, `overrideReason`), `affected`
   (resources added by hand), `postmortem` (decision 7).
 - **Status (what the server sets):** `number` (decision 6), `alerts` (a
-  summary per Alert, decision 3), `severityFromAlerts`, `openedAt`,
+  summary per Alert, decision 3), `severityPinned`, `openedAt`,
   `resolvedAt`, `closedAt`, `openedBy` (a rule or a principal), and the
   usual conditions.
 - **`IncidentComment`** is owned by its Incident: `text` (at most 30 000
@@ -63,13 +63,19 @@ Serendip doesn't have. Grouping and its window follow Sentinel's defaults
 
 ### 2. Lifecycle rules live in `core/resource` (spec open question 1)
 
-`resource.ValidateIncidentTransition(before, after)` is the one place
+`resource.ValidateIncidentTransition(before, after, firing)` is the one place
 the rules are, used by the API's update and the status route:
 - `new` → `active` when an owner is set or the status changes;
 - → `resolved` needs `resolution.summary`, and is refused (422) while an
   Alert is firing unless `resolution.overrideReason` says why;
 - `resolved` → `closed` needs a `classification`, and a `high`
-  `truePositive` needs a postmortem with a summary and a root cause;
+  `truePositive` needs a postmortem with a summary and a root cause. Only a
+  `falsePositive` or `benignPositive` closes straight from `new` or
+  `active` (there's nothing to fix, as Sentinel closes them); otherwise
+  resolve first. `firing` is computed from `status.alerts`, never taken
+  from a client;
+- the postmortem is written from `resolved` on: setting or changing it
+  while `new` or `active` is refused;
 - `closed` → `active` (reopen) is allowed to anyone with write; nothing
   else leaves `closed`. While `closed`, only the postmortem can change;
 - **severity:** an Incident made from Alerts takes the highest of its
