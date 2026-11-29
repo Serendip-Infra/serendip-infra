@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 afternoon (bug PRs #405–#407 merged, #408 open; L480 package benchmark running; spec 028 draft waiting for review)
+Last updated: 2026-11-29 evening (spec 028 T001–T006 done, T007 next; #408 open until the L480 check; L480 package benchmark running)
 
 ## Current phase
 
@@ -82,10 +82,35 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   `main` back as the service (`sudo systemctl enable --now serendipd`),
   and `demo`/`web`/`web-and-api` recreated. The old daily store is in
   `~/old-serendip-2026-11-29/`.
-- **Spec 028 (Incidents, epic #69):** `specs/028-incidents/spec.md`
-  drafted on `spec-028` (not committed), **waiting for the user's
-  review**. Sentinel-incident model, Incident Responder role, timeline
-  with audit-log changes, postmortem; AI and runbooks are spec 029.
+- **Spec 028 (Incidents, epic #69): IN PROGRESS on `spec-028` (pushed).**
+  Spec, plan and tasks approved 2026-11-29. Grouping and its window
+  follow Sentinel's defaults (off, 5 hours; the user's choice); the one
+  departure is the Resolved step and the postmortem.
+  - **Task issues:** T001 #409 … T015 #423 (opened by a paced background
+    script, `scratchpad/gh028/open028.py`, state in `open028-state.json`
+    beside it; one write every 90 s). **Not yet done by hand:** close
+    #409–#414 (their commits say Closes, but that only acts on merge to
+    main) and rewrite epic #69's body (IN PROGRESS, epic #1's layout, the
+    checklist). Do it after the script finishes, paced.
+  - **T001 done:** ADR 0026, the spec's answers, RP-116, RP-117.
+  - **T002 done:** `core/resource/incident.go` (kinds, validation,
+    `ValidateIncidentTransition(before, after, firing)`, severity mapping,
+    `AlertRuleSpec.Incidents`, `AlertStatus.IncidentID`). spec 001's
+    `ops.go` placeholder deleted.
+  - **T003 done:** migration 0011 (`sequences`; audit index with `at`),
+    `sqlite.NextSequence`, `sqlite.AuditRowsFor`, Incident Responder
+    (role ID `…0009`).
+  - **T004 done:** `core/reconcile/incidents.go`, the correlator.
+  - **T005 done:** the evaluator places Alerts (`placeOrNotify`, never a
+    lost or doubled notification), the delivery loop's Incident queue
+    (`incident/<id>`), events opened/severityRaised/reopened/resolved,
+    `serendip.incident.v1` webhook, Alert retention skips Alerts in
+    non-closed Incidents.
+  - **T006 done:** `sqlite.PurgeClosedIncidents`, run in the hourly pass.
+  - **Next: T007** (API: `api/incident_handler.go`, routes in plan
+    decision 10; `serendipd` wiring of `Stores.Incidents`, `NextIncident`,
+    `PurgeIncidents` too). The generic `/v1/incidents` mount in
+    `api/server.go` (spec 001's) is replaced there.
 
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
