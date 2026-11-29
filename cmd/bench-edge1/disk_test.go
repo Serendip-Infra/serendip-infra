@@ -77,10 +77,16 @@ func TestDuProbePodAndParse(t *testing.T) {
 }
 
 func TestAddHostPathUsage(t *testing.T) {
-	s := Sample{Volumes: map[string]VolumeUsage{"a/kubelet": {UsedBytes: 1}}}
-	addHostPathUsage(&s, map[string]VolumeUsage{"a/kubelet": {UsedBytes: 99}, "b/probe": {UsedBytes: 2}})
-	if s.Volumes["a/kubelet"].UsedBytes != 1 || s.Volumes["b/probe"].UsedBytes != 2 {
-		t.Errorf("volumes = %v: the kubelet's figure must win, the probe fills the rest", s.Volumes)
+	// On K3s the kubelet reports a host-path volume as the whole
+	// filesystem's use (statfs), so the probe's du figure must win.
+	s := Sample{Volumes: map[string]VolumeUsage{"a/both": {UsedBytes: 12 << 30}, "c/kubelet-only": {UsedBytes: 5}}}
+	addHostPathUsage(&s, map[string]VolumeUsage{"a/both": {UsedBytes: 7}, "b/probe": {UsedBytes: 2}})
+	if s.Volumes["a/both"].UsedBytes != 7 || s.Volumes["b/probe"].UsedBytes != 2 || s.Volumes["c/kubelet-only"].UsedBytes != 5 {
+		t.Errorf("volumes = %v: the probe's figure must win, and other kubelet volumes stay", s.Volumes)
+	}
+	dropVolumes(&s, map[string]bool{"a/both": true, "b/probe": true})
+	if len(s.Volumes) != 1 || s.Volumes["c/kubelet-only"].UsedBytes != 5 {
+		t.Errorf("after dropVolumes: %v, want only the non-host-path volume", s.Volumes)
 	}
 	var empty Sample
 	addHostPathUsage(&empty, map[string]VolumeUsage{"c/x": {UsedBytes: 3}})

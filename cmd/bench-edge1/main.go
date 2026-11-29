@@ -331,6 +331,7 @@ var diskProbe = true
 func samplePhase(ctx context.Context, cl *cluster, nodeName string, d *daemon, n int, interval time.Duration) ([]Sample, []procSample, error) {
 	var samples []Sample
 	var procs []procSample
+	hostClaims := map[string]bool{} // host-path claims a probe has measured
 	for i := 0; i < n; i++ {
 		if i > 0 {
 			if err := sleep(ctx, interval); err != nil {
@@ -349,12 +350,21 @@ func samplePhase(ctx context.Context, cl *cluster, nodeName string, d *daemon, n
 			return samples, procs, err
 		}
 		smp := sampleFrom(s)
+		probed := false
 		if diskProbe && (i == 0 || i == n-1) {
 			u, err := cl.hostPathUsage(ctx, nodeName)
 			if err != nil {
 				log.Printf("  disk probe failed, sample %d has no host-path volumes: %v", i+1, err)
+			} else {
+				probed = true
+			}
+			for claim := range u {
+				hostClaims[claim] = true
 			}
 			addHostPathUsage(&smp, u)
+		}
+		if !probed {
+			dropVolumes(&smp, hostClaims)
 		}
 		// When the reading was taken, after any probe: growth per day uses
 		// the real span, not the sample count (the probe takes seconds).
