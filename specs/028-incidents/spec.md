@@ -74,9 +74,12 @@ leaves both to ticketing tools.
    what Alert severity and above, and how they're **grouped**: a firing
    Alert joins an open Incident (status `new` or `active`) from the same
    rule, or from any rule on the same Application and Environment, within
-   a grouping window. Otherwise it opens a new Incident. The default is
-   on for `critical` Alerts. An Alert that reopens joins the Incident it
-   was in, if that's still open.
+   a grouping window. Otherwise it opens a new Incident. Creating is on
+   by default for `critical` Alerts; grouping is off by default, as in
+   Sentinel (each Alert its own Incident), and a rule turns it on. An
+   Alert that reopens joins the Incident it was in, if that's still
+   open. (Amended 2026-11-29 with the plan: grouping and its 5-hour
+   window follow Sentinel's defaults.)
 3. **Made by hand.** A person creates an Incident, blank or from one or
    more Alerts, and can add Alerts to an open Incident or remove them.
    An Alert is in at most one Incident.
@@ -188,9 +191,11 @@ Run on a real cluster (kind, then the L480) unless a unit test is named.
    Component opens one Incident (`new`, severity `high`), lists the Alert
    and the Component, Application and Environment as affected, and
    sends one notification for the Incident.
-2. **Grouping.** A second rule firing on the same Application and
+2. **Grouping.** With grouping by Application and Environment turned on
+   for both rules, a second rule firing on the same Application and
    Environment inside the window joins the same Incident and sends no
-   notification of its own. One firing after the window, or on another
+   notification of its own. With the default (no grouping), it opens its
+   own Incident. One firing after the window, or on another
    Environment, opens a new Incident. Unit-tested and checked live.
 3. **Below the threshold.** A `warning` Alert from a rule with the default
    settings opens no Incident, and its notification is unchanged.

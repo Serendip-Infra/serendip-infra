@@ -23,11 +23,12 @@ alerts and resources, action groups on create and on a severity or status
 change) are the closest Monitor analogue and agree with this design;
 they're made by Copilot investigations, which is spec 029's ground.
 
-**Where this departs from Sentinel:** grouping is on by default (Sentinel
-makes one incident per alert unless a rule groups), because a small team
-on one laptop wants one message for one problem; the default window is 1
-hour, not 5; and there's a Resolved step and a postmortem
-(`operations.md`).
+**Where this departs from Sentinel (the one departure):** a Resolved
+step between Active and Closed, and a postmortem on the Incident, because
+`operations.md`'s lifecycle has Verification (the symptom confirmed gone)
+and Postmortem steps, and Sentinel leaves both to ticketing tools, which
+Serendip doesn't have. Grouping and its window follow Sentinel's defaults
+(the user's choice, 2026-11-29).
 
 ## Decisions
 
@@ -86,18 +87,21 @@ evaluator knows before it queues an Alert's deliveries whether the Alert
 goes into an Incident (decision 5).
 - **Which Alerts make Incidents** (spec open question 3): an AlertRule
   gains `incidents` (`create`, `grouping`, `windowMinutes`). Absent, a
-  `critical` rule creates and others don't, grouping by Application and
-  Environment within 60 minutes. No Project default in v1: a rule's
-  setting, or the severity default.
+  `critical` rule creates and others don't, with no grouping (each Alert
+  its own Incident, as Sentinel's default) and a 5-hour window for when a
+  rule turns grouping on. No Project default in v1: a rule's setting, or
+  the severity default.
 - **Grouping** (Sentinel: alert grouping in an analytics rule's incident
   settings):
-  - `applicationEnvironment` (the default): an open Incident (`new` or
-    `active`) whose Alerts are on the same Application and Environment;
-  - `rule`: an open Incident from the same rule;
-  - `none`: always a new Incident.
+  - `none` (the default, as in Sentinel): always a new Incident;
+  - `applicationEnvironment` (Sentinel: matching entities): an open
+    Incident (`new` or `active`) whose Alerts are on the same Application
+    and Environment;
+  - `rule` (Sentinel: all alerts from the rule): an open Incident from the
+    same rule.
   Only Incidents opened within the window join (Sentinel measures from the
-  incident's first alert; 5 minutes to 7 days; default 1 hour here,
-  5 hours in Sentinel). A `resolved` Incident whose Alert fires again goes back to
+  incident's first alert; 5 minutes to 7 days; default 5 hours, as in
+  Sentinel). A `resolved` Incident whose Alert fires again goes back to
   `active` and keeps the Alert; a `closed` one never takes new Alerts.
 - **Cap:** 150 Alerts per Incident (Sentinel's). The 151st opens a new
   Incident and the timeline says so.

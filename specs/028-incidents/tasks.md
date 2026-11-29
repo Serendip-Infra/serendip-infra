@@ -48,9 +48,11 @@ Status: Draft, 2026-11-29. Plan: `plan.md`. Epic #69.
   resources, platform Incidents.
 - **Files:** `core/reconcile/incidents.go`, `incidents_test.go`.
 - **Verify:** `go test ./core/reconcile/...`: criteria 1–3 at unit level
-  (one Incident for two rules on one Application and Environment; a new
-  one after the window, on another Environment, past 150 Alerts; none
-  for a `warning` rule by default; a resolved Incident back to `active`).
+  (with grouping off by default, one Incident per Alert; with
+  `applicationEnvironment` on both rules, one Incident for two rules on
+  one Application and Environment, and a new one after the 5-hour
+  window, on another Environment or past 150 Alerts; none for a
+  `warning` rule by default; a resolved Incident back to `active`).
 
 ## T005: The evaluator and delivery (core)
 
@@ -60,8 +62,8 @@ Status: Draft, 2026-11-29. Plan: `plan.md`. Epic #69.
   `core/notify` Incident body.
 - **Files:** `core/reconcile/alerts.go`, `delivery.go`,
   `core/notify/body.go`, tests.
-- **Verify:** `go test ./core/...`: a burst of three Alerts gives one
-  Incident delivery; a failing correlator still delivers the Alert; an
+- **Verify:** `go test ./core/...`: a burst of three Alerts on rules
+  grouping by Application and Environment gives one Incident delivery; a failing correlator still delivers the Alert; an
   Alert below the threshold delivers as before; existing alert tests
   unchanged. Contract-guardian review.
 
