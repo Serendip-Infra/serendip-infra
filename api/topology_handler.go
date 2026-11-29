@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
@@ -339,6 +340,40 @@ func (h *ComponentHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	if len(callers) > 0 {
 		h.fail(w, r, deployRefuse(http.StatusConflict, "conflict", "Component %s depends on this one; remove that dependency first", callers[0].Metadata.Name))
 		return
+	}
+	// Its Deployments go with it, but only when asked (bug #402): a plain
+	// delete names them, as a resource with children does.
+	if r.URL.Query().Get("cascade") != "true" && h.view != nil {
+		all, err := h.view.deployments(r.Context())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		// Name only those the caller may read; count the rest.
+		var names []string
+		hidden := 0
+		for _, d := range all {
+			if d.Spec.Component != c.Metadata.ID {
+				continue
+			}
+			ok, err := allowedAt(r.Context(), policy.Action{Name: "serendip/deployments/read"}, resource.Scope{Kind: resource.KindDeployment, ID: d.Metadata.ID})
+			if err != nil {
+				h.fail(w, r, err)
+				return
+			}
+			if ok {
+				names = append(names, d.Metadata.Name+" ("+d.Metadata.ID+")")
+			} else {
+				hidden++
+			}
+		}
+		if hidden > 0 {
+			names = append(names, fmt.Sprintf("%d you can't read", hidden))
+		}
+		if len(names) > 0 {
+			h.fail(w, r, deployRefuse(http.StatusConflict, "resource has children", "Component %s has Deployments: %s; delete with cascade=true to remove them too", c.Metadata.Name, strings.Join(names, ", ")))
+			return
+		}
 	}
 	h.ResourceHandler.Delete(w, r)
 }

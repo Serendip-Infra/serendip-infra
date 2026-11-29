@@ -92,6 +92,12 @@ was owned by one Environment; migration 0008 moved existing ones up.
   `endpoints`. At most one per Component per Environment. Deploying,
   promoting and rolling back write it; undeploying deletes it, through an
   Approval. Releases themselves are provider-reported, not a kind.
+  **It goes with its Component** (bug #402): though its Environment owns
+  it, a delete treats its `depends-on` edge to the Component as an owns
+  edge (`resource.GoesWithDependency`, `graph.CascadeChildren`). A plain
+  Component delete with Deployments answers 409 naming them;
+  `cascade=true` (and an Application's or Project's cascade) removes
+  them, each checked for delete and listed in the Approval.
 
 ### Templates (spec 027)
 

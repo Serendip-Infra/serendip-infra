@@ -101,7 +101,7 @@ export function ComponentDetail({ appId, id, tab = "overview" }: { appId: string
       {deleting && (
         <DeleteConfirm
           target={{ kind: "Component", id, name: c.metadata.name }}
-          cascade={false}
+          cascade
           onDeleted={(approval) => navigate(approval ? `/approvals/${encodeURIComponent(approval)}` : appPath(appId))}
           onCancel={() => setDeleting(false)}
         />

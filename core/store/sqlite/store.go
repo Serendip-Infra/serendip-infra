@@ -443,7 +443,7 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	if err != nil {
 		return err
 	}
-	children, err := graph.Children(ctx, tx, ref)
+	children, err := graph.CascadeChildren(ctx, tx, ref)
 	if err != nil {
 		return err
 	}
@@ -456,7 +456,7 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	actor := audit.ActorFrom(ctx)
 	var cascaded []removedRow
 	if len(children) > 0 {
-		visited := map[graph.ResourceRef]bool{ref: true}
+		visited := map[graph.ResourceRef]bool{ref: false} // the target: on the way down
 		for _, child := range children {
 			if err := cascadeDeleteChild(ctx, tx, child, actor, visited, &cascaded); err != nil {
 				return err
@@ -564,12 +564,20 @@ func checkNotInUse(ctx context.Context, tx *sql.Tx, ref graph.ResourceRef, casca
 // currently rejects one) causing unbounded recursion -- a malformed
 // OwnerRefs cycle is rejected with an error instead of a stack overflow.
 func cascadeDeleteChild(ctx context.Context, tx *sql.Tx, ref graph.ResourceRef, actor string, visited map[graph.ResourceRef]bool, deleted *[]removedRow) error {
-	if visited[ref] {
+	// visited[ref] is false while ref is on the way down and true once
+	// it's deleted.
+	if done, seen := visited[ref]; seen {
+		// Reached a second way and already gone (a Deployment is under its
+		// Environment and goes with its Component, so a Project's cascade
+		// meets it twice): nothing to do. Still on the way down: a cycle.
+		if done {
+			return nil
+		}
 		return fmt.Errorf("sqlite: cascade delete: cycle detected in owns-graph at %s %s", ref.Kind, ref.ID)
 	}
-	visited[ref] = true
+	visited[ref] = false
 
-	children, err := graph.Children(ctx, tx, ref)
+	children, err := graph.CascadeChildren(ctx, tx, ref)
 	if err != nil {
 		return err
 	}
@@ -591,6 +599,7 @@ func cascadeDeleteChild(ctx context.Context, tx *sql.Tx, ref graph.ResourceRef, 
 		return err
 	}
 	*deleted = append(*deleted, removedRow{ref: ref, name: name, spec: spec})
+	visited[ref] = true
 
 	return writeAudit(ctx, tx, audit.Record{
 		ID:             id.New(),

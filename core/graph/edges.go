@@ -80,6 +80,26 @@ func Children(ctx context.Context, q Queryer, ref ResourceRef) ([]ResourceRef, e
 		string(resource.EdgeOwns), string(ref.Kind), ref.ID)
 }
 
+// CascadeChildren is what a delete of ref takes with it, one level down:
+// the resources ref owns, and those that depend on it and go with it
+// (resource.GoesWithDependency: a Component's Deployments).
+func CascadeChildren(ctx context.Context, q Queryer, ref ResourceRef) ([]ResourceRef, error) {
+	out, err := Children(ctx, q, ref)
+	if err != nil {
+		return nil, err
+	}
+	for _, kind := range resource.GoesWithDependency(ref.Kind) {
+		deps, err := queryEdgeTargets(ctx, q, `
+			SELECT from_kind, from_id FROM edges WHERE edge_type = ? AND from_kind = ? AND to_kind = ? AND to_id = ?`,
+			string(resource.EdgeDependsOn), string(kind), string(ref.Kind), ref.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, deps...)
+	}
+	return out, nil
+}
+
 // Owners returns ref's direct owners (an "owns" edge from them to ref).
 func Owners(ctx context.Context, q Queryer, ref ResourceRef) ([]ResourceRef, error) {
 	return queryEdgeTargets(ctx, q, `
@@ -87,8 +107,9 @@ func Owners(ctx context.Context, q Queryer, ref ResourceRef) ([]ResourceRef, err
 		string(resource.EdgeOwns), string(ref.Kind), ref.ID)
 }
 
-// Descendants returns everything ref owns, at any depth: what a cascading
-// delete of ref removes. A cycle ends the walk rather than looping.
+// Descendants returns everything ref owns, at any depth, with what goes
+// with each (CascadeChildren): what a cascading delete of ref removes. A
+// cycle ends the walk rather than looping.
 func Descendants(ctx context.Context, q Queryer, ref ResourceRef) ([]ResourceRef, error) {
 	visited := map[ResourceRef]bool{ref: true}
 	frontier := []ResourceRef{ref}
@@ -96,7 +117,7 @@ func Descendants(ctx context.Context, q Queryer, ref ResourceRef) ([]ResourceRef
 	for len(frontier) > 0 {
 		var next []ResourceRef
 		for _, node := range frontier {
-			children, err := Children(ctx, q, node)
+			children, err := CascadeChildren(ctx, q, node)
 			if err != nil {
 				return nil, err
 			}
