@@ -136,6 +136,13 @@ purpose), **Closed** (fixed).
 | RP-113 | Component names aren't unique within an Application (bug #399) | Behaviour (naming) | Closed | Spec 027 T011 |
 | RP-114 | The bench harness read K3s host-path volumes as the whole disk | Performance evidence | Closed | The L480, 2026-11-28 |
 | RP-115 | A secrets status read may write a data-less probe Secret, not audited | Audit (observation) | Accepted | Bug #403 |
+| RP-116 | An Incident's timeline is read from the audit log on demand, so its cost grows with the log | Performance | Accepted | Spec 028 plan |
+| RP-117 | Alerts in an Incident that isn't closed are kept past the 30-day Alert retention | Capacity | Accepted | Spec 028 plan |
+| RP-118 | An Incident opened by hand didn't notify | Behaviour (notifications) | Closed | Spec 028 T007 |
+| RP-119 | An Alert placed by the evaluator and added by hand at the same moment could land in two Incidents | Correctness | Closed | Spec 028 T007 |
+| RP-120 | A deleted resource's changes show on a timeline without details to anyone below `/` | Usability | Accepted | Spec 028 T008 |
+| RP-121 | The console's Incident lists read the newest 500 and filter status and Component on the page | Usability | Accepted | Spec 028 T010 |
+| RP-122 | A grouped Alert joins any open Incident on its Application and Environment, including one made by hand or by an ungrouped rule | Behaviour (grouping) | Accepted | Spec 028 T012 |
 
 ---
 
@@ -2903,3 +2910,127 @@ The text below is the T013 record.
 - **Revisit:** if the probe ever needs data, or a cluster forbids
   Serendip writing Secrets in its namespace (the report then says
   `unknown`, `NoSecretWrites`).
+
+## RP-116 — An Incident's timeline reads the audit log on demand
+
+- **Kind:** performance. **Status:** Accepted, 2026-11-29. **Found:**
+  spec 028 plan, decision 4 (ADR 0026).
+- **What:** nothing is stored for a timeline. Each read runs one audit
+  query per affected or related resource (at most 50; the rest are
+  counted) over a window from 24 hours before the Incident opened. The
+  audit log keeps every row (RP-003), so the rows per resource grow over
+  the install's life.
+- **Bounds:** the audit index gains `at` (migration 0011), so each query
+  is a range scan of one resource's rows; the 50-resource cap; the
+  console reads the timeline only on an Incident's page.
+- **Measured** (spec 028 T013, the L480): an Incident with 50 Alerts and
+  200 changes, 49.8 ms median against the 500 ms target.
+- **Revisit:** if a timeline read nears 500 ms on the L480 (an install
+  with a much longer audit log), or when audit retention is built
+  (RP-003).
+
+## RP-117 — Alerts in open Incidents outlive Alert retention
+
+- **Kind:** capacity. **Status:** Accepted, 2026-11-29. **Found:** spec
+  028 plan, decision 3.
+- **What:** resolved Alerts are removed after 30 days (RP-071), except
+  those in an Incident that isn't closed, so the Incident's Alerts stay
+  readable while it's worked. An Incident left open keeps its Alerts
+  indefinitely.
+- **Bounds:** at most 150 Alerts per Incident; the Incident keeps its own
+  copy of each Alert's details, so the timeline doesn't need the Alert
+  once the Incident closes.
+- **Revisit:** if open Incidents pile up (a Project that never closes
+  them); a reminder or an auto-close policy would be its own spec.
+
+## RP-118 — An Incident opened by hand didn't notify
+
+- **Kind:** behaviour (notifications). **Status:** Closed, 2026-11-29
+  (found and fixed in spec 028 T007).
+- **What:** T007's first version queued no notification for an Incident
+  a person opened, on the mistaken reading that Projects have no default
+  channels. They do: a NotificationChannel marked `default`, owned by the
+  Project (spec 024), which rules naming no channel already use.
+- **Fix:** an Incident opened by hand notifies its Alerts' rules'
+  channels (each rule's named channels, or its Project's defaults), or
+  with no Alerts, the Project's default channels, or the platform's
+  (`IncidentCorrelator.OpenByHand`). Its later events (resolved,
+  reopened, a higher severity) go to the same channels, as for one a
+  rule opens.
+
+## RP-119 — An Alert could land in two Incidents when placed and added at once
+
+- **Kind:** correctness. **Status:** Closed, 2026-11-29 (found and fixed
+  in spec 028 T007).
+- **What:** the API had its own correlator, so its lock wasn't the
+  evaluator's: an Alert the evaluator placed into one Incident at the
+  moment a person added it to another could end up in both.
+- **Fix:** `serendipd` hands the evaluator's correlator to the API
+  (`api.WithIncidentCorrelator`), so placing and a person's edits take
+  one lock and the 409 check always sees the other Incident. The API
+  builds its own only when no evaluator runs (no cluster), when nothing
+  else places Alerts.
+
+## RP-120 — A deleted resource's changes show on a timeline without details
+
+- **Kind:** usability (authorization fails closed). **Status:** Accepted,
+  2026-11-29 (spec 028 T008).
+- **What:** a timeline shows each change only to someone who may read
+  its resource. Read is decided at the resource's scope, which inherits
+  through its owners' edges. Once a resource is deleted its edges are
+  gone, so only a role at `/` still allows read; a Project's own people
+  see its deleted Component's earlier changes as "a resource you can't
+  read".
+- **Why accepted:** it errs towards hiding. Deciding at the scope the
+  resource had would mean keeping its owners after the delete (the audit
+  row's `before` has them, but trusting a stored document's ownerRefs for
+  authorization is a new rule).
+- **Also found and fixed in T008:** the read filter was only on the
+  context of list and graph routes, and `filterReadableRefs` keeps
+  everything without one, so the timeline first showed the other
+  Project's API to a Reader. The route now carries `readsOthers`, and the
+  timeline treats a missing filter as nothing readable.
+- **Revisit:** if people miss deleted resources' changes on timelines
+  (spec 029's AI reads them too), decide at the owners the audit row's
+  `before` names.
+
+## RP-121 — The console's Incident lists read the newest 500
+
+- **Kind:** usability. **Status:** Accepted, 2026-11-29 (spec 028 T010).
+- **What:** the Incidents page asks the server for severity and owner,
+  but filters status (with its counts, and "Open" for new and active)
+  over the newest 500 it reads (the API's `limit` maximum). A
+  Component's Overview lists its Incidents by filtering its Project's
+  newest 500 on the page, since the list route has no Component filter.
+  An install with more than 500 Incidents in view misses older ones in
+  both places, and the page says so when it reads a full 500.
+- **Why accepted:** with retention at a year and Incidents opened only by
+  critical rules by default, 500 is far beyond a small install's year.
+  The page notes when it's at the cap.
+- **Revisit:** if a cap is ever reached, add `status=open` and a
+  `componentId` filter to `GET /v1/incidents` (the server already
+  filters before authorization) and page with `after`.
+
+## RP-122 — A grouped Alert joins any open Incident on its Application and Environment
+
+- **Kind:** behaviour (grouping). **Status:** Accepted, 2026-11-29 (spec
+  028 T012).
+- **What:** with `applicationEnvironment` grouping, an Alert joins the
+  most recently opened Incident that's open (`new` or `active`), was
+  opened within the rule's window, and holds an Alert on the same
+  Application and Environment (plan decision 3). That includes an
+  Incident a person made by hand, and one opened by a rule without
+  grouping. Seen live on kind: a grouped `logMatch` Alert on `t028-api`
+  joined INC-3, which a person had built by hand from `t028-api`'s
+  warning Alert a minute before. Microsoft Sentinel groups only a rule's
+  own Alerts. Serendip groups across rules on purpose (spec criterion 2),
+  so it reaches further.
+- **Why accepted:** it's what the plan says. An Alert on the same
+  Application and Environment is usually part of the problem someone is
+  already working, and a person can remove it (`incidents alerts
+  --remove`) or close the Incident. Joining sends no notification of its
+  own, but the Alert shows on the Incident and its timeline.
+- **Revisit:** if people find Alerts joining Incidents they didn't expect,
+  limit grouping targets to Incidents a grouped rule opened (a flag in
+  the Incident's status), or to Incidents whose `openedBy` is a rule.
+

@@ -21,6 +21,7 @@ const kindPaths: Record<string, string> = {
   Alert: "alerts",
   NotificationChannel: "notificationchannels",
   SMTPServer: "smtpservers",
+  Incident: "incidents",
 };
 
 export const resourcePath = (kind: string, id: string) => `/v1/${kindPaths[kind] ?? kind.toLowerCase()}/${encodeURIComponent(id)}`;

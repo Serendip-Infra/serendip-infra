@@ -18,6 +18,7 @@ const (
 	SecretsOfficerRoleID          = "0190d1c0-0000-7000-8000-000000000006"
 	SecretsUserRoleID             = "0190d1c0-0000-7000-8000-000000000007"
 	LogReaderRoleID               = "0190d1c0-0000-7000-8000-000000000008"
+	IncidentResponderRoleID       = "0190d1c0-0000-7000-8000-000000000009"
 )
 
 // Actions the policy itself relies on.
@@ -72,6 +73,17 @@ const (
 	ActionAllowPrivateDestination = "serendip/notificationchannels/allowPrivateDestination/action"
 )
 
+// Incident actions beyond read, write and delete (specs/028-incidents
+// plan decision 9), under serendip/incidents/* like the API's paths.
+const (
+	ActionIncidentsWrite        = "serendip/incidents/write"
+	ActionIncidentCommentsWrite = "serendip/incidents/comments/write"
+	// ActionIncidentCommentsDelete deletes anyone's comment. As in
+	// Microsoft Sentinel, Contributor and Owner hold it and Incident
+	// Responder doesn't.
+	ActionIncidentCommentsDelete = "serendip/incidents/comments/delete"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -114,6 +126,17 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 		Permissions: []resource.Permission{{
 			Actions:     []string{"serendip/secrets/*"},
 			DataActions: []string{"serendip/secrets/value/*"},
+		}},
+	},
+	IncidentResponderRoleID: {
+		RoleName:    "Incident Responder",
+		Description: "Read resources at the scope, and work Incidents: take, change status and severity, comment, write the postmortem. No deletes and no other changes.",
+		Permissions: []resource.Permission{{
+			// Reader's, plus working Incidents: Microsoft Sentinel
+			// Responder is Sentinel Reader plus incidents/* without
+			// delete.
+			Actions:    []string{"*/read", ActionIncidentsWrite, ActionIncidentCommentsWrite},
+			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
 		}},
 	},
 	SecretsUserRoleID: {

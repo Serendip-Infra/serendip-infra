@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { apiFetch, apiList, isShown, type ApiError, type NetworkError } from "../api/client";
-import type { Alert, AlertCondition, AlertRule, AlertRuleSpec, Application, ChannelListItem, Component, Environment, OwnerRef, Severity } from "../api/types";
+import type { Alert, AlertCondition, AlertRule, AlertRuleIncidents, AlertRuleSpec, Application, ChannelListItem, Component, Environment, IncidentGrouping, OwnerRef, Severity } from "../api/types";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
@@ -33,6 +33,7 @@ import { ownerOf } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { dnsLabelError, UpdatedLine } from "./common";
+import { AlertIncident } from "./Incidents";
 
 // Spec 024's console (plan decision 14): a Component's and an
 // Application's rules and Alerts, acknowledge and silence, the rule form,
@@ -338,6 +339,10 @@ interface RuleState {
   intervalMinutes: string;
   enabled: boolean;
   channelIds: string[];
+  /** Spec 028: "" (the default: critical rules only), "yes" or "no". */
+  incidentCreate: "" | "yes" | "no";
+  grouping: IncidentGrouping;
+  windowMinutes: string;
 }
 
 function initialState(rule: AlertRule | undefined, envs: Environment[]): RuleState {
@@ -361,6 +366,9 @@ function initialState(rule: AlertRule | undefined, envs: Environment[]): RuleSta
     intervalMinutes: String(rule?.spec.intervalMinutes ?? 1),
     enabled: rule?.spec.enabled !== false,
     channelIds: rule?.spec.channelIds ?? [],
+    incidentCreate: rule?.spec.incidents?.create === undefined ? "" : rule.spec.incidents.create ? "yes" : "no",
+    grouping: rule?.spec.incidents?.grouping ?? "none",
+    windowMinutes: String(rule?.spec.incidents?.windowMinutes ?? 300),
   };
 }
 
@@ -383,6 +391,15 @@ function toCondition(s: RuleState): AlertCondition {
     case "traceErrors":
       return { type: "traceErrors", traceErrors: { above, windowMinutes: mins } };
   }
+}
+
+/** The rule's incident settings (spec 028), left out when they're all the defaults. */
+function incidentSettings(s: RuleState): { incidents?: AlertRuleIncidents } {
+  const inc: AlertRuleIncidents = {
+    ...(s.incidentCreate !== "" ? { create: s.incidentCreate === "yes" } : {}),
+    ...(s.grouping !== "none" ? { grouping: s.grouping, windowMinutes: Number(s.windowMinutes) } : {}),
+  };
+  return Object.keys(inc).length > 0 ? { incidents: inc } : {};
 }
 
 export function validateRule(s: RuleState, creating: boolean): Record<string, string> {
@@ -411,6 +428,10 @@ export function validateRule(s: RuleState, creating: boolean): Record<string, st
   }
   const iv = Number(s.intervalMinutes);
   if (!Number.isInteger(iv) || iv < 1 || iv > 60) e.intervalMinutes = "Whole minutes, 1 to 60.";
+  if (s.grouping !== "none") {
+    const w = Number(s.windowMinutes);
+    if (!Number.isInteger(w) || w < 5 || w > 10080) e.windowMinutes = "Whole minutes, 5 to 10080 (7 days).";
+  }
   return e;
 }
 
@@ -447,6 +468,7 @@ export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCanc
     intervalMinutes: Number(s.intervalMinutes),
     enabled: s.enabled,
     ...(builtIn ? { builtIn: true } : {}),
+    ...incidentSettings(s),
   };
   const request: ApiRequest = creating
     ? { method: "POST", path: "/v1/alertrules", body: { metadata: { name: s.name.trim(), ownerRefs: [owner] }, spec } }
@@ -574,6 +596,35 @@ export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCanc
           </div>
         )}
         <p className="field-hint">With none chosen, the Project's and the platform's default channels are notified.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Incidents</legend>
+        <div className="form-row">
+          <SelectField
+            id={id("incident-create")}
+            label="Open incidents"
+            value={s.incidentCreate}
+            onChange={(e) => update({ incidentCreate: e.target.value as RuleState["incidentCreate"] })}
+            options={[
+              { value: "", label: s.severity === "critical" ? "Default (yes: it's critical)" : "Default (no: only critical rules do)" },
+              { value: "yes", label: "Yes" },
+              { value: "no", label: "No" },
+            ]}
+          />
+          <SelectField
+            id={id("grouping")}
+            label="Group Alerts"
+            value={s.grouping}
+            onChange={(e) => update({ grouping: e.target.value as IncidentGrouping })}
+            options={[
+              { value: "none", label: "No: one incident each" },
+              { value: "applicationEnvironment", label: "Same application and environment" },
+              { value: "rule", label: "Same rule" },
+            ]}
+          />
+          {s.grouping !== "none" && <TextField id={id("window")} label="Group within, minutes" hint="Of the incident opening. 300 is 5 hours." inputMode="numeric" value={s.windowMinutes} onChange={(e) => update({ windowMinutes: e.target.value })} {...err("windowMinutes")} />}
+        </div>
+        <p className="field-hint">An Alert in an incident doesn't notify by itself: the incident does, once for the group.</p>
       </fieldset>
       <label className="checkbox">
         <input type="checkbox" checked={s.enabled} onChange={(e) => update({ enabled: e.target.checked })} />
@@ -811,6 +862,7 @@ function AlertView({ a, id, updatedAt, refresh, now }: { a: Alert; id: string; u
           ]}
         />
       </section>
+      <AlertIncident alert={a} />
       <section className="section" aria-labelledby="alert-deliveries">
         <h2 id="alert-deliveries" className="section-title">
           Notifications

@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 (spec 027 merged, PR #400; the L480 follow-ups done on `fix-l480-followups`, its PR waiting for the user's OK to merge)
+Last updated: 2026-11-29 night (spec 028 T001–T015 done, its PR open, waiting for the user's word to merge; #408 and #424 merged; the L480 rebuilt for daily use)
 
 ## Current phase
 
@@ -36,12 +36,215 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
   2026-11-28 (checked in each issue's timeline). The milestone
   description says 024–036.
 
-**Current work (2026-11-29):** branch `fix-l480-followups` (two
-commits plus this file): the bench harness fix and the L480 write-up
-(steps 3 and 4 below). Its PR is opened by Yasindu007; merge it only
-after the user says so (then as `serendipinfra`, merge commit). **Next
-after it:** the optional package run (step 2), or spec 028, the user's
-choice.
+**Latest (2026-11-29 evening):**
+- **#408 MERGED** (`24dc3c5`, #403 closed). Checked on the L480 first: `on`
+  before, `off` after `k3s secrets-encrypt disable` + restart +
+  reencrypt. Needed a merge of `main` (RP-095/096 rows conflicted).
+- **#424 MERGED** (`82db0a5`, `fix-l480-package-costs`): the L480 package
+  benchmark recorded (footprint doc, RP-089, `results/2026-11-29-l480-packages/`)
+  and the packages' stated costs raised to it (the user's choice):
+  observability idle 960 MiB / 120 mcores, peak 1960 / 670 (the disk
+  phase, tracing on: an upper bound); tracing 420 / 25, peak 480 MiB.
+  Disk keeps the simulated figures. contract-guardian's findings fixed.
+- **The L480 is in daily use again:** rebuilt (uninstall, reboot,
+  `bootstrap --cni cilium`), `serendipd` from `main` `318151c` as the
+  service (all capabilities ready in ~3 min; encryption `on`). `demo` /
+  `development` / `web` / nginx recreated (Ready in 35 s); IDs in
+  `~/.serendip-l480/ids.txt`. The node's CLI (`~/t013/bin/serendip`, a
+  spec-028 build) is signed in as `admin`, by `~/.serendip-l480/login-admin.mjs`
+  (CLI on the node over ssh, headless Chrome here through an ssh SOCKS
+  proxy, because kind holds 30080 on the desktop).
+- **T014 done** (`c9ec5c2`, pushed; #422 closed, ticked on #69): Incidents
+  in operations.md, authorization.md, resource-model.md, cli-and-mcp.md
+  (plus the missing take/resolve/close/reopen rows), build-vs-adopt.md,
+  RP-116 (measured), and docs-keeper's findings (overview, README,
+  capability-model, the alert integrations guide, the illustrative
+  Incident shape relabelled as spec 029's target). Also fixed a cp1252
+  byte in authorization.md (on `main` too, from spec 027).
+- **Spec 028 T015 done:** `main` (#408, #424) merged into `spec-028`
+  (RP-115 and RP-116–122 conflicted in `docs/risk-register.md`; both
+  kept), `verification.md`'s summary final (1–15 PASS), epic #69's body
+  DONE. **PR #425 (`spec-028` → `main`, `Closes #69`) is open as
+  Yasindu007, mergeable; #409–#423 all closed. Next: the user's word to merge it** (as `serendipinfra`,
+  merge commit), then check #69 closed.
+- **Disk:** C: was full (154 MB free); `go test` ran with `GOTMPDIR` and
+  `GOCACHE` under `D:\gotmp`. Free space on C: before the next big build.
+
+**Current work (2026-11-29, afternoon):** everything below was the
+user's request ("fix the bugs, clean up kind, then spec 028").
+- **Merged:** PR #404 (`fix-l480-followups`, `67a7908`): the bench
+  harness disk fix (RP-114) and the L480 write-up.
+- **Bug fixes, each its own `fix-*` branch and PR (opened by Yasindu007).
+  #405, #406 and #407 were MERGED on the user's word (`435eaa6`,
+  `0126893`, `318151c`; #399, #401, #402 closed). #408 stays open:**
+  - **#405** (`fix-component-unique-names`, closes #399): Component names
+    unique in their Application. 409 naming the other; store key
+    `resource.ComponentKey` via the new `SetResourceUniqueKey`;
+    **migration 0010** (keys the oldest of duplicates, notes the rest; an
+    unkeyed row gets its key on the first update once free). RP-113
+    closed. Live on kind.
+  - **#406** (`fix-component-delete-deployments`, closes #402): a
+    Component's Deployments go with it (`resource.GoesWithDependency`,
+    `graph.CascadeChildren`; `Descendants` and the store's cascade use
+    it). Plain delete is 409 naming them; `cascade=true` removes them.
+    Console Component delete cascades. RP-095 closed. Live on kind.
+  - **#407** (`fix-console-projects-environments`, closes #401): console
+    Projects list/create/page, Add environment (optionally promoted from
+    another, extending the pipeline). Live on kind in Chrome.
+  - **#408** (`fix-encryption-status`, closes #403): encryption status
+    from the API server's `/metrics` (transformer prefix of Secret
+    writes; data-less probe Secret when none; cached 5 min). RP-115
+    accepted. Live on kind (`off`, `NoEncryptionConfig`). **Don't merge
+    before the L480 check:** `on` now, then `off` after `k3s
+    secrets-encrypt disable` (needs the user's sudo; do it during the
+    daily-use rebuild).
+  - #405 and #406 both touch `api/topology_handler.go` and
+    `core/store/sqlite/store.go`: merge one, then check the other still
+    merges cleanly.
+- **Kind test bed `serendip-t018`:** running again (the old L480 tunnel
+  loop holding 30080 was killed). Cleaned: the 14 `t027*` Applications
+  and 3 orphaned Deployments deleted. Store copies: `t027/t027.db` (has
+  migration 0010 from the #405 build), `t027/s402/t027.db` (without; used
+  for #402/#401/#403), backup in `t027/backup-before-399/`. A
+  `serendipd-403.exe` on :8088 was stopped 2026-11-29 night.
+  - **Running now (after T012):** `serendipd` from `spec-028` with the
+    T012 fixes on :8088 (`~/.serendip-t018/t028/start.sh
+    /c/Users/malit/.serendip-t018/t028/bin/serendipd-f12.exe`, store
+    `t028/t028.db`, a copy of `t027.db` migrated to 0011). INC-1 to INC-9
+    are in it. Every T012 rule and `t028-mem` is **disabled**, not deleted
+    (`t028-mem` needs `cascade`: its Alert is its child). T012's
+    `t028-app` (`t028-api`, `t028-web`, `t028-other`), channel
+    `t028-recv` (receiver stopped) and ThunderID person `t028-responder`
+    (Incident Responder at `t014-builds`; password in
+    `t028/live/responder-password.txt`) are still there. The CLI in
+    `t028/bin/` is signed in as `t028-responder`.
+- **Package benchmark on the L480:** **finished 07:54 UTC** (result in `run1/`; RP-089's package costs still to record). It ran from 05:31 UTC
+  (`~/bench/2026-11-29-l480-packages/run1`, console log beside it; the
+  desktop watcher task reports when it ends). Observability with load,
+  traffic, tracing, then a 61-minute disk phase with the fixed probe.
+  Then: record RP-089's package costs, then the **daily-use rebuild**
+  (the user's sudo steps, as before), the #408 check, `serendipd` from
+  `main` back as the service (`sudo systemctl enable --now serendipd`),
+  and `demo`/`web`/`web-and-api` recreated. The old daily store is in
+  `~/old-serendip-2026-11-29/`.
+- **Spec 028 (Incidents, epic #69): IN PROGRESS on `spec-028` (pushed).**
+  Spec, plan and tasks approved 2026-11-29. Grouping and its window
+  follow Sentinel's defaults (off, 5 hours; the user's choice); the one
+  departure is the Resolved step and the postmortem.
+  - **Task issues:** T001 #409 … T015 #423, all opened and linked under
+    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T012
+    ticked, and #409–#420 are closed (T012 2026-11-29). From
+    T007 on: commit with `Closes #N`, push, close the issue and tick #69
+    as each task finishes.
+  - **T001 done:** ADR 0026, the spec's answers, RP-116, RP-117.
+  - **T002 done:** `core/resource/incident.go` (kinds, validation,
+    `ValidateIncidentTransition(before, after, firing)`, severity mapping,
+    `AlertRuleSpec.Incidents`, `AlertStatus.IncidentID`). spec 001's
+    `ops.go` placeholder deleted.
+  - **T003 done:** migration 0011 (`sequences`; audit index with `at`),
+    `sqlite.NextSequence`, `sqlite.AuditRowsFor`, Incident Responder
+    (role ID `…0009`).
+  - **T004 done:** `core/reconcile/incidents.go`, the correlator.
+  - **T005 done:** the evaluator places Alerts (`placeOrNotify`, never a
+    lost or doubled notification), the delivery loop's Incident queue
+    (`incident/<id>`), events opened/severityRaised/reopened/resolved,
+    `serendip.incident.v1` webhook, Alert retention skips Alerts in
+    non-closed Incidents.
+  - **T006 done:** `sqlite.PurgeClosedIncidents`, run in the hourly pass.
+  - **T007 done** (`de21893`, pushed; contract-guardian PASS, its
+    non-blocking findings fixed): `api/incident_handler.go` (all of plan
+    decision 10's routes except the timeline), `targetIncidentComment`
+    (a comment's DELETE Approval names the comment; `IncidentComment` in
+    `nestedPaths`/`approvableNested`), correlator `OpenByHand`,
+    `EditAlerts`, `Edit` (`core/reconcile/incident_edit.go`),
+    `resource.IncidentAffected`, `IncidentStatus.Notify`. A person's
+    resolve, reopen or higher severity notifies the Incident's channels
+    (`api.WithIncidentDelivery` wakes the loop). `serendipd` now places
+    Alerts into Incidents, runs Incident retention, and clears a deleted
+    Incident's Alerts in the approval clean-up. Incident is on MCP
+    (`incidents_*`, list capped at 20 for agents). Status-route refusals
+    are 422. RP-118 and RP-119 found and fixed in the follow-up commit:
+    a hand-opened Incident notifies its Alerts' rules' channels, or the
+    Project's default channels; `serendipd` hands the evaluator's
+    correlator to the API (`api.WithIncidentCorrelator`), one lock.
+  - **T008 done** (`7269505`, pushed; contract-guardian PASS, its
+    findings fixed): `api/incident_timeline.go`, `GET
+    /v1/incidents/{id}/timeline` built on read: Alerts, the Incident's own
+    audit rows, comments, and changes to affected resources (Components,
+    Applications, Environments, Alert rules, the Components' Deployments
+    there) and related ones (`graph.Dependencies`, new, plus
+    `Dependents`), 24 h before opening to closing. Status-only writes
+    skipped; a Secret counts only for value writes. 50-resource cap
+    (`omittedResources`), `truncated` past 1000 rows. Unreadable changes
+    keep kind, time and change only. Rule flag `readsOthers` puts the read
+    filter on the context; the timeline fails closed without it. RP-120
+    (a deleted resource's changes show hidden below `/`). On the
+    catalogue as `incidents_timeline`.
+  - **T009 done:** `incidents take|resolve|close|reopen`, CLI-only
+    catalogue operations on the status route (MCP keeps
+    `incidents_status`). The CLI table shows an Incident's status
+    (severity) and title, and a comment's author and text, cleaned.
+    `cmd/serendip/incidents_test.go`, MCP tests in `mcp/server_test.go`.
+    Live on a scratch `serendipd` (:8097, stopped): the full lifecycle,
+    including a high true positive closing only after its postmortem.
+  - **T010 done** (`ccd1de7`, pushed; #418 closed): `ui/src/screens/Incidents.tsx`,
+    `ui/src/lib/incidents.ts`, `incidents.test.tsx` (25 tests; 244 in
+    all; JS 142.2 KiB gz). The page `/incidents` (status filtered on the
+    page with counts, over the newest 500: RP-121), an Incident's page
+    (every route of decision 10), links from an Alert (or open one from
+    it) and a Component's Overview, Incidents in the rail; Incident
+    Responder comes from the API's role list. **Fixed:** the alert rule
+    form would have dropped a rule's `incidents` settings on save; it
+    keeps and edits them now. Live in headless Chrome on `serendip-t018`
+    (scripts `t028/console.mjs`, `console2.mjs`; evidence in
+    `t028/evidence/`): the full lifecycle on INC-1, from a real Alert.
+  - **T011 done** (`66bb464`, pushed; #419 closed):
+    `api/spec028_acceptance_test.go`, one test per criterion 1–12 and 14
+    (`go test ./api/ -run Spec028`, stable at `-count=3`). `world028e`:
+    the real evaluator over a fake condition source on its own clock
+    (an hour behind the wall clock, so API writes land after the
+    Incidents it opens), sharing its correlator and delivery loop with
+    the server as serendipd does. Ticks carry `system:alerts`, as `Run`
+    does. The delete runs the approval reconciler's clean-up; retention
+    backdates a closed Incident through the store (the API stamps the
+    wall clock); criterion 12 reopens the store file and rewires.
+    Found nothing wrong in the product code.
+  - **T012 done** (`35861f3`, pushed; #420 closed, ticked on #69):
+    `verification.md`, every criterion with a result (15's RSS and
+    timeline timing are T013's). Real crashes (SIGKILL from the node,
+    `t028/live/kill.sh`) for the `restarts` rules, a real `logMatch`, a
+    release 12 minutes before the Alert, the Incident Responder as a
+    ThunderID person (made through ThunderID's management API,
+    `t028/live/thunder.py`) on the CLI and as `serendip mcp`'s agent.
+    Adding an API key for the responder was refused by the session's
+    permission check, so the person stood in. Evidence in
+    `t028/evidence/c*.txt`.
+    - **Fixed:** F1, the timeline lost an Alert's resolve when the same
+      Alert fired again (now read from the Incident's audit rows;
+      `TestIncidentEntries_AlertResolvedThenFiredAgain`). F2, an empty
+      comment list answered `null` (now `[]`).
+    - **RP-122 accepted:** `applicationEnvironment` grouping joins any open
+      Incident on the Application and Environment, including a by-hand
+      one (as plan decision 3 says; seen live when `g1` joined INC-3).
+  - **T013 done** (`736cf40`, pushed; #421 closed, ticked on #69). Run on
+    the package benchmark's cluster (still up, with observability) and a
+    copy of its store, `serendipd` by hand on the L480's :8088 with an API
+    key (`~/t013/env.sh`, script `t013.py`; evidence copied to
+    `~/.serendip-l480/t013/` on the desktop). INC-1 from a real memory
+    Alert, its full lifecycle; criterion 15: RSS `spec-028` 28.04/28.56 MiB
+    against `main` 28.30/28.42 (empty store / with workload), timeline of
+    50 Alerts and 200 changes 49.8 ms median. Criterion 14 not repeated
+    (MCP refuses API keys; passed on kind). Label-only changes don't show
+    on the timeline (by design; noted in `verification.md`).
+    - **Still running on the L480:** `serendipd.spec028` by hand (store
+      `~/t013/store`, INC-2 open, 51 rules disabled). Stop it
+      (`pkill -f t013/bin/serendipd`) before the daily-use rebuild.
+  - **Next: T014** (docs, docs-keeper review), then **T015** (close-out:
+    summary, epic body, the `spec-028` PR as Yasindu007, ask before
+    merging). Also pending, outside the spec: record RP-089's package
+    costs from `~/bench/2026-11-29-l480-packages/run1/summary.md`, then
+    the L480's daily-use rebuild (the user's sudo steps) and the #408
+    encryption check during it.
 
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**

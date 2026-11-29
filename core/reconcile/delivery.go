@@ -73,7 +73,17 @@ type DeliveryLoop struct {
 	// (honoured through Retry-After) covers.
 	lastSend   map[string]time.Time
 	groupSends map[string][]time.Time
+
+	// incidents writes Incidents' delivery results (spec 028), shared
+	// with the correlator; nil when Incidents are off.
+	incidents *incidentWriter
 }
+
+// incidentKey prefixes an Incident's ID in the queue, beside Alerts'.
+const incidentKey = "incident/"
+
+// EnqueueIncident marks an Incident as having deliveries to send.
+func (d *DeliveryLoop) EnqueueIncident(incidentID string) { d.Enqueue(incidentKey + incidentID) }
 
 func newDeliveryLoop(s AlertStores, w *alertWriter, o DeliveryOptions, now func() time.Time) *DeliveryLoop {
 	return &DeliveryLoop{s: s, writer: w, o: o, now: now, queued: map[string]bool{}, wake: make(chan struct{}, 1),
@@ -107,9 +117,22 @@ func (d *DeliveryLoop) Resume(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	pending := func(x resource.AlertDelivery) bool { return x.State == resource.DeliveryPending }
 	for _, a := range all {
-		if slices.ContainsFunc(a.Status.Deliveries, func(x resource.AlertDelivery) bool { return x.State == resource.DeliveryPending }) {
+		if slices.ContainsFunc(a.Status.Deliveries, pending) {
 			d.Enqueue(a.Metadata.ID)
+		}
+	}
+	if d.incidents == nil {
+		return nil
+	}
+	incs, err := d.s.Incidents.List(ctx, store.ListOptions{})
+	if err != nil {
+		return err
+	}
+	for _, i := range incs {
+		if slices.ContainsFunc(i.Status.Deliveries, pending) {
+			d.EnqueueIncident(i.Metadata.ID)
 		}
 	}
 	return nil
@@ -142,10 +165,41 @@ func (d *DeliveryLoop) Run(ctx context.Context) {
 	}
 }
 
-// pendingItem is one pending delivery ready to send.
+// pendingItem is one pending delivery ready to send: an Alert's, or an
+// Incident's (incident set).
 type pendingItem struct {
-	alert resource.Alert
-	d     resource.AlertDelivery
+	alert    resource.Alert
+	incident *resource.Incident
+	d        resource.AlertDelivery
+}
+
+// severity is what a channel's minSeverity compares with.
+func (it pendingItem) severity() resource.Severity {
+	if it.incident != nil {
+		return it.incident.Spec.Severity.AlertSeverity()
+	}
+	return it.alert.Spec.Severity
+}
+
+// ruleID is the rule whose silence applies: the Alert's, or the one that
+// opened the Incident (none for an Incident made by hand).
+func (it pendingItem) ruleID() string {
+	if it.incident != nil {
+		r, ok := strings.CutPrefix(it.incident.Status.OpenedBy, "rule:")
+		if !ok {
+			return ""
+		}
+		return r
+	}
+	return it.alert.Spec.RuleID
+}
+
+// ownerID is the queue key of what the delivery belongs to.
+func (it pendingItem) ownerID() string {
+	if it.incident != nil {
+		return incidentKey + it.incident.Metadata.ID
+	}
+	return it.alert.Metadata.ID
 }
 
 // itemResult is what happened to one delivery.
@@ -171,17 +225,42 @@ func (d *DeliveryLoop) Pass(ctx context.Context) time.Duration {
 	byChannel := map[string][]pendingItem{}
 	var channelOrder []string
 	for _, id := range ids {
-		a, err := d.s.Alerts.Get(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			d.dequeue(id)
-			continue
-		}
-		if err != nil {
-			log.Printf("reconcile: alert delivery: %s: %v", id, err)
-			continue
+		var a resource.Alert
+		var inc *resource.Incident
+		var deliveries []resource.AlertDelivery
+		// A resolution waits for these to the same channel, so a receiver
+		// never sees "resolved" before them.
+		first := []string{resource.DeliveryEventFiring}
+		if incID, ok := strings.CutPrefix(id, incidentKey); ok {
+			if d.incidents == nil {
+				d.dequeue(id)
+				continue
+			}
+			got, err := d.s.Incidents.Get(ctx, incID)
+			if errors.Is(err, store.ErrNotFound) {
+				d.dequeue(id)
+				continue
+			}
+			if err != nil {
+				log.Printf("reconcile: incident delivery: %s: %v", incID, err)
+				continue
+			}
+			inc, deliveries = &got, got.Status.Deliveries
+			first = []string{resource.DeliveryEventOpened, resource.DeliveryEventSeverityRaised, resource.DeliveryEventReopened}
+		} else {
+			got, err := d.s.Alerts.Get(ctx, id)
+			if errors.Is(err, store.ErrNotFound) {
+				d.dequeue(id)
+				continue
+			}
+			if err != nil {
+				log.Printf("reconcile: alert delivery: %s: %v", id, err)
+				continue
+			}
+			a, deliveries = got, got.Status.Deliveries
 		}
 		left := false
-		for _, x := range a.Status.Deliveries {
+		for _, x := range deliveries {
 			if x.State != resource.DeliveryPending {
 				continue
 			}
@@ -192,15 +271,15 @@ func (d *DeliveryLoop) Pass(ctx context.Context) time.Duration {
 			}
 			// A resolution waits for its firing to the same channel, so a
 			// receiver never sees "resolved" before "firing".
-			if x.Event == resource.DeliveryEventResolved && slices.ContainsFunc(a.Status.Deliveries, func(f resource.AlertDelivery) bool {
-				return f.Event == resource.DeliveryEventFiring && f.ChannelID == x.ChannelID && f.State == resource.DeliveryPending
+			if x.Event == resource.DeliveryEventResolved && slices.ContainsFunc(deliveries, func(f resource.AlertDelivery) bool {
+				return slices.Contains(first, f.Event) && f.ChannelID == x.ChannelID && f.State == resource.DeliveryPending
 			}) {
 				continue
 			}
 			if _, ok := byChannel[x.ChannelID]; !ok {
 				channelOrder = append(channelOrder, x.ChannelID)
 			}
-			byChannel[x.ChannelID] = append(byChannel[x.ChannelID], pendingItem{alert: a, d: x})
+			byChannel[x.ChannelID] = append(byChannel[x.ChannelID], pendingItem{alert: a, incident: inc, d: x})
 		}
 		if !left {
 			d.dequeue(id)
@@ -226,13 +305,17 @@ func (d *DeliveryLoop) Pass(ctx context.Context) time.Duration {
 		// Silences and severity routing first: they send nothing.
 		var send []int
 		for i, it := range items {
-			r, ok := d.rule(ctx, rules, it.alert.Spec.RuleID)
+			var r *resource.AlertRule
+			ok := true
+			if rid := it.ruleID(); rid != "" {
+				r, ok = d.rule(ctx, rules, rid)
+			}
 			switch {
 			case !ok:
 				continue
 			case r != nil && r.Status.Silence != nil && now.Before(r.Status.Silence.Until):
 				results[i] = itemResult{state: resource.DeliverySilenced, attempted: true}
-			case notify.Route(it.alert.Spec.Severity, it.d.Event, ch.Spec) != "":
+			case notify.Route(it.severity(), notifyEvent(it.d.Event), ch.Spec) != "":
 				results[i] = itemResult{state: resource.DeliveryBelowMinSeverity, attempted: true}
 			default:
 				send = append(send, i)
@@ -249,7 +332,9 @@ func (d *DeliveryLoop) Pass(ctx context.Context) time.Duration {
 				case terr != nil:
 					res = notify.Result{Err: &notify.SendError{Host: "channel", Msg: terr.Error()}}
 					group = send
-				case len(send) > 1 && isChat(ch.Spec):
+				case len(send) > 1 && isChat(ch.Spec) && !slices.ContainsFunc(send, func(i int) bool { return items[i].incident != nil }):
+					// An Incident is already one message for many Alerts,
+					// so it's never folded into a digest.
 					group = send
 					res = d.o.Notifier.Deliver(ctx, target, d.digest(items, send))
 				default:
@@ -375,23 +460,24 @@ func (d *DeliveryLoop) record(ctx context.Context, items []pendingItem, results 
 		if !results[i].attempted {
 			continue
 		}
-		if _, ok := byAlert[it.alert.Metadata.ID]; !ok {
-			order = append(order, it.alert.Metadata.ID)
+		key := it.ownerID()
+		if _, ok := byAlert[key]; !ok {
+			order = append(order, key)
 		}
-		byAlert[it.alert.Metadata.ID] = append(byAlert[it.alert.Metadata.ID], i)
+		byAlert[key] = append(byAlert[key], i)
 	}
 	// What was sent is recorded even as serendipd stops: a send left
 	// unrecorded would be sent again after the restart.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	for _, id := range order {
-		idx := byAlert[id]
-		_, err := d.writer.update(ctx, id, func(a *resource.Alert) bool {
+	for _, key := range order {
+		idx := byAlert[key]
+		apply := func(deliveries []resource.AlertDelivery) bool {
 			changed := false
 			for _, i := range idx {
 				x, r := items[i].d, results[i]
-				for k := range a.Status.Deliveries {
-					cur := &a.Status.Deliveries[k]
+				for k := range deliveries {
+					cur := &deliveries[k]
 					if cur.State != resource.DeliveryPending || cur.ChannelID != x.ChannelID || cur.Event != x.Event || !cur.At.Equal(x.At) {
 						continue
 					}
@@ -410,15 +496,34 @@ func (d *DeliveryLoop) record(ctx context.Context, items []pendingItem, results 
 				}
 			}
 			return changed
-		})
+		}
+		var err error
+		if incID, ok := strings.CutPrefix(key, incidentKey); ok {
+			_, err = d.incidents.update(ctx, incID, func(i *resource.Incident) bool { return apply(i.Status.Deliveries) })
+		} else {
+			_, err = d.writer.update(ctx, key, func(a *resource.Alert) bool { return apply(a.Status.Deliveries) })
+		}
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
-			log.Printf("reconcile: alert delivery: couldn't record Alert %s's deliveries; a sent one may be sent again: %v", id, err)
+			log.Printf("reconcile: delivery: couldn't record %s's deliveries; a sent one may be sent again: %v", key, err)
 		}
 	}
 }
 
-// message is one Alert's notification.
+// notifyEvent is the sender's event for a delivery's: an Incident's
+// opening and severity rise read as firing (spec 028).
+func notifyEvent(event string) string {
+	switch event {
+	case resource.DeliveryEventOpened, resource.DeliveryEventSeverityRaised, resource.DeliveryEventReopened:
+		return resource.DeliveryEventFiring
+	}
+	return event
+}
+
+// message is one Alert's or Incident's notification.
 func (d *DeliveryLoop) message(ctx context.Context, it pendingItem) notify.Message {
+	if it.incident != nil {
+		return d.incidentMessage(ctx, it)
+	}
 	a := it.alert
 	m := notify.Message{
 		Event: it.d.Event, AlertID: a.Metadata.ID, Rule: a.Metadata.Name, Severity: a.Spec.Severity, State: a.Status.State,
@@ -515,6 +620,45 @@ func (d *DeliveryLoop) digest(items []pendingItem, idx []int) notify.Message {
 	}
 	if d.o.ConsoleURL != "" {
 		m.ConsoleURL = strings.TrimRight(d.o.ConsoleURL, "/") + "/alerts"
+	}
+	return m
+}
+
+// incidentMessage is an Incident's notification (spec 028 plan decision
+// 5): its number and title, what happened, and how many Alerts it holds,
+// in the Alert layouts (an opening and a severity rise as firing).
+func (d *DeliveryLoop) incidentMessage(ctx context.Context, it pendingItem) notify.Message {
+	i := it.incident
+	what := map[string]string{
+		resource.DeliveryEventOpened:         "opened",
+		resource.DeliveryEventSeverityRaised: "severity raised to " + string(i.Spec.Severity),
+		resource.DeliveryEventReopened:       "reopened: an Alert fired again",
+		resource.DeliveryEventResolved:       "resolved",
+	}[it.d.Event]
+	m := notify.Message{
+		Event: notifyEvent(it.d.Event), AlertID: i.Metadata.ID, Rule: "Incident " + resource.IncidentName(i.Status.Number),
+		Severity: i.Spec.Severity.AlertSeverity(), State: string(i.Spec.Status), Source: d.o.Source,
+		Summary:   resource.IncidentName(i.Status.Number) + " " + what + ": " + i.Spec.Title,
+		StartedAt: i.Status.OpenedAt, ResolvedAt: i.Status.ResolvedAt,
+		Incident: &notify.IncidentInfo{
+			Number: i.Status.Number, Title: i.Spec.Title, Severity: string(i.Spec.Severity), Status: string(i.Spec.Status),
+			Event: it.d.Event, Alerts: len(i.Status.Alerts), Firing: len(i.Status.Firing()),
+		},
+	}
+	m.Detail = fmt.Sprintf("%d alerts, %d firing", m.Incident.Alerts, m.Incident.Firing)
+	if d.o.ConsoleURL != "" {
+		m.ConsoleURL = strings.TrimRight(d.o.ConsoleURL, "/") + "/incidents/" + i.Metadata.ID
+	}
+	if len(i.Status.Alerts) > 0 {
+		first := i.Status.Alerts[0]
+		d.names(ctx, resource.Alert{Spec: resource.AlertSpec{RuleID: first.RuleID, ComponentID: first.ComponentID, EnvironmentID: first.EnvironmentID}}, &m)
+	}
+	if it.d.Event == resource.DeliveryEventResolved {
+		for _, x := range i.Status.Deliveries {
+			if x.ChannelID == it.d.ChannelID && x.Event == resource.DeliveryEventOpened && x.ThreadRef != "" {
+				m.ThreadRef = x.ThreadRef
+			}
+		}
 	}
 	return m
 }

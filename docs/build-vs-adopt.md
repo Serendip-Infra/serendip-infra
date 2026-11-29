@@ -51,6 +51,7 @@ Last updated: 2026-11-28.
 | Secret variables' delivery (`<component>-secret-env`) | Serendip reads the value from the Secrets capability and server-side applies one plain Secret per Deployment; the component type adds it with `envFrom`, and a metadata-only version annotation rolls the pods. Only the name and version reach OpenChoreo. Nothing new runs in the cluster (spec 026 T010) | Spec 026 plan decision 1, ADR 0024, RP-096 |
 | Templates (`Template`, `TemplateVersion`), substitution and the all-or-nothing create | Nothing upstream makes Serendip resources: Backstage's and OpenChoreo's scaffolders call `openchoreo-api`. Reuses `core/jsonschema` and `SchemaForm` for parameters, the handlers' admission over a pending view, and one store transaction (`Atomically`) | Spec 027 plan, ADR 0025 |
 | Re-unsealing OpenBao after its pod restarts | The provider unseals with the stored key when a call finds it sealed, at most every 10 s; auto-unseal needs a KMS or transit seal edge-1 doesn't have | Spec 026 T012, ADR 0009 (amended) |
+| Incidents (`Incident`, `IncidentComment`), the correlator and the timeline | `capability-model.md` makes Incidents native. Microsoft Sentinel's incident is the model (severity, status, owner, classification, numbers, comments, grouping on the rule, the Responder role), plus a Resolved step and a postmortem. The timeline is read from the audit log Serendip already keeps (RP-116), and notifications reuse spec 024's delivery loop. No ITSM product runs for it | Spec 028, ADR 0026 |
 
 ## Adopted (other projects, integrated)
 
@@ -140,7 +141,7 @@ Last updated: 2026-11-28.
 | Question | Options | Where |
 |---|---|---|
 | Keeping secret values out of the cluster store (RP-096) | OpenBao's CSI provider as an opt-in file mount (a package, cost measured), and the application fetching with its own workload identity; the agent injector is unlikely (a sidecar per pod) | Spec 036 (workload identity, #382), ADR 0024 |
-| An external Ticketing provider | cs-tools' entity-service (WSO2's ServiceNow replacement, REST over PostgreSQL), Zammad, GLPI, Jira | Spec 028 (capability-model.md's Ticketing row) |
+| An external Ticketing provider, beside native Incidents | cs-tools' entity-service (WSO2's ServiceNow replacement, REST over PostgreSQL), Zammad, GLPI, Jira; Serendip correlates with it rather than replacing Incidents. Not in spec 028 | A later spec (capability-model.md's Ticketing row; spec 028 "Out") |
 | SMS, voice calls and WhatsApp as alert channels | Twilio (SMS ~$0.056, voice ~3¢/min in the UK), an Android phone as an SMS gateway, Sri Lankan gateways, WhatsApp Cloud API (paid templates); as opt-in paid channel types | Spec 024 plan (Channel research) |
 | OTP for sign-in and approvals | TOTP and passkeys (free, nothing delivered); ThunderID's email OTP over SMTP; ThunderID's Custom SMS sender pointed at `serendipd` (Telegram, Android gateway); Telegram Gateway ($0.01 a code) | A later identity spec |
 | Self-service autonomous agents in Serendip's own ThunderID | A small spec after 020 (both identity kinds: exchange for a person's assistant, own identity for autonomous agents) | Spec 021 plan decision 1 |

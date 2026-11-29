@@ -203,6 +203,9 @@ type AlertRuleSpec struct {
 	// it can be changed, silenced or disabled, not deleted. Only
 	// serendipd sets it.
 	BuiltIn bool `json:"builtIn,omitempty"`
+	// Incidents are the rule's incident settings (spec 028); absent, a
+	// critical rule makes Incidents, ungrouped.
+	Incidents *AlertRuleIncidents `json:"incidents,omitempty"`
 }
 
 // KeptByOwner refuses deleting a built-in rule on its own (plan decision
@@ -355,6 +358,8 @@ type AlertStatus struct {
 	Threshold      float64         `json:"threshold"`
 	Acknowledged   *AlertAck       `json:"acknowledged,omitempty"`
 	Deliveries     []AlertDelivery `json:"deliveries,omitempty"`
+	// IncidentID is the Incident it's in (spec 028), if any.
+	IncidentID string `json:"incidentId,omitempty"`
 }
 
 type Alert = Resource[AlertSpec, AlertStatus]
@@ -751,6 +756,9 @@ func ValidateAlertRule(m Metadata, s AlertRuleSpec) error {
 			return invalid("channelIds: %s is named twice", id)
 		}
 		seen[id] = true
+	}
+	if errs := validateRuleIncidents(s.Incidents); errs != nil {
+		return errs
 	}
 	return minutesIn("intervalMinutes", s.IntervalMinutes, MinIntervalMinutes, MaxIntervalMinutes, true)
 }

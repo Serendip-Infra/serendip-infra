@@ -104,12 +104,15 @@ func TestToolsListMirrorsTheCatalogue(t *testing.T) {
 	}
 	for _, name := range []string{"applications_delete", "approvals_request", "secrets_read_value", "resources_list",
 		"packages_list", "builds_trigger", "builds_list", "builds_get", "builds_cancel", "builds_events", "builds_logs",
-		"templates_list", "template_versions_get", "template_preview", "template_create_from"} {
+		"templates_list", "template_versions_get", "template_preview", "template_create_from",
+		"incidents_list", "incidents_get", "incidents_create", "incidents_update", "incidents_delete", "incidents_status", "incidents_alerts",
+		"incidents_timeline", "incidents_comments_list", "incidents_comments_add", "incidents_comments_edit", "incidents_comments_delete"} {
 		if byName[name] == nil {
 			t.Errorf("tool %s missing", name)
 		}
 	}
-	for _, name := range []string{"approvals_approve", "access_assignments_create", "projects_create", "access_directory_search"} {
+	for _, name := range []string{"approvals_approve", "access_assignments_create", "projects_create", "access_directory_search",
+		"incidents_take", "incidents_resolve", "incidents_close", "incidents_reopen"} {
 		if byName[name] != nil {
 			t.Errorf("tool %s is listed but must not be on MCP", name)
 		}
@@ -199,6 +202,16 @@ func TestCallTool(t *testing.T) {
 		{name: "every problem with a template request is shown", tool: "template_preview", args: map[string]any{"id": "t1"},
 			answer:  Response{Status: 400, Body: []byte(`{"title":"validation failed","detail":"validation failed: parameters.port: want an integer; project: give project or application","errors":[{"field":"parameters.port","detail":"want an integer"},{"field":"project","detail":"give project or application"}]}`)},
 			wantReq: "POST /v1/templates/t1/preview ", isError: true, textHas: []string{"parameters.port: want an integer", "project: give project or application"}},
+		{name: "an Incident is resolved through the one status tool", tool: "incidents_status",
+			args:    map[string]any{"id": "i1", "status": "resolved", "resolution": map[string]any{"summary": "rolled back", "overrideReason": "alert lags"}},
+			answer:  Response{Status: 200, Body: []byte(`{"metadata":{"id":"i1"}}`)},
+			wantReq: `POST /v1/incidents/i1/status {"resolution":{"overrideReason":"alert lags","summary":"rolled back"},"status":"resolved"}`},
+		{name: "an agent's Incident list is capped", tool: "incidents_list", args: map[string]any{"status": "active"},
+			answer:  Response{Status: 200, Body: []byte(`[]`)},
+			wantReq: "GET /v1/incidents?limit=20&status=active "},
+		{name: "a refused resolve names its field", tool: "incidents_status", args: map[string]any{"id": "i1", "status": "resolved"},
+			answer:  Response{Status: 422, Body: []byte(`{"title":"validation failed","detail":"resolution.summary: required to resolve","errors":[{"field":"resolution.summary","detail":"required to resolve"}]}`)},
+			wantReq: `POST /v1/incidents/i1/status {"status":"resolved"}`, isError: true, textHas: []string{"resolution.summary: required to resolve"}},
 		{name: "an unreachable API says nothing about why", tool: "readiness_get",
 			err:     errors.New(`Get "http://10.0.0.1/v1/readiness?token=SECRET-SENTINEL": dial tcp: refused`),
 			wantReq: "GET /v1/readiness ", isError: true, textHas: []string{"couldn't be reached"}, textNot: []string{"SECRET-SENTINEL", "10.0.0.1"}},

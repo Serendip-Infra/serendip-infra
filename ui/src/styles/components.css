@@ -826,6 +826,14 @@ legend {
   resize: vertical;
 }
 
+/* Plain text people wrote (an Incident's comments, its postmortem), its
+   line breaks kept. Always rendered as text, never HTML. */
+.text-block {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* ---- Metric chart (spec 023, the dataviz method) ---- */
 .chart {
   margin: 0;

@@ -74,6 +74,11 @@ func (g *SQLiteGraph) Ancestors(ctx context.Context, ref ResourceRef) ([]Resourc
 	return Ancestors(ctx, g.db, ref)
 }
 
+// Dependencies returns what ref depends on.
+func (g *SQLiteGraph) Dependencies(ctx context.Context, ref ResourceRef) ([]ResourceRef, error) {
+	return Dependencies(ctx, g.db, ref)
+}
+
 // Owners returns ref's direct owners.
 func (g *SQLiteGraph) Owners(ctx context.Context, ref ResourceRef) ([]ResourceRef, error) {
 	return Owners(ctx, g.db, ref)

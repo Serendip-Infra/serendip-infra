@@ -13,6 +13,7 @@ import { parseScopeParam } from "./lib/permissions";
 import { AccessPage } from "./screens/AccessPage";
 import { AlertDetail, AlertsPage } from "./screens/Alerts";
 import { ApprovalDetail, ApprovalList } from "./screens/Approvals";
+import { IncidentDetail, IncidentsPage } from "./screens/Incidents";
 import { NotificationsPage } from "./screens/Notifications";
 import { SecretDetail, SecretList } from "./screens/Secrets";
 import { DeploymentConfigure } from "./screens/Deploy";
@@ -117,6 +118,8 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if (path === "/approvals") return <ApprovalList />;
   if (path === "/alerts") return <AlertsPage query={query} />;
   if ((p = match("/alerts/:id", path))) return <AlertDetail id={p.id!} />;
+  if (path === "/incidents") return <IncidentsPage query={query} />;
+  if ((p = match("/incidents/:id", path))) return <IncidentDetail id={p.id!} />;
   if (path === "/settings/notifications") return <NotificationsPage />;
   if ((p = match("/approvals/:id", path))) return <ApprovalDetail id={p.id!} />;
   return <NotFound />;

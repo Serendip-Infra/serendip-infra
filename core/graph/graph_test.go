@@ -189,6 +189,28 @@ func TestDependents(t *testing.T) {
 	}
 }
 
+// Dependencies is Dependents' other side (spec 028 T008).
+func TestDependencies(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	database := ref(resource.KindComponent, "database")
+	backend := ref(resource.KindComponent, "backend")
+	if err := graph.SyncEdges(ctx, db, backend, []resource.OwnerRef{{Kind: resource.KindApplication, ID: "app"}},
+		[]resource.Relationship{{Type: resource.EdgeDependsOn, TargetKind: database.Kind, TargetID: database.ID}}); err != nil {
+		t.Fatalf("SyncEdges() = %v", err)
+	}
+	got, err := graph.NewSQLiteGraph(db).Dependencies(ctx, backend)
+	if err != nil {
+		t.Fatalf("Dependencies(backend) = %v", err)
+	}
+	if len(got) != 1 || got[0] != database {
+		t.Errorf("Dependencies(backend) = %+v, want [%+v] (not its owner)", got, database)
+	}
+	if got, _ := graph.Dependencies(ctx, db, database); len(got) != 0 {
+		t.Errorf("Dependencies(database) = %+v, want none", got)
+	}
+}
+
 func TestBlastRadius_TransitiveReverseTraversal(t *testing.T) {
 	ctx := context.Background()
 	db := newTestDB(t)

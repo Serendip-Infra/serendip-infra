@@ -524,7 +524,11 @@ func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secr
 	exists := func(ctx context.Context, kind resource.Kind, id string) (bool, error) {
 		return sqlite.ResourceExists(ctx, db, kind, id)
 	}
-	cleaners := map[resource.Kind]reconcile.CleanupFunc{resource.KindSecret: eraseSecret}
+	cleaners := map[resource.Kind]reconcile.CleanupFunc{
+		resource.KindSecret: eraseSecret,
+		// A deleted Incident's Alerts stay, no longer naming it (spec 028).
+		resource.KindIncident: reconcile.IncidentAlertsCleanup(sqlite.NewStore[resource.AlertSpec, resource.AlertStatus](db, resource.KindAlert).SetBus(bus)),
+	}
 	maps.Copy(cleaners, platformCleaners)
 	r := reconcile.NewApprovalReconciler(approvals, del, cleaners, exists, time.Now)
 	// Resync revisits only unsettled approvals, by their index: approvals

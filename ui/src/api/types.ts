@@ -721,6 +721,15 @@ export interface AlertRuleSpec {
   intervalMinutes?: number;
   enabled?: boolean;
   builtIn?: boolean;
+  /** Spec 028: whether this rule's Alerts open Incidents, and how they group. */
+  incidents?: AlertRuleIncidents;
+}
+export type IncidentGrouping = "none" | "applicationEnvironment" | "rule";
+export interface AlertRuleIncidents {
+  /** Absent: a critical rule's Alerts open Incidents, others don't. */
+  create?: boolean;
+  grouping?: IncidentGrouping;
+  windowMinutes?: number;
 }
 export interface AlertSilence {
   by: string;
@@ -762,6 +771,8 @@ export interface AlertStatus extends BaseStatus {
   threshold: number;
   acknowledged?: { by: string; at: string };
   deliveries?: AlertDelivery[];
+  /** The Incident it's in (spec 028), set by the server. */
+  incidentId?: string;
 }
 export type Alert = Resource<AlertSpec, AlertStatus>;
 
@@ -859,4 +870,135 @@ export interface TemplateResult {
   application?: Application;
   components: Component[];
   deployments: Deployment[];
+}
+
+// ---- Spec 028: Incidents ----
+
+export type IncidentSeverity = "high" | "medium" | "low" | "informational";
+export type IncidentState = "new" | "active" | "resolved" | "closed";
+export type Classification = "truePositive" | "benignPositive" | "falsePositive" | "undetermined";
+export interface IncidentResolution {
+  summary?: string;
+  overrideReason?: string;
+}
+export interface PostmortemAction {
+  text: string;
+  owner?: string;
+  done?: boolean;
+}
+export interface Postmortem {
+  summary?: string;
+  impact?: string;
+  rootCause?: string;
+  actions?: PostmortemAction[];
+}
+export interface IncidentSpec {
+  title: string;
+  description?: string;
+  severity: IncidentSeverity;
+  status: IncidentState;
+  owner?: string;
+  classification?: Classification;
+  classificationComment?: string;
+  resolution?: IncidentResolution;
+  affected?: Scope[];
+  postmortem?: Postmortem;
+}
+export interface IncidentAlert {
+  alertId: string;
+  ruleId: string;
+  componentId?: string;
+  applicationId?: string;
+  environmentId?: string;
+  severity: Severity;
+  summary: string;
+  state: "firing" | "resolved";
+  startedAt: string;
+  resolvedAt?: string;
+  joinedAt: string;
+  byHand?: boolean;
+}
+export interface IncidentDelivery {
+  channelId: string;
+  event: string;
+  state: AlertDelivery["state"];
+  attempts?: number;
+  lastError?: string;
+  at: string;
+}
+export interface IncidentStatus extends BaseStatus {
+  number: number;
+  alerts?: IncidentAlert[];
+  affected?: Scope[];
+  severityPinned?: boolean;
+  openedAt: string;
+  resolvedAt?: string;
+  closedAt?: string;
+  openedBy?: string;
+  deliveries?: IncidentDelivery[];
+}
+export type Incident = Resource<IncidentSpec, IncidentStatus>;
+export interface IncidentCommentStatus extends BaseStatus {
+  author: string;
+  editedAt?: string;
+}
+export type IncidentComment = Resource<{ text: string }, IncidentCommentStatus>;
+
+/** POST /v1/incidents/{id}/status's body. */
+export interface IncidentStatusRequest {
+  status?: IncidentState;
+  take?: boolean;
+  owner?: string;
+  classification?: Classification;
+  classificationComment?: string;
+  resolution?: IncidentResolution;
+}
+
+export interface TimelineFieldChange {
+  field: string;
+  from?: unknown;
+  to?: unknown;
+}
+export type TimelineEntryType =
+  | "opened"
+  | "changed"
+  | "alertFired"
+  | "alertJoined"
+  | "alertAdded"
+  | "alertRemoved"
+  | "alertFiredAgain"
+  | "alertResolved"
+  | "comment"
+  | "change"
+  | "full";
+export interface TimelineEntry {
+  at: string;
+  type: TimelineEntryType | string;
+  actor?: string;
+  interface?: string;
+  alertId?: string;
+  ruleId?: string;
+  componentId?: string;
+  severity?: Severity;
+  summary?: string;
+  commentId?: string;
+  text?: string;
+  editedAt?: string;
+  resource?: Scope;
+  name?: string;
+  relation?: "affected" | "rule" | "related" | string;
+  change?: string;
+  fields?: TimelineFieldChange[];
+  hidden?: boolean;
+  detail?: string;
+}
+/** GET /v1/incidents/{id}/timeline. */
+export interface IncidentTimeline {
+  incidentId: string;
+  from: string;
+  to: string;
+  related?: Scope[];
+  omittedResources?: number;
+  truncated?: boolean;
+  entries: TimelineEntry[];
 }

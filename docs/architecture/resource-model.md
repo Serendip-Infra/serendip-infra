@@ -178,10 +178,26 @@ Site → Cluster → Node
     key): an outside monitor's URL (a Secret) and an interval.
   - **Status is the server's** on these kinds: a body's `status` is
     ignored (a silence changes only through `…/silence`).
-- **Incident** — a correlated, triaged operational event, potentially
-  produced by one or more Alerts. Carries severity, affected resources,
-  diagnosis, and the approval/action trail. Full lifecycle in
-  `operations.md`.
+- **Incident** — a correlated, triaged operational event, made from one
+  or more Alerts or by hand. Built in spec 028 with one child kind
+  (`core/resource/incident.go`, ADR 0026; behaviour in `operations.md`
+  "Incidents"; the model is a Microsoft Sentinel incident):
+  - **`Incident`** — owned by a Project, or with no owner (a platform
+    Incident). Spec: `title`, `description`, `severity` (`high`,
+    `medium`, `low`, `informational`), `status` (`new`, `active`,
+    `resolved`, `closed`), `owner`, `classification`, `resolution`,
+    `affected`, `postmortem`. Status: `number` (a store-wide sequence,
+    its unique key, shown `INC-<n>`), a copy of each Alert (at most 150),
+    `affected`, `severityPinned`, `openedAt`, `resolvedAt`, `closedAt`,
+    `openedBy`, `deliveries`. Status changes only through
+    `…/status`, checked by `resource.ValidateIncidentTransition`.
+  - **`IncidentComment`** — owned by its Incident and served beneath it
+    (`nestedPaths`, like a Build): `text` (plain, at most 30 000
+    characters, 100 an Incident) and `author`, set by the server.
+  - **On the Alert side:** `AlertStatus.incidentId`, and an AlertRule's
+    `incidents` (`create`, `grouping`, `windowMinutes`).
+  - Diagnosis and the approval/action trail are spec 029's.
+  - Spec 001's placeholder `IncidentSpec` in `ops.go` is gone.
 - **ProviderInstance** — "this provider, for this capability, installed."
   Since spec 020 it's how an optional package (builds, observability) is
   installed: `capabilityId` and `providerId` name it, it's platform-wide

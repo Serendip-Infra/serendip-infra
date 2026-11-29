@@ -41,6 +41,7 @@ func TestAgentMayHold(t *testing.T) {
 		policy.SecretsOfficerRoleID:          true,
 		policy.SecretsUserRoleID:             true,
 		policy.LogReaderRoleID:               true,
+		policy.IncidentResponderRoleID:       true,
 	}
 	roles := policy.BuiltInRoles()
 	if len(roles) != len(want) {
