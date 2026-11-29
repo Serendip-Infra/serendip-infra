@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 (spec 028 T001–T010 done, T011 next; #408 open until the L480 check; L480 package benchmark running)
+Last updated: 2026-11-29 (spec 028 T001–T011 done, T012 next; #408 open until the L480 check; L480 package benchmark running)
 
 ## Current phase
 
@@ -93,8 +93,8 @@ user's request ("fix the bugs, clean up kind, then spec 028").
   follow Sentinel's defaults (off, 5 hours; the user's choice); the one
   departure is the Resolved step and the postmortem.
   - **Task issues:** T001 #409 … T015 #423, all opened and linked under
-    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T010
-    ticked, and #409–#418 are closed (T010 2026-11-29). From
+    #69. Epic #69's body is IN PROGRESS in epic #1's layout with T001–T011
+    ticked, and #409–#419 are closed (T011 2026-11-29). From
     T007 on: commit with `Closes #N`, push, close the issue and tick #69
     as each task finishes.
   - **T001 done:** ADR 0026, the spec's answers, RP-116, RP-117.
@@ -159,9 +159,22 @@ user's request ("fix the bugs, clean up kind, then spec 028").
     keeps and edits them now. Live in headless Chrome on `serendip-t018`
     (scripts `t028/console.mjs`, `console2.mjs`; evidence in
     `t028/evidence/`): the full lifecycle on INC-1, from a real Alert.
-  - **Next: T011** (`api/spec028_acceptance_test.go`, one test per
-    criterion 1–12 and 14 over an API test world), then T012 (kind live
-    check, `verification.md`), T013 (L480), T014+ (docs, close-out).
+  - **T011 done** (`66bb464`, pushed; #419 closed):
+    `api/spec028_acceptance_test.go`, one test per criterion 1–12 and 14
+    (`go test ./api/ -run Spec028`, stable at `-count=3`). `world028e`:
+    the real evaluator over a fake condition source on its own clock
+    (an hour behind the wall clock, so API writes land after the
+    Incidents it opens), sharing its correlator and delivery loop with
+    the server as serendipd does. Ticks carry `system:alerts`, as `Run`
+    does. The delete runs the approval reconciler's clean-up; retention
+    backdates a closed Incident through the store (the API stamps the
+    wall clock); criterion 12 reopens the store file and rewires.
+    Found nothing wrong in the product code.
+  - **Next: T012** (kind live check, `verification.md`: real `restarts`
+    and `logMatch` rules on one Application, a real release before the
+    Alert, an Incident Responder and an agent through MCP; `serendipd`
+    from `spec-028` is still on :8088 with rule `t028-mem`), then T013
+    (L480), T014 (docs), T015 (close-out).
 
 **Resume here (after the `/clear` of 2026-11-28 evening):**
 1. ~~Benchmark run 2~~: **done 12:55, compare PASS against run 1.**
