@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 (spec 027 done: T001 to T014; its PR `spec-027` → `main` is open, waiting for `serendipinfra` to merge)
+Last updated: 2026-11-29 (spec 027 done: T001 to T014; its PR #400 `spec-027` → `main` is open, waiting for `serendipinfra` to merge)
 
 ## Current phase
 
@@ -178,9 +178,9 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
      11.8–15.0 ms. `templates.md` and RP-108 got the numbers.
    - **T014 done** (closes #398): `verification.md`'s summary (every
      criterion 1–14 PASS, F1 fixed, F2 = bug #399), epic #68's body
-     rewritten DONE, PR `spec-027` → `main` (`Closes #68`) opened as
-     Yasindu007.
-   - **Next:** `serendipinfra` merges the PR with a merge commit (that
+     rewritten DONE, PR #400 `spec-027` → `main` (`Closes #68`)
+     opened as Yasindu007.
+   - **Next:** `serendipinfra` merges PR #400 with a merge commit (that
      closes #68); then check #68 and #385–#398 are all closed. After
      that, the L480 items in "Resume here" (steps 2–4) or the next spec,
      the user's choice.
