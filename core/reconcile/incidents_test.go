@@ -257,7 +257,7 @@ func TestCorrelator_AlertChanged(t *testing.T) {
 	w.now = w.now.Add(10 * time.Minute)
 	res := w.now
 	a.Status.State, a.Status.ResolvedAt = resource.AlertResolved, &res
-	if took, err := w.c.AlertChanged(w.ctx, a); err != nil || !took {
+	if took, err := w.c.AlertChanged(w.ctx, a, nil); err != nil || !took {
 		t.Fatalf("AlertChanged(resolved) = %v, %v", took, err)
 	}
 	i := w.get(p.IncidentID)
@@ -265,7 +265,7 @@ func TestCorrelator_AlertChanged(t *testing.T) {
 		t.Errorf("copy = %+v, want resolved", x)
 	}
 	version := i.Metadata.ResourceVersion
-	if _, err := w.c.AlertChanged(w.ctx, a); err != nil || w.get(p.IncidentID).Metadata.ResourceVersion != version {
+	if _, err := w.c.AlertChanged(w.ctx, a, nil); err != nil || w.get(p.IncidentID).Metadata.ResourceVersion != version {
 		t.Error("the same change again writes nothing")
 	}
 
@@ -274,23 +274,26 @@ func TestCorrelator_AlertChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.Status.State, a.Status.ResolvedAt = resource.AlertFiring, nil
-	if took, _ := w.c.AlertChanged(w.ctx, a); !took {
+	if took, _ := w.c.AlertChanged(w.ctx, a, []string{"ch1"}); !took {
 		t.Fatal("a resolved Incident takes its Alert firing again")
 	}
 	if i = w.get(p.IncidentID); i.Spec.Status != resource.IncidentActive || i.Status.Alerts[0].State != resource.AlertFiring {
 		t.Errorf("status %s, copy %s; want active and firing", i.Spec.Status, i.Status.Alerts[0].State)
+	}
+	if last := i.Status.Deliveries[len(i.Status.Deliveries)-1]; last.Event != resource.DeliveryEventReopened || last.ChannelID != "ch1" {
+		t.Errorf("last delivery = %+v, want a reopening to ch1", last)
 	}
 
 	i.Spec.Status = resource.IncidentClosed
 	if _, err := w.incidents.Update(w.ctx, i); err != nil {
 		t.Fatal(err)
 	}
-	if took, err := w.c.AlertChanged(w.ctx, a); err != nil || took {
+	if took, err := w.c.AlertChanged(w.ctx, a, nil); err != nil || took {
 		t.Errorf("closed: took=%v err=%v; want the Alert placed again", took, err)
 	}
 	gone := a
 	gone.Status.IncidentID = "no-such-incident"
-	if took, err := w.c.AlertChanged(w.ctx, gone); err != nil || took {
+	if took, err := w.c.AlertChanged(w.ctx, gone, nil); err != nil || took {
 		t.Errorf("a deleted Incident: took=%v err=%v", took, err)
 	}
 }

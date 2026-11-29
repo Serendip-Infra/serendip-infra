@@ -152,7 +152,9 @@ goes into an Incident (decision 5).
 - An Alert that goes into an Incident queues **no deliveries of its own**
   (spec scope 8): the Incident notifies. One that doesn't (below the
   threshold, or `create: false`) notifies exactly as today.
-- An Incident notifies on **open**, **severity raised** and **resolved**,
+- An Incident notifies on **open**, **severity raised**, **reopened** (a
+  resolved one whose Alert fired again; added in T005's review) and
+  **resolved**,
   through the channels of the rules of its Alerts (an Incident made by
   hand: the Project's default channels), each at its `minSeverity`
   (`high` counts as `critical`, `medium` as `warning`, `low` and

@@ -59,7 +59,9 @@ type Placed struct {
 	Opened bool
 }
 
-// Place puts a firing Alert of rule r into an Incident: an open one it
+// Place puts a firing Alert of rule r into an Incident (on an error with
+// a non-empty IncidentID, the Incident took it and will notify; only the
+// Alert's own record of it failed): an open one it
 // groups with (by the rule's grouping and window, under the 150-Alert
 // cap), or a new one. channels are the rule's, queued for an opening and
 // for a severity rise. The Alert is then marked with the Incident.
@@ -91,6 +93,8 @@ func (c *IncidentCorrelator) Place(ctx context.Context, r resource.AlertRule, a 
 		if err != nil {
 			return Placed{}, fmt.Errorf("reconcile: incidents: join %s: %w", inc.Metadata.ID, err)
 		}
+		// Placed is returned even if marking fails: the Incident holds the
+		// Alert and notifies, so the caller mustn't notify again.
 		return Placed{IncidentID: joined.Metadata.ID}, c.mark(ctx, a.Metadata.ID, joined.Metadata.ID)
 	}
 
@@ -144,7 +148,10 @@ func (c *IncidentCorrelator) mark(ctx context.Context, alertID, incidentID strin
 // active (plan decision 3). It reports whether a still has an Incident
 // that takes it (false: the Incident is closed or gone, so a firing
 // Alert should be placed again).
-func (c *IncidentCorrelator) AlertChanged(ctx context.Context, a resource.Alert) (bool, error) {
+//
+// channels are notified when it reopens the Incident (the rule's; nil on
+// a resolution).
+func (c *IncidentCorrelator) AlertChanged(ctx context.Context, a resource.Alert, channels []string) (bool, error) {
 	if c == nil || a.Status.IncidentID == "" {
 		return false, nil
 	}
@@ -168,6 +175,10 @@ func (c *IncidentCorrelator) AlertChanged(ctx context.Context, a resource.Alert)
 		changed := x.State != before.State || !timesEqual(x.ResolvedAt, before.ResolvedAt)
 		if a.Status.State == resource.AlertFiring && i.Spec.Status == resource.IncidentResolved {
 			i.Spec.Status, i.Status.ResolvedAt = resource.IncidentActive, nil
+			now := c.o.Now()
+			for _, ch := range channels {
+				i.Status.AddDelivery(resource.AlertDelivery{ChannelID: ch, Event: resource.DeliveryEventReopened, State: resource.DeliveryPending, At: now})
+			}
 			changed = true
 		}
 		return changed

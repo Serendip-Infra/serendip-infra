@@ -76,7 +76,7 @@ own notifications whether an Incident will notify instead.
   days (default 5 hours).
 - **150 Alerts per Incident**, as Sentinel; the next opens a new one.
 - **An Alert in an Incident doesn't notify by itself;** the Incident does,
-  on open, on a severity rise and on resolution (Azure Monitor issues
+  on open, on a severity rise, on reopening and on resolution (Azure Monitor issues
   notify their action groups on the same events). If placing fails, the
   Alert notifies as before: a missed Incident never loses an alert.
 

@@ -36,13 +36,19 @@ func PurgeResolvedAlerts(ctx context.Context, db *sql.DB, bus event.Bus, cutoff 
 	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
 
 	rows, err := tx.QueryContext(ctx, `
-		SELECT id, name, resource_version, json_extract(spec, '$.ruleId') FROM resources
-		WHERE kind = ?
-		  AND json_extract(status, '$.state') = ?
-		  AND julianday(json_extract(status, '$.resolvedAt')) < julianday(?)
-		ORDER BY julianday(json_extract(status, '$.resolvedAt')), id
+		SELECT r.id, r.name, r.resource_version, json_extract(r.spec, '$.ruleId') FROM resources r
+		WHERE r.kind = ?
+		  AND json_extract(r.status, '$.state') = ?
+		  AND julianday(json_extract(r.status, '$.resolvedAt')) < julianday(?)
+		  -- An Alert in an Incident that isn't closed stays while it's
+		  -- worked (spec 028 plan decision 3, RP-117).
+		  AND NOT EXISTS (SELECT 1 FROM resources i
+		      WHERE i.kind = ? AND i.id = json_extract(r.status, '$.incidentId')
+		        AND json_extract(i.spec, '$.status') != ?)
+		ORDER BY julianday(json_extract(r.status, '$.resolvedAt')), r.id
 		LIMIT ?`,
-		string(resource.KindAlert), resource.AlertResolved, cutoff.UTC().Format(time.RFC3339Nano), limit)
+		string(resource.KindAlert), resource.AlertResolved, cutoff.UTC().Format(time.RFC3339Nano),
+		string(resource.KindIncident), string(resource.IncidentClosed), limit)
 	if err != nil {
 		return 0, fmt.Errorf("sqlite: purge resolved alerts: select: %w", err)
 	}

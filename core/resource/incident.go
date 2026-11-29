@@ -185,6 +185,8 @@ type Incident = Resource[IncidentSpec, IncidentStatus]
 const (
 	DeliveryEventOpened         = "opened"
 	DeliveryEventSeverityRaised = "severityRaised"
+	// DeliveryEventReopened: a resolved Incident's Alert fired again.
+	DeliveryEventReopened = "reopened"
 )
 
 // AddDelivery appends d with the cap and order an Alert's deliveries have.

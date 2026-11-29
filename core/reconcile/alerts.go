@@ -67,6 +67,9 @@ type AlertStores struct {
 	Applications store.Store[resource.ApplicationSpec, resource.ApplicationStatus]
 	Projects     store.Store[resource.ProjectSpec, resource.ProjectStatus]
 	Owners       OwnerReader
+	// Incidents, when set with AlertEvaluatorOptions.NextIncident, turns
+	// on placing Alerts into Incidents (spec 028).
+	Incidents store.Store[resource.IncidentSpec, resource.IncidentStatus]
 }
 
 // alertWriter serialises the evaluator's and delivery loop's writes to
@@ -137,6 +140,10 @@ type AlertEvaluator struct {
 	purge     func(ctx context.Context, cutoff time.Time, limit int) (int, error)
 	deliver   func(alertID string)
 	now       func() time.Time
+	// incidents places Alerts into Incidents (spec 028); nil without the
+	// Incident store.
+	incidents       *IncidentCorrelator
+	deliverIncident func(incidentID string)
 
 	loaded    bool
 	rules     map[string]*ruleMemory
@@ -175,7 +182,10 @@ type AlertEvaluatorOptions struct {
 	Installed func(ctx context.Context) (bool, error)
 	// Purge removes resolved Alerts older than the cutoff (retention).
 	Purge func(ctx context.Context, cutoff time.Time, limit int) (int, error)
-	Now   func() time.Time
+	// NextIncident hands out Incident numbers (spec 028); with
+	// Stores.Incidents it turns placing on.
+	NextIncident func(ctx context.Context) (int64, error)
+	Now          func() time.Time
 }
 
 // NewAlertEvaluator returns the evaluator and its delivery loop, sharing
@@ -190,10 +200,55 @@ func NewAlertEvaluator(o AlertEvaluatorOptions, d DeliveryOptions) (*AlertEvalua
 	e := &AlertEvaluator{
 		s: o.Stores, writer: w, provider: o.Provider, tracing: o.Tracing, requests: o.RequestMetrics,
 		installed: o.Installed, purge: o.Purge,
-		deliver: loop.Enqueue, now: o.Now,
+		deliver: loop.Enqueue, deliverIncident: loop.EnqueueIncident, now: o.Now,
 		rules: map[string]*ruleMemory{}, open: map[string]*openAlert{},
 	}
+	if o.Stores.Incidents != nil && o.NextIncident != nil {
+		e.incidents = NewIncidentCorrelator(IncidentCorrelatorOptions{
+			Incidents: o.Stores.Incidents, Owners: o.Stores.Owners, Next: o.NextIncident, Now: o.Now,
+			SetAlertIncident: func(ctx context.Context, alertID, incidentID string) error {
+				_, err := w.update(ctx, alertID, func(a *resource.Alert) bool {
+					if a.Status.IncidentID == incidentID {
+						return false
+					}
+					a.Status.IncidentID = incidentID
+					return true
+				})
+				return err
+			},
+		})
+		loop.incidents = e.incidents.writer
+	}
 	return e, loop
+}
+
+// Incidents is the evaluator's correlator (nil when Incidents are off),
+// for the API to share its Incident writer.
+func (e *AlertEvaluator) Incidents() *IncidentCorrelator { return e.incidents }
+
+// placeOrNotify puts a firing Alert of r into an Incident when r makes
+// them. If it doesn't, or placing fails, the Alert gets its own
+// deliveries: a missed Incident never loses an alert (plan decision 5).
+func (e *AlertEvaluator) placeOrNotify(ctx context.Context, r resource.AlertRule, a resource.Alert, channels []string, now time.Time) {
+	if e.incidents.Wants(r) {
+		p, err := e.incidents.Place(ctx, r, a, channels)
+		if p.IncidentID != "" {
+			if err != nil {
+				log.Printf("reconcile: alerts: Alert %s is in Incident %s, but its record of it wasn't written: %v", a.Metadata.ID, p.IncidentID, err)
+			}
+			e.deliverIncident(p.IncidentID)
+			return
+		}
+		log.Printf("reconcile: alerts: Alert %s: no Incident, notifying by itself: %v", a.Metadata.ID, err)
+	}
+	if _, err := e.writer.update(ctx, a.Metadata.ID, func(x *resource.Alert) bool {
+		addDeliveries(&x.Status, channels, resource.DeliveryEventFiring, now)
+		return len(channels) > 0
+	}); err != nil {
+		log.Printf("reconcile: alerts: deliveries for %s: %v", a.Metadata.ID, err)
+		return
+	}
+	e.deliver(a.Metadata.ID)
 }
 
 // LastTick is when the evaluator last completed a tick (the heartbeat's
@@ -684,7 +739,9 @@ func (e *AlertEvaluator) transition(ctx context.Context, j *evalJob, now time.Ti
 		a, err := e.writer.update(ctx, cur.id, func(a *resource.Alert) bool {
 			a.Status.State, a.Status.ResolvedAt, a.Status.ResolvedReason = resource.AlertFiring, nil, ""
 			a.Status.Value, a.Status.Threshold = j.value.Current, threshold
-			addDeliveries(&a.Status, channels, resource.DeliveryEventFiring, now)
+			if a.Status.IncidentID == "" && !e.incidents.Wants(r) {
+				addDeliveries(&a.Status, channels, resource.DeliveryEventFiring, now)
+			}
 			return true
 		})
 		if err != nil {
@@ -692,7 +749,24 @@ func (e *AlertEvaluator) transition(ctx context.Context, j *evalJob, now time.Ti
 			return
 		}
 		e.remember(a, now)
-		e.deliver(a.Metadata.ID)
+		switch {
+		case a.Status.IncidentID != "":
+			// Its Incident takes it back (a resolved one goes active);
+			// a closed or deleted one doesn't, so it's placed again.
+			took, err := e.incidents.AlertChanged(ctx, a, channels)
+			if err != nil {
+				log.Printf("reconcile: alerts: reopen %s: incident: %v", a.Metadata.ID, err)
+			}
+			if !took {
+				e.placeOrNotify(ctx, r, a, channels, now)
+			} else {
+				e.deliverIncident(a.Status.IncidentID)
+			}
+		case e.incidents.Wants(r):
+			e.placeOrNotify(ctx, r, a, channels, now)
+		default:
+			e.deliver(a.Metadata.ID)
+		}
 	case firing:
 		channels, err := e.channelsFor(ctx, r)
 		if err != nil {
@@ -705,7 +779,12 @@ func (e *AlertEvaluator) transition(ctx context.Context, j *evalJob, now time.Ti
 				Severity: r.Spec.Severity, Summary: r.Spec.Summary, Fingerprint: j.fp},
 			Status: resource.AlertStatus{State: resource.AlertFiring, StartedAt: now, Value: j.value.Current, Threshold: threshold},
 		}
-		addDeliveries(&a.Status, channels, resource.DeliveryEventFiring, now)
+		// An Alert going into an Incident queues no deliveries of its own
+		// (spec 028 plan decision 5): the Incident notifies.
+		incident := e.incidents.Wants(r)
+		if !incident {
+			addDeliveries(&a.Status, channels, resource.DeliveryEventFiring, now)
+		}
 		if err := resource.ValidateAlert(a.Metadata, a.Spec, a.Status); err != nil {
 			log.Printf("reconcile: alerts: rule %s: %v", r.Metadata.ID, err)
 			return
@@ -716,6 +795,10 @@ func (e *AlertEvaluator) transition(ctx context.Context, j *evalJob, now time.Ti
 			return
 		}
 		e.remember(created, now)
+		if incident {
+			e.placeOrNotify(ctx, r, created, channels, now)
+			return
+		}
 		e.deliver(created.Metadata.ID)
 	case cur != nil && cur.state == resource.AlertFiring:
 		e.resolve(ctx, cur, resource.ResolvedClear, &j.value.Current, now)
@@ -756,6 +839,11 @@ func (e *AlertEvaluator) resolve(ctx context.Context, cur *openAlert, reason str
 		return
 	}
 	e.remember(a, now)
+	if a.Status.IncidentID != "" {
+		if _, err := e.incidents.AlertChanged(ctx, a, nil); err != nil {
+			log.Printf("reconcile: alerts: resolve %s: incident: %v", a.Metadata.ID, err)
+		}
+	}
 	e.deliver(a.Metadata.ID)
 }
 

@@ -51,6 +51,21 @@ type Message struct {
 	// ThreadRef is the firing's reference (Telegram message_id, email
 	// Message-ID) that a resolution replies to.
 	ThreadRef string
+	// Incident is set when the notification is an Incident's (spec 028):
+	// a webhook then gets serendip.incident.v1.
+	Incident *IncidentInfo
+}
+
+// IncidentInfo is an Incident notification's own fields.
+type IncidentInfo struct {
+	Number   int64
+	Title    string
+	Severity string
+	Status   string
+	// Event is the Incident's: opened, severityRaised or resolved.
+	Event  string
+	Alerts int
+	Firing int
 }
 
 // oneLine keeps a value on one line, capped at max runes.
@@ -108,8 +123,43 @@ type WebhookAlert struct {
 	ConsoleURL  string     `json:"consoleUrl,omitempty"`
 }
 
-// webhookBody renders m as serendip.alert.v1.
+// IncidentWebhookVersion is an Incident's webhook body's version.
+const IncidentWebhookVersion = "serendip.incident.v1"
+
+// IncidentWebhookBody is serendip.incident.v1.
+type IncidentWebhookBody struct {
+	Version  string          `json:"version"`
+	Event    string          `json:"event"`
+	Incident WebhookIncident `json:"incident"`
+}
+
+// WebhookIncident is the incident inside a serendip.incident.v1 body.
+type WebhookIncident struct {
+	ID          string     `json:"id"`
+	Number      int64      `json:"number"`
+	Title       string     `json:"title"`
+	Severity    string     `json:"severity"`
+	Status      string     `json:"status"`
+	Alerts      int        `json:"alerts"`
+	Firing      int        `json:"firing"`
+	Project     string     `json:"project,omitempty"`
+	Application string     `json:"application,omitempty"`
+	Environment string     `json:"environment,omitempty"`
+	OpenedAt    time.Time  `json:"openedAt"`
+	ResolvedAt  *time.Time `json:"resolvedAt,omitempty"`
+	ConsoleURL  string     `json:"consoleUrl,omitempty"`
+}
+
+// webhookBody renders m as serendip.alert.v1, or an Incident's as
+// serendip.incident.v1.
 func webhookBody(m Message) ([]byte, error) {
+	if in := m.Incident; in != nil {
+		return json.Marshal(IncidentWebhookBody{Version: IncidentWebhookVersion, Event: in.Event, Incident: WebhookIncident{
+			ID: m.AlertID, Number: in.Number, Title: in.Title, Severity: in.Severity, Status: in.Status,
+			Alerts: in.Alerts, Firing: in.Firing, Project: m.Project, Application: m.Application, Environment: m.Environment,
+			OpenedAt: m.StartedAt.UTC(), ResolvedAt: utcPtr(m.ResolvedAt), ConsoleURL: m.ConsoleURL,
+		}})
+	}
 	return json.Marshal(WebhookBody{Version: WebhookVersion, Event: m.Event, Alert: WebhookAlert{
 		ID: m.AlertID, Rule: m.Rule, Severity: string(m.Severity), Summary: m.Summary, State: m.State,
 		Project: m.Project, Application: m.Application, Component: m.Component, Environment: m.Environment,
