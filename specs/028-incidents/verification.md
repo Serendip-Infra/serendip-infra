@@ -5,14 +5,16 @@ spec 017–027 stack (OpenBao, kgateway, OpenChoreo 1.3.1, ThunderID) with
 the observability package. Times are local (UTC+05:30) unless they end in
 `Z`. T013 (the L480) is the last section.
 
-## Summary (kind)
+## Summary (T015)
+
+Every acceptance criterion has a result:
 
 | # | Criterion | Result |
 |---|---|---|
-| 1 | An Alert opens an Incident | PASS live |
+| 1 | An Alert opens an Incident | PASS live (kind and the L480) |
 | 2 | Grouping | PASS live (and unit-tested, T004, T011) |
 | 3 | Below the threshold | PASS live |
-| 4 | Lifecycle | PASS live (and unit-tested) |
+| 4 | Lifecycle | PASS live (kind and the L480; and unit-tested) |
 | 5 | What changed | PASS live |
 | 6 | Related resources | PASS live |
 | 7 | By hand | PASS live |
@@ -22,7 +24,7 @@ the observability package. Times are local (UTC+05:30) unless they end in
 | 11 | Deletes and retention | PASS live (delete); retention unit-tested (T006, T011) |
 | 12 | Numbers | PASS live (and unit-tested) |
 | 13 | Parity | PASS live: API, CLI, MCP here; the console in T010 |
-| 14 | Agents | PASS live |
+| 14 | Agents | PASS live (kind; not repeated on the L480, where MCP refuses an API key) |
 | 15 | Lightweight | PASS: no new pods, `go.mod` unchanged (kind); on the L480, idle RSS within 0.3 MiB of `main` and the timeline of 50 Alerts and 200 changes in 50 ms (median) |
 
 - **Findings, both fixed here:**
@@ -31,7 +33,10 @@ the observability package. Times are local (UTC+05:30) unless they end in
   - **F2:** an Incident with no comments answered `null`.
 - **Observation, accepted as RP-122:** a grouped Alert joins any open
   Incident on its Application and Environment, including one made by hand.
-- **Accepted risks:** RP-116 to RP-122 (`docs/risk-register.md`).
+- **Accepted risks:** RP-116, RP-117 and RP-120 to RP-122; RP-118 and
+  RP-119 were found and fixed in T007 (`docs/risk-register.md`).
+- **Every task issue** (#409 to #422) was closed by its commit. T015
+  (#423) closes with this commit.
 
 ## Setup
 

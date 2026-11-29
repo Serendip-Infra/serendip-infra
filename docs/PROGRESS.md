@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 evening (spec 028 T001–T014 done, T015 next; #408 and #424 merged; the L480 rebuilt for daily use)
+Last updated: 2026-11-29 night (spec 028 T001–T015 done, its PR open, waiting for the user's word to merge; #408 and #424 merged; the L480 rebuilt for daily use)
 
 ## Current phase
 
@@ -61,11 +61,14 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
   capability-model, the alert integrations guide, the illustrative
   Incident shape relabelled as spec 029's target). Also fixed a cp1252
   byte in authorization.md (on `main` too, from spec 027).
-- **Next: spec 028 T015** (close-out: `verification.md` summary, epic
-  #69's body, merge `main` into `spec-028` first (#408, #424 are on main),
-  the PR as Yasindu007 with `Closes #69`, ask before merging). The
-  bullets below about the benchmark, the rebuild and #408 being pending
-  are superseded by this.
+- **Spec 028 T015 done:** `main` (#408, #424) merged into `spec-028`
+  (RP-115 and RP-116–122 conflicted in `docs/risk-register.md`; both
+  kept), `verification.md`'s summary final (1–15 PASS), epic #69's body
+  DONE. **The PR (`spec-028` → `main`, `Closes #69`) is open as
+  Yasindu007. Next: the user's word to merge it** (as `serendipinfra`,
+  merge commit), then check #69 closed.
+- **Disk:** C: was full (154 MB free); `go test` ran with `GOTMPDIR` and
+  `GOCACHE` under `D:\gotmp`. Free space on C: before the next big build.
 
 **Current work (2026-11-29, afternoon):** everything below was the
 user's request ("fix the bugs, clean up kind, then spec 028").
