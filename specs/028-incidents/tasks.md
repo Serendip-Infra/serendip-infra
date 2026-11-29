@@ -127,6 +127,36 @@ Status: Approved, 2026-11-29. Plan: `plan.md`. Epic #69.
   Chrome on kind: take, comment, resolve (refused while firing, then with
   a reason), close with a postmortem.
 
+- **Done 2026-11-29:** `ui/src/screens/Incidents.tsx` and
+  `ui/src/lib/incidents.ts`. The Incidents page (`/incidents`) filters
+  status here (open by default, with counts, over the newest 500) and
+  severity and owner ("Me") at the server, and opens one by hand in a
+  Project (or at `/` for those who can write there). An Incident's page
+  has take, resolve (a reason asked for while an Alert fires), close
+  (unresolved: only a false or benign positive; a high true positive
+  held for its postmortem), reopen, edit (PUT, never the status), delete
+  (cascade, an Approval), Alerts (add firing ones, remove), affected and
+  related resources, the postmortem (from resolved on, also after
+  closing), comments (plain text; edit your own; delete needs
+  comments/delete), the timeline and notifications. An Alert's page
+  links to its Incident or opens one from it; a Component's Overview
+  lists the Incidents affecting it. The rail has Incidents. Incident
+  Responder appears in Access control from the API's role list (for
+  agents too). **Found and fixed:** the alert rule form rebuilt the spec
+  on save, so editing a rule would have dropped its `incidents`
+  settings; it now keeps and edits them (open incidents, grouping, its
+  window). `TextAreaField` gained `prose`, and `.text-block` shows
+  people's text with its line breaks. Tests:
+  `ui/src/screens/incidents.test.tsx` (25). Live on `serendip-t018`
+  (`serendipd` from this tree, store `t028/t028.db`, evidence in
+  `~/.serendip-t018/t028/evidence/`): a real critical Alert (rule
+  `t028-mem`, 1 MiB on `t014-pub`) opened INC-1; in Chrome as `admin`:
+  take, a comment (`<b>` stayed text), resolve refused while firing (the
+  server's 422 and the console's own message), resolved with a reason,
+  close held for the postmortem, postmortem written, closed as a true
+  positive; the Alert and Component links; Access control at the
+  Incident.
+
 ## T011: Acceptance tests (api) [A]
 
 - **Do:** one test per criterion 1–12 and 14, end to end over an API

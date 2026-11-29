@@ -91,7 +91,7 @@ Two other vocabularies map onto the same five (`src/lib/health.ts`):
 | `ApiEquivalent` | The request a screen sends (method, path, JSON body), never headers or credentials. On every form and detail page. |
 | `TextField` | Label, hint and error tied to one input with `aria-describedby`. |
 | `SelectField` | `TextField` for a fixed set of choices. |
-| `TextAreaField` | `TextField` for multi-line monospace text, such as a JSON value. |
+| `TextAreaField` | `TextField` for multi-line text: monospace (a JSON value) by default, or `prose` for what people write (comments, a postmortem). Show that text back in a `.text-block`, which keeps its line breaks; never as HTML. |
 | `SchemaForm` | Fields generated from a platform JSON Schema (spec 020): text, numbers, booleans and enums as fields, nested objects as fieldsets, anything else as JSON. Optional fields say so, and "Not set" leaves the platform's default. The server checks the values again. |
 | `ActionConfirm` | Asks before a change that isn't a delete (deploy, promote, roll back, install): what it does, the exact request, and the failure inline. |
 | `EnvironmentPipeline` | A Project's Environments in the order releases move through them, each a panel with its state, what runs there and its actions, and where it promotes to in words. |

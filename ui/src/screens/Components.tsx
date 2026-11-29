@@ -23,6 +23,7 @@ import { accessPath, action } from "../lib/permissions";
 import { availability } from "../lib/health";
 import { emptySource, fromSpec, isSSH, takenBySpec, toSpec, validate, type ComponentFormState, type FormErrors, type SourceFields } from "../lib/componentForm";
 import { ownerOf } from "../lib/pipeline";
+import { ComponentIncidents } from "./Incidents";
 import { SecretEnvEditor, SecretEnvTable } from "./SecretEnv";
 import { Link, navigate } from "../lib/router";
 import { componentStages, exposedPorts } from "../lib/stages";
@@ -116,6 +117,7 @@ export function ComponentDetail({ appId, id, tab = "overview" }: { appId: string
       {(tab === "deploy" || tab === "runtime" || tab === "observability") && !app.data && (app.error ? <RequestError error={app.error} what="application" /> : <LoadingState what="the application" />)}
       {!tabs.slice(1).some((t) => t.id === tab) && (
         <>
+          <ComponentIncidents comp={c} projectId={app.data ? ownerOf(app.data.metadata, "Project") : undefined} />
           <section className="section panel" aria-labelledby="comp-path">
             <h2 id="comp-path" className="section-title">
               Reconciliation

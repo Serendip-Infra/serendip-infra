@@ -9,6 +9,7 @@ const nav: Array<{ label: string; to?: string }> = [
   { label: "Projects", to: "/projects" },
   { label: "Applications", to: "/applications" },
   { label: "Secrets", to: "/secrets" },
+  { label: "Incidents", to: "/incidents" },
   { label: "Approvals", to: "/approvals" },
   { label: "Platform", to: "/platform" },
   { label: "Packages", to: "/packages" },

@@ -79,13 +79,16 @@ export function SelectField({
 
 type TextAreaProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "id" | "className">;
 
-/** TextAreaField is TextField for multi-line, monospace text such as JSON. */
-export function TextAreaField({ id, label, hint, error, ...area }: TextAreaProps & { id: string; label: string; hint?: string; error?: string }) {
+/**
+ * TextAreaField is TextField for multi-line text: monospace text such as
+ * JSON by default, or prose (comments, a postmortem) with prose set.
+ */
+export function TextAreaField({ id, label, hint, error, prose = false, ...area }: TextAreaProps & { id: string; label: string; hint?: string; error?: string; prose?: boolean }) {
   const described = [hint ? `${id}-hint` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <textarea id={id} className="input input--mono input--area" aria-invalid={error ? true : undefined} aria-describedby={described} spellCheck={false} rows={3} {...area} />
+      <textarea id={id} className={prose ? "input input--area" : "input input--mono input--area"} aria-invalid={error ? true : undefined} aria-describedby={described} spellCheck={prose} rows={3} {...area} />
       {hint && (
         <span id={`${id}-hint`} className="field-hint">
           {hint}

@@ -140,6 +140,7 @@ purpose), **Closed** (fixed).
 | RP-118 | An Incident opened by hand didn't notify | Behaviour (notifications) | Closed | Spec 028 T007 |
 | RP-119 | An Alert placed by the evaluator and added by hand at the same moment could land in two Incidents | Correctness | Closed | Spec 028 T007 |
 | RP-120 | A deleted resource's changes show on a timeline without details to anyone below `/` | Usability | Accepted | Spec 028 T008 |
+| RP-121 | The console's Incident lists read the newest 500 and filter status and Component on the page | Usability | Accepted | Spec 028 T010 |
 
 ---
 
@@ -2948,3 +2949,20 @@ The text below is the T013 record.
 - **Revisit:** if people miss deleted resources' changes on timelines
   (spec 029's AI reads them too), decide at the owners the audit row's
   `before` names.
+
+## RP-121 — The console's Incident lists read the newest 500
+
+- **Kind:** usability. **Status:** Accepted, 2026-11-29 (spec 028 T010).
+- **What:** the Incidents page asks the server for severity and owner,
+  but filters status (with its counts, and "Open" for new and active)
+  over the newest 500 it reads (the API's `limit` maximum). A
+  Component's Overview lists its Incidents by filtering its Project's
+  newest 500 on the page, since the list route has no Component filter.
+  An install with more than 500 Incidents in view misses older ones in
+  both places, and the page says so when it reads a full 500.
+- **Why accepted:** with retention at a year and Incidents opened only by
+  critical rules by default, 500 is far beyond a small install's year.
+  The page notes when it's at the cap.
+- **Revisit:** if a cap is ever reached, add `status=open` and a
+  `componentId` filter to `GET /v1/incidents` (the server already
+  filters before authorization) and page with `after`.
