@@ -12,15 +12,24 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T001 done: local models measured, tiers agreed)
+Last updated: 2026-12-01 (spec 029 T002 done: ADR 0027, RP-123–133, build-vs-adopt rows)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 is done** (#426 closed).
-**Next: T002** (ADR 0027, spec wording, RP rows, build-vs-adopt rows),
-then T003 onwards.
+onwards are open, sub-issues of epic #70. **T001 and T002 are done**
+(#426, #427 closed). **Next: T003** (kinds, report and validation in
+`core/resource`), then T004 onwards.
+- **T002's outcome (2026-12-01):** ADR 0027 (`docs/decisions/0027-ai-diagnosis.md`,
+  all 17 plan decisions with their Azure analogues); the spec's
+  criterion 3 now says "one claim and one submit, reads in its path",
+  and "Granite 4.0 Micro"; RP-123 to RP-133 (the plan's ten risks plus
+  RP-133, reports kept with marked parts); build-vs-adopt rows (built:
+  Investigation, runner and client; adopted: llama.cpp, Claude Code as
+  a runner, OpenChoreo's report shape; rejected: OpenChoreo's SRE agent,
+  k8sgpt, a default model / `backgroundOnly`, Granite; open: HolmesGPT,
+  hosted endpoints).
 - **T001's outcome (2026-11-30, the user's choices):**
   - **Measured:** Granite 4.0 Micro, Qwen3.5 4B and Gemma 4 E4B on two
     simulated T470s (the L480 pinned to 2c/4t, and the desktop's Docker

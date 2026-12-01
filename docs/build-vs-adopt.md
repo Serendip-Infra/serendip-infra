@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-11-28.
+Last updated: 2026-12-01.
 
 ## Built (Serendip's own code)
 
@@ -52,6 +52,8 @@ Last updated: 2026-11-28.
 | Templates (`Template`, `TemplateVersion`), substitution and the all-or-nothing create | Nothing upstream makes Serendip resources: Backstage's and OpenChoreo's scaffolders call `openchoreo-api`. Reuses `core/jsonschema` and `SchemaForm` for parameters, the handlers' admission over a pending view, and one store transaction (`Atomically`) | Spec 027 plan, ADR 0025 |
 | Re-unsealing OpenBao after its pod restarts | The provider unseals with the stored key when a call finds it sealed, at most every 10 s; auto-unseal needs a KMS or transit seal edge-1 doesn't have | Spec 026 T012, ADR 0009 (amended) |
 | Incidents (`Incident`, `IncidentComment`), the correlator and the timeline | `capability-model.md` makes Incidents native. Microsoft Sentinel's incident is the model (severity, status, owner, classification, numbers, comments, grouping on the rule, the Responder role), plus a Resolved step and a postmortem. The timeline is read from the audit log Serendip already keeps (RP-116), and notifications reuse spec 024's delivery loop. No ITSM product runs for it | Spec 028, ADR 0026 |
+| AI diagnosis (`Investigation`, run sessions, report validation, `IncidentConversation`) | No agent enforces Serendip's RBAC, audit and read-only runs, or knows its Incidents and timeline. Any agent fills in the record through the API; the server keeps the run read-only and checks its evidence. Report shape from OpenChoreo's SRE agent; Azure Monitor's investigation is the model | Spec 029, ADR 0027 |
+| The built-in runner (`investigate.Runner`) and the OpenAI-compatible client (`providers/ai/openaicompat`) | A few hundred lines of standard library against `/chat/completions` (streaming, tool calls), so any local, LAN or hosted endpoint works; an SDK would be a dependency for one route | Spec 029 plan decision 8, ADR 0027 |
 
 ## Adopted (other projects, integrated)
 
@@ -83,6 +85,9 @@ Last updated: 2026-11-28.
 | OpenChoreo's tracing module (`observability-tracing-openobserve` 0.3.2), its OTel Collector only | Trace collection (the `tracing` package) | Spec 025 plan decision 10, T007 | Writes to the logs package's OpenObserve; its bundled store, its adapter and its tail sampling are off; Serendip's collector config (above) |
 | K3s's own secrets encryption (`--secrets-encryption`, AES-CBC) | Encrypting cluster Secrets at rest on agent installs | Spec 026 plan decision 9, ADR 0024 | On by default for new installs, read back from the API server's storage-transformation metrics (bug #403; the node annotation `k3s.io/encryption-config-hash` never changes, so it was dropped). The key is on the same disk (RP-096). Existing installs: `operations.md` |
 | healthchecks.io, Uptime Kuma (heartbeat monitors); n8n, Node-RED, Apprise API (webhook relays) | Suggested outside tools, **not dependencies** | `docs/guides/alert-integrations.md` | Nothing installed or bundled. Gatus needs a relay: its push wants a bearer header the heartbeat can't send |
+| llama.cpp's `llama-server` (MIT, image pinned by digest) | The local-model package (`providers/ai/llamacpp`), offered only at the `fitsUseful` tier (a GPU with ≥ 6 GiB free) | Spec 029 plan decision 14, ADR 0027 | One binary, OpenAI-compatible, unloads when idle (keeps up to ~400 MiB, RP-131). CPU-only T470-class nodes measured too slow (RP-130). Model: Gemma 4 E4B, Qwen3.5 4B as fallback (both Apache-2.0, checked in T001) |
+| Claude Code (the person's own), as a runner | The plugin (`plugins/serendip/`) on demand, and the opt-in watcher (`serendip investigate --watch`) | Spec 029 plan decisions 6 and 7, ADR 0027 | **Not a dependency**: nothing bundled; it runs under the person's own subscription and roles. Data leaves the machine (RP-123); plan limits (RP-127); terms grey area for unattended use (RP-128); CLI churn (RP-132) |
+| OpenChoreo's SRE-agent report shape (`agents/sre-agent/openapi.yaml`) | The Investigation report: `high`/`medium`/`low` causes, excluded causes, the path, `noRootCauseIdentified` with an outcome, recommendation states | Spec 029 plan decision 1 | Adopted as design only; the agent itself is rejected (below) |
 
 ## Rejected (considered and turned down)
 
@@ -135,12 +140,18 @@ Last updated: 2026-11-28.
 | A template language (Go `text/template`, CEL, Jsonnet) for templates | Whole-value and in-string placeholders on the decoded JSON tree | Text substitution invites injection, and conditionals and loops turn templates into programs | Spec 027 plan decision 3, ADR 0025 |
 | Helm charts as templates | `TemplateVersion` bodies of Components | Charts template cluster objects, not Serendip resources, and would bypass the resource model | Spec 027 plan ("Build vs adopt") |
 | ARM's parameter format for template parameters | A JSON Schema object | JSON Schema is already validated (`core/jsonschema`) and rendered (`SchemaForm`) here | Spec 027 plan decision 2 |
+| OpenChoreo's SRE agent (Python, LangChain) as the runner | Serendip's Investigation, filled in by any agent | Reads through `openchoreo-api` with its own credentials, bypassing Serendip's RBAC and audit (ADR 0019); requests 1 GiB; its remediation agent writes release bindings and is on by default; it sees none of Serendip's Incidents or timeline | Spec 029, ADR 0027 |
+| k8sgpt | Serendip's Investigation and its read-only run sessions | Scans Kubernetes objects with its own cluster credentials, outside Serendip's RBAC and audit, and knows nothing of Incidents, timelines or Serendip's resources; its operator is another pod | Spec 029, ADR 0027 |
+| A bundled default model, or a CPU-only (`backgroundOnly`) local-model tier | No default; the package only with a GPU; the plugin or a LAN endpoint elsewhere | T001: 24–28 min per investigation on a simulated T470 with the best model; the user judged it too slow to offer | Spec 029 T001, RP-130 |
+| Granite 4.0 Micro as the local model | Gemma 4 E4B (Qwen3.5 4B as fallback) | Slowest in T001 (33–46 min) and answered in Markdown instead of submitting a report | Spec 029 T001 |
 
 ## Open (decided later)
 
 | Question | Options | Where |
 |---|---|---|
 | Keeping secret values out of the cluster store (RP-096) | OpenBao's CSI provider as an opt-in file mount (a package, cost measured), and the application fetching with its own workload identity; the agent injector is unlikely (a sidecar per pod) | Spec 036 (workload identity, #382), ADR 0024 |
+| HolmesGPT (CNCF sandbox, Apache-2.0) as an external runner | A proof of concept once a GPU can run it; it would fill in the Investigation through the API like any agent | Later (the user's call, 2026-11-29; ADR 0027) |
+| Hosted, billed endpoints (and the Anthropic API protocol) for the built-in runner | Any OpenAI-compatible endpoint can be connected by hand today, untested; tested when API billing is no longer deferred | Spec 029 "Out", ADR 0027 |
 | An external Ticketing provider, beside native Incidents | cs-tools' entity-service (WSO2's ServiceNow replacement, REST over PostgreSQL), Zammad, GLPI, Jira; Serendip correlates with it rather than replacing Incidents. Not in spec 028 | A later spec (capability-model.md's Ticketing row; spec 028 "Out") |
 | SMS, voice calls and WhatsApp as alert channels | Twilio (SMS ~$0.056, voice ~3¢/min in the UK), an Android phone as an SMS gateway, Sri Lankan gateways, WhatsApp Cloud API (paid templates); as opt-in paid channel types | Spec 024 plan (Channel research) |
 | OTP for sign-in and approvals | TOTP and passkeys (free, nothing delivered); ThunderID's email OTP over SMTP; ThunderID's Custom SMS sender pointed at `serendipd` (Telegram, Android gateway); Telegram Gateway ($0.01 a code) | A later identity spec |

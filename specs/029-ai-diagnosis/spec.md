@@ -171,8 +171,8 @@ record that **any agent can fill in** through the API.
      it.
    - **The first task measures it.** `llama-bench` and a real
      investigation run on the L480 and the simulated T470, for the
-     candidate small models (Qwen3.5 4B, Gemma 4 E4B, Granite 4 3B). The
-     measurements set the tiers, replacing the research's estimates.
+     candidate small models (Qwen3.5 4B, Gemma 4 E4B, Granite 4.0
+     Micro). The measurements set the tiers, replacing the research's estimates.
      The package stays in v1 as an option, offered only where the
      measured tier says a model fits, even if T470-class hardware is
      too slow for it (the user's choice, 2026-11-29). Any local or LAN
@@ -353,7 +353,8 @@ Run on a real cluster (kind, then the L480) unless a unit test is named.
    `serendipd`'s idle memory is unchanged within noise.
 3. **Plugin, on demand.** In Claude Code with the plugin, signed in with
    a subscription, `/serendip-investigate` on a seeded Incident submits
-   a valid report, and its audit rows are reads plus one submit.
+   a valid report. Its audit rows are one claim and one submit, and its
+   reads are in its path (reads aren't audited, spec 023).
 4. **Seeded faults.** Four faults, each on a Component with a critical
    rule:
    - a bad image;

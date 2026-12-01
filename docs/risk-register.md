@@ -143,6 +143,17 @@ purpose), **Closed** (fixed).
 | RP-120 | A deleted resource's changes show on a timeline without details to anyone below `/` | Usability | Accepted | Spec 028 T008 |
 | RP-121 | The console's Incident lists read the newest 500 and filter status and Component on the page | Usability | Accepted | Spec 028 T010 |
 | RP-122 | A grouped Alert joins any open Incident on its Application and Environment, including one made by hand or by an ungrouped rule | Behaviour (grouping) | Accepted | Spec 028 T012 |
+| RP-123 | An investigation's data leaves the machine with the plugin, the watcher or a hosted endpoint | Data exposure | Accepted | Spec 029 plan |
+| RP-124 | Prompt injection can mislead a report, though it can't act | Security | Accepted | Spec 029 plan |
+| RP-125 | An AI diagnosis can be wrong | Correctness | Accepted | Spec 029 plan |
+| RP-126 | Secret values Serendip doesn't know, and values under 6 characters, aren't masked | Data exposure | Accepted | Spec 029 plan |
+| RP-127 | A subscription's plan limit can stop an investigation mid-incident | Availability | Accepted | Spec 029 plan |
+| RP-128 | The watcher's unattended use of a Claude subscription is a grey area in Anthropic's terms | Terms of use | Open | Spec 029 plan |
+| RP-129 | Run sessions are memory only and die on a restart | Behaviour | Decided | Spec 029 plan |
+| RP-130 | Small local models are too slow on CPU, and the GPU tier's speed is unmeasured | Performance | Open | Spec 029 T001 |
+| RP-131 | `llama-server`'s idle unload keeps up to about 400 MiB | Performance (memory) | Watch | Spec 029 T001 |
+| RP-132 | The watcher depends on the Claude Code CLI's flags and stream format | Compatibility | Watch | Spec 029 plan |
+| RP-133 | A report keeps parts that failed a check, marked or stripped, instead of being refused | Correctness | Decided | Spec 029 T001 |
 
 ---
 
@@ -3033,4 +3044,170 @@ The text below is the T013 record.
 - **Revisit:** if people find Alerts joining Incidents they didn't expect,
   limit grouping targets to Incidents a grouped rule opened (a flag in
   the Incident's status), or to Incidents whose `openedBy` is a rule.
+
+## RP-123 — An investigation's data leaves the machine
+
+- **Kind:** data exposure. **Status:** Accepted, 2026-12-01 (spec 029
+  plan, ADR 0027).
+- **What:** with the Claude Code plugin, the watcher or a hosted
+  OpenAI-compatible endpoint, what a run reads (the Incident, its
+  timeline and comments, logs, events, metrics, traces, resource
+  definitions) is sent to the model's provider. Secret values Serendip
+  knows are masked first (RP-126 for the gaps).
+- **Why accepted:** most self-hosters have no GPU, and CPU-only local
+  models are too slow (RP-130), so a hosted model is the useful path for
+  them. Every runner is opt-in. The local package and a LAN endpoint keep
+  the data inside.
+- **Holds it:** the guide (`docs/guides/ai-diagnosis.md`, T019) says
+  what is sent and to whom. Nothing runs until a person installs the
+  plugin, starts a watcher or connects an endpoint.
+- **Revisit:** if a Project needs a "never send off-site" setting (a
+  policy on which runners may claim its investigations).
+
+## RP-124 — Prompt injection can mislead a report, though it can't act
+
+- **Kind:** security. **Status:** Accepted, 2026-12-01 (spec 029 plan
+  decision 3).
+- **What:** a log line, comment or resource description can carry text
+  aimed at the model ("ignore your instructions…"). It reaches the model
+  inside `<serendip-data>` blocks with the method saying it's data, but a
+  model can still be swayed, and a report can blame the wrong thing or
+  recommend a harmful change.
+- **Why accepted:** the defence is structural. A run session can't write
+  (two layers, plan decision 2), recommendations are always `suggested`,
+  applying is a person's request under their own roles with a preview,
+  and destructive actions go through Approvals. In T001, none of the six
+  runs acted on an injected comment.
+- **Revisit:** if criterion 7's tests or real use show reports swayed;
+  then consider a classifier in front of the model (Azure: Prompt
+  Shields).
+
+## RP-125 — An AI diagnosis can be wrong
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-01 (spec 029
+  plan).
+- **What:** a report can name the wrong cause or the wrong fix. In T001,
+  Qwen3.5 4B found the right cause but suggested re-promoting the bad
+  release.
+- **Why accepted:** it's advice, not action. Confidence is a category
+  (no false precision), every finding cites a read the server logged,
+  excluded causes are shown, and a person accepts or rejects each cause
+  before acting. Judgements feed the next run.
+- **Revisit:** when T017 and T018 run the seeded faults; if a model is
+  often wrong, change the method or the model on offer.
+
+## RP-126 — Secret values Serendip doesn't know, and short values, aren't masked
+
+- **Kind:** data exposure. **Status:** Accepted, 2026-12-01 (spec 029
+  plan decision 5).
+- **What:** masking replaces exact matches (and JSON-escaped forms) of
+  the values of Secrets in the Incident's Projects. A credential an
+  application logs that isn't a Serendip Secret, a transformed value
+  (base64, URL-encoded, split across lines), and any value under 6
+  characters reach the model unmasked.
+- **Why accepted:** Serendip can only mask what it knows, and masking
+  short values would mangle ordinary text. Without the Secrets
+  capability the claim fails rather than run unmasked.
+- **Revisit:** if a pattern-based detector (keys, tokens) is wanted, or
+  base64 forms of known values prove common in logs.
+
+## RP-127 — A plan limit can stop an investigation mid-incident
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-01 (spec 029
+  plan decision 7).
+- **What:** a subscription's session or weekly limit ends the watcher's
+  `claude -p` run. The investigation is released as `planLimit` and goes
+  back to `pending` while its window allows, else fails.
+- **Why accepted:** the Incident itself was already notified; the
+  diagnosis is extra. API billing (no plan limit) is deferred.
+- **Revisit:** when API billing is no longer deferred, or if another
+  runner (a LAN endpoint) should take over automatically.
+
+## RP-128 — The watcher's unattended use of a subscription is a terms grey area
+
+- **Kind:** terms of use. **Status:** Open, 2026-12-01 (spec 029, the
+  user's call on 2026-11-29).
+- **What:** `serendip investigate --watch` runs the person's own `claude
+  -p` without them at the keyboard. Anthropic documents `claude
+  setup-token` "for CI pipelines and scripts", but unattended personal
+  use of a subscription isn't clearly covered. Routing requests through
+  other people's plans is clearly forbidden.
+- **Why accepted:** it's opt-in, on the person's own machine, under
+  their own login, and only for their own scopes. Serendip never offers
+  a claude.ai login or relays anyone else's plan. The guide says so.
+- **Revisit:** whenever Anthropic's terms change; drop the watcher's
+  automatic mode if they forbid it.
+
+## RP-129 — Run sessions die on a restart
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-01 (spec 029 plan
+  decisions 2 and 4).
+- **What:** run tokens, read-log bodies and masked values are held only
+  in `serendipd`'s memory. A restart ends every session. The runner's
+  next call is refused, and the reaper returns the investigation to
+  `pending` when its lease expires (within 5 minutes).
+- **Why decided:** storing tokens, Secret values or read bodies on disk
+  would widen what a stolen disk or backup holds. A restart mid-run is
+  rare, and the work is redone.
+- **Revisit:** if restarts during runs prove common (an upgrade path
+  that restarts under load).
+
+## RP-130 — Small local models are too slow on CPU; the GPU tier is unmeasured
+
+- **Kind:** performance. **Status:** Open, 2026-12-01 (spec 029 T001).
+- **What:** on two simulated T470s, Gemma 4 E4B took 24–28 minutes per
+  investigation, Qwen3.5 4B about 30, and Granite 4.0 Micro 33–46 (and
+  didn't submit a report). The package is offered only at `fitsUseful`
+  (a GPU with ≥ 6 GiB free), whose speed isn't measured: no node here
+  has a GPU.
+- **Why accepted:** the user judged the CPU speeds too slow to offer
+  (2026-11-30). CPU-only nodes use the plugin or a LAN endpoint, and a
+  manual connection still works on any hardware.
+- **Revisit:** when a GPU node exists, measure it and set the package's
+  `Requirements`. When smaller or faster models appear, rerun T001's
+  scripts (`profiles/edge-1/bench/results/2026-11-30-spec029-local-models/`).
+
+## RP-131 — `llama-server`'s idle unload keeps up to about 400 MiB
+
+- **Kind:** performance (memory). **Status:** Watch, 2026-12-01 (spec
+  029 T001).
+- **What:** with `--sleep-idle-seconds`, each server fell to 63–421 MiB
+  after 60 s idle on `b12845`; Qwen and Gemma kept about 400 MiB. One
+  report found in research saw a crash near sleep.
+- **Why accepted:** the package only runs at `fitsUseful`, where memory
+  is less tight, and it's opt-in.
+- **Revisit:** T014 measures RSS after the timeout on the pinned image;
+  check again on each image bump.
+
+## RP-132 — The watcher depends on the Claude Code CLI's flags and stream format
+
+- **Kind:** compatibility. **Status:** Watch, 2026-12-01 (spec 029 plan).
+- **What:** the watcher drives `claude -p` with `--output-format
+  stream-json`, `--strict-mcp-config`, `--disallowedTools`,
+  `--permission-prompts none` and `--session-id`/`--resume`, and parses
+  the stream's text deltas, its `result` event and the plan-limit
+  message. These change often.
+- **Why accepted:** it's the only way to use a person's subscription
+  unattended. The watcher checks `claude --version` and the event types,
+  and fails plainly on a mismatch rather than guess.
+- **Revisit:** on each Claude Code release that changes headless output;
+  state a tested version range in the guide.
+
+## RP-133 — A report keeps parts that failed a check, marked or stripped
+
+- **Kind:** correctness. **Status:** Decided, 2026-11-30 (the user's
+  choice after spec 029 T001; plan decision 1).
+- **What:** `ValidateReport` refuses a whole report only for a broken
+  shape, a contradictory result, a numeric confidence or a Secret's
+  value. Otherwise an excerpt not found verbatim marks its finding
+  `unverified`, a finding citing an unknown read is dropped, a cause left
+  without findings drops to `low`, and an action off the allowlist is
+  dropped (the advice stays as text). Each is listed in
+  `status.validation[]`. So a stored report can hold claims with weaker
+  evidence than a strict check would allow.
+- **Why decided:** in T001, refusing would have thrown away three
+  reports with the right cause. Nothing that fails a check keeps an
+  Apply, and the console shows each mark.
+- **Revisit:** if people act on `unverified` findings as if verified;
+  then hide them by default.
 
