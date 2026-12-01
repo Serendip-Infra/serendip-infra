@@ -341,7 +341,9 @@ three run tools:**
   `serendip mcp` does.
 - **After a claim** every call carries the run token, so the server's
   run gate applies: reads in the tool set only, Secret values masked,
-  every read logged and numbered for the report's evidence.
+  every read logged and numbered for the report's evidence. Each read's
+  result ends with its number ("This is read N of the run: cite it as
+  read N"), from the API's `Serendip-Read` header.
 - **After a submit** the token is dropped.
 - **`--run-token-stdin`** takes a token the watcher already claimed from
   standard input's first line (the MCP protocol follows it), and needs no

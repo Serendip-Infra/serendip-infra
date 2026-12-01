@@ -34,12 +34,12 @@ type runWorld struct {
 	secret   string
 }
 
-func newRunWorld(t *testing.T) *runWorld {
+func newRunWorld(t *testing.T, opts ...api.ServerOption) *runWorld {
 	t.Helper()
 	people["tok-responder"] = identity.Principal{Subject: "sub-responder", Name: "responder"}
 	t.Cleanup(func() { delete(people, "tok-responder") })
 	rt := &fakeRuntime{}
-	d := newDeployWorld(t, api.WithRuntime(rt))
+	d := newDeployWorld(t, append([]api.ServerOption{api.WithRuntime(rt)}, opts...)...)
 	w := &runWorld{deployWorld: d, rt: rt}
 	ctx := audit.WithActor(context.Background(), "person:owner")
 	proj := resource.Scope{Kind: resource.KindProject, ID: d.proj}

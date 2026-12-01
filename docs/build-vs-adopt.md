@@ -144,6 +144,7 @@ Last updated: 2026-12-01.
 | k8sgpt | Serendip's Investigation and its read-only run sessions | Scans Kubernetes objects with its own cluster credentials, outside Serendip's RBAC and audit, and knows nothing of Incidents, timelines or Serendip's resources; its operator is another pod | Spec 029, ADR 0027 |
 | A bundled default model, or a CPU-only (`backgroundOnly`) local-model tier | No default; the package only with a GPU; the plugin or a LAN endpoint elsewhere | T001: 24–28 min per investigation on a simulated T470 with the best model; the user judged it too slow to offer | Spec 029 T001, RP-130 |
 | Granite 4.0 Micro as the local model | Gemma 4 E4B (Qwen3.5 4B as fallback) | Slowest in T001 (33–46 min) and answered in Markdown instead of submitting a report | Spec 029 T001 |
+| An agent framework (LangChain Go, an MCP client loop) for the built-in runner | `investigate/`: its own loop over `core/ai` and the API in process | The loop is a few hundred lines; a framework is a dependency (and ADR) and would call tools around the API rather than through its run session, gate and masking | Spec 029 T011 |
 
 ## Open (decided later)
 

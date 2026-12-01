@@ -159,6 +159,7 @@ purpose), **Closed** (fixed).
 | RP-136 | Run sessions buffer each answer, keep the lease as the server, and live only in memory | Performance, correctness | Accepted | Spec 029 T007 |
 | RP-137 | An investigation never prepares a destructive action | Correctness | Accepted | Spec 029 T008 |
 | RP-138 | Chat turns live in memory, and a streamed answer holds back a short tail | Correctness, performance | Accepted | Spec 029 T009 |
+| RP-139 | The built-in runner holds the requester in memory, and stops a cancelled run at its next call | Correctness | Accepted | Spec 029 T011 |
 
 ---
 
@@ -3340,3 +3341,34 @@ The text below is the T013 record.
     so a repeat is harmless.
 - **Revisit:** if serendipd runs as more than one replica (turns would
   need a shared hub), or if a person needs to delete a conversation.
+
+## RP-139 — The built-in runner holds the requester in memory, and stops a cancelled run at its next call
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-01 (spec 029
+  T011).
+- **What:** the built-in runner (`investigate/`) works in `serendipd`'s
+  process, one job at a time.
+  - **Who it acts as:** an on-demand investigation or a chat answer is
+    claimed as the person who asked, as the API resolved them when they
+    asked (`api.Requester`: their groups as their token listed them
+    then). It's handed over in memory, so after a restart an on-demand
+    investigation isn't picked up by the built-in runner again: it waits
+    for a watcher or the plugin, or fails as `noRunner` at its window.
+    Automatic ones are found again from the store and claimed as
+    `agent:serendip-ai`.
+  - **The built-in agent's claim:** the agent has no stored assignment,
+    so `api.Local` builds it in process, only for an automatic
+    investigation, already restricted to that run with Reader and Log
+    Reader at the Incident's owning scope. The claim route lets that one
+    restricted caller claim its own investigation (no role check, as
+    `core/policy` allows a run's own run action).
+  - **Cancelling:** a cancel ends the run session at once, but the
+    model's request in flight isn't interrupted until the runner's next
+    call (a tool call, a chat delta, or the lease renewal every 2
+    minutes). A slow model can keep computing for up to that long.
+  - **Queue:** at most 32 jobs wait, chat answers first; more are left
+    to other runners and the window.
+  - **Endpoint down:** after an unreachable endpoint, the runner counts
+    as not connected for a minute, so chat goes to the owner's watcher.
+- **Revisit:** if serendipd runs as more than one replica, or if
+  on-demand runs need to survive a restart on the built-in runner.

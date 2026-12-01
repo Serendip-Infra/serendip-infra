@@ -19,7 +19,6 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/cmd/serendipd/console"
-	"github.com/serendip-infra/serendip-infra/core/ai"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/identity"
@@ -28,7 +27,6 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
-	"github.com/serendip-infra/serendip-infra/providers/ai/openaicompat"
 	"github.com/serendip-infra/serendip-infra/providers/identity/oidc"
 	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 )
@@ -164,9 +162,14 @@ func run() error {
 	}
 	// The inference capability (spec 029): the connection test reaches the
 	// endpoint through the OpenAI-compatible provider.
-	serverOpts = append(serverOpts, api.WithChatModels(func(baseURL, apiKey string) ai.ChatModel {
-		return openaicompat.New(openaicompat.Options{BaseURL: baseURL, APIKey: apiKey})
-	}))
+	serverOpts = append(serverOpts, api.WithChatModels(openAICompatible))
+	// The built-in runner (spec 029 T011) needs the Secrets capability:
+	// a run is never sent unmasked.
+	var runner *builtInRunner
+	if kube != nil {
+		runner = wireBuiltInRunner(bus, openAICompatible)
+		serverOpts = append(serverOpts, runner.serverOptions()...)
+	}
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.Addr = addr
 
@@ -214,6 +217,7 @@ func run() error {
 		// Setup goroutines touch only the cluster API and the registry,
 		// never the store, so shutdown doesn't wait for them.
 		kube.plan.start(ctx, newTracker(registry, setupBackoff, capStorage, capSecrets, capGateway, capAppPlatform, capIdentity))
+		runner.runner.Start(ctx)
 	} else {
 		log.Print("serendipd: all capabilities ready")
 	}
@@ -223,6 +227,9 @@ func run() error {
 		log.Print("serendipd: shutdown signal received")
 		<-engineDone
 		waitAlerts(alertsDone)
+		if runner != nil {
+			runner.waitIdle()
+		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -233,6 +240,9 @@ func run() error {
 	case err := <-errCh:
 		stop()
 		waitAlerts(alertsDone)
+		if runner != nil {
+			runner.waitIdle()
+		}
 		if err != nil {
 			return fmt.Errorf("serve: %w", err)
 		}
@@ -240,6 +250,9 @@ func run() error {
 	case err := <-engineErrCh:
 		stop()
 		waitAlerts(alertsDone)
+		if runner != nil {
+			runner.waitIdle()
+		}
 		return fmt.Errorf("reconcile engine: %w", err)
 	}
 }

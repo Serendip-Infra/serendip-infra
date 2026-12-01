@@ -137,6 +137,18 @@
     that could begin a Secret value (`runMask.cut`); the stored text is
     what readers were sent. Apply from chat uses `sendPrepared`, as a
     recommendation does.
+  - The built-in runner (`builtin.go`, spec 029 T011, `investigate/`)
+    reaches the API only through `Local`: it claims through the
+    authorizing mux as the job's `Requester` (the person who asked, as
+    resolved when they asked; opaque, made only by `requesterFrom`), and
+    makes every later call with the run token through the full `/v1`
+    middleware, so the gate, masking and read log apply as to any runner.
+    The built-in agent (`agent:serendip-ai`) is built in process only
+    by `Local.agent`, only for an automatic investigation, already
+    carrying `policy.Run{Investigation, Grants}` (Reader and Log Reader
+    at the Incident's owning scope); the run claim accepts that one
+    restricted caller and keeps its grants. Never build a `policy.Run`
+    caller anywhere else, and never hand the runner a store or provider.
 
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API

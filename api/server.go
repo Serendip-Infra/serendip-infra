@@ -100,6 +100,9 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// a shared handler.
 	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs)(apiMux.mux))
 	topMux.Handle("/v1/", v1)
+	if o.local != nil {
+		o.local.v1, o.local.inner = v1, apiMux.mux
+	}
 	if o.mcp {
 		// Without resource metadata a 401 names no document to read.
 		topMux.Handle(MCPPath, mcpEndpoint(v1, apiKeys, authn, o.runs, metadataURL))
@@ -281,8 +284,10 @@ type serverOptions struct {
 	// for the connection test, and the cluster's hardware for the tier.
 	chatModels ChatModelFactory
 	aiHardware HardwareReader
-	// turnRunner is the built-in runner's side of chat (T011).
-	turnRunner TurnRunner
+	// builtIn is the built-in runner (T011), and local its in-process
+	// door, filled by NewServer.
+	builtIn BuiltInRunner
+	local   *Local
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -588,7 +593,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	(&runHandler{sessions: opts.runs, incidents: incidentStore, tree: graph.NewSQLiteGraph(db), secrets: runSecretsFor, action: preparedAction}).Register(apiMux)
 	// Investigations for people, past causes (spec 029).
 	(&investigationsHandler{incidents: incidentStore, invs: investigationStore(db, bus), writer: opts.investigations,
-		inner: opts.inner, now: time.Now}).Register(apiMux)
+		inner: opts.inner, builtIn: opts.builtIn, now: time.Now}).Register(apiMux)
 	// The AI connection, the watchers' poll and the tier (spec 029).
 	if opts.runs == nil { // registering alone, as a route test does
 		opts.runs = newRunSessions(opts.investigations, investigationStore(db, bus))
@@ -608,6 +613,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		aiH.secrets = runSecretsFor.values
 	}
 	aiH.Register(apiMux)
+	if opts.local != nil {
+		opts.local.fill(investigationStore(db, bus), incidentStore, aiH)
+	}
 	// The Incident chat card (spec 029 plan decision 16): conversations
 	// private to their owner, answered by a runner through the turn hub.
 	msgStore := sqlite.NewStore[resource.IncidentMessageSpec, resource.IncidentMessageStatus](db, resource.KindIncidentMessage).SetBus(bus)
@@ -621,7 +629,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		tree:      graph.NewSQLiteGraph(db),
 		secrets:   runSecretsFor,
 		watchers:  aiH.watchers,
-		builtIn:   opts.turnRunner,
+		builtIn:   opts.builtIn,
 		action:    preparedAction,
 		inner:     opts.inner,
 		now:       func() time.Time { return time.Now().UTC() },

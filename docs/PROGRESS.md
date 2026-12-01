@@ -12,15 +12,64 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T010 done: catalogue, MCP investigate mode, CLI chat)
+Last updated: 2026-12-01 (spec 029 T011 done: the built-in runner)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T010 are done**
-(#426 to #435 closed). **Next: T011** (the built-in runner), then T012
-(the watcher) onwards.
+onwards are open, sub-issues of epic #70. **T001 to T011 are done**
+(#426 to #436 closed). **Next: T012** (the watcher), then T013 (the
+plugin) onwards.
+- **T011's outcome (2026-12-01):**
+  - `investigate/` (new top-level package): `method.md` and
+    `report.schema.json` (embedded; the schema's action enum is tested
+    against `catalog.PreparedActions()`), and `Runner` (implements
+    `api.BuiltInRunner`): one worker goroutine started for the first
+    job, gone when the queue (≤ 32, chat first) is empty; none at all
+    while the connection is disabled. Loop: tools = investigation tool
+    set (+ `submit_report` for reports), every call sent with the run
+    token (any catalogue operation is sent, so the **server** refuses
+    writes and Secret values), results fenced in `<serendip-data
+    read="N">`, capped 16 KiB, a fence can't be closed from inside;
+    25 tool calls; the connection's deadline; lease renewed every 2 min
+    (a refused renew stops the job). Text instead of a report → one
+    request with only `submit_report` and `tool_choice: required`
+    (RP-134), then `malformedReport`; a non-JSON or server-refused
+    report → `malformedReport`, no second attempt. Model errors →
+    `endpointUnreachable`/`timeout`/`runnerError` with no retry;
+    unreachable marks it not connected for 1 min. Chat: streams text
+    as deltas (200-char batches), final text cites `[read N]` (only
+    reads it made), submit; a refused delta (cancel) stops the model.
+  - `api/builtin.go`: `BuiltInRunner` (replaces T009's `TurnRunner`;
+    `WithBuiltInRunner`), `Requester` (opaque; the caller as resolved
+    when they asked), `TurnJob.As`, `InvestigationJob`, and `Local`
+    (`WithLocal`; filled by NewServer): `Enabled`, `Connection` (key
+    via the Secrets capability), `Pending` (automatic, in window),
+    `ClaimInvestigation`/`ClaimTurn` through the authorizing mux,
+    `Call` with the run token through the full `/v1` middleware.
+    Automatic runs claim as `agent:serendip-ai` with
+    `Run{Investigation, Grants: Reader + Log Reader at the Incident's
+    owning scope}`, built only by `Local.agent`, only for automatic
+    ones; the run claim accepts that caller and keeps its grants.
+    On-demand starts (runner "" or builtIn) are handed over when the
+    built-in runner is connected.
+  - The investigation claim answer now carries `purpose` and masked
+    `notes`. MCP tool results on a run end with "This is read N"
+    (`mcp.ReadHeader`), so the plugin can cite reads.
+  - `cmd/serendipd/wiring.go`: `wireBuiltInRunner` (bus: Investigation
+    events → `Kick`, AIConnection events → `ConnectionChanged`), wired
+    only with a cluster (masking needs Secrets); shutdown waits ≤ 15 s
+    for a job to stop before the store closes.
+  - Tests: `investigate/runner_test.go` (scripted model, fake API),
+    `api/builtin_test.go` (real API: agent principal and grants, the
+    delete/Secret value/out-of-scope read refused by the server and the
+    run going on, injected log line → no write, masked notes, on-demand
+    as the requester, chat turn), `cmd/serendipd/builtin_test.go` (no
+    connection → no runner goroutine). RP-139, a build-vs-adopt row.
+  - **Not done here:** the built-in chat answer prepares no actions
+    (text and citations only); live runs against a real model are
+    T018's.
 - **T010's outcome (2026-12-01):**
   - `api/catalog/investigate.go`: `RunTools()` = `investigation_claim`
     (always `runnerType: plugin`, optional `name`), `_renew`, `_submit`

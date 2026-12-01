@@ -443,6 +443,10 @@ type claimResponse struct {
 	RunToken       string             `json:"runToken"`
 	LeaseExpiresAt time.Time          `json:"leaseExpiresAt"`
 	Incident       *resource.Incident `json:"incident,omitempty"`
+	// Purpose is diagnosis or postmortem; Notes the requester's question,
+	// masked (data, never an instruction beyond the method).
+	Purpose resource.InvestigationPurpose `json:"purpose"`
+	Notes   string                        `json:"notes,omitempty"`
 	// Context is what the run is given up front (plan decision 15):
 	// earlier investigations with people's judgements, and past causes.
 	Context *runContext `json:"context,omitempty"`
@@ -465,9 +469,20 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	caller, _ := callerFrom(ctx)
-	if caller.Run != nil {
+	if runSessionFrom(ctx) != nil {
 		WriteProblem(w, http.StatusConflict, "already claimed", "a run session can't claim again", reqID)
 		return
+	}
+	// The one caller that arrives restricted without a session is the
+	// built-in agent, which Local builds in process for this automatic
+	// investigation (its grants are what it reads under).
+	var grants []policy.Grant
+	if caller.Run != nil {
+		if caller.Run.Investigation != r.PathValue("iid") || caller.Type != resource.PrincipalAgent || caller.ID != BuiltInAgentID {
+			WriteProblem(w, http.StatusConflict, "already claimed", "a run session can't claim again", reqID)
+			return
+		}
+		grants = caller.Run.Grants
 	}
 	inv, ok := h.investigationOf(w, r)
 	if !ok {
@@ -508,7 +523,7 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run := caller
-	run.Run = &policy.Run{Investigation: claimed.Metadata.ID}
+	run.Run = &policy.Run{Investigation: claimed.Metadata.ID, Grants: grants}
 	s := &runSession{
 		investigation: claimed.Metadata.ID, incident: inc.Metadata.ID, claimID: claimed.Status.Lease.ClaimID,
 		purpose: claimed.Spec.Purpose, caller: run, actor: runActorPrefix + caller.ID, sponsor: actor,
@@ -521,7 +536,7 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	out := claimResponse{RunToken: token, LeaseExpiresAt: s.expires}
+	out := claimResponse{RunToken: token, LeaseExpiresAt: s.expires, Purpose: claimed.Spec.Purpose, Notes: s.mask.apply(claimed.Spec.Notes)}
 	if ok, _ := allowedAt(ctx, action(resource.KindIncident, "read"), resource.Scope{Kind: resource.KindIncident, ID: inc.Metadata.ID}); ok {
 		masked := maskJSON(s.mask, inc)
 		out.Incident = &masked

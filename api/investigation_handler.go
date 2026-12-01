@@ -32,7 +32,10 @@ type investigationsHandler struct {
 	// inner is the authorizing mux, without the auth middleware: apply
 	// serves the prepared operation through it as the caller.
 	inner http.Handler
-	now   func() time.Time
+	// builtIn, when set and connected, is handed each new on-demand
+	// investigation that doesn't ask for a watcher.
+	builtIn BuiltInRunner
+	now     func() time.Time
 }
 
 func (h *investigationsHandler) Register(mux Mux) {
@@ -149,6 +152,10 @@ func (h *investigationsHandler) create(w http.ResponseWriter, r *http.Request, p
 	if err != nil {
 		writeStoreErr(w, r, err)
 		return
+	}
+	if h.builtIn != nil && (body.Runner == "" || body.Runner == resource.RunnerBuiltIn) && h.builtIn.Connected(ctx) {
+		h.builtIn.Investigate(InvestigationJob{IncidentID: inc.Metadata.ID, InvestigationID: created.Metadata.ID,
+			Purpose: purpose, Trigger: resource.TriggerOnDemand, Notes: body.Notes, As: requesterFrom(ctx)})
 	}
 	writeJSON(w, http.StatusCreated, created)
 }

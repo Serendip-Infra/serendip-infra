@@ -51,29 +51,16 @@ const (
 const noRunnerText = "No runner is connected to answer: enable the built-in runner (PUT /v1/ai/connection), " +
 	"or run `serendip investigate --watch` on your machine, then ask again."
 
-// TurnRunner is the built-in runner's side of the chat card (T011).
-type TurnRunner interface {
-	// Connected says whether it can answer a turn now.
-	Connected(ctx context.Context) bool
-	// Answer hands it a pending answer, which it claims in process. It
-	// must return at once (the question's request is waiting on it).
-	Answer(job TurnJob)
-}
-
 // TurnJob is a pending answer handed to the built-in runner.
 type TurnJob struct {
 	IncidentID     string
 	ConversationID string
 	MessageID      string
-	// Owner is the conversation's owner (an actor), whose roles the
-	// built-in runner reads with.
+	// Owner is the conversation's owner (an actor).
 	Owner string
-}
-
-// WithTurnRunner lets the built-in runner answer chat turns. Without it,
-// only the owner's watcher does.
-func WithTurnRunner(r TurnRunner) ServerOption {
-	return func(o *serverOptions) { o.turnRunner = r }
+	// As is the owner as they asked, whose roles the built-in runner
+	// reads with.
+	As Requester
 }
 
 // privateKinds are only ever shown to their owner, so the graph routes
@@ -94,7 +81,7 @@ type chatHandler struct {
 	tree     ownership
 	secrets  runSecrets
 	watchers *watchers
-	builtIn  TurnRunner
+	builtIn  BuiltInRunner
 	// action checks an answer's prepared action, as a report's.
 	action func(operation string, args json.RawMessage) error
 	inner  http.Handler
@@ -442,7 +429,7 @@ func (h *chatHandler) ask(w http.ResponseWriter, r *http.Request) {
 		// Unclaimed past the window, the answer fails as noRunner.
 		t.arm(turnClaimWindow, func() { h.expire(t) })
 		if runner == resource.RunnerBuiltIn {
-			h.builtIn.Answer(TurnJob{IncidentID: incident, ConversationID: c.Metadata.ID, MessageID: a.Metadata.ID, Owner: owner})
+			h.builtIn.Answer(TurnJob{IncidentID: incident, ConversationID: c.Metadata.ID, MessageID: a.Metadata.ID, Owner: owner, As: requesterFrom(ctx)})
 		}
 	}
 	writeJSON(w, http.StatusCreated, askResponse{Question: question, Answer: a})
@@ -640,6 +627,8 @@ func (h *chatHandler) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	caller, _ := callerFrom(ctx)
 	if caller.Run != nil {
+		// Only a run session carries Run here: a turn is never the
+		// built-in agent's.
 		WriteProblem(w, http.StatusConflict, "already claimed", "a run session can't claim again", reqID)
 		return
 	}

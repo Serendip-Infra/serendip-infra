@@ -17,6 +17,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -61,6 +62,10 @@ type Options struct {
 	// by operation name. Never arguments, results or headers. Nil discards.
 	Logger *slog.Logger
 }
+
+// ReadHeader numbers a run session's read (api's runReadHeader), so a
+// report can cite it.
+const ReadHeader = "Serendip-Read"
 
 // MaxResult bounds the API body put into one tool result: a model can't
 // use more, and the hardware this runs on shouldn't copy more.
@@ -229,6 +234,9 @@ func result(r Response) *sdk.CallToolResult {
 			fmt.Fprintf(&b, "\n\n[Truncated at %d of %d bytes: narrow the request, such as with a filter, limit or after.]", cut, size)
 		default:
 			b.Write(body)
+		}
+		if n, err := strconv.Atoi(r.Header.Get(ReadHeader)); err == nil && n > 0 {
+			fmt.Fprintf(&b, "\n\n[This is read %d of the run: cite it as read %d.]", n, n)
 		}
 		if id := r.Header.Get("Serendip-Approval-Id"); id != "" {
 			fmt.Fprintf(&b, "\n\nRecorded as approval %q.", id)
