@@ -155,6 +155,7 @@ purpose), **Closed** (fixed).
 | RP-132 | The watcher depends on the Claude Code CLI's flags and stream format | Compatibility | Watch | Spec 029 plan |
 | RP-133 | A report keeps parts that failed a check, marked or stripped, instead of being refused | Correctness | Decided | Spec 029 T001 |
 | RP-134 | `llama-server` ignores a named `tool_choice` | Compatibility | Accepted | Spec 029 T005 |
+| RP-135 | The Investigation reaper watches only what its writer changed | Correctness | Accepted | Spec 029 T006 |
 
 ---
 
@@ -3226,3 +3227,27 @@ The text below is the T013 record.
   The client still sends the named form for endpoints that honour it.
 - **Revisit:** when the pinned llama.cpp build changes, or another
   endpoint (Ollama, vLLM) is checked.
+
+## RP-135 — The Investigation reaper watches only what its writer changed
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-01 (spec 029
+  T006).
+- **What:** to keep the 30-second reaper from reading every stored
+  Investigation and its report each tick (plan decision 17's footprint),
+  it reads them all once at start, then only the IDs its writer has
+  made active or left un-notified. A state change written straight to
+  the store, around `reconcile.InvestigationWriter`, isn't reaped until
+  serendipd restarts.
+- **How it's handled:** every state change (create, claim, renew,
+  release, submit, fail, cancel) is a writer method, and the API (T007,
+  T008) must use them; a judgement doesn't change the state. The
+  `investigated` notification is deduped by the Investigation's ID on
+  the delivery and marked on the Investigation, so a retry never sends
+  twice. The one gap: serendipd stopping between queuing the delivery
+  and marking the Investigation, with over 50 deliveries on the
+  Incident since (old ones are dropped), could send it a second time.
+- **Also accepted:** the 20-per-Incident cap trims after the new one is
+  created, so a failed trim leaves 21 until the next create.
+- **Revisit:** if serendipd ever runs more than one writer (a second
+  `--role` replica), or a state change is found outside the writer.
+

@@ -188,6 +188,9 @@ const (
 	DeliveryEventSeverityRaised = "severityRaised"
 	// DeliveryEventReopened: a resolved Incident's Alert fired again.
 	DeliveryEventReopened = "reopened"
+	// DeliveryEventInvestigated: an automatic Investigation succeeded
+	// (spec 029 plan decision 9); the delivery's Ref is its ID.
+	DeliveryEventInvestigated = "investigated"
 )
 
 // AddDelivery appends d with the cap and order an Alert's deliveries have.

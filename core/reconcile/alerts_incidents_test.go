@@ -268,3 +268,49 @@ func TestAlertIncidents_RetentionPass(t *testing.T) {
 		t.Errorf("passes = %d after an hour, want 2", len(cutoffs))
 	}
 }
+
+// Spec 029 end to end in the evaluator: a rule with investigate on opens
+// an Incident with a pending automatic Investigation; its success is one
+// investigated notification on the Incident's channel, with the summary.
+func TestAlertIncidents_AutomaticInvestigationNotifies(t *testing.T) {
+	f := newIncidentFixture(t)
+	invs := sqlite.NewStore[resource.InvestigationSpec, resource.InvestigationStatus](f.db, resource.KindInvestigation)
+	f.stores.Investigations = invs
+	f.e, f.d = reconcile.NewAlertEvaluator(reconcile.AlertEvaluatorOptions{
+		Stores: f.stores, Provider: f.provider,
+		Installed:    func(context.Context) (bool, error) { return true, nil },
+		NextIncident: func(ctx context.Context) (int64, error) { return sqlite.NextSequence(ctx, f.db, "incident") },
+		Now:          func() time.Time { return f.now },
+	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: "http://localhost:8080"})
+	web := f.component("web")
+	r := f.grouped("web-cpu", web)
+	r.Spec.Incidents.Investigate = true
+	mustV(f.rules.Update(f.ctx, r))
+	f.fireAll(web)
+	f.d.Pass(f.ctx)
+	if n := f.notifier.count(); n != 1 {
+		t.Fatalf("sent %d, want the opening", n)
+	}
+	all := mustV(invs.List(f.ctx, store.ListOptions{}))
+	if len(all) != 1 || all[0].Status.State != resource.InvestigationPending {
+		t.Fatalf("investigations = %+v, want one pending", all)
+	}
+	w := f.e.Investigations()
+	c := mustV(w.Claim(f.ctx, all[0].Metadata.ID, resource.InvestigationRunner{Type: resource.RunnerBuiltIn, Principal: "system"}))
+	mustV(w.Submit(f.ctx, all[0].Metadata.ID, c.Status.Lease.ClaimID, reconcile.InvestigationResult{
+		Report: resource.InvestigationReport{Summary: "web's CPU limit is too low", Result: resource.ResultRootCauseIdentified},
+	}))
+	f.passes(2)
+	if n := f.notifier.count(); n != 2 {
+		t.Fatalf("sent %d, want the opening and one investigated", n)
+	}
+	m := f.notifier.sent[1]
+	if m.Event != resource.DeliveryEventInvestigated || m.Incident == nil || m.Incident.Investigation == nil ||
+		m.Incident.Investigation.ID != all[0].Metadata.ID || m.Detail != "web's CPU limit is too low" {
+		t.Errorf("message = %+v / %+v", m, m.Incident)
+	}
+	f.passes(3)
+	if n := f.notifier.count(); n != 2 {
+		t.Errorf("sent %d later, want still 2", n)
+	}
+}

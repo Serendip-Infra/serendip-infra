@@ -345,6 +345,10 @@ type AlertDelivery struct {
 	// ThreadRef is what a resolution replies to: Telegram's message_id
 	// or the email's Message-ID.
 	ThreadRef string `json:"threadRef,omitempty"`
+	// Ref is what an Incident's delivery is about beyond the Incident: the
+	// Investigation's ID for an investigated one (spec 029), so each
+	// Investigation is notified once.
+	Ref string `json:"ref,omitempty"`
 }
 
 // AlertStatus is the Alert's lifecycle, written by serendipd.

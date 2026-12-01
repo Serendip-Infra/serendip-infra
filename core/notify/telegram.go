@@ -96,6 +96,15 @@ func telegramText(m Message) string {
 		if m.Detail != "" {
 			b.WriteString("\n" + escapeHTML(oneLine(m.Detail, maxDetailLen)))
 		}
+	case EventInvestigated:
+		b.WriteString("<b>🔎 INVESTIGATED · " + escapeHTML(string(m.Severity)) + "</b>")
+		if p := place(); p != "" {
+			b.WriteString(" · " + p)
+		}
+		b.WriteString("\n" + escapeHTML(oneLine(m.Summary, resource.MaxAlertSummaryLen)))
+		if m.Detail != "" {
+			b.WriteString("\n" + escapeHTML(oneLine(m.Detail, maxDetailLen)))
+		}
 	case EventTest:
 		b.WriteString("<b>🧪 TEST</b>")
 		if m.Source != "" {

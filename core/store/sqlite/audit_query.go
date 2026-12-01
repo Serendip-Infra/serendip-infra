@@ -22,7 +22,7 @@ func AuditRowsFor(ctx context.Context, db *sql.DB, kind, id string, from, to tim
 		limit = MaxAuditRows
 	}
 	q := `SELECT id, actor, interface, kind, resource_id, before, after, at, policy_decision,
-		       request_id, actor_subject, actor_sponsor
+		       request_id, actor_subject, actor_sponsor, cause
 		FROM audit_log WHERE kind = ? AND resource_id = ? AND at >= ?`
 	args := []any{kind, id, from.UTC().Format(timeLayout)}
 	if !to.IsZero() {
@@ -39,10 +39,10 @@ func AuditRowsFor(ctx context.Context, db *sql.DB, kind, id string, from, to tim
 	var out []audit.Record
 	for rows.Next() {
 		var r audit.Record
-		var before, after, policy, reqID, subject, sponsor sql.NullString
+		var before, after, policy, reqID, subject, sponsor, cause sql.NullString
 		var at string
 		if err := rows.Scan(&r.ID, &r.Actor, &r.Interface, &r.Kind, &r.ResourceID, &before, &after, &at, &policy,
-			&reqID, &subject, &sponsor); err != nil {
+			&reqID, &subject, &sponsor, &cause); err != nil {
 			return nil, fmt.Errorf("sqlite: audit rows for %s %s: %w", kind, id, err)
 		}
 		if before.Valid {
@@ -55,7 +55,7 @@ func AuditRowsFor(ctx context.Context, db *sql.DB, kind, id string, from, to tim
 			p := policy.String
 			r.PolicyDecision = &p
 		}
-		r.RequestID, r.ActorSubject, r.ActorSponsor = reqID.String, subject.String, sponsor.String
+		r.RequestID, r.ActorSubject, r.ActorSponsor, r.Cause = reqID.String, subject.String, sponsor.String, cause.String
 		t, err := time.Parse(timeLayout, strings.TrimSpace(at))
 		if err != nil {
 			// Rows from before fixed-width timestamps (RP-010).

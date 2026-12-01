@@ -19,6 +19,9 @@ const (
 	EventFiring   = resource.DeliveryEventFiring
 	EventResolved = resource.DeliveryEventResolved
 	EventTest     = "test"
+	// EventInvestigated: an Incident's automatic Investigation succeeded
+	// (spec 029); Detail is the report's summary.
+	EventInvestigated = resource.DeliveryEventInvestigated
 )
 
 // maxDetailLen caps the caller's condition line, so a card stays well
@@ -67,6 +70,16 @@ type IncidentInfo struct {
 	Event  string
 	Alerts int
 	Firing int
+	// Investigation is set on an investigated notification (spec 029).
+	Investigation *InvestigationInfo
+}
+
+// InvestigationInfo is what an investigated notification says of the run.
+type InvestigationInfo struct {
+	ID string
+	// Result is rootCauseIdentified or noRootCauseIdentified.
+	Result  string
+	Summary string
 }
 
 // oneLine keeps a value on one line, capped at max runes.
@@ -132,6 +145,15 @@ type IncidentWebhookBody struct {
 	Version  string          `json:"version"`
 	Event    string          `json:"event"`
 	Incident WebhookIncident `json:"incident"`
+	// Investigation is set on an investigated event (spec 029).
+	Investigation *WebhookInvestigation `json:"investigation,omitempty"`
+}
+
+// WebhookInvestigation is the run an investigated event reports.
+type WebhookInvestigation struct {
+	ID      string `json:"id"`
+	Result  string `json:"result"`
+	Summary string `json:"summary"`
 }
 
 // WebhookIncident is the incident inside a serendip.incident.v1 body.
@@ -155,11 +177,15 @@ type WebhookIncident struct {
 // serendip.incident.v1.
 func webhookBody(m Message) ([]byte, error) {
 	if in := m.Incident; in != nil {
-		return json.Marshal(IncidentWebhookBody{Version: IncidentWebhookVersion, Event: in.Event, Incident: WebhookIncident{
+		b := IncidentWebhookBody{Version: IncidentWebhookVersion, Event: in.Event, Incident: WebhookIncident{
 			ID: m.AlertID, Number: in.Number, Title: in.Title, Severity: in.Severity, Status: in.Status,
 			Alerts: in.Alerts, Firing: in.Firing, Project: m.Project, Application: m.Application, Environment: m.Environment,
 			OpenedAt: m.StartedAt.UTC(), ResolvedAt: utcPtr(m.ResolvedAt), ConsoleURL: m.ConsoleURL,
-		}})
+		}}
+		if x := in.Investigation; x != nil {
+			b.Investigation = &WebhookInvestigation{ID: x.ID, Result: x.Result, Summary: x.Summary}
+		}
+		return json.Marshal(b)
 	}
 	return json.Marshal(WebhookBody{Version: WebhookVersion, Event: m.Event, Alert: WebhookAlert{
 		ID: m.AlertID, Rule: m.Rule, Severity: string(m.Severity), Summary: m.Summary, State: m.State,

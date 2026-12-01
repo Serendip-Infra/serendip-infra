@@ -187,7 +187,10 @@ type InvestigationStatus struct {
 	Status
 	State InvestigationState `json:"state"`
 	// RequestedBy is an actor, or "rule:<id>".
-	RequestedBy string                    `json:"requestedBy,omitempty"`
+	RequestedBy string `json:"requestedBy,omitempty"`
+	// RequestedAt starts the window (Spec.Window), which a lease that
+	// expires doesn't restart.
+	RequestedAt time.Time                 `json:"requestedAt"`
 	Runner      *InvestigationRunner      `json:"runner,omitempty"`
 	Lease       *InvestigationLease       `json:"lease,omitempty"`
 	StartedAt   *time.Time                `json:"startedAt,omitempty"`
@@ -201,6 +204,15 @@ type InvestigationStatus struct {
 	Validation []ReportProblem          `json:"validation,omitempty"`
 	Judgements *InvestigationJudgements `json:"judgements,omitempty"`
 	Usage      *InvestigationUsage      `json:"usage,omitempty"`
+	// Notified: an automatic one's success is queued to the Incident's
+	// channels (plan decision 9), so the reaper doesn't queue it again.
+	Notified bool `json:"notified,omitempty"`
+}
+
+// InvestigationWindowEnds is when a pending investigation stops waiting
+// for a runner.
+func InvestigationWindowEnds(i Investigation) time.Time {
+	return i.Status.RequestedAt.Add(i.Spec.Window())
 }
 
 type Investigation = Resource[InvestigationSpec, InvestigationStatus]

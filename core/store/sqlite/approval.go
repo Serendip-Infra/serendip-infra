@@ -203,6 +203,7 @@ func recordApproval(ctx context.Context, tx *sql.Tx, in store.ApprovalIntent, ta
 		RequestID:      audit.RequestIDFrom(ctx),
 		ActorSubject:   audit.SubjectFrom(ctx),
 		ActorSponsor:   audit.SponsorFrom(ctx),
+		Cause:          audit.CauseFrom(ctx),
 		PolicyDecision: audit.PolicyDecisionFrom(ctx),
 	}); err != nil {
 		return event.Event{}, err

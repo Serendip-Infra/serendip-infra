@@ -36,4 +36,8 @@ type Record struct {
 	// (spec 002, RequestIDFrom). Empty for mutations not made through the
 	// API (a direct core/store call, e.g. a test or a future reconciler).
 	RequestID string
+	// Cause is why the change was made, when it was made on behalf of
+	// something else (spec 029): "investigation:<iid>/recommendation:<rid>"
+	// for an applied recommendation. Empty otherwise.
+	Cause string
 }

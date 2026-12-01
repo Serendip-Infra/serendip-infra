@@ -12,15 +12,50 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T005 done: core/ai and the OpenAI-compatible provider, smoke-tested on llama-server)
+Last updated: 2026-12-01 (spec 029 T006 done: the Investigation writer, reaper, automatic creation, notification, audit cause)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T005 are done**
-(#426 to #430 closed). **Next: T006** (the Investigation writer,
-reaper, automatic creation and notification, in core), then T007 onwards.
+onwards are open, sub-issues of epic #70. **T001 to T006 are done**
+(#426 to #431 closed). **Next: T007** (run sessions, read log and
+masking, in `api`), then T008 onwards.
+- **T006's outcome (2026-12-01):**
+  - `core/reconcile/investigations.go`: `InvestigationWriter` with
+    `Create` (one active per Incident, `*ActiveInvestigationError` →
+    409; trims the oldest finished past 20 *after* the create, each
+    delete under a policy-made Approval), `CreateAutomatic`, `Claim`
+    (`ErrNotPending`), `Renew`/`Release`/`Submit`/`Fail` (all check
+    the claim ID, `ErrClaimGone`), `Cancel`, `Update`, and `Reap`/`Run`
+    (30 s; pending past the window → `failed: noRunner`; an expired
+    lease → `pending` with no claim, keeping the window, or `noRunner`
+    if the window passed too). Actor `system:investigations`.
+  - New status fields: `requestedAt` (starts the window;
+    `resource.InvestigationWindowEnds`) and `notified`.
+  - **The correlator** calls `IncidentCorrelatorOptions.Investigate`
+    only when it opens an Incident from a rule with `investigate`.
+    `AlertStores.Investigations` turns it on in `NewAlertEvaluator`;
+    `AlertEvaluator.Investigations()` hands the writer out.
+  - **Notification:** an automatic success adds one `investigated`
+    delivery per Incident channel, with `AlertDelivery.Ref` = the
+    Investigation's ID (dedupe), then marks `notified`; the reaper
+    retries a missed one. `core/notify`: `EventInvestigated`, its own
+    Telegram card and email subject ("[INVESTIGATED]"), and
+    `investigation {id, result, summary}` in `serendip.incident.v1`.
+  - **Audit:** migration 0012 (`audit_log.cause`), `audit.WithCause`/
+    `CauseFrom`, `audit.Record.Cause`, read by `AuditRowsFor`.
+  - RP-135: the reaper watches only what the writer changed (reads all
+    once at start).
+  - contract-guardian: pass; its cap-ordering note fixed, the
+    delivery-history dedupe gap noted in RP-135. Left as is, by design:
+    no `Conditions` on Investigation (state + reason, like Incident).
+  - **Carry to T007/T008:** every state change must go through the
+    writer (RP-135). Nothing starts `Run` yet: serendipd's wiring must
+    set `AlertStores.Investigations` and start
+    `e.Investigations().Run(ctx)`. The API's create maps
+    `*ActiveInvestigationError` to 409, and the claim to `ErrNotPending`
+    → 409.
 - **T005's outcome (2026-12-01):**
   - `core/ai`: `ChatModel` (`Chat` → `ChatStream` of `Delta`s),
     `Message`/`Tool`/`ToolCall`/`JSONSchemaFormat`/`Usage`, `Collect`

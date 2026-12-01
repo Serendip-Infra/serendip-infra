@@ -8,6 +8,7 @@ type interfaceKey struct{}
 type subjectKey struct{}
 type policyDecisionKey struct{}
 type sponsorKey struct{}
+type causeKey struct{}
 
 // WithPolicyDecision returns a context carrying the authorization decision
 // that allowed the request (spec 017 plan.md decision 8), recorded with
@@ -53,6 +54,19 @@ func WithSponsor(ctx context.Context, sponsor string) context.Context {
 func SponsorFrom(ctx context.Context) string {
 	sponsor, _ := ctx.Value(sponsorKey{}).(string)
 	return sponsor
+}
+
+// WithCause returns a context carrying why the request's changes are made
+// (spec 029 plan decision 10), read back by CauseFrom and recorded with
+// every mutation the request makes.
+func WithCause(ctx context.Context, cause string) context.Context {
+	return context.WithValue(ctx, causeKey{}, cause)
+}
+
+// CauseFrom returns the cause set by WithCause, or "" when there is none.
+func CauseFrom(ctx context.Context) string {
+	cause, _ := ctx.Value(causeKey{}).(string)
+	return cause
 }
 
 // WithActor returns a context carrying the given actor identity, read

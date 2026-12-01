@@ -267,6 +267,7 @@ func (s *Store[S, St]) createTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 		RequestID:      audit.RequestIDFrom(ctx),
 		ActorSubject:   audit.SubjectFrom(ctx),
 		ActorSponsor:   audit.SponsorFrom(ctx),
+		Cause:          audit.CauseFrom(ctx),
 		PolicyDecision: audit.PolicyDecisionFrom(ctx),
 	}); err != nil {
 		return fail(err)
@@ -374,6 +375,7 @@ func (s *Store[S, St]) Update(ctx context.Context, r resource.Resource[S, St]) (
 		RequestID:      audit.RequestIDFrom(ctx),
 		ActorSubject:   audit.SubjectFrom(ctx),
 		ActorSponsor:   audit.SponsorFrom(ctx),
+		Cause:          audit.CauseFrom(ctx),
 		PolicyDecision: audit.PolicyDecisionFrom(ctx),
 	}); err != nil {
 		return resource.Resource[S, St]{}, err
@@ -484,6 +486,7 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 		RequestID:      audit.RequestIDFrom(ctx),
 		ActorSubject:   audit.SubjectFrom(ctx),
 		ActorSponsor:   audit.SponsorFrom(ctx),
+		Cause:          audit.CauseFrom(ctx),
 		PolicyDecision: audit.PolicyDecisionFrom(ctx),
 	}); err != nil {
 		return err
@@ -613,6 +616,7 @@ func cascadeDeleteChild(ctx context.Context, tx *sql.Tx, ref graph.ResourceRef, 
 		RequestID:      audit.RequestIDFrom(ctx),
 		ActorSubject:   audit.SubjectFrom(ctx),
 		ActorSponsor:   audit.SponsorFrom(ctx),
+		Cause:          audit.CauseFrom(ctx),
 		PolicyDecision: audit.PolicyDecisionFrom(ctx),
 	})
 }
@@ -726,6 +730,7 @@ func RecordDenied(ctx context.Context, db *sql.DB, kind resource.Kind, resourceI
 		RequestID:      audit.RequestIDFrom(ctx),
 		ActorSubject:   audit.SubjectFrom(ctx),
 		ActorSponsor:   audit.SponsorFrom(ctx),
+		Cause:          audit.CauseFrom(ctx),
 	}); err != nil {
 		return err
 	}
@@ -741,11 +746,11 @@ func writeAudit(ctx context.Context, tx *sql.Tx, rec audit.Record) error {
 		policyDecision = *rec.PolicyDecision
 	}
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO audit_log (id, actor, interface, kind, resource_id, before, after, at, policy_decision, request_id, actor_subject, actor_sponsor)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO audit_log (id, actor, interface, kind, resource_id, before, after, at, policy_decision, request_id, actor_subject, actor_sponsor, cause)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		rec.ID, rec.Actor, rec.Interface, rec.Kind, rec.ResourceID,
 		nullableJSON(rec.Before), nullableJSON(rec.After), rec.At.Format(timeLayout), policyDecision,
-		nullableString(rec.RequestID), nullableString(rec.ActorSubject), nullableString(rec.ActorSponsor))
+		nullableString(rec.RequestID), nullableString(rec.ActorSubject), nullableString(rec.ActorSponsor), nullableString(rec.Cause))
 	if err != nil {
 		return fmt.Errorf("sqlite: write audit record: %w", err)
 	}

@@ -36,7 +36,7 @@ func RecordExternalChange(ctx context.Context, db *sql.DB, kind, resourceID stri
 		ID: id.New(), Actor: audit.ActorFrom(ctx), Interface: audit.InterfaceFrom(ctx),
 		Kind: kind, ResourceID: resourceID, After: after, At: time.Now().UTC(),
 		PolicyDecision: audit.PolicyDecisionFrom(ctx), RequestID: audit.RequestIDFrom(ctx),
-		ActorSubject: audit.SubjectFrom(ctx), ActorSponsor: audit.SponsorFrom(ctx),
+		ActorSubject: audit.SubjectFrom(ctx), ActorSponsor: audit.SponsorFrom(ctx), Cause: audit.CauseFrom(ctx),
 	}); err != nil {
 		return err
 	}
