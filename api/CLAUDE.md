@@ -122,7 +122,8 @@
     allowlist) through the authorizing mux without the middleware
     (`serverOptions.inner`) **as the caller**, with `audit.WithCause`;
     never call a store or provider for it directly. A destructive action
-    is refused (RP-137). An investigation is always returned through
+    (a delete, or scaling to zero) is never prepared: dropped at submit
+    by `preparedAction`, and refused at apply (RP-137). An investigation is always returned through
     `readView` (findings and reads the caller couldn't make are
     `{hidden, kind}`), never as the stored document.
 

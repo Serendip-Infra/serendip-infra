@@ -37,11 +37,12 @@ onwards are open, sub-issues of epic #70. **T001 to T008 are done**
     `audit.WithCause` (even a refused attempt's audit row carries it), and
     marks the recommendation `applied`. Route rule is
     `investigations/read`; the operation's own route decides.
-    **Deviation from plan decision 10 (RP-137):** a destructive action
-    (DELETE, or a body setting a replica count to 0) is refused (409),
-    not sent for an Approval: Approvals carry only `delete`, and the
-    allowlist has no delete. Promote's MCP `Destructive` hint isn't
-    constitution 5's sense, so it's sent. Needs the user's OK.
+    **Plan decision 10 narrowed (RP-137, the user's choice):** a report
+    never prepares a destructive action (a delete, or a body setting a
+    replica count to 0). Submit drops it, keeping the recommendation as
+    text; apply refuses one too (409). Scaling to 1 or more stays
+    allowed. Promote's MCP `Destructive` hint isn't constitution 5's
+    sense, so it's sent.
   - `api/catalog/investigations.go`: the operations (CLI and MCP; apply
     CLI-only, connection set/test CLI-only, `GET /v1/ai/work` on neither),
     the allowlist (`deployments_promote`, `deployments_update`,

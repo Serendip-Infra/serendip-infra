@@ -3279,23 +3279,29 @@ The text below is the T013 record.
 - **Revisit:** if a tool answer is found over a few MiB, or runs need
   to follow a stream.
 
-## RP-137 — Applying a destructive prepared action is refused, not sent for approval
+## RP-137 — An investigation never prepares a destructive action
 
 - **Kind:** correctness (a plan decision narrowed). **Status:**
-  Accepted, 2026-12-01 (spec 029 T008).
-- **What:** plan decision 10 says a destructive prepared action (a
-  delete, or scaling to zero) files an Approval as the caller instead
-  of being sent. Serendip's Approvals carry only the `delete` verb
-  (`resource.ApprovalVerbDelete`), and the allowlist (`deployments_promote`,
-  `deployments_update`, `components_update`) holds no delete, so the
-  only destructive action a report can prepare is an update that sets a
-  replica count to zero, which no Approval can carry out. Apply refuses
-  it (409, "destructive") and sends nothing (`api/investigation_handler.go`,
-  `scalesToZero`).
+  Accepted, 2026-12-01 (spec 029 T008; the user's choice).
+- **What:** plan decision 10 said a destructive prepared action (a
+  delete, or scaling to zero) files an Approval instead of being sent.
+  Serendip's Approvals carry only the `delete` verb, and the allowlist
+  (`deployments_promote`, `deployments_update`, `components_update`)
+  holds no delete, so the only destructive action a report could prepare
+  is an update setting a replica count to zero, which no Approval can
+  carry out.
+- **Decided:** a report never prepares one. At submit, the allowlist
+  check (`api/runsession.go` `preparedAction`, `scalesToZero`) drops a
+  delete or a scale to zero: the recommendation stays as text, with no
+  Apply, and `status.validation` says why. Apply refuses one too (409),
+  as a second guard. Scaling down to one or more stays a prepared
+  action. Why: zero replicas is an outage by design, and a report misled
+  by an injected log line shouldn't hand a tired person a one-click one.
 - **Also:** `deployments_promote` is marked destructive as an MCP hint
   (it replaces what runs), but it isn't destructive in constitution 5's
   sense, so apply sends it (criterion 12). A person can still scale to
   zero through the ordinary route, which has no Approval for it either
   (constitution 5's scale-to-zero is not yet enforced anywhere).
 - **Revisit:** when Approvals gain a verb for scale-to-zero (constitution
-  5), file one from apply instead of refusing.
+  5); even then, prepared actions stay non-destructive unless the user
+  decides otherwise.

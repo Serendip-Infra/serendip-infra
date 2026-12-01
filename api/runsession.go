@@ -532,10 +532,19 @@ func maskJSON[T any](m *runMask, v T) T {
 
 // preparedAction is the allowlist's check of a report's prepared action
 // (plan decision 10): an operation on it, with arguments its own Request
-// accepts.
+// accepts. An action that scales to zero is never prepared (the user's
+// choice, 2026-12-01, RP-137): it's an outage by design, and a misled
+// report shouldn't hand anyone a one-click one. Validation drops it and
+// keeps the recommendation as text.
 func preparedAction(operation string, args json.RawMessage) error {
-	_, err := catalog.PreparedRequest(operation, args)
-	return err
+	req, err := catalog.PreparedRequest(operation, args)
+	if err != nil {
+		return err
+	}
+	if req.Method == http.MethodDelete || scalesToZero(req.Body) {
+		return errors.New("a destructive action (a delete or scaling to zero) is never prepared; say it as advice instead")
+	}
+	return nil
 }
 
 // ownSession is the run session a renew, release or submit is made with:

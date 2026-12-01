@@ -152,33 +152,35 @@ func TestInvestigations_ApplyAsTheCaller(t *testing.T) {
 	}
 }
 
-// Scaling to zero is destructive (constitution 5): apply refuses it and
-// sends nothing, since an Approval carries only a delete (RP-137).
-func TestInvestigations_ApplyRefusesDestructive(t *testing.T) {
+// Scaling to zero is never prepared (RP-137): submit drops the action,
+// keeps the recommendation as text and records why, so there's nothing to
+// apply and the Deployment is untouched. An action off the allowlist is
+// dropped the same way.
+func TestInvestigations_ScaleToZeroIsNeverPrepared(t *testing.T) {
 	w := newRunWorld(t)
 	var dep resource.Deployment
 	_ = json.Unmarshal(w.send(t, "tok-owner", http.MethodGet, "/v1/deployments/"+w.dep, nil, http.StatusOK), &dep)
 	doc := map[string]any{"metadata": map[string]any{"name": "web", "resourceVersion": dep.Metadata.ResourceVersion,
 		"ownerRefs": dep.Metadata.OwnerRefs}, "spec": map[string]any{"component": w.web, "overrides": map[string]any{"config": map[string]any{"replicas": 0}}}}
-	iid := w.diagnosed(t, map[string]any{"operation": "deployments_update", "args": map[string]any{"id": w.dep, "resource": doc}})
-	got := w.do("tok-owner", http.MethodPost, w.invPath("/"+iid+"/recommendations/rec1/apply"), nil)
-	if got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "destructive") {
-		t.Fatalf("scale to zero: %d %s", got.Code, got.Body)
+	for _, action := range []map[string]any{
+		{"operation": "deployments_update", "args": map[string]any{"id": w.dep, "resource": doc}},
+		{"operation": "components_delete", "args": map[string]any{"id": w.web}},
+	} {
+		iid := w.diagnosed(t, action)
+		inv := w.get(t, iid)
+		rec := inv.Status.Report.Recommendations[0]
+		if rec.Action != nil || rec.Title == "" || len(inv.Status.Validation) == 0 {
+			t.Errorf("%s: action %+v, title %q, validation %+v", action["operation"], rec.Action, rec.Title, inv.Status.Validation)
+		}
+		got := w.do("tok-owner", http.MethodPost, w.invPath("/"+iid+"/recommendations/rec1/apply"), nil)
+		if got.Code != http.StatusConflict || !strings.Contains(got.Body.String(), "no prepared action") {
+			t.Errorf("%s: apply %d %s", action["operation"], got.Code, got.Body)
+		}
 	}
 	var after resource.Deployment
 	_ = json.Unmarshal(w.send(t, "tok-owner", http.MethodGet, "/v1/deployments/"+w.dep, nil, http.StatusOK), &after)
 	if after.Metadata.ResourceVersion != dep.Metadata.ResourceVersion {
 		t.Errorf("the Deployment changed: %d to %d", dep.Metadata.ResourceVersion, after.Metadata.ResourceVersion)
-	}
-	// An action off the allowlist was dropped at submit: nothing to apply.
-	iid2 := ""
-	{
-		w.send(t, "tok-owner", http.MethodPost, w.invPath("/"+iid+"/cancel"), nil, http.StatusConflict)
-		iid2 = w.diagnosed(t, map[string]any{"operation": "components_delete", "args": map[string]any{"id": w.web}})
-	}
-	if got := w.do("tok-owner", http.MethodPost, w.invPath("/"+iid2+"/recommendations/rec1/apply"), nil); got.Code != http.StatusConflict ||
-		!strings.Contains(got.Body.String(), "no prepared action") {
-		t.Errorf("dropped action: %d %s", got.Code, got.Body)
 	}
 }
 
