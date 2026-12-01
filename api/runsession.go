@@ -420,6 +420,9 @@ type claimResponse struct {
 	RunToken       string             `json:"runToken"`
 	LeaseExpiresAt time.Time          `json:"leaseExpiresAt"`
 	Incident       *resource.Incident `json:"incident,omitempty"`
+	// Context is what the run is given up front (plan decision 15):
+	// earlier investigations with people's judgements, and past causes.
+	Context *runContext `json:"context,omitempty"`
 }
 
 func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
@@ -497,24 +500,42 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	out := claimResponse{RunToken: token, LeaseExpiresAt: s.expires}
 	if ok, _ := allowedAt(ctx, action(resource.KindIncident, "read"), resource.Scope{Kind: resource.KindIncident, ID: inc.Metadata.ID}); ok {
-		masked := maskIncident(s.mask, inc)
+		masked := maskJSON(s.mask, inc)
 		out.Incident = &masked
+	}
+	if ok, _ := allowedAt(ctx, action(resource.KindInvestigation, "read"), resource.Scope{Kind: resource.KindInvestigation, ID: claimed.Metadata.ID}); ok {
+		rc, err := buildRunContext(ctx, h.incidents, h.sessions.invs, inc, claimed.Metadata.ID, h.sessions.now())
+		if err != nil {
+			// The claim stands; the run reads what it needs through tools.
+			log.Printf("api: claim %s: context unread (request %s): %v", claimed.Metadata.ID, reqID, err)
+		} else {
+			masked := maskJSON(s.mask, rc)
+			out.Context = &masked
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// maskIncident masks the Incident handed back with a claim, as any answer
-// on the session would be.
-func maskIncident(m *runMask, inc resource.Incident) resource.Incident {
-	b, err := json.Marshal(inc)
+// maskJSON masks what's handed back with a claim (the Incident, the
+// context), as any answer on the session would be.
+func maskJSON[T any](m *runMask, v T) T {
+	b, err := json.Marshal(v)
 	if err != nil {
-		return inc
+		return v
 	}
-	var out resource.Incident
+	var out T
 	if json.Unmarshal([]byte(m.apply(string(b))), &out) != nil {
-		return inc
+		return v
 	}
 	return out
+}
+
+// preparedAction is the allowlist's check of a report's prepared action
+// (plan decision 10): an operation on it, with arguments its own Request
+// accepts.
+func preparedAction(operation string, args json.RawMessage) error {
+	_, err := catalog.PreparedRequest(operation, args)
+	return err
 }
 
 // ownSession is the run session a renew, release or submit is made with:

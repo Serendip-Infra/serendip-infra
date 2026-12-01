@@ -12,15 +12,63 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T007 done: run sessions, the read log, masking, unreadable)
+Last updated: 2026-12-01 (spec 029 T008 done: investigation, history and AI routes)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T007 are done**
-(#426 to #432 closed). **Next: T008** (Investigation, history and AI
-routes, in `api`), then T009 onwards.
+onwards are open, sub-issues of epic #70. **T001 to T008 are done**
+(#426 to #433 closed). **Next: T009** (conversations and streaming, in
+`api`), then T010 onwards.
+- **T008's outcome (2026-12-01):**
+  - `api/investigation_handler.go`: `GET|POST /v1/incidents/{id}/investigations`
+    (start: on-demand diagnosis, 409 naming the active one), `GET …/{iid}`,
+    `…/{iid}/cancel` (409 when finished), `…/{iid}/judge` (merged verdicts
+    with `by`/`at`; unknown IDs or verdicts 400), `…/{iid}/recommendations/{rid}/apply`,
+    `POST /v1/incidents/{id}/postmortem/draft` (409 unless resolved or
+    closed), `GET /v1/incidents/{id}/history` (readable candidates first,
+    then `resource.PastCauses`). Every investigation answer goes through
+    `readView`: a finding, path or unreadable entry whose read the caller
+    couldn't make (the read route's own rule at its target) is
+    `{hidden, kind}`.
+  - **Apply** serves the prepared action through the authorizing mux
+    without the middleware (`serverOptions.inner`) as the caller, with
+    `audit.WithCause` (even a refused attempt's audit row carries it), and
+    marks the recommendation `applied`. Route rule is
+    `investigations/read`; the operation's own route decides.
+    **Deviation from plan decision 10 (RP-137):** a destructive action
+    (DELETE, or a body setting a replica count to 0) is refused (409),
+    not sent for an Approval: Approvals carry only `delete`, and the
+    allowlist has no delete. Promote's MCP `Destructive` hint isn't
+    constitution 5's sense, so it's sent. Needs the user's OK.
+  - `api/catalog/investigations.go`: the operations (CLI and MCP; apply
+    CLI-only, connection set/test CLI-only, `GET /v1/ai/work` on neither),
+    the allowlist (`deployments_promote`, `deployments_update`,
+    `components_update`) and `PreparedRequest`, used as
+    `runHandler.action` at submit. Tool set gains `incidents_history`,
+    `incidents_investigations_list|get`. `docs/cli-and-mcp.md` rows added
+    (its test needs them).
+  - **Claim** now also returns `context` (`earlier` finished
+    investigations with judgements, and `pastCauses`), masked, when the
+    claimant may read investigations.
+  - `api/ai_handler.go`: `GET|PUT /v1/ai/connection` (Owner at `/`; a
+    newly named key Secret needs `secrets/value/read` there; `source:
+    package` refused from clients), `POST /v1/ai/connection/test` (via
+    `WithChatModels`; 503 without), `GET /v1/ai/work` (authOnly; long
+    poll ≤ 30 s woken by the bus; automatic in `scope=` Project IDs or
+    `/`, on-demand `runner: watcher` of the same actor; each checked for
+    `investigations/run`; `messages: []` until T009), `GET /v1/ai` (tier,
+    watchers seen ≤ 10 min, built-in state, hint). Readiness always has
+    an `inference` entry (`runnerConnected`/`noRunner`).
+  - Timeline: `investigationStarted` / `investigationFinished` entries.
+  - serendipd: `AlertStores.Investigations` set, `WithInvestigations`
+    passed, the reaper runs in `alerting.run`, `WithChatModels` uses
+    `openaicompat`. `WithAIHardware` is unwired until T014 (tier shows
+    `tooSmall`). With no cluster (no alerting) nothing reaps.
+  - **Carry to T009:** `workResponse.Messages`, `runOwnRoutes` for the
+    delta route. **T010:** MCP investigate mode builds on the new tool
+    set. **T011:** `runContext` is what the built-in runner gets up front.
 - **T007's outcome (2026-12-01):**
   - `api/runsession.go`: `runSessions` (in memory, SHA-256 of
     `srun_` + 32 bytes, at most 8, `reserve` before the claim),

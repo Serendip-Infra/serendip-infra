@@ -3271,8 +3271,31 @@ The text below is the T013 record.
 - **One writer:** the API changes Investigations through
   `WithInvestigations` (the alert evaluator's writer). Without it the
   API uses a writer of its own, whose claims the evaluator's reaper
-  doesn't watch (RP-135): serendipd must pass it (T008/T011 wiring).
+  doesn't watch (RP-135). serendipd passes it since T008, and runs
+  its reaper beside the alert evaluator; with no cluster configured
+  (no alerting) there's no reaper, and a pending Investigation waits.
 - **Restart:** sessions are lost; the lease expires and the reaper puts
   the Investigation back to pending (plan decision 17).
 - **Revisit:** if a tool answer is found over a few MiB, or runs need
   to follow a stream.
+
+## RP-137 — Applying a destructive prepared action is refused, not sent for approval
+
+- **Kind:** correctness (a plan decision narrowed). **Status:**
+  Accepted, 2026-12-01 (spec 029 T008).
+- **What:** plan decision 10 says a destructive prepared action (a
+  delete, or scaling to zero) files an Approval as the caller instead
+  of being sent. Serendip's Approvals carry only the `delete` verb
+  (`resource.ApprovalVerbDelete`), and the allowlist (`deployments_promote`,
+  `deployments_update`, `components_update`) holds no delete, so the
+  only destructive action a report can prepare is an update that sets a
+  replica count to zero, which no Approval can carry out. Apply refuses
+  it (409, "destructive") and sends nothing (`api/investigation_handler.go`,
+  `scalesToZero`).
+- **Also:** `deployments_promote` is marked destructive as an MCP hint
+  (it replaces what runs), but it isn't destructive in constitution 5's
+  sense, so apply sends it (criterion 12). A person can still scale to
+  zero through the ordinary route, which has no Approval for it either
+  (constitution 5's scale-to-zero is not yet enforced anywhere).
+- **Revisit:** when Approvals gain a verb for scale-to-zero (constitution
+  5), file one from apply instead of refusing.

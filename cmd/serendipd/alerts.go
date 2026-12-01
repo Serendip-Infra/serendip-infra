@@ -61,6 +61,9 @@ func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider
 		// Incidents (spec 028): numbered once for the install.
 		Incidents: sqlite.NewStore[resource.IncidentSpec, resource.IncidentStatus](db, resource.KindIncident).
 			SetBus(bus).SetResourceUniqueKey(resource.IncidentNumberKey),
+		// Investigations (spec 029): automatic ones, and the writer the
+		// API and the reaper share.
+		Investigations: sqlite.NewStore[resource.InvestigationSpec, resource.InvestigationStatus](db, resource.KindInvestigation).SetBus(bus),
 	}
 	instances := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
 	client := notify.NewClient(notify.Options{})
@@ -138,14 +141,18 @@ func (t *alertTracing) EvaluateCondition(ctx context.Context, target reconcile.L
 	return t.lazyTracing.EvaluateCondition(ctx, target, c, window)
 }
 
-// run starts the evaluator, the delivery loop and the heartbeat. They
+// run starts the evaluator, the Investigation reaper, the delivery loop
+// and the heartbeat. They
 // stop with ctx; the returned channel closes once all have, so the store
 // isn't closed under a write.
 func (a *alerting) run(ctx context.Context) <-chan struct{} {
 	done := make(chan struct{})
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); a.evaluator.Run(ctx) }()
+	// The Investigation reaper (spec 029): the window, expired leases,
+	// and notifying automatic successes.
+	go func() { defer wg.Done(); a.evaluator.Investigations().Run(ctx) }()
 	go func() { defer wg.Done(); a.delivery.Run(ctx) }()
 	go func() { defer wg.Done(); a.heartbeat.Run(ctx) }()
 	go func() { wg.Wait(); close(done) }()

@@ -44,6 +44,9 @@ const (
 	tlComment         = "comment"
 	tlChange          = "change"
 	tlFull            = "full"
+	// Investigations (spec 029 plan decision 9), from the children.
+	tlInvestigationStarted  = "investigationStarted"
+	tlInvestigationFinished = "investigationFinished"
 )
 
 // Relations of a changed resource to the Incident.
@@ -85,6 +88,12 @@ type timelineEntry struct {
 	CommentID string     `json:"commentId,omitempty"`
 	Text      string     `json:"text,omitempty"`
 	EditedAt  *time.Time `json:"editedAt,omitempty"`
+	// Investigations: requested (started) and finished, with the
+	// report's summary. The summary is a runner's text, never instructions.
+	InvestigationID string `json:"investigationId,omitempty"`
+	Purpose         string `json:"purpose,omitempty"`
+	State           string `json:"state,omitempty"`
+	Reason          string `json:"reason,omitempty"`
 	// Changes, to the Incident (changed) or another resource (change).
 	Resource *resource.Scope `json:"resource,omitempty"`
 	Name     string          `json:"name,omitempty"`
@@ -177,6 +186,13 @@ func (h *incidentsHandler) buildTimeline(ctx context.Context, inc resource.Incid
 		out = append(out, timelineEntry{At: c.Metadata.CreatedAt, Type: tlComment, Actor: c.Status.Author,
 			CommentID: c.Metadata.ID, Text: c.Spec.Text, EditedAt: c.Status.EditedAt})
 	}
+	if h.investigations != nil {
+		invs, err := h.investigations.List(ctx, store.ListOptions{OwnerID: inc.Metadata.ID})
+		if err != nil {
+			return view, err
+		}
+		out = append(out, investigationEntries(invs)...)
+	}
 	refs, err := h.timelineResources(ctx, inc)
 	if err != nil {
 		return view, err
@@ -215,6 +231,26 @@ func (h *incidentsHandler) buildTimeline(ctx context.Context, inc resource.Incid
 		view.Entries = []timelineEntry{}
 	}
 	return view, nil
+}
+
+// investigationEntries are each investigation's request and, once it
+// finished, its end.
+func investigationEntries(invs []resource.Investigation) []timelineEntry {
+	var out []timelineEntry
+	for _, iv := range invs {
+		out = append(out, timelineEntry{At: iv.Status.RequestedAt, Type: tlInvestigationStarted, Actor: iv.Status.RequestedBy,
+			InvestigationID: iv.Metadata.ID, Purpose: string(iv.Spec.Purpose)})
+		if iv.Status.FinishedAt == nil {
+			continue
+		}
+		e := timelineEntry{At: *iv.Status.FinishedAt, Type: tlInvestigationFinished, InvestigationID: iv.Metadata.ID,
+			Purpose: string(iv.Spec.Purpose), State: string(iv.Status.State), Reason: iv.Status.Reason}
+		if iv.Status.Report != nil {
+			e.Summary = iv.Status.Report.Summary
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // readableSet is which of refs the caller may read. Unlike

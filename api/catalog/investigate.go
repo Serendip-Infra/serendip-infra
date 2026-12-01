@@ -1,15 +1,16 @@
 package catalog
 
 // investigationTools are the read operations an investigation run may use
-// (specs/029-ai-diagnosis plan decision 11): Incidents, their timeline and
-// comments; the graph, Components, Applications, Environments,
-// Deployments and their runtime, events and logs; stored logs and
-// metrics, traces, AlertRules and Alerts, readiness; Secrets' metadata,
-// never values. A run session may call nothing else but its own claim,
+// (specs/029-ai-diagnosis plan decision 11): Incidents, their timeline,
+// comments, past causes and investigations; the graph, Components,
+// Applications, Environments, Deployments and their runtime, events and
+// logs; stored logs and metrics, traces, AlertRules and Alerts,
+// readiness; Secrets' metadata, never values. A run session may call nothing else but its own claim,
 // renew, release and submit (api/runsession.go), and every entry must be
 // a read (TestInvestigationToolsAreReads).
 var investigationTools = []string{
 	"incidents_list", "incidents_get", "incidents_timeline", "incidents_comments_list",
+	"incidents_history", "incidents_investigations_list", "incidents_investigations_get",
 	"graph_children", "graph_dependents", "graph_blast_radius",
 	"components_list", "components_get", "components_dependencies",
 	"applications_list", "applications_get", "applications_topology",

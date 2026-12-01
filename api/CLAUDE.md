@@ -116,6 +116,15 @@
     otherwise), and masks every tool answer for Secret values
     (`runmask.go`) before it's sent or logged. A new route a run should
     read goes in the catalogue's tool set, never around the gate.
+  - Investigations for people (`investigation_handler.go`, spec 029
+    T008): every state change goes through the Investigation writer.
+    Apply serves a prepared action (`catalog.PreparedRequest`'s
+    allowlist) through the authorizing mux without the middleware
+    (`serverOptions.inner`) **as the caller**, with `audit.WithCause`;
+    never call a store or provider for it directly. A destructive action
+    is refused (RP-137). An investigation is always returned through
+    `readView` (findings and reads the caller couldn't make are
+    `{hidden, kind}`), never as the stored document.
 
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API

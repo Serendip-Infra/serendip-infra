@@ -51,13 +51,22 @@ func TestReadiness_ReportsEachCapability(t *testing.T) {
 	}
 }
 
-func TestReadiness_NilRegistryIsEmptyObject(t *testing.T) {
+// A nil registry reports no capability but spec 029's inference entry,
+// which the API always has: with no runner it isn't ready.
+func TestReadiness_NilRegistryReportsOnlyInference(t *testing.T) {
 	srv := api.NewServer(newTestDB(t), event.NewInProcessBus(), map[string]string{"key-alice": "alice"}, nil, nil, nil, nil)
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/v1/readiness", nil)
 	req.Header.Set("Authorization", "Bearer key-alice")
 	srv.Handler.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Body.String() != "{}\n" {
-		t.Errorf("status %d body %q, want 200 {}", w.Code, w.Body)
+	var got map[string]struct {
+		Ready  bool   `json:"ready"`
+		Reason string `json:"reason"`
+	}
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil {
+		t.Fatalf("status %d body %q", w.Code, w.Body)
+	}
+	if len(got) != 1 || got["inference"].Ready || got["inference"].Reason != "noRunner" {
+		t.Errorf("readiness = %+v, want only inference, not ready, noRunner", got)
 	}
 }

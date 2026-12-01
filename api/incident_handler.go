@@ -52,6 +52,9 @@ type incidentsHandler struct {
 	// tree and auditRows build the timeline (incident_timeline.go).
 	tree      timelineGraph
 	auditRows auditRowsFunc
+	// investigations are the Incident's children for the timeline (spec
+	// 029); nil leaves them out.
+	investigations store.Store[resource.InvestigationSpec, resource.InvestigationStatus]
 }
 
 func (h *incidentsHandler) Register(mux Mux) {

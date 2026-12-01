@@ -301,6 +301,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, alertingRoutes())
 	maps.Copy(t, templateRoutes())
 	maps.Copy(t, incidentRoutes())
+	maps.Copy(t, aiRoutes())
 	for kind, path := range resourcePaths {
 		t["POST /v1/"+path] = rule{action: action(kind, "write"), target: targetParent, kind: kind}
 		t["GET /v1/"+path] = rule{list: true, action: action(kind, "read"), kind: kind}
@@ -374,6 +375,33 @@ func incidentRoutes() map[string]rule {
 		"POST /v1/incidents/{id}/investigations/{iid}/renew":   {action: runAction, target: targetInvestigation, kind: inv},
 		"POST /v1/incidents/{id}/investigations/{iid}/release": {action: runAction, target: targetInvestigation, kind: inv},
 		"POST /v1/incidents/{id}/investigations/{iid}/submit":  {action: runAction, target: targetInvestigation, kind: inv},
+
+		// Investigations for people (plan decisions 10, 13 and 15). Apply
+		// needs only read here: the prepared operation is served through
+		// its own route as the caller, whose rule is the real check.
+		"GET /v1/incidents/{id}/investigations":                                    {action: action(inv, "read"), target: targetResource, kind: inc},
+		"POST /v1/incidents/{id}/investigations":                                   {action: action(inv, "write"), target: targetResource, kind: inc},
+		"GET /v1/incidents/{id}/investigations/{iid}":                              {action: action(inv, "read"), target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/cancel":                      {action: action(inv, "write"), target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/judge":                       {action: action(inv, "write"), target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/recommendations/{rid}/apply": {action: action(inv, "read"), target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/postmortem/draft":                                 {action: action(inv, "write"), target: targetResource, kind: inc},
+		"GET /v1/incidents/{id}/history":                                           {action: action(inc, "read"), target: targetResource, kind: inc},
+	}
+}
+
+// aiRoutes are spec 029's AI settings (plan decisions 6, 8 and 14). The
+// connection is decided at "/": its writes are Owner-only, as
+// Contributor's NotActions hold them back. The work poll needs only a
+// caller: it answers only the jobs the caller may run.
+func aiRoutes() map[string]rule {
+	read, write := policy.Action{Name: policy.ActionAIConnectionRead}, policy.Action{Name: policy.ActionAIConnectionWrite}
+	return map[string]rule{
+		"GET /v1/ai":                  {action: read, target: targetRoot},
+		"GET /v1/ai/connection":       {action: read, target: targetRoot},
+		"PUT /v1/ai/connection":       {action: write, target: targetRoot},
+		"POST /v1/ai/connection/test": {action: write, target: targetRoot},
+		"GET /v1/ai/work":             {authOnly: true},
 	}
 }
 

@@ -464,7 +464,8 @@ var operations = func() []Operation {
 					Description: "At most this many (default 100 on the CLI; at most and by default 20 for an AI agent)"})
 		}
 	}
-	return append(ops, incidentOperations()...)
+	ops = append(ops, incidentOperations()...)
+	return append(ops, investigationOperations()...)
 }()
 
 // maxMCPIncidents caps incidents_list for an AI agent: an Incident holds
@@ -687,6 +688,7 @@ var excluded = func() map[string]Exclusion {
 	for _, verb := range []string{"claim", "renew", "release", "submit"} {
 		e["POST /v1/incidents/{id}/investigations/{iid}/"+verb] = Exclusion{CLI: runnerOnly, MCP: runOnly}
 	}
+	investigationExclusions(e)
 	for _, k := range kinds {
 		if k.AI {
 			continue

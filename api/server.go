@@ -78,7 +78,9 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	migrateAPIKeys(engine, db, bus, apiKeys)
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db), versionIDIn(templateVersionStore(db, nil)))}
-	o.runs = newRunSessions(investigationWriter(db, bus, o.investigations), investigationStore(db, bus))
+	o.investigations = investigationWriter(db, bus, o.investigations)
+	o.runs = newRunSessions(o.investigations, investigationStore(db, bus))
+	o.inner = apiMux.mux
 	registerAPI(apiMux, db, bus, engine, approvals, secretReconciler, providers, console, o)
 
 	topMux := http.NewServeMux()
@@ -272,6 +274,13 @@ type serverOptions struct {
 	// it runs (spec 029); runs are the run sessions NewServer builds.
 	investigations *reconcile.InvestigationWriter
 	runs           *runSessions
+	// inner is the authorizing mux without the auth middleware: applying
+	// a recommendation serves its operation through it as the caller.
+	inner http.Handler
+	// chatModels and aiHardware are spec 029's: the inference provider
+	// for the connection test, and the cluster's hardware for the tier.
+	chatModels ChatModelFactory
+	aiHardware HardwareReader
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -540,10 +549,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 			func(ctx context.Context) (int64, error) {
 				return sqlite.NextSequence(ctx, db, resource.IncidentSequence)
 			})),
-		recordDenied: recordDeniedIn(db),
-		now:          time.Now,
-		deliver:      opts.incidentDeliver,
-		tree:         graph.NewSQLiteGraph(db),
+		recordDenied:   recordDeniedIn(db),
+		now:            time.Now,
+		deliver:        opts.incidentDeliver,
+		tree:           graph.NewSQLiteGraph(db),
+		investigations: investigationStore(db, bus),
 		auditRows: func(ctx context.Context, kind, id string, from, to time.Time, limit int) ([]audit.Record, error) {
 			return sqlite.AuditRowsFor(ctx, db, kind, id, from, to, limit)
 		},
@@ -573,7 +583,24 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	}
 	// Investigation runs (spec 029): claimed, renewed, released and
 	// submitted through run sessions, masked with the Secrets' values.
-	(&runHandler{sessions: opts.runs, incidents: incidentStore, tree: graph.NewSQLiteGraph(db), secrets: runSecretsFor}).Register(apiMux)
+	(&runHandler{sessions: opts.runs, incidents: incidentStore, tree: graph.NewSQLiteGraph(db), secrets: runSecretsFor, action: preparedAction}).Register(apiMux)
+	// Investigations for people, past causes (spec 029).
+	(&investigationsHandler{incidents: incidentStore, invs: investigationStore(db, bus), writer: opts.investigations,
+		inner: opts.inner, now: time.Now}).Register(apiMux)
+	// The AI connection, the watchers' poll and the tier (spec 029).
+	aiH := &aiHandler{
+		conns:     sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus),
+		invs:      investigationStore(db, bus),
+		incidents: incidentStore,
+		models:    opts.chatModels,
+		hardware:  opts.aiHardware,
+		bus:       bus,
+		now:       func() time.Time { return time.Now().UTC() },
+	}
+	if runSecretsFor.values != nil {
+		aiH.secrets = runSecretsFor.values
+	}
+	aiH.Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
 	secretsStatusHandler{reporter: opts.secretsStatus}.Register(apiMux)
 
@@ -590,7 +617,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		now: time.Now,
 	}).Register(apiMux)
 	NewRegistryHandler(registry.NewCapabilityRegistry(capStore)).Register(apiMux)
-	NewReadinessHandler(providers).Register(apiMux)
+	readiness := NewReadinessHandler(providers)
+	readiness.inference = aiH.readiness
+	readiness.Register(apiMux)
 	(&AuthorizationHandler{
 		engine:       engine,
 		assignments:  sqlite.NewStore[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus](db, resource.KindRoleAssignment).SetBus(bus),
