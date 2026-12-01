@@ -33,7 +33,10 @@ plugin) onwards.
     writes and Secret values), results fenced in `<serendip-data
     read="N">`, capped 16 KiB, a fence can't be closed from inside;
     25 tool calls; the connection's deadline; lease renewed every 2 min
-    (a refused renew stops the job). Text instead of a report → one
+    (a refused renew stops the job). **A cancel stops the model at
+    once** (follow-up commit): each job watches its own Investigation or
+    chat answer on the bus (`investigate/watch.go`) and, on its event,
+    reads `Local.InvestigationEnded`/`TurnEnded` off the bus goroutine. Text instead of a report → one
     request with only `submit_report` and `tool_choice: required`
     (RP-134), then `malformedReport`; a non-JSON or server-refused
     report → `malformedReport`, no second attempt. Model errors →

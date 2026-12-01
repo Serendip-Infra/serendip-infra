@@ -133,6 +133,7 @@ type Local struct {
 	inner     http.Handler
 	invs      store.Store[resource.InvestigationSpec, resource.InvestigationStatus]
 	incidents store.Store[resource.IncidentSpec, resource.IncidentStatus]
+	msgs      store.Store[resource.IncidentMessageSpec, resource.IncidentMessageStatus]
 	ai        *aiHandler
 	now       func() time.Time
 }
@@ -143,10 +144,45 @@ func NewLocal() *Local { return &Local{} }
 // fill sets the stores; NewServer sets v1 and inner after registering
 // the routes, before it returns.
 func (l *Local) fill(invs store.Store[resource.InvestigationSpec, resource.InvestigationStatus],
-	incidents store.Store[resource.IncidentSpec, resource.IncidentStatus], ai *aiHandler) {
+	incidents store.Store[resource.IncidentSpec, resource.IncidentStatus],
+	msgs store.Store[resource.IncidentMessageSpec, resource.IncidentMessageStatus], ai *aiHandler) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.invs, l.incidents, l.ai, l.now = invs, incidents, ai, time.Now
+	l.invs, l.incidents, l.msgs, l.ai, l.now = invs, incidents, msgs, ai, time.Now
+}
+
+// InvestigationEnded says whether a claimed investigation is no longer
+// running (cancelled, finished, or put back by the reaper), so the
+// runner stops its model at once rather than at its next call. It only
+// reads.
+func (l *Local) InvestigationEnded(ctx context.Context, iid string) (bool, error) {
+	if !l.filled() {
+		return false, nil
+	}
+	inv, err := l.invs.Get(ctx, iid)
+	if errors.Is(err, store.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return inv.Status.State != resource.InvestigationRunning, nil
+}
+
+// TurnEnded says whether a claimed chat answer has finished (cancelled,
+// or failed by its timer). It only reads.
+func (l *Local) TurnEnded(ctx context.Context, mid string) (bool, error) {
+	if !l.filled() {
+		return false, nil
+	}
+	m, err := l.msgs.Get(ctx, mid)
+	if errors.Is(err, store.ErrNotFound) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return m.Status.State.Finished(), nil
 }
 
 func (l *Local) filled() bool {

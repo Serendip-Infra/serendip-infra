@@ -606,7 +606,7 @@ type builtInRunner struct {
 // to the connection, only makes it look.
 func wireBuiltInRunner(bus event.Bus, models investigate.ModelFactory) *builtInRunner {
 	local := api.NewLocal()
-	r := investigate.New(investigate.Config{API: local, Models: models})
+	r := investigate.New(investigate.Config{API: local, Models: models, Bus: bus})
 	stopInv := bus.Subscribe(resource.KindInvestigation, func(e event.Event) {
 		if e.Type != event.EventDeleted {
 			r.Kick()

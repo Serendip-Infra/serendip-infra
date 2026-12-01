@@ -613,12 +613,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		aiH.secrets = runSecretsFor.values
 	}
 	aiH.Register(apiMux)
-	if opts.local != nil {
-		opts.local.fill(investigationStore(db, bus), incidentStore, aiH)
-	}
 	// The Incident chat card (spec 029 plan decision 16): conversations
 	// private to their owner, answered by a runner through the turn hub.
 	msgStore := sqlite.NewStore[resource.IncidentMessageSpec, resource.IncidentMessageStatus](db, resource.KindIncidentMessage).SetBus(bus)
+	if opts.local != nil {
+		opts.local.fill(investigationStore(db, bus), incidentStore, msgStore, aiH)
+	}
 	(&chatHandler{
 		incidents: incidentStore,
 		convs:     sqlite.NewStore[resource.IncidentConversationSpec, resource.IncidentConversationStatus](db, resource.KindIncidentConversation).SetBus(bus),

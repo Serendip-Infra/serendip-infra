@@ -48,6 +48,7 @@ func (r *Runner) investigate(base context.Context, conn api.LocalConnection, mod
 	ctx, cancel := context.WithTimeout(base, conn.Spec.Timeout())
 	defer cancel()
 	go s.keepAlive(ctx, r.cfg.RenewEvery, cancel)
+	defer r.watch(ctx, cancel, resource.KindInvestigation, j.InvestigationID, r.cfg.API.InvestigationEnded)()
 
 	purpose := cmpPurpose(c.Purpose, j.Purpose)
 	msgs := []ai.Message{
@@ -262,6 +263,7 @@ func (r *Runner) answer(base context.Context, conn api.LocalConnection, model ai
 	ctx, cancel := context.WithTimeout(base, conn.Spec.Timeout())
 	defer cancel()
 	go s.keepAlive(ctx, r.cfg.RenewEvery, cancel)
+	defer r.watch(ctx, cancel, resource.KindIncidentMessage, t.MessageID, r.cfg.API.TurnEnded)()
 
 	text, err := r.converse(ctx, cancel, conn, model, s, chatMessages(c))
 	if err == nil {

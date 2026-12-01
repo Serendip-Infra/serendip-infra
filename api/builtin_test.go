@@ -32,12 +32,20 @@ type scriptModel struct {
 	steps [][]ai.ToolCall
 	text  string
 	sent  [][]ai.Message
+	// block makes every request wait until it's cancelled.
+	block bool
 }
 
-func (m *scriptModel) Chat(_ context.Context, req ai.ChatRequest) (ai.ChatStream, error) {
+func (m *scriptModel) Chat(ctx context.Context, req ai.ChatRequest) (ai.ChatStream, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.sent = append(m.sent, slices.Clone(req.Messages))
+	if m.block {
+		m.mu.Unlock()
+		<-ctx.Done()
+		m.mu.Lock()
+		return nil, &ai.Error{Kind: ai.ErrCancelled, Message: "cancelled", Err: ctx.Err()}
+	}
 	var ds []ai.Delta
 	if len(m.steps) == 0 {
 		ds = append(ds, ai.Delta{Content: m.text})
@@ -79,6 +87,20 @@ func (s *scriptStream) Recv() (ai.Delta, error) {
 
 func (s *scriptStream) Close() error { return nil }
 
+func (m *scriptModel) asked() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.sent)
+}
+
+// lateRunner hands the API a runner built after the server, so the runner
+// can watch the server's bus.
+type lateRunner struct{ r *investigate.Runner }
+
+func (l *lateRunner) Connected(ctx context.Context) bool { return l.r.Connected(ctx) }
+func (l *lateRunner) Answer(j api.TurnJob)               { l.r.Answer(j) }
+func (l *lateRunner) Investigate(j api.InvestigationJob) { l.r.Investigate(j) }
+
 func call(id, name string, args map[string]any) ai.ToolCall {
 	b, _ := json.Marshal(args)
 	return ai.ToolCall{ID: id, Name: name, Arguments: string(b)}
@@ -89,8 +111,10 @@ func call(id, name string, args map[string]any) ai.ToolCall {
 func newBuiltInWorld(t *testing.T, m ai.ChatModel) (*runWorld, *investigate.Runner) {
 	t.Helper()
 	local := api.NewLocal()
-	r := investigate.New(investigate.Config{API: local, Models: func(string, string) ai.ChatModel { return m }, Logf: t.Logf})
-	w := newRunWorld(t, api.WithLocal(local), api.WithBuiltInRunner(r))
+	late := &lateRunner{}
+	w := newRunWorld(t, api.WithLocal(local), api.WithBuiltInRunner(late))
+	r := investigate.New(investigate.Config{API: local, Models: func(string, string) ai.ChatModel { return m }, Logf: t.Logf, Bus: w.bus})
+	late.r = r
 	w.send(t, "tok-owner", http.MethodPut, "/v1/ai/connection",
 		map[string]any{"spec": map[string]any{"enabled": true, "baseURL": "http://model.invalid/v1", "model": "m"}}, http.StatusCreated)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -250,4 +274,56 @@ func TestBuiltIn_AgentOnlyForAutomatic(t *testing.T) {
 	if st := w.get(t, iid).Status.State; st != resource.InvestigationPending {
 		t.Fatalf("state %s", st)
 	}
+}
+
+// A person's cancel stops the built-in runner's model at once (the bus),
+// long before its next lease renewal: for an investigation and for a chat
+// answer.
+func TestBuiltIn_CancelStopsTheModel(t *testing.T) {
+	m := &scriptModel{block: true}
+	w, r := newBuiltInWorld(t, m)
+	waitAsked := func(n int) {
+		t.Helper()
+		for deadline := time.Now().Add(10 * time.Second); m.asked() < n; {
+			if time.Now().After(deadline) {
+				t.Fatal("the model was never asked")
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	stopsSoon := func() {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := r.Idle(ctx); err != nil {
+			t.Fatal("the cancel didn't stop the model")
+		}
+	}
+
+	var inv resource.Investigation
+	if err := json.Unmarshal(w.send(t, "tok-responder", http.MethodPost, "/v1/incidents/"+w.incident+"/investigations", nil, http.StatusCreated), &inv); err != nil {
+		t.Fatal(err)
+	}
+	waitAsked(1)
+	w.send(t, "tok-responder", http.MethodPost, "/v1/incidents/"+w.incident+"/investigations/"+inv.Metadata.ID+"/cancel", nil, http.StatusOK)
+	stopsSoon()
+	if got := w.get(t, inv.Metadata.ID); got.Status.State != resource.InvestigationCancelled {
+		t.Fatalf("state %s (%s)", got.Status.State, got.Status.Reason)
+	}
+
+	var c resource.IncidentConversation
+	if err := json.Unmarshal(w.send(t, "tok-responder", http.MethodPost, "/v1/incidents/"+w.incident+"/conversations",
+		map[string]any{"title": "why?"}, http.StatusCreated), &c); err != nil {
+		t.Fatal(err)
+	}
+	base := "/v1/incidents/" + w.incident + "/conversations/" + c.Metadata.ID + "/messages"
+	var a struct {
+		Answer resource.IncidentMessage `json:"answer"`
+	}
+	if err := json.Unmarshal(w.send(t, "tok-responder", http.MethodPost, base, map[string]any{"text": "why?"}, http.StatusCreated), &a); err != nil {
+		t.Fatal(err)
+	}
+	waitAsked(2)
+	w.send(t, "tok-responder", http.MethodPost, base+"/"+a.Answer.Metadata.ID+"/cancel", nil, http.StatusOK)
+	stopsSoon()
 }

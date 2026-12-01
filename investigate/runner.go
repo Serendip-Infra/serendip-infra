@@ -19,6 +19,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/ai"
+	"github.com/serendip-infra/serendip-infra/core/event"
 )
 
 // Method is the investigation method, which every runner follows (the
@@ -57,6 +58,10 @@ type API interface {
 	ClaimInvestigation(ctx context.Context, job api.InvestigationJob) api.LocalResponse
 	ClaimTurn(ctx context.Context, job api.TurnJob) api.LocalResponse
 	Call(ctx context.Context, runToken, method, path string, body []byte) api.LocalResponse
+	// InvestigationEnded and TurnEnded say whether a claimed job has
+	// stopped running (cancelled, finished, reaped). They only read.
+	InvestigationEnded(ctx context.Context, iid string) (bool, error)
+	TurnEnded(ctx context.Context, mid string) (bool, error)
 }
 
 // ModelFactory builds the chat model for a connection.
@@ -73,6 +78,10 @@ type Config struct {
 	Now func() time.Time
 	// RenewEvery overrides renewEvery (tests).
 	RenewEvery time.Duration
+	// Bus, when set, stops a job's model as soon as its Investigation
+	// or chat answer changes to ended (a cancel), instead of at the
+	// runner's next call to the API.
+	Bus event.Bus
 }
 
 // job is one unit of work: an investigation or a chat turn.

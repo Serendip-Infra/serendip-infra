@@ -16,6 +16,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/api/catalog"
 	"github.com/serendip-infra/serendip-infra/core/ai"
+	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
@@ -115,6 +116,7 @@ type fakeAPI struct {
 	timeout  int
 	respond  func(c call) (api.LocalResponse, bool)
 	messages []resource.IncidentMessage
+	ended    bool
 }
 
 func (f *fakeAPI) Enabled(context.Context) bool {
@@ -128,6 +130,16 @@ func (f *fakeAPI) Connection(context.Context) (api.LocalConnection, error) {
 		return api.LocalConnection{}, api.ErrNoConnection
 	}
 	return api.LocalConnection{Spec: resource.AIConnectionSpec{Enabled: true, BaseURL: "http://model", Model: "m", TimeoutMinutes: f.timeout}}, nil
+}
+
+func (f *fakeAPI) InvestigationEnded(context.Context, string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ended, nil
+}
+
+func (f *fakeAPI) TurnEnded(ctx context.Context, id string) (bool, error) {
+	return f.InvestigationEnded(ctx, id)
 }
 
 func (f *fakeAPI) Pending(context.Context) ([]api.InvestigationJob, error) {
@@ -574,5 +586,59 @@ func TestRenewRefusedStops(t *testing.T) {
 	wait(t, r)
 	if len(f.own("release")) != 0 || len(f.own("submit")) != 0 {
 		t.Fatal("a cancelled run released or submitted")
+	}
+}
+
+// A cancel stops the model at once: the job's own event is enough, with
+// no renewal due for an hour. Another resource's event doesn't.
+func TestCancelStopsTheModelAtOnce(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		kind resource.Kind
+		id   string
+		turn bool
+	}{
+		{"investigation", resource.KindInvestigation, "inv1", false},
+		{"chat answer", resource.KindIncidentMessage, "m2", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			bus := event.NewInProcessBus()
+			f := &fakeAPI{enabled: true}
+			m := &script{block: true}
+			r := New(Config{API: f, Models: func(string, string) ai.ChatModel { return m }, Logf: t.Logf, RenewEvery: time.Hour, Bus: bus})
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			r.Start(ctx)
+			if c.turn {
+				r.Answer(api.TurnJob{IncidentID: "inc1", ConversationID: "c1", MessageID: c.id})
+			} else {
+				r.Investigate(api.InvestigationJob{IncidentID: "inc1", InvestigationID: c.id})
+			}
+			for deadline := time.Now().Add(5 * time.Second); len(m.requests()) == 0; {
+				if time.Now().After(deadline) {
+					t.Fatal("the model was never asked")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			f.mu.Lock()
+			f.ended = true
+			f.mu.Unlock()
+			bus.Publish(event.Event{Type: event.EventUpdated, Kind: c.kind, ID: "someone-else"})
+			time.Sleep(50 * time.Millisecond)
+			if !r.Active() {
+				t.Fatal("another resource's event stopped the job")
+			}
+			start := time.Now()
+			bus.Publish(event.Event{Type: event.EventUpdated, Kind: c.kind, ID: c.id})
+			wctx, done := context.WithTimeout(context.Background(), 2*time.Second)
+			defer done()
+			if err := r.Idle(wctx); err != nil {
+				t.Fatal("the cancel didn't stop the model")
+			}
+			if len(f.own("release")) != 0 || len(f.own("submit")) != 0 {
+				t.Fatal("a cancelled job released or submitted")
+			}
+			t.Logf("stopped %v after the event", time.Since(start))
+		})
 	}
 }
