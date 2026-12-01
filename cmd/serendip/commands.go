@@ -682,6 +682,9 @@ AI assistants:
   incidents chat <incident> [--conversation ID] [--title TEXT]
                           ask about an Incident interactively; answers stream as they're
                           written (the incident is its ID or INC-n)
+  investigate --watch [--scope PROJECT_ID|/]... [--name NAME] [--plugin-dir DIR]
+                          run investigations and chat answers with Claude Code on this
+                          machine, as you, until Ctrl-C
 
 Commands:
 `)

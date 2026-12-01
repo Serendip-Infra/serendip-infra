@@ -345,9 +345,11 @@ three run tools:**
   result ends with its number ("This is read N of the run: cite it as
   read N"), from the API's `Serendip-Read` header.
 - **After a submit** the token is dropped.
-- **`--run-token-stdin`** takes a token the watcher already claimed from
-  standard input's first line (the MCP protocol follows it), and needs no
-  sign-in. The token never goes in an argument or a file.
+- **`--run-token-stdin`** takes a token already claimed from standard
+  input's first line (the MCP protocol follows it), and needs no sign-in.
+  The token never goes in an argument or a file.
+- **`serendip mcp --relay`** is what the watcher's runs start (below): it
+  only carries the protocol to the watcher, which serves it.
 
 Neither the CLI nor plain MCP has claim, renew, submit or release: they're
 a runner's calls.
@@ -367,6 +369,45 @@ an AI never does. Conversations are private: nobody else, an Owner
 included, can read them. `/quit` or the end of input leaves; Ctrl-C
 cancels an answer under way. `INC-n` is looked up among the newest 500
 Incidents you may read; an Incident's ID works too.
+
+## The watcher: `serendip investigate --watch` (spec 029)
+
+```
+serendip investigate --watch                       # runs and chats you ask for
+serendip investigate --watch --scope <project-id>  # plus automatic runs there
+serendip investigate --watch --scope / --name ops-laptop
+```
+
+Runs investigations and chat answers with Claude Code on your machine, as
+you (your sign-in, your roles), one at a time, until Ctrl-C. It long-polls
+`GET /v1/ai/work`, which also shows it on the AI page.
+
+- **Start-up** stops with a plain message when `claude` isn't on `PATH`,
+  is older than 2.x, or lacks a flag the watcher passes.
+- **An investigation:** it claims as you, then runs `claude -p
+  "/serendip-investigate INC-n --claimed --incident <id> --investigation
+  <iid>"` (the plugin's skill) with only Serendip's MCP server
+  (`--strict-mcp-config`), no built-in tool that runs commands, edits,
+  reads files or reaches the web, `--permission-mode dontAsk`,
+  `--permission-prompts none` and `--max-turns 40`. The lease is renewed
+  every 60 s.
+- **The run token stays in the watcher.** The run's MCP config starts
+  `serendip mcp --relay`, which connects to a loopback port the watcher
+  opened for this run and presents a one-run key from `SERENDIP_RELAY`
+  (set only on that `claude`). The watcher serves the run's MCP server
+  itself, with the token; `investigation_claim` answers with the claim
+  already made. Neither the token nor the key is in an argument or a file.
+- **`ANTHROPIC_API_KEY` is never passed** to `claude`: when set it wins
+  over a subscription sign-in and would bill the API.
+- **How a run ends:** the skill's submit; a plan limit ("You've hit your
+  … limit · resets …") releases it as `planLimit`, so it goes back to
+  `pending`; past 30 minutes, `timeout`; anything else, `runnerError` with
+  claude's message. Stopping the watcher lets the lease expire.
+- **Chat answers** stream Claude Code's text (not a subagent's) to the
+  answer as it's written, and cite the reads they name that the run made.
+  The first answer in a conversation gets the Incident and earlier
+  messages as data; later ones `--resume` its Claude Code session, kept
+  in `<config>/watcher/sessions.json` (owner-only, IDs only).
 
 Asking and streaming are the CLI's and the console's only. An assistant
 has its own chat, so MCP has neither; it can read your conversations.

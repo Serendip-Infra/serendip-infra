@@ -154,6 +154,13 @@ func runWith(ctx context.Context, args []string, e env) int {
 			fmt.Fprintln(e.stderr, "serendip:", err)
 			return exitUsage
 		}
+		if o.relay {
+			if err := runRelay(ctx, e.getenv, e.stdin, e.stdout); err != nil {
+				fmt.Fprintln(e.stderr, "serendip mcp:", err)
+				return exitError
+			}
+			return exitOK
+		}
 		in := bufio.NewReader(e.stdin)
 		if o.runTokenStdin {
 			if o.runToken, err = readRunToken(in); err != nil {
@@ -183,6 +190,13 @@ func runWith(ctx context.Context, args []string, e env) int {
 		return exitOK
 	}
 
+	if rest[0] == "investigate" {
+		if g.help {
+			watchHelp(e.stdout)
+			return exitOK
+		}
+		return runWatch(ctx, e, server, hc, dir, rest[1:])
+	}
 	if len(rest) >= 2 && rest[0] == "incidents" && rest[1] == "chat" {
 		if g.help {
 			chatHelp(e.stdout)

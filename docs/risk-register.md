@@ -160,6 +160,7 @@ purpose), **Closed** (fixed).
 | RP-137 | An investigation never prepares a destructive action | Correctness | Accepted | Spec 029 T008 |
 | RP-138 | Chat turns live in memory, and a streamed answer holds back a short tail | Correctness, performance | Accepted | Spec 029 T009 |
 | RP-139 | The built-in runner holds the requester in memory | Correctness | Accepted | Spec 029 T011 |
+| RP-140 | The watcher's relay key is in claude's environment | Security | Accepted | Spec 029 T012 |
 
 ---
 
@@ -3196,6 +3197,13 @@ The text below is the T013 record.
 - **Why accepted:** it's the only way to use a person's subscription
   unattended. The watcher checks `claude --version` and the event types,
   and fails plainly on a mismatch rather than guess.
+- **As built (T012, 2026-12-01):** start-up needs major version 2 or
+  later and checks that `claude --help` lists each flag it passes.
+  `--max-turns` is passed but not checked: 2.1.333 takes it without
+  listing it. A run whose stream has no `init` or `result` event is
+  released as `runnerError` naming the version. Checked against 2.1.333
+  (the environment passes to MCP servers, `${VAR}` in an MCP config's
+  `env` is expanded, and the `result` event's fields).
 - **Revisit:** on each Claude Code release that changes headless output;
   state a tested version range in the guide.
 
@@ -3375,3 +3383,39 @@ The text below is the T013 record.
     as not connected for a minute, so chat goes to the owner's watcher.
 - **Revisit:** if serendipd runs as more than one replica, or if
   on-demand runs need to survive a restart on the built-in runner.
+
+## RP-140 — The watcher's relay key is in claude's environment
+
+- **Kind:** security. **Status:** Accepted, 2026-12-01 (spec 029 T012).
+- **What:** Claude Code starts the run's MCP server itself, so the
+  watcher can't hand it the run token through its standard input (the
+  plan's first idea). Instead the token stays in the watcher, which
+  serves the run's MCP server itself; Claude Code's MCP server is
+  `serendip mcp --relay`, which connects to a loopback port the watcher
+  opened for that run and presents a random 256-bit key. The key and
+  port are in `SERENDIP_RELAY`, set only on that `claude` process (and so
+  inherited by what it starts).
+  - **Who could use the key:** another process of the same user on that
+    machine, during the run, could read `claude`'s environment, connect
+    and use the run's tools: the investigation tool set's reads under
+    the run's gate, and submit. That user can already read the CLI's
+    sign-in, which is worth more. Other users can't read the
+    environment of another user's process; arguments, which they can
+    read, carry no secret, and the MCP config holds only `${SERENDIP_RELAY}`.
+  - **The run's tools** leave out every built-in tool that runs commands,
+    reads files or reaches the web, so the model itself can't read the
+    variable.
+  - **The person's own Claude Code settings still apply** to a run:
+    `--strict-mcp-config` keeps out only other MCP servers, so their
+    hooks, other plugins and user CLAUDE.md load, and a hook inherits the
+    variable. They're the same person's, on their machine. Turning user
+    settings off (`--setting-sources`) would also turn off the installed
+    Serendip plugin; T013 may revisit this with `--plugin-dir`.
+  - **Stopping the watcher doesn't release** its run: the lease expires
+    and the run goes back to `pending` (criterion 9), rather than fail as
+    a release would.
+- **Why accepted:** no secret in an argument or a file, and it works the
+  same on Linux, macOS and Windows (an inherited pipe doesn't pass
+  through Node's child processes reliably).
+- **Revisit:** if Claude Code gains a way to hand an MCP server its
+  input or a credential directly.

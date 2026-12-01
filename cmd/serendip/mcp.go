@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -85,6 +86,11 @@ type mcpOptions struct {
 	runTokenStdin bool
 	// runToken is that token, once read.
 	runToken string
+	// relay only carries the MCP protocol between standard input and
+	// output and the watcher that started this run, which serves it with
+	// the run's token (serendip investigate --watch). The token never
+	// leaves the watcher.
+	relay bool
 }
 
 func parseMCPArgs(args []string) (mcpOptions, error) {
@@ -97,12 +103,17 @@ func parseMCPArgs(args []string) (mcpOptions, error) {
 			o.investigate = true
 		case "--run-token-stdin":
 			o.runTokenStdin = true
+		case "--relay":
+			o.relay = true
 		default:
 			return o, usageError{fmt.Sprintf("mcp has no %s", a)}
 		}
 	}
 	if o.runTokenStdin && !o.investigate {
 		return o, usageError{"--run-token-stdin needs --investigate"}
+	}
+	if o.relay && (o.investigate || o.runTokenStdin || o.noSecretValues) {
+		return o, usageError{"--relay takes no other flag: the watcher serves the run"}
 	}
 	return o, nil
 }
@@ -133,6 +144,40 @@ type runCredential struct {
 	mu       sync.Mutex
 	token    string
 	fallback func(context.Context) (string, error) // nil with --run-token-stdin
+	// claimPath and claimBody are a claim the watcher already made: a
+	// claim of that path is answered with its body (the token taken out),
+	// so the model gets the Incident and context as a plugin run would.
+	claimPath string
+	claimBody []byte
+	// reads are the read numbers the server gave this run's answers, and
+	// submitted says a submit was accepted.
+	reads     map[int]bool
+	submitted bool
+}
+
+// preclaimed answers a claim the watcher already made.
+func (rc *runCredential) preclaimed(r catalog.Request) (mcp.Response, bool) {
+	path, _, _ := strings.Cut(r.Path, "?")
+	if rc.claimPath == "" || r.Method != http.MethodPost || path != rc.claimPath {
+		return mcp.Response{}, false
+	}
+	h := http.Header{}
+	h.Set("Content-Type", "application/json")
+	return mcp.Response{Status: http.StatusOK, Header: h, Body: rc.claimBody}, true
+}
+
+// read says whether the server numbered n among this run's reads.
+func (rc *runCredential) read(n int) bool {
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	return rc.reads[n]
+}
+
+// done says whether a submit was accepted.
+func (rc *runCredential) done() bool {
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	return rc.submitted
 }
 
 func (rc *runCredential) bearer(ctx context.Context) (string, error) {
@@ -151,7 +196,18 @@ func (rc *runCredential) bearer(ctx context.Context) (string, error) {
 // observe takes the run token from a claim's answer, keeping it from the
 // model, and drops it after a submit. Only run routes' 2xx answers count.
 func (rc *runCredential) observe(r catalog.Request, resp *mcp.Response) {
-	if r.Method != http.MethodPost || resp.Status < 200 || resp.Status > 299 {
+	if resp.Status < 200 || resp.Status > 299 {
+		return
+	}
+	if n, err := strconv.Atoi(resp.Header.Get(mcp.ReadHeader)); err == nil && n > 0 {
+		rc.mu.Lock()
+		if rc.reads == nil {
+			rc.reads = map[int]bool{}
+		}
+		rc.reads[n] = true
+		rc.mu.Unlock()
+	}
+	if r.Method != http.MethodPost {
 		return
 	}
 	path, _, _ := strings.Cut(r.Path, "?")
@@ -181,6 +237,7 @@ func (rc *runCredential) observe(r catalog.Request, resp *mcp.Response) {
 	case "submit":
 		rc.mu.Lock()
 		rc.token = ""
+		rc.submitted = true
 		rc.mu.Unlock()
 	}
 }
@@ -209,7 +266,25 @@ func newMCPServer(ctx context.Context, server string, e env, hc *http.Client, di
 		bearer = run.bearer
 	}
 	api := &apiClient{server: server, hc: hc, clientName: "mcp", bearer: bearer}
+	return serveMCP(api, run, o, e.stderr), nil
+}
+
+// newRunServer is the investigate-mode server the watcher serves itself
+// for one run, with the run's token and nothing else.
+func newRunServer(server string, hc *http.Client, run *runCredential, logs io.Writer) *mcp.Server {
+	api := &apiClient{server: server, hc: hc, clientName: "mcp", bearer: run.bearer}
+	return serveMCP(api, run, mcpOptions{investigate: true}, logs)
+}
+
+// serveMCP builds the server over api; run, in investigate mode, watches
+// each answer for the run's token, reads and submit.
+func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) *mcp.Server {
 	call := func(ctx context.Context, _ string, r catalog.Request) (mcp.Response, error) {
+		if run != nil {
+			if out, ok := run.preclaimed(r); ok {
+				return out, nil
+			}
+		}
 		resp, err := api.do(ctx, r)
 		if err != nil {
 			return mcp.Response{}, err
@@ -221,8 +296,8 @@ func newMCPServer(ctx context.Context, server string, e env, hc *http.Client, di
 		return out, nil
 	}
 	// Standard output carries the protocol; logs go to standard error.
-	logger := slog.New(slog.NewTextHandler(e.stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	return mcp.NewServer(call, mcp.Options{Version: "029", NoSecretValues: o.noSecretValues, Investigate: o.investigate, Logger: logger}), nil
+	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	return mcp.NewServer(call, mcp.Options{Version: "029", NoSecretValues: o.noSecretValues, Investigate: o.investigate, Logger: logger})
 }
 
 // nopCloser lets standard output serve as the transport's writer without

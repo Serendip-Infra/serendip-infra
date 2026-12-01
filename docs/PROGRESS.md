@@ -12,15 +12,64 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T011 done: the built-in runner)
+Last updated: 2026-12-01 (spec 029 T012 done: the watcher)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T011 are done**
-(#426 to #436 closed). **Next: T012** (the watcher), then T013 (the
-plugin) onwards.
+onwards are open, sub-issues of epic #70. **T001 to T012 are done**
+(#426 to #437 closed). **Next: T013** (the Claude Code plugin) onwards.
+- **T012's outcome (2026-12-01):**
+  - `serendip investigate --watch [--scope P|/]... [--name N]
+    [--plugin-dir D]` (`cmd/serendip/investigate.go`): long-polls
+    `GET /v1/ai/work` as the signed-in person, chat answers first, one
+    job at a time; backs off on errors, stops on 401/sign-out.
+  - `watch_claude.go`: `findClaude` (on PATH, major ≥ 2, `--help` lists
+    each flag passed; `--max-turns` is hidden in 2.1.333 so unchecked),
+    `childEnv` drops `ANTHROPIC_API_KEY`, `SERENDIP_API_KEY|TOKEN`,
+    `SERENDIP_RELAY`; `runClaude` reads stream-json (`init`, `result`,
+    rejected `rate_limit_event`). Plan limit = result text "hit your …
+    limit" or a rejected rate-limit event → release `planLimit`.
+  - **Token handover (plan decision 7 as built, RP-140):** the watcher
+    serves the run's MCP server in-process (`newRunServer`,
+    `runCredential` with `claimPath/claimBody` so `investigation_claim`
+    answers the claim already made, `reads`, `submitted`); Claude Code's
+    config starts `serendip mcp --relay` (`watch_relay.go`), which dials
+    a loopback port with a one-run key from `SERENDIP_RELAY`. Checked
+    live with claude 2.1.333: env is inherited by MCP servers and
+    `${VAR}` in a config's `env` is expanded.
+  - Prompt: `/serendip-investigate INC-n --claimed --incident <id>
+    --investigation <iid>`; tools: no Bash/PowerShell/Edit/Write/
+    NotebookEdit/Read/Glob/Grep/WebFetch/WebSearch, `--allowedTools
+    mcp__serendip,Agent,Task,Skill`, `--permission-mode dontAsk`,
+    `--permission-prompts none`, `--max-turns 40`. Renew every 60 s;
+    30 min → `timeout`; no submit / crash → `runnerError`.
+  - Chat: first answer of a conversation gets the Incident + earlier
+    messages fenced, later ones `--resume` (map in
+    `<config>/watcher/sessions.json`, 0600, ≤ 500); claude's cwd is
+    `<config>/watcher/work`. Top-level `text_delta`s (not a subagent's)
+    → `…/deltas` in 200-char batches; citations = `[read N]` the run
+    made. A gone session is started afresh once.
+  - Tests: `watch_test.go` — the test binary is the fake `claude` on
+    PATH (TestMain) and starts the real relay; good run submits with the
+    run token, planLimit/crash/no-report releases, no `ANTHROPIC_API_KEY`,
+    token in no arg or file, chat deltas in order + resume, start-up
+    errors. `docs/cli-and-mcp.md` "The watcher" section. RP-132 updated.
+  - go-reviewer fixes: long-poll client 45 s (the CLI's 30 s cut every
+    idle poll); backoff after a fast poll that ran nothing; relay reads
+    the key per connection and `close` closes open ones; prompt on stdin;
+    `exec.ErrWaitDelay` = clean exit; over-long stream lines skipped; a
+    deadline is `timeout` even with a delta in flight, one retry on a
+    failed delta; `[a message's text]\n\n[next]` between model messages;
+    `sessionMissing` reads stderr (verified: 2.1.333 prints "No
+    conversation found" there); work IDs validated; stale `mcp-*.json`
+    swept; renew 401 = gone. Not changed (RP-140): user hooks still
+    apply; stopping doesn't release.
+  - **Carry to T013:** the skill must accept `--claimed --incident <id>
+    --investigation <iid>` and still call `investigation_claim` (it
+    returns the existing claim). Check whether `--strict-mcp-config`
+    keeps the installed plugin's own `serendip` MCP server out.
 - **T011's outcome (2026-12-01):**
   - `investigate/` (new top-level package): `method.md` and
     `report.schema.json` (embedded; the schema's action enum is tested

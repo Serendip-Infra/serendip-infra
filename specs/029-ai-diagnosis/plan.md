@@ -278,6 +278,37 @@ token**, and every later call uses it.
 - **Chat turns:** `claude -p --resume <session>` for each conversation.
   The watcher keeps `conversationId → sessionId` in its config folder
   (owner-only). It streams `text_delta`s to `POST …/messages/{mid}/deltas`.
+- **As built (T012, 2026-12-01).** Where it differs from the above:
+  - **The token handover.** Claude Code starts the MCP server from
+    `--mcp-config` itself, so the watcher can't write to its stdin. The
+    token stays in the watcher, which serves the run's MCP server
+    in-process. The config starts `serendip mcp --relay`, a byte relay
+    to a loopback port the watcher opened for the run, unlocked by a
+    one-run key in `SERENDIP_RELAY` (set on `claude` only; the config
+    names `${SERENDIP_RELAY}`). RP-140. `--run-token-stdin` stays for
+    other hosts.
+  - **The prompt** is `/serendip-investigate INC-<n> --claimed
+    --incident <id> --investigation <iid>`. Its `investigation_claim`
+    answers with the claim already made (token taken out), so the skill
+    reads the Incident and context as a plugin run does. **T013's skill
+    must take these arguments.**
+  - **Tools:** `--disallowedTools` also leaves out `PowerShell`, `Read`,
+    `Glob` and `Grep` (the machine's files, the CLI's sign-in among
+    them). `--allowedTools mcp__serendip,Agent,Task,Skill` and
+    `--permission-mode dontAsk` let the run read through Serendip with
+    nobody to answer a prompt.
+  - **`--plugin-dir`** is the watcher's optional flag; without it the
+    installed plugin is used. Whether `--strict-mcp-config` keeps the
+    installed plugin's own `serendip` server out is checked in T013/T018.
+  - **Limits:** a run gets 30 minutes (then `timeout`), a chat answer 14.
+    Investigations use `--no-session-persistence`.
+  - **A chat session** is started with the Incident and earlier messages
+    as data; a `--resume` of a session that's gone starts afresh once.
+  - **The prompt goes in on stdin** (`claude -p` reads it there), not as
+    an argument: Windows limits a command line to 32 KiB, and npm's
+    `claude.cmd` shim mangles quotes in arguments.
+  - **The long poll** has its own HTTP client (45 s), since the CLI's
+    gives up at 30 s, the route's wait.
 
 ### 8. The built-in runner and the inference capability
 
