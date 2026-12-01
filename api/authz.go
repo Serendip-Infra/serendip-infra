@@ -78,6 +78,10 @@ const (
 	// the comment. A comment that isn't the Incident's is decided at the
 	// Incident, and the handler answers 404.
 	targetIncidentComment
+	// targetInvestigation is the Investigation named by {iid}, beneath the
+	// Incident named by {id} (spec 029). One that isn't the Incident's is
+	// decided at the Incident, and the handler answers 404.
+	targetInvestigation
 )
 
 // rule is one route's authorization requirement.
@@ -152,6 +156,8 @@ var nestedPaths = map[resource.Kind]string{
 	// An Incident's comments are written and deleted beneath it (spec 028
 	// plan decision 1), with their own write and delete actions.
 	resource.KindIncidentComment: "incidents/comments",
+	// An Incident's investigations (spec 029 plan decision 1).
+	resource.KindInvestigation: "incidents/investigations",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -350,7 +356,8 @@ func templateRoutes() map[string]rule {
 // it, checked by the handler. Comments are decided at the Incident, which
 // they inherit from, except an edit or delete, decided at the comment.
 func incidentRoutes() map[string]rule {
-	inc, com := resource.KindIncident, resource.KindIncidentComment
+	inc, com, inv := resource.KindIncident, resource.KindIncidentComment, resource.KindInvestigation
+	runAction := policy.Action{Name: policy.ActionInvestigationsRun}
 	return map[string]rule{
 		"POST /v1/incidents/{id}/status":                 {action: action(inc, "write"), target: targetResource, kind: inc},
 		"POST /v1/incidents/{id}/alerts":                 {action: action(inc, "write"), target: targetResource, kind: inc},
@@ -359,6 +366,14 @@ func incidentRoutes() map[string]rule {
 		"POST /v1/incidents/{id}/comments":               {action: action(com, "write"), target: targetResource, kind: inc},
 		"PUT /v1/incidents/{id}/comments/{commentId}":    {action: action(com, "write"), target: targetIncidentComment, kind: com},
 		"DELETE /v1/incidents/{id}/comments/{commentId}": {action: action(com, "delete"), target: targetIncidentComment, kind: com},
+
+		// A run's own routes (spec 029 plan decisions 2 and 6): the claim
+		// is made with the runner's credential, the rest with the run
+		// token, which core/policy allows only at its own Investigation.
+		"POST /v1/incidents/{id}/investigations/{iid}/claim":   {action: runAction, target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/renew":   {action: runAction, target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/release": {action: runAction, target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/submit":  {action: runAction, target: targetInvestigation, kind: inv},
 	}
 }
 
@@ -450,7 +465,7 @@ func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 		panic(fmt.Sprintf("api: route %q has no authorization rule (api/authz.go routeTable)", pattern))
 	}
 	m.patterns = append(m.patterns, pattern)
-	m.mux.HandleFunc(pattern, m.a.wrap(ru, h))
+	m.mux.HandleFunc(pattern, runGate(pattern, ru, m.a.wrap(ru, h)))
 }
 
 // callerKey carries the authenticated caller as the policy sees it.
@@ -677,16 +692,19 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		}
 		out[0].action = ru.action
 		return out, vid, nil
-	case targetIncidentComment:
-		cid := r.PathValue("commentId")
-		owners, err := a.tree.Owners(ctx, graph.ResourceRef{Kind: resource.KindIncidentComment, ID: cid})
+	case targetIncidentComment, targetInvestigation:
+		kind, cid := resource.KindIncidentComment, r.PathValue("commentId")
+		if ru.target == targetInvestigation {
+			kind, cid = resource.KindInvestigation, r.PathValue("iid")
+		}
+		owners, err := a.tree.Owners(ctx, graph.ResourceRef{Kind: kind, ID: cid})
 		if err != nil {
 			return nil, "", err
 		}
 		if !slices.Contains(owners, graph.ResourceRef{Kind: resource.KindIncident, ID: id}) {
 			return []check{{ru.action, resource.Scope{Kind: resource.KindIncident, ID: id}}}, "", nil
 		}
-		self := resource.Scope{Kind: resource.KindIncidentComment, ID: cid}
+		self := resource.Scope{Kind: kind, ID: cid}
 		if r.Method != http.MethodDelete {
 			return []check{{ru.action, self}}, cid, nil
 		}

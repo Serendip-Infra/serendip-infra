@@ -78,6 +78,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	migrateAPIKeys(engine, db, bus, apiKeys)
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db), versionIDIn(templateVersionStore(db, nil)))}
+	o.runs = newRunSessions(investigationWriter(db, bus, o.investigations), investigationStore(db, bus))
 	registerAPI(apiMux, db, bus, engine, approvals, secretReconciler, providers, console, o)
 
 	topMux := http.NewServeMux()
@@ -95,11 +96,11 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// go through AuthMiddleware at all -- it's mounted directly on
 	// topMux, not apiMux, so there's no bypass logic to get wrong inside
 	// a shared handler.
-	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine))(apiMux.mux))
+	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs)(apiMux.mux))
 	topMux.Handle("/v1/", v1)
 	if o.mcp {
 		// Without resource metadata a 401 names no document to read.
-		topMux.Handle(MCPPath, mcpEndpoint(v1, apiKeys, authn, metadataURL))
+		topMux.Handle(MCPPath, mcpEndpoint(v1, apiKeys, authn, o.runs, metadataURL))
 	}
 	if console != nil {
 		// The console shell, its assets and /auth/* need no credential:
@@ -267,6 +268,29 @@ type serverOptions struct {
 	incidentDeliver func(incidentID string)
 	// incidents is the alert evaluator's correlator, when it runs.
 	incidents *reconcile.IncidentCorrelator
+	// investigations is the alert evaluator's Investigation writer, when
+	// it runs (spec 029); runs are the run sessions NewServer builds.
+	investigations *reconcile.InvestigationWriter
+	runs           *runSessions
+}
+
+// WithInvestigations makes the API change Investigations through the
+// alert evaluator's writer (AlertEvaluator.Investigations), so the API and
+// the reaper share one lock. Without it the API uses a writer of its own.
+func WithInvestigations(w *reconcile.InvestigationWriter) ServerOption {
+	return func(o *serverOptions) { o.investigations = w }
+}
+
+func investigationStore(db *sql.DB, bus event.Bus) *sqlite.Store[resource.InvestigationSpec, resource.InvestigationStatus] {
+	return sqlite.NewStore[resource.InvestigationSpec, resource.InvestigationStatus](db, resource.KindInvestigation).SetBus(bus)
+}
+
+// investigationWriter is w, or a writer of the API's own over the store.
+func investigationWriter(db *sql.DB, bus event.Bus, w *reconcile.InvestigationWriter) *reconcile.InvestigationWriter {
+	if w != nil {
+		return w
+	}
+	return reconcile.NewInvestigationWriter(reconcile.InvestigationWriterOptions{Investigations: investigationStore(db, bus)})
 }
 
 // WithIncidentCorrelator makes the API use the alert evaluator's
@@ -538,10 +562,18 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// secretReconciler, not just a store.Store), and is skipped
 	// entirely when secretReconciler is nil (see this func's own doc
 	// comment).
+	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
+	runSecretsFor := runSecrets{names: func(ctx context.Context, id string) (string, bool) {
+		sec, err := secretStore.Get(ctx, id)
+		return sec.Metadata.Name, err == nil
+	}}
 	if secretReconciler != nil {
-		secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
 		NewSecretHandler(secretStore, secretReconciler).Register(apiMux)
+		runSecretsFor.values = secretReconciler
 	}
+	// Investigation runs (spec 029): claimed, renewed, released and
+	// submitted through run sessions, masked with the Secrets' values.
+	(&runHandler{sessions: opts.runs, incidents: incidentStore, tree: graph.NewSQLiteGraph(db), secrets: runSecretsFor}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
 	secretsStatusHandler{reporter: opts.secretsStatus}.Register(apiMux)
 

@@ -12,15 +12,56 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T006 done: the Investigation writer, reaper, automatic creation, notification, audit cause)
+Last updated: 2026-12-01 (spec 029 T007 done: run sessions, the read log, masking, unreadable)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T006 are done**
-(#426 to #431 closed). **Next: T007** (run sessions, read log and
-masking, in `api`), then T008 onwards.
+onwards are open, sub-issues of epic #70. **T001 to T007 are done**
+(#426 to #432 closed). **Next: T008** (Investigation, history and AI
+routes, in `api`), then T009 onwards.
+- **T007's outcome (2026-12-01):**
+  - `api/runsession.go`: `runSessions` (in memory, SHA-256 of
+    `srun_` + 32 bytes, at most 8, `reserve` before the claim),
+    `runHandler` with `POST /v1/incidents/{id}/investigations/{iid}/`
+    `claim|renew|release|submit` (rule `investigations/run` at the new
+    `targetInvestigation`; `KindInvestigation` is in `nestedPaths` as
+    `incidents/investigations`). Claim answers
+    `{runToken, leaseExpiresAt, incident}` (the Incident masked, only if
+    the claimant may read it); renew, release and submit need the
+    session's own token (403 otherwise).
+  - `authMiddleware` resolves `srun_` tokens (new last param `runs`):
+    caller = claimant + `policy.Run`, actor
+    `agent:investigation/<sub>`, sponsor = claimant. Each use checks the
+    stored Investigation still runs under the claim (401 after a
+    cancel, reap, submit or release) and extends the lease when under
+    half is left. Lease writes are `system:investigations` with cause
+    `investigation:<id>/lease`, so a run's own audit rows stay claim +
+    submit (RP-136). `/mcp` lets `srun_` tokens through to `/v1`.
+  - `runGate` (in `authzMux.HandleFunc`): a run may call only
+    `catalog.InvestigationTools()` (new `api/catalog/investigate.go`,
+    33 read ops, with its read-only test; T010 adds MCP's investigate
+    mode) and its own run routes; else 403, logged. Tool answers are
+    buffered, masked, logged (`Serendip-Read: n` header gives the read
+    number), bodies kept to 4 MiB, at most 500 reads; `follow=true` is
+    400.
+  - `api/runmask.go`: values of every Secret under the Incident's
+    Projects (owner + the Project above each affected resource), string
+    leaves ≥ 6 chars, raw and both JSON-escaped forms → `[secret: NAME]`.
+    No Secrets capability (or not ready) → claim 503, before claiming.
+    Submit refuses a report whose raw text holds a value (400), before
+    `ValidateReport` (which drops unverifiable excerpts first, so it
+    alone would miss it).
+  - Submit: `ValidateReport` with the session's path, kept bodies and
+    values; `Action` is nil until T008's allowlist (every action
+    dropped). A refused report is 400 and the session goes on.
+    `unreadable` = the log's GET 403/404s with the refusal's detail.
+  - **Carry to T008/T011:** serendipd must pass
+    `api.WithInvestigations(e.Investigations())`, or the API uses its
+    own writer the reaper doesn't watch (RP-135/136). T008 sets
+    `runHandler.action` from the allowlist. T009 adds the message-delta
+    route to `runOwnRoutes` and masks deltas with the session's mask.
 - **T006's outcome (2026-12-01):**
   - `core/reconcile/investigations.go`: `InvestigationWriter` with
     `Create` (one active per Incident, `*ActiveInvestigationError` →

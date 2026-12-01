@@ -70,7 +70,7 @@ func RequestIDFromContext(ctx context.Context) string {
 // It looks up no agent sponsors: use it for people and API keys. NewServer
 // wires the full middleware, which records an agent's sponsor (spec 018).
 func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) func(http.Handler) http.Handler {
-	return authMiddleware(apiKeys, authn, nil, nil, nil)
+	return authMiddleware(apiKeys, authn, nil, nil, nil, nil)
 }
 
 // authMiddleware is AuthMiddleware plus, when console is non-nil, the
@@ -91,7 +91,13 @@ func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) fun
 // (audit.WithSponsor). An agent with no sponsor has no assignment, so it
 // can do nothing anyway. When the sponsor can't be looked up the request
 // gets 503, so no agent action is ever recorded without its sponsor.
-func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error)) func(http.Handler) http.Handler {
+//
+// A run token (spec 029, runsession.go), when runs is non-nil, resolves to
+// its session: the claimant with the run restriction, audited as
+// agent:investigation/<sub> with the claimant as sponsor. A token whose
+// session ended (submitted, released, cancelled, reaped, or the lease
+// passed) is 401 like any bad credential.
+func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error), runs *runSessions) func(http.Handler) http.Handler {
 	person := func(ctx context.Context, p identity.Principal) (context.Context, error) {
 		if p.Kind == identity.KindAgent {
 			id := identity.AgentID(p)
@@ -155,6 +161,20 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 			}
 			if !hasBearer {
 				WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", reqID)
+				return
+			}
+			if runs != nil && strings.HasPrefix(token, runTokenPrefix) {
+				s, err := runs.resolve(r.Context(), token)
+				if err != nil {
+					if !errors.Is(err, errRunTokenInvalid) {
+						log.Printf("api: run token unchecked (request %s): %v", reqID, err)
+						WriteProblem(w, http.StatusServiceUnavailable, "not ready", "the run token can't be checked right now; retry later", reqID)
+						return
+					}
+					WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", reqID)
+					return
+				}
+				next.ServeHTTP(w, r.WithContext(s.identity(r.Context())))
 				return
 			}
 			if actor, ok := apiKeys[token]; ok {

@@ -106,7 +106,16 @@
     yields a `person:<name>` actor, or, from a trusted agent issuer
     (spec 018), an `agent:<alias>/<sub>` actor with its sponsor in the
     audit context (`audit.WithSponsor`; 503 if the sponsor can't be
-    read).
+    read);
+  - a run token (`srun_…`, spec 029, `runsession.go`) resolves to its
+    session: the claimant with `policy.Run`, audited as
+    `agent:investigation/<sub>` with the claimant as sponsor. It's
+    good only while the stored Investigation runs under its claim.
+    `runGate` (wired in `authzMux.HandleFunc`) lets a run call only
+    `catalog.InvestigationTools()` and its own run routes (403
+    otherwise), and masks every tool answer for Secret values
+    (`runmask.go`) before it's sent or logged. A new route a run should
+    read goes in the catalogue's tool set, never around the gate.
 
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API

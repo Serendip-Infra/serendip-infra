@@ -156,6 +156,7 @@ purpose), **Closed** (fixed).
 | RP-133 | A report keeps parts that failed a check, marked or stripped, instead of being refused | Correctness | Decided | Spec 029 T001 |
 | RP-134 | `llama-server` ignores a named `tool_choice` | Compatibility | Accepted | Spec 029 T005 |
 | RP-135 | The Investigation reaper watches only what its writer changed | Correctness | Accepted | Spec 029 T006 |
+| RP-136 | Run sessions buffer each answer, keep the lease as the server, and live only in memory | Performance, correctness | Accepted | Spec 029 T007 |
 
 ---
 
@@ -3251,3 +3252,27 @@ The text below is the T013 record.
 - **Revisit:** if serendipd ever runs more than one writer (a second
   `--role` replica), or a state change is found outside the writer.
 
+## RP-136 — Run sessions buffer each answer, keep the lease as the server, and live only in memory
+
+- **Kind:** performance and correctness. **Status:** Accepted,
+  2026-12-01 (spec 029 T007).
+- **What:** a run session's tool answers are held whole in memory, masked,
+  logged, then sent (`api/runsession.go`, `runGate`), so masking never
+  splits a value across writes. So:
+  - a run can't `follow` logs (400): the answer would never end;
+  - each answer costs its size in memory while it's masked, on top of
+    the 4 MiB of kept bodies per session (8 sessions at most);
+  - a session logs at most 500 calls; past that its calls are 429.
+- **The lease:** each call extends the stored lease once less than half
+  of it remains, and `POST …/renew` extends it always. Both are written
+  as `system:investigations` with cause `investigation:<id>/lease`, so a
+  run's own audit rows stay one claim and one submit (criterion 3);
+  a long run adds one lease row about every 2.5 minutes.
+- **One writer:** the API changes Investigations through
+  `WithInvestigations` (the alert evaluator's writer). Without it the
+  API uses a writer of its own, whose claims the evaluator's reaper
+  doesn't watch (RP-135): serendipd must pass it (T008/T011 wiring).
+- **Restart:** sessions are lost; the lease expires and the reaper puts
+  the Investigation back to pending (plan decision 17).
+- **Revisit:** if a tool answer is found over a few MiB, or runs need
+  to follow a stream.

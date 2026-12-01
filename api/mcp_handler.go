@@ -40,7 +40,7 @@ func WithMCP() ServerOption {
 // item 13): an agent from an agent issuer, or a person acting through an
 // AI assistant (a delegated token). API keys and a person's own token are
 // refused. The console's session cookie is never a credential here.
-func mcpEndpoint(v1 http.Handler, apiKeys map[string]string, authn identity.Authenticator, metadataURL func(*http.Request) string) http.Handler {
+func mcpEndpoint(v1 http.Handler, apiKeys map[string]string, authn identity.Authenticator, runs *runSessions, metadataURL func(*http.Request) string) http.Handler {
 	call := func(ctx context.Context, authorization string, r catalog.Request) (mcp.Response, error) {
 		// Each tool call is its own audited request: a new request ID, the
 		// interface set here, and a deadline of its own.
@@ -74,6 +74,12 @@ func mcpEndpoint(v1 http.Handler, apiKeys map[string]string, authn identity.Auth
 		if !ok {
 			challenge()
 			WriteProblem(w, http.StatusUnauthorized, "unauthorized", "MCP needs an agent's bearer token", reqID)
+			return
+		}
+		if runs != nil && strings.HasPrefix(token, runTokenPrefix) {
+			// A run token (spec 029 plan decision 11) is checked by /v1 on
+			// each call; it's read-only whoever claimed it.
+			server.ServeHTTP(w, r)
 			return
 		}
 		if _, isKey := apiKeys[token]; isKey {
