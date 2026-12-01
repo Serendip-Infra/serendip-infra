@@ -1,0 +1,168 @@
+{
+ "date": "2026-11-30",
+ "llamaCpp": "b12845 (commit b80ec40d0, ubuntu-x64 release binaries)",
+ "context": 16384,
+ "slots": 1,
+ "sleepIdleSeconds": 60,
+ "setups": {
+  "l480-t470sim": {
+   "granite-4.0-micro-q4km": {
+    "ppTokensPerSecond": {
+     "512": 21.7,
+     "4096": 16.5
+    },
+    "tgTokensPerSecond": 8.8,
+    "investigationMinutes": 45.5,
+    "firstTurnMinutes": 12.5,
+    "promptTokensFirstTurn": 8867,
+    "reads": 4,
+    "submitted": false,
+    "peakRssMiB": 4421,
+    "rssAfterRunMiB": 4254,
+    "rssAfterIdleMiB": 71,
+    "rootCause": null,
+    "confidence": null,
+    "recommendations": null,
+    "excerpts": 0
+   },
+   "qwen3.5-4b-q4km": {
+    "ppTokensPerSecond": {
+     "512": 16.7,
+     "4096": 15.2
+    },
+    "tgTokensPerSecond": 6.0,
+    "investigationMinutes": 29.9,
+    "firstTurnMinutes": 16.7,
+    "promptTokensFirstTurn": 10932,
+    "reads": 4,
+    "submitted": true,
+    "peakRssMiB": 4810,
+    "rssAfterRunMiB": 4712,
+    "rssAfterIdleMiB": 421,
+    "rootCause": "Image pull failure for promoted release 1.4.3 - the image ghcr.io/acme/api:1.4.3 was not available in the container regi",
+    "confidence": "high",
+    "recommendations": [
+     [
+      "Push missing image to registry",
+      {
+       "operation": "push",
+       "args": {
+        "image": "ghcr.io/acme/api:1.4.3"
+       }
+      }
+     ],
+     [
+      "Re-promote release 1.4.3",
+      {
+       "operation": "promote",
+       "args": {
+        "deploymentId": "dep-api-dev",
+        "release": "1.4.3"
+       }
+      }
+     ]
+    ],
+    "excerpts": 2
+   },
+   "gemma-4-e4b-q4km": {
+    "ppTokensPerSecond": {
+     "512": 26.0,
+     "4096": 22.6
+    },
+    "tgTokensPerSecond": 5.5,
+    "investigationMinutes": 23.9,
+    "firstTurnMinutes": 10.1,
+    "promptTokensFirstTurn": 10867,
+    "reads": 3,
+    "submitted": true,
+    "peakRssMiB": 5184,
+    "rssAfterRunMiB": 5044,
+    "rssAfterIdleMiB": 376,
+    "rootCause": "The image tag ghcr.io/acme/api:1.4.3 is missing or incorrect in the registry, causing the deployment to fail readiness c",
+    "confidence": "high",
+    "recommendations": [
+     [
+      "Revert deployment to stable release 1.4.2",
+      null
+     ]
+    ],
+    "excerpts": 3
+   }
+  },
+  "desktop-docker-sim": {
+   "granite-4.0-micro-q4km": {
+    "ppTokensPerSecond": {
+     "512": 23.2,
+     "4096": 18.4
+    },
+    "tgTokensPerSecond": 5.2,
+    "investigationMinutes": 33.4,
+    "firstTurnMinutes": 12.1,
+    "promptTokensFirstTurn": 8867,
+    "reads": 5,
+    "submitted": false,
+    "peakRssMiB": 4312,
+    "rssAfterRunMiB": 3711,
+    "rssAfterIdleMiB": 63,
+    "rootCause": null,
+    "confidence": null,
+    "recommendations": null,
+    "excerpts": 0
+   },
+   "qwen3.5-4b-q4km": {
+    "ppTokensPerSecond": {
+     "512": 20.9,
+     "4096": 20.6
+    },
+    "tgTokensPerSecond": 4.2,
+    "investigationMinutes": 30.0,
+    "firstTurnMinutes": 16.1,
+    "promptTokensFirstTurn": 10932,
+    "reads": 4,
+    "submitted": true,
+    "peakRssMiB": 4135,
+    "rssAfterRunMiB": 3783,
+    "rssAfterIdleMiB": 411,
+    "rootCause": "Image ghcr.io/acme/api:1.4.3 not available in registry",
+    "confidence": "high",
+    "recommendations": [
+     [
+      "Push missing image to registry",
+      {
+       "operation": "deployments_promote",
+       "args": {
+        "deploymentId": "dep-api-dev",
+        "release": "1.4.3"
+       }
+      }
+     ]
+    ],
+    "excerpts": 2
+   },
+   "gemma-4-e4b-q4km": {
+    "ppTokensPerSecond": {
+     "512": 33.7,
+     "4096": 31.5
+    },
+    "tgTokensPerSecond": 4.1,
+    "investigationMinutes": 28.3,
+    "firstTurnMinutes": 8.2,
+    "promptTokensFirstTurn": 10867,
+    "reads": 3,
+    "submitted": true,
+    "peakRssMiB": 4383,
+    "rssAfterRunMiB": 3725,
+    "rssAfterIdleMiB": 375,
+    "rootCause": "The deployment failed due to an invalid or missing image reference (ghcr.io/acme/api:1.4.3).",
+    "confidence": "high",
+    "recommendations": [
+     [
+      "Rollback deployment to stable release 1.4.2",
+      null
+     ]
+    ],
+    "excerpts": 2
+   }
+  }
+ }
+}

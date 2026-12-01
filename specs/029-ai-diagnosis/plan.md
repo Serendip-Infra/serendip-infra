@@ -107,14 +107,28 @@ by the task that depends on it.
   - `read` is the number of an entry in the server's read log;
   - `excerpt`, up to 2 000 characters, must appear verbatim in what that
     read returned (decision 4).
-- **`ValidateReport(report, purpose, readLog)`** refuses:
-  - schema breaks;
-  - a `rootCauseIdentified` result with no cause, or a
-    `noRootCauseIdentified` one with a cause;
-  - any number as a confidence;
-  - a finding that names no read or quotes what wasn't read;
-  - a recommendation addressing an unknown cause;
-  - an action that isn't in the allowlist (decision 10).
+- **`ValidateReport(report, purpose, readLog)`** refuses the whole
+  report only when its shape is wrong, and marks or drops the parts
+  that fail a check (the user's choice after T001, 2026-11-30). In T001,
+  refusing would have thrown away three reports with the right cause.
+  - **It refuses** (`malformedReport`):
+    - schema breaks;
+    - a `rootCauseIdentified` result with no cause left, or a
+      `noRootCauseIdentified` one with a cause;
+    - any number as a confidence;
+    - a quote of a Secret's value (decision 5).
+  - **It marks or drops,** recording each in `status.validation[]`
+    (`{path, problem}`) for the console to show:
+    - an excerpt not found verbatim in its read: the excerpt is dropped
+      and the finding is marked `unverified`;
+    - a finding naming no read, or a read that isn't in the log: the
+      finding is dropped;
+    - a cause left with no findings: it's kept, at `low` confidence;
+    - a recommendation addressing an unknown cause: the link is dropped;
+    - an action that isn't in the allowlist (decision 10): the action is
+      dropped, and the recommendation stays as text with no Apply.
+  - **Why it's safe:** nothing that fails a check keeps an Apply, and
+    Apply stays a person's act with a preview first.
 
   **Limits:** 10 causes, 20 excluded, 30 findings each, 10
   recommendations, 8 000 characters per text field.
@@ -444,12 +458,17 @@ token**, and every later call uses it.
 ### 14. Hardware tier and the local-model package (offered where it fits)
 
 - **Tiers.** `ai.TierFor` is a pure, table-tested function of free
-  memory, cores and GPU memory, giving one of:
-  - `fitsUseful` (with the model and its expected minutes);
-  - `backgroundOnly`;
-  - `tooSmall`.
+  memory, cores and GPU memory, giving one of two tiers (the user's
+  choice after T001, 2026-11-30):
+  - `fitsUseful`: a GPU with ≥ 6 GiB free. The model is Gemma 4 E4B
+    (Q4_K_M), with Qwen3.5 4B as the fallback. Its speed isn't measured
+    yet, since there's no GPU node here; it's measured when one exists.
+  - `tooSmall`: everything else, CPU-only nodes included.
 
-  T001's measurements set the thresholds.
+  T001 measured CPU-only T470-class hardware at 24–28 minutes per
+  investigation with the best model. The user judged that too slow to
+  offer, so there's no `backgroundOnly` tier: CPU-only nodes use the
+  Claude Code plugin or a LAN endpoint.
 - **The readiness entry.** `serendipd` reads the nodes' allocatable
   memory, CPUs and GPU resources (`nvidia.com/gpu`, `amd.com/gpu`)
   through the Kubernetes provider, and reports capability `inference`
@@ -464,22 +483,21 @@ token**, and every later call uses it.
   - **What it applies:** a Deployment of the pinned
     `ghcr.io/ggml-org/llama.cpp:server` image and a 10 Gi PVC for the
     model cache.
-  - **How it runs:** `-hf <model by tier> -c <by tier> -np 1
+  - **How it runs:** `-hf <the model> -c 16384 -np 1
     --sleep-idle-seconds 600 --api-key-file` (a key Serendip generates
     into a Kubernetes Secret).
   - **How `serendipd` reaches it:** through the existing port-forward
     helper.
-  - **The catalogue entry** is offered only at `fitsUseful` or
-    `backgroundOnly`. Its `Requirements` come from T014's measurement.
+  - **The catalogue entry** is offered only at `fitsUseful`. Its
+    `Requirements` come from T014's measurement.
   - **When installed**, it sets the connection to `source: package`.
     Removing the package clears it.
 - **Where the tier is `tooSmall`,** the package isn't offered, and
   the readiness entry points to the plugin or a LAN endpoint. A local
   or LAN `llama-server`, Ollama or vLLM can still be connected by hand
-  (`source: manual`) on any hardware. T001's numbers set the
-  thresholds, so T470-class hardware may be `backgroundOnly` or
-  `tooSmall`; if no node here fits, criterion 10 runs against
-  `llama-server` started by hand on the desktop.
+  (`source: manual`) on any hardware, however slow. No node here has a
+  GPU, so criterion 10 runs against `llama-server` started by hand on
+  the desktop.
 
 ### 15. The curated context and past Incidents
 
@@ -612,9 +630,11 @@ MCP SDK.
   use. It's opt-in, and the guide says so.
 - **Sessions are lost on restart** (memory only). The lease expires and
   the investigation goes back to `pending`.
-- **Small local models** may be too slow or too weak. T001 sets the
-  tiers, so the package is offered only where it fits, and
-  the score is recorded whatever it is.
+- **Small local models** are too slow on CPU (T001: 24–28 minutes per
+  investigation on a simulated T470), so the package is offered only
+  with a GPU. Its GPU speed is unmeasured until a GPU node exists.
+  Small models also stumble on the report's format, which the runner's
+  structured-output step (T011) covers.
 - **Idle unload is uncertain** (`--sleep-idle-seconds`), measured in
   T014.
 - **The Claude Code CLI's flags and output** change often. The watcher

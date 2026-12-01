@@ -12,17 +12,34 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 late night (spec 029's plan.md and tasks.md drafted on `spec-029`, uncommitted, waiting for the user's approval)
+Last updated: 2026-12-01 (spec 029 T001 done: local models measured, tiers agreed)
 
 ## Current phase
 
-**Spec 029 (AI diagnosis; epic #70): spec APPROVED 2026-11-29 (draft 3).**
-Branch `spec-029` (from `upstream/main` `a7e6462`, pushed to the fork),
-commit `7d51baa`. Epic #70's body is now the IN PROGRESS layout. **Next:
-the user reviews `plan.md` and `tasks.md` (drafted, T001–T020,
-uncommitted); on approval, commit them and open the task issues as one
-paced batch, then start T001 (measure the local models).** No task issues yet; they come as one paced
-batch when tasks.md is approved.
+**Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
+2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
+onwards are open, sub-issues of epic #70. **T001 is done** (#426 closed).
+**Next: T002** (ADR 0027, spec wording, RP rows, build-vs-adopt rows),
+then T003 onwards.
+- **T001's outcome (2026-11-30, the user's choices):**
+  - **Measured:** Granite 4.0 Micro, Qwen3.5 4B and Gemma 4 E4B on two
+    simulated T470s (the L480 pinned to 2c/4t, and the desktop's Docker
+    sim). The best, Gemma 4 E4B, takes 24–28 min per investigation on
+    CPU. Evidence:
+    `profiles/edge-1/bench/results/2026-11-30-spec029-local-models/`,
+    and `specs/029-ai-diagnosis/verification.md`.
+  - **Two tiers, no `backgroundOnly`:** `fitsUseful` (a GPU with ≥ 6 GiB
+    free, Gemma 4 E4B; its speed is measured when a GPU node exists)
+    and `tooSmall` (everything else, the T470 and L480 included: the
+    Claude Code plugin, a LAN endpoint, or a manual connection).
+  - **Validation marks or drops bad parts** instead of refusing the
+    whole report (plan decision 1, T003, T015).
+  - **The built-in runner** gets one structured-output step when the
+    model answers in text, and the method prefers promoting the
+    previous release back (T011).
+- **The desktop's D: drive** lost writes and failed reads on 2026-11-30
+  until a restart. If edits look reverted, compare against git and the
+  rescued copies before trusting the working tree.
 - **The design, in short:** an `Investigation` (owned by an Incident) is
   a job any agent fills in through Serendip's API, read-only enforced by
   the server. Its report uses OpenChoreo's SRE-agent shape: root causes

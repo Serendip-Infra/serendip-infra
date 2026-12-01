@@ -67,9 +67,14 @@ Status: Approved, 2026-11-29. Plan:
   - **`alerting.go`:** `AlertRuleIncidents.Investigate`.
 - **Files:** the files above, with `_test.go` for each.
 - **Verify:** `go test ./core/resource/...`, with table tests for:
-  - each refusal in plan decision 1: a numeric confidence, a finding
-    with no read, an excerpt not in its read, an unknown cause, an
-    action off the allowlist, a no-root-cause with causes;
+  - each refusal in plan decision 1: a schema break, a numeric
+    confidence, a no-root-cause with causes, a quoted Secret value;
+  - each mark or drop in plan decision 1, recorded in
+    `status.validation`: an excerpt not in its read (`unverified`), a
+    finding with no read or an unknown read (dropped), an unknown cause
+    (link dropped), an action off the allowlist (action dropped, text
+    kept), and a `rootCauseIdentified` left with no cause (refused);
+  - T001's three reports, as fixtures, are kept with their marks;
   - a valid `noRootCauseIdentified` (criterion 5);
   - `PastCauses` at 89, 90 and 91 days (criterion 14);
   - the message and conversation limits.
@@ -250,8 +255,15 @@ Status: Approved, 2026-11-29. Plan:
   - a model that calls a write tool or asks for a Secret value is
     refused by the server, and the run continues (criterion 6);
   - an injected instruction in a log leads to no write (criterion 7);
+  - a model that answers in text instead of calling `submit_report`
+    gets one structured-output request (`tool_choice` forcing
+    `submit_report`, or `response_format: json_schema`), and its report
+    is filed; one step, no retry loop (T001: Granite did this twice);
   - a malformed `submit_report` fails as `malformedReport` after one
     attempt (criterion 10);
+  - `method.md` says that for a bad release, the first fix to consider
+    is promoting the previous release back (T001: Qwen suggested
+    re-promoting the broken one);
   - unreachable and timeout fail with their reasons and no retry;
   - an automatic run decides as `agent:serendip-ai` with Reader plus Log
     Reader at the Incident's scope;
@@ -318,10 +330,12 @@ Status: Approved, 2026-11-29. Plan:
   - `go test` for the tier wiring and the manifests;
   - **live on the L480:**
     - the readiness tier entry is shown;
-    - where the tier allows it: install, the connection is set, the
-      test passes, and RSS after the idle timeout is recorded (on the
-      desktop's kind if no node here fits);
-    - the package isn't offered where the tier is `tooSmall`.
+    - the package isn't offered there (`tooSmall`: no GPU);
+  - **the install path, on the desktop's kind** with the tier check
+    overridden for the test (no GPU node here): install, the connection
+    is set, the test passes, and RSS after the idle timeout is recorded;
+  - the GPU tier's speed is measured when a GPU node exists, not in
+    this spec.
 
 ## T015: Console, the Investigation panel and AI settings
 
@@ -330,6 +344,8 @@ Status: Approved, 2026-11-29. Plan:
     - Investigate and Re-run, the state, and Cancel;
     - the summary, causes with confidence and evidence links, and
       excluded causes;
+    - findings marked `unverified`, and what validation dropped
+      (`status.validation`), shown plainly;
     - the path;
     - accept and reject;
     - recommendation cards that show the operation and args before
@@ -343,7 +359,8 @@ Status: Approved, 2026-11-29. Plan:
 - **Verify:**
   - `npm test` and `npm run build` in `ui/`;
   - checked by eye against kind with a seeded investigation: Apply shows
-    the request first, and a Reader sees no Apply.
+    the request first, a Reader sees no Apply, and an `unverified`
+    finding and a dropped action are shown.
 
 ## T016: Console, the chat card [P]
 

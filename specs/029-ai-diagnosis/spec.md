@@ -156,11 +156,12 @@ record that **any agent can fill in** through the API.
 3. **A local-model package, sized from the hardware.**
    - **The hardware tier.** `serendipd` reads the node's free memory,
      cores and any GPU, and reports it as a readiness entry (constitution
-     6). There are three tiers:
-     - *fits a useful model*: a named size and an expected time per
-       investigation;
-     - *background only*: it fits, but it's slow;
-     - *too small*: the L480 at 8 GB, as the research suggests.
+     6). There are two tiers (the user's choice after T001,
+     2026-11-30):
+     - *fits a useful model*: a GPU with room for one, with a named
+       model and an expected time per investigation;
+     - *too small*: everything else. T001 measured CPU-only T470-class
+       hardware at 24–28 minutes per investigation, too slow to offer.
 
      When the node is too small, the entry points to the Claude Code
      plugin or a LAN endpoint.

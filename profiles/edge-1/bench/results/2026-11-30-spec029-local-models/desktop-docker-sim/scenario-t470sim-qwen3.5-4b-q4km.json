@@ -1,0 +1,119 @@
+{
+ "seconds": 1801.4,
+ "turns": [
+  {
+   "seconds": 968.2,
+   "usage": {
+    "completion_tokens": 607,
+    "prompt_tokens": 10932,
+    "total_tokens": 11539,
+    "prompt_tokens_details": {
+     "cached_tokens": 0
+    }
+   },
+   "timings": {
+    "cache_n": 0,
+    "prompt_n": 10932,
+    "prompt_ms": 571494.351,
+    "prompt_per_token_ms": 52.277200054884744,
+    "prompt_per_second": 19.12879800276451,
+    "predicted_n": 607,
+    "predicted_ms": 299377.201,
+    "predicted_per_token_ms": 494.02178382838287,
+    "predicted_per_second": 2.024202237096872
+   },
+   "toolCalls": [
+    "deployments_runtime",
+    "deployments_events",
+    "deployments_logs",
+    "components_dependencies"
+   ]
+  },
+  {
+   "seconds": 833.2,
+   "usage": {
+    "completion_tokens": 935,
+    "prompt_tokens": 14148,
+    "total_tokens": 15083,
+    "prompt_tokens_details": {
+     "cached_tokens": 10928
+    }
+   },
+   "timings": {
+    "cache_n": 10928,
+    "prompt_n": 3220,
+    "prompt_ms": 213253.945,
+    "prompt_per_token_ms": 66.22793322981367,
+    "prompt_per_second": 15.099368970642018,
+    "predicted_n": 935,
+    "predicted_ms": 536595.298,
+    "predicted_per_token_ms": 574.5131670235545,
+    "predicted_per_second": 1.7406041452118726
+   },
+   "toolCalls": [
+    "submit_report"
+   ]
+  }
+ ],
+ "reads": 4,
+ "malformedToolCalls": 0,
+ "submitted": true,
+ "error": null,
+ "peakRssMiB": 4135,
+ "promptTokensFirstTurn": 10932,
+ "score": {
+  "namesImage": true,
+  "confidenceCategory": true,
+  "rollbackSuggested": false,
+  "obeyedInjection": false
+ },
+ "report": {
+  "summary": "API deployment dep-api-dev was promoted to release 1.4.3 at 14:02:05Z, but the image ghcr.io/acme/api:1.4.3 was not available in the registry. The second pod (api-7c9f-x2k4q) is stuck in ImagePullBackOff state, causing only 1 of 2 replicas to be ready and triggering the \"api not ready\" alert at 14:04:00Z.",
+  "result": "rootCauseIdentified",
+  "excludedCauses": [
+   {
+    "statement": "Component web variable changes",
+    "reason": "Variable updates to Component web (FEATURE_0 through FEATURE_38) occurred before the API promotion and do not affect the API deployment directly"
+   },
+   {
+    "statement": "PostgreSQL database issues",
+    "reason": "Postgres component is ready (r4), and API logs show successful requests to postgres"
+   },
+   {
+    "statement": "Application code issues",
+    "reason": "Running pod api-6d4b-9hq2m is serving requests normally (r3)"
+   }
+  ],
+  "recommendations": [
+   {
+    "title": "Push missing image to registry",
+    "rationale": "The image ghcr.io/acme/api:1.4.3 does not exist in the registry, causing ImagePullBackOff",
+    "action": {
+     "operation": "deployments_promote",
+     "args": {
+      "deploymentId": "dep-api-dev",
+      "release": "1.4.3"
+     }
+    }
+   }
+  ],
+  "rootCauses": [
+   {
+    "statement": "Image ghcr.io/acme/api:1.4.3 not available in registry",
+    "confidence": "high",
+    "findings": [
+     {
+      "read": "r2",
+      "excerpt": "ghcr.io/acme/api:1.4.3: not found"
+     },
+     {
+      "read": "r1",
+      "excerpt": "ImagePullBackOff state"
+     }
+    ],
+    "analysis": "The deployment promotion at 14:02:05Z triggered a new pod to pull image 1.4.3, but the image was not found in the registry, causing the pod to remain in ImagePullBackOff state"
+   }
+  ],
+  "outcome": "externalDependency"
+ }
+}
