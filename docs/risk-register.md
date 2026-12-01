@@ -154,6 +154,7 @@ purpose), **Closed** (fixed).
 | RP-131 | `llama-server`'s idle unload keeps up to about 400 MiB | Performance (memory) | Watch | Spec 029 T001 |
 | RP-132 | The watcher depends on the Claude Code CLI's flags and stream format | Compatibility | Watch | Spec 029 plan |
 | RP-133 | A report keeps parts that failed a check, marked or stripped, instead of being refused | Correctness | Decided | Spec 029 T001 |
+| RP-134 | `llama-server` ignores a named `tool_choice` | Compatibility | Accepted | Spec 029 T005 |
 
 ---
 
@@ -3211,3 +3212,17 @@ The text below is the T013 record.
 - **Revisit:** if people act on `unverified` findings as if verified;
   then hide them by default.
 
+## RP-134 — `llama-server` ignores a named `tool_choice`
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-01 (spec 029
+  T005's smoke run).
+- **What:** llama.cpp `b12845` accepts `tool_choice: {type: function,
+  function: {name: …}}` but doesn't enforce it: asked for
+  `submit_report` with two tools offered, Qwen3.5 4B called the other.
+  `auto` and `required` work.
+- **How it's handled:** the built-in runner never relies on naming a
+  tool. Its structured-output step (T011) offers only `submit_report`,
+  with `tool_choice: required`, which the smoke run showed working.
+  The client still sends the named form for endpoints that honour it.
+- **Revisit:** when the pinned llama.cpp build changes, or another
+  endpoint (Ollama, vLLM) is checked.

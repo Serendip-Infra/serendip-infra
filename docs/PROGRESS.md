@@ -12,15 +12,36 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T004 done: AI diagnosis actions, the run restriction and grants in core/policy)
+Last updated: 2026-12-01 (spec 029 T005 done: core/ai and the OpenAI-compatible provider, smoke-tested on llama-server)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T004 are done**
-(#426 to #429 closed). **Next: T005** (`core/ai` and the
-OpenAI-compatible provider), then T006 onwards.
+onwards are open, sub-issues of epic #70. **T001 to T005 are done**
+(#426 to #430 closed). **Next: T006** (the Investigation writer,
+reaper, automatic creation and notification, in core), then T007 onwards.
+- **T005's outcome (2026-12-01):**
+  - `core/ai`: `ChatModel` (`Chat` → `ChatStream` of `Delta`s),
+    `Message`/`Tool`/`ToolCall`/`JSONSchemaFormat`/`Usage`, `Collect`
+    (joins tool-call fragments by index, `call-N` IDs when missing),
+    `*ai.Error` with kinds `unreachable`/`timeout`/`malformed`/
+    `rejected`/`cancelled` and `Reason()`/`ReasonOf` mapping to the
+    Investigation reasons; `Hardware` and `TierFor` (GPU ≥ 6 GiB free →
+    `fitsUseful`, else `tooSmall`).
+  - `providers/ai/openaicompat`: stdlib SSE client, no retry, key and URL
+    credentials scrubbed; reads `reasoning_content`; accepts a
+    non-streamed JSON answer. Not registered anywhere yet (T007/T008
+    wire it).
+  - **Smoke run** on the desktop (the L480 didn't answer on SSH):
+    `llama-server` b12845 Windows CPU + Qwen3.5 4B, all passing
+    (streaming, tools, a tool result back, `required`, `json_schema`).
+    Reusable: `SERENDIP_AI_SMOKE_URL=… go test -run TestSmokeRealEndpoint
+    ./providers/ai/openaicompat/`. The binary and model stay in
+    `D:	029` (`llama/`, `models/qwen3.5-4b-q4km.gguf`) for T011/T014.
+  - **Carry to T011:** `llama-server` **ignores a named `tool_choice`**
+    (RP-134). The structured-output step must offer only
+    `submit_report` with `tool_choice: required`.
 - **T004's outcome (2026-12-01):** in `core/policy`:
   - actions `serendip/incidents/investigations/{read,write,run}` and
     `serendip/ai/connection/{read,write}`; Incident Responder gains
