@@ -312,6 +312,9 @@ type AlertRuleIncidents struct {
 	// applicationEnvironment or rule.
 	Grouping      string `json:"grouping,omitempty"`
 	WindowMinutes int    `json:"windowMinutes,omitempty"`
+	// Investigate starts an automatic Investigation when the rule opens
+	// an Incident (spec 029, plan decision 9); off by default.
+	Investigate bool `json:"investigate,omitempty"`
 }
 
 // Grouping modes.
@@ -352,6 +355,12 @@ func (s AlertRuleSpec) IncidentWindow() time.Duration {
 		m = s.Incidents.WindowMinutes
 	}
 	return time.Duration(m) * time.Minute
+}
+
+// Investigates says whether an Incident the rule opens gets an automatic
+// Investigation (spec 029); only a rule that creates Incidents can.
+func (s AlertRuleSpec) Investigates() bool {
+	return s.CreatesIncidents() && s.Incidents != nil && s.Incidents.Investigate
 }
 
 func validateRuleIncidents(in *AlertRuleIncidents) FieldErrors {

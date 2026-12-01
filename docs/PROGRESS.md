@@ -12,15 +12,36 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T002 done: ADR 0027, RP-123–133, build-vs-adopt rows)
+Last updated: 2026-12-01 (spec 029 T003 done: Investigation, conversation and AIConnection kinds, ValidateReport, PastCauses)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 and T002 are done**
-(#426, #427 closed). **Next: T003** (kinds, report and validation in
-`core/resource`), then T004 onwards.
+onwards are open, sub-issues of epic #70. **T001 to T003 are done**
+(#426 to #428 closed). **Next: T004** (policy: the new actions, the run
+restriction and grants in `core/policy`), then T005 onwards.
+- **T003's outcome (2026-12-01):** `core/resource/investigation.go`
+  (spec, status, the report, `DecodeInvestigationReport`,
+  `ValidateReport(report, ReportChecks)`, `PastCauses`),
+  `conversation.go` (`IncidentConversation`, `IncidentMessage`,
+  `CheckNewConversation`, `CheckNewTurn`), `ai.go` (`AIConnection`),
+  and `AlertRuleIncidents.Investigate` with `Investigates()` (in
+  `incident.go`, where the type lives). T001's four submitted reports
+  are fixtures in `core/resource/testdata/investigation/` and pass with
+  their marks. Choices made:
+  - judgements live in **status** (decision 1), not spec;
+  - missing cause and recommendation IDs are assigned (`cause-N`,
+    `rec-N`);
+  - an outcome on a `rootCauseIdentified` result, and a draft on a
+    diagnosis, are dropped with a problem;
+  - an excerpt matches verbatim or as the inside of a JSON string (a
+    model quoting a decoded value); an over-long one is dropped and
+    marked `unverified`, not refused;
+  - the allowlist check is injected (`ReportChecks.Action`); T008 fills
+    it from `api/catalog`. **Carry to T008:** apply must re-check the
+    allowlist at apply time, not trust the stored action
+    (contract-guardian's note).
 - **T002's outcome (2026-12-01):** ADR 0027 (`docs/decisions/0027-ai-diagnosis.md`,
   all 17 plan decisions with their Azure analogues); the spec's
   criterion 3 now says "one claim and one submit, reads in its path",

@@ -1,0 +1,74 @@
+{
+ "source": "profiles/edge-1/bench/results/2026-11-30-spec029-local-models/desktop-docker-sim/scenario-t470sim-qwen3.5-4b-q4km.json",
+ "reads": [
+  {
+   "n": 1,
+   "operation": "deployments_runtime",
+   "body": "{\"deployment\": \"dep-api-dev\", \"desiredReplicas\": 2, \"readyReplicas\": 1, \"pods\": [{\"name\": \"api-6d4b-9hq2m\", \"image\": \"ghcr.io/acme/api:1.4.2\", \"state\": \"Running\", \"ready\": true, \"restarts\": 0, \"startedAt\": \"2026-11-28T09:14:00Z\"}, {\"name\": \"api-7c9f-x2k4q\", \"image\": \"ghcr.io/acme/api:1.4.3\", \"state\": \"Waiting\", \"reason\": \"ImagePullBackOff\", \"ready\": false, \"restarts\": 0}]}"
+  },
+  {
+   "n": 2,
+   "operation": "deployments_events",
+   "body": "{\"deployment\": \"dep-api-dev\", \"events\": [{\"type\": \"Normal\", \"reason\": \"Scheduled\", \"message\": \"Successfully assigned demo-dev/api-7c9f-x2k4q to l480\", \"at\": \"14:02:11\"}, {\"type\": \"Normal\", \"reason\": \"Pulling\", \"message\": \"Pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:12\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ErrImagePull\", \"at\": \"14:02:13\"}, {\"type\": \"Normal\", \"reason\": \"BackOff\", \"message\": \"Back-off pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:41\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ImagePullBackOff\", \"at\": \"14:02:41\"}, {\"type\": \"Normal\", \"reason\": \"Scheduled\", \"message\": \"Successfully assigned demo-dev/api-7c9f-x2k4q to l480\", \"at\": \"14:02:11\"}, {\"type\": \"Normal\", \"reason\": \"Pulling\", \"message\": \"Pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:12\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ErrImagePull\", \"at\": \"14:02:13\"}, {\"type\": \"Normal\", \"reason\": \"BackOff\", \"message\": \"Back-off pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:41\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ImagePullBackOff\", \"at\": \"14:02:41\"}, {\"type\": \"Normal\", \"reason\": \"Scheduled\", \"message\": \"Successfully assigned demo-dev/api-7c9f-x2k4q to l480\", \"at\": \"14:02:11\"}, {\"type\": \"Normal\", \"reason\": \"Pulling\", \"message\": \"Pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:12\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ErrImagePull\", \"at\": \"14:02:13\"}, {\"type\": \"Normal\", \"reason\": \"BackOff\", \"message\": \"Back-off pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:41\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ImagePullBackOff\", \"at\": \"14:02:41\"}]}"
+  },
+  {
+   "n": 3,
+   "operation": "deployments_logs",
+   "body": "{\"deployment\": \"dep-api-dev\", \"lines\": [\"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\", \"2026-11-29T13:58:01Z INFO api serving on :8080 (pod api-6d4b-9hq2m, release 1.4.2)\", \"2026-11-29T14:01:44Z INFO api GET /products 200 18ms\"], \"note\": \"pod api-7c9f-x2k4q has no logs: its container never started\"}"
+  },
+  {
+   "n": 4,
+   "operation": "components_dependencies",
+   "body": "{\"component\": \"api\", \"dependsOn\": [{\"kind\": \"Component\", \"name\": \"postgres\", \"ready\": true}], \"dependents\": [{\"kind\": \"Component\", \"name\": \"web\", \"ready\": true}]}"
+  }
+ ],
+ "report": {
+  "summary": "API deployment dep-api-dev was promoted to release 1.4.3 at 14:02:05Z, but the image ghcr.io/acme/api:1.4.3 was not available in the registry. The second pod (api-7c9f-x2k4q) is stuck in ImagePullBackOff state, causing only 1 of 2 replicas to be ready and triggering the \"api not ready\" alert at 14:04:00Z.",
+  "result": "rootCauseIdentified",
+  "excludedCauses": [
+   {
+    "statement": "Component web variable changes",
+    "reason": "Variable updates to Component web (FEATURE_0 through FEATURE_38) occurred before the API promotion and do not affect the API deployment directly"
+   },
+   {
+    "statement": "PostgreSQL database issues",
+    "reason": "Postgres component is ready (r4), and API logs show successful requests to postgres"
+   },
+   {
+    "statement": "Application code issues",
+    "reason": "Running pod api-6d4b-9hq2m is serving requests normally (r3)"
+   }
+  ],
+  "recommendations": [
+   {
+    "title": "Push missing image to registry",
+    "rationale": "The image ghcr.io/acme/api:1.4.3 does not exist in the registry, causing ImagePullBackOff",
+    "action": {
+     "operation": "deployments_promote",
+     "args": {
+      "deploymentId": "dep-api-dev",
+      "release": "1.4.3"
+     }
+    }
+   }
+  ],
+  "rootCauses": [
+   {
+    "statement": "Image ghcr.io/acme/api:1.4.3 not available in registry",
+    "confidence": "high",
+    "findings": [
+     {
+      "read": 2,
+      "excerpt": "ghcr.io/acme/api:1.4.3: not found"
+     },
+     {
+      "read": 1,
+      "excerpt": "ImagePullBackOff state"
+     }
+    ],
+    "analysis": "The deployment promotion at 14:02:05Z triggered a new pod to pull image 1.4.3, but the image was not found in the registry, causing the pod to remain in ImagePullBackOff state"
+   }
+  ],
+  "outcome": "externalDependency"
+ }
+}

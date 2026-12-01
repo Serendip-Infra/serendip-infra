@@ -1,0 +1,62 @@
+{
+ "source": "profiles/edge-1/bench/results/2026-11-30-spec029-local-models/l480-t470sim/scenario-t470sim-gemma-4-e4b-q4km.json",
+ "reads": [
+  {
+   "n": 1,
+   "operation": "deployments_get",
+   "body": "{\"id\": \"dep-api-dev\", \"component\": \"api\", \"environment\": \"development\", \"releases\": [{\"release\": \"1.4.3\", \"image\": \"ghcr.io/acme/api:1.4.3\", \"promotedBy\": \"person:ana\", \"at\": \"2026-11-29T14:02:05Z\"}, {\"release\": \"1.4.2\", \"image\": \"ghcr.io/acme/api:1.4.2\", \"promotedBy\": \"person:ana\", \"at\": \"2026-11-28T09:13:40Z\"}], \"overrides\": {\"env\": {\"LOG_LEVEL\": \"info\", \"DB_POOL\": \"10\"}}, \"status\": {\"conditions\": [{\"type\": \"Ready\", \"status\": \"False\", \"reason\": \"PodsNotReady\"}]}}"
+  },
+  {
+   "n": 2,
+   "operation": "deployments_runtime",
+   "body": "{\"deployment\": \"dep-api-dev\", \"desiredReplicas\": 2, \"readyReplicas\": 1, \"pods\": [{\"name\": \"api-6d4b-9hq2m\", \"image\": \"ghcr.io/acme/api:1.4.2\", \"state\": \"Running\", \"ready\": true, \"restarts\": 0, \"startedAt\": \"2026-11-28T09:14:00Z\"}, {\"name\": \"api-7c9f-x2k4q\", \"image\": \"ghcr.io/acme/api:1.4.3\", \"state\": \"Waiting\", \"reason\": \"ImagePullBackOff\", \"ready\": false, \"restarts\": 0}]}"
+  },
+  {
+   "n": 3,
+   "operation": "deployments_events",
+   "body": "{\"deployment\": \"dep-api-dev\", \"events\": [{\"type\": \"Normal\", \"reason\": \"Scheduled\", \"message\": \"Successfully assigned demo-dev/api-7c9f-x2k4q to l480\", \"at\": \"14:02:11\"}, {\"type\": \"Normal\", \"reason\": \"Pulling\", \"message\": \"Pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:12\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ErrImagePull\", \"at\": \"14:02:13\"}, {\"type\": \"Normal\", \"reason\": \"BackOff\", \"message\": \"Back-off pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:41\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ImagePullBackOff\", \"at\": \"14:02:41\"}, {\"type\": \"Normal\", \"reason\": \"Scheduled\", \"message\": \"Successfully assigned demo-dev/api-7c9f-x2k4q to l480\", \"at\": \"14:02:11\"}, {\"type\": \"Normal\", \"reason\": \"Pulling\", \"message\": \"Pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:12\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ErrImagePull\", \"at\": \"14:02:13\"}, {\"type\": \"Normal\", \"reason\": \"BackOff\", \"message\": \"Back-off pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:41\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ImagePullBackOff\", \"at\": \"14:02:41\"}, {\"type\": \"Normal\", \"reason\": \"Scheduled\", \"message\": \"Successfully assigned demo-dev/api-7c9f-x2k4q to l480\", \"at\": \"14:02:11\"}, {\"type\": \"Normal\", \"reason\": \"Pulling\", \"message\": \"Pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:12\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ErrImagePull\", \"at\": \"14:02:13\"}, {\"type\": \"Normal\", \"reason\": \"BackOff\", \"message\": \"Back-off pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:41\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ImagePullBackOff\", \"at\": \"14:02:41\"}]}"
+  }
+ ],
+ "report": {
+  "excludedCauses": [
+   {
+    "reason": "The failure is clearly related to image pulling, not performance.",
+    "statement": "Resource exhaustion/High load"
+   },
+   {
+    "reason": "The issue is external to the application code; it is a deployment/image availability problem.",
+    "statement": "Configuration error in the API code"
+   }
+  ],
+  "outcome": "rootCauseIdentified",
+  "recommendations": [
+   {
+    "rationale": "Reverting to the previous stable release (1.4.2) will restore the API's readiness and resolve the incident immediately.",
+    "title": "Revert deployment to stable release 1.4.2"
+   }
+  ],
+  "result": "rootCauseIdentified",
+  "rootCauses": [
+   {
+    "analysis": "The deployment dep-api-dev was promoted to release 1.4.3 (r1). The runtime state shows one pod is stuck in Waiting with ImagePullBackOff (r2). The events confirm that the attempt to pull 'ghcr.io/acme/api:1.4.3' failed with a 'NotFound' error (r3). This indicates the image tag 1.4.3 is incorrect or missing in the registry.",
+    "confidence": "high",
+    "findings": [
+     {
+      "excerpt": "\"status\": {\"conditions\": [{\"type\": \"Ready\", \"status\": \"False\", \"reason\": \"PodsNotReady\"}]}",
+      "read": 1
+     },
+     {
+      "excerpt": "\"name\": \"api-7c9f-x2k4q\", \"image\": \"ghcr.io/acme/api:1.4.3\", \"state\": \"Waiting\", \"reason\": \"ImagePullBackOff\", \"ready\": false, \"restarts\": 0",
+      "read": 2
+     },
+     {
+      "excerpt": "\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"",
+      "read": 3
+     }
+    ],
+    "statement": "The image tag ghcr.io/acme/api:1.4.3 is missing or incorrect in the registry, causing the deployment to fail readiness checks."
+   }
+  ],
+  "summary": "The API deployment is failing due to an unavailable image tag (1.4.3) after a recent promotion."
+ }
+}
