@@ -5,6 +5,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -153,6 +154,13 @@ func runWith(ctx context.Context, args []string, e env) int {
 			fmt.Fprintln(e.stderr, "serendip:", err)
 			return exitUsage
 		}
+		in := bufio.NewReader(e.stdin)
+		if o.runTokenStdin {
+			if o.runToken, err = readRunToken(in); err != nil {
+				fmt.Fprintln(e.stderr, "serendip mcp:", err)
+				return exitUsage
+			}
+		}
 		s, err := newMCPServer(ctx, server, e, hc, dir, o)
 		// (newMCPServer refuses environment credentials.)
 		if err != nil {
@@ -162,7 +170,7 @@ func runWith(ctx context.Context, args []string, e env) int {
 			}
 			return exitError
 		}
-		if err := s.ServeIO(ctx, io.NopCloser(e.stdin), nopCloser{e.stdout}); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, io.EOF) {
+		if err := s.ServeIO(ctx, io.NopCloser(in), nopCloser{e.stdout}); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, io.EOF) {
 			fmt.Fprintln(e.stderr, "serendip mcp:", err)
 			return exitError
 		}
@@ -175,6 +183,14 @@ func runWith(ctx context.Context, args []string, e env) int {
 		return exitOK
 	}
 
+	if len(rest) >= 2 && rest[0] == "incidents" && rest[1] == "chat" {
+		if g.help {
+			chatHelp(e.stdout)
+			return exitOK
+		}
+		c := &apiClient{server: server, hc: hc, clientName: "cli", bearer: bearerFrom(e.getenv, hc, dir, server)}
+		return runChat(ctx, c, rest[2:], g, e.stdin, e.stdout, e.stderr)
+	}
 	op, opArgs, ok := findOperation(rest)
 	if !ok {
 		fmt.Fprintf(e.stderr, "serendip: unknown command %q; see serendip help\n", strings.Join(rest, " "))

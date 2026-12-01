@@ -681,7 +681,7 @@ var excluded = func() map[string]Exclusion {
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers
-	// claim, renew and submit as its own tools (T010).
+	// claim, renew and submit as its own tools (RunTools).
 	const (
 		runnerOnly = "a runner's call (the watcher, the built-in runner, or serendip mcp --investigate), not a person's command"
 		runOnly    = "only serendip mcp --investigate claims and submits, with a run token; plain MCP never runs an investigation"

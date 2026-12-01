@@ -323,6 +323,52 @@ Desktop, for example, takes `{"command": "serendip", "args": ["--server",
 also read your CLI sign-in. The guardrails protect against its mistakes
 with Serendip's tools, not against hostile code running as you.
 
+### Investigate mode: `serendip mcp --investigate` (spec 029)
+
+For the Claude Code plugin and the watcher, which run an Incident's
+investigation. **It offers only the investigation tool set** (the reads
+in `catalog.InvestigationTools()`: Incidents, the graph, workloads, their
+logs, metrics and traces, Alerts, readiness, Secrets' metadata) **plus
+three run tools:**
+
+| MCP tool | API route | What it does |
+|---|---|---|
+| `investigation_claim` | `POST /v1/incidents/{id}/investigations/{iid}/claim` | Claim a pending investigation as the plugin. The run token in the answer is kept by `serendip mcp`, never shown to the model |
+| `investigation_renew` | `POST /v1/incidents/{id}/investigations/{iid}/renew` | Extend the run's lease |
+| `investigation_submit` | `POST /v1/incidents/{id}/investigations/{iid}/submit` | Submit the report; the run ends |
+
+- **Before a claim** it reads with your delegated token, as plain
+  `serendip mcp` does.
+- **After a claim** every call carries the run token, so the server's
+  run gate applies: reads in the tool set only, Secret values masked,
+  every read logged and numbered for the report's evidence.
+- **After a submit** the token is dropped.
+- **`--run-token-stdin`** takes a token the watcher already claimed from
+  standard input's first line (the MCP protocol follows it), and needs no
+  sign-in. The token never goes in an argument or a file.
+
+Neither the CLI nor plain MCP has claim, renew, submit or release: they're
+a runner's calls.
+
+## Chat: `serendip incidents chat` (spec 029)
+
+```
+serendip incidents chat INC-12            # a new conversation
+serendip incidents chat INC-12 --conversation <cid>
+```
+
+Each line you type is a question about the Incident; the answer streams
+as the runner (the built-in runner, or your own watcher seen in the last
+minute) writes it. Its cited reads and prepared actions follow. **You
+apply an action yourself** with `serendip incidents conversations apply`;
+an AI never does. Conversations are private: nobody else, an Owner
+included, can read them. `/quit` or the end of input leaves; Ctrl-C
+cancels an answer under way. `INC-n` is looked up among the newest 500
+Incidents you may read; an Incident's ID works too.
+
+Asking and streaming are the CLI's and the console's only. An assistant
+has its own chat, so MCP has neither; it can read your conversations.
+
 ## Hosted agents: `/mcp` (remote)
 
 `serendipd` serves MCP over streamable HTTP at `/mcp`, protocol versions

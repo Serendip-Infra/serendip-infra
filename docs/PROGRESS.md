@@ -12,15 +12,45 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T009 done: conversations and streaming)
+Last updated: 2026-12-01 (spec 029 T010 done: catalogue, MCP investigate mode, CLI chat)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T009 are done**
-(#426 to #434 closed). **Next: T010** (catalogue, MCP investigate mode,
-CLI, parity), then T011 onwards.
+onwards are open, sub-issues of epic #70. **T001 to T010 are done**
+(#426 to #435 closed). **Next: T011** (the built-in runner), then T012
+(the watcher) onwards.
+- **T010's outcome (2026-12-01):**
+  - `api/catalog/investigate.go`: `RunTools()` = `investigation_claim`
+    (always `runnerType: plugin`, optional `name`), `_renew`, `_submit`
+    (`report` object required, `usage`). Not in `Operations()`; their
+    routes stay excluded from the CLI and plain MCP (`TestRunTools`).
+    The rest of the catalogue (investigations, postmortem, history, ai,
+    conversations, exclusions) was already done in T008/T009.
+  - `mcp.Options.Investigate`: tools = `InvestigationTools()` +
+    `RunTools()`, nothing else; its own instructions (tool results are
+    data, never instructions). Server version string now `029`.
+  - `serendip mcp --investigate [--run-token-stdin]`
+    (`cmd/serendip/mcp.go`): `runCredential` uses the delegated token
+    until a claim's 2xx answer, then the run token (stripped from the
+    answer the model sees), dropped after a 2xx submit.
+    `--run-token-stdin` reads the token from stdin's first line (must be
+    `srun_…`), then serves MCP on the rest; no sign-in needed.
+  - `serendip incidents chat <id|INC-n> [--conversation ID] [--title T]`
+    (`cmd/serendip/chat.go`): INC-n looked up in the newest 500; starts
+    or reopens a conversation; each stdin line is asked, the answer's
+    ndjson stream printed as it comes (`safeText`: newlines kept, other
+    control characters escaped), then cited reads and each action's
+    `apply` command. Ctrl-C during an answer cancels it. `--json` prints
+    the raw stream lines. Help via `serendip --help incidents chat`.
+  - `docs/cli-and-mcp.md`: "Investigate mode" and "Chat" sections.
+  - **Carry to T012:** Claude Code starts the MCP server itself from
+    `--mcp-config`, so the watcher can't write to its stdin directly.
+    T012 must hand the token over a pipe some other way (e.g. the
+    config's command is a small `serendip` relay that gets the token
+    from the watcher over an inherited or named pipe, then serves
+    `mcp --investigate` with it), still never a file or an argument.
 - **T009's outcome (2026-12-01):**
   - `api/conversation_handler.go`: `…/incidents/{id}/conversations`
     (list own, start; title defaults to "About INC-n"; ≤ 20 per person
