@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -61,6 +62,13 @@ func (h *GraphHandler) respond(w http.ResponseWriter, r *http.Request, result []
 		WriteProblem(w, status, title, err.Error(), audit.RequestIDFrom(r.Context()))
 		return
 	}
+	// A conversation is its owner's alone (spec 029): the graph never
+	// lists one, nor answers for one.
+	if privateKinds[resource.Kind(r.PathValue("kind"))] {
+		WriteProblem(w, http.StatusNotFound, "not found", "no such resource", audit.RequestIDFrom(r.Context()))
+		return
+	}
+	result = slices.DeleteFunc(result, func(ref graph.ResourceRef) bool { return privateKinds[ref.Kind] })
 	// Related resources the caller can't read stay hidden, as in lists.
 	if result, err = filterReadableRefs(r.Context(), result); err != nil {
 		WriteProblem(w, http.StatusInternalServerError, "authorization check failed", "the result couldn't be filtered; retry later", audit.RequestIDFrom(r.Context()))

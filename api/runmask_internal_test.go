@@ -43,3 +43,26 @@ func TestSecretValuesWithoutCapability(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// A streamed answer holds back only what could still begin a value, and
+// never cuts inside a value or a UTF-8 character (T009).
+func TestRunMaskCut(t *testing.T) {
+	m := newRunMask([]maskedValue{{name: "db", value: "hunter2-secret"}})
+	for _, tt := range []struct {
+		buf  string
+		want int
+	}{
+		{"", 0},
+		{"short", 0}, // under the longest needle: all held
+		{strings.Repeat("x", 40), 40 - 13},
+		{strings.Repeat("x", 30) + "hunter2-secret" + strings.Repeat("y", 3), 30}, // the value straddles the cut
+		{strings.Repeat("é", 20), 26},                                             // 40 bytes; cut 27 is mid-rune
+	} {
+		if got := m.cut(tt.buf); got != tt.want {
+			t.Errorf("cut(%q) = %d, want %d", tt.buf, got, tt.want)
+		}
+	}
+	if got := (*runMask)(nil).cut("abc"); got != 3 {
+		t.Errorf("no mask: cut = %d, want 3", got)
+	}
+}

@@ -92,6 +92,18 @@ func (t *watchers) record(w watcher) {
 	}
 }
 
+// seenSince says whether a watcher of actor polled since since.
+func (t *watchers) seenSince(actor string, since time.Time) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, v := range t.seen {
+		if v.Actor == actor && !v.LastSeen.Before(since) {
+			return true
+		}
+	}
+	return false
+}
+
 // recent are the watchers seen since since, most recent first.
 func (t *watchers) recent(since time.Time) []watcher {
 	t.mu.Lock()
@@ -116,8 +128,10 @@ type aiHandler struct {
 	models    ChatModelFactory
 	hardware  HardwareReader
 	bus       event.Bus
-	watchers  watchers
-	now       func() time.Time
+	watchers  *watchers
+	// turns are the chat answers being written (the run sessions' hub).
+	turns *turnHub
+	now   func() time.Time
 
 	// readiness keeps the inference entry's since.
 	rmu  sync.Mutex
@@ -319,11 +333,19 @@ type workItem struct {
 	WindowEnds  time.Time                     `json:"windowEndsAt"`
 }
 
-// workResponse is the long poll's answer. Messages are chat turns
-// (T009); empty until then.
+// workMessage is a chat answer the caller's watcher should write: a
+// pending one in the caller's own conversation.
+type workMessage struct {
+	ID             string    `json:"id"`
+	ConversationID string    `json:"conversationId"`
+	IncidentID     string    `json:"incidentId"`
+	RequestedAt    time.Time `json:"requestedAt"`
+}
+
+// workResponse is the long poll's answer.
 type workResponse struct {
-	Investigations []workItem `json:"investigations"`
-	Messages       []any      `json:"messages"`
+	Investigations []workItem    `json:"investigations"`
+	Messages       []workMessage `json:"messages"`
 }
 
 // work is the watchers' long poll (plan decision 6): pending
@@ -354,13 +376,14 @@ func (h *aiHandler) work(w http.ResponseWriter, r *http.Request) {
 	}
 	wake := make(chan struct{}, 1)
 	if wait > 0 && h.bus != nil {
-		unsub := h.bus.Subscribe(resource.KindInvestigation, func(event.Event) {
+		poke := func(event.Event) {
 			select {
 			case wake <- struct{}{}:
 			default:
 			}
-		})
-		defer unsub()
+		}
+		defer h.bus.Subscribe(resource.KindInvestigation, poke)()
+		defer h.bus.Subscribe(resource.KindIncidentMessage, poke)()
 	}
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
@@ -370,8 +393,13 @@ func (h *aiHandler) work(w http.ResponseWriter, r *http.Request) {
 			writeStoreErr(w, r, err)
 			return
 		}
-		if len(items) > 0 || wait == 0 {
-			writeJSON(w, http.StatusOK, workResponse{Investigations: items, Messages: []any{}})
+		msgs, err := h.pendingMessages(ctx, actor)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		if len(items) > 0 || len(msgs) > 0 || wait == 0 {
+			writeJSON(w, http.StatusOK, workResponse{Investigations: items, Messages: msgs})
 			return
 		}
 		select {
@@ -422,6 +450,26 @@ func (h *aiHandler) pending(ctx context.Context, actor string, scopes []string) 
 			Notes: inv.Spec.Notes, RequestedBy: inv.Status.RequestedBy, RequestedAt: inv.Status.RequestedAt, WindowEnds: resource.InvestigationWindowEnds(inv)})
 	}
 	slices.SortFunc(out, func(a, b workItem) int { return a.RequestedAt.Compare(b.RequestedAt) })
+	return out, nil
+}
+
+// pendingMessages are the chat answers waiting for the caller's watcher:
+// only in the caller's own conversations (the turn's owner is the
+// caller), and only those it may run.
+func (h *aiHandler) pendingMessages(ctx context.Context, actor string) ([]workMessage, error) {
+	out := []workMessage{}
+	if h.turns == nil {
+		return out, nil
+	}
+	for _, t := range h.turns.waiting(actor) {
+		ok, err := allowedAt(ctx, policy.Action{Name: policy.ActionInvestigationsRun}, resource.Scope{Kind: resource.KindIncidentMessage, ID: t.message})
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, workMessage{ID: t.message, ConversationID: t.conversation, IncidentID: t.incident, RequestedAt: t.created})
+		}
+	}
 	return out, nil
 }
 

@@ -47,6 +47,22 @@ func TestRunIsReadOnly(t *testing.T) {
 	)
 }
 
+// A chat turn's run (plan decision 16) may run only at its own answer.
+func TestRunTurnActsOnlyOnItsAnswer(t *testing.T) {
+	w := newWorld(t)
+	w.grant(alice, policy.OwnerRoleID, resource.RootScope, nil)
+	run := alice
+	run.Run = &policy.Run{Turn: "msg-1"}
+	w.expect(
+		check{run, policy.ActionInvestigationsRun, false, resource.Scope{Kind: resource.KindIncidentMessage, ID: "msg-1"}, true},
+		check{run, policy.ActionInvestigationsRun, false, resource.Scope{Kind: resource.KindIncidentMessage, ID: "msg-2"}, false},
+		check{run, policy.ActionInvestigationsRun, false, resource.Scope{Kind: resource.KindInvestigation, ID: ""}, false},
+		check{run, policy.ActionInvestigationsRun, false, ownInv, false},
+		check{run, "serendip/components/read", false, web, true},
+		check{run, "serendip/components/write", false, web, false},
+	)
+}
+
 func TestRunRefusalsSayWhy(t *testing.T) {
 	w := newWorld(t)
 	w.grant(alice, policy.OwnerRoleID, resource.RootScope, nil)

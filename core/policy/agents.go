@@ -92,11 +92,23 @@ type Run struct {
 	// Investigation is the ID of the run's own Investigation: the only
 	// target where the run action is allowed.
 	Investigation string
+	// Turn is the ID of the chat answer (an IncidentMessage) the run
+	// answers instead, when it's a chat turn (plan decision 16): then the
+	// run action is allowed only there.
+	Turn string
 	// Grants, when set, replace the principal's stored assignments: the
 	// built-in agent (agent:serendip-ai) has none, and its automatic runs
 	// read under these (Azure: a managed identity's Monitoring Reader).
 	// Only read-only built-in roles may be granted (CheckRunGrants).
 	Grants []Grant
+}
+
+// Own is the run's own target: its Investigation, or its chat answer.
+func (r *Run) Own() resource.Scope {
+	if r.Turn != "" {
+		return resource.Scope{Kind: resource.KindIncidentMessage, ID: r.Turn}
+	}
+	return resource.Scope{Kind: resource.KindInvestigation, ID: r.Investigation}
 }
 
 // Grant is a role a run reads under, at a scope.
@@ -159,7 +171,7 @@ func decideRun(r *Run, a Action, target resource.Scope) (d Decision, done bool) 
 	case a.Data:
 		return Decision{Effect: Deny, Reason: reasonRunData}, true
 	case strings.EqualFold(a.Name, ActionInvestigationsRun):
-		if r.Investigation != "" && target.Kind == resource.KindInvestigation && target.ID == r.Investigation {
+		if target == r.Own() && target.ID != "" {
 			// The session exists only because its claim was allowed
 			// under the claimant's roles (or the built-in agent's), so
 			// the run action at its own Investigation needs no role.

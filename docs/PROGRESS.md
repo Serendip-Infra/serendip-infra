@@ -12,15 +12,58 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T008 done: investigation, history and AI routes)
+Last updated: 2026-12-01 (spec 029 T009 done: conversations and streaming)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T008 are done**
-(#426 to #433 closed). **Next: T009** (conversations and streaming, in
-`api`), then T010 onwards.
+onwards are open, sub-issues of epic #70. **T001 to T009 are done**
+(#426 to #434 closed). **Next: T010** (catalogue, MCP investigate mode,
+CLI, parity), then T011 onwards.
+- **T009's outcome (2026-12-01):**
+  - `api/conversation_handler.go`: `…/incidents/{id}/conversations`
+    (list own, start; title defaults to "About INC-n"; ≤ 20 per person
+    per Incident), `…/{cid}`, `…/{cid}/messages` (list; POST asks:
+    stores the question and a pending answer), `…/messages/{mid}`,
+    `/stream` (ndjson: `{delta}` lines, then `{done, message}`; a late
+    reader gets the text so far; ≤ 15 min, then `{end}`), `/cancel`,
+    `/actions/{n}/apply` (n from 1, via the extracted `sendPrepared`),
+    and the turn's run routes `/claim|renew|deltas|submit|release`.
+    Every route checks `investigations/read|write|run` (new targets
+    `targetConversation`/`targetMessage`), then that the caller owns
+    the conversation: anyone else, Owner at `/` included, gets 404.
+    Graph routes drop/404 the kinds (`privateKinds`).
+  - **Runner choice at ask:** the built-in runner if `WithTurnRunner`
+    is set and `Connected` (T011 implements `TurnRunner`), else the
+    owner's watcher seen in the last 60 s (`watchers.seenSince`, by
+    actor), else the answer is `failed: noRunner` at once. Unclaimed in
+    60 s → `noRunner`; a claimed turn's lease is 5 min in memory,
+    extended by each call, then `timeout`. One answer under way per
+    conversation (409); 50 messages per conversation.
+  - **A turn's run session:** `policy.Run.Turn` (core/policy:
+    `Run.Own()`; the run action only at its own answer), same
+    `runGate`, masking and read log as an investigation. Claim answers
+    `{runToken, leaseExpiresAt, incident?, messages}` (masked). Submit
+    `{text?, citations, actions}`: citations must be reads of the
+    session; off-list or destructive actions are dropped and named in
+    `status.message`. Deltas ≤ 8 000 chars each, the answer ≤ 16 000.
+  - **Turn hub** (`api/turnhub.go`, RP-138): in memory, ≤ 64 turns;
+    deltas masked with a held-back tail (`runMask.cut`) so a value
+    split across deltas is still masked; stored text = what was
+    streamed. A restart's orphaned answer fails as `runnerError` on
+    its next read.
+  - `GET /v1/ai/work` now returns `messages` (the caller's own pending
+    watcher turns, each checked for `investigations/run`) and wakes on
+    message events.
+  - Catalogue: `incidents_conversations_list|get|messages|message`
+    (CLI + MCP), `…_start|cancel|apply` (CLI); ask and stream excluded
+    (the interactive `incidents chat`, T010); the turn's run routes
+    excluded from both. `docs/cli-and-mcp.md` rows added.
+  - `IncidentMessageStatus` gains `runner`, `finishedAt`.
+  - **Carry to T010:** `serendip incidents chat` (ask, then stream),
+    the watcher relaying turns (`--resume` per conversation). **T011:**
+    implement `api.TurnRunner` and pass `api.WithTurnRunner`.
 - **T008's outcome (2026-12-01):**
   - `api/investigation_handler.go`: `GET|POST /v1/incidents/{id}/investigations`
     (start: on-demand diagnosis, 409 naming the active one), `GET …/{iid}`,

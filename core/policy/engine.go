@@ -665,8 +665,8 @@ func (e *Engine) GrantedAnywhere(ctx context.Context, p Principal, a Action) (bo
 		return false, nil
 	}
 	if p.Run != nil {
-		// Its own Investigation is somewhere, so the run action counts.
-		if d, done := decideRun(p.Run, a, resource.Scope{Kind: resource.KindInvestigation, ID: p.Run.Investigation}); done {
+		// Its own target is somewhere, so the run action counts.
+		if d, done := decideRun(p.Run, a, p.Run.Own()); done {
 			return d.Effect == Allow, nil
 		}
 		if len(p.Run.Grants) > 0 {

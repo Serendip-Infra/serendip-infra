@@ -126,6 +126,17 @@
     by `preparedAction`, and refused at apply (RP-137). An investigation is always returned through
     `readView` (findings and reads the caller couldn't make are
     `{hidden, kind}`), never as the stored document.
+  - The chat card (`conversation_handler.go`, `turnhub.go`, spec 029
+    T009): a conversation is its owner's alone. Every route checks
+    `investigations/read|write`, then `ownConversation`/`ownMessage`
+    (404 for anyone else, an Owner at `/` included); never answer a
+    conversation or message without it. `privateKinds` keeps them out
+    of the graph routes. A turn is claimed as a run session with
+    `policy.Run.Turn` (its own answer is the only place it may run).
+    Deltas go through `turn.append`, which masks and holds back a tail
+    that could begin a Secret value (`runMask.cut`); the stored text is
+    what readers were sent. Apply from chat uses `sendPrepared`, as a
+    recommendation does.
 
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API

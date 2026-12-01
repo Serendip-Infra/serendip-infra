@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -46,6 +47,10 @@ type runMask struct {
 	// values are the raw values, for the submit check.
 	values   []string
 	replacer *strings.Replacer
+	// needles are every form masked, for holding back a streamed tail
+	// that could still begin one (cut).
+	needles []string
+	longest int
 }
 
 // maskedValue is one value to mask, and the Secret it came from.
@@ -78,7 +83,9 @@ func newRunMask(vals []maskedValue) *runMask {
 	pairs := make([]string, 0, 2*len(needles))
 	for _, n := range needles {
 		pairs = append(pairs, n.from, n.to)
+		m.needles = append(m.needles, n.from)
 	}
+	m.longest = len(needles[0].from)
 	m.replacer = strings.NewReplacer(pairs...)
 	return m
 }
@@ -108,6 +115,32 @@ func (m *runMask) apply(s string) string {
 		return s
 	}
 	return m.replacer.Replace(s)
+}
+
+// cut is how much of streamed text buf may be masked and sent now (plan
+// decision 5, a delta): all of it but a tail that could still begin a
+// value, never ending inside one, and never inside a UTF-8 character. A
+// value split across deltas is so masked whole once its end arrives.
+func (m *runMask) cut(buf string) int {
+	if m == nil || m.longest == 0 {
+		return len(buf)
+	}
+	c := len(buf) - (m.longest - 1)
+	for moved := true; moved && c > 0; {
+		moved = false
+		for _, n := range m.needles {
+			for j := max(0, c-len(n)+1); j < c; j++ {
+				if strings.HasPrefix(buf[j:], n) {
+					c, moved = j, true
+					break
+				}
+			}
+		}
+	}
+	for c > 0 && c < len(buf) && !utf8.RuneStart(buf[c]) {
+		c--
+	}
+	return max(c, 0)
 }
 
 // secretValues returns the values to mask for an Incident: every string

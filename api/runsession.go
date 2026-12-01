@@ -58,6 +58,12 @@ var runOwnRoutes = map[string]bool{
 	"POST /v1/incidents/{id}/investigations/{iid}/renew":   true,
 	"POST /v1/incidents/{id}/investigations/{iid}/release": true,
 	"POST /v1/incidents/{id}/investigations/{iid}/submit":  true,
+	// A chat turn's (plan decision 16).
+	"POST " + chatTurnPath + "/claim":   true,
+	"POST " + chatTurnPath + "/renew":   true,
+	"POST " + chatTurnPath + "/deltas":  true,
+	"POST " + chatTurnPath + "/submit":  true,
+	"POST " + chatTurnPath + "/release": true,
 }
 
 // runTools maps each route of the investigation tool set to its
@@ -86,18 +92,24 @@ type runSessions struct {
 	pending int // claims under way, holding a slot
 	writer  *reconcile.InvestigationWriter
 	invs    store.Store[resource.InvestigationSpec, resource.InvestigationStatus]
-	now     func() time.Time
+	// turns are the chat answers being written: a turn's session is good
+	// while its turn holds it.
+	turns *turnHub
+	now   func() time.Time
 }
 
 func newRunSessions(writer *reconcile.InvestigationWriter, invs store.Store[resource.InvestigationSpec, resource.InvestigationStatus]) *runSessions {
-	return &runSessions{byHash: map[[32]byte]*runSession{}, writer: writer, invs: invs,
+	return &runSessions{byHash: map[[32]byte]*runSession{}, writer: writer, invs: invs, turns: newTurnHub(),
 		now: func() time.Time { return time.Now().UTC() }}
 }
 
-// runSession is one claimed run.
+// runSession is one claimed run: an Investigation's, or a chat turn's
+// (turn is the answer's message ID, investigation is then empty).
 type runSession struct {
 	hash          [32]byte
 	investigation string
+	turn          string
+	conversation  string
 	incident      string
 	claimID       string
 	purpose       resource.InvestigationPurpose
@@ -206,6 +218,17 @@ func (t *runSessions) resolve(ctx context.Context, token string) (*runSession, e
 	if s.ended || now.After(s.expires) {
 		go t.end(s)
 		return nil, errRunTokenInvalid
+	}
+	if s.turn != "" {
+		// A turn's lease is in memory, like the turn.
+		if tn := t.turns.get(s.turn); tn == nil || !tn.holds(s) {
+			go t.end(s)
+			return nil, errRunTokenInvalid
+		}
+		if s.expires.Sub(now) < turnLease/2 {
+			s.expires = now.Add(turnLease)
+		}
+		return s, nil
 	}
 	var inv resource.Investigation
 	var err error

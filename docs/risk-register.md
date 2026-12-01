@@ -157,6 +157,8 @@ purpose), **Closed** (fixed).
 | RP-134 | `llama-server` ignores a named `tool_choice` | Compatibility | Accepted | Spec 029 T005 |
 | RP-135 | The Investigation reaper watches only what its writer changed | Correctness | Accepted | Spec 029 T006 |
 | RP-136 | Run sessions buffer each answer, keep the lease as the server, and live only in memory | Performance, correctness | Accepted | Spec 029 T007 |
+| RP-137 | An investigation never prepares a destructive action | Correctness | Accepted | Spec 029 T008 |
+| RP-138 | Chat turns live in memory, and a streamed answer holds back a short tail | Correctness, performance | Accepted | Spec 029 T009 |
 
 ---
 
@@ -3305,3 +3307,36 @@ The text below is the T013 record.
 - **Revisit:** when Approvals gain a verb for scale-to-zero (constitution
   5); even then, prepared actions stay non-destructive unless the user
   decides otherwise.
+
+## RP-138 — Chat turns live in memory, and a streamed answer holds back a short tail
+
+- **Kind:** correctness and performance. **Status:** Accepted,
+  2026-12-01 (spec 029 T009).
+- **What:** an answer being written is a turn in `api/turnhub.go`, in
+  memory only (at most 64 at once), like its run session (RP-136). The
+  stored message is written three times: pending, streaming at the
+  claim, and final; deltas never touch the store.
+  - **Restart:** a turn is lost. The next read of the answer (get, list,
+    stream, cancel) finds no turn and fails it as `runnerError`
+    ("serendipd restarted while this was being answered"), audited as
+    `system:investigations`. The person asks again.
+  - **Timers:** an unclaimed answer fails as `noRunner` after 60 s; a
+    claimed one whose runner stops calling fails as `timeout` once its
+    5-minute lease (extended by every call) passes. One `time.AfterFunc`
+    per live turn; none without one.
+  - **Masking a stream:** each delta is masked before it's sent, but a
+    Secret's value can arrive split across deltas, so the turn holds
+    back the last (longest masked form − 1) bytes until the next delta
+    or the end (`runMask.cut`). Readers see text up to about one value's
+    length late; with no Secret values, nothing is held.
+  - **No conversation delete:** conversations go with their Incident;
+    a person past 20 on one Incident carries on in one of them.
+  - **One lock for asking:** starting a conversation and asking a
+    question take one install-wide mutex across their checks and
+    writes (two quick SQLite writes), so a conversation has one answer
+    under way and the 20/50 limits hold under concurrent requests.
+  - **Apply isn't marked:** applying a chat answer's action twice sends
+    it twice. The allowlisted operations (promote, update) set a state,
+    so a repeat is harmless.
+- **Revisit:** if serendipd runs as more than one replica (turns would
+  need a shared hub), or if a person needs to delete a conversation.

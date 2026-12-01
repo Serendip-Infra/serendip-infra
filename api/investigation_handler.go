@@ -274,12 +274,8 @@ type applyResult struct {
 // apply serves a recommendation's prepared action as the caller (plan
 // decision 10): through the authorizing mux, so their roles, their policy
 // decision and the ordinary route decide it, with the investigation as
-// the audit row's cause. On 2xx the recommendation is marked applied.
-//
-// A destructive action (constitution 5: a delete, or scaling to zero) is
-// never sent. Serendip's Approvals carry only deletes, and the allowlist
-// holds none, so apply refuses it rather than file an Approval it can't
-// carry out (RP-137).
+// the audit row's cause (sendPrepared). On 2xx the recommendation is
+// marked applied.
 func (h *investigationsHandler) apply(w http.ResponseWriter, r *http.Request) {
 	ctx, reqID := r.Context(), audit.RequestIDFrom(r.Context())
 	inv, ok := investigationOf(w, r, h.invs)
@@ -301,30 +297,48 @@ func (h *investigationsHandler) apply(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusConflict, "nothing to apply", "recommendation "+rid+" has no prepared action; it's advice only", reqID)
 		return
 	}
-	req, err := catalog.PreparedRequest(rec.Action.Operation, rec.Action.Args)
+	ctx = audit.WithCause(ctx, "investigation:"+inv.Metadata.ID+"/recommendation:"+rid)
+	res, ok := sendPrepared(ctx, w, h.inner, *rec.Action)
+	if !ok {
+		return
+	}
+	h.markApplied(ctx, inv.Metadata.ID, rid)
+	writeJSON(w, http.StatusOK, res)
+}
+
+// sendPrepared serves a prepared action as the caller on ctx, through the
+// authorizing mux (plan decision 10), and returns the route's answer. A
+// refusal, a failure, or an action that isn't on the allowlist is
+// answered here, and ok is false.
+//
+// A destructive action (constitution 5: a delete, or scaling to zero) is
+// never sent. Serendip's Approvals carry only deletes, and the allowlist
+// holds none, so it's refused rather than filed as an Approval it can't
+// carry out (RP-137).
+func sendPrepared(ctx context.Context, w http.ResponseWriter, inner http.Handler, a resource.PreparedAction) (applyResult, bool) {
+	reqID := audit.RequestIDFrom(ctx)
+	req, err := catalog.PreparedRequest(a.Operation, a.Args)
 	if err != nil {
 		WriteProblem(w, http.StatusConflict, "not applicable", err.Error(), reqID)
-		return
+		return applyResult{}, false
 	}
 	if req.Method == http.MethodDelete || scalesToZero(req.Body) {
 		WriteProblem(w, http.StatusConflict, "destructive",
 			"this action is destructive (a delete or scaling to zero), so apply won't send it; it needs an Approval, which Serendip files only for a delete you ask for yourself", reqID)
-		return
+		return applyResult{}, false
 	}
-	ctx = audit.WithCause(ctx, "investigation:"+inv.Metadata.ID+"/recommendation:"+rid)
-	got := h.serve(ctx, req.Method, req.Path, req.Body)
+	got := serveAs(ctx, inner, req.Method, req.Path, req.Body)
 	if got.status < 200 || got.status > 299 {
-		h.passThrough(w, got)
-		return
+		passThrough(w, got)
+		return applyResult{}, false
 	}
-	h.markApplied(ctx, inv.Metadata.ID, rid)
-	writeJSON(w, http.StatusOK, applyResult{Operation: rec.Action.Operation, Method: req.Method, Path: req.Path,
-		Status: got.status, Response: rawJSON(got.body.Bytes())})
+	return applyResult{Operation: a.Operation, Method: req.Method, Path: req.Path,
+		Status: got.status, Response: rawJSON(got.body.Bytes())}, true
 }
 
-// serve sends one request through the authorizing mux as the caller on
+// serveAs sends one request through the authorizing mux as the caller on
 // ctx.
-func (h *investigationsHandler) serve(ctx context.Context, method, path string, body []byte) *bufferedResponse {
+func serveAs(ctx context.Context, inner http.Handler, method, path string, body []byte) *bufferedResponse {
 	rec := &bufferedResponse{header: http.Header{}, status: http.StatusOK}
 	req, err := http.NewRequestWithContext(ctx, method, path, bytes.NewReader(body))
 	if err != nil {
@@ -334,12 +348,12 @@ func (h *investigationsHandler) serve(ctx context.Context, method, path string, 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	h.inner.ServeHTTP(rec, req)
+	inner.ServeHTTP(rec, req)
 	return rec
 }
 
 // passThrough answers with the route's own refusal or failure.
-func (h *investigationsHandler) passThrough(w http.ResponseWriter, got *bufferedResponse) {
+func passThrough(w http.ResponseWriter, got *bufferedResponse) {
 	for k, v := range got.header {
 		if k != "Content-Length" {
 			w.Header()[k] = v

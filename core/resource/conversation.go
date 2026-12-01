@@ -3,6 +3,7 @@ package resource
 import (
 	"fmt"
 	"slices"
+	"time"
 )
 
 // The Incident chat card (spec 029, plan decision 16): a person's private
@@ -22,6 +23,11 @@ const (
 
 // MessageState is an answer's lifecycle; a question is done when stored.
 type MessageState string
+
+// Finished says whether the answer is over: done, failed or cancelled.
+func (s MessageState) Finished() bool {
+	return s == MessageDone || s == MessageFailed || s == MessageCancelled
+}
 
 const (
 	MessagePending   MessageState = "pending"
@@ -75,6 +81,10 @@ type IncidentMessageStatus struct {
 	State   MessageState `json:"state"`
 	Reason  string       `json:"reason,omitempty"`
 	Message string       `json:"message,omitempty"`
+	// Runner is who answers: builtIn or watcher (an answer only).
+	Runner string `json:"runner,omitempty"`
+	// FinishedAt is when an answer reached done, failed or cancelled.
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 	// Path is the answer's read log.
 	Path []InvestigationRead `json:"path,omitempty"`
 }
@@ -132,7 +142,7 @@ func ValidateIncidentMessage(m Metadata, s IncidentMessageSpec) error {
 // existing is how many they already have on the Incident.
 func CheckNewConversation(existing int) error {
 	if existing >= MaxConversationsPerPerson {
-		return FieldErrors{{"conversations", fmt.Sprintf("at most %d per person per Incident; delete one first", MaxConversationsPerPerson)}}
+		return FieldErrors{{"conversations", fmt.Sprintf("at most %d per person per Incident; carry on in one of them", MaxConversationsPerPerson)}}
 	}
 	return nil
 }

@@ -82,6 +82,12 @@ const (
 	// Incident named by {id} (spec 029). One that isn't the Incident's is
 	// decided at the Incident, and the handler answers 404.
 	targetInvestigation
+	// targetConversation is the conversation named by {cid}, beneath the
+	// Incident {id}; targetMessage the message {mid} beneath it (spec 029
+	// plan decision 16). Either is decided at its owner when it isn't
+	// beneath it.
+	targetConversation
+	targetMessage
 )
 
 // rule is one route's authorization requirement.
@@ -358,6 +364,7 @@ func templateRoutes() map[string]rule {
 // they inherit from, except an edit or delete, decided at the comment.
 func incidentRoutes() map[string]rule {
 	inc, com, inv := resource.KindIncident, resource.KindIncidentComment, resource.KindInvestigation
+	conv, msg := resource.KindIncidentConversation, resource.KindIncidentMessage
 	runAction := policy.Action{Name: policy.ActionInvestigationsRun}
 	return map[string]rule{
 		"POST /v1/incidents/{id}/status":                 {action: action(inc, "write"), target: targetResource, kind: inc},
@@ -387,6 +394,25 @@ func incidentRoutes() map[string]rule {
 		"POST /v1/incidents/{id}/investigations/{iid}/recommendations/{rid}/apply": {action: action(inv, "read"), target: targetInvestigation, kind: inv},
 		"POST /v1/incidents/{id}/postmortem/draft":                                 {action: action(inv, "write"), target: targetResource, kind: inc},
 		"GET /v1/incidents/{id}/history":                                           {action: action(inc, "read"), target: targetResource, kind: inc},
+
+		// The chat card (plan decisions 12 and 16): investigations/read or
+		// /write, then the handler's owner check (404 for anyone else). A
+		// turn's runner claims with its own credential and writes with the
+		// run token, which core/policy allows only at its own answer.
+		"GET " + chatConversationsPath:                {action: action(inv, "read"), target: targetResource, kind: inc},
+		"POST " + chatConversationsPath:               {action: action(inv, "write"), target: targetResource, kind: inc},
+		"GET " + chatConversationPath:                 {action: action(inv, "read"), target: targetConversation, kind: conv},
+		"GET " + chatMessagesPath:                     {action: action(inv, "read"), target: targetConversation, kind: conv},
+		"POST " + chatMessagesPath:                    {action: action(inv, "write"), target: targetConversation, kind: conv},
+		"GET " + chatTurnPath:                         {action: action(inv, "read"), target: targetMessage, kind: msg},
+		"GET " + chatTurnPath + "/stream":             {action: action(inv, "read"), target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/cancel":            {action: action(inv, "write"), target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/actions/{n}/apply": {action: action(inv, "read"), target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/claim":             {action: runAction, target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/renew":             {action: runAction, target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/deltas":            {action: runAction, target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/submit":            {action: runAction, target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/release":           {action: runAction, target: targetMessage, kind: msg},
 	}
 }
 
@@ -742,6 +768,21 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		}
 		out[0].action = ru.action
 		return out, cid, nil
+	case targetConversation, targetMessage:
+		incident := resource.Scope{Kind: resource.KindIncident, ID: id}
+		conv := resource.Scope{Kind: resource.KindIncidentConversation, ID: r.PathValue("cid")}
+		ok, err := a.owns(ctx, incident, conv)
+		if err != nil || !ok {
+			return []check{{ru.action, incident}}, "", err
+		}
+		if ru.target == targetConversation {
+			return []check{{ru.action, conv}}, conv.ID, nil
+		}
+		msg := resource.Scope{Kind: resource.KindIncidentMessage, ID: r.PathValue("mid")}
+		if ok, err = a.owns(ctx, conv, msg); err != nil || !ok {
+			return []check{{ru.action, conv}}, "", err
+		}
+		return []check{{ru.action, msg}}, msg.ID, nil
 	case targetGraph:
 		kind := resource.Kind(r.PathValue("kind"))
 		if _, ok := actionPath(kind); !ok {
@@ -876,6 +917,15 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		out = append(out, moves...)
 	}
 	return out, id, nil
+}
+
+// owns says whether owner directly owns child.
+func (a *authorizer) owns(ctx context.Context, owner, child resource.Scope) (bool, error) {
+	owners, err := a.tree.Owners(ctx, graph.ResourceRef{Kind: child.Kind, ID: child.ID})
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(owners, graph.ResourceRef{Kind: owner.Kind, ID: owner.ID}), nil
 }
 
 // deleteChecks is what deleting target needs: delete on it, and with

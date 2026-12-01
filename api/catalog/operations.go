@@ -465,7 +465,8 @@ var operations = func() []Operation {
 		}
 	}
 	ops = append(ops, incidentOperations()...)
-	return append(ops, investigationOperations()...)
+	ops = append(ops, investigationOperations()...)
+	return append(ops, conversationOperations()...)
 }()
 
 // maxMCPIncidents caps incidents_list for an AI agent: an Incident holds

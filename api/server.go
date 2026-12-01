@@ -281,6 +281,8 @@ type serverOptions struct {
 	// for the connection test, and the cluster's hardware for the tier.
 	chatModels ChatModelFactory
 	aiHardware HardwareReader
+	// turnRunner is the built-in runner's side of chat (T011).
+	turnRunner TurnRunner
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -588,6 +590,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	(&investigationsHandler{incidents: incidentStore, invs: investigationStore(db, bus), writer: opts.investigations,
 		inner: opts.inner, now: time.Now}).Register(apiMux)
 	// The AI connection, the watchers' poll and the tier (spec 029).
+	if opts.runs == nil { // registering alone, as a route test does
+		opts.runs = newRunSessions(opts.investigations, investigationStore(db, bus))
+	}
 	aiH := &aiHandler{
 		conns:     sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus),
 		invs:      investigationStore(db, bus),
@@ -595,12 +600,32 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		models:    opts.chatModels,
 		hardware:  opts.aiHardware,
 		bus:       bus,
+		watchers:  &watchers{},
+		turns:     opts.runs.turns,
 		now:       func() time.Time { return time.Now().UTC() },
 	}
 	if runSecretsFor.values != nil {
 		aiH.secrets = runSecretsFor.values
 	}
 	aiH.Register(apiMux)
+	// The Incident chat card (spec 029 plan decision 16): conversations
+	// private to their owner, answered by a runner through the turn hub.
+	msgStore := sqlite.NewStore[resource.IncidentMessageSpec, resource.IncidentMessageStatus](db, resource.KindIncidentMessage).SetBus(bus)
+	(&chatHandler{
+		incidents: incidentStore,
+		convs:     sqlite.NewStore[resource.IncidentConversationSpec, resource.IncidentConversationStatus](db, resource.KindIncidentConversation).SetBus(bus),
+		msgs:      msgStore,
+		atomic:    sqlite.NewDB(db),
+		msgsTx:    msgStore,
+		sessions:  opts.runs,
+		tree:      graph.NewSQLiteGraph(db),
+		secrets:   runSecretsFor,
+		watchers:  aiH.watchers,
+		builtIn:   opts.turnRunner,
+		action:    preparedAction,
+		inner:     opts.inner,
+		now:       func() time.Time { return time.Now().UTC() },
+	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
 	secretsStatusHandler{reporter: opts.secretsStatus}.Register(apiMux)
 
