@@ -84,6 +84,28 @@ const (
 	ActionIncidentCommentsDelete = "serendip/incidents/comments/delete"
 )
 
+// AI diagnosis actions (specs/029-ai-diagnosis plan decision 12).
+// Investigations and chat conversations sit under serendip/incidents/*,
+// like the API's paths; the AI connection is platform-wide.
+const (
+	// ActionInvestigationsRead reads investigations, and one's own chat
+	// conversations. Reader has it through */read.
+	ActionInvestigationsRead = "serendip/incidents/investigations/read"
+	// ActionInvestigationsWrite starts, cancels and judges investigations,
+	// drafts postmortems, and starts or writes in a chat.
+	ActionInvestigationsWrite = "serendip/incidents/investigations/write"
+	// ActionInvestigationsRun claims, renews, submits and releases an
+	// investigation, and relays a chat's message deltas: what a runner
+	// does. A run principal holds it only at its own Investigation.
+	ActionInvestigationsRun = "serendip/incidents/investigations/run"
+	// ActionAIConnectionRead reads the AI connection's settings.
+	ActionAIConnectionRead = "serendip/ai/connection/read"
+	// ActionAIConnectionWrite changes the AI connection. It's in
+	// Contributor's NotActions and decided at "/", so only an Owner at
+	// "/" holds it: the connection says where incident data is sent.
+	ActionAIConnectionWrite = "serendip/ai/connection/write"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -94,10 +116,10 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values or let a notification channel reach a private address.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address or change the AI connection.",
 		Permissions: []resource.Permission{{
 			Actions:    []string{"*"},
-			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination},
+			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite},
 		}},
 	},
 	ReaderRoleID: {
@@ -130,12 +152,13 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	IncidentResponderRoleID: {
 		RoleName:    "Incident Responder",
-		Description: "Read resources at the scope, and work Incidents: take, change status and severity, comment, write the postmortem. No deletes and no other changes.",
+		Description: "Read resources at the scope, and work Incidents: take, change status and severity, comment, write the postmortem, start and run AI investigations. No deletes and no other changes.",
 		Permissions: []resource.Permission{{
 			// Reader's, plus working Incidents: Microsoft Sentinel
 			// Responder is Sentinel Reader plus incidents/* without
-			// delete.
-			Actions:    []string{"*/read", ActionIncidentsWrite, ActionIncidentCommentsWrite},
+			// delete. Starting and running an investigation is part of
+			// working an Incident (specs/029-ai-diagnosis decision 12).
+			Actions:    []string{"*/read", ActionIncidentsWrite, ActionIncidentCommentsWrite, ActionInvestigationsWrite, ActionInvestigationsRun},
 			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
 		}},
 	},

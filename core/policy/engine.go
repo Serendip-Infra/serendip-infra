@@ -27,6 +27,10 @@ type Principal struct {
 	// Via is set when a person acts through an AI assistant (spec 021): the
 	// person's own assignments apply, and so do an agent's guardrails.
 	Via string
+	// Run is set when the caller acts through an investigation run session
+	// (spec 029): reads only, the run action only at its own
+	// Investigation, never a data action.
+	Run *Run
 }
 
 // guarded reports whether p meets the agent guardrails: an agent, or a
@@ -334,6 +338,9 @@ func (e *Engine) applicable(ctx context.Context, p Principal, target resource.Sc
 			depth[s] = i
 		}
 	}
+	if p.Run != nil && len(p.Run.Grants) > 0 {
+		return grantCandidates(p.Run.Grants, depth)
+	}
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	var out []candidate
@@ -352,6 +359,36 @@ func (e *Engine) applicable(ctx context.Context, p Principal, target resource.Sc
 		}
 		out = append(out, candidate{id: id, spec: a.Spec, role: role, depth: d})
 	}
+	sortCandidates(out)
+	return out, nil
+}
+
+// grantCandidates are a run's grants that apply on the scope chain (depth),
+// in place of stored assignments. Each grant is checked first: only a
+// read-only built-in role counts.
+func grantCandidates(gs []Grant, depth map[resource.Scope]int) ([]candidate, error) {
+	if err := CheckRunGrants(gs); err != nil {
+		return nil, err
+	}
+	var out []candidate
+	for i, g := range gs {
+		d, onChain := depth[g.Scope]
+		if !onChain {
+			continue
+		}
+		out = append(out, candidate{
+			id:    fmt.Sprintf("%s%d", runGrantIDPrefix, i),
+			spec:  resource.RoleAssignmentSpec{RoleDefinitionID: g.RoleDefinitionID, Scope: g.Scope},
+			role:  builtInRoles[g.RoleDefinitionID],
+			depth: d,
+		})
+	}
+	sortCandidates(out)
+	return out, nil
+}
+
+// sortCandidates orders candidates nearest scope first, then by ID.
+func sortCandidates(out []candidate) {
 	slices.SortFunc(out, func(x, y candidate) int {
 		if x.depth != y.depth {
 			return x.depth - y.depth
@@ -364,17 +401,26 @@ func (e *Engine) applicable(ctx context.Context, p Principal, target resource.Sc
 		}
 		return 0
 	})
-	return out, nil
 }
 
 // Decide answers whether p may perform a on target. It is Azure's
 // evaluation: allowed when any applicable role's permission block grants
 // the action; the evidence is the nearest such assignment. An agent then
 // meets the guardrails: access-management actions are denied whatever its
-// roles say, and a delete its roles allow needs an approval.
+// roles say, and a delete its roles allow needs an approval. A run (p.Run)
+// is read-only before any role is consulted (decideRun).
 func (e *Engine) Decide(ctx context.Context, p Principal, a Action, target resource.Scope) (Decision, error) {
 	if p.guarded() && managesAccess(a) {
 		return Decision{Effect: Deny, Reason: reasonAgentManagesAccess}, nil
+	}
+	if p.Run != nil {
+		// A bad grant fails every decision alike, the run action included.
+		if err := CheckRunGrants(p.Run.Grants); err != nil {
+			return Decision{Effect: Deny}, err
+		}
+		if d, done := decideRun(p.Run, a, target); done {
+			return d, nil
+		}
 	}
 	cands, err := e.applicable(ctx, p, target)
 	if err != nil {
@@ -412,6 +458,12 @@ func (e *Engine) EffectivePermissions(ctx context.Context, p Principal, target r
 				// (Its deletes still need an approval, which the refusal's
 				// problem type tells a client.)
 				perm.NotActions = append(slices.Clone(perm.NotActions), accessManagementActions...)
+			}
+			if p.Run != nil {
+				// A run reads only. Its run action at its own
+				// Investigation isn't shown: Decide allows it there alone.
+				perm.NotActions = append(slices.Clone(perm.NotActions), runNotActions...)
+				perm.DataActions, perm.NotDataActions = nil, nil
 			}
 			out = append(out, perm)
 		}
@@ -611,6 +663,23 @@ func (e *Engine) RoleInUse(ctx context.Context, roleID string) (bool, error) {
 func (e *Engine) GrantedAnywhere(ctx context.Context, p Principal, a Action) (bool, error) {
 	if p.guarded() && managesAccess(a) {
 		return false, nil
+	}
+	if p.Run != nil {
+		// Its own Investigation is somewhere, so the run action counts.
+		if d, done := decideRun(p.Run, a, resource.Scope{Kind: resource.KindInvestigation, ID: p.Run.Investigation}); done {
+			return d.Effect == Allow, nil
+		}
+		if len(p.Run.Grants) > 0 {
+			if err := CheckRunGrants(p.Run.Grants); err != nil {
+				return false, err
+			}
+			for _, g := range p.Run.Grants {
+				if Allows(builtInRoles[g.RoleDefinitionID].Permissions, a) {
+					return true, nil
+				}
+			}
+			return false, nil
+		}
 	}
 	if err := e.refresh(ctx); err != nil {
 		return false, err

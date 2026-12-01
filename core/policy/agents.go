@@ -82,3 +82,96 @@ func (e *Engine) checkAgentAssignment(ctx context.Context, spec resource.RoleAss
 	}
 	return nil
 }
+
+// Investigation runs (specs/029-ai-diagnosis plan decision 2). A runner
+// acts through a run session: the claimant's principal with a Run
+// restriction, which keeps it read-only whatever the claimant's roles say.
+
+// Run restricts a principal to an investigation run.
+type Run struct {
+	// Investigation is the ID of the run's own Investigation: the only
+	// target where the run action is allowed.
+	Investigation string
+	// Grants, when set, replace the principal's stored assignments: the
+	// built-in agent (agent:serendip-ai) has none, and its automatic runs
+	// read under these (Azure: a managed identity's Monitoring Reader).
+	// Only read-only built-in roles may be granted (CheckRunGrants).
+	Grants []Grant
+}
+
+// Grant is a role a run reads under, at a scope.
+type Grant struct {
+	RoleDefinitionID string
+	Scope            resource.Scope
+}
+
+// Reasons recorded with a run's refusals.
+const (
+	reasonRunReadOnly   = "an investigation run is read-only"
+	reasonRunData       = "an investigation run never reads a Secret's value"
+	reasonRunOtherRun   = "an investigation run acts only on its own investigation"
+	reasonRunOwnRun     = "the run's own investigation"
+	runGrantIDPrefix    = "run-grant-"
+	errRunGrantReadOnly = "only a read-only built-in role can be granted to a run"
+)
+
+// ErrRunGrant is wrapped when a run carries a grant it may not hold.
+var ErrRunGrant = fmt.Errorf("%w: run grant", resource.ErrValidation)
+
+// readOnlyRole reports whether every permission block of role grants only
+// actions ending in "/read", and no data actions: Reader and Log Reader
+// among the built-ins.
+func readOnlyRole(role resource.RoleDefinitionSpec) bool {
+	for _, p := range role.Permissions {
+		if len(p.DataActions) > 0 {
+			return false
+		}
+		for _, a := range p.Actions {
+			if !isRead(a) {
+				return false
+			}
+		}
+	}
+	return len(role.Permissions) > 0
+}
+
+// CheckRunGrants refuses any grant that isn't a read-only built-in role,
+// so a Contributor grant can never widen what a run may do.
+func CheckRunGrants(grants []Grant) error {
+	for _, g := range grants {
+		role, ok := builtInRoles[g.RoleDefinitionID]
+		if !ok || !readOnlyRole(role) {
+			return fmt.Errorf("%w: %s, not %q", ErrRunGrant, errRunGrantReadOnly, g.RoleDefinitionID)
+		}
+	}
+	return nil
+}
+
+// isRead reports whether an action (or a pattern) ends in "/read".
+func isRead(name string) bool {
+	return strings.HasSuffix(strings.ToLower(name), "/read")
+}
+
+// decideRun applies a run's restriction before any role is consulted. It
+// returns done when the restriction alone settles the decision.
+func decideRun(r *Run, a Action, target resource.Scope) (d Decision, done bool) {
+	switch {
+	case a.Data:
+		return Decision{Effect: Deny, Reason: reasonRunData}, true
+	case strings.EqualFold(a.Name, ActionInvestigationsRun):
+		if r.Investigation != "" && target.Kind == resource.KindInvestigation && target.ID == r.Investigation {
+			// The session exists only because its claim was allowed
+			// under the claimant's roles (or the built-in agent's), so
+			// the run action at its own Investigation needs no role.
+			return Decision{Effect: Allow, Reason: reasonRunOwnRun}, true
+		}
+		return Decision{Effect: Deny, Reason: reasonRunOtherRun}, true
+	case !isRead(a.Name):
+		return Decision{Effect: Deny, Reason: reasonRunReadOnly}, true
+	}
+	return Decision{}, false
+}
+
+// runNotActions narrow a run's effective permissions to reads: every
+// Serendip action ends in /read, /write, /delete, /action or /run.
+var runNotActions = []string{"*/write", "*/delete", "*/action", "*/run"}

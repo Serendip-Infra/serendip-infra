@@ -12,15 +12,31 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T003 done: Investigation, conversation and AIConnection kinds, ValidateReport, PastCauses)
+Last updated: 2026-12-01 (spec 029 T004 done: AI diagnosis actions, the run restriction and grants in core/policy)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T003 are done**
-(#426 to #428 closed). **Next: T004** (policy: the new actions, the run
-restriction and grants in `core/policy`), then T005 onwards.
+onwards are open, sub-issues of epic #70. **T001 to T004 are done**
+(#426 to #429 closed). **Next: T005** (`core/ai` and the
+OpenAI-compatible provider), then T006 onwards.
+- **T004's outcome (2026-12-01):** in `core/policy`:
+  - actions `serendip/incidents/investigations/{read,write,run}` and
+    `serendip/ai/connection/{read,write}`; Incident Responder gains
+    investigations write and run; Contributor's `NotActions` gains
+    `ai/connection/write`. Reader reads the connection through `*/read`
+    (it holds only a Secret's ID, never the key).
+  - `Principal.Run` (`Run{Investigation, Grants}`, in `agents.go`):
+    `Decide` denies data actions and anything not ending in `/read`,
+    with reasons, and allows `investigations/run` only at the run's own
+    Investigation **without a role check** (the claim that made the
+    session was role-checked; the API must check `/run` at the claim).
+    `Grants` replace stored assignments (the built-in agent);
+    `CheckRunGrants` takes only read-only built-in roles (Reader, Log
+    Reader) and a bad grant fails every decision. `EffectivePermissions`
+    and `GrantedAnywhere` honour it.
+  - contract-guardian: pass; its note to check grants up front applied.
 - **T003's outcome (2026-12-01):** `core/resource/investigation.go`
   (spec, status, the report, `DecodeInvestigationReport`,
   `ValidateReport(report, ReportChecks)`, `PastCauses`),
