@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "serendip": {
+      "command": "serendip",
+      "args": ["mcp", "--investigate"]
+    }
+  }
+}

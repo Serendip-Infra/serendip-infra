@@ -297,7 +297,7 @@ func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) 
 	}
 	// Standard output carries the protocol; logs go to standard error.
 	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	return mcp.NewServer(call, mcp.Options{Version: "029", NoSecretValues: o.noSecretValues, Investigate: o.investigate, Logger: logger})
+	return mcp.NewServer(call, mcp.Options{Version: cliVersion, NoSecretValues: o.noSecretValues, Investigate: o.investigate, Logger: logger})
 }
 
 // nopCloser lets standard output serve as the transport's writer without

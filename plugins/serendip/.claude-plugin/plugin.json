@@ -1,0 +1,9 @@
+{
+  "name": "serendip",
+  "version": "0.29.0",
+  "description": "Diagnose Serendip Incidents with your own Claude Code: reads through Serendip's read-only investigation tools and submits a report.",
+  "author": { "name": "Serendip Infra" },
+  "homepage": "https://github.com/Serendip-Infra/serendip-infra",
+  "license": "Apache-2.0",
+  "keywords": ["serendip", "incidents", "diagnosis", "sre"]
+}

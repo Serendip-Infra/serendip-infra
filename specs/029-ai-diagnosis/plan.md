@@ -298,8 +298,10 @@ token**, and every later call uses it.
     `--permission-mode dontAsk` let the run read through Serendip with
     nobody to answer a prompt.
   - **`--plugin-dir`** is the watcher's optional flag; without it the
-    installed plugin is used. Whether `--strict-mcp-config` keeps the
-    installed plugin's own `serendip` server out is checked in T013/T018.
+    installed plugin is used. **Checked in T013** (Claude Code 2.1.333):
+    `--strict-mcp-config` keeps the plugin's own server
+    (`plugin:serendip:serendip`) out, and the bare `/serendip-investigate`
+    resolves to the plugin's `serendip:serendip-investigate`.
   - **Limits:** a run gets 30 minutes (then `timeout`), a chat answer 14.
     Investigations use `--no-session-persistence`.
   - **A chat session** is started with the Incident and earlier messages
@@ -630,6 +632,18 @@ token**, and every later call uses it.
   `skills/serendip-investigate/SKILL.md`,
   `agents/serendip-investigator.md`, `.mcp.json`), plus
   `.claude-plugin/marketplace.json` at the repo root.
+  - **As built (T013):** an installed plugin's tools are
+    `mcp__plugin_serendip_serendip__*` and the watcher's
+    `mcp__serendip__*`; the skill and the subagent's `tools:` name both.
+    The skill carries `method.md` and `report.schema.json` verbatim
+    between markers (`investigate/plugin_test.go`, `-update` regenerates),
+    since a watcher run can't `Read` a file beside it. It runs in the
+    person's session (follow-up questions stay there, RP-141); the
+    subagent, fenced to Serendip's tools, is for focused reads. It is
+    `disable-model-invocation`: started by the slash command only. With
+    no pending investigation it tells the person to start one, since
+    starting is a write the tool set doesn't have. `plugin.json`'s
+    version is `cliVersion` (`cmd/serendip/version.go`, tested).
 - **ui:**
   - `ui/src/screens/Incidents.tsx` (the Investigation panel,
     recommendation cards, the postmortem draft, the chat card);

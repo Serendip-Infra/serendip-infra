@@ -354,6 +354,10 @@ three run tools:**
 Neither the CLI nor plain MCP has claim, renew, submit or release: they're
 a runner's calls.
 
+**The Claude Code plugin** (`plugins/serendip`) starts this mode as its
+MCP server; its `/serendip-investigate INC-n` skill claims, reads and
+submits. Installing and using it: `docs/guides/ai-diagnosis.md`.
+
 ## Chat: `serendip incidents chat` (spec 029)
 
 ```

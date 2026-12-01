@@ -161,6 +161,7 @@ purpose), **Closed** (fixed).
 | RP-138 | Chat turns live in memory, and a streamed answer holds back a short tail | Correctness, performance | Accepted | Spec 029 T009 |
 | RP-139 | The built-in runner holds the requester in memory | Correctness | Accepted | Spec 029 T011 |
 | RP-140 | The watcher's relay key is in claude's environment | Security | Accepted | Spec 029 T012 |
+| RP-141 | The plugin's interactive session keeps Claude Code's other tools | Security | Accepted | Spec 029 T013 |
 
 ---
 
@@ -3410,7 +3411,10 @@ The text below is the T013 record.
     hooks, other plugins and user CLAUDE.md load, and a hook inherits the
     variable. They're the same person's, on their machine. Turning user
     settings off (`--setting-sources`) would also turn off the installed
-    Serendip plugin; T013 may revisit this with `--plugin-dir`.
+    Serendip plugin. T013 checked that `--plugin-dir` loads the plugin
+    without installing it, so a watcher could pass the installed
+    plugin's folder and turn user settings off; left to T018's live runs,
+    since it also drops the person's model and permission settings.
   - **Stopping the watcher doesn't release** its run: the lease expires
     and the run goes back to `pending` (criterion 9), rather than fail as
     a release would.
@@ -3419,3 +3423,28 @@ The text below is the T013 record.
   through Node's child processes reliably).
 - **Revisit:** if Claude Code gains a way to hand an MCP server its
   input or a credential directly.
+
+## RP-141 — The plugin's interactive session keeps Claude Code's other tools
+
+- **Kind:** security. **Status:** Accepted, 2026-12-02 (spec 029 T013).
+- **What:** `/serendip-investigate` runs in the person's own Claude Code
+  session. A skill's `allowed-tools` only pre-approves tools; it fences
+  nothing out. So the model still has the shell, files and the web,
+  under the person's usual permission prompts, while it reads Incident
+  data that an attacker may have written (a log line, a comment). The
+  skill says to use only Serendip's tools: an instruction, not a fence.
+  - **What the server still enforces:** after the claim, every Serendip
+    call carries the run token, so reads stay in the investigation tool
+    set, Secret values are masked and writes are refused. What's exposed
+    is the person's machine, through tools they'd be asked to approve.
+  - **The `serendip-investigator` subagent** has only Serendip's tools
+    (`tools:` is an allowlist; checked live with Claude Code 2.1.333).
+  - **The watcher's runs** leave the other tools out
+    (`--disallowedTools`, `--strict-mcp-config`).
+- **Why accepted:** the on-demand plugin is the person using their own
+  assistant interactively; Claude Code's permission prompts are the
+  guard, as for any MCP server (RP-019). Running the whole investigation
+  in the subagent would fence it, but lose the follow-up questions in
+  the same session that the spec asks for.
+- **Revisit:** if Claude Code lets a skill restrict tools, or when live
+  runs (T018) show the model reaching for other tools.
