@@ -12,14 +12,51 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-01 (spec 029 T012 done: the watcher)
+Last updated: 2026-12-02 (spec 029 T013 done: the Claude Code plugin)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
-onwards are open, sub-issues of epic #70. **T001 to T012 are done**
-(#426 to #437 closed). **Next: T013** (the Claude Code plugin) onwards.
+onwards are open, sub-issues of epic #70. **T001 to T013 are done**
+(#426 to #438 closed). **Next: T014** (the local-model package and
+hardware tier) onwards.
+- **T013's outcome (2026-12-02, cb0f4b2):**
+  - `plugins/serendip/`: `.claude-plugin/plugin.json` (version =
+    `cliVersion` in `cmd/serendip/version.go`, tested; the MCP server
+    reports it too), `.mcp.json` (`serendip mcp --investigate`),
+    `skills/serendip-investigate/SKILL.md`,
+    `agents/serendip-investigator.md`; repo-root
+    `.claude-plugin/marketplace.json` (marketplace `serendip-infra`).
+  - The skill: `--claimed --incident <id> --investigation <iid>` → calls
+    `investigation_claim` for the existing claim; otherwise INC-n
+    (`incidents_list`, `status.number`) or an ID → newest `pending`
+    investigation → claim with name "Claude Code plugin"; none pending →
+    tells the person to start one (start is a write, not in the tool
+    set). Carries `method.md` and `report.schema.json` verbatim between
+    markers (`investigate/plugin_test.go`; regenerate with `go test
+    ./investigate -run TestPluginSkill -update`). `disable-model-
+    invocation: true`. Runs in the person's session (RP-141); the
+    subagent (tools only `mcp__plugin_serendip_serendip__*`,
+    `mcp__serendip__*`) is for focused reads.
+  - **Checked live with Claude Code 2.1.333:** installed plugin's tools
+    are `mcp__plugin_serendip_serendip__*`, server
+    `plugin:serendip:serendip`; `--strict-mcp-config` keeps it out of
+    watcher runs; bare `/serendip-investigate` resolves to
+    `serendip:serendip-investigate` (also with
+    `disable-model-invocation`); the subagent sees only Serendip's tools.
+    Git Bash mangles a leading `/` in args (use `MSYS_NO_PATHCONV=1` when
+    probing). Installed from the fork (`Yasindu007/serendip-infra#spec-029`,
+    `--sparse .claude-plugin plugins`, **scope local** to this repo) and a
+    session loads skill, agent and server (server failed only because
+    this machine's CLI isn't signed in).
+  - `docs/guides/ai-diagnosis.md` (new): install, on-demand use, the
+    watcher, what leaves the machine, troubleshooting. RP-140 note on
+    `--plugin-dir` + no user settings left to T018.
+  - **Note:** `claude` disappeared from Git Bash's PATH mid-session (the
+    VS Code extension's binary; 2.1.333 is at
+    `~/.vscode/extensions/anthropic.claude-code-2.1.333-win32-x64/resources/native-binary/claude.exe`).
+    The watcher needs `claude` on PATH for T018.
 - **T012's outcome (2026-12-01):**
   - `serendip investigate --watch [--scope P|/]... [--name N]
     [--plugin-dir D]` (`cmd/serendip/investigate.go`): long-polls
