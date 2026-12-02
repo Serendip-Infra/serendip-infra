@@ -21,6 +21,24 @@ Last updated: 2026-12-02 (spec 029 T013 done: the Claude Code plugin)
 onwards are open, sub-issues of epic #70. **T001 to T013 are done**
 (#426 to #438 closed). **Next: T014** (the local-model package and
 hardware tier) onwards.
+- **Waiting on the user (asked 2026-12-02, before T014):**
+  1. **`autoStart` setting (user asked for it, off by default):** the
+     plugin may start an investigation (runner plugin, as the person)
+     when none is pending, via `incidents_investigations_start` offered
+     by `serendip mcp --investigate` only before a claim. Plugin option
+     if userConfig can reach the MCP args, else the CLI config. Planned
+     as a T013 follow-up commit; changes plan decision 11.
+  2. **Proposed spec 029 additions (need spec/plan/tasks approval):**
+     (a) investigation access levels per scope, server-enforced: stored
+     logs/metrics only (Log Analytics analogue) vs plus live cluster
+     reads; **user to choose the default** (logs-only may fail
+     criterion 4: bad image/missing variable show in events). (b) more
+     masking classes (public IPs, emails, tokens) masked by default,
+     unmaskable per class (Azure Monitor ingestion transformations).
+  3. **AI-run scripts:** not allowed (constitution 5, spec 029 Out);
+     proposed: read-only pre-approved diagnostic runbooks in the
+     post-GA runbooks epic, noted in the PRD.
+  Also open for the user: `claude` back on PATH, `serendip login`.
 - **T013's outcome (2026-12-02, cb0f4b2):**
   - `plugins/serendip/`: `.claude-plugin/plugin.json` (version =
     `cliVersion` in `cmd/serendip/version.go`, tested; the MCP server
