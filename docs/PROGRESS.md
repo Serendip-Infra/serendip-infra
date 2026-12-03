@@ -21,24 +21,34 @@ Last updated: 2026-12-02 (spec 029 T013 done: the Claude Code plugin)
 onwards are open, sub-issues of epic #70. **T001 to T013 are done**
 (#426 to #438 closed). **Next: T014** (the local-model package and
 hardware tier) onwards.
-- **Waiting on the user (asked 2026-12-02, before T014):**
-  1. **`autoStart` setting (user asked for it, off by default):** the
-     plugin may start an investigation (runner plugin, as the person)
-     when none is pending, via `incidents_investigations_start` offered
-     by `serendip mcp --investigate` only before a claim. Plugin option
-     if userConfig can reach the MCP args, else the CLI config. Planned
-     as a T013 follow-up commit; changes plan decision 11.
-  2. **Proposed spec 029 additions (need spec/plan/tasks approval):**
-     (a) investigation access levels per scope, server-enforced: stored
-     logs/metrics only (Log Analytics analogue) vs plus live cluster
-     reads; **user to choose the default** (logs-only may fail
-     criterion 4: bad image/missing variable show in events). (b) more
-     masking classes (public IPs, emails, tokens) masked by default,
+- **The user's decisions (2026-12-03), to do before T014:**
+  1. **Split approved.** (a) `autoStart` setting now, as a T013
+     follow-up commit: the plugin may start an investigation (runner
+     plugin, as the person) when none is pending, via
+     `incidents_investigations_start` offered by `serendip mcp
+     --investigate` only before a claim; off by default. Plugin option
+     if userConfig can reach the MCP args, else the CLI config. Changes
+     plan decision 11: amend plan.md. (b) Access levels and extra
+     masking go into spec 029 as new tasks before T018: write the
+     spec/plan/tasks amendment and get it approved first, then open
+     their task issues (paced). (c) AI-run scripts: no (constitution 5);
+     read-only pre-approved diagnostic runbooks go in the PRD's post-GA
+     runbooks epic.
+  2. **Access level default: logs-only, escalate on prompt.** A run
+     starts with stored logs and metrics only (Log Analytics
+     analogue). If it finds no proper cause there, the person is asked
+     whether to allow live cluster reads, and the run goes on (or a new
+     one starts) at that level. Design in the amendment: how the ask
+     reaches the person per runner (plugin: in the session; watcher and
+     built-in: the console/CLI, e.g. a `needsAccess` outcome with a
+     "Continue with cluster access" action), and that the server, not
+     the client, enforces the level. Check criterion 4 (bad image,
+     missing variable show in events) passes via the escalation.
+  3. Extra masking: public IPs, emails, tokens masked by default,
      unmaskable per class (Azure Monitor ingestion transformations).
-  3. **AI-run scripts:** not allowed (constitution 5, spec 029 Out);
-     proposed: read-only pre-approved diagnostic runbooks in the
-     post-GA runbooks epic, noted in the PRD.
-  Also open for the user: `claude` back on PATH, `serendip login`.
+  - **User still to do:** `serendip` on PATH (`go build -o
+    $env:USERPROFILE\goin\serendip.exe ./cmd/serendip`), and
+    `serendip login` against a running serendipd before T018.
 - **T013's outcome (2026-12-02, cb0f4b2):**
   - `plugins/serendip/`: `.claude-plugin/plugin.json` (version =
     `cliVersion` in `cmd/serendip/version.go`, tested; the MCP server
