@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/serendip-infra/serendip-infra/api/catalog"
+	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/mcp"
 )
 
@@ -187,6 +188,36 @@ type runCredential struct {
 	// submitted says a submit was accepted.
 	reads     map[int]bool
 	submitted bool
+	// chat marks a chat answer's run: its server also offers
+	// catalog.AnswerActionTool, whose calls are kept in actions for the
+	// answer's submit.
+	chat    bool
+	actions []json.RawMessage
+}
+
+// prepare keeps one answer_prepare_action call's body (the action). The
+// server checks it at submit; here only the count is bounded.
+func (rc *runCredential) prepare(body []byte) mcp.Response {
+	h := http.Header{}
+	h.Set("Content-Type", "application/json")
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	if len(rc.actions) >= resource.MaxMessageActions {
+		h.Set("Content-Type", "application/problem+json")
+		return mcp.Response{Status: http.StatusConflict, Header: h,
+			Body: []byte(fmt.Sprintf(`{"title":"Conflict","status":409,"detail":"an answer carries at most %d actions"}`, resource.MaxMessageActions))}
+	}
+	rc.actions = append(rc.actions, append(json.RawMessage(nil), body...))
+	n := len(rc.actions)
+	return mcp.Response{Status: http.StatusOK, Header: h,
+		Body: []byte(fmt.Sprintf(`{"action":%d,"note":"Attached to your answer as action %d; the server checks it when the answer is done, and a person applies it under their own roles. Mention it in your answer."}`, n, n))}
+}
+
+// prepared returns the actions kept for the answer.
+func (rc *runCredential) prepared() []json.RawMessage {
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	return append([]json.RawMessage(nil), rc.actions...)
 }
 
 // preclaimed answers a claim the watcher already made.
@@ -353,6 +384,9 @@ func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) 
 			if out, ok := run.preclaimed(r); ok {
 				return out, nil
 			}
+			if run.chat && r.Method == http.MethodPost && r.Path == catalog.AnswerActionPath {
+				return run.prepare(r.Body), nil
+			}
 			if r.Method == http.MethodGet && run.fallback != nil && !run.claimed() && !findsRun(r) {
 				// Reads before a claim, or after its run ended, would go
 				// out as the person: unmasked, past the access level, and
@@ -386,7 +420,11 @@ func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) 
 	}
 	// Standard output carries the protocol; logs go to standard error.
 	logger := slog.New(closedQuiet{slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})})
-	return mcp.NewServer(call, mcp.Options{Version: cliVersion, NoSecretValues: o.noSecretValues, Investigate: o.investigate, AutoStart: o.autoStart, Logger: logger})
+	var extra []catalog.Operation
+	if run != nil && run.chat {
+		extra = []catalog.Operation{catalog.AnswerActionTool()}
+	}
+	return mcp.NewServer(call, mcp.Options{Version: cliVersion, NoSecretValues: o.noSecretValues, Investigate: o.investigate, AutoStart: o.autoStart, Extra: extra, Logger: logger})
 }
 
 // closedQuiet drops the SDK's report of a session that ended because its

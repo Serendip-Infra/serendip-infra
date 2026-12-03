@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -80,5 +81,28 @@ func TestClusterReads(t *testing.T) {
 		if live(o.Path) != cluster[n] {
 			t.Errorf("%s (%s): cluster read %v, but its path says %v", n, o.Path, cluster[n], live(o.Path))
 		}
+	}
+}
+
+// The chat runners' local tool builds a request whose body is the
+// prepared action, at a path no API route has.
+func TestAnswerActionTool(t *testing.T) {
+	op := AnswerActionTool()
+	if _, ok := byName[op.Name]; ok {
+		t.Fatalf("%s is in Operations(): it must stay local", op.Name)
+	}
+	r, err := op.Request(map[string]any{"operation": "deployments_update", "args": map[string]any{"id": "d1"}})
+	if err != nil || r.Method != "POST" || r.Path != AnswerActionPath {
+		t.Fatalf("request %+v, %v", r, err)
+	}
+	var a struct {
+		Operation string         `json:"operation"`
+		Args      map[string]any `json:"args"`
+	}
+	if err := json.Unmarshal(r.Body, &a); err != nil || a.Operation != "deployments_update" || a.Args["id"] != "d1" {
+		t.Errorf("body %s (%v)", r.Body, err)
+	}
+	if _, err := op.Request(map[string]any{"operation": "x"}); err == nil {
+		t.Error("args are required")
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/serendip-infra/serendip-infra/api"
+	"github.com/serendip-infra/serendip-infra/api/catalog"
 	"github.com/serendip-infra/serendip-infra/core/ai"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
@@ -265,7 +266,7 @@ func (r *Runner) answer(base context.Context, conn api.LocalConnection, model ai
 	go s.keepAlive(ctx, r.cfg.RenewEvery, cancel)
 	defer r.watch(ctx, cancel, resource.KindIncidentMessage, t.MessageID, r.cfg.API.TurnEnded)()
 
-	text, err := r.converse(ctx, cancel, conn, model, s, chatMessages(c))
+	text, actions, err := r.converse(ctx, cancel, conn, model, s, chatMessages(c))
 	if err == nil {
 		cites := []int{}
 		for _, m := range citation.FindAllStringSubmatch(text, -1) {
@@ -273,7 +274,11 @@ func (r *Runner) answer(base context.Context, conn api.LocalConnection, model ai
 				cites = append(cites, n)
 			}
 		}
-		if got := s.own(base, "submit", map[string]any{"citations": cites}); !got.OK() && !gone(got) {
+		body := map[string]any{"citations": cites}
+		if len(actions) > 0 {
+			body["actions"] = actions
+		}
+		if got := s.own(base, "submit", body); !got.OK() && !gone(got) {
 			r.cfg.Logf("investigate: chat answer %s not submitted (HTTP %d)", t.MessageID, got.Status)
 		}
 		return
@@ -292,7 +297,7 @@ func (r *Runner) answer(base context.Context, conn api.LocalConnection, model ai
 // chatMessages are the conversation so far for the model: the method,
 // the Incident as data, then the turns, the question last.
 func chatMessages(c turnClaim) []ai.Message {
-	brief := "You answer a person's questions about this Incident in chat. Read what you need with the tools, then answer in plain text, citing reads as [read N]."
+	brief := "You answer a person's questions about this Incident in chat. Read what you need with the tools, then answer in plain text, citing reads as [read N]. When a change would help and is one the method allows to prepare, attach it with " + catalog.AnswerActionToolName + " so the person can apply it, and say so in the answer."
 	if len(c.Incident) > 0 {
 		brief += "\n\n" + dataBlock("incident", c.Incident)
 	}
@@ -360,22 +365,23 @@ func (st *streamer) flush() {
 }
 
 // converse runs the tool loop for a chat answer and returns its text.
-func (r *Runner) converse(ctx context.Context, cancel context.CancelFunc, conn api.LocalConnection, model ai.ChatModel, s *session, msgs []ai.Message) (string, error) {
+func (r *Runner) converse(ctx context.Context, cancel context.CancelFunc, conn api.LocalConnection, model ai.ChatModel, s *session, msgs []ai.Message) (string, []resource.PreparedAction, error) {
 	st := &streamer{ctx: ctx, cancel: cancel, s: s}
 	calls := 0
-	req := ai.ChatRequest{Model: conn.Spec.Model, Messages: msgs, Tools: tools(false), ToolChoice: ai.ToolChoiceAuto}
+	var actions []resource.PreparedAction
+	req := ai.ChatRequest{Model: conn.Spec.Model, Messages: msgs, Tools: append(tools(false), answerActionTool()), ToolChoice: ai.ToolChoiceAuto}
 	for {
 		resp, err := complete(ctx, model, req, func(d ai.Delta) { st.add(d.Content) })
 		st.flush()
 		if st.gone {
-			return "", errGone
+			return "", nil, errGone
 		}
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		msgs = append(msgs, resp.Message)
 		if len(resp.Message.ToolCalls) == 0 || req.ToolChoice == ai.ToolChoiceNone {
-			return st.text.String(), nil
+			return st.text.String(), actions, nil
 		}
 		if st.text.Len() > 0 && !strings.HasSuffix(st.text.String(), "\n") {
 			st.add("\n\n")
@@ -383,14 +389,27 @@ func (r *Runner) converse(ctx context.Context, cancel context.CancelFunc, conn a
 		}
 		for _, tc := range resp.Message.ToolCalls {
 			var out string
-			if calls >= MaxToolCalls {
+			switch {
+			case tc.Name == catalog.AnswerActionToolName:
+				// Kept for the submit, where the server checks it.
+				var a resource.PreparedAction
+				switch {
+				case json.Unmarshal([]byte(tc.Arguments), &a) != nil || a.Operation == "":
+					out = "Not attached: the arguments must be {\"operation\": ..., \"args\": {...}}."
+				case len(actions) >= resource.MaxMessageActions:
+					out = fmt.Sprintf("Not attached: an answer carries at most %d actions.", resource.MaxMessageActions)
+				default:
+					actions = append(actions, a)
+					out = fmt.Sprintf("Attached to your answer as action %d; the server checks it when the answer is done, and a person applies it under their own roles. Mention it in your answer.", len(actions))
+				}
+			case calls >= MaxToolCalls:
 				out = "Not called: the tool calls are used up. Answer now."
-			} else {
+			default:
 				calls++
 				var status int
 				out, status = s.call(ctx, tc)
 				if status == http.StatusUnauthorized {
-					return "", errGone
+					return "", nil, errGone
 				}
 			}
 			msgs = append(msgs, ai.Message{Role: ai.RoleTool, ToolCallID: tc.ID, Content: out})

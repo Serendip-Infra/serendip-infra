@@ -20,6 +20,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/serendip-infra/serendip-infra/api/catalog"
+	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/mcp"
 )
 
 // TestMain lets the test binary stand in for claude (when started under
@@ -145,6 +149,14 @@ func fakeClaude() int {
 		delta("crash-looping [read 1] [read 9].\n", "")
 		delta("Restart them.", "")
 		emit(map[string]any{"type": "result", "subtype": "success", "result": "Pods are crash-looping [read 1] [read 9].\nRestart them."})
+	case "chataction":
+		rec.ReadText = c.call("incidents_get", map[string]any{"id": "inc1"})
+		rec.ClaimText = c.call(catalog.AnswerActionToolName, map[string]any{"operation": "deployments_update",
+			"args": map[string]any{"id": "d1", "resource": map[string]any{"spec": map[string]any{"component": "c1", "release": "r-good"}}}})
+		emit(map[string]any{"type": "stream_event", "event": map[string]any{"type": "message_start"}})
+		emit(map[string]any{"type": "stream_event", "event": map[string]any{"type": "content_block_delta",
+			"delta": map[string]any{"type": "text_delta", "text": "Roll back to r-good [read 1]; it's attached as action 1."}}})
+		emit(map[string]any{"type": "result", "subtype": "success", "result": "Roll back to r-good [read 1]; it's attached as action 1."})
 	}
 	return 0
 }
@@ -538,6 +550,40 @@ func TestWatchChatRelaysDeltas(t *testing.T) {
 	}
 	if fi, err := os.Stat(w.sessions.path); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Errorf("session map: %v %v", fi, err)
+	}
+}
+
+// A chat answer's answer_prepare_action calls stay in the watcher (no API
+// request is made for them) and go with the answer's submit as its
+// actions; the plain investigate tool set doesn't offer the tool.
+func TestWatchChatPreparesActions(t *testing.T) {
+	w, a, rec, logs := testWatcher(t, "chataction", `{"investigations":[],"messages":[{"id":"m1","conversationId":"c1","incidentId":"inc1"}]}`)
+	if _, err := w.step(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	rs := records(t, rec)
+	if len(rs) != 1 || !strings.Contains(rs[0].ClaimText, "action 1") {
+		t.Fatalf("the tool's answer: %+v\n%s", rs, logs)
+	}
+	if got := a.find("POST " + catalog.AnswerActionPath); len(got) != 0 {
+		t.Errorf("the local tool reached the API: %v", got)
+	}
+	s := a.find("POST /v1/incidents/inc1/conversations/c1/messages/m1/submit " + turnToken)
+	if len(s) != 1 {
+		t.Fatalf("submit %v\n%s", s, logs)
+	}
+	var body struct {
+		Citations []int                     `json:"citations"`
+		Actions   []resource.PreparedAction `json:"actions"`
+	}
+	if err := json.Unmarshal([]byte(s[0][strings.Index(s[0], "{"):]), &body); err != nil || len(body.Actions) != 1 ||
+		body.Actions[0].Operation != "deployments_update" || !strings.Contains(string(body.Actions[0].Args), "r-good") || !slices.Equal(body.Citations, []int{1}) {
+		t.Errorf("submit body %s (%v)", s[0], err)
+	}
+	for _, op := range mcp.Tools(mcp.Options{Investigate: true}) {
+		if op.Name == catalog.AnswerActionToolName {
+			t.Error("the plain investigate tool set offers answer_prepare_action")
+		}
 	}
 }
 

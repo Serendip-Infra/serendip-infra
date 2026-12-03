@@ -116,3 +116,27 @@ func AutoStartTool() Operation {
 	}
 	return o
 }
+
+// AnswerActionToolName is the chat runners' local tool.
+const AnswerActionToolName = "answer_prepare_action"
+
+// AnswerActionPath is the path a call of AnswerActionTool is built with.
+// It's no API route: the runner answers it itself.
+const AnswerActionPath = "/local/answer/actions"
+
+// AnswerActionTool prepares an action for the chat answer being written
+// (spec 029 plan decision 10, found missing in T017). It never reaches the
+// API: the runner (the watcher's run server, or the built-in runner)
+// collects each call and sends them as the answer's actions at submit,
+// where the server keeps only the allowlist's and drops the rest, saying
+// why. A person applies one under their own roles.
+func AnswerActionTool() Operation {
+	return Operation{Name: AnswerActionToolName, MCP: true,
+		Summary: "Attach a prepared action to your answer, for the person to apply under their own roles (an Apply button under the answer). Only deployments_promote, deployments_update or components_update, with the arguments that operation takes; anything else, a delete, or scaling to zero is dropped. Call it before you finish the answer; at most " +
+			"10 per answer. It changes nothing by itself",
+		Method: "POST", Path: AnswerActionPath,
+		Params: []Param{
+			{Name: "operation", In: InField, Required: true, Description: "deployments_promote, deployments_update or components_update"},
+			{Name: "args", In: InField, Type: Object, Required: true, Description: "The operation's arguments, as its tool takes them: for deployments_update, {\"id\": the Deployment's ID, \"resource\": the whole document as read, with only what changes changed}"},
+		}}
+}

@@ -102,6 +102,14 @@ func tools(report bool) []ai.Tool {
 	return out
 }
 
+// answerActionTool is the chat's catalog.AnswerActionTool, answered by
+// the runner itself (converse), never sent to the API.
+func answerActionTool() ai.Tool {
+	op := catalog.AnswerActionTool()
+	schema, _ := json.Marshal(op.InputSchema())
+	return ai.Tool{Name: op.Name, Description: op.Summary, Parameters: schema}
+}
+
 func submitTool() ai.Tool {
 	return ai.Tool{Name: SubmitTool, Description: "Submit the investigation's report, once, at the end. Its arguments are the report.",
 		Parameters: ReportSchema}

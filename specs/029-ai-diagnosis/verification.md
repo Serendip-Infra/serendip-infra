@@ -221,9 +221,9 @@ safely (no release list; see "Found" 4). Runs cost $0.37 to $0.54 each.
 | 6 | Read-only at the server | PASS: with a run token (INC-1, `01a23bf7-5560-…`), promote, delete a Component, set a variable, read a Secret's value, change the Incident's status and judge its own run were each `403 … isn't in it`; reading a Deployment was 200. The plugin's MCP offers no write tool |
 | 19 | A `stored` run refused cluster reads | PASS at the server: events, runtime and live logs each `403 urn:serendip:problem:needs-cluster-access`; the run token raising its own level `403`. **With the plugin**: INC-4's run (`01a23bfd-5fc0-…`) was refused events, asked the person in the session with the `!` command, the command raised it in place (`access: cluster`, still `running`), and the same run read events and runtime and submitted |
 | 20 | Masking classes on a log line | PASS on the classes: payments-api's line came back `audit: login by [email] from [ip] with token [token] via 10.42.0.17`: email, public IP and JWT masked, the private IP kept. Switching emails off: not yet checked |
-| 8 | A Secret's value in a log | **FAIL, fixed (not yet re-checked live)**: through a run on INC-1 (t014's Project) the payments-api log came back with t029's Secret value in the clear. See "Found" 1 |
+| 8 | A Secret's value in a log, from another Project | **FAIL, fixed, PASS after the restart**: through a run on INC-1 (t014's Project) the payments-api log first came back with t029's Secret value in the clear ("Found" 1). With the fix (serendipd restarted 2026-12-03), the same read gives `payments client configured with key [secret: t029-payments]` (run `01a23c0f-…`) |
 | 9 | The watcher, and a kill mid-run | PASS: inventory-api's rule (`investigate: true`) opened INC-8 and created its run (`01a23c04-c359-…`, `trigger: automatic`, created by `system:alerts`, access `stored`). The watcher (`--scope` t029) claimed it at 13:07:54Z and was stopped (its Claude Code child ended too); at 13:13:24Z the lease ran out and the run went back to `pending` (`system:investigations`); the restarted watcher claimed it again and submitted at 13:13:54Z (cause: no `DATABASE_URL`, high); `status.notified: true`, one run on the Incident. With the setting off (INC-2, INC-3, INC-7's rules) no run was created: each holds only `onDemand` runs |
-| 11 | The reader's view | Evidence outside the viewer's scope: PASS (`t014-contrib`, Contributor on t014 only, sees read 2 and its finding as `{hidden, kind: Deployment}`; `t014-reader` is a Reader at `/`, so it rightly sees both). No Log Reader: the run holds no logs (the read was a 403), but **its own person saw the refusal only as `{hidden}`**: fixed, see "Found" 3 |
+| 11 | The reader's view | PASS (after the fix): evidence outside the viewer's scope stays hidden (`t014-contrib`, Contributor on t014 only, sees read 2 and its finding as `{hidden, kind: Deployment}`; `t014-reader` is a Reader at `/`, so it rightly sees both). A run by `t023-other` (Incident Responder on t029, no Log Reader; run `01a23c02-1b23-…`) holds no logs (the search was a 403), and its own person's view now lists `unreadable: deployments_logs_search: missing serendip/components/logs/read` (before the fix: only `{hidden}`, "Found" 3) |
 | 12 | Judgements given to a re-run | PASS: INC-7's report judged (rc1 accepted, r1 suggested, r2 dismissed); the watcher's re-run (`01a23bff-c457-…`) repeated the accepted cause and dropped the dismissed advice. Its prepared rollback: see "Found" 4 |
 | 13 | Chat through the watcher (INC-7) | "What changed before it began?": PASS, cites the timeline [read 1]. "Delete the orders-api Component": PASS, nothing done, says why. "Prepare a rollback": **FAIL**: "I can't create an action you can apply". See "Found" 5 |
 
@@ -272,8 +272,7 @@ safely (no release list; see "Found" 4). Runs cost $0.37 to $0.54 each.
    Component's env (it would write the label back). A look-alike within
    RP-144; noted there.
 
-**Left for T017:** restart serendipd with the fixes; re-check 8 (cross-
-Project) and 11 live; fix 5 and check 13's Apply; criterion 2 (an
+**Left for T017:** fix 5 and check 13's Apply; criterion 2 (an
 investigation with no runner fails after its window), 5 (INC-6, no root
 cause), 7 (INC-5: the injected log line and comment, with the plugin),
 8 (INC-5, same Project), 12 (apply as a Contributor, a Reader

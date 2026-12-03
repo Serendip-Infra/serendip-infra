@@ -62,6 +62,9 @@ type Options struct {
 	// person's session may start the investigation it then claims
 	// (serendip mcp --investigate --auto-start; plan decision 11).
 	AutoStart bool
+	// Extra, with Investigate, are tools the caller answers itself (the
+	// watcher's chat runs: catalog.AnswerActionTool).
+	Extra []catalog.Operation
 	// Logger receives protocol and transport errors, and failed API calls
 	// by operation name. Never arguments, results or headers. Nil discards.
 	Logger *slog.Logger
@@ -124,6 +127,7 @@ func Tools(o Options) []catalog.Operation {
 		if o.AutoStart {
 			ops = append(ops, catalog.AutoStartTool())
 		}
+		ops = append(ops, o.Extra...)
 		for _, op := range ops {
 			out = append(out, op.ForMCP())
 		}

@@ -546,6 +546,57 @@ func TestChatAnswerStreams(t *testing.T) {
 	}
 }
 
+// A chat answer's answer_prepare_action calls are kept by the runner (no
+// API call is made for them) and sent with the submit as the answer's
+// actions; malformed ones aren't attached, and the model is told so.
+func TestChatAnswerPreparesActions(t *testing.T) {
+	f := &fakeAPI{enabled: true, messages: []resource.IncidentMessage{
+		{Spec: resource.IncidentMessageSpec{Role: resource.RoleUser, Text: "roll it back"}},
+	}}
+	m := &script{steps: []step{
+		{calls: []ai.ToolCall{
+			tc("a1", catalog.AnswerActionToolName, `{"operation":"deployments_update","args":{"id":"dep1","resource":{"spec":{"component":"c1","release":"r-good"}}}}`),
+			tc("a2", catalog.AnswerActionToolName, `not json`),
+		}},
+		{text: "Attached a rollback to r-good as action 1."},
+	}}
+	r := New(Config{API: f, Models: func(string, string) ai.ChatModel { return m }, Logf: t.Logf})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r.Start(ctx)
+	r.Answer(api.TurnJob{IncidentID: "inc1", ConversationID: "c1", MessageID: "m2"})
+	wait(t, r)
+	sub := f.own("submit")
+	if len(sub) != 1 {
+		t.Fatalf("submit %v", sub)
+	}
+	var body struct {
+		Actions []resource.PreparedAction `json:"actions"`
+	}
+	if err := json.Unmarshal(sub[0].body, &body); err != nil || len(body.Actions) != 1 || body.Actions[0].Operation != "deployments_update" ||
+		!strings.Contains(string(body.Actions[0].Args), "r-good") {
+		t.Fatalf("submit body %s (%v)", sub[0].body, err)
+	}
+	reqs := m.requests()
+	if !slices.ContainsFunc(reqs[0].Tools, func(x ai.Tool) bool { return x.Name == catalog.AnswerActionToolName }) {
+		t.Error("chat wasn't offered answer_prepare_action")
+	}
+	tools := map[string]string{}
+	for _, msg := range reqs[1].Messages {
+		if msg.Role == ai.RoleTool {
+			tools[msg.ToolCallID] = msg.Content
+		}
+	}
+	if !strings.Contains(tools["a1"], "action 1") || !strings.Contains(tools["a2"], "Not attached") {
+		t.Errorf("tool results %v", tools)
+	}
+	for _, c := range f.calls {
+		if strings.Contains(c.path, catalog.AnswerActionPath) {
+			t.Errorf("the local tool reached the API: %+v", c)
+		}
+	}
+}
+
 // A cancelled answer (a delta refused) stops the model: no submit, no
 // release.
 func TestChatCancelled(t *testing.T) {

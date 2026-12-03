@@ -378,7 +378,10 @@ serendip incidents chat INC-12 --conversation <cid>
 
 Each line you type is a question about the Incident; the answer streams
 as the runner (the built-in runner, or your own watcher seen in the last
-minute) writes it. Its cited reads and prepared actions follow. **You
+minute) writes it. Its cited reads and prepared actions follow (the
+runner attaches an action with its local `answer_prepare_action` tool,
+which never reaches the API; the server keeps only the allowlist's at
+the answer's end). **You
 apply an action yourself** with `serendip incidents conversations apply`;
 an AI never does. Conversations are private: nobody else, an Owner
 included, can read them. `/quit` or the end of input leaves; Ctrl-C

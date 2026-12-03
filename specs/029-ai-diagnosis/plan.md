@@ -641,6 +641,13 @@ token**, and every later call uses it.
   `POST …/messages/{mid}/actions/{n}/apply`, exactly as decision 10.
   "Delete X" gets a text answer that the chat can't do it, since a run
   session can't write and the delete allowlist is empty (criterion 13).
+  **Amended 2026-12-03 (T017):** how a runner attaches one. Both
+  runners offer the model a local tool, `answer_prepare_action
+  {operation, args}` (`catalog.AnswerActionTool`), answered by the
+  runner itself (the watcher's run MCP server, the built-in runner's
+  chat loop), never sent to the API; its calls go with the turn's
+  submit as `actions`, where the server keeps the allowlist's. Until
+  then no runner sent any (found live).
 - **Retention:** conversations go with the Incident (cascade) and its
   retention.
 
