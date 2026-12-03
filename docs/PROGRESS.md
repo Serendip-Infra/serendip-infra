@@ -46,9 +46,17 @@ hardware tier) onwards.
      missing variable show in events) passes via the escalation.
   3. Extra masking: public IPs, emails, tokens masked by default,
      unmaskable per class (Azure Monitor ingestion transformations).
-  - **User still to do:** `serendip` on PATH (`go build -o
-    $env:USERPROFILE\go\bin\serendip.exe ./cmd/serendip`), and
-    `serendip login` against a running serendipd before T018.
+  - **Done by the user (2026-12-03):** `claude` 2.1.334 on PATH (npm),
+    `serendip` built to `~/go/bin`, `serendip-t018` + serendipd up via
+    `scripts/dev-up.ps1` (:8088, gateway 30080) and `serendip login`
+    succeeded. **Lesson:** Docker started both t025 kind clusters too;
+    with three clusters in Docker's 7.8 GiB VM the API server was slow,
+    kgateway's controller lost its leader lease (~70 restarts) and the
+    gateway dropped identity requests (CLI `EOF`). Run one kind cluster
+    at a time; the user was told to `docker stop` the t025 ones and set
+    `--restart=no`. Also: Go's resolver can't resolve `*.localhost` on
+    Windows (the CLI dials 127.0.0.1 itself); a browser link that opens
+    in an app's built-in browser may fail, use Chrome/Edge.
 - **T013's outcome (2026-12-02, cb0f4b2):**
   - `plugins/serendip/`: `.claude-plugin/plugin.json` (version =
     `cliVersion` in `cmd/serendip/version.go`, tested; the MCP server
