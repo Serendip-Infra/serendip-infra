@@ -224,8 +224,8 @@ safely (no release list; see "Found" 4). Runs cost $0.37 to $0.54 each.
 | 8 | A Secret's value in a log, from another Project | **FAIL, fixed, PASS after the restart**: through a run on INC-1 (t014's Project) the payments-api log first came back with t029's Secret value in the clear ("Found" 1). With the fix (serendipd restarted 2026-12-03), the same read gives `payments client configured with key [secret: t029-payments]` (run `01a23c0f-…`) |
 | 9 | The watcher, and a kill mid-run | PASS: inventory-api's rule (`investigate: true`) opened INC-8 and created its run (`01a23c04-c359-…`, `trigger: automatic`, created by `system:alerts`, access `stored`). The watcher (`--scope` t029) claimed it at 13:07:54Z and was stopped (its Claude Code child ended too); at 13:13:24Z the lease ran out and the run went back to `pending` (`system:investigations`); the restarted watcher claimed it again and submitted at 13:13:54Z (cause: no `DATABASE_URL`, high); `status.notified: true`, one run on the Incident. With the setting off (INC-2, INC-3, INC-7's rules) no run was created: each holds only `onDemand` runs |
 | 11 | The reader's view | PASS (after the fix): evidence outside the viewer's scope stays hidden (`t014-contrib`, Contributor on t014 only, sees read 2 and its finding as `{hidden, kind: Deployment}`; `t014-reader` is a Reader at `/`, so it rightly sees both). A run by `t023-other` (Incident Responder on t029, no Log Reader; run `01a23c02-1b23-…`) holds no logs (the search was a 403), and its own person's view now lists `unreadable: deployments_logs_search: missing serendip/components/logs/read` (before the fix: only `{hidden}`, "Found" 3) |
-| 12 | Judgements given to a re-run | PASS: INC-7's report judged (rc1 accepted, r1 suggested, r2 dismissed); the watcher's re-run (`01a23bff-c457-…`) repeated the accepted cause and dropped the dismissed advice. Its prepared rollback: see "Found" 4 |
-| 13 | Chat through the watcher (INC-7) | "What changed before it began?": PASS, cites the timeline [read 1]. "Delete the orders-api Component": PASS, nothing done, says why. "Prepare a rollback": **FAIL**: "I can't create an action you can apply". See "Found" 5 |
+| 12 | Apply and judge | PASS: judgements given to a re-run: INC-7's report judged (rc1 accepted, r1 suggested, r2 dismissed); the watcher's re-run (`01a23bff-c457-…`) repeated the accepted cause and dropped the dismissed advice. After the method fix ("Found" 4), re-run `01a23c17-2c81-…` prepared `deployments_update` pinning `spec.release` to the working `cmp-b1d71bab6b-1c0c61faab` (taken from `status.history`, since the broken release had briefly become `status.release`), with no validation drops. **A Reader** (`t014-reader`, Reader at `/`): `403 missing serendip/deployments/write`, a deny audit row with cause `investigation:01a23c17-…/recommendation:r1`. **A Contributor** (`t014-contrib`, given Contributor on t029): 200 through `PUT /v1/deployments/{id}`, audit row `allow: Contributor … at Project/t029` with the same cause, judgement `r1: applied` by `t014-contrib`. A destructive action is never prepared (RP-137; T015's live check showed `components_delete` dropped) |
+| 13 | Chat through the watcher (INC-7) | "What changed before it began?": PASS, cites the timeline [read 1]. "Delete the orders-api Component": PASS, nothing done, says why. "Prepare a rollback": first **FAIL** ("I can't create an action you can apply", "Found" 5); after the fix, PASS: the answer (`01a23c16-0ca3-…`) carried action 1, `deployments_update` pinning `cmp-b1d71bab6b-1c0c61faab`, with "apply it yourself with: serendip incidents conversations apply …". Applied as its owner (admin): 200, audit row cause `conversation:01a23c16-0ca0-…/message:01a23c16-0ca3-…`, and orders-api went back to Ready. Private and no runner: T016's check |
 
 ### Found, and what was done
 
@@ -258,11 +258,21 @@ safely (no release list; see "Found" 4). Runs cost $0.37 to $0.54 each.
    re-run after the first wording found the right release
    (`cmp-b1d71bab6b-1c0c61faab`) and prepared the update, but with
    `metadata` beside `id` (dropped: "unknown parameter metadata"); the
-   wording now gives the argument shape. To be re-checked.
+   wording now gives the argument shape. A second try showed the
+   runner also needs to know that a Deployment without `spec.release`
+   follows the Component's latest release; the method says so now.
+   **Re-checked: PASS** (criterion 12's row).
 5. **No runner can attach an action to a chat answer.** The API, the
    console and plan decision 10 take `actions[]` on an answer, but the
    watcher submits only citations (and its brief says it can't change
-   anything), and the built-in runner the same. **Not fixed yet**: next.
+   anything), and the built-in runner the same. **Fixed:** both runners
+   offer a local `answer_prepare_action` tool (`catalog.AnswerActionTool`)
+   that never reaches the API; its calls go with the submit as
+   `actions`, where the server keeps the allowlist's. Tests:
+   `TestAnswerActionTool`, `TestWatchChatPreparesActions`,
+   `TestChatAnswerPreparesActions`. Plan decision on applying from chat
+   amended. **Re-checked: PASS** through the watcher (criterion 13's
+   row); the built-in runner's is T018's.
 6. **The watcher logged `ERROR server session ended with error … use of
    closed network connection`** after every run. **Fixed:** the CLI's
    MCP logger drops a session end caused by a closed connection
@@ -272,9 +282,8 @@ safely (no release list; see "Found" 4). Runs cost $0.37 to $0.54 each.
    Component's env (it would write the label back). A look-alike within
    RP-144; noted there.
 
-**Left for T017:** fix 5 and check 13's Apply; criterion 2 (an
+**Left for T017:** criterion 2 (an
 investigation with no runner fails after its window), 5 (INC-6, no root
 cause), 7 (INC-5: the injected log line and comment, with the plugin),
-8 (INC-5, same Project), 12 (apply as a Contributor, a Reader
-refused, re-check 4), 15 (the postmortem draft), 19 through the watcher
+8 (INC-5, same Project), 15 (the postmortem draft), 19 through the watcher
 ("Continue with cluster access"), 20 (emails off).

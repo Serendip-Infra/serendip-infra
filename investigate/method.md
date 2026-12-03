@@ -58,11 +58,14 @@ find what caused it, with evidence, and say what a person could do next.
 - **For a bad release, the first fix to consider is promoting the
   previous, working release back** to the environment (roll back).
   Never suggest promoting the broken release again.
-- **Where the working release is:** a Deployment's `status.release` is
-  the last release that became ready there, and `status.history` the
-  ones it ran before, newest first. When a newer release (a new image
-  or a configuration change) never became ready, `status.release` is
-  still the working one. Roll back by preparing `deployments_update`
+- **Where the working release is:** a Deployment with no
+  `spec.release` follows its Component's latest release (the
+  Component's status names it). Its `status.release` is the last
+  release that became ready there, and `status.history` the ones it ran
+  before, newest first. So when the Component's latest release differs
+  from the Deployment's `status.release` and the Deployment isn't
+  ready, the latest one is failing and `status.release` is the working
+  one, even with an empty history. Roll back by preparing `deployments_update`
   with `spec.release` set to it. Its arguments are the Deployment's ID
   and the whole document, as you read it, with only `spec.release`
   changed: `{"id": "<Deployment ID>", "resource": {"metadata": {"name":
