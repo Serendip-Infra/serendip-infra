@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-03 (spec 029: T021 access levels done; T022 next)
+Last updated: 2026-12-03 (spec 029: T022 masking classes done; T015 next)
 
 ## Current phase
 
@@ -22,8 +22,35 @@ onwards are open, sub-issues of epic #70. **T001 to T013 are done**
 (#426 to #438 closed). Amendment 1 **approved 2026-12-03**; its task
 issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
 epic's checklist. **T014 is done except its L480 check, moved into
-T018 (#439 open until then)**. **T021 done (#450).** Order from here:
-T022, T015, T016, T017, T018, T019, T020.
+T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
+71bbcfd, pushed; epic ticked).** Order from here: T015, T016, T017,
+T018, T019, T020.
+- **T022 state (2026-12-03): done.** `AISettings` singleton
+  (`core/resource/ai.go`) at `GET|PUT /v1/ai/settings`, actions
+  `serendip/ai/settings/read|write` (write in Contributor's NotActions:
+  Owner at `/` only); missing record = all on; a PUT body is read over
+  the defaults (a class left out is on). `api/maskclasses.go`: emails →
+  `[email]`, public IPs (netip; private/loopback/link-local/unspecified/
+  100.64/10/multicast/broadcast kept) → `[ip]`, tokens (JWT, Bearer
+  value, AKIA/ASIA, gh*_/github_pat_/glpat-/xox*-, private-key blocks)
+  → `[token]`. Linear scanners, JSON-escape aware (only real escapes),
+  key blocks stop at a JSON string's end. Applied after Secret values in
+  `runMask.apply` (`runMaskFor` reads both at claim; 503 if unreadable);
+  `quotesSecret` for refusals; submit masks the report with
+  `applyClasses`; `maskJSON` fails closed (zero value). Stream hold-back
+  in `classCut` (512 B, 8 KiB for token-like tails, Bearer word incl.
+  `"Bearer`, key blocks). CLI `serendip ai settings get|set
+  [--emails --public-ips --tokens]` (InEdit; `readForEdit` fixed for a
+  singleton); MCP `ai_settings_get` only. method.md, skill, investigator
+  agent mention the labels. Bench 0.22 ms/16 KiB vs 0.047 secrets-only
+  (RP-144). contract-guardian PASS; go-reviewer's 2 must-fix (quadratic
+  key pattern: 42 s on 1 MiB; Bearer stream leak) and should-fixes
+  fixed with tests. Criterion 20's live check is T017's.
+- **Lesson (2026-12-03):** drive C: was full (0 bytes free); a
+  `gh issue view > file` on C: wrote an empty file and `gh issue edit
+  --body-file` blanked epic #70 for a minute. Restored from GraphQL
+  `userContentEdits`. Edit issue bodies through a pipe (`--body-file -`)
+  and check the length before writing.
 - **T021 state (2026-12-03): done.** Runs start at `stored`; the run
   gate refuses `catalog.ClusterReads()` (deployments runtime/events/
   logs) with `urn:serendip:problem:needs-cluster-access`, listed in
