@@ -2,7 +2,7 @@
 
 Status: Approved, 2026-11-29. Plan:
 `plan.md`. Epic #70. **Amendment 1 (2026-12-03): T021 and T022,
-proposed, awaiting approval.** They keep their numbers (the task issues
+approved 2026-12-03.** They keep their numbers (the task issues
 are numbered already) but run before the console tasks, which show
 what they add: T014, T021, T022, T015, T016, T017, T018, T019, T020.
 

@@ -1,7 +1,7 @@
 # Plan: Spec 029, AI diagnosis
 
 Status: Approved, 2026-11-29. **Amendment 1 (2026-12-03): decisions 18
-and 19, proposed, awaiting approval** (tasks T021 and T022, after T014 and before the console tasks).
+and 19, approved 2026-12-03** (tasks T021 and T022, after T014 and before the console tasks).
 
 Spec: `spec.md` (approved 2026-11-29, draft 3). Epic #70.
 

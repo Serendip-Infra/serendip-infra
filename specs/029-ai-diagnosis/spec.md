@@ -2,7 +2,7 @@
 
 Status: Approved, 2026-11-29 (draft 3). Draft 2 followed the user's
 answers on runners, the local model and scope; draft 3 adds the Incident
-chat card. **Amendment 1 (2026-12-03): proposed, awaiting approval.** It
+chat card. **Amendment 1 (2026-12-03): approved the same day.** It
 adds access levels (scope item 16, criterion 19) and masking classes
 (item 17, criterion 20), and changes criterion 4's wording; the user's
 decisions of 2026-12-03.
