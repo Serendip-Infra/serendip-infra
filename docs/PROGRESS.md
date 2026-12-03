@@ -28,7 +28,7 @@ pushed; #440 closed; epic ticked).** Order from here: T016, T017, T018,
 T019, T020.
 - **T015 state (2026-12-03): done.** Kind check by eye passed
   (verification.md T015; evidence `~/.serendip-t018/t029-t015/`;
-  seed and console scripts were in the session scratchpad: seed via API
+  `seed015.py` and `console015.mjs` there too: seed via API
   as `verifier`, claim with `runner: watcher`, submit a report; drive
   `~/.serendip-t018/cdp.mjs`). `t028-responder` now holds **Reader on
   the t014 Project** in t023.db (assignment 01a23bb8-0ace-…) for Reader
