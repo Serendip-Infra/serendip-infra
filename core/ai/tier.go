@@ -23,14 +23,14 @@ const MinUsefulGPUMemory int64 = 6 << 30
 // them. A field that can't be read is zero.
 type Hardware struct {
 	// MemoryBytes is free (allocatable) memory.
-	MemoryBytes int64
+	MemoryBytes int64 `json:"memoryBytes"`
 	// CPUMillis is allocatable CPU, in millicores.
-	CPUMillis int64
+	CPUMillis int64 `json:"cpuMillis"`
 	// GPUs is the node's GPU count.
-	GPUs int
+	GPUs int `json:"gpus"`
 	// GPUMemoryBytes is the largest single GPU's free memory; zero when
 	// unknown.
-	GPUMemoryBytes int64
+	GPUMemoryBytes int64 `json:"gpuMemoryBytes"`
 }
 
 // TierFor is the tier for the given hardware. Only GPU memory decides it

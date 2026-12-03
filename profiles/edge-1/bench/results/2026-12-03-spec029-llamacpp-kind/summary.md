@@ -45,3 +45,21 @@ VM at 7.76 GiB, Ryzen 7 7840HS), installed with the real installer
 mcores, measured here. On a GPU node the weights go to GPU memory, so the
 host's peak should be lower and the time per investigation far shorter;
 both are measured when a GPU node exists (T014's Verify, RP-142).
+
+## Through serendipd (the install path, 2026-12-03 13:41)
+
+serendipd restarted with `SERENDIP_TEST_AI_TIER_FITS=1` (it logged the
+RP-142 warning at start):
+
+- `serendip packages list`: `llamacpp` available and installable, with
+  the cost above.
+- `serendip provider-instances create` (providerId `llamacpp`,
+  capabilityId `inference`): Ready about 30 s later. The installer
+  adopted the server the live test left, rolled it once for the new pod
+  settings, and the model loaded from the cache in 11.6 s.
+- The connection was created by the package: enabled, base URL
+  `http://llama-server.serendip-llm.svc:8080/v1`, model `gemma-4-e4b`,
+  `source: package`.
+- `serendip ai test`: passed, tool calls working, 22.5 s (CPU build).
+- `GET /v1/ai` still says tier `tooSmall` (no GPU): the override
+  changes only what the catalogue offers.

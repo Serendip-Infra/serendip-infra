@@ -42,18 +42,22 @@ T017, T018, T019, T020.
     Ready in 8m21s (download), idle unloaded +1.04 GiB, peak +2.88 GiB /
     2.8 cores at a 10k-token prompt (5m23s), wake 12 s, `/health` 200
     while asleep. `llamacpp.Requirements` filled.
-  - **Left, needs the user:** (1) restart the dev serendipd with the
-    override (the auto-mode classifier refused it for Claude):
-    `$env:SERENDIP_TEST_AI_TIER_FITS='1'; ./scripts/dev-up.ps1 -Restart`,
-    then Claude installs via `POST /v1/provider-instances` (providerId
-    `llamacpp`, capabilityId `inference`; it adopts the server already
-    running in `serendip-llm`), checks the connection is set
-    (`source: package`) and `serendip ai test` passes; (2) on the L480:
-    `GET /v1/ai` shows tier `tooSmall` and `serendip packages list`
-    shows `llamacpp` not installable (no GPU). Then close #439.
-  - The live test's server is still running in `serendip-llm` on
-    serendip-t018 (~1 GiB idle); `go test ./providers/ai/llamacpp -run
-    TestLiveUninstall` with `LLM_LIVE_KUBECONFIG` removes it.
+  - **Checked through serendipd (2026-12-03 13:41)** with the override
+    (dev-up with `$env:SERENDIP_TEST_AI_TIER_FITS='1'`, from the repo
+    root, no trailing `.`): `packages list` offers `llamacpp` with its
+    cost; `provider-instances create` → Ready in ~30 s (adopted the live
+    test's server, model from cache 11.6 s); the package created the
+    connection (`source: package`); `serendip ai test` passed with tool
+    calls (22.5 s); `/v1/ai` still says `tooSmall`. `ai.Hardware` got
+    camelCase JSON tags (contract-guardian PASS).
+  - **Left, needs the user:** on the L480, `GET /v1/ai` (`serendip ai
+    watchers`) shows tier `tooSmall` and `serendip packages list` shows
+    `llamacpp` not installable (no GPU), with the reason. Then close
+    #439 (a commit with `Closes #439`, or by hand with a comment).
+  - The dev serendipd on :8088 runs **with the override on**; the
+    package is installed there (ProviderInstance
+    01a23af5-3fb0-7daa-9b23-38c86cd738d3) and the connection points at
+    it. Restart dev-up without the variable to turn the override off.
 - **The user's decisions (2026-12-03), state:**
   1. (a) **`autoStart`: done** (7ec4696, pushed; refs #438). Plugin
      `userConfig.autoStart` (boolean, default false) →
