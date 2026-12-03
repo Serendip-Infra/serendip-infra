@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-03 (spec 029: T022 masking classes done; T015 next)
+Last updated: 2026-12-03 (spec 029: T015 built, 7307623; its kind check by eye is left)
 
 ## Current phase
 
@@ -23,8 +23,41 @@ onwards are open, sub-issues of epic #70. **T001 to T013 are done**
 issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
 epic's checklist. **T014 is done except its L480 check, moved into
 T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
-71bbcfd, pushed; epic ticked).** Order from here: T015, T016, T017,
-T018, T019, T020.
+71bbcfd, pushed; epic ticked).** **T015 built (7307623, pushed, Refs
+#440; #440 stays open until the kind check by eye).** Order from here:
+T015's check, T016, T017, T018, T019, T020.
+- **T015 state (2026-12-03): built; left: the check by eye on kind**
+  (seed an investigation; Apply shows the request first, a Reader sees
+  no Apply, an `unverified` finding and a dropped action are shown).
+  Docker stopped answering (`docker version` hung; serendipd's kube
+  calls fail), so it couldn't be done. `npm test` (260) and `build`
+  pass.
+  - `ui/src/screens/Investigations.tsx` (panel: start form with notes,
+    runner, window, "with cluster access" only if the caller holds
+    `investigations/access/action`; state, Cancel; summary, causes with
+    confidence and `#inv-read-N` evidence links, ruled out,
+    Unverified/hidden findings, "What the server dropped"; accept/
+    reject; recommendation cards with "What Apply sends" (server-built)
+    then ActionConfirm; Apply hidden when the caller lacks write on the
+    target kind, RP-145; Dismiss; Continue with cluster access /
+    Allow cluster reads; read log table; earlier investigations; similar
+    past incidents from `/history`). `lib/investigations.ts` helpers.
+  - Incidents.tsx: panel wired; postmortem "Draft with AI" (POST
+    …/postmortem/draft) and "Edit with the AI draft" (`withDraft` fills
+    the editor; only Save PUTs). `Failure`/`useWrite` moved to
+    `screens/common.tsx`.
+  - `ui/src/screens/AISettings.tsx` at `/settings/ai` (tabs with
+    Notifications via `Tabs`' new per-tab `to`): runners + tier +
+    hardware + hint, watchers, connection view/edit/test (Owner at `/`),
+    local-model package (capability `inference`), masking classes.
+    Shell's Settings item is now marked current on `/settings/*`.
+  - **API addition:** the investigation read view gives each
+    recommendation `request {method, path, body}` or `refused`
+    (`preparedView`, same checks as apply via `destructive()`); tested
+    in `TestInvestigations_ApplyAsTheCaller`; documented in
+    cli-and-mcp.md.
+  - Bundle 142.2 → 151.3 KiB gz of 160: **T016 has ~8.7 KiB**; if it
+    doesn't fit, lazy-load the Incident page's AI parts (RP-145).
 - **T022 state (2026-12-03): done.** `AISettings` singleton
   (`core/resource/ai.go`) at `GET|PUT /v1/ai/settings`, actions
   `serendip/ai/settings/read|write` (write in Contributor's NotActions:
