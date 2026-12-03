@@ -1,6 +1,7 @@
 # Plan: Spec 029, AI diagnosis
 
-Status: Approved, 2026-11-29.
+Status: Approved, 2026-11-29. **Amendment 1 (2026-12-03): decisions 18
+and 19, proposed, awaiting approval** (tasks T021 and T022, after T014 and before the console tasks).
 
 Spec: `spec.md` (approved 2026-11-29, draft 3). Epic #70.
 
@@ -611,6 +612,98 @@ token**, and every later call uses it.
 - The built-in runner is one goroutine, started on the first job.
 - T018 measures criterion 17.
 
+### 18. Access levels (amendment 1)
+
+- **The field.** `InvestigationSpec.Access`: `stored` (the default) or
+  `cluster`. `IncidentConversation` gets the same field.
+- **Which reads are cluster reads.** `catalog.ClusterReads()`:
+  `deployments_runtime`, `deployments_events` and `deployments_logs`
+  (live). They stay in `InvestigationTools()`, so the tool list doesn't
+  change with the level and the server is the one place that decides. A
+  test checks each is in the tool set, and that every other entry reads
+  only Serendip's store or a stored-telemetry provider.
+- **The gate.** `runGate` reads the level from the stored Investigation
+  (or conversation) on each call, as it already checks the claim. A
+  cluster read at `stored` is 403, problem type
+  `urn:serendip:problem:needs-cluster-access`, recorded in the read log,
+  so `unreadable` lists it with reason `needsClusterAccess`. A raised
+  level applies to the very next call of a run in progress.
+- **Raising it.** `POST /v1/incidents/{id}/investigations/{iid}/access
+  {level: cluster}`:
+  - **Who:** a new action, `serendip/incidents/investigations/access/action`
+    (Incident Responder, Contributor and Owner), at the Incident, and the
+    caller must be a **person**. `core/policy`'s agent guardrails deny
+    it whatever the roles say, through a `personOnly` list beside
+    `managesAccess` (spec 018's check); a run is denied it as a
+    non-read. Audited, with `status.accessBy` and `at`.
+  - **On a `running` or `pending` one:** the level changes in place; the
+    run goes on (the plugin's path).
+  - **On a finished one:** it starts a new investigation at `cluster`
+    with `spec.continues: <iid>`, `trigger: onDemand`, the old one's
+    `notes`, and the asker as `requestedBy`; 409 if another is active.
+    Earlier investigations are already in a run's context, so the new
+    run sees what the first found.
+  - **Starting at `cluster`:** `start {access: cluster}` also needs
+    that action, so a person. An automatic start is always `stored`; the plugin's
+    `autoStart` too.
+  - **The chat card:** `POST …/conversations/{cid}/access {level}`, the
+    owner only, a person.
+- **Marking it.** At submit, the server sets `status.needsClusterAccess:
+  true` when the run was at `stored`, its read log holds a refused
+  cluster read, and the report has no root cause or none above `low`.
+  The console shows **Continue with cluster access**; an automatic run's
+  notification says so in its text; the CLI's `get` shows it. Nothing
+  starts by itself.
+- **The runners.**
+  - **The method** (`method.md`, so all three) says: start from stored
+    data; a refused cluster read isn't an error; if no proper cause is
+    found, say what the cluster reads would check, in the report.
+  - **The plugin's skill** adds: on the first `needs cluster access`
+    refusal, ask the person whether to allow live cluster reads, give
+    them the command (`! serendip incidents investigations access
+    <id> <iid> --cluster`, run as themselves in the session) or the
+    console, and wait for their answer; then retry. The MCP server gets
+    no tool for it, so the model can't raise it.
+  - **The watcher and the built-in runner** change nothing: they submit,
+    and the mark asks the person.
+- **The CLI and MCP.** `serendip incidents investigations start
+  --access cluster`, `… access <incident> <iid> --cluster`; `serendip
+  incidents chat --access cluster`. MCP: `incidents_investigations_access`
+  is left off, with the reason "raising a run's access is a person's
+  act".
+- **Without the observability package** a `stored` run has no logs or
+  metrics, so it ends needing cluster access sooner. The readiness entry
+  already says the package is missing.
+
+### 19. Masking classes (amendment 1)
+
+- **The settings.** A singleton `AISettings` at `/`, served at
+  `/v1/ai/settings`, actions `serendip/ai/settings/read|write`; Reader
+  reads, an Owner at `/` writes (Contributor's `NotActions`, as the
+  connection). Spec: `mask: {emails, publicIPs, tokens}`, each a bool,
+  default true (a missing record means all on). Secret values have no
+  switch.
+- **The masks** (`api/runmask.go`), standard-library `regexp` (RE2,
+  linear time), run after the Secret values:
+  - **emails:** a conservative `local@domain.tld` → `[email]`;
+  - **public IPs:** IPv4 dotted quads and IPv6 parsed with `net/netip`;
+    kept when `IsPrivate`, `IsLoopback`, `IsLinkLocalUnicast`,
+    unspecified, or in 100.64.0.0/10 → else `[ip]`;
+  - **tokens:** JWTs (`eyJ…\.…\.…`), `Bearer <value>`, `AKIA…`
+    keys, `ghp_`/`github_pat_`/`glpat-`/`xox[abp]-` tokens, and
+    `-----BEGIN … PRIVATE KEY-----` blocks → `[token]`.
+- **Where:** the same places as Secret values (decision 5): every run
+  answer before the read log, message deltas, the built-in runner's
+  prompts, a release's message. At submit, a report's text is masked
+  with the classes (not refused, unlike a Secret's value).
+- **Streaming.** `runMask.cut` also holds back a tail that could be the
+  start of a class match: everything after the last whitespace, up to
+  512 characters.
+- **Read once per claim.** The settings are read at claim, like the
+  Secret values; a change applies to the next run.
+- **The cost:** the patterns run over at most 16 KiB per read; measured
+  in T022's benchmark and recorded as an RP row.
+
 ## Files
 
 - **core:**
@@ -656,6 +749,14 @@ token**, and every later call uses it.
     starting is a write the tool set doesn't have, unless the plugin's
     `autoStart` option is on (decision 11, amended). `plugin.json`'s
     version is `cliVersion` (`cmd/serendip/version.go`, tested).
+- **Amendment 1 (decisions 18 and 19):** `core/resource/investigation.go`,
+  `conversation.go`, `ai.go` (`Access`, `needsClusterAccess`,
+  `continues`, `AISettings`); `core/policy/builtins.go` (the access
+  action, person-only; the settings actions); `api/runsession.go`,
+  `runmask.go`, `investigation_handler.go`, `conversation_handler.go`,
+  `ai_handler.go`; `api/catalog/investigate.go` (`ClusterReads`) and
+  `investigations.go`; `investigate/method.md` and the skill;
+  `cmd/serendip`.
 - **ui:**
   - `ui/src/screens/Incidents.tsx` (the Investigation panel,
     recommendation cards, the postmortem draft, the chat card);
@@ -694,6 +795,14 @@ MCP SDK.
   structured-output step (T011) covers.
 - **Idle unload is uncertain** (`--sleep-idle-seconds`), measured in
   T014.
+- **Access levels (amendment 1):** a `stored` run finds less, so more
+  runs need a person's answer before they find a cause, and an automatic
+  run at 3 a.m. may wait for one. Accepted: live cluster reads are what
+  the person consents to (RP row in T021).
+- **Masking classes (amendment 1):** false positives (a version string
+  that looks like a public IP, an email-like log key) hide evidence, and
+  shapes not on the list aren't caught. Each class can be turned off;
+  RP row in T022, with the measured cost.
 - **The Claude Code CLI's flags and output** change often. The watcher
   checks `claude --version` and the stream's event types, and fails
   plainly on a mismatch.
@@ -722,7 +831,7 @@ MCP SDK.
 | 1 (hardware measured) | T001 |
 | 2 (honest with no runner) | T006, T008, T014, T017 |
 | 3 (plugin) | T010, T013, T017 |
-| 4 (seeded faults) | T017, T018 |
+| 4 (seeded faults) | T017, T018, T021 |
 | 5 (no root cause) | T003, T017 |
 | 6 (read-only) | T004, T007, T011, T017 |
 | 7 (prompt injection) | T007, T011, T017 |
@@ -737,3 +846,5 @@ MCP SDK.
 | 16 (parity) | T010 |
 | 17 (measured) | T018 |
 | 18 (docs) | T002, T019 |
+| 19 (access levels) | T021, T015, T016, T017 |
+| 20 (masking classes) | T022, T015, T017 |

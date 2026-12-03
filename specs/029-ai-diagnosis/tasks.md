@@ -1,7 +1,10 @@
 # Tasks: Spec 029, AI diagnosis
 
 Status: Approved, 2026-11-29. Plan:
-`plan.md`. Epic #70.
+`plan.md`. Epic #70. **Amendment 1 (2026-12-03): T021 and T022,
+proposed, awaiting approval.** They keep their numbers (the task issues
+are numbered already) but run before the console tasks, which show
+what they add: T014, T021, T022, T015, T016, T017, T018, T019, T020.
 
 [P] can run beside the task before it. [A] can be handed to a subagent
 (tests, docs).
@@ -351,8 +354,12 @@ Status: Approved, 2026-11-29. Plan:
     - recommendation cards that show the operation and args before
       Apply, with Dismiss;
     - history, and the postmortem draft in the editor;
+    - the run's access level, a cluster read it was refused, and
+      **Continue with cluster access** when it's marked (amendment 1);
+      Investigate offers "with cluster access" to a person;
   - **The AI page** in platform settings: the connection (Owner at
-    `/`), Test, the tier, watchers seen, and the package;
+    `/`), Test, the tier, watchers seen, and the package; the masking
+    classes (amendment 1);
   - **Permissions** in the client.
 - **Files:** `ui/src/screens/Incidents.tsx`, `AISettings.tsx`, the
   navigation, `lib/permissions`, and tests.
@@ -368,11 +375,68 @@ Status: Approved, 2026-11-29. Plan:
   - a conversation list for the person;
   - streamed answers, with citations as links and the actions' Apply;
   - Cancel;
-  - a plain "no runner available" state.
+  - a plain "no runner available" state;
+  - the conversation's access level, switched by its owner (amendment
+    1).
 - **Files:** `ui/src/screens/Incidents.tsx` (or
   `IncidentChat.tsx`), and tests.
 - **Verify:** `npm test` and `npm run build`, then live on kind through
   the watcher: it streams, it cancels, and it shows no runner.
+
+## T021: Access levels (amendment 1, plan decision 18)
+
+- **Do:**
+  - **core:** `Access` on `InvestigationSpec` and the conversation's
+    spec (default `stored`), `spec.continues`,
+    `status.needsClusterAccess`, `accessBy`/`at`; the action
+    `serendip/incidents/investigations/access/action` in Incident
+    Responder; `personOnly` in the agent guardrails.
+  - **api:** `catalog.ClusterReads()`; the gate refuses a cluster read
+    at `stored` (`needs-cluster-access`, in the read log and
+    `unreadable`); the access route (in place, or a continuing new
+    run); `start {access}`; the conversation's access route; the mark
+    at submit; the automatic notification's line.
+  - **The method and the skill:** stored first, a refusal isn't an
+    error, the plugin asks the person and gives the command (regenerate
+    the skill).
+  - **CLI and MCP:** `start --access`, `investigations access`, `chat
+    --access`; the MCP exclusion with its reason; parity rows in
+    `docs/cli-and-mcp.md`.
+  - **An RP row** (runs that wait for a person's answer).
+- **Files:** as plan decision 18's files line, and tests.
+- **Verify:**
+  - `go test ./core/... ./api/... ./investigate/... ./cmd/... ./mcp/...`:
+    a scripted run at `stored` is refused `deployments_events` and
+    lists it; a raise mid-run lets the next call through; a raise on a
+    finished run starts a continuing one; an agent token, a run token
+    and an automatic start can't raise or start at `cluster`; the mark
+    is set only with no proper cause and a refused cluster read;
+    chat's level is the owner's alone;
+  - contract-guardian on the `core/` change, and its findings fixed.
+
+## T022: Masking classes (amendment 1, plan decision 19)
+
+- **Do:**
+  - **The settings:** `AISettings` at `/v1/ai/settings` (Reader reads,
+    an Owner at `/` writes), with `serendip ai settings get|set`, MCP
+    read, and the catalogue rows.
+  - **The masks:** emails, public IPs (`net/netip`, private ranges
+    kept), tokens; after Secret values, in every place they apply; the
+    report's text masked at submit; `cut` holds back a possible match.
+  - **A benchmark** of the masks over 16 KiB of log text, and an RP
+    row with the number and the false-positive note.
+- **Files:** `core/resource/ai.go`, `core/policy/builtins.go`,
+  `api/runmask.go`, `api/ai_handler.go`, `api/catalog`, `cmd/serendip`,
+  `docs/cli-and-mcp.md`, `docs/risk-register.md`, and tests.
+- **Verify:**
+  - `go test ./api/... ./core/...`: each class masks its cases and
+    keeps its near misses (a private IP, a version string's shape where
+    it can, an `@` in a path); a class switched off passes through;
+    Secret values have no switch; a delta stream split inside an email
+    or a JWT never sends its start; only an Owner at `/` writes the
+    settings;
+  - `go test -bench Mask ./api` recorded in the RP row;
+  - contract-guardian on the `core/` change.
 
 ## T017: Live acceptance on kind
 
@@ -386,7 +450,11 @@ Status: Approved, 2026-11-29. Plan:
   - **criterion 9:** the watcher, including a kill mid-run;
   - **criteria 11, 12 and 15:** the reader's view, apply and judge, the
     postmortem draft;
-  - **criterion 13:** the chat card through the watcher.
+  - **criterion 13:** the chat card through the watcher;
+  - **criteria 19 and 20 (amendment 1):** a `stored` run refused events,
+    raised in the plugin's session and through "Continue with cluster
+    access" after a watcher run; the masking classes on a seeded log
+    line, and one switched off.
 - **Files:** `specs/029-ai-diagnosis/verification.md`, and the seed
   scripts under `profiles/edge-1/bench/` or `specs/029-*/seed/`.
 - **Verify:**

@@ -598,6 +598,11 @@ AI recommendations reference Runbook steps rather than inventing arbitrary
 actions — this keeps recommendations auditable and keeps the
 severity-based autonomy matrix (`ai-operations.md`) meaningful.
 
+Not built yet: a post-GA epic (PRD, "After v1 GA"). It includes
+read-only diagnostic runbooks, pre-approved scripts an investigation may
+ask Serendip to run; an AI never writes or runs a script of its own
+(constitution 5).
+
 ## Resource / service graph
 
 Incident diagnosis depends on the same resource graph defined in

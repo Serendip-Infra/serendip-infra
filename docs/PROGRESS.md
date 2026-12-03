@@ -12,40 +12,53 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-02 (spec 029 T013 done: the Claude Code plugin)
+Last updated: 2026-12-03 (spec 029: autoStart done; amendment 1 written, awaiting approval)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
 onwards are open, sub-issues of epic #70. **T001 to T013 are done**
-(#426 to #438 closed). **Next: T014** (the local-model package and
-hardware tier) onwards.
-- **The user's decisions (2026-12-03), to do before T014:**
-  1. **Split approved.** (a) `autoStart` setting now, as a T013
-     follow-up commit: the plugin may start an investigation (runner
-     plugin, as the person) when none is pending, via
-     `incidents_investigations_start` offered by `serendip mcp
-     --investigate` only before a claim; off by default. Plugin option
-     if userConfig can reach the MCP args, else the CLI config. Changes
-     plan decision 11: amend plan.md. (b) Access levels and extra
-     masking go into spec 029 as new tasks before T018: write the
-     spec/plan/tasks amendment and get it approved first, then open
-     their task issues (paced). (c) AI-run scripts: no (constitution 5);
-     read-only pre-approved diagnostic runbooks go in the PRD's post-GA
-     runbooks epic.
-  2. **Access level default: logs-only, escalate on prompt.** A run
-     starts with stored logs and metrics only (Log Analytics
-     analogue). If it finds no proper cause there, the person is asked
-     whether to allow live cluster reads, and the run goes on (or a new
-     one starts) at that level. Design in the amendment: how the ask
-     reaches the person per runner (plugin: in the session; watcher and
-     built-in: the console/CLI, e.g. a `needsAccess` outcome with a
-     "Continue with cluster access" action), and that the server, not
-     the client, enforces the level. Check criterion 4 (bad image,
-     missing variable show in events) passes via the escalation.
-  3. Extra masking: public IPs, emails, tokens masked by default,
-     unmaskable per class (Azure Monitor ingestion transformations).
+(#426 to #438 closed). **Next:** the user's approval of amendment 1,
+then its two task issues (T021, T022; two paced writes), then **T014**
+(the local-model package and hardware tier). Order from here: T014,
+T021, T022, T015, T016, T017, T018, T019, T020.
+- **The user's decisions (2026-12-03), state:**
+  1. (a) **`autoStart`: done** (7ec4696, pushed; refs #438). Plugin
+     `userConfig.autoStart` (boolean, default false) →
+     `.mcp.json` args `--auto-start=${user_config.autoStart}` (checked
+     live with claude 2.1.335: the default expands to `false`). `serendip
+     mcp --investigate --auto-start[=v]` adds `catalog.AutoStartTool()`
+     (`incidents_investigations_start` with no `runner` arg, always
+     `runner: plugin`, delegated token); 409 while a claimed run is
+     live (`isStart`, `runCredential.claimed`); unexpanded `${…}` or
+     empty = off; not with `--run-token-stdin`. Skill step 1.3 uses it
+     when the tool is there. Plan decision 11 amended; guide and
+     `docs/cli-and-mcp.md` updated. Tests: `mcp`
+     `TestInvestigateModeAutoStart`, `cmd/serendip` `TestMCPAutoStart`.
+     (b) **Amendment 1 written, AWAITING APPROVAL**: spec items 16
+     (access levels) and 17 (masking classes), criteria 19 and 20,
+     criterion 4's wording (counts a run that was allowed cluster
+     access); plan decisions 18 and 19; tasks T021 (access levels) and
+     T022 (masking classes), run after T014, before T015. Key design:
+     levels `stored` (default; Serendip's records + stored logs/metrics/
+     traces) and `cluster` (+ `deployments_runtime|events|logs`,
+     `catalog.ClusterReads()`); the gate refuses with
+     `needs-cluster-access`; raise via `POST …/investigations/{iid}/access`,
+     action `serendip/incidents/investigations/access/action`,
+     person-only (`personOnly` beside `managesAccess` in the agent
+     guardrails), in place on a pending/running run, or a new run with
+     `spec.continues` on a finished one; `status.needsClusterAccess` set
+     at submit (stored, a refused cluster read, no cause above `low`);
+     plugin skill asks the person and gives `! serendip incidents
+     investigations access <id> <iid> --cluster`; no MCP tool for it.
+     Masking: `AISettings` singleton `/v1/ai/settings` (Owner at `/`
+     writes), emails/public IPs (`net/netip`)/tokens on by default,
+     after Secret values, `cut` holds back up to 512 chars after the
+     last whitespace. (c) **Done:** PRD "After v1 GA" section (runbooks
+     epic incl. read-only diagnostic runbooks; HolmesGPT), and a line in
+     `operations.md`'s Runbooks.
+  2. and 3. are designed in amendment 1 (above).
   - **Done by the user (2026-12-03):** `claude` 2.1.334 on PATH (npm),
     `serendip` built to `~/go/bin`, `serendip-t018` + serendipd up via
     `scripts/dev-up.ps1` (:8088, gateway 30080) and `serendip login`

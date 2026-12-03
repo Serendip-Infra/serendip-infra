@@ -2,7 +2,10 @@
 
 Status: Approved, 2026-11-29 (draft 3). Draft 2 followed the user's
 answers on runners, the local model and scope; draft 3 adds the Incident
-chat card.
+chat card. **Amendment 1 (2026-12-03): proposed, awaiting approval.** It
+adds access levels (scope item 16, criterion 19) and masking classes
+(item 17, criterion 20), and changes criterion 4's wording; the user's
+decisions of 2026-12-03.
 
 Epic #70. The PRD's Phase 5, the third and fourth steps of the lifecycle
 in `operations.md`:
@@ -296,6 +299,50 @@ record that **any agent can fill in** through the API.
       injection, wrong diagnoses, unknown secrets in logs, plan limits
       mid-incident, and the subscription terms.
 
+16. **Access levels: stored data first, the cluster on a person's word**
+    (amendment 1; Azure: Log Analytics data first, then the SRE Agent's
+    on-behalf-of consent before it reads with more). Both levels are
+    read-only; a level narrows what a run may read, within the roles it
+    already has.
+    - **`stored`, the default for every run:** Serendip's own records
+      (the Incident, timeline, comments, history, earlier
+      investigations, the graph, Components, Applications, Environments,
+      Deployments as Serendip holds them, AlertRules, Alerts, readiness,
+      Secrets' metadata) and **stored telemetry**: stored logs, metrics
+      and traces.
+    - **`cluster`:** adds the **live cluster reads**: a Deployment's
+      runtime, its events and its running instances' logs.
+    - **Enforced by the server.** A run at `stored` asking for a cluster
+      read is refused by `serendipd` with "needs cluster access", and the
+      read shows in what it couldn't read.
+    - **Asking the person.** A run that ends at `stored` with no proper
+      cause (no root cause, or none above `low`) and a refused cluster
+      read is marked **needs cluster access**:
+      - **Plugin:** the skill asks the person in the session, and they
+        allow it themselves (a CLI command they run, or the console). The
+        same run goes on at `cluster`.
+      - **Watcher and built-in runner:** the investigation shows a
+        **Continue with cluster access** action (console, CLI, the
+        automatic notification's text). It starts a new investigation at
+        `cluster`, as the person who clicks, continuing the old one.
+    - **Only a person raises the level**: never a run, never an AI
+      agent's token, never an automatic start. A person may also start a
+      run at `cluster` directly.
+    - **The chat card** starts at `stored` too; its owner can switch a
+      conversation to `cluster`.
+17. **Masking classes** (amendment 1; Azure Monitor's ingestion-time
+    transformations). Besides Secret values (item 6, always on), three
+    classes are masked before anything reaches a runner, on by default:
+    - **emails** → `[email]`;
+    - **public IP addresses** (IPv4 and IPv6; private, loopback,
+      link-local and shared ranges stay) → `[ip]`;
+    - **tokens** of well-known shapes (JWTs, `Bearer` values, cloud and
+      Git hosting access keys, private-key blocks) → `[token]`.
+
+    An Owner at `/` can turn each class off (an AI settings record);
+    Secret values can't be. It applies to every runner, the chat card
+    and the built-in runner's prompts, like item 6.
+
 ### Out
 
 - **Runbooks and pre-approved automatic execution** (the matrix's SEV2
@@ -363,7 +410,10 @@ Run on a real cluster (kind, then the L480) unless a unit test is named.
    - a crash after a configuration change.
 
    With the plugin, at least 3 of the 4 name the real cause with `high`
-   or `medium` confidence and cite the evidence. Each gets a matching
+   or `medium` confidence and cite the evidence, at the access level the
+   run ended at: a run that asked for cluster access and was allowed it
+   counts (amendment 1; the bad image and the missing variable show only
+   in events). Each gets a matching
    recommendation. The local model runs the same four, and its score is
    recorded whatever it is. `verification.md` records the model and
    results.
@@ -420,3 +470,20 @@ Run on a real cluster (kind, then the L480) unless a unit test is named.
 17. **Measured** on the L480 as in scope item 14, and recorded.
 18. **Docs updated** as in scope item 15. contract-guardian and
     docs-keeper findings fixed.
+19. **Access levels** (amendment 1). A run at `stored` is refused a
+    Deployment's events, runtime and live logs by the server, even when
+    the client offers the tool, and lists them as needing cluster
+    access. With no cause found, it is marked needs cluster access:
+    - with the plugin, the person allows it in the session and the same
+      run reads the events and submits;
+    - through the watcher, "Continue with cluster access" starts a new
+      run at `cluster` that continues the first.
+
+    An AI agent's token and a run token can't raise a level, and an
+    automatic run starts at `stored`. Unit-tested, and checked live.
+20. **Masking classes** (amendment 1). A log line with an email, a
+    public IP, a JWT and a private IP reaches the runner with the first
+    three masked and the private IP kept. With the emails class off, the
+    email reaches it. Only an Owner at `/` can change the classes.
+    Unit-tested (each class, streamed deltas split mid-value), and
+    checked live.

@@ -144,6 +144,19 @@ section above):
 5. Observability + operations (AI diagnosis, incident lifecycle)
 6. Application platform depth + customer pilot
 
+### After v1 GA (planned epics)
+
+- **Runbooks** (the autonomy matrix's SEV2 row, `ai-operations.md`):
+  structured, referenceable procedures that recommendations point at,
+  and pre-approved execution of them. It includes **read-only diagnostic
+  runbooks**: pre-approved scripts (a DNS lookup, a connection check, a
+  query plan) that an investigation may ask Serendip to run and read
+  the output of. The AI never writes or runs a script of its own
+  (constitution 5; the user's decision, 2026-12-03, during spec 029).
+  Routine maintenance with a threshold stays a scheduled job, not AI.
+- **HolmesGPT** as an external runner: a proof of concept on hardware
+  with power to spare (spec 029, Out).
+
 ## Open decisions to keep visible (do not silently resolve)
 
 - Observability backend (OpenObserve vs. SigNoz vs. OpenSearch) — pending
