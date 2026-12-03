@@ -81,14 +81,14 @@ Two other vocabularies map onto the same five (`src/lib/health.ts`):
 | Component | Purpose |
 |---|---|
 | `Shell` | The rail (Overview, Applications, Secrets, Approvals with how many wait for a decision, Platform, Packages, Settings; Volumes labelled "not available yet"), skip link, signed-in person, sign-out, the top bar with the alerts bell (firing counts by severity in words, linking to the Alerts page; spec 024), and the banner slot. |
-| `Tabs` | Sections of one page as links (`?tab=`), the current one marked `aria-current="page"`, so a tab can be bookmarked and opened in a new tab. |
+| `Tabs` | Sections of one page as links (`?tab=`), the current one marked `aria-current="page"`, so a tab can be bookmarked and opened in a new tab. A tab with its own `to` is a sibling page instead (the settings pages: Notifications, AI). |
 | `PageHeader` | Breadcrumb, title, status, actions, and a meta line ("Updated 12 seconds ago"). |
 | `StatusText`, `ReadyStatus` | The status vocabulary above. |
 | `ReconciliationPath` | The signature element. Stages come from real Conditions only, and each stage's state is spoken to screen readers. |
 | `ConditionsTable` | Conditions exactly as the API reports them: type, status, reason, message, since. |
 | `KeyValueList` | Configuration facts. |
 | `SafeLink` | Links API-supplied URLs only when they are `http(s)`; otherwise plain text. |
-| `ApiEquivalent` | The request a screen sends (method, path, JSON body), never headers or credentials. On every form and detail page. |
+| `ApiEquivalent` | The request a screen sends (method, path, JSON body), never headers or credentials. On every form and detail page. With a `summary` it shows another request instead, open: what a recommendation's Apply sends, as the server built it (spec 029). |
 | `TextField` | Label, hint and error tied to one input with `aria-describedby`. |
 | `SelectField` | `TextField` for a fixed set of choices. |
 | `TextAreaField` | `TextField` for multi-line text: monospace (a JSON value) by default, or `prose` for what people write (comments, a postmortem). Show that text back in a `.text-block`, which keeps its line breaks; never as HTML. |

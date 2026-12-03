@@ -117,6 +117,23 @@ func TestInvestigations_ApplyAsTheCaller(t *testing.T) {
 	iid := w.diagnosed(t, map[string]any{"operation": "deployments_promote", "args": map[string]any{"id": w.dep, "to": w.staging}})
 	apply := w.invPath("/" + iid + "/recommendations/rec1/apply")
 
+	// The read view carries the request apply will send, so a client
+	// shows it before Apply.
+	var view struct {
+		Status struct {
+			Report struct {
+				Recommendations []struct {
+					Request *struct{ Method, Path, Refused string } `json:"request"`
+				} `json:"recommendations"`
+			} `json:"report"`
+		} `json:"status"`
+	}
+	_ = json.Unmarshal(w.send(t, "tok-reader", http.MethodGet, w.invPath("/"+iid), nil, http.StatusOK), &view)
+	if recs := view.Status.Report.Recommendations; len(recs) != 1 || recs[0].Request == nil ||
+		recs[0].Request.Method != http.MethodPost || recs[0].Request.Path != "/v1/deployments/"+w.dep+"/promote" || recs[0].Request.Refused != "" {
+		t.Errorf("view's recommendations: %+v", view.Status.Report.Recommendations)
+	}
+
 	got := w.do("tok-reader", http.MethodPost, apply, nil)
 	if got.Code != http.StatusForbidden || !strings.Contains(got.Body.String(), "serendip/deployments") {
 		t.Fatalf("Reader's apply: %d %s", got.Code, got.Body)

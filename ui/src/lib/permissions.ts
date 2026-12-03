@@ -67,3 +67,16 @@ export const sameScope = (a: Scope, b: Scope) => (a.kind ?? "") === (b.kind ?? "
 
 /** The console's Access control page for a scope. */
 export const accessPath = (s: Scope) => `/access?scope=${encodeURIComponent(scopeParam(s))}`;
+
+/** Spec 029's actions. Raising a run's access is a person's alone (core/policy personOnly). */
+export const investigationActions = {
+  read: "serendip/incidents/investigations/read",
+  write: "serendip/incidents/investigations/write",
+  access: "serendip/incidents/investigations/access/action",
+};
+export const aiActions = {
+  connectionRead: "serendip/ai/connection/read",
+  connectionWrite: "serendip/ai/connection/write",
+  settingsRead: "serendip/ai/settings/read",
+  settingsWrite: "serendip/ai/settings/write",
+};

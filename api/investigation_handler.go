@@ -432,9 +432,8 @@ func sendPrepared(ctx context.Context, w http.ResponseWriter, inner http.Handler
 		WriteProblem(w, http.StatusConflict, "not applicable", err.Error(), reqID)
 		return applyResult{}, false
 	}
-	if req.Method == http.MethodDelete || scalesToZero(req.Body) {
-		WriteProblem(w, http.StatusConflict, "destructive",
-			"this action is destructive (a delete or scaling to zero), so apply won't send it; it needs an Approval, which Serendip files only for a delete you ask for yourself", reqID)
+	if destructive(req) {
+		WriteProblem(w, http.StatusConflict, "destructive", destructiveRefusal, reqID)
 		return applyResult{}, false
 	}
 	got := serveAs(ctx, inner, req.Method, req.Path, req.Body)
@@ -793,6 +792,9 @@ func (v *readView) investigation(ctx context.Context, inv resource.Investigation
 		for _, c := range rep.ExcludedCauses {
 			rv.ExcludedCauses = append(rv.ExcludedCauses, excludedCauseView{ExcludedCause: c, Findings: findings(c.Findings)})
 		}
+		for _, rec := range rep.Recommendations {
+			rv.Recommendations = append(rv.Recommendations, recommendationView{Recommendation: rec, Request: preparedView(rec.Action)})
+		}
 		out.Status.Report = rv
 	}
 	return json.Marshal(out)
@@ -802,8 +804,9 @@ func (v *readView) investigation(ctx context.Context, inv resource.Investigation
 // findings in the caller's view.
 type reportView struct {
 	resource.InvestigationReport
-	RootCauses     []rootCauseView     `json:"rootCauses,omitempty"`
-	ExcludedCauses []excludedCauseView `json:"excludedCauses,omitempty"`
+	RootCauses      []rootCauseView      `json:"rootCauses,omitempty"`
+	ExcludedCauses  []excludedCauseView  `json:"excludedCauses,omitempty"`
+	Recommendations []recommendationView `json:"recommendations,omitempty"`
 }
 
 type rootCauseView struct {
@@ -815,3 +818,45 @@ type excludedCauseView struct {
 	resource.ExcludedCause
 	Findings []any `json:"findings,omitempty"`
 }
+
+// recommendationView is a recommendation with the request apply would
+// send for its prepared action, so a client shows it before Apply (plan
+// decision 10) without building it from the catalogue itself.
+type recommendationView struct {
+	resource.Recommendation
+	Request *preparedRequestView `json:"request,omitempty"`
+}
+
+// preparedRequestView is what apply would send, or why it won't.
+type preparedRequestView struct {
+	Method string          `json:"method,omitempty"`
+	Path   string          `json:"path,omitempty"`
+	Body   json.RawMessage `json:"body,omitempty"`
+	// Refused says why apply won't send it: not on the allowlist, bad
+	// args, or destructive.
+	Refused string `json:"refused,omitempty"`
+}
+
+// preparedView is the request apply would send for a, the same checks as
+// sendPrepared's; nil when there's no action.
+func preparedView(a *resource.PreparedAction) *preparedRequestView {
+	if a == nil {
+		return nil
+	}
+	req, err := catalog.PreparedRequest(a.Operation, a.Args)
+	if err != nil {
+		return &preparedRequestView{Refused: err.Error()}
+	}
+	v := &preparedRequestView{Method: req.Method, Path: req.Path, Body: rawJSON(req.Body)}
+	if destructive(req) {
+		v.Refused = destructiveRefusal
+	}
+	return v
+}
+
+// destructive says whether apply refuses req under constitution 5.
+func destructive(req catalog.Request) bool {
+	return req.Method == http.MethodDelete || scalesToZero(req.Body)
+}
+
+const destructiveRefusal = "this action is destructive (a delete or scaling to zero), so apply won't send it; it needs an Approval, which Serendip files only for a delete you ask for yourself"

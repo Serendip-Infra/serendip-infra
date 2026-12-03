@@ -15,6 +15,7 @@ import { AlertDetail, AlertsPage } from "./screens/Alerts";
 import { ApprovalDetail, ApprovalList } from "./screens/Approvals";
 import { IncidentDetail, IncidentsPage } from "./screens/Incidents";
 import { NotificationsPage } from "./screens/Notifications";
+import { AISettingsPage } from "./screens/AISettings";
 import { SecretDetail, SecretList } from "./screens/Secrets";
 import { DeploymentConfigure } from "./screens/Deploy";
 import { ApplicationTopology } from "./screens/Topology";
@@ -121,6 +122,7 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if (path === "/incidents") return <IncidentsPage query={query} />;
   if ((p = match("/incidents/:id", path))) return <IncidentDetail id={p.id!} />;
   if (path === "/settings/notifications") return <NotificationsPage />;
+  if (path === "/settings/ai") return <AISettingsPage />;
   if ((p = match("/approvals/:id", path))) return <ApprovalDetail id={p.id!} />;
   return <NotFound />;
 }

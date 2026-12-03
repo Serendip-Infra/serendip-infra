@@ -71,7 +71,13 @@ CLI.
    Incident's ID for an older one.
 3. **Judge and apply** the report in the console, or with `serendip
    incidents investigations judge|apply`. Claude never applies anything:
-   you apply a prepared action under your own roles.
+   you apply a prepared action under your own roles. The console shows
+   the exact request (**What Apply sends**) before you confirm, offers
+   **Continue with cluster access** when a run found nothing from stored
+   data and was refused live reads, and drafts a resolved Incident's
+   postmortem (**Draft with AI**) into the editor, where nothing is saved
+   until you save it. The connection, the runners seen and the masking
+   classes are on **Settings, AI**.
 
 **Skip step 1 with `autoStart`.** The plugin has one option, off by
 default: `autoStart`. With it on, `/serendip-investigate INC-12` starts

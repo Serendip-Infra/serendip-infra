@@ -1002,3 +1002,176 @@ export interface IncidentTimeline {
   truncated?: boolean;
   entries: TimelineEntry[];
 }
+
+// ---- Spec 029: AI diagnosis ----
+
+export type InvestigationPurpose = "diagnosis" | "postmortem";
+export type InvestigationState = "pending" | "running" | "succeeded" | "failed" | "cancelled";
+export type AccessLevel = "stored" | "cluster";
+export type Confidence = "high" | "medium" | "low";
+export interface InvestigationSpec {
+  purpose: InvestigationPurpose;
+  trigger: "onDemand" | "automatic";
+  windowMinutes?: number;
+  notes?: string;
+  runner?: string;
+  /** Absent: stored. */
+  access?: AccessLevel;
+  /** The finished investigation this one continues at cluster access. */
+  continues?: string;
+}
+export interface InvestigationRead {
+  n: number;
+  operation: string;
+  target?: Scope;
+  status: number;
+  bytes: number;
+  at: string;
+}
+/** A read, finding or unreadable entry the caller couldn't make themselves (plan decision 12). */
+export interface HiddenEntry {
+  n?: number;
+  read?: number;
+  hidden: true;
+  kind?: string;
+}
+export interface InvestigationUnreadable {
+  read: number;
+  target?: Scope;
+  why: string;
+  reason?: "needsClusterAccess" | string;
+}
+export interface Finding {
+  read: number;
+  excerpt?: string;
+  note?: string;
+  /** The excerpt wasn't found in the read it names. */
+  unverified?: boolean;
+}
+export interface RootCause {
+  id: string;
+  statement: string;
+  confidence: Confidence;
+  analysis?: string;
+  findings?: Array<Finding | HiddenEntry>;
+}
+export interface ExcludedCause {
+  statement: string;
+  reason?: string;
+  findings?: Array<Finding | HiddenEntry>;
+}
+export interface PreparedAction {
+  operation: string;
+  args?: unknown;
+}
+/** What apply would send for a prepared action, built by the server, or why it won't. */
+export interface PreparedRequest {
+  method?: string;
+  path?: string;
+  body?: unknown;
+  refused?: string;
+}
+export interface Recommendation {
+  id: string;
+  title: string;
+  rationale?: string;
+  addresses?: string[];
+  target?: Scope;
+  action?: PreparedAction;
+  request?: PreparedRequest;
+}
+export type Judgement = "accepted" | "rejected" | "applied" | "dismissed" | "suggested";
+export interface InvestigationReport {
+  summary: string;
+  result: "rootCauseIdentified" | "noRootCauseIdentified";
+  outcome?: "noAnomaly" | "insufficientData" | "transient" | "externalDependency";
+  explanation?: string;
+  rootCauses?: RootCause[];
+  excludedCauses?: ExcludedCause[];
+  recommendations?: Recommendation[];
+  draft?: Postmortem;
+}
+export interface InvestigationStatus extends BaseStatus {
+  state: InvestigationState;
+  requestedBy?: string;
+  requestedAt: string;
+  runner?: { type: string; name?: string; principal: string };
+  startedAt?: string;
+  finishedAt?: string;
+  reason?: string;
+  message?: string;
+  path?: Array<InvestigationRead | HiddenEntry>;
+  unreadable?: Array<InvestigationUnreadable | HiddenEntry>;
+  report?: InvestigationReport;
+  validation?: Array<{ path: string; problem: string }>;
+  judgements?: { rootCauses?: Record<string, Judgement>; recommendations?: Record<string, Judgement>; by?: string; at?: string };
+  usage?: { promptTokens?: number; completionTokens?: number };
+  needsClusterAccess?: boolean;
+  accessBy?: string;
+  accessAt?: string;
+}
+export type Investigation = Resource<InvestigationSpec, InvestigationStatus>;
+/** POST /v1/incidents/{id}/investigations's body. */
+export interface StartInvestigation {
+  notes?: string;
+  windowMinutes?: number;
+  runner?: string;
+  access?: AccessLevel;
+}
+/** Apply's answer: what was sent, and the route's own answer. */
+export interface ApplyResult {
+  operation: string;
+  method: string;
+  path: string;
+  status: number;
+  response?: unknown;
+}
+export interface PastCause {
+  incidentId: string;
+  name: string;
+  title: string;
+  closedAt: string;
+  shared: string[];
+  acceptedCauses?: string[];
+  postmortemRootCause?: string;
+}
+
+export interface AIConnectionTest {
+  at: string;
+  latencyMs: number;
+  toolCalls: boolean;
+  error?: string;
+}
+export interface AIConnectionSpec {
+  enabled: boolean;
+  baseURL?: string;
+  model?: string;
+  apiKeySecret?: string;
+  contextTokens?: number;
+  timeoutMinutes?: number;
+  source?: "manual" | "package";
+}
+export type AIConnection = Resource<AIConnectionSpec, BaseStatus & { lastTest?: AIConnectionTest }>;
+export interface AIMaskClasses {
+  emails: boolean;
+  publicIPs: boolean;
+  tokens: boolean;
+}
+export type AISettings = Resource<{ mask: AIMaskClasses }, BaseStatus>;
+export interface AIWatcher {
+  name: string;
+  principal: string;
+  actor: string;
+  version?: string;
+  scopes?: string[];
+  lastSeen: string;
+}
+/** GET /v1/ai. */
+export interface AIStatus {
+  tier: "fitsUseful" | "tooSmall" | string;
+  hardware?: { memoryBytes: number; cpuMillis: number; gpus: number; gpuMemoryBytes: number };
+  runnerConnected: boolean;
+  builtIn: { enabled: boolean; model?: string; source?: string; lastTest?: AIConnectionTest };
+  watchers: AIWatcher[];
+  hint?: string;
+}

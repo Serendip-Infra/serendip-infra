@@ -3574,3 +3574,27 @@ The text below is the T013 record.
   public IPs on an install facing the internet), or a false negative is
   reported; per-Project settings or custom patterns would be the next
   step (Azure's custom data collection rules).
+
+## RP-145 — The console's JS budget is nearly spent, and Apply's permission check is a guess
+
+- **Kind:** performance, correctness. **Status:** Accepted, 2026-12-03
+  (spec 029 T015).
+- **What:**
+  - **Budget.** The Investigation panel and the AI settings page take
+    the console's single bundle from 142.2 to 151.3 KiB gzipped, of the
+    160 KiB budget (`ui/scripts/check-size.mjs`). T016's chat card has
+    about 8.7 KiB left.
+  - **Apply's guard.** The console offers Apply only when the caller
+    holds write on the recommendation's target kind there
+    (`serendip/deployments/write` for a promote). The route that apply
+    sends to decides for real, as the caller; a promote's own action
+    may differ, so a person could see Apply and be refused (a 403
+    naming the action), or, without a target, see it whenever they may
+    write investigations.
+- **Why accepted:** the budget is a guide for the 8 GB node's browser,
+  not a hard limit; the server already decides every apply.
+- **Revisit:** if T016 doesn't fit, split the Incident page's AI parts
+  into a lazy chunk (Vite's dynamic `import()`; CSP allows `'self'`
+  scripts) rather than raising the budget. If people report Apply
+  refusals, have the read view say which action the prepared request
+  needs.
