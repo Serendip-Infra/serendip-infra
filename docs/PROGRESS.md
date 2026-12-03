@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-03 (spec 029: T016 built (0f02411, pushed), its kind check left)
+Last updated: 2026-12-03 (spec 029: T016 done, #441 closed; T017 next)
 
 ## Current phase
 
@@ -24,38 +24,33 @@ issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
 epic's checklist. **T014 is done except its L480 check, moved into
 T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
 71bbcfd, pushed; epic ticked).** **T015 done (7307623 + 20dab8c,
-pushed; #440 closed; epic ticked).** **T016 built (0f02411, pushed; #441 open until its kind check).** Order from here: T016's kind check, T017, T018,
+pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** Order from here: T017, T018,
 T019, T020.
-- **T016 state (2026-12-03): built, kind check left.**
-  - `ui/src/screens/IncidentChat.tsx` on the Incident page (after the
-    investigation panel): the caller's conversations (buttons with
-    `aria-pressed`), New conversation (POST, server titles it), Ask form
-    with ApiEquivalent, the answer under way streamed (`apiStream`,
-    text reset on each open, reopened after `maxDuration` up to 4
-    times, GET to settle if no done line), Cancel, a plain no-runner
-    Notice (link to `/settings/ai`, `serendip investigate --watch`),
-    other failures via `answerProblem`, "What the server dropped",
-    citations as `ReadLink`s into the answer's own `ReadLog`
-    (`chat-<mid>-read-N`; both now exported from Investigations.tsx
-    with a `log` prefix), actions with "What Apply sends" + Apply via
-    ActionConfirm (no target-permission guess: chat actions carry no
-    target; the server decides), "Allow cluster reads" (owner's,
-    `access/action`). Helpers `isUnderway`, `answerProblem`,
-    `streamed`; `applyState` takes `{action, request}`.
-  - **API addition:** chat messages are read as `messageView` with
-    `requests` (one `preparedView` per action) on get, list and the
-    stream's done line; `TestChat_AnswerCarriesWhatApplySends`;
-    cli-and-mcp.md row updated.
-  - `npm test` 267 (7 new in `chat.test.tsx`), build **153.2 KiB** gz.
-    `go test ./api/ ./cmd/... ./mcp/...` pass.
-  - **Left: the kind check** (stream, cancel, no runner, through the
-    watcher). Script `~/.serendip-t018/t029-t016/console016.mjs
-    stream|cancel|norunner <incidentId>`. Needs: serendipd restarted on
-    this build (`scripts/dev-up.ps1 -Restart`; my run of it was refused
-    by the permission classifier), `serendip investigate --watch` as
-    admin, and the built-in connection disabled for the check (it's
-    picked before a watcher; the llamacpp package's connection is on
-    now), re-enabled after; no-runner = connection off and no watcher.
+- **T016 state (2026-12-03): done.** Kind check passed
+  (verification.md T016; evidence + `console016.mjs stream|cancel|
+  norunner <incident>` and `api.py` (verifier key helper) in
+  `~/.serendip-t018/t029-t016/`): streams and cancels through the
+  watcher (`serendip investigate --watch` as admin), no-runner with the
+  built-in connection off and no watcher for 60 s. **The built-in
+  connection is back on** (`source: package`). Found on kind and fixed
+  (230f8c0): "Waiting for the answer to start" (the stream carries text
+  only, so a claim isn't seen).
+  - `ui/src/screens/IncidentChat.tsx` on the Incident page: the
+    caller's conversations, New conversation, Ask (ApiEquivalent),
+    streamed answer (`apiStream`, text reset on each open, reopened
+    after `maxDuration`, GET to settle), Cancel, plain no-runner
+    Notice, `answerProblem`, "What the server dropped", citations as
+    `ReadLink`s into the answer's `ReadLog` (`chat-<mid>-read-N`;
+    exported from Investigations.tsx with a `log` prefix), actions with
+    "What Apply sends" + ActionConfirm (no target guess; the server
+    decides), "Allow cluster reads". `applyState` takes
+    `{action, request}`.
+  - **API addition:** chat messages are `messageView` with `requests`
+    (one `preparedView` per action) on get, list and the stream's done
+    line; `TestChat_AnswerCarriesWhatApplySends`; cli-and-mcp.md.
+  - `npm test` 267, build **153.2 KiB** gz (6.8 KiB left for T017+).
+  - **Restarting serendipd:** the permission classifier refuses my
+    `dev-up.ps1 -Restart`; the user runs it (`!` first, no space).
 - **T015 state (2026-12-03): done.** Kind check by eye passed
   (verification.md T015; evidence `~/.serendip-t018/t029-t015/`;
   `seed015.py` and `console015.mjs` there too: seed via API

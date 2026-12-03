@@ -147,3 +147,31 @@ it now); "Offered here" repeated the server's own "isn't offered here".
 
 **Verify:** `npm test` (260) and `npm run build` (151.4 KiB gz of 160):
 **pass**; checked by eye on kind: **pass**.
+
+## T016: the console's chat card (2026-12-03)
+
+**Setup:** kind `serendip-t018`, serendipd on :8088 rebuilt with the
+console (`dev-up.ps1 -Restart`). The chat card on the T015 check's
+Incident (INC-1), signed in as admin. Runners: `serendip investigate
+--watch` as `person:admin` (Claude Code 2.1.335), with the built-in
+connection (the `llamacpp` package's) switched off for the watcher and
+no-runner checks and switched back on after (`source: package` kept).
+Headless Chrome through the console (`console016.mjs`); text and
+screenshots in `~/.serendip-t018/t029-t016/`.
+
+| Check | Result |
+|---|---|
+| It streams, through the watcher | PASS: the answer showed waiting, then grew 48 → 351 → 678 characters as deltas came, then finished: two sentences citing "Read 1" and "Read 2" (links into its own read log, "What it read (2 reads)"), "Answered by a watcher" |
+| It cancels, through the watcher | PASS: cancelled 4 s after asking, while the watcher was reading; "Cancelled." 2.3 s later; Ask stays disabled while an answer is under way |
+| It shows no runner | PASS: with the built-in connection off and the watcher stopped for over 60 s, the answer failed at once and the card showed "No runner is available to answer. Connect a model on the AI settings page, or run serendip investigate --watch on your machine, then ask again." |
+| Cancel through the built-in runner (after re-enabling it) | PASS: "Waiting for the answer to start", then "Cancelled." |
+
+**Fixed after looking** (230f8c0): until the first text the card said
+"Waiting for a runner to take the question" while the watcher was
+already reading: the stream carries text only, so a claim isn't seen.
+It now says "Waiting for the answer to start" (checked on kind, last
+row).
+
+**Verify:** `npm test` (267) and `npm run build` (153.2 KiB gz of 160):
+**pass**; `go test ./api/ ./cmd/... ./mcp/...`: **pass**; live on kind
+through the watcher (streams, cancels, no runner): **pass**.
