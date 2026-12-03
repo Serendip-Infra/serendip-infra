@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-03 (spec 029: T015 built, 7307623; its kind check by eye is left)
+Last updated: 2026-12-03 (spec 029: T015 done, #440 closed; T016 next)
 
 ## Current phase
 
@@ -23,15 +23,17 @@ onwards are open, sub-issues of epic #70. **T001 to T013 are done**
 issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
 epic's checklist. **T014 is done except its L480 check, moved into
 T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
-71bbcfd, pushed; epic ticked).** **T015 built (7307623, pushed, Refs
-#440; #440 stays open until the kind check by eye).** Order from here:
-T015's check, T016, T017, T018, T019, T020.
-- **T015 state (2026-12-03): built; left: the check by eye on kind**
-  (seed an investigation; Apply shows the request first, a Reader sees
-  no Apply, an `unverified` finding and a dropped action are shown).
-  Docker stopped answering (`docker version` hung; serendipd's kube
-  calls fail), so it couldn't be done. `npm test` (260) and `build`
-  pass.
+71bbcfd, pushed; epic ticked).** **T015 done (7307623 + 20dab8c,
+pushed; #440 closed; epic ticked).** Order from here: T016, T017, T018,
+T019, T020.
+- **T015 state (2026-12-03): done.** Kind check by eye passed
+  (verification.md T015; evidence `~/.serendip-t018/t029-t015/`;
+  seed and console scripts were in the session scratchpad: seed via API
+  as `verifier`, claim with `runner: watcher`, submit a report; drive
+  `~/.serendip-t018/cdp.mjs`). `t028-responder` now holds **Reader on
+  the t014 Project** in t023.db (assignment 01a23bb8-0ace-…) for Reader
+  checks; the seeded Incident is 01a23bb5-6462-…. `npm test` (260),
+  `build` 151.4 KiB.
   - `ui/src/screens/Investigations.tsx` (panel: start form with notes,
     runner, window, "with cluster access" only if the caller holds
     `investigations/access/action`; state, Cancel; summary, causes with
