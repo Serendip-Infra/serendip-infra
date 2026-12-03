@@ -54,10 +54,14 @@ T017, T018, T019, T020.
     watchers`) shows tier `tooSmall` and `serendip packages list` shows
     `llamacpp` not installable (no GPU), with the reason. Then close
     #439 (a commit with `Closes #439`, or by hand with a comment).
-  - The dev serendipd on :8088 runs **with the override on**; the
-    package is installed there (ProviderInstance
-    01a23af5-3fb0-7daa-9b23-38c86cd738d3) and the connection points at
-    it. Restart dev-up without the variable to turn the override off.
+  - **Without the override (14:04, kind):** `llamacpp` not installable
+    with the "no node has a GPU with 6 GiB free" reason; the installed
+    instance stays Ready; tier `tooSmall`. Only the L480 repeat is left
+    (the user is away from it).
+  - The dev serendipd on :8088 runs without the override now; the
+    package stays installed there (ProviderInstance
+    01a23af5-3fb0-7daa-9b23-38c86cd738d3, ~1 GiB idle) and the
+    connection points at it.
 - **The user's decisions (2026-12-03), state:**
   1. (a) **`autoStart`: done** (7ec4696, pushed; refs #438). Plugin
      `userConfig.autoStart` (boolean, default false) →

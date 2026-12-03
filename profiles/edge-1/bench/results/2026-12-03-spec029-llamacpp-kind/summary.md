@@ -63,3 +63,14 @@ RP-142 warning at start):
 - `serendip ai test`: passed, tool calls working, 22.5 s (CPU build).
 - `GET /v1/ai` still says tier `tooSmall` (no GPU): the override
   changes only what the catalogue offers.
+
+## Without the override (14:04)
+
+serendipd restarted without the variable (no warning in its log):
+
+- `serendip packages list`: `llamacpp` not installable: "package
+  llamacpp isn't offered here: no node has a GPU with 6 GiB free; use
+  the Claude Code plugin or connect an endpoint on the AI page".
+- The instance already installed stays `Ready=True` (the check applies
+  only to a new install), and `GET /v1/ai` says `tooSmall`.
+- The same check on the L480 (real hardware) is still to do.
