@@ -47,7 +47,7 @@ hardware tier) onwards.
   3. Extra masking: public IPs, emails, tokens masked by default,
      unmaskable per class (Azure Monitor ingestion transformations).
   - **User still to do:** `serendip` on PATH (`go build -o
-    $env:USERPROFILE\goin\serendip.exe ./cmd/serendip`), and
+    $env:USERPROFILE\go\bin\serendip.exe ./cmd/serendip`), and
     `serendip login` against a running serendipd before T018.
 - **T013's outcome (2026-12-02, cb0f4b2):**
   - `plugins/serendip/`: `.claude-plugin/plugin.json` (version =
