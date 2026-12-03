@@ -12,17 +12,48 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-03 (spec 029: autoStart done; amendment 1 written, awaiting approval)
+Last updated: 2026-12-03 (spec 029: amendment 1 approved; T014 code and measurement done, two live checks left)
 
 ## Current phase
 
 **Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
 2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
 onwards are open, sub-issues of epic #70. **T001 to T013 are done**
-(#426 to #438 closed). **Next:** the user's approval of amendment 1,
-then its two task issues (T021, T022; two paced writes), then **T014**
-(the local-model package and hardware tier). Order from here: T014,
-T021, T022, T015, T016, T017, T018, T019, T020.
+(#426 to #438 closed). Amendment 1 **approved 2026-12-03**; its task
+issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
+epic's checklist. **T014 is code-complete (8148691, refs #439, still
+open)**; order from here: finish T014, then T021, T022, T015, T016,
+T017, T018, T019, T020.
+- **T014 state (2026-12-03):**
+  - Built: `providers/ai/llamacpp` (nodes' GPUs → tier; llama-server
+    v1.1.0 = b12774, CUDA/ROCm by vendor, CPU build only under
+    `SERENDIP_TEST_AI_TIER_FITS=1`; Gemma 4 E4B; key Secret; 10 Gi PVC;
+    `/health` probe; securityContext; `nvidia` RuntimeClass when it
+    exists; vendor sticky after first install), `reconcile.Package.Fits`
+    + `Offered(ctx)` (core; list shows why, new install refused),
+    `cmd/serendipd/localmodel.go` (hardware cache 1 min, no error
+    caching; connection set only when none or the package's own cleared
+    (empty spec); cleared on removal; factory dials the package through
+    the port-forward, key cached 5 min, a key read failure fails the
+    run), `api.WithAIHardware` wired. RP-142. contract-guardian PASS,
+    go-reviewer must-fix and the rest fixed.
+  - Measured on the desktop's kind (CPU build,
+    `profiles/edge-1/bench/results/2026-12-03-spec029-llamacpp-kind`):
+    Ready in 8m21s (download), idle unloaded +1.04 GiB, peak +2.88 GiB /
+    2.8 cores at a 10k-token prompt (5m23s), wake 12 s, `/health` 200
+    while asleep. `llamacpp.Requirements` filled.
+  - **Left, needs the user:** (1) restart the dev serendipd with the
+    override (the auto-mode classifier refused it for Claude):
+    `$env:SERENDIP_TEST_AI_TIER_FITS='1'; ./scripts/dev-up.ps1 -Restart`,
+    then Claude installs via `POST /v1/provider-instances` (providerId
+    `llamacpp`, capabilityId `inference`; it adopts the server already
+    running in `serendip-llm`), checks the connection is set
+    (`source: package`) and `serendip ai test` passes; (2) on the L480:
+    `GET /v1/ai` shows tier `tooSmall` and `serendip packages list`
+    shows `llamacpp` not installable (no GPU). Then close #439.
+  - The live test's server is still running in `serendip-llm` on
+    serendip-t018 (~1 GiB idle); `go test ./providers/ai/llamacpp -run
+    TestLiveUninstall` with `LLM_LIVE_KUBECONFIG` removes it.
 - **The user's decisions (2026-12-03), state:**
   1. (a) **`autoStart`: done** (7ec4696, pushed; refs #438). Plugin
      `userConfig.autoStart` (boolean, default false) →
