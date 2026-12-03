@@ -7,6 +7,7 @@ import type {
   HiddenEntry,
   Incident,
   Investigation,
+  InvestigationRead,
   Judgement,
   PastCause,
   Recommendation,
@@ -70,7 +71,7 @@ export function useInvestigations(incidentId: string) {
   );
 }
 
-type Target = (s: Scope) => ReactNode;
+export type Target = (s: Scope) => ReactNode;
 
 const accessWord = (inv: Investigation) =>
   (inv.spec.access ?? "stored") === "cluster"
@@ -532,28 +533,32 @@ function RecommendationCard({ i, inv, r, causes, judged, access, target, onChang
 
 // ---- The read log ----
 
-/** A link to a read in the log, opening the log first so the browser can scroll to it. */
-function ReadLink({ n }: { n: number }) {
+/** A link to a read in a log, opening the log first so the browser can scroll to it. */
+export function ReadLink({ n, log = "inv" }: { n: number; log?: string }) {
   const open = () => {
-    const d = document.getElementById("inv-reads");
+    const d = document.getElementById(`${log}-reads`);
     if (d instanceof HTMLDetailsElement) d.open = true;
   };
   return (
-    <a href={`#inv-read-${n}`} onClick={open}>
+    <a href={`#${log}-read-${n}`} onClick={open}>
       Read {n}
     </a>
   );
 }
 
 function ReadPath({ inv, target }: { inv: Investigation; target: Target }) {
-  const path = inv.status.path ?? [];
+  return <ReadLog path={inv.status.path ?? []} target={target} />;
+}
+
+/** A run's read log, as a table whose rows the ReadLinks with the same log point at. */
+export function ReadLog({ path, target, log = "inv" }: { path: Array<InvestigationRead | HiddenEntry>; target: Target; log?: string }) {
   if (path.length === 0) return null;
   return (
-    <details id="inv-reads">
+    <details id={`${log}-reads`}>
       <summary>What it read ({path.length === 1 ? "1 read" : `${path.length} reads`})</summary>
       <div className="table-wrap">
         <table className="table">
-          <caption className="visually-hidden">The reads this investigation made, in order</caption>
+          <caption className="visually-hidden">The reads made, in order</caption>
           <thead>
             <tr>
               <th scope="col">Read</th>
@@ -566,12 +571,12 @@ function ReadPath({ inv, target }: { inv: Investigation; target: Target }) {
           <tbody>
             {path.map((rd, k) =>
               isHidden(rd) ? (
-                <tr key={k} id={rd.n ? `inv-read-${rd.n}` : undefined}>
+                <tr key={k} id={rd.n ? `${log}-read-${rd.n}` : undefined}>
                   <td>{rd.n}</td>
                   <td colSpan={4}>{hiddenWord(rd)}</td>
                 </tr>
               ) : (
-                <tr key={k} id={`inv-read-${rd.n}`}>
+                <tr key={k} id={`${log}-read-${rd.n}`}>
                   <td>{rd.n}</td>
                   <td className="mono">{rd.operation}</td>
                   <td>{rd.target ? target(rd.target) : ""}</td>

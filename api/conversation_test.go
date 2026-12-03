@@ -347,3 +347,58 @@ func mustMarshal(t *testing.T, v any) []byte {
 	}
 	return b
 }
+
+// An answer's prepared actions are read with the request apply would
+// send, built by the server as a recommendation's, so the console shows
+// it without rebuilding it (spec 029 T016).
+func TestChat_AnswerCarriesWhatApplySends(t *testing.T) {
+	w := newChatWorld(t)
+	cid := w.startConv(t, "tok-responder")
+	w.watch(t, "tok-responder")
+	mid := w.ask(t, "tok-responder", cid, "what would fix it?").Answer.Metadata.ID
+	run := w.claimTurn(t, "tok-responder", cid, mid)
+	rd := w.read(t, "tok-responder", cid, mid)
+	w.send(t, run, http.MethodPost, w.turn(cid, mid, "deltas"), map[string]any{"text": "Roll back."}, http.StatusNoContent)
+	w.send(t, run, http.MethodPost, w.turn(cid, mid, "submit"), map[string]any{
+		"actions": []any{map[string]any{"operation": "deployments_promote", "args": map[string]any{"id": "x", "to": "y"}}},
+	}, http.StatusOK)
+	rd.wait(t)
+	type view struct {
+		Spec struct {
+			Actions []resource.PreparedAction `json:"actions"`
+		} `json:"spec"`
+		Requests []struct{ Method, Path, Refused string } `json:"requests"`
+	}
+	check := func(what string, raw []byte) {
+		t.Helper()
+		var v view
+		if err := json.Unmarshal(raw, &v); err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if len(v.Spec.Actions) != 1 || len(v.Requests) != 1 || v.Requests[0].Path != "/v1/deployments/x/promote" || v.Requests[0].Method == "" || v.Requests[0].Refused != "" {
+			t.Errorf("%s: %s", what, raw)
+		}
+	}
+	check("get", w.send(t, "tok-responder", http.MethodGet, w.turn(cid, mid, ""), nil, http.StatusOK))
+	var list []json.RawMessage
+	_ = json.Unmarshal(w.send(t, "tok-responder", http.MethodGet, w.convs()+"/"+cid+"/messages", nil, http.StatusOK), &list)
+	if len(list) != 2 {
+		t.Fatalf("messages: %d", len(list))
+	}
+	check("list", list[1])
+	// The stream's done line carries it too.
+	req, _ := http.NewRequest(http.MethodGet, w.srv.URL+w.turn(cid, mid, "stream"), nil)
+	req.Header.Set("Authorization", "Bearer tok-responder")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var line struct {
+		Message json.RawMessage `json:"message"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&line); err != nil {
+		t.Fatal(err)
+	}
+	check("stream", line.Message)
+}

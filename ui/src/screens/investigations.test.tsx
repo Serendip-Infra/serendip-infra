@@ -366,7 +366,7 @@ describe("investigation helpers", () => {
 
   it("says why a prepared action can't be applied", () => {
     expect(applyState(promote).kind).toBe("ready");
-    expect(applyState({ id: "x", title: "t" }).kind).toBe("advice");
+    expect(applyState({}).kind).toBe("advice");
     expect(applyState({ ...promote, request: { refused: "destructive" } })).toEqual({ kind: "refused", why: "destructive" });
     const { request: _, ...unbuilt } = promote;
     expect(applyState(unbuilt).kind).toBe("refused");

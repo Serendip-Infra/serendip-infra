@@ -1119,6 +1119,42 @@ export interface StartInvestigation {
   access?: AccessLevel;
 }
 /** Apply's answer: what was sent, and the route's own answer. */
+/** An Incident's chat card (spec 029 plan decision 16): only its owner ever reads it. */
+export interface IncidentConversationSpec {
+  title: string;
+  /** Absent: stored. Only its owner raises it. */
+  access?: AccessLevel;
+}
+export type IncidentConversation = Resource<IncidentConversationSpec, BaseStatus & { owner: string }>;
+export type MessageState = "pending" | "streaming" | "done" | "failed" | "cancelled";
+export interface IncidentMessageSpec {
+  role: "user" | "assistant";
+  text: string;
+  /** Read numbers in the answer's own read log. */
+  citations?: number[];
+  actions?: PreparedAction[];
+}
+export interface IncidentMessageStatus extends BaseStatus {
+  state: MessageState;
+  reason?: string;
+  message?: string;
+  runner?: string;
+  finishedAt?: string;
+  path?: InvestigationRead[];
+}
+/** A message as its owner reads it: each action's request, built by the server, in the same order. */
+export type IncidentMessage = Resource<IncidentMessageSpec, IncidentMessageStatus> & { requests?: PreparedRequest[] };
+/** POST …/conversations/{cid}/messages's answer. */
+export interface AskResponse {
+  question: IncidentMessage;
+  answer: IncidentMessage;
+}
+/** One line of …/messages/{mid}/stream. */
+export interface ChatStreamLine {
+  delta?: string;
+  done?: boolean;
+  message?: IncidentMessage;
+}
 export interface ApplyResult {
   operation: string;
   method: string;

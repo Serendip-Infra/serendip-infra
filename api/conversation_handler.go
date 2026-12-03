@@ -323,7 +323,27 @@ func (h *chatHandler) listMessages(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, list)
+	out := make([]messageView, len(list))
+	for i, m := range list {
+		out[i] = viewMessage(m)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// messageView is a message as its owner reads it: with each prepared
+// action, the request apply would send or why it won't, built as a
+// recommendation's is (preparedView), so a client never rebuilds it.
+type messageView struct {
+	resource.IncidentMessage
+	Requests []*preparedRequestView `json:"requests,omitempty"`
+}
+
+func viewMessage(m resource.IncidentMessage) messageView {
+	v := messageView{IncidentMessage: m}
+	for i := range m.Spec.Actions {
+		v.Requests = append(v.Requests, preparedView(&m.Spec.Actions[i]))
+	}
+	return v
 }
 
 func (h *chatHandler) getMessage(w http.ResponseWriter, r *http.Request) {
@@ -331,7 +351,7 @@ func (h *chatHandler) getMessage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, h.settle(r.Context(), m))
+	writeJSON(w, http.StatusOK, viewMessage(h.settle(r.Context(), m)))
 }
 
 // settle fails an unfinished answer no turn is writing: the server
@@ -541,10 +561,10 @@ func (h *chatHandler) finish(ctx context.Context, t *turn, state resource.Messag
 // streamLine is one ndjson line of an answer's stream: a delta, then the
 // stored answer once it's done.
 type streamLine struct {
-	Delta   string                    `json:"delta,omitempty"`
-	Done    bool                      `json:"done,omitempty"`
-	Message *resource.IncidentMessage `json:"message,omitempty"`
-	End     string                    `json:"end,omitempty"`
+	Delta   string       `json:"delta,omitempty"`
+	Done    bool         `json:"done,omitempty"`
+	Message *messageView `json:"message,omitempty"`
+	End     string       `json:"end,omitempty"`
 }
 
 // stream answers an answer as ndjson, like following logs: the text so
@@ -572,8 +592,8 @@ func (h *chatHandler) stream(w http.ResponseWriter, r *http.Request) {
 	enc := json.NewEncoder(w)
 	t := h.hub().get(m.Metadata.ID)
 	if t == nil {
-		m = h.settle(r.Context(), m)
-		_ = enc.Encode(streamLine{Done: true, Message: &m})
+		v := viewMessage(h.settle(r.Context(), m))
+		_ = enc.Encode(streamLine{Done: true, Message: &v})
 		_ = rc.Flush()
 		return
 	}
@@ -588,7 +608,8 @@ func (h *chatHandler) stream(w http.ResponseWriter, r *http.Request) {
 			_ = enc.Encode(streamLine{Delta: delta})
 		}
 		if done {
-			_ = enc.Encode(streamLine{Done: true, Message: &final})
+			v := viewMessage(final)
+			_ = enc.Encode(streamLine{Done: true, Message: &v})
 			_ = rc.Flush()
 			return
 		}

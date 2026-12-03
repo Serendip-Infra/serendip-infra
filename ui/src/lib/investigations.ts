@@ -12,6 +12,7 @@ import type {
   InvestigationState,
   InvestigationUnreadable,
   Judgement,
+  IncidentMessage,
   Postmortem,
   Recommendation,
 } from "../api/types";
@@ -107,8 +108,8 @@ export function offerClusterAccess(inv: Investigation): "continue" | "raise" | u
   return undefined;
 }
 
-/** What a recommendation's Apply would send, or why there's nothing to apply. */
-export function applyState(r: Recommendation): { kind: "advice" } | { kind: "refused"; why: string } | { kind: "ready" } {
+/** What a prepared action's Apply (a recommendation's or a chat answer's) would send, or why there's nothing to apply. */
+export function applyState(r: Pick<Recommendation, "action" | "request">): { kind: "advice" } | { kind: "refused"; why: string } | { kind: "ready" } {
   if (!r.action) return { kind: "advice" };
   if (!r.request) return { kind: "refused", why: "The server didn't say what this would send." };
   if (r.request.refused) return { kind: "refused", why: r.request.refused };
@@ -125,4 +126,23 @@ export function tierWords(s: AIStatus): string {
 
 export function gib(bytes: number): string {
   return `${(bytes / 2 ** 30).toFixed(1)} GiB`;
+}
+
+// ---- The chat card (T016) ----
+
+export const isUnderway = (m: IncidentMessage) => m.spec.role === "assistant" && (m.status.state === "pending" || m.status.state === "streaming");
+
+/** Why an answer ended without one, in the interface's words; undefined for a finished answer. */
+export function answerProblem(m: IncidentMessage): string | undefined {
+  if (m.status.state === "cancelled") return "Cancelled.";
+  if (m.status.state !== "failed") return undefined;
+  if (m.status.reason === "noRunner") return undefined; // its own state
+  return (m.status.reason && reasonWord[m.status.reason]) || m.status.message || "It stopped without an answer.";
+}
+
+/** A message with the stream's line applied: text appended, or replaced by the finished message. */
+export function streamed(m: IncidentMessage, line: { delta?: string; done?: boolean; message?: IncidentMessage }): IncidentMessage {
+  if (line.done && line.message) return line.message;
+  if (!line.delta) return m;
+  return { ...m, spec: { ...m.spec, text: m.spec.text + line.delta }, status: { ...m.status, state: "streaming" } };
 }

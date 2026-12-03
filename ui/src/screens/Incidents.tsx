@@ -68,6 +68,7 @@ import { formatAge } from "../lib/time";
 import { alertPath, SeverityText } from "./Alerts";
 import { compPath } from "./Deploy";
 import { Failure, UpdatedLine, useWrite } from "./common";
+import { IncidentChat } from "./IncidentChat";
 import { InvestigationPanel, useInvestigations } from "./Investigations";
 import { latestDraft, withDraft } from "../lib/investigations";
 import { investigationActions } from "../lib/permissions";
@@ -540,6 +541,7 @@ function IncidentView({ i, updatedAt, refresh, now }: { i: Incident; updatedAt: 
       <IncidentAlerts i={i} access={access} places={places.data} now={now} onChanged={all} />
       <Affected i={i} related={timeline.data?.related} places={places.data} />
       <InvestigationPanel i={i} invs={invs} access={access} target={(s) => <ResourceLink scope={s} places={places.data} />} now={now} onChanged={all} />
+      <IncidentChat i={i} access={access} target={(s) => <ResourceLink scope={s} places={places.data} />} now={now} />
       <PostmortemSection i={i} canWrite={canWrite} canDraft={access.can(investigationActions.write)} invs={invs.data} onSaved={() => (all(), invs.refresh())} />
       <Comments incidentId={id} comments={comments} access={access} actor={actor} now={now} onChanged={all} />
       <Timeline timeline={timeline} places={places.data} now={now} />
