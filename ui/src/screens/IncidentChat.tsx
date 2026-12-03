@@ -200,8 +200,9 @@ function Answer({ path, m, access, target, onChanged }: { path: string; m: Incid
   const actions = m.status.state === "done" ? (m.spec.actions ?? []) : [];
   return (
     <div className="rows">
-      {m.status.state === "pending" && !m.spec.text && <StatusText kind="progress">Waiting for a runner to take the question</StatusText>}
-      {m.status.state === "streaming" && <StatusText kind="progress">Answering</StatusText>}
+      {/* The stream carries text only, so a runner's claim isn't seen here: until text comes, it's waiting either way. */}
+      {isUnderway(m) && !m.spec.text && <StatusText kind="progress">Waiting for the answer to start</StatusText>}
+      {isUnderway(m) && !!m.spec.text && <StatusText kind="progress">Answering</StatusText>}
       {m.spec.text && <p className="text-block">{m.spec.text}</p>}
       {isUnderway(m) && (
         <div className="form-actions">
