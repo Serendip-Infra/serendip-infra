@@ -116,3 +116,34 @@ Evidence: `profiles/edge-1/bench/results/2026-11-30-spec029-local-models/`
 **passes**; contract-guardian: **pass** (its four low findings fixed:
 error text cut on a character boundary, URL credentials scrubbed, the
 upgrade behaviour stated, a lost connection mid-answer is `malformed`).
+
+## T015: the console's Investigation panel and AI page (2026-12-03)
+
+**Setup:** kind `serendip-t018`, serendipd on :8088 rebuilt with the
+console (`dev-up.ps1 -Restart`). Seeded through the API as `verifier`
+(an Owner): an Incident under the t014 Project, an investigation started
+with `runner: watcher`, claimed, two reads (the t014-pub Deployment, the
+timeline), and a report with a finding quoting text that isn't in read 1
+and a recommendation preparing `components_delete`. The server's
+validation dropped both: `rootCauses[0].findings[1].excerpt: not found
+verbatim in read 1; … finding unverified` and `recommendations[1].action:
+components_delete isn't an operation a recommendation may prepare; …
+the advice stays`. Headless Chrome through the console; text and
+screenshots in `~/.serendip-t018/t029-t015/`.
+
+| Check | Result |
+|---|---|
+| Apply shows the request first (admin, an Owner) | PASS: the card shows "What Apply sends", `POST /v1/deployments/<id>/promote` with `{"to": "<t014-prod>"}`; Apply opens a confirmation and sends nothing until it's confirmed (not confirmed here, to leave prod alone) |
+| A Reader sees no Apply (`t028-responder`, given Reader on the Project) | PASS: no Apply button, "Applying it needs write access where it applies; your roles don't include that."; Accept, Reject, Dismiss and Re-run disabled with reasons. The API refuses the same apply as a Reader: `403 missing serendip/deployments/write at Environment/<t014-prod>` |
+| An `unverified` finding and a dropped action are shown | PASS: "Read 1 ⚠ Unverified …" on the cause; "What the server dropped from the report" lists both; the delete is "Advice only: nothing to apply" |
+| Settings, AI | PASS: tier "Too small" with the best node (7.8 GiB, 4 cores, no GPU), the hint, no watchers, the package-set connection with its last test (passed, 22.5 s), `llamacpp` installed and not offered with the server's reason, the three masking classes |
+
+**Fixed after looking** (unit-tested; not re-shot): an unverified
+finding's note ran into its warning; the dropped list said its parts
+"aren't shown above" (an unverified finding and the advice are); the
+target Deployment showed its ID (the page now reads Deployments'
+names); evidence links pointed into the collapsed read log (they open
+it now); "Offered here" repeated the server's own "isn't offered here".
+
+**Verify:** `npm test` (260) and `npm run build` (151.4 KiB gz of 160):
+**pass**; checked by eye on kind: **pass**.

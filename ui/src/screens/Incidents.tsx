@@ -6,6 +6,7 @@ import type {
   ChannelListItem,
   Classification,
   Component,
+  Deployment,
   Environment,
   Incident,
   IncidentComment,
@@ -102,8 +103,13 @@ function useSession() {
 function usePlaces() {
   return usePoll(
     async (s) => {
-      const [comps, apps, envs] = await Promise.all([apiList<Component>("/v1/components", s), apiList<Application>("/v1/applications", s), apiList<Environment>("/v1/environments", s)]);
-      return { comps, apps, envs, names: new Map<string, string>([...comps, ...apps, ...envs].map((r) => [r.metadata.id, r.metadata.name] as [string, string])) };
+      const [comps, apps, envs, deps] = await Promise.all([
+        apiList<Component>("/v1/components", s),
+        apiList<Application>("/v1/applications", s),
+        apiList<Environment>("/v1/environments", s),
+        apiList<Deployment>("/v1/deployments", s),
+      ]);
+      return { comps, apps, envs, names: new Map<string, string>([...comps, ...apps, ...envs, ...deps].map((r) => [r.metadata.id, r.metadata.name] as [string, string])) };
     },
     60_000,
     "incident-places",

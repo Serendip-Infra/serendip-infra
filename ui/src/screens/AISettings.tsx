@@ -283,7 +283,7 @@ function LocalModel({ status, conn }: { status: AIStatus | undefined; conn: AICo
             items={[
               ["Package", <span className="mono">{pkg.provider}</span>],
               ["Installed", installed === undefined ? "Checking…" : installed ? "Yes" : "No"],
-              ["Offered here", pkg.installable === false ? `No: ${pkg.notInstallable ?? "it doesn't fit this hardware"}` : status?.tier === "tooSmall" ? "No: the hardware is too small" : "Yes"],
+              ["Offered here", pkg.installable === false ? (pkg.notInstallable ?? "No: it doesn't fit this hardware.") : status?.tier === "tooSmall" ? "No: the hardware is too small." : "Yes"],
               ["Connection", conn?.spec.source === "package" ? "Points at the installed local model" : "Set by a person, not the package"],
             ]}
           />

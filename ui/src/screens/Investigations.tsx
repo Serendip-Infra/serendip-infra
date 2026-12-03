@@ -240,7 +240,7 @@ function InvestigationView({ i, inv, access, target, now, onChanged }: { i: Inci
           <ul className="plain-list" aria-label="Cluster reads it was refused">
             {refused.map((u) => (
               <li key={u.read}>
-                <a href={`#inv-read-${u.read}`}>Read {u.read}</a>: {u.target ? target(u.target) : "the cluster"}
+                <ReadLink n={u.read} />: {u.target ? target(u.target) : "the cluster"}
               </li>
             ))}
           </ul>
@@ -253,7 +253,7 @@ function InvestigationView({ i, inv, access, target, now, onChanged }: { i: Inci
       {(inv.status.validation ?? []).length > 0 && (
         <div>
           <h4 className="subsection-title">What the server dropped from the report</h4>
-          <p className="field-hint">The report was checked against what the run actually read. These parts didn't hold up, so they aren't shown above.</p>
+          <p className="field-hint">The report was checked against what the run actually read. The server changed or left out these parts.</p>
           <ul className="plain-list" aria-label="Dropped from the report">
             {(inv.status.validation ?? []).map((v, n) => (
               <li key={n}>
@@ -427,15 +427,15 @@ function Findings({ findings }: { findings: Array<Finding | HiddenEntry> | undef
           <li key={n}>{hiddenWord(f)}.</li>
         ) : (
           <li key={n}>
-            <a href={`#inv-read-${f.read}`}>Read {f.read}</a>
+            <ReadLink n={f.read} />
             {f.unverified && (
               <>
                 {" "}
-                <StatusText kind="warn">Unverified</StatusText> the quoted text wasn't found in that read
+                <StatusText kind="warn">Unverified</StatusText> the quoted text wasn't found in that read, so it was left out.
               </>
             )}
             {f.excerpt && <pre className="text-block mono">{f.excerpt}</pre>}
-            {f.note && <span className="text-block">{f.note}</span>}
+            {f.note && <p className="text-block">{f.note}</p>}
           </li>
         ),
       )}
@@ -532,11 +532,24 @@ function RecommendationCard({ i, inv, r, causes, judged, access, target, onChang
 
 // ---- The read log ----
 
+/** A link to a read in the log, opening the log first so the browser can scroll to it. */
+function ReadLink({ n }: { n: number }) {
+  const open = () => {
+    const d = document.getElementById("inv-reads");
+    if (d instanceof HTMLDetailsElement) d.open = true;
+  };
+  return (
+    <a href={`#inv-read-${n}`} onClick={open}>
+      Read {n}
+    </a>
+  );
+}
+
 function ReadPath({ inv, target }: { inv: Investigation; target: Target }) {
   const path = inv.status.path ?? [];
   if (path.length === 0) return null;
   return (
-    <details>
+    <details id="inv-reads">
       <summary>What it read ({path.length === 1 ? "1 read" : `${path.length} reads`})</summary>
       <div className="table-wrap">
         <table className="table">
