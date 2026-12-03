@@ -680,7 +680,7 @@ AI assistants:
                           serve only the investigation tools, with claim, renew and submit
                           (for the Claude Code plugin and the watcher); --auto-start also
                           offers starting one for this session to claim
-  incidents chat <incident> [--conversation ID] [--title TEXT]
+  incidents chat <incident> [--conversation ID] [--title TEXT] [--access cluster]
                           ask about an Incident interactively; answers stream as they're
                           written (the incident is its ID or INC-n)
   investigate --watch [--scope PROJECT_ID|/]... [--name NAME] [--plugin-dir DIR]

@@ -249,3 +249,37 @@ func TestEffectivePermissionsAgreeForAgents(t *testing.T) {
 		t.Error("a person's Owner lost role assignment rights")
 	}
 }
+
+// Raising an AI run's access is a person's act (specs/029-ai-diagnosis
+// plan decision 18): an Incident Responder or Contributor holds it, a
+// Reader doesn't, and an agent never does, whatever its roles, even an
+// agent acting for a person (Via).
+func TestInvestigationsAccessIsPersonOnly(t *testing.T) {
+	w := newWorld(t)
+	act := policy.Action{Name: policy.ActionInvestigationsAccess}
+	w.grant(alice, policy.IncidentResponderRoleID, projA, nil)
+	w.grant(bob, policy.ContributorRoleID, projA, nil)
+	w.grant(carol, policy.ReaderRoleID, projA, nil)
+	for _, c := range []struct {
+		p    policy.Principal
+		want policy.Effect
+	}{{alice, policy.Allow}, {bob, policy.Allow}, {carol, policy.Deny}} {
+		d, err := w.engine.Decide(w.ctx, c.p, act, web)
+		if err != nil || d.Effect != c.want {
+			t.Errorf("%s: %v %v, want %v", c.p.ID, d.Effect, err, c.want)
+		}
+	}
+	w.grantAgent(agent.ID, "sub-alice", policy.OwnerRoleID, projA)
+	d, err := w.engine.Decide(w.ctx, agent, act, web)
+	if err != nil || d.Effect != policy.Deny || !strings.Contains(d.Reason, "only a person") {
+		t.Errorf("an Owner agent: %+v %v", d, err)
+	}
+	if ok, err := w.engine.GrantedAnywhere(w.ctx, agent, act); err != nil || ok {
+		t.Errorf("GrantedAnywhere for the agent: %v %v", ok, err)
+	}
+	via := alice
+	via.Via = "am-dev/assistant"
+	if d, err := w.engine.Decide(w.ctx, via, act, web); err != nil || d.Effect != policy.Deny {
+		t.Errorf("alice through an assistant: %+v %v", d, err)
+	}
+}

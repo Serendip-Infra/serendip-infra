@@ -98,6 +98,11 @@ const (
 	// investigation, and relays a chat's message deltas: what a runner
 	// does. A run principal holds it only at its own Investigation.
 	ActionInvestigationsRun = "serendip/incidents/investigations/run"
+	// ActionInvestigationsAccess raises an investigation's or one's own
+	// chat's access level to cluster reads (plan decision 18). It's a
+	// person's act: the agent guardrails deny it whatever the roles say
+	// (personOnly), and a run, being read-only, never holds it.
+	ActionInvestigationsAccess = "serendip/incidents/investigations/access/action"
 	// ActionAIConnectionRead reads the AI connection's settings.
 	ActionAIConnectionRead = "serendip/ai/connection/read"
 	// ActionAIConnectionWrite changes the AI connection. It's in
@@ -158,7 +163,7 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 			// Responder is Sentinel Reader plus incidents/* without
 			// delete. Starting and running an investigation is part of
 			// working an Incident (specs/029-ai-diagnosis decision 12).
-			Actions:    []string{"*/read", ActionIncidentsWrite, ActionIncidentCommentsWrite, ActionInvestigationsWrite, ActionInvestigationsRun},
+			Actions:    []string{"*/read", ActionIncidentsWrite, ActionIncidentCommentsWrite, ActionInvestigationsWrite, ActionInvestigationsRun, ActionInvestigationsAccess},
 			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
 		}},
 	},

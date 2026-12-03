@@ -460,6 +460,13 @@ func TestValidateInvestigation(t *testing.T) {
 		{"no owner", nil, func(*resource.InvestigationSpec) {}, "metadata.ownerRefs"},
 		{"owned by a Project", []resource.OwnerRef{{Kind: resource.KindProject, ID: "p"}}, func(*resource.InvestigationSpec) {}, "metadata.ownerRefs"},
 		{"bad purpose", inc, func(s *resource.InvestigationSpec) { s.Purpose = "fix" }, "purpose"},
+		{"cluster access on demand", inc, func(s *resource.InvestigationSpec) { s.Access = resource.AccessCluster }, ""},
+		{"stored access", inc, func(s *resource.InvestigationSpec) { s.Access = resource.AccessStored }, ""},
+		{"bad access", inc, func(s *resource.InvestigationSpec) { s.Access = "everything" }, "access"},
+		{"automatic at cluster access", inc, func(s *resource.InvestigationSpec) {
+			s.Trigger, s.Access = resource.TriggerAutomatic, resource.AccessCluster
+		}, "access"},
+		{"continues a bad ID", inc, func(s *resource.InvestigationSpec) { s.Continues = "../x" }, "continues"},
 		{"bad trigger", inc, func(s *resource.InvestigationSpec) { s.Trigger = "cron" }, "trigger"},
 		{"window at the max", inc, func(s *resource.InvestigationSpec) { s.WindowMinutes = resource.MaxInvestigationWindowMinutes }, ""},
 		{"window over", inc, func(s *resource.InvestigationSpec) { s.WindowMinutes = resource.MaxInvestigationWindowMinutes + 1 }, "windowMinutes"},
@@ -581,6 +588,36 @@ func TestAlertRuleInvestigates(t *testing.T) {
 	for _, tt := range tests {
 		if got := tt.spec.Investigates(); got != tt.want {
 			t.Errorf("%s: %v", tt.name, got)
+		}
+	}
+}
+
+// A run is marked as needing cluster access only at stored access, with a
+// cluster read refused, and no cause above low (plan decision 18).
+func TestNeedsClusterAccess(t *testing.T) {
+	diag := resource.InvestigationSpec{Purpose: resource.PurposeDiagnosis}
+	none := resource.InvestigationReport{Result: resource.ResultNoRootCauseIdentified}
+	low := resource.InvestigationReport{Result: resource.ResultRootCauseIdentified, RootCauses: []resource.RootCause{{Confidence: resource.ConfidenceLow}}}
+	medium := resource.InvestigationReport{Result: resource.ResultRootCauseIdentified, RootCauses: []resource.RootCause{{Confidence: resource.ConfidenceLow}, {Confidence: resource.ConfidenceMedium}}}
+	cluster := diag
+	cluster.Access = resource.AccessCluster
+	pm := resource.InvestigationSpec{Purpose: resource.PurposePostmortem}
+	for _, c := range []struct {
+		name    string
+		spec    resource.InvestigationSpec
+		rep     resource.InvestigationReport
+		refused bool
+		want    bool
+	}{
+		{"no cause, refused", diag, none, true, true},
+		{"only low, refused", diag, low, true, true},
+		{"a medium cause", diag, medium, true, false},
+		{"nothing refused", diag, none, false, false},
+		{"already at cluster", cluster, none, true, false},
+		{"a postmortem draft", pm, none, true, false},
+	} {
+		if got := resource.NeedsClusterAccess(c.spec, c.rep, c.refused); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 }

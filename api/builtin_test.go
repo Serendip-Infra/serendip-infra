@@ -177,9 +177,10 @@ func TestBuiltIn_AutomaticRunIsTheAgentAndReadOnly(t *testing.T) {
 	for _, p := range got.Status.Path {
 		status[p.Operation] = p.Status
 	}
-	// Log Reader at the Project let the agent read logs; nothing granted
-	// it the other Project's Environment.
-	for op, want := range map[string]int{"deployments_logs": 200, "environments_get": 403} {
+	// An automatic run reads at stored access, so the live logs are
+	// refused (plan decision 18); nothing granted it the other Project's
+	// Environment.
+	for op, want := range map[string]int{"deployments_logs": 403, "environments_get": 403} {
 		if status[op] != want {
 			t.Errorf("%s: HTTP %d, want %d (path %+v)", op, status[op], want, got.Status.Path)
 		}
@@ -199,8 +200,10 @@ func TestBuiltIn_AutomaticRunIsTheAgentAndReadOnly(t *testing.T) {
 		t.Fatalf("an approval names the Component: %s", raw)
 	}
 	results := m.toolResults()
-	if len(results) != 4 || strings.Contains(strings.Join(results, ""), runSecretValue) || !strings.Contains(results[0], "[secret: db-password") ||
-		!strings.Contains(results[0], runInjection) || !strings.HasPrefix(results[0], `<serendip-data read="1"`) {
+	// The live logs are refused for the level, and the model is told so
+	// (the run's masking is TestRunSession_MasksAndIgnoresInjection's).
+	if len(results) != 4 || strings.Contains(strings.Join(results, ""), runSecretValue) ||
+		!strings.Contains(results[0], "needs cluster access") || !strings.Contains(results[0], "403") {
 		t.Fatalf("tool results: %q", results)
 	}
 	if !strings.Contains(results[1], "403") || !strings.Contains(results[2], "403") {

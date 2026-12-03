@@ -80,7 +80,14 @@ type InvestigationInfo struct {
 	// Result is rootCauseIdentified or noRootCauseIdentified.
 	Result  string
 	Summary string
+	// NeedsClusterAccess: the run found no proper cause at stored access,
+	// and a person may continue it with live cluster reads.
+	NeedsClusterAccess bool
 }
+
+// NeedsClusterAccessLine is the investigated notification's line for
+// such a run (specs/029-ai-diagnosis plan decision 18).
+const NeedsClusterAccessLine = "No proper cause found in stored data; a person can continue the investigation with live cluster reads."
 
 // oneLine keeps a value on one line, capped at max runes.
 func oneLine(s string, max int) string {
@@ -151,9 +158,10 @@ type IncidentWebhookBody struct {
 
 // WebhookInvestigation is the run an investigated event reports.
 type WebhookInvestigation struct {
-	ID      string `json:"id"`
-	Result  string `json:"result"`
-	Summary string `json:"summary"`
+	ID                 string `json:"id"`
+	Result             string `json:"result"`
+	Summary            string `json:"summary"`
+	NeedsClusterAccess bool   `json:"needsClusterAccess,omitempty"`
 }
 
 // WebhookIncident is the incident inside a serendip.incident.v1 body.
@@ -183,7 +191,7 @@ func webhookBody(m Message) ([]byte, error) {
 			OpenedAt: m.StartedAt.UTC(), ResolvedAt: utcPtr(m.ResolvedAt), ConsoleURL: m.ConsoleURL,
 		}}
 		if x := in.Investigation; x != nil {
-			b.Investigation = &WebhookInvestigation{ID: x.ID, Result: x.Result, Summary: x.Summary}
+			b.Investigation = &WebhookInvestigation{ID: x.ID, Result: x.Result, Summary: x.Summary, NeedsClusterAccess: x.NeedsClusterAccess}
 		}
 		return json.Marshal(b)
 	}

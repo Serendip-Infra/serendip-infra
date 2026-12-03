@@ -104,8 +104,23 @@ func (w *InvestigationWriter) Create(ctx context.Context, inv resource.Investiga
 	if k := slices.IndexFunc(siblings, func(s resource.Investigation) bool { return s.Status.State.Active() }); k >= 0 {
 		return resource.Investigation{}, &ActiveInvestigationError{ID: siblings[k].Metadata.ID}
 	}
+	if c := inv.Spec.Continues; c != "" && !slices.ContainsFunc(siblings, func(s resource.Investigation) bool {
+		return s.Metadata.ID == c && !s.Status.State.Active()
+	}) {
+		return resource.Investigation{}, fmt.Errorf("%w: continues: a finished investigation of the same Incident", resource.ErrValidation)
+	}
 	inv.Status = resource.InvestigationStatus{
 		State: resource.InvestigationPending, RequestedBy: inv.Status.RequestedBy, RequestedAt: w.o.Now(),
+		AccessBy: inv.Status.AccessBy, AccessAt: inv.Status.AccessAt,
+	}
+	// A run at cluster access always records who allowed it (plan
+	// decision 18): by default, whoever asked for it, now.
+	if inv.Spec.Access == resource.AccessCluster && inv.Status.AccessBy == "" {
+		if inv.Status.RequestedBy == "" {
+			return resource.Investigation{}, fmt.Errorf("%w: access: a run at cluster access needs the person who allowed it", resource.ErrValidation)
+		}
+		now := inv.Status.RequestedAt
+		inv.Status.AccessBy, inv.Status.AccessAt = inv.Status.RequestedBy, &now
 	}
 	created, err := w.o.Investigations.Create(ctx, inv)
 	if err != nil {
@@ -295,6 +310,10 @@ func (w *InvestigationWriter) Submit(ctx context.Context, id, claimID string, re
 		inv.Status.Usage = res.Usage
 		inv.Status.Path = res.Path
 		inv.Status.Unreadable = res.Unreadable
+		refused := slices.ContainsFunc(res.Unreadable, func(u resource.InvestigationUnreadable) bool {
+			return u.Reason == resource.UnreadableNeedsClusterAccess
+		})
+		inv.Status.NeedsClusterAccess = resource.NeedsClusterAccess(inv.Spec, rep, refused)
 		finish(inv, resource.InvestigationSucceeded, "", "", w.o.Now())
 		return true, nil
 	})

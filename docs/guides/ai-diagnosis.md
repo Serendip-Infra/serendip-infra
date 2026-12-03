@@ -93,6 +93,37 @@ web, but that is an instruction, not a fence: in your interactive
 session Claude Code's other tools are still there, under your usual
 permission prompts. The watcher's runs leave them out.
 
+## What a run may read: stored first
+
+A run starts at **stored** access: Serendip's own records and stored
+telemetry (stored logs, metrics, traces). The live cluster reads (a
+Deployment's runtime, its events, and its running instances' logs) are
+refused until a person allows them, which is your consent, the way
+Azure's SRE Agent asks before it reads with more. Both levels are
+read-only, and neither goes beyond your roles.
+
+- **The plugin asks you.** When a run needs a live read, Claude asks,
+  and gives you the command to run as yourself in the session:
+
+  ```
+  ! serendip incidents investigations access <incident-id> <investigation-id> --cluster
+  ```
+
+  The run goes on from its next read. Claude has no tool to do this
+  itself.
+- **A finished run** that found no proper cause and was refused a live
+  read is marked **needs cluster access** (`status.needsClusterAccess`,
+  and a line in an automatic run's notification). The same command
+  continues it as a new run with cluster access.
+- **Start with it:** `serendip incidents investigations start <id>
+  --access cluster`. **Chat:** `serendip incidents chat <id> --access
+  cluster`, or `serendip incidents conversations access <id> <cid>
+  --cluster`.
+- **Who may:** a person with Incident Responder, Contributor or Owner
+  (`serendip/incidents/investigations/access/action`). An agent, or a
+  person acting through an assistant, never may, whatever their roles.
+  An automatic run always starts at stored.
+
 ## Automatic runs: the watcher
 
 `serendip investigate --watch` runs investigations and chat answers with

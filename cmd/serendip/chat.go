@@ -32,6 +32,9 @@ type chatOptions struct {
 	incident     string
 	conversation string
 	title        string
+	// access cluster lets the conversation's answers read the live
+	// cluster (plan decision 18); it's raised as the caller.
+	access string
 }
 
 func parseChatArgs(args []string) (chatOptions, error) {
@@ -46,7 +49,7 @@ func parseChatArgs(args []string) (chatOptions, error) {
 			o.incident = a
 			continue
 		}
-		if name != "conversation" && name != "title" {
+		if name != "conversation" && name != "title" && name != "access" {
 			return o, usageError{"incidents chat has no --" + name}
 		}
 		if !hasValue {
@@ -56,14 +59,20 @@ func parseChatArgs(args []string) (chatOptions, error) {
 			i++
 			value = args[i]
 		}
-		if name == "conversation" {
+		switch name {
+		case "conversation":
 			o.conversation = value
-		} else {
+		case "title":
 			o.title = value
+		default:
+			if value != "cluster" && value != "stored" {
+				return o, usageError{"--access is stored (the default) or cluster"}
+			}
+			o.access = value
 		}
 	}
 	if o.incident == "" {
-		return o, usageError{"usage: serendip incidents chat <incident ID or INC-n> [--conversation ID] [--title TEXT]"}
+		return o, usageError{"usage: serendip incidents chat <incident ID or INC-n> [--conversation ID] [--title TEXT] [--access cluster]"}
 	}
 	if o.conversation != "" && o.title != "" {
 		return o, usageError{"--title names a new conversation; leave it out with --conversation"}
@@ -269,6 +278,12 @@ func (ch *chat) open(ctx context.Context, o chatOptions) int {
 		}
 	}
 	ch.conv = conv.Metadata.ID
+	if o.access == "cluster" {
+		if code, ok := ch.send(ctx, http.MethodPost, ch.base()+"/"+url.PathEscape(ch.conv)+"/access", map[string]string{"level": "cluster"}, nil); !ok {
+			return code
+		}
+		fmt.Fprintln(ch.stderr, "Answers may read the live cluster too (a Deployment's runtime, events and instances' logs).")
+	}
 	fmt.Fprintf(ch.stderr, "Conversation %s: %s. Only you can see it. Ask a question; /quit or end of input leaves, Ctrl-C cancels an answer.\n",
 		safe(ch.conv), safe(conv.Spec.Title))
 	return exitOK
@@ -431,7 +446,7 @@ func safeText(s string) string {
 }
 
 func chatHelp(out io.Writer) {
-	fmt.Fprint(out, `Usage: serendip incidents chat <incident ID or INC-n> [--conversation ID] [--title TEXT]
+	fmt.Fprint(out, `Usage: serendip incidents chat <incident ID or INC-n> [--conversation ID] [--title TEXT] [--access cluster]
 
 Ask questions about an Incident in a conversation only you can see. Each line
 is a question; its answer streams as the runner (the built-in runner, or your
@@ -440,6 +455,9 @@ it; an action is applied only by you, with serendip incidents conversations appl
 
   --conversation ID  go on with one of your conversations (default: start a new one)
   --title TEXT       the new conversation's title (default: About INC-n)
+  --access cluster   let answers read the live cluster too (a Deployment's
+                     runtime, events and instances' logs); by default they
+                     read stored logs, metrics and Serendip's records only
 
 /quit or the end of input leaves; Ctrl-C cancels an answer under way.
 `)

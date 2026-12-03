@@ -24,6 +24,25 @@ var accessManagementActions = []string{
 	ActionRoleDefinitionsWrite, ActionRoleDefinitionsDelete,
 }
 
+// personOnly are acts only a person may take, whatever role an agent
+// holds: raising what an AI run may read (specs/029-ai-diagnosis plan
+// decision 18; Azure: the on-behalf-of consent a person gives the SRE
+// Agent before it reads with more).
+var personOnly = []string{ActionInvestigationsAccess}
+
+// isPersonOnly reports whether a is one of them.
+func isPersonOnly(a Action) bool {
+	if a.Data {
+		return false
+	}
+	for _, m := range personOnly {
+		if strings.EqualFold(a.Name, m) {
+			return true
+		}
+	}
+	return false
+}
+
 // ErrAgentGuardrail is wrapped by every refusal of an assignment that
 // would break an agent guardrail; it is a validation error, since no caller
 // could make such an assignment valid.

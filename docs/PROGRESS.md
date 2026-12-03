@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-03 (spec 029: amendment 1 approved; T014 code and measurement done, two live checks left)
+Last updated: 2026-12-03 (spec 029: T021 access levels done; T022 next)
 
 ## Current phase
 
@@ -22,8 +22,24 @@ onwards are open, sub-issues of epic #70. **T001 to T013 are done**
 (#426 to #438 closed). Amendment 1 **approved 2026-12-03**; its task
 issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
 epic's checklist. **T014 is done except its L480 check, moved into
-T018 (#439 open until then)**; order from here: T021, T022, T015, T016,
-T017, T018, T019, T020.
+T018 (#439 open until then)**. **T021 done (#450).** Order from here:
+T022, T015, T016, T017, T018, T019, T020.
+- **T021 state (2026-12-03): done.** Runs start at `stored`; the run
+  gate refuses `catalog.ClusterReads()` (deployments runtime/events/
+  logs) with `urn:serendip:problem:needs-cluster-access`, listed in
+  `unreadable` with `reason: needsClusterAccess`. A person raises it:
+  `POST …/investigations/{iid}/access {level: cluster}` (in place if
+  active, else a continuing run with `spec.continues`), `start {access}`,
+  `POST …/conversations/{cid}/access` (owner only). Action
+  `serendip/incidents/investigations/access/action` (Incident
+  Responder; `personOnly` guardrail denies agents and `Via`). Mark
+  `status.needsClusterAccess` at submit; the notification's line comes
+  first. CLI `--cluster`, `start --access`, `chat --access cluster`; no
+  MCP tool or param. method.md + skill updated (the skill asks the
+  person and gives `! serendip incidents investigations access …
+  --cluster`). RP-143. contract-guardian PASS + go-reviewer, all
+  should-fixes and cheap nits fixed. Console UI for it is T015/T016's
+  ("Continue with cluster access" / "Allow cluster reads").
 - **T014 state (2026-12-03):**
   - Built: `providers/ai/llamacpp` (nodes' GPUs → tier; llama-server
     v1.1.0 = b12774, CUDA/ROCm by vendor, CPU build only under
@@ -53,8 +69,7 @@ T017, T018, T019, T020.
   - **Left: the L480 check, moved into T018** (the user's call,
     2026-12-03; tasks.md T018 lists it): `serendip ai watchers` shows
     tier `tooSmall`, `serendip packages list` shows `llamacpp` not
-    installable with the reason. #439 stays open until then. **T021 is
-    next now.**
+    installable with the reason. #439 stays open until then.
   - **Without the override (14:04, kind):** `llamacpp` not installable
     with the "no node has a GPU with 6 GiB free" reason; the installed
     instance stays Ready; tier `tooSmall`. Only the L480 repeat is left

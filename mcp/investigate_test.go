@@ -79,6 +79,16 @@ func TestInvestigateModeAutoStart(t *testing.T) {
 	if schemaHas(t, start.InputSchema, `"runner"`) {
 		t.Error("the auto-start tool offers a runner argument")
 	}
+	// Raising a run's access is a person's act (plan decision 18): no
+	// access argument, and no access tool.
+	if schemaHas(t, start.InputSchema, `"access"`) {
+		t.Error("the auto-start tool offers an access argument")
+	}
+	for _, tl := range res.Tools {
+		if strings.HasSuffix(tl.Name, "_access") {
+			t.Errorf("MCP offers %s", tl.Name)
+		}
+	}
 	r, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "incidents_investigations_start",
 		Arguments: map[string]any{"id": "i1", "runner": "builtIn"}})
 	if err == nil && !r.IsError {

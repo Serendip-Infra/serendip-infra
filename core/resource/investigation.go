@@ -67,6 +67,51 @@ const (
 	ReasonRunnerError         = "runnerError"
 )
 
+// Access levels (plan decision 18, amendment 1): what a run may read,
+// within the roles it already has. Both are read-only.
+const (
+	// AccessStored is the default: Serendip's own records and stored
+	// telemetry (stored logs, metrics, traces).
+	AccessStored = "stored"
+	// AccessCluster adds the live cluster reads: a Deployment's runtime,
+	// events and running instances' logs. Only a person raises a run to
+	// it.
+	AccessCluster = "cluster"
+)
+
+// AccessOf is a spec's access level, defaulted.
+func AccessOf(level string) string {
+	if level == "" {
+		return AccessStored
+	}
+	return level
+}
+
+// validAccess checks an access field.
+func validAccess(level string, errs *FieldErrors) {
+	switch level {
+	case "", AccessStored, AccessCluster:
+	default:
+		*errs = append(*errs, FieldError{"access", "stored or cluster"})
+	}
+}
+
+// NeedsClusterAccess says whether a finished run should be marked as
+// needing cluster access (plan decision 18): it ran at stored access, a
+// cluster read was refused to it, and its report found no proper cause
+// (no root cause, or none above low confidence).
+func NeedsClusterAccess(s InvestigationSpec, rep InvestigationReport, clusterRefused bool) bool {
+	if AccessOf(s.Access) != AccessStored || !clusterRefused || s.Purpose != PurposeDiagnosis {
+		return false
+	}
+	for _, c := range rep.RootCauses {
+		if c.Confidence == ConfidenceHigh || c.Confidence == ConfidenceMedium {
+			return false
+		}
+	}
+	return true
+}
+
 // Runner types.
 const (
 	RunnerPlugin  = "plugin"
@@ -106,6 +151,12 @@ type InvestigationSpec struct {
 	// Runner, when set, names the runner type an on-demand run asks for
 	// (watcher: the requester's own watcher).
 	Runner string `json:"runner,omitempty"`
+	// Access is stored (the default, "") or cluster (plan decision 18).
+	// Only the server raises it, on a person's request.
+	Access string `json:"access,omitempty"`
+	// Continues names the investigation this one continues at a raised
+	// access level.
+	Continues string `json:"continues,omitempty"`
 }
 
 // Window is how long a pending investigation waits for a runner.
@@ -148,7 +199,13 @@ type InvestigationUnreadable struct {
 	Read   int    `json:"read"`
 	Target *Scope `json:"target,omitempty"`
 	Why    string `json:"why"`
+	// Reason is set for a refusal with a remedy: needsClusterAccess.
+	Reason string `json:"reason,omitempty"`
 }
+
+// UnreadableNeedsClusterAccess is a cluster read refused for the run's
+// access level (plan decision 18).
+const UnreadableNeedsClusterAccess = "needsClusterAccess"
 
 // InvestigationUsage is what the runner says it spent, if it says.
 type InvestigationUsage struct {
@@ -207,6 +264,13 @@ type InvestigationStatus struct {
 	// Notified: an automatic one's success is queued to the Incident's
 	// channels (plan decision 9), so the reaper doesn't queue it again.
 	Notified bool `json:"notified,omitempty"`
+	// NeedsClusterAccess marks a run that ended at stored access with no
+	// proper cause and a cluster read refused (plan decision 18): a
+	// person may continue it with cluster access.
+	NeedsClusterAccess bool `json:"needsClusterAccess,omitempty"`
+	// AccessBy and AccessAt are who raised the access level, and when.
+	AccessBy string     `json:"accessBy,omitempty"`
+	AccessAt *time.Time `json:"accessAt,omitempty"`
 }
 
 // InvestigationWindowEnds is when a pending investigation stops waiting
@@ -703,6 +767,13 @@ func ValidateInvestigation(m Metadata, s InvestigationSpec) error {
 	case "", RunnerPlugin, RunnerWatcher, RunnerBuiltIn:
 	default:
 		errs = append(errs, FieldError{"runner", "plugin, watcher or builtIn"})
+	}
+	validAccess(s.Access, &errs)
+	if s.Access == AccessCluster && s.Trigger == TriggerAutomatic {
+		errs = append(errs, FieldError{"access", "an automatic run starts at stored access; only a person raises it"})
+	}
+	if s.Continues != "" && !validRefID(s.Continues) {
+		errs = append(errs, FieldError{"continues", "an Investigation's ID"})
 	}
 	return orNil(errs)
 }

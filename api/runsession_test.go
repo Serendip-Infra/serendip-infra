@@ -82,12 +82,19 @@ func newRunWorld(t *testing.T, opts ...api.ServerOption) *runWorld {
 	return w
 }
 
-// start creates a pending on-demand Investigation.
+// start creates a pending on-demand Investigation at cluster access, so
+// its run may read the live logs and runtime the tests read.
 func (w *runWorld) start(t *testing.T) string {
+	t.Helper()
+	return w.startAt(t, resource.AccessCluster)
+}
+
+// startAt creates a pending on-demand Investigation at access.
+func (w *runWorld) startAt(t *testing.T, access string) string {
 	t.Helper()
 	inv, err := w.writer.Create(audit.WithActor(context.Background(), "person:owner"), resource.Investigation{
 		Metadata: resource.Metadata{OwnerRefs: []resource.OwnerRef{{Kind: resource.KindIncident, ID: w.incident}}},
-		Spec:     resource.InvestigationSpec{Purpose: resource.PurposeDiagnosis, Trigger: resource.TriggerOnDemand},
+		Spec:     resource.InvestigationSpec{Purpose: resource.PurposeDiagnosis, Trigger: resource.TriggerOnDemand, Access: access},
 		Status:   resource.InvestigationStatus{RequestedBy: "person:owner"},
 	})
 	if err != nil {

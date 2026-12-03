@@ -1,6 +1,9 @@
 package catalog
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Every investigation tool is a read: a GET, marked read-only, and never a
 // Secret's value (plan decision 11's parity test).
@@ -51,5 +54,31 @@ func TestRunTools(t *testing.T) {
 	}
 	if _, err := RunTools()[2].Request(map[string]any{"id": "i1", "iid": "v1"}); err == nil {
 		t.Error("submit without a report was accepted")
+	}
+}
+
+// The cluster reads are in the tool set, and they're the only tools whose
+// route reads a Deployment's live runtime, events or instances' logs
+// (plan decision 18): every other tool reads Serendip's records or stored
+// telemetry.
+func TestClusterReads(t *testing.T) {
+	inSet := map[string]Operation{}
+	for _, o := range InvestigationTools() {
+		inSet[o.Name] = o
+	}
+	cluster := map[string]bool{}
+	for _, n := range ClusterReads() {
+		if _, ok := inSet[n]; !ok {
+			t.Errorf("cluster read %s isn't in the investigation tool set", n)
+		}
+		cluster[n] = true
+	}
+	live := func(path string) bool {
+		return strings.HasSuffix(path, "/runtime") || strings.HasSuffix(path, "/events") || strings.HasSuffix(path, "/logs")
+	}
+	for n, o := range inSet {
+		if live(o.Path) != cluster[n] {
+			t.Errorf("%s (%s): cluster read %v, but its path says %v", n, o.Path, cluster[n], live(o.Path))
+		}
 	}
 }

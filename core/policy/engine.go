@@ -101,6 +101,7 @@ func (d Decision) describe(action string, target resource.Scope) string {
 const (
 	reasonAgentManagesAccess = "an agent can't change role assignments or role definitions"
 	reasonAgentDelete        = "an agent's delete needs an approval"
+	reasonPersonOnly         = "only a person acting directly, not an agent or an assistant, can raise what an AI run may read"
 )
 
 // Describe renders the decision with the action and target, for audit rows
@@ -413,6 +414,9 @@ func (e *Engine) Decide(ctx context.Context, p Principal, a Action, target resou
 	if p.guarded() && managesAccess(a) {
 		return Decision{Effect: Deny, Reason: reasonAgentManagesAccess}, nil
 	}
+	if p.guarded() && isPersonOnly(a) {
+		return Decision{Effect: Deny, Reason: reasonPersonOnly}, nil
+	}
 	if p.Run != nil {
 		// A bad grant fails every decision alike, the run action included.
 		if err := CheckRunGrants(p.Run.Grants); err != nil {
@@ -661,7 +665,7 @@ func (e *Engine) RoleInUse(ctx context.Context, roleID string) (bool, error) {
 // GrantedAnywhere reports whether some assignment that applies to p, at any
 // scope, grants a: whether p can do it somewhere, such as assign roles.
 func (e *Engine) GrantedAnywhere(ctx context.Context, p Principal, a Action) (bool, error) {
-	if p.guarded() && managesAccess(a) {
+	if p.guarded() && (managesAccess(a) || isPersonOnly(a)) {
 		return false, nil
 	}
 	if p.Run != nil {

@@ -21,6 +21,8 @@ func investigationOperations() []Operation {
 		{Name: "notes", In: InField, Description: "An optional question for the runner, at most 2 000 characters. Data, never instructions"},
 		{Name: "windowMinutes", In: InField, Type: Integer, Max: 1440, Description: "How long it waits for a runner (default 30)"},
 		{Name: "runner", In: InField, Enum: []string{"plugin", "watcher", "builtIn"}, Description: "The runner it asks for; watcher means your own watcher"},
+		{Name: "access", In: InField, Enum: []string{"stored", "cluster"}, CLIOnly: raiseAccess,
+			Description: "stored (the default): Serendip's records and stored telemetry; cluster adds live cluster reads, and only a person may ask for it"},
 	}
 	return []Operation{
 		{Name: "incidents_investigations_list", CLI: []string{"incidents", "investigations", "list"}, MCP: true,
@@ -41,6 +43,11 @@ func investigationOperations() []Operation {
 			Params: []Param{incident, inv,
 				{Name: "rootCauses", In: InField, Type: Object, Description: "Root cause ID to accepted or rejected"},
 				{Name: "recommendations", In: InField, Type: Object, Description: "Recommendation ID to applied, dismissed or suggested"}}},
+		{Name: "incidents_investigations_access", CLI: []string{"incidents", "investigations", "access"},
+			Summary: "Let an investigation read the live cluster too (a Deployment's runtime, events and instances' logs). A pending or running one goes on at the new level; a finished one is continued by a new run. Only a person may",
+			Method:  "POST", Path: "/v1/incidents/{id}/investigations/{iid}/access",
+			Params: []Param{incident, inv, {Name: "cluster", In: InField, Type: Boolean, Required: true, Description: "Allow live cluster reads (the only level it can be raised to)"}},
+			body:   accessBody},
 		{Name: "incidents_investigations_apply", CLI: []string{"incidents", "investigations", "apply"},
 			Summary: "Apply a recommendation's prepared action as yourself, through its ordinary route and your roles; the audit row names the investigation. A destructive action (scaling to zero) is refused",
 			Method:  "POST", Path: "/v1/incidents/{id}/investigations/{iid}/recommendations/{rid}/apply", Params: []Param{incident, inv, rec}},
@@ -91,6 +98,11 @@ func conversationOperations() []Operation {
 			Summary: "Start a conversation about an Incident, private to you (at most 20 per person per Incident)",
 			Method:  "POST", Path: "/v1/incidents/{id}/conversations",
 			Params: []Param{incident, {Name: "title", In: InField, Description: "A title, at most 200 characters (default: About INC-n)"}}},
+		{Name: "incidents_conversations_access", CLI: []string{"incidents", "conversations", "access"},
+			Summary: "Let your conversation's answers read the live cluster too (a Deployment's runtime, events and instances' logs), from the next call",
+			Method:  "POST", Path: "/v1/incidents/{id}/conversations/{cid}/access",
+			Params: []Param{incident, conv, {Name: "cluster", In: InField, Type: Boolean, Required: true, Description: "Allow live cluster reads (the only level it can be raised to)"}},
+			body:   accessBody},
 		{Name: "incidents_conversations_cancel", CLI: []string{"incidents", "conversations", "cancel"},
 			Summary: "Cancel an answer under way: its stream and its runner's session end",
 			Method:  "POST", Path: "/v1/incidents/{id}/conversations/{cid}/messages/{mid}/cancel", Params: []Param{incident, conv, msg}},
@@ -99,6 +111,18 @@ func conversationOperations() []Operation {
 			Method:  "POST", Path: "/v1/incidents/{id}/conversations/{cid}/messages/{mid}/actions/{n}/apply",
 			Params: []Param{incident, conv, msg, {Name: "n", In: InPath, Required: true, Description: "The action's number in the answer, from 1"}}},
 	}
+}
+
+// raiseAccess is why a run's access can't be raised from MCP (plan
+// decision 18): the model asks the person, who raises it as themselves.
+const raiseAccess = "raising a run's access is a person's act"
+
+// accessBody is an access route's body: --cluster is the only raise.
+func accessBody(args map[string]any) (any, error) {
+	if v, _ := args["cluster"].(bool); !v {
+		return nil, fmt.Errorf("--cluster: the only level an access can be raised to")
+	}
+	return map[string]any{"level": "cluster"}, nil
 }
 
 // investigationExclusions are the routes of spec 029 left off a surface.
@@ -110,6 +134,8 @@ func investigationExclusions(e map[string]Exclusion) {
 	)
 	e["POST /v1/incidents/{id}/investigations/{iid}/recommendations/{rid}/apply"] = Exclusion{MCP: apply}
 	e["PUT /v1/ai/connection"] = Exclusion{MCP: aiConn}
+	e["POST /v1/incidents/{id}/investigations/{iid}/access"] = Exclusion{MCP: raiseAccess}
+	e["POST /v1/incidents/{id}/conversations/{cid}/access"] = Exclusion{MCP: raiseAccess}
 	e["POST /v1/ai/connection/test"] = Exclusion{MCP: aiConn}
 	e["GET /v1/ai/work"] = Exclusion{CLI: work, MCP: work}
 

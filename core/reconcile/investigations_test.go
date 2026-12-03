@@ -396,3 +396,50 @@ func TestInvestigations_Cap(t *testing.T) {
 		t.Errorf("the second oldest = %v, want kept", err)
 	}
 }
+
+// A run at cluster access records who allowed it, by default its asker;
+// a continuation names a finished investigation of the same Incident
+// (plan decision 18).
+func TestInvestigations_AccessAndContinues(t *testing.T) {
+	x := newInvWorld(t)
+	id := x.incident(rule("r", resource.SeverityCritical, nil))
+	at := func(spec resource.InvestigationSpec) (resource.Investigation, error) {
+		spec.Purpose, spec.Trigger = resource.PurposeDiagnosis, resource.TriggerOnDemand
+		return x.w.Create(x.ctx, resource.Investigation{
+			Metadata: resource.Metadata{OwnerRefs: []resource.OwnerRef{{Kind: resource.KindIncident, ID: id}}},
+			Spec:     spec, Status: resource.InvestigationStatus{RequestedBy: "alice"},
+		})
+	}
+	first, err := at(resource.InvestigationSpec{Access: resource.AccessCluster})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Status.AccessBy != "alice" || first.Status.AccessAt == nil || !first.Status.AccessAt.Equal(x.now) {
+		t.Errorf("accessBy %q at %v", first.Status.AccessBy, first.Status.AccessAt)
+	}
+	// Active: it can't be continued yet; nor can an unknown one.
+	if _, err := x.w.Cancel(x.ctx, first.Metadata.ID, "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := at(resource.InvestigationSpec{Continues: "01a00000-0000-7000-8000-000000000000"}); !errors.Is(err, resource.ErrValidation) {
+		t.Errorf("continuing an unknown one: %v", err)
+	}
+	next, err := at(resource.InvestigationSpec{Access: resource.AccessCluster, Continues: first.Metadata.ID})
+	if err != nil || next.Spec.Continues != first.Metadata.ID {
+		t.Fatalf("continuing the cancelled one: %v %+v", err, next.Spec)
+	}
+	other := x.incident(rule("r2", resource.SeverityCritical, nil))
+	if other != id {
+		if _, err := x.w.Cancel(x.ctx, next.Metadata.ID, "x"); err != nil {
+			t.Fatal(err)
+		}
+		_, err := x.w.Create(x.ctx, resource.Investigation{
+			Metadata: resource.Metadata{OwnerRefs: []resource.OwnerRef{{Kind: resource.KindIncident, ID: other}}},
+			Spec:     resource.InvestigationSpec{Purpose: resource.PurposeDiagnosis, Trigger: resource.TriggerOnDemand, Continues: first.Metadata.ID},
+			Status:   resource.InvestigationStatus{RequestedBy: "alice"},
+		})
+		if !errors.Is(err, resource.ErrValidation) {
+			t.Errorf("continuing another Incident's: %v", err)
+		}
+	}
+}

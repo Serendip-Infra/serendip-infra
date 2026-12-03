@@ -31,6 +31,8 @@ func (h *chatHub) serve(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "POST" && r.URL.Path == conv:
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"metadata":{"id":"c1"},"spec":{"title":"About INC-7"}}`))
+	case r.Method == "POST" && r.URL.Path == conv+"/c1/access":
+		w.Write([]byte(`{"metadata":{"id":"c1"},"spec":{"title":"About INC-7","access":"cluster"}}`))
 	case r.Method == "POST" && r.URL.Path == conv+"/c1/messages" && noRunner:
 		w.Write([]byte(`{"question":{"metadata":{"id":"q1"}},"answer":{"metadata":{"id":"a1"},"status":{"state":"failed","reason":"noRunner","message":"no runner is connected"}}}`))
 	case r.Method == "POST" && r.URL.Path == conv+"/c1/messages":
@@ -129,5 +131,25 @@ func TestChatNoRunnerAndRefusals(t *testing.T) {
 	}
 	if r := w.cli(nil, "", "--help", "incidents", "chat"); r.code != exitOK || !strings.Contains(r.stdout, "only you can see") {
 		t.Errorf("help: %d %s", r.code, r.stdout)
+	}
+}
+
+// --access cluster raises the new conversation before the first question
+// (plan decision 18); a bad level is refused.
+func TestChatAccess(t *testing.T) {
+	w, h := chatWorld(t)
+	r := w.cli(ops, "/quit\n", "incidents", "chat", "INC-7", "--access", "cluster")
+	if r.code != exitOK {
+		t.Fatalf("chat: %d %s", r.code, r.stderr)
+	}
+	got := strings.Join(h.requests(), "|")
+	if !strings.Contains(got, `POST /v1/incidents/i7/conversations {}|POST /v1/incidents/i7/conversations/c1/access {"level":"cluster"}`) {
+		t.Errorf("requests %s", got)
+	}
+	if !strings.Contains(r.stderr, "read the live cluster") {
+		t.Errorf("stderr %s", r.stderr)
+	}
+	if r := w.cli(ops, "", "incidents", "chat", "INC-7", "--access=everything"); r.code != exitUsage {
+		t.Errorf("--access=everything: %d %s", r.code, r.stderr)
 	}
 }

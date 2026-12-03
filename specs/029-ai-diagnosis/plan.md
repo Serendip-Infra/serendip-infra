@@ -708,6 +708,26 @@ token**, and every later call uses it.
 - **Without the observability package** a `stored` run has no logs or
   metrics, so it ends needing cluster access sooner. The readiness entry
   already says the package is missing.
+- **As built (T021, 2026-12-03).** Where it differs from the above:
+  - **A turn's level** is taken from its conversation when the turn is
+    claimed, and a raise updates the conversation's live turns in the
+    session table; turns are in memory, so the store isn't read per
+    call (RP-143). An investigation's is read from the store at every
+    call, as planned.
+  - **Raise only.** The access routes take `{level: cluster}` and
+    nothing else (400): a level is never lowered; a new run starts at
+    stored. A second raise changes nothing.
+  - **The person-only check** also covers a person acting through an
+    assistant (`Via`), as `managesAccess` does.
+  - **`unreadable[].reason`** is a new field (`needsClusterAccess`);
+    `why` still carries the refusal's detail.
+  - **The notification** puts the line before the summary, so a card's
+    300-character cap never cuts it off; the webhook body gains
+    `investigation.needsClusterAccess`.
+  - **The CLI** raises with `--cluster` (a boolean), and `incidents
+    conversations access` exists beside `chat --access cluster`.
+  - **Tests** that read live logs now start their runs at `cluster`; the
+    automatic built-in run's test expects the live logs refused.
 
 ### 19. Masking classes (amendment 1)
 

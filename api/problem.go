@@ -33,6 +33,11 @@ func WriteProblem(w http.ResponseWriter, status int, title, detail, requestID st
 // Clients tell it apart from a plain 403 by this type.
 const ProblemNeedsApproval = "urn:serendip:problem:needs-approval"
 
+// ProblemNeedsClusterAccess is the problem type of a cluster read refused
+// to an AI run for its access level (specs/029-ai-diagnosis plan decision
+// 18): only a person can raise the level.
+const ProblemNeedsClusterAccess = "urn:serendip:problem:needs-cluster-access"
+
 func writeProblemType(w http.ResponseWriter, typ string, status int, title, detail, requestID string) {
 	writeProblem(w, Problem{Type: typ, Title: title, Status: status, Detail: detail, Instance: requestID})
 }

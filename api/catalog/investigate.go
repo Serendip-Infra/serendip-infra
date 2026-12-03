@@ -23,6 +23,17 @@ var investigationTools = []string{
 	"secrets_list", "secrets_get",
 }
 
+// clusterReads are the investigation tools that read the live cluster
+// rather than Serendip's records or stored telemetry (plan decision 18):
+// a Deployment's runtime, its events, and its running instances' logs. A
+// run at stored access is refused them by the server's run gate; they
+// stay in the tool set, so the list a client sees doesn't change with the
+// level.
+var clusterReads = []string{"deployments_runtime", "deployments_events", "deployments_logs"}
+
+// ClusterReads returns the cluster reads' names, in a fixed order.
+func ClusterReads() []string { return append([]string(nil), clusterReads...) }
+
 // InvestigationTools returns the investigation tool set, in a fixed order.
 // The operations are shared and read-only.
 func InvestigationTools() []Operation {

@@ -683,5 +683,10 @@ func (d *DeliveryLoop) investigated(ctx context.Context, invID string, m *notify
 		return
 	}
 	info.Result, info.Summary = inv.Status.Report.Result, inv.Status.Report.Summary
+	info.NeedsClusterAccess = inv.Status.NeedsClusterAccess
 	m.Detail = info.Summary
+	if info.NeedsClusterAccess {
+		// First, so the card's cap never cuts it off.
+		m.Detail = strings.TrimSpace(notify.NeedsClusterAccessLine + " " + m.Detail)
+	}
 }

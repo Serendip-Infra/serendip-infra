@@ -96,6 +96,7 @@ func (h *chatHandler) Register(mux Mux) {
 	mux.HandleFunc("GET "+chatConversationsPath, h.listConversations)
 	mux.HandleFunc("POST "+chatConversationsPath, h.createConversation)
 	mux.HandleFunc("GET "+chatConversationPath, h.getConversation)
+	mux.HandleFunc("POST "+chatConversationPath+"/access", h.access)
 	mux.HandleFunc("GET "+chatMessagesPath, h.listMessages)
 	mux.HandleFunc("POST "+chatMessagesPath, h.ask)
 	mux.HandleFunc("GET "+chatTurnPath, h.getMessage)
@@ -235,6 +236,54 @@ func (h *chatHandler) createConversation(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusCreated, got)
+}
+
+// accessRequest raises what a run may read (plan decision 18).
+type accessRequest struct {
+	Level string `json:"level"`
+}
+
+// checkLevel answers 400 unless the request raises to cluster: a level is
+// only ever raised.
+func checkLevel(w http.ResponseWriter, r *http.Request, req accessRequest) bool {
+	if req.Level != resource.AccessCluster {
+		writeFieldErrors(w, resource.FieldErrors{{Field: "level", Detail: "cluster: a level is only raised; a new investigation or conversation starts at stored"}},
+			audit.RequestIDFrom(r.Context()))
+		return false
+	}
+	return true
+}
+
+// access raises the caller's own conversation to cluster reads (plan
+// decision 18): the owner only (ownConversation), a person only (the
+// route's action is person-only in core/policy). The next turn, and any
+// turn under way from its next call, reads at the new level.
+func (h *chatHandler) access(w http.ResponseWriter, r *http.Request) {
+	var req accessRequest
+	if !decodeBody(w, r, &req) || !checkLevel(w, r, req) {
+		return
+	}
+	c, ok := h.ownConversation(w, r)
+	if !ok {
+		return
+	}
+	// The update is version-checked; on a conflict, read and raise again.
+	for attempt := 0; c.Spec.Access != req.Level; attempt++ {
+		c.Spec.Access = req.Level
+		got, err := h.convs.Update(r.Context(), c)
+		if errors.Is(err, store.ErrConflict) && attempt < 2 {
+			if c, err = h.convs.Get(r.Context(), c.Metadata.ID); err == nil {
+				continue
+			}
+		}
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		c = got
+	}
+	h.sessions.setConversationAccess(c.Metadata.ID, req.Level)
+	writeJSON(w, http.StatusOK, c)
 }
 
 func (h *chatHandler) getConversation(w http.ResponseWriter, r *http.Request) {
@@ -611,6 +660,8 @@ type turnClaimResponse struct {
 	LeaseExpiresAt time.Time                  `json:"leaseExpiresAt"`
 	Incident       *resource.Incident         `json:"incident,omitempty"`
 	Messages       []resource.IncidentMessage `json:"messages"`
+	// Access is the turn's level: stored or cluster (plan decision 18).
+	Access string `json:"access"`
 }
 
 // claim takes a pending answer as a run session scoped to it. Only the
@@ -675,7 +726,7 @@ func (h *chatHandler) claim(w http.ResponseWriter, r *http.Request) {
 		turn: m.Metadata.ID, conversation: c.Metadata.ID, incident: inc.Metadata.ID,
 		caller: run, actor: runActorPrefix + caller.ID, sponsor: actor,
 		mask: newRunMask(vals), expires: h.now().Add(turnLease),
-		why: map[int]string{}, bodies: map[int]string{},
+		why: map[int]string{}, reasons: map[int]string{}, bodies: map[int]string{}, access: resource.AccessOf(c.Spec.Access),
 	}
 	token, err := h.sessions.add(s)
 	if err != nil {
@@ -683,6 +734,13 @@ func (h *chatHandler) claim(w http.ResponseWriter, r *http.Request) {
 		h.finish(systemCtx(ctx, m.Metadata.ID), t, resource.MessageFailed, resource.ReasonRunnerError, "the claim couldn't be made", nil) //nolint:errcheck // answered below
 		writeStoreErr(w, r, err)
 		return
+	}
+	// A raise between the read above and the add isn't in the session
+	// yet: read the level again, now that a raise would reach it.
+	if now, err := h.convs.Get(ctx, c.Metadata.ID); err == nil && resource.AccessOf(now.Spec.Access) == resource.AccessCluster {
+		s.mu.Lock()
+		s.access = resource.AccessCluster
+		s.mu.Unlock()
 	}
 	if !t.hold(s, s.mask) {
 		h.sessions.end(s)
@@ -704,7 +762,7 @@ func (h *chatHandler) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list = slices.DeleteFunc(list, func(x resource.IncidentMessage) bool { return x.Metadata.ID == m.Metadata.ID })
-	out := turnClaimResponse{RunToken: token, LeaseExpiresAt: s.expires, Messages: maskJSON(s.mask, list)}
+	out := turnClaimResponse{RunToken: token, LeaseExpiresAt: s.expires, Messages: maskJSON(s.mask, list), Access: s.access}
 	if ok, _ := allowedAt(ctx, action(resource.KindIncident, "read"), resource.Scope{Kind: resource.KindIncident, ID: inc.Metadata.ID}); ok {
 		masked := maskJSON(s.mask, inc)
 		out.Incident = &masked

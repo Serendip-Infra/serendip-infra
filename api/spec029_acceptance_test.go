@@ -39,7 +39,7 @@ func (w *runWorld) readN(t *testing.T, run, path string) int {
 func (w *runWorld) diagnosed(t *testing.T, action map[string]any) string {
 	t.Helper()
 	var inv resource.Investigation
-	if err := json.Unmarshal(w.send(t, "tok-logreader", http.MethodPost, w.invPath(""), map[string]any{"notes": "why?"}, http.StatusCreated), &inv); err != nil {
+	if err := json.Unmarshal(w.send(t, "tok-logreader", http.MethodPost, w.invPath(""), map[string]any{"notes": "why?", "access": "cluster"}, http.StatusCreated), &inv); err != nil {
 		t.Fatal(err)
 	}
 	iid := inv.Metadata.ID

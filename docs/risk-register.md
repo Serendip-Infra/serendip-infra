@@ -163,6 +163,7 @@ purpose), **Closed** (fixed).
 | RP-140 | The watcher's relay key is in claude's environment | Security | Accepted | Spec 029 T012 |
 | RP-141 | The plugin's interactive session keeps Claude Code's other tools | Security | Accepted | Spec 029 T013 |
 | RP-142 | The local-model package's test override, its root image, and its fixed model cache | Security, correctness | Accepted | Spec 029 T014 |
+| RP-143 | A run at stored access finds less, and the plugin's run waits for a person | Correctness, availability | Accepted | Spec 029 T021 |
 
 ---
 
@@ -3478,3 +3479,32 @@ The text below is the T013 record.
 - **Revisit:** when a GPU node exists (measure the GPU build; drop the
   override if a fake GPU node can stand in), or if llama.cpp's images
   gain a non-root user.
+
+## RP-143 — A run at stored access finds less, and the plugin's run waits for a person
+
+- **Kind:** correctness, availability. **Status:** Accepted, 2026-12-03
+  (spec 029 T021, plan decision 18).
+- **What:**
+  - **Less found.** Every run starts at `stored`: no live runtime,
+    events or instance logs. Without the observability package a stored
+    run has no logs or metrics at all, so it ends `noRootCauseIdentified`
+    more often, marked needs cluster access. An automatic run is always
+    stored, so its notification can say "no proper cause" where a
+    cluster run would have found one.
+  - **Waiting.** The plugin's run stops at the first refused live read
+    to ask the person, and waits for their answer while its lease runs
+    (renewed as usual). An unanswered question lets the lease or the
+    window run out, and the run fails as a timeout.
+  - **A turn's level is in memory.** A chat turn takes its
+    conversation's level when it's claimed; a raise updates the live
+    turns in `serendipd`'s session table (turns are in memory, as their
+    leases are). An investigation's level is read from the store at
+    every call.
+- **Why accepted:** constitution 5 and the user's decision
+  (2026-12-03): live reads are consent, given by a person, as with
+  Azure's SRE Agent. A refused read is listed in `unreadable` with
+  reason `needsClusterAccess`, so nothing is hidden, and continuing
+  costs one command.
+- **Revisit:** if most marked runs are continued and then find a cause,
+  consider a per-Project default (an Owner's setting) rather than asking
+  every time.

@@ -51,6 +51,9 @@ const (
 // IncidentConversationSpec is what the person sets.
 type IncidentConversationSpec struct {
 	Title string `json:"title"`
+	// Access is stored (the default, "") or cluster: what its answers may
+	// read (plan decision 18). Only its owner raises it.
+	Access string `json:"access,omitempty"`
 }
 
 // IncidentConversationStatus is the server's. Only the owner ever sees
@@ -99,6 +102,7 @@ func ValidateIncidentConversation(m Metadata, s IncidentConversationSpec) error 
 		errs = append(errs, FieldError{"metadata.ownerRefs", "a conversation is owned by one Incident"})
 	}
 	incidentText("title", s.Title, MaxConversationTitleLen, true, &errs)
+	validAccess(s.Access, &errs)
 	return orNil(errs)
 }
 

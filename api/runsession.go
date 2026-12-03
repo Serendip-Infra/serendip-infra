@@ -80,6 +80,15 @@ var runTools = func() map[string]string {
 	return out
 }()
 
+// clusterReadTools are the tool set's cluster reads (plan decision 18).
+var clusterReadTools = func() map[string]bool {
+	out := map[string]bool{}
+	for _, n := range catalog.ClusterReads() {
+		out[n] = true
+	}
+	return out
+}()
+
 // errRunTokenInvalid: an unknown token, or a session that ended. Answered
 // like any bad credential (401).
 var errRunTokenInvalid = errors.New("run token unknown or ended")
@@ -120,11 +129,16 @@ type runSession struct {
 	sponsor string
 	mask    *runMask
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// access is the run's level, read from the stored Investigation at
+	// every call (or set on the turn's conversation), so a raise applies
+	// to the next call.
+	access  string
 	expires time.Time
 	ended   bool
 	reads   []resource.InvestigationRead
 	why     map[int]string
+	reasons map[int]string // refusals with a remedy, by read number
 	bodies  map[int]string
 	kept    []int
 	keptLen int
@@ -250,6 +264,7 @@ func (t *runSessions) resolve(ctx context.Context, token string) (*runSession, e
 		return nil, errRunTokenInvalid
 	}
 	s.expires = st.Lease.ExpiresAt
+	s.access = resource.AccessOf(inv.Spec.Access)
 	return s, nil
 }
 
@@ -289,6 +304,42 @@ func (s *runSession) record(op string, target *resource.Scope, method string, st
 	return n
 }
 
+// detailBody is a refusal's body in the read log, as problem+json's
+// detail.
+func detailBody(detail string) string {
+	b, _ := json.Marshal(map[string]string{"detail": detail})
+	return string(b)
+}
+
+// refuse gives read n a refusal reason (0 is a read the log had no room
+// for).
+func (s *runSession) refuse(n int, reason string) {
+	if n == 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.reasons == nil {
+		s.reasons = map[int]string{}
+	}
+	s.reasons[n] = reason
+}
+
+// setConversationAccess changes a conversation's live turns' level, for
+// their next call. Turns are in memory, so this is where it's kept; an
+// investigation's level is read from its stored spec at every call.
+func (t *runSessions) setConversationAccess(cid, level string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, s := range t.byHash {
+		if s.conversation == cid {
+			s.mu.Lock()
+			s.access = level
+			s.mu.Unlock()
+		}
+	}
+}
+
 // refusalWhy is an unreadable entry's reason: the operation, then the
 // refusal's own detail ("missing serendip/components/logs/read at ...").
 func refusalWhy(op string, status int, body string) string {
@@ -322,7 +373,7 @@ func (s *runSession) path() ([]resource.InvestigationRead, []resource.Investigat
 	var un []resource.InvestigationUnreadable
 	for _, r := range s.reads {
 		if why, ok := s.why[r.N]; ok {
-			un = append(un, resource.InvestigationUnreadable{Read: r.N, Target: r.Target, Why: why})
+			un = append(un, resource.InvestigationUnreadable{Read: r.N, Target: r.Target, Why: why, Reason: s.reasons[r.N]})
 		}
 	}
 	return reads, un
@@ -354,13 +405,28 @@ func runGate(pattern string, ru rule, next http.HandlerFunc) http.HandlerFunc {
 		now := time.Now().UTC()
 		if !isTool {
 			detail := fmt.Sprintf("an investigation run may call only the investigation tool set and its own run; %s isn't in it", pattern)
-			s.record(pattern, runTarget(r, ru), r.Method, http.StatusForbidden, `{"detail":`+strconv.Quote(detail)+`}`, now)
+			s.record(pattern, runTarget(r, ru), r.Method, http.StatusForbidden, detailBody(detail), now)
 			WriteProblem(w, http.StatusForbidden, "forbidden", detail, reqID)
 			return
 		}
 		if r.URL.Query().Get("follow") == "true" {
 			WriteProblem(w, http.StatusBadRequest, "follow not allowed", "an investigation run reads without follow", reqID)
 			return
+		}
+		if clusterReadTools[tool] {
+			s.mu.Lock()
+			stored := s.access != resource.AccessCluster
+			s.mu.Unlock()
+			if stored {
+				detail := "this run reads stored logs, metrics and Serendip's records only; " + tool +
+					" reads the live cluster, which a person must allow"
+				// Logged and marked even when the log is full (n is 0
+				// then): the refusal still answers the run.
+				s.refuse(s.record(tool, runTarget(r, ru), r.Method, http.StatusForbidden, detailBody(detail), now),
+					resource.UnreadableNeedsClusterAccess)
+				writeProblemType(w, ProblemNeedsClusterAccess, http.StatusForbidden, "needs cluster access", detail, reqID)
+				return
+			}
 		}
 		rec := &bufferedResponse{header: http.Header{}, status: http.StatusOK}
 		next(rec, r)
@@ -450,6 +516,8 @@ type claimResponse struct {
 	// Context is what the run is given up front (plan decision 15):
 	// earlier investigations with people's judgements, and past causes.
 	Context *runContext `json:"context,omitempty"`
+	// Access is the run's level: stored or cluster (plan decision 18).
+	Access string `json:"access"`
 }
 
 func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
@@ -528,7 +596,7 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 		investigation: claimed.Metadata.ID, incident: inc.Metadata.ID, claimID: claimed.Status.Lease.ClaimID,
 		purpose: claimed.Spec.Purpose, caller: run, actor: runActorPrefix + caller.ID, sponsor: actor,
 		mask: newRunMask(vals), expires: claimed.Status.Lease.ExpiresAt,
-		why: map[int]string{}, bodies: map[int]string{},
+		why: map[int]string{}, reasons: map[int]string{}, bodies: map[int]string{}, access: resource.AccessOf(claimed.Spec.Access),
 	}
 	token, err := h.sessions.add(s)
 	if err != nil {
@@ -536,7 +604,7 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	out := claimResponse{RunToken: token, LeaseExpiresAt: s.expires, Purpose: claimed.Spec.Purpose, Notes: s.mask.apply(claimed.Spec.Notes)}
+	out := claimResponse{RunToken: token, LeaseExpiresAt: s.expires, Purpose: claimed.Spec.Purpose, Notes: s.mask.apply(claimed.Spec.Notes), Access: s.access}
 	if ok, _ := allowedAt(ctx, action(resource.KindIncident, "read"), resource.Scope{Kind: resource.KindIncident, ID: inc.Metadata.ID}); ok {
 		masked := maskJSON(s.mask, inc)
 		out.Incident = &masked

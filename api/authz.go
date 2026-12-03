@@ -386,11 +386,14 @@ func incidentRoutes() map[string]rule {
 		// Investigations for people (plan decisions 10, 13 and 15). Apply
 		// needs only read here: the prepared operation is served through
 		// its own route as the caller, whose rule is the real check.
-		"GET /v1/incidents/{id}/investigations":                                    {action: action(inv, "read"), target: targetResource, kind: inc},
-		"POST /v1/incidents/{id}/investigations":                                   {action: action(inv, "write"), target: targetResource, kind: inc},
-		"GET /v1/incidents/{id}/investigations/{iid}":                              {action: action(inv, "read"), target: targetInvestigation, kind: inv},
-		"POST /v1/incidents/{id}/investigations/{iid}/cancel":                      {action: action(inv, "write"), target: targetInvestigation, kind: inv},
-		"POST /v1/incidents/{id}/investigations/{iid}/judge":                       {action: action(inv, "write"), target: targetInvestigation, kind: inv},
+		"GET /v1/incidents/{id}/investigations":               {action: action(inv, "read"), target: targetResource, kind: inc},
+		"POST /v1/incidents/{id}/investigations":              {action: action(inv, "write"), target: targetResource, kind: inc},
+		"GET /v1/incidents/{id}/investigations/{iid}":         {action: action(inv, "read"), target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/cancel": {action: action(inv, "write"), target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/judge":  {action: action(inv, "write"), target: targetInvestigation, kind: inv},
+		// Raising what a run may read (plan decision 18): person-only in
+		// core/policy, so no agent or run passes it.
+		"POST /v1/incidents/{id}/investigations/{iid}/access":                      {action: policy.Action{Name: policy.ActionInvestigationsAccess}, target: targetInvestigation, kind: inv},
 		"POST /v1/incidents/{id}/investigations/{iid}/recommendations/{rid}/apply": {action: action(inv, "read"), target: targetInvestigation, kind: inv},
 		"POST /v1/incidents/{id}/postmortem/draft":                                 {action: action(inv, "write"), target: targetResource, kind: inc},
 		"GET /v1/incidents/{id}/history":                                           {action: action(inc, "read"), target: targetResource, kind: inc},
@@ -402,6 +405,7 @@ func incidentRoutes() map[string]rule {
 		"GET " + chatConversationsPath:                {action: action(inv, "read"), target: targetResource, kind: inc},
 		"POST " + chatConversationsPath:               {action: action(inv, "write"), target: targetResource, kind: inc},
 		"GET " + chatConversationPath:                 {action: action(inv, "read"), target: targetConversation, kind: conv},
+		"POST " + chatConversationPath + "/access":    {action: policy.Action{Name: policy.ActionInvestigationsAccess}, target: targetConversation, kind: conv},
 		"GET " + chatMessagesPath:                     {action: action(inv, "read"), target: targetConversation, kind: conv},
 		"POST " + chatMessagesPath:                    {action: action(inv, "write"), target: targetConversation, kind: conv},
 		"GET " + chatTurnPath:                         {action: action(inv, "read"), target: targetMessage, kind: msg},

@@ -64,6 +64,25 @@ Serendip's tools; ask it for the read numbers behind what it found.
 If the run takes long, call `investigation_renew` before the lease's end
 (`leaseExpiresAt` in the claim's answer).
 
+### When a read needs cluster access
+
+The run starts at stored access (`access` in the claim's answer). The
+first time a read is refused with "needs cluster access":
+
+1. Ask the person whether to let this run read the live cluster too (a
+   Deployment's runtime, events and its running instances' logs), and
+   say which read you wanted and why.
+2. If they agree, give them the command to run as themselves in this
+   session, with the actual IDs: `! serendip incidents investigations
+   access <id> <iid> --cluster`. Or they can use **Allow cluster reads**
+   on the investigation in the console. You can't raise it yourself:
+   there is no tool for it, and you never try another way.
+3. Wait for their answer. Once they say it's done, retry the read. If
+   they decline, go on with stored data only, and say in the report what
+   the cluster reads would have checked.
+
+Ask once per run; after that, go on with what you can read.
+
 ## 3. After the submit
 
 Tell the person the outcome in a few lines: the decision, the root causes
@@ -93,6 +112,11 @@ find what caused it, with evidence, and say what a person could do next.
   must be copied exactly from what that read returned.
 - You have a limited number of tool calls. Read what matters, not
   everything.
+- A run starts with **stored access**: Serendip's records and stored
+  telemetry (stored logs, metrics, traces). A live cluster read (a
+  Deployment's runtime, events, or its running instances' logs) is
+  refused with "needs cluster access" until a person allows it. That
+  refusal isn't an error: go on with the stored data.
 
 ## Method
 
@@ -101,9 +125,10 @@ find what caused it, with evidence, and say what a person could do next.
 2. Look at what changed just before it began: a new release or
    promotion, a configuration change, a Secret rotated, a scale change.
    Most Incidents follow a change.
-3. Read the affected Deployments' runtime, events and logs around the
-   start. Read metrics or traces when the Alert is about latency or
-   errors.
+3. Search the affected Deployments' stored logs around the start, and
+   read metrics or traces when the Alert is about latency or errors.
+   Read their runtime, events and live logs if the run has cluster
+   access; if it's refused, go on without them.
 4. Follow the graph to dependencies (a database, another component)
    when the affected component looks healthy but fails on calls.
 5. Check the earlier investigations' accepted and rejected causes, and
@@ -114,7 +139,10 @@ find what caused it, with evidence, and say what a person could do next.
      findings that show it.
    - **noRootCauseIdentified** when it doesn't, with the outcome:
      noAnomaly, insufficientData, transient or externalDependency, and
-     an explanation.
+     an explanation. If cluster reads were refused, say in the
+     explanation what they would check (which Deployment's events,
+     runtime or logs, and for what): a person can continue the run with
+     cluster access.
    - List causes you ruled out, and why, as excluded causes.
 
 ## Recommendations

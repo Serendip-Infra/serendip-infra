@@ -14,6 +14,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/api/catalog"
 	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
@@ -44,6 +45,7 @@ func (h *investigationsHandler) Register(mux Mux) {
 	mux.HandleFunc("GET /v1/incidents/{id}/investigations/{iid}", h.get)
 	mux.HandleFunc("POST /v1/incidents/{id}/investigations/{iid}/cancel", h.cancel)
 	mux.HandleFunc("POST /v1/incidents/{id}/investigations/{iid}/judge", h.judge)
+	mux.HandleFunc("POST /v1/incidents/{id}/investigations/{iid}/access", h.access)
 	mux.HandleFunc("POST /v1/incidents/{id}/investigations/{iid}/recommendations/{rid}/apply", h.apply)
 	mux.HandleFunc("POST /v1/incidents/{id}/postmortem/draft", h.draft)
 	mux.HandleFunc("GET /v1/incidents/{id}/history", h.history)
@@ -109,6 +111,9 @@ type startRequest struct {
 	Notes         string `json:"notes,omitempty"`
 	WindowMinutes int    `json:"windowMinutes,omitempty"`
 	Runner        string `json:"runner,omitempty"`
+	// Access cluster starts it with cluster reads: a person's act, so the
+	// caller needs investigations/access/action too (plan decision 18).
+	Access string `json:"access,omitempty"`
 }
 
 func (h *investigationsHandler) start(w http.ResponseWriter, r *http.Request) {
@@ -127,21 +132,63 @@ func (h *investigationsHandler) create(w http.ResponseWriter, r *http.Request, p
 	if r.ContentLength != 0 && !decodeBody(w, r, &body) {
 		return
 	}
-	ctx, reqID := r.Context(), audit.RequestIDFrom(r.Context())
+	ctx := r.Context()
 	inc, err := h.incidents.Get(ctx, r.PathValue("id"))
 	if err != nil {
 		writeStoreErr(w, r, err)
 		return
 	}
-	if purpose == resource.PurposePostmortem && inc.Spec.Status != resource.IncidentResolved && inc.Spec.Status != resource.IncidentClosed {
-		WriteProblem(w, http.StatusConflict, "not resolved", "a postmortem is drafted for a resolved or closed Incident; this one is "+string(inc.Spec.Status), reqID)
+	if !postmortemReady(w, r, purpose, inc) {
 		return
+	}
+	spec := resource.InvestigationSpec{Purpose: purpose, Trigger: resource.TriggerOnDemand,
+		WindowMinutes: body.WindowMinutes, Notes: body.Notes, Runner: body.Runner, Access: body.Access}
+	if body.Access == resource.AccessCluster && !h.mayRaise(w, r, inc) {
+		return
+	}
+	h.startRun(w, r, inc, spec, nil)
+}
+
+// postmortemReady answers 409 for a postmortem draft of an Incident that
+// isn't resolved or closed.
+func postmortemReady(w http.ResponseWriter, r *http.Request, purpose resource.InvestigationPurpose, inc resource.Incident) bool {
+	if purpose == resource.PurposePostmortem && inc.Spec.Status != resource.IncidentResolved && inc.Spec.Status != resource.IncidentClosed {
+		WriteProblem(w, http.StatusConflict, "not resolved", "a postmortem is drafted for a resolved or closed Incident; this one is "+string(inc.Spec.Status),
+			audit.RequestIDFrom(r.Context()))
+		return false
+	}
+	return true
+}
+
+// mayRaise answers 403 unless the caller may raise a run's access at
+// the Incident: a person with investigations/access/action.
+func (h *investigationsHandler) mayRaise(w http.ResponseWriter, r *http.Request, inc resource.Incident) bool {
+	at := resource.Scope{Kind: resource.KindIncident, ID: inc.Metadata.ID}
+	ok, err := allowedAt(r.Context(), policy.Action{Name: policy.ActionInvestigationsAccess}, at)
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return false
+	}
+	if !ok {
+		WriteProblem(w, http.StatusForbidden, "forbidden", "starting a run with cluster access needs "+policy.ActionInvestigationsAccess+
+			" at "+at.String()+", and only a person holds it", audit.RequestIDFrom(r.Context()))
+	}
+	return ok
+}
+
+// startRun creates an on-demand investigation and hands it to the
+// built-in runner when that's the one asked for. accessAt, when set, is
+// when the asker raised its level (a continuing run).
+func (h *investigationsHandler) startRun(w http.ResponseWriter, r *http.Request, inc resource.Incident, spec resource.InvestigationSpec, accessAt *time.Time) {
+	ctx, reqID := r.Context(), audit.RequestIDFrom(r.Context())
+	st := resource.InvestigationStatus{RequestedBy: audit.ActorFrom(ctx)}
+	if accessAt != nil {
+		st.AccessBy, st.AccessAt = st.RequestedBy, accessAt
 	}
 	created, err := h.writer.Create(ctx, resource.Investigation{
 		Metadata: resource.Metadata{OwnerRefs: []resource.OwnerRef{{Kind: resource.KindIncident, ID: inc.Metadata.ID}}},
-		Spec: resource.InvestigationSpec{Purpose: purpose, Trigger: resource.TriggerOnDemand,
-			WindowMinutes: body.WindowMinutes, Notes: body.Notes, Runner: body.Runner},
-		Status: resource.InvestigationStatus{RequestedBy: audit.ActorFrom(ctx)},
+		Spec:     spec,
+		Status:   st,
 	})
 	var active *reconcile.ActiveInvestigationError
 	if errors.As(err, &active) {
@@ -153,12 +200,68 @@ func (h *investigationsHandler) create(w http.ResponseWriter, r *http.Request, p
 		writeStoreErr(w, r, err)
 		return
 	}
-	if h.builtIn != nil && (body.Runner == "" || body.Runner == resource.RunnerBuiltIn) && h.builtIn.Connected(ctx) {
+	if h.builtIn != nil && (spec.Runner == "" || spec.Runner == resource.RunnerBuiltIn) && h.builtIn.Connected(ctx) {
 		h.builtIn.Investigate(InvestigationJob{IncidentID: inc.Metadata.ID, InvestigationID: created.Metadata.ID,
-			Purpose: purpose, Trigger: resource.TriggerOnDemand, Notes: body.Notes, As: requesterFrom(ctx)})
+			Purpose: spec.Purpose, Trigger: resource.TriggerOnDemand, Notes: spec.Notes, As: requesterFrom(ctx)})
 	}
 	writeJSON(w, http.StatusCreated, created)
 }
+
+// access raises an investigation to cluster reads (plan decision 18). The
+// route's action is person-only (core/policy), so no agent or run gets
+// here. A pending or running one changes in place, and its run reads at
+// the new level from its next call; a finished one is continued by a new
+// run at cluster, with the same purpose, notes and runner (201).
+func (h *investigationsHandler) access(w http.ResponseWriter, r *http.Request) {
+	var req accessRequest
+	if !decodeBody(w, r, &req) || !checkLevel(w, r, req) {
+		return
+	}
+	inv, ok := investigationOf(w, r, h.invs)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	now := h.now().UTC()
+	if !inv.Status.State.Active() {
+		inc, err := h.incidents.Get(ctx, r.PathValue("id"))
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		if !postmortemReady(w, r, inv.Spec.Purpose, inc) {
+			return
+		}
+		h.startRun(w, r, inc, resource.InvestigationSpec{Purpose: inv.Spec.Purpose, Trigger: resource.TriggerOnDemand,
+			WindowMinutes: inv.Spec.WindowMinutes, Notes: inv.Spec.Notes, Runner: inv.Spec.Runner,
+			Access: resource.AccessCluster, Continues: inv.Metadata.ID}, &now)
+		return
+	}
+	actor := audit.ActorFrom(ctx)
+	got, err := h.writer.Update(ctx, inv.Metadata.ID, func(i *resource.Investigation) (bool, error) {
+		if !i.Status.State.Active() {
+			return false, errFinished
+		}
+		if i.Spec.Access == resource.AccessCluster {
+			return false, nil
+		}
+		i.Spec.Access = resource.AccessCluster
+		i.Status.AccessBy, i.Status.AccessAt = actor, &now
+		return true, nil
+	})
+	if errors.Is(err, errFinished) {
+		WriteProblem(w, http.StatusConflict, "finished", "the investigation finished meanwhile; raise it again to continue it with a new run", audit.RequestIDFrom(ctx))
+		return
+	}
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
+}
+
+// errFinished: an investigation finished between its read and its raise.
+var errFinished = errors.New("investigation finished")
 
 // cancel ends an active investigation; its run session ends at its next
 // call (resolve sees it isn't running).
