@@ -473,6 +473,9 @@ what they add: T014, T021, T022, T015, T016, T017, T018, T019, T020.
     - an unreachable endpoint, a timeout and a malformed answer
       (criterion 10);
     - chat through the built-in runner (criterion 13's first line).
+  - **T014's L480 check** (moved here, the user's call, 2026-12-03):
+    the readiness tier entry says `tooSmall`, and `llamacpp` isn't
+    offered (no GPU), with the reason; then close #439.
   - **The measurements:** `serendipd` idle with no runner and during a
     run, the package idle and peak, the time to a result per runner, and
     tokens per investigation.

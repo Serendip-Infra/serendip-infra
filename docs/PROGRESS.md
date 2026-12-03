@@ -21,8 +21,8 @@ Last updated: 2026-12-03 (spec 029: amendment 1 approved; T014 code and measurem
 onwards are open, sub-issues of epic #70. **T001 to T013 are done**
 (#426 to #438 closed). Amendment 1 **approved 2026-12-03**; its task
 issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
-epic's checklist. **T014 is code-complete (8148691, refs #439, still
-open)**; order from here: finish T014, then T021, T022, T015, T016,
+epic's checklist. **T014 is done except its L480 check, moved into
+T018 (#439 open until then)**; order from here: T021, T022, T015, T016,
 T017, T018, T019, T020.
 - **T014 state (2026-12-03):**
   - Built: `providers/ai/llamacpp` (nodes' GPUs → tier; llama-server
@@ -50,10 +50,11 @@ T017, T018, T019, T020.
     connection (`source: package`); `serendip ai test` passed with tool
     calls (22.5 s); `/v1/ai` still says `tooSmall`. `ai.Hardware` got
     camelCase JSON tags (contract-guardian PASS).
-  - **Left, needs the user:** on the L480, `GET /v1/ai` (`serendip ai
-    watchers`) shows tier `tooSmall` and `serendip packages list` shows
-    `llamacpp` not installable (no GPU), with the reason. Then close
-    #439 (a commit with `Closes #439`, or by hand with a comment).
+  - **Left: the L480 check, moved into T018** (the user's call,
+    2026-12-03; tasks.md T018 lists it): `serendip ai watchers` shows
+    tier `tooSmall`, `serendip packages list` shows `llamacpp` not
+    installable with the reason. #439 stays open until then. **T021 is
+    next now.**
   - **Without the override (14:04, kind):** `llamacpp` not installable
     with the "no node has a GPU with 6 GiB free" reason; the installed
     instance stays Ready; tier `tooSmall`. Only the L480 repeat is left
