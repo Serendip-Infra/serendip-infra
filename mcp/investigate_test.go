@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -54,4 +55,50 @@ func TestInvestigateModeTools(t *testing.T) {
 	if g := f.got[0]; g.Method != "POST" || g.Path != "/v1/incidents/i1/investigations/v1/submit" || string(g.Body) != `{"report":{"summary":"s"}}` {
 		t.Errorf("submit sent %s %s %s", g.Method, g.Path, g.Body)
 	}
+}
+
+// With AutoStart, investigate mode adds the start, which always asks for
+// the plugin runner and offers no runner argument (plan decision 11,
+// amended 2026-12-03).
+func TestInvestigateModeAutoStart(t *testing.T) {
+	f := &fakeAPI{answer: Response{Status: 201, Body: []byte(`{}`)}}
+	cs := connect(t, f, Options{Investigate: true, AutoStart: true})
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var start *sdk.Tool
+	for _, tl := range res.Tools {
+		if tl.Name == "incidents_investigations_start" {
+			start = tl
+		}
+	}
+	if start == nil {
+		t.Fatal("no incidents_investigations_start with AutoStart")
+	}
+	if schemaHas(t, start.InputSchema, `"runner"`) {
+		t.Error("the auto-start tool offers a runner argument")
+	}
+	r, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "incidents_investigations_start",
+		Arguments: map[string]any{"id": "i1", "runner": "builtIn"}})
+	if err == nil && !r.IsError {
+		t.Error("the auto-start tool took a runner")
+	}
+	r, err = cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "incidents_investigations_start",
+		Arguments: map[string]any{"id": "i1", "notes": "why"}})
+	if err != nil || r.IsError {
+		t.Fatalf("start: %v %v", err, r)
+	}
+	if g := f.got[0]; g.Method != "POST" || g.Path != "/v1/incidents/i1/investigations" || string(g.Body) != `{"notes":"why","runner":"plugin"}` {
+		t.Errorf("start sent %s %s %s", g.Method, g.Path, g.Body)
+	}
+}
+
+func schemaHas(t *testing.T, schema any, s string) bool {
+	t.Helper()
+	b, err := json.Marshal(schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Contains(string(b), s)
 }

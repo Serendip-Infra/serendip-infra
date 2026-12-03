@@ -2,8 +2,24 @@
   "name": "serendip",
   "version": "0.29.0",
   "description": "Diagnose Serendip Incidents with your own Claude Code: reads through Serendip's read-only investigation tools and submits a report.",
-  "author": { "name": "Serendip Infra" },
+  "author": {
+    "name": "Serendip Infra"
+  },
   "homepage": "https://github.com/Serendip-Infra/serendip-infra",
   "license": "Apache-2.0",
-  "keywords": ["serendip", "incidents", "diagnosis", "sre"]
+  "keywords": [
+    "serendip",
+    "incidents",
+    "diagnosis",
+    "sre"
+  ],
+  "userConfig": {
+    "autoStart": {
+      "type": "boolean",
+      "title": "Start an investigation when none is pending",
+      "description": "When /serendip-investigate finds no pending investigation, start one (runner: plugin) as you and claim it. Off: it tells you to start one in the console or the CLI.",
+      "default": false,
+      "required": false
+    }
+  }
 }

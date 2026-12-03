@@ -348,6 +348,13 @@ three run tools:**
 - **`--run-token-stdin`** takes a token already claimed from standard
   input's first line (the MCP protocol follows it), and needs no sign-in.
   The token never goes in an argument or a file.
+- **`--auto-start[=true|false]`** (the plugin's `autoStart` option,
+  off by default) adds `incidents_investigations_start` without its
+  `runner` argument: it always asks for `runner: plugin`, sent with your
+  delegated token, so the skill can start the investigation it then
+  claims when none is pending. It is refused (409) while a claimed run
+  is live; after the submit it works again. An empty value or an
+  unexpanded `${…}` placeholder is off. Not with `--run-token-stdin`.
 - **`serendip mcp --relay`** is what the watcher's runs start (below): it
   only carries the protocol to the watcher, which serves it.
 

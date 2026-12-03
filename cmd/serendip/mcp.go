@@ -91,6 +91,10 @@ type mcpOptions struct {
 	// the run's token (serendip investigate --watch). The token never
 	// leaves the watcher.
 	relay bool
+	// autoStart offers the start of an investigation (runner: plugin) in
+	// investigate mode, for the plugin's autoStart option; refused once a
+	// run is claimed.
+	autoStart bool
 }
 
 func parseMCPArgs(args []string) (mcpOptions, error) {
@@ -105,17 +109,46 @@ func parseMCPArgs(args []string) (mcpOptions, error) {
 			o.runTokenStdin = true
 		case "--relay":
 			o.relay = true
+		case "--auto-start":
+			o.autoStart = true
 		default:
-			return o, usageError{fmt.Sprintf("mcp has no %s", a)}
+			v, ok := strings.CutPrefix(a, "--auto-start=")
+			if !ok {
+				return o, usageError{fmt.Sprintf("mcp has no %s", a)}
+			}
+			on, err := autoStartValue(v)
+			if err != nil {
+				return o, err
+			}
+			o.autoStart = on
 		}
 	}
 	if o.runTokenStdin && !o.investigate {
 		return o, usageError{"--run-token-stdin needs --investigate"}
 	}
+	if o.autoStart && (!o.investigate || o.runTokenStdin) {
+		return o, usageError{"--auto-start needs --investigate, without --run-token-stdin (the watcher's run is already claimed)"}
+	}
 	if o.relay && (o.investigate || o.runTokenStdin || o.noSecretValues) {
 		return o, usageError{"--relay takes no other flag: the watcher serves the run"}
 	}
 	return o, nil
+}
+
+// autoStartValue reads --auto-start=VALUE, which the plugin fills from its
+// autoStart option (${user_config.autoStart}). A placeholder the host left
+// unexpanded, or an empty value, is off: the option's default.
+func autoStartValue(v string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true", "1", "yes", "on":
+		return true, nil
+	case "false", "0", "no", "off", "":
+		return false, nil
+	}
+	if strings.HasPrefix(v, "${") {
+		return false, nil
+	}
+	return false, usageError{fmt.Sprintf("--auto-start takes true or false, not %q", v)}
 }
 
 // readRunToken reads the run token from in's first line, leaving the rest
@@ -171,6 +204,23 @@ func (rc *runCredential) read(n int) bool {
 	rc.mu.Lock()
 	defer rc.mu.Unlock()
 	return rc.reads[n]
+}
+
+// claimed says whether a run is live: a claim gave a token and no submit
+// has ended it.
+func (rc *runCredential) claimed() bool {
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	return rc.token != ""
+}
+
+// isStart says whether r starts an investigation (catalog.AutoStartTool:
+// POST /v1/incidents/{id}/investigations).
+func isStart(r catalog.Request) bool {
+	path, _, _ := strings.Cut(r.Path, "?")
+	rest, ok := strings.CutPrefix(path, "/v1/incidents/")
+	id, tail, _ := strings.Cut(rest, "/")
+	return ok && r.Method == http.MethodPost && id != "" && tail == "investigations"
 }
 
 // done says whether a submit was accepted.
@@ -284,6 +334,12 @@ func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) 
 			if out, ok := run.preclaimed(r); ok {
 				return out, nil
 			}
+			if isStart(r) && run.claimed() {
+				h := http.Header{}
+				h.Set("Content-Type", "application/problem+json")
+				return mcp.Response{Status: http.StatusConflict, Header: h,
+					Body: []byte(`{"title":"Conflict","status":409,"detail":"this session already runs a claimed investigation; submit it before starting another"}`)}, nil
+			}
 		}
 		resp, err := api.do(ctx, r)
 		if err != nil {
@@ -297,7 +353,7 @@ func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) 
 	}
 	// Standard output carries the protocol; logs go to standard error.
 	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	return mcp.NewServer(call, mcp.Options{Version: cliVersion, NoSecretValues: o.noSecretValues, Investigate: o.investigate, Logger: logger})
+	return mcp.NewServer(call, mcp.Options{Version: cliVersion, NoSecretValues: o.noSecretValues, Investigate: o.investigate, AutoStart: o.autoStart, Logger: logger})
 }
 
 // nopCloser lets standard output serve as the transport's writer without

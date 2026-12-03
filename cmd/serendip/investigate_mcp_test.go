@@ -112,3 +112,64 @@ func TestMCPRunTokenStdin(t *testing.T) {
 		t.Errorf("a bad token line: %d %s", r.code, r.stderr)
 	}
 }
+
+// --auto-start (the plugin's autoStart option) offers the start before a
+// claim, sent with the person's delegated token, and refuses it while a
+// claimed run is live; after the submit it works again. The flag's value
+// form takes the plugin's option, and an unexpanded placeholder is off.
+func TestMCPAutoStart(t *testing.T) {
+	w, f := fakeRunWorld(t)
+	w.signIn(t)
+	r, got := w.session(t, nil, []string{"--investigate", "--auto-start=true"},
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+meta+`}}`,
+		call(2, "incidents_investigations_start", `{"id":"i1"}`),
+		call(3, "investigation_claim", `{"id":"i1","iid":"v1"}`),
+		call(4, "incidents_investigations_start", `{"id":"i1"}`),
+		call(5, "investigation_submit", `{"id":"i1","iid":"v1","report":{"summary":"s"}}`),
+		call(6, "incidents_investigations_start", `{"id":"i1"}`),
+	)
+	if r.code != exitOK || len(got) != 6 {
+		t.Fatalf("serendip mcp --investigate --auto-start: %d %v %s", r.code, got, r.stderr)
+	}
+	tools := got[1]["result"].(map[string]any)["tools"].([]any)
+	if want := len(catalog.InvestigationTools()) + 4; len(tools) != want {
+		t.Errorf("%d tools listed, want %d", len(tools), want)
+	}
+	if _, isErr := toolText(t, got[2]); isErr {
+		t.Error("start before a claim refused")
+	}
+	if text, isErr := toolText(t, got[4]); !isErr || !strings.Contains(text, "already runs") {
+		t.Errorf("start during a run: %v %q", isErr, text)
+	}
+	if _, isErr := toolText(t, got[6]); isErr {
+		t.Error("start after the submit refused")
+	}
+	calls := f.calls()
+	if len(calls) != 4 {
+		t.Fatalf("calls %v", calls)
+	}
+	for _, i := range []int{0, 3} {
+		if !strings.HasPrefix(calls[i], "POST /v1/incidents/i1/investigations ") || strings.HasSuffix(calls[i], " srun_secret") {
+			t.Errorf("start sent %s", calls[i])
+		}
+	}
+
+	for _, c := range []struct {
+		args []string
+		on   bool
+		ok   bool
+	}{
+		{[]string{"--investigate", "--auto-start"}, true, true},
+		{[]string{"--investigate", "--auto-start=false"}, false, true},
+		{[]string{"--investigate", "--auto-start=${user_config.autoStart}"}, false, true},
+		{[]string{"--investigate", "--auto-start="}, false, true},
+		{[]string{"--investigate", "--auto-start=maybe"}, false, false},
+		{[]string{"--auto-start"}, false, false},
+		{[]string{"--investigate", "--run-token-stdin", "--auto-start"}, false, false},
+	} {
+		o, err := parseMCPArgs(c.args)
+		if (err == nil) != c.ok || (c.ok && o.autoStart != c.on) {
+			t.Errorf("%v: autoStart %v, %v", c.args, o.autoStart, err)
+		}
+	}
+}

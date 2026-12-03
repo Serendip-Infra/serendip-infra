@@ -676,9 +676,10 @@ Sign in:
 
 AI assistants:
   mcp [--no-secret-values]  serve Serendip's MCP tools on stdio, acting for you with an agent's guardrails
-  mcp --investigate [--run-token-stdin]
+  mcp --investigate [--run-token-stdin | --auto-start[=true|false]]
                           serve only the investigation tools, with claim, renew and submit
-                          (for the Claude Code plugin and the watcher)
+                          (for the Claude Code plugin and the watcher); --auto-start also
+                          offers starting one for this session to claim
   incidents chat <incident> [--conversation ID] [--title TEXT]
                           ask about an Incident interactively; answers stream as they're
                           written (the incident is its ID or INC-n)

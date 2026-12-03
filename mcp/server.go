@@ -58,6 +58,10 @@ type Options struct {
 	// claim, renew and submit (serendip mcp --investigate, spec 029 plan
 	// decision 11).
 	Investigate bool
+	// AutoStart, with Investigate, adds catalog.AutoStartTool: the
+	// person's session may start the investigation it then claims
+	// (serendip mcp --investigate --auto-start; plan decision 11).
+	AutoStart bool
 	// Logger receives protocol and transport errors, and failed API calls
 	// by operation name. Never arguments, results or headers. Nil discards.
 	Logger *slog.Logger
@@ -116,7 +120,11 @@ func NewServer(call Caller, o Options) *Server {
 func Tools(o Options) []catalog.Operation {
 	var out []catalog.Operation
 	if o.Investigate {
-		for _, op := range append(catalog.InvestigationTools(), catalog.RunTools()...) {
+		ops := append(catalog.InvestigationTools(), catalog.RunTools()...)
+		if o.AutoStart {
+			ops = append(ops, catalog.AutoStartTool())
+		}
+		for _, op := range ops {
 			out = append(out, op.ForMCP())
 		}
 		return out

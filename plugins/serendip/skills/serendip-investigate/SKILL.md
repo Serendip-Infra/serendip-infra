@@ -27,11 +27,17 @@ read the platform: not a shell, not files, not the web.
      the Incident's ID and stop. For an ID, call `incidents_get`.
   2. Call `incidents_investigations_list` and take the newest one whose
      `status.state` is `pending`.
-  3. If there is none, stop and tell the person to ask for one, then run
-     this again: "Investigate" on the Incident's page in the console,
-     or `serendip incidents investigations start <the Incident's id>
-     --runner plugin` (give the actual ID). If one is
-     `running`, say a runner already has it.
+  3. If there is none:
+     - If one is `running`, say a runner already has it, and stop.
+     - If you have the `incidents_investigations_start` tool (the
+       plugin's `autoStart` option is on), call it with the Incident's
+       `id` and take the investigation it answers. It is started as the
+       person, for this session to claim.
+     - Otherwise stop and tell the person to ask for one, then run this
+       again: "Investigate" on the Incident's page in the console, or
+       `serendip incidents investigations start <the Incident's id>
+       --runner plugin` (give the actual ID), or turn on the plugin's
+       `autoStart` option (`/plugin`, the serendip plugin's settings).
   4. Call `investigation_claim` with the Incident's `id`, the
      investigation's `iid` and `name: "Claude Code plugin"`.
 

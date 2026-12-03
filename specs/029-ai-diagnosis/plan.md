@@ -430,6 +430,17 @@ token**, and every later call uses it.
     only.
   - With `--run-token-stdin`, the watcher's token is used from the
     start.
+  - **Amended 2026-12-03 (the user's decision): `--auto-start`.** The
+    plugin's `autoStart` option (plugin `userConfig`, boolean, off by
+    default) reaches the server as `--auto-start=${user_config.autoStart}`
+    (checked live with Claude Code 2.1.335: the default expands to
+    `false`). With it, the server also offers
+    `incidents_investigations_start` (`catalog.AutoStartTool`: no
+    `runner` argument, always `runner: plugin`), sent with the person's
+    delegated token, so the skill can start the investigation it then
+    claims when none is pending. It's refused (409) while a claimed run
+    is live, and the run token can't write anyway. The watcher's runs
+    (`--relay`) never have it.
 - **Plain `serendip mcp` and `/mcp`** also get start, list, get, cancel
   and judge for investigations, and conversation reads. Claim, submit,
   apply and sending a chat message are excluded, each with its reason.
@@ -642,7 +653,8 @@ token**, and every later call uses it.
     subagent, fenced to Serendip's tools, is for focused reads. It is
     `disable-model-invocation`: started by the slash command only. With
     no pending investigation it tells the person to start one, since
-    starting is a write the tool set doesn't have. `plugin.json`'s
+    starting is a write the tool set doesn't have, unless the plugin's
+    `autoStart` option is on (decision 11, amended). `plugin.json`'s
     version is `cliVersion` (`cmd/serendip/version.go`, tested).
 - **ui:**
   - `ui/src/screens/Incidents.tsx` (the Investigation panel,

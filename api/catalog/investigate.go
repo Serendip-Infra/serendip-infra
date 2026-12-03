@@ -74,3 +74,34 @@ func runTools() []Operation {
 // RunTools returns serendip mcp --investigate's claim, renew and submit
 // tools. Each call builds new operations.
 func RunTools() []Operation { return runTools() }
+
+// AutoStartTool is serendip mcp --investigate --auto-start's start: the
+// ordinary incidents_investigations_start, always asking for the plugin
+// runner, so the person's own session can start the investigation it then
+// claims (plan decision 11, amended 2026-12-03). It is a write, sent with
+// the person's delegated token; the CLI refuses it once a run is claimed,
+// and a run token can't write anyway.
+func AutoStartTool() Operation {
+	o, ok := byName["incidents_investigations_start"]
+	if !ok {
+		panic("catalog: incidents_investigations_start isn't an operation")
+	}
+	var params []Param
+	for _, p := range o.Params {
+		if p.Name != "runner" {
+			params = append(params, p)
+		}
+	}
+	o.Params = params
+	o.Summary = "Start an investigation of an Incident for this session to claim (runner: plugin), when none is pending. A write, as you; then claim it with investigation_claim"
+	o.body = func(args map[string]any) (any, error) {
+		b := map[string]any{"runner": "plugin"}
+		for _, k := range []string{"notes", "windowMinutes"} {
+			if v, ok := args[k]; ok {
+				b[k] = v
+			}
+		}
+		return b, nil
+	}
+	return o
+}

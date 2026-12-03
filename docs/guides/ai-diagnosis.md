@@ -73,6 +73,14 @@ CLI.
    incidents investigations judge|apply`. Claude never applies anything:
    you apply a prepared action under your own roles.
 
+**Skip step 1 with `autoStart`.** The plugin has one option, off by
+default: `autoStart`. With it on, `/serendip-investigate INC-12` starts
+an investigation itself (as you, `runner: plugin`) when none is pending,
+then claims it. Set it in `/plugin` (the serendip plugin's options);
+Claude Code asks for it when the plugin is enabled. Starting needs
+`serendip/incidents/investigations/write` where the Incident is, as step
+1 does.
+
 You can keep asking about the Incident in the same Claude Code session.
 After the submit, reads are made with your own sign-in again and aren't
 numbered in the investigation.
