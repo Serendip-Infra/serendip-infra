@@ -580,10 +580,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// entirely when secretReconciler is nil (see this func's own doc
 	// comment).
 	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
+	aiSettingsStore := sqlite.NewStore[resource.AISettingsSpec, resource.AISettingsStatus](db, resource.KindAISettings).SetBus(bus)
 	runSecretsFor := runSecrets{names: func(ctx context.Context, id string) (string, bool) {
 		sec, err := secretStore.Get(ctx, id)
 		return sec.Metadata.Name, err == nil
-	}}
+	}, classes: maskClassesFrom(aiSettingsStore)}
 	if secretReconciler != nil {
 		NewSecretHandler(secretStore, secretReconciler).Register(apiMux)
 		runSecretsFor.values = secretReconciler
@@ -600,6 +601,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	}
 	aiH := &aiHandler{
 		conns:     sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus),
+		settings:  aiSettingsStore,
 		invs:      investigationStore(db, bus),
 		incidents: incidentStore,
 		models:    opts.chatModels,

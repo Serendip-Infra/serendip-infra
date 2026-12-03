@@ -567,11 +567,11 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	// The values are read before the claim, so a run that can't be masked
 	// never starts: the Investigation stays pending.
-	vals, err := secretValues(ctx, h.tree, h.secrets, inc)
+	mask, err := runMaskFor(ctx, h.tree, h.secrets, inc)
 	if err != nil {
-		log.Printf("api: claim %s: Secret values unread (request %s): %v", inv.Metadata.ID, reqID, err)
+		log.Printf("api: claim %s: mask unread (request %s): %v", inv.Metadata.ID, reqID, err)
 		WriteProblem(w, http.StatusServiceUnavailable, "secrets not ready",
-			"an investigation runs only with Secret values masked, and they can't be read right now; retry later", reqID)
+			"an investigation runs only masked (Secret values and the masking classes), and those can't be read right now; retry later", reqID)
 		return
 	}
 	if !h.sessions.reserve() {
@@ -595,7 +595,7 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 	s := &runSession{
 		investigation: claimed.Metadata.ID, incident: inc.Metadata.ID, claimID: claimed.Status.Lease.ClaimID,
 		purpose: claimed.Spec.Purpose, caller: run, actor: runActorPrefix + caller.ID, sponsor: actor,
-		mask: newRunMask(vals), expires: claimed.Status.Lease.ExpiresAt,
+		mask: mask, expires: claimed.Status.Lease.ExpiresAt,
 		why: map[int]string{}, reasons: map[int]string{}, bodies: map[int]string{}, access: resource.AccessOf(claimed.Spec.Access),
 	}
 	token, err := h.sessions.add(s)
@@ -623,15 +623,20 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 }
 
 // maskJSON masks what's handed back with a claim (the Incident, the
-// context), as any answer on the session would be.
+// context), as any answer on the session would be. What can't be masked
+// is left out (the zero value), never handed back unmasked: a class label
+// in a typed field fails to decode.
 func maskJSON[T any](m *runMask, v T) T {
+	var out T
 	b, err := json.Marshal(v)
 	if err != nil {
-		return v
+		log.Printf("api: a claim's %T left out: %v", v, err)
+		return out
 	}
-	var out T
-	if json.Unmarshal([]byte(m.apply(string(b))), &out) != nil {
-		return v
+	if err := json.Unmarshal([]byte(m.apply(string(b))), &out); err != nil {
+		var zero T
+		log.Printf("api: a claim's %T left out: masked, it doesn't decode: %v", v, err)
+		return zero
 	}
 	return out
 }
@@ -752,15 +757,18 @@ func (h *runHandler) submit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The submitted text itself is checked, before validation drops any
-	// part: a value anywhere in it refuses the whole report.
+	// part: a value anywhere in it refuses the whole report. What the
+	// masking classes cover is masked instead (plan decision 19), as the
+	// reads it quotes were.
 	s.mu.Lock()
-	quoted := s.mask != nil && s.mask.apply(string(body.Report)) != string(body.Report)
+	quoted := s.mask.quotesSecret(string(body.Report))
+	report := json.RawMessage(s.mask.applyClasses(string(body.Report)))
 	s.mu.Unlock()
 	if quoted {
 		WriteProblem(w, http.StatusBadRequest, "malformed report", "the report quotes a Secret's value; quote the masked form instead", reqID)
 		return
 	}
-	rep, err := resource.DecodeInvestigationReport(body.Report)
+	rep, err := resource.DecodeInvestigationReport(report)
 	if err != nil {
 		WriteProblem(w, http.StatusBadRequest, "malformed report", err.Error(), reqID)
 		return

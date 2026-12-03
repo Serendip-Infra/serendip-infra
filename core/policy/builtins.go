@@ -109,6 +109,13 @@ const (
 	// Contributor's NotActions and decided at "/", so only an Owner at
 	// "/" holds it: the connection says where incident data is sent.
 	ActionAIConnectionWrite = "serendip/ai/connection/write"
+	// ActionAISettingsRead reads the AI settings (the masking classes).
+	ActionAISettingsRead = "serendip/ai/settings/read"
+	// ActionAISettingsWrite changes the AI settings. Like the connection
+	// it's in Contributor's NotActions and decided at "/", so only an
+	// Owner at "/" holds it: turning a masking class off sends more
+	// incident data to a runner.
+	ActionAISettingsWrite = "serendip/ai/settings/write"
 )
 
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
@@ -121,10 +128,10 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address or change the AI connection.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address or change the AI connection or AI settings.",
 		Permissions: []resource.Permission{{
 			Actions:    []string{"*"},
-			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite},
+			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite},
 		}},
 	},
 	ReaderRoleID: {

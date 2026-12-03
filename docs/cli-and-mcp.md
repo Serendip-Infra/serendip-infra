@@ -423,6 +423,34 @@ you (your sign-in, your roles), one at a time, until Ctrl-C. It long-polls
 Asking and streaming are the CLI's and the console's only. An assistant
 has its own chat, so MCP has neither; it can read your conversations.
 
+## Masking for runners: `serendip ai settings` (spec 029)
+
+Everything a runner reads (the plugin, the watcher, the built-in runner,
+the chat card) is masked first. Secret values of the Incident's Projects
+always are (`[secret: NAME]`). Three classes are masked as well, each on
+until an Owner at `/` turns it off:
+
+| Class | Becomes | What |
+|---|---|---|
+| `emails` | `[email]` | `local@domain.tld`; an `@` in a path or a version (`pkg@v1.2.3`) isn't one |
+| `publicIPs` | `[ip]` | IPv4 and IPv6; private, loopback, link-local, unspecified and shared (100.64.0.0/10) addresses are kept |
+| `tokens` | `[token]` | JWTs, `Bearer` values, AWS access key IDs, GitHub, GitLab and Slack tokens, private-key blocks |
+
+```
+serendip ai settings get
+serendip ai settings set --emails=false
+serendip ai settings set --emails --public-ips=true
+```
+
+- The flags edit the settings as they are now, like `--secret-env`
+  (a change made in between is a conflict, exit 6). With `--file`, a
+  class the document leaves out is on.
+- A change applies to the next run: a run reads the classes when it's
+  claimed.
+- A report's text is masked with the classes at submit, not refused (a
+  Secret's value in it is still refused).
+- On MCP, `ai_settings_get` reads them; there's no tool to change them.
+
 ## Hosted agents: `/mcp` (remote)
 
 `serendipd` serves MCP over streamable HTTP at `/mcp`, protocol versions
@@ -470,6 +498,8 @@ tools.
 | `serendip access roles get <id>` | `access_roles_get` | `GET /v1/authorization/roleDefinitions/{id}` | One role definition |
 | `serendip access roles list` | `access_roles_list` | `GET /v1/authorization/roleDefinitions` | Role definitions, built-in and custom |
 | `serendip ai get` | `ai_connection_get` | `GET /v1/ai/connection` | The built-in runner's connection to an OpenAI-compatible endpoint. The API key is a Secret's ID, never its value |
+| `serendip ai settings get` | `ai_settings_get` | `GET /v1/ai/settings` | The AI settings: which masking classes (emails, publicIPs, tokens) are masked before anything reaches a runner, besides Secret values, which always are |
+| `serendip ai settings set` | — | `PUT /v1/ai/settings` | Turn masking classes on or off (--emails, --public-ips, --tokens, each true or false), or set them from a document. A class left out of a document is on. Only an Owner at / |
 | `serendip ai set` | — | `PUT /v1/ai/connection` | Set the built-in runner's connection: enabled, baseURL, model, apiKeySecret (a Secret's ID), contextTokens, timeoutMinutes. Only an Owner at / |
 | `serendip ai test` | — | `POST /v1/ai/connection/test` | Send the connection one short completion, and record the latency and whether tool calls work |
 | `serendip ai watchers` | `ai_status` | `GET /v1/ai` | AI diagnosis on this install: the hardware tier, whether a runner is connected, the built-in connection's state, and the watchers seen in the last 10 minutes |

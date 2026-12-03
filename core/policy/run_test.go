@@ -216,6 +216,11 @@ func TestAIDiagnosisActionsByRole(t *testing.T) {
 		{policy.ContributorRoleID, policy.ActionAIConnectionRead, true},
 		{policy.ContributorRoleID, policy.ActionAIConnectionWrite, false},
 		{policy.OwnerRoleID, policy.ActionAIConnectionWrite, true},
+		{policy.ReaderRoleID, policy.ActionAISettingsRead, true},
+		{policy.IncidentResponderRoleID, policy.ActionAISettingsWrite, false},
+		{policy.ContributorRoleID, policy.ActionAISettingsRead, true},
+		{policy.ContributorRoleID, policy.ActionAISettingsWrite, false},
+		{policy.OwnerRoleID, policy.ActionAISettingsWrite, true},
 	} {
 		if got := policy.Allows(roles[tt.role].Permissions, policy.Action{Name: tt.action}); got != tt.want {
 			t.Errorf("%s: %s = %v, want %v", roles[tt.role].RoleName, tt.action, got, tt.want)

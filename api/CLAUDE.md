@@ -114,8 +114,15 @@
     `runGate` (wired in `authzMux.HandleFunc`) lets a run call only
     `catalog.InvestigationTools()` and its own run routes (403
     otherwise), and masks every tool answer for Secret values
-    (`runmask.go`) before it's sent or logged. A new route a run should
-    read goes in the catalogue's tool set, never around the gate.
+    (`runmask.go`), then the masking classes switched on in
+    `AISettings` (`maskclasses.go`: emails, public IPs, tokens; a
+    singleton at `/` like `AIConnection`, Owner-only writes), before
+    it's sent or logged. A secrets check (a report, an action's
+    arguments) uses `runMask.quotesSecret`, never `apply`, or a class
+    match would be refused as a Secret. Whatever a claim hands back goes
+    through `maskJSON`, which leaves out what won't decode masked. A new
+    route a run should read goes in the catalogue's tool set, never
+    around the gate.
   - Investigations for people (`investigation_handler.go`, spec 029
     T008): every state change goes through the Investigation writer.
     Apply serves a prepared action (`catalog.PreparedRequest`'s

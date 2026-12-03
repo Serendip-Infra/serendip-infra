@@ -118,3 +118,50 @@ func ValidateAIConnection(m Metadata, s AIConnectionSpec) error {
 	}
 	return orNil(errs)
 }
+
+// KindAISettings is the install's AI settings (spec 029, plan decision
+// 19): a singleton at "/", served at /v1/ai/settings. It holds the
+// masking classes applied before anything reaches a runner, besides
+// Secret values, which have no switch. Azure's analogue is a data
+// collection rule's ingestion-time transformation.
+const KindAISettings Kind = "AISettings"
+
+// AIMaskClasses says which classes are masked. Each is on unless an
+// Owner at "/" turns it off.
+type AIMaskClasses struct {
+	Emails    bool `json:"emails"`
+	PublicIPs bool `json:"publicIPs"`
+	Tokens    bool `json:"tokens"`
+}
+
+// AllAIMaskClasses is every class on: the default, and what a missing
+// settings record means.
+func AllAIMaskClasses() AIMaskClasses {
+	return AIMaskClasses{Emails: true, PublicIPs: true, Tokens: true}
+}
+
+// AISettingsSpec is what an Owner at "/" sets.
+type AISettingsSpec struct {
+	Mask AIMaskClasses `json:"mask"`
+}
+
+// DefaultAISettingsSpec is the settings before anyone sets them.
+func DefaultAISettingsSpec() AISettingsSpec {
+	return AISettingsSpec{Mask: AllAIMaskClasses()}
+}
+
+// AISettingsStatus is the server's.
+type AISettingsStatus struct {
+	Status
+}
+
+type AISettings = Resource[AISettingsSpec, AISettingsStatus]
+
+// ValidateAISettings checks the settings: owned by nothing (they're at
+// "/").
+func ValidateAISettings(m Metadata, _ AISettingsSpec) error {
+	if len(m.OwnerRefs) != 0 {
+		return FieldErrors{{"metadata.ownerRefs", "the AI settings are at /, owned by nothing"}}
+	}
+	return nil
+}

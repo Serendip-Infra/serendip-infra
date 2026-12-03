@@ -13,7 +13,7 @@ import (
 func TestRunMask(t *testing.T) {
 	m := newRunMask([]maskedValue{
 		{"db", "p@ss<word>&\"x\""}, {"api", "tok-123456"}, {"long", "tok-123456789"}, {"short", "abc"},
-	})
+	}, resource.AIMaskClasses{})
 	for in, want := range map[string]string{
 		`pw p@ss<word>&"x"`:                    "pw [secret: db]",
 		`{"line":"p@ss<word>&\"x\""}`:          `{"line":"[secret: db]"}`,
@@ -47,7 +47,7 @@ func TestSecretValuesWithoutCapability(t *testing.T) {
 // A streamed answer holds back only what could still begin a value, and
 // never cuts inside a value or a UTF-8 character (T009).
 func TestRunMaskCut(t *testing.T) {
-	m := newRunMask([]maskedValue{{name: "db", value: "hunter2-secret"}})
+	m := newRunMask([]maskedValue{{name: "db", value: "hunter2-secret"}}, resource.AIMaskClasses{})
 	for _, tt := range []struct {
 		buf  string
 		want int

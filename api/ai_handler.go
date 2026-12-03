@@ -19,8 +19,9 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/store"
 )
 
-// AI settings and runners (specs/029-ai-diagnosis plan decisions 6, 8 and
-// 14): the built-in runner's connection (a singleton at "/"), its test,
+// AI settings and runners (specs/029-ai-diagnosis plan decisions 6, 8, 14
+// and 19): the built-in runner's connection (a singleton at "/"), its test,
+// the masking classes (AISettings, another singleton at "/"),
 // the watchers' long poll, and GET /v1/ai with the hardware tier and the
 // runners seen. Watchers are remembered in memory only.
 
@@ -122,6 +123,7 @@ func (t *watchers) recent(since time.Time) []watcher {
 
 type aiHandler struct {
 	conns     store.Store[resource.AIConnectionSpec, resource.AIConnectionStatus]
+	settings  store.Store[resource.AISettingsSpec, resource.AISettingsStatus]
 	invs      store.Store[resource.InvestigationSpec, resource.InvestigationStatus]
 	incidents store.Store[resource.IncidentSpec, resource.IncidentStatus]
 	secrets   secretValueReader
@@ -143,7 +145,76 @@ func (h *aiHandler) Register(mux Mux) {
 	mux.HandleFunc("GET /v1/ai/connection", h.getConnection)
 	mux.HandleFunc("PUT /v1/ai/connection", h.putConnection)
 	mux.HandleFunc("POST /v1/ai/connection/test", h.testConnection)
+	mux.HandleFunc("GET /v1/ai/settings", h.getSettings)
+	mux.HandleFunc("PUT /v1/ai/settings", h.putSettings)
 	mux.HandleFunc("GET /v1/ai/work", h.work)
+}
+
+// aiSettings is the stored settings, or the defaults with no ID.
+func aiSettings(ctx context.Context, st store.Store[resource.AISettingsSpec, resource.AISettingsStatus]) (resource.AISettings, bool, error) {
+	list, err := st.List(ctx, store.ListOptions{})
+	if err != nil || len(list) == 0 {
+		return resource.AISettings{Metadata: resource.Metadata{Kind: resource.KindAISettings}, Spec: resource.DefaultAISettingsSpec()}, false, err
+	}
+	return list[0], true, nil
+}
+
+// maskClassesFrom reads the classes a claim masks with (runSecrets.classes).
+func maskClassesFrom(st store.Store[resource.AISettingsSpec, resource.AISettingsStatus]) func(context.Context) (resource.AIMaskClasses, error) {
+	return func(ctx context.Context) (resource.AIMaskClasses, error) {
+		s, _, err := aiSettings(ctx, st)
+		return s.Spec.Mask, err
+	}
+}
+
+func (h *aiHandler) getSettings(w http.ResponseWriter, r *http.Request) {
+	s, _, err := aiSettings(r.Context(), h.settings)
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s)
+}
+
+// putSettings sets the masking classes (plan decision 19). A class left
+// out of the body stays on: the body is read over the defaults.
+func (h *aiHandler) putSettings(w http.ResponseWriter, r *http.Request) {
+	body := resource.AISettings{Spec: resource.DefaultAISettingsSpec()}
+	if !decodeResourceBody(w, r, &body) {
+		return
+	}
+	ctx := r.Context()
+	if err := resource.ValidateAISettings(body.Metadata, body.Spec); err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	cur, exists, err := aiSettings(ctx, h.settings)
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	if !exists {
+		created, err := h.settings.Create(ctx, resource.AISettings{
+			Metadata: resource.Metadata{Name: "ai", Labels: body.Metadata.Labels}, Spec: body.Spec,
+		})
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, created)
+		return
+	}
+	if body.Metadata.ResourceVersion != 0 && body.Metadata.ResourceVersion != cur.Metadata.ResourceVersion {
+		writeStoreErr(w, r, store.ErrConflict)
+		return
+	}
+	cur.Spec, cur.Metadata.Labels = body.Spec, body.Metadata.Labels
+	got, err := h.settings.Update(ctx, cur)
+	if err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, got)
 }
 
 // connection is the stored connection, or a disabled one with no ID.

@@ -70,6 +70,13 @@ func investigationOperations() []Operation {
 		{Name: "ai_connection_test", CLI: []string{"ai", "test"},
 			Summary: "Send the connection one short completion, and record the latency and whether tool calls work",
 			Method:  "POST", Path: "/v1/ai/connection/test"},
+		{Name: "ai_settings_get", CLI: []string{"ai", "settings", "get"}, MCP: true,
+			Summary: "The AI settings: which masking classes (emails, publicIPs, tokens) are masked before anything reaches a runner, besides Secret values, which always are",
+			Method:  "GET", Path: "/v1/ai/settings", Hints: Hints{ReadOnly: true}},
+		{Name: "ai_settings_update", CLI: []string{"ai", "settings", "set"},
+			Summary: "Turn masking classes on or off (--emails, --public-ips, --tokens, each true or false), or set them from a document. A class left out of a document is on. Only an Owner at /",
+			Method:  "PUT", Path: "/v1/ai/settings", Params: append([]Param{resourceBody}, maskClassParams...),
+			Hints: Hints{Idempotent: true}, edit: maskClassEdit},
 	}
 }
 
@@ -137,6 +144,7 @@ func investigationExclusions(e map[string]Exclusion) {
 	e["POST /v1/incidents/{id}/investigations/{iid}/access"] = Exclusion{MCP: raiseAccess}
 	e["POST /v1/incidents/{id}/conversations/{cid}/access"] = Exclusion{MCP: raiseAccess}
 	e["POST /v1/ai/connection/test"] = Exclusion{MCP: aiConn}
+	e["PUT /v1/ai/settings"] = Exclusion{MCP: "the masking classes are a platform setting an Owner at / changes; turning one off sends more Incident data to a runner"}
 	e["GET /v1/ai/work"] = Exclusion{CLI: work, MCP: work}
 
 	const (
@@ -190,4 +198,43 @@ func PreparedRequest(operation string, args json.RawMessage) (Request, error) {
 		}
 	}
 	return byName[operation].Request(m)
+}
+
+// maskClassParams are ai settings set's flags (plan decision 19): each
+// edits one class of the settings as they are now.
+var maskClassParams = []Param{
+	{Name: "emails", In: InEdit, Type: Boolean, CLIOnly: maskClassCLIOnly, Description: "Mask emails (true or false)"},
+	{Name: "public-ips", In: InEdit, Type: Boolean, CLIOnly: maskClassCLIOnly, Description: "Mask public IP addresses; private, loopback, link-local and shared ones are never masked (true or false)"},
+	{Name: "tokens", In: InEdit, Type: Boolean, CLIOnly: maskClassCLIOnly, Description: "Mask tokens: JWTs, Bearer values, cloud and Git hosting keys, private-key blocks (true or false)"},
+}
+
+const maskClassCLIOnly = "the settings are set on the CLI or the console, not by an assistant"
+
+// maskClassFields are the flags' fields in spec.mask.
+var maskClassFields = map[string]string{"emails": "emails", "public-ips": "publicIPs", "tokens": "tokens"}
+
+// maskClassEdit sets the flagged classes in the document's spec.mask.
+func maskClassEdit(doc map[string]any, args map[string]any) (map[string]any, error) {
+	spec, ok := doc["spec"].(map[string]any)
+	if doc["spec"] != nil && !ok {
+		return nil, fmt.Errorf("spec isn't an object")
+	}
+	if spec == nil {
+		spec = map[string]any{}
+		doc["spec"] = spec
+	}
+	mask, ok := spec["mask"].(map[string]any)
+	if spec["mask"] != nil && !ok {
+		return nil, fmt.Errorf("spec.mask isn't an object")
+	}
+	if mask == nil {
+		mask = map[string]any{}
+		spec["mask"] = mask
+	}
+	for flag, field := range maskClassFields {
+		if v, ok := args[flag].(bool); ok {
+			mask[field] = v
+		}
+	}
+	return doc, nil
 }

@@ -37,13 +37,36 @@ type secretValueReader interface {
 
 // runSecrets is what a claim reads Secret values through. names looks up
 // a Secret's name for the mask's label (its ID when nil or unknown).
+// classes reads the masking classes switched on (every class when nil).
 type runSecrets struct {
-	values secretValueReader
-	names  func(ctx context.Context, id string) (string, bool)
+	values  secretValueReader
+	names   func(ctx context.Context, id string) (string, bool)
+	classes func(ctx context.Context) (resource.AIMaskClasses, error)
 }
 
-// runMask replaces known Secret values. The zero value masks nothing.
+// runMaskFor builds a run's mask at claim: the Secret values of the
+// Incident's Projects and the classes as they're set now. A change to
+// either applies to the next run.
+func runMaskFor(ctx context.Context, tree ownership, secrets runSecrets, inc resource.Incident) (*runMask, error) {
+	vals, err := secretValues(ctx, tree, secrets, inc)
+	if err != nil {
+		return nil, err
+	}
+	classes := resource.AllAIMaskClasses()
+	if secrets.classes != nil {
+		if classes, err = secrets.classes(ctx); err != nil {
+			return nil, fmt.Errorf("the AI settings: %w", err)
+		}
+	}
+	return newRunMask(vals, classes), nil
+}
+
+// runMask replaces known Secret values, then the masking classes
+// switched on (maskclasses.go, plan decision 19). The zero value masks
+// nothing.
 type runMask struct {
+	// classes are read once per claim, like the values.
+	classes resource.AIMaskClasses
 	// values are the raw values, for the submit check.
 	values   []string
 	replacer *strings.Replacer
@@ -58,11 +81,11 @@ type maskedValue struct{ name, value string }
 
 // newRunMask builds the replacer: the longest needle first, so a value
 // holding another is masked whole.
-func newRunMask(vals []maskedValue) *runMask {
+func newRunMask(vals []maskedValue, classes resource.AIMaskClasses) *runMask {
 	type needle struct{ from, to string }
 	var needles []needle
 	seen := map[string]bool{}
-	m := &runMask{}
+	m := &runMask{classes: classes}
 	for _, v := range vals {
 		if len(v.value) < resource.MinMaskedSecretLen {
 			continue
@@ -109,20 +132,51 @@ func escapedForms(v string) []string {
 	return forms
 }
 
-// apply masks s.
+// apply masks s: Secret values, then the classes.
 func (m *runMask) apply(s string) string {
-	if m == nil || m.replacer == nil {
+	if m == nil {
 		return s
 	}
-	return m.replacer.Replace(s)
+	if m.replacer != nil {
+		s = m.replacer.Replace(s)
+	}
+	return maskClasses(m.classes, s)
+}
+
+// quotesSecret says whether s holds a Secret's value (the classes aside:
+// text they'd mask is masked, never refused).
+func (m *runMask) quotesSecret(s string) bool {
+	return m != nil && m.replacer != nil && m.replacer.Replace(s) != s
+}
+
+// applyClasses masks s with the classes only (a submitted report, whose
+// Secret values were checked already).
+func (m *runMask) applyClasses(s string) string {
+	if m == nil {
+		return s
+	}
+	return maskClasses(m.classes, s)
 }
 
 // cut is how much of streamed text buf may be masked and sent now (plan
-// decision 5, a delta): all of it but a tail that could still begin a
-// value, never ending inside one, and never inside a UTF-8 character. A
-// value split across deltas is so masked whole once its end arrives.
+// decisions 5 and 19, a delta): all of it but a tail that could still
+// begin a value or a class match, never ending inside one, and never
+// inside a UTF-8 character. A value split across deltas is so masked whole
+// once its end arrives.
 func (m *runMask) cut(buf string) int {
-	if m == nil || m.longest == 0 {
+	if m == nil {
+		return len(buf)
+	}
+	c := min(m.secretCut(buf), classCut(m.classes, buf))
+	for c > 0 && c < len(buf) && !utf8.RuneStart(buf[c]) {
+		c--
+	}
+	return max(c, 0)
+}
+
+// secretCut is cut for the Secret values alone.
+func (m *runMask) secretCut(buf string) int {
+	if m.longest == 0 {
 		return len(buf)
 	}
 	c := len(buf) - (m.longest - 1)
@@ -137,10 +191,7 @@ func (m *runMask) cut(buf string) int {
 			}
 		}
 	}
-	for c > 0 && c < len(buf) && !utf8.RuneStart(buf[c]) {
-		c--
-	}
-	return max(c, 0)
+	return c
 }
 
 // secretValues returns the values to mask for an Incident: every string

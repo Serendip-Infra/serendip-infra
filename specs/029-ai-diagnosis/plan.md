@@ -737,8 +737,15 @@ token**, and every later call uses it.
   connection). Spec: `mask: {emails, publicIPs, tokens}`, each a bool,
   default true (a missing record means all on). Secret values have no
   switch.
-- **The masks** (`api/runmask.go`), standard-library `regexp` (RE2,
-  linear time), run after the Secret values:
+- **The masks** (`api/maskclasses.go`, called from `api/runmask.go`),
+  run after the Secret values. Candidates are found by literal and byte
+  scans (an `@`, a run of address characters, a token's prefix) and only
+  they are checked, with `net/netip`, hand-written token matchers, or a
+  standard-library `regexp` anchored at the candidate; every scan is
+  linear (T022: unanchored patterns cost 25x more, and a lazy one per
+  candidate was quadratic). A match never starts inside a JSON escape,
+  and a key block never runs past a JSON string's end, since answers are
+  JSON:
   - **emails:** a conservative `local@domain.tld` → `[email]`;
   - **public IPs:** IPv4 dotted quads and IPv6 parsed with `net/netip`;
     kept when `IsPrivate`, `IsLoopback`, `IsLinkLocalUnicast`,
@@ -752,11 +759,17 @@ token**, and every later call uses it.
   with the classes (not refused, unlike a Secret's value).
 - **Streaming.** `runMask.cut` also holds back a tail that could be the
   start of a class match: everything after the last whitespace, up to
-  512 characters.
+  512 bytes, or 8 KiB when it may begin a token (a JWT is often longer);
+  a `Bearer` word until its value follows; a private-key block until its
+  END line.
+- **Claims fail closed.** What a claim hands back (the Incident, the
+  context, a chat's history) is masked as JSON; if the masked document
+  no longer decodes, it's left out, never handed back unmasked.
 - **Read once per claim.** The settings are read at claim, like the
   Secret values; a change applies to the next run.
-- **The cost:** the patterns run over at most 16 KiB per read; measured
-  in T022's benchmark and recorded as an RP row.
+- **The cost:** measured in T022's benchmark (`go test -bench Mask
+  ./api`): 0.22 ms per 16 KiB read with every class on, against 0.047 ms
+  for Secret values alone (the desktop); RP-144.
 
 ## Files
 

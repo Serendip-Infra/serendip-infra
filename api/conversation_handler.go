@@ -697,11 +697,11 @@ func (h *chatHandler) claim(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	vals, err := secretValues(ctx, h.tree, h.secrets, inc)
+	mask, err := runMaskFor(ctx, h.tree, h.secrets, inc)
 	if err != nil {
-		log.Printf("api: claim of chat answer %s: Secret values unread (request %s): %v", m.Metadata.ID, reqID, err)
+		log.Printf("api: claim of chat answer %s: mask unread (request %s): %v", m.Metadata.ID, reqID, err)
 		WriteProblem(w, http.StatusServiceUnavailable, "secrets not ready",
-			"a chat turn runs only with Secret values masked, and they can't be read right now; retry later", reqID)
+			"a chat turn runs only masked (Secret values and the masking classes), and those can't be read right now; retry later", reqID)
 		return
 	}
 	if !h.sessions.reserve() {
@@ -725,7 +725,7 @@ func (h *chatHandler) claim(w http.ResponseWriter, r *http.Request) {
 	s := &runSession{
 		turn: m.Metadata.ID, conversation: c.Metadata.ID, incident: inc.Metadata.ID,
 		caller: run, actor: runActorPrefix + caller.ID, sponsor: actor,
-		mask: newRunMask(vals), expires: h.now().Add(turnLease),
+		mask: mask, expires: h.now().Add(turnLease),
 		why: map[int]string{}, reasons: map[int]string{}, bodies: map[int]string{}, access: resource.AccessOf(c.Spec.Access),
 	}
 	token, err := h.sessions.add(s)
@@ -892,7 +892,7 @@ func (h *chatHandler) submit(w http.ResponseWriter, r *http.Request) {
 	for i, a := range body.Actions {
 		err := errors.New("no action is allowed")
 		switch {
-		case mask.apply(string(a.Args)) != string(a.Args):
+		case mask.quotesSecret(string(a.Args)):
 			err = errors.New("its arguments quote a Secret's value")
 		case h.action != nil:
 			err = h.action(a.Operation, a.Args)

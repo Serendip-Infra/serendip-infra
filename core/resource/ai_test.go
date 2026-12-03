@@ -42,3 +42,16 @@ func TestValidateAIConnection(t *testing.T) {
 		t.Errorf("defaults: %d, %v", d.Context(), d.Timeout())
 	}
 }
+
+func TestAISettings(t *testing.T) {
+	if got := resource.DefaultAISettingsSpec().Mask; got != (resource.AIMaskClasses{Emails: true, PublicIPs: true, Tokens: true}) {
+		t.Errorf("default mask = %+v, want every class on", got)
+	}
+	if err := resource.ValidateAISettings(resource.Metadata{}, resource.AISettingsSpec{}); err != nil {
+		t.Errorf("every class off: %v, want valid", err)
+	}
+	owned := resource.Metadata{OwnerRefs: []resource.OwnerRef{{Kind: resource.KindProject, ID: "p"}}}
+	if err := resource.ValidateAISettings(owned, resource.DefaultAISettingsSpec()); err == nil {
+		t.Error("owned settings: valid, want refused")
+	}
+}

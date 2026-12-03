@@ -420,18 +420,22 @@ func incidentRoutes() map[string]rule {
 	}
 }
 
-// aiRoutes are spec 029's AI settings (plan decisions 6, 8 and 14). The
-// connection is decided at "/": its writes are Owner-only, as
+// aiRoutes are spec 029's AI settings (plan decisions 6, 8, 14 and 19).
+// The connection and the masking classes are decided at "/": their writes
+// are Owner-only, as
 // Contributor's NotActions hold them back. The work poll needs only a
 // caller: it answers only the jobs the caller may run.
 func aiRoutes() map[string]rule {
 	read, write := policy.Action{Name: policy.ActionAIConnectionRead}, policy.Action{Name: policy.ActionAIConnectionWrite}
+	settingsRead, settingsWrite := policy.Action{Name: policy.ActionAISettingsRead}, policy.Action{Name: policy.ActionAISettingsWrite}
 	return map[string]rule{
 		"GET /v1/ai":                  {action: read, target: targetRoot},
 		"GET /v1/ai/connection":       {action: read, target: targetRoot},
 		"PUT /v1/ai/connection":       {action: write, target: targetRoot},
 		"POST /v1/ai/connection/test": {action: write, target: targetRoot},
 		"GET /v1/ai/work":             {authOnly: true},
+		"GET /v1/ai/settings":         {action: settingsRead, target: targetRoot},
+		"PUT /v1/ai/settings":         {action: settingsWrite, target: targetRoot},
 	}
 }
 

@@ -164,6 +164,7 @@ purpose), **Closed** (fixed).
 | RP-141 | The plugin's interactive session keeps Claude Code's other tools | Security | Accepted | Spec 029 T013 |
 | RP-142 | The local-model package's test override, its root image, and its fixed model cache | Security, correctness | Accepted | Spec 029 T014 |
 | RP-143 | A run at stored access finds less, and the plugin's run waits for a person | Correctness, availability | Accepted | Spec 029 T021 |
+| RP-144 | The masking classes miss some shapes, mask some look-alikes, and cost CPU per read | Security, correctness, performance | Accepted | Spec 029 T022 |
 
 ---
 
@@ -3508,3 +3509,68 @@ The text below is the T013 record.
 - **Revisit:** if most marked runs are continued and then find a cause,
   consider a per-Project default (an Owner's setting) rather than asking
   every time.
+
+## RP-144 — The masking classes miss some shapes, mask some look-alikes, and cost CPU per read
+
+- **Kind:** security, correctness, performance. **Status:** Accepted,
+  2026-12-03 (spec 029 T022, plan decision 19).
+- **What:**
+  - **Missed (false negatives).** The classes are shapes, not a data
+    loss prevention service. Not caught:
+    - an email with a quoted or non-ASCII local part, or a bare domain
+      with no dot;
+    - an IPv6 address with a zone (`fe80::1%eth0` is link-local and kept
+      anyway), or one written in an unusual form;
+    - any token without a known prefix or shape (an opaque API key, a
+      session cookie, a password in a URL);
+    - in a chat answer's stream: a run with no whitespace longer than
+      8 KiB, cut where it must be; a private-key block longer than
+      8 KiB; an unfinished key block followed by another PEM block (only
+      the last BEGIN holds the stream).
+    - a private-key block whose END line is more than 8 KiB away is
+      masked through its base64 lines only.
+    Secret values Serendip holds are masked exactly (RP rows of
+    decision 5); these classes are a second net.
+  - **Masked by mistake (false positives).** A dotted quad that is a
+    version (`1.2.3.4` alone; `v1.2.3.4` and `1.2.3.4.5` are kept), a
+    documentation address (203.0.113.0/24, 2001:db8::/32, which aren't
+    private), an SNMP OID (`1.3.6.1`), a C++-like `a::b` (a valid IPv6
+    address), and `git@github.com` (shaped like an email). Multicast and
+    the broadcast address are kept, like private ones. A runner then
+    sees `[ip]` or `[email]` where the text was harmless; nothing breaks
+    but a finding quoting it reads less well.
+  - **A report is masked, not refused.** A runner's report quoting an
+    email, address or token (from its own knowledge, say) is masked with
+    the classes at submit. A report's prepared action whose arguments
+    hold one gets `[ip]` and the like, and fails the action's check or
+    apply. A chat answer's action arguments aren't masked (they go from
+    the runner to the server, never to a runner); only a Secret's value
+    in them is refused.
+  - **The cost** (`go test -bench Mask ./api`, the desktop's Ryzen 7
+    7840HS, 16 KiB of log lines one in eight carrying a class):
+    Secret values alone 0.047 ms per read (~350 MB/s); with every class
+    0.22 ms per read (~75 MB/s), about 120 KB and 92 allocations. A run
+    reads at most 500 times, so at most ~0.11 s of CPU per run here
+    (roughly 2–3x on the L480). The first version, unanchored RE2
+    patterns, took 5.5 ms per read, and a lazy key-block pattern was
+    quadratic (1 MiB of repeated BEGIN lines: 42 s). Candidates are now
+    found by literal and byte scans and only those are checked; 1 MiB of
+    any repeated candidate takes well under a second
+    (`TestMaskClassesLinear`).
+  - **What can't be masked is left out.** A claim's Incident, context or
+    chat history whose masked JSON no longer decodes (a label in a
+    typed field) is handed back empty, never unmasked. The run still
+    goes on, and reads what it needs through its tools (masked as
+    usual); it may find less.
+  - **Two first writes at once.** The settings are a singleton made by
+    the first PUT (list, then create), as the AI connection is: two
+    concurrent first PUTs could make two records, and the first listed
+    wins. Only an Owner at `/` writes them, rarely.
+- **Why accepted:** the plan's decision 19 (Azure Monitor's
+  ingestion-time transformations): conservative shapes, on by default,
+  an Owner at `/` may turn each off where they hide what a diagnosis
+  needs. Exact matching of Secret values stays the main guarantee.
+- **Revisit:** if a class hides what diagnoses need (most likely
+  public IPs on an install facing the internet), or a false negative is
+  reported; per-Project settings or custom patterns would be the next
+  step (Azure's custom data collection rules).
