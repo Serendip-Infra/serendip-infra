@@ -23,6 +23,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 	"github.com/serendip-infra/serendip-infra/investigate"
+	"github.com/serendip-infra/serendip-infra/providers/ai/llamacpp"
 	"github.com/serendip-infra/serendip-infra/providers/ai/openaicompat"
 	"github.com/serendip-infra/serendip-infra/providers/application/openchoreo"
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
@@ -56,6 +57,11 @@ type kubeWiring struct {
 	cleaners map[resource.Kind]reconcile.CleanupFunc
 	// packages are the optional packages offered (spec 020).
 	packages reconcile.Catalogue
+	// hardware is the nodes' hardware for the AI tier, and models the
+	// inference provider's factory, reaching the local-model package
+	// through the port-forward (spec 029).
+	hardware *hardwareCache
+	models   func(baseURL, apiKey string) ai.ChatModel
 	// runtime reads what Deployments run as, once the platform is ready.
 	runtime *lazyRuntime
 	// schemas checks configuration, once the platform is ready.
@@ -393,7 +399,11 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	obsPackage := &observabilityPackage{Installer: obsInstaller, flowSource: network.waitFlowSource, removing: obsRemoving,
 		removeTracing: tracingInstaller.RemoveCollector, tracingOps: tracingOps}
 	tracingPkg := &tracingPackage{TracingInstaller: tracingInstaller, setEndpoint: endpoint.set, obsRemoving: obsRemoving, ops: tracingOps}
-	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg)
+	hardware := &hardwareCache{client: client}
+	warnTierOverride()
+	localModel := &localModelPackage{Installer: llamacpp.NewInstaller(client),
+		conns: sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus)}
+	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg, localModel, hardware.fits)
 	obsProvider := obsplane.NewProvider(client).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
 	workloads := graph.NewSQLiteGraph(db)
 	cleaners[resource.KindProviderInstance] = registerPackages(db, bus, engine, registry, packages, onReadiness{
@@ -402,7 +412,8 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:       tracingHandle(registry, tracing, obsplane.NewTracing(client)),
 	})
 	return &kubeWiring{secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
-		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing}, nil
+		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
+		hardware: hardware, models: chatModels(client)}, nil
 }
 
 // capabilityInstalled reports whether a ProviderInstance for capability

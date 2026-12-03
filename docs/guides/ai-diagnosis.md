@@ -118,6 +118,34 @@ token. The details (tools left out, limits, how a run ends) are in
   personal use of a subscription. Read them and decide for yourself.
 - **The machine must be on**, and the watcher running.
 
+## The built-in runner with a local model (a GPU node)
+
+Without Claude Code, Serendip's built-in runner can use a model running
+in your cluster: the **local-model package** (llama.cpp's
+`llama-server` with Gemma 4 E4B). It is offered only where a node has a
+GPU with at least 6 GiB free, since on CPU alone an investigation takes
+about 25 minutes (measured on T470-class hardware). `GET /v1/ai` (or
+`serendip ai watchers`) shows your hardware's tier.
+
+- **The GPU's memory must be labelled:** NVIDIA's GPU Feature Discovery
+  (`nvidia.com/gpu.memory`, part of the GPU Operator) or AMD's node
+  labeller (`amd.com/gpu.vram`). Without it the package isn't offered,
+  and the package list says why.
+- **Install it** from the packages page in platform settings (or
+  `serendip provider-instances create` naming provider `llamacpp`,
+  capability `inference`; `serendip packages list` shows whether it's
+  offered). The first start downloads the model (about 5.4 GB). Once
+  it's serving, it sets the AI connection, unless you set one by hand,
+  which it keeps.
+- **It unloads the model** after 10 idle minutes and loads it again on
+  the next request.
+- **Everything stays in the cluster.** Removing the package deletes the
+  model and clears the connection it set.
+
+With no GPU node, connect an OpenAI-compatible endpoint on your LAN
+instead (a machine with a GPU running `llama-server`, Ollama or vLLM)
+on the AI page.
+
 ## What leaves your machine
 
 With the plugin or the watcher, what Claude reads goes to Anthropic as

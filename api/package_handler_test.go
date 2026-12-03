@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -127,5 +128,42 @@ func TestPackages_RacingInstalls(t *testing.T) {
 	}
 	if count[http.StatusCreated] != 1 || count[http.StatusConflict] != n-1 {
 		t.Errorf("status counts = %v, want one 201 and %d 409s", count, n-1)
+	}
+}
+
+// A package whose hardware check fails isn't offered: the list says why,
+// and a new install is refused; once it fits, it installs, and stays
+// installed when it stops fitting (spec 029 T014).
+func TestPackages_Fits(t *testing.T) {
+	var fits sync.Mutex
+	fitErr := errors.New("no GPU with 6 GiB free")
+	check := func(context.Context) error {
+		fits.Lock()
+		defer fits.Unlock()
+		return fitErr
+	}
+	set := func(err error) { fits.Lock(); fitErr = err; fits.Unlock() }
+	c := reconcile.Catalogue{"gpu-model": {Provider: "gpu-model", Capability: "inference", Installer: nopInstaller{}, Requirements: measured, Fits: check}}
+	d := newDeployWorld(t, api.WithPackages(c))
+
+	got := d.do("tok-owner", http.MethodGet, "/v1/packages", nil)
+	if !strings.Contains(got.Body.String(), `"installable":false`) || !strings.Contains(got.Body.String(), "isn't offered here: no GPU") {
+		t.Errorf("list: %s", got.Body)
+	}
+	if got := d.do("tok-owner", http.MethodPost, "/v1/provider-instances", install("gpu-model", "inference")); got.Code != http.StatusBadRequest || !strings.Contains(got.Body.String(), "no GPU") {
+		t.Errorf("install without the hardware: %d %s", got.Code, got.Body)
+	}
+	set(nil)
+	got = d.do("tok-owner", http.MethodPost, "/v1/provider-instances", install("gpu-model", "inference"))
+	if got.Code != http.StatusCreated {
+		t.Fatalf("install: %d %s", got.Code, got.Body)
+	}
+	var inst resource.ProviderInstance
+	json.Unmarshal(got.Body.Bytes(), &inst)
+	set(errors.New("the GPU is gone"))
+	got = d.do("tok-owner", http.MethodGet, "/v1/provider-instances/"+inst.Metadata.ID, nil)
+	json.Unmarshal(got.Body.Bytes(), &inst)
+	if got := d.do("tok-owner", http.MethodPut, "/v1/provider-instances/"+inst.Metadata.ID, inst); got.Code != http.StatusOK {
+		t.Errorf("update after it stopped fitting: %d %s", got.Code, got.Body)
 	}
 }

@@ -60,7 +60,7 @@ func (h *PackageHandler) List(w http.ResponseWriter, r *http.Request) {
 	out := []packageView{}
 	for _, p := range h.catalogue {
 		v := packageView{Package: p, Available: p.Installer != nil, Installable: true}
-		if err := p.Installable(); err != nil {
+		if err := p.Offered(r.Context()); err != nil {
 			v.Installable, v.NotInstallable = false, err.Error()
 		}
 		if u, ok := p.Installer.(reconcile.PackageUsage); ok && installed[p.Provider] {
@@ -92,7 +92,13 @@ func packageValidator(c reconcile.Catalogue, s store.Store[resource.ProviderInst
 		if err := c.Validate(spec); err != nil {
 			return err
 		}
-		if id != "" {
+		if id == "" {
+			// A new install must fit the hardware; one already installed
+			// stays when it stops fitting.
+			if err := c[spec.ProviderID].Offered(ctx); err != nil {
+				return fmt.Errorf("%w: providerId: %v", resource.ErrValidation, err)
+			}
+		} else {
 			// Which package an instance installs is fixed: changing it
 			// would leave the old one installed.
 			current, err := s.Get(ctx, id)

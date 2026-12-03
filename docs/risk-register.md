@@ -162,6 +162,7 @@ purpose), **Closed** (fixed).
 | RP-139 | The built-in runner holds the requester in memory | Correctness | Accepted | Spec 029 T011 |
 | RP-140 | The watcher's relay key is in claude's environment | Security | Accepted | Spec 029 T012 |
 | RP-141 | The plugin's interactive session keeps Claude Code's other tools | Security | Accepted | Spec 029 T013 |
+| RP-142 | The local-model package's test override, its root image, and its fixed model cache | Security, correctness | Accepted | Spec 029 T014 |
 
 ---
 
@@ -3448,3 +3449,32 @@ The text below is the T013 record.
   the same session that the spec asks for.
 - **Revisit:** if Claude Code lets a skill restrict tools, or when live
   runs (T018) show the model reaching for other tools.
+
+---
+## RP-142 — The local-model package's test override, its root image, and its fixed model cache
+
+- **Kind:** security, correctness. **Status:** Accepted, 2026-12-03
+  (spec 029 T014).
+- **What:**
+  - **The override.** `SERENDIP_TEST_AI_TIER_FITS=1` on `serendipd`
+    offers the local-model package on any hardware, so its install path
+    can be checked on a node with no GPU (the desktop's kind). With it, a
+    CPU-only node runs the CPU build, about 25 minutes per investigation
+    (T001). It changes only the package's offer, never the tier that
+    readiness and `GET /v1/ai` report, and `serendipd` logs a warning at
+    start while it's set.
+  - **The image runs as root** (llama.cpp's server images set no user).
+    The container drops every capability, can't gain privileges, uses
+    the runtime's seccomp profile and gets no service-account token. It
+    writes only its model cache.
+  - **Its disk is the model cache**, a 10 Gi volume holding the 5.4 GB
+    model, fixed rather than growing, so `Requirements.Disk` (growth,
+    retention, budget) doesn't describe it; the requirement's note
+    states it.
+- **Why accepted:** the override is the only way to exercise the install
+  path without a GPU node, and it can't make readiness claim a tier it
+  doesn't have. Running as a non-root user needs a volume owned by that
+  user, which `local-path` doesn't arrange (no `fsGroup` support).
+- **Revisit:** when a GPU node exists (measure the GPU build; drop the
+  override if a fake GPU node can stand in), or if llama.cpp's images
+  gain a non-root user.

@@ -544,6 +544,40 @@ token**, and every later call uses it.
   GPU, so criterion 10 runs against `llama-server` started by hand on
   the desktop.
 
+- **As built (T014, 2026-12-03).** Where it differs from the above:
+  - **A GPU build, by vendor.** A package offered only on a GPU must run
+    on it, so the image follows the best node's GPU: CUDA 12 for
+    `nvidia.com/gpu`, ROCm for `amd.com/gpu` (one GPU requested), and
+    the CPU build only when the tier check is overridden for a test
+    (`SERENDIP_TEST_AI_TIER_FITS=1`). This replaces the plan's "no
+    GPU-image variant" (Not done). All three are llama.cpp v1.1.0,
+    pinned by digest (`providers/ai/llamacpp/VERSIONS.md`); T001's
+    `b12845` has no image tag.
+  - **GPU memory** comes from node labels: GPU Feature Discovery's
+    `nvidia.com/gpu.memory`, AMD's `amd.com/gpu.vram` (or the legacy
+    key). A GPU without the label is `tooSmall`, and the package list
+    says why.
+  - **Offered by the catalogue:** `reconcile.Package.Fits` (new, core)
+    is the hardware check. `GET /v1/packages` shows it as not
+    installable with the reason, and a new install is refused; an
+    installed package stays if it stops fitting.
+  - **The connection.** Once Ready, the package sets the connection
+    (`source: package`, base URL `http://llama-server.serendip-llm.svc:8080/v1`,
+    model `gemma-4-e4b`) only when there's none, or only the one its own
+    removal cleared (an empty spec, which no person's PUT can make). One
+    set by hand is kept (the install's message says so), and the
+    package's own as a person changed or disabled it is never undone by
+    a reconcile. Removal clears the package's own rather than deleting
+    it (a delete needs an Approval).
+  - **The image's GPU build is chosen once:** the running Deployment's
+    image decides it after the first install, so a GPU label that drops
+    out for a moment never swaps the build. The inference factory dials that
+    base URL through the port-forward and reads the key from the
+    package's Kubernetes Secret, so the key never enters the store.
+  - **The pod:** `Recreate`, a 10 Gi PVC (`LLAMA_CACHE`), the key as a
+    0400 file, a `/health` readiness probe, memory limit 6 GiB, model
+    Gemma 4 E4B Q4_K_M with `--no-mmproj`.
+
 ### 15. The curated context and past Incidents
 
 - **The method and the context** live in one place. The method text is
@@ -820,7 +854,8 @@ MCP SDK.
   - more than one built-in connection;
   - running several built-in jobs in parallel;
   - a vector store;
-  - a GPU-image variant of the package (a LAN endpoint covers GPUs);
+  - ~~a GPU-image variant of the package~~ (built in T014 after all:
+    a GPU-only package needs a GPU build);
   - persisting run sessions across a restart;
   - MCP elicitation.
 

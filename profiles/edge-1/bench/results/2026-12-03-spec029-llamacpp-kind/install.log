@@ -1,0 +1,31 @@
+=== RUN   TestLiveInstall
+    live_test.go:56: 0s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 20s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 40s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 1m0s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 1m20s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 1m40s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 2m0s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 2m20s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 2m40s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 3m1s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 3m21s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 3m41s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 4m1s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 4m21s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 4m41s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 5m1s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 5m21s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 5m41s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 6m1s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 6m21s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 6m41s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 7m1s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 7m21s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 7m41s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:56: 8m1s: starting llama-server; the first start downloads the model (about 5.4 GB)
+    live_test.go:53: ready after 8m21s: llama-server is serving gemma-4-e4b; it unloads the model after 10 idle minutes
+    live_test.go:83: completion in 1.428s: "ready"
+--- PASS: TestLiveInstall (502.76s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/providers/ai/llamacpp	504.712s

@@ -162,12 +162,17 @@ func run() error {
 	}
 	// The inference capability (spec 029): the connection test reaches the
 	// endpoint through the OpenAI-compatible provider.
-	serverOpts = append(serverOpts, api.WithChatModels(openAICompatible))
+	models := openAICompatible
+	if kube != nil {
+		models = kube.models
+		serverOpts = append(serverOpts, api.WithAIHardware(kube.hardware.hardware))
+	}
+	serverOpts = append(serverOpts, api.WithChatModels(models))
 	// The built-in runner (spec 029 T011) needs the Secrets capability:
 	// a run is never sent unmasked.
 	var runner *builtInRunner
 	if kube != nil {
-		runner = wireBuiltInRunner(bus, openAICompatible)
+		runner = wireBuiltInRunner(bus, models)
 		serverOpts = append(serverOpts, runner.serverOptions()...)
 	}
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)

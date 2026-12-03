@@ -12,6 +12,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
+	"github.com/serendip-infra/serendip-infra/providers/ai/llamacpp"
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
 	obsplane "github.com/serendip-infra/serendip-infra/providers/observability/openchoreo"
 )
@@ -62,8 +63,19 @@ var observabilityDiskRule = reconcile.BuiltInAlertRule{
 // on. The catalogue refuses any package without measured Requirements:
 // builds' were measured in spec 022's T013, observability's in spec 023's
 // T012, and tracing's in spec 025's T013.
-func packageCatalogue(builds, observability, tracing reconcile.PackageInstaller) reconcile.Catalogue {
+//
+// The local-model package (spec 029) is offered only where fits says the
+// hardware takes it: a node with a GPU at the fitsUseful tier.
+func packageCatalogue(builds, observability, tracing, localModel reconcile.PackageInstaller, fits func(context.Context) error) reconcile.Catalogue {
 	return reconcile.Catalogue{
+		"llamacpp": {
+			Provider: "llamacpp", Capability: capInference,
+			Description:  "A local model (llama.cpp, Gemma 4 E4B) for the built-in AI runner; offered only on a node with a GPU",
+			Installer:    localModel,
+			Requirements: llamacpp.Requirements,
+			Removal:      localModelRemoval,
+			Fits:         fits,
+		},
 		"openchoreo-workflow-plane": {
 			Provider: "openchoreo-workflow-plane", Capability: capBuild,
 			Description:  "Builds container images from source in the cluster",
