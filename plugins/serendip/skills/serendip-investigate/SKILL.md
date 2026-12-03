@@ -153,6 +153,18 @@ find what caused it, with evidence, and say what a person could do next.
 - **For a bad release, the first fix to consider is promoting the
   previous, working release back** to the environment (roll back).
   Never suggest promoting the broken release again.
+- **Where the working release is:** a Deployment's `status.release` is
+  the last release that became ready there, and `status.history` the
+  ones it ran before, newest first. When a newer release (a new image
+  or a configuration change) never became ready, `status.release` is
+  still the working one. Roll back by preparing `deployments_update`
+  with `spec.release` set to it. Its arguments are the Deployment's ID
+  and the whole document, as you read it, with only `spec.release`
+  changed: `{"id": "<Deployment ID>", "resource": {"metadata": {"name":
+  …, "ownerRefs": […], "resourceVersion": N}, "spec": {"component": …,
+  "release": "<working release>", "overrides": …}}}`.
+  `deployments_promote` copies a release to another Environment, so it
+  doesn't roll back.
 - A recommendation may carry a prepared action, only one of:
   `deployments_promote`, `deployments_update` or `components_update`,
   with its arguments. A person applies it under their own roles.

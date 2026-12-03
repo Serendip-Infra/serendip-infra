@@ -1,7 +1,11 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -50,44 +54,55 @@ func fakeRunWorld(t *testing.T) (*world, *runAPI) {
 }
 
 // serendip mcp --investigate lists only the tool set and the run tools;
-// before a claim it reads with the person's delegated token, after one
-// with the run token, which the model never sees; a submit ends the run.
+// before a claim it reads with the person's delegated token only what
+// finds a run (any other read is refused without a call: it would go
+// unmasked, spec 029 T017), after one with the run token, which the model
+// never sees; a submit ends the run, and reads are refused again.
 func TestMCPInvestigateMode(t *testing.T) {
 	w, f := fakeRunWorld(t)
 	w.signIn(t)
 	r, got := w.session(t, nil, []string{"--investigate"},
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+meta+`}}`,
 		call(2, "incidents_get", `{"id":"i1"}`),
-		call(3, "investigation_claim", `{"id":"i1","iid":"v1"}`),
-		call(4, "incidents_get", `{"id":"i1"}`),
-		call(5, "investigation_submit", `{"id":"i1","iid":"v1","report":{"summary":"s"}}`),
-		call(6, "incidents_get", `{"id":"i1"}`),
+		call(3, "incidents_investigations_list", `{"id":"i1"}`),
+		call(4, "investigation_claim", `{"id":"i1","iid":"v1"}`),
+		call(5, "incidents_get", `{"id":"i1"}`),
+		call(6, "investigation_submit", `{"id":"i1","iid":"v1","report":{"summary":"s"}}`),
+		call(7, "incidents_get", `{"id":"i1"}`),
+		call(8, "incidents_list", `{}`),
 	)
-	if r.code != exitOK || len(got) != 6 {
+	if r.code != exitOK || len(got) != 8 {
 		t.Fatalf("serendip mcp --investigate: %d %v %s", r.code, got, r.stderr)
 	}
 	tools := got[1]["result"].(map[string]any)["tools"].([]any)
 	if want := len(catalog.InvestigationTools()) + 3; len(tools) != want {
 		t.Errorf("%d tools listed, want %d", len(tools), want)
 	}
-	text, isErr := toolText(t, got[3])
+	if text, isErr := toolText(t, got[2]); !isErr || !strings.Contains(text, "claim the investigation first") {
+		t.Errorf("a read before the claim: %v %q", isErr, text)
+	}
+	text, isErr := toolText(t, got[4])
 	if isErr || strings.Contains(text, "srun_") || !strings.Contains(text, "leaseExpiresAt") {
 		t.Errorf("claim answer: %v %q", isErr, text)
 	}
+	if text, isErr := toolText(t, got[7]); !isErr || !strings.Contains(text, "has ended") {
+		t.Errorf("a read after the submit: %v %q", isErr, text)
+	}
 	calls := f.calls()
+	// investigations list, claim, get, submit, incidents list.
 	if len(calls) != 5 {
 		t.Fatalf("calls %v", calls)
 	}
 	cred := func(i int) string { return calls[i][strings.LastIndex(calls[i], " ")+1:] }
 	if c := cred(0); c == "srun_secret" || c == "" {
-		t.Errorf("read before the claim used %q, want the delegated token", c)
+		t.Errorf("finding the run used %q, want the delegated token", c)
 	}
 	for _, i := range []int{2, 3} {
 		if cred(i) != "srun_secret" {
 			t.Errorf("after the claim, %s", calls[i])
 		}
 	}
-	if c := cred(4); c == "srun_secret" || c != cred(0) {
+	if c := cred(4); c == "srun_secret" || c != cred(0) || !strings.HasPrefix(calls[4], "GET /v1/incidents ") {
 		t.Errorf("after the submit, %s", calls[4])
 	}
 }
@@ -171,5 +186,40 @@ func TestMCPAutoStart(t *testing.T) {
 		if (err == nil) != c.ok || (c.ok && o.autoStart != c.on) {
 			t.Errorf("%v: autoStart %v, %v", c.args, o.autoStart, err)
 		}
+	}
+}
+
+// findsRun lets through only the reads that find a run to claim.
+func TestFindsRun(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/v1/incidents":                          true,
+		"/v1/incidents?limit=20":                 true,
+		"/v1/incidents/i1/investigations":        true,
+		"/v1/incidents/i1/investigations/v1":     true,
+		"/v1/incidents/i1":                       false,
+		"/v1/incidents/i1/timeline":              false,
+		"/v1/incidents/i1/comments":              false,
+		"/v1/incidents//investigations":          false,
+		"/v1/incidents/i1/investigations/v1/run": false,
+		"/v1/deployments/d1/logs":                false,
+	} {
+		if got := findsRun(catalog.Request{Method: http.MethodGet, Path: path}); got != want {
+			t.Errorf("findsRun(%s) = %v, want %v", path, got, want)
+		}
+	}
+}
+
+// A session that ended because its connection was closed isn't logged;
+// other errors are.
+func TestClosedQuiet(t *testing.T) {
+	var b strings.Builder
+	l := slog.New(closedQuiet{slog.NewTextHandler(&b, nil)})
+	l.Error("server session ended with error", "error", fmt.Errorf("close tcp: %w", net.ErrClosed))
+	if b.Len() != 0 {
+		t.Errorf("a closed connection was logged: %s", b.String())
+	}
+	l.With("k", "v").Error("server session ended with error", "error", errors.New("boom"))
+	if !strings.Contains(b.String(), "boom") {
+		t.Errorf("another error wasn't logged: %q", b.String())
 	}
 }

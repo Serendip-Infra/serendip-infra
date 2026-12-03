@@ -78,7 +78,6 @@ type chatHandler struct {
 	atomic   store.Atomic
 	msgsTx   store.TxCreator[resource.IncidentMessageSpec, resource.IncidentMessageStatus]
 	sessions *runSessions
-	tree     ownership
 	secrets  runSecrets
 	watchers *watchers
 	builtIn  BuiltInRunner
@@ -718,7 +717,7 @@ func (h *chatHandler) claim(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	mask, err := runMaskFor(ctx, h.tree, h.secrets, inc)
+	mask, err := runMaskFor(ctx, h.secrets)
 	if err != nil {
 		log.Printf("api: claim of chat answer %s: mask unread (request %s): %v", m.Metadata.ID, reqID, err)
 		WriteProblem(w, http.StatusServiceUnavailable, "secrets not ready",

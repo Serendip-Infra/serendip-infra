@@ -38,7 +38,7 @@ func escHTML(s string) string {
 // Without the Secrets capability a claim can't be masked, so it's refused
 // (503) before anything is claimed.
 func TestSecretValuesWithoutCapability(t *testing.T) {
-	_, err := secretValues(context.Background(), nil, runSecrets{}, resource.Incident{})
+	_, err := secretValues(context.Background(), runSecrets{})
 	if !errors.Is(err, errNoSecrets) || !strings.Contains(err.Error(), "masked") {
 		t.Errorf("err = %v", err)
 	}

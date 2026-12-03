@@ -12,15 +12,16 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 )
 
 // Secret values masked before they're sent (specs/029-ai-diagnosis plan
-// decision 5). At claim the server reads the values of the Secrets in the
-// Incident's Projects, keeps them only in the run session's memory, and
+// decision 5). At claim the server reads the values of every Secret it
+// holds (not only the Incident's Projects': a run reads with the claimant's
+// roles, which can span Projects; spec 029 T017), keeps them only in the
+// run session's memory, and
 // replaces each exact match, and its JSON-escaped forms, with
 // "[secret: NAME]" in every body the session is answered with. Masking
 // comes before a body enters the read log, so an excerpt can never carry a
@@ -35,20 +36,21 @@ type secretValueReader interface {
 	ReadValue(ctx context.Context, id string) (map[string]any, error)
 }
 
-// runSecrets is what a claim reads Secret values through. names looks up
-// a Secret's name for the mask's label (its ID when nil or unknown).
-// classes reads the masking classes switched on (every class when nil).
+// runSecrets is what a claim reads Secret values through. ids lists every
+// Secret's ID. names looks up a Secret's name for the mask's label (its ID
+// when nil or unknown). classes reads the masking classes switched on
+// (every class when nil).
 type runSecrets struct {
+	ids     func(ctx context.Context) ([]string, error)
 	values  secretValueReader
 	names   func(ctx context.Context, id string) (string, bool)
 	classes func(ctx context.Context) (resource.AIMaskClasses, error)
 }
 
-// runMaskFor builds a run's mask at claim: the Secret values of the
-// Incident's Projects and the classes as they're set now. A change to
-// either applies to the next run.
-func runMaskFor(ctx context.Context, tree ownership, secrets runSecrets, inc resource.Incident) (*runMask, error) {
-	vals, err := secretValues(ctx, tree, secrets, inc)
+// runMaskFor builds a run's mask at claim: every Secret's values and the
+// classes as they're set now. A change to either applies to the next run.
+func runMaskFor(ctx context.Context, secrets runSecrets) (*runMask, error) {
+	vals, err := secretValues(ctx, secrets)
 	if err != nil {
 		return nil, err
 	}
@@ -194,98 +196,46 @@ func (m *runMask) secretCut(buf string) int {
 	return c
 }
 
-// secretValues returns the values to mask for an Incident: every string
-// leaf of every Secret in the Projects it touches (its owner, and the
-// Projects above what it affects). A Secret with no value yet is skipped;
-// any other failure refuses the claim, since the run would go unmasked.
-func secretValues(ctx context.Context, tree ownership, secrets runSecrets, inc resource.Incident) ([]maskedValue, error) {
-	if secrets.values == nil {
+// secretValues returns the values to mask: every string leaf of every
+// Secret Serendip holds. A run reads with its claimant's roles, which can
+// reach any Project, so the Incident's own Projects aren't enough (found
+// live in spec 029 T017). A Secret with no value yet is skipped; any other
+// failure refuses the claim, since the run would go unmasked.
+func secretValues(ctx context.Context, secrets runSecrets) ([]maskedValue, error) {
+	if secrets.values == nil || secrets.ids == nil {
 		return nil, errNoSecrets
 	}
-	projects, err := incidentProjects(ctx, tree, inc)
+	ids, err := secrets.ids(ctx)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("the Secrets: %w", err)
 	}
 	var out []maskedValue
 	seen := map[string]bool{}
-	for _, p := range projects {
-		under, err := tree.Descendants(ctx, graph.ResourceRef{Kind: resource.KindProject, ID: p})
-		if err != nil {
-			return nil, fmt.Errorf("the Secrets of Project %s: %w", p, err)
-		}
-		for _, ref := range under {
-			if ref.Kind != resource.KindSecret || seen[ref.ID] {
-				continue
-			}
-			seen[ref.ID] = true
-			val, err := secrets.values.ReadValue(ctx, ref.ID)
-			switch {
-			case errors.Is(err, store.ErrNotFound):
-				continue
-			case errors.Is(err, reconcile.ErrProviderNotReady):
-				return nil, errNoSecrets
-			case err != nil:
-				return nil, fmt.Errorf("the value of Secret %s: %w", ref.ID, err)
-			}
-			name := ref.ID
-			if secrets.names != nil {
-				if n, ok := secrets.names(ctx, ref.ID); ok {
-					name = n
-				}
-			}
-			for _, leaf := range stringLeaves(val) {
-				out = append(out, maskedValue{name: name, value: leaf})
-			}
-		}
-	}
-	return out, nil
-}
-
-// incidentProjects are the Projects an Incident touches: its owner, and
-// the nearest Project above each resource it affects.
-func incidentProjects(ctx context.Context, tree ownership, inc resource.Incident) ([]string, error) {
-	var out []string
-	add := func(id string) {
-		if id != "" && !slices.Contains(out, id) {
-			out = append(out, id)
-		}
-	}
-	for _, o := range inc.Metadata.OwnerRefs {
-		if o.Kind == resource.KindProject {
-			add(o.ID)
-		}
-	}
-	for _, s := range inc.Status.Affected {
-		p, err := projectAbove(ctx, tree, graph.ResourceRef{Kind: s.Kind, ID: s.ID})
-		if err != nil {
-			return nil, err
-		}
-		add(p)
-	}
-	return out, nil
-}
-
-// projectAbove walks owners up from ref to the first Project ("" if none).
-func projectAbove(ctx context.Context, tree ownership, ref graph.ResourceRef) (string, error) {
-	seen := map[graph.ResourceRef]bool{}
-	queue := []graph.ResourceRef{ref}
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		if cur.Kind == resource.KindProject {
-			return cur.ID, nil
-		}
-		if seen[cur] || len(seen) > 64 {
+	for _, id := range ids {
+		if seen[id] {
 			continue
 		}
-		seen[cur] = true
-		owners, err := tree.Owners(ctx, cur)
-		if err != nil {
-			return "", fmt.Errorf("the owners of %s %s: %w", cur.Kind, cur.ID, err)
+		seen[id] = true
+		val, err := secrets.values.ReadValue(ctx, id)
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			continue
+		case errors.Is(err, reconcile.ErrProviderNotReady):
+			return nil, errNoSecrets
+		case err != nil:
+			return nil, fmt.Errorf("the value of Secret %s: %w", id, err)
 		}
-		queue = append(queue, owners...)
+		name := id
+		if secrets.names != nil {
+			if n, ok := secrets.names(ctx, id); ok {
+				name = n
+			}
+		}
+		for _, leaf := range stringLeaves(val) {
+			out = append(out, maskedValue{name: name, value: leaf})
+		}
 	}
-	return "", nil
+	return out, nil
 }
 
 // stringLeaves are the string values anywhere in v.

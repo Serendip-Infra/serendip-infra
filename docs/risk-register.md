@@ -165,6 +165,8 @@ purpose), **Closed** (fixed).
 | RP-142 | The local-model package's test override, its root image, and its fixed model cache | Security, correctness | Accepted | Spec 029 T014 |
 | RP-143 | A run at stored access finds less, and the plugin's run waits for a person | Correctness, availability | Accepted | Spec 029 T021 |
 | RP-144 | The masking classes miss some shapes, mask some look-alikes, and cost CPU per read | Security, correctness, performance | Accepted | Spec 029 T022 |
+| RP-145 | The console's JS budget is nearly spent, and Apply's permission check is a guess | Performance, correctness | Accepted | Spec 029 T015 |
+| RP-146 | A claim reads every Secret's value, and the plugin's reads wait for its claim | Performance, availability | Accepted | Spec 029 T017 |
 
 ---
 
@@ -3112,7 +3114,9 @@ The text below is the T013 record.
 - **Kind:** data exposure. **Status:** Accepted, 2026-12-01 (spec 029
   plan decision 5).
 - **What:** masking replaces exact matches (and JSON-escaped forms) of
-  the values of Secrets in the Incident's Projects. A credential an
+  the values of every Secret Serendip holds (the Incident's Projects
+  only, until spec 029 T017 found that a run's reads reach further;
+  RP-146). A credential an
   application logs that isn't a Serendip Secret, a transformed value
   (base64, URL-encoded, split across lines), and any value under 6
   characters reach the model unmasked.
@@ -3574,6 +3578,11 @@ The text below is the T013 record.
   public IPs on an install facing the internet), or a false negative is
   reported; per-Project settings or custom patterns would be the next
   step (Azure's custom data collection rules).
+- **Seen live (spec 029 T017):** the emails class masked
+  `orders@db.t029.svc` inside a `postgres://orders@db.t029.svc:5432/…`
+  URL. The runner then declined to prepare a `components_update`, since
+  writing back what it read would put the label in the env. Advice in
+  words still came through.
 
 ## RP-145 — The console's JS budget is nearly spent, and Apply's permission check is a guess
 
@@ -3598,3 +3607,33 @@ The text below is the T013 record.
   scripts) rather than raising the budget. If people report Apply
   refusals, have the read view say which action the prepared request
   needs.
+
+## RP-146 — A claim reads every Secret's value, and the plugin's reads wait for its claim
+
+- **Kind:** performance, availability. **Status:** Accepted, 2026-12-03
+  (spec 029 T017).
+- **What:** two fixes from T017's live check, each with a cost.
+  - **Every Secret is masked.** A run reads with its claimant's roles,
+    and an Owner's reach every Project. On kind, a run on a t014
+    Incident read t029's payments-api log, and the t029 Secret's value
+    came back unmasked: the mask held only the Incident's Projects'
+    Secrets. Now each claim (and each chat turn) reads the value of
+    every Secret through the Secrets capability. The cost grows with
+    the number of Secrets: one OpenBao read each, at claim, held in
+    the session's memory for its life.
+  - **The plugin reads only through its run.** `serendip mcp
+    --investigate` sent reads before a claim with the person's
+    delegated token: unmasked, past the access level, and in no read
+    log. On kind, a resumed `claude -p` session (a new MCP process,
+    so no run token) read a Deployment's events that way. Now, before
+    a claim and after its submit, only the reads that find a run
+    (Incidents, investigations) go out; any other read answers "claim
+    the investigation first". A session whose MCP server restarts
+    mid-run can't read or submit any more: its run goes back to
+    pending when the lease ends, and a new session claims it.
+- **Why accepted:** an unmasked value or an ungated read is the failure
+  the spec exists to prevent; the cost is a few milliseconds per Secret
+  per claim on the platforms Serendip targets.
+- **Revisit:** if claims slow down with many Secrets (hundreds), mask
+  per Project as a read reaches it, or cache values between claims with
+  a version check.

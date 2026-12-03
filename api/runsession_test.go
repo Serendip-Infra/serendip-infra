@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -172,6 +173,40 @@ func TestRunSession_RefusesWritesAndOtherReads(t *testing.T) {
 	}
 }
 
+// A Secret of another Project is masked too: a run reads with its
+// claimant's roles, which can reach beyond the Incident's Projects (found
+// live in spec 029 T017: a run on one Project's Incident read another's
+// log, and its Secret came back unmasked).
+func TestRunSession_MasksOtherProjectsSecrets(t *testing.T) {
+	w := newRunWorld(t)
+	const other = "other-project-value-42"
+	var proj resource.Project
+	raw := w.send(t, "tok-owner", http.MethodPost, "/v1/projects", map[string]any{"metadata": map[string]any{"name": "elsewhere"}, "spec": map[string]any{}}, http.StatusCreated)
+	if err := json.Unmarshal(raw, &proj); err != nil {
+		t.Fatal(err)
+	}
+	w.send(t, "tok-owner", http.MethodPost, "/v1/authorization/roleAssignments",
+		assignment(resource.PrincipalPerson, "sub-owner", policy.SecretsOfficerRoleID, resource.Scope{Kind: resource.KindProject, ID: proj.Metadata.ID}), http.StatusCreated)
+	sec, err := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](w.db, resource.KindSecret).Create(
+		audit.WithActor(context.Background(), "person:owner"), resource.Secret{
+			Metadata: resource.Metadata{Name: "elsewhere-key", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindProject, ID: proj.Metadata.ID}}},
+			Spec:     resource.SecretSpec{Path: "elsewhere/key"},
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.send(t, "tok-owner", http.MethodPost, "/v1/secrets/"+sec.Metadata.ID+"/value",
+		map[string]any{"data": map[string]any{"key": other}}, http.StatusOK)
+	w.rt.lines = append(w.rt.lines, reconcile.LogLine{Time: time.Now().UTC(), Instance: "web-1", Line: "calling elsewhere with " + other})
+
+	run := w.claim(t, "tok-logreader", w.start(t))
+	got := w.do(run, http.MethodGet, "/v1/deployments/"+w.dep+"/logs", nil)
+	body := got.Body.String()
+	if got.Code != http.StatusOK || strings.Contains(body, other) || !strings.Contains(body, "[secret: elsewhere-key]") {
+		t.Fatalf("logs: %d %s", got.Code, body)
+	}
+}
+
 // Criteria 8 and 7 (unit): a log line holding a Project Secret's value
 // comes back masked, a submit quoting the value is refused, and an
 // injected instruction changes nothing.
@@ -274,6 +309,23 @@ func TestRunSession_UnreadableNamesLogs(t *testing.T) {
 	if len(inv.Status.Unreadable) != 1 || !strings.Contains(inv.Status.Unreadable[0].Why, policy.ActionComponentLogsRead) ||
 		inv.Status.Unreadable[0].Target == nil || inv.Status.Unreadable[0].Target.ID != w.dep {
 		t.Errorf("unreadable: %+v", inv.Status.Unreadable)
+	}
+	// The person who ran it may read the Deployment, so their own view
+	// says the run couldn't read its logs (found live in T017: it showed
+	// only {hidden}); the logs themselves were never read.
+	raw := w.send(t, "tok-responder", http.MethodGet, "/v1/incidents/"+w.incident+"/investigations/"+iid, nil, http.StatusOK)
+	var v struct {
+		Status struct {
+			Unreadable []map[string]any `json:"unreadable"`
+			Path       []map[string]any `json:"path"`
+		} `json:"status"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil || len(v.Status.Unreadable) != 1 || v.Status.Unreadable[0]["hidden"] != nil ||
+		!strings.Contains(fmt.Sprint(v.Status.Unreadable[0]["why"]), policy.ActionComponentLogsRead) {
+		t.Errorf("the responder's view: %s (%v)", raw, err)
+	}
+	if strings.Contains(string(raw), runSecretValue) || strings.Contains(string(raw), runInjection) {
+		t.Errorf("a log line in the responder's view: %s", raw)
 	}
 }
 

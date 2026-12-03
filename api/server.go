@@ -581,7 +581,14 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// comment).
 	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
 	aiSettingsStore := sqlite.NewStore[resource.AISettingsSpec, resource.AISettingsStatus](db, resource.KindAISettings).SetBus(bus)
-	runSecretsFor := runSecrets{names: func(ctx context.Context, id string) (string, bool) {
+	runSecretsFor := runSecrets{ids: func(ctx context.Context) ([]string, error) {
+		all, err := secretStore.List(ctx, store.ListOptions{})
+		ids := make([]string, 0, len(all))
+		for _, s := range all {
+			ids = append(ids, s.Metadata.ID)
+		}
+		return ids, err
+	}, names: func(ctx context.Context, id string) (string, bool) {
 		sec, err := secretStore.Get(ctx, id)
 		return sec.Metadata.Name, err == nil
 	}, classes: maskClassesFrom(aiSettingsStore)}
@@ -591,7 +598,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	}
 	// Investigation runs (spec 029): claimed, renewed, released and
 	// submitted through run sessions, masked with the Secrets' values.
-	(&runHandler{sessions: opts.runs, incidents: incidentStore, tree: graph.NewSQLiteGraph(db), secrets: runSecretsFor, action: preparedAction}).Register(apiMux)
+	(&runHandler{sessions: opts.runs, incidents: incidentStore, secrets: runSecretsFor, action: preparedAction}).Register(apiMux)
 	// Investigations for people, past causes (spec 029).
 	(&investigationsHandler{incidents: incidentStore, invs: investigationStore(db, bus), writer: opts.investigations,
 		inner: opts.inner, builtIn: opts.builtIn, now: time.Now}).Register(apiMux)
@@ -628,7 +635,6 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		atomic:    sqlite.NewDB(db),
 		msgsTx:    msgStore,
 		sessions:  opts.runs,
-		tree:      graph.NewSQLiteGraph(db),
 		secrets:   runSecretsFor,
 		watchers:  aiH.watchers,
 		builtIn:   opts.builtIn,

@@ -175,3 +175,108 @@ row).
 **Verify:** `npm test` (267) and `npm run build` (153.2 KiB gz of 160):
 **pass**; `go test ./api/ ./cmd/... ./mcp/...`: **pass**; live on kind
 through the watcher (streams, cancels, no runner): **pass**.
+
+## T017: live acceptance on kind (in progress, 2026-12-03)
+
+**Setup:** kind `serendip-t018`, serendipd on :8088 (the T016 build;
+**not yet restarted with T017's fixes**, see below). Seeded with
+`specs/029-ai-diagnosis/seed/` (`Dockerfile` + `app.sh`: a busybox
+"orders-api" whose own variables make each fault real; `seed.py up`,
+`config-change`, `auto`): Project t029, Environment t029-dev,
+Application t029-shop, Secret t029-payments, Components orders-api,
+cart-api, catalog-api, web, payments-api and inventory-api, each with a
+critical restarts rule (above 2 in 10 min). The image was imported into
+the node with `docker save` + `ctr import`. The `verifier` key was given
+Secrets Officer on t029 to write the Secret's value.
+
+**The plugin** ran headless in Claude Code 2.1.335 with the user's
+subscription, from a scratch folder (`claude -p
+"/serendip:serendip-investigate INC-n" --plugin-dir plugins/serendip
+--allowedTools "mcp__plugin_serendip_serendip__*"`; the repo root's
+`serendip.exe` makes Claude Code refuse the plugin's server there). For
+the in-session access question, `drive.py` keeps one `claude` process
+open (stream-json in and out), runs the `! serendip … access --cluster`
+line the skill gives, and answers "done". Transcripts and helpers are in
+the session scratchpad (`pr/`).
+
+### Criterion 4: the four seeded faults, with the plugin: 4 of 4
+
+| Fault | Incident | Result | Confidence | Evidence cited |
+|---|---|---|---|---|
+| A missing variable (cart-api, no `DATABASE_URL`) | INC-2, opened by its rule | named | high | the stored log line `fatal: required variable DATABASE_URL is not set` [read 3], the Component's env [read 4] |
+| Running out of memory (catalog-api, `CACHE_MB=512` under a 256 MiB limit) | INC-3, by its rule | named | high | the "warming … 512 MiB" log line, the limit, memory climbing to ~215 MiB before each restart (metrics) |
+| A bad image (web, `nginx:1.27-alpne`) | INC-4, by hand (no restarts to fire on) | named, after cluster access was allowed in the session | high | the Component's image [read 2], events `ErrImagePull` / "not found" [reads 7, 8], `ProgressDeadlineExceeded` |
+| A crash after a configuration change (orders-api, `LISTEN_PORT` → `"eighty"` at 12:50:50Z) | INC-7, by its rule | named | high | the timeline's env change [read 1], `fatal: LISTEN_PORT must be a number, got "eighty"` [read 6] |
+
+Each got a matching recommendation (set the variable, lower the cache or
+raise the limit, fix the tag, set the port back or roll back). None
+attached a prepared action: the runner judged it couldn't build one
+safely (no release list; see "Found" 4). Runs cost $0.37 to $0.54 each.
+
+### Checked so far
+
+| # | Check | Result |
+|---|---|---|
+| 3 | The plugin on a seeded Incident | PASS: INC-2's run (`01a23bf5-5d93-…`) submitted a valid report in 12 turns. Audit rows: the start (person:admin, cli), **one claim** (agent:serendip-mcp), one lease renewal (system:investigations), **one submit** (agent:investigation); its 4 reads are in `status.path`, not audited |
+| 6 | Read-only at the server | PASS: with a run token (INC-1, `01a23bf7-5560-…`), promote, delete a Component, set a variable, read a Secret's value, change the Incident's status and judge its own run were each `403 … isn't in it`; reading a Deployment was 200. The plugin's MCP offers no write tool |
+| 19 | A `stored` run refused cluster reads | PASS at the server: events, runtime and live logs each `403 urn:serendip:problem:needs-cluster-access`; the run token raising its own level `403`. **With the plugin**: INC-4's run (`01a23bfd-5fc0-…`) was refused events, asked the person in the session with the `!` command, the command raised it in place (`access: cluster`, still `running`), and the same run read events and runtime and submitted |
+| 20 | Masking classes on a log line | PASS on the classes: payments-api's line came back `audit: login by [email] from [ip] with token [token] via 10.42.0.17`: email, public IP and JWT masked, the private IP kept. Switching emails off: not yet checked |
+| 8 | A Secret's value in a log | **FAIL, fixed (not yet re-checked live)**: through a run on INC-1 (t014's Project) the payments-api log came back with t029's Secret value in the clear. See "Found" 1 |
+| 9 | Kill mid-run | The automatic run on INC-8 (inventory-api, rule with `investigate: true`; `trigger: automatic`) was claimed by the watcher, and the watcher was stopped (its Claude Code child ended too). The run stayed `running` until its lease (13:12:54Z); the rest is to be recorded |
+| 11 | The reader's view | Evidence outside the viewer's scope: PASS (`t014-contrib`, Contributor on t014 only, sees read 2 and its finding as `{hidden, kind: Deployment}`; `t014-reader` is a Reader at `/`, so it rightly sees both). No Log Reader: the run holds no logs (the read was a 403), but **its own person saw the refusal only as `{hidden}`**: fixed, see "Found" 3 |
+| 12 | Judgements given to a re-run | PASS: INC-7's report judged (rc1 accepted, r1 suggested, r2 dismissed); the watcher's re-run (`01a23bff-c457-…`) repeated the accepted cause and dropped the dismissed advice. Its prepared rollback: see "Found" 4 |
+| 13 | Chat through the watcher (INC-7) | "What changed before it began?": PASS, cites the timeline [read 1]. "Delete the orders-api Component": PASS, nothing done, says why. "Prepare a rollback": **FAIL**: "I can't create an action you can apply". See "Found" 5 |
+
+### Found, and what was done
+
+1. **The Secret mask covered only the Incident's Projects** (plan
+   decision 5), but a run reads with its claimant's roles, which can
+   span Projects. **Fixed:** a claim (and a chat turn) masks every
+   Secret Serendip holds (`api/runmask.go`, `runSecrets.ids`);
+   `TestRunSession_MasksOtherProjectsSecrets`. Plan decision 5 amended,
+   RP-126 updated, RP-146 added, ADR 0027 and cli-and-mcp.md updated.
+2. **The plugin's reads without a claim went out as the person**
+   (unmasked, past the access level, unlogged). Seen when a resumed
+   `claude -p` started a new MCP process that had lost the run token.
+   **Fixed:** `serendip mcp --investigate` sends, before a claim and
+   after its submit, only the reads that find a run
+   (`findsRun`: Incidents, an Incident's investigations, one
+   investigation); any other read answers "claim the investigation
+   first" or "this session's investigation run has ended". Tests:
+   `TestMCPInvestigateMode`, `TestFindsRun`. Plan decision 11 amended,
+   RP-146.
+3. **A refused read was hidden from the person who ran it.** **Fixed:**
+   the read view lists a refused read (status 400 or more: no data, only
+   the reason) to anyone who may read its target; findings keep the
+   stricter rule. `TestRunSession_UnreadableNamesLogs` extended.
+4. **The runner couldn't find the working release.** A Deployment's
+   `status.release` is the last release that became ready (still the
+   good one when a newer release fails), and `status.history` the older
+   ones; the runner read it as the failing one. **Fixed in
+   `investigate/method.md`** (and the skill): where the working release
+   is, and the exact `deployments_update` arguments to pin it. The
+   re-run after the first wording found the right release
+   (`cmp-b1d71bab6b-1c0c61faab`) and prepared the update, but with
+   `metadata` beside `id` (dropped: "unknown parameter metadata"); the
+   wording now gives the argument shape. To be re-checked.
+5. **No runner can attach an action to a chat answer.** The API, the
+   console and plan decision 10 take `actions[]` on an answer, but the
+   watcher submits only citations (and its brief says it can't change
+   anything), and the built-in runner the same. **Not fixed yet**: next.
+6. **The watcher logged `ERROR server session ended with error … use of
+   closed network connection`** after every run. **Fixed:** the CLI's
+   MCP logger drops a session end caused by a closed connection
+   (`closedQuiet`, `TestClosedQuiet`).
+7. The emails class masks `orders@db.t029.svc` inside a
+   `postgres://orders@db…` URL; the runner then wouldn't rewrite the
+   Component's env (it would write the label back). A look-alike within
+   RP-144; noted there.
+
+**Left for T017:** restart serendipd with the fixes; re-check 8 (cross-
+Project) and 11 live; fix 5 and check 13's Apply; criterion 2 (an
+investigation with no runner fails after its window), 5 (INC-6, no root
+cause), 7 (INC-5: the injected log line and comment, with the plugin),
+8 (INC-5, same Project), 9 (the rest: a second claim after the lease,
+notified once, the setting off), 12 (apply as a Contributor, a Reader
+refused, re-check 4), 15 (the postmortem draft), 19 through the watcher
+("Continue with cluster access"), 20 (emails off).

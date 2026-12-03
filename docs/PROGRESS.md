@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-03 (spec 029: T016 done, #441 closed; T017 next)
+Last updated: 2026-12-03 (spec 029: T017 in progress, #442 open)
 
 ## Current phase
 
@@ -26,6 +26,39 @@ T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
 71bbcfd, pushed; epic ticked).** **T015 done (7307623 + 20dab8c,
 pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** Order from here: T017, T018,
 T019, T020.
+- **T017 state (2026-12-03): in progress** (#442 open). Read
+  `verification.md` § T017 first: what's checked, the 7 things found,
+  and the list left. Criterion 4 is **4 of 4 high** with the plugin.
+  - **Fixed and committed, not yet live:** every Secret masked
+    (`runSecrets.ids`), `serendip mcp --investigate` reads only through
+    its claim (`findsRun`), a refused read shown to whoever may read its
+    target (`refusalVisible`), method.md's rollback (where the working
+    release is, `deployments_update` arg shape), `closedQuiet` log
+    filter. RP-146 new; plan decisions 5 and 11 amended.
+  - **Next, in order:** (1) the user restarts serendipd
+    (`dev-up.ps1 -Restart`); (2) **chat actions** (found 5): give both
+    runners a local `prepare_action` tool (the watcher's own run MCP
+    server, and `investigate/loop.go`'s chat converse), collect the
+    calls, send them as `actions` in the turn's submit; the chat brief
+    says answers may carry them; tests; (3) the live list in
+    verification.md's "Left for T017".
+  - **Live state on kind:** the built-in connection is **off**
+    (`enabled: false`) for the watcher checks: switch it back on at the
+    end (`source: package` kept). The watcher runs as admin
+    (`serendip investigate --watch --scope <t029> --name t017-desktop
+    --plugin-dir plugins/serendip`); restart it after any CLI rebuild.
+    Seed IDs: `seed.py ids` (key file `~/.serendip-t018/t023-keys.env`).
+    Incidents: INC-2 cart-api, INC-3 catalog-api, INC-4 web, INC-5
+    payments-api (injection comment added), INC-6 t023-echo (healthy,
+    for criterion 5), INC-7 orders-api, INC-8 inventory-api (automatic,
+    the watcher was killed mid-run). `t023-other` holds Incident
+    Responder on t029 (criterion 11); `t014-contrib` is Contributor on
+    t014 only; `t014-reader` is Reader at `/`.
+  - **Driving the plugin:** from a scratch folder, not the repo root
+    (Claude Code refuses the plugin's server where `serendip.exe` sits
+    in the cwd). One `claude -p` per run works; for the in-session
+    access question keep one process open with stream-json input (a
+    resumed `-p` starts a new MCP server without the run token).
 - **T016 state (2026-12-03): done.** Kind check passed
   (verification.md T016; evidence + `console016.mjs stream|cancel|
   norunner <incident>` and `api.py` (verifier key helper) in

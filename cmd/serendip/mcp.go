@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -223,6 +224,24 @@ func isStart(r catalog.Request) bool {
 	return ok && r.Method == http.MethodPost && id != "" && tail == "investigations"
 }
 
+// findsRun says whether r is a read that finds a run to claim: the
+// Incidents, an Incident's investigations, or one investigation. These go
+// as the person before a claim; every other read waits for the run.
+func findsRun(r catalog.Request) bool {
+	path, _, _ := strings.Cut(r.Path, "?")
+	seg := strings.Split(strings.TrimSuffix(path, "/"), "/") // "", v1, incidents, id, investigations, iid
+	if len(seg) < 3 || seg[1] != "v1" || seg[2] != "incidents" {
+		return false
+	}
+	switch len(seg) {
+	case 3:
+		return true
+	case 5, 6:
+		return seg[3] != "" && seg[4] == "investigations" && (len(seg) == 5 || seg[5] != "")
+	}
+	return false
+}
+
 // done says whether a submit was accepted.
 func (rc *runCredential) done() bool {
 	rc.mu.Lock()
@@ -334,6 +353,20 @@ func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) 
 			if out, ok := run.preclaimed(r); ok {
 				return out, nil
 			}
+			if r.Method == http.MethodGet && run.fallback != nil && !run.claimed() && !findsRun(r) {
+				// Reads before a claim, or after its run ended, would go
+				// out as the person: unmasked, past the access level, and
+				// in no read log (found live in spec 029 T017). Only what
+				// finds and claims a run goes that way.
+				h := http.Header{}
+				h.Set("Content-Type", "application/problem+json")
+				detail := "claim the investigation first (investigation_claim): reads go through its run, masked and numbered"
+				if run.done() {
+					detail = "this session's investigation run has ended; start and claim a new one to read more"
+				}
+				body, _ := json.Marshal(map[string]any{"title": "Conflict", "status": http.StatusConflict, "detail": detail})
+				return mcp.Response{Status: http.StatusConflict, Header: h, Body: body}, nil
+			}
 			if isStart(r) && run.claimed() {
 				h := http.Header{}
 				h.Set("Content-Type", "application/problem+json")
@@ -352,8 +385,35 @@ func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) 
 		return out, nil
 	}
 	// Standard output carries the protocol; logs go to standard error.
-	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	logger := slog.New(closedQuiet{slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})})
 	return mcp.NewServer(call, mcp.Options{Version: cliVersion, NoSecretValues: o.noSecretValues, Investigate: o.investigate, AutoStart: o.autoStart, Logger: logger})
+}
+
+// closedQuiet drops the SDK's report of a session that ended because its
+// connection was closed: the watcher closes each run's connection when
+// the run ends, so it isn't an error (seen in spec 029 T017's live check).
+type closedQuiet struct{ slog.Handler }
+
+func (h closedQuiet) Handle(ctx context.Context, r slog.Record) error {
+	closed := false
+	r.Attrs(func(a slog.Attr) bool {
+		if err, ok := a.Value.Any().(error); ok && errors.Is(err, net.ErrClosed) {
+			closed = true
+			return false
+		}
+		return true
+	})
+	if closed {
+		return nil
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h closedQuiet) WithAttrs(as []slog.Attr) slog.Handler {
+	return closedQuiet{h.Handler.WithAttrs(as)}
+}
+func (h closedQuiet) WithGroup(name string) slog.Handler {
+	return closedQuiet{h.Handler.WithGroup(name)}
 }
 
 // nopCloser lets standard output serve as the transport's writer without

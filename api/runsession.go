@@ -567,7 +567,7 @@ func (h *runHandler) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	// The values are read before the claim, so a run that can't be masked
 	// never starts: the Investigation stays pending.
-	mask, err := runMaskFor(ctx, h.tree, h.secrets, inc)
+	mask, err := runMaskFor(ctx, h.secrets)
 	if err != nil {
 		log.Printf("api: claim %s: mask unread (request %s): %v", inv.Metadata.ID, reqID, err)
 		WriteProblem(w, http.StatusServiceUnavailable, "secrets not ready",

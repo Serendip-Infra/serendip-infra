@@ -720,6 +720,27 @@ func (v *readView) visible(ctx context.Context, rd resource.InvestigationRead) (
 	return ok, nil
 }
 
+// refusalVisible says whether the caller may see that read rd was
+// refused, and why: a refused read holds no data, only the reason, so a
+// caller who may read its target sees it even when they couldn't make it
+// (a person without Log Reader sees that the run couldn't read logs;
+// criterion 11, found live in spec 029 T017).
+func (v *readView) refusalVisible(ctx context.Context, rd resource.InvestigationRead) (bool, error) {
+	if rd.Status < 400 || rd.Target == nil {
+		return false, nil
+	}
+	c := check{action(rd.Target.Kind, "read"), *rd.Target}
+	if got, ok := v.seen[c]; ok {
+		return got, nil
+	}
+	ok, err := allowedAt(ctx, c.action, c.scope)
+	if err != nil {
+		return false, err
+	}
+	v.seen[c] = ok
+	return ok, nil
+}
+
 // hiddenEntry is what replaces a finding or an entry the caller can't
 // see.
 type hiddenEntry struct {
@@ -732,7 +753,10 @@ type hiddenEntry struct {
 // investigation renders inv for the caller.
 func (v *readView) investigation(ctx context.Context, inv resource.Investigation) (json.RawMessage, error) {
 	byN := map[int]resource.InvestigationRead{}
-	shown := map[int]bool{}
+	// shown: the caller may make the read, so its findings show too.
+	// listed: the path and unreadable entries show (shown, or a refusal
+	// of a target the caller may read).
+	shown, listed := map[int]bool{}, map[int]bool{}
 	for _, rd := range inv.Status.Path {
 		byN[rd.N] = rd
 		ok, err := v.visible(ctx, rd)
@@ -740,6 +764,12 @@ func (v *readView) investigation(ctx context.Context, inv resource.Investigation
 			return nil, err
 		}
 		shown[rd.N] = ok
+		if !ok {
+			if ok, err = v.refusalVisible(ctx, rd); err != nil {
+				return nil, err
+			}
+		}
+		listed[rd.N] = ok
 	}
 	kindOf := func(n int) resource.Kind {
 		if t := byN[n].Target; t != nil {
@@ -760,14 +790,14 @@ func (v *readView) investigation(ctx context.Context, inv resource.Investigation
 	out.Investigation = inv
 	out.Status.InvestigationStatus = inv.Status
 	for _, rd := range inv.Status.Path {
-		if shown[rd.N] {
+		if listed[rd.N] {
 			out.Status.Path = append(out.Status.Path, rd)
 		} else {
 			out.Status.Path = append(out.Status.Path, hiddenEntry{N: rd.N, Hidden: true, Kind: kindOf(rd.N)})
 		}
 	}
 	for _, u := range inv.Status.Unreadable {
-		if shown[u.Read] {
+		if listed[u.Read] {
 			out.Status.Unreadable = append(out.Status.Unreadable, u)
 		} else {
 			out.Status.Unreadable = append(out.Status.Unreadable, hiddenEntry{Read: u.Read, Hidden: true, Kind: kindOf(u.Read)})

@@ -103,8 +103,10 @@ Azure analogue: the investigation's links to the evidence it used.
 
 Azure analogue: closest is a data collection rule transformation that
 masks values before they're stored; here, before they're sent.
-- At claim, the values of the Secrets in the Incident's Projects are read
-  through the Secrets capability into the session's memory only.
+- At claim, the values of every Secret Serendip holds are read through
+  the Secrets capability into the session's memory only (the Incident's
+  Projects' only, until spec 029 T017 found a run's reads reach further;
+  RP-146).
 - Every response body, message delta and built-in prompt has exact
   matches (and their JSON-escaped forms) replaced with `[secret: NAME]`,
   before a body enters the read log. Submit checks the report too.

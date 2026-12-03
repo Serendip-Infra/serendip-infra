@@ -337,8 +337,12 @@ three run tools:**
 | `investigation_renew` | `POST /v1/incidents/{id}/investigations/{iid}/renew` | Extend the run's lease |
 | `investigation_submit` | `POST /v1/incidents/{id}/investigations/{iid}/submit` | Submit the report; the run ends |
 
-- **Before a claim** it reads with your delegated token, as plain
-  `serendip mcp` does.
+- **Before a claim** it reads with your delegated token only what finds
+  a run: `incidents_list`, `incidents_investigations_list` and
+  `incidents_investigations_get`. Any other read answers "claim the
+  investigation first", and after the submit "this session's
+  investigation run has ended": unclaimed, it would go out unmasked and
+  past the access level (RP-146).
 - **After a claim** every call carries the run token, so the server's
   run gate applies: reads in the tool set only, Secret values masked,
   every read logged and numbered for the report's evidence. Each read's
@@ -426,7 +430,7 @@ has its own chat, so MCP has neither; it can read your conversations.
 ## Masking for runners: `serendip ai settings` (spec 029)
 
 Everything a runner reads (the plugin, the watcher, the built-in runner,
-the chat card) is masked first. Secret values of the Incident's Projects
+the chat card) is masked first. The values of every Secret Serendip holds
 always are (`[secret: NAME]`). Three classes are masked as well, each on
 until an Owner at `/` turns it off:
 

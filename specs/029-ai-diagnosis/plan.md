@@ -209,6 +209,9 @@ token**, and every later call uses it.
     the Incident's affected Projects through the Secrets capability
     (`SecretsProvider.ReadValue`). These are the values Serendip wrote
     (spec 026).
+    **Amended 2026-12-03 (T017):** every Secret's values, not only the
+    Incident's Projects': a run reads with its claimant's roles, which
+    can reach other Projects (found live; RP-146).
   - **Where they live:** only in the session's memory. They're never
     logged or stored.
   - **Short values:** string leaves under 6 characters aren't masked.
@@ -428,7 +431,10 @@ token**, and every later call uses it.
   `investigation_submit`.
   - After a claim, every call is sent with the run token.
   - Without a claim, it uses the person's delegated token, for reads
-    only.
+    only. **Amended 2026-12-03 (T017):** only the reads that find a run
+    (Incidents, an Incident's investigations, one investigation); any
+    other read before a claim or after its submit is refused, since it
+    would go unmasked and past the access level (found live; RP-146).
   - With `--run-token-stdin`, the watcher's token is used from the
     start.
   - **Amended 2026-12-03 (the user's decision): `--auto-start`.** The
