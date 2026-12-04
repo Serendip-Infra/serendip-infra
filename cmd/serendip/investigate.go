@@ -118,6 +118,22 @@ type watcher struct {
 	runLimit   time.Duration
 	turnLimit  time.Duration
 	wait       string // the long poll's wait
+	// limitPause is how long the watcher takes no work after Claude Code
+	// answers that the plan's limit is reached; pausedUntil is when that
+	// ends. Without it the released job was claimed again at once, 29
+	// times in 3 minutes (spec 029 T017).
+	limitPause  time.Duration
+	pausedUntil time.Time
+}
+
+// watchLimitPause is the pause after a plan limit: the limits reset on
+// the hour or later, and a run claimed meanwhile only fails again.
+const watchLimitPause = 15 * time.Minute
+
+// planLimited releases a job for the plan's limit and pauses the watcher.
+func (w *watcher) planLimited(ctx context.Context, c *apiClient, path, msg, what string) {
+	w.release(ctx, c, path, "planLimit", msg, what)
+	w.pausedUntil = time.Now().Add(w.limitPause)
 }
 
 func runWatch(ctx context.Context, e env, server string, hc *http.Client, configDir string, args []string) int {
@@ -175,7 +191,7 @@ func newWatcher(ctx context.Context, e env, server string, hc *http.Client, conf
 		poll:   &apiClient{server: server, hc: longPollClient(hc), clientName: "cli", bearer: bearer},
 		server: server, hc: hc, claude: cl, o: o, dir: dir, work: work, self: self,
 		sessions: &sessionMap{path: filepath.Join(dir, "sessions.json")}, logs: e.stderr,
-		renewEvery: watchRenewEvery, runLimit: watchRunLimit, turnLimit: watchTurnLimit, wait: "30s",
+		renewEvery: watchRenewEvery, runLimit: watchRunLimit, turnLimit: watchTurnLimit, wait: "30s", limitPause: watchLimitPause,
 	}, nil
 }
 
@@ -210,6 +226,14 @@ func (e errStop) Error() string { return e.msg }
 func (w *watcher) loop(ctx context.Context) int {
 	backoff := time.Second
 	for ctx.Err() == nil {
+		if d := time.Until(w.pausedUntil); d > 0 {
+			w.logf("Claude Code's plan limit is reached: taking no work until %s (runs wait, pending, for this or another runner)", w.pausedUntil.Local().Format("15:04"))
+			select {
+			case <-ctx.Done():
+			case <-time.After(d):
+			}
+			continue
+		}
 		start := time.Now()
 		ran, err := w.step(ctx)
 		if err == nil {
@@ -526,7 +550,7 @@ func (w *watcher) runInvestigation(ctx context.Context, it workItem, base, what 
 		w.release(ctx, rc, base+"release", "runnerError", "the watcher couldn't start Claude Code: "+err.Error(), what)
 	default:
 		if msg, limited := out.planLimit(); limited {
-			w.release(ctx, rc, base+"release", "planLimit", msg, what)
+			w.planLimited(ctx, rc, base+"release", msg, what)
 			return
 		}
 		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
@@ -656,7 +680,7 @@ func (w *watcher) runAnswer(ctx context.Context, m workMessage, base, what strin
 			return
 		}
 		if msg, limited := out.planLimit(); limited {
-			w.release(ctx, rc, base+"release", "planLimit", msg, what)
+			w.planLimited(ctx, rc, base+"release", msg, what)
 			return
 		}
 		msg := out.failure(w.claude.version)

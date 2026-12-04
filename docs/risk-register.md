@@ -3137,6 +3137,10 @@ The text below is the T013 record.
   diagnosis is extra. API billing (no plan limit) is deferred.
 - **Revisit:** when API billing is no longer deferred, or if another
   runner (a LAN endpoint) should take over automatically.
+- **Seen live (spec 029 T017):** the watcher claimed a run released for
+  `planLimit` again at once, 29 times in 3 minutes. It now takes no work
+  for 15 minutes after a plan limit, so a limited watcher doesn't spin;
+  its runs wait, pending, until it or another runner takes them.
 
 ## RP-128 — The watcher's unattended use of a subscription is a terms grey area
 

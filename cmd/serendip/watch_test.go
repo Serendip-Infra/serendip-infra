@@ -408,7 +408,7 @@ func testWatcher(t *testing.T, mode string, work ...string) (*watcher, *watchAPI
 		poll:   &apiClient{server: srv.URL, hc: longPollClient(hc), clientName: "cli", bearer: func(context.Context) (string, error) { return "person-token", nil }},
 		server: srv.URL, hc: hc, claude: cl, o: watchOptions{name: "laptop", scopes: []string{"/"}},
 		dir: dir, work: work0, self: self, sessions: &sessionMap{path: filepath.Join(dir, "sessions.json")}, logs: logs,
-		renewEvery: time.Minute, runLimit: time.Minute, turnLimit: time.Minute, wait: "0s",
+		renewEvery: time.Minute, runLimit: time.Minute, turnLimit: time.Minute, wait: "0s", limitPause: time.Minute,
 	}
 	return w, a, rec, logs
 }
@@ -502,6 +502,10 @@ func TestWatchReleases(t *testing.T) {
 			}
 			if a.state != tc.state {
 				t.Errorf("state %s, want %s", a.state, tc.state)
+			}
+			// Only a plan limit pauses the watcher (no claim again at once).
+			if paused := time.Until(w.pausedUntil) > 0; paused != (tc.reason == "planLimit") {
+				t.Errorf("paused %v after %s", paused, tc.reason)
 			}
 		})
 	}
@@ -737,5 +741,20 @@ func TestReadStreamLine(t *testing.T) {
 	line, err := readStreamLine(rd, 50)
 	if err != nil || string(line) != `{"type":"result"}` {
 		t.Errorf("%q %v", line, err)
+	}
+}
+
+// While paused for a plan limit the loop takes no work, and says until when.
+func TestWatchPausedTakesNoWork(t *testing.T) {
+	w, a, _, logs := testWatcher(t, "good", invWork)
+	w.pausedUntil = time.Now().Add(time.Hour)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	w.loop(ctx)
+	if s := a.sent(); len(s) != 0 {
+		t.Errorf("polled or claimed while paused: %v", s)
+	}
+	if !strings.Contains(logs.String(), "plan limit is reached: taking no work until") {
+		t.Errorf("logs: %s", logs)
 	}
 }
