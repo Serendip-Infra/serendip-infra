@@ -406,7 +406,7 @@ func (w *InvestigationWriter) reap(inv *resource.Investigation) (bool, error) {
 			return false, nil
 		}
 		finish(inv, resource.InvestigationFailed, resource.ReasonNoRunner,
-			fmt.Sprintf("no runner claimed it within %d minutes", int(inv.Spec.Window()/time.Minute)), now)
+			"no runner claimed it within "+pluralMinutes(int(inv.Spec.Window()/time.Minute)), now)
 		return true, nil
 	case resource.InvestigationRunning:
 		if l := inv.Status.Lease; l != nil && now.Before(l.ExpiresAt) {
@@ -497,4 +497,12 @@ func (w *InvestigationWriter) notify(ctx context.Context, inv resource.Investiga
 		return inv
 	}
 	return got
+}
+
+// pluralMinutes is n minutes in words: "1 minute", "30 minutes".
+func pluralMinutes(n int) string {
+	if n == 1 {
+		return "1 minute"
+	}
+	return fmt.Sprintf("%d minutes", n)
 }
