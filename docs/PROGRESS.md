@@ -30,16 +30,14 @@ T019, T020.
   `verification.md` § T017 first: the checked rows, "Found" 1-8 (all
   fixed, tests, pushed: d3af150, f711ff0, 57fe655, a158d8c), and "Left
   for T017". Criterion 4 is **4 of 4 high** with the plugin; 3, 6, 7,
-  8, 9, 11, 12, 13 (watcher), 19 (plugin), 20 (classes on) PASS.
-  - **Left:** 2 (no runner: stop the watcher, built-in stays off, start
-    a run with `--windowMinutes 1`, wait for `failed: noRunner`);
-    5 (re-run INC-6 with the plugin; its last run hit the plan limit);
+  8, 9, 11, 12, 13 (watcher), 19 (plugin), 2, 20 PASS.
+  - **Left:** 5 (re-run INC-6 with the plugin; its last run hit the plan limit);
     15 (resolve an Incident, `serendip incidents postmortem draft`
     through the watcher, check nothing is saved until a person saves);
     19 through the watcher (INC-4's continuing run `01a23c1b-2e6d-…`
-    hit the plan limit: let the watcher take it); 20 (emails off:
-    `serendip ai settings set --emails false`, a run-token log read,
-    then back on). Then switch the **built-in connection back on**
+    hit the plan limit: let the watcher take it). 2 and 20 (emails off)
+    PASS 2026-12-04. These need the CLI signed in as a person
+    (`serendip login`; the plugin's MCP refuses API keys). Then switch the **built-in connection back on**
     (`enabled: true`, `source: package`), write T017's verify line,
     close #442, tick the epic.
   - **Live state on kind:** built-in connection **off**; watcher not
