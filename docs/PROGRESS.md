@@ -12,7 +12,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-04 (spec 029: T017 in progress, #442 open)
+Last updated: 2026-12-04 (spec 029: T017 done; next T018 on the L480)
 
 ## Current phase
 
@@ -24,40 +24,18 @@ issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
 epic's checklist. **T014 is done except its L480 check, moved into
 T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
 71bbcfd, pushed; epic ticked).** **T015 done (7307623 + 20dab8c,
-pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** Order from here: T017, T018,
+pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** **T017 done (#442 closed; epic ticked).** Order from here: T018,
 T019, T020.
-- **T017 state (2026-12-04): in progress** (#442 open). Read
-  `verification.md` § T017 first: the checked rows, "Found" 1-8 (all
-  fixed, tests, pushed: d3af150, f711ff0, 57fe655, a158d8c), and "Left
-  for T017". Criterion 4 is **4 of 4 high** with the plugin; 3, 6, 7,
-  8, 9, 11, 12, 13 (watcher), 19 (plugin), 2, 20 PASS.
-  - **Left:** 5 (re-run INC-6 with the plugin; its last run hit the plan limit);
-    15 (resolve an Incident, `serendip incidents postmortem draft`
-    through the watcher, check nothing is saved until a person saves);
-    19 through the watcher (INC-4's continuing run `01a23c1b-2e6d-…`
-    hit the plan limit: let the watcher take it). 2 and 20 (emails off)
-    PASS 2026-12-04. These need the CLI signed in as a person
-    (`serendip login`; the plugin's MCP refuses API keys). Then switch the **built-in connection back on**
-    (`enabled: true`, `source: package`), write T017's verify line,
-    close #442, tick the epic.
-  - **Live state on kind:** built-in connection **off**; watcher not
-    running (start: `serendip investigate --watch --scope
-    01a23bea-e553-7d09-9b30-0607a570aced --name t017-desktop
-    --plugin-dir D:/serendip-infra/plugins/serendip`, from the scratch
-    folder). `t014-contrib` now also holds Contributor on t029;
-    `t023-other` Incident Responder on t029; `verifier` Secrets Officer
-    on t029. orders-api is pinned to the working release (criterion
-    12's apply). Seed IDs: `seed.py ids` (key file
-    `~/.serendip-t018/t023-keys.env`). Incidents: INC-2 cart-api, INC-3
-    catalog-api, INC-4 web, INC-5 payments-api, INC-6 t023-echo
-    (healthy), INC-7 orders-api, INC-8 inventory-api (automatic).
-  - **Driving the plugin:** from a scratch folder (Claude Code refuses
-    the plugin's server where `serendip.exe` is in the cwd). One
-    `claude -p "/serendip:serendip-investigate INC-n" --plugin-dir
-    plugins/serendip --allowedTools "mcp__plugin_serendip_serendip__*"`
-    per run; for an in-session access question keep one process open
-    with stream-json input. Runs cost ~$0.35-0.55 of the subscription;
-    the 5-hour limit was hit once (2026-12-03 19:02).
+- **T017 state (2026-12-04): done** (#442 closed; epic ticked). Every
+  criterion T017 lists is PASS in `verification.md` § T017 (criterion 4:
+  4 of 4 high with the plugin); 8 problems found live, all fixed with
+  tests ("Found" 1-8). Built-in connection back **on**; watcher stopped.
+  Live state left on kind for T018: seed Project t029 (`seed.py ids`),
+  INC-7 resolved with a saved postmortem, orders-api pinned to its
+  working release; extra role assignments: `t014-contrib` Contributor,
+  `t023-other` Incident Responder, `verifier` Secrets Officer, all on
+  t029. The CLI needs `serendip login` again after Thunder restarts
+  (refresh token invalid).
 - **T016 state (2026-12-03): done.** Kind check passed
   (verification.md T016; evidence + `console016.mjs stream|cancel|
   norunner <incident>` and `api.py` (verifier key helper) in
