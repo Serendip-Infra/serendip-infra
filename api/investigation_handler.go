@@ -200,7 +200,14 @@ func (h *investigationsHandler) startRun(w http.ResponseWriter, r *http.Request,
 		writeStoreErr(w, r, err)
 		return
 	}
-	if h.builtIn != nil && (spec.Runner == "" || spec.Runner == resource.RunnerBuiltIn) && h.builtIn.Connected(ctx) {
+	// Any runner: the built-in one takes it only while connected. Asked for
+	// by name, it's always handed over, even in the minute after its
+	// endpoint was unreachable: an on-demand job carries its requester, so
+	// nothing could pick it up later. With the connection enabled the
+	// runner tries it, failing it with the endpoint's reason if still
+	// down; with it disabled the runner drops it, and it ends as noRunner
+	// (spec 029 T018).
+	if h.builtIn != nil && (spec.Runner == resource.RunnerBuiltIn || (spec.Runner == "" && h.builtIn.Connected(ctx))) {
 		h.builtIn.Investigate(InvestigationJob{IncidentID: inc.Metadata.ID, InvestigationID: created.Metadata.ID,
 			Purpose: spec.Purpose, Trigger: resource.TriggerOnDemand, Notes: spec.Notes, As: requesterFrom(ctx)})
 	}

@@ -330,3 +330,46 @@ func TestBuiltIn_CancelStopsTheModel(t *testing.T) {
 	w.send(t, "tok-responder", http.MethodPost, base+"/"+a.Answer.Metadata.ID+"/cancel", nil, http.StatusOK)
 	stopsSoon()
 }
+
+// downRunner is a built-in runner whose endpoint was just unreachable: not
+// connected, and it records what it's handed.
+type downRunner struct {
+	mu   sync.Mutex
+	jobs []api.InvestigationJob
+}
+
+func (d *downRunner) Connected(context.Context) bool { return false }
+func (d *downRunner) Answer(api.TurnJob)             {}
+func (d *downRunner) Investigate(j api.InvestigationJob) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.jobs = append(d.jobs, j)
+}
+
+func (d *downRunner) handed() []api.InvestigationJob {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return slices.Clone(d.jobs)
+}
+
+// Asked for by name, the built-in runner gets an on-demand run even while
+// it says it isn't connected, so the run fails with the endpoint's reason
+// instead of waiting out its window as noRunner (T018). With no runner
+// named, a runner that isn't connected is left out.
+func TestBuiltIn_NamedRunnerIsHandedOverWhileDown(t *testing.T) {
+	d := &downRunner{}
+	w := newRunWorld(t, api.WithBuiltInRunner(d))
+	var inv resource.Investigation
+	if err := json.Unmarshal(w.send(t, "tok-responder", http.MethodPost, "/v1/incidents/"+w.incident+"/investigations",
+		map[string]any{"runner": resource.RunnerBuiltIn}, http.StatusCreated), &inv); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.handed(); len(got) != 1 || got[0].InvestigationID != inv.Metadata.ID {
+		t.Fatalf("handed over %+v, want the run", got)
+	}
+	w.send(t, "tok-responder", http.MethodPost, "/v1/incidents/"+w.incident+"/investigations/"+inv.Metadata.ID+"/cancel", nil, http.StatusOK)
+	w.send(t, "tok-responder", http.MethodPost, "/v1/incidents/"+w.incident+"/investigations", map[string]any{}, http.StatusCreated)
+	if got := d.handed(); len(got) != 1 {
+		t.Fatalf("a run with no runner named was handed to a runner that isn't connected: %+v", got)
+	}
+}

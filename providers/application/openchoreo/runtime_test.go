@@ -158,6 +158,20 @@ func TestPodHealth(t *testing.T) {
 	}
 }
 
+// A restarted container's previous run says why it ended, so an
+// out-of-memory kill is named, not only counted (spec 029 T018).
+func TestPodHealth_LastExit(t *testing.T) {
+	health, msg := podHealth(podObject(`{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":30,
+		"state":{"running":{}},"lastState":{"terminated":{"reason":"OOMKilled","exitCode":137}}}]}`))
+	if health != "Healthy" || msg != "restarts: 30; last exit: OOMKilled (exit 137)" {
+		t.Fatalf("health %s, message %q", health, msg)
+	}
+	if _, msg = podHealth(podObject(`{"phase":"Running","containerStatuses":[{"ready":true,"restartCount":0,
+		"lastState":{"terminated":{"reason":"Completed","exitCode":0}}}]}`)); msg != "" {
+		t.Fatalf("no restarts: message %q", msg)
+	}
+}
+
 func TestEvents_OnlyTheDeploymentsOwnNewestFirst(t *testing.T) {
 	dp := &dataPlane{rendered: true, pods: []string{"cmp-x-dep-abc-1"}, events: `{"items":[
 		{"type":"Normal","reason":"Scheduled","message":"assigned","involvedObject":{"kind":"Pod","name":"cmp-x-dep-abc-1"},"eventTime":"2026-10-23T10:00:00.000000Z"},

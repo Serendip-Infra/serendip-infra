@@ -433,6 +433,8 @@ func ValidateReport(in InvestigationReport, c ReportChecks) (InvestigationReport
 	case ResultNoRootCauseIdentified:
 		switch r.Outcome {
 		case OutcomeNoAnomaly, OutcomeInsufficientData, OutcomeTransient, OutcomeExternalDependency:
+		case "":
+			errs = append(errs, FieldError{"outcome", "a noRootCauseIdentified result needs an outcome: noAnomaly, insufficientData, transient or externalDependency"})
 		default:
 			errs = append(errs, FieldError{"outcome", "noAnomaly, insufficientData, transient or externalDependency"})
 		}

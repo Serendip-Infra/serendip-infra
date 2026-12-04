@@ -30,6 +30,8 @@ type step struct {
 	text  string
 	calls []ai.ToolCall
 	err   error
+	// prompt, when set, is the prompt tokens the answer reports (else 10).
+	prompt int
 }
 
 // script is a ChatModel that answers its steps in order and records the
@@ -69,7 +71,11 @@ func (s *script) Chat(ctx context.Context, req ai.ChatRequest) (ai.ChatStream, e
 	for i, c := range st.calls {
 		ds = append(ds, ai.Delta{ToolCalls: []ai.ToolCallDelta{{Index: i, ID: c.ID, Name: c.Name, Arguments: c.Arguments}}})
 	}
-	ds = append(ds, ai.Delta{FinishReason: ai.FinishStop, Usage: &ai.Usage{PromptTokens: 10, CompletionTokens: 5}})
+	prompt := 10
+	if st.prompt > 0 {
+		prompt = st.prompt
+	}
+	ds = append(ds, ai.Delta{FinishReason: ai.FinishStop, Usage: &ai.Usage{PromptTokens: prompt, CompletionTokens: 5}})
 	return &stream{ctx: ctx, ds: ds}, nil
 }
 
@@ -114,6 +120,7 @@ type fakeAPI struct {
 	calls    []call
 	reads    int
 	timeout  int
+	context  int
 	respond  func(c call) (api.LocalResponse, bool)
 	messages []resource.IncidentMessage
 	ended    bool
@@ -129,7 +136,7 @@ func (f *fakeAPI) Connection(context.Context) (api.LocalConnection, error) {
 	if !f.Enabled(context.Background()) {
 		return api.LocalConnection{}, api.ErrNoConnection
 	}
-	return api.LocalConnection{Spec: resource.AIConnectionSpec{Enabled: true, BaseURL: "http://model", Model: "m", TimeoutMinutes: f.timeout}}, nil
+	return api.LocalConnection{Spec: resource.AIConnectionSpec{Enabled: true, BaseURL: "http://model", Model: "m", TimeoutMinutes: f.timeout, ContextTokens: f.context}}, nil
 }
 
 func (f *fakeAPI) InvestigationEnded(context.Context, string) (bool, error) {
@@ -314,14 +321,16 @@ func TestTextTwiceFailsMalformed(t *testing.T) {
 	}
 }
 
-// A malformed submit_report fails as malformedReport after one attempt:
-// arguments that aren't JSON, or a report the server refuses.
+// A malformed submit_report gets one correction turn, then fails as
+// malformedReport: arguments that aren't JSON, or a report the server
+// refuses, twice.
 func TestMalformedSubmitFails(t *testing.T) {
 	t.Run("not JSON", func(t *testing.T) {
 		f := &fakeAPI{}
-		m := &script{steps: []step{{calls: []ai.ToolCall{tc("c", SubmitTool, `{"summary": "x",`)}}, {calls: []ai.ToolCall{tc("c", SubmitTool, goodReport)}}}}
+		m := &script{steps: []step{{calls: []ai.ToolCall{tc("c", SubmitTool, `{"summary": "x",`)}},
+			{calls: []ai.ToolCall{tc("c", SubmitTool, `{"summary": "y",`)}}, {calls: []ai.ToolCall{tc("c", SubmitTool, goodReport)}}}}
 		run(t, f, m)
-		if got := releaseReason(t, f); got != resource.ReasonMalformedReport || len(m.requests()) != 1 || len(f.own("submit")) != 0 {
+		if got := releaseReason(t, f); got != resource.ReasonMalformedReport || len(m.requests()) != 2 || len(f.own("submit")) != 0 {
 			t.Fatalf("reason %q, requests %d, submits %d", got, len(m.requests()), len(f.own("submit")))
 		}
 	})
@@ -332,10 +341,11 @@ func TestMalformedSubmitFails(t *testing.T) {
 			}
 			return api.LocalResponse{}, false
 		}}
-		m := &script{steps: []step{{calls: []ai.ToolCall{tc("c", SubmitTool, `{"summary":"x","result":"rootCauseIdentified","rootCauses":[{"statement":"db","confidence":"90%"}]}`)}},
+		bad := `{"summary":"x","result":"rootCauseIdentified","rootCauses":[{"statement":"db","confidence":"90%"}]}`
+		m := &script{steps: []step{{calls: []ai.ToolCall{tc("c", SubmitTool, bad)}}, {calls: []ai.ToolCall{tc("c", SubmitTool, bad)}},
 			{calls: []ai.ToolCall{tc("c", SubmitTool, goodReport)}}}}
 		run(t, f, m)
-		if got := releaseReason(t, f); got != resource.ReasonMalformedReport || len(f.own("submit")) != 1 || len(m.requests()) != 1 {
+		if got := releaseReason(t, f); got != resource.ReasonMalformedReport || len(f.own("submit")) != 2 || len(m.requests()) != 2 {
 			t.Fatalf("reason %q, submits %d, requests %d", got, len(f.own("submit")), len(m.requests()))
 		}
 		var b struct{ Message string }
@@ -691,5 +701,178 @@ func TestCancelStopsTheModelAtOnce(t *testing.T) {
 			}
 			t.Logf("stopped %v after the event", time.Since(start))
 		})
+	}
+}
+
+// The brief tells the model the run's access level: a run continued with
+// cluster access must know it may make the live reads (T018: the built-in
+// runner's cluster run read none and asked for access again).
+func TestInvestigationBriefSaysTheAccessLevel(t *testing.T) {
+	for _, tt := range []struct {
+		access, want, not string
+	}{
+		{"", "This run has stored access", "cluster access:"},
+		{resource.AccessStored, "This run has stored access", "cluster access:"},
+		{resource.AccessCluster, "This run has cluster access: a person allowed", "stored access"},
+	} {
+		got := investigationBrief(resource.PurposeDiagnosis, investigationClaim{Access: tt.access})
+		if !strings.Contains(got, tt.want) || strings.Contains(got, tt.not) {
+			t.Errorf("access %q: brief = %q", tt.access, got)
+		}
+	}
+}
+
+// A refused report gets one correction turn: the refusal goes back on the
+// submit call, only submit_report is offered (required), and the fixed
+// report is filed (T018: Gemma 4 E4B left out rootCauses).
+func TestRefusedReportIsCorrectedOnce(t *testing.T) {
+	refused := 0
+	f := &fakeAPI{respond: func(c call) (api.LocalResponse, bool) {
+		if strings.HasSuffix(c.path, "/submit") && refused == 0 {
+			refused++
+			return api.LocalResponse{Status: http.StatusBadRequest, Body: []byte(`{"title":"validation failed","errors":[{"field":"rootCauses","detail":"a rootCauseIdentified result needs at least one root cause"}]}`)}, true
+		}
+		return api.LocalResponse{}, false
+	}}
+	m := &script{steps: []step{
+		{calls: []ai.ToolCall{tc("c1", "incidents_get", `{"id":"inc1"}`), tc("c2", SubmitTool, `{"summary":"bad image","result":"rootCauseIdentified"}`)}},
+		{calls: []ai.ToolCall{tc("c3", SubmitTool, goodReport)}},
+	}}
+	run(t, f, m)
+	if len(f.own("submit")) != 2 || len(f.own("release")) != 0 {
+		t.Fatalf("submits %d, releases %d", len(f.own("submit")), len(f.own("release")))
+	}
+	var body struct {
+		Usage resource.InvestigationUsage `json:"usage"`
+	}
+	if err := json.Unmarshal(f.own("submit")[1].body, &body); err != nil || body.Usage.PromptTokens != 20 || body.Usage.CompletionTokens != 10 {
+		t.Fatalf("the filed report's usage %+v, want both answers counted", body.Usage)
+	}
+	reqs := m.requests()
+	if len(reqs) != 2 || reqs[1].ToolChoice != ai.ToolChoiceRequired || len(reqs[1].Tools) != 1 || reqs[1].Tools[0].Name != SubmitTool {
+		t.Fatalf("correction request: %d requests, %+v", len(reqs), reqs[len(reqs)-1])
+	}
+	tail := reqs[1].Messages[len(reqs[1].Messages)-2:]
+	if tail[0].ToolCallID != "c1" || !strings.HasPrefix(tail[0].Content, "Not called") ||
+		tail[1].ToolCallID != "c2" || !strings.Contains(tail[1].Content, "rootCauses: a rootCauseIdentified result needs at least one root cause") {
+		t.Fatalf("tool results %+v", tail)
+	}
+	if len(f.reads0()) != 0 {
+		t.Fatalf("a call made beside a submit ran: %d reads", len(f.reads0()))
+	}
+}
+
+// A correction answered without submit_report ends as malformedReport,
+// with no third request.
+func TestRefusedReportCorrectionWithoutSubmitFails(t *testing.T) {
+	f := &fakeAPI{respond: func(c call) (api.LocalResponse, bool) {
+		if strings.HasSuffix(c.path, "/submit") {
+			return api.LocalResponse{Status: http.StatusBadRequest, Body: []byte(`{"title":"validation failed","errors":[{"field":"outcome","detail":"needs an outcome"}]}`)}, true
+		}
+		return api.LocalResponse{}, false
+	}}
+	m := &script{steps: []step{{calls: []ai.ToolCall{tc("c", SubmitTool, `{"summary":"x","result":"noRootCauseIdentified"}`)}},
+		{text: "It was the database."}, {calls: []ai.ToolCall{tc("c", SubmitTool, goodReport)}}}}
+	run(t, f, m)
+	if got := releaseReason(t, f); got != resource.ReasonMalformedReport || len(m.requests()) != 2 || len(f.own("submit")) != 1 {
+		t.Fatalf("reason %q, requests %d, submits %d", got, len(m.requests()), len(f.own("submit")))
+	}
+}
+
+// The context window (the connection's contextTokens) bounds what the
+// model is sent: a read is cut to the room left, and once there's none,
+// the next call isn't made and the report is asked for (T018: a log read
+// overran a 16k window and the run failed).
+func TestToolResultsFitTheContextWindow(t *testing.T) {
+	f := &fakeAPI{context: 4096, respond: func(c call) (api.LocalResponse, bool) {
+		if c.method == http.MethodGet {
+			return ok(map[string]any{"logs": strings.Repeat("line ", 4000)}), true
+		}
+		return api.LocalResponse{}, false
+	}}
+	m := &script{steps: []step{
+		{calls: []ai.ToolCall{tc("c1", "deployments_logs", `{"id":"d1"}`)}, prompt: 2500},
+		{calls: []ai.ToolCall{tc("c2", "deployments_logs", `{"id":"d1"}`)}, prompt: 3000},
+		{calls: []ai.ToolCall{tc("c3", SubmitTool, goodReport)}},
+	}}
+	run(t, f, m)
+	reqs := m.requests()
+	if len(reqs) != 3 || len(f.own("submit")) != 1 {
+		t.Fatalf("requests %d, submits %d", len(reqs), len(f.own("submit")))
+	}
+	first := reqs[1].Messages[len(reqs[1].Messages)-1].Content
+	// (4096 - 1024 reserved - 2505 used) tokens at 2 bytes a token.
+	if !strings.Contains(first, "[Truncated at 1134 of") || len(first) > 1400 {
+		t.Fatalf("first read not cut to the room: %d bytes, %q", len(first), first[len(first)-120:])
+	}
+	last := reqs[2]
+	if got := last.Messages[len(last.Messages)-2].Content; !strings.HasPrefix(got, "Not called: the context window is nearly full") {
+		t.Fatalf("second call: %q", got)
+	}
+	if last.ToolChoice != ai.ToolChoiceRequired || len(last.Tools) != 1 || last.Tools[0].Name != SubmitTool {
+		t.Fatalf("the report wasn't asked for: %q, %d tools", last.ToolChoice, len(last.Tools))
+	}
+	if reads := len(f.reads0()); reads != 1 {
+		t.Fatalf("reads made %d, want 1 (the second isn't made)", reads)
+	}
+}
+
+func TestWindowRoom(t *testing.T) {
+	w := newWindow(16384)
+	w.seen(ai.Usage{PromptTokens: 9000, CompletionTokens: 300}, nil, nil)
+	// 16384 - 2048 reserved - 9300 = 5036 tokens = 10072 bytes, shared by 2.
+	if got := w.room(2); got != 5036 {
+		t.Fatalf("room(2) = %d", got)
+	}
+	if got := w.room(1); got != 10072 {
+		t.Fatalf("room(1) = %d", got)
+	}
+	w.add(strings.Repeat("x", 10000))
+	if got := w.room(1); got != 0 {
+		t.Fatalf("room after a big read = %d, want 0", got)
+	}
+	empty := newWindow(1 << 20)
+	empty.seen(ai.Usage{}, []ai.Message{{Role: ai.RoleUser, Content: strings.Repeat("y", 2000)}}, nil)
+	if got := empty.room(1); got != MaxToolResult {
+		t.Fatalf("a big window's room = %d, want MaxToolResult", got)
+	}
+	if empty.used < 1000 {
+		t.Fatalf("no usage: estimated %d tokens from the messages", empty.used)
+	}
+}
+
+// The correction's submit_report requires the chosen result's own fields
+// at the top level (a grammar-enforcing endpoint keeps to it).
+func TestCorrectionToolNarrowsTheSchema(t *testing.T) {
+	for _, tt := range []struct {
+		refused string
+		want    []string
+	}{
+		{`{"summary":"x","result":"rootCauseIdentified"}`, []string{"summary", "result", "rootCauses"}},
+		{`{"summary":"x","result":"noRootCauseIdentified"}`, []string{"summary", "result", "outcome", "explanation"}},
+		{`{"summary":"x","result":"maybe"}`, []string{"summary", "result"}},
+		{`not json`, []string{"summary", "result"}},
+	} {
+		var schema struct {
+			Required   []string                   `json:"required"`
+			Properties map[string]json.RawMessage `json:"properties"`
+			AllOf      []any                      `json:"allOf"`
+		}
+		tool := correctionTool(tt.refused)
+		if tool.Name != SubmitTool || json.Unmarshal(tool.Parameters, &schema) != nil || !slices.Equal(schema.Required, tt.want) {
+			t.Errorf("%s: required %v, want %v", tt.refused, schema.Required, tt.want)
+		}
+		var chose struct{ Result string }
+		_ = json.Unmarshal([]byte(tt.refused), &chose)
+		if len(tt.want) > 2 && (schema.AllOf != nil || !strings.Contains(string(schema.Properties["result"]), `"enum":["`+chose.Result+`"]`)) {
+			t.Errorf("%s: result %s, allOf %v", tt.refused, schema.Properties["result"], schema.AllOf)
+		}
+	}
+	if !strings.Contains(string(correctionTool(`{"result":"rootCauseIdentified"}`).Parameters), `"minItems":1`) {
+		t.Error("rootCauses has no minItems")
+	}
+	var full map[string]any
+	if json.Unmarshal(ReportSchema, &full) != nil || full["allOf"] == nil {
+		t.Error("the shared schema was changed")
 	}
 }

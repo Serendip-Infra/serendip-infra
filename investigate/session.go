@@ -14,6 +14,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/api/catalog"
 	"github.com/serendip-infra/serendip-infra/core/ai"
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // SubmitTool is the report's tool.
@@ -115,10 +116,54 @@ func submitTool() ai.Tool {
 		Parameters: ReportSchema}
 }
 
+// correctionTool is submit_report for the one correction turn, its schema
+// narrowed to the result the refused report chose: that result's own
+// fields are required at the top level, which an endpoint that turns a
+// tool's schema into a grammar (llama.cpp) enforces, where it ignores the
+// schema's if/then (spec 029 T018: Gemma 4 E4B left out rootCauses twice).
+func correctionTool(refused string) ai.Tool {
+	var r struct {
+		Result string `json:"result"`
+	}
+	_ = json.Unmarshal([]byte(strings.TrimSpace(refused)), &r)
+	var schema map[string]any
+	if json.Unmarshal(ReportSchema, &schema) != nil {
+		return submitTool()
+	}
+	props, ok := schema["properties"].(map[string]any)
+	if !ok {
+		return submitTool()
+	}
+	required := []any{"summary", "result"}
+	switch r.Result {
+	case resource.ResultRootCauseIdentified:
+		causes, ok := props["rootCauses"].(map[string]any)
+		if !ok {
+			return submitTool()
+		}
+		required = append(required, "rootCauses")
+		causes["minItems"] = 1
+	case resource.ResultNoRootCauseIdentified:
+		required = append(required, "outcome", "explanation")
+	default:
+		return submitTool()
+	}
+	props["result"] = map[string]any{"type": "string", "enum": []any{r.Result}}
+	schema["required"] = required
+	delete(schema, "allOf")
+	b, err := json.Marshal(schema)
+	if err != nil {
+		return submitTool()
+	}
+	t := submitTool()
+	t.Parameters = b
+	return t
+}
+
 // call makes one tool call with the run token and answers the tool
 // result the model sees. Any catalogue operation is sent, a write
 // included: the server, not the runner, refuses what a run may not do.
-func (s *session) call(ctx context.Context, tc ai.ToolCall) (string, int) {
+func (s *session) call(ctx context.Context, tc ai.ToolCall, limit int) (string, int) {
 	op, ok := catalog.Lookup(tc.Name)
 	if !ok {
 		return fmt.Sprintf("There is no tool %q. Use only the tools you were given.", tc.Name), 0
@@ -141,7 +186,7 @@ func (s *session) call(ctx context.Context, tc ai.ToolCall) (string, int) {
 		s.reads[n] = true
 		s.mu.Unlock()
 	}
-	return fence(n, got), got.Status
+	return fenceAt(n, got, limit), got.Status
 }
 
 // read reports whether n is a read this session made successfully.
@@ -153,7 +198,12 @@ func (s *session) read(n int) bool {
 
 // fence is a tool result as the model sees it: the answer inside a data
 // block, capped at MaxToolResult.
-func fence(n int, got api.LocalResponse) string {
+func fence(n int, got api.LocalResponse) string { return fenceAt(n, got, MaxToolResult) }
+
+// fenceAt is fence with the answer capped at limit bytes (the context
+// window's room; at most MaxToolResult).
+func fenceAt(n int, got api.LocalResponse, limit int) string {
+	limit = min(limit, MaxToolResult)
 	var b strings.Builder
 	b.WriteString(dataOpen)
 	if n > 0 {
@@ -171,8 +221,8 @@ func fence(n int, got api.LocalResponse) string {
 		}
 	}
 	text := string(body)
-	if len(text) > MaxToolResult {
-		text = cut(text, MaxToolResult) + fmt.Sprintf("\n[Truncated at %d of %d bytes: narrow the request, such as with a filter or limit.]", MaxToolResult, len(body))
+	if len(text) > limit {
+		text = cut(text, limit) + fmt.Sprintf("\n[Truncated at %d of %d bytes: narrow the request, such as with a filter or limit.]", limit, len(body))
 	}
 	// Data can't close its own fence.
 	b.WriteString(strings.ReplaceAll(text, dataClose, "<\\/serendip-data>"))

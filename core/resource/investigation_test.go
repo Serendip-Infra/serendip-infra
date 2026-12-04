@@ -621,3 +621,19 @@ func TestNeedsClusterAccess(t *testing.T) {
 		}
 	}
 }
+
+// A noRootCauseIdentified report with no outcome says the outcome is
+// missing, not only which values are allowed (T018: the built-in runner
+// hands this text back to the model for its one correction).
+func TestValidateReportNamesAMissingOutcome(t *testing.T) {
+	r := goodReport()
+	r.Result, r.RootCauses = resource.ResultNoRootCauseIdentified, nil
+	_, _, err := resource.ValidateReport(r, runFixture.checks())
+	if err == nil || !strings.Contains(err.Error(), "outcome: a noRootCauseIdentified result needs an outcome") {
+		t.Fatalf("err = %v", err)
+	}
+	r.Outcome = "fine"
+	if _, _, err = resource.ValidateReport(r, runFixture.checks()); err == nil || strings.Contains(err.Error(), "needs an outcome") {
+		t.Fatalf("an unknown outcome: err = %v", err)
+	}
+}

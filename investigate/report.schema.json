@@ -20,11 +20,11 @@
         "transient",
         "externalDependency"
       ],
-      "description": "Only for noRootCauseIdentified."
+      "description": "Required for noRootCauseIdentified, and only there."
     },
     "explanation": {
       "type": "string",
-      "description": "Only for noRootCauseIdentified: why no cause was found."
+      "description": "Required for noRootCauseIdentified, and only there: why no cause was found."
     },
     "rootCauses": {
       "type": "array",
@@ -212,5 +212,41 @@
   "required": [
     "summary",
     "result"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "const": "rootCauseIdentified"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "rootCauses"
+        ],
+        "properties": {
+          "rootCauses": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "result": {
+            "const": "noRootCauseIdentified"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "outcome",
+          "explanation"
+        ]
+      }
+    }
   ]
 }

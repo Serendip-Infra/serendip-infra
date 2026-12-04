@@ -27,8 +27,11 @@ type investigationClaim struct {
 	RunToken string                        `json:"runToken"`
 	Purpose  resource.InvestigationPurpose `json:"purpose"`
 	Notes    string                        `json:"notes"`
-	Incident json.RawMessage               `json:"incident"`
-	Context  json.RawMessage               `json:"context"`
+	// Access is the run's access level: stored, or cluster once a
+	// person allowed the live cluster reads (amendment 1).
+	Access   string          `json:"access"`
+	Incident json.RawMessage `json:"incident"`
+	Context  json.RawMessage `json:"context"`
 }
 
 // investigate runs one investigation (or postmortem draft) to its report.
@@ -90,7 +93,15 @@ func investigationBrief(purpose resource.InvestigationPurpose, c investigationCl
 	if purpose == resource.PurposePostmortem {
 		b.WriteString(" The Incident is resolved: the report must include the postmortem draft.")
 	}
-	b.WriteString(" Read what you need with the tools, then call submit_report once.\n\n")
+	b.WriteString(" Read what you need with the tools, then call submit_report once.")
+	if resource.AccessOf(c.Access) == resource.AccessCluster {
+		b.WriteString(" This run has cluster access: a person allowed the live cluster reads," +
+			" so read the affected Deployments' runtime, events and live logs where they help." +
+			" Don't ask for cluster access again.")
+	} else {
+		b.WriteString(" This run has stored access: a live cluster read is refused until a person allows it.")
+	}
+	b.WriteString("\n\n")
 	if len(c.Incident) > 0 {
 		b.WriteString(dataBlock("incident", c.Incident) + "\n\n")
 	}
@@ -108,7 +119,8 @@ func investigationBrief(purpose resource.InvestigationPurpose, c investigationCl
 // with (or errGone).
 func (r *Runner) report(ctx context.Context, conn api.LocalConnection, model ai.ChatModel, s *session, msgs []ai.Message) (string, string, error) {
 	var usage resource.InvestigationUsage
-	calls, forced := 0, false
+	calls, forced, corrected := 0, false, false
+	w := newWindow(conn.Spec.Context())
 	req := ai.ChatRequest{Model: conn.Spec.Model, Messages: msgs, Tools: tools(true), ToolChoice: ai.ToolChoiceAuto}
 	for {
 		resp, err := complete(ctx, model, req, nil)
@@ -122,8 +134,27 @@ func (r *Runner) report(ctx context.Context, conn api.LocalConnection, model ai.
 		usage.PromptTokens += resp.Usage.PromptTokens
 		usage.CompletionTokens += resp.Usage.CompletionTokens
 		msgs = append(msgs, resp.Message)
+		w.seen(resp.Usage, msgs, req.Tools)
 		if i := slices.IndexFunc(resp.Message.ToolCalls, func(tc ai.ToolCall) bool { return tc.Name == SubmitTool }); i >= 0 {
-			return s.submit(ctx, resp.Message.ToolCalls[i].Arguments, usage)
+			reason, msg, serr := s.submit(ctx, resp.Message.ToolCalls[i].Arguments, usage)
+			if reason != resource.ReasonMalformedReport || corrected {
+				return reason, msg, serr
+			}
+			// One correction turn, then malformedReport: the refusal goes
+			// back to the model, which may only submit, so a right
+			// diagnosis isn't lost to a missing field. Never a retry loop
+			// (criterion 10).
+			corrected, forced = true, true
+			for j, tc := range resp.Message.ToolCalls {
+				out := "Not called: only the report is taken now."
+				if j == i {
+					out = msg + ". Fix it and call submit_report again with the whole report."
+				}
+				msgs = append(msgs, ai.Message{Role: ai.RoleTool, ToolCallID: tc.ID, Content: out})
+			}
+			req = ai.ChatRequest{Model: conn.Spec.Model, Messages: msgs,
+				Tools: []ai.Tool{correctionTool(resp.Message.ToolCalls[i].Arguments)}, ToolChoice: ai.ToolChoiceRequired}
+			continue
 		}
 		if forced {
 			// One structured-output request, no retry loop (T001).
@@ -132,18 +163,24 @@ func (r *Runner) report(ctx context.Context, conn api.LocalConnection, model ai.
 		if len(resp.Message.ToolCalls) == 0 {
 			forced = true
 		}
-		for _, tc := range resp.Message.ToolCalls {
+		for k, tc := range resp.Message.ToolCalls {
 			var out string
-			if calls >= MaxToolCalls {
+			room := w.room(len(resp.Message.ToolCalls) - k)
+			switch {
+			case calls >= MaxToolCalls:
 				out = fmt.Sprintf("Not called: the run's %d tool calls are used up. Submit the report now.", MaxToolCalls)
-			} else {
+			case room == 0:
+				out = "Not called: the context window is nearly full. Submit the report now."
+				forced = true
+			default:
 				calls++
 				var status int
-				out, status = s.call(ctx, tc)
+				out, status = s.call(ctx, tc, room)
 				if status == http.StatusUnauthorized {
 					return "", "", errGone
 				}
 			}
+			w.add(out)
 			msgs = append(msgs, ai.Message{Role: ai.RoleTool, ToolCallID: tc.ID, Content: out})
 		}
 		if calls >= MaxToolCalls {
@@ -160,8 +197,8 @@ func (r *Runner) report(ctx context.Context, conn api.LocalConnection, model ai.
 }
 
 // submit files the report. A report the server refuses, or arguments
-// that aren't a JSON object, fail as malformedReport: no second attempt
-// (criterion 10).
+// that aren't a JSON object, are malformedReport; report gives the model
+// one correction turn, never more (criterion 10).
 func (s *session) submit(ctx context.Context, args string, usage resource.InvestigationUsage) (string, string, error) {
 	var report map[string]any
 	if err := json.Unmarshal([]byte(strings.TrimSpace(args)), &report); err != nil || report == nil {
@@ -369,6 +406,7 @@ func (r *Runner) converse(ctx context.Context, cancel context.CancelFunc, conn a
 	st := &streamer{ctx: ctx, cancel: cancel, s: s}
 	calls := 0
 	var actions []resource.PreparedAction
+	w := newWindow(conn.Spec.Context())
 	req := ai.ChatRequest{Model: conn.Spec.Model, Messages: msgs, Tools: append(tools(false), answerActionTool()), ToolChoice: ai.ToolChoiceAuto}
 	for {
 		resp, err := complete(ctx, model, req, func(d ai.Delta) { st.add(d.Content) })
@@ -380,6 +418,7 @@ func (r *Runner) converse(ctx context.Context, cancel context.CancelFunc, conn a
 			return "", nil, err
 		}
 		msgs = append(msgs, resp.Message)
+		w.seen(resp.Usage, msgs, req.Tools)
 		if len(resp.Message.ToolCalls) == 0 || req.ToolChoice == ai.ToolChoiceNone {
 			return st.text.String(), actions, nil
 		}
@@ -387,8 +426,10 @@ func (r *Runner) converse(ctx context.Context, cancel context.CancelFunc, conn a
 			st.add("\n\n")
 			st.flush()
 		}
-		for _, tc := range resp.Message.ToolCalls {
+		full := false
+		for k, tc := range resp.Message.ToolCalls {
 			var out string
+			room := w.room(len(resp.Message.ToolCalls) - k)
 			switch {
 			case tc.Name == catalog.AnswerActionToolName:
 				// Kept for the submit, where the server checks it.
@@ -404,18 +445,22 @@ func (r *Runner) converse(ctx context.Context, cancel context.CancelFunc, conn a
 				}
 			case calls >= MaxToolCalls:
 				out = "Not called: the tool calls are used up. Answer now."
+			case room == 0:
+				out = "Not called: the context window is nearly full. Answer now."
+				full = true
 			default:
 				calls++
 				var status int
-				out, status = s.call(ctx, tc)
+				out, status = s.call(ctx, tc, room)
 				if status == http.StatusUnauthorized {
 					return "", nil, errGone
 				}
 			}
+			w.add(out)
 			msgs = append(msgs, ai.Message{Role: ai.RoleTool, ToolCallID: tc.ID, Content: out})
 		}
 		req.Messages = msgs
-		if calls >= MaxToolCalls {
+		if calls >= MaxToolCalls || full {
 			req = ai.ChatRequest{Model: conn.Spec.Model, Messages: append(msgs, ai.Message{Role: ai.RoleUser, Content: "Answer now from what you've read."}),
 				ToolChoice: ai.ToolChoiceNone}
 		}

@@ -35,7 +35,10 @@ find what caused it, with evidence, and say what a person could do next.
 3. Search the affected Deployments' stored logs around the start, and
    read metrics or traces when the Alert is about latency or errors.
    Read their runtime, events and live logs if the run has cluster
-   access; if it's refused, go on without them.
+   access; if it's refused, go on without them. The `deployments_*`
+   tools take a Deployment's ID, never a Component's: when the Incident
+   names only a Component, find its Deployments with
+   `graph_dependents` (kind Component, its ID).
 4. Follow the graph to dependencies (a database, another component)
    when the affected component looks healthy but fails on calls.
 5. Check the earlier investigations' accepted and rejected causes, and
