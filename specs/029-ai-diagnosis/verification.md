@@ -300,3 +300,74 @@ safely (no release list; see "Found" 4). Runs cost $0.37 to $0.54 each.
 high with the plugin), 5, 6, 7, 8, 9, 11, 12, 13, 15, 19 (plugin, server and
 watcher) and 20. Eight problems found on the way were fixed in T017 ("Found"
 1-8, with tests). The built-in connection was switched back on after.
+
+## T018: live on the L480, the built-in runner and the measurements (2026-12-04/05)
+
+**Setup:** the L480 (i5-8250U 4c/8t, 7.7 GiB, K3s + Cilium), its
+`serendipd` service stopped and the spec-029 build run by hand on the
+daily-use store (backed up first), API keys `verifier` (Owner and
+Secrets Officer at `/`). The observability package installed for the
+runs. Seeded with `seed/seed.py up` and `config-change` (Project t029).
+**The endpoint** (the user's choice): the desktop's RTX 4060 with
+llama.cpp b12845 CUDA and Gemma 4 E4B (the package's model), `-c 16384
+-np 1`, behind an API key, over an SSH reverse tunnel; a logging proxy
+recorded each request. The package itself wasn't installed on the L480
+(the user's choice: no GPU). Raw data and scripts:
+`profiles/edge-1/bench/results/2026-12-04-spec029-ai/`.
+
+| # | Check | Result |
+|---|---|---|
+| T014 | The L480's tier | PASS: `GET /v1/ai` `tier: tooSmall` (0 GPUs, 7.7 GiB), hint names the plugin, the watcher and a LAN endpoint; `serendip packages list`: `llamacpp` not installable, "no node has a GPU with 6 GiB free" (`t014-l480.txt`). #439 closes |
+| 10 | Built-in runner, one seeded fault end to end | PASS (after "Found" 1-5): INC-1 (web, `nginx:1.27-alpne`, opened by hand). The stored run (99 s) found no cause and was marked needs cluster access; "Continue with cluster access" made a continuing run that followed the Component to its Deployment (`graph_dependents`), read its events, and named "the image `nginx:1.27-alpne` cannot be found or pulled", high, with exact excerpts of read 5 (121 s, 53.2k/6.1k tokens). Its one prepared action lacked an `id` and was dropped, the advice kept |
+| 10 | The four seeded faults scored (built-in) | 4 of 4 named, high: INC-1 bad image (cluster), INC-2 missing `DATABASE_URL` (stored, 72 s), INC-3 `LISTEN_PORT` "eighty" (stored, 94 s), INC-4 OOMKilled (cluster, 71 s, after "Found" 6). Before the fixes: 1 of 4 (`faults-run1.txt`) |
+| 10 | Unreachable, timeout, malformed | PASS, each `failed` with its reason and no retry loop: unreachable `endpointUnreachable` in 26 ms (and a second run in the down minute too, after "Found" 2); timeout (a stub that never answers, `timeoutMinutes: 1`) `timeout` at 60.0 s after 1 request; malformed (a stub that answers in text) `malformedReport` "the model didn't call submit_report when asked to" after 2 requests (the second only `submit_report`, required) |
+| 13 | Chat through the built-in runner | PASS: INC-3, "What changed before it began?", streamed in ~20 s; one read (the timeline), cites [read 1], names the `env` update to orders-api at 17:06:57 as the change just before the alert. (The watcher's line is T017's) |
+| 2 | Idle memory with no runner | **+1.4 MiB, outside noise** (RP-148, proposed): `main` 27.5 / 27.7 MiB median, spec 029 29.3 / 28.9 (two pairs, 10 min idle, 20 samples); ~1.0 MiB binary pages, ~0.5 MiB heap |
+| 17 | Measured on the L480 | Recorded: `serendipd` idle as above; during runs 32.7 MiB median, 34.7 peak, ~2.4% of a core; built-in time to a result 56–121 s; tokens 30k–62k prompt, 2.8k–6.1k completion a run; plugin and watcher median 30 s (T017, kind; no token counts); the package's idle and peak are T014's kind figures (not run on the L480). Footprint doc "The L480 and AI diagnosis", RP-147, RP-148 |
+
+### Found, and what was done
+
+1. **The built-in runner didn't tell the model its access level.** A
+   run continued with cluster access read nothing live and asked for
+   access again (3 runs). **Fixed:** the first message states the
+   claim's `access` (`investigationBrief`);
+   `TestInvestigationBriefSaysTheAccessLevel`.
+2. **A run asked for by name (`runner: builtIn`) in the minute after an
+   unreachable endpoint sat `pending`** until its window ended as
+   `noRunner`: an on-demand job carries its requester, so nothing picks
+   it up later. **Fixed:** named, it's always handed over and fails
+   with the endpoint's reason; `TestBuiltIn_NamedRunnerIsHandedOverWhileDown`.
+3. **The model passed a Component's ID to `deployments_*`** (an Incident
+   opened by hand names only the Component). **Fixed:** method.md says
+   those tools take a Deployment's ID and to find it with
+   `graph_dependents`; the plugin's skill regenerated.
+4. **Reports with a missing field were refused whole,** and with "no
+   second attempt" a right diagnosis was lost (INC-1: 3 of 4 cluster
+   runs). **Fixed (the user's call, 2026-12-05):** the schema states the
+   rules (`allOf` if/then); a refused report gets one correction turn
+   whose `submit_report` requires the chosen result's fields at the top
+   level (llama.cpp enforces that in its grammar); a second refusal
+   fails as before. `ValidateReport` names a missing outcome. Plan
+   decision and ADR 0027 amended; RP-147. Tests:
+   `TestRefusedReportIsCorrectedOnce`,
+   `TestRefusedReportCorrectionWithoutSubmitFails`,
+   `TestCorrectionToolNarrowsTheSchema`,
+   `TestValidateReportNamesAMissingOutcome`.
+5. **The runner ignored `contextTokens`:** INC-2's run sent 18,619
+   tokens to a 16,384-token endpoint and failed as `runnerError`.
+   **Fixed:** tool results are cut to the room left (the last answer's
+   usage, 2 bytes a token, an eighth kept for the answer), and when
+   there's none the report (or the chat answer) is asked for;
+   `TestToolResultsFitTheContextWindow`, `TestWindowRoom`. RP-147.
+6. **An out-of-memory restart showed only as a count** in the runtime
+   view (`restarts: 30`), so no runner could name it. **Fixed:** a
+   restarted container's previous run is added, "last exit: OOMKilled
+   (exit 137)" (`podHealth`); `TestPodHealth_LastExit`.
+
+**Not changed:** a failed run keeps no read path and no usage (only a
+submitted report carries them). Noted for the console's failed-run view;
+not a defect in v1.
+
+**Result:** criteria 10, 13 (the built-in line) and 17 are recorded
+PASS. Criterion 2's last line is +1.4 MiB, outside noise: RP-148 asks
+the user to accept it.

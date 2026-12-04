@@ -1,0 +1,8 @@
+== INC-4 run 01a242db-b6f3-774c-86dc-816f88777de4 access=stored state=succeeded reason=None time=56s usage={'promptTokens': 29894, 'completionTokens': 2991} needsCluster=True
+   reads: [(1, 'components_get', 200), (2, 'graph_dependents', 200), (3, 'deployments_events', 403)]
+   result: noRootCauseIdentified insufficientData | The catalog-api component experienced critical restarts, leading to Incident INC-4. The root cause could not be determined using the available stored telemetry.
+   rec: Roll back catalog-api to a previous stable Component release | action: None
+== INC-4 (cluster) run 01a242dc-a2db-74de-9247-e8c0b2dc5c40 access=cluster state=failed reason=malformedReport time=113s usage=None needsCluster=None
+   reads: []
+   result: None None | None
+   message: the report was refused: resource: validation failed: rootCauses: a rootCauseIdentified result needs at least one root cause; rootCauses: a rootCauseIdentified result needs at least one root cause

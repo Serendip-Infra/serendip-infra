@@ -167,6 +167,8 @@ purpose), **Closed** (fixed).
 | RP-144 | The masking classes miss some shapes, mask some look-alikes, and cost CPU per read | Security, correctness, performance | Accepted | Spec 029 T022 |
 | RP-145 | The console's JS budget is nearly spent, and Apply's permission check is a guess | Performance, correctness | Accepted | Spec 029 T015 |
 | RP-146 | A claim reads every Secret's value, and the plugin's reads wait for its claim | Performance, availability | Accepted | Spec 029 T017 |
+| RP-147 | The built-in runner corrects a refused report once, and cuts reads to the context window | Performance, quality | Accepted | Spec 029 T018 |
+| RP-148 | Spec 029 adds 1.4 MiB to `serendipd` idle with no runner | Performance | Proposed | Spec 029 T018 |
 
 ---
 
@@ -3641,3 +3643,61 @@ The text below is the T013 record.
 - **Revisit:** if claims slow down with many Secrets (hundreds), mask
   per Project as a read reaches it, or cache values between claims with
   a version check.
+
+## RP-147 — The built-in runner corrects a refused report once, and cuts reads to the context window
+
+- **Kind:** performance, quality. **Status:** Accepted, 2026-12-05
+  (spec 029 T018).
+- **What:** two changes to the built-in runner from T018's live runs on
+  the L480, with Gemma 4 E4B (the package's model) on a LAN GPU.
+  - **One correction turn.** Gemma often called `submit_report` with a
+    field missing (`rootCauses` on a `rootCauseIdentified` result,
+    `outcome` on a `noRootCauseIdentified` one). The server refused the
+    report and, by the plan's "no second attempt", the run failed as
+    `malformedReport`, even when its diagnosis was right (INC-1: 3 of
+    4 cluster runs). Now a refusal goes back to the model once, on its
+    `submit_report` call, with only `submit_report` offered (required);
+    a second refusal, or an answer without a submit, fails as before.
+    The cost is one more model request on a refused report: about the
+    conversation's size again in prompt tokens (~10k on a 16k
+    window), seconds on a GPU, minutes on a CPU. The schema also
+    states the rules now (`allOf` if/then), which the model follows
+    more often than the old "Only for …" descriptions.
+  - **The context window.** The runner never read the connection's
+    `contextTokens`: INC-2's run sent 18,619 tokens to a 16,384-token
+    endpoint and failed as `runnerError`. Now the last answer's usage is
+    the conversation's size, new tool results are estimated at 2 bytes
+    a token and cut to the room left (an eighth of the window, at least
+    1,024 tokens, kept for the answer), and once there's none the next
+    call isn't made and the report (or chat answer) is asked for. The
+    cost: on a small window the model sees less of a big log, and a
+    run may end its reads early.
+- **Why accepted:** a lost right diagnosis, or a run killed by its own
+  reads, is worse than one extra request or a shorter read; both stay
+  bounded (one correction, never a loop; criterion 10).
+- **Revisit:** if a model fails the correction too in most runs,
+  constrain the submit with the endpoint's grammar (`oneOf` branches,
+  which llama.cpp enforces); if the 2-bytes-a-token estimate cuts
+  reads far below the real room, estimate from the endpoint's
+  tokenizer (`/tokenize`) instead.
+
+## RP-148 — Spec 029 adds 1.4 MiB to `serendipd` idle with no runner
+
+- **Kind:** performance. **Status:** Proposed, 2026-12-05 (spec 029
+  T018); the user decides whether criterion 2's "unchanged within
+  noise" is met by accepting it.
+- **What:** on the L480, two pairs of 10-minute idle runs on the same
+  store: `main` (318151c) 27.5 and 27.7 MiB median RSS, spec 029 29.3
+  and 28.9. About 1.0 MiB is file-backed (the binary's code pages: 31.9
+  vs 29.6 MB), about 0.5 MiB heap. Each build's own spread is ≤ 0.6 MiB,
+  so the difference is real. With no connection the built-in runner
+  starts no goroutine; the cost is the code and its package-level
+  state (the catalogue's new operations, the embedded method and
+  schema, the masking classes).
+  `profiles/edge-1/bench/results/2026-12-04-spec029-ai/`.
+- **Why proposed for acceptance:** 1.4 MiB is 0.02% of the L480's
+  memory and 5% of `serendipd`'s; removing it means splitting the AI
+  code out of the binary, which the modular-monolith choice rules out
+  until there's a real need.
+- **Revisit:** if `serendipd`'s idle RSS passes 40 MiB, profile the
+  heap at start (`GODEBUG=inittrace=1`) for package-level allocations.

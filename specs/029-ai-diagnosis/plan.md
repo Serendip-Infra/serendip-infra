@@ -350,11 +350,17 @@ token**, and every later call uses it.
     2. tools: the investigation tool set, plus `submit_report` with the
        report's JSON Schema;
     3. calls go in process to the authorizing `/v1` mux with the run
-       token, each tool result capped at 16 KiB for the model;
-    4. it stops at `submit_report`, at 25 tool calls, or at the
-       deadline.
-  - **A malformed `submit_report`** ends as `failed: malformedReport`,
-    with no second attempt (criterion 10).
+       token, each tool result capped at 16 KiB for the model, and at
+       the room left in the connection's `contextTokens` (amended
+       2026-12-05, T018, RP-147);
+    4. it stops at `submit_report`, at 25 tool calls, at the
+       deadline, or when the context window is full (then it asks for
+       the report).
+  - **A malformed `submit_report`** gets one correction turn: the
+    server's refusal goes back to the model, with only `submit_report`
+    offered. A second malformed one ends as `failed: malformedReport`
+    (criterion 10: no retry loop). Amended 2026-12-05 (the user's call,
+    T018; it was "no second attempt"), RP-147.
   - **It picks up** pending investigations not assigned to a watcher.
     When the connection is disabled or unreachable, it leaves them to
     watchers and the window.

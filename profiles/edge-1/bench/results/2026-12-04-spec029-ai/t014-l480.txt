@@ -1,0 +1,44 @@
+Fri Dec  4 04:55:37 PM UTC 2026
+{
+  "tier": "tooSmall",
+  "hardware": {
+    "memoryBytes": 8082001920,
+    "cpuMillis": 8000,
+    "gpus": 0,
+    "gpuMemoryBytes": 0
+  },
+  "runnerConnected": false,
+  "builtIn": {
+    "enabled": false
+  },
+  "watchers": [],
+  "hint": "No local model is offered on this hardware (it needs a GPU with 6 GiB free). Use the Claude Code plugin, run `serendip investigate --watch`, or connect an OpenAI-compatible endpoint on your LAN (PUT /v1/ai/connection)."
+}
+PACKAGE                         CAPABILITY     AVAILABLE  INSTALLABLE  IDLE               IN USE
+llamacpp                        inference      yes        no           1070 MiB, 10m CPU  2960 MiB, 2850m CPU
+openchoreo-observability-plane  observability  yes        yes          960 MiB, 120m CPU  1960 MiB, 670m CPU
+openchoreo-tracing              tracing        yes        yes          420 MiB, 25m CPU   480 MiB, 200m CPU
+openchoreo-workflow-plane       build          yes        yes          453 MiB, 19m CPU   1129 MiB, 1787m CPU
+
+llamacpp:
+  Measured on the desktop's kind (serendip-t018, Docker VM 7.76 GiB, Ryzen 7 7840HS), CPU build, 2026-12-03 (profiles/edge-1/bench/results/2026-12-03-spec029-llamacpp-kind).
+  Needs a GPU with 6 GiB free; offered nowhere else. With the model unloaded (after 10 idle minutes) it adds about 1 GiB to the node; while it works, about 2.9 GiB and up to ~3 cores on CPU (less host memory on a GPU, where the weights live). It keeps a 10 GiB volume for the 5.4 GB model, downloaded on first start, and wakes in about 12 seconds.
+  Not installable: package llamacpp isn't offered here: no node has a GPU with 6 GiB free; use the Claude Code plugin or connect an endpoint on the AI page.
+  Removing it: The model server and its downloaded model (about 5.4 GB) are deleted. The AI connection it set is cleared, so the built-in runner stops until another endpoint is connected; a connection set by hand is kept.
+
+openchoreo-observability-plane:
+  Measured on the L480 (ThinkPad L480, i5-8250U, 8 GB; K3s with Cilium), 2026-11-29; disk on the edge-1 simulated T470, 2026-11-14 (profiles/edge-1/bench/results/2026-11-29-l480-packages/run1).
+  Idle, the observability package adds about 950 MiB to the node: ~270 MiB for its own pods (OpenObserve and Prometheus the largest) and the rest in the API server and the container runtime. Under an hour of steady logging and queries it peaks near 2 GiB (with tracing on), its pods taking up to ~0.3 of a core. Its stores grow about 500 MiB a day and keep 3 days, so expect ~1.5 GiB of disk in use.
+  Disk: about 496 MiB a day, kept 3 days, at most 8192 MiB.
+  Removing it: All stored logs and metrics history are deleted. Recent logs and events on the Runtime tab keep working. Finished builds' logs can no longer be read once their pods are gone. Alert rules stop being evaluated and show as inactive, open Alerts are resolved as "package removed", and the built-in disk rule goes with the package. Notification channels stay. If the tracing package is installed, its trace collector is removed too and its traces are deleted with the logs; it's set up again once this package is back.
+
+openchoreo-tracing:
+  Measured on the L480 (ThinkPad L480, i5-8250U, 8 GB; K3s with Cilium), 2026-11-29; peak CPU and disk on the edge-1 simulated T470, 2026-11-23 (profiles/edge-1/bench/results/2026-11-29-l480-packages/run1).
+  Tracing adds about 420 MiB to the node: ~50 MiB for its collector and the rest in the store keeping traces and the API server. It uses little CPU at 10 traced requests a second (~25 mcores, peaks near 0.2 of a core). Traces go in the observability package's logs store: at that rate about 730 MiB a day, kept 3 days, so ~2.2 GiB of the logs store's 5 GiB; more traffic means more.
+  Disk: about 730 MiB a day, kept 3 days, at most 5120 MiB.
+  Removing it: All stored traces are deleted, which takes about a minute and a half. Logs and metrics stay. Each Component sending traces restarts once, without the trace settings.
+
+openchoreo-workflow-plane:
+  Measured on edge-1 simulated T470 (kind, 2 CPUs of quota on 4 threads), 2026-11-09 (profiles/edge-1/bench/results/2026-11-06-spec022-simulated-t470/package).
+  Idle, the builds package adds about 450 MiB to the node: ~35 MiB for its own pods, ~50 MiB in kube-apiserver for Argo's CRDs, and ~320 MiB of container-runtime memory and cache once builds have pulled their images. A build takes both cores of a T470 for 2–4 minutes and peaks at about 1.1 GiB on the node, so other workloads slow down while one runs.
+  Removing it: Build history stays, but run logs and the stored images built from source are deleted. Components running a built image keep running, but can't be rebuilt, or started on a node that doesn't have the image, until the package is back.

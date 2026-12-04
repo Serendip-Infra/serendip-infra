@@ -12,7 +12,34 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-04 (spec 029: T017 done; next T018 on the L480)
+Last updated: 2026-12-05 (spec 029: T018 done but RP-148; next T019)
+
+- **T018 state (2026-12-05): done except the user's call on RP-148**
+  (#443 open until then; T014's #439 closed). Everything recorded in
+  `verification.md` § T018 and
+  `profiles/edge-1/bench/results/2026-12-04-spec029-ai/`:
+  - criteria 10 (one fault end to end; 4 of 4 faults named high by the
+    built-in runner on Gemma 4 E4B; unreachable/timeout/malformed each
+    fail with their reason, no loop), 13's built-in line and 17 PASS;
+  - criterion 2's idle line: **+1.4 MiB** (`main` 27.5/27.7 → 29.3/28.9
+    MiB median; ~1.0 binary pages, ~0.5 heap), outside noise:
+    **RP-148 "Proposed", waiting for the user to accept it**;
+  - six fixes with tests (verification "Found" 1-6): access level in
+    the brief; named `builtIn` always handed over; `graph_dependents`
+    in method.md; one correction turn with a narrowed schema (the
+    user's call, plan + ADR 0027 amended, RP-147); the context window
+    (`investigate/window.go`, RP-147); "last exit: OOMKilled" in the
+    runtime view. contract-guardian PASS twice, go-reviewer's
+    should-fixes done.
+  - **The L480:** the spec-029 binary (final build) is the service's
+    `~/.serendip/bin/serendipd`; the by-hand run is stopped; the AI
+    connection is **disabled** (its endpoint was a tunnel). **The user
+    starts the service:** `sudo systemctl start serendipd`. Backup of
+    the store and the `main` binary in `~/old-serendip-2026-12-04/`.
+    Seeded t029 Project and the observability package stay.
+  - The desktop's llama-server, proxy and tunnels are stopped; the
+    CUDA build and model stay in `D:	029` (`llama-cuda`, `models`).
+  - Next: T019, T020.
 
 ## Current phase
 
@@ -24,7 +51,7 @@ issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
 epic's checklist. **T014 is done except its L480 check, moved into
 T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
 71bbcfd, pushed; epic ticked).** **T015 done (7307623 + 20dab8c,
-pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** **T017 done (#442 closed; epic ticked).** Order from here: T018,
+pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** **T017 done (#442 closed; epic ticked).** **T018 done but RP-148 (the user decides; #443 open).** **T014 closed (#439).** Order from here:
 T019, T020.
 - **T017 state (2026-12-04): done** (#442 closed; epic ticked). Every
   criterion T017 lists is PASS in `verification.md` § T017 (criterion 4:

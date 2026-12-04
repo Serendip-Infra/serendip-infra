@@ -1,0 +1,3 @@
+Rss:               29840 kB
+Pss_File:          19644 kB
+Anonymous:         10192 kB

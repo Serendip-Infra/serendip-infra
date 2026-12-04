@@ -1,0 +1,12 @@
+== INC-2 run 01a242cc-86d3-7cfd-8cc5-45e6e73d6eb6 access=stored state=failed reason=runnerError time=40s usage=None needsCluster=None
+   reads: []
+   result: None None | None
+   message: the model's endpoint failed: request (18619 tokens) exceeds the available context size (16384 tokens), try increasing it
+== INC-3 run 01a242cd-37b8-7dc9-bafc-7e8cd548ff45 access=stored state=succeeded reason=None time=106s usage={'promptTokens': 51581, 'completionTokens': 5579} needsCluster=None
+   reads: [(1, 'incidents_get', 200), (2, 'incidents_timeline', 200), (3, 'deployments_get', 200), (4, 'deployments_events', 403), (5, 'deployments_metrics', 200)]
+   result: rootCauseIdentified None | The orders-api component started failing and restarting, which triggered a critical alert. This issue appears to be caused by a deployment failure shortly after the component's environment was updated (Read 2).
+   cause: medium The deployment failed due to resource degradation following an environmental configuration change. [3, 2]
+   rec: Rollback orders-api to previous stable release | action: None
+== INC-4 run 01a242ce-e78e-7cdf-b6d5-c7417a138ee5 access=stored state=succeeded reason=None time=64s usage={'promptTokens': 60882, 'completionTokens': 2924} needsCluster=None
+   reads: [(1, 'incidents_get', 200), (2, 'incidents_timeline', 200), (3, 'deployments_get', 200), (4, 'deployments_logs_search', 200)]
+   result: noRootCauseIdentified insufficientData | The catalog-api component experienced critical restarts (INC-4). While the timing of the incident is known, stored log data is insufficient to diagnose the root cause of the restarts.

@@ -366,6 +366,31 @@ still under load and with tracing on. Raw data:
   peak. Disk and tracing's peak CPU keep the simulated figures, which
   are higher.
 
+### The L480 and AI diagnosis (spec 029 T018, 2026-12-04/05)
+
+`serendipd` run by hand on the daily-use store; the model on the
+desktop's RTX 4060 (Gemma 4 E4B, llama.cpp CUDA, 16k context) over an
+SSH tunnel. The local-model package wasn't installed: it needs a GPU,
+and the L480 has none (T014's check: tier `tooSmall`, `llamacpp` not
+installable with the reason). Raw data:
+`results/2026-12-04-spec029-ai/`.
+
+| Measure | The L480 |
+|---|---|
+| `serendipd` idle, no runner: `main` → spec 029 (median of 20, two runs each) | 27.5 / 27.7 → 29.3 / 28.9 MiB (**+1.4 MiB**: ~1.0 binary pages, ~0.5 heap; RP-148) |
+| `serendipd` while the built-in runner works | 32.7 MiB median, 34.7 peak; ~2.4% of a core |
+| Built-in run, claim to report | 56–121 s (Gemma on the 4060) |
+| Tokens per built-in run | 30k–62k prompt, 2.8k–6.1k completion |
+| The endpoint (desktop, not the node) | 3.4 GiB VRAM; ~54 tokens/s out |
+| The package (kind, T014; not run here) | +1.04 GiB idle, +2.88 GiB / 2.8 cores at peak (CPU build) |
+
+- **The node pays almost nothing** for the built-in runner: the model
+  runs elsewhere, so `serendipd` holds a conversation and a read log.
+  A local model on an 8 GB node with no GPU is what the `tooSmall`
+  tier rules out.
+- **The plugin and the watcher** (T017, kind) took a median 30 s from
+  claim to report; their tokens aren't reported to Serendip.
+
 ## Findings carried forward
 
 1. **Time-to-`Serving` had a cliff between 14 s and 30 s. Fixed

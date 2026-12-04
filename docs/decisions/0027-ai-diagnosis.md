@@ -158,7 +158,10 @@ a key held in Key Vault) used by a hosted agent.
   context, the tool set plus `submit_report`, in process through the
   authorizing mux with a run token; stops at submit, 25 tool calls or
   the deadline. When the model answers in text, one structured-output
-  step asks for the report (T001's finding); no retry loop beyond that.
+  step asks for the report (T001's finding). A report the server
+  refuses gets one correction turn with the refusal (amended
+  2026-12-05, T018, RP-147). Tool results are cut to the room left in
+  `contextTokens`. No retry loop beyond that.
 - **No bundled default model.** Nothing is connected until a person
   connects an endpoint or installs the package.
 
