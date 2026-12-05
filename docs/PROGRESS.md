@@ -12,14 +12,15 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 029: T020 done; the PR is open, waiting for the user's word to merge)
+Last updated: 2026-12-05 (spec 029: T020 done; PR #452 is open, waiting for the user's word to merge)
 
 - **T020 state (2026-12-05): done** (#445). `verification.md`'s summary
   written: criteria 1 to 20 all PASS (17 recorded; 14 and 16 by tests,
   re-run today). `main` was already in `spec-029` (no-op merge). Every
-  task issue closed. Epic #70 rewritten as DONE. Next: open the PR
-  (`Closes #70`), then **ask the user before merging** (as
-  `serendipinfra`, merge commit).
+  task issue closed. Epic #70 rewritten as DONE. **PR #452 open**
+  (`Closes #70`; opened with `--no-maintainer-edit`, since the fork
+  collab grant is refused). Next: **ask the user before merging** (as
+  `serendipinfra`, merge commit), then spec 030.
 
 - **T019 state (2026-12-05): done** (#444). Docs updated (the list is in
   `verification.md` § T019). docs-keeper found no drift, and its three
