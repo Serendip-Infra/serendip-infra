@@ -155,6 +155,12 @@ epics keep theirs.
 - `serendip-t025` and `t025` are stopped (`docker start
   <name>-control-plane`).
 - `kind load` fails here: use docker save + ctr import into the node.
+- **Orphan platform objects** (a Component or Project gone from the store
+  but still running): on kind, test debris, deleted. 2026-12-05: spec 014's
+  projects `app-2c9fee5557` and `app-b591c724ce` (4 Components, 5 pods),
+  found by the cost sampler as unattributed. If it happens on the L480 or
+  right after a delete through Serendip, treat it as a possible clean-up
+  bug instead.
 - The CLI needs `serendip login` again after Thunder restarts.
 - **The user does these** (the permission classifier refuses them):
   starting Docker Desktop, editing `.claude/settings*.json`, and
