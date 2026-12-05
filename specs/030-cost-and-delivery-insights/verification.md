@@ -89,3 +89,37 @@ v1.34.0, one node, 4 CPUs).
   rather than guessing. That they still run is a separate question
   (a clean-up that didn't happen), not T009's.
 - **Non-allocatable is 0 on kind too:** allocatable equals capacity.
+
+## T010: the collector on kind (`serendip-t018`)
+
+`serendipd` (commit `c8ab55b`) restarted with the collector at 08:52Z
+on 2026-12-05. It runs against the dev store (`t023.db`) and the kind
+cluster (one node, 4 CPUs). The checks read the store read-only
+(`costcheck.py` in the session scratchpad).
+
+- **First sample (08:55Z):**
+  - all 10 Deployments were holders, at 100m and 256 MiB each;
+  - platform was 2 375m;
+  - unattributed was 0 (spec 014's orphans had been deleted);
+  - all 9 claims were platform, on the node;
+  - 10 holder snapshots carried Project, Application, Component and
+    Environment names.
+- **Criterion 9 (reconciliation adds up): PASS.** In every node hour
+  so far, the capacity's CPU and memory seconds equal the sum of the
+  holder, platform, idle and non-allocatable rows exactly. Idle is
+  ≥ 0, and overcommitment is 0. For example, the closed 08:00Z hour
+  (300 s) has CPU 1 200 000 = 1 200 000. The closed 09:00Z hour
+  (3 000 s) has CPU 12 000 000 = 12 000 000 and memory
+  24 987 254 784 000 = 24 987 254 784 000.
+- **Criterion 15 (durable, no double counting): PASS.**
+  - `serendipd` was stopped at 09:51Z, after the 09:50Z sample (the
+    permission classifier refused a scripted stop, so the user ran it).
+  - The user started it again at 09:59:19Z (`dev-up.ps1 -NoBuild`).
+  - At the 10:00Z sample, the log says "the last sample (09:50:00Z) is
+    10m0s old: starting fresh".
+  - The 09:00Z hour closed with 3 000 s covered (83.3%), which is 50
+    of 60 minutes; the 10 minutes stopped are uncovered.
+  - There are no duplicate rows. The `web` Deployment has 300 core-s
+    (100m × 3 000 s) in that hour.
+  - This is the spec's "kill 40 minutes in, restart 10 minutes later",
+    shifted to the hour's last 10 minutes: the arithmetic is the same.
