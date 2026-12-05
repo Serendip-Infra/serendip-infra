@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 030: M1, M2 done, T009–T011 done, T012
-code done; task issues #464–#479 open)
+Last updated: 2026-12-05 (spec 030: M1, M2 done, T009–T011 and T013
+done, T012 code done; task issues #464 and #466–#479 open)
 
 ## Current phase
 
@@ -105,7 +105,18 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   (`core/reconcile/costretention.go`), `MonthsBefore`, and the test-only
   `SERENDIP_COST_ROLLUP_AFTER`. Both reviews' findings are fixed. The
   "Done as" notes in `tasks.md` aren't written yet.
-- **Next: T012's kind check, overnight.**
+- **Done: T013** `96d3f4d` (#465, closed; epic ticked): delivery
+  records opened in the transaction of each person's Deployment write
+  (`writeDeployment`, `store.TxUpdater`/`UpdateIn`); the template create
+  opens one per Deployment; an undeploy, direct or by cascade,
+  supersedes in the sqlite store's `Delete`. RP-155 (**T019 must check
+  it**). A `bug` issue tracks `TestMaskClassesLinear`'s flake under a
+  full parallel run.
+- **Next: T014** (advancing records, the `Failure` field), which starts
+  with a kind spike: which pod labels name the release. Any `serendipd`
+  restart before 06:10 local on 12-06 must keep
+  `SERENDIP_COST_ROLLUP_AFTER=30m`.
+- **T012's kind check, overnight:**
   - The dev store has only 2026-12-05's hours, and Rollup only takes
     whole days before the cutoff's day. So `serendipd` runs T012's
     build with `SERENDIP_COST_ROLLUP_AFTER=30m`, and the 00:30Z pass on
