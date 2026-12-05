@@ -1,0 +1,554 @@
+# Tasks: Spec 030, Cost and delivery insights
+
+Status: Draft 1, 2026-12-05. Waiting for the user's review. There's no
+implementation and no task issues until it's approved. Plan:
+`plan.md` (approved 2026-12-05). Epic #71.
+
+- **[P]** can run beside the task before it.
+- **[A]** can be handed to a subagent (tests, docs).
+- **Order:** milestones run in sequence, except that M3 and M4 can run
+  in parallel after M2.
+- **Before a commit:** contract-guardian runs before every commit under
+  `core/` or `providers/`. go-reviewer runs at the end of M1, M3, M4 and
+  M5.
+- **Each task:** one commit that closes its issue, pushed to `spec-030`.
+- **"Criterion N"** is spec.md's acceptance criterion N.
+
+## M1: Pure core (no I/O, table-driven)
+
+### T001: `core/cost`: expenses over time
+
+- **Do:**
+  - **The package and its types:**
+    - `Quantities` (millicores and bytes);
+    - micro-unit money;
+    - `ExpenseKind` (asset, one-off, recurring, bill);
+    - `NodeLink` periods.
+  - **The functions:**
+    - `Amortize`, including disposal;
+    - `Spread` for one-off (its month's hours), recurring and bill (its
+      period's hours);
+    - **the hour → amount function for any expense,** with UTC month
+      and day boundaries;
+    - `LinkAt(links, hour)`, effective-dated (decision 11a).
+- **Files:** `core/cost/doc.go`, `expense.go`, `expense_test.go`.
+- **Verify:** `go test ./core/cost/...` passes, with cases for:
+  - criterion 1 (600/24 → 25; with 120 salvage → 20; before purchase,
+    after the lifetime, after disposal);
+  - criterion 2 (a one-off of 90 in March only; bills of 41.20 and
+    37.85 in their own months);
+  - criterion 4 (30 a month ÷ the month's hours, for 28-, 30- and 31-day
+    months);
+  - criterion 35 (a relink on 15 March prices 1–14 March to A).
+
+### T002: `core/cost`: electricity, node cost, reconciliation, allocation [P]
+
+- **Do:**
+  - `Electricity(node, hour, settings, expenses, sighting)` with the
+    precedence (node bill → share of unlinked bills by watts → estimate
+    inside the sighting window → unavailable), labelled.
+  - `NodeCost(hour)`.
+  - `ReconcileInterval(sample)` (decision 8), giving reconciled shares,
+    idle, overcommitment and non-allocatable for one interval.
+  - `Allocate(nodeCost, weight, shares)` in micro-units, with the
+    remainder on idle.
+- **Files:** `core/cost/electricity.go`, `reconcile.go`, `allocate.go`,
+  and their tests.
+- **Verify:** `go test ./core/cost/...` passes, with cases for:
+  - criterion 3 (15 W at 0.20 → 0.003 an hour; an unlinked bill of 10 →
+    2.50 / 7.50; a node bill replaces its estimate);
+  - criterion 36 (the estimate stops after the last sighting, a 3-hour
+    gap inside the window accrues, the bill and amortization continue);
+  - criterion 5 (lines sum exactly; changing the weight never changes
+    the total);
+  - criterion 10 (allocatable 4, requests 3 + 2 → 2.4 / 1.6, 1 core of
+    overcommitment, idle 0, money = node cost);
+  - a two-interval hour where only one interval is overcommitted, and
+    each holder is scaled for that interval only.
+
+### T003: `core/cost`: forecast and data quality [P]
+
+- **Do:** `Forecast(observed, rate, gapHours, remainingHours)` (the
+  observed, estimated-gap and projected parts, and "future only"), the
+  28-day rate, and `DataQuality(coverage, lookbackHours, settings)`.
+- **Files:** `core/cost/forecast.go`, `forecast_test.go`.
+- **Verify:** `go test ./core/cost/...` passes, with cases for:
+  - criterion 20 (300 / 60 / 360 → 720; future only 660);
+  - criterion 21 (20 hours in the lookback → insufficient; 60% → partial
+    with gaps; full → complete; changing the settings moves the states).
+
+### T004: `core/delivery`: classification and metrics
+
+- **Do:**
+  - `Classify(via, release, running, history, ranBefore)`;
+  - the outcome transitions (`ready`, `timedOut`, `lateReady`,
+    `failed`, `superseded`, `rolledBackBy`) as pure functions over a
+    record;
+  - the metrics:
+    - deployment days and per-Component counts;
+    - nearest-rank median and P90 lead time;
+    - the rollout failure rate;
+    - the change fail rate, with unresolved deploys;
+    - deployment recovery;
+    - Incident resolution;
+  - the limitation list.
+- **Files:** `core/delivery/doc.go`, `classify.go`, `metrics.go`, and
+  their tests.
+- **Verify:** `go test ./core/delivery/...` passes, with cases for:
+  - criterion 22 (the five kinds; only three count);
+  - criterion 24 (Monday ×3 plus Wednesday → 2 days; counts 2/1/1, not
+    summed);
+  - criterion 25 (a +05:30 commit equals its UTC time; `lateReady` to
+    its `readyAt`; no commit time is excluded and counted; under 5
+    values are listed);
+  - criterion 26 (the eight-deploy case: 3 ÷ 6 and 3 ÷ 6, deploy 3 in
+    the rollout rate only, 7 in neither, 8 unresolved; an Incident is
+    context only);
+  - criterion 27 (recovery from the failure event, self-recovery not in
+    it, open Incidents counted as open).
+
+### T005: M1 review and the ADR draft [A]
+
+- **Do:**
+  - Draft `docs/decisions/0028-cost-and-delivery-insights.md` from the
+    plan's ADR outline.
+  - Run go-reviewer and contract-guardian on `core/cost` and
+    `core/delivery`, and fix what they find.
+- **Files:** `docs/decisions/0028-cost-and-delivery-insights.md`; fixes
+  in M1's files.
+- **Verify:**
+  - contract-guardian PASS (no product names; no imports of
+    `providers/`);
+  - `bash .claude/scripts/check-imports.sh` passes;
+  - go-reviewer's must-fix findings are fixed.
+
+## M2: Kinds and store
+
+### T006: `InsightsSettings`, `Expense`, `Budget`
+
+- **Do:** the kinds in `core/resource`, with validation:
+  - the type decides the class;
+  - only equipment categories can be assets;
+  - `ValidateNodeLinks` (no overlap, at most one open period, past
+    periods fixed);
+  - budget thresholds 1–5 in 0.01–1000;
+  - an ISO 4217 code;
+  - the settings defaults (50/50, 95%, 24 h, 15 min) with their
+    reasons in the doc comments.
+- **Files:** `core/resource/insights.go`, `expense.go`, `budget.go`,
+  and their tests.
+- **Verify:** `go test ./core/resource/...` passes, with cases for:
+  - criterion 2 (electricity as an asset → refused; an asset outside
+    equipment → refused);
+  - criterion 35 (an overlap → refused; changing a past period's node →
+    refused);
+  - criterion 19 (a sixth threshold, or one out of range → refused).
+
+### T007: Migration 0013 and the store functions
+
+- **Do:**
+  - Migration `0013_costs_delivery.sql`, with the tables:
+    - `cost_hour`, `cost_hour_node`;
+    - `cost_day`, `cost_day_node`;
+    - `cost_node_progress`;
+    - `cost_sample_last`;
+    - `cost_holder`;
+    - `delivery`.
+  - In `core/store/sqlite`:
+    - **`ApplySample`:** one transaction that reads `applied_to`,
+      applies only the unapplied part split at hour edges, advances the
+      progress, writes the last sample and the changed snapshots
+      (decision 8);
+    - read functions for the cost query and delivery;
+    - rollup and retention;
+    - opening and updating delivery records.
+  - The store interface stays free of product names.
+- **Files:**
+  - `core/store/sqlite/migrations/0013_costs_delivery.sql`;
+  - `core/store/sqlite/costs.go`, `delivery.go`, and their tests;
+  - `core/store/store.go` (interfaces).
+- **Verify:** `go test ./core/store/...` passes, with cases for:
+  - criterion 15 (the same interval twice → no change; a partly
+    overlapping interval applies only its new part; a failure injected
+    mid-transaction leaves nothing applied, and a retry applies it once);
+  - criterion 16 (rollup keeps units and coverage exactly; re-running it
+    changes nothing);
+  - the migration tests (`migrate_test.go`) are green.
+
+### T008: Currency lock and the settings, expense and budget handlers
+
+- **Do:**
+  - The `InsightsSettings` singleton handler (the `AISettings`
+    pattern).
+  - Generic `ResourceHandler`s for `Expense` (at `/`, Owner-only write,
+    delete through an Approval) and `Budget` (owned by a Project or
+    none).
+  - The currency lock: 409 while any Expense or Budget exists, checked
+    and written under one lock.
+  - Overlapping bills of the same category and node: 409.
+  - Route rules in `routeTable()`.
+- **Files:**
+  - `api/insights_handler.go`, `api/expense_authz.go`;
+  - `api/authz.go`, `api/server.go`;
+  - their tests.
+- **Verify:** `go test ./api/...` passes, with cases for:
+  - criterion 34 (change with nothing → ok; with an Expense → 409 and
+    why);
+  - criterion 18 (non-Owner writes → 403; a delete makes an Approval);
+  - criterion 2 (overlapping bill → 409);
+  - criterion 32 (each write's audit row names who, what and the
+    interface).
+
+## M3: Collection (in parallel with M4)
+
+### T009: The sampler and effective requests
+
+- **Do:**
+  - `reconcile.ResourceSampler` and its types (decision 7).
+  - `effectiveRequest(pod)`: pod-level resources, sidecars (init
+    containers with `restartPolicy: Always`), regular init containers,
+    app containers, `spec.overhead`, a limit as the request when no
+    request is set.
+  - In `providers/application/openchoreo/sampler.go`:
+    - list nodes, pods, PVCs and PVs;
+    - map pods to Deployments by the platform's labels;
+    - take the platform namespaces as given;
+    - attribute each claim by owner, counted once.
+  - **Spike on kind first:**
+    - confirm which labels tie a pod to its Component and Environment
+      (RP-D);
+    - confirm which labels tie a PVC to its owner;
+    - record the findings in `verification.md`.
+- **Files:**
+  - `core/reconcile/costs.go`;
+  - `providers/application/openchoreo/sampler.go`, `sampler_test.go`,
+    with fixture objects.
+- **Verify:**
+  - `go test ./providers/application/... ./core/reconcile/...` passes,
+    with `effectiveRequest` cases for plain containers, a large init
+    container, a sidecar before and after an init container, overhead,
+    and pod-level resources;
+  - a claim mounted by three pods counts once (criterion 13, unit);
+  - on kind, the sampler's holders match the seeded Deployments.
+
+### T010: The collector
+
+- **Do:** `core/reconcile/costcollector.go`, one goroutine started in
+  `cmd/serendipd/wiring.go`:
+  - samples aligned to 5 minutes, UTC;
+  - `ReconcileInterval` per interval;
+  - `ApplySample`;
+  - restart reuse (a last sample under 10 minutes old);
+  - the 10-minute interval cap;
+  - hour close, including for gone nodes;
+  - holder snapshots.
+- **Files:** `core/reconcile/costcollector.go`, its test (fake clock and
+  sampler); `cmd/serendipd/wiring.go`.
+- **Verify:**
+  - Unit tests: criterion 11 (2 cores then 4 → 3 core-hours; split at
+    hour edges) and a backwards clock jump that applies nothing.
+  - On kind:
+    - criterion 9 (the reconciliation adds up, idle ≥ 0);
+    - criterion 11 (a Deployment over 3 full hours gets requests × 3
+      hours);
+    - criterion 14 (delete and rename, and the history keeps its old
+      IDs and names);
+    - criterion 15 (kill at 40 min, restart 10 min later → about 83%,
+      no duplicates; an hour stopped throughout is missing);
+    - criterion 7 (a node re-registered under the same name gets a new
+      UID, and the expense goes to "no running node").
+
+### T011: Use from the observability package [P]
+
+- **Do:**
+  - `ObservabilityProvider.UsageByWorkload(from, to)`, implemented as
+    one grouped metrics query, falling back to `Metrics` 2 at a time.
+  - The collector fills `cpu_used` and `mem_used` after an hour closes,
+    only when the package is Ready, with one retry at the next close.
+- **Files:**
+  - `core/reconcile/observability.go`;
+  - `providers/observability/openchoreo/usage.go` and its test;
+  - `core/reconcile/costcollector.go`.
+- **Verify:** `go test` passes. On kind with the package, criterion 12:
+  a Deployment using more CPU than its request is charged its request,
+  marked "use above request", with overcommitment 0.
+
+### T012: Rollup and retention [P]
+
+- **Do:** the 00:30 UTC daily pass (rollup of days older than 35 days;
+  13-month retention of daily rows and delivery records, at most 5 000
+  a pass), in the collector's goroutine.
+- **Files:** `core/reconcile/costcollector.go`, the store functions from
+  T007.
+- **Verify:**
+  - `go test` passes with a fake clock across 36 days and 14 months;
+  - on kind, with the window shortened by a test-only setting, rolled
+    days match their hours.
+
+## M4: Delivery records (in parallel with M3)
+
+### T013: Opening records in the API
+
+- **Do:** open a `delivery` row in the same transaction as each person's
+  Deployment write:
+  - create, `PUT` (release or overrides), `…/promote`, a template's
+    create;
+  - mark the previous unsettled record superseded;
+  - on undeploy, supersede with `cause = undeploy`.
+- **Files:** `api/deployment_handler.go`, `api/template_create.go`,
+  `api/approvals.go` (the undeploy clean-up), and their tests.
+- **Verify:** `go test ./api/...` passes. Each route opens exactly one
+  record, a status-only write by the reconciler opens none, and a failed
+  write leaves no record.
+
+### T014: Advancing records and the `Failure` field
+
+- **Do:**
+  - `DeploymentObservation.Failure`, filled by the provider only when
+    not Ready, from pods of the **release being reconciled** only
+    (decision 14).
+  - The Deployment reconciler classifies (`core/delivery.Classify`) and
+    advances `readyAt`, `deadlineAt`, `failedAt` and `rolledBackBy`.
+  - **Spike on kind first:** which pod labels name the release.
+- **Files:**
+  - `core/reconcile/platform.go`, `deployment.go`, and its test;
+  - `providers/application/openchoreo/deployments.go`, `runtime.go`,
+    and their tests.
+- **Verify:**
+  - Unit test: a pass with a `Failure` writes the same Deployment status
+    as one without (Ready and Reason untouched); an old release's
+    crash-looping pod doesn't set `Failure` on the new one.
+  - On kind, with a short deadline, criterion 23:
+    - a good image → `ready`;
+    - a bad image → `failed` before the deadline;
+    - a slow start → `timedOut` then `lateReady`;
+    - replaced while progressing → `superseded`;
+    - `failed` then replaced → stays `failed` with `supersededAt`.
+
+### T015: Commit time in builds [P]
+
+- **Do:**
+  - The checkout step writes `git show -s --format=%cI HEAD` to
+    `/tmp/committed`, and a second output parameter carries it.
+  - `BuildStatus.committedAt`, in UTC.
+  - Releases carry their build, so a delivery record finds the commit
+    and its time.
+- **Files:**
+  - `providers/build/openchoreo/workflow.go`, `builds.go`, and their
+    tests;
+  - `core/resource/build.go`;
+  - `core/reconcile/componentbuild.go`.
+- **Verify:**
+  - `go test` passes;
+  - on kind, one live build records `committedAt`, and its deploy's
+    lead time counts from it (criterion 25, live);
+  - the builds package re-applies once after the upgrade, with no
+    running build affected (RP-C).
+
+### T016: Backfill from the audit log [P]
+
+- **Do:**
+  - A one-time startup pass, marked in `migration_notes`.
+  - It reads Deployment create and update audit rows and writes
+    `delivery` rows with `source = 'audit'`, kind and `requested_at`.
+- **Files:** `core/store/sqlite/delivery_backfill.go` and its test;
+  `cmd/serendipd/wiring.go`.
+- **Verify:**
+  - `go test` passes: it runs once, and a re-run adds nothing;
+  - on kind's store, criterion 30 (rebuilt deploys are listed with no
+    ready time and not counted);
+  - its time on a copy of the L480's store is recorded.
+
+### T017: M3 and M4 review [A]
+
+- **Do:** go-reviewer and contract-guardian over M3 and M4, and fix
+  their findings.
+- **Files:** as found.
+- **Verify:** contract-guardian PASS, `check-imports.sh` passes,
+  go-reviewer's must-fix findings are fixed, and `go test ./...` is
+  green.
+
+## M5: API, CLI and MCP
+
+### T018: The cost query and its routes
+
+- **Do:**
+  - `core/cost.Analyze`, with scope filtering in SQL before summing, and
+    hourly rows for 35 days, daily rows before that.
+  - At `/`: unobserved hours and "no running node" from the expenses.
+  - The routes:
+    - `GET /v1/costs` (`scope`, `from`, `to`, `groupBy`);
+    - `GET /v1/costs/nodes`.
+  - The answer carries labels, coverage, the policy note and the
+    storage note.
+- **Files:** `core/cost/analyze.go` and its test; `api/costs_handler.go`
+  and its test; `api/authz.go`.
+- **Verify:** `go test ./core/cost/... ./api/...` passes, with cases for:
+  - criterion 6 (no expenses → units only; one of two nodes priced →
+    the share of hours priced; "none recorded"; the storage note);
+  - criterion 8 (10 unobserved hours keep their cost; the month equals
+    the expenses' total);
+  - criterion 17 (a Project reader gets their own rows and nothing of
+    another Project's or of `/`: a 403, or absent; checked again on
+    kind).
+
+### T019: The delivery routes [P]
+
+- **Do:**
+  - `GET /v1/deliveries` and `GET /v1/insights/delivery` (one
+    Application, or a Project's Applications side by side).
+  - Evidence links, filtered to what the reader may read; limitations
+    on every answer.
+- **Files:** `api/delivery_handler.go` and its test; `api/authz.go`.
+- **Verify:** `go test ./api/...` passes, with cases for:
+  - criterion 28 (the limitations, including "may not be production"
+    and the defaulted Environment; a Project answer has no total);
+  - criterion 29 (an unreadable platform Incident is neither shown nor
+    counted for that reader).
+
+### T020: CLI and MCP
+
+- **Do:**
+  - **CLI:**
+    - `serendip cost show|nodes`;
+    - `serendip cost expense …`;
+    - `serendip cost settings …`;
+    - `serendip budget …`;
+    - `serendip insights delivery`;
+    - `serendip deliveries`.
+  - **MCP read tools:** `cost_analysis`, `cost_nodes`,
+    `delivery_insights`, `delivery_records`.
+  - Catalog entries.
+- **Files:** `cmd/serendip/…` (the CLI), `mcp/…`, `api/catalog/…`, and
+  their tests.
+- **Verify:**
+  - `go test ./...` is green;
+  - the catalog parity test passes;
+  - on kind, criterion 31's CLI and MCP part: each read and write works
+    through the CLI, and each read through MCP, as admin.
+
+### T021: M5 review [A]
+
+- **Do:** go-reviewer over M5's handlers, and contract-guardian over
+  its `core/` changes. Fix their findings.
+- **Files:** as found.
+- **Verify:** both PASS, and `go test ./...` is green.
+
+## M6: Budgets
+
+### T022: The budget evaluator
+
+- **Do:**
+  - After each hour closes, in the collector's goroutine: `Analyze`
+    with `DataQuality` and `Forecast` per budget.
+  - Status: spend, forecast parts, quality, notified pairs, written only
+    on change.
+  - Crossings go to the `DeliveryLoop` under a `budget:` key, recorded
+    in the budget's `status.deliveries`.
+- **Files:**
+  - `core/reconcile/budgets.go` and its test;
+  - `core/reconcile/delivery.go`;
+  - `core/notify/…` (the bodies);
+  - `cmd/serendipd/wiring.go`.
+- **Verify:**
+  - `go test` passes, with criterion 19 (80% notifies once a month) and
+    criterion 21 (insufficient → no forecast threshold fires).
+  - On kind, with a test channel (webhook): one notification on a
+    crossing, none on the next hour, recorded on the budget (criteria
+    19 and 32).
+
+## M7: Console
+
+### T023: Budget raise and the cost screens
+
+- **Do:**
+  - **The budget:**
+    - `BUDGET` in `ui/scripts/check-size.mjs` goes to 176 KiB;
+    - the `ui/CLAUDE.md` line;
+    - `specs/016-ui-mvp/plan.md` decision 10 gets its amendment line;
+    - RP-F goes in the risk register.
+  - **The screens:**
+    - `Costs.tsx` at `/costs` (lines, nodes, expenses with the type
+      forms, settings with the policy note, platform budgets);
+    - a Project's Costs tab;
+    - cost cards on Application, Environment and Deployment pages;
+    - plain SVG daily bars and a forecast line, from the design tokens.
+  - Every figure has its label, and every screen its API equivalent.
+- **Files:** `ui/src/screens/Costs.tsx`, `ui/src/screens/…` (the cards),
+  `ui/src/components/…` (the SVG chart), `ui/scripts/check-size.mjs`,
+  `ui/CLAUDE.md`, `specs/016-ui-mvp/plan.md`, `docs/risk-register.md`.
+- **Verify:**
+  - `corepack pnpm typecheck`, `test` and `build` all pass, within 176
+    KiB (the total recorded);
+  - on kind, by eye: units-only, partly priced and priced states,
+    "storage has no cost of its own", the overcommitment flag, a
+    deleted Deployment's history.
+
+### T024: Insights screens [P]
+
+- **Do:**
+  - The Application's Insights card: deployment days, per-Component
+    counts, lead time, both failure rates, both recovery metrics, the
+    evidence, the limitations.
+  - The Project's side-by-side table, with no total.
+- **Files:** `ui/src/screens/Insights.tsx` and the Application and
+  Project screens; their tests.
+- **Verify:**
+  - `corepack pnpm typecheck`, `test` and `build` all pass, within 176
+    KiB;
+  - on kind, by eye: each limitation shown, evidence links open their
+    records, and a reader without access sees no hidden Incident.
+
+## M8: The L480, docs, close
+
+### T025: L480 measurements and live re-runs
+
+- **Do:**
+  - Install the spec-030 build as the L480's service (back up the store
+    and binary first, as for spec 029).
+  - Measure against `main`:
+    - idle memory and CPU, collection on;
+    - one sample's CPU and wall time with 50 Deployments (seeded);
+    - store size on a simulated year (a generator writes 13 months of
+      rows through the real store functions);
+    - median times of a Project's 30-day analysis and an Application's
+      90-day insights.
+  - Re-run criteria 9, 11, 15, 17 and 23 live on the L480.
+- **Files:** `profiles/edge-1/bench/results/2026-12-xx-spec030-cost/`
+  (`summary.md`, `result.json`, the scripts);
+  `specs/030-cost-and-delivery-insights/verification.md`.
+- **Verify:**
+  - criterion 33's four numbers are recorded against their targets
+    (under 50 ms CPU, under 100 ms wall, under 25 MB, under 200 ms);
+  - any miss is fixed or accepted as an RP by the user;
+  - the live re-runs PASS.
+
+### T026: Docs [A]
+
+- **Do:**
+  - ADR 0028 final.
+  - `operations.md`: a Cost and delivery section, replacing "later".
+  - `resource-model.md`: the three kinds and the tables.
+  - `authorization.md`: the actions.
+  - `cli-and-mcp.md`.
+  - `build-vs-adopt.md`: cost and delivery built, OpenCost rejected,
+    plain SVG charts.
+  - The risk register: RP-A to RP-G, numbered.
+  - docs-keeper, and its findings fixed.
+- **Files:** the docs named above; `docs/risk-register.md`.
+- **Verify:** docs-keeper reports no drift, and its findings are fixed.
+
+### T027: Close the spec
+
+- **Do:**
+  - Merge `main` into `spec-030`.
+  - Write `verification.md`'s summary: criteria 1–36, each PASS with
+    where.
+  - Rewrite epic #71 as DONE.
+  - Check every task issue is closed.
+  - Open the PR (`Closes #71`, as Yasindu007).
+  - Ask the user before merging.
+- **Files:** `specs/030-cost-and-delivery-insights/verification.md`,
+  `docs/PROGRESS.md`.
+- **Verify:** every criterion is PASS or accepted by the user, CI is
+  green, and the PR is open and waiting for the user's word.

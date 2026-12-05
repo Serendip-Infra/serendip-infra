@@ -27,20 +27,27 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   - durable 5-minute sampling;
   - DORA-aligned insights with two failure measures;
   - Serendip Cloud deferred, not ruled out (also in the PRD).
-- **plan.md Draft 1: written, waiting for the user's review.** It has
-  three open questions:
-  1. a pod-level `Failure` field;
-  2. raising the console budget from 160 to 176 KiB;
-  3. a comment on epic #72.
+- **plan.md: approved 2026-12-05,** with the user's corrections:
+  - reconciled shares per interval;
+  - one atomic transaction per sample, applying only the unapplied
+    part;
+  - the currency is fixed once used;
+  - node links are effective-dated;
+  - estimated electricity stops after a node's last sighting;
+  - effective requests (overhead, sidecars, pod-level resources);
+  - a pod `Failure` field (current-release pods only);
+  - console budget 160 → 176 KiB (RP and spec 016 note in T023).
 
-  The user wants the plan reviewed before tasks.md and before any
-  code.
-- **Next:**
-  1. Revise the plan on the user's answers.
-  2. Write tasks.md, milestones M1–M8.
-  3. Set epic #71 to IN PROGRESS.
-  4. Open the task issues as one paced batch after tasks.md is
-     approved.
+  spec.md gained the plan-review amendment (criteria 34–36). The epic
+  #72 comment is posted.
+- **tasks.md Draft 1 (T001–T027, M1–M8): written, waiting for the
+  user's review.** No implementation and no task issues until it's
+  approved.
+- **Next, once tasks.md is approved:**
+  1. Set epic #71 to IN PROGRESS, with its checklist.
+  2. Open T001–T027 as one paced batch (a background script, one write
+     a minute, stopping at the first 403 or 429).
+  3. Start T001.
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup

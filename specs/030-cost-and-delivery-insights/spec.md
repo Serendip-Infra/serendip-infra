@@ -17,6 +17,25 @@ This spec answers two questions a team asks about its own platform:
 
 ## Revisions
 
+- **Plan-review amendment (2026-12-05),** the user's decisions on
+  plan.md. Spec behaviour is otherwise unchanged.
+  - **The currency is fixed once any Expense or Budget exists.** A
+    change is then refused (409), because conversion is out of scope.
+  - **Node links are effective-dated:** an Expense's `nodeLinks` is a
+    list of periods (name, UID, from, until).
+    - A relink ends the open period and starts a new one.
+    - Periods can't overlap.
+    - A past period's node can't be changed.
+
+    So history stays priced to the node it was linked to then.
+  - **Estimated electricity stops when a node disappears.**
+    - A node's watts estimate accrues only between the first and last
+      time its UID was seen. Gaps where `serendipd` was down count,
+      if the node was seen again after.
+    - After its last sighting, there's no estimate.
+    - Entered amounts (bills, recurring, one-off) and asset
+      amortization continue until the Owner ends them.
+  - New criteria 34–36 below.
 - **Draft 2.2 (2026-12-05),** narrowly scoped, after the user's review
   of 2.1. Every earlier decision is kept.
   - **Forecast:** observed + estimated gaps (elapsed hours not
@@ -992,3 +1011,20 @@ are table-driven.
     - **Query time:** a Project's 30-day cost analysis, and an
       Application's insights over 90 days, each answer in under 200 ms
       (median) on the L480.
+
+**Plan-review amendment**
+34. **The currency is fixed** (unit test). Changing the currency with
+    no Expense or Budget works. With one, it's refused (409), and the
+    answer says why.
+35. **Effective-dated links** (unit test).
+    - An asset linked to node A from 1 March, relinked to node B on 15
+      March, prices 1–14 March to A and 15 March onward to B.
+    - Changing the 1–14 March period's node is refused (422).
+    - Overlapping periods are refused.
+36. **Electricity when a node disappears** (unit test). A node with a
+    15 W estimate is seen until 10 March 12:00, then never again.
+    - Its estimate accrues to that hour and stops.
+    - A gap of 3 hours on 5 March, with the node seen before and after,
+      still accrues.
+    - Its asset amortization and an entered electricity bill linked to
+      it continue on the "hardware with no running node" line.

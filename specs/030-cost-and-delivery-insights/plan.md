@@ -1,9 +1,9 @@
 # Plan 030: Cost and delivery insights
 
-Status: Draft 1, 2026-12-05. Waiting for the user's review. tasks.md is
-written after this plan is approved, and nothing is built before that.
+Status: Approved 2026-12-05 (Draft 2, with the user's plan-review corrections).
+tasks.md is next, reviewed separately before any implementation.
 
-Spec: `spec.md` Draft 2.2. Decisions below are numbered; tasks will cite
+Spec: `spec.md` Draft 2.2 plus its plan-review amendment (criteria 34–36). Decisions below are numbered; tasks will cite
 them.
 
 ## What exists today (checked in the code, 2026-12-05)
@@ -97,8 +97,9 @@ them.
 4. **Hourly row shape** (`cost_hour`, `WITHOUT ROWID`):
    - **Key:** primary key `(hour, node_uid, holder)`.
    - **Requests:** `cpu_req`, `mem_req`.
-   - **Reconciled shares:** `cpu_rec`, `mem_rec`, equal to the requests
-     unless the hour is overcommitted.
+   - **Reconciled shares:** `cpu_rec`, `mem_rec`, integrated **per sample
+     interval** (decision 8), never scaled from the hour's totals. They
+     equal the requests in any interval that isn't overcommitted.
    - **Storage:** `sto_claim`.
    - **Use:** `cpu_used`, `mem_used`, nullable.
 5. **The checkpoint row** (`cost_hour_node`), primary key
@@ -107,9 +108,15 @@ them.
    - `capacity_cpu`, `capacity_mem`, `alloc_cpu`, `alloc_mem`
      (time-weighted);
    - `covered_s`;
-   - `applied_to` (the end of the last applied interval);
-   - `overcommit_cpu`, `overcommit_mem`;
+   - `overcommit_cpu`, `overcommit_mem` (integrated per interval);
    - `closed`.
+
+   **Progress per node** is in `cost_node_progress(node_uid PRIMARY KEY,
+   node_name, applied_to, first_seen, last_seen)`. It holds:
+   - `applied_to`: the end of everything applied for that node, across
+     hours;
+   - `first_seen` and `last_seen`: the sighting window for estimated
+     electricity (decision 11a).
 6. **Size estimate** (criterion 33: under 25 MB). This assumes 50
    Deployments on 2 nodes, about 56 holders an hour, and IDs as 36-char
    text:
@@ -163,9 +170,28 @@ them.
      Deployment, as observability scoping already does).
    - **The reads:** it lists `nodes` and all `pods` once (two `List`
      calls) and `persistentvolumeclaims` and `persistentvolumes` once.
-   - **Pods counted:** only phases `Pending` (scheduled) and `Running`,
-     with init-container requests per Kubernetes' effective-request
-     rule.
+   - **Pods counted:** scheduled pods (`spec.nodeName` set) in phase
+     `Pending` or `Running`. `Succeeded` and `Failed` pods hold nothing,
+     as for the scheduler.
+   - **A pod's effective request,** per resource, follows the
+     scheduler's rule (KEP-753 sidecars, KEP-2837 pod-level resources),
+     in `effectiveRequest(pod)`, a pure, table-tested function:
+     - **With pod-level `spec.resources.requests`:** that value, plus
+       overhead.
+     - **Otherwise:**
+       - **sidecars** are init containers with `restartPolicy: Always`;
+       - **init peak** = the max over each regular init container *i* of
+         (*i*'s request + the sum of sidecars declared before *i*);
+       - **running** = the sum of the app containers + the sum of all
+         sidecars;
+       - **effective** = max(init peak, running) + `spec.overhead`
+         (RuntimeClass pod overhead).
+     - A container with a limit and no request counts its limit as its
+       request, as Kubernetes defaults it. No request and no limit counts
+       0.
+     - Tests cover: plain containers; a regular init container larger
+       than the app; a sidecar before and after a regular init container;
+       overhead; pod-level resources.
    - **Platform namespaces:** Serendip's own namespaces, `kube-system`,
      and the namespaces of installed packages (read from the
      ProviderInstances). The provider is handed the list, and doesn't
@@ -177,32 +203,50 @@ them.
    beside the engine (like the alert evaluator and the delivery loop;
    `core/reconcile/CLAUDE.md` allows ops loops).
    - **Every 5 minutes** (aligned to :00, :05 and so on, UTC) it calls
-     `Sample`. Then it applies the interval from the previous sample to
+     `Sample`. It then applies the interval from the previous sample to
      this one, valued at the **previous** sample's amounts and split at
-     hour edges, through one `store.Atomic` transaction. That
-     transaction holds:
-     - an upsert-add into `cost_hour`;
-     - the checkpoint update in `cost_hour_node`;
-     - a guard: an interval starting before `applied_to` is skipped.
-   - **The previous sample is kept in memory, and it's also the last
-     sample stored**, as one small JSON row in `cost_sample_last`. So
-     after a restart, a sample newer than 10 minutes ago is reused as the
-     interval's start, and the downtime is uncovered:
-     - a restart within one interval loses nothing;
-     - a longer one loses only its own length.
+     hour edges.
+   - **Reconciled per interval, before integration.** For each node and
+     each interval, from that interval's own sample values
+     (`core/cost.ReconcileInterval`, pure):
+     - **Requested** = Σ effective requests.
+     - **The factor** = min(1, allocatable ÷ requested).
+     - **Each holder's reconciled share** = its request × the factor.
+     - **Idle** = max(0, allocatable − requested).
+     - **Overcommitment** = max(0, requested − allocatable).
+     - **Non-allocatable** = capacity − allocatable.
 
-     Spec criterion 15's arithmetic follows from this. The stored sample
-     is about 5 KB for 50 Deployments.
-   - **Closing an hour:**
-     - mark it `closed`;
-     - compute the **reconciled shares**: if Σ requests > allocatable,
-       scale each share by allocatable ÷ Σ requests, and record the
-       overcommitment;
-     - write `idle` and `nonallocatable` rows.
+     Each is multiplied by the interval's seconds and added to the hour.
+     So a Project's share in an hour that was overcommitted for 10
+     minutes is scaled for those 10 minutes only, by the factor of those
+     10 minutes, and nothing is re-scaled at the hour's close.
+   - **One transaction does everything** (`store.Atomic`):
+     1. Read each node's `applied_to`.
+     2. Apply **only the unapplied part** of the interval:
+        [max(previous sample's time, `applied_to`), this sample's time).
+        It's split at hour edges, then added into `cost_hour` (holders,
+        and the `idle` and `nonallocatable` rows) and `cost_hour_node`
+        (capacity, allocatable, overcommitment, `covered_s`).
+     3. Advance `applied_to` and `last_seen` (and set `first_seen` once).
+     4. Write this sample to `cost_sample_last` (one JSON row, about 5
+        KB for 50 Deployments).
+     5. Upsert `cost_holder` snapshots that changed.
 
-     This happens in one transaction once the first interval past the
-     hour's end is applied, or, for a node that disappeared, 10 minutes
-     after the hour.
+     It commits all of these or none:
+     - a crash before the commit leaves the previous state whole, and
+       the next sample re-applies the same span;
+     - a replay after the commit finds nothing unapplied.
+
+     A partly overlapping interval applies only its new part; it's never
+     skipped whole, and never applied twice.
+   - **After a restart,** the stored last sample is the interval's start
+     if it's newer than 10 minutes. Otherwise the gap is uncovered and
+     the new sample starts fresh. Spec criterion 15's arithmetic follows
+     from this.
+   - **Closing an hour** only marks `cost_hour_node.closed`, because
+     the shares are already reconciled. It happens in the transaction of
+     the first sample past the hour's end, or 10 minutes after the hour
+     for a node that's gone.
    - **Use:** after an hour closes, one batched call (decision 9) fills
      `cpu_used` and `mem_used` for that hour, only when the observability
      package is Ready. A failure leaves them null ("not measured"), with
@@ -223,10 +267,11 @@ them.
      alerts do.
    - It's one new method on an existing interface, and contract-guardian
      reviews it.
-10. **Clock:** UTC everywhere, with hours as Unix seconds ÷ 3600. A
-    backwards jump of the wall clock is caught by the `applied_to` guard
-    (the interval is skipped and logged). A forward jump makes a long
-    interval, which is capped at 10 minutes, and the rest is uncovered.
+10. **Clock:** UTC everywhere, with hours as Unix seconds ÷ 3600.
+    - A backwards jump of the wall clock leaves nothing unapplied (the
+      `applied_to` rule), and it's logged.
+    - A forward jump makes a long interval, which is capped at 10
+      minutes, and the rest is uncovered.
 
 ### Money
 
@@ -245,6 +290,34 @@ them.
 
     **Expense dates are UTC days,** so every price is constant within a
     UTC day, and pricing daily rows equals summing their hours.
+11a. **Historical semantics of expenses** (the user's plan review; spec
+    amendment criteria 34–36):
+    - **Currency is fixed once used.** `PUT /v1/insights/settings`
+      changing `currency` is refused (409) while any Expense or Budget
+      exists, and the answer says why (no conversion in v1). The check
+      and the write hold one lock, so a racing Expense create can't slip
+      in between.
+    - **Node links are effective-dated.** `Expense.spec.nodeLinks` is
+      `[{nodeName, nodeUID, from, until?}]`. Validation
+      (`resource.ValidateNodeLinks`, pure):
+      - periods don't overlap;
+      - at most one is open;
+      - on update, a period whose `from` is in the past keeps its node
+        name, UID and `from` (422 otherwise), and only an open period's
+        `until` may be set.
+      - **Relinking** = ending the open period and adding a new one from
+        a date not before it.
+      - `NodeCost(hour)` uses the period covering that hour. So history
+        priced to node A stays A's, and nothing is reassigned by name.
+    - **Estimated electricity follows the sighting window.**
+      `Electricity` uses a node's watts only for hours between its
+      `first_seen` and `last_seen` (`cost_node_progress`).
+      - Gaps where `serendipd` was down, with the node seen before and
+        after, are inside the window and accrue (labelled estimated).
+      - After the last sighting, no estimate.
+      - Entered amounts (bill, recurring, one-off) and asset amortization
+        linked to that node continue, on the "hardware with no running
+        node" line, until the Owner ends them.
 12. **The cost query,** `core/cost.Analyze(ctx, reader, scope, period,
     groupBy)`:
     - It reads hourly rows for the last 35 days and daily rows before
@@ -302,8 +375,18 @@ them.
     - `CreateContainerConfigError`;
     - `OOMKilled` (the last exit).
 
-    The platform's `DeployFailed` counts too. The observation's Ready and
-    Reason don't change, so nothing else behaves differently.
+    The platform's `DeployFailed` counts too. **Approved by the user**,
+    with two conditions:
+    - **Only pods of the release being reconciled count.** The provider
+      matches pods to the release through the platform's labels on the
+      pod (checked on kind in the M4 spike). A pod that can't be tied to
+      that release is ignored, so an old ReplicaSet's crash-looping pod
+      never marks a new release failed. If the labels don't allow a
+      match, `Failure` stays empty: the deploy then reaches `timedOut`,
+      never a guess.
+    - **Ready, Reason and Message are untouched.** `Failure` is read only
+      by the delivery tracker. A test asserts that a pass with a
+      `Failure` writes the same Deployment status as one without.
 15. **Commit time.**
     - The build's checkout step also writes
       `git show -s --format=%cI HEAD` to `/tmp/committed`. The workflow
@@ -402,12 +485,16 @@ them.
       chart library: daily bars and a forecast line.
     - **Every figure shows its label, and every screen shows its API
       equivalent.**
-    - **The 160 KiB budget can't hold this with 6.8 KiB free.** The
-      estimate is 12–16 KiB gz. **Decision for the user (open question
-      2):** raise the budget to 176 KiB, with an RP and the 016 plan's
-      decision 10 amended, or cut existing screens first. **Recommended:
-      raise it.** The console is still React plus our own code, and 176
-      KiB is small against any T470 browser.
+    - **The JS budget goes from 160 to 176 KiB gz (approved by the
+      user).** The new screens are estimated at 12–16 KiB, and 6.8 KiB
+      was free. In M7:
+      - `ui/scripts/check-size.mjs`'s `BUDGET` and the `ui/CLAUDE.md`
+        line are changed;
+      - `specs/016-ui-mvp/plan.md` decision 10 gets an amendment line
+        naming spec 030;
+      - the exception goes in the risk register (RP-F).
+
+      Plain SVG stays: no chart library.
 
 ## Milestones
 
@@ -416,8 +503,8 @@ pushed.
 
 | # | Milestone | Proves | Depends on |
 |---|---|---|---|
-| M1 | **Pure core:** `core/cost` (amortization, spreads, electricity precedence, node cost, allocation with reconciled shares, forecast, data quality) and `core/delivery` (classification, every metric). Table-driven tests. | Criteria 1–5, 8, 10–11 (math), 20–22, 24–27 | none |
-| M2 | **Kinds and store:** `InsightsSettings`, `Expense`, `Budget` (validation: types decide class, categories, overlapping bills 409, thresholds 1–5 in 0.01–1000), migration 0013, store functions for cost rows and delivery records. | Criteria 2 (validation), 15 (idempotence), 16 | M1 |
+| M1 | **Pure core:** `core/cost` (amortization, spreads, electricity precedence, node cost, allocation with reconciled shares, forecast, data quality) and `core/delivery` (classification, every metric). Table-driven tests. | Criteria 1–5, 8, 10–11 (math), 20–22, 24–27, 35–36 | none |
+| M2 | **Kinds and store:** `InsightsSettings`, `Expense`, `Budget` (validation: types decide class, categories, overlapping bills 409, thresholds 1–5 in 0.01–1000, currency lock, effective-dated links), migration 0013, store functions for cost rows and delivery records. | Criteria 2 (validation), 15 (idempotence), 16, 34, 35 (validation) | M1 |
 | M3 | **Collection:** `ResourceSampler` and the openchoreo implementation, the collector, close, use, rollup, retention. kind check. | Criteria 6–7, 9, 11–15 | M2 |
 | M4 | **Delivery:** records opened in handlers, the reconciler advancing them, `Failure` in the observation, commit time in builds, audit backfill. kind check. | Criteria 22–25, 30 | M2 |
 | M5 | **API, permissions, CLI, MCP,** including the cost query with scope filtering in SQL. | Criteria 13, 17–18, 28–29, 31–32 | M3, M4 |
@@ -490,15 +577,26 @@ M4 and M5.
 - **No change to how a Deployment becomes Ready,** or to its status
   shape. Delivery data lives in its own table.
 
-## Open questions for the user
+## The user's decisions (2026-12-05)
 
-1. **Pod-level failure reasons** (decision 14). Image pull errors and
-   crash loops show as `Progressing` today, so without decision 14,
-   criterion 23's "failed before the deadline" can't pass. Decision 14
-   adds a read-only `Failure` field and changes no behaviour. **I
-   recommend it.**
-2. **The console budget** (decision 22). Raise 160 KiB to 176 KiB, or
-   trim first. **I recommend raising it.**
-3. **Spec 031 dependency.** I'll add a short comment to epic #72 when
-   this plan is approved (one paced write): "map expense node links (name
-   + UID) to Node IDs in a migration".
+1. **Pod-level `Failure`: approved.** It counts only the reconciled
+   release's pods, and Ready and Reason stay unchanged (decision 14).
+2. **Console budget 160 → 176 KiB: approved.** It's recorded as RP-F,
+   with spec 016's decision 10 amended. Plain SVG stays (decision 22).
+3. **Epic #72 comment: approved.** Spec 031 must migrate expense node
+   links and historical cost references from (name, UID) to Node IDs,
+   and must never reassign an unmatched identity by name alone. Posted
+   once, paced.
+4. **Plan-review corrections**, now in this plan:
+   - reconciled shares per interval (decision 8);
+   - one atomic transaction per sample, applying only the unapplied
+     part (decision 8);
+   - the currency is fixed once used, and node links are effective-dated
+     (decision 11a);
+   - estimated electricity stops after a node's last sighting (decision
+     11a);
+   - effective requests, with pod overhead, sidecars and pod-level
+     resources (decision 7).
+5. **The architecture, storage, package boundaries and the eight
+   milestones: approved.** Next is tasks.md, reviewed separately. No
+   implementation and no task issues before that.
