@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 030: M1, M2 done, T009 and T010 done,
-T011 code done; task issues #463–#479 open)
+Last updated: 2026-12-05 (spec 030: M1, M2 done, T009–T011 done;
+task issues #464–#479 open)
 
 ## Current phase
 
@@ -92,21 +92,23 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   no node, and a fixed platform-namespace list in `wiring.go` (RP-153,
   plan decision 7 amended). On kind, criteria 9, 11, 14, 15 and 7 pass
   (`verification.md`); 14's Approvals step wasn't exercised.
-- **T011 code done** `bd5bfba` (Refs #463; the issue stays open until
-  the kind check): `reconcile.UsageReader` (optional, like
-  `FlowReader`), `CostUse` (the collector's hook: read 2 minutes after
-  an hour, one retry an hour later), `CostStore.SetUsed`, and the
-  openchoreo provider's two grouped PromQL queries
-  (`workloadusage.go`). Plan decision 9 amended; RP-154.
-- **Next: T011's kind check, criterion 12.** A throwaway Project
-  `t030b` (IDs in `~/.serendip-t018/t030b-ids.txt`) runs image
-  `t030-burn:1` (busybox spinning one loop, imported into the node)
-  with `overrides.config.resources` of 50m requested, 500m limit; it
-  uses about 475m. `serendipd` runs T011's code since 14:14Z. At
-  15:05Z the 14:00Z hour should show `cpu_used` about 10× `cpu_req`,
-  with overcommitment 0. Then record it, commit with `Closes #463`,
-  close the issue, tick the epic, delete `t030b` (cascade), and go on
-  to T012.
+- **Done: T011** `bd5bfba` + `2f14742` (#463, closed; epic ticked):
+  `reconcile.UsageReader` and `CostUse` (a read 2 minutes after an hour
+  closes, one retry an hour later for a failure, not Ready, or a partial
+  answer), `CostStore.SetUsed` with the exact `cost.Split`, and the
+  openchoreo provider's two grouped PromQL queries. Both reviews' findings
+  were fixed. On kind, criterion 12 passes (`verification.md`). The "use
+  above request" mark is query-time, carried to T018. RP-154.
+- **Next:**
+  1. Delete the throwaway Project `t030b` (cascade; IDs in
+     `~/.serendip-t018/t030b-ids.txt`). This needs `serendipd`, which
+     the user starts (`dev-up.ps1 -NoBuild`).
+  2. T012 (rollup and retention).
+- **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
+  and came back after a restart. `git fsck` was clean, and the
+  uncommitted work was redone from a copy on C:. If it happens again,
+  stop writing to D: at once and copy work to C:. Consider checking the
+  drive's health.
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
