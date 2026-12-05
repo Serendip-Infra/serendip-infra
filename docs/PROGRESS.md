@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 030: M1, M2 done, T009 done; task
-issues #462–#479 open)
+Last updated: 2026-12-05 (spec 030: M1, M2 done, T009 done, T010 code
+done; task issues #462–#479 open)
 
 ## Current phase
 
@@ -87,10 +87,15 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   labels; `effectiveRequest`). Checked on the L480 (6 of 6 Deployments)
   and on kind (10 of 10; 5 orphaned spec-014 pods unattributed, as
   they should be). RP-152 logged.
-- **Next: T010** (the collector and its wiring in
-  `cmd/serendipd/wiring.go`). A claim with no node must be kept. The
-  platform namespace list must come from each installed package's own
-  namespaces (builds and AI add four on kind; `verification.md`).
+- **T010 code done** `c8ab55b` (Refs #462; the issue stays open until
+  the kind check): `reconcile.CostCollector`, `store.CostNoNode` for
+  claims with no node, and a fixed platform-namespace list in
+  `wiring.go` (RP-153, plan decision 7 amended). Notes are in
+  `tasks.md`.
+- **Next: T010's kind check** (criteria 9, 11, 14, 15, 7). The user
+  first runs `dev-up.ps1 -Restart`, so `serendipd` on kind runs the
+  collector. Criterion 11 needs 3 full hours of samples. Then a commit
+  with `Closes #462`, close the issue, tick the epic, and go on to T011.
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
