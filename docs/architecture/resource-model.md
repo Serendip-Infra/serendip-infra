@@ -196,7 +196,21 @@ Site → Cluster → Node
     characters, 100 an Incident) and `author`, set by the server.
   - **On the Alert side:** `AlertStatus.incidentId`, and an AlertRule's
     `incidents` (`create`, `grouping`, `windowMinutes`).
-  - Diagnosis and the approval/action trail are spec 029's.
+  - **`Investigation`** (spec 029, ADR 0027) — owned by its Incident
+    and served beneath it: spec `purpose` (`diagnosis`, `postmortem`),
+    `trigger`, `runner`, `windowMinutes`, `access` (`stored`,
+    `cluster`), `notes`, `continues`; status `state` (`pending`, `running`,
+    `succeeded`, `failed`, `cancelled`), `requestedBy`, the runner and
+    lease, the `report`, `path` (the numbered reads),
+    `unreadable`, `validation`, `needsClusterAccess`, judgements. At
+    most 20 an Incident. Its applied recommendations are ordinary
+    writes by a person (`ai-operations.md`).
+  - **`IncidentConversation`** and **`IncidentMessage`** (spec 029) —
+    the chat card, owned by the Incident and private to the person who
+    started the conversation.
+  - **`AIConnection`** and **`AISettings`** (spec 029) — singletons at
+    `/`: the built-in runner's endpoint (its API key a Secret ID, never
+    returned) and the masking classes.
   - Spec 001's placeholder `IncidentSpec` in `ops.go` is gone.
 - **ProviderInstance** — "this provider, for this capability, installed."
   Since spec 020 it's how an optional package (builds, observability) is

@@ -16,13 +16,16 @@ Alert → Incident → Diagnosis → Recommendation → Approval → Action → 
 - **Incident** — one or more correlated Alerts, triaged with a severity and
   affected-resource set. First-class Serendip resource (`resource-model.md`).
 - **Diagnosis** — AI or human analysis of probable cause, using the
-  resource graph and recent-change history (see below).
+  resource graph and recent-change history (see below). Built in spec 029
+  as an Investigation: "AI diagnosis (spec 029)" below.
 - **Recommendation** — a proposed remediation, often referencing a Runbook.
+  Built in spec 029 as an Investigation's recommendations, each
+  `suggested` until a person applies or dismisses it.
 - **Approval** — required before any non-pre-approved action executes
   (constitution 5).
 - **Action** — the executed remediation, always via
   `AI → Serendip Action → Policy → Provider → Execution` (never direct
-  infra access).
+  infra access). In v1 a person applies it, as themselves.
 - **Verification** — confirms the action actually resolved the symptom
   before the Incident is closed.
 - **Postmortem** — recorded root cause, timeline, and action taken, once
@@ -32,7 +35,10 @@ Alert → Incident → Diagnosis → Recommendation → Approval → Action → 
 
 The built Incident is in "Incidents (spec 028)" below; its numbers are
 `INC-<n>` and its severities `high` to `informational`. This sketch is
-where spec 029 takes it: diagnosis and proposed actions on top.
+where spec 029 took it: diagnosis and proposed actions on top. What was
+built differs: confidence is a category (`high`, `medium`, `low`), never
+a number like `0.91`, and the diagnosis is an Investigation record, not
+a field ("AI diagnosis (spec 029)" below).
 
 ```yaml
 Incident:
@@ -44,12 +50,9 @@ Incident:
   symptoms:
     - HTTP 500 increased
     - DB latency increased
-  ai:
-    diagnosis: "Database connection exhaustion"
-    confidence: 0.91
-  actions:
-    proposed: [increase pool, restart affected pods, scale database]
-    approved: [restart affected pods]
+  # Not built in this form: the diagnosis is an Investigation record
+  # (confidence high/medium/low, never a number) and its recommendations
+  # are applied by a person; see "AI diagnosis (spec 029)".
 ```
 
 This structure is what makes AI diagnosis operate on something concrete
@@ -424,6 +427,52 @@ On the L480 a timeline of 50 Alerts and 200 changes took 49.8 ms
   Alert (or open an Incident from it) and from a Component's Overview,
   and the rule form's incident settings. Incident Responder is in Access
   control's role list.
+
+## AI diagnosis (spec 029)
+
+The lifecycle's Diagnosis and Recommendation steps. ADR 0027; the design
+is in `ai-operations.md` "AI diagnosis (spec 029)", detail in
+`specs/029-ai-diagnosis/plan.md`. The model is Azure Monitor's deep
+investigation on an issue.
+
+- **An Investigation** is a child of an Incident
+  (`/v1/incidents/{id}/investigations`): purpose `diagnosis` or
+  `postmortem`, trigger `onDemand` or `automatic`, a window (30 minutes
+  by default), an access level (`stored` or `cluster`). One is active per
+  Incident; up to 20 are kept, and they go with the Incident.
+- **States:** `pending` (waiting for a runner), `running` (claimed, under
+  a lease), then `succeeded`, `failed` (with a reason such as `noRunner`)
+  or `cancelled`.
+- **The report:** root causes with confidence `high`/`medium`/`low` and
+  evidence from numbered reads, excluded causes, the path of reads,
+  `noRootCauseIdentified` with an outcome, recommendations. A person
+  judges each cause and recommendation.
+- **What a run is given up front:** the Incident, its Alerts, affected
+  resources, timeline (change intelligence, below), comments, earlier
+  judgements and the accepted causes of similar closed Incidents (the
+  same AlertRule or Component, the last 90 days, `…/history`). Runtime,
+  logs, metrics, traces and the graph it reads through tools.
+- **Automatic runs:** an alert rule's `incidents.investigate` (off by
+  default) starts one with each new Incident, and its result is sent
+  once through the Incident's channels.
+- **Chat:** an Incident's conversations, private to the person who
+  started them.
+- **Postmortem draft:** `…/postmortem/draft` on a resolved Incident,
+  shown in the postmortem editor, saved only by the person.
+
+### Where to use it
+
+- **API:** `…/investigations` (start, list, get, cancel, judge, access,
+  apply a recommendation), the runner's claim, renew, release and submit,
+  `…/conversations`, `…/postmortem/draft`, `…/history`; `/v1/ai`
+  (runners, tier, hardware), `/v1/ai/connection`, `/v1/ai/settings`,
+  `/v1/ai/work`. Authorization: `authorization.md` "AI diagnosis".
+- **CLI and MCP:** `docs/cli-and-mcp.md` (`serendip incidents
+  investigations`, `serendip incidents chat`, `serendip ai`, `serendip
+  investigate --watch`, `serendip mcp --investigate`).
+- **Console:** the Investigation panel and the chat card on an Incident's
+  page, **Draft with AI** on its postmortem, and Settings, AI.
+- **Set-up:** `docs/guides/ai-diagnosis.md`.
 
 ## Networking (spec 025)
 

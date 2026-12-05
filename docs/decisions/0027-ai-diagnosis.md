@@ -1,7 +1,7 @@
 # ADR 0027: AI diagnosis is an Investigation record any agent fills in, read-only by the server
 
 Status: Accepted
-Date: 2026-12-01
+Date: 2026-12-01 (amended 2026-12-03: decisions 18 and 19; 2026-12-05: decision 8)
 
 ## Context
 
@@ -272,6 +272,38 @@ Azure analogue: none (Azure hosts its agent, so its cost isn't the
 customer's node). Constitution 4: no runner means nothing beyond the reaper's 30-second
 tick; run sessions are memory only, bounded at 8 × 4 MiB; the built-in
 runner is one goroutine, started on the first job.
+
+### 18. Access levels (amendment 1, 2026-12-03)
+
+Azure analogue: the consent a person gives Azure SRE Agent before it
+reads with more than it started with.
+- `spec.access` on an Investigation and a conversation: `stored` (the
+  default; Serendip's records and stored telemetry) or `cluster` (also
+  `catalog.ClusterReads()`: a Deployment's runtime, events and live
+  logs). The server refuses a cluster read at `stored` with 403
+  `needs-cluster-access`, read per call from the stored level.
+- Raising it (`…/access`, raise only) needs
+  `serendip/incidents/investigations/access/action` (Incident
+  Responder, Contributor, Owner) and a **person**: `core/policy`'s
+  `personOnly` denies agents, assistants and runs whatever their roles.
+  An automatic run always starts at `stored`.
+- A finished run at `stored` with a refused cluster read and no cause
+  above `low` is marked `status.needsClusterAccess`; continuing it
+  starts a new run (`spec.continues`). Nothing starts by itself
+  (RP-143).
+
+### 19. Masking classes (amendment 1, 2026-12-03)
+
+Azure analogue: Azure Monitor's ingestion-time transformations that mask
+data before it's stored.
+- `AISettings` at `/v1/ai/settings` (Owner at `/` writes): emails
+  → `[email]`, public IPs → `[ip]` (private, loopback, link-local and
+  CGNAT kept), tokens (JWTs, bearer values, cloud and forge keys,
+  private-key blocks) → `[token]`. Each on by default; Secret values
+  have no switch.
+- Applied after Secret values wherever those are (decision 5); a report
+  is masked with them, not refused (a Secret's value still refuses it). Linear scans only; a streamed answer
+  holds back a tail that may begin a match (RP-144).
 
 ## Alternatives rejected
 

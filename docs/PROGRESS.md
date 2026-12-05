@@ -12,7 +12,16 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 029: T018 done; next T019)
+Last updated: 2026-12-05 (spec 029: T019 done; next T020, close the spec)
+
+- **T019 state (2026-12-05): done** (#444). Docs updated (the list is in
+  `verification.md` § T019). docs-keeper found no drift, and its three
+  wording findings are fixed. ADR 0027 gained decisions 18 and 19.
+  Capability-model's AI inference row is now "Required: No, none
+  bundled". Open for later (not v1): mapping the autonomy matrix's SEV1
+  to SEV4 to the built severities, under "Autonomy beyond Review".
+  Next: T020 (merge main, the summary, epic #70 DONE, PR, ask before
+  merging).
 
 - **T018 state (2026-12-05): done** (#443 and T014's #439 closed;
   epic ticked). Everything recorded in
@@ -39,7 +48,7 @@ Last updated: 2026-12-05 (spec 029: T018 done; next T019)
     Seeded t029 Project and the observability package stay.
   - The desktop's llama-server, proxy and tunnels are stopped; the
     CUDA build and model stay in `D:	029` (`llama-cuda`, `models`).
-  - Next: T019, T020.
+  - Next: T020.
 
 ## Current phase
 
@@ -51,8 +60,7 @@ issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
 epic's checklist. **T014 is done except its L480 check, moved into
 T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
 71bbcfd, pushed; epic ticked).** **T015 done (7307623 + 20dab8c,
-pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** **T017 done (#442 closed; epic ticked).** **T018 done (#443 closed; RP-148 accepted; epic ticked).** **T014 closed (#439).** Order from here:
-T019, T020.
+pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** **T017 done (#442 closed; epic ticked).** **T018 done (#443 closed; RP-148 accepted; epic ticked).** **T014 closed (#439).** **T019 done (#444).** Next: T020.
 - **T017 state (2026-12-04): done** (#442 closed; epic ticked). Every
   criterion T017 lists is PASS in `verification.md` § T017 (criterion 4:
   4 of 4 high with the plugin); 8 problems found live, all fixed with

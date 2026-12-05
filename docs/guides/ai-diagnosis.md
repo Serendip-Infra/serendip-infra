@@ -185,12 +185,44 @@ on the AI page.
 
 ## What leaves your machine
 
-With the plugin or the watcher, what Claude reads goes to Anthropic as
-part of your Claude Code session: the Incident, its timeline and
-comments, logs, events, metrics, resource definitions and Secrets'
-names (never their values, which the server masks). If that's not
-acceptable for an Incident, use the built-in runner with a local or LAN
-model instead.
+Whichever runner you use, a run reads the same things: the Incident, its
+Alerts, timeline and comments, logs, events, metrics, traces, resource
+definitions and Secrets' names. Where that goes depends on the runner:
+
+| Runner | Where what it reads goes |
+|---|---|
+| The plugin, the watcher | Anthropic, as part of your Claude Code session, under your plan's terms |
+| The built-in runner, hosted endpoint | That endpoint's provider, under its terms |
+| The built-in runner, the local-model package or a LAN endpoint | Nowhere outside your network |
+
+**Before anything is sent**, the server masks:
+- **Secret values**, always: every value of a Secret Serendip holds
+  becomes `[secret: NAME]`, and a report quoting one is refused. Values
+  under 6 characters, and secrets Serendip doesn't hold (one pasted into
+  a log line, say), aren't caught.
+- **Emails, public IP addresses and tokens** (JWTs, bearer values, cloud
+  and forge keys, private-key blocks), each on by default and switched
+  on **Settings, AI** by an Owner. Private and loopback addresses are
+  kept, since they help a diagnosis.
+
+Masking is a safety net, not a guarantee. If an Incident's data mustn't
+leave your network, use the built-in runner with the local-model package
+or a LAN endpoint for it. Design detail and the accepted risks:
+`docs/architecture/ai-operations.md` (RP-123, RP-126, RP-144).
+
+### The subscription terms
+
+- **On demand** (the plugin in your own session) is ordinary Claude Code
+  use under your own plan.
+- **The watcher** runs Claude Code unattended. Anthropic's terms aren't
+  explicit about unattended personal use of a subscription: read them
+  and decide for yourself (RP-128). They don't allow running others'
+  work through your plan: the watcher takes the runs and chats you ask
+  for, and automatic runs only in the scopes you name with `--scope`.
+  Point it at a shared scope only if your terms allow it. `serendipd`
+  never holds a Claude credential.
+- **A run stopped by your plan's limit** goes back to pending (or fails
+  once its window passes); another runner can take it (RP-127).
 
 ## When it doesn't work
 

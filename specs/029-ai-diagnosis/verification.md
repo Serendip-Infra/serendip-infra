@@ -371,3 +371,30 @@ not a defect in v1.
 **Result:** criteria 10, 13 (the built-in line) and 17 are recorded
 PASS. Criterion 2's last line is +1.4 MiB, outside noise: the user
 accepted it as RP-148 (2026-12-05), so criterion 2 passes. T018 done.
+
+## T019: docs (2026-12-05)
+
+Criterion 18: **passes.**
+- **Updated:** `ai-operations.md` (the spec 029 section; the inference
+  backend and confidence questions resolved), `operations.md`,
+  `capability-model.md` (inference: resolved, optional, none bundled),
+  `authorization.md` (roles, routes, run sessions, person-only acts),
+  `resource-model.md`, `overview.md`, the PRD's open decisions, the
+  guide (where each runner's data goes, what is masked, the
+  subscription terms), and ADR 0027, which now has the amendment's
+  decisions 18 and 19. `cli-and-mcp.md`, build-vs-adopt and the risk
+  rows (RP-123 to RP-148) were written with their tasks.
+- **docs-keeper:** no drift. It checked the role and route tables
+  against `core/policy` and `api/authz.go`, the documented constants
+  against the code, and the `cli-and-mcp.md` rows against `api/catalog`.
+  Its three wording findings are fixed:
+  - the YAML sketch in `operations.md` no longer shows a numeric
+    confidence;
+  - the autonomy matrix's SEV1 to SEV4 are noted as not yet mapped to the
+    built severities. This is part of the open question "Autonomy beyond
+    Review";
+  - the docs now say that a Secret value refuses a report while the
+    masking classes only mask it.
+- **contract-guardian:** it passed on every commit in this spec that
+  touched `core/` or `providers/`, and its findings were fixed in those
+  commits. The last review was in T018.
