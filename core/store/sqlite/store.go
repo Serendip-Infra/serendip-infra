@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/delivery"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/id"
@@ -276,25 +277,65 @@ func (s *Store[S, St]) createTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 }
 
 func (s *Store[S, St]) Update(ctx context.Context, r resource.Resource[S, St]) (resource.Resource[S, St], error) {
-	if r.Metadata.ID == "" {
-		return resource.Resource[S, St]{}, fmt.Errorf("sqlite: update %s: Metadata.ID is required", s.kind)
-	}
-	r.Metadata.Kind = s.kind
-	if err := resource.Validate(r.Metadata); err != nil {
-		return resource.Resource[S, St]{}, err
-	}
-
-	cols, err := marshalColumns(r)
-	if err != nil {
-		return resource.Resource[S, St]{}, err
-	}
-
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return resource.Resource[S, St]{}, fmt.Errorf("sqlite: update %s %s: begin: %w", s.kind, r.Metadata.ID, err)
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
 
+	after, e, err := s.updateTx(ctx, tx, r)
+	if err != nil {
+		return resource.Resource[S, St]{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return resource.Resource[S, St]{}, fmt.Errorf("sqlite: update %s %s: commit: %w", s.kind, r.Metadata.ID, err)
+	}
+	if s.bus != nil {
+		s.bus.Publish(e)
+	}
+	// Return the authoritative post-commit row (CreatedAt preserved,
+	// incremented ResourceVersion, new UpdatedAt) rather than
+	// reconstructing it from what the caller passed in.
+	return after, nil
+}
+
+// UpdateIn is Update inside a transaction DB.Atomically opened on this
+// Store's database (specs/030 plan decision 13). Its event is published
+// when that transaction commits, not before.
+func (s *Store[S, St]) UpdateIn(ctx context.Context, t store.Tx, r resource.Resource[S, St]) (resource.Resource[S, St], error) {
+	tx, err := sqliteTx(t, s.db)
+	if err != nil {
+		return resource.Resource[S, St]{}, err
+	}
+	after, e, err := s.updateTx(ctx, tx.tx, r)
+	if err != nil {
+		return resource.Resource[S, St]{}, err
+	}
+	tx.pending = append(tx.pending, pendingEvent{bus: s.bus, e: e})
+	return after, nil
+}
+
+var _ store.TxUpdater[resource.OrganizationSpec, resource.OrganizationStatus] = (*Store[resource.OrganizationSpec, resource.OrganizationStatus])(nil)
+
+// updateTx is Update's body inside tx: the conditional write, the edges
+// and the audit row. It returns the row as stored and the event to
+// publish once tx commits.
+func (s *Store[S, St]) updateTx(ctx context.Context, tx *sql.Tx, r resource.Resource[S, St]) (resource.Resource[S, St], event.Event, error) {
+	fail := func(err error) (resource.Resource[S, St], event.Event, error) {
+		return resource.Resource[S, St]{}, event.Event{}, err
+	}
+	if r.Metadata.ID == "" {
+		return fail(fmt.Errorf("sqlite: update %s: Metadata.ID is required", s.kind))
+	}
+	r.Metadata.Kind = s.kind
+	if err := resource.Validate(r.Metadata); err != nil {
+		return fail(err)
+	}
+
+	cols, err := marshalColumns(r)
+	if err != nil {
+		return fail(err)
+	}
 	// Read the pre-update row inside the same transaction: it's both the
 	// audit "before" snapshot and the existence check. SetMaxOpenConns(1)
 	// (conn.go) means no other transaction can interleave between this
@@ -305,11 +346,11 @@ func (s *Store[S, St]) Update(ctx context.Context, r resource.Resource[S, St]) (
 		       resource_version, created_at, updated_at
 		FROM resources WHERE id = ? AND kind = ?`, r.Metadata.ID, string(s.kind)), s.kind)
 	if err != nil {
-		return resource.Resource[S, St]{}, err // ErrNotFound already wrapped by scanResource
+		return fail(err) // ErrNotFound already wrapped by scanResource
 	}
 	beforeJSON, err := json.Marshal(before)
 	if err != nil {
-		return resource.Resource[S, St]{}, fmt.Errorf("sqlite: marshal audit before: %w", err)
+		return fail(fmt.Errorf("sqlite: marshal audit before: %w", err))
 	}
 
 	now := time.Now().UTC()
@@ -331,23 +372,23 @@ func (s *Store[S, St]) Update(ctx context.Context, r resource.Resource[S, St]) (
 		r.Metadata.ID, string(s.kind), r.Metadata.ResourceVersion)
 	if err != nil {
 		if duplicateKey(err) {
-			return resource.Resource[S, St]{}, store.ErrDuplicate
+			return fail(store.ErrDuplicate)
 		}
-		return resource.Resource[S, St]{}, fmt.Errorf("sqlite: update %s %s: %w", s.kind, r.Metadata.ID, err)
+		return fail(fmt.Errorf("sqlite: update %s %s: %w", s.kind, r.Metadata.ID, err))
 	}
 	affected, err := result.RowsAffected()
 	if err != nil {
-		return resource.Resource[S, St]{}, fmt.Errorf("sqlite: update %s %s: %w", s.kind, r.Metadata.ID, err)
+		return fail(fmt.Errorf("sqlite: update %s %s: %w", s.kind, r.Metadata.ID, err))
 	}
 	if affected == 0 {
 		// The before-select above already proved the row exists, so zero
 		// rows affected here specifically means a stale ResourceVersion.
-		return resource.Resource[S, St]{}, store.ErrConflict
+		return fail(store.ErrConflict)
 	}
 
 	ref := graph.ResourceRef{Kind: s.kind, ID: r.Metadata.ID}
 	if err := graph.SyncEdges(ctx, tx, ref, r.Metadata.OwnerRefs, r.Metadata.Relationships); err != nil {
-		return resource.Resource[S, St]{}, err
+		return fail(err)
 	}
 
 	after, err := scanResource[S, St](tx.QueryRowContext(ctx, `
@@ -355,11 +396,11 @@ func (s *Store[S, St]) Update(ctx context.Context, r resource.Resource[S, St]) (
 		       resource_version, created_at, updated_at
 		FROM resources WHERE id = ? AND kind = ?`, r.Metadata.ID, string(s.kind)), s.kind)
 	if err != nil {
-		return resource.Resource[S, St]{}, err
+		return fail(err)
 	}
 	afterJSON, err := json.Marshal(after)
 	if err != nil {
-		return resource.Resource[S, St]{}, fmt.Errorf("sqlite: marshal audit after: %w", err)
+		return fail(fmt.Errorf("sqlite: marshal audit after: %w", err))
 	}
 
 	actor := audit.ActorFrom(ctx)
@@ -378,17 +419,9 @@ func (s *Store[S, St]) Update(ctx context.Context, r resource.Resource[S, St]) (
 		Cause:          audit.CauseFrom(ctx),
 		PolicyDecision: audit.PolicyDecisionFrom(ctx),
 	}); err != nil {
-		return resource.Resource[S, St]{}, err
+		return fail(err)
 	}
-
-	if err := tx.Commit(); err != nil {
-		return resource.Resource[S, St]{}, fmt.Errorf("sqlite: update %s %s: commit: %w", s.kind, r.Metadata.ID, err)
-	}
-	s.publish(event.EventUpdated, r.Metadata.ID, actor, now)
-	// Return the authoritative post-commit row (CreatedAt preserved,
-	// incremented ResourceVersion, new UpdatedAt) rather than
-	// reconstructing it from what the caller passed in.
-	return after, nil
+	return after, event.Event{Type: event.EventUpdated, Kind: s.kind, ID: r.Metadata.ID, Actor: actor, At: now}, nil
 }
 
 // Delete removes a resource by id+kind. If it has "owns" children
@@ -497,6 +530,9 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 		return fmt.Errorf("sqlite: marshal deleted spec: %w", err)
 	}
 	removed := append([]removedRow{{ref: ref, name: before.Metadata.Name, spec: targetSpec}}, cascaded...)
+	if err := supersedeUndeployed(ctx, tx, removed, now); err != nil {
+		return err
+	}
 	approvalEvent, err := recordApproval(ctx, tx, intent, before.Metadata, owners, removed, now)
 	if err != nil {
 		return err
@@ -510,6 +546,22 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	}
 	s.publish(event.EventDeleted, resourceID, actor, now)
 	s.publishKind(approvalEvent.Type, approvalEvent.Kind, approvalEvent.ID, approvalEvent.Actor, now)
+	return nil
+}
+
+// supersedeUndeployed marks the open delivery records of every Deployment
+// a delete removed, the target or cascaded, superseded by an undeploy
+// (specs/030 plan decision 13), in the delete's transaction: an undeploy
+// through any owner's cascade is still one.
+func supersedeUndeployed(ctx context.Context, tx *sql.Tx, removed []removedRow, at time.Time) error {
+	for _, r := range removed {
+		if r.ref.Kind != resource.KindDeployment {
+			continue
+		}
+		if _, err := supersede(ctx, tx, r.ref.ID, at, delivery.CauseUndeploy); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

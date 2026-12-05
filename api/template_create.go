@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/delivery"
 	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
@@ -34,6 +35,9 @@ type templateUse struct {
 	apps    store.TxCreator[resource.ApplicationSpec, resource.ApplicationStatus]
 	compsTx store.TxCreator[resource.ComponentSpec, resource.ComponentStatus]
 	deplTx  store.TxCreator[resource.DeploymentSpec, resource.DeploymentStatus]
+	// deliveries opens each Deployment's delivery record in the batch's
+	// transaction (spec 030 plan decision 13).
+	deliveries store.DeliveryStore
 	// packages answers whether a package a body requires is ready: nil,
 	// or the refusal saying why not.
 	packages map[string]func() error
@@ -79,6 +83,9 @@ type templateBatch struct {
 	compCtx   []context.Context
 	deploys   []resource.Deployment
 	deployCtx []context.Context
+	// appID and projectID are where the batch's Components go, for their
+	// Deployments' delivery records.
+	appID, projectID string
 }
 
 // newNames names, for a preview, each ID the request would assign.
@@ -316,6 +323,7 @@ func (u *templateUse) admit(ctx context.Context, t resource.Template, v resource
 		}
 		appID = app.Metadata.ID
 		b.app, b.appCtx = &app, actx
+		b.appID, b.projectID = appID, req.Project
 		view.addApplication(app)
 	} else {
 		at := resource.Scope{Kind: resource.KindApplication, ID: appID}
@@ -337,6 +345,7 @@ func (u *templateUse) admit(ctx context.Context, t resource.Template, v resource
 		if req.Project != "" && owner(app.Metadata, resource.KindProject) != req.Project {
 			return b, deployRefuse(http.StatusBadRequest, "validation failed", "project: Application %s belongs to another Project", appID)
 		}
+		b.appID, b.projectID = appID, owner(app.Metadata, resource.KindProject)
 	}
 
 	if err := u.checkPackages(rendered.Requires); err != nil {
@@ -439,6 +448,9 @@ func (u *templateUse) write(ctx context.Context, b *templateBatch) error {
 		for i, d := range b.deploys {
 			created, err := u.deplTx.CreateIn(b.deployCtx[i], tx, d)
 			if err != nil {
+				return err
+			}
+			if _, err := u.deliveries.OpenIn(b.deployCtx[i], tx, deliveryOpening(created, delivery.ViaTemplate, b.appID, b.projectID)); err != nil {
 				return err
 			}
 			deploys = append(deploys, created)

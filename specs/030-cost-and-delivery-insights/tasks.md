@@ -779,6 +779,62 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   record, a status-only write by the reconciler opens none, and a failed
   write leaves no record.
 
+**Done as** (2026-12-05):
+- **`store.TxUpdater` and `sqlite.Store.UpdateIn`:** `Update` is split
+  into `updateTx`, which `Update` and `UpdateIn` share. `UpdateIn`'s
+  event is published when the transaction commits, as `CreateIn`'s is.
+- **`DeploymentHandler.writeDeployment`:** writes the Deployment
+  (`CreateIn` or `UpdateIn`) and `OpenIn`s its record in one
+  `store.Atomic` transaction. The record is requested at the stored
+  row's `updatedAt`, at its resource version, for its release (empty:
+  the latest).
+  - It's used by create, promote (both create and update), and a `PUT`
+    that changes the release or the overrides (`changesDelivery`, which
+    compares them as JSON). A rename or a label opens none.
+  - The Component's Application and its Project are read just before
+    the transaction: the store has one connection, so a read inside it
+    would wait for it. RP-155 logs the window, and T019 must check it.
+- **The template create** (`template_create.go`): each Deployment's
+  record, via `template`, is opened in the batch's transaction. The
+  batch keeps its Application and Project IDs.
+- **Undeploy** (deviation from the files listed): `sqlite.Store.Delete`
+  supersedes, with cause `undeploy`, the open records of every
+  Deployment it removes, target or cascaded, in the delete's
+  transaction (`supersedeUndeployed`). `api/approvals.go` has no
+  clean-up step, and approval routes only record requests
+  (`api/CLAUDE.md`); the store sees every path, an Environment's or
+  Project's cascade included.
+- **Tests:**
+  - `TestDeployments_OpenDeliveryRecords`: create, a refused create, a
+    status write, a label, overrides (superseding the first), a stale
+    write, promote creating, promote of the same release (none), and
+    promote updating;
+  - `…_WhichPutsOpenARecord`: empty overrides (none), a release either
+    way;
+  - `…_AFailedRecordFailsTheWrite`: a failing insert (trigger) rolls
+    back a `PUT` (version and audit unchanged) and a promote's create;
+  - `TestTemplateCreate_PreviewMatchesCreate` and `…_AllOrNothing`
+    (records, and none after a failed write), `…_DeliveryRecords` (an
+    existing Application; a failing record undoes the batch);
+  - `TestUpdateIn_CommitsAndRollsBackWithItsTransaction`,
+    `…_EventsAuditAndRefusals` (event after the commit, audit with the
+    transaction, `ErrForeignTx`, `ErrNotFound`);
+  - `TestDelete_UndeploySupersedesOpenDeliveries` (direct, and an
+    Environment's cascade) and `…_UndeployKeepsReadyAndFailedOutcomes`.
+- **Reviews:**
+  - contract-guardian: PASS. Its notes: the Component can't change on
+    `PUT` (the handler refuses it), so nothing to do; the outside read
+    is RP-155; the empty `case` is gone.
+  - go-reviewer: no blockers. All eight findings were fixed: the tests
+    above (a record failing the write, `UpdateIn`'s event, audit and
+    refusals, the existing Application, the `PUT` cases, Ready and
+    failed records on undeploy), an early return, a compile-time
+    `deploymentTx` check in `server.go`, and RP-155. A "stale promote"
+    can't happen: promote reads its target under the workload lock.
+- `TestMaskClassesLinear` (spec 029) failed once in a full parallel run
+  and passed 5 of 5 alone: timing under load, unrelated; a `bug` issue
+  tracks it.
+
 ### T014: Advancing records and the `Failure` field
 
 - **Do:**

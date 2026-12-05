@@ -3848,3 +3848,25 @@ The text below is the T013 record.
   - if a per-node use view is added: measure it per node rather than
     split it;
   - if an unmeasured hour is seen after a routine restart.
+
+## RP-155 — A delivery record's Application and Project are read just before its write
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T013,
+  from the contract-guardian and go-reviewer reviews).
+- **What:** a person's Deployment write opens its delivery record in the
+  write's transaction, but the record's Application and Project are read
+  just before that transaction starts. The store has one connection, so
+  a read through another store inside it would wait for it. If the
+  Component's Application moves to another Project in that window, the
+  record names the old one. Writes to Deployments hold the workload lock;
+  Application moves don't.
+- **Why accepted:** the window is a few milliseconds in one process, and
+  a record keeps its attribution from when it was requested anyway
+  (history isn't rewritten by a later move). The cost is one record
+  filed under the Project the Application had just left.
+- **Revisit:** if Application moves become common. **T019 must check
+  this:** if the delivery routes decide who may read a record by its
+  stored Project, a record filed under the old Project would be visible
+  to that Project's readers. Then decide reads by the record's
+  Deployment and Environment, or move a record's attribution with its
+  Application.

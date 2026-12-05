@@ -145,6 +145,15 @@ type TxCreator[S, St any] interface {
 	CreateIn(ctx context.Context, tx Tx, r resource.Resource[S, St]) (resource.Resource[S, St], error)
 }
 
+// TxUpdater updates a resource inside a transaction Atomic opened, with
+// Update's checks, edges and audit record (specs/030 plan decision 13: a
+// Deployment write and its delivery record commit together). A stale
+// ResourceVersion returns ErrConflict; the caller returns it from fn so
+// the whole batch rolls back.
+type TxUpdater[S, St any] interface {
+	UpdateIn(ctx context.Context, tx Tx, r resource.Resource[S, St]) (resource.Resource[S, St], error)
+}
+
 // CostStore keeps what the cost collector measures (specs/030 plan
 // decisions 1-8): integrated hourly rows per holder and per node, their
 // daily rollups, each node's progress, the last sample and the holders'

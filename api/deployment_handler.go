@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/delivery"
 	"github.com/serendip-infra/serendip-infra/core/jsonschema"
 	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -61,6 +62,94 @@ type DeploymentHandler struct {
 	// concurrently; one control plane, so a mutex is enough). It's
 	// ComponentHandler's too (spec 026).
 	mu *sync.Mutex
+	// atomic, deplTx and deliveries write a person's Deployment write and
+	// the delivery record it opens in one transaction (specs/030 plan
+	// decision 13).
+	atomic     store.Atomic
+	deplTx     deploymentTx
+	deliveries store.DeliveryStore
+}
+
+// deploymentTx writes Deployments inside a transaction.
+type deploymentTx interface {
+	store.TxCreator[resource.DeploymentSpec, resource.DeploymentStatus]
+	store.TxUpdater[resource.DeploymentSpec, resource.DeploymentStatus]
+}
+
+// writeDeployment creates d (create) or updates it, and opens its
+// delivery record, opened via via, in the same transaction: a failed
+// write leaves no record, and the record names the version the write
+// produced. The Application and Project are read first, outside the
+// transaction (one connection: a read inside it would wait for it).
+func (h *DeploymentHandler) writeDeployment(ctx context.Context, d resource.Deployment, create bool, via delivery.Via) (resource.Deployment, error) {
+	comp, err := h.comps.Get(ctx, d.Spec.Component)
+	if err != nil {
+		return resource.Deployment{}, err
+	}
+	appID := owner(comp.Metadata, resource.KindApplication)
+	var projectID string
+	if appID != "" {
+		app, err := h.apps.Get(ctx, appID)
+		if err != nil {
+			return resource.Deployment{}, err
+		}
+		projectID = owner(app.Metadata, resource.KindProject)
+	}
+	var out resource.Deployment
+	err = h.atomic.Atomically(ctx, func(tx store.Tx) error {
+		var err error
+		if create {
+			out, err = h.deplTx.CreateIn(ctx, tx, d)
+		} else {
+			out, err = h.deplTx.UpdateIn(ctx, tx, d)
+		}
+		if err != nil {
+			return err
+		}
+		_, err = h.deliveries.OpenIn(ctx, tx, deliveryOpening(out, via, appID, projectID))
+		return err
+	})
+	if err != nil {
+		return resource.Deployment{}, err
+	}
+	return out, nil
+}
+
+// deliveryOpening is the record a person's write of d opens: requested
+// when the write was stored, for the release it asks for (empty: the
+// latest), at the version it produced.
+func deliveryOpening(d resource.Deployment, via delivery.Via, appID, projectID string) store.DeliveryRecord {
+	return store.DeliveryRecord{
+		Record: delivery.Record{
+			Deployment:  d.Metadata.ID,
+			Component:   d.Spec.Component,
+			Environment: owner(d.Metadata, resource.KindEnvironment),
+			RequestedAt: d.Metadata.UpdatedAt,
+		},
+		Via:               via,
+		RequestedRelease:  d.Spec.Release,
+		DeploymentVersion: d.Metadata.ResourceVersion,
+		ApplicationID:     appID,
+		ProjectID:         projectID,
+	}
+}
+
+// changesDelivery reports whether a write of next over current asks for a
+// new deploy: its release or overrides differ (plan decision 13). Compared
+// as JSON, so an empty and an absent map are the same.
+func changesDelivery(current, next resource.DeploymentSpec) (bool, error) {
+	if current.Release != next.Release {
+		return true, nil
+	}
+	a, err := json.Marshal(current.Overrides)
+	if err != nil {
+		return false, err
+	}
+	b, err := json.Marshal(next.Overrides)
+	if err != nil {
+		return false, err
+	}
+	return string(a) != string(b), nil
 }
 
 func (h *DeploymentHandler) Register(mux Mux) {
@@ -375,7 +464,7 @@ func (h *DeploymentHandler) Create(w http.ResponseWriter, r *http.Request) {
 	d.Metadata.ID = ""
 	d.Metadata.Relationships = resource.DeploymentRelationships(d.Spec)
 	d.Status = resource.DeploymentStatus{}
-	created, err := h.deployments.Create(ctx, d)
+	created, err := h.writeDeployment(ctx, d, true, delivery.ViaWrite)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -421,7 +510,17 @@ func (h *DeploymentHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Metadata.Relationships = resource.DeploymentRelationships(d.Spec)
 	d.Status = current.Status
-	updated, err := h.deployments.Update(ctx, d)
+	opens, err := changesDelivery(current.Spec, d.Spec)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var updated resource.Deployment
+	if opens {
+		updated, err = h.writeDeployment(ctx, d, false, delivery.ViaWrite)
+	} else { // a rename or a label: no new deploy
+		updated, err = h.deployments.Update(ctx, d)
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -495,7 +594,7 @@ func (h *DeploymentHandler) Promote(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.Metadata.Relationships = resource.DeploymentRelationships(d.Spec)
-		created, err := h.deployments.Create(ctx, d)
+		created, err := h.writeDeployment(ctx, d, true, delivery.ViaPromote)
 		if err != nil {
 			h.fail(w, r, err)
 			return
@@ -515,7 +614,7 @@ func (h *DeploymentHandler) Promote(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	updated, err := h.deployments.Update(ctx, *target)
+	updated, err := h.writeDeployment(ctx, *target, false, delivery.ViaPromote)
 	if err != nil {
 		h.fail(w, r, err)
 		return
