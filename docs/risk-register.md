@@ -168,7 +168,7 @@ purpose), **Closed** (fixed).
 | RP-145 | The console's JS budget is nearly spent, and Apply's permission check is a guess | Performance, correctness | Accepted | Spec 029 T015 |
 | RP-146 | A claim reads every Secret's value, and the plugin's reads wait for its claim | Performance, availability | Accepted | Spec 029 T017 |
 | RP-147 | The built-in runner corrects a refused report once, and cuts reads to the context window | Performance, quality | Accepted | Spec 029 T018 |
-| RP-148 | Spec 029 adds 1.4 MiB to `serendipd` idle with no runner | Performance | Proposed | Spec 029 T018 |
+| RP-148 | Spec 029 adds 1.4 MiB to `serendipd` idle with no runner | Performance | Accepted | Spec 029 T018 |
 
 ---
 
@@ -3683,9 +3683,9 @@ The text below is the T013 record.
 
 ## RP-148 — Spec 029 adds 1.4 MiB to `serendipd` idle with no runner
 
-- **Kind:** performance. **Status:** Proposed, 2026-12-05 (spec 029
-  T018); the user decides whether criterion 2's "unchanged within
-  noise" is met by accepting it.
+- **Kind:** performance. **Status:** Accepted, 2026-12-05 (the user,
+  spec 029 T018): criterion 2's "unchanged within noise" is met with
+  this 1.4 MiB accepted.
 - **What:** on the L480, two pairs of 10-minute idle runs on the same
   store: `main` (318151c) 27.5 and 27.7 MiB median RSS, spec 029 29.3
   and 28.9. About 1.0 MiB is file-backed (the binary's code pages: 31.9
@@ -3695,7 +3695,7 @@ The text below is the T013 record.
   state (the catalogue's new operations, the embedded method and
   schema, the masking classes).
   `profiles/edge-1/bench/results/2026-12-04-spec029-ai/`.
-- **Why proposed for acceptance:** 1.4 MiB is 0.02% of the L480's
+- **Why accepted:** 1.4 MiB is 0.02% of the L480's
   memory and 5% of `serendipd`'s; removing it means splitting the AI
   code out of the binary, which the modular-monolith choice rules out
   until there's a real need.

@@ -322,7 +322,7 @@ recorded each request. The package itself wasn't installed on the L480
 | 10 | The four seeded faults scored (built-in) | 4 of 4 named, high: INC-1 bad image (cluster), INC-2 missing `DATABASE_URL` (stored, 72 s), INC-3 `LISTEN_PORT` "eighty" (stored, 94 s), INC-4 OOMKilled (cluster, 71 s, after "Found" 6). Before the fixes: 1 of 4 (`faults-run1.txt`) |
 | 10 | Unreachable, timeout, malformed | PASS, each `failed` with its reason and no retry loop: unreachable `endpointUnreachable` in 26 ms (and a second run in the down minute too, after "Found" 2); timeout (a stub that never answers, `timeoutMinutes: 1`) `timeout` at 60.0 s after 1 request; malformed (a stub that answers in text) `malformedReport` "the model didn't call submit_report when asked to" after 2 requests (the second only `submit_report`, required) |
 | 13 | Chat through the built-in runner | PASS: INC-3, "What changed before it began?", streamed in ~20 s; one read (the timeline), cites [read 1], names the `env` update to orders-api at 17:06:57 as the change just before the alert. (The watcher's line is T017's) |
-| 2 | Idle memory with no runner | **+1.4 MiB, outside noise** (RP-148, proposed): `main` 27.5 / 27.7 MiB median, spec 029 29.3 / 28.9 (two pairs, 10 min idle, 20 samples); ~1.0 MiB binary pages, ~0.5 MiB heap |
+| 2 | Idle memory with no runner | PASS with RP-148 accepted (the user, 2026-12-05): **+1.4 MiB, outside noise**: `main` 27.5 / 27.7 MiB median, spec 029 29.3 / 28.9 (two pairs, 10 min idle, 20 samples); ~1.0 MiB binary pages, ~0.5 MiB heap |
 | 17 | Measured on the L480 | Recorded: `serendipd` idle as above; during runs 32.7 MiB median, 34.7 peak, ~2.4% of a core; built-in time to a result 56–121 s; tokens 30k–62k prompt, 2.8k–6.1k completion a run; plugin and watcher median 30 s (T017, kind; no token counts); the package's idle and peak are T014's kind figures (not run on the L480). Footprint doc "The L480 and AI diagnosis", RP-147, RP-148 |
 
 ### Found, and what was done
@@ -369,5 +369,5 @@ submitted report carries them). Noted for the console's failed-run view;
 not a defect in v1.
 
 **Result:** criteria 10, 13 (the built-in line) and 17 are recorded
-PASS. Criterion 2's last line is +1.4 MiB, outside noise: RP-148 asks
-the user to accept it.
+PASS. Criterion 2's last line is +1.4 MiB, outside noise: the user
+accepted it as RP-148 (2026-12-05), so criterion 2 passes. T018 done.
