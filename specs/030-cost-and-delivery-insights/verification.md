@@ -123,3 +123,25 @@ cluster (one node, 4 CPUs). The checks read the store read-only
     (100m × 3 000 s) in that hour.
   - This is the spec's "kill 40 minutes in, restart 10 minutes later",
     shifted to the hour's last 10 minutes: the arithmetic is the same.
+- **Criterion 14 (history survives): PASS at the store level.** The
+  steps, at 11:05Z: a throwaway Project `t030` (Application `t030-app`,
+  Component `t030-web`, Environment `t030-dev`, one Deployment at 100m
+  and 256 MiB) had run since 09:06Z. Then:
+  - its Deployment was deleted;
+  - its Application was renamed `t030-renamed`;
+  - its Project was deleted with `cascade=true`. The `verifier` key's
+    policy let this through directly (204) with no approval, so the
+    Approvals path wasn't exercised here.
+
+  Afterwards, at the 11:10Z sample:
+  - The Deployment's rows stay under its old ID:
+    - 09:00Z: 240 core-s (from 09:10Z, the first sample it was in);
+    - 10:00Z: 360 core-s (100m × 3 600 s, a full hour);
+    - 11:00Z: 60 core-s (to the first sample after the delete).
+  - Its one snapshot keeps the names it had while it ran (`t030`,
+    `t030-app`, `t030-web`, `t030-dev`). The rename never reached it,
+    because no sample saw the Deployment after its delete.
+  - The cascade removed its pod: the sample has 10 Deployments, and
+    unattributed is 0.
+  - "Marked deleted" and the money are query-time work, in T012 and
+    after.
