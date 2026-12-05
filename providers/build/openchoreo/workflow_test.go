@@ -62,7 +62,7 @@ func TestClusterWorkflow_OutputsAreOnTheirSteps(t *testing.T) {
 			outputs[p.Name] = tpl.Name
 		}
 	}
-	if outputs[CommitOutput] != CheckoutStep || outputs[ImageOutput] != BuildPushStep {
+	if outputs[CommitOutput] != CheckoutStep || outputs[CommittedOutput] != CheckoutStep || outputs[ImageOutput] != BuildPushStep {
 		t.Errorf("outputs = %v", outputs)
 	}
 }

@@ -34,6 +34,9 @@ type DeploymentObservation struct {
 	Reason    string
 	Message   string
 	Endpoints []resource.ComponentEndpointStatus
+	// Image is the container image Release runs, when the platform says:
+	// the delivery tracker finds the build that made it (spec 030).
+	Image string
 	// Failure is a pod-level reason the rollout is failing, filled by the
 	// provider only when not Ready, and only from the pods of the release
 	// being rolled out (specs/030 plan decision 14): ImagePullBackOff,

@@ -288,3 +288,109 @@ func TestDeliveryTracker_NoEnvironmentIsSkipped(t *testing.T) {
 		t.Errorf("no Environment: err %v, %d advances", err, c.advances)
 	}
 }
+
+// Spec 030 T015: a record finds the build that made its release's image,
+// and takes that build's commit time.
+func TestDeliveryTracker_BuildAndCommitTime(t *testing.T) {
+	run := newTrackRun(t)
+	ctx := context.Background()
+	builds := sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](run.s.db, resource.KindBuild)
+	committed := time.Date(2026, 11, 30, 8, 0, 0, 0, time.UTC)
+	mk := func(image string, phase resource.BuildPhase, finished time.Time, at time.Time) string {
+		b, err := builds.Create(ctx, resource.Build{Metadata: resource.Metadata{Name: "b",
+			OwnerRefs: []resource.OwnerRef{{Kind: resource.KindComponent, ID: run.d.Spec.Component}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Status = resource.BuildStatus{Phase: phase, Image: image, FinishedAt: finished, CommittedAt: at}
+		if b, err = builds.Update(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+		return b.Metadata.ID
+	}
+	mk("reg/web:aaa", resource.BuildSucceeded, committed.Add(time.Hour), committed)
+	newest := mk("reg/web:aaa", resource.BuildSucceeded, committed.Add(2*time.Hour), committed)
+	mk("reg/web:aaa", resource.BuildFailed, committed.Add(3*time.Hour), committed)
+	mk("reg/web:bbb", resource.BuildSucceeded, committed.Add(4*time.Hour), committed.Add(time.Hour))
+	tracker := reconcile.NewDeliveryTracker(run.recs, func(context.Context) time.Duration { return trackDeadline }, func() time.Time { return run.clock }).WithBuilds(builds)
+	run.r.TrackDeliveries(tracker)
+
+	id := run.open(t, delivery.ViaWrite, "")
+	obs := readyOn("r1")
+	obs.Image = "reg/web:aaa"
+	run.pass(t, time.Minute, obs)
+	if r := run.record(t, id); r.Build != newest || !r.CommittedAt.Equal(committed) {
+		t.Errorf("record build %q committed %v; want %q at %v", r.Build, r.CommittedAt, newest, committed)
+	}
+	// An image no build made (an image Component): no build, no time.
+	other := run.open(t, delivery.ViaWrite, "r2")
+	obs = readyOn("r2")
+	obs.Image = "nginx:1.27"
+	run.pass(t, time.Minute, obs)
+	if r := run.record(t, other); r.Build != "" || !r.CommittedAt.IsZero() {
+		t.Errorf("an image no build made: %+v", r.Record)
+	}
+}
+
+// The build fill: only for the record's own release, a build that knows
+// its commit time before one that doesn't, set once, and nothing without
+// a builds store.
+func TestDeliveryTracker_BuildFillRules(t *testing.T) {
+	run := newTrackRun(t)
+	ctx := context.Background()
+	builds := sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](run.s.db, resource.KindBuild)
+	committed := time.Date(2026, 11, 30, 8, 0, 0, 0, time.UTC)
+	mk := func(image string, finished, at time.Time) string {
+		b, err := builds.Create(ctx, resource.Build{Metadata: resource.Metadata{Name: "b",
+			OwnerRefs: []resource.OwnerRef{{Kind: resource.KindComponent, ID: run.d.Spec.Component}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Status = resource.BuildStatus{Phase: resource.BuildSucceeded, Image: image, FinishedAt: finished, CommittedAt: at}
+		if b, err = builds.Update(ctx, b); err != nil {
+			t.Fatal(err)
+		}
+		return b.Metadata.ID
+	}
+	dated := mk("reg/web:aaa", committed.Add(time.Hour), committed)
+	mk("reg/web:aaa", committed.Add(2*time.Hour), time.Time{}) // newer, from before commit times
+	newTracker := func(withBuilds bool) {
+		tr := reconcile.NewDeliveryTracker(run.recs, func(context.Context) time.Duration { return trackDeadline }, func() time.Time { return run.clock })
+		if withBuilds {
+			tr.WithBuilds(builds)
+		}
+		run.r.TrackDeliveries(tr)
+	}
+	image := func(o reconcile.DeploymentObservation, img string) reconcile.DeploymentObservation {
+		o.Image = img
+		return o
+	}
+
+	// No builds store: nothing filled.
+	newTracker(false)
+	none := run.open(t, delivery.ViaWrite, "r1")
+	run.pass(t, time.Minute, image(readyOn("r1"), "reg/web:aaa"))
+	if r := run.record(t, none); r.Build != "" {
+		t.Errorf("without builds: %+v", r.Record)
+	}
+
+	newTracker(true)
+	// Another release's image doesn't fill this record.
+	id := run.open(t, delivery.ViaWrite, "r2")
+	run.pass(t, time.Minute, image(progressing("r1", ""), "reg/web:aaa"))
+	if r := run.record(t, id); r.Build != "" {
+		t.Fatalf("filled from another release: %+v", r.Record)
+	}
+	// Its own, at Ready: the build with a commit time wins.
+	run.pass(t, time.Minute, image(readyOn("r2"), "reg/web:aaa"))
+	r := run.record(t, id)
+	if r.Build != dated || !r.CommittedAt.Equal(committed) {
+		t.Fatalf("build %q committed %v; want %q at %v", r.Build, r.CommittedAt, dated, committed)
+	}
+	// Set once: a newer build later doesn't move it.
+	mk("reg/web:aaa", committed.Add(5*time.Hour), committed.Add(time.Minute))
+	run.pass(t, time.Minute, image(readyOn("r2"), "reg/web:aaa"))
+	if again := run.record(t, id); again.Build != dated {
+		t.Errorf("refilled: %+v", again.Record)
+	}
+}

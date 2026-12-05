@@ -324,7 +324,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	if ready {
 		p.forgetFailure(d.Metadata.ID)
 	}
-	obs := reconcile.DeploymentObservation{Release: release, Ready: ready, Reason: reason, Message: message}
+	obs := reconcile.DeploymentObservation{Release: release, Image: releaseOf(releaseObj).Image, Ready: ready, Reason: reason, Message: message}
 	if !ready {
 		// Why the rollout is failing, for the delivery tracker only (spec
 		// 030 decision 14): it never changes Ready, Reason or Message.

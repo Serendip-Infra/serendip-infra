@@ -3908,3 +3908,33 @@ The text below is the T013 record.
 - **Revisit:** if `Of` shows in profiles with many Deployments (cache
   the newest record per Deployment), or if records show Ready
   rollouts that crash-looped (read failures while Ready as well).
+
+## RP-157 — A deploy's commit time comes from matching its image to a build
+
+- **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-05
+  (spec 030 T015, from the contract-guardian and go-reviewer reviews;
+  it carries plan RP-C).
+- **What:**
+  - **The builds workflow changes once.** Adding the `committed` output
+    changes the builds package's template fingerprint, so the first
+    resync after the upgrade re-applies it. A build already running
+    keeps the definition it started with. Builds made before the upgrade
+    have no `committedAt`, so their deploys have no lead time.
+  - **Matching by image:** a delivery record's build is the Component's
+    successful build that pushed the release's image. One with a commit
+    time is preferred, then the newest, then the highest ID. A Component
+    whose builds push one tag for different commits (a reused tag) could
+    match the wrong build. Serendip's own builds tag by commit.
+  - **Two lookups at most:** the builds are listed on the pass that
+    resolves the release and on the pass that sees it Ready. The sqlite
+    store filters by owner after reading every Build. If neither pass
+    has the image (the release doesn't say), or the build only succeeds
+    after the deploy is Ready, the record keeps no build and no lead
+    time.
+- **Why accepted:** a label on the platform's releases would need a
+  provider change, and would miss releases cut before T015. A build
+  finishes before its image can be deployed, so both misses need an
+  unusual order.
+- **Revisit:** if records of built Components show no build on kind or
+  the L480, or if listing builds shows in profiles (filter by owner in
+  SQL).

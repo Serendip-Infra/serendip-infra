@@ -19,6 +19,9 @@ import (
 // passes by (30 s resync, faster while converging).
 type DeliveryTracker struct {
 	records store.DeliveryStore
+	// builds, when set, finds the build that made a record's image, for
+	// its commit time (WithBuilds).
+	builds store.Store[resource.BuildSpec, resource.BuildStatus]
 	// deadline is the deploy readiness deadline in effect (the insights
 	// settings').
 	deadline func(ctx context.Context) time.Duration
@@ -32,6 +35,13 @@ func NewDeliveryTracker(records store.DeliveryStore, deadline func(ctx context.C
 		now = time.Now
 	}
 	return &DeliveryTracker{records: records, deadline: deadline, now: now}
+}
+
+// WithBuilds lets the tracker fill a record's build and commit time from
+// the Component's builds.
+func (t *DeliveryTracker) WithBuilds(builds store.Store[resource.BuildSpec, resource.BuildStatus]) *DeliveryTracker {
+	t.builds = builds
+	return t
 }
 
 // TrackDeliveries has the reconciler advance delivery records after each
@@ -82,7 +92,7 @@ func (t *DeliveryTracker) Track(ctx context.Context, d resource.Deployment, obs 
 	if !cur.Open() || d.Metadata.ResourceVersion < cur.DeploymentVersion {
 		return nil
 	}
-	rec, changed := cur.Record, false
+	rec, changed, resolved := cur.Record, false, false
 	if rec.Release == "" {
 		if release := cmp.Or(cur.RequestedRelease, obs.Release); release != "" {
 			running, history, envRanBefore, err := t.ranBefore(ctx, d, envID, earlier)
@@ -91,7 +101,7 @@ func (t *DeliveryTracker) Track(ctx context.Context, d resource.Deployment, obs 
 			}
 			rec.Release = release
 			rec.Kind = delivery.Classify(cur.Via, release, running, history, envRanBefore)
-			changed = true
+			changed, resolved = true, true
 		}
 	}
 	pass := delivery.Pass{At: t.now().UTC(), Ready: obs.Ready && rec.Release != "" && obs.Release == rec.Release}
@@ -99,6 +109,19 @@ func (t *DeliveryTracker) Track(ctx context.Context, d resource.Deployment, obs 
 		pass.Failure = obs.Failure
 	}
 	rec, moved := delivery.Observe(rec, pass, t.deadline(ctx))
+	// The build that made the release's image, for its commit time: looked
+	// up at most twice a record, on the pass that resolves the release and
+	// on the one that sees it Ready (a build that finished in between), so
+	// an image Component doesn't list builds every pass.
+	if rec.Build == "" && (resolved || rec.Ready()) && obs.Release == rec.Release && obs.Image != "" {
+		b, err := t.builtBy(ctx, d.Spec.Component, obs.Image)
+		if err != nil {
+			return err
+		}
+		if b != nil {
+			rec.Build, rec.CommittedAt, changed = b.Metadata.ID, b.Status.CommittedAt, true
+		}
+	}
 	if changed || moved {
 		if err := t.records.Advance(ctx, rec); err != nil {
 			return err
@@ -108,6 +131,41 @@ func (t *DeliveryTracker) Track(ctx context.Context, d resource.Deployment, obs 
 		return t.markRolledBack(ctx, rec, earlier)
 	}
 	return nil
+}
+
+// builtBy is the Component's build that made image: among its successful
+// builds with that image (two builds of one commit push the same image,
+// and share its commit time), one that knows its commit time first, then
+// the newest, then the highest ID. Nil for an image Component, an image
+// no build made, or no builds store.
+func (t *DeliveryTracker) builtBy(ctx context.Context, componentID, image string) (*resource.Build, error) {
+	if t.builds == nil {
+		return nil, nil
+	}
+	all, err := t.builds.List(ctx, store.ListOptions{OwnerID: componentID})
+	if err != nil {
+		return nil, err
+	}
+	var best *resource.Build
+	for i := range all {
+		b := &all[i]
+		if b.Status.Phase == resource.BuildSucceeded && b.Status.Image == image && (best == nil || builtLater(*b, *best)) {
+			best = b
+		}
+	}
+	return best, nil
+}
+
+// builtLater orders builtBy's candidates: a known commit time, then the
+// later finish, then the higher ID.
+func builtLater(a, b resource.Build) bool {
+	if ka, kb := !a.Status.CommittedAt.IsZero(), !b.Status.CommittedAt.IsZero(); ka != kb {
+		return ka
+	}
+	if !a.Status.FinishedAt.Equal(b.Status.FinishedAt) {
+		return a.Status.FinishedAt.After(b.Status.FinishedAt)
+	}
+	return a.Metadata.ID > b.Metadata.ID
 }
 
 // ranBefore is what ran before a record, for Classify: the release

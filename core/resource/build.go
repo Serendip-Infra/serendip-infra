@@ -45,6 +45,9 @@ type BuildStatus struct {
 	Phase BuildPhase `json:"phase,omitempty"`
 	// Commit is the commit actually built.
 	Commit string `json:"commit,omitempty"`
+	// CommittedAt is that commit's committer date, in UTC (spec 030): a
+	// deploy's lead time counts from it. Zero for builds made before.
+	CommittedAt time.Time `json:"committedAt,omitzero"`
 	// Image is the built image's reference, once it's pushed.
 	Image      string      `json:"image,omitempty"`
 	StartedAt  time.Time   `json:"startedAt,omitzero"`

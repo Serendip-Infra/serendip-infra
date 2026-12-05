@@ -238,6 +238,9 @@ func TestDeploy_CreatesWhatRunsTheComponent(t *testing.T) {
 	if len(releases) != 1 || b.ReleaseName != releases[0].Name || obs.Release != b.ReleaseName {
 		t.Errorf("bound %q, observed %q, releases %v: want the Component's current release", b.ReleaseName, obs.Release, releases)
 	}
+	if len(releases) == 1 && (obs.Image != releases[0].Image || obs.Image == "") {
+		t.Errorf("observed image %q, want the release's %q", obs.Image, releases[0].Image)
+	}
 	if b.State != "Active" || b.Environment != environmentObjectName(testEnvID) ||
 		b.Owner != (ownerRef{ProjectName: projectName(testAppID), ComponentName: componentName(testCompID)}) {
 		t.Errorf("binding = %+v", b)

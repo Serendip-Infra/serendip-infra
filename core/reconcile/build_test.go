@@ -977,3 +977,22 @@ func TestBuildReconciler_CancelEndsUnfinishedSteps(t *testing.T) {
 		t.Errorf("steps = %+v, want checkout Succeeded and build-push Cancelled", steps)
 	}
 }
+
+// Spec 030 T015: a build records its commit's time, in UTC, and keeps it
+// when a later read lacks it.
+func TestBuildReconciler_CommittedAt(t *testing.T) {
+	f := newBuildFixture(t, publicSource())
+	b := f.firstBuild()
+	f.mustReconcileBuild(b.Metadata.ID)
+	// A pass where only the commit time is new still writes it.
+	f.provider.runs[b.Metadata.ID] = reconcile.BuildObservation{Phase: resource.BuildRunning, Commit: commitA, StartedAt: f.now}
+	f.mustReconcileBuild(b.Metadata.ID)
+	obs := f.provider.runs[b.Metadata.ID]
+	obs.CommittedAt = time.Date(2026, 12, 5, 15, 30, 0, 0, time.FixedZone("+0530", 5*3600+1800))
+	f.provider.runs[b.Metadata.ID] = obs
+	f.mustReconcileBuild(b.Metadata.ID)
+	want := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	if got := f.build(b.Metadata.ID).Status.CommittedAt; !got.Equal(want) || got.Location() != time.UTC {
+		t.Errorf("committedAt = %v, want %v in UTC", got, want)
+	}
+}

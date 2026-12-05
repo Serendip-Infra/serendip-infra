@@ -796,3 +796,32 @@ func TestObserveBuild_FinishedBuildSendsNoDelete(t *testing.T) {
 		t.Errorf("%d DELETEs for a finished Build's read", n)
 	}
 }
+
+// Spec 030 T015: the checkout step's committer date, with its offset,
+// becomes committedAt in UTC; one that doesn't parse is left out.
+func TestObserveBuild_CommittedAt(t *testing.T) {
+	checkout := func(committed string) string {
+		return fmt.Sprintf(`%q:{"id":%[1]q,"name":"run[0].checkout","displayName":"checkout","type":"Pod","templateName":%q,"phase":"Succeeded",`+
+			`"startedAt":"2026-10-24T10:00:01Z","finishedAt":"2026-10-24T10:01:00Z","outputs":{"parameters":[{"name":%q,"value":%q},{"name":%q,"value":%q}]}}`,
+			testRun+"-"+CheckoutStep, CheckoutStep, CommitOutput, testCommit, CommittedOutput, committed)
+	}
+	for _, tc := range []struct {
+		committed string
+		want      time.Time
+	}{
+		{"2026-10-24T15:30:00+05:30", time.Date(2026, 10, 24, 10, 0, 0, 0, time.UTC)},
+		{"not a date", time.Time{}},
+		{"", time.Time{}}, // an older workflow's run, or git show failed
+	} {
+		e := newBuildsEnv(t)
+		e.api.put(testRunPath, kubernetes.Object{Kind: "WorkflowRun", Status: json.RawMessage(runJSON(condRunning, ""))})
+		e.api.put(testWorkflow, kubernetes.Object{Kind: "Workflow", Status: json.RawMessage(argoJSON("Running", "", checkout(tc.committed)))})
+		obs, err := e.b.ObserveBuild(context.Background(), testBuild())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !obs.CommittedAt.Equal(tc.want) || (!tc.want.IsZero() && obs.CommittedAt.Location() != time.UTC) || obs.Commit != testCommit {
+			t.Errorf("%q: committedAt %v, commit %q; want %v", tc.committed, obs.CommittedAt, obs.Commit, tc.want)
+		}
+	}
+}

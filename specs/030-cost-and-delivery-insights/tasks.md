@@ -894,6 +894,20 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     lead time counts from it (criterion 25, live);
   - the builds package re-applies once after the upgrade, with no
     running build affected (RP-C).
+- **Done as (code; the kind check is still to run):**
+  - The checkout step writes the committer date to `/tmp/committed`, as
+    the `committed` output. The provider parses it (RFC 3339, to UTC),
+    and leaves it out if it doesn't parse. The build reconciler keeps it
+    in `BuildStatus.committedAt`, and its no-change check compares it.
+  - **Deviation (plan decision 15, amended):** a release is matched to
+    its build by image. `DeploymentObservation.Image` carries the
+    release's image, and the delivery tracker's `builtBy` fills the
+    record's build and `committedAt`, set once. It's wired with the
+    builds store in `serendipd`. So `componentbuild.go` is unchanged, and
+    `core/reconcile/deliverytrack.go`, `platform.go` and the application
+    provider's `deployments.go` changed instead.
+  - Both reviews' findings are fixed. The blocker was that the
+    no-change check ignored `committedAt`. RP-157.
 
 ### T016: Backfill from the audit log [P]
 

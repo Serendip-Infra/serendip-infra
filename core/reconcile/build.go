@@ -24,11 +24,14 @@ type BuildObservation struct {
 	Message string
 	// Commit is the commit checked out, and Image the reference pushed,
 	// once each step has produced them.
-	Commit     string
-	Image      string
-	StartedAt  time.Time
-	FinishedAt time.Time
-	Steps      []resource.BuildStep
+	Commit string
+	// CommittedAt is the commit's committer date, UTC, once checked out;
+	// zero when the platform doesn't say.
+	CommittedAt time.Time
+	Image       string
+	StartedAt   time.Time
+	FinishedAt  time.Time
+	Steps       []resource.BuildStep
 	// Gone means the platform has no run for the Build: it expired after
 	// finishing, or was never started.
 	Gone bool
@@ -336,6 +339,9 @@ func (r *BuildReconciler) observe(ctx context.Context, b resource.Build, st *bui
 	if obs.Commit != "" {
 		st.s.Commit = obs.Commit
 	}
+	if !obs.CommittedAt.IsZero() {
+		st.s.CommittedAt = obs.CommittedAt.UTC()
+	}
 	if obs.Image != "" {
 		st.s.Image = obs.Image
 	}
@@ -428,7 +434,7 @@ func (r *BuildReconciler) write(ctx context.Context, b resource.Build, next reso
 // instants and a condition's transition time ignored.
 func buildStatusEqual(a, b resource.BuildStatus) bool {
 	if a.Phase != b.Phase || a.Commit != b.Commit || a.Image != b.Image || a.Started != b.Started ||
-		!a.StartedAt.Equal(b.StartedAt) || !a.FinishedAt.Equal(b.FinishedAt) ||
+		!a.StartedAt.Equal(b.StartedAt) || !a.FinishedAt.Equal(b.FinishedAt) || !a.CommittedAt.Equal(b.CommittedAt) ||
 		(a.Source == nil) != (b.Source == nil) || (a.Source != nil && *a.Source != *b.Source) ||
 		len(a.Steps) != len(b.Steps) || len(a.Conditions) != len(b.Conditions) {
 		return false

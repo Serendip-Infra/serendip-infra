@@ -442,6 +442,16 @@ them.
     - A release carries its build's ID (the component reconciler already
       knows which build made the image), so a delivery record finds the
       commit and its time.
+
+    (Amended at T015, 2026-12-05: **a release is matched to its build
+    by image**, not by an ID the release carries. Deploy reports the
+    release's image, and the delivery tracker takes the Component's
+    successful build that pushed it. That build is one that knows its
+    commit time first, then the newest. A source Component's image is the
+    build's image verbatim, and two builds of one commit push the same
+    image and share its time. This needs no label on the platform's
+    releases, and it also finds the build of a release cut before T015.
+    The lookup runs at most twice per record (RP-157).)
 16. **Backfill from the audit log** (spec In 8). This is a one-time
     pass at startup, marked done in `migration_notes`.
     - It reads Deployment create and update rows and writes `delivery`
