@@ -440,8 +440,8 @@ Three layers, never mixed:
     - **No lead time without a commit time** (image Components, and
       builds before this spec).
     - **Deploys before this spec** aren't counted (item 8).
-    - **Each metric is for one Environment and one Application or
-      Project.** No rating and no comparison between teams.
+    - **Each metric is for one Environment and one Application.**
+      No rating and no comparison between teams.
     - **Which Environment:** the person picks one. By default it's the
       last Environment in the Project's pipeline, or the only one.
     - **Counted deploys:** `initial`, `newRelease` and `promotion`.
@@ -478,8 +478,8 @@ Three layers, never mixed:
         Superseded deploys with no failure are listed and **left out of
         both sides**, since they never ran long enough to judge.
     - **Failed deployment recovery time:** for each failed change, from
-      the **failure event** to the next deploy of that Component in that
-      Environment to reach `readyAt` (any kind, a rollback included).
+      the **failure event** to the first time that Component is Ready again in that
+      Environment: the same deploy recovering by itself, or a later deploy of any kind (a rollback included) reaching `readyAt`.
       Median. The failure event is:
       - `failedAt` for a failed rollout;
       - `deadlineAt` for a timeout;
@@ -773,8 +773,8 @@ are table-driven.
       nor the denominator.
 21. **Two recovery metrics** (unit test).
     - Deployment recovery starts at the failure event: `failedAt`,
-      `deadlineAt`, or the rolled-back release's `readyAt`. It ends at the
-      next Ready deploy.
+      `deadlineAt`, or the rolled-back release's `readyAt`. It ends when that
+      Component is Ready again: the same deploy recovering, or the next deploy reaching `readyAt`.
     - Incident resolution runs from `openedAt` to `resolvedAt`.
     - They're reported separately, and an open Incident is counted as
       open.
