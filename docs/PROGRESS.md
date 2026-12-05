@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 030: tasks approved, T001–T002 done,
-task-issue batch running)
+Last updated: 2026-12-05 (spec 030: M1 done, T001–T005; task issues
+#453–#479 open)
 
 ## Current phase
 
@@ -41,28 +41,29 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   spec.md gained the plan-review amendment (criteria 34–36). The epic
   #72 comment is posted.
 - **tasks.md: approved 2026-12-05** (T001–T027, M1–M8).
-- **Done:** T001 `12e65dd` (#453) and T002 `7e5d1a8` (#454), both
-  pushed to `spec-030`. Their notes are in `tasks.md`.
-- **GitHub, in flight (2026-12-05 from 11:16):** a paced background
-  script is opening T001–T027 as Task sub-issues of #71. They're
-  #453 onward, one write every 65 s, so it should finish about 11:47.
-  - The script is `run.py` in
-    `C:\Users\malit\AppData\Local\Temp\claude\s\876260874388\scratchpad\`,
-    beside `items.json`, `state.json` (TNNN → issue number) and
-    `run.log`.
-  - It's resumable: if it died, re-running `python -u run.py` there
-    skips the tasks already in `state.json`. Check that `run.log` ends
-    in DONE, and never run two copies at once.
-- **Next, once the batch is DONE (paced, about one write a minute):**
-  1. Close #453 and #454, each with a comment naming its commit.
-  2. Rewrite epic #71's body in epic #70's layout:
-     - "Status: IN PROGRESS";
-     - the spec, plan and tasks links;
-     - `## Scope`;
-     - `## What got built` (T001, T002);
-     - `## Tasks`, the checklist `- [x] #453 T001: …`, with numbers from
-       `state.json` and T001/T002 ticked.
-  3. Then T003 (forecast and data quality).
+- **Done: M1 (pure core), T001–T005,** all pushed to `spec-030`. The
+  notes are in `tasks.md`.
+  - T001 `12e65dd` (#453) and T002 `7e5d1a8` (#454): `core/cost`
+    expenses, electricity, reconciliation and allocation.
+  - T003 `2c1c79e` (#455): forecast, data quality, `Label`.
+  - T004 `ab34488` (#456): `core/delivery`. spec.md item 10's
+    rollout-failure wording was aligned with criterion 26 (a deploy
+    only late to Ready isn't a rollout failure).
+  - T005 `ce8ba11` (#457): go-reviewer's fixes, and ADR 0028 drafted
+    as Proposed (accepted in M8). T006 gained "amounts are never
+    negative".
+- **GitHub:**
+  - The task issues are #453 (T001) to #479 (T027), in order,
+    sub-issues of #71. The map is `state.json` in
+    `C:\Users\malit\AppData\Local\Temp\claude\s\876260874388\scratchpad\`.
+  - A paced script closed #453–#456 with commit comments and rewrote
+    epic #71 (IN PROGRESS, with the checklist). It's `followup.py` in
+    `C:\Users\malit\AppData\Local\Temp\claude\s\498379921540\scratchpad\`.
+  - A second pass of the same script closes #457 and ticks T005.
+  - From T006 on, per task: commit with `Closes #N`, push, then close
+    the issue and tick the epic (about one write a minute).
+- **Next: T006** (M2: the `InsightsSettings`, `Expense` and `Budget`
+  kinds and their validation).
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
