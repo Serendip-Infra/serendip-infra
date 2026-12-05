@@ -58,6 +58,11 @@ type CostCollector struct {
 	// onApplied, when set, sees what each sample applied (tests, and T011's
 	// use fill after a close). It runs after the lock is released.
 	onApplied func(ctx context.Context, applied store.CostApplied)
+
+	// retention, when set, is the daily pass (T012), and passDue when it
+	// next runs; both are used on the collector's goroutine only.
+	retention *CostRetention
+	passDue   time.Time
 }
 
 // NewCostCollector builds a collector. now is the wall clock (time.Now
@@ -104,11 +109,14 @@ func (c *CostCollector) Run(ctx context.Context) {
 // Tick takes the sample at at (a 5-minute mark) and applies the interval
 // since the previous one. A failed sample or apply keeps the previous
 // sample, so the next tick covers the span again, capped at 10 minutes.
+// After it, the daily pass runs when it's due.
 func (c *CostCollector) Tick(ctx context.Context, at time.Time) error {
-	applied, ok, err := c.tick(ctx, at.UTC())
+	at = at.UTC()
+	applied, ok, err := c.tick(ctx, at)
 	if ok && c.onApplied != nil {
 		c.onApplied(ctx, applied)
 	}
+	c.maintain(ctx, at)
 	return err
 }
 

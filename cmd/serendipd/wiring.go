@@ -138,6 +138,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	if err != nil {
 		return nil, err
 	}
+	rollupAfter, err := parseCostRollupAfter(os.Getenv("SERENDIP_COST_ROLLUP_AFTER"))
+	if err != nil {
+		return nil, err
+	}
 	// Both deployers check that helm is on PATH: a broken install, not a
 	// slow cluster, so it fails startup.
 	gatewayDeployer, err := kgateway.NewDeployer(client, kubeconfigPath)
@@ -415,7 +419,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	})
 	return &kubeWiring{secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability)}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter)}, nil
 }
 
 // costPlatformNamespaces are the namespaces whose pods and claims are the
@@ -438,9 +442,10 @@ func costPlatformNamespaces() []string {
 }
 
 // wireCostCollector builds the cost collector (spec 030): the platform's
-// sampler over the cluster, the cost store, and holder snapshots from the
-// resource stores.
-func wireCostCollector(db *sql.DB, client *kubernetes.Client, use reconcile.UsageReader) *reconcile.CostCollector {
+// sampler over the cluster, the cost store, holder snapshots from the
+// resource stores, the use fill, and the daily rollup and retention pass
+// (rollupAfter 0 is the default 35 days).
+func wireCostCollector(db *sql.DB, client *kubernetes.Client, use reconcile.UsageReader, rollupAfter time.Duration) *reconcile.CostCollector {
 	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
 	listDeployments := func(ctx context.Context) ([]resource.Deployment, error) {
 		return deployments.List(ctx, store.ListOptions{})
@@ -454,7 +459,9 @@ func wireCostCollector(db *sql.DB, client *kubernetes.Client, use reconcile.Usag
 	}
 	sampler := openchoreo.NewSampler(client, listDeployments, costPlatformNamespaces())
 	costs := sqlite.NewCosts(db)
-	return reconcile.NewCostCollector(sampler, costs, holders, time.Now).OnApplied(reconcile.NewCostUse(use, costs, time.Now).OnApplied)
+	return reconcile.NewCostCollector(sampler, costs, holders, time.Now).
+		OnApplied(reconcile.NewCostUse(use, costs, time.Now).OnApplied).
+		Retention(reconcile.CostRetention{RollupAfter: rollupAfter, PurgeDeliveries: sqlite.NewDeliveries(db).Purge})
 }
 
 // capabilityInstalled reports whether a ProviderInstance for capability
@@ -628,6 +635,21 @@ func parseNodePort(raw string) (int32, error) {
 		return 0, fmt.Errorf("SERENDIP_GATEWAY_NODE_PORT=%q: must be a port in the NodePort range 30000-32767", raw)
 	}
 	return int32(n), nil
+}
+
+// parseCostRollupAfter reads SERENDIP_COST_ROLLUP_AFTER, a test-only
+// setting (spec 030 T012's kind check) that shortens how long hourly cost
+// rows are kept before they're rolled up into days. Unset is the default,
+// 35 days.
+func parseCostRollupAfter(raw string) (time.Duration, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("SERENDIP_COST_ROLLUP_AFTER=%q: must be a positive duration such as 1h (test only; unset is 35 days)", raw)
+	}
+	return d, nil
 }
 
 // parseReensureInterval parses SERENDIP_REENSURE_INTERVAL (a Go duration,
