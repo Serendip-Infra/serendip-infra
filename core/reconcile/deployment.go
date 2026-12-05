@@ -31,6 +31,9 @@ type DeploymentReconciler struct {
 	// secrets and values resolve secret variables (UseSecrets; spec 026).
 	secrets store.Store[resource.SecretSpec, resource.SecretStatus]
 	values  SecretsProvider
+	// deliveries, when set, advances delivery records after each pass
+	// (TrackDeliveries; spec 030).
+	deliveries *DeliveryTracker
 }
 
 func NewDeploymentReconciler(
@@ -59,7 +62,9 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	}
 	converging := !obs.Ready && (obs.Reason == ReasonProgressing || obs.Reason == ReasonProviderNotReady || obs.Reason == ReasonWaitingForComponent ||
 		obs.Reason == ReasonSecretEnvPending || obs.Reason == ReasonSecretReadFailed)
-	return requeueWhen(r.setState(ctx, d, obs), converging)
+	err = r.setState(ctx, d, obs)
+	r.trackDelivery(ctx, d, obs)
+	return requeueWhen(err, converging)
 }
 
 func (r *DeploymentReconciler) observe(ctx context.Context, d resource.Deployment) (DeploymentObservation, error) {

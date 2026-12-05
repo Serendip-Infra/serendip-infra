@@ -858,6 +858,22 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     - a slow start → `timedOut` then `lateReady`;
     - replaced while progressing → `superseded`;
     - `failed` then replaced → stays `failed` with `supersededAt`.
+- **Done as (code; the kind check is still to run):**
+  - `rollout.go` in the provider: the platform's DeployFailed, else the
+    first reason (ImagePullBackOff, ErrImagePull,
+    CreateContainerConfigError, Unschedulable, CrashLoopBackOff, then
+    OOMKilled while the container isn't Ready) shown by the pods of the
+    workload's newest ReplicaSet. The answer is cached 30 s per
+    Deployment while the binding is unchanged.
+  - `core/reconcile/deliverytrack.go`: `DeliveryTracker`, called after
+    `setState`, best effort. It classifies against earlier **Ready**
+    records only (a failed deploy never ran), and against the status for
+    deploys from before records were kept. It retries the rollback mark
+    until it's written.
+  - Wired in `serendipd` with the insights settings' deadline. Accepted
+    costs are in RP-156.
+  - **Deviation:** the tracker is its own file rather than more of
+    `deployment.go`.
 
 ### T015: Commit time in builds [P]
 

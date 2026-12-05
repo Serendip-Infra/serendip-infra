@@ -3870,3 +3870,41 @@ The text below is the T013 record.
   to that Project's readers. Then decide reads by the record's
   Deployment and Environment, or move a record's attribution with its
   Application.
+
+## RP-156 — Delivery outcomes are read from reconciler passes, best effort
+
+- **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-05
+  (spec 030 T014, from the contract-guardian and go-reviewer reviews).
+- **What:**
+  - The Deployment reconciler advances a delivery record after each
+    pass. Every Deployment reads its own records on each pass, including
+    settled ones at the 30 s resync. That's one indexed read of its few
+    rows. Reading every record of the Component in the Environment runs
+    only while a record is being classified, and only when nothing else
+    says the Component ran there.
+  - A failure is read only while the Deployment isn't Ready. If the
+    platform reports Ready while the new ReplicaSet still crash-loops
+    mid-rollout, the record has no `failedAt`. It ends Ready if the
+    rollout settles, or past its deadline if it doesn't.
+  - The provider reads a rollout's failure (three reads: the rendered
+    release, the ReplicaSets and the pods) at most every 30 s per
+    Deployment while the binding is unchanged. So `failedAt` can be up
+    to about 30 s later than the pod first showed the reason.
+  - A record's kind is classified once, at the first pass after its
+    write that resolves its release. What ran before comes from the
+    Deployment's earlier Ready records, and from its status when there
+    are none (deploys from before spec 030). If the tracker fails on
+    exactly that pass (a failed read or write), the next pass reads the
+    status that pass already wrote, and a first deploy can be filed as a
+    redeploy.
+  - A record whose release never resolves (the Component can't be
+    released) keeps an empty release and kind. It still gets its
+    deadline or failure.
+  - The tracker's failures are logged, never fail the reconcile, and
+    every field is set once, so a later pass fills what's missing.
+- **Why accepted:** a goroutine or a pod watch costs more on the lowest
+  tier than reads every pass, and the deadline is minutes. A misfiled
+  kind needs a store failure on one particular pass.
+- **Revisit:** if `Of` shows in profiles with many Deployments (cache
+  the newest record per Deployment), or if records show Ready
+  rollouts that crash-looped (read failures while Ready as well).

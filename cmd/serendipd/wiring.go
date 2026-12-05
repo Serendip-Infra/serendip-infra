@@ -542,7 +542,11 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 	deploymentStore := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment).SetBus(bus)
 	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).SetBus(bus)
 	projects := sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject).SetBus(bus)
-	engine.Register(resource.KindDeployment, reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).UseSecrets(secretStore, secrets), lister(deploymentStore, resource.KindDeployment))
+	// Spec 030: each pass advances the delivery record the API opened.
+	tracker := reconcile.NewDeliveryTracker(sqlite.NewDeliveries(db),
+		reconcile.InsightsDeadline(sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings)), time.Now)
+	engine.Register(resource.KindDeployment, reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).
+		UseSecrets(secretStore, secrets).TrackDeliveries(tracker), lister(deploymentStore, resource.KindDeployment))
 	engine.Register(resource.KindProject, reconcile.NewProjectReconciler(projects, deployments), lister(projects, resource.KindProject))
 
 	return secretReconciler

@@ -32,6 +32,10 @@ type Provider struct {
 	// isn't Ready (SetTraceEndpoint).
 	mu            sync.Mutex
 	traceEndpoint string
+	// failures caches rolloutFailure's answer per Deployment ID (guarded
+	// by mu), so a Deployment that stays not Ready doesn't cost three
+	// reads every pass.
+	failures map[string]failureSeen
 }
 
 // NewProvider returns a Provider whose external routes attach to gateway.

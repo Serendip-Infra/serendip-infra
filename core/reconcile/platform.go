@@ -34,6 +34,14 @@ type DeploymentObservation struct {
 	Reason    string
 	Message   string
 	Endpoints []resource.ComponentEndpointStatus
+	// Failure is a pod-level reason the rollout is failing, filled by the
+	// provider only when not Ready, and only from the pods of the release
+	// being rolled out (specs/030 plan decision 14): ImagePullBackOff,
+	// ErrImagePull, CrashLoopBackOff, Unschedulable,
+	// CreateContainerConfigError, OOMKilled, or DeployFailed (the
+	// platform's). Read only by the delivery tracker: it never changes
+	// Ready, Reason or Message.
+	Failure string
 
 	// Set by the reconciler, not the provider: whether secret variables
 	// were resolved on this pass at all (when not, status keeps what it

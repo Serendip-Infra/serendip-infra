@@ -25,11 +25,13 @@ const runtimeNS = "dp-org-app-env-1234"
 type dataPlane struct {
 	mu       sync.Mutex
 	rendered bool
-	pods     []string // names; "crash-…" pods are crash-looping
-	events   string
-	logs     map[string]string // pod -> body
-	follow   chan string       // lines for following streams
-	queries  []string
+	pods     []string // names; "…crash…" pods are crash-looping, "old-…" pods are the older ReplicaSet's
+	// replicaSets is the namespace's ReplicaSet list, as JSON items.
+	replicaSets string
+	events      string
+	logs        map[string]string // pod -> body
+	follow      chan string       // lines for following streams
+	queries     []string
 }
 
 func (dp *dataPlane) handler(t *testing.T, binding string) http.HandlerFunc {
@@ -52,12 +54,18 @@ func (dp *dataPlane) handler(t *testing.T, binding string) http.HandlerFunc {
 			var items []string
 			for i, name := range dp.pods {
 				status := `{"phase":"Running","containerStatuses":[{"name":"main","ready":true}]}`
-				if strings.HasPrefix(name, "crash") {
+				if strings.Contains(name, "crash") {
 					status = `{"phase":"Running","containerStatuses":[{"name":"main","ready":false,"restartCount":4,"state":{"waiting":{"reason":"CrashLoopBackOff","message":"back-off 40s"}}}]}`
 				}
-				items = append(items, fmt.Sprintf(`{"metadata":{"name":%q,"creationTimestamp":"2026-10-23T10:0%d:00Z","labels":{"pod-template-hash":"abc"}},"spec":{"containers":[{"name":"main"}]},"status":%s}`, name, i, status))
+				hash := "abc"
+				if strings.HasPrefix(name, "old-") {
+					hash = "old"
+				}
+				items = append(items, fmt.Sprintf(`{"metadata":{"name":%q,"creationTimestamp":"2026-10-23T10:0%d:00Z","labels":{"pod-template-hash":%q}},"spec":{"containers":[{"name":"main"}]},"status":%s}`, name, i, hash, status))
 			}
 			fmt.Fprintf(w, `{"items":[%s]}`, strings.Join(items, ","))
+		case path == "/apis/apps/v1/namespaces/"+runtimeNS+"/replicasets":
+			fmt.Fprintf(w, `{"items":[%s]}`, dp.replicaSets)
 		case path == "/api/v1/namespaces/"+runtimeNS+"/events":
 			// Honour the field selector, as the API server does.
 			name := strings.TrimPrefix(r.URL.Query().Get("fieldSelector"), "involvedObject.name=")
