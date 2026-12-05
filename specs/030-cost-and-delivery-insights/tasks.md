@@ -304,6 +304,63 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     refused);
   - criterion 19 (a sixth threshold, or one out of range → refused).
 
+**Done as** (2026-12-05):
+- **`core/resource`** gains `insights.go`, `expense.go` and `budget.go`.
+  It now imports `core/cost`, which is pure and imports nothing from
+  `core`, so the enums (`ExpenseKind`, `Category`) have one definition.
+  `core/cost` must never import `core/resource`.
+- **The wire format:**
+  - amounts are JSON numbers, as Azure's budgets use, rounded to
+    millionths by `ToMicro`;
+  - dates are `YYYY-MM-DD` UTC days, years 1970–2100;
+  - settings numbers use 0 for the default, and the accessors
+    (`Pricing`, `Quality`, `DeployReadyDeadline`, `MilliWatts`) return
+    the effective values.
+- **`InsightsSettings`:**
+  - the defaults are 50/50, 95%, 24 h and 15 min, each with its reason
+    in the doc comment;
+  - `cpuWeightPercent` is 1–99, because 0 or 100 makes a resource free;
+  - the currency is checked by its ISO 4217 shape only, because it's
+    shown, never converted;
+  - watts are 0.001–100 000 per node UID.
+- **`Expense`:**
+  - the type decides the class, and only the three equipment categories
+    can be assets;
+  - each type takes only its own fields: a lifetime and salvage only on
+    an asset, no `until` on a oneOff, and a bill needs one;
+  - amounts and salvage are never negative, and salvage is at most the
+    price;
+  - a disposal date or a last day can't be before `from`;
+  - `Pricing()` converts the expense for `core/cost`.
+- **`ValidateNodeLinks(old, links, now)`:**
+  - links can't overlap (checked on periods sorted by `from`, a stable
+    sort), and at most one can be open;
+  - on an update, a period in effect keeps its node name, UID and
+    `from`;
+  - its `until` can change only while it's open or ends after today, and
+    only to today or later;
+  - a new period starts today or later (RP-149).
+- **`Budget`:**
+  - no owner, or one Project;
+  - an amount of at least one millionth;
+  - 1–5 distinct thresholds of 0.01–1000%, actual or forecast;
+  - its channels, with `BudgetRelationships` so a channel in use can't
+    be deleted;
+  - its status (`spend`, `forecast` parts, `quality`, `notified`,
+    `deliveries`) is display-only, ready for M6.
+- **contract-guardian:** PASS, with 2 should-fix findings and 5 minor,
+  all fixed:
+  - a budget amount that rounded to 0;
+  - backdated ends and backdated new periods;
+  - watts below a milliwatt;
+  - a scheduled future end frozen;
+  - the date range;
+  - `%g` in messages;
+  - a display-only note on the status.
+- **Tests:** 8 test functions in `insights_test.go`, `expense_test.go`
+  and `budget_test.go`, with criteria 2, 19 and 35 (both halves through
+  `cost.LinkAt`). Overlapping bills and the currency lock are T008's.
+
 ### T007: Migration 0013 and the store functions
 
 - **Do:**
@@ -693,7 +750,8 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - `cli-and-mcp.md`.
   - `build-vs-adopt.md`: cost and delivery built, OpenCost rejected,
     plain SVG charts.
-  - The risk register: RP-A to RP-G, numbered.
+  - The risk register: RP-A to RP-G, numbered (RP-149 is taken by
+    T006's node-link rule).
   - docs-keeper, and its findings fixed.
 - **Files:** the docs named above; `docs/risk-register.md`.
 - **Verify:** docs-keeper reports no drift, and its findings are fixed.

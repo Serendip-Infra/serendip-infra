@@ -169,6 +169,7 @@ purpose), **Closed** (fixed).
 | RP-146 | A claim reads every Secret's value, and the plugin's reads wait for its claim | Performance, availability | Accepted | Spec 029 T017 |
 | RP-147 | The built-in runner corrects a refused report once, and cuts reads to the context window | Performance, quality | Accepted | Spec 029 T018 |
 | RP-148 | Spec 029 adds 1.4 MiB to `serendipd` idle with no runner | Performance | Accepted | Spec 029 T018 |
+| RP-149 | A wrong node link already in effect can only be fixed by re-entering the expense | Behaviour | Decided | Spec 030 T006 |
 
 ---
 
@@ -3701,3 +3702,25 @@ The text below is the T013 record.
   until there's a real need.
 - **Revisit:** if `serendipd`'s idle RSS passes 40 MiB, profile the
   heap at start (`GODEBUG=inittrace=1`) for package-level allocations.
+
+## RP-149 — A wrong node link already in effect can only be fixed by re-entering the expense
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-05 (spec 030 T006,
+  from contract-guardian's review; the user's plan review: "history
+  priced to node A stays A's, and nothing is reassigned").
+- **What:** `resource.ValidateNodeLinks` treats a node-link period whose
+  `from` is before now as history. An update keeps its node name, UID
+  and `from`. Its `until` may change only while it's open or ends after
+  today (UTC), and only to today or later. A period the update adds
+  starts today or later. So a link entered with the wrong node, or added
+  late to an unlinked asset, can't be corrected backwards. The fix is to
+  delete the expense (through an Approval, audited) and enter it again
+  with the right links. The expense's own amounts and dates stay
+  editable; only node attribution is fixed.
+- **Why decided:** a backdated link or end moves past hours between a
+  node and shared infrastructure, silently changing reports and
+  allocations already read. Deleting and re-entering leaves an audit
+  trail of the correction.
+- **Revisit:** if Owners hit this often, add an explicit "correct
+  history" update that's audited as such (Azure has no analogue: its
+  cost records are imported, not entered).
