@@ -18,12 +18,29 @@ cut from ~210 KB to the current picture)
 
 ## Current phase
 
-**Spec 030: Cost and delivery insights (epic #71, milestone "v1 GA"):
-STARTING.** Branch `spec-030`, made from `main` at `6c7d8ea`. No spec.md
-yet. Next: `/new-spec`, then spec → plan → tasks, with the plan approved
-before any code. When the spec is approved, set epic #71's body to IN
-PROGRESS, and open its task issues as one paced batch once tasks.md is
-approved.
+**Spec 030: Cost and delivery insights (epic #71, milestone "v1 GA").**
+Branch `spec-030`, from `main` `6c7d8ea`.
+- **spec.md Draft 2.2: approved by the user** on 2026-12-05, after
+  three review rounds. It covers:
+  - expenses (asset, one-off, recurring, bill);
+  - request-based reconciliation with reconciled shares;
+  - durable 5-minute sampling;
+  - DORA-aligned insights with two failure measures;
+  - Serendip Cloud deferred, not ruled out (also in the PRD).
+- **plan.md Draft 1: written, waiting for the user's review.** It has
+  three open questions:
+  1. a pod-level `Failure` field;
+  2. raising the console budget from 160 to 176 KiB;
+  3. a comment on epic #72.
+
+  The user wants the plan reviewed before tasks.md and before any
+  code.
+- **Next:**
+  1. Revise the plan on the user's answers.
+  2. Write tasks.md, milestones M1–M8.
+  3. Set epic #71 to IN PROGRESS.
+  4. Open the task issues as one paced batch after tasks.md is
+     approved.
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
