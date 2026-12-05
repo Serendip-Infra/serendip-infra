@@ -622,6 +622,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		aiH.secrets = runSecretsFor.values
 	}
 	aiH.Register(apiMux)
+	registerInsights(apiMux, db, bus, channelStore)
 	// The Incident chat card (spec 029 plan decision 16): conversations
 	// private to their owner, answered by a runner through the turn hub.
 	msgStore := sqlite.NewStore[resource.IncidentMessageSpec, resource.IncidentMessageStatus](db, resource.KindIncidentMessage).SetBus(bus)

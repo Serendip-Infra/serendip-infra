@@ -171,6 +171,7 @@ purpose), **Closed** (fixed).
 | RP-148 | Spec 029 adds 1.4 MiB to `serendipd` idle with no runner | Performance | Accepted | Spec 029 T018 |
 | RP-149 | A wrong node link already in effect can only be fixed by re-entering the expense | Behaviour | Decided | Spec 030 T006 |
 | RP-150 | A rolled-up day takes one attribution, its last hour's | Behaviour | Accepted | Spec 030 T007 |
+| RP-151 | The first currency can be set after expenses exist; deletes run outside the insights lock | Behaviour | Decided | Spec 030 T008 |
 
 ---
 
@@ -3743,3 +3744,27 @@ The text below is the T013 record.
   day already over a month old.
 - **Revisit:** if a Deployment can ever move between Applications or
   Projects, roll up per (day, snapshot) instead.
+
+## RP-151 — The first currency can be set after expenses exist; deletes run outside the insights lock
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-05 (spec 030 T008,
+  from contract-guardian's review).
+- **What:**
+  - The currency lock (plan decision 11a, criterion 34) refuses
+    *changing* or clearing a set currency while any Expense or Budget
+    exists. While no currency is set (the default), an Owner can set one
+    with expenses already entered, and their amounts are then read in
+    it. Expense and Budget creation doesn't require a currency.
+  - Expense and Budget deletes don't hold the `insightsWrites` lock: the
+    approval reconciler executes them later. A delete racing a currency
+    change can only make the check stricter (a 409 that a moment later
+    would pass), and a delete can't create an overlapping bill.
+- **Why decided:** amounts entered before a currency was named were
+  entered in *some* currency; naming it converts nothing. Requiring a
+  currency first would block entering expenses on a fresh install for no
+  gain. Holding the lock across an asynchronous delete would couple the
+  approval reconciler to an API lock.
+- **Revisit:** if an install needs to correct a wrongly named first
+  currency with expenses in place, or if currency conversion arrives
+  (Serendip Cloud, spec PRD), require an explicit currency before the
+  first Expense or Budget.

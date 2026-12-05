@@ -60,6 +60,13 @@
     Owner-only `allowPrivateDestination/action`. Decide before checking
     existence, so a 404/400 never tells an unauthorized caller a resource
     exists.
+  - Insights settings, expenses and budgets (spec 030,
+    `insights_handler.go`, `expense_authz.go`): the settings PUT, every
+    Expense and Budget create and update hold one `insightsWrites` lock
+    (`lockedStore`), so the currency lock (409 while any Expense or
+    Budget exists) and the overlapping-bill check (409) see writes in
+    order. A check under the lock refuses with a `*deployRefusal`, which
+    `ResourceHandler.writeStoreError` answers with its own status.
   - A singleton kind (the heartbeat) has no `{id}`: its DELETE uses
     `targetSingleton`, which looks up the one resource so the Approval
     names it. List it in `singletonKinds` so approval requests can name it.

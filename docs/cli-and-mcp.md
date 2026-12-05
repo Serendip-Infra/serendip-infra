@@ -532,6 +532,11 @@ tools.
 | `serendip approvals list` | `approvals_list` | `GET /v1/approvals` | Approvals the caller may read, newest first, a page at a time |
 | `serendip approvals reject <id>` | — | `POST /v1/approvals/{id}/reject` | Reject a request |
 | `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete that needs a person's approval. A person decides it; the requester never can |
+| `serendip budgets create` | — | `POST /v1/budgets` | Create a Budget |
+| `serendip budgets delete <id>` | — | `DELETE /v1/budgets/{id}` | Delete a Budget. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
+| `serendip budgets get <id>` | — | `GET /v1/budgets/{id}` | Get one Budget |
+| `serendip budgets list` | — | `GET /v1/budgets` | List budgets the caller may read |
+| `serendip budgets update <id>` | — | `PUT /v1/budgets/{id}` | Replace a Budget's spec (send the version read, for a conflict check) |
 | `serendip builds cancel <id>` | `builds_cancel` | `POST /v1/builds/{id}/cancel` | Stop a build that hasn't finished. What's running is unchanged |
 | `serendip builds events <id>` | `builds_events` | `GET /v1/builds/{id}/events` | Platform events about a build's run, newest first. Kept for an hour after the build ends |
 | `serendip builds get <id>` | `builds_get` | `GET /v1/builds/{id}` | One build: its phase, steps, commit, image and times |
@@ -564,6 +569,8 @@ tools.
 | `serendip components list` | `components_list` | `GET /v1/components` | List components the caller may read |
 | `serendip components schemas <id>` | `components_schemas` | `GET /v1/components/{id}/schemas` | What can be configured on a Component, as JSON Schemas: its per-environment configuration (a Deployment's overrides.config) and each trait's |
 | `serendip components update <id>` | `components_update` | `PUT /v1/components/{id}` | Replace a Component's spec (send the version read, for a conflict check). Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value |
+| `serendip cost settings get` | `insights_settings_get` | `GET /v1/insights/settings` | The insights settings: the currency, the kWh price, each node's watts (by node UID), the CPU share of a node's cost, complete coverage, the hours before a forecast and the deploy readiness deadline. Defaults while nobody has set them |
+| `serendip cost settings set` | — | `PUT /v1/insights/settings` | Set the insights settings from a document. A field left out is its default. The currency can't change while any Expense or Budget exists. Only an Owner at / |
 | `serendip deployments create` | `deployments_create` | `POST /v1/deployments` | Create a Deployment. Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value |
 | `serendip deployments delete <id>` | `deployments_delete` | `DELETE /v1/deployments/{id}` | Delete a Deployment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip deployments events <id>` | `deployments_events` | `GET /v1/deployments/{id}/events` | Recent platform events about what a Deployment runs as, newest first |
@@ -578,6 +585,11 @@ tools.
 | `serendip environments get <id>` | — | `GET /v1/environments/{id}` | Get one Environment |
 | `serendip environments list` | — | `GET /v1/environments` | List environments the caller may read |
 | `serendip environments update <id>` | — | `PUT /v1/environments/{id}` | Replace a Environment's spec (send the version read, for a conflict check) |
+| `serendip expenses create` | — | `POST /v1/expenses` | Create a Expense |
+| `serendip expenses delete <id>` | — | `DELETE /v1/expenses/{id}` | Delete a Expense. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
+| `serendip expenses get <id>` | — | `GET /v1/expenses/{id}` | Get one Expense |
+| `serendip expenses list` | — | `GET /v1/expenses` | List expenses the caller may read |
+| `serendip expenses update <id>` | — | `PUT /v1/expenses/{id}` | Replace a Expense's spec (send the version read, for a conflict check) |
 | `serendip graph blast-radius <kind> <id>` | `graph_blast_radius` | `GET /v1/graph/{kind}/{id}/blast-radius` | Everything deleting a resource would affect |
 | `serendip graph children <kind> <id>` | `graph_children` | `GET /v1/graph/{kind}/{id}/children` | What a resource directly owns |
 | `serendip graph dependents <kind> <id>` | `graph_dependents` | `GET /v1/graph/{kind}/{id}/dependents` | What depends on a resource |
@@ -703,9 +715,11 @@ tools.
 | `/` | MCP | the catch-all route only ever answers 404 |
 | `DELETE /v1/authorization/roleAssignments/{id}` | MCP | agents never manage access (spec 018 guardrail); the API would refuse every call |
 | `DELETE /v1/authorization/roleDefinitions/{id}` | MCP | agents never manage access (spec 018 guardrail); the API would refuse every call |
+| `DELETE /v1/budgets/{id}` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
 | `DELETE /v1/capabilities/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/clusters/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/environments/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `DELETE /v1/expenses/{id}` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
 | `DELETE /v1/heartbeat` | MCP | a platform-wide setting, changed by people |
 | `DELETE /v1/nodes/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `DELETE /v1/notificationchannels/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
@@ -725,9 +739,11 @@ tools.
 | `POST /v1/approvals/{id}/reject` | MCP | only a person or an API key decides an approval (spec 019); an AI never does |
 | `POST /v1/authorization/roleAssignments` | MCP | agents never manage access (spec 018 guardrail); the API would refuse every call |
 | `POST /v1/authorization/roleDefinitions` | MCP | agents never manage access (spec 018 guardrail); the API would refuse every call |
+| `POST /v1/budgets` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
 | `POST /v1/capabilities` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `POST /v1/clusters` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `POST /v1/environments` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `POST /v1/expenses` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
 | `POST /v1/heartbeat/test` | MCP | a platform-wide setting, changed by people |
 | `POST /v1/nodes` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `POST /v1/notificationchannels/{id}/test` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
@@ -740,11 +756,14 @@ tools.
 | `POST /v1/smtpservers` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `POST /v1/teams` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `POST /v1/volumes` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `PUT /v1/budgets/{id}` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
 | `PUT /v1/capabilities/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `PUT /v1/capabilities/{name}/default` | MCP | a platform-wide setting, changed by people |
 | `PUT /v1/clusters/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `PUT /v1/environments/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
+| `PUT /v1/expenses/{id}` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
 | `PUT /v1/heartbeat` | MCP | a platform-wide setting, changed by people |
+| `PUT /v1/insights/settings` | MCP | the insights settings price every Project's costs; an Owner at / changes them |
 | `PUT /v1/nodes/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `PUT /v1/notificationchannels/{id}` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `PUT /v1/organizations/{id}` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |

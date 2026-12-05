@@ -468,6 +468,72 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - criterion 32 (each write's audit row names who, what and the
     interface).
 
+**Done as** (2026-12-05):
+- **`core/policy`:** `serendip/insightssettings/read|write` and
+  `serendip/expenses/write|delete`. The three writes are in
+  Contributor's NotActions, so a Contributor at `/` gets 403 (as for
+  the AI settings). Budgets stay plain `serendip/budgets/*`.
+- **Routes:** `expenses` and `budgets` in `resourcePaths` (generic CRUD;
+  every DELETE leaves an Approval). Expense `POST`/`PUT` are decided at
+  `/` whatever the body names, as for SMTP servers. `insightsRoutes()`
+  for the settings.
+- **`insights_handler.go`:** the settings singleton (the `AISettings`
+  pattern), and `registerInsights`. One `insightsWrites` lock is held by
+  the settings `PUT`, every Expense create and update, and every Budget
+  create (`lockedStore`, a store wrapper), so the currency check and
+  the write can't be split by a racing create.
+  - **The currency lock:** changing a set currency, or clearing it, is
+    409 "currency in use" while any Expense or Budget exists, saying
+    how many and that nothing is converted. **Setting it the first
+    time is allowed** (it only names the currency already used;
+    RP-151, with deletes running outside the lock).
+- **`expense_authz.go`:**
+  - `prepareExpense` / `prepareBudget` (`ValidateExpense`,
+    `ValidateBudget`, `BudgetRelationships`).
+  - **Overlapping bills (409):** each bill is split at its links' edges
+    into parts priced to one node (by `cost.LinkAt`; unlinked =
+    shared), and two bills of the same category overlap when parts on
+    the same node share a day. So a relinked bill is compared per
+    period, and the bill itself is skipped on update.
+  - On update, `ValidateExpenseUpdate` runs against the stored version
+    under the lock (a stale version is 409 first).
+  - A budget's channels are checked like a rule's (`channelUse.named`,
+    shared now).
+- **`ResourceHandler.writeStoreError`** answers a `*deployRefusal` with
+  its own status, so a refusal decided under the lock keeps its reason.
+- **Validation status:** field errors stay 400, the API's convention
+  (criterion 35 says 422; its unit half is T006's).
+- **Catalogue (pulled forward from T020, for parity):** `Expense` and
+  `Budget` as kinds (CLI `serendip expenses|budgets …`, MCP reads
+  through `resources_*`, writes excluded with a reason), and
+  `serendip cost settings get|set` (`insights_settings_get` on MCP).
+  T020 may regroup them under `serendip cost`.
+  `docs/cli-and-mcp.md` and `docs/architecture/authorization.md`
+  updated.
+- **contract-guardian:** PASS, with 2 should-fix findings and 5 minor:
+  - fixed: a concurrency test for the lock, and two comments;
+  - logged: setting the first currency with expenses, and deletes
+    outside the lock (RP-151);
+  - left as is, matching `AISettings`: a settings `PUT` without a
+    version is last-writer-wins, and a 409 isn't audited (only 403s
+    are).
+- **Tests:** 8 test functions in `insights_handler_test.go`:
+  - criterion 34 (no expense → 200; an Expense or a Project budget →
+    409 with the reason; same currency → 200; first set → 201);
+  - criterion 18 (Contributor at `/` and in a Project, Reader, nobody →
+    403; the delete leaves one Executed Approval named in the answer;
+    reads only at `/`);
+  - criterion 2 (9 bill cases, shared and per node, across a relink,
+    adjacent periods, and an update);
+  - criterion 35 through the API (a past link rewritten → 400);
+  - criterion 32 (settings, expense, budget and delete rows name the
+    actor and `http`, and `cli (declared)`);
+  - budgets (Project-only for a Contributor, channels, server status,
+    a channel in use can't be deleted).
+  - a currency change racing an Expense create, under `-race`: it
+    commits before the Expense or is refused, never after.
+  `go test ./...` is green.
+
 ## M3: Collection (in parallel with M4)
 
 ### T009: The sampler and effective requests

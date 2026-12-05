@@ -221,6 +221,18 @@ func TestAIDiagnosisActionsByRole(t *testing.T) {
 		{policy.ContributorRoleID, policy.ActionAISettingsRead, true},
 		{policy.ContributorRoleID, policy.ActionAISettingsWrite, false},
 		{policy.OwnerRoleID, policy.ActionAISettingsWrite, true},
+		// Spec 030: insights settings and expenses are Owner-only to write.
+		{policy.ReaderRoleID, policy.ActionInsightsSettingsRead, true},
+		{policy.ContributorRoleID, policy.ActionInsightsSettingsRead, true},
+		{policy.ContributorRoleID, policy.ActionInsightsSettingsWrite, false},
+		{policy.ContributorRoleID, policy.ActionExpensesWrite, false},
+		{policy.ContributorRoleID, policy.ActionExpensesDelete, false},
+		{policy.ContributorRoleID, "serendip/expenses/read", true},
+		{policy.ContributorRoleID, "serendip/budgets/write", true},
+		{policy.ContributorRoleID, "serendip/budgets/delete", true},
+		{policy.OwnerRoleID, policy.ActionInsightsSettingsWrite, true},
+		{policy.OwnerRoleID, policy.ActionExpensesWrite, true},
+		{policy.OwnerRoleID, policy.ActionExpensesDelete, true},
 	} {
 		if got := policy.Allows(roles[tt.role].Permissions, policy.Action{Name: tt.action}); got != tt.want {
 			t.Errorf("%s: %s = %v, want %v", roles[tt.role].RoleName, tt.action, got, tt.want)

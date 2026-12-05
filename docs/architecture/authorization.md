@@ -59,7 +59,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Role | Actions | Data actions |
 |---|---|---|
 | Owner | `*` | none |
-| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029) | none |
+| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030) | none |
 | Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025) | none |
 | User Access Administrator | `*/read`, `serendip/authorization/*`; no logs or traces | none |
 | Role Based Access Control Administrator | `*/read`, role assignments write and delete; no logs or traces | none |
@@ -356,6 +356,9 @@ own RBAC for interactive runs.
 | `PUT /v1/ai/connection`, `POST /v1/ai/connection/test` | `serendip/ai/connection/write` at `/`: Owner only (Contributor's NotActions) |
 | `GET`, `PUT /v1/ai/settings` | `serendip/ai/settings/read`, `/write` at `/`: the write Owner only |
 | `GET /v1/ai/work` | any caller; it answers only the jobs the caller may run |
+| `GET`, `PUT /v1/insights/settings` | `serendip/insightssettings/read`, `/write` at `/`: the write Owner only. A currency change is 409 while any Expense or Budget exists (spec 030) |
+| `/v1/expenses` (generic CRUD) | `serendip/expenses/*`; writes decided at `/` whatever the body names: Owner only (Contributor's NotActions). A bill overlapping another of the same category and node is 409 |
+| `/v1/budgets` (generic CRUD) | `serendip/budgets/*` at the owner (a Project, or `/`); naming a channel needs read on it, as for an alert rule |
 
 - **Incident Responder** starts, runs, judges and widens investigations;
   **Reader** reads them. A reader sees a finding whose read they can't

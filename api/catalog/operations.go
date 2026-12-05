@@ -46,6 +46,10 @@ var kinds = []kind{
 	{"Secret", "secrets", true, ""},
 	{"Deployment", "deployments", true, ""},
 	{"Template", "templates", true, ""},
+	// Spec 030: expenses (Owner at / to write) and budgets. T020 shapes
+	// their commands under `serendip cost`.
+	{"Expense", "expenses", false, ""},
+	{"Budget", "budgets", false, ""},
 }
 
 // KindPaths maps each kind's name to its collection path, for the parity
@@ -659,6 +663,7 @@ var excluded = func() map[string]Exclusion {
 		catchAll       = "the catch-all route only ever answers 404"
 		notifySettings = "notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get"
 		infraWrites    = "infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get"
+		costWrites     = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
 	)
 	e := map[string]Exclusion{
 		"/":                                      {CLI: catchAll, MCP: catchAll},
@@ -695,8 +700,11 @@ var excluded = func() map[string]Exclusion {
 			continue
 		}
 		reason := infraWrites
-		if k.Name == "NotificationChannel" || k.Name == "SMTPServer" {
+		switch k.Name {
+		case "NotificationChannel", "SMTPServer":
 			reason = notifySettings
+		case "Expense", "Budget":
+			reason = costWrites
 		}
 		for _, r := range []string{"POST /v1/" + k.Path, "PUT /v1/" + k.Path + "/{id}", "DELETE /v1/" + k.Path + "/{id}"} {
 			e[r] = Exclusion{MCP: reason}

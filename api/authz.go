@@ -142,6 +142,10 @@ var resourcePaths = map[resource.Kind]string{
 	resource.KindSecret:              "secrets",
 	resource.KindDeployment:          "deployments",
 	resource.KindTemplate:            "templates",
+	// Spec 030 (plan decision 18): expenses are at "/", Owner-only to
+	// write; budgets are owned by a Project or by nothing.
+	resource.KindExpense: "expenses",
+	resource.KindBudget:  "budgets",
 }
 
 // nestedPaths are kinds served only beneath their owner's routes, with no
@@ -308,6 +312,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, templateRoutes())
 	maps.Copy(t, incidentRoutes())
 	maps.Copy(t, aiRoutes())
+	maps.Copy(t, insightsRoutes())
 	for kind, path := range resourcePaths {
 		t["POST /v1/"+path] = rule{action: action(kind, "write"), target: targetParent, kind: kind}
 		t["GET /v1/"+path] = rule{list: true, action: action(kind, "read"), kind: kind}
@@ -331,6 +336,13 @@ func routeTable() map[string]rule {
 	smtp := resourcePaths[resource.KindSMTPServer]
 	for _, route := range []string{"POST /v1/" + smtp, "PUT /v1/" + smtp + "/{id}"} {
 		t[route] = rule{action: action(resource.KindSMTPServer, "write"), target: targetRoot, kind: resource.KindSMTPServer}
+	}
+	// Expenses are platform-wide (their validation refuses an owner), so
+	// writing one is decided at "/" whatever the body names, as for an
+	// SMTP server (spec 030 plan decision 18).
+	ex := resourcePaths[resource.KindExpense]
+	for _, route := range []string{"POST /v1/" + ex, "PUT /v1/" + ex + "/{id}"} {
+		t[route] = rule{action: action(resource.KindExpense, "write"), target: targetRoot, kind: resource.KindExpense}
 	}
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
@@ -436,6 +448,16 @@ func aiRoutes() map[string]rule {
 		"GET /v1/ai/work":             {authOnly: true},
 		"GET /v1/ai/settings":         {action: settingsRead, target: targetRoot},
 		"PUT /v1/ai/settings":         {action: settingsWrite, target: targetRoot},
+	}
+}
+
+// insightsRoutes are spec 030's insights settings (plan decision 18), a
+// singleton at "/": read with read at "/", written only by an Owner there,
+// as Contributor's NotActions hold the write back.
+func insightsRoutes() map[string]rule {
+	return map[string]rule{
+		"GET /v1/insights/settings": {action: policy.Action{Name: policy.ActionInsightsSettingsRead}, target: targetRoot},
+		"PUT /v1/insights/settings": {action: policy.Action{Name: policy.ActionInsightsSettingsWrite}, target: targetRoot},
 	}
 }
 

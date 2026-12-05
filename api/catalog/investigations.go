@@ -77,6 +77,14 @@ func investigationOperations() []Operation {
 			Summary: "Turn masking classes on or off (--emails, --public-ips, --tokens, each true or false), or set them from a document. A class left out of a document is on. Only an Owner at /",
 			Method:  "PUT", Path: "/v1/ai/settings", Params: append([]Param{resourceBody}, maskClassParams...),
 			Hints: Hints{Idempotent: true}, edit: maskClassEdit},
+		// Spec 030's insights settings, a singleton at / like the AI
+		// settings.
+		{Name: "insights_settings_get", CLI: []string{"cost", "settings", "get"}, MCP: true,
+			Summary: "The insights settings: the currency, the kWh price, each node's watts (by node UID), the CPU share of a node's cost, complete coverage, the hours before a forecast and the deploy readiness deadline. Defaults while nobody has set them",
+			Method:  "GET", Path: "/v1/insights/settings", Hints: Hints{ReadOnly: true}},
+		{Name: "insights_settings_update", CLI: []string{"cost", "settings", "set"},
+			Summary: "Set the insights settings from a document. A field left out is its default. The currency can't change while any Expense or Budget exists. Only an Owner at /",
+			Method:  "PUT", Path: "/v1/insights/settings", Params: []Param{resourceBody}, Hints: Hints{Idempotent: true}},
 	}
 }
 
@@ -146,6 +154,7 @@ func investigationExclusions(e map[string]Exclusion) {
 	e["POST /v1/ai/connection/test"] = Exclusion{MCP: aiConn}
 	e["PUT /v1/ai/settings"] = Exclusion{MCP: "the masking classes are a platform setting an Owner at / changes; turning one off sends more Incident data to a runner"}
 	e["GET /v1/ai/work"] = Exclusion{CLI: work, MCP: work}
+	e["PUT /v1/insights/settings"] = Exclusion{MCP: "the insights settings price every Project's costs; an Owner at / changes them"}
 
 	const (
 		chatMCP  = "chatting is the console's and the CLI's; an assistant already has its own chat (spec 029 item 9)"
