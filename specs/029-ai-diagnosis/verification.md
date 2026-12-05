@@ -39,6 +39,13 @@ Every acceptance criterion has a result:
   no read path or usage (T018, "Not changed").
 - **Every task issue** (#426 to #444, #450, #451) was closed by its
   commit. T020 (#445) closes with this commit.
+- **CI on the PR (#452) found one more:** `TestMaskClassesLinear`
+  (T022) failed under `-race` (CI's flag; `"a@"` 5.2 s at 1 MiB against
+  a 1 s limit). The masking is linear (1, 2, 4 MiB: 62, 119, 287 ms);
+  the race detector slows it about a hundredfold. **Fixed:** the test
+  compares 128 KiB with 512 KiB (at most 8 times as long; quadratic
+  would be 16), the fastest of three tries (one under `-race`); 50 runs
+  plain and 5 under `-race` pass.
 - **`main`:** already merged in (`spec-029` contains `upstream/main`,
   a7e6462), so the merge was a no-op.
 

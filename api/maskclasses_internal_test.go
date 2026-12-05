@@ -224,16 +224,34 @@ func TestMaskClassesEdges(t *testing.T) {
 	}
 }
 
-// Many candidates cost linear time: a MiB of key headers, JWT starts and
-// GitLab prefixes, each well under a second.
+// Many candidates cost linear time: key headers, JWT starts, GitLab
+// prefixes and the rest. Four times the text may take at most eight times
+// as long (linear is about 4, quadratic 16). A ratio, not a wall-clock
+// limit: -race (CI) slows this code about a hundredfold. Each size is the
+// fastest of three tries (one under -race), so a GC pause doesn't count.
 func TestMaskClassesLinear(t *testing.T) {
 	all := resource.AllAIMaskClasses()
+	tries := 3
+	if raceOn {
+		tries = 1
+	}
+	timed := func(unit string, size int) time.Duration {
+		text := strings.Repeat(unit, size/len(unit))
+		best := time.Duration(1<<63 - 1)
+		for range tries {
+			start := time.Now()
+			maskClasses(all, text)
+			best = min(best, time.Since(start))
+		}
+		return best
+	}
 	for _, unit := range []string{"-----BEGIN PRIVATE KEY-----", "eyJ", "glpat-", "bearer ", "a@", "1.2.3."} {
-		text := strings.Repeat(unit, (1<<20)/len(unit))
-		start := time.Now()
-		maskClasses(all, text)
-		if d := time.Since(start); d > time.Second {
-			t.Errorf("%q repeated to 1 MiB: %s", unit, d)
+		small, large := timed(unit, 128<<10), timed(unit, 512<<10)
+		if small < 2*time.Millisecond {
+			small = 2 * time.Millisecond // below the clock's noise, the ratio means nothing
+		}
+		if large > 8*small {
+			t.Errorf("%q: 128 KiB took %s, 512 KiB %s (more than 8 times)", unit, small, large)
 		}
 	}
 }
