@@ -715,3 +715,17 @@ func (b *builtInRunner) waitIdle() {
 		log.Print("serendipd: the built-in runner is still running after 15 s; closing anyway")
 	}
 }
+
+// backfillDeliveries rebuilds earlier deploys' delivery records from the
+// audit log, once (spec 030 T016). A failure is logged, not fatal: the
+// pass isn't marked done, so the next start tries again.
+func backfillDeliveries(ctx context.Context, db *sql.DB) {
+	start := time.Now()
+	added, ran, err := sqlite.BackfillDeliveries(ctx, db)
+	switch {
+	case err != nil:
+		log.Printf("serendipd: delivery backfill: %v (tried again at the next start)", err)
+	case ran:
+		log.Printf("serendipd: delivery backfill: %d earlier deploys rebuilt from the audit log in %v", added, time.Since(start).Round(time.Millisecond))
+	}
+}

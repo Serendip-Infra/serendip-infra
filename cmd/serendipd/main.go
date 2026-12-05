@@ -85,6 +85,7 @@ func run() error {
 	if err := sqlite.Migrate(ctx, db); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
+	backfillDeliveries(ctx, db)
 
 	bus := event.NewInProcessBus()
 	engine := newReconcileEngine(db, bus)

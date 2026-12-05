@@ -922,6 +922,23 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - on kind's store, criterion 30 (rebuilt deploys are listed with no
     ready time and not counted);
   - its time on a copy of the L480's store is recorded.
+- **Done as (code; criterion 30 on kind and the L480 timing are still to
+  run):**
+  - `sqlite.BackfillDeliveries` runs once at `serendipd` startup, right
+    after the migrations, and is best effort. A note under migration 13
+    marks it done, in the same transaction as the rows.
+  - **Deploys:** a create, or an update whose release or overrides
+    changed. Status writes are dropped in SQL before any JSON is decoded.
+    A Deployment's rows from its first live record on are skipped,
+    compared in milliseconds.
+  - **Kinds:** classified in time order (ties by insertion). Record IDs
+    are `audit-<audit row ID>`, so a re-run adds nothing.
+  - On a copy of the kind store, 836 Deployment audit rows gave 15
+    deploys in 13 ms.
+  - Both reviews' findings are fixed or answered. A Component that ran
+    in the Environment through another Deployment's live records is
+    covered, because those Deployments' own earlier rows are backfilled
+    too. RP-158.
 
 ### T017: M3 and M4 review [A]
 

@@ -3938,3 +3938,26 @@ The text below is the T013 record.
 - **Revisit:** if records of built Components show no build on kind or
   the L480, or if listing builds shows in profiles (filter by owner in
   SQL).
+
+## RP-158 — Earlier deploys rebuilt from the audit log know less than live ones
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T016,
+  from the contract-guardian and go-reviewer reviews).
+- **What:** the one-time backfill writes `source = 'audit'` records with
+  `requestedAt`, kind and the release asked for only.
+  - "The latest" isn't known by name, so a rebuilt deploy of it is never
+    a rollback. An audit row doesn't say a write was a promotion, so
+    none is.
+  - The Application and Project are read from the resources as they
+    stand now. A Component or Environment deleted since gives "", so
+    listings by Project miss those records.
+  - Rows that can't be read are skipped. The count is in the startup log
+    and the migration note, and the pass is still marked done.
+  - It runs before the reconcilers start, once. On the kind store it
+    took 13 ms for 836 rows. The L480's time is still to be recorded.
+- **Why accepted:** these records never count toward the metrics (spec
+  item 8). They show that deploys happened, and the answer says from
+  when the metrics are complete.
+- **Revisit:** if the L480's store takes seconds, or if listings by
+  Project are asked to show deploys of deleted Components (read the
+  owner from the audit log's delete row).
