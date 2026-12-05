@@ -588,9 +588,13 @@ Three layers, never mixed:
       rates**, since they never ran long enough to judge.
       - **Rollout failure rate (platform-observed, not a DORA
         metric):**
-        - **Counted:** a counted deploy that reached `failed` or
-          `timedOut` at any point, including one that later **recovered
-          by itself** (`ready` or `lateReady` with no new deploy).
+        - **Counted:** a counted deploy that reached `failed` at any
+          point, including one that later **recovered by itself**
+          (`ready` or `lateReady` with no new deploy), or that reached
+          `timedOut` and never became Ready. A deploy that was only late
+          to Ready is `lateReady`: delivered and flagged late, not a
+          rollout failure (criterion 26, deploy 2). *(Wording aligned
+          with criterion 26 in T004.)*
         - **The rate:** those ÷ settled counted deploys.
         - It describes how rollouts behave. Each failure lists how long
           it took to become Ready, if it did.

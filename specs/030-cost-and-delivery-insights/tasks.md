@@ -184,6 +184,43 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - criterion 27 (recovery from the failure event, self-recovery not in
     it, open Incidents counted as open).
 
+**Done as** (2026-12-05):
+- **`Classify`** checks in this order: redeploy (same as running),
+  rollback (in history), initial (nothing ran there before), promotion
+  (via promote), new release. The first release promoted into an
+  Environment is `initial`: it's the first release there, and both
+  kinds count, so the metrics are the same either way.
+- **The transitions** are `Observe(record, pass, deadline)`,
+  `Supersede(record, at, cause)` and `RolledBack(record, by)`. Each
+  reports whether the record changed, so the reconciler writes only on
+  a change. `deadlineAt` is `requestedAt + deadline` exactly. A first
+  Ready seen after the deadline is `lateReady`. A Ready, superseded,
+  rolled-back or audit record doesn't move. `Outcome()` reads the
+  state, and `HasFailed()` keeps a self-recovered failure marked.
+- **The rollout failure rule follows criterion 26:** `failedAt` at any
+  point, or a timeout that never became Ready. A deploy that was only
+  late to Ready (deploy 2) isn't a rollout failure. The spec's item 10
+  wording said "timedOut at any point", which contradicted the
+  criterion, so it's aligned (marked in spec.md).
+- **An undeployed failed deploy** (`CauseUndeploy`) is in neither rate,
+  like any intentional supersede (plan decision 13).
+- **`FailureEvent`:** a Ready deploy that was rolled back uses its
+  `readyAt` (`RecoveryNote` says why). Otherwise it's `failedAt`, or
+  `deadlineAt` for a timeout (the earlier, if both).
+- **The metrics:**
+  - `Days`: UTC days, per week, the median time between deployment
+    days, and per-Component counts.
+  - `Lead`: from instants, so the offset doesn't matter; `Summarize`
+    gives the nearest rank, and lists the values below 5.
+  - `Measure`: settled, the rollout and change-fail numerators,
+    superseded, unresolved and in progress.
+  - `Recover`, `Resolve`, `Context` ("during, not caused by"),
+    `Limitations` and `CompleteFrom`.
+
+  Every figure carries its record IDs as evidence.
+- 9 tests cover criteria 22, 24–27, the transitions behind 23, and the
+  list for 28. contract-guardian PASS.
+
 ### T005: M1 review and the ADR draft [A]
 
 - **Do:**
