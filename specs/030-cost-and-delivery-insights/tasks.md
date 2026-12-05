@@ -131,6 +131,29 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - criterion 21 (20 hours in the lookback → insufficient; 60% → partial
     with gaps; full → complete; changing the settings moves the states).
 
+**Done as** (2026-12-05):
+- **Hours are `time.Duration`,** not counts, because an hour can be
+  partly observed (coverage is covered seconds ÷ 3600). So the
+  signature is `Forecast(observed, rate, gap, remaining time.Duration)`.
+- **`Rate(lookbackCost, observed)`** is cost ÷ observed hours, rounded
+  down to a millionth; with nothing observed there's no rate.
+- **`ForecastParts`** holds observed, estimated gaps, projected,
+  forecast and future only, with `Labels()`: observed is *measured*,
+  the rest *estimated*. Sums saturate instead of wrapping.
+- **`Label`** (measured, entered, estimated, unavailable) is in
+  `core/cost/label.go`, for every later answer to reuse.
+- contract-guardian PASS. Its notes: `Forecast` doesn't check quality,
+  so the budget evaluator (T-later) must gate on `Forecastable()`; the
+  "partial" label is the answer's `quality` field, not a forecast
+  field (plan decision 21).
+- **`DataQuality(coverage, lookback, settings)`:** insufficient when
+  nothing is priced this month or the lookback is under the minimum;
+  complete at or above the coverage percent; partial below it.
+  `DefaultQualitySettings` is 95% and 24 hours. `Quality.Forecastable()`
+  gates the forecast and forecast thresholds.
+- 3 tests cover criteria 20 and 21 (the unit half), with the boundaries
+  (exactly 95%, exactly 24 hours) and each setting moved both ways.
+
 ### T004: `core/delivery`: classification and metrics
 
 - **Do:**
