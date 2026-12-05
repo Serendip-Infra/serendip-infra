@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 030: M1 done, M2 T006–T008 done; task
-issues #461–#479 open)
+Last updated: 2026-12-05 (spec 030: M1, M2 done, T009 done; task
+issues #462–#479 open)
 
 ## Current phase
 
@@ -81,7 +81,15 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   expenses present (RP-151). Catalogue entries pulled forward for
   parity (`serendip expenses|budgets …`, `serendip cost settings
   get|set`); T020 may regroup them.
-- **Next: T009** (M3: the sampler and effective requests).
+- **Done: T009** `ab394b4` (#461, closed; epic ticked):
+  `reconcile.ResourceSampler` and `openchoreo.Sampler` (pods and claims
+  to Deployments by the `openchoreo.dev/component` and `…/environment`
+  labels; `effectiveRequest`). Checked on the L480 instead of kind
+  (Docker was off): 6 of 6 Deployments matched. The platform namespace
+  list T010 must wire is in `verification.md`. RP-152 logged.
+- **Next: T010** (the collector and its wiring in
+  `cmd/serendipd/wiring.go`). A claim with no node must be kept. Its
+  live checks need kind (Docker Desktop started by the user).
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
