@@ -1,7 +1,7 @@
 # Tasks: Spec 030, Cost and delivery insights
 
-Status: Draft 1, 2026-12-05. Waiting for the user's review. There's no
-implementation and no task issues until it's approved. Plan:
+Status: Approved by the user, 2026-12-05. Task issues are opened as one
+paced batch, sub-issues of epic #71. Plan:
 `plan.md` (approved 2026-12-05). Epic #71.
 
 - **[P]** can run beside the task before it.
@@ -40,6 +40,23 @@ implementation and no task issues until it's approved. Plan:
   - criterion 4 (30 a month ÷ the month's hours, for 28-, 30- and 31-day
     months);
   - criterion 35 (a relink on 15 March prices 1–14 March to A).
+
+**Done as** (2026-12-05): `core/cost` with `Micro`, `Quantities`,
+`ExpenseKind` (its `Class`), `Category` (its `Equipment`), `NodeLink`
+(`Until` exclusive, so a relink's two periods meet on one day),
+`Amortize` and `NotAmortized`, `Spread`, and `HourAmount` for any
+expense. Every spread splits an amount over N hours as
+floor((i+1)·A/N) − floor(i·A/N), so a month's or a bill's hours add up
+to it exactly in millionths (30 a month is 30, not 29.999568). An
+asset's division remainder goes to its last month. Recurring and bill
+`Until` is the last day, inclusive; a disposal date stops amortization
+from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
+(the pricing half). contract-guardian PASS. Its notes for later:
+- a mid-month purchase amortizes its whole purchase month, as the spec
+  says;
+- T006 must refuse a disposal date before the purchase date and
+  overlapping links (`NotAmortized` returns 0 for the first, and
+  `LinkAt` takes the first match on the second).
 
 ### T002: `core/cost`: electricity, node cost, reconciliation, allocation [P]
 
