@@ -598,6 +598,9 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     namespace rule); RP-152 logged (claim labels unit-tested only;
     unpaginated lists);
   - carried: T010 keeps a claim with no node;
+  - carried (the kind run): T010 builds the platform namespace list
+    from each installed package's own namespaces (builds and AI add
+    four on kind), since ProviderInstances don't record them;
   - left as is, by design: a pod on an unlisted node is skipped (stated
     in the doc comment).
 - **Tests:** `TestEffectiveRequest` (12 cases: plain, limit as request,

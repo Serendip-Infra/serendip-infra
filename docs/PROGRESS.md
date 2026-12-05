@@ -84,12 +84,13 @@ Branch `spec-030`, from `main` `6c7d8ea`.
 - **Done: T009** `ab394b4` (#461, closed; epic ticked):
   `reconcile.ResourceSampler` and `openchoreo.Sampler` (pods and claims
   to Deployments by the `openchoreo.dev/component` and `…/environment`
-  labels; `effectiveRequest`). Checked on the L480 instead of kind
-  (Docker was off): 6 of 6 Deployments matched. The platform namespace
-  list T010 must wire is in `verification.md`. RP-152 logged.
+  labels; `effectiveRequest`). Checked on the L480 (6 of 6 Deployments)
+  and on kind (10 of 10; 5 orphaned spec-014 pods unattributed, as
+  they should be). RP-152 logged.
 - **Next: T010** (the collector and its wiring in
-  `cmd/serendipd/wiring.go`). A claim with no node must be kept. Its
-  live checks need kind (Docker Desktop started by the user).
+  `cmd/serendipd/wiring.go`). A claim with no node must be kept. The
+  platform namespace list must come from each installed package's own
+  namespaces (builds and AI add four on kind; `verification.md`).
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup

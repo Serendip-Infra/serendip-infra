@@ -58,3 +58,30 @@ opened the store read-only, listed the Deployments and ran
 
 The namespace list above is what T010's wiring needs to hand the
 sampler. `cilium-secrets` holds no pods, so it doesn't matter here.
+
+### The sampler against kind (`serendip-t018`)
+
+Run the same way on 2026-12-05 once Docker Desktop was up: read-only,
+against the dev store (`t023.db`) and the kind cluster (Kubernetes
+v1.34.0, one node, 4 CPUs).
+
+- **All 10 Deployments in the store** came back as holders, each with its
+  pod's 100m CPU and 256 MiB (one `web` pod was `Pending`, and still
+  counts, as for the scheduler).
+- **The L480's namespace list wasn't enough here.** The builds package
+  (`openchoreo-workflow-plane`, `serendip-builds`,
+  `workflows-serendip-builds`) and the AI package (`serendip-llm`) are
+  installed on kind, not on the L480. With the L480's list, their pods
+  (210m, 736 MiB) and two 10 GiB claims (the registry and the models)
+  came back **unattributed**. With those four namespaces added, every
+  claim is attributed (platform) and platform is 2 375m and 3 443 MiB.
+  **T010 must build the list from each installed package's own
+  namespaces**, because ProviderInstances don't record them (plan
+  decision 7 says "read from the ProviderInstances").
+- **5 pods stay unattributed (500m, 1 280 MiB), correctly.** Their
+  Components are gone from the store, but the platform still runs them
+  (left over from spec 014's tests, in `t014-dev` and `t014-prod`). The
+  sampler counts "any other pod" as unattributed, as the spec says,
+  rather than guessing. That they still run is a separate question
+  (a clean-up that didn't happen), not T009's.
+- **Non-allocatable is 0 on kind too:** allocatable equals capacity.
