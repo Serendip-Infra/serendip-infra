@@ -421,6 +421,17 @@ them.
     - **Ready, Reason and Message are untouched.** `Failure` is read only
       by the delivery tracker. A test asserts that a pass with a
       `Failure` writes the same Deployment status as one without.
+
+    (Amended after T014's spike on kind, 2026-12-05: **the pods carry no
+    release name.** Their platform labels name only the Component,
+    Environment and Project, plus Kubernetes' `pod-template-hash`. So
+    the release being reconciled is the platform workload's **newest
+    ReplicaSet**, the highest `deployment.kubernetes.io/revision`, and
+    its pods are those with its `pod-template-hash`. An older release's
+    pods belong to older ReplicaSets and are ignored. A rollback reuses
+    an old ReplicaSet at a new, highest revision, so it still matches.
+    An overrides-only change makes a new ReplicaSet too, which is also a
+    new record. If no ReplicaSet can be told, `Failure` stays empty.)
 15. **Commit time.**
     - The build's checkout step also writes
       `git show -s --format=%cI HEAD` to `/tmp/committed`. The workflow

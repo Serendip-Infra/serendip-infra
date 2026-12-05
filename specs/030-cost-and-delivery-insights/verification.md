@@ -212,3 +212,23 @@ read-only (`usecheck.py` in the session scratchpad).
     Deployment (plan decision 9).
 - **Hours before the restart** (13:00Z and earlier) have no use, as
   expected. Their first read would have been before T011's code ran.
+
+## T014 spike: which pod labels name the release (kind, `serendip-t018`)
+
+Read on 2026-12-05 from a running Component (`cmp-fe063aa1da` in
+`env-b7166194a9`): its pod, its two ReplicaSets and the platform's
+Deployment.
+
+- **The pod's labels:** `openchoreo.dev/component`, `…/component-uid`,
+  `…/environment`, `…/environment-uid`, `…/project`, `…/project-uid`,
+  `…/namespace`, and Kubernetes' `pod-template-hash`. **No release
+  name.**
+- **The platform's Deployment** adds `openchoreo.dev/managed-by:
+  renderedrelease-controller` and `…/rendered-release-name` (the
+  binding, `cmp-fe063aa1da-env-b7166194a9`), not the release either.
+- **The ReplicaSets:** revision 5 (0 replicas, an earlier rollout) and
+  revision 6 (1 replica, the pod above), each with its own
+  `pod-template-hash`.
+- **So:** the release being reconciled is the newest ReplicaSet (the
+  highest `deployment.kubernetes.io/revision`), and its pods match on
+  `pod-template-hash`. Plan decision 14 is amended to say so.
