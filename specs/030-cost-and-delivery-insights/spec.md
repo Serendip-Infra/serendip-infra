@@ -1,6 +1,6 @@
 # Spec 030: Cost and delivery insights
 
-Status: Draft 2.1, 2026-12-05. Waiting for the user's review.
+Status: Draft 2.2, 2026-12-05. Approved by the user on these terms ("Once these points are addressed, I approve moving to plan.md").
 
 Epic #71. Spec 020 left both features out ("Cost analysis and delivery
 insights (DORA)"). The PRD's Phase 6 is "application platform depth".
@@ -17,6 +17,30 @@ This spec answers two questions a team asks about its own platform:
 
 ## Revisions
 
+- **Draft 2.2 (2026-12-05),** narrowly scoped, after the user's review
+  of 2.1. Every earlier decision is kept.
+  - **Forecast:** observed + estimated gaps (elapsed hours not
+    observed, at the 28-day rate) + projected. A "future only" figure is
+    given too.
+  - **Expense types:**
+    - asset (CAPEX, amortized), one-off, recurring and bill (all OPEX,
+      never amortized);
+    - the type decides the class;
+    - only equipment can be an asset;
+    - overlapping bills are refused.
+  - **Kubernetes terms:** capacity, allocatable and non-allocatable.
+    Overcommitment is its own quantity. Money follows **reconciled
+    shares**, so allocated cost never exceeds a node's cost.
+  - **Two failure measures:** the rollout failure rate
+    (platform-observed, self-recovery included) and the change fail rate
+    (DORA-aligned, interventions only).
+  - **Application deployment frequency is counted in deployment days,**
+    so many Components can't inflate it. Per-Component counts are shown
+    beside it.
+  - **A claim is counted once,** by its owner, not per mount.
+  - **A node going away doesn't end its expenses.** They go to "hardware
+    with no running node" until the Owner relinks or ends them.
+    Unobserved hours keep their cost on their own line.
 - **Draft 2.1 (2026-12-05),** after the user's review of Draft 2:
   - **Deployment model:** Serendip is meant to run both as **Serendip
     Cloud** (SaaS, operated by Serendip) and **self-hosted**. Self-hosted
@@ -158,54 +182,87 @@ Three layers, never mixed:
    at the next sample, so the resolution is the sampling interval (5
    minutes, so at most 5 minutes off per change). Time no sample
    covers is uncovered, never filled in.
-   - **Capacity:** the node's physical resources.
-   - **Reserved:** capacity minus Kubernetes' allocatable, the part
-     held back for the OS and kubelet.
+   - **Capacity:** the node's `status.capacity`, what the kubelet
+     reports the machine has: CPU cores and memory as the OS sees them.
+     It isn't the installed hardware's nameplate (firmware-reserved
+     memory, for example, isn't in it). Serendip calls it capacity,
+     never "physical".
+   - **Allocatable:** the node's `status.allocatable`. It's capacity
+     minus kube-reserved, minus system-reserved, minus the hard eviction
+     threshold. The scheduler places pods against this.
+   - **Non-allocatable:** capacity minus allocatable, what Kubernetes
+     holds back for the OS, the kubelet and eviction. (Draft 2.1 called
+     it "reserved".)
    - **Requested,** split by holder:
      - each **Deployment** (its pods' requests);
      - **platform** (Serendip's namespaces and installed packages);
      - **unattributed** (any other pod).
-   - **Idle:** allocatable minus everything requested.
-   - The scheduler never places requests beyond allocatable, so idle is
-     never negative. For CPU and memory, the lines add up exactly to
-     capacity:
+   - **Idle:** allocatable minus everything requested, never below 0.
+   - **Overcommitment,** a separate quantity outside the reconciliation:
+     max(0, Σ requested − allocatable).
+     - It's normally 0, because the scheduler admits pods only within
+       allocatable.
+     - It can only come from pods placed around the scheduler (a pod
+       with `nodeName` set, or a static pod), or from allocatable
+       shrinking under running pods.
+     - When it's above 0, the hour is flagged, and every holder's request
+       is shown as it was, alongside its **reconciled share**:
+       request × allocatable ÷ Σ requested. Idle is 0. The scaling is
+       stated, never silent.
+   - **The reconciliation,** for CPU and memory, adds up exactly:
 
      ```
-     capacity = reserved + Σ Deployments + platform + unattributed + idle
+     capacity = non-allocatable + Σ reconciled shares (Deployments, platform, unattributed) + idle
      ```
 
-     If a pod placed around the scheduler ever pushes requests past
-     allocatable, that hour is flagged as overcommitted and its idle
-     reads 0 with the excess stated. The excess is never silently
-     absorbed into idle.
+     Reconciled shares equal requests whenever overcommitment is 0.
 
    - **Used** (only with the observability package): each Deployment's
      average measured use. It's shown beside the request, **never
-     charged**. Use above the request is shown as overcommit.
-   - **Storage:** each holder's claimed volume sizes, in GiB-hours. The
-     node's disk capacity is shown as a fact but isn't reconciled,
-     because local-path doesn't enforce claims (spec 032's Longhorn
-     reports usable capacity and can revisit this).
+     charged**. Use above the request is shown as "use above request".
+     That's a different thing from overcommitment, and it's never part
+     of the reconciliation.
+   - **Storage:** claimed volume sizes, in GiB-hours. The node's disk
+     capacity is shown as a fact but isn't reconciled, because
+     local-path doesn't enforce claims (spec 032's Longhorn reports
+     usable capacity and can revisit this).
+     - **Each claim is counted once per hour,** whatever mounts it, at
+       its requested size.
+     - **It's attributed by the claim's own ownership** (its namespace
+       and the platform's labels on it), not by which pods mount it.
+       Several pods or Deployments mounting one claim never multiply it.
+     - A claim whose owner can't be told is **unattributed** (or
+       **platform**, in platform namespaces).
+     - It's counted on the node its volume is bound to. A claim with no
+       bound volume is listed with no node.
      - **Storage gets no cost of its own in v1.** The disk's price is
        part of the node's hardware cost, which is split over CPU and
        memory only.
      - Wherever storage units appear, the API and the console say so,
        so nobody reads "no storage cost" as "storage is free".
 2. **Expenses: entered by an Owner, platform-wide.** Each record has a
-   name, a category, a class and an amount:
+   name, a category and one of four **types**. The type decides the
+   class (CAPEX or OPEX) and how the amount spreads over time. The class
+   is never chosen separately, so the two can't disagree:
+
+   | Type | Class | Fields | Spread over |
+   |---|---|---|---|
+   | **asset** | CAPEX | purchase price, purchase date, lifetime in months, optional salvage, optional disposal date | **amortized** straight-line: (price − salvage) ÷ lifetime a month, from the purchase month, for the lifetime or until disposal. Reports use only the amortization, never the price as well. After its lifetime, nothing, shown as fully depreciated. At disposal, the rest is shown as not amortized, and isn't added in v1. |
+   | **one-off** | OPEX | amount, date | counted once, in full, spread over the hours of the month it falls in, **never amortized**: a repair, a replacement fan, a data top-up |
+   | **recurring** | OPEX | monthly amount, from, optional until | the same amount each month: an internet plan, a support contract |
+   | **bill** | OPEX | amount, period start, period end | an actual bill for its own period, spread evenly over that period's hours. A variable electricity bill or an internet bill with overage is one bill record per period, each with its own amount. |
+
    - **Categories:** compute hardware, network equipment, power
      equipment, internet, electricity, maintenance, other.
-   - **Class:** CAPEX or OPEX.
-   - **Amount, one of:**
-     - **one-time:** a purchase price, a date, a lifetime in months
-       and an optional salvage value. It's **amortized straight-line**
-       over the lifetime, starting the month it was bought. Reports use
-       only the amortization, never the purchase price as well, so it's
-       never double-counted. After its lifetime it adds nothing and is
-       shown as fully depreciated.
-     - **recurring:** a monthly amount, from a date and optionally
-       until one. This covers an internet subscription, a data package
-       or a support contract.
+     - Only the three equipment categories can be **assets**.
+     - Electricity, internet and maintenance can be one-off, recurring
+       or bill, never an asset.
+
+     So a repair or an electricity bill can't be amortized by mistake.
+     A part that extends a machine's life can be entered as an asset in
+     compute hardware, which is the Owner's choice.
+   - **Bills for overlapping periods in the same category and node** are
+     refused (409), so a bill can't be counted twice.
    - **Optionally linked to a node.** Linked compute hardware is that
      node's cost. Anything not linked is **shared infrastructure**: a
      switch, a UPS, the internet, repairs not tied to a node.
@@ -213,9 +270,15 @@ Three layers, never mixed:
        a link stores the Kubernetes node **name** and its **UID**, read
        when the link is made, plus the name as a snapshot.
      - **Cost attaches only to a node with that UID.** A rebuilt node
-       that reuses the name has a new UID. The expense then shows "its
-       node is gone", adds nothing, and waits for an Owner to relink or
-       end it. Nothing reattaches silently.
+       that reuses the name has a new UID, and nothing reattaches
+       silently.
+     - **A node going away doesn't end its expenses.** When the linked
+       UID is no longer in the cluster (deleted, rebuilt, broken), the
+       expense keeps adding its amortization (and any recurring or bill
+       amounts) to the total platform operating cost. It goes on a
+       **"hardware with no running node"** line at `/`, marked, until an
+       Owner relinks it or ends it. Ending it means setting an `until`,
+       or a disposal date on an asset. Only the Owner ends a cost.
      - **Hourly cost rows** carry the node's name and UID too.
      - **When spec 031 adds Node resources,** a migration maps each
        (name, UID) to its Node ID, in links and in history. A link whose
@@ -224,8 +287,8 @@ Three layers, never mixed:
        epic #72.
    - **Electricity: two sources, never both for the same node and
      month:**
-     - **An entered bill:** an expense in the electricity category for
-       a month (recurring or one-time). It can be linked to a node (that
+     - **An entered amount:** an electricity expense (a bill, recurring
+       or one-off) covering that hour. It can be linked to a node (that
        node's bill) or not (the platform's share of a bill, which the
        person decides).
      - **The estimate:** each node's average draw in watts (entered,
@@ -255,16 +318,30 @@ Three layers, never mixed:
      - It's an **allocation policy**, not a claim about what the CPU or
        the memory cost to buy. Every screen and answer showing money
        says so and names the weight.
-     - Each resource's share is divided over every line in proportion
-       to its share of capacity: reserved and platform go to the platform
-       line, idle to idle.
+     - Each resource's share is divided over the reconciliation's lines
+       in proportion to their **reconciled shares** of capacity:
+       non-allocatable and platform go to the platform line, idle to
+       idle. The reconciled shares add up to capacity, so **a node's
+       allocated money never exceeds its cost**, even when overcommitted
+       (layer 1).
    - **Shared infrastructure** is its own line. It's **never spread**
      to Projects in v1, and it's shown only at `/`.
-   - **Total platform operating cost** = Σ node costs + shared
-     infrastructure. Every hour's lines add up to it exactly. Amounts
-     are kept in integer millionths of the currency and rounded to two
-     places only for display. Any rounding remainder goes to idle and is
-     stated.
+   - **Two more lines at `/`, so no cost disappears:**
+     - **Unobserved hours:** a node's cost for hours with no samples.
+       Its expenses accrue whether or not `serendipd` was watching, but
+       nothing can say who held the node then.
+     - **Hardware with no running node** (layer 2).
+   - **Total platform operating cost** = Σ node costs (all hours) +
+     shared infrastructure + hardware with no running node. The lines
+     add up to it exactly:
+     - Deployments, platform, unattributed and idle for observed hours;
+     - unobserved hours;
+     - shared;
+     - no running node.
+
+     Amounts are kept in integer millionths of the currency and rounded
+     to two places only for display. Any rounding remainder goes to idle
+     and is stated.
    - **Prices come from the expenses as they are now.** Expenses carry
      their own dates, so correcting one re-prices its months, and the
      edit is audited. Nothing stores a separate price list.
@@ -305,7 +382,7 @@ Three layers, never mixed:
        lost, because it's already in the store.
      - **The checkpoint is the store itself,** with no extra file or
        service. The cost is one small write transaction every 5
-       minutes, measured in criterion 27.
+       minutes, measured in criterion 33.
    - **An hour is closed** once its end has passed and the first sample
      after it is applied. A closed hour isn't changed again. Its
      coverage is covered seconds ÷ 3600, for example "100%" or "62%
@@ -358,13 +435,24 @@ Three layers, never mixed:
    - **Below `/`:** only the scope's own Deployments' units and money.
 5. **Requested vs used**, per Deployment, where use is measured. Shown
    as a fact (and overcommit as a fact), with no resizing advice.
-6. **Forecast,** labelled a straight-line estimate:
-   - Take the average cost per observed and priced hour over the last
-     28 days (Azure's lookback).
-   - The month-end forecast is this month's actual plus that average
-     times the month's remaining hours.
-   - Missing hours never count as zero. The average is taken over the
-     hours actually observed.
+6. **Forecast,** labelled a straight-line estimate.
+   - **The rate:** the average cost per observed and priced hour over
+     the last 28 days (Azure's lookback), for the scope.
+   - **The month-end forecast** has three parts, each shown separately:
+     - **observed:** this month's actual, over hours observed and priced
+       (*measured* units, priced);
+     - **estimated gaps:** the rate × this month's **elapsed hours that
+       weren't observed or priced** (*estimated*);
+     - **projected:** the rate × the month's **remaining hours**
+       (*estimated*).
+   - **Forecast = observed + estimated gaps + projected.** So a month
+     with missing hours is neither undercounted (gaps as zero) nor
+     double-counted.
+   - The answer also gives the **projection alone** (observed +
+     projected, gaps left out), labelled "future only", for comparison.
+   - At `/`, the unobserved-hours line holds the gaps' known expense
+     cost. The forecast's estimated gaps replace that line, and are never
+     added to it.
    - It's shown only when the data-quality state allows (item 7).
 7. **Budgets** (Azure: budgets).
    - **Owned by** a Project (its Deployments' cost), or set at `/` (the
@@ -380,7 +468,8 @@ Three layers, never mixed:
      - **complete:** at least the complete-coverage setting (95%) of the
        month's hours so far, observed and priced;
      - **partial:** below that. The actual is shown "at least …", and a
-       forecast still runs, labelled partial;
+       forecast still runs, labelled partial, with its estimated gaps
+       shown;
      - **insufficient:** fewer observed and priced hours in the 28-day
        lookback than the forecast minimum (24), or nothing priced this
        month. There's no forecast, and forecast thresholds don't fire.
@@ -434,9 +523,10 @@ Three layers, never mixed:
       production marker, so the answer names the Environment and says
       whether it was chosen or defaulted.
     - **No hotfix detection, and no deployment rework rate.**
-    - **Change fail rate counts only failures Serendip sees:** a failed
-      rollout, one that never became Ready, or a rollback. A fix rolled
-      forward as an ordinary release isn't seen.
+    - **Change fail rate counts only interventions Serendip sees:** a
+      rollback, or a new deploy replacing a failed or timed-out one. A bad
+      release that ran Ready and was fixed by an ordinary new release
+      (not a rollback) isn't seen.
     - **No lead time without a commit time** (image Components, and
       builds before this spec).
     - **Deploys before this spec** aren't counted (item 8).
@@ -446,8 +536,22 @@ Three layers, never mixed:
       last Environment in the Project's pipeline, or the only one.
     - **Counted deploys:** `initial`, `newRelease` and `promotion`.
       Rollbacks and redeploys are shown beside them, not counted.
-    - **Deployment frequency:** counted deploys that reached `readyAt`
-      in the period (`ready` or `lateReady`), per day and per week.
+    - **Deployment frequency.** Delivery records are per Component.
+      Serendip has no Application-wide release that would group them,
+      and grouping by time would be a guess. So:
+      - **The Application's figure is deployment days:** the days (UTC)
+        on which at least one counted deploy of its Components reached
+        `readyAt` in that Environment (`ready` or `lateReady`). Given
+        per week, with the median time between deployment days (DORA's
+        "time between deployments").
+      - **Many Components deployed on one day are one deployment day,**
+        so an Application with many Components doesn't inflate the
+        figure.
+      - **Per-Component counts** are shown beside it, labelled per
+        Component, and never added into the Application's figure.
+      - **Lead time and the fail rates** stay per Component deploy,
+        because each is one change, and a ratio isn't inflated by
+        counting more of them.
     - **Change lead time:**
       - For each counted deploy that became Ready (`ready` or
         `lateReady`), the time from its commit's committer date to
@@ -458,29 +562,47 @@ Three layers, never mixed:
         "without a commit time"; no other time stands in for one.
       - Shown as the median and the 90th percentile (nearest rank). With
         fewer than 5 values, the values are listed instead.
-    - **Change fail rate:**
-      - **A failed change** is a counted deploy that:
-        - reached `failed`;
-        - reached `timedOut` and isn't Ready as of the query. If it
-          later becomes `lateReady`, a fresh query no longer counts it.
-          Outcomes are always read as of the query time.
-        - or became Ready and was then rolled back (a `rollback` in the
-          same Environment and Component before the next counted
-          deploy).
-      - **Not failed:**
-        - `ready`;
-        - `lateReady` (shown as late, a separate count);
-        - `superseded` with no earlier failure;
-        - a deploy still within its deadline.
-      - **The rate** is failed changes ÷ counted deploys with a settled
-        outcome in the period. A settled outcome is `ready`,
-        `lateReady`, a failed change, or superseded with no failure.
-        Superseded deploys with no failure are listed and **left out of
-        both sides**, since they never ran long enough to judge.
-    - **Failed deployment recovery time:** for each failed change, from
-      the **failure event** to the first time that Component is Ready again in that
-      Environment: the same deploy recovering by itself, or a later deploy of any kind (a rollback included) reaching `readyAt`.
-      Median. The failure event is:
+    - **Two failure measures, never presented as the same thing.**
+      Outcomes are read as of the query time. A settled deploy has
+      reached one of the end states below. Superseded deploys with no
+      earlier failure are listed and **left out of both sides of both
+      rates**, since they never ran long enough to judge.
+      - **Rollout failure rate (platform-observed, not a DORA
+        metric):**
+        - **Counted:** a counted deploy that reached `failed` or
+          `timedOut` at any point, including one that later **recovered
+          by itself** (`ready` or `lateReady` with no new deploy).
+        - **The rate:** those ÷ settled counted deploys.
+        - It describes how rollouts behave. Each failure lists how long
+          it took to become Ready, if it did.
+      - **Change fail rate (DORA-aligned, interventions Serendip
+        sees):**
+        - **A failed change** is a counted deploy that needed a person
+          to act:
+          - it became Ready and was then rolled back (a `rollback` in the
+            same Environment and Component before the next counted
+            deploy); or
+          - it was `failed` or `timedOut` and was ended by a new deploy
+            (superseded, or rolled back) rather than recovering by
+            itself.
+        - **Not a failed change:**
+          - `ready`;
+          - `lateReady`;
+          - a failure that recovered by itself (it's in the rollout
+            failure rate only);
+          - a deploy within its deadline.
+        - **Unresolved:** `failed` or `timedOut`, still current, not
+          Ready, not replaced. Listed and counted as unresolved, and in
+          neither side until it settles.
+        - **The rate:** failed changes ÷ settled counted deploys
+          (`ready`, `lateReady`, self-recovered, failed changes).
+        - **Labelled:** "DORA-aligned: counts only interventions
+          Serendip can see".
+    - **Failed deployment recovery time** (for failed changes only):
+      from the **failure event** to the first time that Component is
+      Ready again in that Environment through the intervention, a later
+      deploy (a rollback included) reaching `readyAt`. Median. The
+      failure event is:
       - `failedAt` for a failed rollout;
       - `deadlineAt` for a timeout;
       - for a deploy that was Ready and then rolled back, its `readyAt`,
@@ -519,7 +641,7 @@ Three layers, never mixed:
         one Project figure (DORA measures one application at a time).
 
       Every screen shows its API equivalent.
-13. **Measured on the L480** (targets in criterion 27).
+13. **Measured on the L480** (targets in criterion 33).
 
 ### Out
 
@@ -644,12 +766,24 @@ are table-driven.
 
 **Expenses and pricing**
 1. **Amortization** (unit test).
-   - A purchase of 600 over 24 months with no salvage adds 25 a month.
+   - An asset of 600 over 24 months with no salvage adds 25 a month.
      With 120 salvage it adds 20 a month.
-   - It adds nothing before its date, and nothing after its lifetime
-     (shown as fully depreciated).
+   - It adds nothing before its purchase month, and nothing after its
+     lifetime (shown as fully depreciated).
+   - It stops at a disposal date, and the rest is shown as not
+     amortized.
    - A report never adds the purchase price as well.
-2. **Electricity, counted once** (unit test).
+2. **Types decide the class** (unit test).
+   - These are refused (422):
+     - an electricity, internet or maintenance expense of type asset;
+     - an asset outside the three equipment categories.
+   - A one-off repair of 90 in March adds 90 to March, spread over
+     March's hours, and nothing to any other month. It's OPEX.
+   - Two electricity bills, 41.20 for 1–31 March and 37.85 for
+     1–30 April, give each month its own amount.
+   - A bill overlapping another of the same category and node is
+     refused (409).
+3. **Electricity, counted once** (unit test).
    - The estimate: 15 W at 0.20 a kWh is 0.003 an hour, labelled
      estimated. With no watts or no kWh price, it's unavailable, not
      zero.
@@ -659,51 +793,70 @@ are table-driven.
    - An unlinked bill of 10 split over two nodes of 15 W and 45 W gives
      2.50 and 7.50, and neither node's estimate is added.
    - A node with its own bill takes no share of the unlinked bill.
-3. **Recurring expenses** (unit test). An internet subscription of 30 a
+4. **Recurring expenses** (unit test). An internet subscription of 30 a
    month is 30 ÷ that UTC month's hours, an hour. It appears on the
-   shared line at `/` and in no Project. A data package or an overage
-   entered as an expense does the same.
-4. **The split and the total** (unit test).
+   shared line at `/` and in no Project.
+5. **The split and the total** (unit test).
    - For a priced hour, the lines add up exactly, in millionths, to the
-     node costs plus shared infrastructure.
+     total platform operating cost.
    - Changing the CPU/memory weight moves money between Deployments but
      never changes the total.
    - The answer names the weight and calls it an allocation policy.
-5. **Partial and missing.**
+6. **Partial and missing.**
    - With no expenses, every report is units only and says why.
    - With one of two nodes priced, the report shows money for that
      node's hours, units for the other's, and the share of hours priced.
    - A category with no records reads "none recorded".
    - Storage units are shown with the statement that storage has no
      cost of its own.
-6. **Node identity** (kind).
+7. **Node identity** (kind).
    - An expense linked to a node attaches to that node's UID.
-   - Delete the node's object and re-register a node with the same name:
-     it has a new UID. The expense shows "its node is gone" and adds
-     nothing to the new node until an Owner relinks it.
+   - Delete the node's object and re-register a node with the same
+     name, so it has a new UID. Then:
+     - the expense **keeps adding its amortization** to the total, on
+       the "hardware with no running node" line;
+     - it adds nothing to the new node;
+     - it stops only when an Owner relinks it or ends it.
    - Hourly rows carry the name and UID.
+8. **Unobserved hours keep their cost** (unit test). A priced node with
+   10 hours of `serendipd` stopped puts those hours' node cost on the
+   unobserved-hours line. The month's total still equals the
+   expenses' total for the month.
 
 **Accounting**
-7. **Capacity reconciles** (kind). For a sampled hour, per resource
-   (CPU, memory), reserved + Deployments + platform + unattributed + idle
-   = capacity, and idle ≥ 0. A hand-placed pod past allocatable flags
-   the hour as overcommitted rather than making idle negative (unit
-   test).
-8. **Time-weighted** (unit test, then kind).
-   - A Deployment requesting 2 cores for 30 minutes, then 4 cores for 30
-     minutes, gets 3 core-hours for that hour.
-   - Intervals crossing an hour boundary are split at it.
-   - On kind, a Deployment with known requests and replicas, running 3
-     full hours, gets exactly requests × 3 hours.
-9. **Requests are charged, use is shown** (kind, with observability).
-   A Deployment using more CPU than it requests is charged its request.
-   The analysis shows its use and marks the overcommit.
-10. **History survives** (kind).
+9. **Capacity reconciles** (kind). For a sampled hour, per resource (CPU,
+   memory), non-allocatable + Σ reconciled shares + idle = capacity,
+   with idle ≥ 0 and overcommitment 0.
+10. **Overcommitment** (unit test).
+    - Allocatable 4 cores, and requests of 3 + 2 cores (one pod placed
+      around the scheduler). Then:
+      - overcommitment is 1 core;
+      - idle is 0;
+      - the reconciled shares are 2.4 and 1.6;
+      - both raw requests are shown;
+      - the hour is flagged.
+    - The money allocated on that node for that hour equals the node's
+      cost exactly, never more.
+11. **Time-weighted** (unit test, then kind).
+    - A Deployment requesting 2 cores for 30 minutes, then 4 cores for 30
+      minutes, gets 3 core-hours for that hour.
+    - Intervals crossing an hour boundary are split at it.
+    - On kind, a Deployment with known requests and replicas, running 3
+      full hours, gets exactly requests × 3 hours.
+12. **Requests are charged, use is shown** (kind, with observability).
+    A Deployment using more CPU than it requests is charged its request.
+    The analysis shows its use, marked "use above request", and its
+    overcommitment stays 0.
+13. **A shared claim counts once** (kind). One 5 GiB claim mounted by two
+    pods of one Deployment, and by a pod of another Deployment, adds 5
+    GiB-hours an hour, attributed to its owning Deployment. A claim with
+    no owner that can be told is unattributed.
+14. **History survives** (kind).
     - Delete a Deployment, rename its Application, then delete its
       Project (through Approvals).
     - The earlier days still show the same units and money, grouped
       under the old IDs, with their last names and marked deleted.
-11. **Durable, no double counting** (unit test and kind).
+15. **Durable, no double counting** (unit test and kind).
     - Applying the same sample interval twice changes nothing.
     - Kill `serendipd` 40 minutes into an hour and restart it 10 minutes
       later. The hour keeps the 40 minutes collected before the crash,
@@ -711,51 +864,62 @@ are table-driven.
       duplicate rows.
     - An hour with `serendipd` stopped throughout is missing, and shown
       as missing.
-12. **Rollup** (unit test). Rolling hourly rows up into daily rows keeps
+16. **Rollup** (unit test). Rolling hourly rows up into daily rows keeps
     the units and coverage exactly. Re-running it changes nothing.
 
 **Scope and permission**
-13. **Project isolation.**
+17. **Project isolation.**
     - A Project reader sees their own Deployments' units, money and
       rates.
     - They see none of another Project's, nothing at `/` (platform,
-      idle, unattributed and shared lines, node capacity, expenses,
-      settings), and no total.
+      idle, unattributed, shared, unobserved and no-running-node lines,
+      node capacity, expenses, settings), and no total.
     - Each is checked as a 403, or as an absence from the answer.
-14. **Writes.** A non-Owner writing insights settings or an expense gets
+18. **Writes.** A non-Owner writing insights settings or an expense gets
     403. An expense delete goes through an Approval.
 
-**Budgets**
-15. **Notifies once.** An 80% actual threshold notifies through its
+**Budgets and forecast**
+19. **Notifies once.** An 80% actual threshold notifies through its
     channel once when crossed, and not again that month. A sixth
     threshold, or one outside 0.01–1000%, is refused.
-16. **Data quality** (unit test, then kind).
+20. **Forecast with gaps** (unit test).
+    - A 30-day month, on day 15 (360 elapsed hours), with 300 hours
+      observed costing 300 and a 28-day rate of 1 an hour, gives:
+      - observed 300;
+      - estimated gaps 60;
+      - projected 360;
+      - forecast 720;
+      - future only 660.
+    - Each part is labelled.
+21. **Data quality** (unit test, then kind).
     - With 20 observed hours in the lookback there's no forecast, and a
       forecast threshold doesn't fire (insufficient).
     - With 60% of the month's hours observed, the actual reads "at
-      least" and the forecast is labelled partial.
+      least", and the forecast is labelled partial with its gaps shown.
     - With full coverage the state is complete.
-    - Missing hours never count as zero in the forecast.
     - Changing the 95% and 24-hour settings changes these states
       accordingly.
 
 **Delivery**
-17. **Classification** (unit test over seeded records, then kind). A
+22. **Classification** (unit test over seeded records, then kind). A
     first deploy, a new release, a promotion, a rollback and an
     override-only edit are classified `initial`, `newRelease`,
-    `promotion`, `rollback` and `redeploy`. Only the first three count
-    toward frequency.
-18. **Outcomes** (kind, with a short deadline set for the test):
+    `promotion`, `rollback` and `redeploy`. Only the first three count.
+23. **Outcomes** (kind, with a short deadline set for the test):
     - a good image becomes `ready`;
     - an image that can't be pulled becomes `failed`, at the time
       Serendip first sees the pull error, before the deadline;
     - a slow-starting image passes the deadline (`timedOut`) and then
       becomes `lateReady`, keeping both times;
-    - a deploy replaced while still progressing becomes `superseded`
-      and isn't a failed change;
+    - a deploy replaced while still progressing becomes `superseded`;
     - a `failed` deploy that is then replaced stays `failed`, with
       `supersededAt` recorded.
-19. **Lead time** (unit test, then one live build on kind).
+24. **Deployment days** (unit test).
+    - One Application, three Components all deployed Ready on Monday,
+      and one deployed on Wednesday, gives 2 deployment days that week.
+    - The per-Component counts are 2, 1 and 1, shown separately and not
+      summed into the Application's figure.
+25. **Lead time** (unit test, then one live build on kind).
     - A built release counts from its committer date in UTC. A commit
       with a +05:30 offset gives the same result as its UTC time.
     - A `lateReady` deploy counts to its `readyAt`.
@@ -763,43 +927,58 @@ are table-driven.
       and isn't in the median.
     - The median and the 90th percentile use the nearest rank, with the
       values listed when there are fewer than 5.
-20. **Change fail rate** (unit test).
-    - These are failed changes: a `failed` deploy, a `timedOut` deploy
-      not Ready at query time, and a Ready deploy then rolled back.
-    - These aren't: `lateReady`, `superseded` with no earlier failure,
-      and a deploy with an Incident during its release and no rollback.
-      The Incident shows as context.
-    - Superseded deploys with no failure are in neither the numerator
-      nor the denominator.
-21. **Two recovery metrics** (unit test).
-    - Deployment recovery starts at the failure event: `failedAt`,
-      `deadlineAt`, or the rolled-back release's `readyAt`. It ends when that
-      Component is Ready again: the same deploy recovering, or the next deploy reaching `readyAt`.
-    - Incident resolution runs from `openedAt` to `resolvedAt`.
-    - They're reported separately, and an open Incident is counted as
-      open.
-22. **Limitations shown.** Every insights answer and screen lists:
+26. **Two failure measures** (unit test). Seed eight counted deploys:
+    1. a `ready` deploy;
+    2. a `lateReady` deploy;
+    3. a `failed` deploy that recovers by itself;
+    4. a `failed` deploy replaced by a new release;
+    5. a `timedOut` deploy that's rolled back;
+    6. a Ready deploy later rolled back;
+    7. a deploy superseded while progressing;
+    8. a `failed` deploy that's still current.
+
+    Then:
+    - **Rollout failure rate:** 3 ÷ 6. That's deploys 3, 4 and 5, out
+      of 1–6.
+    - **Change fail rate:** 3 ÷ 6. That's deploys 4, 5 and 6, labelled
+      DORA-aligned.
+    - Deploy 3 is in the rollout failure rate only.
+    - Deploy 7 is in neither rate.
+    - Deploy 8 is listed as unresolved, in neither rate.
+    - A deploy with an Incident during its release and no rollback is
+      in neither failure count. Its Incident shows as context.
+27. **Two recovery metrics** (unit test).
+    - Deployment recovery covers failed changes only. It starts at the
+      failure event (`failedAt`, `deadlineAt`, or the rolled-back
+      release's `readyAt`) and ends at the next deploy reaching
+      `readyAt`.
+    - A self-recovered failure shows its own time to Ready in the
+      rollout failure list, not in this metric.
+    - Incident resolution runs from `openedAt` to `resolvedAt`, reported
+      separately, and an open Incident is counted as open.
+28. **Limitations shown.** Every insights answer and screen lists:
     - the Environment, and whether it was chosen or defaulted;
     - that it may not be production;
     - no hotfix detection or rework rate;
+    - that the change fail rate counts only interventions Serendip sees;
     - the count without a commit time;
     - from when the metrics are complete.
     A Project's view shows its Applications separately, with no blended
     figure.
-23. **Evidence and permission.** Each number links its delivery
+29. **Evidence and permission.** Each number links its delivery
     records, Builds and Incidents. A reader who can't read a platform
     Incident doesn't see it, and it isn't counted for them.
-24. **Earlier deploys.** Deploys rebuilt from the audit log appear with
+30. **Earlier deploys.** Deploys rebuilt from the audit log appear with
     no ready time and aren't counted.
 
 **Parity, audit, cost of the feature**
-25. **Parity.** Every read and write above works through the API and
+31. **Parity.** Every read and write above works through the API and
     the CLI, and reads also through MCP. The console shows each with its
     API equivalent.
-26. **Audited.** Writes to insights settings, expenses and budgets are
+32. **Audited.** Writes to insights settings, expenses and budgets are
     in the audit log with who, what, when and through which interface.
     Budget notifications are recorded on the budget.
-27. **Light enough** (on the L480, against `main`):
+33. **Light enough** (on the L480, against `main`):
     - **Memory:** idle memory with collection on is within noise of
       `main`, or the difference is measured and accepted as an RP.
       Spec 029's +1.4 MiB is the yardstick.
