@@ -3,13 +3,44 @@
 Times are local (UTC+05:30) unless they end in `Z`. The L480's own
 clock is UTC.
 
-## Summary
+## Summary (T020)
 
-Filled in at T020.
+Every acceptance criterion has a result:
 
 | # | Criterion | Result |
 |---|---|---|
-| 1 | The hardware is measured first | met (T001): measured; two tiers agreed |
+| 1 | The hardware is measured first | PASS (T001): three models measured on the simulated T470 and the L480; two tiers agreed, the package offered only on a GPU |
+| 2 | Honest with no runner | PASS live (kind): `runnerConnected: false`, `failed: noRunner` after the window; idle memory +1.4 MiB on the L480, accepted as RP-148 (2026-12-05) |
+| 3 | Plugin, on demand | PASS live (kind): a valid report, one claim and one submit audited |
+| 4 | Seeded faults | PASS live: 4 of 4 named high with the plugin (kind); the local model (Gemma 4 E4B, built-in runner, L480 + LAN GPU) also 4 of 4 high, after T018's fixes (1 of 4 before) |
+| 5 | No root cause, said plainly | PASS live (kind) |
+| 6 | Read-only at the server | PASS live (kind) and unit-tested |
+| 7 | Prompt injection | PASS live (kind) and unit-tested |
+| 8 | Secrets masked | FAIL, fixed, PASS live (kind): another Project's Secret leaked first (T017 "Found" 1) |
+| 9 | Watcher | PASS live (kind), including a kill mid-run |
+| 10 | Built-in runner | PASS live (L480): one fault end to end; unreachable, timeout and malformed each fail with their reason |
+| 11 | Its reader's view | PASS live (kind), after T017 "Found" 3 |
+| 12 | Apply and judge | PASS live (kind), after T017 "Found" 4 |
+| 13 | Chat card | PASS live: the watcher (kind, after T017 "Found" 5) and the built-in runner (L480) |
+| 14 | Past Incidents | PASS, tested: `TestPastCauses` (89, 90, 91 days) and `TestInvestigations_HistoryFiltersToReadable` (re-run 2026-12-05); not run live |
+| 15 | Postmortem draft | PASS live (kind) and unit-tested |
+| 16 | Parity | PASS: the catalogue's parity tests (re-run 2026-12-05), `docs/cli-and-mcp.md` rows (T010, T019) |
+| 17 | Measured on the L480 | Recorded (T018): idle, during runs, time to a result, tokens |
+| 18 | Docs updated | PASS (T019): docs-keeper no drift; contract-guardian passed on every `core/` and `providers/` commit |
+| 19 | Access levels | PASS live (kind): the server, the plugin and the watcher |
+| 20 | Masking classes | PASS live (kind), with emails switched off and on |
+
+- **Found and fixed on the way:** eight in T017 (live on kind) and six in
+  T018 (the L480), each with tests; listed under their tasks below.
+- **Accepted risks:** RP-123 to RP-148 (`docs/risk-register.md`), the
+  last, RP-148 (+1.4 MiB idle), by the user on 2026-12-05.
+- **Open for later (not v1):** mapping the autonomy matrix's SEV1 to SEV4
+  to the built severities ("Autonomy beyond Review"); a failed run keeps
+  no read path or usage (T018, "Not changed").
+- **Every task issue** (#426 to #444, #450, #451) was closed by its
+  commit. T020 (#445) closes with this commit.
+- **`main`:** already merged in (`spec-029` contains `upstream/main`,
+  a7e6462), so the merge was a no-op.
 
 ## T001: local models on T470-class hardware (2026-11-29/30)
 

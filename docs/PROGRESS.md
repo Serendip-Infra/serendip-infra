@@ -12,7 +12,14 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 029: T019 done; next T020, close the spec)
+Last updated: 2026-12-05 (spec 029: T020 done; the PR is open, waiting for the user's word to merge)
+
+- **T020 state (2026-12-05): done** (#445). `verification.md`'s summary
+  written: criteria 1 to 20 all PASS (17 recorded; 14 and 16 by tests,
+  re-run today). `main` was already in `spec-029` (no-op merge). Every
+  task issue closed. Epic #70 rewritten as DONE. Next: open the PR
+  (`Closes #70`), then **ask the user before merging** (as
+  `serendipinfra`, merge commit).
 
 - **T019 state (2026-12-05): done** (#444). Docs updated (the list is in
   `verification.md` § T019). docs-keeper found no drift, and its three
@@ -60,7 +67,7 @@ issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
 epic's checklist. **T014 is done except its L480 check, moved into
 T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
 71bbcfd, pushed; epic ticked).** **T015 done (7307623 + 20dab8c,
-pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** **T017 done (#442 closed; epic ticked).** **T018 done (#443 closed; RP-148 accepted; epic ticked).** **T014 closed (#439).** **T019 done (#444).** Next: T020.
+pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** **T017 done (#442 closed; epic ticked).** **T018 done (#443 closed; RP-148 accepted; epic ticked).** **T014 closed (#439).** **T019 done (#444).** **T020 done (#445).** Next: the PR, merged on the user's word.
 - **T017 state (2026-12-04): done** (#442 closed; epic ticked). Every
   criterion T017 lists is PASS in `verification.md` § T017 (criterion 4:
   4 of 4 high with the plugin); 8 problems found live, all fixed with
