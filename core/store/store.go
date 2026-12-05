@@ -3,7 +3,10 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/cost"
+	"github.com/serendip-infra/serendip-infra/core/delivery"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
@@ -140,4 +143,211 @@ type Atomic interface {
 // back.
 type TxCreator[S, St any] interface {
 	CreateIn(ctx context.Context, tx Tx, r resource.Resource[S, St]) (resource.Resource[S, St], error)
+}
+
+// CostStore keeps what the cost collector measures (specs/030 plan
+// decisions 1-8): integrated hourly rows per holder and per node, their
+// daily rollups, each node's progress, the last sample and the holders'
+// attribution snapshots. Hours are Unix seconds / 3600 and days Unix
+// seconds / 86400, UTC.
+type CostStore interface {
+	// ApplySample applies one sample in one transaction: for each node,
+	// only the part of [From, At) past its applied_to, split at hour
+	// edges; then it advances the progress, closes the hours that are
+	// over, writes the last sample and the changed snapshots. All or
+	// nothing: a replay after a commit finds nothing left to apply.
+	ApplySample(ctx context.Context, s CostSample) (CostApplied, error)
+	// LastSample returns the stored last sample; ok is false when there's
+	// none.
+	LastSample(ctx context.Context) (s CostLastSample, ok bool, err error)
+	// Rows reads holder rows in [q.From, q.To), each with the snapshot
+	// valid in its hour (or day), filtered in SQL before anything leaves
+	// the store.
+	Rows(ctx context.Context, q CostQuery) ([]CostRow, error)
+	// NodeRows reads node checkpoints in [q.From, q.To). Node rows are
+	// the platform's, never a scope's: a q.Filter with any field set is
+	// refused with an error.
+	NodeRows(ctx context.Context, q CostQuery) ([]CostNodeRow, error)
+	// Nodes reads every node's progress and sighting window.
+	Nodes(ctx context.Context) ([]CostNodeProgress, error)
+	// Rollup sums every hour before the UTC day of before into daily
+	// rows and deletes those hours, in one transaction. It returns the
+	// number of days rolled up; re-running it changes nothing.
+	Rollup(ctx context.Context, before time.Time) (int, error)
+	// Purge deletes up to limit daily rows from days before the UTC day
+	// of before, oldest first, then the holder snapshots and node
+	// progress no remaining row needs.
+	Purge(ctx context.Context, before time.Time, limit int) (int, error)
+}
+
+// CostSample is one sample, ready to apply.
+type CostSample struct {
+	// At is this sample's time: the interval's end.
+	At time.Time
+	// From is the previous sample's time: the interval's start. Zero
+	// means there's no interval (the first sample, or one after a gap):
+	// nothing is applied, but the sightings, the last sample and the
+	// snapshots are written.
+	From time.Time
+	// Nodes are the interval's amounts per node, as instantaneous values
+	// (millicores, bytes) from the previous sample, reconciled.
+	Nodes []CostNodeInterval
+	// Seen are the nodes this sample saw.
+	Seen []CostNodeRef
+	// Last is this sample, as the collector stores it.
+	Last []byte
+	// Holders are this sample's attribution snapshots.
+	Holders []CostHolder
+}
+
+// CostNodeRef names a node.
+type CostNodeRef struct {
+	UID, Name string
+}
+
+// CostNodeInterval is one node's amounts over an interval.
+type CostNodeInterval struct {
+	CostNodeRef
+	Capacity, Allocatable, Overcommitment cost.Quantities
+	// Lines are the holders and the idle and non-allocatable lines.
+	Lines []CostLine
+}
+
+// CostLine is one holder's amounts on a node: its requests, its
+// reconciled shares (CPU and memory; storage isn't reconciled) and, in
+// Requests.StorageBytes, its claimed storage.
+type CostLine struct {
+	Holder           string
+	Requests, Shares cost.Quantities
+}
+
+// CostApplied reports what ApplySample did.
+type CostApplied struct {
+	// Seconds is how many seconds were applied per node UID; a node whose
+	// interval was already applied (or whose clock went back) has 0.
+	Seconds map[string]int64
+	// Closed are the node hours this sample closed.
+	Closed []CostHourKey
+}
+
+// CostHourKey names one node's hour.
+type CostHourKey struct {
+	Hour    int64
+	NodeUID string
+}
+
+// CostLastSample is the stored last sample.
+type CostLastSample struct {
+	At     time.Time
+	Sample []byte
+}
+
+// CostHolder is a Deployment's attribution: what it belonged to.
+type CostHolder struct {
+	DeploymentID                   string
+	ComponentID, ComponentName     string
+	ApplicationID, ApplicationName string
+	EnvironmentID, EnvironmentName string
+	ProjectID, ProjectName         string
+	// ValidFrom is the hour from which this snapshot holds; set by the
+	// store.
+	ValidFrom int64
+}
+
+// CostFilter narrows rows to a scope. Every set field must match the
+// snapshot valid at the row's hour; a filter with any field set leaves out
+// the reserved lines (platform, unattributed, idle, non-allocatable).
+type CostFilter struct {
+	ProjectID, ApplicationID, ComponentID, EnvironmentID string
+}
+
+// Empty reports whether the filter matches every row.
+func (f CostFilter) Empty() bool { return f == CostFilter{} }
+
+// CostQuery reads hourly rows (Daily false, From and To in hours) or
+// daily rows (Daily true, in days), From inclusive, To exclusive.
+type CostQuery struct {
+	From, To int64
+	Daily    bool
+	Filter   CostFilter
+}
+
+// CostRow is one holder's row in one hour or day. Amounts are integrated:
+// millicore-seconds and byte-seconds.
+type CostRow struct {
+	Period           int64
+	NodeUID, Holder  string
+	Requests, Shares cost.Quantities
+	// Used is the measured use, nil when not measured; UsedHours counts
+	// the measured hours (0 or 1 for an hour).
+	Used      *cost.Quantities
+	UsedHours int
+	// Snapshot is the attribution valid then; nil for a reserved line, or
+	// a Deployment with no snapshot.
+	Snapshot *CostHolder
+}
+
+// CostNodeRow is one node's checkpoint in one hour or day.
+type CostNodeRow struct {
+	Period                                int64
+	NodeUID, NodeName                     string
+	Capacity, Allocatable, Overcommitment cost.Quantities
+	CoveredSeconds                        int64
+	// Closed is true for a closed hour, and always for a day.
+	Closed bool
+}
+
+// CostNodeProgress is one node's progress and sighting window.
+type CostNodeProgress struct {
+	UID, Name                      string
+	AppliedTo, FirstSeen, LastSeen time.Time
+}
+
+// DeliveryStore keeps delivery records (specs/030 plan decision 13):
+// opened by the API in the transaction of a person's Deployment write,
+// advanced by the reconciler.
+type DeliveryStore interface {
+	// OpenIn writes a new record inside tx, and marks the Deployment's
+	// earlier unsettled live records (not Ready, not superseded)
+	// superseded at its requestedAt. The ID is set when empty.
+	OpenIn(ctx context.Context, tx Tx, r DeliveryRecord) (DeliveryRecord, error)
+	// SupersedeIn marks the Deployment's unsettled live records
+	// superseded at at, with cause (delivery.CauseUndeploy for an
+	// undeploy), inside tx. It returns how many it marked.
+	SupersedeIn(ctx context.Context, tx Tx, deploymentID string, at time.Time, cause string) (int, error)
+	// Advance writes what a reconciler pass learned. Every time and
+	// rolledBackBy is set once: a value already stored stays; kind,
+	// release, build and committedAt are filled only while empty. It
+	// never touches supersededAt, so it can't undo a racing supersede.
+	Advance(ctx context.Context, r delivery.Record) error
+	// Of reads one Deployment's records, oldest first.
+	Of(ctx context.Context, deploymentID string) ([]DeliveryRecord, error)
+	// List reads records requested in [q.From, q.To), filtered in SQL,
+	// oldest first.
+	List(ctx context.Context, q DeliveryQuery) ([]DeliveryRecord, error)
+	// Purge deletes up to limit records requested before before, oldest
+	// first.
+	Purge(ctx context.Context, before time.Time, limit int) (int, error)
+}
+
+// DeliveryRecord is a stored record: the measured record plus how it was
+// opened.
+type DeliveryRecord struct {
+	delivery.Record
+	Via delivery.Via
+	// RequestedRelease is the release asked for; empty means "the
+	// latest", resolved by the reconciler into Release.
+	RequestedRelease string
+	// DeploymentVersion is the Deployment's resourceVersion the write
+	// produced.
+	DeploymentVersion int64
+	ApplicationID     string
+	ProjectID         string
+}
+
+// DeliveryQuery reads records requested in [From, To) (zero To: no end).
+// Set filter fields must match.
+type DeliveryQuery struct {
+	From, To                                             time.Time
+	ProjectID, ApplicationID, ComponentID, EnvironmentID string
 }

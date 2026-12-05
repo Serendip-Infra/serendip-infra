@@ -392,6 +392,58 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     changes nothing);
   - the migration tests (`migrate_test.go`) are green.
 
+**Done as** (2026-12-05):
+- **Migration 0013:** the eight tables. Cost rows are `WITHOUT ROWID`
+  with integer units. `cost_day` gains `used_n` (hours with measured
+  use), so a rolled day keeps its coverage exactly. Delivery times are
+  Unix milliseconds, null for "not yet". `delivery` also carries the
+  Application and Project IDs, so scope filtering stays in SQL.
+- **`core/store`:** `CostStore` and `DeliveryStore`, in capability
+  terms. `core/store` now imports the pure `core/cost` and
+  `core/delivery`.
+- **`sqlite.Costs`:**
+  - `ApplySample` is one transaction. Per node it applies only
+    [max(from, `applied_to`), at), split at hour edges, and moves
+    `applied_to` forward only. It then widens the sighting window,
+    closes hours (a seen node at the first sample past the hour's end; a
+    node not seen 10 minutes after it), and writes the last sample and
+    the changed snapshots.
+  - A holder's first snapshot is valid from 0. A later change is valid
+    from its sample's hour, and a second change in the same hour
+    replaces the first.
+  - `Rows` joins each row to the snapshot valid then (a daily row: the
+    day's last hour, RP-150), with the scope filter in SQL. A scoped
+    query leaves out the reserved lines. `NodeRows` refuses a scope
+    (`ErrScopedNodeRows`).
+  - `Rollup` adds the days before the cutoff and deletes those hours in
+    one transaction. A day's node name is its latest hour's.
+  - `Purge` deletes at most `limit` daily rows, oldest first, then the
+    snapshots and node progress no row needs any more.
+- **`sqlite.Deliveries`:**
+  - `OpenIn` and `SupersedeIn` write inside the caller's `store.Tx`.
+    Opening supersedes the Deployment's unsettled live records (not
+    Ready, not superseded), so a failed one stays failed.
+  - `Advance` sets each field once and never touches `superseded_at`,
+    so a stale pass can't undo a racing supersede.
+  - `Of`, `List` (period and scope in SQL) and `Purge`.
+- **contract-guardian:** PASS, with 2 should-fix findings and 5 minor:
+  - fixed: the scoped `NodeRows`, pruning snapshots and progress, the
+    hook's no-parallel note, and the latest node name;
+  - logged: the daily attribution (RP-150);
+  - left as is, by design: purge order (it converges), and the empty
+    supersede cause (the metrics treat any cause but `undeploy` as a
+    newer deploy).
+- **Tests:** 13 test functions in `costs_test.go` and
+  `delivery_test.go`:
+  - criterion 15: a replay, an overlap, and a failure injected at each
+    of the four steps, then a retry applied once;
+  - criterion 16: two rolled days match their hours in units, use and
+    coverage, and a re-run changes nothing;
+  - hour edges, closes, a backwards clock, snapshots and scope, and
+    delivery supersede, undeploy, a failed write, set-once, list and
+    purge.
+  `go test ./core/...` is green, including `migrate_test.go`.
+
 ### T008: Currency lock and the settings, expense and budget handlers
 
 - **Do:**

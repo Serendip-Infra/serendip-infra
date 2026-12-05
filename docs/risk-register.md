@@ -170,6 +170,7 @@ purpose), **Closed** (fixed).
 | RP-147 | The built-in runner corrects a refused report once, and cuts reads to the context window | Performance, quality | Accepted | Spec 029 T018 |
 | RP-148 | Spec 029 adds 1.4 MiB to `serendipd` idle with no runner | Performance | Accepted | Spec 029 T018 |
 | RP-149 | A wrong node link already in effect can only be fixed by re-entering the expense | Behaviour | Decided | Spec 030 T006 |
+| RP-150 | A rolled-up day takes one attribution, its last hour's | Behaviour | Accepted | Spec 030 T007 |
 
 ---
 
@@ -3724,3 +3725,21 @@ The text below is the T013 record.
 - **Revisit:** if Owners hit this often, add an explicit "correct
   history" update that's audited as such (Azure has no analogue: its
   cost records are imported, not entered).
+
+## RP-150 — A rolled-up day takes one attribution, its last hour's
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T007,
+  from contract-guardian's review).
+- **What:** hourly cost rows older than 35 days roll up into daily rows
+  (plan decision 8). A daily row reads the attribution snapshot valid in
+  the day's last hour (`cost_holder`). If a Deployment's Component,
+  Application, Environment or Project names changed during that day, the
+  whole day shows the later names once rolled up. The amounts and the
+  Deployment ID are unchanged; only the labels of that one day move. A
+  Deployment can't move between Projects, so a scope filter isn't
+  affected in practice.
+- **Why accepted:** keeping each snapshot's part of the day would need
+  daily rows per snapshot, for a rename that's rare and only relabels a
+  day already over a month old.
+- **Revisit:** if a Deployment can ever move between Applications or
+  Projects, roll up per (day, snapshot) instead.
