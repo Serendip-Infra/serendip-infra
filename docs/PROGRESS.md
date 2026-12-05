@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
 Last updated: 2026-12-05 (spec 030: M1, M2 done, T009–T011 and T013
-done, T012 and T014 code done; task issues #464 and #466–#479 open)
+done, T012, T014 and T015 code done; task issues #464 and #466–#479 open)
 
 ## Current phase
 
@@ -116,6 +116,12 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   `core/reconcile/deliverytrack.go` (`DeliveryTracker`, wired in
   `serendipd`) and the provider's `rollout.go` (the newest ReplicaSet's
   pods, cached 30 s). Both reviews' findings are fixed; RP-156.
+- **T015 code done** `2b9e401` (Refs #467): the build's commit time
+  (`BuildStatus.committedAt`). A deploy's build is found by image (plan
+  decision 15, amended). Both reviews' findings are fixed; RP-157. Its
+  kind check: one live build records `committedAt`, its deploy's record
+  gets the build and the time (criterion 25), and the builds package
+  re-applies once. It goes with T014's on the same `serendipd` rebuild.
 - **Next: T014's kind check (criterion 23)**, after T012's check. It
   needs `serendipd` rebuilt (the running one is T012's build), a short
   deploy deadline in the insights settings, and these cases:
