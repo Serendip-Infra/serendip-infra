@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 030: M1 done, T006–T007 done; task
-issues #460–#479 open)
+Last updated: 2026-12-05 (spec 030: M1 done, M2 T006–T008 done; task
+issues #461–#479 open)
 
 ## Current phase
 
@@ -73,8 +73,15 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   set-once `Advance`, `Of`, `List`, `Purge`). RP-150 logged. The
   Deployment store has no `UpdateIn` yet: T013 needs one to open a
   record in the same transaction as a `PUT`.
-- **Next: T008** (the currency lock and the settings, expense and
-  budget handlers).
+- **Done: T008** `a517542` (#460, closed; epic ticked):
+  `/v1/insights/settings` (singleton), `/v1/expenses` (Owner at `/`
+  only: Contributor's NotActions), `/v1/budgets`. One `insightsWrites`
+  lock (`lockedStore`) holds the currency lock (409) and the
+  overlapping-bill check (409). The first currency can be set with
+  expenses present (RP-151). Catalogue entries pulled forward for
+  parity (`serendip expenses|budgets …`, `serendip cost settings
+  get|set`); T020 may regroup them.
+- **Next: T009** (M3: the sampler and effective requests).
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
