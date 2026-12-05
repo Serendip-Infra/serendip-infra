@@ -1,0 +1,11 @@
+connection 200 http://127.0.0.1:18081/v1 timeout 1
+{
+ "case": "timeout",
+ "run": "01a242e3-881b-755c-a484-e6076cd602db",
+ "state": "failed",
+ "reason": "timeout",
+ "message": "the run passed its deadline",
+ "startedAt": "2026-12-04T21:08:57.550681258Z",
+ "finishedAt": "2026-12-04T21:09:57.569167582Z",
+ "waited_s": 61
+}

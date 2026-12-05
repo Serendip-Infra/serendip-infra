@@ -12,9 +12,728 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-11-29 night (spec 028 T001–T015 done, its PR open, waiting for the user's word to merge; #408 and #424 merged; the L480 rebuilt for daily use)
+Last updated: 2026-12-05 (spec 029: T020 done; PR #452 is open, waiting for the user's word to merge)
+
+- **T020 state (2026-12-05): done** (#445). `verification.md`'s summary
+  written: criteria 1 to 20 all PASS (17 recorded; 14 and 16 by tests,
+  re-run today). `main` was already in `spec-029` (no-op merge). Every
+  task issue closed. Epic #70 rewritten as DONE. **PR #452 open**
+  (`Closes #70`; opened with `--no-maintainer-edit`, since the fork
+  collab grant is refused). Next: **ask the user before merging** (as
+  `serendipinfra`, merge commit), then spec 030.
+
+- **T019 state (2026-12-05): done** (#444). Docs updated (the list is in
+  `verification.md` § T019). docs-keeper found no drift, and its three
+  wording findings are fixed. ADR 0027 gained decisions 18 and 19.
+  Capability-model's AI inference row is now "Required: No, none
+  bundled". Open for later (not v1): mapping the autonomy matrix's SEV1
+  to SEV4 to the built severities, under "Autonomy beyond Review".
+  Next: T020 (merge main, the summary, epic #70 DONE, PR, ask before
+  merging).
+
+- **T018 state (2026-12-05): done** (#443 and T014's #439 closed;
+  epic ticked). Everything recorded in
+  `verification.md` § T018 and
+  `profiles/edge-1/bench/results/2026-12-04-spec029-ai/`:
+  - criteria 10 (one fault end to end; 4 of 4 faults named high by the
+    built-in runner on Gemma 4 E4B; unreachable/timeout/malformed each
+    fail with their reason, no loop), 13's built-in line and 17 PASS;
+  - criterion 2's idle line: **+1.4 MiB** (`main` 27.5/27.7 → 29.3/28.9
+    MiB median; ~1.0 binary pages, ~0.5 heap), outside noise:
+    **RP-148 accepted by the user**;
+  - six fixes with tests (verification "Found" 1-6): access level in
+    the brief; named `builtIn` always handed over; `graph_dependents`
+    in method.md; one correction turn with a narrowed schema (the
+    user's call, plan + ADR 0027 amended, RP-147); the context window
+    (`investigate/window.go`, RP-147); "last exit: OOMKilled" in the
+    runtime view. contract-guardian PASS twice, go-reviewer's
+    should-fixes done.
+  - **The L480:** the spec-029 binary (final build) is the service's
+    `~/.serendip/bin/serendipd`; the by-hand run is stopped; the AI
+    connection is **disabled** (its endpoint was a tunnel). The service
+    runs again (started 2026-12-05, healthy). Backup of
+    the store and the `main` binary in `~/old-serendip-2026-12-04/`.
+    Seeded t029 Project and the observability package stay.
+  - The desktop's llama-server, proxy and tunnels are stopped; the
+    CUDA build and model stay in `D:	029` (`llama-cuda`, `models`).
+  - Next: T020.
 
 ## Current phase
+
+**Spec 029 (AI diagnosis; epic #70): spec, plan and tasks APPROVED
+2026-11-29.** Branch `spec-029` on the fork. Task issues #426 (T001)
+onwards are open, sub-issues of epic #70. **T001 to T013 are done**
+(#426 to #438 closed). Amendment 1 **approved 2026-12-03**; its task
+issues #450 (T021) and #451 (T022) are open, sub-issues of #70, in the
+epic's checklist. **T014 is done except its L480 check, moved into
+T018 (#439 open until then)**. **T021 done (#450). T022 done (#451,
+71bbcfd, pushed; epic ticked).** **T015 done (7307623 + 20dab8c,
+pushed; #440 closed; epic ticked).** **T016 done (0f02411 + 230f8c0, pushed; #441 closed; epic ticked).** **T017 done (#442 closed; epic ticked).** **T018 done (#443 closed; RP-148 accepted; epic ticked).** **T014 closed (#439).** **T019 done (#444).** **T020 done (#445).** Next: the PR, merged on the user's word.
+- **T017 state (2026-12-04): done** (#442 closed; epic ticked). Every
+  criterion T017 lists is PASS in `verification.md` § T017 (criterion 4:
+  4 of 4 high with the plugin); 8 problems found live, all fixed with
+  tests ("Found" 1-8). Built-in connection back **on**; watcher stopped.
+  Live state left on kind for T018: seed Project t029 (`seed.py ids`),
+  INC-7 resolved with a saved postmortem, orders-api pinned to its
+  working release; extra role assignments: `t014-contrib` Contributor,
+  `t023-other` Incident Responder, `verifier` Secrets Officer, all on
+  t029. The CLI needs `serendip login` again after Thunder restarts
+  (refresh token invalid).
+- **T016 state (2026-12-03): done.** Kind check passed
+  (verification.md T016; evidence + `console016.mjs stream|cancel|
+  norunner <incident>` and `api.py` (verifier key helper) in
+  `~/.serendip-t018/t029-t016/`): streams and cancels through the
+  watcher (`serendip investigate --watch` as admin), no-runner with the
+  built-in connection off and no watcher for 60 s. **The built-in
+  connection is back on** (`source: package`). Found on kind and fixed
+  (230f8c0): "Waiting for the answer to start" (the stream carries text
+  only, so a claim isn't seen).
+  - `ui/src/screens/IncidentChat.tsx` on the Incident page: the
+    caller's conversations, New conversation, Ask (ApiEquivalent),
+    streamed answer (`apiStream`, text reset on each open, reopened
+    after `maxDuration`, GET to settle), Cancel, plain no-runner
+    Notice, `answerProblem`, "What the server dropped", citations as
+    `ReadLink`s into the answer's `ReadLog` (`chat-<mid>-read-N`;
+    exported from Investigations.tsx with a `log` prefix), actions with
+    "What Apply sends" + ActionConfirm (no target guess; the server
+    decides), "Allow cluster reads". `applyState` takes
+    `{action, request}`.
+  - **API addition:** chat messages are `messageView` with `requests`
+    (one `preparedView` per action) on get, list and the stream's done
+    line; `TestChat_AnswerCarriesWhatApplySends`; cli-and-mcp.md.
+  - `npm test` 267, build **153.2 KiB** gz (6.8 KiB left for T017+).
+  - **Restarting serendipd:** the permission classifier refuses my
+    `dev-up.ps1 -Restart`; the user runs it (`!` first, no space).
+- **T015 state (2026-12-03): done.** Kind check by eye passed
+  (verification.md T015; evidence `~/.serendip-t018/t029-t015/`;
+  `seed015.py` and `console015.mjs` there too: seed via API
+  as `verifier`, claim with `runner: watcher`, submit a report; drive
+  `~/.serendip-t018/cdp.mjs`). `t028-responder` now holds **Reader on
+  the t014 Project** in t023.db (assignment 01a23bb8-0ace-…) for Reader
+  checks; the seeded Incident is 01a23bb5-6462-…. `npm test` (260),
+  `build` 151.4 KiB.
+  - `ui/src/screens/Investigations.tsx` (panel: start form with notes,
+    runner, window, "with cluster access" only if the caller holds
+    `investigations/access/action`; state, Cancel; summary, causes with
+    confidence and `#inv-read-N` evidence links, ruled out,
+    Unverified/hidden findings, "What the server dropped"; accept/
+    reject; recommendation cards with "What Apply sends" (server-built)
+    then ActionConfirm; Apply hidden when the caller lacks write on the
+    target kind, RP-145; Dismiss; Continue with cluster access /
+    Allow cluster reads; read log table; earlier investigations; similar
+    past incidents from `/history`). `lib/investigations.ts` helpers.
+  - Incidents.tsx: panel wired; postmortem "Draft with AI" (POST
+    …/postmortem/draft) and "Edit with the AI draft" (`withDraft` fills
+    the editor; only Save PUTs). `Failure`/`useWrite` moved to
+    `screens/common.tsx`.
+  - `ui/src/screens/AISettings.tsx` at `/settings/ai` (tabs with
+    Notifications via `Tabs`' new per-tab `to`): runners + tier +
+    hardware + hint, watchers, connection view/edit/test (Owner at `/`),
+    local-model package (capability `inference`), masking classes.
+    Shell's Settings item is now marked current on `/settings/*`.
+  - **API addition:** the investigation read view gives each
+    recommendation `request {method, path, body}` or `refused`
+    (`preparedView`, same checks as apply via `destructive()`); tested
+    in `TestInvestigations_ApplyAsTheCaller`; documented in
+    cli-and-mcp.md.
+  - Bundle 142.2 → 151.3 KiB gz of 160: **T016 has ~8.7 KiB**; if it
+    doesn't fit, lazy-load the Incident page's AI parts (RP-145).
+- **T022 state (2026-12-03): done.** `AISettings` singleton
+  (`core/resource/ai.go`) at `GET|PUT /v1/ai/settings`, actions
+  `serendip/ai/settings/read|write` (write in Contributor's NotActions:
+  Owner at `/` only); missing record = all on; a PUT body is read over
+  the defaults (a class left out is on). `api/maskclasses.go`: emails →
+  `[email]`, public IPs (netip; private/loopback/link-local/unspecified/
+  100.64/10/multicast/broadcast kept) → `[ip]`, tokens (JWT, Bearer
+  value, AKIA/ASIA, gh*_/github_pat_/glpat-/xox*-, private-key blocks)
+  → `[token]`. Linear scanners, JSON-escape aware (only real escapes),
+  key blocks stop at a JSON string's end. Applied after Secret values in
+  `runMask.apply` (`runMaskFor` reads both at claim; 503 if unreadable);
+  `quotesSecret` for refusals; submit masks the report with
+  `applyClasses`; `maskJSON` fails closed (zero value). Stream hold-back
+  in `classCut` (512 B, 8 KiB for token-like tails, Bearer word incl.
+  `"Bearer`, key blocks). CLI `serendip ai settings get|set
+  [--emails --public-ips --tokens]` (InEdit; `readForEdit` fixed for a
+  singleton); MCP `ai_settings_get` only. method.md, skill, investigator
+  agent mention the labels. Bench 0.22 ms/16 KiB vs 0.047 secrets-only
+  (RP-144). contract-guardian PASS; go-reviewer's 2 must-fix (quadratic
+  key pattern: 42 s on 1 MiB; Bearer stream leak) and should-fixes
+  fixed with tests. Criterion 20's live check is T017's.
+- **Lesson (2026-12-03):** drive C: was full (0 bytes free); a
+  `gh issue view > file` on C: wrote an empty file and `gh issue edit
+  --body-file` blanked epic #70 for a minute. Restored from GraphQL
+  `userContentEdits`. Edit issue bodies through a pipe (`--body-file -`)
+  and check the length before writing.
+- **T021 state (2026-12-03): done.** Runs start at `stored`; the run
+  gate refuses `catalog.ClusterReads()` (deployments runtime/events/
+  logs) with `urn:serendip:problem:needs-cluster-access`, listed in
+  `unreadable` with `reason: needsClusterAccess`. A person raises it:
+  `POST …/investigations/{iid}/access {level: cluster}` (in place if
+  active, else a continuing run with `spec.continues`), `start {access}`,
+  `POST …/conversations/{cid}/access` (owner only). Action
+  `serendip/incidents/investigations/access/action` (Incident
+  Responder; `personOnly` guardrail denies agents and `Via`). Mark
+  `status.needsClusterAccess` at submit; the notification's line comes
+  first. CLI `--cluster`, `start --access`, `chat --access cluster`; no
+  MCP tool or param. method.md + skill updated (the skill asks the
+  person and gives `! serendip incidents investigations access …
+  --cluster`). RP-143. contract-guardian PASS + go-reviewer, all
+  should-fixes and cheap nits fixed. Console UI for it is T015/T016's
+  ("Continue with cluster access" / "Allow cluster reads").
+- **T014 state (2026-12-03):**
+  - Built: `providers/ai/llamacpp` (nodes' GPUs → tier; llama-server
+    v1.1.0 = b12774, CUDA/ROCm by vendor, CPU build only under
+    `SERENDIP_TEST_AI_TIER_FITS=1`; Gemma 4 E4B; key Secret; 10 Gi PVC;
+    `/health` probe; securityContext; `nvidia` RuntimeClass when it
+    exists; vendor sticky after first install), `reconcile.Package.Fits`
+    + `Offered(ctx)` (core; list shows why, new install refused),
+    `cmd/serendipd/localmodel.go` (hardware cache 1 min, no error
+    caching; connection set only when none or the package's own cleared
+    (empty spec); cleared on removal; factory dials the package through
+    the port-forward, key cached 5 min, a key read failure fails the
+    run), `api.WithAIHardware` wired. RP-142. contract-guardian PASS,
+    go-reviewer must-fix and the rest fixed.
+  - Measured on the desktop's kind (CPU build,
+    `profiles/edge-1/bench/results/2026-12-03-spec029-llamacpp-kind`):
+    Ready in 8m21s (download), idle unloaded +1.04 GiB, peak +2.88 GiB /
+    2.8 cores at a 10k-token prompt (5m23s), wake 12 s, `/health` 200
+    while asleep. `llamacpp.Requirements` filled.
+  - **Checked through serendipd (2026-12-03 13:41)** with the override
+    (dev-up with `$env:SERENDIP_TEST_AI_TIER_FITS='1'`, from the repo
+    root, no trailing `.`): `packages list` offers `llamacpp` with its
+    cost; `provider-instances create` → Ready in ~30 s (adopted the live
+    test's server, model from cache 11.6 s); the package created the
+    connection (`source: package`); `serendip ai test` passed with tool
+    calls (22.5 s); `/v1/ai` still says `tooSmall`. `ai.Hardware` got
+    camelCase JSON tags (contract-guardian PASS).
+  - **Left: the L480 check, moved into T018** (the user's call,
+    2026-12-03; tasks.md T018 lists it): `serendip ai watchers` shows
+    tier `tooSmall`, `serendip packages list` shows `llamacpp` not
+    installable with the reason. #439 stays open until then.
+  - **Without the override (14:04, kind):** `llamacpp` not installable
+    with the "no node has a GPU with 6 GiB free" reason; the installed
+    instance stays Ready; tier `tooSmall`. Only the L480 repeat is left
+    (the user is away from it).
+  - The dev serendipd on :8088 runs without the override now; the
+    package stays installed there (ProviderInstance
+    01a23af5-3fb0-7daa-9b23-38c86cd738d3, ~1 GiB idle) and the
+    connection points at it.
+- **The user's decisions (2026-12-03), state:**
+  1. (a) **`autoStart`: done** (7ec4696, pushed; refs #438). Plugin
+     `userConfig.autoStart` (boolean, default false) →
+     `.mcp.json` args `--auto-start=${user_config.autoStart}` (checked
+     live with claude 2.1.335: the default expands to `false`). `serendip
+     mcp --investigate --auto-start[=v]` adds `catalog.AutoStartTool()`
+     (`incidents_investigations_start` with no `runner` arg, always
+     `runner: plugin`, delegated token); 409 while a claimed run is
+     live (`isStart`, `runCredential.claimed`); unexpanded `${…}` or
+     empty = off; not with `--run-token-stdin`. Skill step 1.3 uses it
+     when the tool is there. Plan decision 11 amended; guide and
+     `docs/cli-and-mcp.md` updated. Tests: `mcp`
+     `TestInvestigateModeAutoStart`, `cmd/serendip` `TestMCPAutoStart`.
+     (b) **Amendment 1 written, AWAITING APPROVAL**: spec items 16
+     (access levels) and 17 (masking classes), criteria 19 and 20,
+     criterion 4's wording (counts a run that was allowed cluster
+     access); plan decisions 18 and 19; tasks T021 (access levels) and
+     T022 (masking classes), run after T014, before T015. Key design:
+     levels `stored` (default; Serendip's records + stored logs/metrics/
+     traces) and `cluster` (+ `deployments_runtime|events|logs`,
+     `catalog.ClusterReads()`); the gate refuses with
+     `needs-cluster-access`; raise via `POST …/investigations/{iid}/access`,
+     action `serendip/incidents/investigations/access/action`,
+     person-only (`personOnly` beside `managesAccess` in the agent
+     guardrails), in place on a pending/running run, or a new run with
+     `spec.continues` on a finished one; `status.needsClusterAccess` set
+     at submit (stored, a refused cluster read, no cause above `low`);
+     plugin skill asks the person and gives `! serendip incidents
+     investigations access <id> <iid> --cluster`; no MCP tool for it.
+     Masking: `AISettings` singleton `/v1/ai/settings` (Owner at `/`
+     writes), emails/public IPs (`net/netip`)/tokens on by default,
+     after Secret values, `cut` holds back up to 512 chars after the
+     last whitespace. (c) **Done:** PRD "After v1 GA" section (runbooks
+     epic incl. read-only diagnostic runbooks; HolmesGPT), and a line in
+     `operations.md`'s Runbooks.
+  2. and 3. are designed in amendment 1 (above).
+  - **Done by the user (2026-12-03):** `claude` 2.1.334 on PATH (npm),
+    `serendip` built to `~/go/bin`, `serendip-t018` + serendipd up via
+    `scripts/dev-up.ps1` (:8088, gateway 30080) and `serendip login`
+    succeeded. **Lesson:** Docker started both t025 kind clusters too;
+    with three clusters in Docker's 7.8 GiB VM the API server was slow,
+    kgateway's controller lost its leader lease (~70 restarts) and the
+    gateway dropped identity requests (CLI `EOF`). Run one kind cluster
+    at a time; the user was told to `docker stop` the t025 ones and set
+    `--restart=no`. Also: Go's resolver can't resolve `*.localhost` on
+    Windows (the CLI dials 127.0.0.1 itself); a browser link that opens
+    in an app's built-in browser may fail, use Chrome/Edge.
+- **T013's outcome (2026-12-02, cb0f4b2):**
+  - `plugins/serendip/`: `.claude-plugin/plugin.json` (version =
+    `cliVersion` in `cmd/serendip/version.go`, tested; the MCP server
+    reports it too), `.mcp.json` (`serendip mcp --investigate`),
+    `skills/serendip-investigate/SKILL.md`,
+    `agents/serendip-investigator.md`; repo-root
+    `.claude-plugin/marketplace.json` (marketplace `serendip-infra`).
+  - The skill: `--claimed --incident <id> --investigation <iid>` → calls
+    `investigation_claim` for the existing claim; otherwise INC-n
+    (`incidents_list`, `status.number`) or an ID → newest `pending`
+    investigation → claim with name "Claude Code plugin"; none pending →
+    tells the person to start one (start is a write, not in the tool
+    set). Carries `method.md` and `report.schema.json` verbatim between
+    markers (`investigate/plugin_test.go`; regenerate with `go test
+    ./investigate -run TestPluginSkill -update`). `disable-model-
+    invocation: true`. Runs in the person's session (RP-141); the
+    subagent (tools only `mcp__plugin_serendip_serendip__*`,
+    `mcp__serendip__*`) is for focused reads.
+  - **Checked live with Claude Code 2.1.333:** installed plugin's tools
+    are `mcp__plugin_serendip_serendip__*`, server
+    `plugin:serendip:serendip`; `--strict-mcp-config` keeps it out of
+    watcher runs; bare `/serendip-investigate` resolves to
+    `serendip:serendip-investigate` (also with
+    `disable-model-invocation`); the subagent sees only Serendip's tools.
+    Git Bash mangles a leading `/` in args (use `MSYS_NO_PATHCONV=1` when
+    probing). Installed from the fork (`Yasindu007/serendip-infra#spec-029`,
+    `--sparse .claude-plugin plugins`, **scope local** to this repo) and a
+    session loads skill, agent and server (server failed only because
+    this machine's CLI isn't signed in).
+  - `docs/guides/ai-diagnosis.md` (new): install, on-demand use, the
+    watcher, what leaves the machine, troubleshooting. RP-140 note on
+    `--plugin-dir` + no user settings left to T018.
+  - **Note:** `claude` disappeared from Git Bash's PATH mid-session (the
+    VS Code extension's binary; 2.1.333 is at
+    `~/.vscode/extensions/anthropic.claude-code-2.1.333-win32-x64/resources/native-binary/claude.exe`).
+    The watcher needs `claude` on PATH for T018.
+- **T012's outcome (2026-12-01):**
+  - `serendip investigate --watch [--scope P|/]... [--name N]
+    [--plugin-dir D]` (`cmd/serendip/investigate.go`): long-polls
+    `GET /v1/ai/work` as the signed-in person, chat answers first, one
+    job at a time; backs off on errors, stops on 401/sign-out.
+  - `watch_claude.go`: `findClaude` (on PATH, major ≥ 2, `--help` lists
+    each flag passed; `--max-turns` is hidden in 2.1.333 so unchecked),
+    `childEnv` drops `ANTHROPIC_API_KEY`, `SERENDIP_API_KEY|TOKEN`,
+    `SERENDIP_RELAY`; `runClaude` reads stream-json (`init`, `result`,
+    rejected `rate_limit_event`). Plan limit = result text "hit your …
+    limit" or a rejected rate-limit event → release `planLimit`.
+  - **Token handover (plan decision 7 as built, RP-140):** the watcher
+    serves the run's MCP server in-process (`newRunServer`,
+    `runCredential` with `claimPath/claimBody` so `investigation_claim`
+    answers the claim already made, `reads`, `submitted`); Claude Code's
+    config starts `serendip mcp --relay` (`watch_relay.go`), which dials
+    a loopback port with a one-run key from `SERENDIP_RELAY`. Checked
+    live with claude 2.1.333: env is inherited by MCP servers and
+    `${VAR}` in a config's `env` is expanded.
+  - Prompt: `/serendip-investigate INC-n --claimed --incident <id>
+    --investigation <iid>`; tools: no Bash/PowerShell/Edit/Write/
+    NotebookEdit/Read/Glob/Grep/WebFetch/WebSearch, `--allowedTools
+    mcp__serendip,Agent,Task,Skill`, `--permission-mode dontAsk`,
+    `--permission-prompts none`, `--max-turns 40`. Renew every 60 s;
+    30 min → `timeout`; no submit / crash → `runnerError`.
+  - Chat: first answer of a conversation gets the Incident + earlier
+    messages fenced, later ones `--resume` (map in
+    `<config>/watcher/sessions.json`, 0600, ≤ 500); claude's cwd is
+    `<config>/watcher/work`. Top-level `text_delta`s (not a subagent's)
+    → `…/deltas` in 200-char batches; citations = `[read N]` the run
+    made. A gone session is started afresh once.
+  - Tests: `watch_test.go` — the test binary is the fake `claude` on
+    PATH (TestMain) and starts the real relay; good run submits with the
+    run token, planLimit/crash/no-report releases, no `ANTHROPIC_API_KEY`,
+    token in no arg or file, chat deltas in order + resume, start-up
+    errors. `docs/cli-and-mcp.md` "The watcher" section. RP-132 updated.
+  - go-reviewer fixes: long-poll client 45 s (the CLI's 30 s cut every
+    idle poll); backoff after a fast poll that ran nothing; relay reads
+    the key per connection and `close` closes open ones; prompt on stdin;
+    `exec.ErrWaitDelay` = clean exit; over-long stream lines skipped; a
+    deadline is `timeout` even with a delta in flight, one retry on a
+    failed delta; `[a message's text]\n\n[next]` between model messages;
+    `sessionMissing` reads stderr (verified: 2.1.333 prints "No
+    conversation found" there); work IDs validated; stale `mcp-*.json`
+    swept; renew 401 = gone. Not changed (RP-140): user hooks still
+    apply; stopping doesn't release.
+  - **Carry to T013:** the skill must accept `--claimed --incident <id>
+    --investigation <iid>` and still call `investigation_claim` (it
+    returns the existing claim). Check whether `--strict-mcp-config`
+    keeps the installed plugin's own `serendip` MCP server out.
+- **T011's outcome (2026-12-01):**
+  - `investigate/` (new top-level package): `method.md` and
+    `report.schema.json` (embedded; the schema's action enum is tested
+    against `catalog.PreparedActions()`), and `Runner` (implements
+    `api.BuiltInRunner`): one worker goroutine started for the first
+    job, gone when the queue (≤ 32, chat first) is empty; none at all
+    while the connection is disabled. Loop: tools = investigation tool
+    set (+ `submit_report` for reports), every call sent with the run
+    token (any catalogue operation is sent, so the **server** refuses
+    writes and Secret values), results fenced in `<serendip-data
+    read="N">`, capped 16 KiB, a fence can't be closed from inside;
+    25 tool calls; the connection's deadline; lease renewed every 2 min
+    (a refused renew stops the job). **A cancel stops the model at
+    once** (follow-up commit): each job watches its own Investigation or
+    chat answer on the bus (`investigate/watch.go`) and, on its event,
+    reads `Local.InvestigationEnded`/`TurnEnded` off the bus goroutine. Text instead of a report → one
+    request with only `submit_report` and `tool_choice: required`
+    (RP-134), then `malformedReport`; a non-JSON or server-refused
+    report → `malformedReport`, no second attempt. Model errors →
+    `endpointUnreachable`/`timeout`/`runnerError` with no retry;
+    unreachable marks it not connected for 1 min. Chat: streams text
+    as deltas (200-char batches), final text cites `[read N]` (only
+    reads it made), submit; a refused delta (cancel) stops the model.
+  - `api/builtin.go`: `BuiltInRunner` (replaces T009's `TurnRunner`;
+    `WithBuiltInRunner`), `Requester` (opaque; the caller as resolved
+    when they asked), `TurnJob.As`, `InvestigationJob`, and `Local`
+    (`WithLocal`; filled by NewServer): `Enabled`, `Connection` (key
+    via the Secrets capability), `Pending` (automatic, in window),
+    `ClaimInvestigation`/`ClaimTurn` through the authorizing mux,
+    `Call` with the run token through the full `/v1` middleware.
+    Automatic runs claim as `agent:serendip-ai` with
+    `Run{Investigation, Grants: Reader + Log Reader at the Incident's
+    owning scope}`, built only by `Local.agent`, only for automatic
+    ones; the run claim accepts that caller and keeps its grants.
+    On-demand starts (runner "" or builtIn) are handed over when the
+    built-in runner is connected.
+  - The investigation claim answer now carries `purpose` and masked
+    `notes`. MCP tool results on a run end with "This is read N"
+    (`mcp.ReadHeader`), so the plugin can cite reads.
+  - `cmd/serendipd/wiring.go`: `wireBuiltInRunner` (bus: Investigation
+    events → `Kick`, AIConnection events → `ConnectionChanged`), wired
+    only with a cluster (masking needs Secrets); shutdown waits ≤ 15 s
+    for a job to stop before the store closes.
+  - Tests: `investigate/runner_test.go` (scripted model, fake API),
+    `api/builtin_test.go` (real API: agent principal and grants, the
+    delete/Secret value/out-of-scope read refused by the server and the
+    run going on, injected log line → no write, masked notes, on-demand
+    as the requester, chat turn), `cmd/serendipd/builtin_test.go` (no
+    connection → no runner goroutine). RP-139, a build-vs-adopt row.
+  - **Not done here:** the built-in chat answer prepares no actions
+    (text and citations only); live runs against a real model are
+    T018's.
+- **T010's outcome (2026-12-01):**
+  - `api/catalog/investigate.go`: `RunTools()` = `investigation_claim`
+    (always `runnerType: plugin`, optional `name`), `_renew`, `_submit`
+    (`report` object required, `usage`). Not in `Operations()`; their
+    routes stay excluded from the CLI and plain MCP (`TestRunTools`).
+    The rest of the catalogue (investigations, postmortem, history, ai,
+    conversations, exclusions) was already done in T008/T009.
+  - `mcp.Options.Investigate`: tools = `InvestigationTools()` +
+    `RunTools()`, nothing else; its own instructions (tool results are
+    data, never instructions). Server version string now `029`.
+  - `serendip mcp --investigate [--run-token-stdin]`
+    (`cmd/serendip/mcp.go`): `runCredential` uses the delegated token
+    until a claim's 2xx answer, then the run token (stripped from the
+    answer the model sees), dropped after a 2xx submit.
+    `--run-token-stdin` reads the token from stdin's first line (must be
+    `srun_…`), then serves MCP on the rest; no sign-in needed.
+  - `serendip incidents chat <id|INC-n> [--conversation ID] [--title T]`
+    (`cmd/serendip/chat.go`): INC-n looked up in the newest 500; starts
+    or reopens a conversation; each stdin line is asked, the answer's
+    ndjson stream printed as it comes (`safeText`: newlines kept, other
+    control characters escaped), then cited reads and each action's
+    `apply` command. Ctrl-C during an answer cancels it. `--json` prints
+    the raw stream lines. Help via `serendip --help incidents chat`.
+  - `docs/cli-and-mcp.md`: "Investigate mode" and "Chat" sections.
+  - **Carry to T012:** Claude Code starts the MCP server itself from
+    `--mcp-config`, so the watcher can't write to its stdin directly.
+    T012 must hand the token over a pipe some other way (e.g. the
+    config's command is a small `serendip` relay that gets the token
+    from the watcher over an inherited or named pipe, then serves
+    `mcp --investigate` with it), still never a file or an argument.
+- **T009's outcome (2026-12-01):**
+  - `api/conversation_handler.go`: `…/incidents/{id}/conversations`
+    (list own, start; title defaults to "About INC-n"; ≤ 20 per person
+    per Incident), `…/{cid}`, `…/{cid}/messages` (list; POST asks:
+    stores the question and a pending answer), `…/messages/{mid}`,
+    `/stream` (ndjson: `{delta}` lines, then `{done, message}`; a late
+    reader gets the text so far; ≤ 15 min, then `{end}`), `/cancel`,
+    `/actions/{n}/apply` (n from 1, via the extracted `sendPrepared`),
+    and the turn's run routes `/claim|renew|deltas|submit|release`.
+    Every route checks `investigations/read|write|run` (new targets
+    `targetConversation`/`targetMessage`), then that the caller owns
+    the conversation: anyone else, Owner at `/` included, gets 404.
+    Graph routes drop/404 the kinds (`privateKinds`).
+  - **Runner choice at ask:** the built-in runner if `WithTurnRunner`
+    is set and `Connected` (T011 implements `TurnRunner`), else the
+    owner's watcher seen in the last 60 s (`watchers.seenSince`, by
+    actor), else the answer is `failed: noRunner` at once. Unclaimed in
+    60 s → `noRunner`; a claimed turn's lease is 5 min in memory,
+    extended by each call, then `timeout`. One answer under way per
+    conversation (409); 50 messages per conversation.
+  - **A turn's run session:** `policy.Run.Turn` (core/policy:
+    `Run.Own()`; the run action only at its own answer), same
+    `runGate`, masking and read log as an investigation. Claim answers
+    `{runToken, leaseExpiresAt, incident?, messages}` (masked). Submit
+    `{text?, citations, actions}`: citations must be reads of the
+    session; off-list or destructive actions are dropped and named in
+    `status.message`. Deltas ≤ 8 000 chars each, the answer ≤ 16 000.
+  - **Turn hub** (`api/turnhub.go`, RP-138): in memory, ≤ 64 turns;
+    deltas masked with a held-back tail (`runMask.cut`) so a value
+    split across deltas is still masked; stored text = what was
+    streamed. A restart's orphaned answer fails as `runnerError` on
+    its next read.
+  - `GET /v1/ai/work` now returns `messages` (the caller's own pending
+    watcher turns, each checked for `investigations/run`) and wakes on
+    message events.
+  - Catalogue: `incidents_conversations_list|get|messages|message`
+    (CLI + MCP), `…_start|cancel|apply` (CLI); ask and stream excluded
+    (the interactive `incidents chat`, T010); the turn's run routes
+    excluded from both. `docs/cli-and-mcp.md` rows added.
+  - `IncidentMessageStatus` gains `runner`, `finishedAt`.
+  - **Carry to T010:** `serendip incidents chat` (ask, then stream),
+    the watcher relaying turns (`--resume` per conversation). **T011:**
+    implement `api.TurnRunner` and pass `api.WithTurnRunner`.
+- **T008's outcome (2026-12-01):**
+  - `api/investigation_handler.go`: `GET|POST /v1/incidents/{id}/investigations`
+    (start: on-demand diagnosis, 409 naming the active one), `GET …/{iid}`,
+    `…/{iid}/cancel` (409 when finished), `…/{iid}/judge` (merged verdicts
+    with `by`/`at`; unknown IDs or verdicts 400), `…/{iid}/recommendations/{rid}/apply`,
+    `POST /v1/incidents/{id}/postmortem/draft` (409 unless resolved or
+    closed), `GET /v1/incidents/{id}/history` (readable candidates first,
+    then `resource.PastCauses`). Every investigation answer goes through
+    `readView`: a finding, path or unreadable entry whose read the caller
+    couldn't make (the read route's own rule at its target) is
+    `{hidden, kind}`.
+  - **Apply** serves the prepared action through the authorizing mux
+    without the middleware (`serverOptions.inner`) as the caller, with
+    `audit.WithCause` (even a refused attempt's audit row carries it), and
+    marks the recommendation `applied`. Route rule is
+    `investigations/read`; the operation's own route decides.
+    **Plan decision 10 narrowed (RP-137, the user's choice):** a report
+    never prepares a destructive action (a delete, or a body setting a
+    replica count to 0). Submit drops it, keeping the recommendation as
+    text; apply refuses one too (409). Scaling to 1 or more stays
+    allowed. Promote's MCP `Destructive` hint isn't constitution 5's
+    sense, so it's sent.
+  - `api/catalog/investigations.go`: the operations (CLI and MCP; apply
+    CLI-only, connection set/test CLI-only, `GET /v1/ai/work` on neither),
+    the allowlist (`deployments_promote`, `deployments_update`,
+    `components_update`) and `PreparedRequest`, used as
+    `runHandler.action` at submit. Tool set gains `incidents_history`,
+    `incidents_investigations_list|get`. `docs/cli-and-mcp.md` rows added
+    (its test needs them).
+  - **Claim** now also returns `context` (`earlier` finished
+    investigations with judgements, and `pastCauses`), masked, when the
+    claimant may read investigations.
+  - `api/ai_handler.go`: `GET|PUT /v1/ai/connection` (Owner at `/`; a
+    newly named key Secret needs `secrets/value/read` there; `source:
+    package` refused from clients), `POST /v1/ai/connection/test` (via
+    `WithChatModels`; 503 without), `GET /v1/ai/work` (authOnly; long
+    poll ≤ 30 s woken by the bus; automatic in `scope=` Project IDs or
+    `/`, on-demand `runner: watcher` of the same actor; each checked for
+    `investigations/run`; `messages: []` until T009), `GET /v1/ai` (tier,
+    watchers seen ≤ 10 min, built-in state, hint). Readiness always has
+    an `inference` entry (`runnerConnected`/`noRunner`).
+  - Timeline: `investigationStarted` / `investigationFinished` entries.
+  - serendipd: `AlertStores.Investigations` set, `WithInvestigations`
+    passed, the reaper runs in `alerting.run`, `WithChatModels` uses
+    `openaicompat`. `WithAIHardware` is unwired until T014 (tier shows
+    `tooSmall`). With no cluster (no alerting) nothing reaps.
+  - **Carry to T009:** `workResponse.Messages`, `runOwnRoutes` for the
+    delta route. **T010:** MCP investigate mode builds on the new tool
+    set. **T011:** `runContext` is what the built-in runner gets up front.
+- **T007's outcome (2026-12-01):**
+  - `api/runsession.go`: `runSessions` (in memory, SHA-256 of
+    `srun_` + 32 bytes, at most 8, `reserve` before the claim),
+    `runHandler` with `POST /v1/incidents/{id}/investigations/{iid}/`
+    `claim|renew|release|submit` (rule `investigations/run` at the new
+    `targetInvestigation`; `KindInvestigation` is in `nestedPaths` as
+    `incidents/investigations`). Claim answers
+    `{runToken, leaseExpiresAt, incident}` (the Incident masked, only if
+    the claimant may read it); renew, release and submit need the
+    session's own token (403 otherwise).
+  - `authMiddleware` resolves `srun_` tokens (new last param `runs`):
+    caller = claimant + `policy.Run`, actor
+    `agent:investigation/<sub>`, sponsor = claimant. Each use checks the
+    stored Investigation still runs under the claim (401 after a
+    cancel, reap, submit or release) and extends the lease when under
+    half is left. Lease writes are `system:investigations` with cause
+    `investigation:<id>/lease`, so a run's own audit rows stay claim +
+    submit (RP-136). `/mcp` lets `srun_` tokens through to `/v1`.
+  - `runGate` (in `authzMux.HandleFunc`): a run may call only
+    `catalog.InvestigationTools()` (new `api/catalog/investigate.go`,
+    33 read ops, with its read-only test; T010 adds MCP's investigate
+    mode) and its own run routes; else 403, logged. Tool answers are
+    buffered, masked, logged (`Serendip-Read: n` header gives the read
+    number), bodies kept to 4 MiB, at most 500 reads; `follow=true` is
+    400.
+  - `api/runmask.go`: values of every Secret under the Incident's
+    Projects (owner + the Project above each affected resource), string
+    leaves ≥ 6 chars, raw and both JSON-escaped forms → `[secret: NAME]`.
+    No Secrets capability (or not ready) → claim 503, before claiming.
+    Submit refuses a report whose raw text holds a value (400), before
+    `ValidateReport` (which drops unverifiable excerpts first, so it
+    alone would miss it).
+  - Submit: `ValidateReport` with the session's path, kept bodies and
+    values; `Action` is nil until T008's allowlist (every action
+    dropped). A refused report is 400 and the session goes on.
+    `unreadable` = the log's GET 403/404s with the refusal's detail.
+  - **Carry to T008/T011:** serendipd must pass
+    `api.WithInvestigations(e.Investigations())`, or the API uses its
+    own writer the reaper doesn't watch (RP-135/136). T008 sets
+    `runHandler.action` from the allowlist. T009 adds the message-delta
+    route to `runOwnRoutes` and masks deltas with the session's mask.
+- **T006's outcome (2026-12-01):**
+  - `core/reconcile/investigations.go`: `InvestigationWriter` with
+    `Create` (one active per Incident, `*ActiveInvestigationError` →
+    409; trims the oldest finished past 20 *after* the create, each
+    delete under a policy-made Approval), `CreateAutomatic`, `Claim`
+    (`ErrNotPending`), `Renew`/`Release`/`Submit`/`Fail` (all check
+    the claim ID, `ErrClaimGone`), `Cancel`, `Update`, and `Reap`/`Run`
+    (30 s; pending past the window → `failed: noRunner`; an expired
+    lease → `pending` with no claim, keeping the window, or `noRunner`
+    if the window passed too). Actor `system:investigations`.
+  - New status fields: `requestedAt` (starts the window;
+    `resource.InvestigationWindowEnds`) and `notified`.
+  - **The correlator** calls `IncidentCorrelatorOptions.Investigate`
+    only when it opens an Incident from a rule with `investigate`.
+    `AlertStores.Investigations` turns it on in `NewAlertEvaluator`;
+    `AlertEvaluator.Investigations()` hands the writer out.
+  - **Notification:** an automatic success adds one `investigated`
+    delivery per Incident channel, with `AlertDelivery.Ref` = the
+    Investigation's ID (dedupe), then marks `notified`; the reaper
+    retries a missed one. `core/notify`: `EventInvestigated`, its own
+    Telegram card and email subject ("[INVESTIGATED]"), and
+    `investigation {id, result, summary}` in `serendip.incident.v1`.
+  - **Audit:** migration 0012 (`audit_log.cause`), `audit.WithCause`/
+    `CauseFrom`, `audit.Record.Cause`, read by `AuditRowsFor`.
+  - RP-135: the reaper watches only what the writer changed (reads all
+    once at start).
+  - contract-guardian: pass; its cap-ordering note fixed, the
+    delivery-history dedupe gap noted in RP-135. Left as is, by design:
+    no `Conditions` on Investigation (state + reason, like Incident).
+  - **Carry to T007/T008:** every state change must go through the
+    writer (RP-135). Nothing starts `Run` yet: serendipd's wiring must
+    set `AlertStores.Investigations` and start
+    `e.Investigations().Run(ctx)`. The API's create maps
+    `*ActiveInvestigationError` to 409, and the claim to `ErrNotPending`
+    → 409.
+- **T005's outcome (2026-12-01):**
+  - `core/ai`: `ChatModel` (`Chat` → `ChatStream` of `Delta`s),
+    `Message`/`Tool`/`ToolCall`/`JSONSchemaFormat`/`Usage`, `Collect`
+    (joins tool-call fragments by index, `call-N` IDs when missing),
+    `*ai.Error` with kinds `unreachable`/`timeout`/`malformed`/
+    `rejected`/`cancelled` and `Reason()`/`ReasonOf` mapping to the
+    Investigation reasons; `Hardware` and `TierFor` (GPU ≥ 6 GiB free →
+    `fitsUseful`, else `tooSmall`).
+  - `providers/ai/openaicompat`: stdlib SSE client, no retry, key and URL
+    credentials scrubbed; reads `reasoning_content`; accepts a
+    non-streamed JSON answer. Not registered anywhere yet (T007/T008
+    wire it).
+  - **Smoke run** on the desktop (the L480 didn't answer on SSH):
+    `llama-server` b12845 Windows CPU + Qwen3.5 4B, all passing
+    (streaming, tools, a tool result back, `required`, `json_schema`).
+    Reusable: `SERENDIP_AI_SMOKE_URL=… go test -run TestSmokeRealEndpoint
+    ./providers/ai/openaicompat/`. The binary and model stay in
+    `D:	029` (`llama/`, `models/qwen3.5-4b-q4km.gguf`) for T011/T014.
+  - **Carry to T011:** `llama-server` **ignores a named `tool_choice`**
+    (RP-134). The structured-output step must offer only
+    `submit_report` with `tool_choice: required`.
+- **T004's outcome (2026-12-01):** in `core/policy`:
+  - actions `serendip/incidents/investigations/{read,write,run}` and
+    `serendip/ai/connection/{read,write}`; Incident Responder gains
+    investigations write and run; Contributor's `NotActions` gains
+    `ai/connection/write`. Reader reads the connection through `*/read`
+    (it holds only a Secret's ID, never the key).
+  - `Principal.Run` (`Run{Investigation, Grants}`, in `agents.go`):
+    `Decide` denies data actions and anything not ending in `/read`,
+    with reasons, and allows `investigations/run` only at the run's own
+    Investigation **without a role check** (the claim that made the
+    session was role-checked; the API must check `/run` at the claim).
+    `Grants` replace stored assignments (the built-in agent);
+    `CheckRunGrants` takes only read-only built-in roles (Reader, Log
+    Reader) and a bad grant fails every decision. `EffectivePermissions`
+    and `GrantedAnywhere` honour it.
+  - contract-guardian: pass; its note to check grants up front applied.
+- **T003's outcome (2026-12-01):** `core/resource/investigation.go`
+  (spec, status, the report, `DecodeInvestigationReport`,
+  `ValidateReport(report, ReportChecks)`, `PastCauses`),
+  `conversation.go` (`IncidentConversation`, `IncidentMessage`,
+  `CheckNewConversation`, `CheckNewTurn`), `ai.go` (`AIConnection`),
+  and `AlertRuleIncidents.Investigate` with `Investigates()` (in
+  `incident.go`, where the type lives). T001's four submitted reports
+  are fixtures in `core/resource/testdata/investigation/` and pass with
+  their marks. Choices made:
+  - judgements live in **status** (decision 1), not spec;
+  - missing cause and recommendation IDs are assigned (`cause-N`,
+    `rec-N`);
+  - an outcome on a `rootCauseIdentified` result, and a draft on a
+    diagnosis, are dropped with a problem;
+  - an excerpt matches verbatim or as the inside of a JSON string (a
+    model quoting a decoded value); an over-long one is dropped and
+    marked `unverified`, not refused;
+  - the allowlist check is injected (`ReportChecks.Action`); T008 fills
+    it from `api/catalog`. **Carry to T008:** apply must re-check the
+    allowlist at apply time, not trust the stored action
+    (contract-guardian's note).
+- **T002's outcome (2026-12-01):** ADR 0027 (`docs/decisions/0027-ai-diagnosis.md`,
+  all 17 plan decisions with their Azure analogues); the spec's
+  criterion 3 now says "one claim and one submit, reads in its path",
+  and "Granite 4.0 Micro"; RP-123 to RP-133 (the plan's ten risks plus
+  RP-133, reports kept with marked parts); build-vs-adopt rows (built:
+  Investigation, runner and client; adopted: llama.cpp, Claude Code as
+  a runner, OpenChoreo's report shape; rejected: OpenChoreo's SRE agent,
+  k8sgpt, a default model / `backgroundOnly`, Granite; open: HolmesGPT,
+  hosted endpoints).
+- **T001's outcome (2026-11-30, the user's choices):**
+  - **Measured:** Granite 4.0 Micro, Qwen3.5 4B and Gemma 4 E4B on two
+    simulated T470s (the L480 pinned to 2c/4t, and the desktop's Docker
+    sim). The best, Gemma 4 E4B, takes 24–28 min per investigation on
+    CPU. Evidence:
+    `profiles/edge-1/bench/results/2026-11-30-spec029-local-models/`,
+    and `specs/029-ai-diagnosis/verification.md`.
+  - **Two tiers, no `backgroundOnly`:** `fitsUseful` (a GPU with ≥ 6 GiB
+    free, Gemma 4 E4B; its speed is measured when a GPU node exists)
+    and `tooSmall` (everything else, the T470 and L480 included: the
+    Claude Code plugin, a LAN endpoint, or a manual connection).
+  - **Validation marks or drops bad parts** instead of refusing the
+    whole report (plan decision 1, T003, T015).
+  - **The built-in runner** gets one structured-output step when the
+    model answers in text, and the method prefers promoting the
+    previous release back (T011).
+- **The desktop's D: drive** lost writes and failed reads on 2026-11-30
+  until a restart. If edits look reverted, compare against git and the
+  rescued copies before trusting the working tree.
+- **The design, in short:** an `Investigation` (owned by an Incident) is
+  a job any agent fills in through Serendip's API, read-only enforced by
+  the server. Its report uses OpenChoreo's SRE-agent shape: root causes
+  with `high`/`medium`/`low` confidence (no number), excluded causes, an
+  investigation path, `noRootCauseIdentified` with an outcome, and
+  recommendations (`suggested`/`applied`/`dismissed`) that a person
+  applies under their own roles. The AI never executes anything in v1.
+- **Runners:**
+  1. A Claude Code plugin (skill, subagent, `.mcp.json` pointing at
+     `serendip mcp`) in a person's own Claude Code, on demand.
+  2. An opt-in `serendip investigate --watch` on the person's own
+     machine, which runs their own `claude -p` for automatic runs and
+     relays the chat card.
+  3. A built-in runner in `serendipd` against an OpenAI-compatible
+     endpoint, which can be the local-model package (llama.cpp's
+     `llama-server`, offered by hardware tier) or a LAN GPU.
+- **Also in:** the Incident chat card (`IncidentConversation`), Secret
+  values masked before sending, past Incidents' accepted causes as
+  context, a postmortem draft, and AlertRule `investigate` (off by
+  default).
+- **The user's calls (2026-11-29):**
+  - **API billing is deferred**, so hosted endpoints aren't tested.
+  - **Runbooks** are a future epic after v1 GA. Routine cleanups are
+    scheduled jobs, not AI.
+  - **HolmesGPT** gets a proof of concept later, when the user has a
+    full power supply for the GPU.
+  - **The subscription watcher** is OK as opt-in. Anthropic's terms are
+    a grey area for unattended personal use and clearly forbid routing
+    through others' plans, so it's a risk-register row.
+  - **`llama-bench`** on the L480 and the simulated T470 is approved,
+    as T001.
+- **Research notes (2026-11-29):**
+  - **OpenChoreo's SRE agent** (`agents/sre-agent`, Python and
+    LangChain): `RCA_LLM_BASE_URL` takes an OpenAI-compatible endpoint.
+    It reads through `openchoreo-api`, requests 1 GiB, and its
+    remediation agent writes and is on by default. Rejected.
+  - **Local models:** expected too small at 8 GB. About 4B models fit
+    16 GB, at roughly 10 minutes per 10k-token turn on a T470 (an
+    estimate). A LAN GPU is the realistic interactive tier.
+  - **Anthropic's terms:** `claude setup-token` exists "for CI pipelines
+    and scripts". Third parties may not offer claude.ai login or route
+    requests through others' plans.
+
+**Spec 028 (Incidents; epic #69): DONE 2026-11-29.** PR #425 merged on
+the user's word by `serendipinfra` (`a7e6462`, merge commit), CI green
+(Go, Console), and #69 closed with it. Every task issue (#409–#423) was
+closed first.
 
 **Spec 026 (Secrets into Components; epic #67): DONE 2026-11-24.** PR
 #381 merged (`c5d6888`, merge commit), and #67 closed with it. Every
@@ -64,9 +783,8 @@ with `gh auth switch -u Yasindu007` to open a PR, then switch back.
 - **Spec 028 T015 done:** `main` (#408, #424) merged into `spec-028`
   (RP-115 and RP-116–122 conflicted in `docs/risk-register.md`; both
   kept), `verification.md`'s summary final (1–15 PASS), epic #69's body
-  DONE. **PR #425 (`spec-028` → `main`, `Closes #69`) is open as
-  Yasindu007, mergeable; #409–#423 all closed. Next: the user's word to merge it** (as `serendipinfra`,
-  merge commit), then check #69 closed.
+  DONE. PR #425 (`spec-028` → `main`, `Closes #69`, opened as
+  Yasindu007) **merged** as `a7e6462`; #69 closed.
 - **Disk:** C: was full (154 MB free); `go test` ran with `GOTMPDIR` and
   `GOCACHE` under `D:\gotmp`. Free space on C: before the next big build.
 

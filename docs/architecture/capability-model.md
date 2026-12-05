@@ -56,7 +56,7 @@ escape hatch").
 | Ticketing / ITSM | No | Native Serendip Incidents (built in spec 028, ADR 0026; `operations.md` "Incidents") | Zammad, GLPI, ServiceNow, Jira |
 | API analytics | No | Native (via kgateway/Envoy + OTel) | Moesif adapter |
 | Compute (VM) | No | *not v1* | Harvester (KubeVirt) — see `deployment-profiles.md` |
-| AI inference | Yes | *unresolved* | See `ai-operations.md` open questions |
+| AI inference (`inference`, optional) | No | None bundled (ADR 0027). The local-model package, llama.cpp's `llama-server` (`providers/ai/llamacpp`), is offered only where a GPU has ≥ 6 GiB free | Any OpenAI-compatible endpoint (`providers/ai/openaicompat`: Ollama, vLLM or `llama-server` on a LAN, or hosted). Investigations also run without it, through a person's own Claude Code (`ai-operations.md`) |
 
 Capabilities marked "Required: Yes" must have at least a working default at
 `edge-1` (see `deployment-profiles.md`); "No" capabilities are enabled only
@@ -74,7 +74,7 @@ makes the rest of the platform coherent:
 | Alerting, SLO/SLI, error budgets | — (visualized via observability backend, semantics owned natively). **Alerting is built (spec 024, ADR 0022):** `serendipd` evaluates rules against the Observability capability (`ObservabilityProvider.EvaluateCondition`) and sends Telegram, email and signed webhooks through `core/notify`. There's no Notification capability or provider registry entry: these are protocols, not installed products; a paid channel (SMS, voice) or a second chat protocol arrives as a provider. Other tools are reached through the webhook (n8n, Node-RED, Apprise API). SLOs aren't built yet |
 | Incident management, runbooks, postmortems | ServiceNow, Jira, PagerDuty, Zammad, GLPI |
 | Change intelligence, resource/service graph | — |
-| AI diagnosis/recommendation/approval | — |
+| AI diagnosis/recommendation/approval | — (built in spec 029, ADR 0027: the Investigation is native, and any agent fills it in through the API; `ai-operations.md`) |
 
 This split is deliberate: Serendip owns the *semantics* (what an Incident is,
 what counts as a change, how SLO burn rate is computed) while letting the
@@ -101,9 +101,11 @@ hosting the implementation.
   - SigNoz measured +1,801 MiB and +2,068 MiB.
 
   T013 confirms the figure on the reference laptop.
-- **AI inference backend** (local model runtime + model choice) was only
-  discussed speculatively (e.g. Ollama + a Qwen-class model as one example)
-  and was never settled. See `ai-operations.md`.
+- ~~AI inference backend~~ — resolved: ADR 0027 (spec 029). No backend
+  or model is bundled; the capability (`core/ai`) has one provider for any
+  OpenAI-compatible endpoint, and the local-model package is offered only
+  at the `fitsUseful` hardware tier, since CPU-only nodes measured too
+  slow (RP-130). See `ai-operations.md`.
 - ~~Application platform (OpenChoreo) and Identity (Thunder) defaults lacked
   ADRs~~ — resolved: see ADR 0005 and ADR 0006. Both carry explicit
   risk/fallback conditions (governance, resource footprint, maturity)

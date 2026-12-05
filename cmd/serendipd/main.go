@@ -152,12 +152,28 @@ func run() error {
 	if kube != nil {
 		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing)
 		serverOpts = append(serverOpts, api.WithNotifier(alerts.client, alerts.secrets), api.WithRuleEvaluated(alerts.evaluator.LastEvaluated),
-			api.WithIncidentDelivery(alerts.delivery.EnqueueIncident), api.WithIncidentCorrelator(alerts.evaluator.Incidents()))
+			api.WithIncidentDelivery(alerts.delivery.EnqueueIncident), api.WithIncidentCorrelator(alerts.evaluator.Incidents()),
+			api.WithInvestigations(alerts.evaluator.Investigations()))
 	}
 	if kube != nil {
 		serverOpts = append(serverOpts, api.WithDirectory(kube.directory), api.WithRuntime(kube.runtime), api.WithConfigSchemas(kube.schemas), api.WithPlatformView(kube.platformView), api.WithPackages(kube.packages), api.WithBuilds(kube.builds), api.WithObservability(kube.observability), api.WithTracing(kube.tracing), api.WithNetworking(kube.network.Facts), api.WithSecretsStatus(kube.secrets), api.WithSecretEnvChanged(kube.secretEnvChanged), api.WithResourceMetadata(api.ResourceMetadata{
 			Issuer: kube.issuer, CLIClient: thunderid.ClientID, AssistantClient: thunderid.DelegateClientID,
 		}), api.WithMCP())
+	}
+	// The inference capability (spec 029): the connection test reaches the
+	// endpoint through the OpenAI-compatible provider.
+	models := openAICompatible
+	if kube != nil {
+		models = kube.models
+		serverOpts = append(serverOpts, api.WithAIHardware(kube.hardware.hardware))
+	}
+	serverOpts = append(serverOpts, api.WithChatModels(models))
+	// The built-in runner (spec 029 T011) needs the Secrets capability:
+	// a run is never sent unmasked.
+	var runner *builtInRunner
+	if kube != nil {
+		runner = wireBuiltInRunner(bus, models)
+		serverOpts = append(serverOpts, runner.serverOptions()...)
 	}
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.Addr = addr
@@ -206,6 +222,7 @@ func run() error {
 		// Setup goroutines touch only the cluster API and the registry,
 		// never the store, so shutdown doesn't wait for them.
 		kube.plan.start(ctx, newTracker(registry, setupBackoff, capStorage, capSecrets, capGateway, capAppPlatform, capIdentity))
+		runner.runner.Start(ctx)
 	} else {
 		log.Print("serendipd: all capabilities ready")
 	}
@@ -215,6 +232,9 @@ func run() error {
 		log.Print("serendipd: shutdown signal received")
 		<-engineDone
 		waitAlerts(alertsDone)
+		if runner != nil {
+			runner.waitIdle()
+		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := srv.Shutdown(shutdownCtx); err != nil {
@@ -225,6 +245,9 @@ func run() error {
 	case err := <-errCh:
 		stop()
 		waitAlerts(alertsDone)
+		if runner != nil {
+			runner.waitIdle()
+		}
 		if err != nil {
 			return fmt.Errorf("serve: %w", err)
 		}
@@ -232,6 +255,9 @@ func run() error {
 	case err := <-engineErrCh:
 		stop()
 		waitAlerts(alertsDone)
+		if runner != nil {
+			runner.waitIdle()
+		}
 		return fmt.Errorf("reconcile engine: %w", err)
 	}
 }

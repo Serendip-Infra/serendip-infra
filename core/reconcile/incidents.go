@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"slices"
 	"sync"
 	"time"
@@ -42,7 +43,11 @@ type IncidentCorrelatorOptions struct {
 	// (nil: it doesn't notify).
 	Rules    store.Store[resource.AlertRuleSpec, resource.AlertRuleStatus]
 	Channels store.Store[resource.NotificationChannelSpec, resource.NotificationChannelStatus]
-	Now      func() time.Time
+	// Investigate starts the automatic Investigation of an Incident opened
+	// by a rule with investigate on (spec 029 plan decision 9;
+	// InvestigationWriter.CreateAutomatic). Nil: none is started.
+	Investigate func(ctx context.Context, ruleID, incidentID string) error
+	Now         func() time.Time
 }
 
 // IncidentCorrelator places Alerts into Incidents.
@@ -144,6 +149,12 @@ func (c *IncidentCorrelator) Place(ctx context.Context, r resource.AlertRule, a 
 	created, err := c.writer.create(ctx, inc)
 	if err != nil {
 		return Placed{}, fmt.Errorf("reconcile: incidents: open for rule %s: %w", r.Metadata.ID, err)
+	}
+	// Only an opening starts one: a joining Alert never adds a second.
+	if r.Spec.Investigates() && c.o.Investigate != nil {
+		if err := c.o.Investigate(ctx, r.Metadata.ID, created.Metadata.ID); err != nil {
+			log.Printf("reconcile: incidents: %s opened without its automatic investigation: %v", created.Metadata.Name, err)
+		}
 	}
 	return Placed{IncidentID: created.Metadata.ID, Opened: true}, c.mark(ctx, a.Metadata.ID, created.Metadata.ID)
 }

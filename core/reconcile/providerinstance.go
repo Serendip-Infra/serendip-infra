@@ -91,6 +91,12 @@ type Package struct {
 	// AlertRules are the rules the package keeps for itself while it's
 	// installed (specs/024-alerts plan decision 4).
 	AlertRules []BuiltInAlertRule `json:"-"`
+	// Fits, when set, says why the cluster's hardware can't take the
+	// package, or nil when it can (the local-model package needs a GPU,
+	// specs/029-ai-diagnosis plan decision 14). A package that doesn't fit
+	// isn't offered: it can't be installed, and the list says why. An
+	// installed package isn't removed when it stops fitting.
+	Fits func(ctx context.Context) error `json:"-"`
 }
 
 // BuiltInAlertRule is a rule a package keeps: created, owned by its
@@ -115,6 +121,20 @@ func (p Package) Installable() error {
 	}
 	if err := p.Requirements.Validate(); err != nil {
 		return fmt.Errorf("package %s can't be installed: %v", p.Provider, err)
+	}
+	return nil
+}
+
+// Offered reports why the package can't be installed here, now: not
+// installable in this build, or not fitting the hardware; nil if it can.
+func (p Package) Offered(ctx context.Context) error {
+	if err := p.Installable(); err != nil {
+		return err
+	}
+	if p.Fits != nil {
+		if err := p.Fits(ctx); err != nil {
+			return fmt.Errorf("package %s isn't offered here: %w", p.Provider, err)
+		}
 	}
 	return nil
 }

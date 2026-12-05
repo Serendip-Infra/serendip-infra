@@ -143,6 +143,14 @@ type podStatus struct {
 				Reason string `json:"reason"`
 			} `json:"terminated"`
 		} `json:"state"`
+		// LastState is the container's previous run, when it restarted:
+		// why it ended (OOMKilled, Error) and its exit code.
+		LastState struct {
+			Terminated *struct {
+				Reason   string `json:"reason"`
+				ExitCode int    `json:"exitCode"`
+			} `json:"terminated"`
+		} `json:"lastState"`
 	} `json:"containerStatuses"`
 }
 
@@ -155,8 +163,14 @@ func podHealth(pod kubernetes.Object) (health, message string) {
 	var notes []string
 	restarts, ready := 0, len(st.ContainerStatuses) > 0
 	health = "Healthy"
+	var lastExit []string
 	for _, c := range st.ContainerStatuses {
 		restarts += c.RestartCount
+		if t := c.LastState.Terminated; t != nil && c.RestartCount > 0 {
+			// Why the previous run ended (spec 029 T018: an out-of-memory
+			// restart showed only as a count, so no runner could name it).
+			lastExit = append(lastExit, strings.TrimSpace(t.Reason+" (exit "+strconv.Itoa(t.ExitCode)+")"))
+		}
 		ready = ready && c.Ready
 		if w := c.State.Waiting; w != nil && w.Reason != "" && w.Reason != "ContainerCreating" {
 			health = "Degraded"
@@ -173,6 +187,9 @@ func podHealth(pod kubernetes.Object) (health, message string) {
 	}
 	if restarts > 0 {
 		notes = append(notes, "restarts: "+strconv.Itoa(restarts))
+	}
+	if len(lastExit) > 0 {
+		notes = append(notes, "last exit: "+strings.Join(lastExit, ", "))
 	}
 	return health, strings.Join(notes, "; ")
 }

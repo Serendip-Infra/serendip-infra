@@ -78,6 +78,16 @@ const (
 	// the comment. A comment that isn't the Incident's is decided at the
 	// Incident, and the handler answers 404.
 	targetIncidentComment
+	// targetInvestigation is the Investigation named by {iid}, beneath the
+	// Incident named by {id} (spec 029). One that isn't the Incident's is
+	// decided at the Incident, and the handler answers 404.
+	targetInvestigation
+	// targetConversation is the conversation named by {cid}, beneath the
+	// Incident {id}; targetMessage the message {mid} beneath it (spec 029
+	// plan decision 16). Either is decided at its owner when it isn't
+	// beneath it.
+	targetConversation
+	targetMessage
 )
 
 // rule is one route's authorization requirement.
@@ -152,6 +162,8 @@ var nestedPaths = map[resource.Kind]string{
 	// An Incident's comments are written and deleted beneath it (spec 028
 	// plan decision 1), with their own write and delete actions.
 	resource.KindIncidentComment: "incidents/comments",
+	// An Incident's investigations (spec 029 plan decision 1).
+	resource.KindInvestigation: "incidents/investigations",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -295,6 +307,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, alertingRoutes())
 	maps.Copy(t, templateRoutes())
 	maps.Copy(t, incidentRoutes())
+	maps.Copy(t, aiRoutes())
 	for kind, path := range resourcePaths {
 		t["POST /v1/"+path] = rule{action: action(kind, "write"), target: targetParent, kind: kind}
 		t["GET /v1/"+path] = rule{list: true, action: action(kind, "read"), kind: kind}
@@ -350,7 +363,9 @@ func templateRoutes() map[string]rule {
 // it, checked by the handler. Comments are decided at the Incident, which
 // they inherit from, except an edit or delete, decided at the comment.
 func incidentRoutes() map[string]rule {
-	inc, com := resource.KindIncident, resource.KindIncidentComment
+	inc, com, inv := resource.KindIncident, resource.KindIncidentComment, resource.KindInvestigation
+	conv, msg := resource.KindIncidentConversation, resource.KindIncidentMessage
+	runAction := policy.Action{Name: policy.ActionInvestigationsRun}
 	return map[string]rule{
 		"POST /v1/incidents/{id}/status":                 {action: action(inc, "write"), target: targetResource, kind: inc},
 		"POST /v1/incidents/{id}/alerts":                 {action: action(inc, "write"), target: targetResource, kind: inc},
@@ -359,6 +374,68 @@ func incidentRoutes() map[string]rule {
 		"POST /v1/incidents/{id}/comments":               {action: action(com, "write"), target: targetResource, kind: inc},
 		"PUT /v1/incidents/{id}/comments/{commentId}":    {action: action(com, "write"), target: targetIncidentComment, kind: com},
 		"DELETE /v1/incidents/{id}/comments/{commentId}": {action: action(com, "delete"), target: targetIncidentComment, kind: com},
+
+		// A run's own routes (spec 029 plan decisions 2 and 6): the claim
+		// is made with the runner's credential, the rest with the run
+		// token, which core/policy allows only at its own Investigation.
+		"POST /v1/incidents/{id}/investigations/{iid}/claim":   {action: runAction, target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/renew":   {action: runAction, target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/release": {action: runAction, target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/submit":  {action: runAction, target: targetInvestigation, kind: inv},
+
+		// Investigations for people (plan decisions 10, 13 and 15). Apply
+		// needs only read here: the prepared operation is served through
+		// its own route as the caller, whose rule is the real check.
+		"GET /v1/incidents/{id}/investigations":               {action: action(inv, "read"), target: targetResource, kind: inc},
+		"POST /v1/incidents/{id}/investigations":              {action: action(inv, "write"), target: targetResource, kind: inc},
+		"GET /v1/incidents/{id}/investigations/{iid}":         {action: action(inv, "read"), target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/cancel": {action: action(inv, "write"), target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/judge":  {action: action(inv, "write"), target: targetInvestigation, kind: inv},
+		// Raising what a run may read (plan decision 18): person-only in
+		// core/policy, so no agent or run passes it.
+		"POST /v1/incidents/{id}/investigations/{iid}/access":                      {action: policy.Action{Name: policy.ActionInvestigationsAccess}, target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/investigations/{iid}/recommendations/{rid}/apply": {action: action(inv, "read"), target: targetInvestigation, kind: inv},
+		"POST /v1/incidents/{id}/postmortem/draft":                                 {action: action(inv, "write"), target: targetResource, kind: inc},
+		"GET /v1/incidents/{id}/history":                                           {action: action(inc, "read"), target: targetResource, kind: inc},
+
+		// The chat card (plan decisions 12 and 16): investigations/read or
+		// /write, then the handler's owner check (404 for anyone else). A
+		// turn's runner claims with its own credential and writes with the
+		// run token, which core/policy allows only at its own answer.
+		"GET " + chatConversationsPath:                {action: action(inv, "read"), target: targetResource, kind: inc},
+		"POST " + chatConversationsPath:               {action: action(inv, "write"), target: targetResource, kind: inc},
+		"GET " + chatConversationPath:                 {action: action(inv, "read"), target: targetConversation, kind: conv},
+		"POST " + chatConversationPath + "/access":    {action: policy.Action{Name: policy.ActionInvestigationsAccess}, target: targetConversation, kind: conv},
+		"GET " + chatMessagesPath:                     {action: action(inv, "read"), target: targetConversation, kind: conv},
+		"POST " + chatMessagesPath:                    {action: action(inv, "write"), target: targetConversation, kind: conv},
+		"GET " + chatTurnPath:                         {action: action(inv, "read"), target: targetMessage, kind: msg},
+		"GET " + chatTurnPath + "/stream":             {action: action(inv, "read"), target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/cancel":            {action: action(inv, "write"), target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/actions/{n}/apply": {action: action(inv, "read"), target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/claim":             {action: runAction, target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/renew":             {action: runAction, target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/deltas":            {action: runAction, target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/submit":            {action: runAction, target: targetMessage, kind: msg},
+		"POST " + chatTurnPath + "/release":           {action: runAction, target: targetMessage, kind: msg},
+	}
+}
+
+// aiRoutes are spec 029's AI settings (plan decisions 6, 8, 14 and 19).
+// The connection and the masking classes are decided at "/": their writes
+// are Owner-only, as
+// Contributor's NotActions hold them back. The work poll needs only a
+// caller: it answers only the jobs the caller may run.
+func aiRoutes() map[string]rule {
+	read, write := policy.Action{Name: policy.ActionAIConnectionRead}, policy.Action{Name: policy.ActionAIConnectionWrite}
+	settingsRead, settingsWrite := policy.Action{Name: policy.ActionAISettingsRead}, policy.Action{Name: policy.ActionAISettingsWrite}
+	return map[string]rule{
+		"GET /v1/ai":                  {action: read, target: targetRoot},
+		"GET /v1/ai/connection":       {action: read, target: targetRoot},
+		"PUT /v1/ai/connection":       {action: write, target: targetRoot},
+		"POST /v1/ai/connection/test": {action: write, target: targetRoot},
+		"GET /v1/ai/work":             {authOnly: true},
+		"GET /v1/ai/settings":         {action: settingsRead, target: targetRoot},
+		"PUT /v1/ai/settings":         {action: settingsWrite, target: targetRoot},
 	}
 }
 
@@ -450,7 +527,7 @@ func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 		panic(fmt.Sprintf("api: route %q has no authorization rule (api/authz.go routeTable)", pattern))
 	}
 	m.patterns = append(m.patterns, pattern)
-	m.mux.HandleFunc(pattern, m.a.wrap(ru, h))
+	m.mux.HandleFunc(pattern, runGate(pattern, ru, m.a.wrap(ru, h)))
 }
 
 // callerKey carries the authenticated caller as the policy sees it.
@@ -677,16 +754,19 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		}
 		out[0].action = ru.action
 		return out, vid, nil
-	case targetIncidentComment:
-		cid := r.PathValue("commentId")
-		owners, err := a.tree.Owners(ctx, graph.ResourceRef{Kind: resource.KindIncidentComment, ID: cid})
+	case targetIncidentComment, targetInvestigation:
+		kind, cid := resource.KindIncidentComment, r.PathValue("commentId")
+		if ru.target == targetInvestigation {
+			kind, cid = resource.KindInvestigation, r.PathValue("iid")
+		}
+		owners, err := a.tree.Owners(ctx, graph.ResourceRef{Kind: kind, ID: cid})
 		if err != nil {
 			return nil, "", err
 		}
 		if !slices.Contains(owners, graph.ResourceRef{Kind: resource.KindIncident, ID: id}) {
 			return []check{{ru.action, resource.Scope{Kind: resource.KindIncident, ID: id}}}, "", nil
 		}
-		self := resource.Scope{Kind: resource.KindIncidentComment, ID: cid}
+		self := resource.Scope{Kind: kind, ID: cid}
 		if r.Method != http.MethodDelete {
 			return []check{{ru.action, self}}, cid, nil
 		}
@@ -696,6 +776,21 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		}
 		out[0].action = ru.action
 		return out, cid, nil
+	case targetConversation, targetMessage:
+		incident := resource.Scope{Kind: resource.KindIncident, ID: id}
+		conv := resource.Scope{Kind: resource.KindIncidentConversation, ID: r.PathValue("cid")}
+		ok, err := a.owns(ctx, incident, conv)
+		if err != nil || !ok {
+			return []check{{ru.action, incident}}, "", err
+		}
+		if ru.target == targetConversation {
+			return []check{{ru.action, conv}}, conv.ID, nil
+		}
+		msg := resource.Scope{Kind: resource.KindIncidentMessage, ID: r.PathValue("mid")}
+		if ok, err = a.owns(ctx, conv, msg); err != nil || !ok {
+			return []check{{ru.action, conv}}, "", err
+		}
+		return []check{{ru.action, msg}}, msg.ID, nil
 	case targetGraph:
 		kind := resource.Kind(r.PathValue("kind"))
 		if _, ok := actionPath(kind); !ok {
@@ -830,6 +925,15 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		out = append(out, moves...)
 	}
 	return out, id, nil
+}
+
+// owns says whether owner directly owns child.
+func (a *authorizer) owns(ctx context.Context, owner, child resource.Scope) (bool, error) {
+	owners, err := a.tree.Owners(ctx, graph.ResourceRef{Kind: child.Kind, ID: child.ID})
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(owners, graph.ResourceRef{Kind: owner.Kind, ID: owner.ID}), nil
 }
 
 // deleteChecks is what deleting target needs: delete on it, and with

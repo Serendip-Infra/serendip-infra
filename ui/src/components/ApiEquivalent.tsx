@@ -14,10 +14,11 @@ export function formatRequest(req: ApiRequest): string {
   return `${line}\nContent-Type: application/json\n\n${JSON.stringify(req.body, null, 2)}`;
 }
 
-export function ApiEquivalent({ request, open = false }: { request: ApiRequest; open?: boolean }) {
+/** summary names it when it isn't the screen's own request (what Apply would send). */
+export function ApiEquivalent({ request, open = false, summary = "Same request through the API" }: { request: ApiRequest; open?: boolean; summary?: string }) {
   return (
     <details className="api-eq" open={open}>
-      <summary>Same request through the API</summary>
+      <summary>{summary}</summary>
       <pre translate="no">{formatRequest(request)}</pre>
     </details>
   );

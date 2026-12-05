@@ -41,7 +41,7 @@ Serendip is organized into logical planes. Each plane maps loosely to a
 | Infrastructure | Cluster lifecycle, networking, compute/VM, storage provisioning | Adopted providers behind a native abstraction |
 | Observability | Logs, metrics, traces, dashboards | Adopted providers, OpenTelemetry as the common collection layer |
 | Operations | Incidents, alerts, SLOs, runbooks, postmortems, change intelligence | Native — see `operations.md`. Alerts are built (spec 024, ADR 0022), and Incidents (spec 028, ADR 0026) |
-| AI Operations | Diagnosis, recommendation, approval-gated action | Native — see `ai-operations.md` |
+| AI Operations | Diagnosis, recommendation, approval-gated action | Native — see `ai-operations.md`. Diagnosis and recommendation are built (spec 029, ADR 0027): an Investigation any agent fills in, read-only by the server; a person applies |
 
 ## Build vs. adopt
 
@@ -76,6 +76,7 @@ CLI · MCP · unified API.
 | Primary/distributed storage | local-path → Longhorn | ADR 0002 |
 | Database (user workloads) | CloudNativePG (PostgreSQL) | Distinct from the control plane's own SQLite store (ADR 0003) |
 | VM/compute (later) | Harvester (KubeVirt) | Not v1 — see `deployment-profiles.md` |
+| AI inference (optional package) | None bundled; llama.cpp's `llama-server` offered on a GPU with ≥ 6 GiB free | Any OpenAI-compatible endpoint, or a person's own Claude Code. ADR 0027 |
 
 ### Optional integrations (bring-your-own-capability, never required)
 
@@ -98,3 +99,6 @@ API gateway, or a VM hypervisor. It integrates those.
 - ~~OpenChoreo and Thunder defaults lacked dedicated ADRs~~ — resolved:
   see ADR 0005 (OpenChoreo) and ADR 0006 (Thunder). Both carry explicit
   risk/fallback conditions rather than being unconditional.
+- ~~AI inference backend~~ — resolved: ADR 0027 (spec 029) picks none.
+  Any agent fills in an Investigation; the built-in runner uses any
+  OpenAI-compatible endpoint (`ai-operations.md`).

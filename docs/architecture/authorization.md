@@ -59,14 +59,14 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Role | Actions | Data actions |
 |---|---|---|
 | Owner | `*` | none |
-| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete` and `serendip/notificationchannels/allowPrivateDestination/action` (spec 024) | none |
+| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029) | none |
 | Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025) | none |
 | User Access Administrator | `*/read`, `serendip/authorization/*`; no logs or traces | none |
 | Role Based Access Control Administrator | `*/read`, role assignments write and delete; no logs or traces | none |
 | Secrets Officer | `serendip/secrets/*` | `serendip/secrets/value/*` |
 | Secrets User | `serendip/secrets/read` | `serendip/secrets/value/read` |
 | Log Reader | `*/read`, including logs and traces | none |
-| Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write` | none |
+| Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write`; since spec 029 `serendip/incidents/investigations/write`, `/run` and `/access/action` | none |
 
 **Logs are their own action** (`serendip/components/logs/read`, spec 020):
 they can carry sensitive data, so the read-only and access-management
@@ -335,6 +335,55 @@ comments inherit from it. The model is in `operations.md` "Incidents".
   `status`, `classification` or `resolution` (400, naming the status
   route), and a body's `status` block is ignored.
 
+## AI diagnosis (spec 029)
+
+`api/authz.go`'s investigation, chat and `aiRoutes()` rules; plan
+decisions 12 and 18, ADR 0027. Azure analogues: the Microsoft Sentinel
+Responder role for working investigations; an investigation agent's
+managed identity with Monitoring Reader for automatic runs; a person's
+own RBAC for interactive runs.
+
+| Route | Action, scope |
+|---|---|
+| `GET /v1/incidents/{id}/investigations`, `…/{iid}` | `serendip/incidents/investigations/read` at the Incident |
+| `POST /v1/incidents/{id}/investigations`, `…/{iid}/cancel`, `…/{iid}/judge`, `POST …/postmortem/draft` | `serendip/incidents/investigations/write` at the Incident; starting with `access: cluster` also needs `…/access/action` |
+| `POST …/investigations/{iid}/access` | `serendip/incidents/investigations/access/action` at the Incident; a person only |
+| `POST …/investigations/{iid}/claim`, `/renew`, `/release`, `/submit` | `serendip/incidents/investigations/run`: the claim with the runner's own credential, the rest with the run token |
+| `POST …/investigations/{iid}/recommendations/{rid}/apply` | `…/investigations/read` here; the prepared operation is then served through its own route as the caller, whose rule is the real check |
+| `GET /v1/incidents/{id}/history` | `serendip/incidents/read` at the Incident |
+| `…/conversations`, their messages and turns | `…/investigations/read` or `/write`, then the owner check (404 for anyone else, an Owner at `/` included); `…/access` as for investigations; a turn's claim, renew, deltas, submit and release with `…/run` |
+| `GET /v1/ai`, `GET /v1/ai/connection` | `serendip/ai/connection/read` at `/` |
+| `PUT /v1/ai/connection`, `POST /v1/ai/connection/test` | `serendip/ai/connection/write` at `/`: Owner only (Contributor's NotActions) |
+| `GET`, `PUT /v1/ai/settings` | `serendip/ai/settings/read`, `/write` at `/`: the write Owner only |
+| `GET /v1/ai/work` | any caller; it answers only the jobs the caller may run |
+
+- **Incident Responder** starts, runs, judges and widens investigations;
+  **Reader** reads them. A reader sees a finding whose read they can't
+  repeat as `{hidden: true, kind}`, so a report never shows more than its
+  reader's roles.
+- **A run session** (`core/policy`'s `decideRun`, `Run` on the
+  principal): every data action and every action not ending in `/read`
+  is denied, except the run action at its own Investigation or chat
+  answer. Its reads are decided with its claimant's roles, so a run
+  never reads more than the person or agent who claimed it. The audit
+  actor is `agent:investigation/<sub>`, the claimant as sponsor.
+- **The built-in agent** `agent:serendip-ai` has no stored assignment.
+  Its automatic runs carry grants of Reader and Log Reader at the
+  Incident's scope; `CheckRunGrants` accepts only read-only built-in
+  roles, so no grant widens a run. Its on-demand runs use the
+  requester's roles.
+- **Access levels.** A run at `stored` is refused the cluster reads
+  (`catalog.ClusterReads()`) with 403 `needs-cluster-access`, whatever
+  its roles. Raising it is `investigations/access/action`, which
+  `core/policy` keeps for people: an agent, a person acting through an
+  assistant (`Via`) and a run are denied it whatever their roles say
+  (`personOnly`, beside spec 018's access-management rule). An automatic
+  run always starts at `stored`.
+- **Applying** never runs as the AI: a recommendation's operation is
+  decided as the person who applies it, audited with
+  `cause: investigation:<iid>/recommendation:<rid>`; a destructive one
+  files an Approval.
+
 ## The evaluation (`core/policy`)
 
 `Engine.Decide(principal, action, scope)`:
@@ -380,6 +429,12 @@ assistant is capped at them), then:
 
 The same person acting directly (no `Via`) is unaffected, so Owner keeps
 `DELETE` and access management in the console and the CLI.
+
+- **Person-only acts** (spec 029): `serendip/incidents/investigations/access/action`,
+  which lets an AI run read the live cluster, is denied to an agent and a
+  `Via` person whatever their roles (`personOnly`), as access
+  management is. Azure analogue: the consent a person gives the SRE
+  Agent before it reads with more.
 
 - **Never authority over access.**
   - **At evaluation:** `Decide` denies an agent `roleAssignments/write`

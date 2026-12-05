@@ -54,7 +54,7 @@ export function Shell({
         </div>
         {nav.map((item) =>
           item.to ? (
-            <Link key={item.label} to={item.to} aria-current={section === item.to ? "page" : undefined}>
+            <Link key={item.label} to={item.to} aria-current={section === (item.to === "/" ? "/" : "/" + (item.to.split("/")[1] ?? "")) ? "page" : undefined}>
               {item.label}
               {item.to === "/approvals" && waiting && ` (${waiting} waiting)`}
             </Link>

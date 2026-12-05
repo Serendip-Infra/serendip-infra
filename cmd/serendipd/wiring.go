@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/api"
+	"github.com/serendip-infra/serendip-infra/core/ai"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/provider"
@@ -20,6 +22,9 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
+	"github.com/serendip-infra/serendip-infra/investigate"
+	"github.com/serendip-infra/serendip-infra/providers/ai/llamacpp"
+	"github.com/serendip-infra/serendip-infra/providers/ai/openaicompat"
 	"github.com/serendip-infra/serendip-infra/providers/application/openchoreo"
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
 	"github.com/serendip-infra/serendip-infra/providers/gateway/kgateway"
@@ -52,6 +57,11 @@ type kubeWiring struct {
 	cleaners map[resource.Kind]reconcile.CleanupFunc
 	// packages are the optional packages offered (spec 020).
 	packages reconcile.Catalogue
+	// hardware is the nodes' hardware for the AI tier, and models the
+	// inference provider's factory, reaching the local-model package
+	// through the port-forward (spec 029).
+	hardware *hardwareCache
+	models   func(baseURL, apiKey string) ai.ChatModel
 	// runtime reads what Deployments run as, once the platform is ready.
 	runtime *lazyRuntime
 	// schemas checks configuration, once the platform is ready.
@@ -389,7 +399,11 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	obsPackage := &observabilityPackage{Installer: obsInstaller, flowSource: network.waitFlowSource, removing: obsRemoving,
 		removeTracing: tracingInstaller.RemoveCollector, tracingOps: tracingOps}
 	tracingPkg := &tracingPackage{TracingInstaller: tracingInstaller, setEndpoint: endpoint.set, obsRemoving: obsRemoving, ops: tracingOps}
-	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg)
+	hardware := &hardwareCache{client: client}
+	warnTierOverride()
+	localModel := &localModelPackage{Installer: llamacpp.NewInstaller(client),
+		conns: sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus)}
+	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg, localModel, hardware.fits)
 	obsProvider := obsplane.NewProvider(client).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
 	workloads := graph.NewSQLiteGraph(db)
 	cleaners[resource.KindProviderInstance] = registerPackages(db, bus, engine, registry, packages, onReadiness{
@@ -398,7 +412,8 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:       tracingHandle(registry, tracing, obsplane.NewTracing(client)),
 	})
 	return &kubeWiring{secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
-		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing}, nil
+		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
+		hardware: hardware, models: chatModels(client)}, nil
 }
 
 // capabilityInstalled reports whether a ProviderInstance for capability
@@ -585,4 +600,50 @@ func parseReensureInterval(raw string) (time.Duration, error) {
 		return 0, fmt.Errorf("SERENDIP_REENSURE_INTERVAL=%q: must be a positive duration such as 5m or 30s", raw)
 	}
 	return d, nil
+}
+
+// builtInRunner is the built-in investigation runner (spec 029 plan
+// decision 8) and its in-process door to the API.
+type builtInRunner struct {
+	runner *investigate.Runner
+	local  *api.Local
+	stop   func()
+}
+
+// wireBuiltInRunner builds the built-in runner over the AI connection
+// (read through the API, its key through the Secrets capability) and the
+// OpenAI-compatible provider. It holds no goroutine until the connection
+// is enabled and there's work: a new or reset Investigation, or a change
+// to the connection, only makes it look.
+func wireBuiltInRunner(bus event.Bus, models investigate.ModelFactory) *builtInRunner {
+	local := api.NewLocal()
+	r := investigate.New(investigate.Config{API: local, Models: models, Bus: bus})
+	stopInv := bus.Subscribe(resource.KindInvestigation, func(e event.Event) {
+		if e.Type != event.EventDeleted {
+			r.Kick()
+		}
+	})
+	stopConn := bus.Subscribe(resource.KindAIConnection, func(event.Event) { r.ConnectionChanged() })
+	return &builtInRunner{runner: r, local: local, stop: func() { stopInv(); stopConn() }}
+}
+
+// openAICompatible is the inference provider's factory.
+func openAICompatible(baseURL, apiKey string) ai.ChatModel {
+	return openaicompat.New(openaicompat.Options{BaseURL: baseURL, APIKey: apiKey})
+}
+
+// serverOptions are the options that hand the runner to the API.
+func (b *builtInRunner) serverOptions() []api.ServerOption {
+	return []api.ServerOption{api.WithLocal(b.local), api.WithBuiltInRunner(b.runner)}
+}
+
+// waitIdle waits for a job under way to stop after ctx was cancelled,
+// before the store closes.
+func (b *builtInRunner) waitIdle() {
+	b.stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := b.runner.Idle(ctx); err != nil {
+		log.Print("serendipd: the built-in runner is still running after 15 s; closing anyway")
+	}
 }

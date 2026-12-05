@@ -1,0 +1,66 @@
+[
+ {
+  "metadata": {
+   "id": "01a242e5-0587-7af4-aa08-a6c13c4b18eb",
+   "name": "01a242e5-0587-7af4-aa08-a6c13c4b18eb",
+   "kind": "IncidentMessage",
+   "ownerRefs": [
+    {
+     "kind": "IncidentConversation",
+     "id": "01a242e5-0563-7888-8e9a-6c1957494d6a"
+    }
+   ],
+   "createdAt": "2026-12-04T21:10:35.14572085Z",
+   "updatedAt": "2026-12-04T21:10:35.14572085Z",
+   "resourceVersion": 1
+  },
+  "spec": {
+   "role": "user",
+   "text": "What changed before it began?"
+  },
+  "status": {
+   "state": "done"
+  }
+ },
+ {
+  "metadata": {
+   "id": "01a242e5-0589-79e0-962d-4db982cf613d",
+   "name": "01a242e5-0589-79e0-962d-4db982cf613d",
+   "kind": "IncidentMessage",
+   "ownerRefs": [
+    {
+     "kind": "IncidentConversation",
+     "id": "01a242e5-0563-7888-8e9a-6c1957494d6a"
+    }
+   ],
+   "createdAt": "2026-12-04T21:10:35.14683656Z",
+   "updatedAt": "2026-12-04T21:10:55.353995096Z",
+   "resourceVersion": 3
+  },
+  "spec": {
+   "role": "assistant",
+   "text": "Just before the incident began at 2026-12-04T17:11:04.692934892Z [read 1], there were several changes:\n\n1.  The Environment (`t029-dev`) was created at 16:55:48.490966668Z [read 1].\n2.  The Application (`t029-shop`) was created shortly after at 16:55:48.535874918Z [read 1].\n3.  The Component (`orders-api`) was created at 16:55:48.732468991Z [read 1].\n4.  The Deployment (`orders-api`) was created at 16:55:48.833485376Z [read 1].\n5.  The AlertRule (`orders-api-restarts`) was created at 16:55:48.873313411Z [read 1].\n6.  The Component (`orders-api`) was updated at 17:06:57.14196066Z [read 1], specifically an update to the `env` field.\n\nThe update to the Component's environment appears to be the change immediately preceding the alert firing [read 1].",
+   "citations": [
+    1
+   ]
+  },
+  "status": {
+   "state": "done",
+   "runner": "builtIn",
+   "finishedAt": "2026-12-04T21:10:55.353426756Z",
+   "path": [
+    {
+     "n": 1,
+     "operation": "incidents_timeline",
+     "target": {
+      "kind": "Incident",
+      "id": "01a24209-bef9-75ef-a23e-0f2f96abc9c1"
+     },
+     "status": 200,
+     "bytes": 3754,
+     "at": "2026-12-04T21:10:40.70668708Z"
+    }
+   ]
+  }
+ }
+]

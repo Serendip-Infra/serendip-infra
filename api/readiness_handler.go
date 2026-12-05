@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/serendip-infra/serendip-infra/core/provider"
@@ -12,6 +13,9 @@ import (
 // GET /healthz, which stays pure process liveness for supervisors.
 type ReadinessHandler struct {
 	registry *provider.Registry
+	// inference, when set, adds the AI inference entry (spec 029 plan
+	// decision 14): the tier and whether a runner is connected.
+	inference func(ctx context.Context) provider.Readiness
 }
 
 // NewReadinessHandler returns a handler over registry. A nil registry
@@ -30,6 +34,9 @@ func (h *ReadinessHandler) Get(w http.ResponseWriter, r *http.Request) {
 	out := map[string]provider.Readiness{}
 	if h.registry != nil {
 		out = h.registry.Readiness()
+	}
+	if h.inference != nil {
+		out[inferenceCapability] = h.inference(r.Context())
 	}
 	writeJSON(w, http.StatusOK, out)
 }

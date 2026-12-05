@@ -634,6 +634,7 @@ func (d *DeliveryLoop) incidentMessage(ctx context.Context, it pendingItem) noti
 		resource.DeliveryEventSeverityRaised: "severity raised to " + string(i.Spec.Severity),
 		resource.DeliveryEventReopened:       "reopened: an Alert fired again",
 		resource.DeliveryEventResolved:       "resolved",
+		resource.DeliveryEventInvestigated:   "investigated",
 	}[it.d.Event]
 	m := notify.Message{
 		Event: notifyEvent(it.d.Event), AlertID: i.Metadata.ID, Rule: "Incident " + resource.IncidentName(i.Status.Number),
@@ -649,6 +650,9 @@ func (d *DeliveryLoop) incidentMessage(ctx context.Context, it pendingItem) noti
 	if d.o.ConsoleURL != "" {
 		m.ConsoleURL = strings.TrimRight(d.o.ConsoleURL, "/") + "/incidents/" + i.Metadata.ID
 	}
+	if it.d.Event == resource.DeliveryEventInvestigated {
+		d.investigated(ctx, it.d.Ref, &m)
+	}
 	if len(i.Status.Alerts) > 0 {
 		first := i.Status.Alerts[0]
 		d.names(ctx, resource.Alert{Spec: resource.AlertSpec{RuleID: first.RuleID, ComponentID: first.ComponentID, EnvironmentID: first.EnvironmentID}}, &m)
@@ -661,4 +665,28 @@ func (d *DeliveryLoop) incidentMessage(ctx context.Context, it pendingItem) noti
 		}
 	}
 	return m
+}
+
+// investigated fills in an investigated notification from the
+// Investigation it names (spec 029 plan decision 9): the report's summary
+// as the detail. One that's gone, or unreadable, still says the Incident
+// was investigated.
+func (d *DeliveryLoop) investigated(ctx context.Context, invID string, m *notify.Message) {
+	m.Detail = ""
+	info := &notify.InvestigationInfo{ID: invID}
+	m.Incident.Investigation = info
+	if d.s.Investigations == nil || invID == "" {
+		return
+	}
+	inv, err := d.s.Investigations.Get(ctx, invID)
+	if err != nil || inv.Status.Report == nil {
+		return
+	}
+	info.Result, info.Summary = inv.Status.Report.Result, inv.Status.Report.Summary
+	info.NeedsClusterAccess = inv.Status.NeedsClusterAccess
+	m.Detail = info.Summary
+	if info.NeedsClusterAccess {
+		// First, so the card's cap never cuts it off.
+		m.Detail = strings.TrimSpace(notify.NeedsClusterAccessLine + " " + m.Detail)
+	}
 }

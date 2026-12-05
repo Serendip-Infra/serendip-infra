@@ -261,7 +261,7 @@ func TestTraceEndpointAttach(t *testing.T) {
 }
 
 func TestTracingCatalogueEntry(t *testing.T) {
-	c := packageCatalogue(nil, nil, &tracingPackage{})
+	c := packageCatalogue(nil, nil, &tracingPackage{}, nil, nil)
 	p, ok := c["openchoreo-tracing"]
 	if !ok || p.Capability != capTracing || p.Removal == "" {
 		t.Fatalf("entry = %+v", p)

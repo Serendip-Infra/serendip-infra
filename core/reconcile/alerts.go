@@ -70,6 +70,9 @@ type AlertStores struct {
 	// Incidents, when set with AlertEvaluatorOptions.NextIncident, turns
 	// on placing Alerts into Incidents (spec 028).
 	Incidents store.Store[resource.IncidentSpec, resource.IncidentStatus]
+	// Investigations, with Incidents, turns on automatic Investigations
+	// and their notification (spec 029).
+	Investigations store.Store[resource.InvestigationSpec, resource.InvestigationStatus]
 }
 
 // alertWriter serialises the evaluator's and delivery loop's writes to
@@ -145,6 +148,7 @@ type AlertEvaluator struct {
 	// incidents places Alerts into Incidents (spec 028); nil without the
 	// Incident store.
 	incidents       *IncidentCorrelator
+	investigations  *InvestigationWriter
 	deliverIncident func(incidentID string)
 
 	loaded    bool
@@ -237,9 +241,19 @@ func NewAlertEvaluator(o AlertEvaluatorOptions, d DeliveryOptions) (*AlertEvalua
 			},
 		})
 		loop.incidents = e.incidents.writer
+		if o.Stores.Investigations != nil {
+			e.investigations = NewInvestigationWriter(InvestigationWriterOptions{
+				Investigations: o.Stores.Investigations, EditIncident: e.incidents.Edit, Deliver: loop.EnqueueIncident, Now: o.Now,
+			})
+			e.incidents.o.Investigate = e.investigations.CreateAutomatic
+		}
 	}
 	return e, loop
 }
+
+// Investigations is the Investigation writer (nil when Incidents or
+// Investigations are off), for the API and the reaper (its Run).
+func (e *AlertEvaluator) Investigations() *InvestigationWriter { return e.investigations }
 
 // Incidents is the evaluator's correlator (nil when Incidents are off),
 // for the API to share its Incident writer.

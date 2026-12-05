@@ -215,7 +215,10 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 		// The edits' own mistakes first, before a round trip: the same
 		// edits on an empty document, without the removals it can't hold.
 		check := maps.Clone(args)
-		check["resource"], check["remove-secret-env"] = map[string]any{}, nil
+		check["resource"] = map[string]any{}
+		if _, ok := check["remove-secret-env"]; ok {
+			check["remove-secret-env"] = nil
+		}
 		if _, err := op.Request(check); err != nil {
 			fmt.Fprintln(stderr, "serendip:", err)
 			return exitUsage
@@ -286,7 +289,11 @@ func readForEdit(ctx context.Context, c *apiClient, op catalog.Operation, args m
 		fmt.Fprintf(stderr, "serendip: %s: no get operation to read the resource from; give --file\n", strings.Join(op.CLI, " "))
 		return nil, exitUsage
 	}
-	req, err := get.Request(map[string]any{"id": args["id"]})
+	getArgs := map[string]any{}
+	if id := args["id"]; id != nil { // a singleton's get has none
+		getArgs["id"] = id
+	}
+	req, err := get.Request(getArgs)
 	if err != nil {
 		fmt.Fprintln(stderr, "serendip:", err)
 		return nil, exitUsage
@@ -676,6 +683,16 @@ Sign in:
 
 AI assistants:
   mcp [--no-secret-values]  serve Serendip's MCP tools on stdio, acting for you with an agent's guardrails
+  mcp --investigate [--run-token-stdin | --auto-start[=true|false]]
+                          serve only the investigation tools, with claim, renew and submit
+                          (for the Claude Code plugin and the watcher); --auto-start also
+                          offers starting one for this session to claim
+  incidents chat <incident> [--conversation ID] [--title TEXT] [--access cluster]
+                          ask about an Incident interactively; answers stream as they're
+                          written (the incident is its ID or INC-n)
+  investigate --watch [--scope PROJECT_ID|/]... [--name NAME] [--plugin-dir DIR]
+                          run investigations and chat answers with Claude Code on this
+                          machine, as you, until Ctrl-C
 
 Commands:
 `)

@@ -1,0 +1,22 @@
+connection 200 http://127.0.0.1:18089/v1 timeout 30
+{
+ "case": "unreachable",
+ "run": "01a242e4-894a-71d6-a289-390c0ce96845",
+ "state": "failed",
+ "reason": "endpointUnreachable",
+ "message": "the model's endpoint couldn't be reached",
+ "startedAt": "2026-12-04T21:10:03.387924281Z",
+ "finishedAt": "2026-12-04T21:10:03.413537537Z",
+ "waited_s": 2
+}
+connection 200 http://127.0.0.1:18089/v1 timeout 30
+{
+ "case": "unreachable-again",
+ "run": "01a242e4-9365-70c3-894e-d1e134f8cb20",
+ "state": "failed",
+ "reason": "endpointUnreachable",
+ "message": "the model's endpoint couldn't be reached",
+ "startedAt": "2026-12-04T21:10:05.974472775Z",
+ "finishedAt": "2026-12-04T21:10:05.995093203Z",
+ "waited_s": 2
+}

@@ -68,6 +68,13 @@ func (l *lines) count() int {
 // answer has come, then closes it. Answers are returned by ID.
 func (w *world) session(t *testing.T, extraEnv map[string]string, args []string, requests ...string) (result, map[int]map[string]any) {
 	t.Helper()
+	return w.sessionAfter(t, extraEnv, args, "", requests...)
+}
+
+// sessionAfter is session with first written to standard input before
+// the requests, such as a run token.
+func (w *world) sessionAfter(t *testing.T, extraEnv map[string]string, args []string, first string, requests ...string) (result, map[int]map[string]any) {
+	t.Helper()
 	pr, pw := io.Pipe()
 	out := &lines{more: make(chan struct{}, 1)}
 	var errOut bytes.Buffer
@@ -85,7 +92,18 @@ func (w *world) session(t *testing.T, extraEnv map[string]string, args []string,
 		codeCh <- runWith(context.Background(), append([]string{"mcp"}, args...), env{getenv: getenv, stdin: pr, stdout: out, stderr: &errOut})
 	}()
 	go func() {
-		for _, r := range requests {
+		if first != "" {
+			fmt.Fprintln(pw, first)
+		}
+		// One at a time, as a client waits for a claim before its next
+		// call: the server answers requests concurrently.
+		for i, r := range requests {
+			for out.count() < i {
+				select {
+				case <-out.more:
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
 			fmt.Fprintln(pw, r)
 		}
 	}()
@@ -93,6 +111,7 @@ func (w *world) session(t *testing.T, extraEnv map[string]string, args []string,
 	for out.count() < len(requests) {
 		select {
 		case <-out.more:
+		case <-time.After(10 * time.Millisecond): // the writer may take the signal
 		case code := <-codeCh:
 			pw.Close()
 			return result{code: code, stderr: errOut.String()}, nil

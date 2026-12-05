@@ -1,0 +1,11 @@
+connection 200 http://127.0.0.1:18082/v1 timeout 30
+{
+ "case": "malformed",
+ "run": "01a242e3-6e65-771a-a90c-59eebdd0f4cd",
+ "state": "failed",
+ "reason": "malformedReport",
+ "message": "the model didn't call submit_report when asked to",
+ "startedAt": "2026-12-04T21:08:50.95876157Z",
+ "finishedAt": "2026-12-04T21:08:50.986042165Z",
+ "waited_s": 2
+}

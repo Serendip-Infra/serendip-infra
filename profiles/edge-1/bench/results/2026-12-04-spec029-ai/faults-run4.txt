@@ -1,0 +1,9 @@
+== INC-4 run 01a242e0-2b51-7d31-b2ff-1f8f320b0e1c access=stored state=succeeded reason=None time=117s usage={'promptTokens': 61305, 'completionTokens': 5924} needsCluster=True
+   reads: [(1, 'incidents_timeline', 200), (2, 'deployments_get', 200), (3, 'deployments_logs_search', 200), (4, 'deployments_events', 403)]
+   result: noRootCauseIdentified insufficientData | The catalog-api component experienced frequent, critical restarts (INC-4). Stored telemetry did not contain specific error messages or logs to identify the root cause.
+   rec: Roll back catalog-api to the previous stable release | action: None
+== INC-4 (cluster) run 01a242e2-01e5-779e-b2d2-2d2101b7b04d access=cluster state=succeeded reason=None time=71s usage={'promptTokens': 49544, 'completionTokens': 3491} needsCluster=None
+   reads: [(1, 'graph_dependents', 200), (2, 'deployments_events', 200), (3, 'deployments_runtime', 200)]
+   result: rootCauseIdentified None | The catalog-api component was experiencing critical restarts (INC-4) because the running application Pod was repeatedly killed due to exceeding its allocated memory limits (OOMKilled).
+   cause: high The catalog-api service is experiencing critical restarts due to Out Of Memory (OOMKilled) errors in the running Pod. [3]
+   rec: Increase Pod Memory Limits | action: None

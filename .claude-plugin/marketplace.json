@@ -1,0 +1,15 @@
+{
+  "name": "serendip-infra",
+  "owner": { "name": "Serendip Infra" },
+  "metadata": {
+    "description": "Claude Code plugins for Serendip Infra, the self-hostable platform."
+  },
+  "plugins": [
+    {
+      "name": "serendip",
+      "source": "./plugins/serendip",
+      "description": "Diagnose Serendip Incidents with your own Claude Code: /serendip-investigate INC-<n>.",
+      "category": "devops"
+    }
+  ]
+}

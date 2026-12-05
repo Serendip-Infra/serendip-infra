@@ -42,6 +42,8 @@ func emailMessage(from *mail.Address, to []string, m Message, now time.Time) ([]
 	switch m.Event {
 	case EventResolved:
 		subject = "[RESOLVED] " + oneLine(m.Summary, resource.MaxAlertSummaryLen)
+	case EventInvestigated:
+		subject = "[INVESTIGATED] " + oneLine(m.Summary, resource.MaxAlertSummaryLen)
 	case EventTest:
 		subject = "[TEST] Serendip notification channel"
 	default:
@@ -124,10 +126,16 @@ func emailLines(m Message) []string {
 		return []string{"A test notification from Serendip: this channel works."}
 	case EventResolved:
 		lines = append(lines, "Resolved: "+oneLine(m.Summary, resource.MaxAlertSummaryLen))
+	case EventInvestigated:
+		lines = append(lines, "Investigated: "+oneLine(m.Summary, resource.MaxAlertSummaryLen))
 	default:
 		lines = append(lines, strings.ToUpper(string(m.Severity))+" firing: "+oneLine(m.Summary, resource.MaxAlertSummaryLen))
 	}
-	add("Condition", m.Detail)
+	if m.Event == EventInvestigated {
+		add("Finding", m.Detail)
+	} else {
+		add("Condition", m.Detail)
+	}
 	add("Component", m.Component)
 	add("Application", m.Application)
 	add("Environment", m.Environment)

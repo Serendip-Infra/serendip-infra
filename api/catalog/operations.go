@@ -464,7 +464,9 @@ var operations = func() []Operation {
 					Description: "At most this many (default 100 on the CLI; at most and by default 20 for an AI agent)"})
 		}
 	}
-	return append(ops, incidentOperations()...)
+	ops = append(ops, incidentOperations()...)
+	ops = append(ops, investigationOperations()...)
+	return append(ops, conversationOperations()...)
 }()
 
 // maxMCPIncidents caps incidents_list for an AI agent: an Incident holds
@@ -677,6 +679,17 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/heartbeat/test":                             {MCP: platform},
 		"DELETE /v1/heartbeat":                                {MCP: platform},
 	}
+	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
+	// calls them, a person doesn't. serendip mcp --investigate offers
+	// claim, renew and submit as its own tools (RunTools).
+	const (
+		runnerOnly = "a runner's call (the watcher, the built-in runner, or serendip mcp --investigate), not a person's command"
+		runOnly    = "only serendip mcp --investigate claims and submits, with a run token; plain MCP never runs an investigation"
+	)
+	for _, verb := range []string{"claim", "renew", "release", "submit"} {
+		e["POST /v1/incidents/{id}/investigations/{iid}/"+verb] = Exclusion{CLI: runnerOnly, MCP: runOnly}
+	}
+	investigationExclusions(e)
 	for _, k := range kinds {
 		if k.AI {
 			continue

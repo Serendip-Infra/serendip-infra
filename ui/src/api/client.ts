@@ -120,7 +120,7 @@ export async function apiList<T>(path: string, signal?: AbortSignal): Promise<T[
  * returned. Undefined means the connection closed without saying why, so
  * lines may be missing. Cancel with signal.
  */
-export async function apiStream<T>(path: string, onItem: (item: T) => void, signal: AbortSignal): Promise<string | undefined> {
+export async function apiStream<T>(path: string, onItem: (item: T) => void, signal: AbortSignal, cutOff = "The log stream was cut off."): Promise<string | undefined> {
   const res = await request("GET", path, undefined, signal, true);
   if (!res.body) return undefined;
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -142,7 +142,7 @@ export async function apiStream<T>(path: string, onItem: (item: T) => void, sign
     }
   } catch (err) {
     if (signal.aborted) throw err;
-    throw new NetworkError("The log stream was cut off.");
+    throw new NetworkError(cutOff);
   } finally {
     reader.releaseLock();
   }

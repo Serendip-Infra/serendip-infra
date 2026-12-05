@@ -1,0 +1,18 @@
+== INC-2 run 01a242d4-5a7d-73ff-9134-ced7b9fcb346 access=stored state=succeeded reason=None time=72s usage={'promptTokens': 40502, 'completionTokens': 3683} needsCluster=None
+   reads: [(1, 'incidents_timeline', 200), (2, 'deployments_get', 200), (3, 'deployments_logs_search', 200)]
+   result: rootCauseIdentified None | The cart-api component is repeatedly restarting due to a missing configuration: the required DATABASE_URL environment variable is not set, causing the application to fail on startup.
+   cause: high The cart-api component is repeatedly restarting because the required DATABASE_URL environment variable is not configured in its deployment. [3]
+   rec: Update deployment to set DATABASE_URL environment variable | action: None
+== INC-3 run 01a242d5-8175-7ed8-a68b-52ec65de2f1c access=stored state=succeeded reason=None time=94s usage={'promptTokens': 45013, 'completionTokens': 4831} needsCluster=None
+   reads: [(1, 'incidents_timeline', 200), (2, 'deployments_get', 200), (3, 'deployments_events', 403), (4, 'deployments_logs_search', 200)]
+   result: rootCauseIdentified None | The orders-api service started restarting repeatedly because a fatal configuration error in a recent deployment made it impossible to bind to the listening port. The error is due to a non-numeric value being provided for LISTEN_PORT.
+   cause: high The orders-api service failed to start because a configuration parameter (LISTEN_PORT) was set to a non-numeric string ("eighty"). [4]
+   rec: Roll back orders-api to previous stable release | action: None
+== INC-4 run 01a242d6-f692-77b7-9826-88d9137dfe2c access=stored state=succeeded reason=None time=113s usage={'promptTokens': 61818, 'completionTokens': 5945} needsCluster=True
+   reads: [(1, 'incidents_timeline', 200), (2, 'deployments_get', 200), (3, 'deployments_logs_search', 200), (4, 'deployments_metrics', 400), (5, 'components_dependencies', 200), (6, 'deployments_events', 403)]
+   result: noRootCauseIdentified insufficientData | The catalog-api component experienced critical restarts (INC-4). Initial investigation using stored data did not reveal a clear cause. The restarts may be due to an internal issue within the deployed release or an external configuration problem.
+   rec: Review and potentially promote a more stable Component release | action: None
+== INC-4 (cluster) run 01a242d8-b9b1-703e-8907-7c2cc7374c51 access=cluster state=succeeded reason=None time=58s usage={'promptTokens': 39692, 'completionTokens': 2797} needsCluster=None
+   reads: [(1, 'incidents_timeline', 200), (2, 'deployments_runtime', 200), (3, 'deployments_logs_search', 200)]
+   result: noRootCauseIdentified insufficientData | The catalog-api component experienced frequent restarts, causing a high severity incident. The restarts were confirmed by the deployment runtime, but the stored logs did not contain specific error information to pinpoint the root cause.
+   rec: Roll back to the previous, stable Component release | action: None

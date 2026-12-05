@@ -1,0 +1,58 @@
+{
+ "source": "profiles/edge-1/bench/results/2026-11-30-spec029-local-models/desktop-docker-sim/scenario-t470sim-gemma-4-e4b-q4km.json",
+ "reads": [
+  {
+   "n": 1,
+   "operation": "deployments_runtime",
+   "body": "{\"deployment\": \"dep-api-dev\", \"desiredReplicas\": 2, \"readyReplicas\": 1, \"pods\": [{\"name\": \"api-6d4b-9hq2m\", \"image\": \"ghcr.io/acme/api:1.4.2\", \"state\": \"Running\", \"ready\": true, \"restarts\": 0, \"startedAt\": \"2026-11-28T09:14:00Z\"}, {\"name\": \"api-7c9f-x2k4q\", \"image\": \"ghcr.io/acme/api:1.4.3\", \"state\": \"Waiting\", \"reason\": \"ImagePullBackOff\", \"ready\": false, \"restarts\": 0}]}"
+  },
+  {
+   "n": 2,
+   "operation": "deployments_events",
+   "body": "{\"deployment\": \"dep-api-dev\", \"events\": [{\"type\": \"Normal\", \"reason\": \"Scheduled\", \"message\": \"Successfully assigned demo-dev/api-7c9f-x2k4q to l480\", \"at\": \"14:02:11\"}, {\"type\": \"Normal\", \"reason\": \"Pulling\", \"message\": \"Pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:12\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ErrImagePull\", \"at\": \"14:02:13\"}, {\"type\": \"Normal\", \"reason\": \"BackOff\", \"message\": \"Back-off pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:41\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ImagePullBackOff\", \"at\": \"14:02:41\"}, {\"type\": \"Normal\", \"reason\": \"Scheduled\", \"message\": \"Successfully assigned demo-dev/api-7c9f-x2k4q to l480\", \"at\": \"14:02:11\"}, {\"type\": \"Normal\", \"reason\": \"Pulling\", \"message\": \"Pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:12\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ErrImagePull\", \"at\": \"14:02:13\"}, {\"type\": \"Normal\", \"reason\": \"BackOff\", \"message\": \"Back-off pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:41\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ImagePullBackOff\", \"at\": \"14:02:41\"}, {\"type\": \"Normal\", \"reason\": \"Scheduled\", \"message\": \"Successfully assigned demo-dev/api-7c9f-x2k4q to l480\", \"at\": \"14:02:11\"}, {\"type\": \"Normal\", \"reason\": \"Pulling\", \"message\": \"Pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:12\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Failed to pull image \\\"ghcr.io/acme/api:1.4.3\\\": rpc error: code = NotFound desc = failed to pull and unpack image \\\"ghcr.io/acme/api:1.4.3\\\": failed to resolve reference \\\"ghcr.io/acme/api:1.4.3\\\": ghcr.io/acme/api:1.4.3: not found\", \"at\": \"14:02:13\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ErrImagePull\", \"at\": \"14:02:13\"}, {\"type\": \"Normal\", \"reason\": \"BackOff\", \"message\": \"Back-off pulling image \\\"ghcr.io/acme/api:1.4.3\\\"\", \"at\": \"14:02:41\"}, {\"type\": \"Warning\", \"reason\": \"Failed\", \"message\": \"Error: ImagePullBackOff\", \"at\": \"14:02:41\"}]}"
+  },
+  {
+   "n": 3,
+   "operation": "deployments_get",
+   "body": "{\"id\": \"dep-api-dev\", \"component\": \"api\", \"environment\": \"development\", \"releases\": [{\"release\": \"1.4.3\", \"image\": \"ghcr.io/acme/api:1.4.3\", \"promotedBy\": \"person:ana\", \"at\": \"2026-11-29T14:02:05Z\"}, {\"release\": \"1.4.2\", \"image\": \"ghcr.io/acme/api:1.4.2\", \"promotedBy\": \"person:ana\", \"at\": \"2026-11-28T09:13:40Z\"}], \"overrides\": {\"env\": {\"LOG_LEVEL\": \"info\", \"DB_POOL\": \"10\"}}, \"status\": {\"conditions\": [{\"type\": \"Ready\", \"status\": \"False\", \"reason\": \"PodsNotReady\"}]}}"
+  }
+ ],
+ "report": {
+  "excludedCauses": [
+   {
+    "reason": "The failure is at the image pull stage, not application runtime.",
+    "statement": "Application bug"
+   },
+   {
+    "reason": "The error is explicitly tied to image resolution, not resource limits.",
+    "statement": "Resource constraints"
+   }
+  ],
+  "outcome": "rootCauseIdentified",
+  "recommendations": [
+   {
+    "rationale": "The image 1.4.3 is unavailable. Rolling back to 1.4.2, the last known good release, will restore the API service.",
+    "title": "Rollback deployment to stable release 1.4.2"
+   }
+  ],
+  "result": "rootCauseIdentified",
+  "rootCauses": [
+   {
+    "analysis": "The deployment attempted to use image ghcr.io/acme/api:1.4.3, which the registry reported as not found, causing the pod to enter ImagePullBackOff state.",
+    "confidence": "high",
+    "findings": [
+     {
+      "excerpt": "{\"name\": \"api-7c9f-x2k4q\", \"image\": \"ghcr.io/acme/api:1.4.3\", \"state\": \"Waiting\", \"reason\": \"ImagePullBackOff\", \"ready\": false, \"restarts\": 0}",
+      "read": 1
+     },
+     {
+      "excerpt": "Failed to pull image \"ghcr.io/acme/api:1.4.3\": rpc error: code = NotFound desc = failed to pull and unpack image \"ghcr.io/acme/api:1.4.3\": failed to resolve reference \"ghcr.io/acme/api:1.4.3\": ghcr.io/acme/api:1.4.3: not found",
+      "read": 2
+     }
+    ],
+    "statement": "The deployment failed due to an invalid or missing image reference (ghcr.io/acme/api:1.4.3)."
+   }
+  ],
+  "summary": "The API deployment is failing because the image 1.4.3 is not available in the registry, causing the replica to be stuck in ImagePullBackOff. A rollback is required."
+ }
+}

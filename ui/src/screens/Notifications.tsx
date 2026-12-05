@@ -16,6 +16,7 @@ import { alertActions, channelTarget, channelTypeWord, isPlatformChannel, severi
 import { navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { dnsLabelError, UpdatedLine } from "./common";
+import { SettingsTabs } from "./AISettings";
 
 // Settings › Notifications (spec 024 plan decision 14): channels, SMTP
 // servers and the heartbeat. Every credential is a Secret, chosen here by
@@ -825,6 +826,7 @@ export function NotificationsPage() {
   return (
     <>
       <PageHeader crumbs={[{ label: "Settings", to: "/settings/notifications" }]} title="Notifications" meta={<UpdatedLine at={smtp.updatedAt} now={now} />} />
+      <SettingsTabs current="notifications" />
       <LeavesNotice />
       <Channels projects={projects.data} secrets={secrets.data} smtp={smtp.data} />
       <SMTPServers access={access} smtp={smtp} secrets={secrets.data} onChanged={smtp.refresh} />

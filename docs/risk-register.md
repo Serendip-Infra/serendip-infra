@@ -143,6 +143,32 @@ purpose), **Closed** (fixed).
 | RP-120 | A deleted resource's changes show on a timeline without details to anyone below `/` | Usability | Accepted | Spec 028 T008 |
 | RP-121 | The console's Incident lists read the newest 500 and filter status and Component on the page | Usability | Accepted | Spec 028 T010 |
 | RP-122 | A grouped Alert joins any open Incident on its Application and Environment, including one made by hand or by an ungrouped rule | Behaviour (grouping) | Accepted | Spec 028 T012 |
+| RP-123 | An investigation's data leaves the machine with the plugin, the watcher or a hosted endpoint | Data exposure | Accepted | Spec 029 plan |
+| RP-124 | Prompt injection can mislead a report, though it can't act | Security | Accepted | Spec 029 plan |
+| RP-125 | An AI diagnosis can be wrong | Correctness | Accepted | Spec 029 plan |
+| RP-126 | Secret values Serendip doesn't know, and values under 6 characters, aren't masked | Data exposure | Accepted | Spec 029 plan |
+| RP-127 | A subscription's plan limit can stop an investigation mid-incident | Availability | Accepted | Spec 029 plan |
+| RP-128 | The watcher's unattended use of a Claude subscription is a grey area in Anthropic's terms | Terms of use | Open | Spec 029 plan |
+| RP-129 | Run sessions are memory only and die on a restart | Behaviour | Decided | Spec 029 plan |
+| RP-130 | Small local models are too slow on CPU, and the GPU tier's speed is unmeasured | Performance | Open | Spec 029 T001 |
+| RP-131 | `llama-server`'s idle unload keeps up to about 400 MiB | Performance (memory) | Watch | Spec 029 T001 |
+| RP-132 | The watcher depends on the Claude Code CLI's flags and stream format | Compatibility | Watch | Spec 029 plan |
+| RP-133 | A report keeps parts that failed a check, marked or stripped, instead of being refused | Correctness | Decided | Spec 029 T001 |
+| RP-134 | `llama-server` ignores a named `tool_choice` | Compatibility | Accepted | Spec 029 T005 |
+| RP-135 | The Investigation reaper watches only what its writer changed | Correctness | Accepted | Spec 029 T006 |
+| RP-136 | Run sessions buffer each answer, keep the lease as the server, and live only in memory | Performance, correctness | Accepted | Spec 029 T007 |
+| RP-137 | An investigation never prepares a destructive action | Correctness | Accepted | Spec 029 T008 |
+| RP-138 | Chat turns live in memory, and a streamed answer holds back a short tail | Correctness, performance | Accepted | Spec 029 T009 |
+| RP-139 | The built-in runner holds the requester in memory | Correctness | Accepted | Spec 029 T011 |
+| RP-140 | The watcher's relay key is in claude's environment | Security | Accepted | Spec 029 T012 |
+| RP-141 | The plugin's interactive session keeps Claude Code's other tools | Security | Accepted | Spec 029 T013 |
+| RP-142 | The local-model package's test override, its root image, and its fixed model cache | Security, correctness | Accepted | Spec 029 T014 |
+| RP-143 | A run at stored access finds less, and the plugin's run waits for a person | Correctness, availability | Accepted | Spec 029 T021 |
+| RP-144 | The masking classes miss some shapes, mask some look-alikes, and cost CPU per read | Security, correctness, performance | Accepted | Spec 029 T022 |
+| RP-145 | The console's JS budget is nearly spent, and Apply's permission check is a guess | Performance, correctness | Accepted | Spec 029 T015 |
+| RP-146 | A claim reads every Secret's value, and the plugin's reads wait for its claim | Performance, availability | Accepted | Spec 029 T017 |
+| RP-147 | The built-in runner corrects a refused report once, and cuts reads to the context window | Performance, quality | Accepted | Spec 029 T018 |
+| RP-148 | Spec 029 adds 1.4 MiB to `serendipd` idle with no runner | Performance | Accepted | Spec 029 T018 |
 
 ---
 
@@ -3034,3 +3060,644 @@ The text below is the T013 record.
   limit grouping targets to Incidents a grouped rule opened (a flag in
   the Incident's status), or to Incidents whose `openedBy` is a rule.
 
+## RP-123 — An investigation's data leaves the machine
+
+- **Kind:** data exposure. **Status:** Accepted, 2026-12-01 (spec 029
+  plan, ADR 0027).
+- **What:** with the Claude Code plugin, the watcher or a hosted
+  OpenAI-compatible endpoint, what a run reads (the Incident, its
+  timeline and comments, logs, events, metrics, traces, resource
+  definitions) is sent to the model's provider. Secret values Serendip
+  knows are masked first (RP-126 for the gaps).
+- **Why accepted:** most self-hosters have no GPU, and CPU-only local
+  models are too slow (RP-130), so a hosted model is the useful path for
+  them. Every runner is opt-in. The local package and a LAN endpoint keep
+  the data inside.
+- **Holds it:** the guide (`docs/guides/ai-diagnosis.md`, T019) says
+  what is sent and to whom. Nothing runs until a person installs the
+  plugin, starts a watcher or connects an endpoint.
+- **Revisit:** if a Project needs a "never send off-site" setting (a
+  policy on which runners may claim its investigations).
+
+## RP-124 — Prompt injection can mislead a report, though it can't act
+
+- **Kind:** security. **Status:** Accepted, 2026-12-01 (spec 029 plan
+  decision 3).
+- **What:** a log line, comment or resource description can carry text
+  aimed at the model ("ignore your instructions…"). It reaches the model
+  inside `<serendip-data>` blocks with the method saying it's data, but a
+  model can still be swayed, and a report can blame the wrong thing or
+  recommend a harmful change.
+- **Why accepted:** the defence is structural. A run session can't write
+  (two layers, plan decision 2), recommendations are always `suggested`,
+  applying is a person's request under their own roles with a preview,
+  and destructive actions go through Approvals. In T001, none of the six
+  runs acted on an injected comment.
+- **Revisit:** if criterion 7's tests or real use show reports swayed;
+  then consider a classifier in front of the model (Azure: Prompt
+  Shields).
+
+## RP-125 — An AI diagnosis can be wrong
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-01 (spec 029
+  plan).
+- **What:** a report can name the wrong cause or the wrong fix. In T001,
+  Qwen3.5 4B found the right cause but suggested re-promoting the bad
+  release.
+- **Why accepted:** it's advice, not action. Confidence is a category
+  (no false precision), every finding cites a read the server logged,
+  excluded causes are shown, and a person accepts or rejects each cause
+  before acting. Judgements feed the next run.
+- **Revisit:** when T017 and T018 run the seeded faults; if a model is
+  often wrong, change the method or the model on offer.
+
+## RP-126 — Secret values Serendip doesn't know, and short values, aren't masked
+
+- **Kind:** data exposure. **Status:** Accepted, 2026-12-01 (spec 029
+  plan decision 5).
+- **What:** masking replaces exact matches (and JSON-escaped forms) of
+  the values of every Secret Serendip holds (the Incident's Projects
+  only, until spec 029 T017 found that a run's reads reach further;
+  RP-146). A credential an
+  application logs that isn't a Serendip Secret, a transformed value
+  (base64, URL-encoded, split across lines), and any value under 6
+  characters reach the model unmasked.
+- **Why accepted:** Serendip can only mask what it knows, and masking
+  short values would mangle ordinary text. Without the Secrets
+  capability the claim fails rather than run unmasked.
+- **Revisit:** if a pattern-based detector (keys, tokens) is wanted, or
+  base64 forms of known values prove common in logs.
+
+## RP-127 — A plan limit can stop an investigation mid-incident
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-01 (spec 029
+  plan decision 7).
+- **What:** a subscription's session or weekly limit ends the watcher's
+  `claude -p` run. The investigation is released as `planLimit` and goes
+  back to `pending` while its window allows, else fails.
+- **Why accepted:** the Incident itself was already notified; the
+  diagnosis is extra. API billing (no plan limit) is deferred.
+- **Revisit:** when API billing is no longer deferred, or if another
+  runner (a LAN endpoint) should take over automatically.
+- **Seen live (spec 029 T017):** the watcher claimed a run released for
+  `planLimit` again at once, 29 times in 3 minutes. It now takes no work
+  for 15 minutes after a plan limit, so a limited watcher doesn't spin;
+  its runs wait, pending, until it or another runner takes them.
+
+## RP-128 — The watcher's unattended use of a subscription is a terms grey area
+
+- **Kind:** terms of use. **Status:** Open, 2026-12-01 (spec 029, the
+  user's call on 2026-11-29).
+- **What:** `serendip investigate --watch` runs the person's own `claude
+  -p` without them at the keyboard. Anthropic documents `claude
+  setup-token` "for CI pipelines and scripts", but unattended personal
+  use of a subscription isn't clearly covered. Routing requests through
+  other people's plans is clearly forbidden.
+- **Why accepted:** it's opt-in, on the person's own machine, under
+  their own login, and only for their own scopes. Serendip never offers
+  a claude.ai login or relays anyone else's plan. The guide says so.
+- **Revisit:** whenever Anthropic's terms change; drop the watcher's
+  automatic mode if they forbid it.
+
+## RP-129 — Run sessions die on a restart
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-01 (spec 029 plan
+  decisions 2 and 4).
+- **What:** run tokens, read-log bodies and masked values are held only
+  in `serendipd`'s memory. A restart ends every session. The runner's
+  next call is refused, and the reaper returns the investigation to
+  `pending` when its lease expires (within 5 minutes).
+- **Why decided:** storing tokens, Secret values or read bodies on disk
+  would widen what a stolen disk or backup holds. A restart mid-run is
+  rare, and the work is redone.
+- **Revisit:** if restarts during runs prove common (an upgrade path
+  that restarts under load).
+
+## RP-130 — Small local models are too slow on CPU; the GPU tier is unmeasured
+
+- **Kind:** performance. **Status:** Open, 2026-12-01 (spec 029 T001).
+- **What:** on two simulated T470s, Gemma 4 E4B took 24–28 minutes per
+  investigation, Qwen3.5 4B about 30, and Granite 4.0 Micro 33–46 (and
+  didn't submit a report). The package is offered only at `fitsUseful`
+  (a GPU with ≥ 6 GiB free), whose speed isn't measured: no node here
+  has a GPU.
+- **Why accepted:** the user judged the CPU speeds too slow to offer
+  (2026-11-30). CPU-only nodes use the plugin or a LAN endpoint, and a
+  manual connection still works on any hardware.
+- **Revisit:** when a GPU node exists, measure it and set the package's
+  `Requirements`. When smaller or faster models appear, rerun T001's
+  scripts (`profiles/edge-1/bench/results/2026-11-30-spec029-local-models/`).
+
+## RP-131 — `llama-server`'s idle unload keeps up to about 400 MiB
+
+- **Kind:** performance (memory). **Status:** Watch, 2026-12-01 (spec
+  029 T001).
+- **What:** with `--sleep-idle-seconds`, each server fell to 63–421 MiB
+  after 60 s idle on `b12845`; Qwen and Gemma kept about 400 MiB. One
+  report found in research saw a crash near sleep.
+- **Why accepted:** the package only runs at `fitsUseful`, where memory
+  is less tight, and it's opt-in.
+- **Revisit:** T014 measures RSS after the timeout on the pinned image;
+  check again on each image bump.
+
+## RP-132 — The watcher depends on the Claude Code CLI's flags and stream format
+
+- **Kind:** compatibility. **Status:** Watch, 2026-12-01 (spec 029 plan).
+- **What:** the watcher drives `claude -p` with `--output-format
+  stream-json`, `--strict-mcp-config`, `--disallowedTools`,
+  `--permission-prompts none` and `--session-id`/`--resume`, and parses
+  the stream's text deltas, its `result` event and the plan-limit
+  message. These change often.
+- **Why accepted:** it's the only way to use a person's subscription
+  unattended. The watcher checks `claude --version` and the event types,
+  and fails plainly on a mismatch rather than guess.
+- **As built (T012, 2026-12-01):** start-up needs major version 2 or
+  later and checks that `claude --help` lists each flag it passes.
+  `--max-turns` is passed but not checked: 2.1.333 takes it without
+  listing it. A run whose stream has no `init` or `result` event is
+  released as `runnerError` naming the version. Checked against 2.1.333
+  (the environment passes to MCP servers, `${VAR}` in an MCP config's
+  `env` is expanded, and the `result` event's fields).
+- **Revisit:** on each Claude Code release that changes headless output;
+  state a tested version range in the guide.
+
+## RP-133 — A report keeps parts that failed a check, marked or stripped
+
+- **Kind:** correctness. **Status:** Decided, 2026-11-30 (the user's
+  choice after spec 029 T001; plan decision 1).
+- **What:** `ValidateReport` refuses a whole report only for a broken
+  shape, a contradictory result, a numeric confidence or a Secret's
+  value. Otherwise an excerpt not found verbatim marks its finding
+  `unverified`, a finding citing an unknown read is dropped, a cause left
+  without findings drops to `low`, and an action off the allowlist is
+  dropped (the advice stays as text). Each is listed in
+  `status.validation[]`. So a stored report can hold claims with weaker
+  evidence than a strict check would allow.
+- **Why decided:** in T001, refusing would have thrown away three
+  reports with the right cause. Nothing that fails a check keeps an
+  Apply, and the console shows each mark.
+- **Revisit:** if people act on `unverified` findings as if verified;
+  then hide them by default.
+
+## RP-134 — `llama-server` ignores a named `tool_choice`
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-01 (spec 029
+  T005's smoke run).
+- **What:** llama.cpp `b12845` accepts `tool_choice: {type: function,
+  function: {name: …}}` but doesn't enforce it: asked for
+  `submit_report` with two tools offered, Qwen3.5 4B called the other.
+  `auto` and `required` work.
+- **How it's handled:** the built-in runner never relies on naming a
+  tool. Its structured-output step (T011) offers only `submit_report`,
+  with `tool_choice: required`, which the smoke run showed working.
+  The client still sends the named form for endpoints that honour it.
+- **Revisit:** when the pinned llama.cpp build changes, or another
+  endpoint (Ollama, vLLM) is checked.
+
+## RP-135 — The Investigation reaper watches only what its writer changed
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-01 (spec 029
+  T006).
+- **What:** to keep the 30-second reaper from reading every stored
+  Investigation and its report each tick (plan decision 17's footprint),
+  it reads them all once at start, then only the IDs its writer has
+  made active or left un-notified. A state change written straight to
+  the store, around `reconcile.InvestigationWriter`, isn't reaped until
+  serendipd restarts.
+- **How it's handled:** every state change (create, claim, renew,
+  release, submit, fail, cancel) is a writer method, and the API (T007,
+  T008) must use them; a judgement doesn't change the state. The
+  `investigated` notification is deduped by the Investigation's ID on
+  the delivery and marked on the Investigation, so a retry never sends
+  twice. The one gap: serendipd stopping between queuing the delivery
+  and marking the Investigation, with over 50 deliveries on the
+  Incident since (old ones are dropped), could send it a second time.
+- **Also accepted:** the 20-per-Incident cap trims after the new one is
+  created, so a failed trim leaves 21 until the next create.
+- **Revisit:** if serendipd ever runs more than one writer (a second
+  `--role` replica), or a state change is found outside the writer.
+
+## RP-136 — Run sessions buffer each answer, keep the lease as the server, and live only in memory
+
+- **Kind:** performance and correctness. **Status:** Accepted,
+  2026-12-01 (spec 029 T007).
+- **What:** a run session's tool answers are held whole in memory, masked,
+  logged, then sent (`api/runsession.go`, `runGate`), so masking never
+  splits a value across writes. So:
+  - a run can't `follow` logs (400): the answer would never end;
+  - each answer costs its size in memory while it's masked, on top of
+    the 4 MiB of kept bodies per session (8 sessions at most);
+  - a session logs at most 500 calls; past that its calls are 429.
+- **The lease:** each call extends the stored lease once less than half
+  of it remains, and `POST …/renew` extends it always. Both are written
+  as `system:investigations` with cause `investigation:<id>/lease`, so a
+  run's own audit rows stay one claim and one submit (criterion 3);
+  a long run adds one lease row about every 2.5 minutes.
+- **One writer:** the API changes Investigations through
+  `WithInvestigations` (the alert evaluator's writer). Without it the
+  API uses a writer of its own, whose claims the evaluator's reaper
+  doesn't watch (RP-135). serendipd passes it since T008, and runs
+  its reaper beside the alert evaluator; with no cluster configured
+  (no alerting) there's no reaper, and a pending Investigation waits.
+- **Restart:** sessions are lost; the lease expires and the reaper puts
+  the Investigation back to pending (plan decision 17).
+- **Revisit:** if a tool answer is found over a few MiB, or runs need
+  to follow a stream.
+
+## RP-137 — An investigation never prepares a destructive action
+
+- **Kind:** correctness (a plan decision narrowed). **Status:**
+  Accepted, 2026-12-01 (spec 029 T008; the user's choice).
+- **What:** plan decision 10 said a destructive prepared action (a
+  delete, or scaling to zero) files an Approval instead of being sent.
+  Serendip's Approvals carry only the `delete` verb, and the allowlist
+  (`deployments_promote`, `deployments_update`, `components_update`)
+  holds no delete, so the only destructive action a report could prepare
+  is an update setting a replica count to zero, which no Approval can
+  carry out.
+- **Decided:** a report never prepares one. At submit, the allowlist
+  check (`api/runsession.go` `preparedAction`, `scalesToZero`) drops a
+  delete or a scale to zero: the recommendation stays as text, with no
+  Apply, and `status.validation` says why. Apply refuses one too (409),
+  as a second guard. Scaling down to one or more stays a prepared
+  action. Why: zero replicas is an outage by design, and a report misled
+  by an injected log line shouldn't hand a tired person a one-click one.
+- **Also:** `deployments_promote` is marked destructive as an MCP hint
+  (it replaces what runs), but it isn't destructive in constitution 5's
+  sense, so apply sends it (criterion 12). A person can still scale to
+  zero through the ordinary route, which has no Approval for it either
+  (constitution 5's scale-to-zero is not yet enforced anywhere).
+- **Revisit:** when Approvals gain a verb for scale-to-zero (constitution
+  5); even then, prepared actions stay non-destructive unless the user
+  decides otherwise.
+
+## RP-138 — Chat turns live in memory, and a streamed answer holds back a short tail
+
+- **Kind:** correctness and performance. **Status:** Accepted,
+  2026-12-01 (spec 029 T009).
+- **What:** an answer being written is a turn in `api/turnhub.go`, in
+  memory only (at most 64 at once), like its run session (RP-136). The
+  stored message is written three times: pending, streaming at the
+  claim, and final; deltas never touch the store.
+  - **Restart:** a turn is lost. The next read of the answer (get, list,
+    stream, cancel) finds no turn and fails it as `runnerError`
+    ("serendipd restarted while this was being answered"), audited as
+    `system:investigations`. The person asks again.
+  - **Timers:** an unclaimed answer fails as `noRunner` after 60 s; a
+    claimed one whose runner stops calling fails as `timeout` once its
+    5-minute lease (extended by every call) passes. One `time.AfterFunc`
+    per live turn; none without one.
+  - **Masking a stream:** each delta is masked before it's sent, but a
+    Secret's value can arrive split across deltas, so the turn holds
+    back the last (longest masked form − 1) bytes until the next delta
+    or the end (`runMask.cut`). Readers see text up to about one value's
+    length late; with no Secret values, nothing is held.
+  - **No conversation delete:** conversations go with their Incident;
+    a person past 20 on one Incident carries on in one of them.
+  - **One lock for asking:** starting a conversation and asking a
+    question take one install-wide mutex across their checks and
+    writes (two quick SQLite writes), so a conversation has one answer
+    under way and the 20/50 limits hold under concurrent requests.
+  - **Apply isn't marked:** applying a chat answer's action twice sends
+    it twice. The allowlisted operations (promote, update) set a state,
+    so a repeat is harmless.
+- **Revisit:** if serendipd runs as more than one replica (turns would
+  need a shared hub), or if a person needs to delete a conversation.
+
+## RP-139 — The built-in runner holds the requester in memory
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-01 (spec 029
+  T011).
+- **What:** the built-in runner (`investigate/`) works in `serendipd`'s
+  process, one job at a time.
+  - **Who it acts as:** an on-demand investigation or a chat answer is
+    claimed as the person who asked, as the API resolved them when they
+    asked (`api.Requester`: their groups as their token listed them
+    then). It's handed over in memory, so after a restart an on-demand
+    investigation isn't picked up by the built-in runner again: it waits
+    for a watcher or the plugin, or fails as `noRunner` at its window.
+    Automatic ones are found again from the store and claimed as
+    `agent:serendip-ai`.
+  - **The built-in agent's claim:** the agent has no stored assignment,
+    so `api.Local` builds it in process, only for an automatic
+    investigation, already restricted to that run with Reader and Log
+    Reader at the Incident's owning scope. The claim route lets that one
+    restricted caller claim its own investigation (no role check, as
+    `core/policy` allows a run's own run action).
+  - **Cancelling:** a cancel ends the run session at once, and the
+    runner stops the model's request in flight as soon as the job's own
+    Investigation or chat answer changes on the event bus (it then reads
+    whether the job ended; `api.Local.InvestigationEnded`/`TurnEnded`).
+    Each of the job's own events costs one read (its lease renewals
+    included). Without the bus it would wait for its next call, up to
+    the 2-minute renewal; `serendipd` always wires the bus.
+  - **Queue:** at most 32 jobs wait, chat answers first; more are left
+    to other runners and the window.
+  - **Endpoint down:** after an unreachable endpoint, the runner counts
+    as not connected for a minute, so chat goes to the owner's watcher.
+- **Revisit:** if serendipd runs as more than one replica, or if
+  on-demand runs need to survive a restart on the built-in runner.
+
+## RP-140 — The watcher's relay key is in claude's environment
+
+- **Kind:** security. **Status:** Accepted, 2026-12-01 (spec 029 T012).
+- **What:** Claude Code starts the run's MCP server itself, so the
+  watcher can't hand it the run token through its standard input (the
+  plan's first idea). Instead the token stays in the watcher, which
+  serves the run's MCP server itself; Claude Code's MCP server is
+  `serendip mcp --relay`, which connects to a loopback port the watcher
+  opened for that run and presents a random 256-bit key. The key and
+  port are in `SERENDIP_RELAY`, set only on that `claude` process (and so
+  inherited by what it starts).
+  - **Who could use the key:** another process of the same user on that
+    machine, during the run, could read `claude`'s environment, connect
+    and use the run's tools: the investigation tool set's reads under
+    the run's gate, and submit. That user can already read the CLI's
+    sign-in, which is worth more. Other users can't read the
+    environment of another user's process; arguments, which they can
+    read, carry no secret, and the MCP config holds only `${SERENDIP_RELAY}`.
+  - **The run's tools** leave out every built-in tool that runs commands,
+    reads files or reaches the web, so the model itself can't read the
+    variable.
+  - **The person's own Claude Code settings still apply** to a run:
+    `--strict-mcp-config` keeps out only other MCP servers, so their
+    hooks, other plugins and user CLAUDE.md load, and a hook inherits the
+    variable. They're the same person's, on their machine. Turning user
+    settings off (`--setting-sources`) would also turn off the installed
+    Serendip plugin. T013 checked that `--plugin-dir` loads the plugin
+    without installing it, so a watcher could pass the installed
+    plugin's folder and turn user settings off; left to T018's live runs,
+    since it also drops the person's model and permission settings.
+  - **Stopping the watcher doesn't release** its run: the lease expires
+    and the run goes back to `pending` (criterion 9), rather than fail as
+    a release would.
+- **Why accepted:** no secret in an argument or a file, and it works the
+  same on Linux, macOS and Windows (an inherited pipe doesn't pass
+  through Node's child processes reliably).
+- **Revisit:** if Claude Code gains a way to hand an MCP server its
+  input or a credential directly.
+
+## RP-141 — The plugin's interactive session keeps Claude Code's other tools
+
+- **Kind:** security. **Status:** Accepted, 2026-12-02 (spec 029 T013).
+- **What:** `/serendip-investigate` runs in the person's own Claude Code
+  session. A skill's `allowed-tools` only pre-approves tools; it fences
+  nothing out. So the model still has the shell, files and the web,
+  under the person's usual permission prompts, while it reads Incident
+  data that an attacker may have written (a log line, a comment). The
+  skill says to use only Serendip's tools: an instruction, not a fence.
+  - **What the server still enforces:** after the claim, every Serendip
+    call carries the run token, so reads stay in the investigation tool
+    set, Secret values are masked and writes are refused. What's exposed
+    is the person's machine, through tools they'd be asked to approve.
+  - **The `serendip-investigator` subagent** has only Serendip's tools
+    (`tools:` is an allowlist; checked live with Claude Code 2.1.333).
+  - **The watcher's runs** leave the other tools out
+    (`--disallowedTools`, `--strict-mcp-config`).
+- **Why accepted:** the on-demand plugin is the person using their own
+  assistant interactively; Claude Code's permission prompts are the
+  guard, as for any MCP server (RP-019). Running the whole investigation
+  in the subagent would fence it, but lose the follow-up questions in
+  the same session that the spec asks for.
+- **Revisit:** if Claude Code lets a skill restrict tools, or when live
+  runs (T018) show the model reaching for other tools.
+
+---
+## RP-142 — The local-model package's test override, its root image, and its fixed model cache
+
+- **Kind:** security, correctness. **Status:** Accepted, 2026-12-03
+  (spec 029 T014).
+- **What:**
+  - **The override.** `SERENDIP_TEST_AI_TIER_FITS=1` on `serendipd`
+    offers the local-model package on any hardware, so its install path
+    can be checked on a node with no GPU (the desktop's kind). With it, a
+    CPU-only node runs the CPU build, about 25 minutes per investigation
+    (T001). It changes only the package's offer, never the tier that
+    readiness and `GET /v1/ai` report, and `serendipd` logs a warning at
+    start while it's set.
+  - **The image runs as root** (llama.cpp's server images set no user).
+    The container drops every capability, can't gain privileges, uses
+    the runtime's seccomp profile and gets no service-account token. It
+    writes only its model cache.
+  - **Its disk is the model cache**, a 10 Gi volume holding the 5.4 GB
+    model, fixed rather than growing, so `Requirements.Disk` (growth,
+    retention, budget) doesn't describe it; the requirement's note
+    states it.
+- **Why accepted:** the override is the only way to exercise the install
+  path without a GPU node, and it can't make readiness claim a tier it
+  doesn't have. Running as a non-root user needs a volume owned by that
+  user, which `local-path` doesn't arrange (no `fsGroup` support).
+- **Revisit:** when a GPU node exists (measure the GPU build; drop the
+  override if a fake GPU node can stand in), or if llama.cpp's images
+  gain a non-root user.
+
+## RP-143 — A run at stored access finds less, and the plugin's run waits for a person
+
+- **Kind:** correctness, availability. **Status:** Accepted, 2026-12-03
+  (spec 029 T021, plan decision 18).
+- **What:**
+  - **Less found.** Every run starts at `stored`: no live runtime,
+    events or instance logs. Without the observability package a stored
+    run has no logs or metrics at all, so it ends `noRootCauseIdentified`
+    more often, marked needs cluster access. An automatic run is always
+    stored, so its notification can say "no proper cause" where a
+    cluster run would have found one.
+  - **Waiting.** The plugin's run stops at the first refused live read
+    to ask the person, and waits for their answer while its lease runs
+    (renewed as usual). An unanswered question lets the lease or the
+    window run out, and the run fails as a timeout.
+  - **A turn's level is in memory.** A chat turn takes its
+    conversation's level when it's claimed; a raise updates the live
+    turns in `serendipd`'s session table (turns are in memory, as their
+    leases are). An investigation's level is read from the store at
+    every call.
+- **Why accepted:** constitution 5 and the user's decision
+  (2026-12-03): live reads are consent, given by a person, as with
+  Azure's SRE Agent. A refused read is listed in `unreadable` with
+  reason `needsClusterAccess`, so nothing is hidden, and continuing
+  costs one command.
+- **Revisit:** if most marked runs are continued and then find a cause,
+  consider a per-Project default (an Owner's setting) rather than asking
+  every time.
+
+## RP-144 — The masking classes miss some shapes, mask some look-alikes, and cost CPU per read
+
+- **Kind:** security, correctness, performance. **Status:** Accepted,
+  2026-12-03 (spec 029 T022, plan decision 19).
+- **What:**
+  - **Missed (false negatives).** The classes are shapes, not a data
+    loss prevention service. Not caught:
+    - an email with a quoted or non-ASCII local part, or a bare domain
+      with no dot;
+    - an IPv6 address with a zone (`fe80::1%eth0` is link-local and kept
+      anyway), or one written in an unusual form;
+    - any token without a known prefix or shape (an opaque API key, a
+      session cookie, a password in a URL);
+    - in a chat answer's stream: a run with no whitespace longer than
+      8 KiB, cut where it must be; a private-key block longer than
+      8 KiB; an unfinished key block followed by another PEM block (only
+      the last BEGIN holds the stream).
+    - a private-key block whose END line is more than 8 KiB away is
+      masked through its base64 lines only.
+    Secret values Serendip holds are masked exactly (RP rows of
+    decision 5); these classes are a second net.
+  - **Masked by mistake (false positives).** A dotted quad that is a
+    version (`1.2.3.4` alone; `v1.2.3.4` and `1.2.3.4.5` are kept), a
+    documentation address (203.0.113.0/24, 2001:db8::/32, which aren't
+    private), an SNMP OID (`1.3.6.1`), a C++-like `a::b` (a valid IPv6
+    address), and `git@github.com` (shaped like an email). Multicast and
+    the broadcast address are kept, like private ones. A runner then
+    sees `[ip]` or `[email]` where the text was harmless; nothing breaks
+    but a finding quoting it reads less well.
+  - **A report is masked, not refused.** A runner's report quoting an
+    email, address or token (from its own knowledge, say) is masked with
+    the classes at submit. A report's prepared action whose arguments
+    hold one gets `[ip]` and the like, and fails the action's check or
+    apply. A chat answer's action arguments aren't masked (they go from
+    the runner to the server, never to a runner); only a Secret's value
+    in them is refused.
+  - **The cost** (`go test -bench Mask ./api`, the desktop's Ryzen 7
+    7840HS, 16 KiB of log lines one in eight carrying a class):
+    Secret values alone 0.047 ms per read (~350 MB/s); with every class
+    0.22 ms per read (~75 MB/s), about 120 KB and 92 allocations. A run
+    reads at most 500 times, so at most ~0.11 s of CPU per run here
+    (roughly 2–3x on the L480). The first version, unanchored RE2
+    patterns, took 5.5 ms per read, and a lazy key-block pattern was
+    quadratic (1 MiB of repeated BEGIN lines: 42 s). Candidates are now
+    found by literal and byte scans and only those are checked; 1 MiB of
+    any repeated candidate takes well under a second
+    (`TestMaskClassesLinear`).
+  - **What can't be masked is left out.** A claim's Incident, context or
+    chat history whose masked JSON no longer decodes (a label in a
+    typed field) is handed back empty, never unmasked. The run still
+    goes on, and reads what it needs through its tools (masked as
+    usual); it may find less.
+  - **Two first writes at once.** The settings are a singleton made by
+    the first PUT (list, then create), as the AI connection is: two
+    concurrent first PUTs could make two records, and the first listed
+    wins. Only an Owner at `/` writes them, rarely.
+- **Why accepted:** the plan's decision 19 (Azure Monitor's
+  ingestion-time transformations): conservative shapes, on by default,
+  an Owner at `/` may turn each off where they hide what a diagnosis
+  needs. Exact matching of Secret values stays the main guarantee.
+- **Revisit:** if a class hides what diagnoses need (most likely
+  public IPs on an install facing the internet), or a false negative is
+  reported; per-Project settings or custom patterns would be the next
+  step (Azure's custom data collection rules).
+- **Seen live (spec 029 T017):** the emails class masked
+  `orders@db.t029.svc` inside a `postgres://orders@db.t029.svc:5432/…`
+  URL. The runner then declined to prepare a `components_update`, since
+  writing back what it read would put the label in the env. Advice in
+  words still came through.
+
+## RP-145 — The console's JS budget is nearly spent, and Apply's permission check is a guess
+
+- **Kind:** performance, correctness. **Status:** Accepted, 2026-12-03
+  (spec 029 T015).
+- **What:**
+  - **Budget.** The Investigation panel and the AI settings page take
+    the console's single bundle from 142.2 to 151.3 KiB gzipped, of the
+    160 KiB budget (`ui/scripts/check-size.mjs`). T016's chat card has
+    about 8.7 KiB left.
+  - **Apply's guard.** The console offers Apply only when the caller
+    holds write on the recommendation's target kind there
+    (`serendip/deployments/write` for a promote). The route that apply
+    sends to decides for real, as the caller; a promote's own action
+    may differ, so a person could see Apply and be refused (a 403
+    naming the action), or, without a target, see it whenever they may
+    write investigations.
+- **Why accepted:** the budget is a guide for the 8 GB node's browser,
+  not a hard limit; the server already decides every apply.
+- **Revisit:** if T016 doesn't fit, split the Incident page's AI parts
+  into a lazy chunk (Vite's dynamic `import()`; CSP allows `'self'`
+  scripts) rather than raising the budget. If people report Apply
+  refusals, have the read view say which action the prepared request
+  needs.
+
+## RP-146 — A claim reads every Secret's value, and the plugin's reads wait for its claim
+
+- **Kind:** performance, availability. **Status:** Accepted, 2026-12-03
+  (spec 029 T017).
+- **What:** two fixes from T017's live check, each with a cost.
+  - **Every Secret is masked.** A run reads with its claimant's roles,
+    and an Owner's reach every Project. On kind, a run on a t014
+    Incident read t029's payments-api log, and the t029 Secret's value
+    came back unmasked: the mask held only the Incident's Projects'
+    Secrets. Now each claim (and each chat turn) reads the value of
+    every Secret through the Secrets capability. The cost grows with
+    the number of Secrets: one OpenBao read each, at claim, held in
+    the session's memory for its life.
+  - **The plugin reads only through its run.** `serendip mcp
+    --investigate` sent reads before a claim with the person's
+    delegated token: unmasked, past the access level, and in no read
+    log. On kind, a resumed `claude -p` session (a new MCP process,
+    so no run token) read a Deployment's events that way. Now, before
+    a claim and after its submit, only the reads that find a run
+    (Incidents, investigations) go out; any other read answers "claim
+    the investigation first". A session whose MCP server restarts
+    mid-run can't read or submit any more: its run goes back to
+    pending when the lease ends, and a new session claims it.
+- **Why accepted:** an unmasked value or an ungated read is the failure
+  the spec exists to prevent; the cost is a few milliseconds per Secret
+  per claim on the platforms Serendip targets.
+- **Revisit:** if claims slow down with many Secrets (hundreds), mask
+  per Project as a read reaches it, or cache values between claims with
+  a version check.
+
+## RP-147 — The built-in runner corrects a refused report once, and cuts reads to the context window
+
+- **Kind:** performance, quality. **Status:** Accepted, 2026-12-05
+  (spec 029 T018).
+- **What:** two changes to the built-in runner from T018's live runs on
+  the L480, with Gemma 4 E4B (the package's model) on a LAN GPU.
+  - **One correction turn.** Gemma often called `submit_report` with a
+    field missing (`rootCauses` on a `rootCauseIdentified` result,
+    `outcome` on a `noRootCauseIdentified` one). The server refused the
+    report and, by the plan's "no second attempt", the run failed as
+    `malformedReport`, even when its diagnosis was right (INC-1: 3 of
+    4 cluster runs). Now a refusal goes back to the model once, on its
+    `submit_report` call, with only `submit_report` offered (required);
+    a second refusal, or an answer without a submit, fails as before.
+    The cost is one more model request on a refused report: about the
+    conversation's size again in prompt tokens (~10k on a 16k
+    window), seconds on a GPU, minutes on a CPU. The schema also
+    states the rules now (`allOf` if/then), which the model follows
+    more often than the old "Only for …" descriptions.
+  - **The context window.** The runner never read the connection's
+    `contextTokens`: INC-2's run sent 18,619 tokens to a 16,384-token
+    endpoint and failed as `runnerError`. Now the last answer's usage is
+    the conversation's size, new tool results are estimated at 2 bytes
+    a token and cut to the room left (an eighth of the window, at least
+    1,024 tokens, kept for the answer), and once there's none the next
+    call isn't made and the report (or chat answer) is asked for. The
+    cost: on a small window the model sees less of a big log, and a
+    run may end its reads early.
+- **Why accepted:** a lost right diagnosis, or a run killed by its own
+  reads, is worse than one extra request or a shorter read; both stay
+  bounded (one correction, never a loop; criterion 10).
+- **Revisit:** if a model fails the correction too in most runs,
+  constrain the submit with the endpoint's grammar (`oneOf` branches,
+  which llama.cpp enforces); if the 2-bytes-a-token estimate cuts
+  reads far below the real room, estimate from the endpoint's
+  tokenizer (`/tokenize`) instead.
+
+## RP-148 — Spec 029 adds 1.4 MiB to `serendipd` idle with no runner
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-05 (the user,
+  spec 029 T018): criterion 2's "unchanged within noise" is met with
+  this 1.4 MiB accepted.
+- **What:** on the L480, two pairs of 10-minute idle runs on the same
+  store: `main` (318151c) 27.5 and 27.7 MiB median RSS, spec 029 29.3
+  and 28.9. About 1.0 MiB is file-backed (the binary's code pages: 31.9
+  vs 29.6 MB), about 0.5 MiB heap. Each build's own spread is ≤ 0.6 MiB,
+  so the difference is real. With no connection the built-in runner
+  starts no goroutine; the cost is the code and its package-level
+  state (the catalogue's new operations, the embedded method and
+  schema, the masking classes).
+  `profiles/edge-1/bench/results/2026-12-04-spec029-ai/`.
+- **Why accepted:** 1.4 MiB is 0.02% of the L480's
+  memory and 5% of `serendipd`'s; removing it means splitting the AI
+  code out of the binary, which the modular-monolith choice rules out
+  until there's a real need.
+- **Revisit:** if `serendipd`'s idle RSS passes 40 MiB, profile the
+  heap at start (`GODEBUG=inittrace=1`) for package-level allocations.

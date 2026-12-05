@@ -2,6 +2,8 @@ package notify_test
 
 import (
 	"encoding/json"
+	netmail "net/mail"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,5 +37,40 @@ func TestWebhookBody_Incident(t *testing.T) {
 	var alert notify.WebhookBody
 	if err := json.Unmarshal(plain, &alert); err != nil || alert.Version != notify.WebhookVersion {
 		t.Errorf("an Alert's body = %s, want serendip.alert.v1", plain)
+	}
+}
+
+// An investigated event (spec 029) carries the run in the webhook, and
+// reads as investigated, not firing, in a chat or an email.
+func TestInvestigatedBodies(t *testing.T) {
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	m := notify.Message{
+		Event: notify.EventInvestigated, AlertID: "inc-id", Severity: "critical", StartedAt: at,
+		Summary: "INC-7 investigated: web failing", Detail: "web's release 42 fails its health check",
+		Incident: &notify.IncidentInfo{Number: 7, Title: "web failing", Severity: "high", Status: "new", Event: "investigated",
+			Investigation: &notify.InvestigationInfo{ID: "inv-1", Result: "rootCauseIdentified", Summary: "web's release 42 fails its health check"}},
+	}
+	raw, err := notify.WebhookBodyOf(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got notify.IncidentWebhookBody
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := notify.WebhookInvestigation{ID: "inv-1", Result: "rootCauseIdentified", Summary: "web's release 42 fails its health check"}
+	if got.Event != "investigated" || got.Investigation == nil || *got.Investigation != want {
+		t.Errorf("webhook = %s", raw)
+	}
+	tg, err := notify.TelegramBody("1", m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(tg); !strings.Contains(s, "INVESTIGATED") || strings.Contains(s, "FIRING") || !strings.Contains(s, "release 42") {
+		t.Errorf("telegram = %s", s)
+	}
+	mail, _ := notify.EmailMessage(&netmail.Address{Address: "a@example.com"}, []string{"b@example.com"}, m, at)
+	if s := string(mail); !strings.Contains(s, "[INVESTIGATED]") || strings.Contains(s, "firing") || !strings.Contains(s, "Finding: ") {
+		t.Errorf("email = %s", s)
 	}
 }

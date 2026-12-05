@@ -106,7 +106,56 @@
     yields a `person:<name>` actor, or, from a trusted agent issuer
     (spec 018), an `agent:<alias>/<sub>` actor with its sponsor in the
     audit context (`audit.WithSponsor`; 503 if the sponsor can't be
-    read).
+    read);
+  - a run token (`srun_…`, spec 029, `runsession.go`) resolves to its
+    session: the claimant with `policy.Run`, audited as
+    `agent:investigation/<sub>` with the claimant as sponsor. It's
+    good only while the stored Investigation runs under its claim.
+    `runGate` (wired in `authzMux.HandleFunc`) lets a run call only
+    `catalog.InvestigationTools()` and its own run routes (403
+    otherwise), and masks every tool answer for Secret values
+    (`runmask.go`), then the masking classes switched on in
+    `AISettings` (`maskclasses.go`: emails, public IPs, tokens; a
+    singleton at `/` like `AIConnection`, Owner-only writes), before
+    it's sent or logged. A secrets check (a report, an action's
+    arguments) uses `runMask.quotesSecret`, never `apply`, or a class
+    match would be refused as a Secret. Whatever a claim hands back goes
+    through `maskJSON`, which leaves out what won't decode masked. A new
+    route a run should read goes in the catalogue's tool set, never
+    around the gate.
+  - Investigations for people (`investigation_handler.go`, spec 029
+    T008): every state change goes through the Investigation writer.
+    Apply serves a prepared action (`catalog.PreparedRequest`'s
+    allowlist) through the authorizing mux without the middleware
+    (`serverOptions.inner`) **as the caller**, with `audit.WithCause`;
+    never call a store or provider for it directly. A destructive action
+    (a delete, or scaling to zero) is never prepared: dropped at submit
+    by `preparedAction`, and refused at apply (RP-137). An investigation is always returned through
+    `readView` (findings and reads the caller couldn't make are
+    `{hidden, kind}`), never as the stored document.
+  - The chat card (`conversation_handler.go`, `turnhub.go`, spec 029
+    T009): a conversation is its owner's alone. Every route checks
+    `investigations/read|write`, then `ownConversation`/`ownMessage`
+    (404 for anyone else, an Owner at `/` included); never answer a
+    conversation or message without it. `privateKinds` keeps them out
+    of the graph routes. A turn is claimed as a run session with
+    `policy.Run.Turn` (its own answer is the only place it may run).
+    Deltas go through `turn.append`, which masks and holds back a tail
+    that could begin a Secret value (`runMask.cut`); the stored text is
+    what readers were sent. Apply from chat uses `sendPrepared`, as a
+    recommendation does.
+  - The built-in runner (`builtin.go`, spec 029 T011, `investigate/`)
+    reaches the API only through `Local`: it claims through the
+    authorizing mux as the job's `Requester` (the person who asked, as
+    resolved when they asked; opaque, made only by `requesterFrom`), and
+    makes every later call with the run token through the full `/v1`
+    middleware, so the gate, masking and read log apply as to any runner.
+    The built-in agent (`agent:serendip-ai`) is built in process only
+    by `Local.agent`, only for an automatic investigation, already
+    carrying `policy.Run{Investigation, Grants}` (Reader and Log Reader
+    at the Incident's owning scope); the run claim accepts that one
+    restricted caller and keeps its grants. Never build a `policy.Run`
+    caller anywhere else, and never hand the runner a store or provider.
 
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API

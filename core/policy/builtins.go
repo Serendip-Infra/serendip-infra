@@ -84,6 +84,40 @@ const (
 	ActionIncidentCommentsDelete = "serendip/incidents/comments/delete"
 )
 
+// AI diagnosis actions (specs/029-ai-diagnosis plan decision 12).
+// Investigations and chat conversations sit under serendip/incidents/*,
+// like the API's paths; the AI connection is platform-wide.
+const (
+	// ActionInvestigationsRead reads investigations, and one's own chat
+	// conversations. Reader has it through */read.
+	ActionInvestigationsRead = "serendip/incidents/investigations/read"
+	// ActionInvestigationsWrite starts, cancels and judges investigations,
+	// drafts postmortems, and starts or writes in a chat.
+	ActionInvestigationsWrite = "serendip/incidents/investigations/write"
+	// ActionInvestigationsRun claims, renews, submits and releases an
+	// investigation, and relays a chat's message deltas: what a runner
+	// does. A run principal holds it only at its own Investigation.
+	ActionInvestigationsRun = "serendip/incidents/investigations/run"
+	// ActionInvestigationsAccess raises an investigation's or one's own
+	// chat's access level to cluster reads (plan decision 18). It's a
+	// person's act: the agent guardrails deny it whatever the roles say
+	// (personOnly), and a run, being read-only, never holds it.
+	ActionInvestigationsAccess = "serendip/incidents/investigations/access/action"
+	// ActionAIConnectionRead reads the AI connection's settings.
+	ActionAIConnectionRead = "serendip/ai/connection/read"
+	// ActionAIConnectionWrite changes the AI connection. It's in
+	// Contributor's NotActions and decided at "/", so only an Owner at
+	// "/" holds it: the connection says where incident data is sent.
+	ActionAIConnectionWrite = "serendip/ai/connection/write"
+	// ActionAISettingsRead reads the AI settings (the masking classes).
+	ActionAISettingsRead = "serendip/ai/settings/read"
+	// ActionAISettingsWrite changes the AI settings. Like the connection
+	// it's in Contributor's NotActions and decided at "/", so only an
+	// Owner at "/" holds it: turning a masking class off sends more
+	// incident data to a runner.
+	ActionAISettingsWrite = "serendip/ai/settings/write"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -94,10 +128,10 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values or let a notification channel reach a private address.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address or change the AI connection or AI settings.",
 		Permissions: []resource.Permission{{
 			Actions:    []string{"*"},
-			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination},
+			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite},
 		}},
 	},
 	ReaderRoleID: {
@@ -130,12 +164,13 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	IncidentResponderRoleID: {
 		RoleName:    "Incident Responder",
-		Description: "Read resources at the scope, and work Incidents: take, change status and severity, comment, write the postmortem. No deletes and no other changes.",
+		Description: "Read resources at the scope, and work Incidents: take, change status and severity, comment, write the postmortem, start and run AI investigations. No deletes and no other changes.",
 		Permissions: []resource.Permission{{
 			// Reader's, plus working Incidents: Microsoft Sentinel
 			// Responder is Sentinel Reader plus incidents/* without
-			// delete.
-			Actions:    []string{"*/read", ActionIncidentsWrite, ActionIncidentCommentsWrite},
+			// delete. Starting and running an investigation is part of
+			// working an Incident (specs/029-ai-diagnosis decision 12).
+			Actions:    []string{"*/read", ActionIncidentsWrite, ActionIncidentCommentsWrite, ActionInvestigationsWrite, ActionInvestigationsRun, ActionInvestigationsAccess},
 			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
 		}},
 	},

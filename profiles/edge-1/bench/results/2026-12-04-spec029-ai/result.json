@@ -1,0 +1,115 @@
+{
+ "date": "2026-12-04",
+ "hardware": "ThinkPad L480 i5-8250U 4c/8t 7.7 GiB, K3s+Cilium; endpoint RTX 4060 Laptop (desktop) llama.cpp b12845 CUDA, Gemma 4 E4B Q4_K_M, ctx 16384",
+ "serendipd_idle_rss_mib": {
+  "main_318151c": [
+   {
+    "min": 27.3,
+    "median": 27.5,
+    "max": 27.9
+   },
+   {
+    "min": 27.6,
+    "median": 27.7,
+    "max": 27.8,
+    "file": 18.2,
+    "anon": 9.4
+   }
+  ],
+  "spec029": [
+   {
+    "min": 29.1,
+    "median": 29.3,
+    "max": 29.4,
+    "file": 19.2,
+    "anon": 10.0
+   },
+   {
+    "min": 28.7,
+    "median": 28.9,
+    "max": 29.1,
+    "file": 19.2,
+    "anon": 10.0
+   }
+  ],
+  "delta_mib": 1.4
+ },
+ "serendipd_during_runs": {
+  "rss_mib_median": 32.7,
+  "rss_mib_peak": 34.7,
+  "cpu_core_pct": 2.4,
+  "cpu_core_pct_idle_after": 0.9
+ },
+ "endpoint": {
+  "vram_gib": 3.4,
+  "host_working_set_gb": 5.4,
+  "gen_tokens_per_s": 54,
+  "prompt_tokens_per_s": 1300
+ },
+ "per_runner": {
+  "builtIn_l480": {
+   "seconds": [
+    121,
+    72,
+    94,
+    117,
+    71
+   ],
+   "prompt_tokens": [
+    53217,
+    40502,
+    45013,
+    61305,
+    49544
+   ],
+   "completion_tokens": [
+    6105,
+    3683,
+    4831,
+    5924,
+    3491
+   ]
+  },
+  "plugin_kind_t017": {
+   "median_s": 30,
+   "min_s": 24,
+   "max_s": 34,
+   "n": 6,
+   "usd_per_run": [
+    0.37,
+    0.54
+   ]
+  },
+  "watcher_kind_t017": {
+   "median_s": 30,
+   "n": 11
+  }
+ },
+ "faults_builtIn": {
+  "INC-1 bad image": "named high (cluster)",
+  "INC-2 missing variable": "named high (stored)",
+  "INC-3 config change": "named high (stored)",
+  "INC-4 out of memory": "named high (cluster)"
+ },
+ "criterion10": {
+  "malformed": {
+   "reason": "malformedReport",
+   "requests": 2,
+   "ms": 27
+  },
+  "timeout": {
+   "reason": "timeout",
+   "requests": 1,
+   "s": 60.0
+  },
+  "unreachable": {
+   "reason": "endpointUnreachable",
+   "ms": 26
+  }
+ },
+ "chat_builtIn": {
+  "incident": "INC-3",
+  "seconds": 20,
+  "cites": "[read 1] timeline"
+ }
+}

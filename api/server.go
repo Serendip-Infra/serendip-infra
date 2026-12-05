@@ -78,6 +78,9 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	migrateAPIKeys(engine, db, bus, apiKeys)
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db), versionIDIn(templateVersionStore(db, nil)))}
+	o.investigations = investigationWriter(db, bus, o.investigations)
+	o.runs = newRunSessions(o.investigations, investigationStore(db, bus))
+	o.inner = apiMux.mux
 	registerAPI(apiMux, db, bus, engine, approvals, secretReconciler, providers, console, o)
 
 	topMux := http.NewServeMux()
@@ -95,11 +98,14 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// go through AuthMiddleware at all -- it's mounted directly on
 	// topMux, not apiMux, so there's no bypass logic to get wrong inside
 	// a shared handler.
-	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine))(apiMux.mux))
+	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs)(apiMux.mux))
 	topMux.Handle("/v1/", v1)
+	if o.local != nil {
+		o.local.v1, o.local.inner = v1, apiMux.mux
+	}
 	if o.mcp {
 		// Without resource metadata a 401 names no document to read.
-		topMux.Handle(MCPPath, mcpEndpoint(v1, apiKeys, authn, metadataURL))
+		topMux.Handle(MCPPath, mcpEndpoint(v1, apiKeys, authn, o.runs, metadataURL))
 	}
 	if console != nil {
 		// The console shell, its assets and /auth/* need no credential:
@@ -267,6 +273,40 @@ type serverOptions struct {
 	incidentDeliver func(incidentID string)
 	// incidents is the alert evaluator's correlator, when it runs.
 	incidents *reconcile.IncidentCorrelator
+	// investigations is the alert evaluator's Investigation writer, when
+	// it runs (spec 029); runs are the run sessions NewServer builds.
+	investigations *reconcile.InvestigationWriter
+	runs           *runSessions
+	// inner is the authorizing mux without the auth middleware: applying
+	// a recommendation serves its operation through it as the caller.
+	inner http.Handler
+	// chatModels and aiHardware are spec 029's: the inference provider
+	// for the connection test, and the cluster's hardware for the tier.
+	chatModels ChatModelFactory
+	aiHardware HardwareReader
+	// builtIn is the built-in runner (T011), and local its in-process
+	// door, filled by NewServer.
+	builtIn BuiltInRunner
+	local   *Local
+}
+
+// WithInvestigations makes the API change Investigations through the
+// alert evaluator's writer (AlertEvaluator.Investigations), so the API and
+// the reaper share one lock. Without it the API uses a writer of its own.
+func WithInvestigations(w *reconcile.InvestigationWriter) ServerOption {
+	return func(o *serverOptions) { o.investigations = w }
+}
+
+func investigationStore(db *sql.DB, bus event.Bus) *sqlite.Store[resource.InvestigationSpec, resource.InvestigationStatus] {
+	return sqlite.NewStore[resource.InvestigationSpec, resource.InvestigationStatus](db, resource.KindInvestigation).SetBus(bus)
+}
+
+// investigationWriter is w, or a writer of the API's own over the store.
+func investigationWriter(db *sql.DB, bus event.Bus, w *reconcile.InvestigationWriter) *reconcile.InvestigationWriter {
+	if w != nil {
+		return w
+	}
+	return reconcile.NewInvestigationWriter(reconcile.InvestigationWriterOptions{Investigations: investigationStore(db, bus)})
 }
 
 // WithIncidentCorrelator makes the API use the alert evaluator's
@@ -516,10 +556,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 			func(ctx context.Context) (int64, error) {
 				return sqlite.NextSequence(ctx, db, resource.IncidentSequence)
 			})),
-		recordDenied: recordDeniedIn(db),
-		now:          time.Now,
-		deliver:      opts.incidentDeliver,
-		tree:         graph.NewSQLiteGraph(db),
+		recordDenied:   recordDeniedIn(db),
+		now:            time.Now,
+		deliver:        opts.incidentDeliver,
+		tree:           graph.NewSQLiteGraph(db),
+		investigations: investigationStore(db, bus),
 		auditRows: func(ctx context.Context, kind, id string, from, to time.Time, limit int) ([]audit.Record, error) {
 			return sqlite.AuditRowsFor(ctx, db, kind, id, from, to, limit)
 		},
@@ -538,10 +579,69 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// secretReconciler, not just a store.Store), and is skipped
 	// entirely when secretReconciler is nil (see this func's own doc
 	// comment).
+	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
+	aiSettingsStore := sqlite.NewStore[resource.AISettingsSpec, resource.AISettingsStatus](db, resource.KindAISettings).SetBus(bus)
+	runSecretsFor := runSecrets{ids: func(ctx context.Context) ([]string, error) {
+		all, err := secretStore.List(ctx, store.ListOptions{})
+		ids := make([]string, 0, len(all))
+		for _, s := range all {
+			ids = append(ids, s.Metadata.ID)
+		}
+		return ids, err
+	}, names: func(ctx context.Context, id string) (string, bool) {
+		sec, err := secretStore.Get(ctx, id)
+		return sec.Metadata.Name, err == nil
+	}, classes: maskClassesFrom(aiSettingsStore)}
 	if secretReconciler != nil {
-		secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
 		NewSecretHandler(secretStore, secretReconciler).Register(apiMux)
+		runSecretsFor.values = secretReconciler
 	}
+	// Investigation runs (spec 029): claimed, renewed, released and
+	// submitted through run sessions, masked with the Secrets' values.
+	(&runHandler{sessions: opts.runs, incidents: incidentStore, secrets: runSecretsFor, action: preparedAction}).Register(apiMux)
+	// Investigations for people, past causes (spec 029).
+	(&investigationsHandler{incidents: incidentStore, invs: investigationStore(db, bus), writer: opts.investigations,
+		inner: opts.inner, builtIn: opts.builtIn, now: time.Now}).Register(apiMux)
+	// The AI connection, the watchers' poll and the tier (spec 029).
+	if opts.runs == nil { // registering alone, as a route test does
+		opts.runs = newRunSessions(opts.investigations, investigationStore(db, bus))
+	}
+	aiH := &aiHandler{
+		conns:     sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus),
+		settings:  aiSettingsStore,
+		invs:      investigationStore(db, bus),
+		incidents: incidentStore,
+		models:    opts.chatModels,
+		hardware:  opts.aiHardware,
+		bus:       bus,
+		watchers:  &watchers{},
+		turns:     opts.runs.turns,
+		now:       func() time.Time { return time.Now().UTC() },
+	}
+	if runSecretsFor.values != nil {
+		aiH.secrets = runSecretsFor.values
+	}
+	aiH.Register(apiMux)
+	// The Incident chat card (spec 029 plan decision 16): conversations
+	// private to their owner, answered by a runner through the turn hub.
+	msgStore := sqlite.NewStore[resource.IncidentMessageSpec, resource.IncidentMessageStatus](db, resource.KindIncidentMessage).SetBus(bus)
+	if opts.local != nil {
+		opts.local.fill(investigationStore(db, bus), incidentStore, msgStore, aiH)
+	}
+	(&chatHandler{
+		incidents: incidentStore,
+		convs:     sqlite.NewStore[resource.IncidentConversationSpec, resource.IncidentConversationStatus](db, resource.KindIncidentConversation).SetBus(bus),
+		msgs:      msgStore,
+		atomic:    sqlite.NewDB(db),
+		msgsTx:    msgStore,
+		sessions:  opts.runs,
+		secrets:   runSecretsFor,
+		watchers:  aiH.watchers,
+		builtIn:   opts.builtIn,
+		action:    preparedAction,
+		inner:     opts.inner,
+		now:       func() time.Time { return time.Now().UTC() },
+	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
 	secretsStatusHandler{reporter: opts.secretsStatus}.Register(apiMux)
 
@@ -558,7 +658,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		now: time.Now,
 	}).Register(apiMux)
 	NewRegistryHandler(registry.NewCapabilityRegistry(capStore)).Register(apiMux)
-	NewReadinessHandler(providers).Register(apiMux)
+	readiness := NewReadinessHandler(providers)
+	readiness.inference = aiH.readiness
+	readiness.Register(apiMux)
 	(&AuthorizationHandler{
 		engine:       engine,
 		assignments:  sqlite.NewStore[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus](db, resource.KindRoleAssignment).SetBus(bus),

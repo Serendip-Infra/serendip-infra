@@ -144,12 +144,30 @@ section above):
 5. Observability + operations (AI diagnosis, incident lifecycle)
 6. Application platform depth + customer pilot
 
+### After v1 GA (planned epics)
+
+- **Runbooks** (the autonomy matrix's SEV2 row, `ai-operations.md`):
+  structured, referenceable procedures that recommendations point at,
+  and pre-approved execution of them. It includes **read-only diagnostic
+  runbooks**: pre-approved scripts (a DNS lookup, a connection check, a
+  query plan) that an investigation may ask Serendip to run and read
+  the output of. The AI never writes or runs a script of its own
+  (constitution 5; the user's decision, 2026-12-03, during spec 029).
+  Routine maintenance with a threshold stays a scheduled job, not AI.
+- **HolmesGPT** as an external runner: a proof of concept on hardware
+  with power to spare (spec 029, Out).
+
 ## Open decisions to keep visible (do not silently resolve)
 
 - Observability backend (OpenObserve vs. SigNoz vs. OpenSearch) — pending
   T470 benchmark, per `overview.md` and `capability-model.md`.
-- AI inference backend/model — never committed beyond an illustrative
-  example (Ollama + a Qwen-class model). See `ai-operations.md`.
+- ~~AI inference backend/model~~ — resolved by ADR 0027 (spec 029,
+  2026-12): none is bundled. An Investigation is filled in by any agent:
+  a person's own Claude Code (the plugin or the watcher) or the built-in
+  runner against any OpenAI-compatible endpoint; the local-model package
+  is offered only on a GPU with ≥ 6 GiB free. Still open under it: the
+  GPU tier's speed (RP-130), and the subscription terms for unattended
+  runs (RP-128). See `ai-operations.md`.
 - Thunder re-check: hit v1.0.0 on 2026-08-15 (see ADR 0006) — has zero
   field track record as of POC start. Watch for the fallback triggers ADR
   0006 defines before treating it as settled long-term.

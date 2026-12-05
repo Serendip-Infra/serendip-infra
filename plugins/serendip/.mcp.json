@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "serendip": {
+      "command": "serendip",
+      "args": [
+        "mcp",
+        "--investigate",
+        "--auto-start=${user_config.autoStart}"
+      ]
+    }
+  }
+}

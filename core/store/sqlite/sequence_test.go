@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -154,4 +155,27 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+// The audit row's cause (spec 029 plan decision 10, migration 0012):
+// written from audit.WithCause and read back; empty without one.
+func TestAuditRowsFor_Cause(t *testing.T) {
+	ctx := context.Background()
+	orgs, db := newTestStoreAndDB(t)
+	cause := "investigation:inv-1/recommendation:rec-1"
+	o, err := orgs.Create(audit.WithCause(ctx, cause), resource.Organization{Metadata: resource.Metadata{Name: "acme"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.Metadata.Labels = map[string]string{"x": "y"}
+	if _, err := orgs.Update(ctx, o); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := sqlite.AuditRowsFor(ctx, db, string(resource.KindOrganization), o.Metadata.ID, time.Time{}, time.Time{}, 0)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("rows = %d, %v; want 2", len(rows), err)
+	}
+	if rows[0].Cause != cause || rows[1].Cause != "" {
+		t.Errorf("causes = %q, %q; want %q, then none", rows[0].Cause, rows[1].Cause, cause)
+	}
 }

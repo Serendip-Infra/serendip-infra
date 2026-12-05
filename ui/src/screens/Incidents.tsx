@@ -1,11 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, apiFetch, apiList, isShown, type NetworkError } from "../api/client";
+import { ApiError, apiFetch, apiList, type NetworkError } from "../api/client";
 import type {
   Alert,
   Application,
   ChannelListItem,
   Classification,
   Component,
+  Deployment,
   Environment,
   Incident,
   IncidentComment,
@@ -21,6 +22,7 @@ import type {
   SessionInfo,
   TimelineEntry,
 } from "../api/types";
+import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
@@ -65,7 +67,12 @@ import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { alertPath, SeverityText } from "./Alerts";
 import { compPath } from "./Deploy";
-import { UpdatedLine } from "./common";
+import { Failure, UpdatedLine, useWrite } from "./common";
+import { IncidentChat } from "./IncidentChat";
+import { InvestigationPanel, useInvestigations } from "./Investigations";
+import { latestDraft, withDraft } from "../lib/investigations";
+import { investigationActions } from "../lib/permissions";
+import type { Investigation } from "../api/types";
 
 // Spec 028's console (plan decision 12): the Incidents page, an Incident's
 // page (status, owner, take/resolve/close/reopen, Alerts, affected and
@@ -89,50 +96,6 @@ export function IncidentStateText({ state }: { state: IncidentState }) {
   return <StatusText kind={stateKind[state] ?? "unknown"}>{incidentStateWord[state] ?? state}</StatusText>;
 }
 
-/** An inline failure: what the server said, each field problem on its own line, and the request ID. */
-function Failure({ error, what }: { error: ApiError | NetworkError; what: string }) {
-  const fields = error instanceof ApiError ? error.fieldErrors : [];
-  return (
-    <Notice tone="danger">
-      <p>
-        {error.message} {what}
-      </p>
-      {fields.length > 0 && (
-        <ul>
-          {fields.map((f, i) => (
-            <li key={`${f.field}-${i}`}>
-              <span className="mono">{f.field}</span>: {f.detail}
-            </li>
-          ))}
-        </ul>
-      )}
-      {"requestId" in error && error.requestId && (
-        <p className="request-id">
-          Request ID <span className="mono">{error.requestId}</span>
-        </p>
-      )}
-    </Notice>
-  );
-}
-
-/** One write whose answer the caller may keep. */
-function useWrite() {
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<ApiError | NetworkError>();
-  async function run<T>(method: "POST" | "PUT", path: string, body: unknown, done: (got: T) => void) {
-    setBusy(true);
-    setFailure(undefined);
-    try {
-      done(await apiFetch<T>(method, path, body));
-    } catch (err) {
-      if (isShown(err)) setFailure(err);
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, failure, run, clear: () => setFailure(undefined) };
-}
-
 function useSession() {
   return usePoll((s) => apiFetch<SessionInfo>("GET", "/v1/session", undefined, s), 300_000, "incident-session");
 }
@@ -141,8 +104,13 @@ function useSession() {
 function usePlaces() {
   return usePoll(
     async (s) => {
-      const [comps, apps, envs] = await Promise.all([apiList<Component>("/v1/components", s), apiList<Application>("/v1/applications", s), apiList<Environment>("/v1/environments", s)]);
-      return { comps, apps, envs, names: new Map<string, string>([...comps, ...apps, ...envs].map((r) => [r.metadata.id, r.metadata.name] as [string, string])) };
+      const [comps, apps, envs, deps] = await Promise.all([
+        apiList<Component>("/v1/components", s),
+        apiList<Application>("/v1/applications", s),
+        apiList<Environment>("/v1/environments", s),
+        apiList<Deployment>("/v1/deployments", s),
+      ]);
+      return { comps, apps, envs, names: new Map<string, string>([...comps, ...apps, ...envs, ...deps].map((r) => [r.metadata.id, r.metadata.name] as [string, string])) };
     },
     60_000,
     "incident-places",
@@ -480,6 +448,7 @@ function IncidentView({ i, updatedAt, refresh, now }: { i: Incident; updatedAt: 
   const places = usePlaces();
   const timeline = usePoll((s) => apiFetch<IncidentTimeline>("GET", `/v1/incidents/${enc(id)}/timeline`, undefined, s), 30_000, `incident-timeline-${id}`);
   const comments = usePoll((s) => apiList<IncidentComment>(`/v1/incidents/${enc(id)}/comments`, s), 15_000, `incident-comments-${id}`);
+  const invs = useInvestigations(id);
   const [open, setOpen] = useState<Open>();
   const take = useWrite();
   const canWrite = access.can(incidentActions.write);
@@ -571,7 +540,9 @@ function IncidentView({ i, updatedAt, refresh, now }: { i: Incident; updatedAt: 
 
       <IncidentAlerts i={i} access={access} places={places.data} now={now} onChanged={all} />
       <Affected i={i} related={timeline.data?.related} places={places.data} />
-      <PostmortemSection i={i} canWrite={canWrite} onSaved={all} />
+      <InvestigationPanel i={i} invs={invs} access={access} target={(s) => <ResourceLink scope={s} places={places.data} />} now={now} onChanged={all} />
+      <IncidentChat i={i} access={access} target={(s) => <ResourceLink scope={s} places={places.data} />} now={now} />
+      <PostmortemSection i={i} canWrite={canWrite} canDraft={access.can(investigationActions.write)} invs={invs.data} onSaved={() => (all(), invs.refresh())} />
       <Comments incidentId={id} comments={comments} access={access} actor={actor} now={now} onChanged={all} />
       <Timeline timeline={timeline} places={places.data} now={now} />
       <Deliveries i={i} now={now} />
@@ -901,10 +872,14 @@ function Affected({ i, related, places }: { i: Incident; related: Scope[] | unde
 // ---- The postmortem ----
 
 /** The postmortem is written from resolved on, and stays editable after closing (plan decision 7). */
-function PostmortemSection({ i, canWrite, onSaved }: { i: Incident; canWrite: boolean | undefined; onSaved: () => void }) {
-  const [editing, setEditing] = useState(false);
+function PostmortemSection({ i, canWrite, canDraft, invs, onSaved }: { i: Incident; canWrite: boolean | undefined; canDraft: boolean | undefined; invs: Investigation[] | undefined; onSaved: () => void }) {
+  const [editing, setEditing] = useState<"own" | "draft">();
+  const [asking, setAsking] = useState(false);
   const p = i.spec.postmortem;
   const writable = i.spec.status === "resolved" || i.spec.status === "closed";
+  const draft = invs && latestDraft(invs);
+  const drafting = invs?.find((x) => x.spec.purpose === "postmortem" && (x.status.state === "pending" || x.status.state === "running"));
+  const anyActive = invs?.some((x) => x.status.state === "pending" || x.status.state === "running");
   return (
     <section className="section" aria-labelledby="incident-postmortem">
       <div className="pipeline-head">
@@ -912,15 +887,53 @@ function PostmortemSection({ i, canWrite, onSaved }: { i: Incident; canWrite: bo
           Postmortem
         </h2>
         {writable && !editing && (
-          <Guarded allowed={canWrite} label={p ? "Edit postmortem" : "Write postmortem"} reason="Your roles here don't allow changing this incident.">
-            <button type="button" className="button" onClick={() => setEditing(true)}>
-              {p ? "Edit postmortem" : "Write postmortem"}
-            </button>
-          </Guarded>
+          <span className="form-actions">
+            {invs && !anyActive && !asking && (
+              <Guarded allowed={canDraft} label="Draft with AI" reason="Your roles here don't allow starting investigations.">
+                <button type="button" className="button" onClick={() => setAsking(true)}>
+                  Draft with AI
+                </button>
+              </Guarded>
+            )}
+            <Guarded allowed={canWrite} label={p ? "Edit postmortem" : "Write postmortem"} reason="Your roles here don't allow changing this incident.">
+              <button type="button" className="button" onClick={() => setEditing("own")}>
+                {p ? "Edit postmortem" : "Write postmortem"}
+              </button>
+            </Guarded>
+          </span>
         )}
       </div>
+      {asking && (
+        <ActionConfirm<Investigation>
+          label="Draft the postmortem with AI"
+          request={{ method: "POST", path: `/v1/incidents/${i.metadata.id}/postmortem/draft` }}
+          confirm="Draft with AI"
+          busyLabel="Asking…"
+          onDone={() => (setAsking(false), onSaved())}
+          onCancel={() => setAsking(false)}
+        >
+          <p>A runner drafts it from the timeline, the causes people accepted and the recommendations applied. Nothing is written to the incident until you save it in the editor.</p>
+        </ActionConfirm>
+      )}
+      {drafting && !editing && <p className="field-hint">A draft is being written by AI. It shows here when it's ready.</p>}
+      {draft && writable && !editing && (
+        <Notice>
+          <p>An AI draft from {new Date(draft.inv.status.finishedAt ?? draft.inv.status.requestedAt).toLocaleString()} is ready. It opens in the editor for you to check; nothing is saved until you save.</p>
+          <Guarded allowed={canWrite} label="Edit with the AI draft" reason="Your roles here don't allow changing this incident.">
+            <button type="button" className="button" onClick={() => setEditing("draft")}>
+              Edit with the AI draft
+            </button>
+          </Guarded>
+        </Notice>
+      )}
       {editing ? (
-        <PostmortemForm i={i} onDone={() => (setEditing(false), onSaved())} onCancel={() => setEditing(false)} />
+        <PostmortemForm
+          i={i}
+          start={editing === "draft" && draft ? withDraft(p, draft.draft) : p}
+          note={editing === "draft" ? "The AI draft's text is filled in. Check it against the timeline before saving." : undefined}
+          onDone={() => (setEditing(undefined), onSaved())}
+          onCancel={() => setEditing(undefined)}
+        />
       ) : !p ? (
         <p className="state-body">{writable ? "Not written yet. The timeline below is part of it." : "Written once the incident is resolved."}</p>
       ) : (
@@ -953,8 +966,8 @@ function PostmortemSection({ i, canWrite, onSaved }: { i: Incident; canWrite: bo
   );
 }
 
-function PostmortemForm({ i, onDone, onCancel }: { i: Incident; onDone: () => void; onCancel: () => void }) {
-  const p = i.spec.postmortem;
+function PostmortemForm({ i, start, note, onDone, onCancel }: { i: Incident; start: Postmortem | undefined; note?: string | undefined; onDone: () => void; onCancel: () => void }) {
+  const p = start;
   const [summary, setSummary] = useState(p?.summary ?? "");
   const [impact, setImpact] = useState(p?.impact ?? "");
   const [rootCause, setRootCause] = useState(p?.rootCause ?? "");
@@ -977,6 +990,7 @@ function PostmortemForm({ i, onDone, onCancel }: { i: Incident; onDone: () => vo
   }
   return (
     <form className="panel form" onSubmit={submit} noValidate aria-label="Postmortem">
+      {note && <Notice>{note}</Notice>}
       {i.spec.severity === "high" && <p className="field-hint">A high-severity true positive closes only with a summary and a root cause.</p>}
       <TextAreaField id="pm-summary" label="Summary" prose value={summary} maxLength={maxPostmortemText} onChange={(e) => setSummary(e.target.value)} />
       <TextAreaField id="pm-impact" label="Impact" hint="Who or what was affected, and for how long." prose value={impact} maxLength={maxPostmortemText} onChange={(e) => setImpact(e.target.value)} />
