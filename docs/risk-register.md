@@ -3726,7 +3726,7 @@ The text below is the T013 record.
   history" update that's audited as such (Azure has no analogue: its
   cost records are imported, not entered).
 
-## RP-150 — A rolled-up day takes one attribution, its last hour's
+## RP-150 â€” A rolled-up day takes one attribution, its last hour's
 
 - **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T007,
   from contract-guardian's review).

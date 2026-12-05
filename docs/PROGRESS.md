@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 030: M1 done, T006 done; task issues
-#459–#479 open)
+Last updated: 2026-12-05 (spec 030: M1 done, T006–T007 done; task
+issues #460–#479 open)
 
 ## Current phase
 
@@ -66,7 +66,15 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   in `core/resource`, which now imports the pure `core/cost`. Node
   links in effect are history (RP-149). Amounts are JSON numbers
   rounded to millionths, and dates are `YYYY-MM-DD`.
-- **Next: T007** (migration 0013 and the store functions).
+- **Done: T007** `399080b` (#459, closed; epic ticked): migration 0013,
+  `store.CostStore` / `sqlite.Costs` (`ApplySample`, `Rows`,
+  `NodeRows`, `Nodes`, `Rollup`, `Purge`) and `store.DeliveryStore` /
+  `sqlite.Deliveries` (`OpenIn`, `SupersedeIn` in the caller's `Tx`,
+  set-once `Advance`, `Of`, `List`, `Purge`). RP-150 logged. The
+  Deployment store has no `UpdateIn` yet: T013 needs one to open a
+  record in the same transaction as a `PUT`.
+- **Next: T008** (the currency lock and the settings, expense and
+  budget handlers).
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
