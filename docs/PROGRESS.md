@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 030: M1, M2 done, T009–T011 done;
-task issues #464–#479 open)
+Last updated: 2026-12-05 (spec 030: M1, M2 done, T009–T011 done, T012
+code done; task issues #464–#479 open)
 
 ## Current phase
 
@@ -99,11 +99,28 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   openchoreo provider's two grouped PromQL queries. Both reviews' findings
   were fixed. On kind, criterion 12 passes (`verification.md`). The "use
   above request" mark is query-time, carried to T018. RP-154.
-- **Next:**
-  1. Delete the throwaway Project `t030b` (cascade; IDs in
-     `~/.serendip-t018/t030b-ids.txt`). This needs `serendipd`, which
-     the user starts (`dev-up.ps1 -NoBuild`).
-  2. T012 (rollup and retention).
+- `t030b` is deleted (cascade, 2026-12-05; its pod went in a minute).
+- **T012 code done** `3edfecd` (Refs #464; the issue stays open until
+  the kind check): `CostCollector.Retention`, the daily pass in `Tick`
+  (`core/reconcile/costretention.go`), `MonthsBefore`, and the test-only
+  `SERENDIP_COST_ROLLUP_AFTER`. Both reviews' findings are fixed. The
+  "Done as" notes in `tasks.md` aren't written yet.
+- **Next: T012's kind check, overnight.**
+  - The dev store has only 2026-12-05's hours, and Rollup only takes
+    whole days before the cutoff's day. So `serendipd` runs T012's
+    build with `SERENDIP_COST_ROLLUP_AFTER=30m`, and the 00:30Z pass on
+    12-06 rolls up 12-05.
+  - A background job snapshots 12-05's hours at 00:26Z and compares
+    them with the daily rows at 00:36Z. The result goes to
+    `C:/Users/malit/t012-check/result.txt` (script `rollupcheck.py`
+    there). The store's backup from before is
+    `~/.serendip-t018/t023-before-t012.db`.
+  - On PASS: write T012's "Done as" and `verification.md`, commit with
+    `Closes #464`, close the issue, tick the epic, and restart
+    `serendipd` without the setting. Then T013.
+  - If the job was reaped, or the machine slept: the snapshot is
+    missing. Rerun the check the next night (`rollupcheck.py snapshot`
+    before 00:30Z, `compare` after).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,
