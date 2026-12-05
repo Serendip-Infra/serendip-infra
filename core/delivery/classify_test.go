@@ -145,11 +145,14 @@ func TestObserveOutcomes(t *testing.T) {
 
 	r := delivery.Record{ID: "d", RequestedAt: t0, ReadyAt: at(1)}
 	r, ok := delivery.RolledBack(r, "rb")
-	if !ok || r.RolledBackBy != "rb" || r.Current() {
+	if !ok || r.RolledBackBy != "rb" || r.Open() {
 		t.Errorf("rolled back: %+v %v", r, ok)
 	}
 	if _, ok := delivery.RolledBack(r, "rb2"); ok {
 		t.Error("rolled back twice")
+	}
+	if _, ok := delivery.Observe(delivery.Record{RequestedAt: t0}, delivery.Pass{Ready: true}, deadline); ok {
+		t.Error("a zero pass time moved a record")
 	}
 	if _, ok := delivery.Observe(delivery.Record{Source: delivery.SourceAudit, RequestedAt: t0}, delivery.Pass{At: at(1), Ready: true}, deadline); ok {
 		t.Error("an audit record moved")

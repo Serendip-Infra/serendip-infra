@@ -95,7 +95,9 @@ type ElectricityHour struct {
 //  3. otherwise, if sighted, the estimate: watts × the kWh price;
 //  4. otherwise, unavailable.
 //
-// nodes lists every node known to pricing, gone ones included.
+// nodes lists every node known to pricing, gone ones included, each UID
+// once. Electricity linked to a node not in nodes (or to an empty UID) is
+// added to Unassigned, so no cost disappears.
 func Electricity(hour time.Time, nodes []NodeInfo, s Settings, expenses []Expense) ElectricityHour {
 	h := Hour(hour)
 	out := ElectricityHour{Nodes: make(map[string]NodeElectricity, len(nodes))}
@@ -139,8 +141,13 @@ func Electricity(hour time.Time, nodes []NodeInfo, s Settings, expenses []Expens
 		out.Nodes[n.UID] = r
 	}
 
+	for uid, amt := range own {
+		if _, ok := out.Nodes[uid]; !ok {
+			out.Unassigned += amt
+		}
+	}
 	if len(sharers) == 0 {
-		out.Unassigned = unlinked
+		out.Unassigned += unlinked
 		return out
 	}
 	weights := make([]int64, len(sharers))
@@ -189,10 +196,17 @@ func overlapsMonth(e Expense, hour time.Time) bool {
 // remainder goes one unit at a time to the largest fractional parts. Ties
 // go to the first index at or after tieStart (wrapping), so a caller
 // splitting every hour can rotate tieStart and favour no part over time.
-// With all weights 0 it splits equally.
+// With all weights 0 it splits equally. A negative total splits as its
+// negation, negated, so the parts still add up to it.
 func splitExact(total int64, weights []int64, tieStart int) []int64 {
 	parts := make([]int64, len(weights))
 	if len(weights) == 0 {
+		return parts
+	}
+	if total < 0 && total != math.MinInt64 {
+		for i, v := range splitExact(-total, weights, tieStart) {
+			parts[i] = -v
+		}
 		return parts
 	}
 	var sum int64
@@ -215,6 +229,10 @@ func splitExact(total int64, weights []int64, tieStart int) []int64 {
 	}
 	n := len(weights)
 	tieStart = ((tieStart % n) + n) % n
+	if given > total { // a saturated quotient: never give more than total
+		clear(parts)
+		parts[0], given = total, total
+	}
 	for left := total - given; left > 0; left-- {
 		best := tieStart
 		for k := 1; k < n; k++ {

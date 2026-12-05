@@ -236,6 +236,50 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - `bash .claude/scripts/check-imports.sh` passes;
   - go-reviewer's must-fix findings are fixed.
 
+**Done as** (2026-12-05):
+- **ADR 0028 drafted** as Proposed, from the plan's outline: the three
+  layers, two kinds of storage, durable sampling, reconciled shares,
+  shared costs at `/` and the Serendip Cloud boundary, delivery records,
+  and "DORA-aligned" with its two failure measures. It's completed and
+  accepted in M8.
+- **go-reviewer's four must-fix findings, fixed:**
+  1. Electricity linked to a node that pricing doesn't know, or to an
+     empty UID, vanished. It now goes to `Unassigned`.
+  2. A node was "priced" with hardware not in effect (before the
+     purchase month, from the disposal day). `Priced` now needs an asset
+     that's amortizing or fully depreciated (owned, paid off), or
+     another compute-hardware expense adding something that hour.
+  3. Exactness with negative or huge amounts:
+     - `splitExact` splits a negative total by its negation;
+     - a saturated quotient never gives more than the total;
+     - `spreadHour` uses 128-bit `mulDiv`, so no amount overflows.
+
+     T006's validation also refuses negative amounts (added to T006).
+  4. `CompleteFrom` lost the note when every record came from the
+     audit log. It now returns `(from, partial)`, and the limitation
+     says "no deploy recorded since tracking began" when there's no
+     live record.
+- **Nits fixed:**
+  - `nextReady` scans one Component's records (an index), not all;
+  - every list and its evidence are in requestedAt, then ID, order;
+  - `Current()` is renamed `Open()`, documented as not "latest";
+  - `Observe` ignores a zero pass time;
+  - `Limitation` literals are keyed;
+  - `Stats` says to check `N` or `Values`;
+  - `Electricity` documents its one-UID-per-node precondition, and a
+    test pins a link gap as shared.
+- **Left as is, by design:**
+  - Zero-watt nodes get no share when other sharers have watts: the
+    spec says "by milliwatts, or equally if none of them has watts".
+  - Per-call allocations in `Electricity`, `Allocate` and
+    `ReconcileInterval`: tens of expenses × 744 hours is tens of
+    thousands of steps a month, run hourly. M8 measures the collector's
+    CPU against criterion 33 (RP-A).
+  - The `map` result of `Electricity`: callers sort the UIDs when they
+    need an order.
+- 4 new tests (`review_test.go`) and 2 extended. contract-guardian PASS.
+  `check-imports.sh` is clean.
+
 ## M2: Kinds and store
 
 ### T006: `InsightsSettings`, `Expense`, `Budget`
@@ -246,6 +290,8 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - `ValidateNodeLinks` (no overlap, at most one open period, past
     periods fixed);
   - budget thresholds 1–5 in 0.01–1000;
+  - amounts (and salvage) are never negative: there are no credits in
+    v1 (T005's review; `core/cost` stays exact either way);
   - an ISO 4217 code;
   - the settings defaults (50/50, 95%, 24 h, 15 min) with their
     reasons in the doc comments.

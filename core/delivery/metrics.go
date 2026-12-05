@@ -3,6 +3,7 @@ package delivery
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -18,7 +19,7 @@ func (p Period) Contains(t time.Time) bool {
 
 // Stats is a set of durations summarized by nearest rank (spec item 10).
 // With fewer than MinForPercentiles values, Values lists them instead and
-// Median and P90 are zero.
+// Median and P90 are zero: check N or Values, not a zero Median.
 type Stats struct {
 	N      int
 	Median time.Duration
@@ -88,7 +89,7 @@ type DeploymentDays struct {
 func Days(records []Record, p Period) DeploymentDays {
 	out := DeploymentDays{PerComponent: map[string]int{}}
 	seen := map[time.Time]bool{}
-	for _, r := range records {
+	for _, r := range ordered(records) {
 		if !counts(r) || !r.Ready() || !p.Contains(r.ReadyAt) {
 			continue
 		}
@@ -126,7 +127,7 @@ type LeadTime struct {
 func Lead(records []Record, p Period) LeadTime {
 	var out LeadTime
 	var ds []time.Duration
-	for _, r := range records {
+	for _, r := range ordered(records) {
 		if !counts(r) || !r.Ready() || !p.Contains(r.ReadyAt) {
 			continue
 		}
@@ -231,7 +232,7 @@ func endedByDeploy(r Record) bool {
 // requested in the period.
 func Measure(records []Record, p Period) Failures {
 	var f Failures
-	for _, r := range records {
+	for _, r := range ordered(records) {
 		if !counts(r) || !p.Contains(r.RequestedAt) {
 			continue
 		}
@@ -302,12 +303,13 @@ const RecoveryNote = "for a release rolled back after Ready, recovery starts whe
 func Recover(all []Record, p Period) Recovery {
 	var out Recovery
 	var ds []time.Duration
-	for _, r := range all {
+	idx := index(all)
+	for _, r := range ordered(all) {
 		if !counts(r) || !p.Contains(r.RequestedAt) || !ChangeFailed(r) {
 			continue
 		}
 		from := FailureEvent(r)
-		next, ok := nextReady(all, r, from)
+		next, ok := nextReady(idx, r, from)
 		if !ok {
 			out.Open = append(out.Open, r.ID)
 			continue
@@ -321,13 +323,12 @@ func Recover(all []Record, p Period) Recovery {
 }
 
 // nextReady is the first deploy after r of the same Component in the same
-// Environment that reached readyAt after from.
-func nextReady(all []Record, r Record, from time.Time) (Record, bool) {
+// Environment that reached readyAt at or after from.
+func nextReady(idx map[[2]string][]Record, r Record, from time.Time) (Record, bool) {
 	var best Record
 	found := false
-	for _, o := range all {
-		if o.ID == r.ID || o.Component != r.Component || o.Environment != r.Environment ||
-			!o.Ready() || !o.RequestedAt.After(r.RequestedAt) || o.ReadyAt.Before(from) {
+	for _, o := range idx[[2]string{r.Component, r.Environment}] {
+		if o.ID == r.ID || !o.Ready() || !o.RequestedAt.After(r.RequestedAt) || o.ReadyAt.Before(from) {
 			continue
 		}
 		if !found || o.ReadyAt.Before(best.ReadyAt) {
@@ -335,6 +336,30 @@ func nextReady(all []Record, r Record, from time.Time) (Record, bool) {
 		}
 	}
 	return best, found
+}
+
+// index groups records by Component and Environment, so finding the next
+// deploy scans one Component's records, not all of them.
+func index(all []Record) map[[2]string][]Record {
+	idx := map[[2]string][]Record{}
+	for _, r := range all {
+		k := [2]string{r.Component, r.Environment}
+		idx[k] = append(idx[k], r)
+	}
+	return idx
+}
+
+// ordered is records sorted by requestedAt, then ID, so every list and
+// its evidence come out in the same order whatever order the store gave.
+func ordered(records []Record) []Record {
+	out := slices.Clone(records)
+	slices.SortStableFunc(out, func(a, b Record) int {
+		if c := a.RequestedAt.Compare(b.RequestedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a.ID, b.ID)
+	})
+	return out
 }
 
 // Incident is what the insights need of an Incident the reader may read.
@@ -388,11 +413,12 @@ const ContextLabel = "during, not caused by"
 // and never changes a rate.
 func Context(all []Record, incidents []Incident, p Period) map[string][]string {
 	out := map[string][]string{}
-	for _, r := range all {
+	idx := index(all)
+	for _, r := range ordered(all) {
 		if !counts(r) || !r.Ready() || !p.Contains(r.RequestedAt) {
 			continue
 		}
-		next, ended := nextReady(all, r, r.ReadyAt)
+		next, ended := nextReady(idx, r, r.ReadyAt)
 		for _, i := range incidents {
 			if !i.affects(r.Component) || i.OpenedAt.Before(r.ReadyAt) || (ended && !i.OpenedAt.Before(next.ReadyAt)) {
 				continue
@@ -417,8 +443,10 @@ type LimitationInput struct {
 	Chosen bool
 	// WithoutCommit counts counted deploys with no commit time.
 	WithoutCommit int
-	// CompleteFrom is when the records became complete: deploys before it
-	// were rebuilt from the audit log and aren't counted. Zero if all are.
+	// Partial is true when some deploys were rebuilt from the audit log
+	// and aren't counted; CompleteFrom is then when the records became
+	// complete, or zero if no deploy has been recorded since.
+	Partial      bool
 	CompleteFrom time.Time
 }
 
@@ -430,37 +458,39 @@ func Limitations(in LimitationInput) []Limitation {
 		how = "chosen"
 	}
 	out := []Limitation{
-		{"environment", "Environment " + in.Environment + " (" + how + ")"},
-		{"notProduction", "the Environment may not be production: Serendip has no production marker"},
-		{"noHotfix", "no hotfix detection, and no deployment rework rate"},
-		{"interventionsOnly", "the change fail rate counts only interventions Serendip sees: a rollback, or a new deploy replacing a failed or timed-out one"},
-		{"withoutCommit", strconv.Itoa(in.WithoutCommit) + " deploys without a commit time are not in the lead time"},
-		{"perApplication", "each metric is for one Environment and one Application, with no rating and no comparison between teams"},
+		{Code: "environment", Text: "Environment " + in.Environment + " (" + how + ")"},
+		{Code: "notProduction", Text: "the Environment may not be production: Serendip has no production marker"},
+		{Code: "noHotfix", Text: "no hotfix detection, and no deployment rework rate"},
+		{Code: "interventionsOnly", Text: "the change fail rate counts only interventions Serendip sees: a rollback, or a new deploy replacing a failed or timed-out one"},
+		{Code: "withoutCommit", Text: strconv.Itoa(in.WithoutCommit) + " deploys without a commit time are not in the lead time"},
+		{Code: "perApplication", Text: "each metric is for one Environment and one Application, with no rating and no comparison between teams"},
 	}
-	if !in.CompleteFrom.IsZero() {
-		out = append(out, Limitation{"completeFrom", "complete from " + in.CompleteFrom.UTC().Format(time.RFC3339) + "; earlier deploys aren't counted"})
+	switch {
+	case in.Partial && in.CompleteFrom.IsZero():
+		out = append(out, Limitation{Code: "completeFrom", Text: "no deploy recorded since tracking began; earlier deploys aren't counted"})
+	case in.Partial:
+		out = append(out, Limitation{Code: "completeFrom", Text: "complete from " + in.CompleteFrom.UTC().Format(time.RFC3339) + "; earlier deploys aren't counted"})
 	}
 	return out
 }
 
-// CompleteFrom is the earliest live record's requestedAt when any records
-// were rebuilt from the audit log, else zero.
-func CompleteFrom(records []Record) time.Time {
-	var audit bool
-	var first time.Time
+// CompleteFrom says from when the records are complete. partial is true
+// when any were rebuilt from the audit log; from is then the earliest
+// live record's requestedAt, or zero when there's no live record yet.
+func CompleteFrom(records []Record) (from time.Time, partial bool) {
 	for _, r := range records {
 		if r.Source == SourceAudit {
-			audit = true
+			partial = true
 			continue
 		}
-		if first.IsZero() || r.RequestedAt.Before(first) {
-			first = r.RequestedAt
+		if from.IsZero() || r.RequestedAt.Before(from) {
+			from = r.RequestedAt
 		}
 	}
-	if !audit {
-		return time.Time{}
+	if !partial {
+		return time.Time{}, false
 	}
-	return first
+	return from, true
 }
 
 // counts reports whether a record counts toward the metrics: a counted

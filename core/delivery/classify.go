@@ -145,8 +145,11 @@ func (r Record) Outcome() Outcome {
 	}
 }
 
-// Current reports whether the record is still the Deployment's deploy.
-func (r Record) Current() bool { return r.SupersededAt.IsZero() && r.RolledBackBy == "" }
+// Open reports whether the record is neither superseded nor rolled back.
+// It isn't "the Deployment's latest deploy": a Ready record replaced by a
+// newer deploy stays open, because Supersede leaves Ready records alone.
+// The latest record is the store's to find, by requestedAt.
+func (r Record) Open() bool { return r.SupersededAt.IsZero() && r.RolledBackBy == "" }
 
 // Pass is what one reconciler pass saw of the record's release.
 type Pass struct {
@@ -165,9 +168,10 @@ type Pass struct {
 //   - readyAt is the first pass that sees Ready;
 //   - failedAt is the first pass that sees a failure before Ready.
 //
-// A record that's Ready, superseded or rolled back doesn't move.
+// A record that's Ready, superseded or rolled back doesn't move, nor does
+// one passed a zero time.
 func Observe(r Record, p Pass, deadline time.Duration) (Record, bool) {
-	if r.Ready() || !r.Current() || r.Source == SourceAudit {
+	if r.Ready() || !r.Open() || r.Source == SourceAudit || p.At.IsZero() {
 		return r, false
 	}
 	changed := false

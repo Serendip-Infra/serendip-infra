@@ -4,8 +4,11 @@ import "time"
 
 // NodeHourCost is one node's cost in one hour (spec layer 3).
 type NodeHourCost struct {
-	// Priced is false for a node with no compute hardware linked at that
-	// hour: it's unpriced, not free.
+	// Priced is false for a node with no compute hardware in effect at
+	// that hour: it's unpriced, not free. Hardware is in effect when an
+	// asset linked to the node is amortizing or fully depreciated (owned,
+	// paid off), not before its purchase month or from its disposal day,
+	// or when another compute-hardware expense adds something that hour.
 	Priced bool
 	// Hardware is the amortization of assets linked to the node.
 	Hardware Micro
@@ -33,7 +36,7 @@ func NodeCost(nodeUID string, hour time.Time, expenses []Expense, elec NodeElect
 		if !ok || l.NodeUID != nodeUID {
 			continue
 		}
-		if e.Category == CategoryComputeHardware {
+		if e.Category == CategoryComputeHardware && hardwareInEffect(e, h) {
 			c.Priced = true
 		}
 		if e.Kind == KindAsset {
@@ -44,6 +47,17 @@ func NodeCost(nodeUID string, hour time.Time, expenses []Expense, elec NodeElect
 	}
 	c.Total = c.Hardware + c.Other + elec.Amount
 	return c
+}
+
+func hardwareInEffect(e Expense, h time.Time) bool {
+	if e.Kind != KindAsset {
+		return HourAmount(e, h) > 0
+	}
+	if !e.Until.IsZero() && !h.Before(Day(e.Until)) {
+		return false
+	}
+	st := Amortize(e, h).State
+	return st == AmortActive || st == AmortFullyDepreciated
 }
 
 // LineUnits is one line's reconciled share of a node over an hour, in
@@ -77,6 +91,9 @@ type LineAmount struct {
 // treated as 0. The result keeps the lines' order, with non-allocatable
 // merged into platform and an idle line added at the end if there was
 // none.
+//
+// nodeCost is never negative (Expense validation refuses negative
+// amounts); a negative one is treated as 0.
 func Allocate(nodeCost Micro, cpuWeightPercent int, lines []LineUnits) []LineAmount {
 	nodeCost = max(nodeCost, 0)
 	w := int64(min(max(cpuWeightPercent, 0), 100))

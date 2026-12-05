@@ -228,14 +228,14 @@ func TestLimitations(t *testing.T) {
 	audit := rec("old", "c", delivery.KindNewRelease, t0.Add(-48*time.Hour))
 	audit.Source = delivery.SourceAudit
 	live := rec("new", "c", delivery.KindNewRelease, t0)
-	from := delivery.CompleteFrom([]delivery.Record{audit, live})
-	if !from.Equal(t0) {
+	from, partial := delivery.CompleteFrom([]delivery.Record{audit, live})
+	if !from.Equal(t0) || !partial {
 		t.Errorf("complete from %v", from)
 	}
-	if !delivery.CompleteFrom([]delivery.Record{live}).IsZero() {
+	if f, p := delivery.CompleteFrom([]delivery.Record{live}); !f.IsZero() || p {
 		t.Error("complete from with no audit records")
 	}
-	ls := delivery.Limitations(delivery.LimitationInput{Environment: "prod", WithoutCommit: 2, CompleteFrom: from})
+	ls := delivery.Limitations(delivery.LimitationInput{Environment: "prod", WithoutCommit: 2, Partial: partial, CompleteFrom: from})
 	codes := map[string]string{}
 	for _, l := range ls {
 		codes[l.Code] = l.Text

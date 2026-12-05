@@ -175,15 +175,11 @@ func spreadHour(total Micro, n, i int64) Micro {
 	if n <= 0 || i < 0 || i >= n {
 		return 0
 	}
-	return floorDiv(int64(total)*(i+1), n) - floorDiv(int64(total)*i, n)
-}
-
-func floorDiv(a, b int64) Micro {
-	q := a / b
-	if (a%b != 0) && ((a < 0) != (b < 0)) {
-		q--
+	if total < 0 {
+		return -spreadHour(-total, n, i)
 	}
-	return Micro(q)
+	// 128-bit products, so no amount can overflow.
+	return Micro(mulDiv(int64(total), i+1, n) - mulDiv(int64(total), i, n))
 }
 
 // hoursBetween returns the whole hours from a to b.
