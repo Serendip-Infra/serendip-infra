@@ -48,7 +48,7 @@ func TestDeployer_Ensure_InstallsThreeReleasesInOrderWithExpectedFlags(t *testin
 
 	wantRelease := []string{"cert-manager", "openchoreo-control-plane", "openchoreo-data-plane"}
 	wantChart := []string{certManagerChart, controlPlaneChart, dataPlaneChart}
-	wantNamespace := []string{certManagerNamespace, ControlPlaneNamespace, DataPlaneNamespace}
+	wantNamespace := []string{CertManagerNamespace, ControlPlaneNamespace, DataPlaneNamespace}
 
 	for i, args := range fake.calls {
 		if args[0] != "upgrade" || args[1] != "--install" {

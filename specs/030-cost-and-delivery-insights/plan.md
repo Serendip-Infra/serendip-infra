@@ -193,9 +193,12 @@ them.
        than the app; a sidecar before and after a regular init container;
        overhead; pod-level resources.
    - **Platform namespaces:** Serendip's own namespaces, `kube-system`,
-     and the namespaces of installed packages (read from the
-     ProviderInstances). The provider is handed the list, and doesn't
-     guess it.
+     and the namespaces of every package, installed or not. The provider
+     is handed the list, and doesn't guess it. (Amended in T010: the plan
+     said "of installed packages, read from the ProviderInstances", but
+     ProviderInstances don't record namespaces, and an uninstalled
+     package's namespace holds nothing. The list is
+     `costPlatformNamespaces` in `cmd/serendipd/wiring.go`; RP-153.)
    - **A claim's holder** comes from the claim's own namespace and labels
      (spec: counted once, by owner), never from mounts. A Serendip
      `Volume` resource (spec 007) belongs to no Deployment and lives in

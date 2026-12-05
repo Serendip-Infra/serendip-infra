@@ -90,6 +90,8 @@ type kubeWiring struct {
 	network *networkState
 	// tracing reads traces while the tracing package is Ready (spec 025).
 	tracing *lazyTracing
+	// costs samples what the nodes hold every 5 minutes (spec 030).
+	costs *reconcile.CostCollector
 }
 
 // consoleURIs are the console's login callback and post-logout page,
@@ -413,7 +415,45 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	})
 	return &kubeWiring{secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client)}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client)}, nil
+}
+
+// costPlatformNamespaces are the namespaces whose pods and claims are the
+// platform's (specs/030 plan decision 7): kube-system, Serendip's own, and
+// every package's, whether installed or not. ProviderInstances don't
+// record namespaces, and a namespace of a package that isn't installed
+// holds nothing (T009's kind run: builds and AI add four). A new package
+// adds its namespaces here, or its pods show as unattributed (RP-153).
+// The sampler reads the list as a set, so a namespace two providers
+// share may appear twice.
+func costPlatformNamespaces() []string {
+	return []string{
+		"kube-system",
+		openbao.Namespace, localpath.Namespace, thunderid.Namespace, kgateway.Namespace,
+		openchoreo.CertManagerNamespace, openchoreo.ControlPlaneNamespace, openchoreo.DataPlaneNamespace,
+		obsplane.PlaneNamespace, // observability and tracing
+		buildplane.PlaneNamespace, buildplane.BuildsNamespace, buildplane.RunNamespace,
+		llamacpp.Namespace,
+	}
+}
+
+// wireCostCollector builds the cost collector (spec 030): the platform's
+// sampler over the cluster, the cost store, and holder snapshots from the
+// resource stores.
+func wireCostCollector(db *sql.DB, client *kubernetes.Client) *reconcile.CostCollector {
+	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
+	listDeployments := func(ctx context.Context) ([]resource.Deployment, error) {
+		return deployments.List(ctx, store.ListOptions{})
+	}
+	holders := reconcile.StoreCostHolders{
+		Deployments:  deployments,
+		Components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
+		Applications: sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication),
+		Environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment),
+		Projects:     sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
+	}
+	sampler := openchoreo.NewSampler(client, listDeployments, costPlatformNamespaces())
+	return reconcile.NewCostCollector(sampler, sqlite.NewCosts(db), holders, time.Now)
 }
 
 // capabilityInstalled reports whether a ProviderInstance for capability

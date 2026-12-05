@@ -3792,3 +3792,25 @@ The text below is the T013 record.
 - **Revisit:** when a Component can declare a volume, verify its claim's
   labels live; at medium scale (thousands of pods), page the lists
   (`limit` and `continue`) or move to a watch.
+
+## RP-153 — The platform namespaces are a fixed list in serendipd
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T010,
+  from contract-guardian's review).
+- **What:**
+  - The cost sampler counts pods and claims in `kube-system`, Serendip's
+    own namespaces and every package's namespaces (installed or not) as
+    `platform`. The list is `costPlatformNamespaces` in
+    `cmd/serendipd/wiring.go`, built from the providers' exported
+    constants. Plan decision 7 said "read from the ProviderInstances",
+    but they don't record namespaces.
+  - A package added later whose namespaces aren't added to the list
+    shows its pods and claims as **unattributed**, never hidden.
+  - A namespace a person creates with one of those names would count as
+    platform.
+- **Why accepted:** an uninstalled package's namespace holds nothing, so
+  listing it costs nothing; the list sits next to the package catalogue,
+  and unattributed is visible, not silent.
+- **Revisit:** when packages come from outside the binary (a catalogue
+  file or a registry), have each package declare its namespaces, and
+  record them on its ProviderInstance.

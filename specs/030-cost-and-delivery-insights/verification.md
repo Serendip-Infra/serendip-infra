@@ -48,6 +48,8 @@ opened the store read-only, listed the Deployments and ran
 `serendip-system`, `serendip-identity`, `openchoreo-control-plane`,
 `openchoreo-data-plane`, `openchoreo-observability-plane`,
 `openchoreo-build-plane`, `cert-manager` and `kgateway-system`.
+(The builds package's namespace is really `openchoreo-workflow-plane`;
+it isn't installed on the L480, so the wrong name changed nothing.)
 
 - All **6 Deployments** (`nginx-dev`, `orders-api`, `cart-api`,
   `catalog-api`, `web`, `payments-api`) came back as holders, each with
@@ -76,9 +78,10 @@ v1.34.0, one node, 4 CPUs).
   (210m, 736 MiB) and two 10 GiB claims (the registry and the models)
   came back **unattributed**. With those four namespaces added, every
   claim is attributed (platform) and platform is 2 375m and 3 443 MiB.
-  **T010 must build the list from each installed package's own
-  namespaces**, because ProviderInstances don't record them (plan
-  decision 7 says "read from the ProviderInstances").
+  **T010 must include each package's own namespaces**, because
+  ProviderInstances don't record them (plan decision 7 said "read from
+  the ProviderInstances"). T010 lists every package's, installed or not
+  (`costPlatformNamespaces`; plan decision 7 amended, RP-153).
 - **5 pods stay unattributed (500m, 1 280 MiB), correctly.** Their
   Components are gone from the store, but the platform still runs them
   (left over from spec 014's tests, in `t014-dev` and `t014-prod`). The

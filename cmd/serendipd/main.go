@@ -219,6 +219,10 @@ func run() error {
 		alertsDone = alerts.run(ctx)
 		// The networking loop writes audit rows, so it's waited for too.
 		alertsDone = bothDone(alertsDone, kube.network.done)
+		// The cost collector (spec 030) writes the cost tables.
+		costsDone := make(chan struct{})
+		go func() { defer close(costsDone); kube.costs.Run(ctx) }()
+		alertsDone = bothDone(alertsDone, costsDone)
 		// Setup goroutines touch only the cluster API and the registry,
 		// never the store, so shutdown doesn't wait for them.
 		kube.plan.start(ctx, newTracker(registry, setupBackoff, capStorage, capSecrets, capGateway, capAppPlatform, capIdentity))

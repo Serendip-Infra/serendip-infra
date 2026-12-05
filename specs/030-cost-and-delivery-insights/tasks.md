@@ -638,6 +638,51 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     - criterion 7 (a node re-registered under the same name gets a new
       UID, and the expense goes to "no running node").
 
+**Done as** (2026-12-05; the kind check is pending):
+- **`core/reconcile/costcollector.go`:** `CostCollector` (`Run`, `Tick`),
+  `CostIntervals`, `StoreCostHolders`.
+  - Ticks on the 5-minute marks, UTC. A timer that fires late (a
+    suspended laptop) samples at the real mark, and the cap handles the
+    gap.
+  - Each interval is valued at the previous sample, reconciled per node
+    (`cost.ReconcileInterval`), and written in one `ApplySample`.
+  - After a restart, the stored last sample is reused only if it's under
+    10 minutes old (exactly 10 starts fresh: criterion 15's 83%).
+  - An interval over 10 minutes applies its last 10. A clock that went
+    back skips the sample and keeps the newer one.
+  - A failed sample or apply keeps the previous sample. A failed holder
+    lookup only skips the snapshot refresh.
+  - Hour close (gone nodes included) is the store's, inside
+    `ApplySample`. `OnApplied` passes the closed hours on for T011.
+- **A claim with no node (carried from T009):** it's kept on
+  `store.CostNoNode` (`"-"`), as are claims on a node that wasn't
+  sampled. These are storage lines only, with no node checkpoint. The
+  node has a progress row (for replays), and `Nodes` leaves it out.
+  Rows and Rollup never join to node rows, so these rows survive both.
+- **Platform namespaces (carried from T009):** a fixed list,
+  `costPlatformNamespaces` in `cmd/serendipd/wiring.go`, covering every
+  package's namespaces, installed or not. Plan decision 7 is amended,
+  RP-153 logged, and `openchoreo.CertManagerNamespace` is exported.
+- **Wiring:** `wireCostCollector` builds the collector, and `main.go`
+  runs it as one goroutine. Shutdown waits for it before the store
+  closes.
+- **Tests:**
+  - `TestCostCollector_TimeWeighted` (criterion 11: 3 core-hours);
+  - `…_SplitsAtHourEdges` (two failed samples, capped);
+  - `…_ClockJumps`, `…_Restart` (criterion 15: 50 of 60 minutes;
+    restart reuse, replay);
+  - `…_RestartBoundary` (9:59 reused, 10:00 not);
+  - `…_HolderLookupFailureKeepsTheInterval`;
+  - `TestCostIntervals_Claims`, `TestStoreCostHolders`;
+  - `TestApplySample_ClaimWithNoNode`.
+- **Reviews:**
+  - contract-guardian: PASS. The namespace-list deviation is recorded
+    (plan, `verification.md`, RP-153).
+  - go-reviewer: no blockers. All six findings were fixed: the late
+    timer, the holder timeout and non-fatal error, the `CostNoNode` doc,
+    the skipped backwards tick, the hook outside the lock, and the
+    boundary tests.
+
 ### T011: Use from the observability package [P]
 
 - **Do:**

@@ -168,7 +168,8 @@ type CostStore interface {
 	// the platform's, never a scope's: a q.Filter with any field set is
 	// refused with an error.
 	NodeRows(ctx context.Context, q CostQuery) ([]CostNodeRow, error)
-	// Nodes reads every node's progress and sighting window.
+	// Nodes reads every node's progress and sighting window (never
+	// CostNoNode's).
 	Nodes(ctx context.Context) ([]CostNodeProgress, error)
 	// Rollup sums every hour before the UTC day of before into daily
 	// rows and deletes those hours, in one transaction. It returns the
@@ -204,6 +205,15 @@ type CostSample struct {
 type CostNodeRef struct {
 	UID, Name string
 }
+
+// CostNoNode is the node UID that holds claims bound to no one node (spec
+// criterion 13: a claim is counted whatever its node). Its interval has
+// storage lines only: it gets no cost_hour_node checkpoint, so no hour to
+// close. It does get a progress row (its applied_to keeps a replay from
+// counting twice), which Nodes leaves out. Readers of holder rows must
+// not require a node checkpoint beside them. Kubernetes UIDs are UUIDs,
+// so it can't clash.
+const CostNoNode = "-"
 
 // CostNodeInterval is one node's amounts over an interval.
 type CostNodeInterval struct {

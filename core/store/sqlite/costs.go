@@ -147,6 +147,9 @@ func applyNode(ctx context.Context, tx *sql.Tx, n store.CostNodeInterval, from, 
 				return 0, fmt.Errorf("sqlite: apply sample: %s on %s: %w", l.Holder, n.UID, err)
 			}
 		}
+		if n.UID == store.CostNoNode {
+			continue // storage only: no node to checkpoint
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO cost_hour_node (hour, node_uid, node_name, capacity_cpu, capacity_mem, alloc_cpu, alloc_mem,
 				overcommit_cpu, overcommit_mem, covered_s)
@@ -385,7 +388,7 @@ var ErrScopedNodeRows = errors.New("sqlite: node rows have no scope")
 func (c *Costs) Nodes(ctx context.Context) ([]store.CostNodeProgress, error) {
 	rows, err := c.db.QueryContext(ctx, `
 		SELECT node_uid, node_name, applied_to, first_seen, last_seen
-		FROM cost_node_progress ORDER BY node_uid`)
+		FROM cost_node_progress WHERE node_uid <> ? ORDER BY node_uid`, store.CostNoNode)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: cost nodes: %w", err)
 	}

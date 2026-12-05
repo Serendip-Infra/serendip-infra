@@ -181,6 +181,39 @@ func TestApplySample_ClosesAGoneNodesHourLater(t *testing.T) {
 	}
 }
 
+// Criterion 13 (T009 carried): a claim bound to no node is kept, as
+// storage on CostNoNode, applied once, with no node checkpoint, and never
+// listed as a node.
+func TestApplySample_ClaimWithNoNode(t *testing.T) {
+	db := openMigrated(t)
+	c := sqlite.NewCosts(db)
+	h := hourOf(t0)
+	s := sampleA(t0, t0.Add(5*time.Minute))
+	s.Nodes = append(s.Nodes, store.CostNodeInterval{
+		CostNodeRef: store.CostNodeRef{UID: store.CostNoNode},
+		Lines:       []store.CostLine{{Holder: "dep-1", Requests: cost.Quantities{StorageBytes: 5 << 30}}},
+	})
+	if got := apply(t, c, s); got.Seconds[store.CostNoNode] != 300 {
+		t.Fatalf("applied %d s to no node, want 300", got.Seconds[store.CostNoNode])
+	}
+	if got := apply(t, c, s); got.Seconds[store.CostNoNode] != 0 {
+		t.Fatalf("replay applied %d s to no node, want 0", got.Seconds[store.CostNoNode])
+	}
+	var sto int64
+	if err := db.QueryRow(`SELECT sto_claim FROM cost_hour WHERE hour = ? AND node_uid = ? AND holder = 'dep-1'`,
+		h, store.CostNoNode).Scan(&sto); err != nil || sto != (5<<30)*300 {
+		t.Errorf("no-node storage = %d (%v), want %d", sto, err, int64(5<<30)*300)
+	}
+	var checkpoints int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM cost_hour_node WHERE node_uid = ?`, store.CostNoNode).Scan(&checkpoints); err != nil || checkpoints != 0 {
+		t.Errorf("no-node checkpoints = %d (%v), want 0", checkpoints, err)
+	}
+	nodes, err := c.Nodes(context.Background())
+	if err != nil || len(nodes) != 1 || nodes[0].UID != nodeA.UID {
+		t.Errorf("nodes = %+v, %v; want node A only", nodes, err)
+	}
+}
+
 // Plan decision 10: a wall clock that went back applies nothing.
 func TestApplySample_BackwardsClockAppliesNothing(t *testing.T) {
 	db := openMigrated(t)
