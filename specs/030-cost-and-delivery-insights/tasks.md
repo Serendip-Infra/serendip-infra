@@ -1,3 +1,4 @@
+
 # Tasks: Spec 030, Cost and delivery insights
 
 Status: Approved by the user, 2026-12-05. Task issues are opened as one
@@ -61,7 +62,8 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
 ### T002: `core/cost`: electricity, node cost, reconciliation, allocation [P]
 
 - **Do:**
-  - `Electricity(node, hour, settings, expenses, sighting)` with the
+  - `Electricity(hour, nodes, settings, expenses)` (all nodes for one
+    hour; see "Done as") with the
     precedence (node bill → share of unlinked bills by watts → estimate
     inside the sighting window → unavailable), labelled.
   - `NodeCost(hour)`.
@@ -82,6 +84,41 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     overcommitment, idle 0, money = node cost);
   - a two-interval hour where only one interval is overcommitted, and
     each holder is scaled for that interval only.
+
+**Done as** (2026-12-05):
+- **`Electricity(hour, nodes, settings, expenses)`** prices every node
+  for one hour at once, not one node at a time, because the
+  unlinked-bill split needs all of them. The precedence:
+  - **A node's own bill** is any electricity expense linked to it whose
+    time overlaps the month. It shuts out the share and the estimate
+    for that whole month, and it continues after the last sighting.
+  - **The unlinked electricity** is split over the sighted nodes that
+    have no bill of their own:
+    - by milliwatts, or equally if none of them has watts;
+    - exactly, with each hour's tie-break rotated so no node is
+      favoured;
+    - with nothing to split it over, it's returned as `Unassigned`,
+      for the shared line.
+  - **The estimate** applies only inside the sighting window, and it's
+    kept for comparison whenever a bill applies.
+- **`NodeCost`** sums the expenses linked to the node at that hour and
+  leaves electricity to `Electricity`. It's `Priced` only when compute
+  hardware is linked.
+- **`ReconcileInterval`** splits allocatable exactly when overcommitted.
+- **`Allocate`** merges non-allocatable into platform and puts every
+  rounding remainder on idle.
+- **Products** use a 128-bit `mulDiv`, so byte-seconds × millionths
+  can't overflow.
+- **contract-guardian: PASS after one must-fix.** Whether a node takes a
+  share was decided per hour, so an unlinked bill covering only 1–15
+  March let the estimate fill the rest of March. It's per month now,
+  like the node's own bill, with a test. The minor notes were fixed too:
+  - allocatable counts at most capacity, so the identity always holds;
+  - requests are stored clamped at 0;
+  - a negative node cost counts as 0.
+
+  Ties in an overcommitted split favour the earlier holder by one
+  millicore or byte at most. That's accepted and documented.
 
 ### T003: `core/cost`: forecast and data quality [P]
 
