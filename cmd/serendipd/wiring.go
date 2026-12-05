@@ -415,7 +415,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	})
 	return &kubeWiring{secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client)}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability)}, nil
 }
 
 // costPlatformNamespaces are the namespaces whose pods and claims are the
@@ -440,7 +440,7 @@ func costPlatformNamespaces() []string {
 // wireCostCollector builds the cost collector (spec 030): the platform's
 // sampler over the cluster, the cost store, and holder snapshots from the
 // resource stores.
-func wireCostCollector(db *sql.DB, client *kubernetes.Client) *reconcile.CostCollector {
+func wireCostCollector(db *sql.DB, client *kubernetes.Client, use reconcile.UsageReader) *reconcile.CostCollector {
 	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
 	listDeployments := func(ctx context.Context) ([]resource.Deployment, error) {
 		return deployments.List(ctx, store.ListOptions{})
@@ -453,7 +453,8 @@ func wireCostCollector(db *sql.DB, client *kubernetes.Client) *reconcile.CostCol
 		Projects:     sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
 	}
 	sampler := openchoreo.NewSampler(client, listDeployments, costPlatformNamespaces())
-	return reconcile.NewCostCollector(sampler, sqlite.NewCosts(db), holders, time.Now)
+	costs := sqlite.NewCosts(db)
+	return reconcile.NewCostCollector(sampler, costs, holders, time.Now).OnApplied(reconcile.NewCostUse(use, costs, time.Now).OnApplied)
 }
 
 // capabilityInstalled reports whether a ProviderInstance for capability

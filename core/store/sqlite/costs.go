@@ -409,6 +409,80 @@ func (c *Costs) Nodes(ctx context.Context) ([]store.CostNodeProgress, error) {
 	return out, rows.Err()
 }
 
+// SetUsed writes an hour's measured use. See store.CostStore.
+func (c *Costs) SetUsed(ctx context.Context, hour int64, used map[string]cost.Quantities) error {
+	if len(used) == 0 {
+		return nil
+	}
+	tx, err := c.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: set used: begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
+	for holder, q := range used {
+		rows, err := tx.QueryContext(ctx,
+			`SELECT node_uid, cpu_req, mem_req FROM cost_hour WHERE hour = ? AND holder = ? ORDER BY node_uid`,
+			hour, holder)
+		if err != nil {
+			return fmt.Errorf("sqlite: set used: read %s: %w", holder, err)
+		}
+		var nodes []string
+		var cpuReq, memReq []int64
+		for rows.Next() {
+			var n string
+			var cr, mr int64
+			if err := rows.Scan(&n, &cr, &mr); err != nil {
+				rows.Close()
+				return fmt.Errorf("sqlite: set used: read %s: %w", holder, err)
+			}
+			nodes, cpuReq, memReq = append(nodes, n), append(cpuReq, cr), append(memReq, mr)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return fmt.Errorf("sqlite: set used: read %s: %w", holder, err)
+		}
+		cpu, mem := splitUsed(q.CPUMilli, cpuReq), splitUsed(q.MemoryBytes, memReq)
+		for i, n := range nodes {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE cost_hour SET cpu_used = ?, mem_used = ? WHERE hour = ? AND node_uid = ? AND holder = ?`,
+				cpu[i], mem[i], hour, n, holder); err != nil {
+				return fmt.Errorf("sqlite: set used: write %s: %w", holder, err)
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: set used: commit: %w", err)
+	}
+	return nil
+}
+
+// splitUsed splits total over rows in proportion to weights (evenly when
+// they sum to 0); the parts add up to total exactly, the remainder going
+// to the last row.
+func splitUsed(total int64, weights []int64) []int64 {
+	out := make([]int64, len(weights))
+	if len(weights) == 0 {
+		return out
+	}
+	var sum int64
+	for _, w := range weights {
+		sum += w
+	}
+	var given int64
+	for i := range weights[:len(weights)-1] {
+		if sum == 0 {
+			out[i] = total / int64(len(weights))
+		} else {
+			// float64: total × weight can overflow int64 (byte-seconds).
+			out[i] = int64(float64(total) * float64(weights[i]) / float64(sum))
+		}
+		given += out[i]
+	}
+	out[len(out)-1] = total - given
+	return out
+}
+
 // Rollup sums old hours into days. See store.CostStore.
 func (c *Costs) Rollup(ctx context.Context, before time.Time) (int, error) {
 	cutoff := before.Unix() / (secondsPerHour * hoursPerDay) * hoursPerDay // the first hour kept

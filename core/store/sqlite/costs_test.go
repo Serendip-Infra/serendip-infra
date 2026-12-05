@@ -476,3 +476,69 @@ func TestMigrate_CostAndDeliveryTables(t *testing.T) {
 		}
 	}
 }
+
+// Spec 030 T011: measured use is split over a holder's node rows by its
+// requests there, evenly when it requested nothing, adding up exactly.
+func TestSetUsed_SplitsByRequests(t *testing.T) {
+	db := openMigrated(t)
+	c := sqlite.NewCosts(db)
+	ctx := context.Background()
+	h := hourOf(t0)
+	nodeB := store.CostNodeRef{UID: "uid-b", Name: "node-b"}
+	s := sampleA(t0, t0.Add(5*time.Minute))
+	s.Nodes[0].Lines = append(s.Nodes[0].Lines, store.CostLine{Holder: "dep-s", Requests: cost.Quantities{StorageBytes: 1 << 30}})
+	s.Nodes = append(s.Nodes, store.CostNodeInterval{
+		CostNodeRef: nodeB,
+		Capacity:    cost.Quantities{CPUMilli: 1000, MemoryBytes: 1 << 30},
+		Allocatable: cost.Quantities{CPUMilli: 1000, MemoryBytes: 1 << 30},
+		Lines: []store.CostLine{
+			// dep-1's claim only: it requested no CPU or memory here.
+			{Holder: "dep-1", Requests: cost.Quantities{StorageBytes: 1 << 30}},
+			{Holder: "dep-s", Requests: cost.Quantities{StorageBytes: 1 << 30}},
+			{Holder: cost.HolderIdle, Shares: cost.Quantities{CPUMilli: 1000, MemoryBytes: 1 << 30}},
+		},
+	})
+	s.Seen = append(s.Seen, nodeB)
+	apply(t, c, s)
+
+	if err := c.SetUsed(ctx, h, map[string]cost.Quantities{
+		"dep-1":    {CPUMilli: 1001, MemoryBytes: 7},
+		"dep-s":    {CPUMilli: 1001, MemoryBytes: 7},
+		"dep-gone": {CPUMilli: 5},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := c.Rows(ctx, store.CostQuery{From: h, To: h + 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]cost.Quantities{}
+	for _, r := range rows {
+		switch {
+		case r.Holder == "dep-gone":
+			t.Errorf("a row was made for a holder with none")
+		case r.Holder == "dep-1" || r.Holder == "dep-s":
+			if r.Used == nil || r.UsedHours != 1 {
+				t.Fatalf("%s on %s: used = %v (%d h)", r.Holder, r.NodeUID, r.Used, r.UsedHours)
+			}
+			got[r.Holder+"@"+r.NodeUID] = *r.Used
+		case r.Used != nil:
+			t.Errorf("%s measured: %+v", r.Holder, *r.Used)
+		}
+	}
+	want := map[string]cost.Quantities{
+		"dep-1@uid-a": {CPUMilli: 1001, MemoryBytes: 7}, // all its requests are on A
+		"dep-1@uid-b": {},
+		"dep-s@uid-a": {CPUMilli: 500, MemoryBytes: 3}, // nothing requested: evenly
+		"dep-s@uid-b": {CPUMilli: 501, MemoryBytes: 4},
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s used = %+v, want %+v", k, got[k], w)
+		}
+	}
+	// Nothing to write is a no-op.
+	if err := c.SetUsed(ctx, h, nil); err != nil {
+		t.Error(err)
+	}
+}

@@ -171,6 +171,13 @@ type CostStore interface {
 	// Nodes reads every node's progress and sighting window (never
 	// CostNoNode's).
 	Nodes(ctx context.Context) ([]CostNodeProgress, error)
+	// SetUsed writes hour's measured use per holder, integrated
+	// (millicore-seconds and byte-seconds), in one transaction. A holder's
+	// use is split over its node rows in the hour in proportion to its
+	// requests there (evenly when it requested nothing): exact per holder,
+	// an estimate per node (RP-154). Holders not in used, and holders in
+	// used with no row in the hour, are left alone.
+	SetUsed(ctx context.Context, hour int64, used map[string]cost.Quantities) error
 	// Rollup sums every hour before the UTC day of before into daily
 	// rows and deletes those hours, in one transaction. It returns the
 	// number of days rolled up; re-running it changes nothing.

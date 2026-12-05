@@ -272,6 +272,30 @@ them.
      alerts do.
    - It's one new method on an existing interface, and contract-guardian
      reviews it.
+
+   (Amended in T011, as built:
+   - **The method** is `UsageByWorkload(ctx, keys, from, to)
+     (map[WorkloadKey]cost.Quantities, error)` on an optional
+     `reconcile.UsageReader`, like `FlowReader` and `TrafficReader`,
+     rather than on `ObservabilityProvider` itself, so the six test fakes
+     of that interface don't each need a stub. The lazy handle answers
+     `ErrNotCollected` for a package without it.
+   - **It returns integrated use** (millicore-seconds and byte-seconds),
+     not averages, so a Deployment that ran part of the hour counts only
+     that part, and the store writes it directly. A Deployment on two
+     nodes in one hour has its use split over its rows by its requests
+     there (`CostStore.SetUsed`).
+   - **The caller passes the keys** (the hour's Deployments, by Component
+     and Environment ID), because the pods are labelled with names derived
+     from those IDs, which can't be turned back into them.
+   - **It's two PromQL queries to the metrics store** (CPU, then memory),
+     grouped by the pods' `openchoreo.dev/component` and
+     `openchoreo.dev/environment` labels (T009), not the adapter. These
+     need no platform UIDs and still match a Deployment deleted since. So
+     grouping always works, and the per-Deployment fallback isn't built.
+   - **Files:** `core/reconcile/costuse.go` (the interface and the fill)
+     and `providers/observability/openchoreo/workloadusage.go`;
+     `usage.go` there is the package's disk use, from spec 023.)
 10. **Clock:** UTC everywhere, with hours as Unix seconds ÷ 3600.
     - A backwards jump of the wall clock leaves nothing unapplied (the
       `applied_to` rule), and it's logged.

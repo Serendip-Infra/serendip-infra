@@ -3814,3 +3814,35 @@ The text below is the T013 record.
 - **Revisit:** when packages come from outside the binary (a catalogue
   file or a registry), have each package declare its namespaces, and
   record them on its ProviderInstance.
+
+## RP-154 — Measured use in the cost analysis is best effort
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T011,
+  from the contract-guardian and go-reviewer reviews).
+- **What:**
+  - **Pending hours are kept in memory.** A closed hour is read 2
+    minutes after it ends, and a failed read is tried once more an hour
+    later. `serendipd` restarting in between forgets the hour, and its
+    use stays "not measured".
+  - **Use per node is an estimate.** The metrics store reads each
+    Deployment's use, not each node's. When a Deployment ran on two nodes
+    in one hour, `CostStore.SetUsed` splits its use over its node rows by
+    its requests there (evenly if it requested nothing). The sum per
+    Deployment is exact; a per-node figure is not a measurement.
+  - **A pod whose labels change within the hour fails the hour's read.**
+    The CPU query joins each pod's `openchoreo.dev/component` and
+    `…/environment` labels over the hour. Two label sets for one pod make
+    the join refuse ("duplicate series"), so every workload in that hour
+    is unmeasured. The platform sets these labels at a pod's creation
+    and never changes them.
+  - **CPU at a pod's start and end** is extrapolated by `increase()`, to
+    within a scrape interval (1 minute).
+- **Why accepted:** use is shown beside requests and never charged
+  (spec 030), so a missing or approximate hour changes no money. Keeping
+  the pending set in the store, or measuring per node, costs more than
+  that is worth.
+- **Revisit:**
+  - if use is ever charged (spec 030 rules this out for v1);
+  - if a per-node use view is added: measure it per node rather than
+    split it;
+  - if an unmeasured hour is seen after a routine restart.
