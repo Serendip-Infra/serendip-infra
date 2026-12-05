@@ -529,8 +529,8 @@ func TestSetUsed_SplitsByRequests(t *testing.T) {
 	want := map[string]cost.Quantities{
 		"dep-1@uid-a": {CPUMilli: 1001, MemoryBytes: 7}, // all its requests are on A
 		"dep-1@uid-b": {},
-		"dep-s@uid-a": {CPUMilli: 500, MemoryBytes: 3}, // nothing requested: evenly
-		"dep-s@uid-b": {CPUMilli: 501, MemoryBytes: 4},
+		"dep-s@uid-a": {CPUMilli: 501, MemoryBytes: 4}, // nothing requested: evenly, the unit left to the first
+		"dep-s@uid-b": {CPUMilli: 500, MemoryBytes: 3},
 	}
 	for k, w := range want {
 		if got[k] != w {

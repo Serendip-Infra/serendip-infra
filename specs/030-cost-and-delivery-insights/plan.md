@@ -287,7 +287,12 @@ them.
      there (`CostStore.SetUsed`).
    - **The caller passes the keys** (the hour's Deployments, by Component
      and Environment ID), because the pods are labelled with names derived
-     from those IDs, which can't be turned back into them.
+     from those IDs, which can't be turned back into them. Two holders
+     can share a key (a Deployment made again within the hour): the key's
+     use is split between them by their requests.
+   - **Retries:** a failed read, a package not Ready yet, and an answer
+     missing some Deployments are each read once more an hour later. A
+     package that doesn't store use isn't retried.
    - **It's two PromQL queries to the metrics store** (CPU, then memory),
      grouped by the pods' `openchoreo.dev/component` and
      `openchoreo.dev/environment` labels (T009), not the adapter. These

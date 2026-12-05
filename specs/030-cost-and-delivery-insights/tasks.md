@@ -701,6 +701,56 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   a Deployment using more CPU than its request is charged its request,
   marked "use above request", with overcommitment 0.
 
+**Done as** (2026-12-05):
+- **`core/reconcile/costuse.go`:** `UsageReader` (optional on the
+  observability provider, like `FlowReader`) and `CostUse`, the
+  collector's `OnApplied` hook.
+  - An hour is first read 2 minutes after it ends. One retry comes an
+    hour later, for a failed read, a package not Ready yet (quietly, as
+    it may not be installed), or an answer missing some Deployments. A
+    package that doesn't store use isn't retried.
+  - It runs on the collector's goroutine within a 2-minute budget. The
+    lock covers the queue, never a read.
+  - Two holders sharing a Component and Environment (a Deployment made
+    again within the hour) split the key's use by their requests.
+- **`CostStore.SetUsed`:** splits a Deployment's use over its node rows
+  by its requests there, with `cost.Split` (exact, 128-bit, the
+  existing `splitExact`, now exported). It uses one prepared UPDATE.
+- **`providers/observability/openchoreo/workloadusage.go`:** two
+  grouped PromQL queries (CPU, then memory) by the pods' component and
+  environment labels, so deleted Deployments still match. Both readings
+  are required; a missing one is never a 0.
+- **`cmd/serendipd/lazy.go`:** the lazy handle answers `ErrNotCollected`
+  for a package without the reader.
+- Plan decision 9 is amended as built, and RP-154 logged.
+- **Tests:**
+  - `TestCostUse_FillsAClosedHourSplitByRequests`;
+  - `…_RetriesOnceAnHourLater`, `…_NotReadyIsTriedOnceMore`,
+    `…_NotCollectedMeansUnmeasuredWithNoRetry`;
+  - `…_PartialAnswerIsReadOnceMore`, `…_SharedKeySplitsByRequests`,
+    `…_CancelledReadStaysPending`;
+  - `TestSetUsed_SplitsByRequests`, `TestSplit_ExactAtLargeValues`;
+  - the provider's `workloadusage_test.go`, and `lazy_obs_test.go`.
+- **Reviews** (run after the code commit `bd5bfba`; the fixes are in
+  the closing commit):
+  - contract-guardian: PASS, with three notes. Two (the shared key, the
+    lock held over a read) were fixed with go-reviewer's findings 4
+    and 1. The third (not Ready gave the hour up) is finding 2. The
+    fixes passed a second review; its note (a negative weight in the
+    exported `Split`) was fixed: it counts as 0.
+  - go-reviewer: no blockers. All nine findings were fixed:
+    1. the lock is no longer held over a read;
+    2. not Ready is retried;
+    3. a partial answer is read once more;
+    4. holders sharing a key are split;
+    5. the split uses exact integer arithmetic;
+    6. the UPDATE is prepared once;
+    7. the cut-short check comes first;
+    8. pruning looks at both maps;
+    9. a partial answer logs its counts.
+- **Kind (`verification.md`):** criterion 12 passes. The "use above
+  request" mark is query-time, carried to T018.
+
 ### T012: Rollup and retention [P]
 
 - **Do:** the 00:30 UTC daily pass (rollup of days older than 35 days;
@@ -809,6 +859,9 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     - `GET /v1/costs/nodes`.
   - The answer carries labels, coverage, the policy note and the
     storage note.
+  - A row whose measured use exceeds its request is marked "use above
+    request" (spec.md, "Used"; criterion 12). This is carried from T011,
+    whose kind check verified the stored numbers.
 - **Files:** `core/cost/analyze.go` and its test; `api/costs_handler.go`
   and its test; `api/authz.go`.
 - **Verify:** `go test ./core/cost/... ./api/...` passes, with cases for:

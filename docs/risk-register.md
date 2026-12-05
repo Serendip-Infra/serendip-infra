@@ -3821,9 +3821,11 @@ The text below is the T013 record.
   from the contract-guardian and go-reviewer reviews).
 - **What:**
   - **Pending hours are kept in memory.** A closed hour is read 2
-    minutes after it ends, and a failed read is tried once more an hour
+    minutes after it ends. A failed read, a package not Ready yet, and an
+    answer missing some Deployments are each tried once more an hour
     later. `serendipd` restarting in between forgets the hour, and its
-    use stays "not measured".
+    use stays "not measured". A Deployment whose pods weren't running
+    has no series, so every hour with one costs a second read.
   - **Use per node is an estimate.** The metrics store reads each
     Deployment's use, not each node's. When a Deployment ran on two nodes
     in one hour, `CostStore.SetUsed` splits its use over its node rows by

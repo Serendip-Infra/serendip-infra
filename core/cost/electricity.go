@@ -191,6 +191,18 @@ func overlapsMonth(e Expense, hour time.Time) bool {
 	return false
 }
 
+// Split splits total over weights in proportion to them, with parts that
+// add up to total exactly, in 128-bit arithmetic (splitExact, ties to the
+// first). A negative weight counts as 0; it splits equally when the
+// weights are all 0.
+func Split(total int64, weights []int64) []int64 {
+	w := make([]int64, len(weights))
+	for i, v := range weights {
+		w[i] = max(v, 0)
+	}
+	return splitExact(total, w, 0)
+}
+
 // splitExact splits total over weights (all ≥ 0, not all 0) so the parts
 // add up to total exactly: each part is floor(total·w ÷ Σw), and the
 // remainder goes one unit at a time to the largest fractional parts. Ties

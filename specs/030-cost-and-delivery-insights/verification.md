@@ -177,3 +177,38 @@ cluster (one node, 4 CPUs). The checks read the store read-only
     running, and `serendipd` stayed healthy. The only pods not running
     were three in an old OpenChoreo app namespace, failing for 2 days
     beforehand (CrashLoopBackOff and ImagePullBackOff).
+
+## T011: measured use on kind (`serendip-t018`)
+
+`serendipd` (commit `bd5bfba`) restarted at 14:14Z on 2026-12-05,
+with the observability package Ready. The check reads the store
+read-only (`usecheck.py` in the session scratchpad).
+
+- **The workload:** a throwaway Project `t030b` with one Deployment
+  running `t030-burn:1` (busybox spinning one loop) with
+  `overrides.config.resources` of 50m CPU requested and a 500m limit.
+  It started at about 14:06Z and uses about 475m.
+- **Criterion 12 (requests are charged, use is shown): PASS.** Read at
+  15:05Z, after the 15:00Z sample closed the 14:00Z hour and the use
+  read ran 2 minutes later:
+  - The hour is closed with 3 600 s covered.
+  - The burn Deployment has `cpu_req` = `cpu_rec` = 150 000
+    millicore-s (50m × 3 000 s, from 14:10Z, the first sample it was
+    in). It's charged its request, nothing more.
+  - Its `cpu_used` is 1 531 666 millicore-s, 10.2× the request: about
+    473m over the 54 minutes it ran.
+  - The node's `overcommit_cpu` for the hour is 0, because use never
+    enters the reconciliation.
+  - "Use above request" is how the analysis shows `cpu_used >
+    cpu_req`. The cost query that shows it is T018. This check confirms
+    the stored numbers the mark reads.
+- **The other rows in the hour:**
+  - 7 more Deployments have use filled (6 idle ones at 0 millicore-s,
+    and their memory).
+  - The 3 Deployments whose pods weren't running (CrashLoopBackOff and
+    ImagePullBackOff, failing for 2 days) have no series, so their use
+    stays null ("not measured").
+  - The platform and idle lines carry no use, by design. Use is read per
+    Deployment (plan decision 9).
+- **Hours before the restart** (13:00Z and earlier) have no use, as
+  expected. Their first read would have been before T011's code ran.

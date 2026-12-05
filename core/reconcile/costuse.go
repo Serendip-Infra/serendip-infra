@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -39,11 +40,12 @@ const (
 	// 5 minutes, the read happens at the sample after the one that closed
 	// the hour.
 	costUseDelay = 2 * time.Minute
-	// costUseRetry is when a failed read is tried again: at the next
-	// close, an hour on. It's tried twice in all.
+	// costUseRetry is when a failed or partial read is tried again: at the
+	// next close, an hour on. It's tried twice in all.
 	costUseRetry = time.Hour
-	// costUseBudget bounds one call, so a backlog after a long gap can't
-	// hold up the next sample; what's left waits for the next one.
+	// costUseBudget bounds one call. OnApplied runs on the collector's
+	// goroutine, after a sample, so it must end well before the next one
+	// (CostSampleEvery): what's left of a backlog waits for the next sample.
 	costUseBudget = 2 * time.Minute
 	// costUseTimeout bounds one hour's read and write.
 	costUseTimeout = time.Minute
@@ -59,9 +61,15 @@ const (
 // sampled gets no more intervals. So the hour is read once.
 //
 // A failed read leaves the use null ("not measured") and is tried once
-// more an hour later. A package that isn't Ready, or doesn't store use,
-// leaves the hour unmeasured with no retry. The pending hours are kept in
-// memory only: a restart forgets them (RP-154).
+// more an hour later, as is a package that isn't Ready yet (quietly: it
+// may not be installed). An answer missing some Deployments writes what it
+// has and is read once more an hour later; a Deployment with no pods
+// running stays unmeasured. A package that doesn't store use leaves the
+// hour unmeasured with no retry. The pending hours are kept in memory
+// only: a restart forgets them (RP-154).
+//
+// OnApplied is called from one goroutine (the collector's); the lock
+// covers the queue, never a read.
 type CostUse struct {
 	reader UsageReader
 	costs  store.CostStore
@@ -92,6 +100,21 @@ func NewCostUse(reader UsageReader, costs store.CostStore, now func() time.Time)
 // OnApplied queues the hours a sample closed, and reads the pending hours
 // that are due, oldest first, within costUseBudget.
 func (u *CostUse) OnApplied(ctx context.Context, applied store.CostApplied) {
+	now := u.now()
+	bctx, cancel := context.WithTimeout(ctx, costUseBudget)
+	defer cancel()
+	for _, h := range u.queue(applied, now) {
+		if bctx.Err() != nil {
+			break // the rest waits for the next sample
+		}
+		asked, missing, err := u.fill(bctx, h)
+		u.settle(h, now, asked, missing, err, err != nil && bctx.Err() != nil)
+	}
+}
+
+// queue adds the hours applied closed, prunes old ones, and returns the
+// pending hours due at now, oldest first.
+func (u *CostUse) queue(applied store.CostApplied, now time.Time) []int64 {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for _, k := range applied.Closed {
@@ -99,37 +122,11 @@ func (u *CostUse) OnApplied(ctx context.Context, applied store.CostApplied) {
 			u.pending[k.Hour] = &costUsePending{due: hourTime(k.Hour + 1).Add(costUseDelay)}
 		}
 	}
-	now := u.now()
-	var due []int64
-	for h, p := range u.pending {
-		if !now.Before(p.due) {
-			due = append(due, h)
-		}
-	}
-	sort.Slice(due, func(i, j int) bool { return due[i] < due[j] })
-	bctx, cancel := context.WithTimeout(ctx, costUseBudget)
-	defer cancel()
-	for _, h := range due {
-		if bctx.Err() != nil {
-			break // the rest waits for the next sample
-		}
-		p := u.pending[h]
-		err := u.fill(bctx, h)
-		switch {
-		case err == nil, errors.Is(err, ErrProviderNotReady), errors.Is(err, ErrNotCollected):
-			u.finish(h)
-		case bctx.Err() != nil:
-			// Out of budget, or shutting down: not counted as an attempt.
-		case p.attempts == 0:
-			log.Printf("reconcile: costs: use for %s: %v: trying again in an hour", hourTime(h).Format(time.RFC3339), err)
-			p.attempts, p.due = 1, now.Add(costUseRetry)
-		default:
-			log.Printf("reconcile: costs: use for %s: %v: left unmeasured", hourTime(h).Format(time.RFC3339), err)
-			u.finish(h)
-		}
-	}
 	var newest int64
 	for h := range u.done {
+		newest = max(newest, h)
+	}
+	for h := range u.pending {
 		newest = max(newest, h)
 	}
 	for h := range u.done {
@@ -137,10 +134,49 @@ func (u *CostUse) OnApplied(ctx context.Context, applied store.CostApplied) {
 			delete(u.done, h)
 		}
 	}
-	for h := range u.pending {
-		if h < newest-costUseKeep {
+	var due []int64
+	for h, p := range u.pending {
+		switch {
+		case h < newest-costUseKeep:
 			delete(u.pending, h)
+		case !now.Before(p.due):
+			due = append(due, h)
 		}
+	}
+	sort.Slice(due, func(i, j int) bool { return due[i] < due[j] })
+	return due
+}
+
+// settle records hour h's read: asked Deployments were asked for, missing
+// of them weren't in the answer, err is the read's error, and cancelled
+// means it was cut short (out of budget, or shutting down), which isn't
+// counted as an attempt.
+func (u *CostUse) settle(h int64, now time.Time, asked, missing int, err error, cancelled bool) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	p := u.pending[h]
+	if p == nil {
+		return
+	}
+	at := hourTime(h).Format(time.RFC3339)
+	switch {
+	case cancelled:
+	case errors.Is(err, ErrNotCollected), err == nil && missing == 0:
+		u.finish(h)
+	case p.attempts == 0:
+		switch {
+		case errors.Is(err, ErrProviderNotReady): // quiet: the package may not be installed
+		case err != nil:
+			log.Printf("reconcile: costs: use for %s: %v: trying again in an hour", at, err)
+		default:
+			log.Printf("reconcile: costs: use for %s: %d of %d Deployments not in the answer: reading again in an hour", at, missing, asked)
+		}
+		p.attempts, p.due = 1, now.Add(costUseRetry)
+	default:
+		if err != nil && !errors.Is(err, ErrProviderNotReady) {
+			log.Printf("reconcile: costs: use for %s: %v: left unmeasured", at, err)
+		}
+		u.finish(h)
 	}
 }
 
@@ -150,21 +186,37 @@ func (u *CostUse) finish(h int64) {
 	delete(u.pending, h)
 }
 
-// fill reads hour h's Deployments' use and writes it.
-func (u *CostUse) fill(ctx context.Context, h int64) error {
+// fill reads hour h's Deployments' use and writes what it got. It returns
+// how many Deployment keys it asked for and how many the answer lacked.
+//
+// Two holders can share a key: a Deployment deleted and made again for
+// the same Component and Environment within the hour. The key's use is
+// split between them by their requests in the hour.
+func (u *CostUse) fill(ctx context.Context, h int64) (asked, missing int, err error) {
 	rows, err := u.costs.Rows(ctx, store.CostQuery{From: h, To: h + 1})
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
-	holders := map[WorkloadKey]string{}
+	type holderReq struct {
+		holder string
+		req    cost.Quantities
+	}
+	holders := map[WorkloadKey][]holderReq{}
 	for _, r := range rows {
 		if r.Snapshot == nil || r.Snapshot.ComponentID == "" || r.Snapshot.EnvironmentID == "" {
 			continue
 		}
-		holders[WorkloadKey{ComponentID: r.Snapshot.ComponentID, EnvironmentID: r.Snapshot.EnvironmentID}] = r.Holder
+		k := WorkloadKey{ComponentID: r.Snapshot.ComponentID, EnvironmentID: r.Snapshot.EnvironmentID}
+		hs := holders[k]
+		i := slices.IndexFunc(hs, func(x holderReq) bool { return x.holder == r.Holder })
+		if i < 0 {
+			hs, i = append(hs, holderReq{holder: r.Holder}), len(hs)
+		}
+		hs[i].req = hs[i].req.Add(r.Requests)
+		holders[k] = hs
 	}
 	if len(holders) == 0 {
-		return nil
+		return 0, 0, nil
 	}
 	keys := make([]WorkloadKey, 0, len(holders))
 	for k := range holders {
@@ -180,15 +232,26 @@ func (u *CostUse) fill(ctx context.Context, h int64) error {
 	defer cancel()
 	got, err := u.reader.UsageByWorkload(ctx, keys, hourTime(h), hourTime(h+1))
 	if err != nil {
-		return err
+		return len(keys), 0, err
 	}
-	used := make(map[string]cost.Quantities, len(got))
-	for k, q := range got {
-		if holder, ok := holders[k]; ok {
-			used[holder] = q
+	used := map[string]cost.Quantities{}
+	for _, k := range keys {
+		q, ok := got[k]
+		if !ok {
+			missing++
+			continue
+		}
+		hs := holders[k]
+		cpuW, memW := make([]int64, len(hs)), make([]int64, len(hs))
+		for i, x := range hs {
+			cpuW[i], memW[i] = x.req.CPUMilli, x.req.MemoryBytes
+		}
+		cpu, mem := cost.Split(q.CPUMilli, cpuW), cost.Split(q.MemoryBytes, memW)
+		for i, x := range hs {
+			used[x.holder] = cost.Quantities{CPUMilli: cpu[i], MemoryBytes: mem[i]}
 		}
 	}
-	return u.costs.SetUsed(ctx, h, used)
+	return len(keys), missing, u.costs.SetUsed(ctx, h, used)
 }
 
 // hourTime is the start of hour h (Unix seconds / 3600), UTC.
