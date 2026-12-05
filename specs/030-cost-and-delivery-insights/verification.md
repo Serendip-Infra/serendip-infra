@@ -145,3 +145,16 @@ cluster (one node, 4 CPUs). The checks read the store read-only
     unattributed is 0.
   - "Marked deleted" and the money are query-time work, in T012 and
     after.
+- **Criterion 11 (time-weighted, three full hours): PASS.** Read at
+  13:01Z, after the 13:00Z sample closed the 12:00Z hour:
+  - The 10:00Z, 11:00Z and 12:00Z hours are closed with 3 600 s
+    covered each.
+  - In each hour, every Deployment running the whole hour has exactly
+    100m × 3 600 s = 360 000 millicore-s of CPU requests and
+    256 MiB × 3 600 s of memory requests: 11 of 11 holders at 10:00Z
+    (with `t030`), 10 of 10 at 12:00Z.
+  - At 11:00Z, 10 of 11 are exact. The other is `t030`'s Deployment at
+    60 000 millicore-s (10 minutes, to the first sample after its
+    delete), as in criterion 14.
+  - The unit tests cover the 2-cores-then-4 case (3 core-hours) and
+    the split at an hour edge.
