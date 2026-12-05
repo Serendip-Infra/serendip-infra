@@ -638,7 +638,7 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     - criterion 7 (a node re-registered under the same name gets a new
       UID, and the expense goes to "no running node").
 
-**Done as** (2026-12-05; the kind check is pending):
+**Done as** (2026-12-05):
 - **`core/reconcile/costcollector.go`:** `CostCollector` (`Run`, `Tick`),
   `CostIntervals`, `StoreCostHolders`.
   - Ticks on the 5-minute marks, UTC. A timer that fires late (a
@@ -682,6 +682,9 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     timer, the holder timeout and non-fatal error, the `CostNoNode` doc,
     the skipped backwards tick, the hook outside the lock, and the
     boundary tests.
+- **Kind (`verification.md`):** criteria 9, 11, 14, 15 and 7 pass. 14
+  passes at the store level; its Approvals step wasn't exercised (the
+  `verifier` key's delete needs no approval).
 
 ### T011: Use from the observability package [P]
 

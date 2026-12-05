@@ -158,3 +158,22 @@ cluster (one node, 4 CPUs). The checks read the store read-only
     delete), as in criterion 14.
   - The unit tests cover the 2-cores-then-4 case (3 core-hours) and
     the split at an hour edge.
+- **Criterion 7 (a node re-registered gets a new UID): PASS.**
+  - At 13:13Z the node object was deleted
+    (`kubectl delete node serendip-t018-control-plane`) and its kubelet
+    restarted. It re-registered at once with a new UID: `d01f6f4e…`
+    (was `d50afb00…`).
+  - The 13:15Z sample saw only the new UID. The old UID's
+    `last_seen` stayed at 13:10Z; its 13:10–13:15 interval was applied
+    from the previous sample, as designed.
+  - Read at 14:10Z, after the old UID's hour closed (10 minutes after
+    its end, the rule for a node no longer sampled): the 13:00Z hour is
+    closed for both, with 900 s on the old UID and 2 700 s on the new.
+    Together that's 3 600 s, with no gap and nothing counted twice.
+    Both reconcile exactly (criterion 9's check), and there are no
+    duplicate rows.
+  - The cluster recovered by itself: the pods weren't recreated (the
+    kubelet re-registered before pod garbage collection), 41 were
+    running, and `serendipd` stayed healthy. The only pods not running
+    were three in an old OpenChoreo app namespace, failing for 2 days
+    beforehand (CrashLoopBackOff and ImagePullBackOff).
