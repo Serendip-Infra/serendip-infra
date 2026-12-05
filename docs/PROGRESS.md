@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
 Last updated: 2026-12-05 (spec 030: M1, M2 done, T009–T011 and T013
-done, T012 code done; task issues #464 and #466–#479 open)
+done, T012 and T014 code done; task issues #464 and #466–#479 open)
 
 ## Current phase
 
@@ -112,10 +112,23 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   supersedes in the sqlite store's `Delete`. RP-155 (**T019 must check
   it**). A `bug` issue tracks `TestMaskClassesLinear`'s flake under a
   full parallel run.
-- **Next: T014** (advancing records, the `Failure` field), which starts
-  with a kind spike: which pod labels name the release. Any `serendipd`
-  restart before 06:10 local on 12-06 must keep
-  `SERENDIP_COST_ROLLUP_AFTER=30m`.
+- **T014 code done** `46e4a9c` (Refs #466; the spike is `6d27858`):
+  `core/reconcile/deliverytrack.go` (`DeliveryTracker`, wired in
+  `serendipd`) and the provider's `rollout.go` (the newest ReplicaSet's
+  pods, cached 30 s). Both reviews' findings are fixed; RP-156.
+- **Next: T014's kind check (criterion 23)**, after T012's check. It
+  needs `serendipd` rebuilt (the running one is T012's build), a short
+  deploy deadline in the insights settings, and these cases:
+  - a good image → ready;
+  - a bad image → failed before the deadline;
+  - a slow start → timedOut, then lateReady;
+  - replaced while progressing → superseded;
+  - failed, then replaced → stays failed, with supersededAt.
+
+  Also confirm that the ReplicaSets carry the component and environment
+  labels the provider selects by. On PASS: the "Done as" note says so,
+  `verification.md`, `Closes #466`. Then T015. Any `serendipd` restart
+  before 06:10 local on 12-06 must keep `SERENDIP_COST_ROLLUP_AFTER=30m`.
 - **T012's kind check, overnight:**
   - The dev store has only 2026-12-05's hours, and Rollup only takes
     whole days before the cutoff's day. So `serendipd` runs T012's
@@ -128,7 +141,7 @@ Branch `spec-030`, from `main` `6c7d8ea`.
     `~/.serendip-t018/t023-before-t012.db`.
   - On PASS: write T012's "Done as" and `verification.md`, commit with
     `Closes #464`, close the issue, tick the epic, and restart
-    `serendipd` without the setting. Then T013.
+    `serendipd` without the setting (on the newest build).
   - If the job was reaped, or the machine slept: the snapshot is
     missing. Rerun the check the next night (`rollupcheck.py snapshot`
     before 00:30Z, `compare` after).
