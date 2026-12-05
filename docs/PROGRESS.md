@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-05 (spec 030: M1, M2 done, T009 done, T010 code
-done; task issues #462–#479 open)
+Last updated: 2026-12-05 (spec 030: M1, M2 done, T009 and T010 done,
+T011 code done; task issues #463–#479 open)
 
 ## Current phase
 
@@ -87,15 +87,26 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   labels; `effectiveRequest`). Checked on the L480 (6 of 6 Deployments)
   and on kind (10 of 10; 5 orphaned spec-014 pods unattributed, as
   they should be). RP-152 logged.
-- **T010 code done** `c8ab55b` (Refs #462; the issue stays open until
-  the kind check): `reconcile.CostCollector`, `store.CostNoNode` for
-  claims with no node, and a fixed platform-namespace list in
-  `wiring.go` (RP-153, plan decision 7 amended). Notes are in
-  `tasks.md`.
-- **Next: T010's kind check** (criteria 9, 11, 14, 15, 7). The user
-  first runs `dev-up.ps1 -Restart`, so `serendipd` on kind runs the
-  collector. Criterion 11 needs 3 full hours of samples. Then a commit
-  with `Closes #462`, close the issue, tick the epic, and go on to T011.
+- **Done: T010** `c8ab55b`, kind check `049e8cc` (#462, closed; epic
+  ticked): `reconcile.CostCollector`, `store.CostNoNode` for claims with
+  no node, and a fixed platform-namespace list in `wiring.go` (RP-153,
+  plan decision 7 amended). On kind, criteria 9, 11, 14, 15 and 7 pass
+  (`verification.md`); 14's Approvals step wasn't exercised.
+- **T011 code done** `bd5bfba` (Refs #463; the issue stays open until
+  the kind check): `reconcile.UsageReader` (optional, like
+  `FlowReader`), `CostUse` (the collector's hook: read 2 minutes after
+  an hour, one retry an hour later), `CostStore.SetUsed`, and the
+  openchoreo provider's two grouped PromQL queries
+  (`workloadusage.go`). Plan decision 9 amended; RP-154.
+- **Next: T011's kind check, criterion 12.** A throwaway Project
+  `t030b` (IDs in `~/.serendip-t018/t030b-ids.txt`) runs image
+  `t030-burn:1` (busybox spinning one loop, imported into the node)
+  with `overrides.config.resources` of 50m requested, 500m limit; it
+  uses about 475m. `serendipd` runs T011's code since 14:14Z. At
+  15:05Z the 14:00Z hour should show `cpu_used` about 10× `cpu_req`,
+  with overcommitment 0. Then record it, commit with `Closes #463`,
+  close the issue, tick the epic, delete `t030b` (cascade), and go on
+  to T012.
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
