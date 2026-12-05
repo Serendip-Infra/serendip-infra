@@ -56,8 +56,9 @@ opened the store read-only, listed the Deployments and ran
 - **unattributed:** none.
 - **Claims:** 7, all `platform`, all on the node, 10.9 GiB in all.
 
-The namespace list above is what T010's wiring needs to hand the
-sampler. `cilium-secrets` holds no pods, so it doesn't matter here.
+That list covers the L480's packages only; kind showed it must also
+include each installed package's namespaces (below). `cilium-secrets`
+holds no pods, so it doesn't matter.
 
 ### The sampler against kind (`serendip-t018`)
 
