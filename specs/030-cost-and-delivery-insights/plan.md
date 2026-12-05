@@ -198,7 +198,9 @@ them.
      guess it.
    - **A claim's holder** comes from the claim's own namespace and labels
      (spec: counted once, by owner), never from mounts. A Serendip
-     `Volume` resource (spec 007) that names its claim wins when present.
+     `Volume` resource (spec 007) belongs to no Deployment and lives in
+     `serendip-system`, so it stays on the platform-namespace rule until
+     a Volume can belong to a Deployment (T009, RP-152).
 8. **The collector,** `core/reconcile/costcollector.go`, is one goroutine
    beside the engine (like the alert evaluator and the delivery loop;
    `core/reconcile/CLAUDE.md` allows ops loops).

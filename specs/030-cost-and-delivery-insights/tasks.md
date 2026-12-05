@@ -566,6 +566,48 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - a claim mounted by three pods counts once (criterion 13, unit);
   - on kind, the sampler's holders match the seeded Deployments.
 
+**Done as** (2026-12-05):
+- **`core/reconcile/costs.go`:** `ResourceSampler`, `ClusterSample`,
+  `NodeSample`, `HolderSample`, `ClaimSample`, as decision 7, with JSON
+  tags (T010 stores the last sample as JSON). Amounts are
+  `cost.Quantities`; holders use `cost.HolderPlatform` and
+  `cost.HolderUnattributed`.
+- **`providers/application/openchoreo/sampler.go`:**
+  `NewSampler(client, deployments, platformNamespaces)`:
+  - four unpaginated `List` calls (nodes, pods, claims, volumes) and one
+    Deployment list per sample;
+  - Deployments are indexed by (`componentName(component)`,
+    `environmentObjectName(owning Environment)`), the values of the
+    platform's `openchoreo.dev/component` and `…/environment` labels;
+    labels naming no Deployment fall to platform (in a given namespace)
+    or unattributed, never guessed;
+  - only scheduled `Pending`/`Running` pods on a listed node count;
+  - a claim's node comes from its volume's `kubernetes.io/hostname`
+    node affinity, else its `selected-node` annotation, else none (`""`;
+    **T010 must keep such a claim, with no node**);
+  - `effectiveRequest` per decision 7, each resource on its own;
+    `parseQuantity` (standard library `math/big`) rounds up, as
+    Kubernetes does.
+- **The spike, on the L480 instead of kind** (Docker Desktop was off):
+  the labels confirmed, all 6 Deployments matched, nothing
+  unattributed, 7 platform claims on the node; K3s's defaults make
+  non-allocatable 0. Details and the platform namespace list for T010's
+  wiring are in `verification.md`.
+- **contract-guardian:** PASS, 2 should-fix and 3 minor:
+  - fixed: plan decision 7's Volume line amended (Volumes stay on the
+    namespace rule); RP-152 logged (claim labels unit-tested only;
+    unpaginated lists);
+  - carried: T010 keeps a claim with no node;
+  - left as is, by design: a pod on an unlisted node is skipped (stated
+    in the doc comment).
+- **Tests:** `TestEffectiveRequest` (12 cases: plain, limit as request,
+  request over limit, large and small init, sidecar before and after an
+  init container, sidecars beside the app, overhead, pod-level requests
+  and limits), `TestParseQuantity`, `TestSample` (holders on two nodes,
+  finished/unscheduled/unknown-node pods, claims on a node, with none,
+  in a platform namespace), `TestSample_SharedClaimCountsOnce`
+  (criterion 13), `TestSample_ListErrorFails`.
+
 ### T010: The collector
 
 - **Do:** `core/reconcile/costcollector.go`, one goroutine started in

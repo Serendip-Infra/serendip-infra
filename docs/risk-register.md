@@ -3768,3 +3768,27 @@ The text below is the T013 record.
   currency with expenses in place, or if currency conversion arrives
   (Serendip Cloud, spec PRD), require an explicit currency before the
   first Expense or Budget.
+
+## RP-152 — Claim attribution by labels is unit-tested only; the sampler lists the whole cluster every 5 minutes
+
+- **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-05
+  (spec 030 T009, from contract-guardian's review).
+- **What:**
+  - A volume claim is attributed to a Deployment by the platform's
+    component and environment labels on the claim itself. No Component
+    can declare a volume yet, so on the L480 every claim is in a
+    platform namespace, and the Deployment path is covered by unit tests
+    only (`verification.md`, T009). A claim in a data-plane namespace
+    without those labels shows as **unattributed**, never guessed.
+  - Serendip `Volume`s (spec 007) belong to no Deployment and live in
+    `serendip-system`, so they count as **platform**. Plan decision 7's
+    "a Volume that names its claim wins" waits for a Volume that can
+    belong to a Deployment.
+  - Each sample lists all nodes, pods, claims and volumes in one
+    unpaginated call each. On the L480 (about 60 pods) that's small.
+- **Why accepted:** attribution is honest when it can't tell (it never
+  guesses), and edge-1 to small-3 clusters hold hundreds of pods at
+  most.
+- **Revisit:** when a Component can declare a volume, verify its claim's
+  labels live; at medium scale (thousands of pods), page the lists
+  (`limit` and `continue`) or move to a watch.
