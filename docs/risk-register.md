@@ -187,6 +187,7 @@ purpose), **Closed** (fixed).
 | RP-164 | The console's JS budget goes from 160 to 176 KiB | Performance | Decided | Spec 030 T023 |
 | RP-165 | A cost sample takes about 73 ms of CPU, over the 50 ms target | Performance | Decided, optimise later | Spec 030 T025 |
 | RP-166 | `serendipd` idles 4.9 MiB higher with spec 030 | Performance | Decided, optimise later | Spec 030 T025 |
+| RP-167 | Nodes have no host firewall: the router is the only layer for IPv6 | Security | Open, fix later | L480 check, 2026-12-06 |
 
 ---
 
@@ -4269,4 +4270,32 @@ The text below is the T013 record.
     last sample and snapshots, CostUse's queue, the budget and delivery
     state, package-level tables) and cut what's easy;
   - re-run the idle comparison on the L480.
+
+## RP-167 — Nodes have no host firewall: the router is the only layer for IPv6
+
+- **Kind:** security. **Status:** Open (2026-12-06, the user: log it,
+  fix later). Found while setting up remote access to the L480.
+- **What:** the L480 runs with ufw inactive (`ufw status`: inactive), and
+  Serendip's node setup configures no host firewall. SSH (22), the
+  Kubernetes API (6443), the kubelet (10250) and Cilium's ports (4240,
+  4244, 9963–9965) listen on every interface, IPv6 included. The node
+  has a public IPv6 address from the ISP, and IPv6 has no NAT, so the
+  only thing between those ports and the internet is the home router's
+  firewall (SLT ZTE F670L, "Medium", locked by the ISP; how Medium
+  treats inbound IPv6 isn't documented).
+- **Why it isn't worse:** SSH is key only since 2026-12-06
+  (`/etc/ssh/sshd_config.d/10-no-passwords.conf`); the API server and
+  kubelet need client certificates and refuse anonymous requests; no
+  router port is forwarded; remote access is over Tailscale.
+- **Why not fixed at once:** a blanket `ufw default deny incoming` can
+  break K3s and Cilium (the node's own API, kubelet, health and tunnel
+  ports, and the pod and service ranges need allowing). It was found
+  mid-T025, while criterion 11 needed untouched hours.
+- **Fix (later, as Serendip work):** a node firewall that
+  `serendip-agent` sets up at install and join: SSH only from the LAN
+  and the tailnet (or the operator's chosen ranges), the cluster ports
+  only from the LAN and the cluster's own ranges, everything else
+  denied on IPv4 and IPv6. Fits spec 031 (multi-node) or 033 (zero-touch
+  install). Check it on the L480 with the cluster healthy before and
+  after.
 
