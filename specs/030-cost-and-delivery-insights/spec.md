@@ -1008,6 +1008,9 @@ are table-driven.
     - **Sampling:** each 5-minute sample, read and write together, takes
       under 50 ms of CPU and under 100 ms wall time, measured with 50
       Deployments.
+      *Amended 2026-12-06 (T025, the user): measured on the L480 at 73
+      ms CPU median and 90 ms wall median. The wall time is met; the CPU
+      is accepted over target as RP-165, to be optimised later.*
     - **Store size:** 13 months of daily rows, plus 35 days of hourly
       rows and delivery records, for 50 Deployments on 2 nodes, is under
       25 MB. It's measured on a simulated year, with the estimate in

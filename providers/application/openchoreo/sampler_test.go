@@ -192,6 +192,10 @@ func listHandler(t *testing.T, lists map[string][]kubernetes.Object) http.Handle
 			http.NotFound(w, r)
 			return
 		}
+		// Every list is served from the watch cache (spec 030 T025).
+		if q := r.URL.RawQuery; q != "resourceVersion=0" {
+			t.Errorf("list %s asked %q, want resourceVersion=0", r.URL.Path, q)
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
 	}
 }

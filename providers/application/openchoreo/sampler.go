@@ -99,6 +99,9 @@ const (
 	annotationSelectedNode = "volume.kubernetes.io/selected-node"
 )
 
+// fromCache asks for a list from the API server's watch cache.
+const fromCache = "?resourceVersion=0"
+
 // Sample lists nodes, pods, claims and volumes once each, and sums each
 // holder's effective requests per node. Only scheduled pods that are
 // Pending or Running hold anything, as for the scheduler. A pod on a node
@@ -111,19 +114,24 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 	}
 	holders := holderIndex(deps)
 
-	nodes, err := s.client.List(ctx, "/api/v1/nodes")
+	// Each list is served from the API server's watch cache
+	// (resourceVersion=0), not read through to its datastore: on the L480
+	// a pod list took 5 ms that way against 6–850 ms through K3s's SQLite
+	// (spec 030 T025). The cache may trail the datastore by a moment,
+	// which a 5-minute sample doesn't notice.
+	nodes, err := s.client.List(ctx, "/api/v1/nodes"+fromCache)
 	if err != nil {
 		return reconcile.ClusterSample{}, fmt.Errorf("list nodes: %w", err)
 	}
-	pods, err := s.client.List(ctx, "/api/v1/pods")
+	pods, err := s.client.List(ctx, "/api/v1/pods"+fromCache)
 	if err != nil {
 		return reconcile.ClusterSample{}, fmt.Errorf("list pods: %w", err)
 	}
-	claims, err := s.client.List(ctx, "/api/v1/persistentvolumeclaims")
+	claims, err := s.client.List(ctx, "/api/v1/persistentvolumeclaims"+fromCache)
 	if err != nil {
 		return reconcile.ClusterSample{}, fmt.Errorf("list volume claims: %w", err)
 	}
-	volumes, err := s.client.List(ctx, "/api/v1/persistentvolumes")
+	volumes, err := s.client.List(ctx, "/api/v1/persistentvolumes"+fromCache)
 	if err != nil {
 		return reconcile.ClusterSample{}, fmt.Errorf("list volumes: %w", err)
 	}

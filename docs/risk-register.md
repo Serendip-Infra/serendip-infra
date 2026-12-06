@@ -185,6 +185,7 @@ purpose), **Closed** (fixed).
 | RP-162 | A cost answer is computed from the hourly rows on every request | Performance | Accepted | Spec 030 T021 |
 | RP-163 | The budget evaluator runs on the cost collector's goroutine | Performance | Accepted | Spec 030 T022 |
 | RP-164 | The console's JS budget goes from 160 to 176 KiB | Performance | Decided | Spec 030 T023 |
+| RP-165 | A cost sample takes about 73 ms of CPU, over the 50 ms target | Performance | Decided, optimise later | Spec 030 T025 |
 
 ---
 
@@ -4211,3 +4212,34 @@ The text below is the T013 record.
 - **Revisit:** before the budget is raised again. Then move the screens
   people open rarely (costs, insights, the AI pages) into lazy chunks
   with Vite's dynamic `import()`; the CSP allows `'self'` scripts.
+
+## RP-165 — A cost sample takes about 73 ms of CPU, over the 50 ms target
+
+- **Kind:** performance. **Status:** Decided, 2026-12-06 (the user:
+  accept now, **optimise later**).
+- **What:** criterion 33 set each 5-minute cost sample at under 50 ms of
+  CPU and 100 ms of wall time, with 50 Deployments. On the L480 (39
+  real pods, plus 50 synthetic Deployments on 2 nodes, `cmd/bench-cost
+  sample`), 12 ticks took **73 ms CPU median (85 max)** and 90 ms wall
+  median (101 max). About 45 ms is reading the cluster (decoding a 370
+  KB pod list, then each pod's spec and status a second time) and about
+  25 ms the store (holder snapshots for every Deployment, then the
+  write). With 50 real Deployments, about 50 more pods, the decode
+  grows: about 100 ms by estimate, not measured.
+- **Fixed on the way:** the wall time was 340–1,060 ms median, almost
+  all of it K3s answering the lists through its SQLite datastore
+  (6–850 ms per pod list). The sampler now lists from the API server's
+  watch cache (`resourceVersion=0`): 5 ms per pod list. The cache may
+  trail the datastore by a moment, which a 5-minute sample doesn't
+  notice.
+- **Why accepted:** 73 ms every 5 minutes is about 0.025% of one core,
+  small beside `serendipd`'s idle CPU.
+- **Later (the user asked to optimise it):**
+  - decode pods once, into only the fields the sampler reads (node,
+    phase, owner references, containers' requests), in place of
+    `Object` and a second unmarshal;
+  - resolve holder snapshots only for Deployments new since the last
+    sample, plus a full refresh once an hour (renames);
+  - re-run `cmd/bench-cost sample` on the L480 against the 50 ms
+    target.
+
