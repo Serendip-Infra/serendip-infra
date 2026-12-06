@@ -1,8 +1,9 @@
 // Command serendip-identity-redirects brings an existing install's
 // serendip client in the identity provider (ThunderID) up to what a fresh
-// install sets: the web console's login callback and post-logout page, and
-// the token attributes, including the "groups" claim authorization reads
-// (specs/017-authorization plan.md decision 9).
+// install sets: the web console's login callback and post-logout page, the
+// token attributes, including the "groups" claim authorization reads
+// (specs/017-authorization plan.md decision 9), and Serendip's logo on the
+// sign-in page when the client has none.
 //
 // It's the documented one-time operator step for an install that predates
 // the console or group-based access, or after SERENDIP_PUBLIC_URL changes

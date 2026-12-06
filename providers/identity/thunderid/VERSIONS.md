@@ -131,3 +131,18 @@ Any of these may change in a minor release; re-verify them on an upgrade.
 - **Existing installs** get it from `cmd/serendip-identity-redirects`,
   which creates it when missing and never changes it when present
   (verified live, T004: created once, not duplicated on a second run).
+
+## The sign-in page's application logo (verified on 1.0.1, 2026-12-06)
+
+- An application's logo is its top-level `logoUrl` (management API and
+  bootstrap file alike): a URL of at most 2048 characters. The sign-in
+  page shows it above "Sign In" ("Application logo"); one logo serves
+  the light and dark themes.
+- The sign-in page's CSP (`/gate/`) allows `img-src 'self' data:`, so an
+  image from another origin is blocked. Serendip's logo is therefore a
+  `data:image/svg+xml;base64,…` URI (`logo.go`). ThunderID accepted it
+  through `PUT /applications/{id}`, and the page rendered it (kind,
+  `serendip-t018`).
+- The ThunderID mark and slogan on the page's left side are ThunderID's
+  own branding (Gate's static assets and runtime config), not the
+  application's.
