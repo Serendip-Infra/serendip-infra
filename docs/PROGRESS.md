@@ -13,9 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 (spec 030: M1–M6 done, T001–T022 done; T023
-and T024 code done, their kind check waits for a restart; task issues
-#475–#479 open)
+Last updated: 2026-12-06 (spec 030: M1–M7 done, T001–T024 done; next
+T025 on the L480, then T026 and T027; task issues #477–#479 open)
 
 ## Current phase
 
@@ -185,30 +184,30 @@ Branch `spec-030`, from `main` `6c7d8ea`.
 - **Code review over T022–T024** (`c8b382d..a75d3a7`): 9 findings, all
   fixed with tests that fail without them (`2439268` core, `7abe98b`
   console). contract-guardian PASS.
-- **T023** `551971c` + `062e56c` and **T024** `89c99f6` (#475, #476,
-  open): the Costs page (overview, nodes, expenses, budgets, settings),
-  a Project's Costs and Insights tabs, the Application's cost and
-  Insights cards, `DailyBars`/`BudgetMeter` (plain SVG), the JS budget
-  176 KiB (RP-164; now 162.8). 281 UI tests pass.
-  - **Their kind check by eye waits for the user's** `dev-up.ps1
-    -Restart -BuildUI`. Then run `~/.serendip-t018/t030/t023/shots.mjs`
-    (screenshots and page text of every new screen), check units-only,
-    partly priced and priced states, "storage has no cost of its own",
-    the overcommitment flag, a deleted Deployment's history, the
-    insights limitations and evidence links, and the budget
-    notification's console link (`/costs?tab=budgets`, new in
-    `2439268`). Then their notes, close #475 and #476, tick the epic.
+- **Done: T023 and T024** (#475, #476, closed; epic ticked; write-up
+  `594bdcc`): the Costs page, a Project's Costs and Insights tabs, the
+  Application's cost and Insights cards, `DailyBars`/`BudgetMeter`, the
+  JS budget at 176 KiB (RP-164; now 162.8). Checked by eye on kind from
+  screenshots (`~/.serendip-t018/t030/t023/shots.mjs`, `links.mjs`):
+  the first pass found 8 problems, all fixed (`fadddae`, `a286fda`,
+  `ce3bd94`) and seen again. A platform Incident is neither shown to
+  nor counted for a reader without access (`t014-contrib`).
+- **Next: T025 on the L480.** Install the spec-030 build as its
+  service (back up the store and binary first, as for spec 029; the
+  user runs the root steps). Then measure, against `main`: idle memory
+  and CPU, one sample with 50 Deployments, store size on a simulated
+  year, and the analysis and insights medians. Re-run criteria 9, 11,
+  15, 17 and 23 live there.
 - **T026 started early, then paused on purpose:** uncommitted edits in
   `operations.md` (a "Cost and delivery insights" section),
   `resource-model.md`, `authorization.md` (the read routes),
   `build-vs-adopt.md` and ADR 0028 (Accepted). Keep them uncommitted
   until T025's measurements are in, then finish T026 with docs-keeper.
-- **Kind state for spec 030:** the T022 test data is still there and
-  can go after T023's check (the budget's crossing is useful on the
-  Budgets tab): Budget `t022-platform` (`01a24a03-428f-77ff-b622-02bffccd19bd`),
-  channel `t022-recv` (`01a24a01-b1c3-7840-93ef-6444b49295c4`), Expense
-  `t022-kind-node` (`01a24a01-b14b-7d32-8877-5fde8568cd70`), the
-  receiver `recv.py` on :9928. The currency EUR can stay.
+- **Kind state for spec 030:** the T022 test data is deleted (budget,
+  channel, expense; the receiver stopped). The currency stays EUR, so
+  the kind cost screens are units only again. `t030c` (and the 1-minute
+  deploy deadline) remains: delete it and reset the deadline when
+  convenient.
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,
