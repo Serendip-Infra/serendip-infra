@@ -1,0 +1,12 @@
+2026-12-06T10:13:26Z year runs done
+2026-12-06T10:14:13Z queries done
+2026-12-06T10:14:13Z service stopped, idle runs start
+2026-12-06T10:14:13Z started main-1 pid 460550
+2026-12-06T10:29:14Z sampled main-1
+2026-12-06T10:29:19Z started spec030-1 pid 461381
+2026-12-06T10:44:20Z sampled spec030-1
+2026-12-06T10:44:25Z started main-2 pid 462512
+2026-12-06T10:59:25Z sampled main-2
+2026-12-06T10:59:30Z started spec030-2 pid 463378
+2026-12-06T11:14:31Z sampled spec030-2
+2026-12-06T11:14:36Z done

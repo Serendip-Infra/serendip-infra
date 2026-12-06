@@ -186,6 +186,7 @@ purpose), **Closed** (fixed).
 | RP-163 | The budget evaluator runs on the cost collector's goroutine | Performance | Accepted | Spec 030 T022 |
 | RP-164 | The console's JS budget goes from 160 to 176 KiB | Performance | Decided | Spec 030 T023 |
 | RP-165 | A cost sample takes about 73 ms of CPU, over the 50 ms target | Performance | Decided, optimise later | Spec 030 T025 |
+| RP-166 | `serendipd` idles 4.9 MiB higher with spec 030 | Performance | Decided, optimise later | Spec 030 T025 |
 
 ---
 
@@ -4242,4 +4243,30 @@ The text below is the T013 record.
     sample, plus a full refresh once an hour (renames);
   - re-run `cmd/bench-cost sample` on the L480 against the 50 ms
     target.
+
+## RP-166 — `serendipd` idles 4.9 MiB higher with spec 030
+
+- **Kind:** performance. **Status:** Decided, 2026-12-06 (the user:
+  accept now, **optimise later**).
+- **What:** criterion 33 asked for idle memory with collection on
+  within noise of `main`, or measured and accepted (spec 029's +1.4 MiB
+  the yardstick). On the L480, each build started by hand on its own
+  copy of the store, idle 10 minutes, then 20 samples 15 s apart, twice
+  each (`profiles/edge-1/bench/results/2026-12-06-spec030-cost/`):
+  - `main` (`4c40516`): RSS median 30.6 and 30.8 MiB (anonymous
+    11.1–11.6, file-backed 19.4);
+  - spec 030: 35.5 and 35.8 MiB (anonymous 14.5–14.6, file-backed
+    20.8–21.2).
+
+  That's **+4.9 MiB (16%)**, outside the noise (each build's spread is
+  under 1 MiB): about 1.6 MiB the larger binary's code (33.8 MB against
+  31.9 MB) and about 3.3 MiB heap. CPU is within noise: 0.65–0.68% of a
+  core for `main`, 0.72–0.73% for spec 030.
+- **Why accepted:** about 0.06% of the L480's 7.7 GiB, for cost and
+  delivery insights.
+- **Later (the user asked to optimise it), with RP-165:**
+  - profile the heap of an idle spec-030 `serendipd` (the collector's
+    last sample and snapshots, CostUse's queue, the budget and delivery
+    state, package-level tables) and cut what's easy;
+  - re-run the idle comparison on the L480.
 

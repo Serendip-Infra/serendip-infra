@@ -1,0 +1,116 @@
+{
+  "cpuMaxMs": 120.179,
+  "cpuMedianMs": 100.744,
+  "ticks": [
+    {
+      "wallNs": 398146999,
+      "cpuNs": 112804000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 363785869,
+      "Snapshots": 22774672,
+      "Apply": 11175105
+    },
+    {
+      "wallNs": 603586133,
+      "cpuNs": 66030000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 569151744,
+      "Snapshots": 18115870,
+      "Apply": 16026709
+    },
+    {
+      "wallNs": 193263033,
+      "cpuNs": 81700000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 169463767,
+      "Snapshots": 13508247,
+      "Apply": 10118317
+    },
+    {
+      "wallNs": 225478108,
+      "cpuNs": 115496000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 190302506,
+      "Snapshots": 23425886,
+      "Apply": 11326587
+    },
+    {
+      "wallNs": 710440935,
+      "cpuNs": 114255000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 671911142,
+      "Snapshots": 21867759,
+      "Apply": 16180560
+    },
+    {
+      "wallNs": 287661552,
+      "cpuNs": 89740000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 262935358,
+      "Snapshots": 13071631,
+      "Apply": 11436382
+    },
+    {
+      "wallNs": 210880864,
+      "cpuNs": 63933000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 184284737,
+      "Snapshots": 15561777,
+      "Apply": 10820024
+    },
+    {
+      "wallNs": 516102262,
+      "cpuNs": 114326000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 486900463,
+      "Snapshots": 19801729,
+      "Apply": 8860912
+    },
+    {
+      "wallNs": 920849928,
+      "cpuNs": 120179000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 880025215,
+      "Snapshots": 23784675,
+      "Apply": 16632807
+    },
+    {
+      "wallNs": 202806063,
+      "cpuNs": 103588000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 163867432,
+      "Snapshots": 21054776,
+      "Apply": 15544783
+    },
+    {
+      "wallNs": 194582305,
+      "cpuNs": 93650000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 171054481,
+      "Snapshots": 13635684,
+      "Apply": 9635337
+    },
+    {
+      "wallNs": 518818728,
+      "cpuNs": 97901000,
+      "Holders": 57,
+      "Nodes": 2,
+      "Read": 485229842,
+      "Snapshots": 18351874,
+      "Apply": 14876970
+    }
+  ],
+  "wallMaxMs": 920.849,
+  "wallMedianMs": 342.904
+}

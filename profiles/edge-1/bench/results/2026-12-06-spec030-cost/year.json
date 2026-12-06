@@ -1,0 +1,59 @@
+  2025-12-03: 8640 ticks, 600 deploys, 2m39s
+  2026-01-02: 17280 ticks, 1200 deploys, 5m9s
+  2026-02-01: 25920 ticks, 1800 deploys, 7m39s
+  2026-03-03: 34560 ticks, 2400 deploys, 10m9s
+  2026-04-02: 43200 ticks, 3000 deploys, 12m52s
+  2026-05-02: 51840 ticks, 3600 deploys, 18m40s
+  2026-06-01: 60480 ticks, 4200 deploys, 24m35s
+  2026-07-01: 69120 ticks, 4800 deploys, 31m7s
+  2026-07-31: 77760 ticks, 5400 deploys, 37m42s
+  2026-08-30: 86400 ticks, 6000 deploys, 44m24s
+  2026-09-29: 95040 ticks, 6600 deploys, 51m2s
+  2026-10-29: 103680 ticks, 7200 deploys, 57m16s
+  2026-11-28: 112320 ticks, 7800 deploys, 1h3m53s
+{
+  "applications": [
+    "01a24a9a-1a7e-70b9-8ebc-b67527017dee",
+    "01a24a9a-1b1c-7d63-acc6-b1a6524bf866",
+    "01a24a9a-1bb6-72b0-aa9e-074372e46f56",
+    "01a24a9a-1c57-7780-a63c-176de795b30f",
+    "01a24a9a-1cf5-7ceb-b012-5a4795564775"
+  ],
+  "deploys": 7948,
+  "elapsedSeconds": 3926.018333446,
+  "from": "2025-11-04T00:00:00Z",
+  "projects": [
+    "01a24a9a-1a5d-74e8-abf0-b5fd03bb5dec",
+    "01a24a9a-1b03-7367-8365-ad90b4bdbb49",
+    "01a24a9a-1b95-7c24-8df9-ff9134dbca81",
+    "01a24a9a-1c37-76f6-bf23-367b9e6f31f2",
+    "01a24a9a-1cd5-7c5c-9495-8b6b8070c994"
+  ],
+  "size": {
+    "fileBytes": 10805248,
+    "liveBytes": 10719232,
+    "vacuumedBytes": 9674752,
+    "tables": {
+      "cost_day": 19800,
+      "cost_day_node": 720,
+      "cost_holder": 50,
+      "cost_hour": 46750,
+      "cost_hour_node": 1700,
+      "cost_node_progress": 2,
+      "cost_sample_last": 1,
+      "delivery": 7908
+    },
+    "bytes": {
+      "cost_day": 2027520,
+      "cost_day_node": 65536,
+      "cost_holder": 16384,
+      "cost_hour": 4599808,
+      "cost_hour_node": 147456,
+      "cost_node_progress": 8192,
+      "cost_sample_last": 8192,
+      "delivery": 3616768
+    }
+  },
+  "ticks": 114446,
+  "to": "2026-12-06T09:05:00Z"
+}
