@@ -89,6 +89,9 @@ it("an Application's card shows each number's evidence and every limitation", as
   expect(within(card).getByRole("link", { name: "000003" }).getAttribute("href")).toBe("#app1-rec-000003");
   expect(within(card).getByRole("link", { name: "b1" }).getAttribute("href")).toBe("/applications/app1/components/c1?tab=builds");
   expect(within(card).getByText(/GET \/v1\/insights\/delivery\?application=app1/)).toBeTruthy();
+  // An Incident during a release is context, said in words, with a count.
+  expect(within(card).getByText("none")).toBeTruthy();
+  expect(within(card).getByText(/Context only, never counted as a failure/)).toBeTruthy();
 });
 
 it("a Project's Insights tab puts its Applications side by side, with no total", async () => {

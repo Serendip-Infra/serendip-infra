@@ -231,7 +231,7 @@ const DEFAULT_WIDTH = 640;
 const r = (v: number) => Math.round(v * 10) / 10;
 
 /** The box's width, followed as it resizes; a default where it can't be measured (tests). */
-function useWidth(ref: React.RefObject<HTMLDivElement | null>): number {
+export function useWidth(ref: React.RefObject<HTMLDivElement | null>): number {
   const [w, setW] = useState(DEFAULT_WIDTH);
   // Measured before the first paint, so the chart never draws at the wrong width.
   useLayoutEffect(() => {

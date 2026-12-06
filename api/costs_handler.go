@@ -347,7 +347,8 @@ type costAnswer struct {
 	Cost   *moneyView      `json:"cost,omitempty"`
 	Rates  *ratesView      `json:"rates,omitempty"`
 	Groups []costGroupView `json:"groups"`
-	// Lines, Categories and ElectricityEstimated are only at "/".
+	// Lines, Categories and ElectricityEstimated are only at "/", and
+	// ElectricityEstimated only when something was estimated.
 	Lines                map[string]costLineView `json:"lines,omitempty"`
 	Categories           []costCategoryView      `json:"categories,omitempty"`
 	ElectricityEstimated *float64                `json:"electricityEstimated,omitempty"`
@@ -545,7 +546,9 @@ func (h *costsHandler) render(ctx context.Context, scope resource.Scope, spec re
 	for _, c := range res.Categories {
 		out.Categories = append(out.Categories, costCategoryView{Category: c.Category, Records: c.Records, NoneRecorded: c.Records == 0, Amount: units(c.Amount)})
 	}
-	if money {
+	// Only an estimate that exists: with no watts or kWh price there is
+	// nothing estimated, and a 0 would read as a real figure.
+	if money && res.ElectricityEstimated > 0 {
 		e := units(res.ElectricityEstimated)
 		out.ElectricityEstimated = &e
 	}

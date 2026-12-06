@@ -141,6 +141,7 @@ describe("/costs", () => {
     expect(await screen.findByText("Spent at least 127.00 EUR of 158.13 EUR, forecast 720.00 EUR by the month's end")).toBeTruthy();
     expect(screen.getByText(/720.00 EUR = 20.00 EUR observed \+ 100.00 EUR estimated gaps \+ 600.00 EUR projected/)).toBeTruthy();
     expect(screen.getByText(/80% actual at 2026-12-06 07:00/)).toBeTruthy();
+    expect(screen.getByText("ch1: sent at 2026-12-06 07:00")).toBeTruthy();
     // A Project's budget isn't a platform budget.
     expect(screen.queryByRole("heading", { name: "shop" })).toBeNull();
   });

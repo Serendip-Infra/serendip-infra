@@ -1,10 +1,12 @@
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useWidth } from "./MetricChart";
 
 // Spec 030's cost charts: plain SVG from the design tokens, no chart
 // library (plan decision 22). One series each, so no legend: the title
-// names it. Every value is also in words or a table.
+// names it. Every value is also in words or a table. Like MetricChart,
+// each draws at its box's measured width, so text keeps the token's size
+// instead of scaling with the box.
 
-const W = 600;
 const H = 160;
 const PAD = { top: 12, right: 8, bottom: 22, left: 8 };
 
@@ -16,6 +18,8 @@ const PAD = { top: 12, right: 8, bottom: 22, left: 8 };
  */
 export function DailyBars({ id, title, days, format }: { id: string; title: string; days: Array<{ day: string; value: number | undefined }>; format: (v: number) => string }) {
   const [active, setActive] = useState<number>();
+  const box = useRef<HTMLDivElement>(null);
+  const W = useWidth(box);
   const values = days.map((d) => d.value ?? 0);
   const top = Math.max(...values, 0);
   if (days.length === 0 || top <= 0) {
@@ -60,11 +64,12 @@ export function DailyBars({ id, title, days, format }: { id: string; title: stri
         {cur.day}: {cur.value === undefined ? "not recorded" : format(cur.value)}
         {shown === days.length - 1 && active !== shown && " (the latest day)"}
       </p>
-      <div className="chart-box">
+      <div ref={box} className="chart-box">
         <svg
           className="chart-svg"
           viewBox={`0 0 ${W} ${H}`}
-          width="100%"
+          width={W}
+          height={H}
           role="img"
           aria-label={`${title}, ${days.length} days, highest ${format(top)}`}
           tabIndex={0}
@@ -123,6 +128,8 @@ function barPath(x: number, base: number, w: number, h: number, r: number): stri
  * one axis, the budget and forecast as named reference lines.
  */
 export function BudgetMeter({ id, spend, forecast, amount, format, partial }: { id: string; spend: number; forecast?: number | undefined; amount: number; format: (v: number) => string; partial?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const W = useWidth(box);
   const h = 44;
   const top = Math.max(amount, spend, forecast ?? 0) * 1.05 || 1;
   const x = (v: number) => PAD.left + (v / top) * (W - PAD.left - PAD.right);
@@ -130,8 +137,8 @@ export function BudgetMeter({ id, spend, forecast, amount, format, partial }: { 
   const actual = `${partial ? "at least " : ""}${format(spend)}`;
   const words = `Spent ${actual} of ${format(amount)}${forecast !== undefined ? `, forecast ${format(forecast)} by the month's end` : ""}`;
   return (
-    <div className="chart-box">
-      <svg className="chart-svg" viewBox={`0 0 ${W} ${h}`} width="100%" role="img" aria-labelledby={`${id}-words`}>
+    <div ref={box} className="chart-box">
+      <svg className="chart-svg" viewBox={`0 0 ${W} ${h}`} width={W} height={h} role="img" aria-labelledby={`${id}-words`}>
         <rect className="chart-track" x={PAD.left} y={14} width={W - PAD.left - PAD.right} height={12} rx={4} />
         {spendW > 0 && <rect className="chart-bar" x={PAD.left} y={14} width={spendW} height={12} rx={Math.min(4, spendW / 2)} />}
         <line className="chart-ref" x1={x(amount)} x2={x(amount)} y1={8} y2={32} />

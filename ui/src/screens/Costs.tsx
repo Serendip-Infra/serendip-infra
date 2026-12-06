@@ -103,7 +103,6 @@ function Groups({ a }: { a: CostAnswer }) {
               <td>
                 {g.name || "not attributed"}
                 {g.deleted && <span className="field-hint"> (deleted, kept by ID)</span>}
-                {g.environment && a.groupBy === "deployment" && <span className="field-hint"> in {g.environment.name}</span>}
               </td>
               <td className="chart-num">
                 {units(g.usage)}
@@ -265,7 +264,7 @@ function Nodes() {
           <thead>
             <tr>
               <th scope="col">Node</th>
-              <th scope="col">Hours covered</th>
+              <th scope="col">Hours sampled</th>
               <th scope="col">Capacity</th>
               <th scope="col">Hardware</th>
               <th scope="col">Electricity</th>
@@ -280,7 +279,7 @@ function Nodes() {
                   <span className="field-hint"> {n.running ? "running" : n.seen ? `last seen ${n.lastSeen?.slice(0, 16).replace("T", " ") ?? ""}` : "never sampled"}</span>
                 </td>
                 <td className="chart-num">
-                  {hours(n.coveredHours)} <span className="field-hint">({n.pricedHours} priced)</span>
+                  {hours(n.coveredHours)} <span className="field-hint">({n.pricedHours ? `of ${n.pricedHours} hours with a price` : "no hours with a price"})</span>
                 </td>
                 <td className="chart-num">
                   {hours(n.capacity.cpuCoreHours)} core-h, {hours(n.capacity.memoryGiBHours)} GiB-h
@@ -613,6 +612,10 @@ export function Budgets({ projectId }: { projectId?: string }) {
   const path = projectId ? `/v1/budgets?ownerId=${enc(projectId)}` : "/v1/budgets";
   const list = usePoll((s) => apiList<Budget>(path, s), 30_000, `budgets-${projectId ?? "root"}`);
   const settings = usePoll((s) => apiFetch<InsightsSettings>("GET", "/v1/insights/settings", undefined, s), 300_000, "insights-settings-budgets");
+  // Names for the sends; a channel the reader can't see shows its ID.
+  const channels = usePoll((s) => apiList<NotificationChannel>("/v1/notificationchannels", s), 300_000, "budget-channels");
+  const channelName = (id: string) => channels.data?.find((c) => c.metadata.id === id)?.metadata.name ?? id;
+  const when = (t: string) => t.slice(0, 16).replace("T", " ");
   const scope = projectId ? { kind: "Project", id: projectId } : {};
   const access = usePermissions(scope);
   const canWrite = access.can(action("Budget", "write"));
@@ -667,8 +670,8 @@ export function Budgets({ projectId }: { projectId?: string }) {
                         ] as Array<[string, string]>)
                       : []),
                     ["Thresholds", b.spec.thresholds.map((t) => `${t.percent}% ${t.type}`).join(", ")],
-                    ["Notified this month", b.status.notified?.map((n) => `${n.threshold.percent}% ${n.threshold.type} at ${n.at.slice(0, 16).replace("T", " ")} (${money(n.value, currency)})`).join("; ") || "none"],
-                    ["Sends", b.status.deliveries?.length ? b.status.deliveries.map((d) => `${d.state}${d.lastError ? `: ${d.lastError}` : ""}`).join(", ") : "none"],
+                    ["Notified this month", b.status.notified?.map((n) => `${n.threshold.percent}% ${n.threshold.type} at ${when(n.at)} (${money(n.value, currency)})${n.month !== b.status.month ? `, in ${n.month}: its send is still pending` : ""}`).join("; ") || "none"],
+                    ["Sends", b.status.deliveries?.length ? b.status.deliveries.map((d) => `${channelName(d.channelId)}: ${d.state} at ${when(d.at)}${d.attempts && d.attempts > 1 ? ` after ${d.attempts} attempts` : ""}${d.lastError ? ` (${d.lastError})` : ""}`).join("; ") : "none"],
                   ]}
                 />
               </>

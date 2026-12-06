@@ -159,12 +159,11 @@ function AppCard({ a, env }: { a: AppInsight; env: InsightsAnswer["environment"]
           ],
           [
             "Rollout failure rate",
-            <span key="r">
+            <div key="r">
               {rate(rf.failed, rf.settled, rf.rate)}
               <span className="field-hint"> {rf.label}</span>
               {rf.failures.length > 0 && (
-                <span className="field-hint">
-                  {" "}
+                <div className="field-hint">
                   Failures:{" "}
                   {rf.failures.map((x, i) => (
                     <span key={x.record}>
@@ -173,9 +172,9 @@ function AppCard({ a, env }: { a: AppInsight; env: InsightsAnswer["environment"]
                       {` at ${x.failureAt.slice(0, 16).replace("T", " ")}${x.selfRecovered ? `, Ready by itself in ${duration(x.toReadySeconds)}` : ""}`}
                     </span>
                   ))}
-                </span>
+                </div>
               )}
-            </span>,
+            </div>,
           ],
           [
             "Change fail rate",
@@ -215,7 +214,13 @@ function AppCard({ a, env }: { a: AppInsight; env: InsightsAnswer["environment"]
               )}
             </span>,
           ],
-          ["Incidents during a release", a.context.label],
+          [
+            "Incidents during a release",
+            <span key="x">
+              {Object.keys(a.context.deploys).length === 0 ? "none" : `${Object.keys(a.context.deploys).length} deploys had an Incident open while they rolled out`}
+              <span className="field-hint"> Context only, never counted as a failure ({a.context.label}).</span>
+            </span>,
+          ],
         ]}
       />
       <h3 className="subsection-title">Limitations</h3>

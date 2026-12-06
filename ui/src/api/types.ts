@@ -1367,7 +1367,7 @@ export interface BudgetStatus extends BaseStatus {
   forecast?: { observed: number; estimatedGaps: number; projected: number; total: number; projectionOnly: number };
   quality?: "complete" | "partial" | "insufficient";
   notified?: Array<{ month: string; threshold: BudgetThreshold; at: string; value: number }>;
-  deliveries?: Array<{ channelId: string; event: string; state: string; at: string; ref?: string; lastError?: string }>;
+  deliveries?: Array<{ channelId: string; event: string; state: string; at: string; ref?: string; attempts?: number; lastError?: string; nextAttempt?: string }>;
 }
 export type Budget = Resource<BudgetSpec, BudgetStatus>;
 

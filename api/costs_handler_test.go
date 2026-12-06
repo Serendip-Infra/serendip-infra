@@ -121,6 +121,9 @@ func TestCosts_ProjectIsolation(t *testing.T) {
 	}))
 
 	root := costAnswer(t, w, "tok-reader", "/v1/costs?"+costMarch)
+	if _, ok := root["electricityEstimated"]; ok {
+		t.Errorf("electricityEstimated = %v with no watts or kWh price: want it left out", root["electricityEstimated"])
+	}
 	total := root["cost"].(map[string]any)["amount"].(float64)
 	sum := 0.0
 	for _, l := range root["lines"].(map[string]any) {
