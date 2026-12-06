@@ -882,7 +882,7 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     - a slow start → `timedOut` then `lateReady`;
     - replaced while progressing → `superseded`;
     - `failed` then replaced → stays `failed` with `supersededAt`.
-- **Done as (code; the kind check is still to run):**
+- **Done as** (code 2026-12-05, kind check 2026-12-06):
   - `rollout.go` in the provider: the platform's DeployFailed, else the
     first reason (ImagePullBackOff, ErrImagePull,
     CreateContainerConfigError, Unschedulable, CrashLoopBackOff, then
@@ -898,6 +898,30 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     costs are in RP-156.
   - **Deviation:** the tracker is its own file rather than more of
     `deployment.go`.
+  - **Found by the kind check, and fixed** (`0f1232d`, `9a0db23`,
+    `1d3d4b8`; RP-159). Right after a write the platform still shows
+    the previous rollout:
+    - a pass 120 ms after a redeploy read the previous rollout's
+      ImagePullBackOff and marked the replacing good image failed;
+    - a pass 0.3 s after a redeploy saw Ready from the old workload,
+      before the new pod existed, so `readyAt` was too early;
+    - the same stale Ready made the reconciler record a release whose
+      image never pulled as running, and offer it for rollback.
+
+    The provider now reads a failure only once the platform's chain has
+    caught up (the binding synced, the rendered release is this
+    release's and applied, the workload observed its spec). It also
+    confirms a Ready (`DeploymentObservation.RolloutPending`) by the
+    workload's rollout, as `kubectl rollout status` would. The tracker
+    counts a Ready, and the reconciler records the release as running,
+    only once it's confirmed. A first fix compared pod creation times
+    with the write's time, but the kind node's clock ran 13 s ahead of
+    `serendipd`'s, so it was replaced.
+  - **Verify:** `go test` passes. On kind, criterion 23 passes with a
+    1-minute deadline (`verification.md`). The slow start came from a
+    Component that wasn't ready yet, not from the image: a quota that
+    holds the pods is reported by the platform as degraded, so it fails
+    rather than starts slowly.
 
 ### T015: Commit time in builds [P]
 
@@ -918,7 +942,7 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     lead time counts from it (criterion 25, live);
   - the builds package re-applies once after the upgrade, with no
     running build affected (RP-C).
-- **Done as (code; the kind check is still to run):**
+- **Done as** (code 2026-12-05, kind check 2026-12-06):
   - The checkout step writes the committer date to `/tmp/committed`, as
     the `committed` output. The provider parses it (RFC 3339, to UTC),
     and leaves it out if it doesn't parse. The build reconciler keeps it
@@ -932,6 +956,11 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     provider's `deployments.go` changed instead.
   - Both reviews' findings are fixed. The blocker was that the
     no-change check ignored `committedAt`. RP-157.
+  - **Verify:** `go test` passes. On kind (`verification.md`), a live
+    build of `t014-pub` recorded `committedAt`, and the next deploy's
+    record got that build and its commit time. At the restart the build
+    workflow was re-applied once (generation 2), with no build running.
+    The lead time itself is a query (T018).
 
 ### T016: Backfill from the audit log [P]
 
@@ -946,8 +975,10 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - on kind's store, criterion 30 (rebuilt deploys are listed with no
     ready time and not counted);
   - its time on a copy of the L480's store is recorded.
-- **Done as (code; criterion 30 on kind and the L480 timing are still to
-  run):**
+- **Done as** (code 2026-12-05; on kind 2026-12-06 the backfill ran and
+  the rebuilt deploys have no ready time. Still to run: "not counted",
+  with T018 and T019's routes, and the time on a copy of the L480's
+  store):
   - `sqlite.BackfillDeliveries` runs once at `serendipd` startup, right
     after the migrations, and is best effort. A note under migration 13
     marks it done, in the same transaction as the rows.

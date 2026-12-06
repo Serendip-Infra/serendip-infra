@@ -256,3 +256,89 @@ Deployment.
 - **So:** the release being reconciled is the newest ReplicaSet (the
   highest `deployment.kubernetes.io/revision`), and its pods match on
   `pod-template-hash`. Plan decision 14 is amended to say so.
+
+## T014, T015, T016: delivery records on kind (`serendip-t018`)
+
+Run on 2026-12-06 against `serendipd` rebuilt from `spec-030`, with the
+insights deploy deadline set to 1 minute. A throwaway Project `t030c`
+held three image Components (`good`, `bad`, `slow`, nginx or a missing
+image) in one Environment. The records were read from the store,
+read-only, because the delivery routes are T018's.
+
+**T016, criterion 30 (the listing half): PASS.**
+- At the first restart on the new build, `serendipd` logged "delivery
+  backfill: 15 earlier deploys rebuilt from the audit log in 11ms", with
+  no unreadable rows. The note under migration 13 marks it done.
+- The 15 records (12 initial, 2 newRelease, 1 rollback) have
+  `source = audit` and no ready, deadline or failure time.
+- Later restarts didn't run it again. "Not counted" needs T018 and
+  T019's routes.
+
+**T015, criterion 25 (live): PASS.**
+- A build of `t014-pub` (public repo) recorded `committedAt`
+  2026-11-09T09:36:18Z, the commit's committer date, beside its image.
+- The next deploy of `t014-pub` to dev got a record with that build's
+  ID and `committedAt`.
+- At the restart, the build workflow was re-applied once with its new
+  `committed` output (generation 2), and the builds package stayed
+  Ready. No build was running.
+
+**T014, criterion 23: PASS, after three fixes.**
+
+| Case | Record |
+|---|---|
+| A good image | ready 15 s after its write |
+| A missing image | failed 4.4 s, 5.5 s and 13.5 s after its write on three runs, before the 60 s deadline (an earlier 1 s was the stale read below) |
+| A slow start | deadline set at exactly write + 60 s, then ready 28 s after it (lateReady), both kept |
+| Replaced while progressing | superseded 9 s after its write, with no deadline or failure |
+| Failed, then replaced | keeps `failedAt`, gains `supersededAt` |
+
+- **The slow start** came from a Component that wasn't valid yet (its
+  port had no name), fixed after the deadline, not from the image. A
+  ResourceQuota holding the pods doesn't give a slow start: the platform
+  reports the workload degraded, so the deploy fails (seen for `slow`).
+- **Kinds:** the first deploy of each is initial. Env-only redeploys are
+  redeploys. A missing image after a good one is newRelease. Going back
+  to the release still running is a redeploy, because the failed deploy
+  never ran.
+- **The labels:** the ReplicaSets carry `openchoreo.dev/component` and
+  `openchoreo.dev/environment`, the labels the provider selects by.
+
+**Found, and fixed in T014** (`0f1232d`, `9a0db23`, `1d3d4b8`; RP-159).
+Right after a write the platform still shows the previous rollout:
+1. **A false failure.** A pass 120 ms after a redeploy that replaced the
+   missing image read the previous rollout's ImagePullBackOff, before
+   the new ReplicaSet existed. It marked the good image failed.
+2. **An early Ready.** A pass 0.3 s after redeploying `t014-pub` saw the
+   binding Ready for its new generation from the old workload. The new
+   pod was created about a second later, and the platform's own Ready
+   came 13 s later. `readyAt` is set once, so the lead time would have
+   been short.
+3. **A release recorded as having run.** The same stale Ready, 180 ms
+   after a redeploy to the missing image, made the reconciler write it
+   as `status.release`. The next deploy moved it into `status.history`,
+   the rollback list. A later deploy back to it was classified as a
+   rollback.
+
+- **First fix, replaced:** comparing pod creation times with the
+  write's time. The kind node's clock ran 13 s ahead of the host's
+  (Docker Desktop's VM). It drifted back within 0.2 s later in the
+  session.
+- **The fix kept:** the provider reads pods for a failure only once the
+  platform's chain has caught up with the binding:
+  - the release synced;
+  - the rendered release names this release and is applied;
+  - the workload has observed its spec.
+
+  It also confirms a Ready by the workload's rollout. The tracker and
+  the reconciler's running release wait for that confirmation.
+- **Rerun on the fixed build:**
+  - A missing image failed before its deadline: 5.5 s, then 4.4 s after
+    the write.
+  - The good image that replaced it had no failure, and went ready 13 s
+    after its pod started.
+  - `t014-pub`'s redeploy went ready 26 s after its pod started, where
+    it had been ready before the pod existed.
+  - The Deployment's status kept the running release, and its history
+    stayed empty, through a failed deploy.
+

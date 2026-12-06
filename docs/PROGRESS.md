@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 (spec 030: M1, M2 done, T009–T013 done,
-T014, T015 and T016 code done; task issues #466–#479 open)
+Last updated: 2026-12-06 (spec 030: M1, M2, M3 done, T013–T015 done,
+T016 waits on T018/T019 and the L480; task issues #468–#479 open)
 
 ## Current phase
 
@@ -112,41 +112,33 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   supersedes in the sqlite store's `Delete`. RP-155 (**T019 must check
   it**). A `bug` issue tracks `TestMaskClassesLinear`'s flake under a
   full parallel run.
-- **T014 code done** `46e4a9c` (Refs #466; the spike is `6d27858`):
-  `core/reconcile/deliverytrack.go` (`DeliveryTracker`, wired in
-  `serendipd`) and the provider's `rollout.go` (the newest ReplicaSet's
-  pods, cached 30 s). Both reviews' findings are fixed; RP-156.
-- **T015 code done** `2b9e401` (Refs #467): the build's commit time
-  (`BuildStatus.committedAt`). A deploy's build is found by image (plan
-  decision 15, amended). Both reviews' findings are fixed; RP-157. Its
-  kind check: one live build records `committedAt`, its deploy's record
-  gets the build and the time (criterion 25), and the builds package
-  re-applies once. It goes with T014's on the same `serendipd` rebuild.
-- **T016 code done** `6516713` (Refs #468): a one-time backfill of
-  earlier deploys from the audit log at `serendipd` startup (13 ms on a
-  copy of the kind store). Both reviews are done; RP-158. Still to do:
-  - criterion 30 on kind: it runs at the next `serendipd` restart, and
-    the rebuilt deploys show with no ready time and aren't counted
-    (the metrics part needs T018/T019's routes);
-  - its time on a copy of the L480's store.
-- **Next: the batched kind checks, on one `serendipd` rebuild** (the
-  running one is T012's build; restart it without
-  `SERENDIP_COST_ROLLUP_AFTER`):
-  - **T014, criterion 23**, with a short deploy deadline in the insights
-    settings:
-    - a good image → ready;
-    - a bad image → failed before the deadline;
-    - a slow start → timedOut, then lateReady;
-    - replaced while progressing → superseded;
-    - failed, then replaced → stays failed, with supersededAt.
-
-    Also confirm that the ReplicaSets carry the component and
-    environment labels the provider selects by.
-  - **T015, criterion 25** (above).
-  - **T016, criterion 30**: the backfill runs at the restart.
-  - On each PASS: the "Done as" note says so, `verification.md`, and
-    the issue closes (#466, #467, #468), paced.
-- **Then T017**, the M3 and M4 review.
+- **Done: T014** `46e4a9c` + fixes `0f1232d`, `9a0db23`, `1d3d4b8`
+  (#466, closed): the `DeliveryTracker` and the provider's `rollout.go`.
+  Criterion 23 passes on kind (`verification.md`). The kind check found
+  that right after a write the platform still shows the previous
+  rollout, giving a false failure, an early Ready, and a never-run
+  release offered for rollback. The provider now reads a failure only
+  once the platform's chain has caught up, and confirms a Ready by the
+  workload's rollout (`RolloutPending`); RP-159. Comparing pod times was
+  dropped: the kind node's clock ran 13 s ahead of the host's.
+- **Done: T015** `2b9e401` (#467, closed): `BuildStatus.committedAt`,
+  a deploy's build found by image. On kind a live build of `t014-pub`
+  recorded it and its deploy's record got the build and the time;
+  RP-157.
+- **T016** `6516713` (#468, open): the audit-log backfill ran at the
+  restart (15 deploys, 11 ms) and the rebuilt deploys have no ready
+  time. Still to do: "not counted" once T018/T019's routes exist, and
+  its time on a copy of the L480's store; RP-158.
+- **Kind state:** throwaway Project `t030c` (IDs in
+  `~/.serendip-t018/t030c-ids.json`) has three Deployments, and the
+  insights deploy deadline is 1 minute. Delete `t030c` and reset the
+  deadline after T018/T019 have used them. `t030c-bad`'s
+  `status.history` holds a release that never ran (written before the
+  fix); it goes with the Project. The store's backup from before the
+  backfill is `~/.serendip-t018/t023-before-t016.db`.
+- **Next: T017**, the M3 and M4 review (go-reviewer and
+  contract-guardian over both milestones, `check-imports.sh`,
+  `go test ./...`).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,
