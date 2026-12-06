@@ -1331,6 +1331,24 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - on kind, by eye: units-only, partly priced and priced states,
     "storage has no cost of its own", the overcommitment flag, a
     deleted Deployment's history.
+- **Done as** (2026-12-06; kind check in `verification.md`):
+  - The budget went to 176 KiB (`check-size.mjs`, `ui/CLAUDE.md`, spec
+    016's amendment line, RP-164). Now 162.8 KiB.
+  - `Costs.tsx`: `/costs` with Overview, Nodes, Expenses (the type
+    decides the fields; Owner at `/` only), Budgets and Settings tabs; a
+    Project's Costs tab (group by Environment, Application, Component or
+    Deployment, with its budgets); the Application page's cost card by
+    Deployment. Environment and Deployment pages don't exist in the
+    console, so their costs are the Project tab's groupings and the
+    Application card's rows.
+  - `CostCharts.tsx`: `DailyBars` and `BudgetMeter`, plain SVG at the
+    box's measured width (`useWidth`, shared with `MetricChart`), each
+    with words or a table. In `ui/DESIGN.md`.
+  - Changing an expense goes through the API or the CLI: the console
+    creates and deletes them.
+  - The review and the kind check fixed 9 problems here (`7abe98b`,
+    `fadddae`, one in the API: an electricity estimate only when one
+    exists).
 
 ### T024: Insights screens [P]
 
@@ -1346,6 +1364,17 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     KiB;
   - on kind, by eye: each limitation shown, evidence links open their
     records, and a reader without access sees no hidden Incident.
+- **Done as** (2026-12-06; kind check in `verification.md`):
+  - `Insights.tsx`: the Application's card (each number with its
+    records, Incidents linking their pages, Builds their Component's
+    Builds tab, the limitations, an evidence table) and a Project's
+    Insights tab (one row per Application, no total, shared limitations
+    once and the rest under their Application).
+  - Found on kind and fixed: `core/delivery.Limitations` now always
+    says from when the metrics are complete (criterion 28, `a286fda`),
+    and a record link opens the collapsed evidence itself (`ce3bd94`).
+  - A reader without access to a platform Incident neither sees nor
+    counts it (checked on kind with `t014-contrib`).
 
 ## M8: The L480, docs, close
 

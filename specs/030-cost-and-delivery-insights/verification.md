@@ -496,3 +496,69 @@ build (`bf05cc6`), restarted at 06:20Z. Evidence:
     opens `/costs?tab=budgets`; that, with the new build, is checked by
     eye in T023's console check.
 
+## T023 and T024: the cost and insights screens on kind (`serendip-t018`)
+
+**PASS** (2026-12-06), by eye from screenshots and page text of every
+new screen, taken in headless Chrome signed in as `admin`
+(`~/.serendip-t018/t030/t023/`: `shots.mjs`, `links.mjs`, the PNGs and
+texts; the first pass is in `before/`). `serendipd` and the console were
+built from `spec-030` at `a286fda`, then `ce3bd94`.
+
+- **The first pass found eight problems, all fixed and seen again on
+  kind** (`fadddae`, `a286fda`):
+  - the cost charts' text was scaled about 1.6 times: they now draw at
+    their measured width, as `MetricChart` does;
+  - "Electricity … 0.00 EUR (estimated)" with no watts or kWh price
+    entered: the API now answers an estimate only when one exists;
+  - a Deployment row said its Environment twice;
+  - the node table's "18.3 (128 priced)" now reads "18.3 (of 128 hours
+    with a price)";
+  - a budget's sends now name the channel and time ("t022-recv: sent at
+    2026-12-06 07:00");
+  - rollout failures ran into their label, and "Incidents during a
+    release" showed only "during, not caused by": now a count and
+    "context only, never counted as a failure";
+  - t030c's Insights didn't say from when its metrics are complete
+    (criterion 28): every answer now does.
+- **Costs page (`/costs`):**
+  - the total 128.00 EUR labelled "entered, partly priced", with 28.5 of
+    128 hours observed and 22.6 priced (18%);
+  - the lines and Projects add up to it exactly (122.18 + 5.82);
+  - the storage note ("no cost of its own in v1 … doesn't mean storage
+    is free") and the allocation-policy note;
+  - deleted Projects `t030` and `t030b` keep their history, marked
+    "deleted, kept by ID";
+  - the expense categories show "none recorded" where there are none;
+  - the Nodes, Expenses, Budgets and Settings tabs each show their data
+    and API request.
+- **Priced and partly priced:** t030c's figures are "entered" (fully
+  priced), the others "entered, partly priced".
+- **Not shown on kind, checked otherwise:**
+  - Units only: the console has no period control, and this month is
+    priced. The API's answer for November (before the expense) has no
+    cost, label `unavailable`, and the note "… units only: unpriced,
+    not free". The screen's rendering of it is in `costs.test.tsx`.
+  - The overcommitment flag: the kind node isn't overcommitted (0 in
+    both). Its rendering is in `costs.test.tsx`.
+  - A deleted Deployment's history: `t030b-burn` and `t030-web` keep
+    their names and figures in `GET /v1/costs?groupBy=deployment` at
+    `/`. In the console their deleted Projects show it, and those can't
+    be opened.
+- **Insights (T024):**
+  - t030c-app's card: deployment days with their records, per-Component
+    counts, lead time ("no counted deploys with a commit time", 3
+    without one), rollout failures 6 of 7 with each failure linked,
+    change fails 4 of 7, recovery median 22 s over 4, Incident
+    resolution, and the nine limitations, completeness included;
+  - the Project tabs: one row per Application, no total, and the shared
+    limitations listed once;
+  - **evidence links:** clicking a record link in Chrome opened the
+    collapsed evidence and showed the row (`links.mjs`). Since
+    `ce3bd94` the link also opens it itself, for other browsers;
+  - **a hidden Incident:** a platform Incident (INC-18, no owner) was
+    opened on a t029-shop Component. `admin` and `t014-reader` (Reader
+    at `/`) saw 16 Incidents and 15 open. `t014-contrib` (Contributor
+    on t029 only) saw 15 Incidents and 14 open: INC-18 was neither
+    listed nor counted. It was deleted afterwards (204).
+- **Checks:** typecheck, 281 tests, and the build at 162.8 KiB of 176.
+
