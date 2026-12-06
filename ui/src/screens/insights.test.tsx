@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { duration, projectLimitations, rate } from "./Insights";
@@ -83,6 +83,10 @@ it("an Application's card shows each number's evidence and every limitation", as
   const link = within(card).getAllByRole("link", { name: "000001" })[0]!;
   expect(link.getAttribute("href")).toBe("#app1-rec-000001");
   expect(card.querySelector("#app1-rec-000001")).toBeTruthy();
+  // Clicking it opens the collapsed evidence, in any browser.
+  expect(card.querySelector("details")!.open).toBe(false);
+  fireEvent.click(link);
+  expect(card.querySelector("details")!.open).toBe(true);
   expect(within(card).getByRole("link", { name: "INC-7" }).getAttribute("href")).toBe("/incidents/i1");
   expect(within(card).getByText("no: rebuilt from the audit log")).toBeTruthy();
   // Criterion 29: a failure links its record, and a Build opens its Component's builds.

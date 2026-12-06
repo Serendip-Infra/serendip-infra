@@ -31,6 +31,17 @@ export function rate(failed: number, settled: number, r: number | undefined): st
   return `${failed} of ${settled}${r !== undefined ? ` (${(r * 100).toFixed(0)}%)` : ""}`;
 }
 
+/**
+ * Opens the collapsed evidence before following a record link, so the row
+ * shows in every browser (Chrome opens a closed details for a link target
+ * by itself; not every browser does).
+ */
+function openEvidence(id: string) {
+  const row = document.getElementById(id);
+  const d = row?.closest("details");
+  if (d) d.open = true;
+}
+
 /** Record IDs as links to their rows in the evidence table. */
 function Evidence({ ids, prefix }: { ids: string[] | undefined; prefix: string }) {
   if (!ids?.length) return null;
@@ -41,7 +52,9 @@ function Evidence({ ids, prefix }: { ids: string[] | undefined; prefix: string }
       {ids.map((id, i) => (
         <span key={id}>
           {i > 0 && ", "}
-          <a href={`#${prefix}-${id}`}>{id.slice(-6)}</a>
+          <a href={`#${prefix}-${id}`} onClick={() => openEvidence(`${prefix}-${id}`)}>
+            {id.slice(-6)}
+          </a>
         </span>
       ))}
       )
@@ -168,7 +181,9 @@ function AppCard({ a, env }: { a: AppInsight; env: InsightsAnswer["environment"]
                   {rf.failures.map((x, i) => (
                     <span key={x.record}>
                       {i > 0 && "; "}
-                      <a href={`#${p}-${x.record}`}>{x.record.slice(-6)}</a>
+                      <a href={`#${p}-${x.record}`} onClick={() => openEvidence(`${p}-${x.record}`)}>
+                        {x.record.slice(-6)}
+                      </a>
                       {` at ${x.failureAt.slice(0, 16).replace("T", " ")}${x.selfRecovered ? `, Ready by itself in ${duration(x.toReadySeconds)}` : ""}`}
                     </span>
                   ))}
