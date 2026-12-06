@@ -129,6 +129,10 @@ const (
 	// platform's spending, entered by an Owner at "/".
 	ActionExpensesWrite  = "serendip/expenses/write"
 	ActionExpensesDelete = "serendip/expenses/delete"
+	// ActionCostsRead reads the cost analysis at a scope (spec 030 plan
+	// decision 18): at "/", every line and node; below it, only the
+	// scope's own Deployments. Reader's "*/read" covers it.
+	ActionCostsRead = "serendip/costs/read"
 )
 
 // builtInRoles mirror Azure's built-in roles of the same names and meaning

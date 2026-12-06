@@ -134,3 +134,10 @@ func Allocate(nodeCost Micro, cpuWeightPercent int, lines []LineUnits) []LineAmo
 	add(HolderIdle, nodeCost-given)
 	return out
 }
+
+// Prorate is amount × part ÷ whole, rounded down to a millionth: the share
+// of amount that part of whole carries. It's 0 when any of them is 0 or
+// less, and saturates rather than overflow.
+func Prorate(amount Micro, part, whole int64) Micro {
+	return Micro(mulDiv(int64(amount), part, whole))
+}

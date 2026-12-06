@@ -1044,7 +1044,7 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - A row whose measured use exceeds its request is marked "use above
     request" (spec.md, "Used"; criterion 12). This is carried from T011,
     whose kind check verified the stored numbers.
-- **Files:** `core/cost/analyze.go` and its test; `api/costs_handler.go`
+- **Files:** `core/cost/analysis/analysis.go` (was `core/cost/analyze.go`) and its test; `api/costs_handler.go`
   and its test; `api/authz.go`.
 - **Verify:** `go test ./core/cost/... ./api/...` passes, with cases for:
   - criterion 6 (no expenses → units only; one of two nodes priced →
@@ -1054,6 +1054,48 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - criterion 17 (a Project reader gets their own rows and nothing of
     another Project's or of `/`: a 403, or absent; checked again on
     kind).
+- **Done as** (2026-12-06):
+  - **`core/cost/analysis`**, not `core/cost/analyze.go`: the query reads
+    the store, and `core/store` imports `core/cost`, so it can't live in
+    the pure package. `Analyze(ctx, Source, Query)`, where `Source` is
+    `CostStore`'s three reads. `cost.Prorate` is exported for the floor
+    share.
+    - It reads daily and hourly rows over the whole period: a day is in
+      one or the other, and a period inside a rolled-up day is widened to
+      it. That's the plan's "hourly for 35 days, daily before", with no
+      race against the 00:30 pass.
+    - Below `/`, rows are filtered in SQL. Each row is priced at its
+      node's rate for that hour (cost × weight ÷ integrated capacity),
+      the same floor formula as at `/`, so a Project's amounts equal the
+      same rows' at `/`. At `/`, every rounding remainder goes to idle.
+    - At `/` only: unobserved hours (a running node's cost in unsampled
+      time), shared infrastructure, no running node (after a node's last
+      sighting, or a linked UID never seen), the categories with "none
+      recorded", and each node's detail. A scope's `Result` has them
+      zeroed.
+  - **Routes:** `GET /v1/costs` (`scope` = `/`, `Project/{id}`,
+    `Application/{id}` or `Environment/{id}`; `from`/`to` as UTC days,
+    `to` included, default this month; `groupBy`, default project at `/`
+    and deployment below, `node` only at `/`) and `GET /v1/costs/nodes`.
+    Both need `serendip/costs/read`. `/v1/costs` is decided at the scope
+    (`targetCostScope`); a malformed scope is decided at `/` and answered
+    400. A period ends at the start of the current hour.
+  - **The answer:**
+    - usage in core-hours and GiB-hours: reconciled shares only when they
+      differ, and use beside the requests over the measured hours, with
+      `useAboveRequest`;
+    - cost with its label and `partial`, and the rates;
+    - coverage: hours, observed, priced, priced share;
+    - the policy note with the weight, the storage note, daily points;
+    - a `moneyNote` when it's units only;
+    - a group no longer stored is marked `deleted`.
+  - **Catalogue:** `cost_analysis` (`serendip cost show`) and `cost_nodes`
+    (`serendip cost nodes`) pulled forward for parity, as T008 did. T020
+    may regroup them.
+  - **Reviews:** contract-guardian PASS; its two cheap findings are fixed
+    (a scope's `Result` zeroes every platform line; RP-160 notes coverage
+    and days are platform-wide below `/`).
+  - RP-160.
 
 ### T019: The delivery routes [P]
 

@@ -88,6 +88,11 @@ const (
 	// beneath it.
 	targetConversation
 	targetMessage
+	// targetCostScope is the cost analysis' scope, from the "scope" query
+	// parameter (spec 030): "/" (or none), or Project/{id},
+	// Application/{id} or Environment/{id}. Anything else is decided at
+	// "/", and the handler answers 400.
+	targetCostScope
 )
 
 // rule is one route's authorization requirement.
@@ -453,11 +458,15 @@ func aiRoutes() map[string]rule {
 
 // insightsRoutes are spec 030's insights settings (plan decision 18), a
 // singleton at "/": read with read at "/", written only by an Owner there,
-// as Contributor's NotActions hold the write back.
+// as Contributor's NotActions hold the write back. And its cost routes.
 func insightsRoutes() map[string]rule {
 	return map[string]rule{
 		"GET /v1/insights/settings": {action: policy.Action{Name: policy.ActionInsightsSettingsRead}, target: targetRoot},
 		"PUT /v1/insights/settings": {action: policy.Action{Name: policy.ActionInsightsSettingsWrite}, target: targetRoot},
+		// The cost analysis is decided at its scope; the nodes are the
+		// platform's, so they're decided at "/".
+		"GET /v1/costs":       {action: policy.Action{Name: policy.ActionCostsRead}, target: targetCostScope},
+		"GET /v1/costs/nodes": {action: policy.Action{Name: policy.ActionCostsRead}, target: targetRoot},
 	}
 }
 
@@ -813,6 +822,12 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 			return []check{{ru.action, conv}}, "", err
 		}
 		return []check{{ru.action, msg}}, msg.ID, nil
+	case targetCostScope:
+		scope, ok := costScope(r.URL.Query().Get("scope"))
+		if !ok {
+			scope = resource.RootScope
+		}
+		return []check{{ru.action, scope}}, scope.ID, nil
 	case targetGraph:
 		kind := resource.Kind(r.PathValue("kind"))
 		if _, ok := actionPath(kind); !ok {

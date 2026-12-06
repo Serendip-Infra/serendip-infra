@@ -4060,3 +4060,47 @@ The text below is the T013 record.
 - **Revisit:** if the platform gains a Ready that waits for its
   workload's rollout (drop the check), or if the chain's ordering
   assumption shows wrong.
+
+## RP-160 — The cost query's approximations and its per-query pricing
+
+- **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-06
+  (spec 030 T018).
+- **What it does:** `core/cost/analysis.Analyze` prices every hour of
+  the period for every known node at query time (electricity, node cost,
+  shared lines), then allocates each node's observed cost over the
+  scope's rows by the rates of that node and hour (or day): cost × weight
+  ÷ the node's integrated capacity, per resource. Nothing priced is
+  stored (plan decision 2).
+- **What's accepted:**
+  - **The current hour isn't shown.** A period ends at the start of the
+    current hour, because an hour still being sampled would show its
+    future part as unobserved. Answers lag by up to an hour.
+  - **Rolled-up days are priced as a whole.** A day older than 35 days
+    splits its node cost between observed and unobserved by the day's
+    covered seconds, not hour by hour, so uneven coverage within one day
+    moves at most a few millionths. A period starting or ending inside a
+    rolled-up day is widened to the whole day.
+  - **"Use above request" on a rolled-up day** compares use with the
+    day's requests scaled by its measured hours, an estimate: a daily
+    row doesn't keep which hours were measured.
+  - **"No running node" is judged by the last sighting.** Hours after a
+    node's last sample are linked hardware with no running node. While
+    the cluster is unreachable, a live node's hours land there too, and
+    move to "unobserved" once it's seen again. Hours before a node's
+    first sighting count as unobserved.
+  - **Rates below "/" use platform-wide node checkpoints.** A Project's
+    answer reads every node's capacity and coverage as the rate
+    denominators, and returns only the rates its own units were priced
+    at, never the nodes (spec "Who sees what").
+  - **Coverage is in wall-clock hours:** an hour counts by the share of
+    its running nodes' time that was sampled, so the number of nodes
+    isn't shown below "/". It's the platform's coverage at every scope
+    (observed and priced hours, nobody's use), and a scope's daily points
+    can include zero-amount days on which only a node was sampled.
+  - **An Application's history follows its ID.** If an Application moved
+    between Projects, `scope=Application/{id}` shows its rows from
+    before the move too, to whoever may read it now.
+- **Cost:** a query loops hours × (nodes + expenses): 13 months on two
+  nodes with 20 expenses is about 9 500 × 22 steps, milliseconds. Revisit
+  if many nodes or expenses make `GET /v1/costs` slow; the first lever is
+  caching each hour's node costs per expenses-and-settings version.

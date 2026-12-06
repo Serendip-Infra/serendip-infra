@@ -352,7 +352,7 @@ them.
       - Entered amounts (bill, recurring, one-off) and asset amortization
         linked to that node continue, on the "hardware with no running
         node" line, until the Owner ends them.
-12. **The cost query,** `core/cost.Analyze(ctx, reader, scope, period,
+12. **The cost query,** `core/cost/analysis.Analyze(ctx, reader, scope, period,
     groupBy)`:
     - It reads hourly rows for the last 35 days and daily rows before
       that.

@@ -85,6 +85,22 @@ func investigationOperations() []Operation {
 		{Name: "insights_settings_update", CLI: []string{"cost", "settings", "set"},
 			Summary: "Set the insights settings from a document. A field left out is its default. The currency can't change while any Expense or Budget exists. Only an Owner at /",
 			Method:  "PUT", Path: "/v1/insights/settings", Params: []Param{resourceBody}, Hints: Hints{Idempotent: true}},
+		// Spec 030's cost analysis (plan decision 20).
+		{Name: "cost_analysis", CLI: []string{"cost", "show"}, MCP: true,
+			Summary: "Cost analysis for a scope and period: units (core-hours, GiB-hours) always, money where expenses price it, each figure labelled, with coverage, the CPU/memory allocation policy and daily points. At / it adds the platform, unattributed, idle, unobserved-hours, shared and no-running-node lines and the expense categories; below / only the scope's own Deployments",
+			Method:  "GET", Path: "/v1/costs", Hints: Hints{ReadOnly: true}, Params: []Param{
+				{Name: "scope", In: InQuery, Description: "/ (the default), or Project/{id}, Application/{id} or Environment/{id}"},
+				{Name: "from", In: InQuery, Description: "First UTC day, YYYY-MM-DD; default the start of this month"},
+				{Name: "to", In: InQuery, Description: "Last UTC day, YYYY-MM-DD, included; default today (up to the last full hour)"},
+				{Name: "groupBy", In: InQuery, Description: "How Deployments are grouped; default project at /, deployment below",
+					Enum: []string{"deployment", "component", "application", "environment", "project", "node"}},
+			}},
+		{Name: "cost_nodes", CLI: []string{"cost", "nodes"}, MCP: true,
+			Summary: "Each node's capacity, allocatable, overcommitment and reconciled lines over a period, and its cost: hardware, other, electricity by source (with the estimate for comparison), observed, unobserved and no-running-node. Read at / only",
+			Method:  "GET", Path: "/v1/costs/nodes", Hints: Hints{ReadOnly: true}, Params: []Param{
+				{Name: "from", In: InQuery, Description: "First UTC day, YYYY-MM-DD; default the start of this month"},
+				{Name: "to", In: InQuery, Description: "Last UTC day, YYYY-MM-DD, included; default today"},
+			}},
 	}
 }
 

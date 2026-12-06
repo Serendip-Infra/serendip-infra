@@ -1,0 +1,608 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"math"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/cost"
+	"github.com/serendip-infra/serendip-infra/core/cost/analysis"
+	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store"
+	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
+)
+
+// The cost analysis (spec 030 plan decisions 12, 18 and 19): decode the
+// scope and period, run core/cost/analysis, encode. GET /v1/costs is
+// decided at its scope (targetCostScope); below "/" the analysis reads
+// only the scope's own rows, so the answer carries none of the platform's
+// lines, nodes or expenses. GET /v1/costs/nodes is decided at "/".
+
+// maxCostDays bounds a period: the 13 months of daily rows kept, and a
+// little more.
+const maxCostDays = 400
+
+// Notes every answer carries (spec layer 3; criteria 5 and 6).
+const (
+	costPolicyNote  = "An allocation policy, not what the CPU or the memory cost to buy: each node's cost is split between CPU and memory by this weight, then over the reconciled shares of each."
+	costStorageNote = "Storage is shown in units only: it has no cost of its own in v1. The disk's price is part of the node's hardware cost, split over CPU and memory. That doesn't mean storage is free."
+	noExpensesNote  = "No expenses are recorded, so this is units only. An Owner at / enters expenses (serendip expenses create)."
+	unpricedNote    = "No node had compute hardware linked in this period, so this is units only: unpriced, not free."
+)
+
+type costsHandler struct {
+	costs    analysis.Source
+	settings store.Store[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus]
+	expenses store.Store[resource.ExpenseSpec, resource.ExpenseStatus]
+	// exists reports whether a resource is still stored, for the
+	// "deleted" mark on a group.
+	exists func(ctx context.Context, kind resource.Kind, id string) (bool, error)
+	now    func() time.Time
+}
+
+func registerCosts(mux Mux, db *sql.DB) {
+	(&costsHandler{
+		costs:    sqlite.NewCosts(db),
+		settings: sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings),
+		expenses: sqlite.NewStore[resource.ExpenseSpec, resource.ExpenseStatus](db, resource.KindExpense),
+		exists: func(ctx context.Context, kind resource.Kind, id string) (bool, error) {
+			return sqlite.ResourceExists(ctx, db, kind, id)
+		},
+		now: time.Now,
+	}).Register(mux)
+}
+
+func (h *costsHandler) Register(mux Mux) {
+	mux.HandleFunc("GET /v1/costs", h.analyze)
+	mux.HandleFunc("GET /v1/costs/nodes", h.nodes)
+}
+
+// costScope parses the scope parameter: "/" (or ""), or Kind/id for a
+// Project, Application or Environment.
+func costScope(s string) (resource.Scope, bool) {
+	if s == "" || s == "/" {
+		return resource.RootScope, true
+	}
+	kind, id, ok := strings.Cut(s, "/")
+	if !ok || id == "" || strings.Contains(id, "/") {
+		return resource.Scope{}, false
+	}
+	switch resource.Kind(kind) {
+	case resource.KindProject, resource.KindApplication, resource.KindEnvironment:
+		return resource.Scope{Kind: resource.Kind(kind), ID: id}, true
+	}
+	return resource.Scope{}, false
+}
+
+func costFilter(s resource.Scope) store.CostFilter {
+	switch s.Kind {
+	case resource.KindProject:
+		return store.CostFilter{ProjectID: s.ID}
+	case resource.KindApplication:
+		return store.CostFilter{ApplicationID: s.ID}
+	case resource.KindEnvironment:
+		return store.CostFilter{EnvironmentID: s.ID}
+	}
+	return store.CostFilter{}
+}
+
+// period reads from and to, UTC days (to inclusive), defaulting to this
+// month so far. The end is clamped to the start of the current hour: an
+// hour still being sampled isn't over.
+func (h *costsHandler) period(r *http.Request) (from, to time.Time, err error) {
+	now := h.now().UTC()
+	today := cost.Day(now)
+	from, to = cost.MonthStart(now), today.AddDate(0, 0, 1)
+	if v := r.URL.Query().Get("from"); v != "" {
+		if from, err = resource.ParseDay(v); err != nil {
+			return from, to, fmt.Errorf("from: a date as YYYY-MM-DD (a UTC day)")
+		}
+	}
+	if v := r.URL.Query().Get("to"); v != "" {
+		d, err := resource.ParseDay(v)
+		if err != nil {
+			return from, to, fmt.Errorf("to: a date as YYYY-MM-DD (a UTC day, included)")
+		}
+		to = d.AddDate(0, 0, 1)
+	}
+	if !to.After(from) {
+		return from, to, fmt.Errorf("to: on or after from")
+	}
+	if to.Sub(from) > maxCostDays*24*time.Hour {
+		return from, to, fmt.Errorf("from, to: at most %d days", maxCostDays)
+	}
+	if now := cost.Hour(now); to.After(now) {
+		to = now
+	}
+	if to.Before(from) {
+		to = from
+	}
+	return from, to, nil
+}
+
+// query builds the analysis' query: the period, and the expenses and
+// settings as priced.
+func (h *costsHandler) query(r *http.Request, filter store.CostFilter, by analysis.GroupBy) (analysis.Query, resource.InsightsSettingsSpec, error) {
+	from, to, err := h.period(r)
+	if err != nil {
+		return analysis.Query{}, resource.InsightsSettingsSpec{}, badCostQuery{err}
+	}
+	ctx := r.Context()
+	s, _, err := insightsSettings(ctx, h.settings)
+	if err != nil {
+		return analysis.Query{}, s.Spec, err
+	}
+	list, err := h.expenses.List(ctx, store.ListOptions{})
+	if err != nil {
+		return analysis.Query{}, s.Spec, err
+	}
+	q := analysis.Query{Filter: filter, From: from, To: to, GroupBy: by,
+		Settings: s.Spec.Pricing(), MilliWatts: map[string]int64{}}
+	for uid := range s.Spec.NodeWatts {
+		q.MilliWatts[uid] = s.Spec.MilliWatts(uid)
+	}
+	for _, e := range list {
+		q.Expenses = append(q.Expenses, e.Spec.Pricing())
+	}
+	return q, s.Spec, nil
+}
+
+type badCostQuery struct{ err error }
+
+func (b badCostQuery) Error() string { return b.err.Error() }
+
+func (h *costsHandler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if b, ok := err.(badCostQuery); ok {
+		WriteProblem(w, http.StatusBadRequest, "invalid query", b.Error(), audit.RequestIDFrom(r.Context()))
+		return
+	}
+	writeStoreErr(w, r, err)
+}
+
+func (h *costsHandler) analyze(w http.ResponseWriter, r *http.Request) {
+	scope, ok := costScope(r.URL.Query().Get("scope"))
+	if !ok {
+		h.fail(w, r, badCostQuery{fmt.Errorf("scope: / or Project/{id}, Application/{id}, Environment/{id}")})
+		return
+	}
+	by := analysis.GroupBy(r.URL.Query().Get("groupBy"))
+	switch {
+	case by == "" && scope.IsRoot():
+		by = analysis.ByProject
+	case by == "":
+		by = analysis.ByDeployment
+	case by == analysis.ByNode && !scope.IsRoot():
+		h.fail(w, r, badCostQuery{fmt.Errorf("groupBy: node is only at scope /")})
+		return
+	}
+	valid := false
+	for _, g := range analysis.GroupBys {
+		valid = valid || g == by
+	}
+	if !valid {
+		h.fail(w, r, badCostQuery{fmt.Errorf("groupBy: one of deployment, component, application, environment, project, node")})
+		return
+	}
+	q, spec, err := h.query(r, costFilter(scope), by)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	res, err := analysis.Analyze(r.Context(), h.costs, q)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out, err := h.render(r.Context(), scope, spec, res)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *costsHandler) nodes(w http.ResponseWriter, r *http.Request) {
+	q, spec, err := h.query(r, store.CostFilter{}, analysis.ByNode)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	res, err := analysis.Analyze(r.Context(), h.costs, q)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	money := moneyShown(res)
+	out := costNodesAnswer{From: res.From, To: res.To, Currency: spec.Currency, Nodes: []costNodeView{},
+		Labels: map[string]cost.Label{"units": cost.LabelMeasured, "hardware": cost.LabelEntered, "other": cost.LabelEntered,
+			"electricity.ownBill": cost.LabelEntered, "electricity.sharedBill": cost.LabelEntered,
+			"electricity.estimate": cost.LabelEstimated, "comparisonEstimate": cost.LabelEstimated},
+		StorageNote: costStorageNote}
+	if !money {
+		out.MoneyNote = moneyNote(res)
+	}
+	now := h.now()
+	for _, n := range res.Nodes {
+		v := costNodeView{UID: n.UID, Name: n.Name, Seen: n.Seen,
+			Capacity: unitsOf(n.Capacity), Allocatable: unitsOf(n.Allocatable), Overcommitment: unitsOf(n.Overcommitment),
+			CoveredHours: n.Covered.Hours(), PricedHours: n.PricedHours, Lines: map[string]unitView{}}
+		if n.Seen {
+			first, last := n.FirstSeen.UTC(), n.LastSeen.UTC()
+			v.FirstSeen, v.LastSeen = &first, &last
+			// A sample every 5 minutes: three missed is no longer running.
+			v.Running = now.Sub(n.LastSeen) < 15*time.Minute
+		}
+		for line, q := range n.Lines {
+			v.Lines[line] = unitsOf(q)
+		}
+		if money {
+			elec := map[string]float64{}
+			for src, a := range n.Electricity {
+				elec[string(src)] = units(a)
+			}
+			v.Cost = &costNodeMoney{Hardware: units(n.Hardware), Other: units(n.Other), Electricity: elec,
+				ComparisonEstimate: units(n.ComparisonEstimate), Total: units(n.Total), Observed: units(n.Observed),
+				Unobserved: units(n.Unobserved), NoRunningNode: units(n.NoRunningNode)}
+		}
+		out.Nodes = append(out.Nodes, v)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// moneyShown is whether an answer has any money: some expense priced
+// something. Otherwise it's units only and says why (criterion 6).
+func moneyShown(res analysis.Result) bool {
+	return res.HasExpenses && (res.Priced || res.Money.Amount > 0)
+}
+
+func moneyNote(res analysis.Result) string {
+	if !res.HasExpenses {
+		return noExpensesNote
+	}
+	return unpricedNote
+}
+
+// The answer's shapes. Amounts are numbers in the currency, rounded to
+// millionths; units are core-hours and GiB-hours.
+
+type unitView struct {
+	CPUCoreHours    float64 `json:"cpuCoreHours"`
+	MemoryGiBHours  float64 `json:"memoryGiBHours"`
+	StorageGiBHours float64 `json:"storageGiBHours,omitempty"`
+}
+
+type usageView struct {
+	Requested unitView `json:"requested"`
+	// Reconciled is what money is allocated by; it's only present when it
+	// differs from the request (an overcommitted node scaled it).
+	Reconciled *unitView `json:"reconciled,omitempty"`
+	// Used is the measured use over the hours it was measured, beside the
+	// requests over those hours; never charged.
+	Used            *unitView `json:"used,omitempty"`
+	RequestedInUse  *unitView `json:"requestedWhileMeasured,omitempty"`
+	UseAboveRequest []string  `json:"useAboveRequest,omitempty"`
+}
+
+type moneyView struct {
+	Amount float64    `json:"amount"`
+	CPU    float64    `json:"cpu,omitempty"`
+	Memory float64    `json:"memory,omitempty"`
+	Label  cost.Label `json:"label"`
+	// Partial marks an amount part of whose units ran on unpriced
+	// node-hours.
+	Partial bool `json:"partial,omitempty"`
+}
+
+type costRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type costGroupView struct {
+	ID          string     `json:"id"`
+	Kind        string     `json:"kind"`
+	Name        string     `json:"name"`
+	Deleted     bool       `json:"deleted,omitempty"`
+	Project     *costRef   `json:"project,omitempty"`
+	Application *costRef   `json:"application,omitempty"`
+	Environment *costRef   `json:"environment,omitempty"`
+	Usage       usageView  `json:"usage"`
+	Cost        *moneyView `json:"cost,omitempty"`
+}
+
+type costLineView struct {
+	Usage *usageView `json:"usage,omitempty"`
+	Cost  *moneyView `json:"cost,omitempty"`
+}
+
+type costCategoryView struct {
+	Category     cost.Category `json:"category"`
+	Records      int           `json:"records"`
+	NoneRecorded bool          `json:"noneRecorded,omitempty"`
+	Amount       float64       `json:"amount"`
+}
+
+type costDayView struct {
+	Day    string   `json:"day"`
+	Usage  unitView `json:"usage"`
+	Amount *float64 `json:"amount,omitempty"`
+}
+
+type coverageView struct {
+	Hours         float64 `json:"hours"`
+	ObservedHours float64 `json:"observedHours"`
+	PricedHours   float64 `json:"pricedHours"`
+	// PricedShare is the share of the period's hours with prices.
+	PricedShare float64 `json:"pricedShare"`
+}
+
+type policyView struct {
+	Name                string `json:"name"`
+	CPUWeightPercent    int    `json:"cpuWeightPercent"`
+	MemoryWeightPercent int    `json:"memoryWeightPercent"`
+	Note                string `json:"note"`
+}
+
+type ratesView struct {
+	// The average price of one reconciled core-hour and GiB-hour in this
+	// answer: what its Deployments' units were priced at.
+	CPUCoreHour   float64 `json:"cpuCoreHour"`
+	MemoryGiBHour float64 `json:"memoryGiBHour"`
+}
+
+type costAnswer struct {
+	Scope     string    `json:"scope"`
+	From      time.Time `json:"from"`
+	To        time.Time `json:"to"`
+	GroupBy   string    `json:"groupBy"`
+	Currency  string    `json:"currency,omitempty"`
+	MoneyNote string    `json:"moneyNote,omitempty"`
+	// Usage at "/" is every line, so it adds up to the nodes' capacity;
+	// below "/", the scope's Deployments.
+	Usage usageView `json:"usage"`
+	// Cost is the scope's total: at "/", the total platform operating
+	// cost, which the groups and lines add up to exactly.
+	Cost   *moneyView      `json:"cost,omitempty"`
+	Rates  *ratesView      `json:"rates,omitempty"`
+	Groups []costGroupView `json:"groups"`
+	// Lines, Categories and ElectricityEstimated are only at "/".
+	Lines                map[string]costLineView `json:"lines,omitempty"`
+	Categories           []costCategoryView      `json:"categories,omitempty"`
+	ElectricityEstimated *float64                `json:"electricityEstimated,omitempty"`
+	Days                 []costDayView           `json:"days"`
+	Coverage             coverageView            `json:"coverage"`
+	Policy               policyView              `json:"policy"`
+	StorageNote          string                  `json:"storageNote"`
+	Labels               map[string]cost.Label   `json:"labels"`
+}
+
+type costNodeMoney struct {
+	Hardware           float64            `json:"hardware"`
+	Other              float64            `json:"other"`
+	Electricity        map[string]float64 `json:"electricity"`
+	ComparisonEstimate float64            `json:"comparisonEstimate,omitempty"`
+	Total              float64            `json:"total"`
+	Observed           float64            `json:"observed"`
+	Unobserved         float64            `json:"unobserved"`
+	NoRunningNode      float64            `json:"noRunningNode,omitempty"`
+}
+
+type costNodeView struct {
+	UID            string              `json:"uid"`
+	Name           string              `json:"name"`
+	Seen           bool                `json:"seen"`
+	Running        bool                `json:"running"`
+	FirstSeen      *time.Time          `json:"firstSeen,omitempty"`
+	LastSeen       *time.Time          `json:"lastSeen,omitempty"`
+	Capacity       unitView            `json:"capacity"`
+	Allocatable    unitView            `json:"allocatable"`
+	Overcommitment unitView            `json:"overcommitment"`
+	CoveredHours   float64             `json:"coveredHours"`
+	PricedHours    int                 `json:"pricedHours"`
+	Lines          map[string]unitView `json:"lines"`
+	Cost           *costNodeMoney      `json:"cost,omitempty"`
+}
+
+type costNodesAnswer struct {
+	From        time.Time             `json:"from"`
+	To          time.Time             `json:"to"`
+	Currency    string                `json:"currency,omitempty"`
+	MoneyNote   string                `json:"moneyNote,omitempty"`
+	Nodes       []costNodeView        `json:"nodes"`
+	StorageNote string                `json:"storageNote"`
+	Labels      map[string]cost.Label `json:"labels"`
+}
+
+const (
+	milliSecondsPerCoreHour = 1000 * 3600
+	byteSecondsPerGiBHour   = float64(1<<30) * 3600
+)
+
+// units renders an amount in millionths as a number in the currency.
+func units(m cost.Micro) float64 { return float64(m) / float64(cost.MicroPerUnit) }
+
+// round6 keeps six decimals, so units render as plainly as amounts.
+func round6(v float64) float64 { return math.Round(v*1e6) / 1e6 }
+
+func unitsOf(q cost.Quantities) unitView {
+	return unitView{
+		CPUCoreHours:    round6(float64(q.CPUMilli) / milliSecondsPerCoreHour),
+		MemoryGiBHours:  round6(float64(q.MemoryBytes) / byteSecondsPerGiBHour),
+		StorageGiBHours: round6(float64(q.StorageBytes) / byteSecondsPerGiBHour),
+	}
+}
+
+func usageOf(u analysis.Units) usageView {
+	v := usageView{Requested: unitsOf(u.Requests)}
+	if u.Overcommitted() {
+		rec := unitsOf(cost.Quantities{CPUMilli: u.Shares.CPUMilli, MemoryBytes: u.Shares.MemoryBytes})
+		v.Reconciled = &rec
+	}
+	if u.Measured {
+		used, req := unitsOf(u.Used), unitsOf(u.UsedRequests)
+		v.Used, v.RequestedInUse = &used, &req
+		cpu, mem := u.UseAboveRequest()
+		if cpu {
+			v.UseAboveRequest = append(v.UseAboveRequest, "cpu")
+		}
+		if mem {
+			v.UseAboveRequest = append(v.UseAboveRequest, "memory")
+		}
+	}
+	return v
+}
+
+func moneyOf(m analysis.Money) *moneyView {
+	v := &moneyView{Amount: units(m.Amount), CPU: units(m.CPU), Memory: units(m.Memory), Label: cost.LabelEntered, Partial: m.Unpriced}
+	if m.Estimated {
+		v.Label = cost.LabelEstimated
+	}
+	return v
+}
+
+var groupKinds = map[analysis.GroupBy]resource.Kind{
+	analysis.ByDeployment: resource.KindDeployment, analysis.ByComponent: resource.KindComponent,
+	analysis.ByApplication: resource.KindApplication, analysis.ByEnvironment: resource.KindEnvironment,
+	analysis.ByProject: resource.KindProject,
+}
+
+func (h *costsHandler) render(ctx context.Context, scope resource.Scope, spec resource.InsightsSettingsSpec, res analysis.Result) (costAnswer, error) {
+	money := moneyShown(res)
+	w := spec.CPUWeight()
+	out := costAnswer{
+		Scope: scope.String(), From: res.From, To: res.To, GroupBy: string(res.GroupBy), Currency: spec.Currency,
+		Usage: usageOf(res.Units), Groups: []costGroupView{}, Days: []costDayView{},
+		Policy:      policyView{Name: "cpuMemoryWeight", CPUWeightPercent: w, MemoryWeightPercent: 100 - w, Note: costPolicyNote},
+		StorageNote: costStorageNote,
+		Labels:      map[string]cost.Label{"usage": cost.LabelMeasured},
+	}
+	el := res.Coverage.Elapsed.Hours()
+	out.Coverage = coverageView{Hours: el, ObservedHours: round6(res.Coverage.Observed.Hours()), PricedHours: round6(res.Coverage.Priced.Hours())}
+	if el > 0 {
+		out.Coverage.PricedShare = round6(res.Coverage.Priced.Hours() / el)
+	}
+	if money {
+		out.Cost = moneyOf(res.Money)
+		out.Labels["cost"] = out.Cost.Label
+		var dep analysis.Money
+		var shares cost.Quantities
+		for _, g := range res.Groups {
+			dep.Add(g.Money)
+			shares = shares.Add(g.Units.Shares)
+		}
+		if shares.CPUMilli > 0 || shares.MemoryBytes > 0 {
+			r := &ratesView{}
+			if shares.CPUMilli > 0 {
+				r.CPUCoreHour = round6(units(dep.CPU) / (float64(shares.CPUMilli) / milliSecondsPerCoreHour))
+			}
+			if shares.MemoryBytes > 0 {
+				r.MemoryGiBHour = round6(units(dep.Memory) / (float64(shares.MemoryBytes) / byteSecondsPerGiBHour))
+			}
+			out.Rates = r
+		}
+	} else {
+		out.MoneyNote = moneyNote(res)
+		out.Labels["cost"] = cost.LabelUnavailable
+	}
+	for _, g := range res.Groups {
+		v, err := h.group(ctx, res.GroupBy, g)
+		if err != nil {
+			return out, err
+		}
+		if money {
+			v.Cost = moneyOf(g.Money)
+		}
+		out.Groups = append(out.Groups, v)
+	}
+	for _, d := range res.Days {
+		v := costDayView{Day: d.Day.Format(resource.DateLayout), Usage: unitsOf(d.Units.Shares.Add(cost.Quantities{StorageBytes: d.Units.Requests.StorageBytes}))}
+		if money {
+			a := units(d.Amount)
+			v.Amount = &a
+		}
+		out.Days = append(out.Days, v)
+	}
+	if !res.Root {
+		return out, nil
+	}
+	line := func(l analysis.Line) costLineView {
+		u := usageOf(l.Units)
+		v := costLineView{Usage: &u}
+		if money {
+			v.Cost = moneyOf(l.Money)
+		}
+		return v
+	}
+	amount := func(m cost.Micro, label cost.Label) costLineView {
+		if !money {
+			return costLineView{}
+		}
+		return costLineView{Cost: &moneyView{Amount: units(m), Label: label}}
+	}
+	out.Lines = map[string]costLineView{
+		"platform": line(res.Platform), "unattributed": line(res.Unattributed), "idle": line(res.Idle),
+		"unobservedHours": amount(res.Unobserved, cost.LabelEntered),
+		"shared":          amount(res.Shared, cost.LabelEntered),
+		"noRunningNode":   amount(res.NoRunningNode, cost.LabelEntered),
+	}
+	for _, c := range res.Categories {
+		out.Categories = append(out.Categories, costCategoryView{Category: c.Category, Records: c.Records, NoneRecorded: c.Records == 0, Amount: units(c.Amount)})
+	}
+	if money {
+		e := units(res.ElectricityEstimated)
+		out.ElectricityEstimated = &e
+	}
+	return out, nil
+}
+
+// group renders one group with its last names, marked deleted when its
+// resource is gone (spec In 2).
+func (h *costsHandler) group(ctx context.Context, by analysis.GroupBy, g analysis.Group) (costGroupView, error) {
+	v := costGroupView{ID: g.Key, Kind: string(groupKinds[by]), Usage: usageOf(g.Units)}
+	if by == analysis.ByNode {
+		v.Kind, v.Name = "Node", g.NodeName
+		if g.Key == store.CostNoNode {
+			v.Name = "claims bound to no node"
+		}
+		return v, nil
+	}
+	s := g.Last
+	if s == nil {
+		v.Name = "unknown (no attribution recorded)"
+		return v, nil
+	}
+	switch by {
+	case analysis.ByDeployment:
+		v.Name = s.ComponentName + " in " + s.EnvironmentName
+	case analysis.ByComponent:
+		v.Name = s.ComponentName
+	case analysis.ByApplication:
+		v.Name = s.ApplicationName
+	case analysis.ByEnvironment:
+		v.Name = s.EnvironmentName
+	case analysis.ByProject:
+		v.Name = s.ProjectName
+	}
+	if by != analysis.ByProject {
+		v.Project = &costRef{s.ProjectID, s.ProjectName}
+	}
+	if by == analysis.ByDeployment || by == analysis.ByComponent {
+		v.Application = &costRef{s.ApplicationID, s.ApplicationName}
+	}
+	if by == analysis.ByDeployment {
+		v.Environment = &costRef{s.EnvironmentID, s.EnvironmentName}
+	}
+	if g.Key != "" {
+		ok, err := h.exists(ctx, groupKinds[by], g.Key)
+		if err != nil {
+			return v, err
+		}
+		v.Deleted = !ok
+	}
+	return v, nil
+}
