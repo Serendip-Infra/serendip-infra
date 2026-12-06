@@ -763,6 +763,30 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - on kind, with the window shortened by a test-only setting, rolled
     days match their hours.
 
+**Done as** (2026-12-05, kind check 2026-12-06):
+- **`core/reconcile/costretention.go`:** the daily pass runs from the
+  collector's `Tick` at the first sample at or after 00:30 UTC, and at
+  the first sample after a start past that time, so a day missed while
+  stopped is caught up. No goroutine of its own.
+  - Hourly rows older than 35 days are rolled up into days. Daily rows
+    and delivery records older than 13 months are deleted, at most
+    5 000 each a pass.
+  - A failed pass is tried again an hour later, a cancelled sample
+    doesn't run it, and a clock stepped back more than a day resets it.
+  - `MonthsBefore` clamps the 13-month cutoff at month ends (31 March
+    gives 28 February, not 3 March).
+  - The delivery purge is passed in, like the alert evaluator's incident
+    purge.
+- **`SERENDIP_COST_ROLLUP_AFTER`** (test only, in `serendipd`'s wiring)
+  shortens the 35 days for the kind check. Unset, it's 35 days; a bad
+  value stops startup.
+- **Reviews:** contract-guardian PASS; go-reviewer no blockers, and its
+  findings are fixed.
+- **Verify:** `go test` passes with a fake clock across 36 days and 14
+  months. On kind, 2026-12-05's 16 hours rolled up into 26 daily rows
+  and 2 node days that match their hours exactly, and no hourly rows
+  were left (`verification.md`).
+
 ## M4: Delivery records (in parallel with M3)
 
 ### T013: Opening records in the API

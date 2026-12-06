@@ -213,6 +213,30 @@ read-only (`usecheck.py` in the session scratchpad).
 - **Hours before the restart** (13:00Z and earlier) have no use, as
   expected. Their first read would have been before T011's code ran.
 
+## T012: rollup on kind (`serendip-t018`)
+
+The store held only 2026-12-05's hours, and the rollup only takes whole
+days before the cutoff's day. So `serendipd` ran T012's build (`3edfecd`)
+with `SERENDIP_COST_ROLLUP_AFTER=30m`, and the 00:30Z pass on 2026-12-06
+rolled up 2026-12-05. A background job read the store read-only
+(`rollupcheck.py`, kept outside the repo).
+
+- **00:26Z, before the pass:** a snapshot of 2026-12-05's hours: 16
+  hours, 26 node and holder rows, 2 nodes. It took per node and holder
+  the sums of every requested, reconciled, claimed and used column, the
+  count of measured hours, and per node the capacity, allocatable,
+  overcommit and covered seconds.
+- **00:30Z, the pass:** `serendipd` logged "daily pass: 1 days rolled
+  up, 0 daily rows and 0 delivery records deleted" (nothing is 13
+  months old yet).
+- **00:36Z, after it:**
+  - no hourly rows are left for the day;
+  - `cost_day` has 26 rows and `cost_day_node` 2, and every column
+    equals the snapshot's sums.
+- **Rolled days match their hours: PASS.** Retention's deletes are
+  covered by the fake-clock tests only, because the store has nothing
+  13 months old.
+
 ## T014 spike: which pod labels name the release (kind, `serendip-t018`)
 
 Read on 2026-12-05 from a running Component (`cmp-fe063aa1da` in
