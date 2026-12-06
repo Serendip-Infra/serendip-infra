@@ -167,37 +167,6 @@ func TestDeliveryTracker_Outcomes(t *testing.T) {
 	}
 }
 
-// A pod's failure counts only from a pod created at or after the write
-// (seen on kind: a pass a moment after a redeploy still read the previous
-// rollout's ImagePullBackOff and marked the good image failed). Pod times
-// are whole seconds, so the write's second counts; a platform failure,
-// with no pod time, always counts.
-func TestDeliveryTracker_StaleFailureIsIgnored(t *testing.T) {
-	run := newTrackRun(t)
-	run.clock = run.clock.Add(700 * time.Millisecond)
-	requested := run.clock
-	id := run.open(t, delivery.ViaWrite, "r2")
-	failing := func(since time.Time) reconcile.DeploymentObservation {
-		obs := progressing("r2", "ImagePullBackOff")
-		obs.FailureSince = since
-		return obs
-	}
-	run.pass(t, 100*time.Millisecond, failing(requested.Truncate(time.Second).Add(-time.Second)))
-	if r := run.record(t, id); r.HasFailed() {
-		t.Fatalf("the previous rollout's pod marked the deploy: %+v", r.Record)
-	}
-	run.pass(t, time.Second, failing(requested.Truncate(time.Second)))
-	if r := run.record(t, id); r.Outcome() != delivery.OutcomeFailed || !r.FailedAt.Equal(run.clock) {
-		t.Errorf("a pod created in the write's second: %+v (outcome %s)", r.Record, r.Outcome())
-	}
-
-	platform := run.open(t, delivery.ViaWrite, "r3")
-	run.pass(t, time.Second, progressing("r3", "DeployFailed"))
-	if r := run.record(t, platform); r.Outcome() != delivery.OutcomeFailed {
-		t.Errorf("the platform's failure: %+v (outcome %s)", r.Record, r.Outcome())
-	}
-}
-
 // A Ready whose rollout the platform hasn't finished isn't this deploy's
 // (seen on kind: Ready 0.3 s after a redeploy whose pod started 14 s
 // later); the pass that sees it finished is.

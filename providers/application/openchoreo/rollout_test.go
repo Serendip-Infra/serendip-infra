@@ -19,6 +19,18 @@ func replicaSet(name, hash string, revision int, owner string) string {
 		"ownerReferences":[{"apiVersion":"apps/v1","kind":"Deployment","name":%q,"uid":"u"}]}}`, name, hash, revision, owner)
 }
 
+// caughtUpPlane is a data plane whose chain has caught up with
+// syncedBinding: the rendered release applied, its workload observed.
+const (
+	appliedNow   = `{"type":"ResourcesApplied","status":"True","observedGeneration":4}`
+	observedNow  = `{"metadata":{"name":"cmp-x-dep","namespace":"` + runtimeNS + `","generation":5},"status":{"observedGeneration":5,"replicas":1,"updatedReplicas":1}}`
+	observedLate = `{"metadata":{"name":"cmp-x-dep","namespace":"` + runtimeNS + `","generation":6},"status":{"observedGeneration":5,"replicas":1,"updatedReplicas":1}}`
+)
+
+var syncedBinding = kubernetes.Object{Metadata: kubernetes.ObjectMeta{Generation: 7},
+	Spec:   []byte(`{"environment":"env-x","owner":{"componentName":"cmp-x","projectName":"app-x"}}`),
+	Status: []byte(`{"conditions":[{"type":"ReleaseSynced","status":"True","observedGeneration":7}]}`)}
+
 func TestRolloutFailure_OnlyTheNewestReplicaSet(t *testing.T) {
 	sets := replicaSet("rs-old", "old", 1, "cmp-x-dep") + "," + replicaSet("rs-new", "abc", 2, "cmp-x-dep")
 	for _, tc := range []struct {
@@ -37,35 +49,50 @@ func TestRolloutFailure_OnlyTheNewestReplicaSet(t *testing.T) {
 			replicaSet("rs-new", "abc", 2, "someone-else"), reconcile.ReasonProgressing, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dp := &dataPlane{rendered: true, pods: tc.pods, replicaSets: tc.sets}
+			dp := &dataPlane{rendered: true, pods: tc.pods, replicaSets: tc.sets, applied: appliedNow, workload: observedNow}
 			p, d, env := newRuntimeProvider(t, dp)
-			got, since := p.rolloutFailure(context.Background(), d, env, tc.reason)
-			if got != tc.want {
+			if got, _ := p.rolloutFailure(context.Background(), d, env, syncedBinding, "r1", tc.reason); got != tc.want {
 				t.Errorf("rolloutFailure = %q, want %q", got, tc.want)
-			}
-			// A pod's failure carries its pod's creation time; the
-			// platform's and none carry no time.
-			if pod := got != "" && got != "DeployFailed"; pod == since.IsZero() {
-				t.Errorf("rolloutFailure %q: since %v", got, since)
 			}
 		})
 	}
 	// Nothing rendered yet: nothing to say.
 	p, d, env := newRuntimeProvider(t, &dataPlane{pods: []string{"crash-1"}, replicaSets: sets})
-	if got, _ := p.rolloutFailure(context.Background(), d, env, reconcile.ReasonProgressing); got != "" {
+	if got, _ := p.rolloutFailure(context.Background(), d, env, syncedBinding, "r1", reconcile.ReasonProgressing); got != "" {
 		t.Errorf("before anything is rendered: %q", got)
 	}
 }
 
-// The time is the newest pod's showing the reason that wins, so the
-// tracker can tell a failure of the rollout it marks from one left by the
-// rollout before it (the fake's pods are created a minute apart).
-func TestRolloutFailure_Since(t *testing.T) {
+// Until the platform has caught up with the write, the newest ReplicaSet
+// can be the previous rollout's: its pods say nothing (seen on kind: a
+// pass 120 ms after a redeploy read the previous rollout's
+// ImagePullBackOff and marked the replacing good image failed).
+func TestRolloutFailure_WaitsForThePlatform(t *testing.T) {
 	sets := replicaSet("rs-new", "abc", 2, "cmp-x-dep")
-	p, d, env := newRuntimeProvider(t, &dataPlane{rendered: true, pods: []string{"crash-0", "web-1", "crash-2", "web-3"}, replicaSets: sets})
-	got, since := p.rolloutFailure(context.Background(), d, env, reconcile.ReasonProgressing)
-	if want := time.Date(2026, 10, 23, 10, 2, 0, 0, time.UTC); got != "CrashLoopBackOff" || !since.Equal(want) {
-		t.Errorf("rolloutFailure = %q since %v, want CrashLoopBackOff since %v", got, since, want)
+	notSynced := kubernetes.Object{Metadata: kubernetes.ObjectMeta{Generation: 8}, Spec: syncedBinding.Spec, Status: syncedBinding.Status}
+	for _, tc := range []struct {
+		name     string
+		binding  kubernetes.Object
+		applied  string
+		workload string
+		from     string
+		want     string
+	}{
+		{"caught up", syncedBinding, appliedNow, observedNow, "", "CrashLoopBackOff"},
+		{"the binding hasn't synced", notSynced, appliedNow, observedNow, "", ""},
+		{"rendered from the previous release", syncedBinding, appliedNow, observedNow, "r0", ""},
+		{"not applied yet", syncedBinding, `{"type":"ResourcesApplied","status":"True","observedGeneration":3}`, observedNow, "", ""},
+		{"the workload hasn't seen its spec", syncedBinding, appliedNow, observedLate, "", ""},
+		{"no workload", syncedBinding, appliedNow, "", "", ""},
+		{"a workload with no status yet", syncedBinding, appliedNow, `{"metadata":{"name":"cmp-x-dep","namespace":"` + runtimeNS + `","generation":1}}`, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dp := &dataPlane{rendered: true, pods: []string{"crash-0"}, replicaSets: sets, applied: tc.applied, workload: tc.workload, renderedFrom: tc.from}
+			p, d, env := newRuntimeProvider(t, dp)
+			if got, _ := p.rolloutFailure(context.Background(), d, env, tc.binding, "r1", reconcile.ReasonProgressing); got != tc.want {
+				t.Errorf("rolloutFailure = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -110,7 +137,7 @@ func TestFirstFailure_Order(t *testing.T) {
 // new one, and dropped once Ready.
 func TestCachedFailure(t *testing.T) {
 	sets := replicaSet("rs-new", "abc", 2, "cmp-x-dep")
-	dp := &dataPlane{rendered: true, pods: []string{"crash-1"}, replicaSets: sets}
+	dp := &dataPlane{rendered: true, pods: []string{"crash-1"}, replicaSets: sets, applied: appliedNow, workload: observedNow}
 	p, d, env := newRuntimeProvider(t, dp)
 	clock := time.Date(2026, 12, 6, 1, 0, 0, 0, time.UTC)
 	p.now = func() time.Time { return clock }
@@ -119,24 +146,24 @@ func TestCachedFailure(t *testing.T) {
 
 	// A new binding's first resync: always read afresh, since the read
 	// can still see the previous rollout's pods.
-	p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1")
+	p.cachedFailure(ctx, d, env, syncedBinding, "r1", reconcile.ReasonProgressing, "r1/1")
 	n0 := reads()
 	clock = clock.Add(10 * time.Second)
-	p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1")
+	p.cachedFailure(ctx, d, env, syncedBinding, "r1", reconcile.ReasonProgressing, "r1/1")
 	if reads() == n0 {
 		t.Error("a binding seen 10 s ago reused its first answer")
 	}
 	clock = clock.Add(25 * time.Second)
 
-	got, since := p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1")
-	if got != "CrashLoopBackOff" || since.IsZero() {
-		t.Fatalf("first read: %q since %v", got, since)
+	got := p.cachedFailure(ctx, d, env, syncedBinding, "r1", reconcile.ReasonProgressing, "r1/1")
+	if got != "CrashLoopBackOff" {
+		t.Fatalf("first read: %q", got)
 	}
 	n := reads()
-	if again, sinceAgain := p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1"); again != got || !sinceAgain.Equal(since) || reads() != n {
-		t.Errorf("same binding: %q since %v after %d more reads, want the cached answer", again, sinceAgain, reads()-n)
+	if again := p.cachedFailure(ctx, d, env, syncedBinding, "r1", reconcile.ReasonProgressing, "r1/1"); again != got || reads() != n {
+		t.Errorf("same binding: %q after %d more reads, want the cached answer", again, reads()-n)
 	}
-	if p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/2"); reads() == n {
+	if p.cachedFailure(ctx, d, env, syncedBinding, "r1", reconcile.ReasonProgressing, "r1/2"); reads() == n {
 		t.Error("a new binding generation reused the old answer")
 	}
 	p.forgetFailure(d.Metadata.ID)
@@ -250,5 +277,28 @@ func TestRolloutPending_RenderedFromAnotherRelease(t *testing.T) {
 	p.rolloutPending(ctx, d, env, unknown, "r1", "r1/3")
 	if reads() != n {
 		t.Error("a binding that can't be told was read again")
+	}
+}
+
+// A "" read before the platform caught up isn't kept: the pass after it
+// catches up sees the failure, even past the binding's first 30 s.
+func TestCachedFailure_NotCaughtUpIsntKept(t *testing.T) {
+	sets := replicaSet("rs-new", "abc", 2, "cmp-x-dep")
+	dp := &dataPlane{rendered: true, pods: []string{"crash-1"}, replicaSets: sets, applied: appliedNow, workload: observedLate}
+	p, d, env := newRuntimeProvider(t, dp)
+	clock := time.Date(2026, 12, 6, 1, 0, 0, 0, time.UTC)
+	p.now = func() time.Time { return clock }
+	ctx := context.Background()
+	p.cachedFailure(ctx, d, env, syncedBinding, "r1", reconcile.ReasonProgressing, "r1/7")
+	clock = clock.Add(40 * time.Second)
+	if got := p.cachedFailure(ctx, d, env, syncedBinding, "r1", reconcile.ReasonProgressing, "r1/7"); got != "" {
+		t.Fatalf("not caught up, yet %q", got)
+	}
+	dp.mu.Lock()
+	dp.workload = observedNow
+	dp.mu.Unlock()
+	clock = clock.Add(5 * time.Second)
+	if got := p.cachedFailure(ctx, d, env, syncedBinding, "r1", reconcile.ReasonProgressing, "r1/7"); got != "CrashLoopBackOff" {
+		t.Errorf("caught up 5 s later: %q, want the failure (the not-caught-up answer was kept)", got)
 	}
 }

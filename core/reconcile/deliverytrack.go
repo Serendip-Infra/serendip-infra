@@ -105,7 +105,7 @@ func (t *DeliveryTracker) Track(ctx context.Context, d resource.Deployment, obs 
 		}
 	}
 	pass := delivery.Pass{At: t.now().UTC(), Ready: obs.Ready && !obs.RolloutPending && rec.Release != "" && obs.Release == rec.Release}
-	if !obs.Ready && failureIsFor(obs, rec) {
+	if !obs.Ready {
 		pass.Failure = obs.Failure
 	}
 	rec, moved := delivery.Observe(rec, pass, t.deadline(ctx))
@@ -131,16 +131,6 @@ func (t *DeliveryTracker) Track(ctx context.Context, d resource.Deployment, obs 
 		return t.markRolledBack(ctx, rec, earlier)
 	}
 	return nil
-}
-
-// failureIsFor reports whether obs's failure belongs to rec's deploy: a
-// platform failure (no pod time) always does; a pod's only when the pod
-// was created at or after the deploy's write. Pod times are whole
-// seconds, so the write's time is cut to its second: a pod of the
-// previous rollout created in that same second still counts, a window of
-// under a second right after a pod restart.
-func failureIsFor(obs DeploymentObservation, rec delivery.Record) bool {
-	return obs.FailureSince.IsZero() || !obs.FailureSince.Before(rec.RequestedAt.Truncate(time.Second))
 }
 
 // builtBy is the Component's build that made image: among its successful

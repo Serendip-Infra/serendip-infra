@@ -38,20 +38,15 @@ type DeploymentObservation struct {
 	// the delivery tracker finds the build that made it (spec 030).
 	Image string
 	// Failure is a pod-level reason the rollout is failing, filled by the
-	// provider only when not Ready, and only from the pods of the release
-	// being rolled out (specs/030 plan decision 14): ImagePullBackOff,
+	// provider only when not Ready, and only from the pods of the rollout
+	// of the current write (specs/030 plan decision 14; right after a
+	// write the platform can still show the previous rollout's pods, so a
+	// provider says nothing until it has caught up): ImagePullBackOff,
 	// ErrImagePull, CrashLoopBackOff, Unschedulable,
 	// CreateContainerConfigError, OOMKilled, or DeployFailed (the
 	// platform's). Read only by the delivery tracker: it never changes
 	// Ready, Reason or Message.
 	Failure string
-	// FailureSince is when the newest pod showing Failure was created;
-	// zero for a failure that isn't a pod's (DeployFailed, which the
-	// platform reports for the binding's current generation). Right after
-	// a write, the newest ReplicaSet can still be the previous rollout's,
-	// so the tracker counts a pod's failure only from a pod created at or
-	// after the deploy it would mark.
-	FailureSince time.Time
 	// RolloutPending is set by the provider when it reports Ready but the
 	// platform hasn't finished rolling out the current spec: right after
 	// a write the platform can still report the previous rollout's Ready.

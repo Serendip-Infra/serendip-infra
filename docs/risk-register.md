@@ -3962,7 +3962,7 @@ The text below is the T013 record.
   Project are asked to show deploys of deleted Components (read the
   owner from the audit log's delete row).
 
-## RP-159 — A deploy's failure and Ready must be the new rollout's, judged by pod times and the platform's rollout chain
+## RP-159 — A deploy's failure and Ready must be the new rollout's, judged by the platform's rollout chain
 
 - **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-06
   (spec 030 T014's kind check, and the go-reviewer and contract-guardian
@@ -3977,11 +3977,16 @@ The text below is the T013 record.
     14 s later. `readyAt` is set once, so the lead time would have been
     short by 14 s for good.
 - **The fixes:**
-  - A pod's failure counts only from a pod created at or after the
-    deploy's write, cut to the write's second
-    (`DeploymentObservation.FailureSince`). The platform's own
-    DeployFailed has no pod time and always counts; it's already checked
+  - Pods are read for a failure only once the platform's chain (below)
+    has caught up with the write and the workload has observed its
+    current spec, so the newest ReplicaSet is this rollout's. The
+    platform's own DeployFailed always counts; it's already checked
     against the binding's generation.
+  - A first version compared pod creation times with the write's time.
+    It was dropped: on kind the node's clock ran 13 s ahead of
+    `serendipd`'s (Docker Desktop's VM), so pods 13 s older than a write
+    looked newer. Nothing now compares the cluster's clock with
+    `serendipd`'s.
   - A Ready counts once the platform's chain has caught up
     (`RolloutPending`). It's checked until settled, once per binding (its
     release, UID and generation):
@@ -3991,18 +3996,18 @@ The text below is the T013 record.
     - the workload rolled out as `kubectl rollout status` would say.
   - The failure cache isn't reused during a binding's first 30 s.
 - **What's accepted:**
-  - **Clocks:** pod times are the cluster's, the write's time is
-    `serendipd`'s. On one machine (kind, the L480) they're the same
-    clock. On several nodes NTP keeps them within milliseconds. If
-    `serendipd`'s clock ran more than a second ahead, a new pod's real
-    failure would be ignored until the deadline (timedOut, not failed).
-    If it ran behind, a previous rollout's pod could count again.
-  - **The write's own second:** a pod of the previous rollout created
-    in that second still counts. The window is under a second.
   - **A redeploy that doesn't change the pods** (only traits or
-    routes) and lands on an old crash-looping pod runs to its deadline
-    rather than failing fast. Its pods predate it.
-  - **A pod whose creation time doesn't parse** says nothing.
+    routes) and lands on an old crash-looping pod is failed by those
+    pods. They are its pods.
+  - **A platform that can't be told by its shape** (no sync or applied
+    condition, no workload, or two) has its pods never read for a
+    failure: such a deploy runs to its deadline. Before this check its
+    pods were read regardless.
+  - **Until the chain catches up, no failure:** a failure is first seen
+    a pass or two after the platform applies the write, a few seconds
+    later than the pods show it.
+  - **Times are `serendipd`'s:** `readyAt` and `failedAt` are the
+    passes that saw them, on `serendipd`'s clock, not the cluster's.
   - **Can't tell, Ready stands:** for the Ready check, a missing
     condition (another platform version), zero or two workloads, or a
     workload that's gone leaves the platform's Ready as it was before
@@ -4023,9 +4028,14 @@ The text below is the T013 record.
     - Up to two more reads a pass (the rendered release and the
       workload) while a Deployment is Ready and its binding isn't yet
       settled. After that they stop, until the next write or restart.
-    - Every pass in a binding's first 30 s reads its failure afresh.
+    - While not Ready, a pass reads the rendered release and the
+      workload, then, once they've caught up, the ReplicaSets and the
+      pods. Every pass in a binding's first 30 s reads afresh, and so
+      does every pass while the platform hasn't caught up or a read
+      failed. Only an answer read from a caught-up platform is reused
+      for 30 s.
   - **Quota:** a ResourceQuota that blocks the pods is reported by the
     platform as degraded, so the deploy is failed, not slow.
-- **Revisit:** if multi-node installs show skewed clocks (compare with a
-  cluster-sourced time instead), or if the platform gains a Ready that
-  waits for its workload's rollout (drop the check).
+- **Revisit:** if the platform gains a Ready that waits for its
+  workload's rollout (drop the check), or if the chain's ordering
+  assumption shows wrong.

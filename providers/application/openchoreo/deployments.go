@@ -334,7 +334,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	if !ready {
 		// Why the rollout is failing, for the delivery tracker only (spec
 		// 030 decision 14): it never changes Ready, Reason or Message.
-		obs.Failure, obs.FailureSince = p.cachedFailure(ctx, d, env, reason, stamp)
+		obs.Failure = p.cachedFailure(ctx, d, env, binding, release, reason, stamp)
 		// Only a binding still on its way is explained as waiting: a real
 		// failure keeps its own reason.
 		if reason == reconcile.ReasonProgressing {
