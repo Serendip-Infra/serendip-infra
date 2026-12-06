@@ -1214,6 +1214,50 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   its `core/` changes. Fix their findings.
 - **Files:** as found.
 - **Verify:** both PASS, and `go test ./...` is green.
+- **Done as** (2026-12-06), over `71e0a5e..07b600c`. contract-guardian
+  PASS, and PASS again on the fixes; `check-imports.sh` clean.
+  go-reviewer found no must-fix in either pass, and its findings are
+  fixed. `go test ./...` is green apart from `TestMaskClassesLinear`,
+  the timing flake tracked in #480, which passes alone.
+  - **Scope leaks (criterion 29):**
+    - Cost groups name a Project, Application, Environment or Component
+      only where it's beneath the scope or the caller may read it
+      (`costVisibility`, and `GET /v1/costs` is now `readsOthers`).
+    - A group of a resource the caller can't read keeps its costs under
+      a `hidden-N` ID, named `(hidden)`.
+    - Delivery records leave out an Environment the caller can't read.
+      A Deployment's ID is kept: it places the Application's own
+      Component.
+    - For a caller who can't read the Project, the Environment 400s say
+      neither why no default was chosen nor whether a named one is the
+      Project's.
+  - **Bounded reads:**
+    - `store.DeliveryQuery.Limit`; `GET /v1/deliveries` reads 1 001
+      records. Its "complete from" note is left out when every record
+      read was rebuilt.
+    - `sqlite.ResourcesExisting` gives one "deleted" lookup per answer.
+  - **Smaller:**
+    - Both handlers share `badQuery`, `failQuery` (`errors.As`) and
+      `dayPeriod` (`api/insights_query.go`).
+    - A future `from` is now a 400 on the cost routes too; it used to be
+      an empty period.
+    - Units-only groups order by CPU, then memory shares.
+    - Coverage hours are rounded, and `prorateDuration` replaces a bare
+      cast.
+  - **Answered, not changed:**
+    - The insights read every Incident (closed ones are kept a year)
+      and an Application's records with no end (RP-161, amended).
+    - A cost answer is computed per request (RP-162).
+    - `Prorate`'s doc already covers a negative amount.
+  - **Tests:**
+    - an Application's and an Environment's readers of costs;
+    - another Project's Environment or Application refused;
+    - a future `from`, and today alone;
+    - the records' Environment hidden, and the 400s;
+    - truncation, with a rebuilt record first and with every record
+      read rebuilt;
+    - `ListLimit`, `ResourcesExisting` and `UnitsOnlyOrderByShares` in
+      core.
 
 ## M6: Budgets
 

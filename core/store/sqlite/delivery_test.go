@@ -3,6 +3,7 @@ package sqlite_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -186,5 +187,22 @@ func TestDeliveries_ListAndPurge(t *testing.T) {
 	}
 	if left, _ := d.List(ctx, store.DeliveryQuery{}); len(left) != 2 {
 		t.Errorf("left %d records, want 2", len(left))
+	}
+}
+
+// T021: Limit reads the earliest records only; 0 reads them all.
+func TestDeliveries_ListLimit(t *testing.T) {
+	sdb := openMigrated(t)
+	db, d := sqlite.NewDB(sdb), sqlite.NewDeliveries(sdb)
+	ctx := context.Background()
+	for i := range 4 {
+		openDelivery(t, db, d, deliveryRecord(fmt.Sprintf("dep-%d", i), t0.Add(time.Duration(3-i)*time.Hour)))
+	}
+	got, err := d.List(ctx, store.DeliveryQuery{From: t0, Limit: 2})
+	if err != nil || len(got) != 2 || got[0].Deployment != "dep-3" || got[1].Deployment != "dep-2" {
+		t.Fatalf("List(limit 2) = %+v, %v; want dep-3, dep-2", got, err)
+	}
+	if all, err := d.List(ctx, store.DeliveryQuery{From: t0}); err != nil || len(all) != 4 {
+		t.Fatalf("List(no limit) = %d, %v", len(all), err)
 	}
 }

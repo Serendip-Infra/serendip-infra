@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -201,6 +202,39 @@ func ResourceExists(ctx context.Context, db *sql.DB, kind resource.Kind, id stri
 		return false, fmt.Errorf("sqlite: look up %s %s: %w", kind, id, err)
 	}
 	return n > 0, nil
+}
+
+// ResourcesExisting reports which of ids are stored as kind: the IDs
+// found, as a set. It asks in batches, so a long list is a few queries.
+func ResourcesExisting(ctx context.Context, db *sql.DB, kind resource.Kind, ids []string) (map[string]bool, error) {
+	const batch = 500
+	out := make(map[string]bool, len(ids))
+	for start := 0; start < len(ids); start += batch {
+		part := ids[start:min(start+batch, len(ids))]
+		args := make([]any, 0, len(part)+1)
+		args = append(args, string(kind))
+		for _, id := range part {
+			args = append(args, id)
+		}
+		rows, err := db.QueryContext(ctx, `SELECT id FROM resources WHERE kind = ? AND id IN (?`+strings.Repeat(",?", len(part)-1)+`)`, args...)
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: look up %s: %w", kind, err)
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("sqlite: look up %s: %w", kind, err)
+			}
+			out[id] = true
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, fmt.Errorf("sqlite: look up %s: %w", kind, err)
+		}
+	}
+	return out, nil
 }
 
 // ResourceHead returns the name and resourceVersion of any kind's resource,

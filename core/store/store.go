@@ -381,4 +381,7 @@ type DeliveryRecord struct {
 type DeliveryQuery struct {
 	From, To                                             time.Time
 	ProjectID, ApplicationID, ComponentID, EnvironmentID string
+	// Limit bounds how many records are read, the earliest first; 0 is
+	// no bound.
+	Limit int
 }

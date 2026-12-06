@@ -585,17 +585,21 @@ func Analyze(ctx context.Context, src Source, q Query) (Result, error) {
 		if c == nil || c.sight == 0 {
 			continue
 		}
-		span := cost.Micro(int64(hours) * int64(time.Hour))
-		res.Coverage.Observed += time.Duration(cost.Prorate(span, c.covered, c.sight))
-		res.Coverage.Priced += time.Duration(cost.Prorate(span, c.priced, c.sight))
+		span := time.Duration(hours) * time.Hour
+		res.Coverage.Observed += prorateDuration(span, c.covered, c.sight)
+		res.Coverage.Priced += prorateDuration(span, c.priced, c.sight)
 	}
 
 	for _, g := range groups {
 		res.Money.Add(g.Money)
 		res.Groups = append(res.Groups, *g)
 	}
+	// The costliest first; with nothing priced, the largest shares first.
 	slices.SortFunc(res.Groups, func(a, b Group) int {
-		return cmp.Or(cmp.Compare(b.Money.Amount, a.Money.Amount), cmp.Compare(a.Key, b.Key))
+		return cmp.Or(cmp.Compare(b.Money.Amount, a.Money.Amount),
+			cmp.Compare(b.Units.Shares.CPUMilli, a.Units.Shares.CPUMilli),
+			cmp.Compare(b.Units.Shares.MemoryBytes, a.Units.Shares.MemoryBytes),
+			cmp.Compare(a.Key, b.Key))
 	})
 	if res.Root {
 		for _, l := range []Line{res.Platform, res.Unattributed, res.Idle} {
@@ -721,4 +725,11 @@ func floorDiv(a, b int64) int64 {
 		q--
 	}
 	return q
+}
+
+// prorateDuration is d × part ÷ whole, with cost.Prorate's exact integer
+// arithmetic (a Duration is an int64 count of nanoseconds, as a Micro is
+// of millionths).
+func prorateDuration(d time.Duration, part, whole int64) time.Duration {
+	return time.Duration(cost.Prorate(cost.Micro(d), part, whole))
 }

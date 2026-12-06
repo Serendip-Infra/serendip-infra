@@ -470,7 +470,7 @@ func insightsRoutes() map[string]rule {
 		"PUT /v1/insights/settings": {action: policy.Action{Name: policy.ActionInsightsSettingsWrite}, target: targetRoot},
 		// The cost analysis is decided at its scope; the nodes are the
 		// platform's, so they're decided at "/".
-		"GET /v1/costs":       {action: policy.Action{Name: policy.ActionCostsRead}, target: targetCostScope},
+		"GET /v1/costs":       {action: policy.Action{Name: policy.ActionCostsRead}, target: targetCostScope, readsOthers: true},
 		"GET /v1/costs/nodes": {action: policy.Action{Name: policy.ActionCostsRead}, target: targetRoot},
 		// The delivery routes link Builds and Incidents: readsOthers puts
 		// the read filter on the context, so only those the caller may

@@ -4131,11 +4131,35 @@ The text below is the T013 record.
     requested just before the period and Ready inside it counts, and a
     later deploy can show recovery. One Ready more than a day after its
     request, from before the period, isn't counted.
-  - **`GET /v1/deliveries` doesn't page:** the period (at most 400 days)
-    bounds it. 13 months at 20 deploys a day across the install is about
-    7 900 records, all of one Application at most.
+  - **`GET /v1/deliveries` doesn't page:** it reads at most 1 001
+    records (the earliest first) and lists 1 000, marked `truncated`
+    (T021). Its "complete from" note assumes the rebuilt records come
+    before any live one, which holds while the backfill rebuilds only
+    deploys from before tracking began (T016); when all those read are
+    rebuilt, the note is left out. The insights answer reads an Application's records in one
+    Environment with no bound: 13 months at 20 deploys a day is about
+    7 900.
+  - **Incidents are kept a year** (`reconcile.IncidentRetention`), so the
+    full list is about what a long period reads anyway (T021).
 - **Why accepted:** Incidents are tens to hundreds on the target
   installs, and a Project's tree is small. Milliseconds.
 - **Revisit:** if the insights answer gets slow on a store with
   thousands of Incidents (filter by `openedAt` in SQL first), or if an
   Application's records outgrow one answer (page like the approvals).
+
+## RP-162 — A cost answer is computed from the hourly rows on every request
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-06 (spec 030
+  T021, go-reviewer).
+- **What:** `GET /v1/costs` and `GET /v1/costs/nodes` run
+  `analysis.Analyze` on each request: each hour of the period prices
+  every node (electricity and hardware) against every expense, then the
+  categories walk the hours and expenses again. A 400-day period is
+  about 9 600 hours times nodes times expenses. `/v1/costs/nodes` pays
+  the whole analysis to build its node view. Nothing is cached.
+- **Why accepted:** the target installs have one to a few nodes and tens
+  of expenses, and the rows older than 35 days are daily. Answers are
+  read by people, not polled.
+- **Revisit:** if a year's answer takes over a second on the L480: cache
+  a closed period's result per scope and settings version, or price
+  whole days once.

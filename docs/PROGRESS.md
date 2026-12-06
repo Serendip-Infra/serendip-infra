@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 (spec 030: M1–M4 done, T013–T020 done; task
-issues #473–#479 open)
+Last updated: 2026-12-06 (spec 030: M1–M5 done, T001–T021 done; task
+issues #474–#479 open)
 
 ## Current phase
 
@@ -168,8 +168,15 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   CLI is now `~/.serendip-t018/bin/serendip.exe` (the old scratchpad
   copy was gone); `cli-login.mjs`, `t023-api.sh` and `t023-mcp.py` point
   at it.
-- **Next: T021** (M5 review: go-reviewer over the handlers,
-  contract-guardian over M5's `core/` changes).
+- **Done: T021** (#473): the M5 review. contract-guardian PASS;
+  go-reviewer found no must-fix, and its findings are fixed:
+  - scope leaks in the cost groups and the delivery records, and in
+    their 400s;
+  - bounded reads (`DeliveryQuery.Limit`, `ResourcesExisting`);
+  - a shared `dayPeriod` and `failQuery`.
+
+  RP-161 amended, RP-162 added. Notes in `tasks.md`.
+- **Next: T022** (the budget evaluator, M6).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,

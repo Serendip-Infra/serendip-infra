@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -387,5 +388,111 @@ func TestDeliveryInsights_EnvironmentNameNeedsRead(t *testing.T) {
 	env := getJSON(t, w, "tok-mixed", "/v1/insights/delivery?application="+w.id["app"]+"&"+deliveryMarch)["environment"].(map[string]any)
 	if env["id"] != w.id["prod"] || env["name"] != w.id["prod"] {
 		t.Errorf("environment = %v, want its ID as its name", env)
+	}
+}
+
+// T021: an Application's reader isn't shown the Environments of records,
+// nor why no default Environment could be chosen (criterion 29).
+func TestDeliveryRoutes_ApplicationReaderSeesNoEnvironment(t *testing.T) {
+	w := deliveryWorld(t)
+	w.grant("tok-mixed", policy.ReaderRoleID, "app")
+	path := "/v1/deliveries?application=" + w.id["app"] + "&" + deliveryMarch
+	for token, want := range map[string]bool{"tok-mixed": false, "tok-member": true} {
+		recs := getJSON(t, w, token, path)["records"].([]any)
+		if len(recs) == 0 {
+			t.Fatalf("%s: no records", token)
+		}
+		for _, r := range recs {
+			_, has := r.(map[string]any)["environment"]
+			if has != want {
+				t.Errorf("%s: record %v: environment shown = %v, want %v", token, r, has, want)
+			}
+		}
+	}
+
+	// Naming an Environment: the Application's reader gets one answer for
+	// one that isn't the Project's and one they may not read.
+	var msgs []string
+	for _, env := range []string{"nope", w.id["dev"]} {
+		got := w.do("tok-mixed", http.MethodGet, "/v1/deliveries?application="+w.id["app"]+"&environment="+env, nil)
+		if got.Code != http.StatusBadRequest {
+			t.Fatalf("environment %s: %d %s", env, got.Code, got.Body)
+		}
+		var p map[string]any
+		_ = json.Unmarshal(got.Body.Bytes(), &p)
+		msgs = append(msgs, strings.ReplaceAll(p["detail"].(string), env, "X"))
+	}
+	if msgs[0] != msgs[1] {
+		t.Errorf("the answers differ: %q, %q", msgs[0], msgs[1])
+	}
+
+	// Without a pipeline, a Project of two Environments needs one named:
+	// its reader is told why, the Application's reader isn't.
+	w2 := insightsWorld(t)
+	w2.grant("tok-mixed", policy.ReaderRoleID, "app")
+	q := "/v1/insights/delivery?application=" + w2.id["app"]
+	for token, why := range map[string]bool{"tok-mixed": false, "tok-reader": true} {
+		got := w2.do(token, http.MethodGet, q, nil)
+		if got.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %d %s", token, got.Code, got.Body)
+		}
+		if told := strings.Contains(got.Body.String(), "2 Environments"); told != why {
+			t.Errorf("%s: told the Environment count = %v: %s", token, told, got.Body)
+		}
+	}
+}
+
+// T021: the records route reads one more than it lists, and says it cut.
+func TestDeliveryRecords_Truncated(t *testing.T) {
+	w := deliveryWorld(t)
+	ctx := context.Background()
+	if err := sqlite.NewDB(w.db).Atomically(ctx, func(tx store.Tx) error {
+		for i := range 1001 {
+			r := appRecord(w, fmt.Sprintf("bulk-%04d", i), delivery.KindNewRelease, march.Add(time.Duration(i)*time.Minute))
+			r.Deployment, r.Source, r.Via = "dep-"+r.ID, delivery.SourceLive, delivery.ViaWrite
+			if _, err := sqlite.NewDeliveries(w.db).OpenIn(ctx, tx, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m := getJSON(t, w, "tok-member", "/v1/deliveries?application="+w.id["app"]+"&"+deliveryMarch)
+	if n := len(m["records"].([]any)); n != 1000 || m["truncated"] != true {
+		t.Fatalf("records %d, truncated %v", n, m["truncated"])
+	}
+	codes := map[string]bool{}
+	for _, l := range m["limitations"].([]any) {
+		codes[l.(map[string]any)["code"].(string)] = true
+	}
+	// The rebuilt record comes first, so from when it's complete is known.
+	if !codes["truncated"] || !codes["completeFrom"] {
+		t.Errorf("limitations = %v", m["limitations"])
+	}
+
+	// When every record read was rebuilt, the live ones lie past the cut:
+	// no "complete from" is claimed.
+	w2 := deliveryWorld(t)
+	if err := sqlite.NewDB(w2.db).Atomically(ctx, func(tx store.Tx) error {
+		for i := range 1001 {
+			r := appRecord(w2, fmt.Sprintf("old-%04d", i), delivery.KindNewRelease, march.Add(time.Duration(i)*time.Second))
+			r.Deployment, r.Source, r.Via = "dep-"+r.ID, delivery.SourceAudit, delivery.ViaWrite
+			if _, err := sqlite.NewDeliveries(w2.db).OpenIn(ctx, tx, r); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m = getJSON(t, w2, "tok-member", "/v1/deliveries?application="+w2.id["app"]+"&"+deliveryMarch)
+	for _, l := range m["limitations"].([]any) {
+		if l.(map[string]any)["code"] == "completeFrom" {
+			t.Errorf("all rebuilt: limitations = %v", m["limitations"])
+		}
+	}
+	if m["truncated"] != true {
+		t.Errorf("all rebuilt: not truncated")
 	}
 }

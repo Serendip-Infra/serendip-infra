@@ -67,6 +67,12 @@
     Budget exists) and the overlapping-bill check (409) see writes in
     order. A check under the lock refuses with a `*deployRefusal`, which
     `ResourceHandler.writeStoreError` answers with its own status.
+  - Cost and delivery reads (spec 030, `costs_handler.go`,
+    `delivery_handler.go`): below a Project, name only what is beneath
+    the scope or what `mayRead` allows (`costVisibility`). That covers
+    400 messages too. Parse periods with `dayPeriod` and answer with
+    `failQuery`. Never read a list without a bound when the answer is cut
+    (`DeliveryQuery.Limit`).
   - A singleton kind (the heartbeat) has no `{id}`: its DELETE uses
     `targetSingleton`, which looks up the one resource so the Approval
     names it. List it in `singletonKinds` so approval requests can name it.

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/cost"
+	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -201,5 +202,98 @@ func TestCosts_Nodes(t *testing.T) {
 	// rest of the day is hardware with no running node.
 	if c["hardware"] != 24.0 || c["observed"] != 1.0 || c["unobserved"] != 1.0 || c["noRunningNode"] != 22.0 {
 		t.Fatalf("cost = %v", c)
+	}
+}
+
+// T021: below a Project, a group names only what the caller may read. An
+// Application's reader sees its own Deployment's costs, but not the
+// Project's name or the Environment it runs in; the Project's reader sees
+// both.
+func TestCosts_ApplicationReaderSeesOnlyReadableNames(t *testing.T) {
+	w := insightsWorld(t)
+	w.grant("tok-mixed", policy.ReaderRoleID, "app")
+	w.grant("tok-nobody", policy.ReaderRoleID, "dev")
+	at := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	q := cost.Quantities{CPUMilli: 1000, MemoryBytes: 1 << 30}
+	s := store.CostSample{
+		At: at.Add(time.Hour), From: at,
+		Nodes: []store.CostNodeInterval{{
+			CostNodeRef: store.CostNodeRef{UID: nodeA, Name: "n1"}, Capacity: q, Allocatable: q,
+			Lines: []store.CostLine{{Holder: "dep-x", Requests: q, Shares: q}},
+		}},
+		Seen: []store.CostNodeRef{{UID: nodeA, Name: "n1"}},
+		Holders: []store.CostHolder{{DeploymentID: "dep-x", ComponentID: w.id["web"], ComponentName: "web",
+			ApplicationID: w.id["app"], ApplicationName: "app", EnvironmentID: w.id["dev"], EnvironmentName: "dev",
+			ProjectID: w.id["projA"], ProjectName: "projA"}},
+	}
+	if _, err := sqlite.NewCosts(w.db).ApplySample(context.Background(), s); err != nil {
+		t.Fatal(err)
+	}
+	path := "/v1/costs?scope=Application/" + w.id["app"] + "&groupBy=deployment&" + costMarch
+	group := func(token string) map[string]any {
+		groups := costAnswer(t, w, token, path)["groups"].([]any)
+		if len(groups) != 1 {
+			t.Fatalf("%s: groups = %v", token, groups)
+		}
+		return groups[0].(map[string]any)
+	}
+	g := group("tok-mixed")
+	if g["project"] != nil || g["environment"] != nil || g["application"] == nil || g["name"] != "web in a hidden Environment" {
+		t.Errorf("the Application's reader: %v", g)
+	}
+	g = group("tok-member")
+	if g["project"] == nil || g["environment"] == nil || g["name"] != "web in dev" {
+		t.Errorf("the Project's reader: %v", g)
+	}
+	// Grouped by Project or Environment, the Application's reader gets
+	// the costs under a stand-in ID, with no name.
+	for _, by := range []string{"project", "environment"} {
+		groups := costAnswer(t, w, "tok-mixed", "/v1/costs?scope=Application/"+w.id["app"]+"&groupBy="+by+"&"+costMarch)["groups"].([]any)
+		if len(groups) != 1 {
+			t.Fatalf("by %s: %v", by, groups)
+		}
+		g := groups[0].(map[string]any)
+		if g["id"] != "hidden-1" || g["name"] != "(hidden)" || g["usage"] == nil {
+			t.Errorf("by %s: %v", by, g)
+		}
+	}
+	// An Environment's reader: the Deployment's Component and its
+	// Application are hidden, the Environment isn't.
+	g = costAnswer(t, w, "tok-nobody", "/v1/costs?scope=Environment/"+w.id["dev"]+"&groupBy=deployment&"+costMarch)["groups"].([]any)[0].(map[string]any)
+	if g["application"] != nil || g["project"] != nil || g["environment"] == nil || g["name"] != "(hidden) in dev" {
+		t.Errorf("the Environment's reader: %v", g)
+	}
+}
+
+// T021: a Project's reader can't read another Project's Environment, and
+// a period runs no further than today.
+func TestCosts_ScopeAndPeriodEdges(t *testing.T) {
+	w := insightsWorld(t)
+	envB, err := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](w.db, resource.KindEnvironment).Create(context.Background(),
+		resource.Environment{Metadata: resource.Metadata{Name: "envB", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindProject, ID: w.id["projB"]}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.expect("tok-member", http.MethodGet, "/v1/costs?scope=Environment/"+envB.Metadata.ID+"&"+costMarch, nil, http.StatusForbidden)
+	w.expect("tok-member", http.MethodGet, "/v1/costs?scope=Application/"+w.id["appB"]+"&"+costMarch, nil, http.StatusForbidden)
+	w.expect("tok-owner", http.MethodGet, "/v1/costs?from=2999-01-01&to=2999-01-02", nil, http.StatusBadRequest)
+
+	// Today alone: a period from midnight to the current hour, empty in
+	// the first hour, never one that ends before it starts.
+	today := time.Now().UTC().Format(resource.DateLayout)
+	m := costAnswer(t, w, "tok-owner", "/v1/costs?from="+today+"&to="+today)
+	from, err := time.Parse(time.RFC3339, m["from"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	to, err := time.Parse(time.RFC3339, m["to"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if to.Before(from) || from.Format(resource.DateLayout) != today {
+		t.Errorf("today: from %v, to %v", m["from"], m["to"])
+	}
+	if len(m["groups"].([]any)) != 0 {
+		t.Errorf("an unsampled today has groups: %v", m["groups"])
 	}
 }

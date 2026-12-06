@@ -128,7 +128,7 @@ func (d *Deliveries) Advance(ctx context.Context, r delivery.Record) error {
 
 // Of reads one Deployment's records. See store.DeliveryStore.
 func (d *Deliveries) Of(ctx context.Context, deploymentID string) ([]store.DeliveryRecord, error) {
-	return d.query(ctx, `deployment_id = ?`, deploymentID)
+	return d.query(ctx, `deployment_id = ?`, 0, deploymentID)
 }
 
 // List reads records in a period and scope. See store.DeliveryStore.
@@ -148,15 +148,22 @@ func (d *Deliveries) List(ctx context.Context, q store.DeliveryQuery) ([]store.D
 			args = append(args, f.val)
 		}
 	}
-	return d.query(ctx, strings.Join(where, " AND "), args...)
+	return d.query(ctx, strings.Join(where, " AND "), q.Limit, args...)
 }
 
-func (d *Deliveries) query(ctx context.Context, where string, args ...any) ([]store.DeliveryRecord, error) {
+// query reads the records matching where, the earliest first, at most
+// limit of them when limit > 0.
+func (d *Deliveries) query(ctx context.Context, where string, limit int, args ...any) ([]store.DeliveryRecord, error) {
+	tail := ""
+	if limit > 0 {
+		tail = " LIMIT ?"
+		args = append(args, limit)
+	}
 	rows, err := d.db.QueryContext(ctx, `
 		SELECT id, deployment_id, component_id, environment_id, application_id, project_id,
 			via, source, kind, requested_release, deployment_version, release, build, requested_at,
 			committed_at, ready_at, deadline_at, failed_at, superseded_at, supersede_cause, rolled_back_by
-		FROM delivery WHERE `+where+` ORDER BY requested_at, id`, args...)
+		FROM delivery WHERE `+where+` ORDER BY requested_at, id`+tail, args...)
 	if err != nil {
 		return nil, fmt.Errorf("sqlite: read deliveries: %w", err)
 	}

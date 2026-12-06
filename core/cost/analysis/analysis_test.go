@@ -397,3 +397,19 @@ func TestNoNodeStorage(t *testing.T) {
 		t.Fatalf("money = %d", r.Money.Amount)
 	}
 }
+
+// T021: with nothing priced, the groups with the largest shares come
+// first, not the lowest key.
+func TestUnitsOnlyOrderByShares(t *testing.T) {
+	f := &fakeSource{progress: []store.CostNodeProgress{progress("uid-1", march, march.Add(time.Hour))}}
+	hour(f, marchH, "uid-1", 3600)
+	for i := range f.rows {
+		if f.rows[i].Holder == "dep-b" {
+			f.rows[i].Shares.CPUMilli *= 2
+		}
+	}
+	r := analyze(t, f, Query{From: march, To: march.Add(time.Hour)})
+	if len(r.Groups) != 2 || r.Groups[0].Key != "p-b" {
+		t.Fatalf("groups = %+v, want p-b (the larger) first", r.Groups)
+	}
+}

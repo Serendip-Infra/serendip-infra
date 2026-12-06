@@ -11,7 +11,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/delivery"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -113,22 +112,8 @@ func deliveryScope(r *http.Request) (resource.Scope, bool) {
 	return resource.Scope{}, false
 }
 
-// badDeliveryQuery is a 400, as badCostQuery is for the cost routes.
-type badDeliveryQuery struct{ err error }
-
-func (b badDeliveryQuery) Error() string { return b.err.Error() }
-
-func badDelivery(format string, args ...any) error {
-	return badDeliveryQuery{fmt.Errorf(format, args...)}
-}
-
 func (h *deliveryHandler) fail(w http.ResponseWriter, r *http.Request, err error) {
-	var b badDeliveryQuery
-	if errors.As(err, &b) {
-		WriteProblem(w, http.StatusBadRequest, "invalid query", b.Error(), audit.RequestIDFrom(r.Context()))
-		return
-	}
-	writeStoreErr(w, r, err)
+	failQuery(w, r, err)
 }
 
 // period reads from and to, UTC days (to included), defaulting to the
@@ -137,34 +122,14 @@ func (h *deliveryHandler) fail(w http.ResponseWriter, r *http.Request, err error
 func (h *deliveryHandler) period(r *http.Request) (delivery.Period, error) {
 	now := h.now().UTC()
 	today := delivery.Day(now)
-	p := delivery.Period{From: today.AddDate(0, 0, 1-defaultDeliveryDays), To: today.AddDate(0, 0, 1)}
-	if v := r.URL.Query().Get("from"); v != "" {
-		d, err := resource.ParseDay(v)
-		if err != nil {
-			return p, badDelivery("from: a date as YYYY-MM-DD (a UTC day)")
-		}
-		p.From = d
+	from, to, err := dayPeriod(r, today, today.AddDate(0, 0, 1-defaultDeliveryDays), maxDeliveryDays)
+	if err != nil {
+		return delivery.Period{}, err
 	}
-	if v := r.URL.Query().Get("to"); v != "" {
-		d, err := resource.ParseDay(v)
-		if err != nil {
-			return p, badDelivery("to: a date as YYYY-MM-DD (a UTC day, included)")
-		}
-		p.To = d.AddDate(0, 0, 1)
+	if to.After(now) {
+		to = now
 	}
-	if p.From.After(today) {
-		return p, badDelivery("from: not in the future")
-	}
-	if !p.To.After(p.From) {
-		return p, badDelivery("to: on or after from")
-	}
-	if p.To.Sub(p.From) > maxDeliveryDays*24*time.Hour {
-		return p, badDelivery("from, to: at most %d days", maxDeliveryDays)
-	}
-	if p.To.After(now) {
-		p.To = now
-	}
-	return p, nil
+	return delivery.Period{From: from, To: to}, nil
 }
 
 // projectOf is the Project an Application belongs to, or "" for none.
@@ -215,19 +180,41 @@ func (h *deliveryHandler) environment(ctx context.Context, project resource.Proj
 		return envChoice{}, err
 	}
 	c := envChoice{ID: named, Chosen: named != ""}
+	// What the Project holds (its pipeline, its Environments) is said only
+	// to a caller who may read it: anyone else can't tell an Environment
+	// that isn't the Project's from one they may not read.
+	projectRead, err := mayRead(ctx, resource.KindProject, project.Metadata.ID)
+	if err != nil {
+		return envChoice{}, err
+	}
+	noDefault := func(why string, args ...any) error {
+		if !projectRead {
+			return badQueryf("environment: required: no default Environment could be chosen")
+		}
+		return badQueryf("environment: required: "+why, args...)
+	}
 	switch {
 	case named != "":
-		if !slices.Contains(envs, named) {
-			return c, badDelivery("environment: %s isn't an Environment of the Project", named)
+		ok := slices.Contains(envs, named)
+		if ok && !projectRead {
+			if ok, err = mayRead(ctx, resource.KindEnvironment, named); err != nil {
+				return c, err
+			}
+		}
+		if !ok && !projectRead {
+			return c, badQueryf("environment: %s isn't an Environment of the Project that you may read", named)
+		}
+		if !ok {
+			return c, badQueryf("environment: %s isn't an Environment of the Project", named)
 		}
 	case len(project.Spec.Pipeline.Paths) > 0:
 		if c.ID = project.Spec.Pipeline.Last(envs); c.ID == "" {
-			return c, badDelivery("environment: required: none of the pipeline's last stages exists")
+			return c, noDefault("none of the pipeline's last stages exists")
 		}
 	case len(envs) == 1:
 		c.ID = envs[0]
 	default:
-		return c, badDelivery("environment: required: the Project has no pipeline and %d Environments", len(envs))
+		return c, noDefault("the Project has no pipeline and %d Environments", len(envs))
 	}
 	c.Name = c.ID
 	ok, err := mayRead(ctx, resource.KindEnvironment, c.ID)
@@ -318,7 +305,7 @@ func (h *deliveryHandler) list(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	scope, ok := deliveryScope(r)
 	if !ok || scope.Kind != resource.KindApplication {
-		h.fail(w, r, badDelivery("application: required, an Application's ID"))
+		h.fail(w, r, badQueryf("application: required, an Application's ID"))
 		return
 	}
 	p, err := h.period(r)
@@ -332,7 +319,8 @@ func (h *deliveryHandler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := deliveriesAnswer{Application: costRef{app.Metadata.ID, app.Metadata.Name}, From: p.From, To: p.To, Records: []deliveryRecordView{}}
-	q := store.DeliveryQuery{From: p.From, To: p.To, ApplicationID: app.Metadata.ID}
+	// One more than is listed, to know there are more.
+	q := store.DeliveryQuery{From: p.From, To: p.To, ApplicationID: app.Metadata.ID, Limit: maxDeliveryRecords + 1}
 	if named := r.URL.Query().Get("environment"); named != "" {
 		project, err := h.applicationProject(ctx, app.Metadata.ID)
 		if err != nil {
@@ -358,8 +346,15 @@ func (h *deliveryHandler) list(w http.ResponseWriter, r *http.Request) {
 		plain = append(plain, rec.Record)
 	}
 	out.Limitations = []delivery.Limitation{{Code: "counted", Text: countedNote}, {Code: "evidence", Text: evidenceNote}}
-	out.Limitations = append(out.Limitations, completeFrom(delivery.CompleteFrom(plain))...)
-	if len(recs) > maxDeliveryRecords {
+	// The records read are the earliest, and rebuilt ones come before any
+	// live one, so the first live record read is the first in the period.
+	// When every record read was rebuilt, the live ones (if any) lie past
+	// the cut: say nothing rather than "none recorded".
+	truncated := len(recs) > maxDeliveryRecords
+	if from, partial := delivery.CompleteFrom(plain); !truncated || !from.IsZero() || !partial {
+		out.Limitations = append(out.Limitations, completeFrom(from, partial)...)
+	}
+	if truncated {
 		recs, out.Truncated = recs[:maxDeliveryRecords], true
 		out.Limitations = append(out.Limitations, delivery.Limitation{Code: "truncated",
 			Text: fmt.Sprintf("only the first %d records are listed; ask for a shorter period", maxDeliveryRecords)})
@@ -383,7 +378,7 @@ func (h *deliveryHandler) applicationProject(ctx context.Context, appID string) 
 		return resource.Project{}, err
 	}
 	if id == "" {
-		return resource.Project{}, badDelivery("application: the Application belongs to no Project, so it has no Environments")
+		return resource.Project{}, badQueryf("application: the Application belongs to no Project, so it has no Environments")
 	}
 	return h.projects.Get(ctx, id)
 }
@@ -406,7 +401,7 @@ func (h *deliveryHandler) insights(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	scope, ok := deliveryScope(r)
 	if !ok {
-		h.fail(w, r, badDelivery("application or project: one of them, an ID"))
+		h.fail(w, r, badQueryf("application or project: one of them, an ID"))
 		return
 	}
 	p, err := h.period(r)
@@ -477,7 +472,10 @@ func (h *deliveryHandler) insights(w http.ResponseWriter, r *http.Request) {
 // insights use: Incident resolution counts those opened in it, and a
 // deploy's context those opened while its release ran, after its readyAt
 // in the period. Read permission is decided later, only for the ones that
-// bear on an Application (RP-161).
+// bear on an Application (RP-161). It reads every stored Incident and
+// filters here: openedAt is in the status document, not a column, and
+// closed Incidents are kept a year (reconcile.IncidentRetention), about
+// what a long period reads anyway (RP-161).
 func (h *deliveryHandler) incidentsIn(ctx context.Context, p delivery.Period) ([]resource.Incident, error) {
 	all, err := h.incidents.List(ctx, store.ListOptions{})
 	if err != nil {
@@ -542,7 +540,9 @@ func (h *deliveryHandler) appInsight(ctx context.Context, l *lookups, appID stri
 	}
 	// Records from a day before the period to now: the period's deploys,
 	// those Ready inside it, and the later deploys that recovered or
-	// rolled them back.
+	// rolled them back. No end and no limit: a deploy's outcome can be
+	// settled by any later one, and it's one Application in one
+	// Environment.
 	recs, err := h.records.List(ctx, store.DeliveryQuery{From: p.From.Add(-readyLookback), ApplicationID: appID, EnvironmentID: env.ID})
 	if err != nil {
 		return appInsightView{}, err
@@ -703,7 +703,17 @@ func (h *deliveryHandler) recordView(ctx context.Context, l *lookups, r store.De
 	if err != nil {
 		return deliveryRecordView{}, err
 	}
-	v := deliveryRecordView{ID: r.ID, Deployment: r.Deployment, Component: costRef{r.Component, name}, Environment: r.Environment,
+	// The Environment is named only where the caller may read it: an
+	// Application's reader may not read every Environment of its Project.
+	// The Deployment's ID is shown: it places the Application's own
+	// Component, and deliveries/read is decided at the Application.
+	env := ""
+	if ok, err := l.mayRead(ctx, resource.KindEnvironment, r.Environment); err != nil {
+		return deliveryRecordView{}, err
+	} else if ok {
+		env = r.Environment
+	}
+	v := deliveryRecordView{ID: r.ID, Deployment: r.Deployment, Component: costRef{r.Component, name}, Environment: env,
 		Release: r.Release, RequestedRelease: r.RequestedRelease, Kind: r.Kind, Source: r.Source, Via: r.Via,
 		Outcome: r.Outcome(), Failed: r.HasFailed(), RequestedAt: r.RequestedAt,
 		CommittedAt: timePtr(r.CommittedAt), ReadyAt: timePtr(r.ReadyAt), DeadlineAt: timePtr(r.DeadlineAt),
@@ -762,10 +772,11 @@ type buildLinkView struct {
 }
 
 type deliveryRecordView struct {
-	ID               string           `json:"id"`
-	Deployment       string           `json:"deployment"`
-	Component        costRef          `json:"component"`
-	Environment      string           `json:"environment"`
+	ID         string  `json:"id"`
+	Deployment string  `json:"deployment"`
+	Component  costRef `json:"component"`
+	// Environment is empty when the caller may not read it.
+	Environment      string           `json:"environment,omitempty"`
 	Release          string           `json:"release,omitempty"`
 	RequestedRelease string           `json:"requestedRelease,omitempty"`
 	Build            *buildLinkView   `json:"build,omitempty"`

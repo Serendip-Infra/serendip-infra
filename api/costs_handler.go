@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/cost"
 	"github.com/serendip-infra/serendip-infra/core/cost/analysis"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -39,10 +38,10 @@ type costsHandler struct {
 	costs    analysis.Source
 	settings store.Store[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus]
 	expenses store.Store[resource.ExpenseSpec, resource.ExpenseStatus]
-	// exists reports whether a resource is still stored, for the
-	// "deleted" mark on a group.
-	exists func(ctx context.Context, kind resource.Kind, id string) (bool, error)
-	now    func() time.Time
+	// existing reports which of ids are still stored, for the "deleted"
+	// mark on a group: one lookup an answer.
+	existing func(ctx context.Context, kind resource.Kind, ids []string) (map[string]bool, error)
+	now      func() time.Time
 }
 
 func registerCosts(mux Mux, db *sql.DB) {
@@ -50,8 +49,8 @@ func registerCosts(mux Mux, db *sql.DB) {
 		costs:    sqlite.NewCosts(db),
 		settings: sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings),
 		expenses: sqlite.NewStore[resource.ExpenseSpec, resource.ExpenseStatus](db, resource.KindExpense),
-		exists: func(ctx context.Context, kind resource.Kind, id string) (bool, error) {
-			return sqlite.ResourceExists(ctx, db, kind, id)
+		existing: func(ctx context.Context, kind resource.Kind, ids []string) (map[string]bool, error) {
+			return sqlite.ResourcesExisting(ctx, db, kind, ids)
 		},
 		now: time.Now,
 	}).Register(mux)
@@ -93,34 +92,16 @@ func costFilter(s resource.Scope) store.CostFilter {
 
 // period reads from and to, UTC days (to inclusive), defaulting to this
 // month so far. The end is clamped to the start of the current hour: an
-// hour still being sampled isn't over.
+// hour still being sampled isn't over. A period of today only, read in
+// its first hour, is empty (from == to).
 func (h *costsHandler) period(r *http.Request) (from, to time.Time, err error) {
 	now := h.now().UTC()
-	today := cost.Day(now)
-	from, to = cost.MonthStart(now), today.AddDate(0, 0, 1)
-	if v := r.URL.Query().Get("from"); v != "" {
-		if from, err = resource.ParseDay(v); err != nil {
-			return from, to, fmt.Errorf("from: a date as YYYY-MM-DD (a UTC day)")
-		}
+	from, to, err = dayPeriod(r, cost.Day(now), cost.MonthStart(now), maxCostDays)
+	if err != nil {
+		return from, to, err
 	}
-	if v := r.URL.Query().Get("to"); v != "" {
-		d, err := resource.ParseDay(v)
-		if err != nil {
-			return from, to, fmt.Errorf("to: a date as YYYY-MM-DD (a UTC day, included)")
-		}
-		to = d.AddDate(0, 0, 1)
-	}
-	if !to.After(from) {
-		return from, to, fmt.Errorf("to: on or after from")
-	}
-	if to.Sub(from) > maxCostDays*24*time.Hour {
-		return from, to, fmt.Errorf("from, to: at most %d days", maxCostDays)
-	}
-	if now := cost.Hour(now); to.After(now) {
-		to = now
-	}
-	if to.Before(from) {
-		to = from
+	if hour := cost.Hour(now); to.After(hour) {
+		to = hour
 	}
 	return from, to, nil
 }
@@ -130,7 +111,7 @@ func (h *costsHandler) period(r *http.Request) (from, to time.Time, err error) {
 func (h *costsHandler) query(r *http.Request, filter store.CostFilter, by analysis.GroupBy) (analysis.Query, resource.InsightsSettingsSpec, error) {
 	from, to, err := h.period(r)
 	if err != nil {
-		return analysis.Query{}, resource.InsightsSettingsSpec{}, badCostQuery{err}
+		return analysis.Query{}, resource.InsightsSettingsSpec{}, err
 	}
 	ctx := r.Context()
 	s, _, err := insightsSettings(ctx, h.settings)
@@ -152,22 +133,14 @@ func (h *costsHandler) query(r *http.Request, filter store.CostFilter, by analys
 	return q, s.Spec, nil
 }
 
-type badCostQuery struct{ err error }
-
-func (b badCostQuery) Error() string { return b.err.Error() }
-
 func (h *costsHandler) fail(w http.ResponseWriter, r *http.Request, err error) {
-	if b, ok := err.(badCostQuery); ok {
-		WriteProblem(w, http.StatusBadRequest, "invalid query", b.Error(), audit.RequestIDFrom(r.Context()))
-		return
-	}
-	writeStoreErr(w, r, err)
+	failQuery(w, r, err)
 }
 
 func (h *costsHandler) analyze(w http.ResponseWriter, r *http.Request) {
 	scope, ok := costScope(r.URL.Query().Get("scope"))
 	if !ok {
-		h.fail(w, r, badCostQuery{fmt.Errorf("scope: / or Project/{id}, Application/{id}, Environment/{id}")})
+		h.fail(w, r, badQueryf("scope: / or Project/{id}, Application/{id}, Environment/{id}"))
 		return
 	}
 	by := analysis.GroupBy(r.URL.Query().Get("groupBy"))
@@ -177,7 +150,7 @@ func (h *costsHandler) analyze(w http.ResponseWriter, r *http.Request) {
 	case by == "":
 		by = analysis.ByDeployment
 	case by == analysis.ByNode && !scope.IsRoot():
-		h.fail(w, r, badCostQuery{fmt.Errorf("groupBy: node is only at scope /")})
+		h.fail(w, r, badQueryf("groupBy: node is only at scope /"))
 		return
 	}
 	valid := false
@@ -185,7 +158,7 @@ func (h *costsHandler) analyze(w http.ResponseWriter, r *http.Request) {
 		valid = valid || g == by
 	}
 	if !valid {
-		h.fail(w, r, badCostQuery{fmt.Errorf("groupBy: one of deployment, component, application, environment, project, node")})
+		h.fail(w, r, badQueryf("groupBy: one of deployment, component, application, environment, project, node"))
 		return
 	}
 	q, spec, err := h.query(r, costFilter(scope), by)
@@ -230,7 +203,7 @@ func (h *costsHandler) nodes(w http.ResponseWriter, r *http.Request) {
 	for _, n := range res.Nodes {
 		v := costNodeView{UID: n.UID, Name: n.Name, Seen: n.Seen,
 			Capacity: unitsOf(n.Capacity), Allocatable: unitsOf(n.Allocatable), Overcommitment: unitsOf(n.Overcommitment),
-			CoveredHours: n.Covered.Hours(), PricedHours: n.PricedHours, Lines: map[string]unitView{}}
+			CoveredHours: round6(n.Covered.Hours()), PricedHours: n.PricedHours, Lines: map[string]unitView{}}
 		if n.Seen {
 			first, last := n.FirstSeen.UTC(), n.LastSeen.UTC()
 			v.FirstSeen, v.LastSeen = &first, &last
@@ -487,7 +460,7 @@ func (h *costsHandler) render(ctx context.Context, scope resource.Scope, spec re
 		Labels:      map[string]cost.Label{"usage": cost.LabelMeasured},
 	}
 	el := res.Coverage.Elapsed.Hours()
-	out.Coverage = coverageView{Hours: el, ObservedHours: round6(res.Coverage.Observed.Hours()), PricedHours: round6(res.Coverage.Priced.Hours())}
+	out.Coverage = coverageView{Hours: round6(el), ObservedHours: round6(res.Coverage.Observed.Hours()), PricedHours: round6(res.Coverage.Priced.Hours())}
 	if el > 0 {
 		out.Coverage.PricedShare = round6(res.Coverage.Priced.Hours() / el)
 	}
@@ -514,8 +487,22 @@ func (h *costsHandler) render(ctx context.Context, scope resource.Scope, spec re
 		out.MoneyNote = moneyNote(res)
 		out.Labels["cost"] = cost.LabelUnavailable
 	}
+	var keys []string
 	for _, g := range res.Groups {
-		v, err := h.group(ctx, res.GroupBy, g)
+		if g.Key != "" && res.GroupBy != analysis.ByNode {
+			keys = append(keys, g.Key)
+		}
+	}
+	stored := map[string]bool{}
+	if len(keys) > 0 {
+		var err error
+		if stored, err = h.existing(ctx, groupKinds[res.GroupBy], keys); err != nil {
+			return out, err
+		}
+	}
+	vis := &costVisibility{scope: scope, readable: map[resource.Scope]bool{}}
+	for _, g := range res.Groups {
+		v, err := h.group(ctx, vis, res.GroupBy, g, stored)
 		if err != nil {
 			return out, err
 		}
@@ -565,9 +552,56 @@ func (h *costsHandler) render(ctx context.Context, scope resource.Scope, spec re
 	return out, nil
 }
 
+// costVisibility decides which names and references a scoped reader is
+// shown (criterion 29). A group's rows are the scope's own, but the
+// resources it's placed under need not be: an Application's reader may
+// not read its Project, or every Environment its Components run in.
+type costVisibility struct {
+	scope    resource.Scope
+	readable map[resource.Scope]bool
+	// hidden counts the groups whose own resource is hidden, for their
+	// stand-in IDs.
+	hidden int
+}
+
+// shown reports whether a resource of kind may be named. At "/" and at a
+// Project every resource in the answer is beneath the scope. Below that,
+// what is beneath the scope is shown, and anything else only where the
+// caller may read it.
+func (c *costVisibility) shown(ctx context.Context, kind resource.Kind, id string) (bool, error) {
+	switch c.scope.Kind {
+	case "", resource.KindProject:
+		return true, nil
+	case resource.KindApplication:
+		// A Deployment is owned by its Environment, not its Component's
+		// Application: it isn't beneath an Application.
+		if kind == resource.KindComponent || (kind == resource.KindApplication && id == c.scope.ID) {
+			return true, nil
+		}
+	case resource.KindEnvironment:
+		if kind == resource.KindDeployment || (kind == resource.KindEnvironment && id == c.scope.ID) {
+			return true, nil
+		}
+	}
+	at := resource.Scope{Kind: kind, ID: id}
+	if ok, hit := c.readable[at]; hit {
+		return ok, nil
+	}
+	ok, err := mayRead(ctx, kind, id)
+	if err != nil {
+		return false, err
+	}
+	c.readable[at] = ok
+	return ok, nil
+}
+
+// hiddenName stands in for a name the caller may not read.
+const hiddenName = "(hidden)"
+
 // group renders one group with its last names, marked deleted when its
-// resource is gone (spec In 2).
-func (h *costsHandler) group(ctx context.Context, by analysis.GroupBy, g analysis.Group) (costGroupView, error) {
+// resource is gone (spec In 2). Names and references the caller may not
+// read are left out.
+func (h *costsHandler) group(ctx context.Context, vis *costVisibility, by analysis.GroupBy, g analysis.Group, stored map[string]bool) (costGroupView, error) {
 	v := costGroupView{ID: g.Key, Kind: string(groupKinds[by]), Usage: usageOf(g.Units)}
 	if by == analysis.ByNode {
 		v.Kind, v.Name = "Node", g.NodeName
@@ -576,38 +610,78 @@ func (h *costsHandler) group(ctx context.Context, by analysis.GroupBy, g analysi
 		}
 		return v, nil
 	}
+	// A group of a resource the caller may not read (an Application's
+	// Project or Environments) keeps its costs but not its ID or name. A
+	// Deployment's ID is shown, as on its delivery records: it places the
+	// caller's own Component.
+	if by != analysis.ByDeployment && g.Key != "" {
+		ok, err := vis.shown(ctx, groupKinds[by], g.Key)
+		if err != nil {
+			return v, err
+		}
+		if !ok {
+			vis.hidden++
+			v.ID, v.Name = fmt.Sprintf("hidden-%d", vis.hidden), hiddenName
+			return v, nil
+		}
+	}
+	if g.Key != "" {
+		v.Deleted = !stored[g.Key]
+	}
 	s := g.Last
 	if s == nil {
 		v.Name = "unknown (no attribution recorded)"
 		return v, nil
 	}
-	switch by {
-	case analysis.ByDeployment:
-		v.Name = s.ComponentName + " in " + s.EnvironmentName
-	case analysis.ByComponent:
-		v.Name = s.ComponentName
-	case analysis.ByApplication:
-		v.Name = s.ApplicationName
-	case analysis.ByEnvironment:
-		v.Name = s.EnvironmentName
-	case analysis.ByProject:
-		v.Name = s.ProjectName
+	ref := func(kind resource.Kind, id, name string) (*costRef, error) {
+		ok, err := vis.shown(ctx, kind, id)
+		if err != nil || !ok {
+			return nil, err
+		}
+		return &costRef{id, name}, nil
 	}
+	var err error
 	if by != analysis.ByProject {
-		v.Project = &costRef{s.ProjectID, s.ProjectName}
+		if v.Project, err = ref(resource.KindProject, s.ProjectID, s.ProjectName); err != nil {
+			return v, err
+		}
 	}
 	if by == analysis.ByDeployment || by == analysis.ByComponent {
-		v.Application = &costRef{s.ApplicationID, s.ApplicationName}
+		if v.Application, err = ref(resource.KindApplication, s.ApplicationID, s.ApplicationName); err != nil {
+			return v, err
+		}
 	}
 	if by == analysis.ByDeployment {
-		v.Environment = &costRef{s.EnvironmentID, s.EnvironmentName}
+		if v.Environment, err = ref(resource.KindEnvironment, s.EnvironmentID, s.EnvironmentName); err != nil {
+			return v, err
+		}
 	}
-	if g.Key != "" {
-		ok, err := h.exists(ctx, groupKinds[by], g.Key)
+	name := func(kind resource.Kind, id, name string) (string, error) {
+		ok, err := vis.shown(ctx, kind, id)
+		if err != nil || !ok {
+			return hiddenName, err
+		}
+		return name, nil
+	}
+	switch by {
+	case analysis.ByDeployment:
+		comp, err := name(resource.KindComponent, s.ComponentID, s.ComponentName)
 		if err != nil {
 			return v, err
 		}
-		v.Deleted = !ok
+		env := "a hidden Environment"
+		if v.Environment != nil {
+			env = s.EnvironmentName
+		}
+		v.Name = comp + " in " + env
+	case analysis.ByComponent:
+		v.Name, err = name(resource.KindComponent, s.ComponentID, s.ComponentName)
+	case analysis.ByApplication:
+		v.Name, err = name(resource.KindApplication, s.ApplicationID, s.ApplicationName)
+	case analysis.ByEnvironment:
+		v.Name, err = name(resource.KindEnvironment, s.EnvironmentID, s.EnvironmentName)
+	case analysis.ByProject:
+		v.Name, err = name(resource.KindProject, s.ProjectID, s.ProjectName)
 	}
-	return v, nil
+	return v, err
 }
