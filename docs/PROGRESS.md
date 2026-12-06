@@ -265,6 +265,10 @@ old hook until it merges `main`.
   SO-DIMM slots, so 16 GB is one stick away), 128 GB NVMe. Ethernet runs
   at 100 Mb/s only (the cable or the port). Battery charge limit 75–80%.
 - **OS:** Ubuntu Server 24.04.5 at **192.168.1.22** (a DHCP reservation).
+- **Reach it as `serendip-l480`** (Tailscale, 100.80.135.53; since
+  2026-12-06), from home or the office. No router port is forwarded.
+  SSH is key only (`/etc/ssh/sshd_config.d/10-no-passwords.conf`).
+  `192.168.1.22` works only at home.
   User `serendip`, key login from the desktop's `~/.ssh/id_ed25519`. Lid
   and sleep disabled, 4 GB swap. `sudo` needs the user's password, so
   **the user runs every root step**.
@@ -282,7 +286,7 @@ old hook until it merges `main`.
   / nginx (IDs in `~/.serendip-l480/ids.txt` on the desktop); the seeded
   t029 Project.
 - **From the desktop:** `ssh -N -L 8088:localhost:8088 -L
-  30080:localhost:30080 serendip@192.168.1.22`, then http://localhost:8088
+  30080:localhost:30080 serendip@serendip-l480`, then http://localhost:8088
   (sign in as `admin`; the password is in the Secret
   `serendip-identity/serendip-identity-admin`, read on the node). The kind
   `serendip-t018` must be stopped first, because it holds port 30080.
