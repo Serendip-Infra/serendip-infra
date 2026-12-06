@@ -3,6 +3,65 @@
 Times are local (UTC+05:30) unless they end in `Z`. The L480's own
 clock is UTC.
 
+## Summary (T027)
+
+Every acceptance criterion has a result. "Unit" names the tests; "kind"
+and "L480" are live checks, written up in the sections below.
+
+| # | Criterion | Result |
+|---|---|---|
+| 1 | Amortization | PASS, unit: `TestAmortize`, `TestAmortizeRemainderInLastMonth` |
+| 2 | Types decide the class | PASS, unit: `TestKindDecidesClass`, `TestOneOffAndBills`, `TestValidateExpense` (422), `TestInsights_OverlappingBills` (409) |
+| 3 | Electricity, counted once | PASS, unit: `TestElectricity`, `TestLinkedElectricityNeverDisappears`, `TestElectricityLinkGapIsShared`; kind shows no estimate with no watts (T023) |
+| 4 | Recurring expenses | PASS, unit: `TestRecurring` |
+| 5 | The split and the total | PASS, unit: `TestSplit_ExactAtLargeValues`, `TestWeightKeepsTotal`, `TestAllocate`; the policy note live (kind, T027) |
+| 6 | Partial and missing | PASS: unit `TestNoExpensesUnitsOnly`, `TestOneOfTwoNodesPriced`, `TestCosts_UnitsOnlyWithoutExpenses`; kind: units-only answers (T018), "partly priced", "none recorded" and the storage note on screen (T023) |
+| 7 | Node identity | PASS live (kind): the new UID (T010); an expense on the gone UID went to "no running node", then a relink moved it (T027) |
+| 8 | Unobserved hours keep their cost | PASS, unit: `TestUnobservedHoursKeepCost`; kind: the month's total equals the expense's hours (T027) |
+| 9 | Capacity reconciles | PASS live: kind (T010, and through the query, T018) and the L480 (T025) |
+| 10 | Overcommitment | PASS, unit: `TestReconcileInterval`, `TestReconcileRoundingAddsUp`, `TestAllocate` (money equals the node's cost) |
+| 11 | Time-weighted | PASS: unit `TestCostCollector_TimeWeighted`, `TestTwoIntervalHour`; live, three full hours on kind (T010) and the L480 (T025) |
+| 12 | Requests are charged, use is shown | PASS live (kind, T011; the mark through the query, T018) |
+| 13 | A shared claim counts once | PASS, unit only: `TestSample_SharedClaimCountsOnce`, `TestCostIntervals_Claims`. **Not run live:** no Component can declare a volume in v1, so no Deployment owns a claim (T009) |
+| 14 | History survives | PASS live (kind): the store (T010), the query and the screens, deleted Projects marked (T018, T023) |
+| 15 | Durable, no double counting | PASS: unit `TestApplySample_*`, `TestCostCollector_Restart`; live, a stop and restart on kind (T010) and the L480 (T025) |
+| 16 | Rollup | PASS: unit `TestRollup_KeepsUnitsAndCoverage`; live, a day rolled up on kind and matching its hours (T012) |
+| 17 | Project isolation | PASS live: kind (T018) and the L480 (T025); unit `TestCosts_ProjectIsolation`, `TestProjectIsolation` |
+| 18 | Writes | PASS: unit `TestInsights_ExpenseWritesAreOwnerOnly`; kind: expense deletes through an Approval (T020, T027) |
+| 19 | Notifies once | PASS live (kind, T022); unit `TestBudgets_NotifyOnceAndForecastWaits`, `TestValidateBudget` (sixth threshold, range) |
+| 20 | Forecast with gaps | PASS, unit: `TestForecastWithGaps`, `TestBudgetStatus_ForecastParts` |
+| 21 | Data quality | PASS: unit `TestDataQuality`; kind, `insufficient` and a quiet forecast threshold (T022) |
+| 22 | Classification | PASS: unit `TestClassify`; live on kind, all five kinds: initial, newRelease, redeploy (T014), promotion and rollback (T027) |
+| 23 | Outcomes | PASS live: kind (T014, after three fixes, RP-159) and the L480 (T025) |
+| 24 | Deployment days | PASS, unit: `TestDeploymentDays`; per-Component counts on screen (T024) |
+| 25 | Lead time | PASS: unit `TestLeadTime`, `TestNearestRank`; live, a build's commit time on its deploy (T015, T027) |
+| 26 | Two failure measures | PASS: unit `TestFailureMeasures`; kind, a promotion rolled back counts as a change failure and not a rollout failure (T027) |
+| 27 | Two recovery metrics | PASS: unit `TestRecovery`; kind, recovery from the rolled-back release's Ready (T027) |
+| 28 | Limitations shown | PASS: unit `TestLimitations`, `TestDeliveryInsights_Limitations`; kind, the API (T016) and the screens (T023) |
+| 29 | Evidence and permission | PASS live (kind, T023): evidence links, and a hidden platform Incident neither shown nor counted; unit `TestDeliveryInsights_UnreadableIncidentsAreLeftOut` |
+| 30 | Earlier deploys | PASS live (kind, T016; the L480's store on a copy) |
+| 31 | Parity | PASS: CLI and MCP on kind (T020), the console with its API requests (T023); unit `TestInsightsCommands`, `TestInsightsMCPTools` |
+| 32 | Audited | PASS: unit `TestInsights_WritesAreAudited`; kind, the audit rows (T027) and the budget's sends (T022) |
+| 33 | Light enough | PASS with two accepted by the user: sample CPU 73 ms (RP-165, criterion amended) and idle memory +4.9 MiB (RP-166); the rest met (T025) |
+| 34 | The currency is fixed | PASS, unit: `TestInsights_CurrencyIsFixedOnceUsed`, `TestInsights_CurrencyRacesAnExpense` |
+| 35 | Effective-dated links | PASS: unit `TestLinkAt`, `TestNodeCostFollowsLinks`, `TestValidateNodeLinksUpdate`, `TestInsights_LinkHistoryKept`; kind, a past period refused (T027) |
+| 36 | Electricity when a node disappears | PASS, unit: `TestElectricityAfterNodeDisappears` |
+
+- **Accepted risks:** RP-149 to RP-169 (`docs/risk-register.md`). RP-165
+  and RP-166 were accepted by the user on 2026-12-06, to be optimised
+  later.
+- **Found and fixed on the way:** the stale-rollout reads (T014,
+  RP-159), the K3s pod list (T025), the cost and delivery scope leaks
+  (T021), two budget evaluation bugs (T022's review), and eight screen
+  problems (T023). Each has tests and is written up below.
+- **Every task issue** (#453 to #478) was closed by its commit. T027
+  (#479) closes with this commit.
+- **Checks at the close** (2026-12-07, after merging `main`): `go build`,
+  `go vet` and `go test ./...` pass; `TestMaskClassesLinear` failed once
+  under the full parallel run and passed alone (its known flake, bug
+  #480). The console: typecheck, 281 tests, and the build at 162.8 KiB
+  of 176.
+
 ## T009: the holder labels (RP-D spike)
 
 Checked on the **L480** (OpenChoreo 1.3.1, K3s v1.36.4) on
@@ -610,3 +669,50 @@ the store backup are in `~/old-serendip-2026-12-06/`.
   are units only. Money and its visibility were checked on kind (T018,
   T022, T023).
 
+
+## T027: the last live checks on kind (`serendip-t018`)
+
+Run on 2026-12-06 (17:18Z to 20:44Z) against the running `serendipd`
+(the T023 build) as the `verifier` key (Owner at `/`). Evidence:
+`~/.serendip-t018/t030/t027/` (the answers as JSON).
+
+**Criterion 7, the expense half: PASS.** The kind node re-registered on
+2026-12-05 at 13:13Z (T010), so its old UID `d50afb00…` was last seen at
+13:10Z.
+- An asset Expense of 744 EUR, one month from 2026-12-01 (1 EUR an
+  hour), was linked to the **old** UID from 2026-12-01.
+- `GET /v1/costs` at `/` (2026-12-01 to 17:00Z on 12-06, 137 hours):
+  - the total is 137, the expense's hours exactly (criterion 8);
+  - "no running node" holds 27, the hours from 2026-12-05 14:00Z, the
+    hour after the old UID's last one closed;
+  - unobserved hours hold 105.83, and the 4.17 hours the old UID was
+    seen are priced on its lines.
+- `GET /v1/costs/nodes`: the old UID has 137 priced hours; the new UID
+  has none. The expense adds nothing to the new node.
+- **Relinking** with `until` 2026-12-05 was refused (400, "until can't
+  be before today (UTC): the hours before it are history"; criterion
+  35). Relinked from 2026-12-06 (the old period ended that day, the new
+  UID from it): "no running node" fell to 10 (to the end of 12-05), the
+  new UID got 17 priced hours, and the total stayed 137.
+- The Expense was then deleted.
+
+**Criteria 18 and 32, on kind: PASS.** The audit log has three rows for
+that Expense, each with the actor (`verifier`), the interface (`http`),
+the time, the decision (`allow: Owner … at /`) and the document before
+and after. The delete's row reads `approved: <Approval> by policy`: it
+went through an Approval.
+
+**Criterion 22, promotion and rollback live: PASS.** On `t014-app`
+(`t014-pub`, pipeline dev → prod):
+- `POST /v1/deployments/<dev>/promote` to `t014-prod` recorded a
+  `promotion` (`via: promote`), counted, ready 17 s after the request,
+  with its build and `committedAt` (criterion 25).
+- A write putting prod back on the release it ran before recorded a
+  `rollback`, not counted, ready 16 s after the request. Prod runs its
+  earlier release again, as before the check.
+
+**Criteria 26 and 27, the same two deploys: PASS.** `GET
+/v1/insights/delivery` for `t014-prod`: the change fail rate is 1 of 1
+(the promotion, rolled back), the rollout failure rate 0 of 1 (it
+reached Ready), and deployment recovery is 116 s, from the promotion's
+`readyAt` to the rollback's.

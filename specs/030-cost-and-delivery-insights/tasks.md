@@ -1449,3 +1449,11 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   `docs/PROGRESS.md`.
 - **Verify:** every criterion is PASS or accepted by the user, CI is
   green, and the PR is open and waiting for the user's word.
+- **Done as** (2026-12-07): `main` (`4c40516`) merged into `spec-030`;
+  `verification.md`'s summary has all 36 criteria PASS. Live checks on
+  kind filled the last gaps: criterion 7's expense half (an expense on a
+  gone node UID, then relinked), promotion and rollback (22), a change
+  failure and its recovery (26, 27), and the audit rows (18, 32).
+  Criterion 13 (a shared claim) is unit-tested only, because no
+  Component can declare a volume in v1. Task issues #453–#478 closed;
+  epic #71 rewritten as DONE.
