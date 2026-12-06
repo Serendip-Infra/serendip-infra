@@ -159,11 +159,8 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   Notes in `tasks.md`.
 - **Done: T016** (#468, closed): "not counted" passed on kind through
   T019's routes (`verification.md`); rebuilt records' outcome now reads
-  `unknown`. **The kind check of `unknown` waits for a restart:** the
-  09:05 restart's build was made before the fix (`0ce1192`). After the
-  next `dev-up.ps1 -Restart`, `serendip deliveries --application
-  01a1bf90-1ea5-7978-8c4e-13f2dadd8383` (t014-app) should show its 3
-  audit records as `unknown`; add one line to `verification.md`.
+  `unknown`, checked on kind after the 09:32 restart (`serendipd` on
+  kind runs the T020 build).
 - **Done: T020** (#472): the CLI groups `serendip cost expense …` and
   `serendip budget …` (plan decision 20); "an" before a vowel in every
   kind's summaries; `cmd/serendip/insights_test.go`. Criterion 31's
@@ -184,6 +181,12 @@ Branch `spec-030`, from `main` `6c7d8ea`.
 wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.
+
+**Fix outside a spec:** PR #481 (merged 2026-12-06, `1451a3a`) puts
+Serendip's logo on ThunderID's sign-in page. Applied on kind; the L480
+gets it from `serendip-identity-redirects` once it runs a build from
+`main` (`docs/architecture/identity.md`). `spec-030` picks it up when
+it's merged with `main`.
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 

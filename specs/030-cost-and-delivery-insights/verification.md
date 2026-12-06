@@ -292,7 +292,11 @@ read-only, because the delivery routes are T018's.
     total. `t023-other` gets 403, naming `serendip/deliveries/read` at
     the Application.
   - **Found and fixed:** rebuilt records read `outcome: progressing`, as
-    if still rolling out. They now read `unknown`.
+    if still rolling out. They now read `unknown`: after a restart on a
+    build with the fix (`0ce1192`, 2026-12-06 09:32), `GET
+    /v1/deliveries` as `t014-reader` lists t014-app's 3 rebuilt records
+    as `unknown`, not counted, "rebuilt from the audit log", and its 2
+    redeploys as `ready`, not counted.
   - 2 of the 15 rebuilt records have no Application (it wasn't stored
     when the backfill ran), so no route lists them. They're debris of
     deleted test Applications, aged out with the 13 months.
