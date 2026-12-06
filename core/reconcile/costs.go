@@ -11,7 +11,9 @@ import (
 // node's capacity and allocatable, each holder's effective requests on it,
 // and each volume claim (specs/030 plan decision 7). The application
 // platform's provider implements it, because it knows how pods map to
-// Deployments. The cost collector calls it every 5 minutes.
+// Deployments. The cost collector calls it every 5 minutes. A node's UID
+// is provider-assigned, stable for the node's life, and never "-"
+// (store.CostNoNode).
 type ResourceSampler interface {
 	Sample(ctx context.Context) (ClusterSample, error)
 }

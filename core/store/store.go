@@ -227,8 +227,9 @@ type CostNodeRef struct {
 // storage lines only: it gets no cost_hour_node checkpoint, so no hour to
 // close. It does get a progress row (its applied_to keeps a replay from
 // counting twice), which Nodes leaves out. Readers of holder rows must
-// not require a node checkpoint beside them. Kubernetes UIDs are UUIDs,
-// so it can't clash.
+// not require a node checkpoint beside them. Node UIDs are
+// provider-assigned and never "-" (reconcile.ResourceSampler's
+// contract), so it can't clash.
 const CostNoNode = "-"
 
 // CostNodeInterval is one node's amounts over an interval.
@@ -345,6 +346,10 @@ type DeliveryStore interface {
 	// rolledBackBy is set once: a value already stored stays; kind,
 	// release, build and committedAt are filled only while empty. It
 	// never touches supersededAt, so it can't undo a racing supersede.
+	// On a superseded record it writes readyAt, deadlineAt or failedAt
+	// only when it's no later than supersededAt: an outcome reached
+	// before the newer write is the old deploy's, one after it isn't
+	// (T017). rolledBackBy may still land on a superseded record.
 	Advance(ctx context.Context, r delivery.Record) error
 	// Of reads one Deployment's records, oldest first.
 	Of(ctx context.Context, deploymentID string) ([]DeliveryRecord, error)

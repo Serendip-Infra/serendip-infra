@@ -105,13 +105,14 @@ func (d *Deliveries) Advance(ctx context.Context, r delivery.Record) error {
 			release        = CASE WHEN release = '' THEN ? ELSE release END,
 			build          = CASE WHEN build = '' THEN ? ELSE build END,
 			committed_at   = COALESCE(committed_at, ?),
-			ready_at       = COALESCE(ready_at, ?),
-			deadline_at    = COALESCE(deadline_at, ?),
-			failed_at      = COALESCE(failed_at, ?),
+			ready_at       = CASE WHEN superseded_at IS NULL OR ? <= superseded_at THEN COALESCE(ready_at, ?) ELSE ready_at END,
+			deadline_at    = CASE WHEN superseded_at IS NULL OR ? <= superseded_at THEN COALESCE(deadline_at, ?) ELSE deadline_at END,
+			failed_at      = CASE WHEN superseded_at IS NULL OR ? <= superseded_at THEN COALESCE(failed_at, ?) ELSE failed_at END,
 			rolled_back_by = CASE WHEN rolled_back_by = '' THEN ? ELSE rolled_back_by END
 		WHERE id = ?`,
-		string(r.Kind), r.Release, r.Build, millis(r.CommittedAt), millis(r.ReadyAt),
-		millis(r.DeadlineAt), millis(r.FailedAt), r.RolledBackBy, r.ID)
+		string(r.Kind), r.Release, r.Build, millis(r.CommittedAt),
+		millis(r.ReadyAt), millis(r.ReadyAt), millis(r.DeadlineAt), millis(r.DeadlineAt),
+		millis(r.FailedAt), millis(r.FailedAt), r.RolledBackBy, r.ID)
 	if err != nil {
 		return fmt.Errorf("sqlite: advance delivery %s: %w", r.ID, err)
 	}

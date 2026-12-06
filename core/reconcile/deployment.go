@@ -64,6 +64,10 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 		obs.Reason == ReasonSecretEnvPending || obs.Reason == ReasonSecretReadFailed)
 	// A Ready whose rollout isn't confirmed yet is still converging: the
 	// pass that confirms it records the release and the deploy's readyAt.
+	// One that's never confirmed (a rollout stuck with a Pending surge pod)
+	// costs only the engine's early re-checks of one resync interval
+	// (scheduleEarly's backoff), then rides resync; its record times out
+	// at the deploy deadline (RP-159).
 	converging = converging || (obs.Ready && obs.RolloutPending)
 	err = r.setState(ctx, d, obs)
 	r.trackDelivery(ctx, d, obs)

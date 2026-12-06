@@ -49,6 +49,9 @@ type CostCollector struct {
 	holders CostHolderResolver
 	now     func() time.Time
 
+	// mu serializes Tick: Run is its only caller in serendipd (one
+	// goroutine), but Tick is exported and tests call it directly. It's
+	// held across the sample and its write, which is fine for one caller.
 	mu sync.Mutex
 	// prev is the sample that starts the next interval; nil before the
 	// first, and after a gap.
@@ -135,8 +138,12 @@ func (c *CostCollector) tick(ctx context.Context, at time.Time) (store.CostAppli
 		// The wall clock went back (or the mark repeats): everything up to
 		// the previous sample is applied already, and that sample stays
 		// the next interval's start (plan decision 10).
-		log.Printf("reconcile: costs: the clock went back from %s to %s: sample skipped",
-			c.prev.At.Format(time.RFC3339), at.Format(time.RFC3339))
+		if c.prev.At.Equal(at) {
+			log.Printf("reconcile: costs: the mark %s was sampled already: sample skipped", at.Format(time.RFC3339))
+		} else {
+			log.Printf("reconcile: costs: the clock went back from %s to %s: sample skipped",
+				c.prev.At.Format(time.RFC3339), at.Format(time.RFC3339))
+		}
 		return store.CostApplied{}, false, nil
 	}
 
@@ -182,6 +189,21 @@ func (c *CostCollector) tick(ctx context.Context, at time.Time) (store.CostAppli
 		return store.CostApplied{}, false, fmt.Errorf("apply: %w", err)
 	}
 	c.prev = &s
+	// A node whose interval was applied already gets 0 seconds: a clock
+	// that went back across a restart (the in-memory check above can't
+	// see it then), or a replay. Neither should be silent.
+	if !in.From.IsZero() && in.From.Before(at) {
+		var none []string
+		for _, n := range in.Nodes {
+			if applied.Seconds[n.UID] == 0 {
+				none = append(none, n.UID)
+			}
+		}
+		if len(none) > 0 {
+			log.Printf("reconcile: costs: nothing applied for %d node(s) over [%s, %s), applied past it already (the clock went back?): %v",
+				len(none), in.From.Format(time.RFC3339), at.Format(time.RFC3339), none)
+		}
+	}
 	return applied, true, nil
 }
 

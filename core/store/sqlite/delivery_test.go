@@ -140,8 +140,18 @@ func TestDeliveries_AdvanceSetsOnce(t *testing.T) {
 		!got.CommittedAt.Equal(t0.Add(-time.Hour)) || !got.DeadlineAt.Equal(t0.Add(15*time.Minute)) {
 		t.Errorf("set-once fields changed: %+v", got)
 	}
-	if !got.ReadyAt.Equal(t0.Add(25*time.Minute)) || !got.SupersededAt.Equal(t0.Add(20*time.Minute)) {
-		t.Errorf("readyAt %v, supersededAt %v", got.ReadyAt, got.SupersededAt)
+	// A Ready seen after the supersede isn't this deploy's (T017).
+	if !got.ReadyAt.IsZero() || !got.SupersededAt.Equal(t0.Add(20*time.Minute)) {
+		t.Errorf("readyAt %v, supersededAt %v; want no Ready after the supersede", got.ReadyAt, got.SupersededAt)
+	}
+	// One reached before it is.
+	stale.ReadyAt = t0.Add(19 * time.Minute)
+	if err := d.Advance(ctx, stale); err != nil {
+		t.Fatal(err)
+	}
+	recs, _ = d.Of(ctx, "dep-1")
+	if got := recs[0]; !got.ReadyAt.Equal(t0.Add(19*time.Minute)) || !got.SupersededAt.Equal(t0.Add(20*time.Minute)) {
+		t.Errorf("readyAt %v, supersededAt %v; want Ready at 19m", got.ReadyAt, got.SupersededAt)
 	}
 	if err := d.Advance(ctx, delivery.Record{ID: "missing"}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("Advance(missing) = %v, want ErrNotFound", err)

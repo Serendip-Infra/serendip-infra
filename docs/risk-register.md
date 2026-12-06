@@ -3786,6 +3786,10 @@ The text below is the T013 record.
     belong to a Deployment.
   - Each sample lists all nodes, pods, claims and volumes in one
     unpaginated call each. On the L480 (about 60 pods) that's small.
+  - An object the sampler can't read (a malformed quantity, say) is
+    skipped and logged with a count each tick, so its share goes
+    unattributed or, for a node, uncounted. One odd pod doesn't stop all
+    collection (T017).
 - **Why accepted:** attribution is honest when it can't tell (it never
   guesses), and edge-1 to small-3 clusters hold hundreds of pods at
   most.
@@ -3954,7 +3958,13 @@ The text below is the T013 record.
   - Rows that can't be read are skipped. The count is in the startup log
     and the migration note, and the pass is still marked done.
   - It runs before the reconcilers start, once. On the kind store it
-    took 13 ms for 836 rows. The L480's time is still to be recorded.
+    took 13 ms for 836 rows. On a copy of the L480's store it took 7 ms
+    for 596 rows (6 deploys).
+  - It writes no audit rows of its own: the records are derived from the
+    audit log, and are idempotent (IDs `audit-<id>`, a done mark). The
+    collector's samples and the delivery tracker's updates aren't audited
+    either: they're telemetry, not a person's mutation. The Deployment
+    write a live record rides on is audited (T017's contract review).
 - **Why accepted:** these records never count toward the metrics (spec
   item 8). They show that deploys happened, and the answer says from
   when the metrics are complete.
@@ -4023,7 +4033,9 @@ The text below is the T013 record.
     the scaling. Serendip doesn't autoscale today.
   - **A stuck rollout while the platform says Ready** (Kubernetes'
     progress deadline exceeded) stays pending with no reason, and
-    times out at its deadline.
+    times out at its deadline. Its `status.release` doesn't move. The
+    reconciler re-checks it early only for one resync interval (the
+    engine's backoff), then at resync (T017's review).
   - **Cost:**
     - Up to two more reads a pass (the rendered release and the
       workload) while a Deployment is Ready and its binding isn't yet

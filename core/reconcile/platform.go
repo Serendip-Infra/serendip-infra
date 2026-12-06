@@ -41,11 +41,11 @@ type DeploymentObservation struct {
 	// provider only when not Ready, and only from the pods of the rollout
 	// of the current write (specs/030 plan decision 14; right after a
 	// write the platform can still show the previous rollout's pods, so a
-	// provider says nothing until it has caught up): ImagePullBackOff,
-	// ErrImagePull, CrashLoopBackOff, Unschedulable,
-	// CreateContainerConfigError, OOMKilled, or DeployFailed (the
-	// platform's). Read only by the delivery tracker: it never changes
-	// Ready, Reason or Message.
+	// provider says nothing until it has caught up). It's an opaque,
+	// provider-defined reason (an image that can't be fetched, a crashing
+	// workload, one that can't be placed), shown to people and never
+	// branched on: core reads only whether it's set. Read only by the
+	// delivery tracker: it never changes Ready, Reason or Message.
 	Failure string
 	// RolloutPending is set by the provider when it reports Ready but the
 	// platform hasn't finished rolling out the current spec: right after

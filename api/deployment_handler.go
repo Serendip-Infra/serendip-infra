@@ -84,14 +84,14 @@ type deploymentTx interface {
 func (h *DeploymentHandler) writeDeployment(ctx context.Context, d resource.Deployment, create bool, via delivery.Via) (resource.Deployment, error) {
 	comp, err := h.comps.Get(ctx, d.Spec.Component)
 	if err != nil {
-		return resource.Deployment{}, err
+		return resource.Deployment{}, fmt.Errorf("the Deployment's Component %s: %w", d.Spec.Component, err)
 	}
 	appID := owner(comp.Metadata, resource.KindApplication)
 	var projectID string
 	if appID != "" {
 		app, err := h.apps.Get(ctx, appID)
 		if err != nil {
-			return resource.Deployment{}, err
+			return resource.Deployment{}, fmt.Errorf("the Component's Application %s: %w", appID, err)
 		}
 		projectID = owner(app.Metadata, resource.KindProject)
 	}

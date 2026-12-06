@@ -124,7 +124,10 @@ func BackfillDeliveries(ctx context.Context, db *sql.DB) (added int, ran bool, e
 		if err != nil {
 			return 0, false, fmt.Errorf("sqlite: delivery backfill: write %s: %w", r.d.auditID, err)
 		}
-		n, _ := res.RowsAffected()
+		n, err := res.RowsAffected()
+		if err != nil {
+			return 0, false, fmt.Errorf("sqlite: delivery backfill: write %s: %w", r.d.auditID, err)
+		}
 		added += int(n)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO migration_notes (migration, note, created_at) VALUES (?, ?, ?)`,

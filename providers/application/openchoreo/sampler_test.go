@@ -307,3 +307,41 @@ func TestSample_ListErrorFails(t *testing.T) {
 		t.Error("Sample() with a failing API = nil error")
 	}
 }
+
+// One object the sampler can't read is skipped; the rest of the sample
+// still counts (T017).
+func TestSample_SkipsUnreadableObjects(t *testing.T) {
+	const dp = "dp-app-env"
+	lists := map[string][]kubernetes.Object{
+		"/api/v1/nodes": {node("n1", "uid-n1", "4", "8Gi"), node("bad", "uid-bad", "lots", "8Gi")},
+		"/api/v1/pods": {
+			pod(dp, "web-1", "n1", "Running", platformLabels("comp-web", "env-dev"), "100m", "64Mi"),
+			pod(dp, "web-odd", "n1", "Running", platformLabels("comp-web", "env-dev"), "lots", "64Mi"),
+			pod(dp, "web-on-bad", "bad", "Running", platformLabels("comp-web", "env-dev"), "100m", "64Mi"),
+		},
+		"/api/v1/persistentvolumeclaims": {
+			claim(dp, "odd", "uid-odd", "", "lots", nil),
+			claim("default", "loose", "uid-c3", "", "2Gi", nil),
+		},
+		"/api/v1/persistentvolumes": {},
+	}
+	deps := []resource.Deployment{deployment("dep-web", "comp-web", "env-dev")}
+	s := NewSampler(newTestKubeClient(t, listHandler(t, lists)),
+		func(context.Context) ([]resource.Deployment, error) { return deps, nil }, nil)
+
+	got, err := s.Sample(context.Background())
+	if err != nil {
+		t.Fatalf("Sample() = %v", err)
+	}
+	if len(got.Nodes) != 1 || got.Nodes[0].UID != "uid-n1" {
+		t.Fatalf("Nodes = %+v, want only uid-n1", got.Nodes)
+	}
+	wantHolders := []reconcile.HolderSample{{Holder: "dep-web", Requests: cost.Quantities{CPUMilli: 100, MemoryBytes: 64 * mi}}}
+	if !reflect.DeepEqual(got.Nodes[0].Holders, wantHolders) {
+		t.Errorf("Holders = %+v, want %+v", got.Nodes[0].Holders, wantHolders)
+	}
+	wantClaims := []reconcile.ClaimSample{{UID: "uid-c3", Holder: cost.HolderUnattributed, Bytes: 2 << 30}}
+	if !reflect.DeepEqual(got.Claims, wantClaims) {
+		t.Errorf("Claims = %+v, want %+v", got.Claims, wantClaims)
+	}
+}

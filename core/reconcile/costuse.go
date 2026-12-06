@@ -1,11 +1,12 @@
 package reconcile
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
 	"slices"
-	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -143,7 +144,7 @@ func (u *CostUse) queue(applied store.CostApplied, now time.Time) []int64 {
 			due = append(due, h)
 		}
 	}
-	sort.Slice(due, func(i, j int) bool { return due[i] < due[j] })
+	slices.Sort(due)
 	return due
 }
 
@@ -222,11 +223,8 @@ func (u *CostUse) fill(ctx context.Context, h int64) (asked, missing int, err er
 	for k := range holders {
 		keys = append(keys, k)
 	}
-	sort.Slice(keys, func(i, j int) bool {
-		if keys[i].ComponentID != keys[j].ComponentID {
-			return keys[i].ComponentID < keys[j].ComponentID
-		}
-		return keys[i].EnvironmentID < keys[j].EnvironmentID
+	slices.SortFunc(keys, func(a, b WorkloadKey) int {
+		return cmp.Or(strings.Compare(a.ComponentID, b.ComponentID), strings.Compare(a.EnvironmentID, b.EnvironmentID))
 	})
 	ctx, cancel := context.WithTimeout(ctx, costUseTimeout)
 	defer cancel()

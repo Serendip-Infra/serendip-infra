@@ -108,7 +108,13 @@ func (t *DeliveryTracker) Track(ctx context.Context, d resource.Deployment, obs 
 	if !obs.Ready {
 		pass.Failure = obs.Failure
 	}
-	rec, moved := delivery.Observe(rec, pass, t.deadline(ctx))
+	// The deadline is read only while one can still be set: Observe uses
+	// it only for a record with no deadline yet.
+	var deadline time.Duration
+	if rec.DeadlineAt.IsZero() {
+		deadline = t.deadline(ctx)
+	}
+	rec, moved := delivery.Observe(rec, pass, deadline)
 	// The build that made the release's image, for its commit time: looked
 	// up at most twice a record, on the pass that resolves the release and
 	// on the one that sees it Ready (a build that finished in between), so
@@ -242,6 +248,9 @@ func (r *DeploymentReconciler) trackDelivery(ctx context.Context, d resource.Dep
 func InsightsDeadline(settings store.Store[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus]) func(ctx context.Context) time.Duration {
 	return func(ctx context.Context) time.Duration {
 		list, err := settings.List(ctx, store.ListOptions{})
+		if err != nil && ctx.Err() == nil {
+			log.Printf("reconcile: read the insights settings, using the default deploy deadline: %v", err)
+		}
 		if err != nil || len(list) == 0 {
 			return resource.DefaultInsightsSettingsSpec().DeployReadyDeadline()
 		}

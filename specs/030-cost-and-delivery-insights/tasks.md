@@ -1002,6 +1002,31 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
 - **Verify:** contract-guardian PASS, `check-imports.sh` passes,
   go-reviewer's must-fix findings are fixed, and `go test ./...` is
   green.
+- **Done as** (2026-12-06): over `ec50f6c..4294c98`. contract-guardian
+  PASS (and PASS again on the fixes), `check-imports.sh` clean,
+  `go test ./...` green. go-reviewer found no must-fix bugs. Its cheap
+  findings, and contract-guardian's three, are fixed:
+  - **Sampler:** an object it can't read is skipped and counted in one
+    log line a tick, not the whole sample failed (RP-152).
+  - **`Advance`:** on a superseded record, readyAt, deadlineAt and
+    failedAt land only when no later than supersededAt (a pass read
+    before the newer write, written after it).
+  - **Tracker:** the deadline setting is read only while a record has
+    no deadline, and a failed read is logged.
+  - **Collector:** a node that got 0 seconds over a real interval is
+    logged (a clock that went back across a restart); a repeated mark
+    is told apart from a clock going back; `mu` is documented.
+  - **Smaller:** the backfill's `RowsAffected` error is returned;
+    `writeDeployment` names the missing Component or Application;
+    `slices` sorts in `costuse.go`.
+  - **Comments:** `Observation.Failure` is an opaque, provider-defined
+    reason (no Kubernetes reasons in core); `CostNoNode` relies on
+    `ResourceSampler`'s "a node UID is never `-`".
+  - **Answered, not changed:** a Ready whose rollout is never confirmed
+    is bounded by the engine's backoff (comment, RP-159). The backfill
+    and the telemetry writers write no audit rows (RP-158). The
+    provider's rollout caches losing an entry only on undeploy is
+    bounded and tiny.
 
 ## M5: API, CLI and MCP
 

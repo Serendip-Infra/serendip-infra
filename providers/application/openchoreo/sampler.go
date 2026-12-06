@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"maps"
 	"math/big"
 	"slices"
@@ -128,20 +129,39 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 	}
 
 	out := reconcile.ClusterSample{At: at}
+	// One object the sampler can't read is skipped, not the whole sample:
+	// otherwise a single odd pod would stop all collection until it went
+	// away (T017). Its share goes unattributed; the tick logs a count.
+	var skipped int
+	var firstSkip error
+	skip := func(err error) {
+		if skipped == 0 {
+			firstSkip = err
+		}
+		skipped++
+	}
+	defer func() {
+		if skipped > 0 {
+			log.Printf("openchoreo: cost sample skipped %d unreadable object(s), first: %v", skipped, firstSkip)
+		}
+	}()
 	byName := map[string]int{}
 	nodeUIDByHost := map[string]string{}
 	for _, n := range nodes {
 		var st sampledNodeStatus
 		if err := json.Unmarshal(orEmpty(n.Status), &st); err != nil {
-			return reconcile.ClusterSample{}, fmt.Errorf("decode node %s: %w", n.Metadata.Name, err)
+			skip(fmt.Errorf("decode node %s: %w", n.Metadata.Name, err))
+			continue
 		}
 		capacity, err := cpuMemory(st.Capacity)
 		if err != nil {
-			return reconcile.ClusterSample{}, fmt.Errorf("node %s capacity: %w", n.Metadata.Name, err)
+			skip(fmt.Errorf("node %s capacity: %w", n.Metadata.Name, err))
+			continue
 		}
 		allocatable, err := cpuMemory(st.Allocatable)
 		if err != nil {
-			return reconcile.ClusterSample{}, fmt.Errorf("node %s allocatable: %w", n.Metadata.Name, err)
+			skip(fmt.Errorf("node %s allocatable: %w", n.Metadata.Name, err))
+			continue
 		}
 		byName[n.Metadata.Name] = len(out.Nodes)
 		nodeUIDByHost[n.Metadata.Name] = n.Metadata.UID
@@ -156,13 +176,15 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 	for _, p := range pods {
 		var spec sampledPodSpec
 		if err := json.Unmarshal(orEmpty(p.Spec), &spec); err != nil {
-			return reconcile.ClusterSample{}, fmt.Errorf("decode pod %s/%s: %w", p.Metadata.Namespace, p.Metadata.Name, err)
+			skip(fmt.Errorf("decode pod %s/%s: %w", p.Metadata.Namespace, p.Metadata.Name, err))
+			continue
 		}
 		var st struct {
 			Phase string `json:"phase"`
 		}
 		if err := json.Unmarshal(orEmpty(p.Status), &st); err != nil {
-			return reconcile.ClusterSample{}, fmt.Errorf("decode pod %s/%s: %w", p.Metadata.Namespace, p.Metadata.Name, err)
+			skip(fmt.Errorf("decode pod %s/%s: %w", p.Metadata.Namespace, p.Metadata.Name, err))
+			continue
 		}
 		i, ok := byName[spec.NodeName]
 		if spec.NodeName == "" || !ok || (st.Phase != "Pending" && st.Phase != "Running") {
@@ -170,7 +192,8 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 		}
 		req, err := effectiveRequest(spec)
 		if err != nil {
-			return reconcile.ClusterSample{}, fmt.Errorf("pod %s/%s: %w", p.Metadata.Namespace, p.Metadata.Name, err)
+			skip(fmt.Errorf("pod %s/%s: %w", p.Metadata.Namespace, p.Metadata.Name, err))
+			continue
 		}
 		if sums[i] == nil {
 			sums[i] = map[string]cost.Quantities{}
@@ -188,7 +211,8 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 	for _, v := range volumes {
 		var spec sampledVolumeSpec
 		if err := json.Unmarshal(orEmpty(v.Spec), &spec); err != nil {
-			return reconcile.ClusterSample{}, fmt.Errorf("decode volume %s: %w", v.Metadata.Name, err)
+			skip(fmt.Errorf("decode volume %s: %w", v.Metadata.Name, err))
+			continue
 		}
 		if host := affinityHost(spec); host != "" {
 			volumeNode[v.Metadata.Name] = nodeUIDByHost[host]
@@ -197,11 +221,13 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 	for _, c := range claims {
 		var spec sampledClaimSpec
 		if err := json.Unmarshal(orEmpty(c.Spec), &spec); err != nil {
-			return reconcile.ClusterSample{}, fmt.Errorf("decode claim %s/%s: %w", c.Metadata.Namespace, c.Metadata.Name, err)
+			skip(fmt.Errorf("decode claim %s/%s: %w", c.Metadata.Namespace, c.Metadata.Name, err))
+			continue
 		}
 		bytes, err := parseQuantity(spec.Resources.Requests["storage"], 1)
 		if err != nil {
-			return reconcile.ClusterSample{}, fmt.Errorf("claim %s/%s storage: %w", c.Metadata.Namespace, c.Metadata.Name, err)
+			skip(fmt.Errorf("claim %s/%s storage: %w", c.Metadata.Namespace, c.Metadata.Name, err))
+			continue
 		}
 		node := ""
 		if spec.VolumeName != "" {

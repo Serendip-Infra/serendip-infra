@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 (spec 030: M1, M2, M3 done, T013–T015 done,
-T016 waits on T018/T019 and the L480; task issues #468–#479 open)
+Last updated: 2026-12-06 (spec 030: M1–M3 done, T013–T015 and T017
+done, T016 waits on T018/T019; task issues #468, #470–#479 open)
 
 ## Current phase
 
@@ -137,9 +137,13 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   `status.history` holds a release that never ran (written before the
   fix); it goes with the Project. The store's backup from before the
   backfill is `~/.serendip-t018/t023-before-t016.db`.
-- **Next: T017**, the M3 and M4 review (go-reviewer and
-  contract-guardian over both milestones, `check-imports.sh`,
-  `go test ./...`).
+- **Done: T017** (#469): the M3 and M4 review. contract-guardian PASS,
+  no must-fix from go-reviewer, and its cheap findings are fixed (the
+  sampler skips an unreadable object, `Advance` won't put a later
+  outcome on a superseded record, and the collector logs more). Notes
+  in `tasks.md`.
+- **Next: T018**, the cost query and its routes (`core/cost.Analyze`,
+  `GET /v1/costs`, `GET /v1/costs/nodes`).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,
