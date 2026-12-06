@@ -62,6 +62,9 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	}
 	converging := !obs.Ready && (obs.Reason == ReasonProgressing || obs.Reason == ReasonProviderNotReady || obs.Reason == ReasonWaitingForComponent ||
 		obs.Reason == ReasonSecretEnvPending || obs.Reason == ReasonSecretReadFailed)
+	// A Ready whose rollout isn't confirmed yet is still converging: the
+	// pass that confirms it records the release and the deploy's readyAt.
+	converging = converging || (obs.Ready && obs.RolloutPending)
 	err = r.setState(ctx, d, obs)
 	r.trackDelivery(ctx, d, obs)
 	return requeueWhen(err, converging)
@@ -157,7 +160,12 @@ func (r *DeploymentReconciler) observe(ctx context.Context, d resource.Deploymen
 func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployment, obs DeploymentObservation) error {
 	ready := resource.Condition{Type: conditionReady, Status: readyStatus(obs.Ready), Reason: obs.Reason, Message: obs.Message, LastTransitionTime: time.Now()}
 	release, history := d.Status.Release, d.Status.History
-	if obs.Release != "" && obs.Ready {
+	// A release is recorded as running, and the one before it as history
+	// (what may be rolled back to), only once its rollout is confirmed:
+	// right after a write the platform can report the previous rollout's
+	// Ready (seen on kind: a release whose image never pulled was recorded
+	// as having run, and offered for rollback).
+	if obs.Release != "" && obs.Ready && !obs.RolloutPending {
 		release = obs.Release
 		history = resource.RecordRelease(d.Status.History, d.Status.Release, obs.Release)
 	}

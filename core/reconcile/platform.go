@@ -50,8 +50,9 @@ type DeploymentObservation struct {
 	// RolloutPending is set by the provider when it reports Ready but the
 	// platform hasn't finished rolling out the current spec: right after
 	// a write the platform can still report the previous rollout's Ready.
-	// Read only by the delivery tracker, which counts a Ready only once
-	// it's this rollout's; it never changes Ready, Reason or Message.
+	// It never changes Ready, Reason or Message; the delivery tracker
+	// counts a Ready, and the reconciler records the release as running
+	// (status.release and status.history), only once it's this rollout's.
 	RolloutPending bool
 
 	// Set by the reconciler, not the provider: whether secret variables

@@ -4034,6 +4034,15 @@ The text below is the T013 record.
       does every pass while the platform hasn't caught up or a read
       failed. Only an answer read from a caught-up platform is reused
       for 30 s.
+  - **The Deployment's status:** the same check gates what the
+    reconciler records as running. `status.release`, and the history it
+    offers for rollback, move only once the rollout is confirmed (seen
+    on kind: a release whose image never pulled was recorded as having
+    run, and offered for rollback). The Ready condition and the
+    endpoints still follow the platform, as before, so for a pass or
+    two Ready can be True while `status.release` is the previous
+    release. A pending Ready requeues with the engine's backoff, then
+    waits for the 30 s resync.
   - **Quota:** a ResourceQuota that blocks the pods is reported by the
     platform as degraded, so the deploy is failed, not slow.
 - **Revisit:** if the platform gains a Ready that waits for its
