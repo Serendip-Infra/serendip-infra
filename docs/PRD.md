@@ -17,8 +17,9 @@ reinstalling. Full framing: `docs/architecture/overview.md`.
 
 ## Who this is for
 
-- **Right now**: solo builder (the user), validating the architecture and
-  building a proof of concept before committing money to hardware.
+- **Right now**: solo builder (the user), validating the architecture on
+  the dev machine and a first real node (a ThinkPad L480, since
+  2026-11-28) on the way to v1 GA.
 - **Next**: a small team / early customer pilot (per the original roadmap,
   targeted ~month 6-7 for hands-on-keyboard use, ~month 2 onward for visible
   demos) running real workloads on Serendip-managed infrastructure.
@@ -34,7 +35,7 @@ Two different machines, two different jobs — do not conflate them:
 |---|---|---|
 | Spec | RTX 4060, Ryzen 7, 32GB RAM (current, in use now) | ThinkPad T470-class: i5-6th gen, 16-32GB RAM (constitution rule 4) |
 | Role | Build and validate the full stack fast, with headroom to spare, before spending money on laptops | What Serendip must actually ship well on — the honesty check |
-| Status | Available today | Not yet purchased — POC on the dev machine is explicitly the gate before buying 1, then 3, then 5 T470s |
+| Status | Available today | The first node, a ThinkPad L480 (i5-8250U, 8 GB), arrived 2026-11-28 and has run edge-1 since (`profiles/edge-1/bench/results/2026-11-28-l480/`). It is close to, not exactly, the T470 target. More nodes come after it |
 
 This does **not** relax constitution rule 4. Every RSS/CPU budget, every
 `profiles/*/bench/` requirement, every "benchmark before this becomes a

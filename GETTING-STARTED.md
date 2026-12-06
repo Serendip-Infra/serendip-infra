@@ -1,25 +1,9 @@
-# Getting started (day 1 runbook)
+# Getting started
 
-1. git init; copy this kit in; commit as chore(repo): scaffold.
-2. Drop the two founding conversation exports into docs/raw/ (create it).
-3. Open Claude Code at repo root. First session:
-   "Use the docs-keeper subagent approach: extract docs/architecture/*.md
-    from docs/raw/ per docs/architecture/README.md. Decisions only,
-    exploration dropped, open questions at the bottom of each file."
-   Review each file yourself. This is your architecture freeze.
-4. /clear. Then: "/plan-spec 001-resource-model" -> review plan.md and
-   tasks.md carefully (this is the highest-leverage review of the project).
-5. Implement task by task. /ship before every commit. /clear between tasks.
-6. Only after 001 merges: /new-spec 002-http-api, then 003-reconciler,
-   then 004-bootstrap-agent.
+Build and run Serendip locally. For how the project is worked on (specs,
+tasks, reviews), see `CLAUDE.md` and `CONTRIBUTING.md`.
 
-Rules of thumb:
-- You review plans and contracts; Claude writes code and tests.
-- Never accept "done" without the Verify line output.
-- Anything upstream (K3s flags, Longhorn CRDs) -> oss-researcher, never
-  pasted into the main session.
-
-## Open the web console (spec 016)
+## Run serendipd and open the web console (spec 016)
 
 1. Build the console once, then serendipd (which embeds it):
    ```sh
@@ -37,6 +21,8 @@ Rules of thumb:
 `scripts/dev-up.ps1` does both: it starts the kind node, builds `serendipd`
 and runs it in the background with the settings in its state dir
 (`~\.serendip-t018` by default; see the script's help for `dev-up.env`).
+It listens on http://localhost:8088, not 8080. `-Restart` rebuilds and
+restarts `serendipd`, and `-BuildUI` rebuilds the console first.
 
 Without a cluster the console still loads, but sign-in reports the identity
 provider as unavailable; API keys work as always. Details, and the
@@ -76,14 +62,13 @@ findings to `.coderabbit/review-<sha>.log` (gitignored, local only). If the
 CLI isn't installed anywhere it can find, the hook silently no-ops --
 nothing breaks for a clone that skips this setup.
 
-**Installed already** (2026-08-16) — no `sudo` was needed after all: the
-installer's only requirement was `unzip`, which got shimmed with a ~15-line
-wrapper around Python's stdlib `zipfile` module at `~/.local/bin/unzip`
-(WSL2 Ubuntu ships Python 3.12 by default) instead of `apt-get install`.
-The CLI itself lives at `~/.local/bin/coderabbit` (v0.7.3), and
-`~/.profile` already puts `~/.local/bin` on `PATH` for login shells, which
-is exactly the shell context `.githooks/post-commit` uses
-(`wsl.exe bash -lc ...`) -- so the hook already finds it.
+**State on the maintainer's machine (checked 2026-12-06):** the CLI is
+installed in WSL2 (`~/.local/bin/coderabbit`, v0.7.3; set up on
+2026-08-16 with a small `unzip` shim instead of `apt-get`), but it is
+**signed out**, so the hook has never produced a review. Until
+2026-12-06 the hook also passed WSL a `D:/...` path it couldn't `cd` to;
+that is fixed. Each `.coderabbit/review-<sha>.log` holds the CLI's
+answer, so an error is visible there.
 
 **One remaining manual step** (needs your browser, can't be scripted):
 
@@ -94,3 +79,27 @@ coderabbit auth login   # opens a browser; or --api-key "cr-..." for headless
 
 After that, every commit gets a background review automatically -- check
 `.coderabbit/review-<sha>.log` whenever you want the findings.
+
+## History: the day 1 runbook
+
+How this repository was started, kept for the record. It no longer
+describes how to work here: see `CLAUDE.md` and `CONTRIBUTING.md`.
+
+1. git init; copy this kit in; commit as chore(repo): scaffold.
+2. Drop the two founding conversation exports into docs/raw/ (create it).
+3. Open Claude Code at repo root. First session:
+   "Use the docs-keeper subagent approach: extract docs/architecture/*.md
+    from docs/raw/ per docs/architecture/README.md. Decisions only,
+    exploration dropped, open questions at the bottom of each file."
+   Review each file yourself. This is your architecture freeze.
+4. /clear. Then: "/plan-spec 001-resource-model" -> review plan.md and
+   tasks.md carefully (this is the highest-leverage review of the project).
+5. Implement task by task. /ship before every commit. /clear between tasks.
+6. Only after 001 merges: /new-spec 002-http-api, then 003-reconciler,
+   then 004-bootstrap-agent.
+
+Rules of thumb:
+- You review plans and contracts; Claude writes code and tests.
+- Never accept "done" without the Verify line output.
+- Anything upstream (K3s flags, Longhorn CRDs) -> oss-researcher, never
+  pasted into the main session.

@@ -24,9 +24,10 @@ run_in_background() {
 if command -v coderabbit >/dev/null 2>&1; then
 	run_in_background coderabbit review --light --type committed --plain --base HEAD~1
 elif command -v wsl.exe >/dev/null 2>&1 && wsl.exe bash -lc 'command -v coderabbit' >/dev/null 2>&1; then
-	# repo_root is a Git-Bash-style path (e.g. /d/serendip-infra);
-	# WSL2 mounts the same drive under /mnt/d/...
-	wsl_root=$(echo "$repo_root" | sed -E 's#^/([a-zA-Z])/#/mnt/\1/#')
+	# repo_root is /d/serendip-infra from some Git builds and
+	# D:/serendip-infra from Git for Windows; WSL2 mounts the drive
+	# under /mnt/d/... either way.
+	wsl_root=$(echo "$repo_root" | sed -E 's#^/([a-zA-Z])/#/mnt/\1/#; s#^([a-zA-Z]):/#/mnt/\L\1/#')
 	run_in_background wsl.exe bash -lc "cd '$wsl_root' && coderabbit review --light --type committed --plain --base HEAD~1"
 fi
 
