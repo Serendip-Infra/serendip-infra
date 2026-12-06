@@ -29,6 +29,9 @@ var _ reconcile.RuntimeProvider = (*Provider)(nil)
 const (
 	labelPlatformComponent   = "openchoreo.dev/component"
 	labelPlatformEnvironment = "openchoreo.dev/environment"
+	// labelPlatformComponentRelease names, on a rendered release, the
+	// release it was rendered from.
+	labelPlatformComponentRelease = "openchoreo.dev/component-release-name"
 )
 
 const (

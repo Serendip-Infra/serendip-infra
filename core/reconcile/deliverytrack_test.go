@@ -167,6 +167,55 @@ func TestDeliveryTracker_Outcomes(t *testing.T) {
 	}
 }
 
+// A pod's failure counts only from a pod created at or after the write
+// (seen on kind: a pass a moment after a redeploy still read the previous
+// rollout's ImagePullBackOff and marked the good image failed). Pod times
+// are whole seconds, so the write's second counts; a platform failure,
+// with no pod time, always counts.
+func TestDeliveryTracker_StaleFailureIsIgnored(t *testing.T) {
+	run := newTrackRun(t)
+	run.clock = run.clock.Add(700 * time.Millisecond)
+	requested := run.clock
+	id := run.open(t, delivery.ViaWrite, "r2")
+	failing := func(since time.Time) reconcile.DeploymentObservation {
+		obs := progressing("r2", "ImagePullBackOff")
+		obs.FailureSince = since
+		return obs
+	}
+	run.pass(t, 100*time.Millisecond, failing(requested.Truncate(time.Second).Add(-time.Second)))
+	if r := run.record(t, id); r.HasFailed() {
+		t.Fatalf("the previous rollout's pod marked the deploy: %+v", r.Record)
+	}
+	run.pass(t, time.Second, failing(requested.Truncate(time.Second)))
+	if r := run.record(t, id); r.Outcome() != delivery.OutcomeFailed || !r.FailedAt.Equal(run.clock) {
+		t.Errorf("a pod created in the write's second: %+v (outcome %s)", r.Record, r.Outcome())
+	}
+
+	platform := run.open(t, delivery.ViaWrite, "r3")
+	run.pass(t, time.Second, progressing("r3", "DeployFailed"))
+	if r := run.record(t, platform); r.Outcome() != delivery.OutcomeFailed {
+		t.Errorf("the platform's failure: %+v (outcome %s)", r.Record, r.Outcome())
+	}
+}
+
+// A Ready whose rollout the platform hasn't finished isn't this deploy's
+// (seen on kind: Ready 0.3 s after a redeploy whose pod started 14 s
+// later); the pass that sees it finished is.
+func TestDeliveryTracker_PendingRolloutIsNotReady(t *testing.T) {
+	run := newTrackRun(t)
+	id := run.open(t, delivery.ViaWrite, "r1")
+	stale := readyOn("r1")
+	stale.RolloutPending = true
+	run.pass(t, 300*time.Millisecond, stale)
+	if r := run.record(t, id); r.Ready() {
+		t.Fatalf("a pending rollout counted as Ready: %+v", r.Record)
+	}
+	run.pass(t, 14*time.Second, readyOn("r1"))
+	if r := run.record(t, id); !r.ReadyAt.Equal(run.clock) {
+		t.Errorf("after the rollout: %+v, want ready at %v", r.Record, run.clock)
+	}
+}
+
 // A pass that predates the write doesn't touch its record; a record for
 // a Component that ran here under an earlier Deployment isn't initial.
 func TestDeliveryTracker_VersionAndEarlierDeployments(t *testing.T) {

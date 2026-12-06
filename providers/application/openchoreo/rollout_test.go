@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
@@ -38,15 +39,33 @@ func TestRolloutFailure_OnlyTheNewestReplicaSet(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dp := &dataPlane{rendered: true, pods: tc.pods, replicaSets: tc.sets}
 			p, d, env := newRuntimeProvider(t, dp)
-			if got := p.rolloutFailure(context.Background(), d, env, tc.reason); got != tc.want {
+			got, since := p.rolloutFailure(context.Background(), d, env, tc.reason)
+			if got != tc.want {
 				t.Errorf("rolloutFailure = %q, want %q", got, tc.want)
+			}
+			// A pod's failure carries its pod's creation time; the
+			// platform's and none carry no time.
+			if pod := got != "" && got != "DeployFailed"; pod == since.IsZero() {
+				t.Errorf("rolloutFailure %q: since %v", got, since)
 			}
 		})
 	}
 	// Nothing rendered yet: nothing to say.
 	p, d, env := newRuntimeProvider(t, &dataPlane{pods: []string{"crash-1"}, replicaSets: sets})
-	if got := p.rolloutFailure(context.Background(), d, env, reconcile.ReasonProgressing); got != "" {
+	if got, _ := p.rolloutFailure(context.Background(), d, env, reconcile.ReasonProgressing); got != "" {
 		t.Errorf("before anything is rendered: %q", got)
+	}
+}
+
+// The time is the newest pod's showing the reason that wins, so the
+// tracker can tell a failure of the rollout it marks from one left by the
+// rollout before it (the fake's pods are created a minute apart).
+func TestRolloutFailure_Since(t *testing.T) {
+	sets := replicaSet("rs-new", "abc", 2, "cmp-x-dep")
+	p, d, env := newRuntimeProvider(t, &dataPlane{rendered: true, pods: []string{"crash-0", "web-1", "crash-2", "web-3"}, replicaSets: sets})
+	got, since := p.rolloutFailure(context.Background(), d, env, reconcile.ReasonProgressing)
+	if want := time.Date(2026, 10, 23, 10, 2, 0, 0, time.UTC); got != "CrashLoopBackOff" || !since.Equal(want) {
+		t.Errorf("rolloutFailure = %q since %v, want CrashLoopBackOff since %v", got, since, want)
 	}
 }
 
@@ -93,15 +112,29 @@ func TestCachedFailure(t *testing.T) {
 	sets := replicaSet("rs-new", "abc", 2, "cmp-x-dep")
 	dp := &dataPlane{rendered: true, pods: []string{"crash-1"}, replicaSets: sets}
 	p, d, env := newRuntimeProvider(t, dp)
+	clock := time.Date(2026, 12, 6, 1, 0, 0, 0, time.UTC)
+	p.now = func() time.Time { return clock }
 	ctx := context.Background()
 	reads := func() int { dp.mu.Lock(); defer dp.mu.Unlock(); return len(dp.queries) }
 
-	if got := p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1"); got != "CrashLoopBackOff" {
-		t.Fatalf("first read: %q", got)
+	// A new binding's first resync: always read afresh, since the read
+	// can still see the previous rollout's pods.
+	p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1")
+	n0 := reads()
+	clock = clock.Add(10 * time.Second)
+	p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1")
+	if reads() == n0 {
+		t.Error("a binding seen 10 s ago reused its first answer")
+	}
+	clock = clock.Add(25 * time.Second)
+
+	got, since := p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1")
+	if got != "CrashLoopBackOff" || since.IsZero() {
+		t.Fatalf("first read: %q since %v", got, since)
 	}
 	n := reads()
-	if got := p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1"); got != "CrashLoopBackOff" || reads() != n {
-		t.Errorf("same binding: %q after %d more reads, want the cached answer", got, reads()-n)
+	if again, sinceAgain := p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/1"); again != got || !sinceAgain.Equal(since) || reads() != n {
+		t.Errorf("same binding: %q since %v after %d more reads, want the cached answer", again, sinceAgain, reads()-n)
 	}
 	if p.cachedFailure(ctx, d, env, reconcile.ReasonProgressing, "r1/2"); reads() == n {
 		t.Error("a new binding generation reused the old answer")
@@ -109,5 +142,113 @@ func TestCachedFailure(t *testing.T) {
 	p.forgetFailure(d.Metadata.ID)
 	if _, ok := p.failures[d.Metadata.ID]; ok {
 		t.Error("forgotten answer still held")
+	}
+}
+
+// A Ready counts for the delivery tracker once the platform's chain has
+// caught up with the binding (seen on kind: Ready 0.3 s after a redeploy
+// whose pod started 14 s later).
+func TestRolloutPending(t *testing.T) {
+	const (
+		synced     = `{"type":"ReleaseSynced","status":"True","observedGeneration":7}`
+		syncedOld  = `{"type":"ReleaseSynced","status":"True","observedGeneration":6}`
+		applied    = `{"type":"ResourcesApplied","status":"True","observedGeneration":4}`
+		appliedOld = `{"type":"ResourcesApplied","status":"True","observedGeneration":3}`
+		done       = `{"metadata":{"name":"cmp-x-dep","generation":5},"spec":{"replicas":1},"status":{"observedGeneration":5,"replicas":1,"updatedReplicas":1,"availableReplicas":1}}`
+		oldPodLeft = `{"metadata":{"name":"cmp-x-dep","generation":5},"spec":{"replicas":1},"status":{"observedGeneration":5,"replicas":2,"updatedReplicas":1,"availableReplicas":1}}`
+		notSeen    = `{"metadata":{"name":"cmp-x-dep","generation":6},"spec":{"replicas":1},"status":{"observedGeneration":5,"replicas":1,"updatedReplicas":1,"availableReplicas":1}}`
+	)
+	for _, tc := range []struct {
+		name     string
+		binding  string // the binding's conditions
+		applied  string
+		workload string
+		want     bool
+	}{
+		{"rolled out", synced, applied, done, false},
+		{"the binding hasn't synced its release", syncedOld, applied, done, true},
+		{"the rendered release isn't applied yet", synced, appliedOld, done, true},
+		{"an older pod is still running", synced, applied, oldPodLeft, true},
+		{"the workload hasn't seen its spec", synced, applied, notSeen, true},
+		{"no sync condition: can't tell, Ready stands", "", applied, notSeen, false},
+		{"no workload to read: Ready stands", synced, applied, "", false},
+		{"not applied", synced, `{"type":"ResourcesApplied","status":"False","observedGeneration":4}`, done, true},
+		{"3 replicas, 1 updated", synced, applied, `{"metadata":{"generation":1},"spec":{"replicas":3},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1}}`, true},
+		{"replicas left out means 1", synced, applied, `{"metadata":{"generation":1},"spec":{},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1}}`, false},
+		{"scaled to 0", synced, applied, `{"metadata":{"generation":1},"spec":{"replicas":0},"status":{"observedGeneration":1}}`, false},
+		{"not yet available", synced, applied, `{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":0}}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, d, env := newRuntimeProvider(t, &dataPlane{rendered: true, applied: tc.applied, workload: tc.workload})
+			b := kubernetes.Object{Metadata: kubernetes.ObjectMeta{Generation: 7}, Status: []byte(`{"conditions":[` + tc.binding + `]}`)}
+			if got := p.rolloutPending(context.Background(), d, env, b, "r1", "r1/7"); got != tc.want {
+				t.Errorf("rolloutPending = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// A confirmed rollout isn't read again for the same binding; a new one,
+// or an undeploy, reads afresh.
+func TestRolloutPending_ConfirmedOnce(t *testing.T) {
+	dp := &dataPlane{rendered: true, applied: `{"type":"ResourcesApplied","status":"True","observedGeneration":4}`,
+		workload: `{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1}}`}
+	p, d, env := newRuntimeProvider(t, dp)
+	reads := func() int { dp.mu.Lock(); defer dp.mu.Unlock(); return len(dp.queries) }
+	b := kubernetes.Object{Metadata: kubernetes.ObjectMeta{Generation: 2}, Status: []byte(`{"conditions":[{"type":"ReleaseSynced","status":"True","observedGeneration":2}]}`)}
+	ctx := context.Background()
+	if p.rolloutPending(ctx, d, env, b, "r1", "r1/2") {
+		t.Fatal("rolled out, yet pending")
+	}
+	n := reads()
+	p.rolloutPending(ctx, d, env, b, "r1", "r1/2")
+	if reads() != n {
+		t.Error("a confirmed rollout was read again")
+	}
+	p.rolloutPending(ctx, d, env, b, "r1", "r1/3")
+	if reads() == n {
+		t.Error("a new binding generation reused the confirmation")
+	}
+	p.forgetRollout(d.Metadata.ID)
+	if _, ok := p.rolledOut[d.Metadata.ID]; ok {
+		t.Error("forgotten confirmation still held")
+	}
+}
+
+// The rendered release still names the previous release: not this
+// binding's yet. Pending isn't remembered, a shape that can't be told is.
+func TestRolloutPending_RenderedFromAnotherRelease(t *testing.T) {
+	applied := `{"type":"ResourcesApplied","status":"True","observedGeneration":4}`
+	done := `{"metadata":{"generation":1},"status":{"observedGeneration":1,"replicas":1,"updatedReplicas":1,"availableReplicas":1}}`
+	dp := &dataPlane{rendered: true, applied: applied, workload: done, renderedFrom: "r0"}
+	p, d, env := newRuntimeProvider(t, dp)
+	reads := func() int { dp.mu.Lock(); defer dp.mu.Unlock(); return len(dp.queries) }
+	b := kubernetes.Object{Metadata: kubernetes.ObjectMeta{Generation: 2}, Status: []byte(`{"conditions":[{"type":"ReleaseSynced","status":"True","observedGeneration":2}]}`)}
+	ctx := context.Background()
+	if !p.rolloutPending(ctx, d, env, b, "r1", "r1/2") {
+		t.Fatal("rendered from r0, yet r1 counted as rolled out")
+	}
+	n := reads()
+	p.rolloutPending(ctx, d, env, b, "r1", "r1/2")
+	if reads() == n {
+		t.Error("a pending answer was remembered")
+	}
+	dp.mu.Lock()
+	dp.renderedFrom = "r1"
+	dp.mu.Unlock()
+	if p.rolloutPending(ctx, d, env, b, "r1", "r1/2") {
+		t.Error("rendered from r1 and rolled out, yet pending")
+	}
+
+	// No sync condition (another platform version): Ready stands, and the
+	// binding isn't read again.
+	unknown := kubernetes.Object{Metadata: kubernetes.ObjectMeta{Generation: 3}, Status: []byte(`{"conditions":[]}`)}
+	if p.rolloutPending(ctx, d, env, unknown, "r1", "r1/3") {
+		t.Fatal("can't tell, yet pending")
+	}
+	n = reads()
+	p.rolloutPending(ctx, d, env, unknown, "r1", "r1/3")
+	if reads() != n {
+		t.Error("a binding that can't be told was read again")
 	}
 }

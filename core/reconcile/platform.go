@@ -45,6 +45,19 @@ type DeploymentObservation struct {
 	// platform's). Read only by the delivery tracker: it never changes
 	// Ready, Reason or Message.
 	Failure string
+	// FailureSince is when the newest pod showing Failure was created;
+	// zero for a failure that isn't a pod's (DeployFailed, which the
+	// platform reports for the binding's current generation). Right after
+	// a write, the newest ReplicaSet can still be the previous rollout's,
+	// so the tracker counts a pod's failure only from a pod created at or
+	// after the deploy it would mark.
+	FailureSince time.Time
+	// RolloutPending is set by the provider when it reports Ready but the
+	// platform hasn't finished rolling out the current spec: right after
+	// a write the platform can still report the previous rollout's Ready.
+	// Read only by the delivery tracker, which counts a Ready only once
+	// it's this rollout's; it never changes Ready, Reason or Message.
+	RolloutPending bool
 
 	// Set by the reconciler, not the provider: whether secret variables
 	// were resolved on this pass at all (when not, status keeps what it

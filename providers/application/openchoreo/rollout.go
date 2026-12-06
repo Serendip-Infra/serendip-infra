@@ -3,6 +3,7 @@ package openchoreo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"slices"
 	"strconv"
@@ -35,31 +36,43 @@ const revisionAnnotation = "deployment.kubernetes.io/revision"
 const failureFresh = 30 * time.Second
 
 // failureSeen is one cached rolloutFailure answer: for which binding
-// (release and generation), and when.
+// (release and generation), when that binding was first seen, and when
+// the answer was read.
 type failureSeen struct {
 	stamp  string
+	first  time.Time
 	at     time.Time
 	reason string
+	since  time.Time
 }
 
 // cachedFailure is rolloutFailure, reused for failureFresh while the
-// binding (stamp) is the same; a new write or release reads afresh.
-func (p *Provider) cachedFailure(ctx context.Context, d resource.Deployment, env resource.Environment, reason, stamp string) string {
+// binding (stamp) is the same; a new write or release reads afresh. For
+// the binding's first failureFresh nothing is reused: right after a write
+// the read can still see the previous rollout's pods, and caching that
+// would hide the new rollout's failure for a whole resync.
+func (p *Provider) cachedFailure(ctx context.Context, d resource.Deployment, env resource.Environment, reason, stamp string) (string, time.Time) {
 	now := time.Now()
+	if p.now != nil {
+		now = p.now()
+	}
 	p.mu.Lock()
 	seen, ok := p.failures[d.Metadata.ID]
 	p.mu.Unlock()
-	if ok && seen.stamp == stamp && now.Sub(seen.at) < failureFresh {
-		return seen.reason
+	if !ok || seen.stamp != stamp {
+		seen.first = now
 	}
-	got := p.rolloutFailure(ctx, d, env, reason)
+	if ok && seen.stamp == stamp && now.Sub(seen.at) < failureFresh && now.Sub(seen.first) >= failureFresh {
+		return seen.reason, seen.since
+	}
+	got, since := p.rolloutFailure(ctx, d, env, reason)
 	p.mu.Lock()
 	if p.failures == nil {
 		p.failures = map[string]failureSeen{}
 	}
-	p.failures[d.Metadata.ID] = failureSeen{stamp: stamp, at: now, reason: got}
+	p.failures[d.Metadata.ID] = failureSeen{stamp: stamp, first: seen.first, at: now, reason: got, since: since}
 	p.mu.Unlock()
-	return got
+	return got, since
 }
 
 // forgetFailure drops a Deployment's cached answer (Ready, or undeployed).
@@ -69,51 +82,78 @@ func (p *Provider) forgetFailure(id string) {
 	p.mu.Unlock()
 }
 
+// forgetRollout drops a Deployment's confirmed rollout (undeployed).
+func (p *Provider) forgetRollout(id string) {
+	p.mu.Lock()
+	delete(p.rolledOut, id)
+	p.mu.Unlock()
+}
+
 // rolloutFailure is why the current rollout of d is failing, or "": the
 // platform's own DeployFailed, else the first reason in failureOrder that
-// one of the newest ReplicaSet's pods shows. It only reads, and a read
-// that fails leaves it "", never a guess: the deploy then runs to its
-// deadline.
-func (p *Provider) rolloutFailure(ctx context.Context, d resource.Deployment, env resource.Environment, reason string) string {
+// one of the newest ReplicaSet's pods shows, with when the newest failing
+// pod was created (zero for DeployFailed). Right after a write the
+// newest ReplicaSet can still be the previous rollout's: the time lets
+// the delivery tracker tell. It only reads, and a read that fails leaves
+// it "", never a guess: the deploy then runs to its deadline.
+func (p *Provider) rolloutFailure(ctx context.Context, d resource.Deployment, env resource.Environment, reason string) (string, time.Time) {
 	if reason == reconcile.ReasonDeployFailed {
-		return "DeployFailed"
+		return "DeployFailed", time.Time{}
 	}
 	at, err := p.locate(ctx, d, env)
 	if err != nil || at.namespace == "" {
-		return ""
+		return "", time.Time{}
 	}
 	var workload string
 	for _, r := range at.resources {
 		if r.Kind == "Deployment" {
 			if workload != "" {
-				return "" // two workloads: which rollout is ours can't be told
+				return "", time.Time{} // two workloads: which rollout is ours can't be told
 			}
 			workload = r.Name
 		}
 	}
 	if workload == "" {
-		return ""
+		return "", time.Time{}
 	}
 	selector := labelPlatformComponent + "=" + at.binding.Owner.ComponentName + "," + labelPlatformEnvironment + "=" + at.binding.Environment
 	sets, err := p.client.List(ctx, "/apis/apps/v1/namespaces/"+url.PathEscape(at.namespace)+"/replicasets?labelSelector="+url.QueryEscape(selector))
 	if err != nil {
-		return ""
+		return "", time.Time{}
 	}
 	hash := newestReplicaSetHash(sets, workload)
 	if hash == "" {
-		return ""
+		return "", time.Time{}
 	}
 	pods, err := p.pods(ctx, at)
 	if err != nil {
-		return ""
+		return "", time.Time{}
 	}
 	var seen []string
+	var newest time.Time // the newest failing pod's creation
 	for _, pod := range pods {
-		if pod.Metadata.Labels["pod-template-hash"] == hash {
-			seen = append(seen, podFailures(pod)...)
+		if pod.Metadata.Labels["pod-template-hash"] != hash {
+			continue
+		}
+		// A pod with no readable creation time can't be placed before or
+		// after a write: it says nothing, rather than counting the way a
+		// platform failure (no time) does.
+		createdAt, err := time.Parse(time.RFC3339, pod.Metadata.CreationTimestamp)
+		if err != nil {
+			continue
+		}
+		if failures := podFailures(pod); len(failures) > 0 {
+			seen = append(seen, failures...)
+			if createdAt.After(newest) {
+				newest = createdAt
+			}
 		}
 	}
-	return firstFailure(seen)
+	first := firstFailure(seen)
+	if first == "" {
+		return "", time.Time{}
+	}
+	return first, newest
 }
 
 // firstFailure is the reason among seen that failureOrder puts first, or
@@ -187,4 +227,156 @@ func podFailures(pod kubernetes.Object) []string {
 		}
 	}
 	return out
+}
+
+// Confirming a Ready (spec 030 T014's kind check): right after a write the
+// platform can report the binding Ready for its new generation from the
+// workload's previous rollout, before the rendered release is re-applied
+// and the workload rolls out (seen on kind: Ready 0.3 s after a redeploy
+// whose pod started 14 s later). So, for the delivery tracker only, a
+// Ready counts once the platform's chain has caught up with the binding:
+// the rendered release synced for the binding's generation, applied at
+// its own generation, and its workload rolled out as `kubectl rollout
+// status` would say (observed, every replica updated and available, none
+// of an older ReplicaSet left).
+
+// rolloutPending reports whether binding's Ready isn't yet this rollout's.
+// A binding settled once (stamp) isn't read again: confirmed rolled out,
+// or one that can't be told by its shape (no condition, no workload or
+// two, a workload that's gone). A read that fails is tried again next
+// pass. Whatever can't be told leaves it false: the platform's Ready
+// stands, as it did before this check.
+func (p *Provider) rolloutPending(ctx context.Context, d resource.Deployment, env resource.Environment, binding kubernetes.Object, release, stamp string) bool {
+	p.mu.Lock()
+	settled := p.rolledOut[d.Metadata.ID] == stamp
+	p.mu.Unlock()
+	if settled {
+		return false
+	}
+	r := p.readRollout(ctx, d, env, binding, release)
+	if r != rolloutUnread && r != rolloutPending {
+		p.mu.Lock()
+		if p.rolledOut == nil {
+			p.rolledOut = map[string]string{}
+		}
+		p.rolledOut[d.Metadata.ID] = stamp
+		p.mu.Unlock()
+	}
+	return r == rolloutPending
+}
+
+// rolloutRead is what readRollout could tell.
+type rolloutRead int
+
+const (
+	rolloutDone    rolloutRead = iota // the chain caught up with the binding
+	rolloutPending                    // not yet: read again next pass
+	rolloutUnknown                    // can't be told by its shape: Ready stands
+	rolloutUnread                     // a read failed: Ready stands, read again next pass
+)
+
+// generationCondition is a condition with the generation it was computed
+// for.
+type generationCondition struct {
+	Type               string `json:"type"`
+	Status             string `json:"status"`
+	ObservedGeneration int64  `json:"observedGeneration"`
+}
+
+// caughtUp reports whether status has condition typ True for generation,
+// and whether it has the condition at all (a platform version without it
+// can't be told).
+func caughtUp(status json.RawMessage, typ string, generation int64) (ok, found bool) {
+	var st struct {
+		Conditions []generationCondition `json:"conditions"`
+	}
+	if len(status) == 0 || json.Unmarshal(status, &st) != nil {
+		return false, false
+	}
+	for _, c := range st.Conditions {
+		if c.Type == typ {
+			return c.Status == "True" && c.ObservedGeneration >= generation, true
+		}
+	}
+	return false, false
+}
+
+// readRollout reads the chain behind binding's Ready, for release.
+func (p *Provider) readRollout(ctx context.Context, d resource.Deployment, env resource.Environment, binding kubernetes.Object, release string) rolloutRead {
+	if ok, found := caughtUp(binding.Status, "ReleaseSynced", binding.Metadata.Generation); !found {
+		return rolloutUnknown
+	} else if !ok {
+		return rolloutPending
+	}
+	name := deploymentBindingName(d.Spec.Component, env.Metadata.ID)
+	rr, err := p.client.Get(ctx, namespacedPath("renderedreleases")+"/"+name)
+	if errors.Is(err, kubernetes.ErrNotFound) {
+		return rolloutUnknown
+	}
+	if err != nil {
+		return rolloutUnread
+	}
+	// The rendered release names the release it was rendered from: one
+	// still on the previous release isn't this binding's yet.
+	if from := rr.Metadata.Labels[labelPlatformComponentRelease]; from != "" && from != release {
+		return rolloutPending
+	}
+	if ok, found := caughtUp(rr.Status, "ResourcesApplied", rr.Metadata.Generation); !found {
+		return rolloutUnknown
+	} else if !ok {
+		return rolloutPending
+	}
+	var st struct {
+		Resources []renderedResource `json:"resources"`
+	}
+	if len(rr.Status) == 0 || json.Unmarshal(rr.Status, &st) != nil {
+		return rolloutUnknown
+	}
+	var workload *renderedResource
+	for i, r := range st.Resources {
+		if r.Kind == "Deployment" {
+			if workload != nil {
+				return rolloutUnknown // two workloads: which rollout is ours can't be told
+			}
+			workload = &st.Resources[i]
+		}
+	}
+	if workload == nil || workload.Namespace == "" {
+		return rolloutUnknown
+	}
+	w, err := p.client.Get(ctx, "/apis/apps/v1/namespaces/"+url.PathEscape(workload.Namespace)+"/deployments/"+url.PathEscape(workload.Name))
+	if errors.Is(err, kubernetes.ErrNotFound) {
+		return rolloutUnknown
+	}
+	if err != nil {
+		return rolloutUnread
+	}
+	if rolledOut(w) {
+		return rolloutDone
+	}
+	return rolloutPending
+}
+
+// rolledOut is `kubectl rollout status`'s test of a workload: its status
+// observed the current spec, and every replica is updated and available,
+// with none of an older ReplicaSet left.
+func rolledOut(w kubernetes.Object) bool {
+	var spec struct {
+		Replicas *int32 `json:"replicas"`
+	}
+	var st struct {
+		ObservedGeneration int64 `json:"observedGeneration"`
+		Replicas           int32 `json:"replicas"`
+		UpdatedReplicas    int32 `json:"updatedReplicas"`
+		AvailableReplicas  int32 `json:"availableReplicas"`
+	}
+	if (len(w.Spec) > 0 && json.Unmarshal(w.Spec, &spec) != nil) || len(w.Status) == 0 || json.Unmarshal(w.Status, &st) != nil {
+		return false
+	}
+	want := int32(1)
+	if spec.Replicas != nil {
+		want = *spec.Replicas
+	}
+	return st.ObservedGeneration >= w.Metadata.Generation &&
+		st.UpdatedReplicas >= want && st.Replicas == st.UpdatedReplicas && st.AvailableReplicas >= st.UpdatedReplicas
 }

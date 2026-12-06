@@ -28,10 +28,17 @@ type dataPlane struct {
 	pods     []string // names; "…crash…" pods are crash-looping, "old-…" pods are the older ReplicaSet's
 	// replicaSets is the namespace's ReplicaSet list, as JSON items.
 	replicaSets string
-	events      string
-	logs        map[string]string // pod -> body
-	follow      chan string       // lines for following streams
-	queries     []string
+	// applied is the rendered release's generation and conditions (JSON
+	// fields), "" for none; workload is the live Deployment's JSON, ""
+	// for not found.
+	applied  string
+	workload string
+	// renderedFrom is the release the rendered release names, "" for none.
+	renderedFrom string
+	events       string
+	logs         map[string]string // pod -> body
+	follow       chan string       // lines for following streams
+	queries      []string
 }
 
 func (dp *dataPlane) handler(t *testing.T, binding string) http.HandlerFunc {
@@ -44,9 +51,19 @@ func (dp *dataPlane) handler(t *testing.T, binding string) http.HandlerFunc {
 		case path == namespacedPath("releasebindings")+"/"+binding:
 			fmt.Fprintf(w, `{"metadata":{"name":%q},"spec":{"environment":"env-x","owner":{"componentName":"cmp-x","projectName":"app-x"}}}`, binding)
 		case path == namespacedPath("renderedreleases")+"/"+binding && dp.rendered:
-			fmt.Fprintf(w, `{"metadata":{"name":%q},"status":{"resources":[
+			meta, conds := `{"name":`+fmt.Sprintf("%q", binding)+`}`, ""
+			if dp.applied != "" {
+				meta, conds = `{"name":`+fmt.Sprintf("%q", binding)+`,"generation":4}`, `"conditions":[`+dp.applied+`],`
+			}
+			if dp.renderedFrom != "" {
+				meta = strings.TrimSuffix(meta, "}") + `,"labels":{"openchoreo.dev/component-release-name":` + fmt.Sprintf("%q", dp.renderedFrom) + `}}`
+			}
+			fmt.Fprintf(w, `{"metadata":%s,"status":{%s"resources":[`, meta, conds)
+			fmt.Fprintf(w, `
 				{"kind":"Deployment","name":"cmp-x-dep","namespace":%q,"healthStatus":"Degraded","status":{"conditions":[{"type":"Available","status":"False","message":"Deployment does not have minimum availability."}]}},
-				{"kind":"Service","name":"cmp-x","namespace":%q,"healthStatus":"Healthy"}]}}`, binding, runtimeNS, runtimeNS)
+				{"kind":"Service","name":"cmp-x","namespace":%q,"healthStatus":"Healthy"}]}}`, runtimeNS, runtimeNS)
+		case path == "/apis/apps/v1/namespaces/"+runtimeNS+"/deployments/cmp-x-dep" && dp.workload != "":
+			fmt.Fprint(w, dp.workload)
 		case path == "/api/v1/namespaces/"+runtimeNS+"/pods":
 			if r.URL.Query().Get("labelSelector") != "openchoreo.dev/component=cmp-x,openchoreo.dev/environment=env-x" {
 				t.Errorf("pod selector = %q", r.URL.Query().Get("labelSelector"))
