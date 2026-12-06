@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 night (spec 030: T001–T025 done; next T026,
-then T027; task issues #478, #479 open)
+Last updated: 2026-12-06 night (spec 030: T001–T026 done; next T027,
+close the spec; task issue #479 open)
 
 ## Current phase
 
@@ -188,12 +188,14 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   `profiles/edge-1/bench/results/2026-12-06-spec030-cost/summary.md`.
   Sample CPU (RP-165) and idle memory (RP-166) accepted, **optimise
   later**. Criteria 9, 11, 15, 17, 23 pass live.
-- **Next: T026 (docs).** The drafts (uncommitted: operations.md,
-  resource-model.md, authorization.md, build-vs-adopt.md, ADR 0028)
-  were reviewed against the code on 2026-12-06 and are accurate. Still
-  to add: the watch-cache note in operations.md's collection bullet;
-  the measured figures (operations.md, ADR 0028's consequences with
-  RP-165 and RP-166); then docs-keeper. Then T027 (close the spec).
+- **Done: T026** (#478, closed; epic ticked): the docs. ADR 0028
+  Accepted with the measured figures; operations.md, resource-model.md,
+  authorization.md, build-vs-adopt.md; RP-168 and RP-169 (the plan's
+  RP-B, E, G). docs-keeper: no drift.
+- **Next: T027 (close the spec):** merge `main` into `spec-030`,
+  `verification.md`'s summary (criteria 1–36), epic #71 DONE, check
+  every task issue closed, open the PR as Yasindu007, ask the user
+  before merging.
   - **L480 state:** spec 030 is its service (binary in
     `~/.serendip/bin`, the spec-029 one in `~/old-serendip-2026-12-06/`
     with the store backup). A systemd drop-in
@@ -205,11 +207,6 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   - API keys: a key actor that was ever assigned isn't made Owner again
     on a later start (`EverAssigned`), so a run by hand needs a new
     actor name.
-- **T026 started early, then paused on purpose:** uncommitted edits in
-  `operations.md` (a "Cost and delivery insights" section),
-  `resource-model.md`, `authorization.md` (the read routes),
-  `build-vs-adopt.md` and ADR 0028 (Accepted). Keep them uncommitted
-  until T025's measurements are in, then finish T026 with docs-keeper.
 - **Kind state for spec 030:** the T022 test data is deleted (budget,
   channel, expense; the receiver stopped). The currency stays EUR, so
   the kind cost screens are units only again. `t030c` is deleted

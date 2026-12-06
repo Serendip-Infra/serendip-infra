@@ -1424,6 +1424,16 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - docs-keeper, and its findings fixed.
 - **Files:** the docs named above; `docs/risk-register.md`.
 - **Verify:** docs-keeper reports no drift, and its findings are fixed.
+- **Done as** (2026-12-06):
+  - ADR 0028 Accepted, with T025's measured figures; `operations.md`'s
+    "Cost and delivery insights" section (with the watch-cache note and
+    the figures); the three kinds and tables in `resource-model.md`; the
+    read routes in `authorization.md`; `build-vs-adopt.md`.
+    `cli-and-mcp.md` was already current (T020's catalogue).
+  - The plan's RP-A to RP-G: A is RP-165, C RP-157, D RP-152, F RP-164;
+    B and E are RP-168, G is RP-169 (new).
+  - docs-keeper: no drift. Its one suggestion (RP-152 doesn't mention
+    the watch cache) is applied.
 
 ### T027: Close the spec
 

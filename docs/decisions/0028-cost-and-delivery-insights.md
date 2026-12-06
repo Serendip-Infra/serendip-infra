@@ -1,7 +1,7 @@
 # ADR 0028: Cost and delivery insights are computed by Serendip
 
-Status: Proposed (drafted in spec 030 T005; written and accepted in M8)
-Date: 2026-12-05
+Status: Accepted
+Date: 2026-12-05 (accepted 2026-12-06, spec 030 T026)
 
 ## Context
 
@@ -114,3 +114,12 @@ analysis, budgets and forecast; DORA's metric definitions; OpenCost.
 - Deploys before the spec are rebuilt from the audit log without ready
   times; metrics say from when they're complete.
 - The currency is fixed once used; there's no conversion in v1.
+- Budgets are evaluated hourly on the collector's goroutine and notify
+  through spec 024's delivery loop as `serendip.budget.v1` (RP-163).
+- The console's JS budget rose from 160 to 176 KiB for the cost and
+  insights screens, drawn as plain SVG (RP-164).
+- Measured on the L480 (spec 030 T025): a 5-minute sample with 50
+  Deployments takes 73 ms of CPU, over the 50 ms target (RP-165), and
+  `serendipd` idles 4.9 MiB higher (RP-166). Both are accepted, to be
+  optimised later. A simulated year's store is 10.8 MB, and the cost and
+  insights queries answer in 151 ms and 21 ms (median).

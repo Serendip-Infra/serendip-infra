@@ -359,6 +359,9 @@ own RBAC for interactive runs.
 | `GET`, `PUT /v1/insights/settings` | `serendip/insightssettings/read`, `/write` at `/`: the write Owner only. A currency change is 409 while any Expense or Budget exists (spec 030) |
 | `/v1/expenses` (generic CRUD) | `serendip/expenses/*`; writes decided at `/` whatever the body names: Owner only (Contributor's NotActions). A bill overlapping another of the same category and node is 409 |
 | `/v1/budgets` (generic CRUD) | `serendip/budgets/*` at the owner (a Project, or `/`); naming a channel needs read on it, as for an alert rule |
+| `GET /v1/costs` | `serendip/costs/read` at the `scope` named (`/`, or a Project, Application or Environment). Below `/` the answer is the scope's own Deployments, and names only what's beneath the scope or what the caller may read, 400 messages included (spec 030) |
+| `GET /v1/costs/nodes` | `serendip/costs/read` at `/` |
+| `GET /v1/deliveries`, `GET /v1/insights/delivery` | `serendip/deliveries/read` at the Application or Project named. Incidents and Builds the caller can't read are neither counted nor linked (spec 030) |
 
 - **Incident Responder** starts, runs, judges and widens investigations;
   **Reader** reads them. A reader sees a finding whose read they can't

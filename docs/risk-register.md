@@ -188,6 +188,8 @@ purpose), **Closed** (fixed).
 | RP-165 | A cost sample takes about 73 ms of CPU, over the 50 ms target | Performance | Decided, optimise later | Spec 030 T025 |
 | RP-166 | `serendipd` idles 4.9 MiB higher with spec 030 | Performance | Decided, optimise later | Spec 030 T025 |
 | RP-167 | Nodes have no host firewall: the router is the only layer for IPv6 | Security | Open, fix later | L480 check, 2026-12-06 |
+| RP-168 | A deploy's Ready is up to about 30 s late, and only listed pod reasons read as failed | Behaviour | Accepted | Spec 030 T026 |
+| RP-169 | Hardware linked to a node that is gone keeps accruing until the link ends | Behaviour | Decided | Spec 030 T026 |
 
 ---
 
@@ -3802,6 +3804,8 @@ The text below is the T013 record.
     belong to a Deployment.
   - Each sample lists all nodes, pods, claims and volumes in one
     unpaginated call each. On the L480 (about 60 pods) that's small.
+    Since T025 the lists come from the API server's watch cache
+    (`resourceVersion=0`), not K3s's datastore (RP-165).
   - An object the sampler can't read (a malformed quantity, say) is
     skipped and logged with a count each tick, so its share goes
     unattributed or, for a node, uncounted. One odd pod doesn't stop all
@@ -4299,3 +4303,40 @@ The text below is the T013 record.
   install). Check it on the L480 with the cluster healthy before and
   after.
 
+## RP-168 — A deploy's Ready is up to about 30 s late, and only listed pod reasons read as failed
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-06 (spec 030 plan,
+  proposed as RP-B and RP-E; numbered in T026).
+- **What:**
+  - `readyAt` is set on the Deployment reconciler's pass that first sees
+    the rollout Ready, not by a watch, so it can trail the real moment by
+    up to the 30 s resync. Lead times are minutes to days, so it's
+    noise; a recovery under a minute is overstated by up to that much.
+  - A rollout reads as `failed` only for the reasons the provider lists
+    (`ImagePullBackOff`, `ErrImagePull`, `CreateContainerConfigError`,
+    `Unschedulable`, `CrashLoopBackOff`, `OOMKilled`;
+    `providers/application/openchoreo/rollout.go`). Any other failure
+    reads as progressing until the deploy deadline (15 minutes by
+    default), then `timedOut`: honest, but later than it could be.
+- **Why accepted:** a watch or a goroutine per rollout costs more on the
+  lowest tier than reads on passes that already run (RP-156), and a
+  guessed failure would be worse than a late one.
+- **Revisit:** if records show `timedOut` rollouts whose pods had a clear
+  reason (add it to the list), or if sub-minute recoveries matter to
+  someone.
+
+## RP-169 — Hardware linked to a node that is gone keeps accruing until the link ends
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-05 (spec 030 spec
+  Draft 2.2, proposed as RP-G; numbered in T026).
+- **What:** an asset or other expense linked to a node keeps costing
+  after the node stops being seen. Its hours are reported as "hardware
+  with no running node" at `/` (RP-160 says how "no running node" is
+  judged) until an Owner ends the link (`until`) or the asset's
+  disposal date, or relinks it to another node.
+- **Why decided:** the money is spent whether the node runs or not.
+  Hiding it would understate the platform's cost; spreading it over the
+  remaining nodes would be a guess. It's here so the line isn't
+  mistaken for a bug.
+- **Revisit:** if Owners forget links often enough that a console hint
+  ("this node hasn't been seen for N days") is worth adding.
