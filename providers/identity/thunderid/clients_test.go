@@ -34,6 +34,7 @@ type fakeThunder struct {
 func newFakeThunder(t *testing.T, redirects, postLogout []any) (*fakeThunder, *httptest.Server) {
 	f := &fakeThunder{t: t, password: "pw-secret", app: map[string]any{
 		"id": clientAppID, "name": "Serendip", "type": "browser", "ouId": defaultOUID, "loginConsent": map[string]any{"validityPeriod": 0},
+		"logoUrl": LogoURL,
 		"inboundAuthConfig": []any{map[string]any{"type": "oauth2", "config": map[string]any{
 			"clientId": ClientID, "redirectUris": redirects, "postLogoutRedirectUris": postLogout,
 			"grantTypes": []any{"authorization_code", "refresh_token"}, "pkceRequired": true, "publicClient": true,
@@ -233,6 +234,27 @@ func TestEnsureClient_AddsMissingURIsInOnePut(t *testing.T) {
 	// The whole document went back: nothing else lost or changed.
 	if cfg["clientId"] != ClientID || cfg["pkceRequired"] != true || f.put["name"] != "Serendip" || f.put["loginConsent"] == nil {
 		t.Errorf("PUT document lost fields: %v", f.put)
+	}
+}
+
+// A client from before the logo gets it; one an operator set is kept.
+func TestEnsureClient_AddsAMissingLogo(t *testing.T) {
+	f, srv := newFakeThunder(t, []any{LoopbackRedirectURI, testCallback}, []any{LoopbackRedirectURI, testPostLogout})
+	delete(f.app, "logoUrl")
+	if err := run(t, srv, "pw-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if f.puts != 1 || f.app["logoUrl"] != LogoURL {
+		t.Fatalf("puts = %d, logoUrl = %.40v; want one PUT adding Serendip's logo", f.puts, f.app["logoUrl"])
+	}
+
+	f, srv = newFakeThunder(t, []any{LoopbackRedirectURI, testCallback}, []any{LoopbackRedirectURI, testPostLogout})
+	f.app["logoUrl"] = "https://example.test/ours.png"
+	if err := run(t, srv, "pw-secret"); err != nil {
+		t.Fatal(err)
+	}
+	if f.puts != 0 || f.app["logoUrl"] != "https://example.test/ours.png" {
+		t.Errorf("puts = %d, logoUrl = %v; want the operator's logo kept", f.puts, f.app["logoUrl"])
 	}
 }
 

@@ -368,8 +368,8 @@ subject (`actor_subject`).
 - **ThunderID** puts `groups` in access tokens through the `serendip`
   client's token attributes. Fresh installs get it from the bootstrap
   file. Existing installs run `serendip-identity-redirects` once, which
-  adds any missing token attributes and, with `--public-url`, the console
-  URIs.
+  adds any missing token attributes, Serendip's logo on the sign-in page
+  (when the client has none) and, with `--public-url`, the console URIs.
 - **Known principals.** `serendipd` records each person and API key that
   authenticates, and each of a person's groups, at most once a minute per
   unchanged principal. This is what the console offers when assigning a
