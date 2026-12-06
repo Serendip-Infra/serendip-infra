@@ -562,3 +562,51 @@ built from `spec-030` at `a286fda`, then `ce3bd94`.
     listed nor counted. It was deleted afterwards (204).
 - **Checks:** typecheck, 281 tests, and the build at 162.8 KiB of 176.
 
+## T025: the L480 (measurements and live re-runs)
+
+**PASS** (2026-12-06), with two measures over target accepted by the
+user, to be optimised later. Full detail, scripts and raw output:
+`profiles/edge-1/bench/results/2026-12-06-spec030-cost/summary.md`.
+Spec 030 (`6af361b`) is now the L480's service; the spec-029 binary and
+the store backup are in `~/old-serendip-2026-12-06/`.
+
+- **Criterion 33, against `main` (`4c40516`):**
+
+  | Measure | Target | Result |
+  |---|---|---|
+  | Idle memory, collection on | within noise | +4.9 MiB: **accepted, RP-166** |
+  | A sample with 50 Deployments, CPU | under 50 ms | 73 ms median: **accepted, RP-165** (criterion amended) |
+  | The same sample, wall time | under 100 ms | 90 ms median: met |
+  | Store after a simulated year | under 25 MB | 10.8 MB: met |
+  | A Project's 30-day costs | under 200 ms | 151 ms median: met |
+  | An Application's 90-day insights | under 200 ms | 21 ms median: met |
+
+  - **Found and fixed:** K3s answered the sampler's pod list through its
+    SQLite datastore in 6–850 ms, so a sample took about a second. The
+    sampler now lists from the API server's watch cache
+    (`resourceVersion=0`, `6af361b`): 5 ms a list.
+  - `cmd/bench-cost` (new): `sample` times the real collector over the
+    real sampler with 50 seeded Deployments; `year` drives the real
+    collector, `CostUse`, the daily pass and the delivery store through
+    13 months on a fake clock.
+- **Live re-runs:**
+  - **Criterion 9: PASS.** In every hour, capacity equals the sum of the
+    lines exactly; idle ≥ 0; overcommitment 0; no duplicates.
+  - **Criterion 11: PASS.** 14:00Z–16:00Z, three untouched hours: all
+    6 Deployments exactly requests × 3 600 s each.
+  - **Criterion 15: PASS.** Stopped at 13:47Z (after the 13:45Z sample),
+    started at 13:55Z: "15m0s old: starting fresh", the 13:00Z hour
+    2 700 s covered (75%, predicted before the stop), no duplicates.
+  - **Criterion 17: PASS.** A Reader on t029 only: 403 at `/`, on the
+    nodes, on `demo` and on the settings; its t029 answer is t029's five
+    Deployments, no platform lines, identical to the Owner's.
+  - **Criterion 23: PASS.** Good ready in 14 s; a missing image failed
+    in 15 s, before the 1-minute deadline; a slow start timed out then
+    went lateReady with both times; a deploy replaced while progressing
+    superseded; a failed deploy replaced keeps `failedAt` and gains
+    `supersededAt`. The deadline is back at 15 minutes and `t030l` is
+    deleted.
+- **Not money:** the L480 has no expenses or currency set, so its answers
+  are units only. Money and its visibility were checked on kind (T018,
+  T022, T023).
+

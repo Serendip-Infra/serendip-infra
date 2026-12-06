@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 evening (spec 030: T001–T024 done; T025 all
-but criteria 15 and 11; then T026 and T027; task issues #477–#479 open)
+Last updated: 2026-12-06 night (spec 030: T001–T025 done; next T026,
+then T027; task issues #478, #479 open)
 
 ## Current phase
 
@@ -184,21 +184,16 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   the first pass found 8 problems, all fixed (`fadddae`, `a286fda`,
   `ce3bd94`) and seen again. A platform Incident is neither shown to
   nor counted for a reader without access (`t014-contrib`).
-- **T025 on the L480, nearly done (2026-12-06).** Results in
-  `profiles/edge-1/bench/results/2026-12-06-spec030-cost/summary.md`
-  (`a11cbe7`):
-  - criterion 33: store 10.8 MB, queries 151 and 21 ms, sample wall 90
-    ms (after the watch-cache fix `6af361b`): met. Sample CPU 73 ms
-    (RP-165) and idle memory +4.9 MiB (RP-166): accepted by the user,
-    **optimise later** (both RPs say how);
-  - live re-runs 9, 17 and 23: PASS.
-  - Criterion 15: PASS (stopped 13:47Z, started 13:55Z; the 13:00Z
-    hour 2 700 s covered, 75%, as predicted; no duplicates).
-  - **Still to run:** criterion 11 on 2026-12-07 at about 6 am local, when
-    the user messages: three closed hours untouched (14:00Z onwards),
-    each Deployment exactly requests × 3600 s.
-  - Then: the T025 section of `verification.md`, tasks.md "Done as",
-    `Closes #477`, close #477 and tick epic #71 (paced).
+- **Done: T025** (#477): the L480 measured and re-run; summary in
+  `profiles/edge-1/bench/results/2026-12-06-spec030-cost/summary.md`.
+  Sample CPU (RP-165) and idle memory (RP-166) accepted, **optimise
+  later**. Criteria 9, 11, 15, 17, 23 pass live.
+- **Next: T026 (docs).** The drafts (uncommitted: operations.md,
+  resource-model.md, authorization.md, build-vs-adopt.md, ADR 0028)
+  were reviewed against the code on 2026-12-06 and are accurate. Still
+  to add: the watch-cache note in operations.md's collection bullet;
+  the measured figures (operations.md, ADR 0028's consequences with
+  RP-165 and RP-166); then docs-keeper. Then T027 (close the spec).
   - **L480 state:** spec 030 is its service (binary in
     `~/.serendip/bin`, the spec-029 one in `~/old-serendip-2026-12-06/`
     with the store backup). A systemd drop-in

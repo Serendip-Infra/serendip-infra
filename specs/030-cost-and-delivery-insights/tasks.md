@@ -1399,6 +1399,15 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     (under 50 ms CPU, under 100 ms wall, under 25 MB, under 200 ms);
   - any miss is fixed or accepted as an RP by the user;
   - the live re-runs PASS.
+- **Done as** (2026-12-06; `verification.md`, the results in
+  `profiles/edge-1/bench/results/2026-12-06-spec030-cost/`):
+  - Store 10.8 MB, queries 151 and 21 ms, sample wall 90 ms: met. Sample
+    CPU 73 ms (RP-165) and idle memory +4.9 MiB (RP-166): accepted by
+    the user, to be optimised later.
+  - Fixed on the way: the sampler lists from the watch cache
+    (`6af361b`). New: `cmd/bench-cost` (outside the planned files).
+  - Criteria 9, 11, 15, 17 and 23 pass live; spec 030 is the L480's
+    service.
 
 ### T026: Docs [A]
 

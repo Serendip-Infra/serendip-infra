@@ -142,4 +142,9 @@ Installed 11:26:36Z with a systemd drop-in giving it two API keys
   millicore-s; `t030l`'s three have 60 000 (10 minutes, to their delete
   at 13:10Z). The spec's "40 minutes in, 10 minutes out" shifted by a
   few minutes, as on kind: 75% here, 83% in the spec's example.
-- **Criterion 11 (three full hours):** pending, read on 2026-12-07.
+- **Criterion 11 (time-weighted, three full hours): PASS.** Read at
+  17:03Z, after the restart at 13:55Z: the 14:00Z, 15:00Z and 16:00Z
+  hours each closed with 3 600 s covered, and in each all 6 running
+  Deployments have exactly 100m × 3 600 s of CPU and 256 MiB × 3 600 s
+  of memory requests: requests × 3 hours over the three, no duplicate
+  rows. (The 12:00Z hour was exact too, 9 of 9, with `t030l`.)
