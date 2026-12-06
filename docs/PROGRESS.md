@@ -13,8 +13,9 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 (spec 030: M1–M5 done, T001–T021 done, T022
-code done; task issues #474–#479 open)
+Last updated: 2026-12-06 (spec 030: M1–M6 done, T001–T022 done; T023
+and T024 code done, their kind check waits for a restart; task issues
+#475–#479 open)
 
 ## Current phase
 
@@ -176,23 +177,38 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   - a shared `dayPeriod` and `failQuery`.
 
   RP-161 amended, RP-162 added. Notes in `tasks.md`.
-- **T022** `bf05cc6` (#474, still open): `core/reconcile/budgets.go`
-  (`BudgetEvaluator` on the collector's `OnApplied`, which now takes
-  several hooks), budget deliveries in `delivery.go` (`budget/` key, Ref
-  matched in `record`), `serendip.budget.v1` and budget cards in
-  `core/notify`, `wireBudgets`. Tests pass, contract-guardian PASS, its
-  should-fix items done (`Evaluated` condition, plan decision 21
-  amended, RP-163).
-  - **Its kind check waits for a restart on this build** (the user runs
-    `dev-up.ps1 -Restart`). Set up on kind already: currency EUR,
-    Expense `t022-kind-node` (744 EUR asset on node `d01f6f4e…`), channel
-    `t022-recv` at `/`, which goes to the receiver at
-    `http://192.168.1.20:9928/ok` (`t024/recv/recv.py`, log
-    `~/.serendip-t018/t030/t022/recv.jsonl`). After the restart: a
-    platform budget whose 80% actual falls inside the next hour, then
-    one send at that close and none the hour after (criteria 19 and 32).
-    Then the tasks.md and verification.md notes, close #474, and tick
-    the epic.
+- **Done: T022** `bf05cc6`, fixes `a75d3a7` and `2439268`, write-up
+  `9d67317` (#474, closed; epic ticked): the budget evaluator on the
+  collector's hook, which now gets the sample's time. Criteria 19 and 32
+  pass on kind: one `serendip.budget.v1` send at the 07:00Z crossing,
+  none at 08:00Z, recorded as sent on the budget (`verification.md`).
+- **Code review over T022–T024** (`c8b382d..a75d3a7`): 9 findings, all
+  fixed with tests that fail without them (`2439268` core, `7abe98b`
+  console). contract-guardian PASS.
+- **T023** `551971c` + `062e56c` and **T024** `89c99f6` (#475, #476,
+  open): the Costs page (overview, nodes, expenses, budgets, settings),
+  a Project's Costs and Insights tabs, the Application's cost and
+  Insights cards, `DailyBars`/`BudgetMeter` (plain SVG), the JS budget
+  176 KiB (RP-164; now 162.8). 281 UI tests pass.
+  - **Their kind check by eye waits for the user's** `dev-up.ps1
+    -Restart -BuildUI`. Then run `~/.serendip-t018/t030/t023/shots.mjs`
+    (screenshots and page text of every new screen), check units-only,
+    partly priced and priced states, "storage has no cost of its own",
+    the overcommitment flag, a deleted Deployment's history, the
+    insights limitations and evidence links, and the budget
+    notification's console link (`/costs?tab=budgets`, new in
+    `2439268`). Then their notes, close #475 and #476, tick the epic.
+- **T026 started early, then paused on purpose:** uncommitted edits in
+  `operations.md` (a "Cost and delivery insights" section),
+  `resource-model.md`, `authorization.md` (the read routes),
+  `build-vs-adopt.md` and ADR 0028 (Accepted). Keep them uncommitted
+  until T025's measurements are in, then finish T026 with docs-keeper.
+- **Kind state for spec 030:** the T022 test data is still there and
+  can go after T023's check (the budget's crossing is useful on the
+  Budgets tab): Budget `t022-platform` (`01a24a03-428f-77ff-b622-02bffccd19bd`),
+  channel `t022-recv` (`01a24a01-b1c3-7840-93ef-6444b49295c4`), Expense
+  `t022-kind-node` (`01a24a01-b14b-7d32-8877-5fde8568cd70`), the
+  receiver `recv.py` on :9928. The currency EUR can stay.
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,
@@ -210,6 +226,12 @@ Serendip's logo on ThunderID's sign-in page. Applied on kind; the L480
 gets it from `serendip-identity-redirects` once it runs a build from
 `main` (`docs/architecture/identity.md`). `spec-030` picks it up when
 it's merged with `main`.
+PR #482 (merged 2026-12-06, `4c40516`): stale status text (README,
+PRD, GETTING-STARTED, the architecture index) and the CodeRabbit
+post-commit hook's path. The hook never produced a review: it gave WSL
+a `D:/` path since it was set up, and the CLI is signed out (the user
+can run `wsl` then `coderabbit auth login`). `spec-030` still has the
+old hook until it merges `main`.
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
