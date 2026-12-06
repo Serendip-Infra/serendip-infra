@@ -34,8 +34,14 @@ func (c channelUse) check(ctx context.Context, r resource.AlertRule, current *re
 	if current != nil && sameOwners(r.Metadata, current.Metadata) {
 		had = current.Spec.ChannelIDs
 	}
+	return c.named(ctx, "a rule", r.Spec.ChannelIDs, had)
+}
+
+// named checks ids, the channels what (a rule, a budget) names, skipping
+// those in had: the ones it already named under the same owner.
+func (c channelUse) named(ctx context.Context, what string, ids, had []string) (context.Context, error) {
 	seen := map[string]bool{}
-	for _, id := range r.Spec.ChannelIDs {
+	for _, id := range ids {
 		// A channel the rule already named, under the same owner, was
 		// checked when it was named: the rule's other fields can be edited
 		// by whoever may write it.
@@ -61,7 +67,7 @@ func (c channelUse) check(ctx context.Context, r resource.AlertRule, current *re
 		}
 		if !ok {
 			return ctx, deployRefuse(http.StatusForbidden, "forbidden",
-				"missing %s at %s: a rule sends to the channels it names, so naming one needs reading it", channelRead.Name, at)
+				"missing %s at %s: %s sends to the channels it names, so naming one needs reading it", channelRead.Name, at, what)
 		}
 		if !found {
 			return ctx, deployRefuse(http.StatusBadRequest, "validation failed", "spec.channelIds: NotificationChannel %s not found", id)

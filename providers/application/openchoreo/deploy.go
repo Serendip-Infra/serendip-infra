@@ -23,7 +23,7 @@ const (
 	dataPlaneChart    = "oci://ghcr.io/openchoreo/helm-charts/openchoreo-data-plane"
 	openChoreoVersion = "1.3.1"
 
-	certManagerNamespace  = "cert-manager"
+	CertManagerNamespace  = "cert-manager"
 	ControlPlaneNamespace = "openchoreo-control-plane"
 	DataPlaneNamespace    = "openchoreo-data-plane"
 )
@@ -94,7 +94,7 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 	if _, err := d.run(ctx,
 		"upgrade", "--install", "cert-manager", certManagerChart,
 		"--version", certManagerVersion,
-		"--namespace", certManagerNamespace, "--create-namespace",
+		"--namespace", CertManagerNamespace, "--create-namespace",
 		"--set", "crds.enabled=true",
 		"--wait", "--timeout", "5m",
 	); err != nil {

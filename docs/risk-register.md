@@ -169,6 +169,27 @@ purpose), **Closed** (fixed).
 | RP-146 | A claim reads every Secret's value, and the plugin's reads wait for its claim | Performance, availability | Accepted | Spec 029 T017 |
 | RP-147 | The built-in runner corrects a refused report once, and cuts reads to the context window | Performance, quality | Accepted | Spec 029 T018 |
 | RP-148 | Spec 029 adds 1.4 MiB to `serendipd` idle with no runner | Performance | Accepted | Spec 029 T018 |
+| RP-149 | A wrong node link already in effect can only be fixed by re-entering the expense | Behaviour | Decided | Spec 030 T006 |
+| RP-150 | A rolled-up day takes one attribution, its last hour's | Behaviour | Accepted | Spec 030 T007 |
+| RP-151 | The first currency can be set after expenses exist; deletes run outside the insights lock | Behaviour | Decided | Spec 030 T008 |
+| RP-152 | Claim attribution by labels is unit-tested only; the sampler lists the whole cluster every 5 minutes | Behaviour and performance | Accepted | Spec 030 T009 |
+| RP-153 | The platform namespaces are a fixed list in serendipd | Behaviour | Accepted | Spec 030 T010 |
+| RP-154 | Measured use in the cost analysis is best effort | Behaviour | Accepted | Spec 030 T011 |
+| RP-155 | A delivery record's Application and Project are read just before its write | Behaviour | Accepted | Spec 030 T013 |
+| RP-156 | Delivery outcomes are read from reconciler passes, best effort | Behaviour and performance | Accepted | Spec 030 T014 |
+| RP-157 | A deploy's commit time comes from matching its image to a build | Behaviour and performance | Accepted | Spec 030 T015 |
+| RP-158 | Earlier deploys rebuilt from the audit log know less than live ones | Behaviour | Accepted | Spec 030 T016 |
+| RP-159 | A deploy's failure and Ready must be the new rollout's, judged by the platform's rollout chain | Behaviour and performance | Accepted | Spec 030 T014 |
+| RP-160 | The cost query's approximations and its per-query pricing | Behaviour and performance | Accepted | Spec 030 T018 |
+| RP-161 | The delivery insights read every Incident, and a Project's tree, per request | Performance and behaviour | Accepted | Spec 030 T019 |
+| RP-162 | A cost answer is computed from the hourly rows on every request | Performance | Accepted | Spec 030 T021 |
+| RP-163 | The budget evaluator runs on the cost collector's goroutine | Performance | Accepted | Spec 030 T022 |
+| RP-164 | The console's JS budget goes from 160 to 176 KiB | Performance | Decided | Spec 030 T023 |
+| RP-165 | A cost sample takes about 73 ms of CPU, over the 50 ms target | Performance | Decided, optimise later | Spec 030 T025 |
+| RP-166 | `serendipd` idles 4.9 MiB higher with spec 030 | Performance | Decided, optimise later | Spec 030 T025 |
+| RP-167 | Nodes have no host firewall: the router is the only layer for IPv6 | Security | Open, fix later | L480 check, 2026-12-06 |
+| RP-168 | A deploy's Ready is up to about 30 s late, and only listed pod reasons read as failed | Behaviour | Accepted | Spec 030 T026 |
+| RP-169 | Hardware linked to a node that is gone keeps accruing until the link ends | Behaviour | Decided | Spec 030 T026 |
 
 ---
 
@@ -3701,3 +3722,621 @@ The text below is the T013 record.
   until there's a real need.
 - **Revisit:** if `serendipd`'s idle RSS passes 40 MiB, profile the
   heap at start (`GODEBUG=inittrace=1`) for package-level allocations.
+
+## RP-149 — A wrong node link already in effect can only be fixed by re-entering the expense
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-05 (spec 030 T006,
+  from contract-guardian's review; the user's plan review: "history
+  priced to node A stays A's, and nothing is reassigned").
+- **What:** `resource.ValidateNodeLinks` treats a node-link period whose
+  `from` is before now as history. An update keeps its node name, UID
+  and `from`. Its `until` may change only while it's open or ends after
+  today (UTC), and only to today or later. A period the update adds
+  starts today or later. So a link entered with the wrong node, or added
+  late to an unlinked asset, can't be corrected backwards. The fix is to
+  delete the expense (through an Approval, audited) and enter it again
+  with the right links. The expense's own amounts and dates stay
+  editable; only node attribution is fixed.
+- **Why decided:** a backdated link or end moves past hours between a
+  node and shared infrastructure, silently changing reports and
+  allocations already read. Deleting and re-entering leaves an audit
+  trail of the correction.
+- **Revisit:** if Owners hit this often, add an explicit "correct
+  history" update that's audited as such (Azure has no analogue: its
+  cost records are imported, not entered).
+
+## RP-150 — A rolled-up day takes one attribution, its last hour's
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T007,
+  from contract-guardian's review).
+- **What:** hourly cost rows older than 35 days roll up into daily rows
+  (plan decision 8). A daily row reads the attribution snapshot valid in
+  the day's last hour (`cost_holder`). If a Deployment's Component,
+  Application, Environment or Project names changed during that day, the
+  whole day shows the later names once rolled up. The amounts and the
+  Deployment ID are unchanged; only the labels of that one day move. A
+  Deployment can't move between Projects, so a scope filter isn't
+  affected in practice.
+- **Why accepted:** keeping each snapshot's part of the day would need
+  daily rows per snapshot, for a rename that's rare and only relabels a
+  day already over a month old.
+- **Revisit:** if a Deployment can ever move between Applications or
+  Projects, roll up per (day, snapshot) instead.
+
+## RP-151 — The first currency can be set after expenses exist; deletes run outside the insights lock
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-05 (spec 030 T008,
+  from contract-guardian's review).
+- **What:**
+  - The currency lock (plan decision 11a, criterion 34) refuses
+    *changing* or clearing a set currency while any Expense or Budget
+    exists. While no currency is set (the default), an Owner can set one
+    with expenses already entered, and their amounts are then read in
+    it. Expense and Budget creation doesn't require a currency.
+  - Expense and Budget deletes don't hold the `insightsWrites` lock: the
+    approval reconciler executes them later. A delete racing a currency
+    change can only make the check stricter (a 409 that a moment later
+    would pass), and a delete can't create an overlapping bill.
+- **Why decided:** amounts entered before a currency was named were
+  entered in *some* currency; naming it converts nothing. Requiring a
+  currency first would block entering expenses on a fresh install for no
+  gain. Holding the lock across an asynchronous delete would couple the
+  approval reconciler to an API lock.
+- **Revisit:** if an install needs to correct a wrongly named first
+  currency with expenses in place, or if currency conversion arrives
+  (Serendip Cloud, spec PRD), require an explicit currency before the
+  first Expense or Budget.
+
+## RP-152 — Claim attribution by labels is unit-tested only; the sampler lists the whole cluster every 5 minutes
+
+- **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-05
+  (spec 030 T009, from contract-guardian's review).
+- **What:**
+  - A volume claim is attributed to a Deployment by the platform's
+    component and environment labels on the claim itself. No Component
+    can declare a volume yet, so on the L480 every claim is in a
+    platform namespace, and the Deployment path is covered by unit tests
+    only (`verification.md`, T009). A claim in a data-plane namespace
+    without those labels shows as **unattributed**, never guessed.
+  - Serendip `Volume`s (spec 007) belong to no Deployment and live in
+    `serendip-system`, so they count as **platform**. Plan decision 7's
+    "a Volume that names its claim wins" waits for a Volume that can
+    belong to a Deployment.
+  - Each sample lists all nodes, pods, claims and volumes in one
+    unpaginated call each. On the L480 (about 60 pods) that's small.
+    Since T025 the lists come from the API server's watch cache
+    (`resourceVersion=0`), not K3s's datastore (RP-165).
+  - An object the sampler can't read (a malformed quantity, say) is
+    skipped and logged with a count each tick, so its share goes
+    unattributed or, for a node, uncounted. One odd pod doesn't stop all
+    collection (T017).
+- **Why accepted:** attribution is honest when it can't tell (it never
+  guesses), and edge-1 to small-3 clusters hold hundreds of pods at
+  most.
+- **Revisit:** when a Component can declare a volume, verify its claim's
+  labels live; at medium scale (thousands of pods), page the lists
+  (`limit` and `continue`) or move to a watch.
+
+## RP-153 — The platform namespaces are a fixed list in serendipd
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T010,
+  from contract-guardian's review).
+- **What:**
+  - The cost sampler counts pods and claims in `kube-system`, Serendip's
+    own namespaces and every package's namespaces (installed or not) as
+    `platform`. The list is `costPlatformNamespaces` in
+    `cmd/serendipd/wiring.go`, built from the providers' exported
+    constants. Plan decision 7 said "read from the ProviderInstances",
+    but they don't record namespaces.
+  - A package added later whose namespaces aren't added to the list
+    shows its pods and claims as **unattributed**, never hidden.
+  - A namespace a person creates with one of those names would count as
+    platform.
+- **Why accepted:** an uninstalled package's namespace holds nothing, so
+  listing it costs nothing; the list sits next to the package catalogue,
+  and unattributed is visible, not silent.
+- **Revisit:** when packages come from outside the binary (a catalogue
+  file or a registry), have each package declare its namespaces, and
+  record them on its ProviderInstance.
+
+## RP-154 — Measured use in the cost analysis is best effort
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T011,
+  from the contract-guardian and go-reviewer reviews).
+- **What:**
+  - **Pending hours are kept in memory.** A closed hour is read 2
+    minutes after it ends. A failed read, a package not Ready yet, and an
+    answer missing some Deployments are each tried once more an hour
+    later. `serendipd` restarting in between forgets the hour, and its
+    use stays "not measured". A Deployment whose pods weren't running
+    has no series, so every hour with one costs a second read.
+  - **Use per node is an estimate.** The metrics store reads each
+    Deployment's use, not each node's. When a Deployment ran on two nodes
+    in one hour, `CostStore.SetUsed` splits its use over its node rows by
+    its requests there (evenly if it requested nothing). The sum per
+    Deployment is exact; a per-node figure is not a measurement.
+  - **A pod whose labels change within the hour fails the hour's read.**
+    The CPU query joins each pod's `openchoreo.dev/component` and
+    `…/environment` labels over the hour. Two label sets for one pod make
+    the join refuse ("duplicate series"), so every workload in that hour
+    is unmeasured. The platform sets these labels at a pod's creation
+    and never changes them.
+  - **CPU at a pod's start and end** is extrapolated by `increase()`, to
+    within a scrape interval (1 minute).
+- **Why accepted:** use is shown beside requests and never charged
+  (spec 030), so a missing or approximate hour changes no money. Keeping
+  the pending set in the store, or measuring per node, costs more than
+  that is worth.
+- **Revisit:**
+  - if use is ever charged (spec 030 rules this out for v1);
+  - if a per-node use view is added: measure it per node rather than
+    split it;
+  - if an unmeasured hour is seen after a routine restart.
+
+## RP-155 — A delivery record's Application and Project are read just before its write
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T013,
+  from the contract-guardian and go-reviewer reviews).
+- **What:** a person's Deployment write opens its delivery record in the
+  write's transaction, but the record's Application and Project are read
+  just before that transaction starts. The store has one connection, so
+  a read through another store inside it would wait for it. If the
+  Component's Application moves to another Project in that window, the
+  record names the old one. Writes to Deployments hold the workload lock;
+  Application moves don't.
+- **Why accepted:** the window is a few milliseconds in one process, and
+  a record keeps its attribution from when it was requested anyway
+  (history isn't rewritten by a later move). The cost is one record
+  filed under the Project the Application had just left.
+- **Revisit:** if Application moves become common. **T019 must check
+  this:** if the delivery routes decide who may read a record by its
+  stored Project, a record filed under the old Project would be visible
+  to that Project's readers. Then decide reads by the record's
+  Deployment and Environment, or move a record's attribution with its
+  Application.
+- **Checked in T019 (2026-12-06):** the delivery routes never decide or
+  filter by a record's stored Project. Both are decided at the
+  Application (or the Project, whose Applications come from the graph as
+  it stands), and records are read by `ApplicationID`. So a record
+  follows its Application: a record filed under the old Project is seen
+  by the new Project's readers, with the Application's other records,
+  and not by the old Project's. The stored `ProjectID` is unused by
+  reads.
+
+## RP-156 — Delivery outcomes are read from reconciler passes, best effort
+
+- **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-05
+  (spec 030 T014, from the contract-guardian and go-reviewer reviews).
+- **What:**
+  - The Deployment reconciler advances a delivery record after each
+    pass. Every Deployment reads its own records on each pass, including
+    settled ones at the 30 s resync. That's one indexed read of its few
+    rows. Reading every record of the Component in the Environment runs
+    only while a record is being classified, and only when nothing else
+    says the Component ran there.
+  - A failure is read only while the Deployment isn't Ready. If the
+    platform reports Ready while the new ReplicaSet still crash-loops
+    mid-rollout, the record has no `failedAt`. It ends Ready if the
+    rollout settles, or past its deadline if it doesn't.
+  - The provider reads a rollout's failure (three reads: the rendered
+    release, the ReplicaSets and the pods) at most every 30 s per
+    Deployment while the binding is unchanged. So `failedAt` can be up
+    to about 30 s later than the pod first showed the reason.
+  - A record's kind is classified once, at the first pass after its
+    write that resolves its release. What ran before comes from the
+    Deployment's earlier Ready records, and from its status when there
+    are none (deploys from before spec 030). If the tracker fails on
+    exactly that pass (a failed read or write), the next pass reads the
+    status that pass already wrote, and a first deploy can be filed as a
+    redeploy.
+  - A record whose release never resolves (the Component can't be
+    released) keeps an empty release and kind. It still gets its
+    deadline or failure.
+  - The tracker's failures are logged, never fail the reconcile, and
+    every field is set once, so a later pass fills what's missing.
+- **Why accepted:** a goroutine or a pod watch costs more on the lowest
+  tier than reads every pass, and the deadline is minutes. A misfiled
+  kind needs a store failure on one particular pass.
+- **Revisit:** if `Of` shows in profiles with many Deployments (cache
+  the newest record per Deployment), or if records show Ready
+  rollouts that crash-looped (read failures while Ready as well).
+
+## RP-157 — A deploy's commit time comes from matching its image to a build
+
+- **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-05
+  (spec 030 T015, from the contract-guardian and go-reviewer reviews;
+  it carries plan RP-C).
+- **What:**
+  - **The builds workflow changes once.** Adding the `committed` output
+    changes the builds package's template fingerprint, so the first
+    resync after the upgrade re-applies it. A build already running
+    keeps the definition it started with. Builds made before the upgrade
+    have no `committedAt`, so their deploys have no lead time.
+  - **Matching by image:** a delivery record's build is the Component's
+    successful build that pushed the release's image. One with a commit
+    time is preferred, then the newest, then the highest ID. A Component
+    whose builds push one tag for different commits (a reused tag) could
+    match the wrong build. Serendip's own builds tag by commit.
+  - **Two lookups at most:** the builds are listed on the pass that
+    resolves the release and on the pass that sees it Ready. The sqlite
+    store filters by owner after reading every Build. If neither pass
+    has the image (the release doesn't say), or the build only succeeds
+    after the deploy is Ready, the record keeps no build and no lead
+    time.
+- **Why accepted:** a label on the platform's releases would need a
+  provider change, and would miss releases cut before T015. A build
+  finishes before its image can be deployed, so both misses need an
+  unusual order.
+- **Revisit:** if records of built Components show no build on kind or
+  the L480, or if listing builds shows in profiles (filter by owner in
+  SQL).
+
+## RP-158 — Earlier deploys rebuilt from the audit log know less than live ones
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-05 (spec 030 T016,
+  from the contract-guardian and go-reviewer reviews).
+- **What:** the one-time backfill writes `source = 'audit'` records with
+  `requestedAt`, kind and the release asked for only.
+  - "The latest" isn't known by name, so a rebuilt deploy of it is never
+    a rollback. An audit row doesn't say a write was a promotion, so
+    none is.
+  - The Application and Project are read from the resources as they
+    stand now. A Component or Environment deleted since gives "", so
+    listings by Project miss those records.
+  - Rows that can't be read are skipped. The count is in the startup log
+    and the migration note, and the pass is still marked done.
+  - It runs before the reconcilers start, once. On the kind store it
+    took 13 ms for 836 rows. On a copy of the L480's store it took 7 ms
+    for 596 rows (6 deploys).
+  - It writes no audit rows of its own: the records are derived from the
+    audit log, and are idempotent (IDs `audit-<id>`, a done mark). The
+    collector's samples and the delivery tracker's updates aren't audited
+    either: they're telemetry, not a person's mutation. The Deployment
+    write a live record rides on is audited (T017's contract review).
+- **Why accepted:** these records never count toward the metrics (spec
+  item 8). They show that deploys happened, and the answer says from
+  when the metrics are complete.
+- **Revisit:** if the L480's store takes seconds, or if listings by
+  Project are asked to show deploys of deleted Components (read the
+  owner from the audit log's delete row).
+
+## RP-159 — A deploy's failure and Ready must be the new rollout's, judged by the platform's rollout chain
+
+- **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-06
+  (spec 030 T014's kind check, and the go-reviewer and contract-guardian
+  reviews of its fixes).
+- **What the kind check found:** right after a write, the platform still
+  shows the previous rollout.
+  - A pass 120 ms after a redeploy read the previous rollout's
+    ImagePullBackOff pods, because the new ReplicaSet didn't exist yet.
+    It marked the replacing good image failed.
+  - A pass 0.3 s after a redeploy saw the binding Ready for its new
+    generation from the workload's previous rollout. The new pod started
+    14 s later. `readyAt` is set once, so the lead time would have been
+    short by 14 s for good.
+- **The fixes:**
+  - Pods are read for a failure only once the platform's chain (below)
+    has caught up with the write and the workload has observed its
+    current spec, so the newest ReplicaSet is this rollout's. The
+    platform's own DeployFailed always counts; it's already checked
+    against the binding's generation.
+  - A first version compared pod creation times with the write's time.
+    It was dropped: on kind the node's clock ran 13 s ahead of
+    `serendipd`'s (Docker Desktop's VM), so pods 13 s older than a write
+    looked newer. Nothing now compares the cluster's clock with
+    `serendipd`'s.
+  - A Ready counts once the platform's chain has caught up
+    (`RolloutPending`). It's checked until settled, once per binding (its
+    release, UID and generation):
+    - the binding synced its rendered release;
+    - the rendered release names the binding's release, and was applied
+      at its generation;
+    - the workload rolled out as `kubectl rollout status` would say.
+  - The failure cache isn't reused during a binding's first 30 s.
+- **What's accepted:**
+  - **A redeploy that doesn't change the pods** (only traits or
+    routes) and lands on an old crash-looping pod is failed by those
+    pods. They are its pods.
+  - **A platform that can't be told by its shape** (no sync or applied
+    condition, no workload, or two) has its pods never read for a
+    failure: such a deploy runs to its deadline. Before this check its
+    pods were read regardless.
+  - **Until the chain catches up, no failure:** a failure is first seen
+    a pass or two after the platform applies the write, a few seconds
+    later than the pods show it.
+  - **Times are `serendipd`'s:** `readyAt` and `failedAt` are the
+    passes that saw them, on `serendipd`'s clock, not the cluster's.
+  - **Can't tell, Ready stands:** for the Ready check, a missing
+    condition (another platform version), zero or two workloads, or a
+    workload that's gone leaves the platform's Ready as it was before
+    this check, and the binding isn't read again. A read that fails
+    also leaves Ready standing, and is tried again next pass.
+  - **The platform's ordering:** the check assumes the platform updates
+    the rendered release before marking the binding's release synced
+    for the new generation. A change of release is also caught by the
+    rendered release's release label. A change of overrides only
+    (same release) relies on that ordering alone.
+  - **Autoscaled workloads:** if something scales the workload while
+    it rolls out, "every replica updated and available" can wait for
+    the scaling. Serendip doesn't autoscale today.
+  - **A stuck rollout while the platform says Ready** (Kubernetes'
+    progress deadline exceeded) stays pending with no reason, and
+    times out at its deadline. Its `status.release` doesn't move. The
+    reconciler re-checks it early only for one resync interval (the
+    engine's backoff), then at resync (T017's review).
+  - **Cost:**
+    - Up to two more reads a pass (the rendered release and the
+      workload) while a Deployment is Ready and its binding isn't yet
+      settled. After that they stop, until the next write or restart.
+    - While not Ready, a pass reads the rendered release and the
+      workload, then, once they've caught up, the ReplicaSets and the
+      pods. Every pass in a binding's first 30 s reads afresh, and so
+      does every pass while the platform hasn't caught up or a read
+      failed. Only an answer read from a caught-up platform is reused
+      for 30 s.
+  - **The Deployment's status:** the same check gates what the
+    reconciler records as running. `status.release`, and the history it
+    offers for rollback, move only once the rollout is confirmed (seen
+    on kind: a release whose image never pulled was recorded as having
+    run, and offered for rollback). The Ready condition and the
+    endpoints still follow the platform, as before, so for a pass or
+    two Ready can be True while `status.release` is the previous
+    release. A pending Ready requeues with the engine's backoff, then
+    waits for the 30 s resync.
+  - **Quota:** a ResourceQuota that blocks the pods is reported by the
+    platform as degraded, so the deploy is failed, not slow.
+- **Revisit:** if the platform gains a Ready that waits for its
+  workload's rollout (drop the check), or if the chain's ordering
+  assumption shows wrong.
+
+## RP-160 — The cost query's approximations and its per-query pricing
+
+- **Kind:** behaviour and performance. **Status:** Accepted, 2026-12-06
+  (spec 030 T018).
+- **What it does:** `core/cost/analysis.Analyze` prices every hour of
+  the period for every known node at query time (electricity, node cost,
+  shared lines), then allocates each node's observed cost over the
+  scope's rows by the rates of that node and hour (or day): cost × weight
+  ÷ the node's integrated capacity, per resource. Nothing priced is
+  stored (plan decision 2).
+- **What's accepted:**
+  - **The current hour isn't shown.** A period ends at the start of the
+    current hour, because an hour still being sampled would show its
+    future part as unobserved. Answers lag by up to an hour.
+  - **Rolled-up days are priced as a whole.** A day older than 35 days
+    splits its node cost between observed and unobserved by the day's
+    covered seconds, not hour by hour, so uneven coverage within one day
+    moves at most a few millionths. A period starting or ending inside a
+    rolled-up day is widened to the whole day.
+  - **"Use above request" on a rolled-up day** compares use with the
+    day's requests scaled by its measured hours, an estimate: a daily
+    row doesn't keep which hours were measured.
+  - **"No running node" is judged by the last sighting.** Hours after a
+    node's last sample are linked hardware with no running node. While
+    the cluster is unreachable, a live node's hours land there too, and
+    move to "unobserved" once it's seen again. Hours before a node's
+    first sighting count as unobserved.
+  - **Rates below "/" use platform-wide node checkpoints.** A Project's
+    answer reads every node's capacity and coverage as the rate
+    denominators, and returns only the rates its own units were priced
+    at, never the nodes (spec "Who sees what").
+  - **Coverage is in wall-clock hours:** an hour counts by the share of
+    its running nodes' time that was sampled, so the number of nodes
+    isn't shown below "/". It's the platform's coverage at every scope
+    (observed and priced hours, nobody's use), and a scope's daily points
+    can include zero-amount days on which only a node was sampled.
+  - **An Application's history follows its ID.** If an Application moved
+    between Projects, `scope=Application/{id}` shows its rows from
+    before the move too, to whoever may read it now.
+- **Cost:** a query loops hours × (nodes + expenses): 13 months on two
+  nodes with 20 expenses is about 9 500 × 22 steps, milliseconds. Revisit
+  if many nodes or expenses make `GET /v1/costs` slow; the first lever is
+  caching each hour's node costs per expenses-and-settings version.
+
+## RP-161 — The delivery insights read every Incident, and a Project's tree, per request
+
+- **Kind:** performance and behaviour. **Status:** Accepted, 2026-12-06
+  (spec 030 T019).
+- **What:**
+  - **Incidents:** `GET /v1/insights/delivery` lists every stored
+    Incident, keeps those the caller may read (one policy decision
+    each), then those that name the Application (or one of its
+    Components or Deployments) and the Environment, or no Environment.
+    An Incident that names only the Project isn't counted for its
+    Applications.
+  - **The tree:** the Project's Environments and Applications, and each
+    Application's Components, come from a walk of the ownership graph
+    beneath them.
+  - **Records:** read from a day before the period to now, so a deploy
+    requested just before the period and Ready inside it counts, and a
+    later deploy can show recovery. One Ready more than a day after its
+    request, from before the period, isn't counted.
+  - **`GET /v1/deliveries` doesn't page:** it reads at most 1 001
+    records (the earliest first) and lists 1 000, marked `truncated`
+    (T021). Its "complete from" note assumes the rebuilt records come
+    before any live one, which holds while the backfill rebuilds only
+    deploys from before tracking began (T016); when all those read are
+    rebuilt, the note is left out. The insights answer reads an Application's records in one
+    Environment with no bound: 13 months at 20 deploys a day is about
+    7 900.
+  - **Incidents are kept a year** (`reconcile.IncidentRetention`), so the
+    full list is about what a long period reads anyway (T021).
+- **Why accepted:** Incidents are tens to hundreds on the target
+  installs, and a Project's tree is small. Milliseconds.
+- **Revisit:** if the insights answer gets slow on a store with
+  thousands of Incidents (filter by `openedAt` in SQL first), or if an
+  Application's records outgrow one answer (page like the approvals).
+
+## RP-162 — A cost answer is computed from the hourly rows on every request
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-06 (spec 030
+  T021, go-reviewer).
+- **What:** `GET /v1/costs` and `GET /v1/costs/nodes` run
+  `analysis.Analyze` on each request: each hour of the period prices
+  every node (electricity and hardware) against every expense, then the
+  categories walk the hours and expenses again. A 400-day period is
+  about 9 600 hours times nodes times expenses. `/v1/costs/nodes` pays
+  the whole analysis to build its node view. Nothing is cached.
+- **Why accepted:** the target installs have one to a few nodes and tens
+  of expenses, and the rows older than 35 days are daily. Answers are
+  read by people, not polled.
+- **Revisit:** if a year's answer takes over a second on the L480: cache
+  a closed period's result per scope and settings version, or price
+  whole days once.
+
+## RP-163 — The budget evaluator runs on the cost collector's goroutine
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-06 (spec 030
+  T022, contract-guardian).
+- **What:** at each hour close, every budget's scope gets two analyses:
+  the month so far, and the 28-day lookback. Scopes are shared, so it's
+  one pair at `/` and one per Project with a budget. They run after the
+  sample, on the collector's goroutine, bounded at 2 minutes
+  (`budgetEvalTimeout`). A slow pass can delay the next 5-minute sample.
+  The cap on an interval (10 minutes) limits what a late sample loses.
+  Budgets not reached in time wait for the next sample.
+- **Why accepted:** plan decision 21 asks for no new loop. The target
+  installs have a few budgets, and the lookback's older hours are daily
+  rows past 35 days, so a pass is milliseconds on kind.
+- **Revisit:** if a pass takes over 10 seconds on the L480. Then cache
+  each scope's closed days between passes, or move the pass to its own
+  goroutine.
+
+## RP-164 — The console's JS budget goes from 160 to 176 KiB
+
+- **Kind:** performance. **Status:** Decided, 2026-12-05 (the user,
+  approving spec 030's plan, decision 22); applied in T023.
+- **What:** spec 030's cost and insights screens need an estimated 12 to
+  16 KiB gzipped, and 6.8 KiB of the 160 KiB budget was free (RP-145).
+  `ui/scripts/check-size.mjs` now allows 176 KiB for the console's
+  single bundle. Its charts are plain SVG from the design tokens; no
+  chart library is added.
+- **Why accepted:** the budget guards the first load on the 8 GB node's
+  browser, which 16 KiB more gzipped JS doesn't change in practice.
+  Splitting the bundle is the alternative, and it's more work than the
+  screens justify now.
+- **Revisit:** before the budget is raised again. Then move the screens
+  people open rarely (costs, insights, the AI pages) into lazy chunks
+  with Vite's dynamic `import()`; the CSP allows `'self'` scripts.
+
+## RP-165 — A cost sample takes about 73 ms of CPU, over the 50 ms target
+
+- **Kind:** performance. **Status:** Decided, 2026-12-06 (the user:
+  accept now, **optimise later**).
+- **What:** criterion 33 set each 5-minute cost sample at under 50 ms of
+  CPU and 100 ms of wall time, with 50 Deployments. On the L480 (39
+  real pods, plus 50 synthetic Deployments on 2 nodes, `cmd/bench-cost
+  sample`), 12 ticks took **73 ms CPU median (85 max)** and 90 ms wall
+  median (101 max). About 45 ms is reading the cluster (decoding a 370
+  KB pod list, then each pod's spec and status a second time) and about
+  25 ms the store (holder snapshots for every Deployment, then the
+  write). With 50 real Deployments, about 50 more pods, the decode
+  grows: about 100 ms by estimate, not measured.
+- **Fixed on the way:** the wall time was 340–1,060 ms median, almost
+  all of it K3s answering the lists through its SQLite datastore
+  (6–850 ms per pod list). The sampler now lists from the API server's
+  watch cache (`resourceVersion=0`): 5 ms per pod list. The cache may
+  trail the datastore by a moment, which a 5-minute sample doesn't
+  notice.
+- **Why accepted:** 73 ms every 5 minutes is about 0.025% of one core,
+  small beside `serendipd`'s idle CPU.
+- **Later (the user asked to optimise it):**
+  - decode pods once, into only the fields the sampler reads (node,
+    phase, owner references, containers' requests), in place of
+    `Object` and a second unmarshal;
+  - resolve holder snapshots only for Deployments new since the last
+    sample, plus a full refresh once an hour (renames);
+  - re-run `cmd/bench-cost sample` on the L480 against the 50 ms
+    target.
+
+## RP-166 — `serendipd` idles 4.9 MiB higher with spec 030
+
+- **Kind:** performance. **Status:** Decided, 2026-12-06 (the user:
+  accept now, **optimise later**).
+- **What:** criterion 33 asked for idle memory with collection on
+  within noise of `main`, or measured and accepted (spec 029's +1.4 MiB
+  the yardstick). On the L480, each build started by hand on its own
+  copy of the store, idle 10 minutes, then 20 samples 15 s apart, twice
+  each (`profiles/edge-1/bench/results/2026-12-06-spec030-cost/`):
+  - `main` (`4c40516`): RSS median 30.6 and 30.8 MiB (anonymous
+    11.1–11.6, file-backed 19.4);
+  - spec 030: 35.5 and 35.8 MiB (anonymous 14.5–14.6, file-backed
+    20.8–21.2).
+
+  That's **+4.9 MiB (16%)**, outside the noise (each build's spread is
+  under 1 MiB): about 1.6 MiB the larger binary's code (33.8 MB against
+  31.9 MB) and about 3.3 MiB heap. CPU is within noise: 0.65–0.68% of a
+  core for `main`, 0.72–0.73% for spec 030.
+- **Why accepted:** about 0.06% of the L480's 7.7 GiB, for cost and
+  delivery insights.
+- **Later (the user asked to optimise it), with RP-165:**
+  - profile the heap of an idle spec-030 `serendipd` (the collector's
+    last sample and snapshots, CostUse's queue, the budget and delivery
+    state, package-level tables) and cut what's easy;
+  - re-run the idle comparison on the L480.
+
+## RP-167 — Nodes have no host firewall: the router is the only layer for IPv6
+
+- **Kind:** security. **Status:** Open (2026-12-06, the user: log it,
+  fix later). Found while setting up remote access to the L480.
+- **What:** the L480 runs with ufw inactive (`ufw status`: inactive), and
+  Serendip's node setup configures no host firewall. SSH (22), the
+  Kubernetes API (6443), the kubelet (10250) and Cilium's ports (4240,
+  4244, 9963–9965) listen on every interface, IPv6 included. The node
+  has a public IPv6 address from the ISP, and IPv6 has no NAT, so the
+  only thing between those ports and the internet is the home router's
+  firewall (SLT ZTE F670L, "Medium", locked by the ISP; how Medium
+  treats inbound IPv6 isn't documented).
+- **Why it isn't worse:** SSH is key only since 2026-12-06
+  (`/etc/ssh/sshd_config.d/10-no-passwords.conf`); the API server and
+  kubelet need client certificates and refuse anonymous requests; no
+  router port is forwarded; remote access is over Tailscale.
+- **Why not fixed at once:** a blanket `ufw default deny incoming` can
+  break K3s and Cilium (the node's own API, kubelet, health and tunnel
+  ports, and the pod and service ranges need allowing). It was found
+  mid-T025, while criterion 11 needed untouched hours.
+- **Fix (later, as Serendip work):** a node firewall that
+  `serendip-agent` sets up at install and join: SSH only from the LAN
+  and the tailnet (or the operator's chosen ranges), the cluster ports
+  only from the LAN and the cluster's own ranges, everything else
+  denied on IPv4 and IPv6. Fits spec 031 (multi-node) or 033 (zero-touch
+  install). Check it on the L480 with the cluster healthy before and
+  after.
+
+## RP-168 — A deploy's Ready is up to about 30 s late, and only listed pod reasons read as failed
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-06 (spec 030 plan,
+  proposed as RP-B and RP-E; numbered in T026).
+- **What:**
+  - `readyAt` is set on the Deployment reconciler's pass that first sees
+    the rollout Ready, not by a watch, so it can trail the real moment by
+    up to the 30 s resync. Lead times are minutes to days, so it's
+    noise; a recovery under a minute is overstated by up to that much.
+  - A rollout reads as `failed` only for the reasons the provider lists
+    (`ImagePullBackOff`, `ErrImagePull`, `CreateContainerConfigError`,
+    `Unschedulable`, `CrashLoopBackOff`, `OOMKilled`;
+    `providers/application/openchoreo/rollout.go`). Any other failure
+    reads as progressing until the deploy deadline (15 minutes by
+    default), then `timedOut`: honest, but later than it could be.
+- **Why accepted:** a watch or a goroutine per rollout costs more on the
+  lowest tier than reads on passes that already run (RP-156), and a
+  guessed failure would be worse than a late one.
+- **Revisit:** if records show `timedOut` rollouts whose pods had a clear
+  reason (add it to the list), or if sub-minute recoveries matter to
+  someone.
+
+## RP-169 — Hardware linked to a node that is gone keeps accruing until the link ends
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-05 (spec 030 spec
+  Draft 2.2, proposed as RP-G; numbered in T026).
+- **What:** an asset or other expense linked to a node keeps costing
+  after the node stops being seen. Its hours are reported as "hardware
+  with no running node" at `/` (RP-160 says how "no running node" is
+  judged) until an Owner ends the link (`until`) or the asset's
+  disposal date, or relinks it to another node.
+- **Why decided:** the money is spent whether the node runs or not.
+  Hiding it would understate the platform's cost; spreading it over the
+  remaining nodes would be a guess. It's here so the line isn't
+  mistaken for a bug.
+- **Revisit:** if Owners forget links often enough that a console hint
+  ("this node hasn't been seen for N days") is worth adding.

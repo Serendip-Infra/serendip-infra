@@ -350,6 +350,14 @@ func (h *ResourceHandler[S, St]) Delete(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *ResourceHandler[S, St]) writeStoreError(w http.ResponseWriter, r *http.Request, err error) {
+	// A refusal decided under a write lock (spec 030: the currency lock,
+	// an overlapping bill) answers with its own status and reason.
+	var rf *deployRefusal
+	if errors.As(err, &rf) {
+		auditRefusal(r, rf, h.kind, h.recordDenied)
+		h.writeError(w, r, rf.status, rf.title, rf.detail)
+		return
+	}
 	status, title := MapStoreError(err)
 	if status == http.StatusInternalServerError {
 		// Never internal error text in a 500 (api/CLAUDE.md); a

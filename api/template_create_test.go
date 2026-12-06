@@ -158,6 +158,12 @@ func TestTemplateCreate_PreviewMatchesCreate(t *testing.T) {
 		if d.Spec.Component != got.Components[i].Metadata.ID || owner(d.Metadata, resource.KindEnvironment) != w.dev || d.Spec.Release != "" {
 			t.Errorf("deployments[%d] = %+v", i, d)
 		}
+		// Spec 030 T013: each opens one delivery record, via the template.
+		if n := w.count(t, `SELECT COUNT(*) FROM delivery WHERE deployment_id = ? AND via = 'template'
+			AND application_id = ? AND project_id = ? AND environment_id = ? AND deployment_version = 1`,
+			d.Metadata.ID, app.Metadata.ID, w.proj, w.dev); n != 1 {
+			t.Errorf("deployments[%d] has %d delivery records via the template, want 1", i, n)
+		}
 	}
 	// What's stored is what was answered, with web's depends-on edge.
 	var storedApp resource.Application
@@ -295,6 +301,9 @@ func TestTemplateCreate_AllOrNothing(t *testing.T) {
 	}
 	if n := w.count(t, `SELECT COUNT(*) FROM edges e LEFT JOIN resources r ON r.id = e.from_id WHERE r.id IS NULL`); n != 0 {
 		t.Errorf("a failed write left %d edges", n)
+	}
+	if n := w.count(t, `SELECT COUNT(*) FROM delivery`); n != 0 {
+		t.Errorf("a failed write left %d delivery records", n)
 	}
 	// The same request succeeds afterwards.
 	w.use(t, "tok-owner", template.WebServerID, "create", broken, http.StatusCreated)
@@ -481,4 +490,34 @@ func owner(m resource.Metadata, kind resource.Kind) string {
 		}
 	}
 	return ""
+}
+
+// Spec 030 T013: a template's Deployments in an existing Application open
+// records under it and its Project; a record that can't be written undoes
+// the whole batch.
+func TestTemplateCreate_DeliveryRecords(t *testing.T) {
+	w := newWorld026(t)
+	body := map[string]any{"application": w.app, "prefix": "rec-", "environment": w.dev}
+	raw, _ := w.use(t, "tok-owner", template.WebServerID, "create", body, http.StatusCreated)
+	var got created027
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Deployments) != 1 {
+		t.Fatalf("deployments = %+v", got.Deployments)
+	}
+	if n := w.count(t, `SELECT COUNT(*) FROM delivery WHERE deployment_id = ? AND via = 'template' AND application_id = ? AND project_id = ?`,
+		got.Deployments[0].Metadata.ID, w.app, w.proj); n != 1 {
+		t.Errorf("%d records under the existing Application and its Project, want 1", n)
+	}
+
+	if _, err := w.db.Exec(`CREATE TRIGGER fail_delivery BEFORE INSERT ON delivery BEGIN SELECT RAISE(ABORT, 'injected'); END`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = w.db.Exec(`DROP TRIGGER IF EXISTS fail_delivery`) })
+	broken := map[string]any{"project": w.proj, "applicationName": "norecord", "prefix": "nr-", "environment": w.dev}
+	w.use(t, "tok-owner", template.WebServerID, "create", broken, http.StatusInternalServerError)
+	if n := w.named(t, resource.KindApplication, "norecord") + w.named(t, resource.KindComponent, "nr-web"); n != 0 {
+		t.Errorf("a failed record left %d resources", n)
+	}
 }

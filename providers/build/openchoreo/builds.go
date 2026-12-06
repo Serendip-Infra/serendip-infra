@@ -405,6 +405,11 @@ func observe(rs runStatus, wf *argoStatus) reconcile.BuildObservation {
 			switch n.TemplateName {
 			case CheckoutStep:
 				obs.Commit = n.output(CommitOutput)
+				// The committer date carries its own offset; a value that
+				// doesn't parse is left out rather than guessed.
+				if t, err := time.Parse(time.RFC3339, n.output(CommittedOutput)); err == nil {
+					obs.CommittedAt = t.UTC()
+				}
 			case BuildPushStep:
 				obs.Image = n.output(ImageOutput)
 			}

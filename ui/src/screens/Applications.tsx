@@ -3,6 +3,8 @@ import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../api/clien
 import { FormFailure } from "../components/RequestError";
 import type { Application, Component, Project } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
+import { CostView } from "./Costs";
+import { ApplicationInsights } from "./Insights";
 import { ConditionsTable, SafeLink } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
 import { Guarded } from "../components/Guarded";
@@ -266,6 +268,10 @@ export function ApplicationDetail({ id }: { id: string }) {
 
       <ApplicationLogSearch app={a} comps={comps.data} />
       <ApplicationAlerts app={a} comps={comps.data} />
+
+      <ApplicationInsights id={id} />
+
+      <CostView scope={`Application/${id}`} groupBy="deployment" id="app-cost" title="Cost this month, by Deployment" />
 
       <section className="section" aria-labelledby="app-conditions">
         <h2 id="app-conditions" className="section-title">

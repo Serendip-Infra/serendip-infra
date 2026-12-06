@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-const BUDGET = 160 * 1024;
+const BUDGET = 176 * 1024; // spec 030 (RP-164): was 160
 const dir = new URL("../../cmd/serendipd/console/dist/app/assets/", import.meta.url);
 let total = 0;
 for (const name of readdirSync(dir)) {

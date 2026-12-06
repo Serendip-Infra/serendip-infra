@@ -160,6 +160,18 @@ section above):
 
 ## Open decisions to keep visible (do not silently resolve)
 
+- **Deployment model: Serendip Cloud (SaaS) and self-hosted** (the
+  user, 2026-12-05). Both are intended. Self-hosted is the priority, and
+  SaaS isn't scheduled. Before any SaaS work, this needs a PRD change and
+  an ADR covering:
+  - the model, chosen once at provisioning or signup, never a runtime
+    switch;
+  - tenant isolation;
+  - metering and billing.
+
+  Spec 030 keeps the cost boundary for it: operator costs exist only at
+  `/`. See "Serendip Cloud: future requirements" in
+  `specs/030-cost-and-delivery-insights/spec.md`.
 - Observability backend (OpenObserve vs. SigNoz vs. OpenSearch) — pending
   T470 benchmark, per `overview.md` and `capability-model.md`.
 - ~~AI inference backend/model~~ — resolved by ADR 0027 (spec 029,

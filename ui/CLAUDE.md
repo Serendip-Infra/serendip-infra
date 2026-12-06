@@ -52,7 +52,7 @@ corepack pnpm install --frozen-lockfile   # never a plain install in CI/verify
 corepack pnpm audit --audit-level high
 corepack pnpm typecheck
 corepack pnpm test
-corepack pnpm build    # writes ../cmd/serendipd/console/dist/app, checks the JS budget (160 KiB gz)
+corepack pnpm build    # writes ../cmd/serendipd/console/dist/app, checks the JS budget (176 KiB gz; 160 until spec 030, RP-164)
 corepack pnpm dev      # vite dev server, proxies /v1 and /auth to serendipd on :8080
 ```
 

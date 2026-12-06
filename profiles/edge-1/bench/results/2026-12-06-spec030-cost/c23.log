@@ -1,0 +1,26 @@
+11:29:08Z deploy deadline set to 1 min
+11:29:08Z created /v1/projects t030l 01a24b1d-68ec-7bed-977c-fb8404ec48ff
+11:29:08Z created /v1/environments t030l-dev 01a24b1d-68f4-7433-b958-20f646a2de8f
+11:29:08Z created /v1/applications t030l-app 01a24b1d-6901-783e-a9be-ca095b713d7b
+11:29:08Z created /v1/components good 01a24b1d-6909-7e73-afb6-ddbcfaacd4f6
+11:29:08Z created /v1/components bad 01a24b1d-6911-7ef8-8ec1-0a8bfa363948
+11:29:08Z created /v1/components slow 01a24b1d-6920-71b4-8b7c-4e0d48959e41
+11:29:08Z created /v1/deployments t030l-good 01a24b1d-6936-7dc8-ab60-15f219c3159c
+11:29:08Z created /v1/deployments t030l-bad 01a24b1d-693f-7d89-90cd-f8c3211b2bff
+11:29:08Z created /v1/deployments t030l-slow 01a24b1d-6966-7907-9b15-e536ecbb4d01
+11:29:08Z case 1-3: good, bad, slow deployed; waiting
+11:29:23Z good: ready
+11:29:26Z bad: failed
+11:30:38Z slow: timedOut (past the deadline); fixing its port name
+11:31:23Z slow after the fix: lateReady
+11:31:23Z case 4: two env redeploys of good, 1 s apart
+11:31:37Z case 5: bad's image fixed, then redeployed
+11:31:53Z bad after the fix: ready
+11:31:53Z deploy deadline set to 15 min
+11:31:53Z records:
+  good       good  initial    ready       {"requestedAt": "2026-12-06T11:29:08.406Z", "readyAt": "2026-12-06T11:29:22.894Z"}
+  bad        bad   initial    failed      {"requestedAt": "2026-12-06T11:29:08.415Z", "deadlineAt": "2026-12-06T11:30:08.415Z", "failedAt": "2026-12-06T11:29:23.646Z", "supersededAt": "2026-12-06T11:31:37.977Z"}
+  slow       slow  initial    lateReady   {"requestedAt": "2026-12-06T11:29:08.454Z", "readyAt": "2026-12-06T11:31:23.113Z", "deadlineAt": "2026-12-06T11:30:08.454Z"}
+  good       good  redeploy   superseded  {"requestedAt": "2026-12-06T11:31:23.851Z", "supersededAt": "2026-12-06T11:31:24.876Z"}
+  good       good  redeploy   ready       {"requestedAt": "2026-12-06T11:31:24.876Z", "readyAt": "2026-12-06T11:31:37.107Z"}
+  bad        bad   initial    ready       {"requestedAt": "2026-12-06T11:31:37.977Z", "readyAt": "2026-12-06T11:31:52.737Z"}

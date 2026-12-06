@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -32,11 +33,20 @@ type Provider struct {
 	// isn't Ready (SetTraceEndpoint).
 	mu            sync.Mutex
 	traceEndpoint string
+	// failures caches rolloutFailure's answer per Deployment ID (guarded
+	// by mu), so a Deployment that stays not Ready doesn't cost three
+	// reads every pass.
+	failures map[string]failureSeen
+	// rolledOut is, per Deployment, the binding stamp whose rollout was
+	// confirmed (rolloutPending), so a settled one isn't read again.
+	rolledOut map[string]string
+	// now is the failure cache's clock (time.Now; tests set it).
+	now func() time.Time
 }
 
 // NewProvider returns a Provider whose external routes attach to gateway.
 func NewProvider(client *kubernetes.Client, gateway reconcile.GatewayEndpoint) *Provider {
-	return &Provider{client: client, gateway: gateway}
+	return &Provider{client: client, gateway: gateway, now: time.Now}
 }
 
 var _ reconcile.ApplicationPlatformProvider = (*Provider)(nil)

@@ -212,6 +212,35 @@ Site → Cluster → Node
     `/`: the built-in runner's endpoint (its API key a Secret ID, never
     returned) and the masking classes.
   - Spec 001's placeholder `IncidentSpec` in `ops.go` is gone.
+- **Cost and delivery insights** (spec 030, ADR 0028; behaviour in
+  `operations.md` "Cost and delivery insights"; the model is Azure Cost
+  Management). Three kinds for what people write:
+  - **`InsightsSettings`** — a singleton at `/`: `currency` (fixed once
+    any Expense or Budget exists, 409), `kWhPrice`, `nodeWatts` (by node
+    UID), `cpuWeightPercent`, `completeCoveragePercent`,
+    `minForecastHours`, `deployReadyMinutes`. A field left out is its
+    default. Writes are Owner only.
+  - **`Expense`** — platform-only (`/`), Owner-only writes: `type`
+    (`asset`, `oneOff`, `recurring`, `bill`, which decides CAPEX or
+    OPEX), `category`, `amount`, `salvage` and `lifetimeMonths` (an
+    asset), `from`, `until`, and `nodeLinks` (`nodeName`, `nodeUID`,
+    `from`, `until`). An Expense with no node link is shared
+    infrastructure. A bill overlapping another of the same category and
+    node is 409.
+  - **`Budget`** — owned by a Project, or platform-wide: `amount`,
+    `thresholds` (`percent`, `type` `actual` or `forecast`),
+    `channelIds`. Status, written by `serendipd`: `month`, `spend` (a
+    lower bound while data is partial), `forecast` (observed, estimated
+    gaps, projected, total), `quality` (`complete`, `partial`,
+    `insufficient`), the `Evaluated` condition, `notified` (each
+    threshold once a month) and up to 100 `deliveries`.
+  - **What Serendip measures is in plain tables, not resources**
+    (migration 0013, written only by `serendipd`): `cost_hour` and
+    `cost_hour_node` (hourly units per holder and per node), `cost_day`
+    and `cost_day_node` (daily rollups after 35 days),
+    `cost_node_progress` and `cost_sample_last` (the collector's
+    checkpoint), `cost_holder` (attribution snapshots), and `delivery`
+    (one row per deploy). Money is never stored.
 - **ProviderInstance** — "this provider, for this capability, installed."
   Since spec 020 it's how an optional package (builds, observability) is
   installed: `capabilityId` and `providerId` name it, it's platform-wide

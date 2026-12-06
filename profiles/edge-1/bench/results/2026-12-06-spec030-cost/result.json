@@ -1,0 +1,16 @@
+{
+  "spec": "030",
+  "task": "T025",
+  "date": "2026-12-06",
+  "hardware": "L480 (i5-8250U 4c/8t, 7.7 GiB), K3s",
+  "builds": {"main": "4c40516", "spec030": "6af361b"},
+  "criterion33": {
+    "idleRssMiB": {"main": [30.6, 30.8], "spec030": [35.5, 35.8], "deltaMiB": 4.9, "verdict": "accepted RP-166"},
+    "idleCpuPercentOfCore": {"main": [0.68, 0.65], "spec030": [0.72, 0.73]},
+    "sampleCpuMs": {"median": 73.5, "max": 85.4, "target": 50, "verdict": "accepted RP-165"},
+    "sampleWallMs": {"median": 90.1, "max": 100.9, "target": 100, "verdict": "met"},
+    "storeMBSimulatedYear": {"file": 10.81, "live": 10.72, "vacuumed": 9.67, "target": 25, "verdict": "met"},
+    "queryMedianMs": {"projectCosts30d": 151, "applicationInsights90d": 21, "target": 200, "verdict": "met"}
+  },
+  "liveReruns": {"9": "PASS", "17": "PASS", "23": "PASS", "15": "PASS", "11": "PASS"}
+}

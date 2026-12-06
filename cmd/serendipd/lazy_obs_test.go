@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/cost"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
@@ -57,5 +58,29 @@ func TestLazyObservability_FlowsAndTraffic(t *testing.T) {
 	}
 	if e, err := l.Traffic(ctx, nil, time.Time{}, time.Time{}); err != nil || len(e) != 1 {
 		t.Errorf("traffic: %v %v", e, err)
+	}
+}
+
+// obsUsage stores the pods' use.
+type obsUsage struct{ obsOnly }
+
+func (obsUsage) UsageByWorkload(context.Context, []reconcile.WorkloadKey, time.Time, time.Time) (map[reconcile.WorkloadKey]cost.Quantities, error) {
+	return map[reconcile.WorkloadKey]cost.Quantities{{ComponentID: "c"}: {CPUMilli: 1}}, nil
+}
+
+// The lazy handle forwards the use read (spec 030 T011) like flows.
+func TestLazyObservability_Usage(t *testing.T) {
+	ctx := context.Background()
+	var l lazyObservability
+	if _, err := l.UsageByWorkload(ctx, nil, time.Time{}, time.Time{}); !errors.Is(err, reconcile.ErrProviderNotReady) {
+		t.Errorf("unset: %v", err)
+	}
+	l.set(obsOnly{})
+	if _, err := l.UsageByWorkload(ctx, nil, time.Time{}, time.Time{}); !errors.Is(err, reconcile.ErrNotCollected) {
+		t.Errorf("without a reader: %v", err)
+	}
+	l.set(obsUsage{})
+	if u, err := l.UsageByWorkload(ctx, nil, time.Time{}, time.Time{}); err != nil || len(u) != 1 {
+		t.Errorf("use: %v %v", u, err)
 	}
 }

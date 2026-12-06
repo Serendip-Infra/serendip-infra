@@ -21,6 +21,7 @@ import { DeploymentConfigure } from "./screens/Deploy";
 import { ApplicationTopology } from "./screens/Topology";
 import { PackagesPage, PlatformPage } from "./screens/Platform";
 import { Overview } from "./screens/Overview";
+import { CostsPage } from "./screens/Costs";
 import { NewProject, ProjectDetail, ProjectList } from "./screens/Projects";
 import { SignIn } from "./screens/SignIn";
 import { CreateFromTemplate, TemplateDetail, TemplateGallery } from "./screens/Templates";
@@ -100,7 +101,7 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   }
   if (path === "/projects") return <ProjectList />;
   if (path === "/projects/new") return <NewProject />;
-  if ((p = match("/projects/:id", path))) return <ProjectDetail id={p.id!} />;
+  if ((p = match("/projects/:id", path))) return <ProjectDetail id={p.id!} tab={query.get("tab") ?? "overview"} />;
   if (path === "/applications") return <ApplicationList />;
   if (path === "/applications/new") return <NewApplication />;
   if (path === "/applications/templates") return <TemplateGallery />;
@@ -114,6 +115,7 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if ((p = match("/applications/:id", path))) return <ApplicationDetail id={p.id!} />;
   if (path === "/secrets") return <SecretList ownerId={query.get("owner") ?? undefined} />;
   if ((p = match("/secrets/:id", path))) return <SecretDetail id={p.id!} />;
+  if (path === "/costs") return <CostsPage tab={query.get("tab") ?? "overview"} />;
   if (path === "/platform") return <PlatformPage />;
   if (path === "/packages") return <PackagesPage />;
   if (path === "/approvals") return <ApprovalList />;

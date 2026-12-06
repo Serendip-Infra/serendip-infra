@@ -116,6 +116,28 @@ const (
 	// Owner at "/" holds it: turning a masking class off sends more
 	// incident data to a runner.
 	ActionAISettingsWrite = "serendip/ai/settings/write"
+	// ActionInsightsSettingsRead reads the insights settings (currency,
+	// kWh price, node watts, the CPU/memory weight; spec 030).
+	ActionInsightsSettingsRead = "serendip/insightssettings/read"
+	// ActionInsightsSettingsWrite changes the insights settings. It's in
+	// Contributor's NotActions and decided at "/", so only an Owner at "/"
+	// holds it: the settings price every Project's costs.
+	ActionInsightsSettingsWrite = "serendip/insightssettings/write"
+	// ActionExpensesWrite and ActionExpensesDelete enter and remove
+	// expenses (spec 030). Like the insights settings they're in
+	// Contributor's NotActions and decided at "/": an expense is the
+	// platform's spending, entered by an Owner at "/".
+	ActionExpensesWrite  = "serendip/expenses/write"
+	ActionExpensesDelete = "serendip/expenses/delete"
+	// ActionCostsRead reads the cost analysis at a scope (spec 030 plan
+	// decision 18): at "/", every line and node; below it, only the
+	// scope's own Deployments. Reader's "*/read" covers it.
+	ActionCostsRead = "serendip/costs/read"
+	// ActionDeliveriesRead reads delivery records and the delivery
+	// insights (spec 030 plan decision 18), decided at the Application
+	// or, for a Project's Applications side by side, the Project. Reader's
+	// "*/read" covers it.
+	ActionDeliveriesRead = "serendip/deliveries/read"
 )
 
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
@@ -128,10 +150,11 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address or change the AI connection or AI settings.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, or change the insights settings or expenses.",
 		Permissions: []resource.Permission{{
-			Actions:    []string{"*"},
-			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite},
+			Actions: []string{"*"},
+			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
+				ActionInsightsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete},
 		}},
 	},
 	ReaderRoleID: {

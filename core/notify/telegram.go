@@ -105,6 +105,22 @@ func telegramText(m Message) string {
 		if m.Detail != "" {
 			b.WriteString("\n" + escapeHTML(oneLine(m.Detail, maxDetailLen)))
 		}
+	case EventBudgetThreshold:
+		head := "BUDGET"
+		if bi := m.Budget; bi != nil {
+			head += " · " + escapeHTML(strconv.FormatFloat(bi.Percent, 'f', -1, 64)+"% "+bi.Type)
+		}
+		b.WriteString("<b>💰 " + head + "</b>")
+		if p := place(); p != "" {
+			b.WriteString(" · " + p)
+		}
+		b.WriteString("\n" + escapeHTML(oneLine(m.Summary, resource.MaxAlertSummaryLen)))
+		if m.Detail != "" {
+			b.WriteString("\n" + escapeHTML(oneLine(m.Detail, maxDetailLen)))
+		}
+		if m.Source != "" {
+			b.WriteString("\n<i>" + escapeHTML(oneLine(m.Source, 100)) + "</i>")
+		}
 	case EventTest:
 		b.WriteString("<b>🧪 TEST</b>")
 		if m.Source != "" {

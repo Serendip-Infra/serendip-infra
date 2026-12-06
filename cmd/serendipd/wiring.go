@@ -90,6 +90,8 @@ type kubeWiring struct {
 	network *networkState
 	// tracing reads traces while the tracing package is Ready (spec 025).
 	tracing *lazyTracing
+	// costs samples what the nodes hold every 5 minutes (spec 030).
+	costs *reconcile.CostCollector
 }
 
 // consoleURIs are the console's login callback and post-logout page,
@@ -133,6 +135,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		return nil, err
 	}
 	reensureEvery, err := parseReensureInterval(os.Getenv("SERENDIP_REENSURE_INTERVAL"))
+	if err != nil {
+		return nil, err
+	}
+	rollupAfter, err := parseCostRollupAfter(os.Getenv("SERENDIP_COST_ROLLUP_AFTER"))
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +419,64 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	})
 	return &kubeWiring{secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client)}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter)}, nil
+}
+
+// wireBudgets adds the budget evaluator (spec 030 T022) to the cost
+// collector: after each hour closes it evaluates every budget, and sends
+// a threshold crossed through the alerts' delivery loop. Before the
+// collector runs.
+func wireBudgets(db *sql.DB, bus event.Bus, costs *reconcile.CostCollector, delivery *reconcile.DeliveryLoop) {
+	budgets := reconcile.NewBudgetEvaluator(reconcile.BudgetStores{
+		Budgets:  sqlite.NewStore[resource.BudgetSpec, resource.BudgetStatus](db, resource.KindBudget).SetBus(bus),
+		Settings: sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings),
+		Expenses: sqlite.NewStore[resource.ExpenseSpec, resource.ExpenseStatus](db, resource.KindExpense),
+		Projects: sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
+		Costs:    sqlite.NewCosts(db),
+	}, delivery, time.Now)
+	costs.OnApplied(budgets.OnApplied)
+}
+
+// costPlatformNamespaces are the namespaces whose pods and claims are the
+// platform's (specs/030 plan decision 7): kube-system, Serendip's own, and
+// every package's, whether installed or not. ProviderInstances don't
+// record namespaces, and a namespace of a package that isn't installed
+// holds nothing (T009's kind run: builds and AI add four). A new package
+// adds its namespaces here, or its pods show as unattributed (RP-153).
+// The sampler reads the list as a set, so a namespace two providers
+// share may appear twice.
+func costPlatformNamespaces() []string {
+	return []string{
+		"kube-system",
+		openbao.Namespace, localpath.Namespace, thunderid.Namespace, kgateway.Namespace,
+		openchoreo.CertManagerNamespace, openchoreo.ControlPlaneNamespace, openchoreo.DataPlaneNamespace,
+		obsplane.PlaneNamespace, // observability and tracing
+		buildplane.PlaneNamespace, buildplane.BuildsNamespace, buildplane.RunNamespace,
+		llamacpp.Namespace,
+	}
+}
+
+// wireCostCollector builds the cost collector (spec 030): the platform's
+// sampler over the cluster, the cost store, holder snapshots from the
+// resource stores, the use fill, and the daily rollup and retention pass
+// (rollupAfter 0 is the default 35 days).
+func wireCostCollector(db *sql.DB, client *kubernetes.Client, use reconcile.UsageReader, rollupAfter time.Duration) *reconcile.CostCollector {
+	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
+	listDeployments := func(ctx context.Context) ([]resource.Deployment, error) {
+		return deployments.List(ctx, store.ListOptions{})
+	}
+	holders := reconcile.StoreCostHolders{
+		Deployments:  deployments,
+		Components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
+		Applications: sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication),
+		Environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment),
+		Projects:     sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
+	}
+	sampler := openchoreo.NewSampler(client, listDeployments, costPlatformNamespaces())
+	costs := sqlite.NewCosts(db)
+	return reconcile.NewCostCollector(sampler, costs, holders, time.Now).
+		OnApplied(reconcile.NewCostUse(use, costs, time.Now).OnApplied).
+		Retention(reconcile.CostRetention{RollupAfter: rollupAfter, PurgeDeliveries: sqlite.NewDeliveries(db).Purge})
 }
 
 // capabilityInstalled reports whether a ProviderInstance for capability
@@ -494,7 +557,12 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 	deploymentStore := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment).SetBus(bus)
 	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).SetBus(bus)
 	projects := sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject).SetBus(bus)
-	engine.Register(resource.KindDeployment, reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).UseSecrets(secretStore, secrets), lister(deploymentStore, resource.KindDeployment))
+	// Spec 030: each pass advances the delivery record the API opened.
+	tracker := reconcile.NewDeliveryTracker(sqlite.NewDeliveries(db),
+		reconcile.InsightsDeadline(sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings)), time.Now).
+		WithBuilds(sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](db, resource.KindBuild))
+	engine.Register(resource.KindDeployment, reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).
+		UseSecrets(secretStore, secrets).TrackDeliveries(tracker), lister(deploymentStore, resource.KindDeployment))
 	engine.Register(resource.KindProject, reconcile.NewProjectReconciler(projects, deployments), lister(projects, resource.KindProject))
 
 	return secretReconciler
@@ -589,6 +657,21 @@ func parseNodePort(raw string) (int32, error) {
 	return int32(n), nil
 }
 
+// parseCostRollupAfter reads SERENDIP_COST_ROLLUP_AFTER, a test-only
+// setting (spec 030 T012's kind check) that shortens how long hourly cost
+// rows are kept before they're rolled up into days. Unset is the default,
+// 35 days.
+func parseCostRollupAfter(raw string) (time.Duration, error) {
+	if raw == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("SERENDIP_COST_ROLLUP_AFTER=%q: must be a positive duration such as 1h (test only; unset is 35 days)", raw)
+	}
+	return d, nil
+}
+
 // parseReensureInterval parses SERENDIP_REENSURE_INTERVAL (a Go duration,
 // e.g. "5m", "30s"); empty means the default.
 func parseReensureInterval(raw string) (time.Duration, error) {
@@ -645,5 +728,19 @@ func (b *builtInRunner) waitIdle() {
 	defer cancel()
 	if err := b.runner.Idle(ctx); err != nil {
 		log.Print("serendipd: the built-in runner is still running after 15 s; closing anyway")
+	}
+}
+
+// backfillDeliveries rebuilds earlier deploys' delivery records from the
+// audit log, once (spec 030 T016). A failure is logged, not fatal: the
+// pass isn't marked done, so the next start tries again.
+func backfillDeliveries(ctx context.Context, db *sql.DB) {
+	start := time.Now()
+	added, ran, err := sqlite.BackfillDeliveries(ctx, db)
+	switch {
+	case err != nil:
+		log.Printf("serendipd: delivery backfill: %v (tried again at the next start)", err)
+	case ran:
+		log.Printf("serendipd: delivery backfill: %d earlier deploys rebuilt from the audit log in %v", added, time.Since(start).Round(time.Millisecond))
 	}
 }

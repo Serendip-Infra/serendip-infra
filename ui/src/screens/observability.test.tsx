@@ -29,6 +29,8 @@ function mockFetch(routes: Record<string, unknown>, prefix: Record<string, (url:
       const path = url.split("?")[0]!;
       if (path in prefix && url !== path) return prefix[path]!(url);
       if (url in routes) return json(200, routes[url]);
+      // The Application's cost and insights cards (spec 030) aren't under test here.
+      if (url.startsWith("/v1/costs") || url.startsWith("/v1/insights/delivery")) return json(404, { title: "not found", status: 404 });
       return json(200, []);
     }),
   );

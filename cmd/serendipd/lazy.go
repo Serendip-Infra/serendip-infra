@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/cost"
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -488,6 +489,7 @@ func (l *lazyObservability) Metrics(ctx context.Context, t reconcile.LogTarget, 
 var (
 	_ reconcile.FlowReader    = (*lazyObservability)(nil)
 	_ reconcile.TrafficReader = (*lazyObservability)(nil)
+	_ reconcile.UsageReader   = (*lazyObservability)(nil)
 )
 
 // errNoFlows and errNoTraffic answer an observability package that keeps
@@ -495,6 +497,7 @@ var (
 var (
 	errNoFlows   = fmt.Errorf("%w: the observability package doesn't keep connection records", reconcile.ErrNotCollected)
 	errNoTraffic = fmt.Errorf("%w: the observability package doesn't keep request metrics", reconcile.ErrNotCollected)
+	errNoUsage   = fmt.Errorf("%w: the observability package doesn't keep the pods' use", reconcile.ErrNotCollected)
 )
 
 func (l *lazyObservability) Flows(ctx context.Context, targets []reconcile.LogTarget, q reconcile.FlowQuery) (reconcile.FlowPage, error) {
@@ -519,6 +522,18 @@ func (l *lazyObservability) Traffic(ctx context.Context, targets []reconcile.Log
 		return nil, errNoTraffic
 	}
 	return tr.Traffic(ctx, targets, from, to)
+}
+
+func (l *lazyObservability) UsageByWorkload(ctx context.Context, keys []reconcile.WorkloadKey, from, to time.Time) (map[reconcile.WorkloadKey]cost.Quantities, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	ur, ok := p.(reconcile.UsageReader)
+	if !ok {
+		return nil, errNoUsage
+	}
+	return ur.UsageByWorkload(ctx, keys, from, to)
 }
 
 // lazyTracing is the tracing capability (spec 025), set while the tracing

@@ -439,7 +439,10 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	}
 	comps.Register(apiMux)
 	(&PlatformHandler{platform: opts.platform}).Register(apiMux)
-	// Deployments (spec 020): their own Create, Update and Promote.
+	// Deployments (spec 020): their own Create, Update and Promote. A
+	// person's write opens a delivery record in its transaction (spec 030).
+	deliveries := sqlite.NewDeliveries(db)
+	var _ deploymentTx = deployStore // writes in a delivery's transaction
 	deploys := &DeploymentHandler{
 		ResourceHandler: NewResourceHandler[resource.DeploymentSpec, resource.DeploymentStatus](deployStore, "deployments"),
 		deployments:     deployStore, envs: envStore, comps: compStore,
@@ -450,6 +453,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		secretEnv:    secretEnv,
 		view:         workloads,
 		mu:           workloadWrites,
+		atomic:       sqlite.NewDB(db),
+		deplTx:       deployStore,
+		deliveries:   deliveries,
 	}
 	deploys.Register(apiMux)
 	(&SchemaHandler{comps: compStore, schemas: opts.schemas}).Register(apiMux)
@@ -461,6 +467,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	templates.use = &templateUse{
 		comps: comps, deploys: deploys, view: workloads,
 		atomic: sqlite.NewDB(db), apps: appStore, compsTx: compStore, deplTx: deployStore,
+		deliveries:   deliveries,
 		packages:     map[string]func() error{"builds": buildReady},
 		recordDenied: recordDeniedIn(db),
 		mu:           workloadWrites,
@@ -622,6 +629,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		aiH.secrets = runSecretsFor.values
 	}
 	aiH.Register(apiMux)
+	registerInsights(apiMux, db, bus, channelStore)
+	registerCosts(apiMux, db)
+	registerDeliveries(apiMux, db)
 	// The Incident chat card (spec 029 plan decision 16): conversations
 	// private to their owner, answered by a runner through the turn hub.
 	msgStore := sqlite.NewStore[resource.IncidentMessageSpec, resource.IncidentMessageStatus](db, resource.KindIncidentMessage).SetBus(bus)

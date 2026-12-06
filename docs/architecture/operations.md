@@ -591,6 +591,80 @@ Design: `application-platform.md`, "Secret variables".
   (RP-096). Keep the kubeconfig as guarded as OpenBao's credentials
   file.
 
+## Cost and delivery insights (spec 030)
+
+ADR 0028; detail in `specs/030-cost-and-delivery-insights/plan.md`. The
+models are Azure Cost Management (cost analysis, budgets, forecast) and
+DORA's metric definitions.
+
+- **Three layers, never mixed:** resource units, measured (core-hours,
+  GiB-hours); expenses, entered by an Owner at `/`; and money, derived
+  at query time and never stored. Every figure is labelled `measured`,
+  `entered`, `estimated` or `unavailable`. With no expenses an answer is
+  units only, never 0.
+- **Collection:** one goroutine samples every 5 minutes, UTC-aligned,
+  and applies each interval in one transaction with the node's
+  checkpoint, so a restart re-applies nothing and loses nothing
+  measured. Gaps count as unobserved hours, never filled. It works
+  without the observability package. The sampler lists pods and claims
+  from the API server's watch cache (`resourceVersion=0`): K3s answered
+  the same list through its datastore in 6–850 ms, the cache in 5 ms.
+  The cache may trail by a moment, which a 5-minute sample doesn't
+  notice.
+- **Measured on the L480** (T025,
+  `profiles/edge-1/bench/results/2026-12-06-spec030-cost/`): one sample
+  with 50 Deployments takes 73 ms CPU and 90 ms wall (median; RP-165);
+  `serendipd` idles 4.9 MiB higher than without spec 030 (RP-166); a
+  simulated year's store is 10.8 MB; a Project's 30-day costs answer in
+  151 ms and an Application's 90-day insights in 21 ms (median).
+- **Accounting is on requests,** reconciled per interval: each holder
+  gets its request × min(1, allocatable ÷ requested), and idle,
+  overcommitment and non-allocatable are lines of their own, so the
+  lines add up to the node's capacity. Measured use is shown beside
+  requests, never charged.
+- **Pricing:** a node's hourly cost (its amortized hardware, other
+  linked expenses, electricity from `nodeWatts` × `kWhPrice`) is split
+  between CPU and memory by `cpuWeightPercent` (50 by default).
+  Storage has no cost of its own. Shared expenses (no node link) stay
+  a line at `/`, never spread over Projects.
+- **What each scope sees:** `/` has the platform, unattributed, idle,
+  unobserved-hours, shared and no-running-node lines and the expense
+  categories; a Project, Application or Environment has only its own
+  Deployments, priced.
+- **Budgets:** after each hour closes, every Budget is analysed for its
+  month: spend, data quality and a forecast (observed + estimated gaps
+  + a straight-line projection). The status is written only on change.
+  Each threshold notifies once a month through the Budget's channels,
+  by spec 024's delivery loop (event `thresholdCrossed`, webhook
+  version `serendip.budget.v1`, never folded into a digest, counted as
+  a warning for `minSeverity`). A forecast threshold never fires while
+  data is insufficient.
+- **Delivery insights** (per Application, in one Environment; the
+  pipeline's last by default): deployment days with per-Component
+  counts, change lead time (commit to Ready; median and P90, or each
+  value under 5), the rollout failure rate (platform-observed) and the
+  change fail rate (interventions Serendip sees) kept apart, deployment
+  recovery and Incident resolution. An Incident during a release is
+  context, never a failure. Records come from the API's writes,
+  advanced by the Deployment reconciler; deploys before spec 030 are
+  rebuilt from the audit log and not counted. Every answer lists its
+  limitations. A Project's view shows its Applications side by side,
+  never one blended figure.
+
+### Where to use it
+
+- **API:** `GET /v1/costs`, `GET /v1/costs/nodes`, `/v1/expenses`,
+  `/v1/budgets`, `GET`/`PUT /v1/insights/settings`,
+  `GET /v1/deliveries`, `GET /v1/insights/delivery`. Authorization:
+  `authorization.md` (spec 030 rows).
+- **CLI and MCP:** `docs/cli-and-mcp.md` (`serendip cost show|nodes`,
+  `serendip cost expense`, `serendip cost settings`, `serendip budget`,
+  `serendip deliveries`, `serendip insights delivery`). MCP reads cost
+  and insights; it doesn't write expenses, budgets or settings.
+- **Console:** the Costs page (overview, nodes, expenses, budgets,
+  settings), a Project's Costs and Insights tabs, and the cost and
+  Insights cards on an Application page.
+
 ## SLOs and error budgets
 
 SLO/SLI/error-budget/burn-rate are first-class Serendip concepts, not just a
@@ -676,6 +750,7 @@ Serendip correlates against, rather than replaces.
 
 - On-call scheduling/paging is explicitly deferred — the source material
   marks it "integrate/provider initially," not a native capability for v1.
-- Cost/FinOps, security posture, vulnerability scanning, status pages, and
-  synthetic monitoring are all marked "later" in the source discussion —
-  not scoped for v1, not designed yet.
+- Security posture, vulnerability scanning, status pages, and synthetic
+  monitoring are all marked "later" in the source discussion — not
+  scoped for v1, not designed yet. (Cost/FinOps was too; spec 030 built
+  it, "Cost and delivery insights" above.)

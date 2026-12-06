@@ -77,6 +77,48 @@ func investigationOperations() []Operation {
 			Summary: "Turn masking classes on or off (--emails, --public-ips, --tokens, each true or false), or set them from a document. A class left out of a document is on. Only an Owner at /",
 			Method:  "PUT", Path: "/v1/ai/settings", Params: append([]Param{resourceBody}, maskClassParams...),
 			Hints: Hints{Idempotent: true}, edit: maskClassEdit},
+		// Spec 030's insights settings, a singleton at / like the AI
+		// settings.
+		{Name: "insights_settings_get", CLI: []string{"cost", "settings", "get"}, MCP: true,
+			Summary: "The insights settings: the currency, the kWh price, each node's watts (by node UID), the CPU share of a node's cost, complete coverage, the hours before a forecast and the deploy readiness deadline. Defaults while nobody has set them",
+			Method:  "GET", Path: "/v1/insights/settings", Hints: Hints{ReadOnly: true}},
+		{Name: "insights_settings_update", CLI: []string{"cost", "settings", "set"},
+			Summary: "Set the insights settings from a document. A field left out is its default. The currency can't change while any Expense or Budget exists. Only an Owner at /",
+			Method:  "PUT", Path: "/v1/insights/settings", Params: []Param{resourceBody}, Hints: Hints{Idempotent: true}},
+		// Spec 030's cost analysis (plan decision 20).
+		{Name: "cost_analysis", CLI: []string{"cost", "show"}, MCP: true,
+			Summary: "Cost analysis for a scope and period: units (core-hours, GiB-hours) always, money where expenses price it, each figure labelled, with coverage, the CPU/memory allocation policy and daily points. At / it adds the platform, unattributed, idle, unobserved-hours, shared and no-running-node lines and the expense categories; below / only the scope's own Deployments",
+			Method:  "GET", Path: "/v1/costs", Hints: Hints{ReadOnly: true}, Params: []Param{
+				{Name: "scope", In: InQuery, Description: "/ (the default), or Project/{id}, Application/{id} or Environment/{id}"},
+				{Name: "from", In: InQuery, Description: "First UTC day, YYYY-MM-DD; default the start of this month"},
+				{Name: "to", In: InQuery, Description: "Last UTC day, YYYY-MM-DD, included; default today (up to the last full hour)"},
+				{Name: "groupBy", In: InQuery, Description: "How Deployments are grouped; default project at /, deployment below",
+					Enum: []string{"deployment", "component", "application", "environment", "project", "node"}},
+			}},
+		{Name: "cost_nodes", CLI: []string{"cost", "nodes"}, MCP: true,
+			Summary: "Each node's capacity, allocatable, overcommitment and reconciled lines over a period, and its cost: hardware, other, electricity by source (with the estimate for comparison), observed, unobserved and no-running-node. Read at / only",
+			Method:  "GET", Path: "/v1/costs/nodes", Hints: Hints{ReadOnly: true}, Params: []Param{
+				{Name: "from", In: InQuery, Description: "First UTC day, YYYY-MM-DD; default the start of this month"},
+				{Name: "to", In: InQuery, Description: "Last UTC day, YYYY-MM-DD, included; default today"},
+			}},
+		// Spec 030's delivery routes (plan decision 20).
+		{Name: "delivery_insights", CLI: []string{"insights", "delivery"}, MCP: true,
+			Summary: "DORA-aligned delivery insights for one Application, or a Project's Applications side by side (never one Project figure), in one Environment over a period: deployment days with per-Component counts, change lead time, the rollout failure rate, the change fail rate (interventions Serendip sees), deployment recovery and Incident resolution, each listing its delivery records, with the answer's limitations. Only Incidents and Builds you may read are counted or linked",
+			Method:  "GET", Path: "/v1/insights/delivery", Hints: Hints{ReadOnly: true}, Params: []Param{
+				{Name: "application", In: InQuery, Description: "An Application's ID (or give project)"},
+				{Name: "project", In: InQuery, Description: "A Project's ID, for its Applications side by side (or give application)"},
+				{Name: "environment", In: InQuery, Description: "An Environment of the Project; default the last in its pipeline, or its only one"},
+				{Name: "from", In: InQuery, Description: "First UTC day, YYYY-MM-DD; default 29 days ago"},
+				{Name: "to", In: InQuery, Description: "Last UTC day, YYYY-MM-DD, included; default today"},
+			}},
+		{Name: "delivery_records", CLI: []string{"deliveries"}, MCP: true,
+			Summary: "One Application's delivery records requested in a period: kind, release, Build, outcome and its times, and whether each is counted (rollbacks, redeploys and deploys rebuilt from the audit log aren't)",
+			Method:  "GET", Path: "/v1/deliveries", Hints: Hints{ReadOnly: true}, Params: []Param{
+				{Name: "application", In: InQuery, Required: true, Description: "An Application's ID"},
+				{Name: "environment", In: InQuery, Description: "Only this Environment's records; default every Environment"},
+				{Name: "from", In: InQuery, Description: "First UTC day, YYYY-MM-DD; default 29 days ago"},
+				{Name: "to", In: InQuery, Description: "Last UTC day, YYYY-MM-DD, included; default today"},
+			}},
 	}
 }
 
@@ -146,6 +188,7 @@ func investigationExclusions(e map[string]Exclusion) {
 	e["POST /v1/ai/connection/test"] = Exclusion{MCP: aiConn}
 	e["PUT /v1/ai/settings"] = Exclusion{MCP: "the masking classes are a platform setting an Owner at / changes; turning one off sends more Incident data to a runner"}
 	e["GET /v1/ai/work"] = Exclusion{CLI: work, MCP: work}
+	e["PUT /v1/insights/settings"] = Exclusion{MCP: "the insights settings price every Project's costs; an Owner at / changes them"}
 
 	const (
 		chatMCP  = "chatting is the console's and the CLI's; an assistant already has its own chat (spec 029 item 9)"

@@ -156,11 +156,30 @@ func TestDeploymentReconciler_RunsAndRecordsTheRelease(t *testing.T) {
 	if got.Status.Release != "r2" || !slices.Equal(got.Status.History, []string{"r1"}) {
 		t.Errorf("after a new release: %+v", got.Status)
 	}
-	// Not running: no endpoints, the release kept.
-	fake.obs = reconcile.DeploymentObservation{Release: "r3", Reason: reconcile.ReasonProgressing}
+	// Ready, but the platform hasn't rolled r3 out yet: r2 stays the
+	// running release, nothing joins the history, and it requeues.
+	version = got.Metadata.ResourceVersion
+	fake.obs = reconcile.DeploymentObservation{Release: "r3", Ready: true, RolloutPending: true, Reason: reconcile.ReasonDeployed, Endpoints: fake.obs.Endpoints}
 	checkRequeue(t, r.Reconcile(ctx, ref), true)
 	got, _ = s.deployments.Get(ctx, d.Metadata.ID)
-	if got.Status.Release != "r2" || len(got.Status.Endpoints) != 0 {
+	if got.Status.Release != "r2" || !slices.Equal(got.Status.History, []string{"r1"}) {
+		t.Errorf("a pending rollout recorded as running: %+v", got.Status)
+	}
+	if got.Metadata.ResourceVersion != version {
+		t.Error("a pending pass wrote the Deployment")
+	}
+	// The pass that confirms it records r3, and r2 joins the history.
+	fake.obs.RolloutPending = false
+	checkRequeue(t, r.Reconcile(ctx, ref), false)
+	got, _ = s.deployments.Get(ctx, d.Metadata.ID)
+	if got.Status.Release != "r3" || !slices.Equal(got.Status.History, []string{"r2", "r1"}) {
+		t.Errorf("after the rollout is confirmed: %+v", got.Status)
+	}
+	// Not running: no endpoints, the release kept.
+	fake.obs = reconcile.DeploymentObservation{Release: "r4", Reason: reconcile.ReasonProgressing}
+	checkRequeue(t, r.Reconcile(ctx, ref), true)
+	got, _ = s.deployments.Get(ctx, d.Metadata.ID)
+	if got.Status.Release != "r3" || len(got.Status.Endpoints) != 0 {
 		t.Errorf("while progressing: %+v", got.Status)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -77,6 +78,9 @@ type DeliveryLoop struct {
 	// incidents writes Incidents' delivery results (spec 028), shared
 	// with the correlator; nil when Incidents are off.
 	incidents *incidentWriter
+	// budgets writes Budgets' delivery results (spec 030), shared with the
+	// budget evaluator; nil without one.
+	budgets *budgetSource
 }
 
 // incidentKey prefixes an Incident's ID in the queue, beside Alerts'.
@@ -84,6 +88,9 @@ const incidentKey = "incident/"
 
 // EnqueueIncident marks an Incident as having deliveries to send.
 func (d *DeliveryLoop) EnqueueIncident(incidentID string) { d.Enqueue(incidentKey + incidentID) }
+
+// EnqueueBudget marks a Budget as having deliveries to send.
+func (d *DeliveryLoop) EnqueueBudget(budgetID string) { d.Enqueue(budgetKey + budgetID) }
 
 func newDeliveryLoop(s AlertStores, w *alertWriter, o DeliveryOptions, now func() time.Time) *DeliveryLoop {
 	return &DeliveryLoop{s: s, writer: w, o: o, now: now, queued: map[string]bool{}, wake: make(chan struct{}, 1),
@@ -123,16 +130,26 @@ func (d *DeliveryLoop) Resume(ctx context.Context) error {
 			d.Enqueue(a.Metadata.ID)
 		}
 	}
-	if d.incidents == nil {
-		return nil
+	if d.incidents != nil {
+		incs, err := d.s.Incidents.List(ctx, store.ListOptions{})
+		if err != nil {
+			return err
+		}
+		for _, i := range incs {
+			if slices.ContainsFunc(i.Status.Deliveries, pending) {
+				d.EnqueueIncident(i.Metadata.ID)
+			}
+		}
 	}
-	incs, err := d.s.Incidents.List(ctx, store.ListOptions{})
-	if err != nil {
-		return err
-	}
-	for _, i := range incs {
-		if slices.ContainsFunc(i.Status.Deliveries, pending) {
-			d.EnqueueIncident(i.Metadata.ID)
+	if d.budgets != nil {
+		budgets, err := d.budgets.writer.budgets.List(ctx, store.ListOptions{})
+		if err != nil {
+			return err
+		}
+		for _, b := range budgets {
+			if slices.ContainsFunc(b.Status.Deliveries, pending) {
+				d.EnqueueBudget(b.Metadata.ID)
+			}
 		}
 	}
 	return nil
@@ -165,25 +182,40 @@ func (d *DeliveryLoop) Run(ctx context.Context) {
 	}
 }
 
-// pendingItem is one pending delivery ready to send: an Alert's, or an
-// Incident's (incident set).
+// pendingItem is one pending delivery ready to send: an Alert's, an
+// Incident's (incident set) or a Budget's (budget set).
 type pendingItem struct {
 	alert    resource.Alert
 	incident *resource.Incident
+	budget   *resource.Budget
 	d        resource.AlertDelivery
 }
 
+// budgetSeverity is a budget notification's, for a channel's minSeverity:
+// a crossing is worth attention, never an outage.
+const budgetSeverity = resource.SeverityWarning
+
 // severity is what a channel's minSeverity compares with.
 func (it pendingItem) severity() resource.Severity {
-	if it.incident != nil {
+	switch {
+	case it.incident != nil:
 		return it.incident.Spec.Severity.AlertSeverity()
+	case it.budget != nil:
+		return budgetSeverity
 	}
 	return it.alert.Spec.Severity
 }
 
+// single is an item never folded into a digest: an Incident is already
+// one message for many Alerts, and a budget isn't an Alert.
+func (it pendingItem) single() bool { return it.incident != nil || it.budget != nil }
+
 // ruleID is the rule whose silence applies: the Alert's, or the one that
 // opened the Incident (none for an Incident made by hand).
 func (it pendingItem) ruleID() string {
+	if it.budget != nil {
+		return ""
+	}
 	if it.incident != nil {
 		r, ok := strings.CutPrefix(it.incident.Status.OpenedBy, "rule:")
 		if !ok {
@@ -198,6 +230,9 @@ func (it pendingItem) ruleID() string {
 func (it pendingItem) ownerID() string {
 	if it.incident != nil {
 		return incidentKey + it.incident.Metadata.ID
+	}
+	if it.budget != nil {
+		return budgetKey + it.budget.Metadata.ID
 	}
 	return it.alert.Metadata.ID
 }
@@ -227,6 +262,7 @@ func (d *DeliveryLoop) Pass(ctx context.Context) time.Duration {
 	for _, id := range ids {
 		var a resource.Alert
 		var inc *resource.Incident
+		var bud *resource.Budget
 		var deliveries []resource.AlertDelivery
 		// A resolution waits for these to the same channel, so a receiver
 		// never sees "resolved" before them.
@@ -247,6 +283,21 @@ func (d *DeliveryLoop) Pass(ctx context.Context) time.Duration {
 			}
 			inc, deliveries = &got, got.Status.Deliveries
 			first = []string{resource.DeliveryEventOpened, resource.DeliveryEventSeverityRaised, resource.DeliveryEventReopened}
+		} else if budID, ok := strings.CutPrefix(id, budgetKey); ok {
+			if d.budgets == nil {
+				d.dequeue(id)
+				continue
+			}
+			got, err := d.budgets.writer.budgets.Get(ctx, budID)
+			if errors.Is(err, store.ErrNotFound) {
+				d.dequeue(id)
+				continue
+			}
+			if err != nil {
+				log.Printf("reconcile: budget delivery: %s: %v", budID, err)
+				continue
+			}
+			bud, deliveries = &got, got.Status.Deliveries
 		} else {
 			got, err := d.s.Alerts.Get(ctx, id)
 			if errors.Is(err, store.ErrNotFound) {
@@ -279,7 +330,7 @@ func (d *DeliveryLoop) Pass(ctx context.Context) time.Duration {
 			if _, ok := byChannel[x.ChannelID]; !ok {
 				channelOrder = append(channelOrder, x.ChannelID)
 			}
-			byChannel[x.ChannelID] = append(byChannel[x.ChannelID], pendingItem{alert: a, incident: inc, d: x})
+			byChannel[x.ChannelID] = append(byChannel[x.ChannelID], pendingItem{alert: a, incident: inc, budget: bud, d: x})
 		}
 		if !left {
 			d.dequeue(id)
@@ -332,9 +383,7 @@ func (d *DeliveryLoop) Pass(ctx context.Context) time.Duration {
 				case terr != nil:
 					res = notify.Result{Err: &notify.SendError{Host: "channel", Msg: terr.Error()}}
 					group = send
-				case len(send) > 1 && isChat(ch.Spec) && !slices.ContainsFunc(send, func(i int) bool { return items[i].incident != nil }):
-					// An Incident is already one message for many Alerts,
-					// so it's never folded into a digest.
+				case len(send) > 1 && isChat(ch.Spec) && !slices.ContainsFunc(send, func(i int) bool { return items[i].single() }):
 					group = send
 					res = d.o.Notifier.Deliver(ctx, target, d.digest(items, send))
 				default:
@@ -478,7 +527,9 @@ func (d *DeliveryLoop) record(ctx context.Context, items []pendingItem, results 
 				x, r := items[i].d, results[i]
 				for k := range deliveries {
 					cur := &deliveries[k]
-					if cur.State != resource.DeliveryPending || cur.ChannelID != x.ChannelID || cur.Event != x.Event || !cur.At.Equal(x.At) {
+					// Ref too: a budget's thresholds crossed in one hour
+					// share the channel, event and time.
+					if cur.State != resource.DeliveryPending || cur.ChannelID != x.ChannelID || cur.Event != x.Event || !cur.At.Equal(x.At) || cur.Ref != x.Ref {
 						continue
 					}
 					cur.State, cur.NextAttempt = r.state, r.retryAt
@@ -500,6 +551,8 @@ func (d *DeliveryLoop) record(ctx context.Context, items []pendingItem, results 
 		var err error
 		if incID, ok := strings.CutPrefix(key, incidentKey); ok {
 			_, err = d.incidents.update(ctx, incID, func(i *resource.Incident) bool { return apply(i.Status.Deliveries) })
+		} else if budID, ok := strings.CutPrefix(key, budgetKey); ok {
+			_, err = d.budgets.writer.update(ctx, budID, func(b *resource.Budget) bool { return apply(b.Status.Deliveries) })
 		} else {
 			_, err = d.writer.update(ctx, key, func(a *resource.Alert) bool { return apply(a.Status.Deliveries) })
 		}
@@ -523,6 +576,9 @@ func notifyEvent(event string) string {
 func (d *DeliveryLoop) message(ctx context.Context, it pendingItem) notify.Message {
 	if it.incident != nil {
 		return d.incidentMessage(ctx, it)
+	}
+	if it.budget != nil {
+		return d.budgetMessage(ctx, it)
 	}
 	a := it.alert
 	m := notify.Message{
@@ -689,4 +745,55 @@ func (d *DeliveryLoop) investigated(ctx context.Context, invID string, m *notify
 		// First, so the card's cap never cuts it off.
 		m.Detail = strings.TrimSpace(notify.NeedsClusterAccessLine + " " + m.Detail)
 	}
+}
+
+// budgetMessage is a Budget's threshold notification (specs/030 plan
+// decision 21): which threshold, what crossed it, the budget and the
+// month's data quality. Its delivery's Ref names the crossing.
+func (d *DeliveryLoop) budgetMessage(ctx context.Context, it pendingItem) notify.Message {
+	b := it.budget
+	info := &notify.BudgetInfo{Name: b.Metadata.Name, Amount: b.Spec.Amount, Quality: b.Status.Quality, Spend: b.Status.Spend}
+	if f := b.Status.Forecast; f != nil {
+		total := f.Total
+		info.Forecast = &total
+	}
+	at := it.d.At
+	if parts := strings.SplitN(it.d.Ref, "/", 3); len(parts) == 3 {
+		info.Month, info.Type = parts[0], parts[1]
+		info.Percent, _ = strconv.ParseFloat(parts[2], 64)
+	}
+	for _, n := range b.Status.Notified {
+		if n.Ref() == it.d.Ref {
+			info.Value, at = n.Value, n.At
+		}
+	}
+	// A send retried after the month turned: the status's spend, forecast
+	// and quality are the new month's, so say only what crossed.
+	if info.Month != b.Status.Month {
+		info.Spend, info.Forecast, info.Quality = 0, nil, ""
+		if info.Type == resource.ThresholdActual {
+			info.Spend = info.Value
+		}
+	}
+	if spec, err := insightsSettings(ctx, d.budgets.settings); err == nil {
+		info.Currency = spec.Currency
+	}
+	m := notify.Message{
+		Event: it.d.Event, AlertID: b.Metadata.ID, Rule: "Budget " + b.Metadata.Name, Severity: budgetSeverity,
+		Source: d.o.Source, StartedAt: at, Budget: info,
+	}
+	path := "/costs?tab=budgets"
+	if p := ownerOf(b.Metadata, resource.KindProject); p != "" {
+		path = "/projects/" + p + "?tab=costs"
+		if d.budgets.projects != nil {
+			if proj, err := d.budgets.projects.Get(ctx, p); err == nil {
+				m.Project = proj.Metadata.Name
+			}
+		}
+	}
+	if d.o.ConsoleURL != "" {
+		m.ConsoleURL = strings.TrimRight(d.o.ConsoleURL, "/") + path
+	}
+	m.Summary, m.Detail = notify.BudgetLines(*info)
+	return m
 }

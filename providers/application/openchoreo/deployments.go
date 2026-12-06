@@ -321,8 +321,20 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		return reconcile.DeploymentObservation{}, err
 	}
 	ready, reason, message := mapReady(binding)
-	obs := reconcile.DeploymentObservation{Release: release, Ready: ready, Reason: reason, Message: message}
+	// The binding's UID too: one deleted and created again starts its
+	// generations over.
+	stamp := fmt.Sprintf("%s/%s/%d", release, binding.Metadata.UID, binding.Metadata.Generation)
+	obs := reconcile.DeploymentObservation{Release: release, Image: releaseOf(releaseObj).Image, Ready: ready, Reason: reason, Message: message}
+	if ready {
+		p.forgetFailure(d.Metadata.ID)
+		// Whether this Ready is the current rollout's, for the delivery
+		// tracker only: it never changes Ready, Reason or Message.
+		obs.RolloutPending = p.rolloutPending(ctx, d, env, binding, release, stamp)
+	}
 	if !ready {
+		// Why the rollout is failing, for the delivery tracker only (spec
+		// 030 decision 14): it never changes Ready, Reason or Message.
+		obs.Failure = p.cachedFailure(ctx, d, env, binding, release, reason, stamp)
 		// Only a binding still on its way is explained as waiting: a real
 		// failure keeps its own reason.
 		if reason == reconcile.ReasonProgressing {
@@ -405,6 +417,8 @@ func (p *Provider) DeletePipeline(ctx context.Context, projectID string) error {
 // clean-ups run one at a time (core/reconcile's engine), so a Deploy into
 // the same Environment can't interleave.
 func (p *Provider) Undeploy(ctx context.Context, d resource.Deployment) error {
+	p.forgetFailure(d.Metadata.ID)
+	p.forgetRollout(d.Metadata.ID)
 	all, err := p.client.List(ctx, namespacedPath("releasebindings"))
 	if err != nil {
 		return fmt.Errorf("list bindings: %w", err)

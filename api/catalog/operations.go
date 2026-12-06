@@ -10,16 +10,16 @@ type kind struct {
 	// resources tools. Spec 024 adds AlertRule (plan decision 13).
 	AI bool
 	// CLI is the command group, when it isn't Path (spec 024: channels,
-	// smtp).
+	// smtp). Words are separated by spaces (spec 030: cost expense).
 	CLI string
 }
 
-// cli is k's command group.
-func (k kind) cli() string {
+// cli is k's command, followed by verb.
+func (k kind) cli(verb string) []string {
 	if k.CLI != "" {
-		return k.CLI
+		return append(strings.Fields(k.CLI), verb)
 	}
-	return k.Path
+	return []string{k.Path, verb}
 }
 
 // kinds mirrors api's resourcePaths; the parity test checks they agree.
@@ -46,6 +46,10 @@ var kinds = []kind{
 	{"Secret", "secrets", true, ""},
 	{"Deployment", "deployments", true, ""},
 	{"Template", "templates", true, ""},
+	// Spec 030: expenses (Owner at / to write) and budgets, with the
+	// commands plan decision 20 names.
+	{"Expense", "expenses", false, "cost expense"},
+	{"Budget", "budgets", false, "budget"},
 }
 
 // KindPaths maps each kind's name to its collection path, for the parity
@@ -126,21 +130,25 @@ var searchParams = []Param{
 // MCP tools when the kind is one an AI writes in this spec.
 func crud(k kind) []Operation {
 	what := k.Name
+	a := "a "
+	if strings.ContainsRune("AEIOU", rune(what[0])) {
+		a = "an "
+	}
 	ops := []Operation{
-		{Name: underscore(k.Path) + "_list", CLI: []string{k.cli(), "list"}, MCP: k.AI,
+		{Name: underscore(k.Path) + "_list", CLI: k.cli("list"), MCP: k.AI,
 			Summary: "List " + k.Path + " the caller may read", Method: "GET", Path: "/v1/" + k.Path,
 			Params: []Param{ownerParam, labelsParam}, Hints: Hints{ReadOnly: true}},
-		{Name: underscore(k.Path) + "_get", CLI: []string{k.cli(), "get"}, MCP: k.AI,
+		{Name: underscore(k.Path) + "_get", CLI: k.cli("get"), MCP: k.AI,
 			Summary: "Get one " + what, Method: "GET", Path: "/v1/" + k.Path + "/{id}",
 			Params: []Param{id(what)}, Hints: Hints{ReadOnly: true}},
-		{Name: underscore(k.Path) + "_create", CLI: []string{k.cli(), "create"}, MCP: k.AI,
-			Summary: "Create a " + what, Method: "POST", Path: "/v1/" + k.Path,
+		{Name: underscore(k.Path) + "_create", CLI: k.cli("create"), MCP: k.AI,
+			Summary: "Create " + a + what, Method: "POST", Path: "/v1/" + k.Path,
 			Params: []Param{resourceBody}},
-		{Name: underscore(k.Path) + "_update", CLI: []string{k.cli(), "update"}, MCP: k.AI,
-			Summary: "Replace a " + what + "'s spec (send the version read, for a conflict check)", Method: "PUT", Path: "/v1/" + k.Path + "/{id}",
+		{Name: underscore(k.Path) + "_update", CLI: k.cli("update"), MCP: k.AI,
+			Summary: "Replace " + a + what + "'s spec (send the version read, for a conflict check)", Method: "PUT", Path: "/v1/" + k.Path + "/{id}",
 			Params: []Param{id(what), resourceBody}, Hints: Hints{Idempotent: true}},
-		{Name: underscore(k.Path) + "_delete", CLI: []string{k.cli(), "delete"}, MCP: k.AI,
-			Summary: "Delete a " + what + ". Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request",
+		{Name: underscore(k.Path) + "_delete", CLI: k.cli("delete"), MCP: k.AI,
+			Summary: "Delete " + a + what + ". Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request",
 			Method:  "DELETE", Path: "/v1/" + k.Path + "/{id}",
 			Params: []Param{id(what), cascadeParam}, Hints: Hints{Destructive: true, Idempotent: true}},
 	}
@@ -659,6 +667,7 @@ var excluded = func() map[string]Exclusion {
 		catchAll       = "the catch-all route only ever answers 404"
 		notifySettings = "notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get"
 		infraWrites    = "infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get"
+		costWrites     = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
 	)
 	e := map[string]Exclusion{
 		"/":                                      {CLI: catchAll, MCP: catchAll},
@@ -695,8 +704,11 @@ var excluded = func() map[string]Exclusion {
 			continue
 		}
 		reason := infraWrites
-		if k.Name == "NotificationChannel" || k.Name == "SMTPServer" {
+		switch k.Name {
+		case "NotificationChannel", "SMTPServer":
 			reason = notifySettings
+		case "Expense", "Budget":
+			reason = costWrites
 		}
 		for _, r := range []string{"POST /v1/" + k.Path, "PUT /v1/" + k.Path + "/{id}", "DELETE /v1/" + k.Path + "/{id}"} {
 			e[r] = Exclusion{MCP: reason}

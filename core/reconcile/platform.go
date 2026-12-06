@@ -34,6 +34,26 @@ type DeploymentObservation struct {
 	Reason    string
 	Message   string
 	Endpoints []resource.ComponentEndpointStatus
+	// Image is the container image Release runs, when the platform says:
+	// the delivery tracker finds the build that made it (spec 030).
+	Image string
+	// Failure is a pod-level reason the rollout is failing, filled by the
+	// provider only when not Ready, and only from the pods of the rollout
+	// of the current write (specs/030 plan decision 14; right after a
+	// write the platform can still show the previous rollout's pods, so a
+	// provider says nothing until it has caught up). It's an opaque,
+	// provider-defined reason (an image that can't be fetched, a crashing
+	// workload, one that can't be placed), shown to people and never
+	// branched on: core reads only whether it's set. Read only by the
+	// delivery tracker: it never changes Ready, Reason or Message.
+	Failure string
+	// RolloutPending is set by the provider when it reports Ready but the
+	// platform hasn't finished rolling out the current spec: right after
+	// a write the platform can still report the previous rollout's Ready.
+	// It never changes Ready, Reason or Message; the delivery tracker
+	// counts a Ready, and the reconciler records the release as running
+	// (status.release and status.history), only once it's this rollout's.
+	RolloutPending bool
 
 	// Set by the reconciler, not the provider: whether secret variables
 	// were resolved on this pass at all (when not, status keeps what it

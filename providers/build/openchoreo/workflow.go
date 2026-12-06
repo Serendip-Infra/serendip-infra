@@ -27,9 +27,12 @@ const (
 	buildPushImage = "ghcr.io/openchoreo/podman-runner:v1.2"
 
 	// The output parameters T006 reads, and the steps carrying them.
-	CheckoutStep    = "checkout"
-	BuildPushStep   = "build-push"
-	CommitOutput    = "commit"
+	CheckoutStep  = "checkout"
+	BuildPushStep = "build-push"
+	CommitOutput  = "commit"
+	// CommittedOutput is the commit's committer date, ISO 8601 with its
+	// offset (spec 030 plan decision 15).
+	CommittedOutput = "committed"
 	ImageOutput     = "image"
 	GitSecretSuffix = "-git"
 )
@@ -59,6 +62,7 @@ else
   cd /mnt/vol/src
 fi
 git rev-parse HEAD | tr -d '\n' > /tmp/commit
+git show -s --format=%cI HEAD | tr -d '\n' > /tmp/committed
 echo "checked out $(cat /tmp/commit)"
 `
 
@@ -140,9 +144,10 @@ func clusterWorkflow() kubernetes.Object {
 			"name":   "git-secret",
 			"secret": map[string]any{"secretName": "{{workflow.parameters.git-secret}}", "optional": true},
 		}},
-		"outputs": map[string]any{"parameters": []any{map[string]any{
-			"name": CommitOutput, "valueFrom": map[string]any{"path": "/tmp/commit"},
-		}}},
+		"outputs": map[string]any{"parameters": []any{
+			map[string]any{"name": CommitOutput, "valueFrom": map[string]any{"path": "/tmp/commit"}},
+			map[string]any{"name": CommittedOutput, "valueFrom": map[string]any{"path": "/tmp/committed"}},
+		}},
 	}
 	buildPush := map[string]any{
 		"name":   BuildPushStep,

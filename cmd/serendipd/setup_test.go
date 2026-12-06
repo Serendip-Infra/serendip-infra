@@ -230,6 +230,27 @@ func TestParseReensureInterval(t *testing.T) {
 	}
 }
 
+// SERENDIP_COST_ROLLUP_AFTER (spec 030 T012, test only): unset is the
+// default (0, read as 35 days); anything else a positive duration.
+func TestParseCostRollupAfter(t *testing.T) {
+	for _, tt := range []struct {
+		raw     string
+		want    time.Duration
+		wantErr bool
+	}{
+		{"", 0, false},
+		{"1h", time.Hour, false},
+		{"0s", 0, true},
+		{"-1h", 0, true},
+		{"a day", 0, true},
+	} {
+		got, err := parseCostRollupAfter(tt.raw)
+		if (err != nil) != tt.wantErr || got != tt.want {
+			t.Errorf("parseCostRollupAfter(%q) = (%v, %v), want (%v, err=%v)", tt.raw, got, err, tt.want, tt.wantErr)
+		}
+	}
+}
+
 // The gateway keeps being repaired while the application platform's setup
 // is still failing; the platform's own foundations wait for its setup.
 func TestSetupPlan_GatewayRepairedWhilePlatformSetupRetries(t *testing.T) {

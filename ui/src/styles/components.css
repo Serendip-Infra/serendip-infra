@@ -937,6 +937,20 @@ legend {
   font-weight: 600;
 }
 
+/* Spec 030's cost bars: the one data hue; the active bar lightens by a
+   step in opacity, never another colour. */
+.chart-bar {
+  fill: var(--chart-series);
+}
+
+.chart-bar--active {
+  fill-opacity: 0.7;
+}
+
+.chart-track {
+  fill: var(--surface-sunken);
+}
+
 .chart-table {
   margin-top: var(--space-2);
   font-size: var(--text-sm);
