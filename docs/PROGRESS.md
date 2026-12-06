@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 (spec 030: M1–M5 done, T001–T021 done; task
-issues #474–#479 open)
+Last updated: 2026-12-06 (spec 030: M1–M5 done, T001–T021 done, T022
+code done; task issues #474–#479 open)
 
 ## Current phase
 
@@ -176,7 +176,23 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   - a shared `dayPeriod` and `failQuery`.
 
   RP-161 amended, RP-162 added. Notes in `tasks.md`.
-- **Next: T022** (the budget evaluator, M6).
+- **T022** `bf05cc6` (#474, still open): `core/reconcile/budgets.go`
+  (`BudgetEvaluator` on the collector's `OnApplied`, which now takes
+  several hooks), budget deliveries in `delivery.go` (`budget/` key, Ref
+  matched in `record`), `serendip.budget.v1` and budget cards in
+  `core/notify`, `wireBudgets`. Tests pass, contract-guardian PASS, its
+  should-fix items done (`Evaluated` condition, plan decision 21
+  amended, RP-163).
+  - **Its kind check waits for a restart on this build** (the user runs
+    `dev-up.ps1 -Restart`). Set up on kind already: currency EUR,
+    Expense `t022-kind-node` (744 EUR asset on node `d01f6f4e…`), channel
+    `t022-recv` at `/`, which goes to the receiver at
+    `http://192.168.1.20:9928/ok` (`t024/recv/recv.py`, log
+    `~/.serendip-t018/t030/t022/recv.jsonl`). After the restart: a
+    platform budget whose 80% actual falls inside the next hour, then
+    one send at that close and none the hour after (criteria 19 and 32).
+    Then the tasks.md and verification.md notes, close #474, and tick
+    the epic.
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,
