@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -123,7 +124,8 @@ func money(v float64) string {
 	if v != 0 && v < 0.01 && v > -0.01 {
 		return strconv.FormatFloat(v, 'g', 3, 64)
 	}
-	return strconv.FormatFloat(v, 'f', 2, 64)
+	// Half away from zero, as the console rounds: 158.125 is 158.13.
+	return strconv.FormatFloat(math.Round(v*100)/100, 'f', 2, 64)
 }
 
 // IncidentInfo is an Incident notification's own fields.

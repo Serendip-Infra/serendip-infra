@@ -55,6 +55,10 @@ func TestBudgetBodies(t *testing.T) {
 		t.Errorf("email = %s", s)
 	}
 
+	// Half a cent rounds up, as the console shows it.
+	if s, _ := notify.BudgetLines(notify.BudgetInfo{Name: "p", Amount: 158.125, Month: "2026-12", Percent: 80, Type: "actual", Value: 127}); !strings.Contains(s, "158.13") {
+		t.Errorf("summary = %q, want 158.13", s)
+	}
 	// An actual threshold reads as spent, and a tiny amount isn't 0.00.
 	s, _ := notify.BudgetLines(notify.BudgetInfo{Name: "p", Amount: 0.005, Month: "2026-12", Percent: 80, Type: "actual", Value: 0.004})
 	if s != "Budget p reached 80% of 0.005 in 2026-12: 0.004 spent" {
