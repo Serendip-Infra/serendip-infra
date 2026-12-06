@@ -465,10 +465,14 @@ func Limitations(in LimitationInput) []Limitation {
 		{Code: "withoutCommit", Text: strconv.Itoa(in.WithoutCommit) + " deploys without a commit time are not in the lead time"},
 		{Code: "perApplication", Text: "each metric is for one Environment and one Application, with no rating and no comparison between teams"},
 	}
+	// From when the metrics are complete is always said (criterion 28),
+	// so a reader never has to infer it from a missing line.
 	switch {
-	case in.Partial && in.CompleteFrom.IsZero():
+	case !in.Partial:
+		out = append(out, Limitation{Code: "completeFrom", Text: "complete for the whole period: every deploy in it was recorded as it happened"})
+	case in.CompleteFrom.IsZero():
 		out = append(out, Limitation{Code: "completeFrom", Text: "no deploy recorded since tracking began; earlier deploys aren't counted"})
-	case in.Partial:
+	default:
 		out = append(out, Limitation{Code: "completeFrom", Text: "complete from " + in.CompleteFrom.UTC().Format(time.RFC3339) + "; earlier deploys aren't counted"})
 	}
 	return out

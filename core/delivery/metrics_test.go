@@ -248,6 +248,17 @@ func TestLimitations(t *testing.T) {
 	if codes["environment"] != "Environment prod (defaulted to the pipeline's last Environment)" || codes["withoutCommit"][:1] != "2" {
 		t.Errorf("texts %v", codes)
 	}
+	// Criterion 28: completeness is said in every answer, with or without
+	// rebuilt records.
+	for _, in := range []delivery.LimitationInput{{Environment: "prod"}, {Environment: "prod", Partial: true}} {
+		said := false
+		for _, l := range delivery.Limitations(in) {
+			said = said || (l.Code == "completeFrom" && l.Text != "")
+		}
+		if !said {
+			t.Errorf("partial %v: no completeFrom", in.Partial)
+		}
+	}
 
 	// An audit-rebuilt record never counts, even with a kind.
 	audit.ReadyAt = t0
