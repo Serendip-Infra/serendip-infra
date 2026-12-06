@@ -18,6 +18,13 @@
     minute at up to 460 ms each won't fit one at a time. It's an ops loop
     beside the engine, not reconcile dispatch. So are its delivery loop
     (`delivery.go`) and the heartbeat (`heartbeat.go`), each one goroutine.
+  - Later ops loops, one goroutine each: the Investigation reaper
+    (`investigations.go`, spec 029) and the cost collector
+    (`costcollector.go`, spec 030), which samples at each 5-minute mark.
+    The budget evaluator (`budgets.go`, spec 030) adds no goroutine: it
+    runs on the collector's, through `CostCollector.OnApplied`, after
+    each hour closes (RP-163). A new loop needs a measured reason, and a
+    hook on an existing one is preferred.
 - Reuse `core/graph.ResourceRef` (Kind, ID) as the kind-agnostic resource
   identifier — do not invent a second one.
 - No vendor product names in identifiers/comments-as-behavior (constitution
@@ -36,6 +43,10 @@
     source Component's first build, and auto-build) are created as
     `system:auto-build` (`AutoBuildActor`), through `audit.WithActor` on
     that one Create (spec 022 T007).
+  - Ops loops outside the Engine set their own identity once per pass,
+    with `audit.WithActor` and `audit.WithInterface`: `system:alerts`
+    (the evaluator, delivery loop and heartbeat), `system:investigations`
+    and `system:budgets`.
 - No `core/` package imports `providers/` (constitution rule 2) — this
-  package is no exception, even though nothing in `providers/` exists yet
-  to import.
+  package is no exception: it reaches providers only through the
+  interfaces in `core/provider` (`.claude/scripts/check-imports.sh`).
