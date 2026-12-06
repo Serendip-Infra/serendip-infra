@@ -98,16 +98,16 @@ it("an Application's card shows each number's evidence and every limitation", as
   expect(within(card).getByText(/Context only, never counted as a failure/)).toBeTruthy();
 });
 
-// An answer without applications (seen from a test double that answers
-// every route with []) shows the empty state, not a crashed page.
-it("an answer without applications shows the empty state", async () => {
+// An answer that isn't an insights document (a test double once answered
+// every route with []) shows the card's error, not a crashed page.
+it("an answer without applications shows the card's error", async () => {
   mockFetch({
     "/v1/applications/app1": { metadata: meta("app1", "storefront", "Application", [{ kind: "Project", id: "p1" }]), spec: {}, status: {} },
   });
   goTo("/applications/app1");
   render(<App />);
   const card = (await screen.findByRole("heading", { name: "Delivery insights, last 30 days" })).closest("section")!;
-  expect(await within(card).findByText("No deploys recorded yet")).toBeTruthy();
+  expect(await within(card).findByText("Couldn't load the delivery insights")).toBeTruthy();
 });
 
 it("a Project's Insights tab puts its Applications side by side, with no total", async () => {

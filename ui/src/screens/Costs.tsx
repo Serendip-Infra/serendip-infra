@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { apiFetch, apiList } from "../api/client";
+import { apiDocument, apiList } from "../api/client";
 import type { Budget, BudgetSpec, BudgetThreshold, CostAnswer, CostGroup, CostLabel, CostMoney, CostNodesAnswer, CostUsage, Expense, ExpenseSpec, ExpenseType, InsightsSettings, InsightsSettingsSpec, NotificationChannel } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { BudgetMeter, DailyBars } from "../components/CostCharts";
@@ -127,7 +127,7 @@ function Groups({ a }: { a: CostAnswer }) {
 export function CostView({ scope, groupBy, id, title = "Cost this month" }: { scope: string; groupBy?: string; id: string; title?: string }) {
   const now = useNow();
   const path = `/v1/costs?scope=${enc(scope)}${groupBy ? `&groupBy=${groupBy}` : ""}`;
-  const a = usePoll((s) => apiFetch<CostAnswer>("GET", path, undefined, s), 60_000, `cost-${path}`);
+  const a = usePoll((s) => apiDocument<CostAnswer>(path, "coverage", s), 60_000, `cost-${path}`);
   return (
     <section className="section" aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`} className="section-title">
@@ -164,7 +164,7 @@ const lineWords: Array<[string, string]> = [
 function PlatformOverview() {
   const now = useNow();
   const path = "/v1/costs?scope=%2F";
-  const a = usePoll((s) => apiFetch<CostAnswer>("GET", path, undefined, s), 60_000, "cost-root");
+  const a = usePoll((s) => apiDocument<CostAnswer>(path, "coverage", s), 60_000, "cost-root");
   if (a.error) return <RequestError error={a.error} what="the cost" />;
   if (!a.data) return <LoadingState what="the cost" />;
   const d = a.data;
@@ -249,7 +249,7 @@ function PlatformOverview() {
 
 function Nodes() {
   const path = "/v1/costs/nodes";
-  const a = usePoll((s) => apiFetch<CostNodesAnswer>("GET", path, undefined, s), 60_000, "cost-nodes");
+  const a = usePoll((s) => apiDocument<CostNodesAnswer>(path, "nodes", s), 60_000, "cost-nodes");
   if (a.error) return <RequestError error={a.error} what="the nodes' cost" />;
   if (!a.data) return <LoadingState what="the nodes' cost" />;
   const d = a.data;
@@ -385,7 +385,7 @@ function ExpenseForm({ nodes, onDone }: { nodes: Array<{ uid: string; name: stri
 
 function Expenses() {
   const list = usePoll((s) => apiList<Expense>("/v1/expenses", s), 30_000, "expenses");
-  const nodes = usePoll((s) => apiFetch<CostNodesAnswer>("GET", "/v1/costs/nodes", undefined, s), 300_000, "cost-nodes-form");
+  const nodes = usePoll((s) => apiDocument<CostNodesAnswer>("/v1/costs/nodes", "nodes", s), 300_000, "cost-nodes-form");
   const canWrite = usePermissions({}).can(action("Expense", "write"));
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Expense>();
@@ -465,7 +465,7 @@ function Expenses() {
 
 function Settings() {
   const path = "/v1/insights/settings";
-  const s = usePoll((sig) => apiFetch<InsightsSettings>("GET", path, undefined, sig), 60_000, "insights-settings");
+  const s = usePoll((sig) => apiDocument<InsightsSettings>(path, "spec", sig), 60_000, "insights-settings");
   if (s.error) return <RequestError error={s.error} what="the settings" />;
   if (!s.data) return <LoadingState what="the settings" />;
   return <SettingsForm key={s.data.metadata.resourceVersion ?? 0} spec={s.data.spec} />;
@@ -611,7 +611,7 @@ function BudgetForm({ projectId, currency, onDone }: { projectId?: string | unde
 export function Budgets({ projectId }: { projectId?: string }) {
   const path = projectId ? `/v1/budgets?ownerId=${enc(projectId)}` : "/v1/budgets";
   const list = usePoll((s) => apiList<Budget>(path, s), 30_000, `budgets-${projectId ?? "root"}`);
-  const settings = usePoll((s) => apiFetch<InsightsSettings>("GET", "/v1/insights/settings", undefined, s), 300_000, "insights-settings-budgets");
+  const settings = usePoll((s) => apiDocument<InsightsSettings>("/v1/insights/settings", "spec", s), 300_000, "insights-settings-budgets");
   // Names for the sends; a channel the reader can't see shows its ID.
   const channels = usePoll((s) => apiList<NotificationChannel>("/v1/notificationchannels", s), 300_000, "budget-channels");
   const channelName = (id: string) => channels.data?.find((c) => c.metadata.id === id)?.metadata.name ?? id;

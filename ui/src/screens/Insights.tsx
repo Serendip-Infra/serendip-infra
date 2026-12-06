@@ -1,4 +1,4 @@
-import { apiFetch } from "../api/client";
+import { apiDocument } from "../api/client";
 import type { AppInsight, DeliveryRecord, InsightsAnswer } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
@@ -248,8 +248,8 @@ function AppCard({ a, env }: { a: AppInsight; env: InsightsAnswer["environment"]
 /** The Insights card on an Application page. */
 export function ApplicationInsights({ id }: { id: string }) {
   const path = `/v1/insights/delivery?application=${enc(id)}`;
-  const q = usePoll((s) => apiFetch<InsightsAnswer>("GET", path, undefined, s), 60_000, `insights-${id}`);
-  const a = q.data?.applications?.[0];
+  const q = usePoll((s) => apiDocument<InsightsAnswer>(path, "applications", s), 60_000, `insights-${id}`);
+  const a = q.data?.applications[0];
   return (
     <section className="section" aria-labelledby="app-insights">
       <h2 id="app-insights" className="section-title">
@@ -264,7 +264,7 @@ export function ApplicationInsights({ id }: { id: string }) {
 /** A Project's Insights tab: its Applications side by side, never summed. */
 export function ProjectInsights({ id }: { id: string }) {
   const path = `/v1/insights/delivery?project=${enc(id)}`;
-  const q = usePoll((s) => apiFetch<InsightsAnswer>("GET", path, undefined, s), 60_000, `insights-p-${id}`);
+  const q = usePoll((s) => apiDocument<InsightsAnswer>(path, "applications", s), 60_000, `insights-p-${id}`);
   return (
     <section className="section" aria-labelledby="project-insights">
       <h2 id="project-insights" className="section-title">
@@ -274,7 +274,7 @@ export function ProjectInsights({ id }: { id: string }) {
         <RequestError error={q.error} what="the delivery insights" />
       ) : !q.data ? (
         <LoadingState what="the delivery insights" />
-      ) : !q.data.applications?.length ? (
+      ) : q.data.applications.length === 0 ? (
         <EmptyState title="No Applications yet" />
       ) : (
         <>

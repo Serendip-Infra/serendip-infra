@@ -44,6 +44,19 @@ export async function apiFetch<T>(method: "GET" | "POST" | "PUT" | "DELETE", pat
   return (await res.json()) as T;
 }
 
+/**
+ * GETs a document that must be an object holding `key`. Anything else
+ * (a list, or another route's shape) becomes an ApiError, so a screen shows
+ * its error state rather than reading fields that aren't there.
+ */
+export async function apiDocument<T extends object>(path: string, key: keyof T & string, signal?: AbortSignal): Promise<T> {
+  const v = await apiFetch<unknown>("GET", path, undefined, signal);
+  if (typeof v !== "object" || v === null || Array.isArray(v) || !(key in v)) {
+    throw new ApiError(502, "unexpected answer", `${path} didn't answer a document with "${key}".`);
+  }
+  return v as T;
+}
+
 /** Sends one request; a non-2xx answer becomes an ApiError. */
 async function request(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, signal?: AbortSignal, stream = false, timeoutMs = TIMEOUT_MS): Promise<Response> {
   // A stream's body may last minutes: its timeout covers only the wait
