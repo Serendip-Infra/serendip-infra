@@ -127,8 +127,9 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   RP-157.
 - **T016** `6516713` (#468, open): the audit-log backfill ran at the
   restart (15 deploys, 11 ms) and the rebuilt deploys have no ready
-  time. Still to do: "not counted" once T018/T019's routes exist, and
-  its time on a copy of the L480's store; RP-158.
+  time. On a copy of the L480's store: 7 ms, 596 audit rows, 6 deploys
+  (`~/l480-store/l480-store.db` on the desktop). Still to do: "not
+  counted" once T018/T019's routes exist; RP-158.
 - **Kind state:** throwaway Project `t030c` (IDs in
   `~/.serendip-t018/t030c-ids.json`) has three Deployments, and the
   insights deploy deadline is 1 minute. Delete `t030c` and reset the

@@ -976,9 +976,8 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     ready time and not counted);
   - its time on a copy of the L480's store is recorded.
 - **Done as** (code 2026-12-05; on kind 2026-12-06 the backfill ran and
-  the rebuilt deploys have no ready time. Still to run: "not counted",
-  with T018 and T019's routes, and the time on a copy of the L480's
-  store):
+  the rebuilt deploys have no ready time; the L480 timing is recorded.
+  Still to run: "not counted", with T018 and T019's routes):
   - `sqlite.BackfillDeliveries` runs once at `serendipd` startup, right
     after the migrations, and is best effort. A note under migration 13
     marks it done, in the same transaction as the rows.

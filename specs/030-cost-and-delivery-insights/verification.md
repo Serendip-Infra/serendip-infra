@@ -273,6 +273,16 @@ read-only, because the delivery routes are T018's.
   `source = audit` and no ready, deadline or failure time.
 - Later restarts didn't run it again. "Not counted" needs T018 and
   T019's routes.
+- **The L480's store** (a snapshot taken 2026-12-06 with SQLite's
+  backup, from the spec 029 build; timed on a copy on the desktop):
+  - spec 030's migrations took 3.8 ms;
+  - the backfill took 7.0 ms for 596 Deployment audit rows, rebuilding
+    6 deploys, all initial, with no ready time and every Project known,
+    and no unreadable rows;
+  - a second run didn't run.
+
+  The L480's CPU is slower than the desktop's, but at this size it's
+  milliseconds either way.
 
 **T015, criterion 25 (live): PASS.**
 - A build of `t014-pub` (public repo) recorded `committedAt`
