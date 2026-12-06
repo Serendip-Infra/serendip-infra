@@ -711,6 +711,8 @@ func (h *deliveryHandler) recordView(ctx context.Context, l *lookups, r store.De
 		RolledBackBy: r.RolledBackBy}
 	switch {
 	case r.Source == delivery.SourceAudit:
+		// Its outcome was never observed: not "progressing".
+		v.Outcome = outcomeUnknown
 		v.NotCounted = "rebuilt from the audit log: it has no ready time, so it isn't counted"
 	case r.Kind == "":
 		v.NotCounted = "not classified yet"
@@ -729,6 +731,10 @@ func (h *deliveryHandler) recordView(ctx context.Context, l *lookups, r store.De
 	}
 	return v, nil
 }
+
+// outcomeUnknown is a rebuilt record's outcome: the audit log has the
+// request only (spec item 8).
+const outcomeUnknown delivery.Outcome = "unknown"
 
 func seconds(d time.Duration) int64 { return int64(math.Round(d.Seconds())) }
 

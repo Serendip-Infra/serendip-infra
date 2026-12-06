@@ -14,8 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
 Last updated: 2026-12-06 (spec 030: M1–M3 done, T013–T015 and
-T017–T019 done, T016 waits on a kind run; task issues #468, #472–#479
-open)
+T016–T019 done; task issues #472–#479 open)
 
 ## Current phase
 
@@ -126,15 +125,16 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   a deploy's build found by image. On kind a live build of `t014-pub`
   recorded it and its deploy's record got the build and the time;
   RP-157.
-- **T016** `6516713` (#468, open): the audit-log backfill ran at the
+- **T016** `6516713` (#468): the audit-log backfill ran at the
   restart (15 deploys, 11 ms) and the rebuilt deploys have no ready
   time. On a copy of the L480's store: 7 ms, 596 audit rows, 6 deploys
-  (`~/l480-store/l480-store.db` on the desktop). Still to do: "not
-  counted" once T018/T019's routes exist; RP-158.
+  (`~/l480-store/l480-store.db` on the desktop). RP-158. Finished with
+  T019 (below).
 - **Kind state:** throwaway Project `t030c` (IDs in
   `~/.serendip-t018/t030c-ids.json`) has three Deployments, and the
-  insights deploy deadline is 1 minute. Delete `t030c` and reset the
-  deadline after T016's kind run has used them. `t030c-bad`'s
+  insights deploy deadline is 1 minute. T016–T019 are done with
+  them: delete `t030c` and reset the deadline when convenient (or keep
+  them for T024's kind pass). `t030c-bad`'s
   `status.history` holds a release that never ran (written before the
   fix); it goes with the Project. The store's backup from before the
   backfill is `~/.serendip-t018/t023-before-t016.db`.
@@ -157,11 +157,10 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   `resource.Pipeline.Last` in core; catalogue `delivery_insights` /
   `delivery_records` pulled forward; RP-155 checked, RP-161 logged.
   Notes in `tasks.md`.
-- **Next:** T016's kind run of "not counted" (needs `serendipd`
-  restarted on this build: the user runs `dev-up.ps1 -Restart`), then
-  `GET /v1/deliveries?application=…` on a t030c Application and on one
-  with backfilled records; record it in `verification.md` and close #468.
-  Then T020 (CLI and MCP).
+- **Done: T016** (#468, closed): "not counted" passed on kind through
+  T019's routes (`verification.md`); rebuilt records' outcome now reads
+  `unknown`. `serendipd` on kind runs the T019 build.
+- **Next: T020** (CLI and MCP).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,

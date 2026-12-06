@@ -271,8 +271,31 @@ read-only, because the delivery routes are T018's.
   no unreadable rows. The note under migration 13 marks it done.
 - The 15 records (12 initial, 2 newRelease, 1 rollback) have
   `source = audit` and no ready, deadline or failure time.
-- Later restarts didn't run it again. "Not counted" needs T018 and
-  T019's routes.
+- Later restarts didn't run it again.
+- **"Not counted", through T019's routes: PASS** (2026-12-06, `serendipd`
+  rebuilt from `spec-030` at `ce34e03`, `dev-up.ps1 -Restart`), on
+  `t014-app`, which has 3 rebuilt records and 2 live ones:
+  - `GET /v1/deliveries` (as `t014-reader`, 2026-11-07 to 2026-12-06)
+    lists all 5. The 3 rebuilt ones (`initial`) have no ready time and
+    `counted: false`, "rebuilt from the audit log". The 2 live redeploys
+    are Ready and not counted, "shown beside the counted deploys". The
+    answer says "complete from 2026-12-06T01:00:00Z", the first live
+    record.
+  - `GET /v1/insights/delivery`: the Environment defaulted to
+    `t014-prod`, the pipeline's last stage (`chosen: false`), with 0
+    deployment days, nothing settled, and the rebuilt record listed.
+    With `environment=<t014-dev>` (`chosen: true`), the 2 rebuilt
+    records and 2 redeploys are listed, none counted. Every limitation
+    of criterion 28 is in both.
+  - The same Application is readable as `t014-contrib` (Contributor on
+    its Project), and its Project's answer has only `applications`, no
+    total. `t023-other` gets 403, naming `serendip/deliveries/read` at
+    the Application.
+  - **Found and fixed:** rebuilt records read `outcome: progressing`, as
+    if still rolling out. They now read `unknown`.
+  - 2 of the 15 rebuilt records have no Application (it wasn't stored
+    when the backfill ran), so no route lists them. They're debris of
+    deleted test Applications, aged out with the 13 months.
 - **The L480's store** (a snapshot taken 2026-12-06 with SQLite's
   backup, from the spec 029 build; timed on a copy on the desktop):
   - spec 030's migrations took 3.8 ms;

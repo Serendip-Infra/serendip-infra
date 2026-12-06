@@ -240,7 +240,7 @@ func TestDeliveries_ListMarksWhatIsNotCounted(t *testing.T) {
 	for _, r := range recs {
 		got[r.(map[string]any)["id"].(string)] = r.(map[string]any)
 	}
-	if a := got["audit-1"]; a["counted"] != false || !strings.Contains(a["notCounted"].(string), "audit log") || a["readyAt"] != nil {
+	if a := got["audit-1"]; a["counted"] != false || !strings.Contains(a["notCounted"].(string), "audit log") || a["readyAt"] != nil || a["outcome"] != "unknown" {
 		t.Errorf("rebuilt record = %v", a)
 	}
 	if b := got["d-back"]; b["counted"] != false || !strings.Contains(b["notCounted"].(string), "rollback") {
