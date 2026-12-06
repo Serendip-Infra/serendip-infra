@@ -455,3 +455,44 @@ from `spec-030` with T020's change, against the running `serendipd`
     `delivery_insights`, `delivery_records` and `insights_settings_get`;
   - each answered with its route's document;
   - `expenses_create` is an unknown tool.
+
+## T022: budget notifications on kind (`serendip-t018`)
+
+**Criteria 19 and 32: PASS** (2026-12-06). `serendipd` was the T022
+build (`bf05cc6`), restarted at 06:20Z. Evidence:
+`~/.serendip-t018/t030/t022/` (`evidence.txt`, `recv.jsonl`).
+
+- **Set-up:**
+  - currency EUR;
+  - an asset Expense of 744 EUR linked to the kind node (1 EUR an hour
+    in December);
+  - a webhook channel `t022-recv` to a receiver on the host;
+  - a platform Budget `t022-platform`: amount 158.125, thresholds 80%
+    actual and 1000% forecast, the channel. 80% is 126.5.
+- **06:26Z, the first sample:** spend 126 (the unobserved hours since 1
+  December priced), quality `insufficient`, `Evaluated` True with reason
+  `InsufficientData`. Nothing notified or sent; the forecast threshold
+  stayed quiet (criterion 21).
+- **07:00Z, the hour closes:** spend 127, crossing 126.5. One
+  `notified` entry (80% actual, value 127), and one delivery to the
+  channel, `sent` on its first attempt, ref `2026-12/actual/80`
+  (criterion 32). The receiver got one `serendip.budget.v1` body: event
+  `thresholdCrossed`, value and spend 127, quality `insufficient`, the
+  console URL, and the summary "Budget t022-platform reached 80% of
+  158.12 EUR in 2026-12: 127.00 EUR spent".
+- **08:00Z, the next hour:** spend 128, still above 80%. No new
+  `notified` entry, no new delivery, and nothing more at the receiver
+  (criterion 19: once a month).
+- **Written only on change:** the budget's version went 2 → 4 over the
+  07:00Z crossing (the evaluator's write, then the delivery loop's
+  record) and 4 → 5 at 08:00Z (spend 127 → 128).
+- **Found and fixed:**
+  - The summary showed 158.125 as 158.12 while the console showed
+    158.13. Amounts now round half up (`a75d3a7`).
+  - The code review after the check found two evaluation bugs that kind
+    didn't show: a late sample could skip an hour, and a send retried
+    after the month turned carried the new month's figures. Both are
+    fixed with tests (`2439268`). The notification's console link now
+    opens `/costs?tab=budgets`; that, with the new build, is checked by
+    eye in T023's console check.
+

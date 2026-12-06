@@ -1281,6 +1281,29 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - On kind, with a test channel (webhook): one notification on a
     crossing, none on the next hour, recorded on the budget (criteria
     19 and 32).
+- **Done as** (code 2026-12-05 and 06, kind check 2026-12-06 in
+  `verification.md`):
+  - `core/reconcile/budgets.go`: `BudgetEvaluator` on the collector's
+    hook. Collector hooks now get the sample's time, and a budget is
+    evaluated at that hour, never the wall clock's. All budgets are
+    evaluated once per closed hour, and a new budget at the next sample.
+    The figures are cached per owner Project in each pass, a failed
+    Project included. `budgetStatus` is the pure part: spend, the
+    forecast's parts, quality, the `Evaluated` condition (reasons
+    `Complete`, `Partial`, `InsufficientData`; `AnalysisFailed` on an
+    error), notified pairs for this month (an earlier month's kept while
+    its send is pending), one delivery per channel, trimmed to 100
+    without dropping a pending one. Written only on change.
+  - The delivery loop sends `budget/` keys, never folded into a digest,
+    at warning severity for a channel's `minSeverity`, and records the
+    result on the budget, matched by `Ref`.
+  - `core/notify`: `serendip.budget.v1` (webhook), a Telegram card, an
+    email subject `[BUDGET]`. Amounts are formatted as the console
+    formats them.
+  - **Review** (over `c8b382d..a75d3a7`, with T023 and T024): 9
+    findings, all fixed in `2439268` and `7abe98b`.
+    contract-guardian: PASS.
+  - In the risk register: RP-163 (evaluation on the collector's goroutine).
 
 ## M7: Console
 
