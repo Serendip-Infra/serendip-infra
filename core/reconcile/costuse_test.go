@@ -322,12 +322,12 @@ func TestCostUse_CancelledReadStaysPending(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 	u.err = context.Canceled
-	use.OnApplied(cancelled, closed)
+	use.OnApplied(cancelled, ct0.Add(time.Hour), closed)
 	if f.usedRows(ct0)["uid-a"] != nil {
 		t.Fatal("measured by a cancelled read")
 	}
 	u.err = nil
-	use.OnApplied(context.Background(), store.CostApplied{})
+	use.OnApplied(context.Background(), ct0.Add(time.Hour), store.CostApplied{})
 	if got := f.usedRows(ct0)["uid-a"]; got == nil || *got != (cost.Quantities{CPUMilli: 1, MemoryBytes: 2}) {
 		t.Errorf("used = %v, want the second call to read it", got)
 	}

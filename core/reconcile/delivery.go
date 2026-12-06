@@ -767,6 +767,14 @@ func (d *DeliveryLoop) budgetMessage(ctx context.Context, it pendingItem) notify
 			info.Value, at = n.Value, n.At
 		}
 	}
+	// A send retried after the month turned: the status's spend, forecast
+	// and quality are the new month's, so say only what crossed.
+	if info.Month != b.Status.Month {
+		info.Spend, info.Forecast, info.Quality = 0, nil, ""
+		if info.Type == resource.ThresholdActual {
+			info.Spend = info.Value
+		}
+	}
 	if spec, err := insightsSettings(ctx, d.budgets.settings); err == nil {
 		info.Currency = spec.Currency
 	}
@@ -774,9 +782,9 @@ func (d *DeliveryLoop) budgetMessage(ctx context.Context, it pendingItem) notify
 		Event: it.d.Event, AlertID: b.Metadata.ID, Rule: "Budget " + b.Metadata.Name, Severity: budgetSeverity,
 		Source: d.o.Source, StartedAt: at, Budget: info,
 	}
-	path := "/costs"
+	path := "/costs?tab=budgets"
 	if p := ownerOf(b.Metadata, resource.KindProject); p != "" {
-		path = "/projects/" + p
+		path = "/projects/" + p + "?tab=costs"
 		if d.budgets.projects != nil {
 			if proj, err := d.budgets.projects.Get(ctx, p); err == nil {
 				m.Project = proj.Metadata.Name

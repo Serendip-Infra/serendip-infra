@@ -55,13 +55,23 @@ func TestBudgetBodies(t *testing.T) {
 		t.Errorf("email = %s", s)
 	}
 
+	// Below a cent, three significant digits as the console's
+	// toPrecision(3): trailing zeros kept, exponent only below 1e-6.
+	for _, c := range []struct {
+		v    float64
+		want string
+	}{{0.004, "0.00400"}, {0.00005, "0.0000500"}, {0.009996, "0.0100"}, {-0.0012345, "-0.00123"}, {5e-7, "5.00e-7"}, {1.5e-9, "1.50e-9"}} {
+		if s, _ := notify.BudgetLines(notify.BudgetInfo{Name: "p", Amount: c.v, Month: "2026-12", Percent: 80, Type: "actual"}); !strings.Contains(s, "of "+c.want+" in") {
+			t.Errorf("amount %v: summary = %q, want %s", c.v, s, c.want)
+		}
+	}
 	// Half a cent rounds up, as the console shows it.
 	if s, _ := notify.BudgetLines(notify.BudgetInfo{Name: "p", Amount: 158.125, Month: "2026-12", Percent: 80, Type: "actual", Value: 127}); !strings.Contains(s, "158.13") {
 		t.Errorf("summary = %q, want 158.13", s)
 	}
 	// An actual threshold reads as spent, and a tiny amount isn't 0.00.
 	s, _ := notify.BudgetLines(notify.BudgetInfo{Name: "p", Amount: 0.005, Month: "2026-12", Percent: 80, Type: "actual", Value: 0.004})
-	if s != "Budget p reached 80% of 0.005 in 2026-12: 0.004 spent" {
+	if s != "Budget p reached 80% of 0.00500 in 2026-12: 0.00400 spent" {
 		t.Errorf("actual summary = %q", s)
 	}
 }

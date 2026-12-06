@@ -1,6 +1,7 @@
 package reconcile_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -20,6 +21,9 @@ type budgetRun struct {
 	c       *reconcile.CostCollector
 	budgets *sqlite.Store[resource.BudgetSpec, resource.BudgetStatus]
 	at      time.Time
+	// lag puts the wall clock after the sample's mark: a sample applied
+	// late.
+	lag time.Duration
 }
 
 func newBudgetRun(t *testing.T) *budgetRun {
@@ -37,7 +41,7 @@ func newBudgetRun(t *testing.T) *budgetRun {
 		NodeLinks: []resource.NodeLink{{NodeName: "node-a", NodeUID: "uid-a", From: "2026-12-01"}},
 	}}))
 	r.budgets = sqlite.NewStore[resource.BudgetSpec, resource.BudgetStatus](f.db, resource.KindBudget)
-	now := func() time.Time { return r.at }
+	now := func() time.Time { return r.at.Add(r.lag) }
 	e := reconcile.NewBudgetEvaluator(reconcile.BudgetStores{
 		Budgets: r.budgets, Settings: settings, Expenses: expenses,
 		Projects: sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](f.db, resource.KindProject),
@@ -97,7 +101,7 @@ func TestBudgets_NotifyOnceAndForecastWaits(t *testing.T) {
 	}
 	m := r.notifier.sent[0]
 	if m.Event != notify.EventBudgetThreshold || m.Budget == nil || m.Budget.Percent != 80 || m.Budget.Value != 8 || m.Budget.Currency != "EUR" ||
-		m.Summary != "Budget platform reached 80% of 10.00 EUR in 2026-12: 8.00 EUR spent" || m.ConsoleURL != "http://localhost:8080/costs" {
+		m.Summary != "Budget platform reached 80% of 10.00 EUR in 2026-12: 8.00 EUR spent" || m.ConsoleURL != "http://localhost:8080/costs?tab=budgets" {
 		t.Errorf("message = %+v, budget %+v", m, m.Budget)
 	}
 	// Criterion 32: recorded on the budget.
@@ -147,5 +151,64 @@ func TestBudgets_WrittenOnlyOnChange(t *testing.T) {
 	r.until(t0.Add(5 * time.Hour))
 	if after := r.budget(b.Metadata.ID); after.Metadata.ResourceVersion != before.Metadata.ResourceVersion {
 		t.Errorf("rewritten with nothing changed: version %d → %d", before.Metadata.ResourceVersion, after.Metadata.ResourceVersion)
+	}
+}
+
+// A sample applied after its mark (a resumed laptop, a slow earlier hook)
+// evaluates the hour of its mark, not of the wall clock: the 07:55 sample
+// seen at 08:01 doesn't count as 08:00, so the 08:00 sample, which closes
+// hour 7, still evaluates and the crossing isn't an hour late.
+func TestBudgets_LateSampleClosesItsHour(t *testing.T) {
+	r := newBudgetRun(t)
+	r.at = time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC) // 24 h unobserved first: spend starts at 24
+	b := mustV(r.budgets.Create(r.ctx, resource.Budget{Metadata: resource.Metadata{Name: "platform"}, Spec: resource.BudgetSpec{
+		Amount: 40, Thresholds: []resource.BudgetThreshold{{Percent: 80, Type: resource.ThresholdActual}},
+	}}))
+	r.lag = 6 * time.Minute
+	t0 := r.at
+	r.until(t0.Add(7*time.Hour + 55*time.Minute))
+	if got := r.budget(b.Metadata.ID); got.Status.Spend != 31 || len(got.Status.Notified) != 0 {
+		t.Fatalf("at the 07:55 sample: %+v", got.Status)
+	}
+	r.until(t0.Add(8 * time.Hour))
+	if got := r.budget(b.Metadata.ID); got.Status.Spend != 32 || len(got.Status.Notified) != 1 {
+		t.Fatalf("at the 08:00 sample: spend %v, notified %+v; want 32 and the 80%% crossing", got.Status.Spend, got.Status.Notified)
+	}
+}
+
+// A send that fails on 31 December and is retried in January says what
+// crossed in December, never January's spend or quality, and December's
+// crossing is dropped once it's sent.
+func TestBudgets_RetryAfterMonthTurns(t *testing.T) {
+	r := newBudgetRun(t)
+	r.at = time.Date(2026, 12, 31, 22, 0, 0, 0, time.UTC)
+	b := mustV(r.budgets.Create(r.ctx, resource.Budget{Metadata: resource.Metadata{Name: "platform"}, Spec: resource.BudgetSpec{
+		Amount: 10, ChannelIDs: []string{r.channel}, Thresholds: []resource.BudgetThreshold{{Percent: 80, Type: resource.ThresholdActual}},
+	}}))
+	id := b.Metadata.ID
+	r.notifier.answers = []notify.Result{{Err: &notify.SendError{Host: "h", Retryable: true, Msg: "timeout"}}}
+	r.until(r.at) // the first sample evaluates: December has cost 742 so far
+	crossed := r.budget(id).Status.Notified
+	if len(crossed) != 1 || crossed[0].Month != "2026-12" {
+		t.Fatalf("notified = %+v", crossed)
+	}
+	r.d.Pass(r.ctx) // fails, retried later
+	r.until(time.Date(2027, 1, 1, 1, 0, 0, 0, time.UTC))
+	if got := r.budget(id); got.Status.Month != "2027-01" || len(got.Status.Notified) != 1 {
+		t.Fatalf("in January with the send pending: month %q, notified %+v", got.Status.Month, got.Status.Notified)
+	}
+	r.now = r.now.Add(time.Hour) // past the retry's backoff
+	r.d.Pass(r.ctx)
+	if r.notifier.count() != 2 {
+		t.Fatalf("sent %d, want the retry", r.notifier.count())
+	}
+	m := r.notifier.sent[1].Budget
+	if m.Month != "2026-12" || m.Value != crossed[0].Value || m.Spend != m.Value || m.Quality != "" || m.Forecast != nil ||
+		!strings.Contains(r.notifier.sent[1].Summary, "in 2026-12") {
+		t.Fatalf("retried message = %+v, summary %q", m, r.notifier.sent[1].Summary)
+	}
+	r.until(time.Date(2027, 1, 1, 2, 0, 0, 0, time.UTC))
+	if got := r.budget(id); len(got.Status.Notified) != 0 {
+		t.Fatalf("after the send: notified = %+v, want December's gone", got.Status.Notified)
 	}
 }

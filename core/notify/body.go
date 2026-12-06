@@ -120,12 +120,26 @@ func BudgetLines(b BudgetInfo) (summary, detail string) {
 
 // money renders an amount for a person: two decimals, or three
 // significant digits below one cent so a tiny amount isn't shown as 0.
+// Both match the console's money() (toFixed(2), toPrecision(3)).
 func money(v float64) string {
 	if v != 0 && v < 0.01 && v > -0.01 {
-		return strconv.FormatFloat(v, 'g', 3, 64)
+		return precision3(v)
 	}
 	// Half away from zero, as the console rounds: 158.125 is 158.13.
 	return strconv.FormatFloat(math.Round(v*100)/100, 'f', 2, 64)
+}
+
+// precision3 is JavaScript's Number.prototype.toPrecision(3): three
+// significant digits, fixed notation, and exponent notation ("5.00e-7")
+// only below 1e-6, as the console renders a tiny amount.
+func precision3(v float64) string {
+	e := strconv.FormatFloat(v, 'e', 2, 64) // "-5.00e-05": rounded to 3 digits
+	i := strings.IndexByte(e, 'e')
+	exp, _ := strconv.Atoi(e[i+1:])
+	if exp < -6 {
+		return e[:i] + "e" + strconv.Itoa(exp)
+	}
+	return strconv.FormatFloat(v, 'f', 2-exp, 64)
 }
 
 // IncidentInfo is an Incident notification's own fields.

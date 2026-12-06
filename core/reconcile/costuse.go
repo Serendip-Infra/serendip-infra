@@ -99,8 +99,9 @@ func NewCostUse(reader UsageReader, costs store.CostStore, now func() time.Time)
 }
 
 // OnApplied queues the hours a sample closed, and reads the pending hours
-// that are due, oldest first, within costUseBudget.
-func (u *CostUse) OnApplied(ctx context.Context, applied store.CostApplied) {
+// that are due, oldest first, within costUseBudget. Retries are timed by
+// the wall clock, so the sample's time isn't used.
+func (u *CostUse) OnApplied(ctx context.Context, _ time.Time, applied store.CostApplied) {
 	now := u.now()
 	bctx, cancel := context.WithTimeout(ctx, costUseBudget)
 	defer cancel()

@@ -58,10 +58,10 @@ type CostCollector struct {
 	prev *ClusterSample
 	// loaded is set once the stored last sample has been considered.
 	loaded bool
-	// onApplied see what each sample applied, in order (tests, T011's use
-	// fill after a close, T022's budget evaluator). They run after the
-	// lock is released.
-	onApplied []func(ctx context.Context, applied store.CostApplied)
+	// onApplied see each sample's time and what it applied, in order
+	// (tests, T011's use fill after a close, T022's budget evaluator).
+	// They run after the lock is released.
+	onApplied []func(ctx context.Context, at time.Time, applied store.CostApplied)
 
 	// retention, when set, is the daily pass (T012), and passDue when it
 	// next runs; both are used on the collector's goroutine only.
@@ -78,9 +78,12 @@ func NewCostCollector(sampler ResourceSampler, costs store.CostStore, holders Co
 	return &CostCollector{sampler: sampler, costs: costs, holders: holders, now: now}
 }
 
-// OnApplied adds a hook run after each committed sample with what it
-// applied and closed; hooks run in the order added. Add them before Run.
-func (c *CostCollector) OnApplied(f func(ctx context.Context, applied store.CostApplied)) *CostCollector {
+// OnApplied adds a hook run after each committed sample with the sample's
+// time (its 5-minute mark, UTC) and what it applied and closed; hooks run
+// in the order added. Add them before Run. A hook that needs "now" in the
+// sample's terms uses at, never the wall clock: a sample can be applied
+// after its mark, and an earlier hook can run long.
+func (c *CostCollector) OnApplied(f func(ctx context.Context, at time.Time, applied store.CostApplied)) *CostCollector {
 	c.onApplied = append(c.onApplied, f)
 	return c
 }
@@ -119,7 +122,7 @@ func (c *CostCollector) Tick(ctx context.Context, at time.Time) error {
 	applied, ok, err := c.tick(ctx, at)
 	if ok {
 		for _, f := range c.onApplied {
-			f(ctx, applied)
+			f(ctx, at, applied)
 		}
 	}
 	c.maintain(ctx, at)

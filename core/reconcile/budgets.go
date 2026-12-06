@@ -79,9 +79,11 @@ func NewBudgetEvaluator(s BudgetStores, loop *DeliveryLoop, now func() time.Time
 
 // OnApplied is the collector's hook: after a sample, it evaluates every
 // budget once per closed hour, and budgets not yet evaluated at any
-// sample.
-func (e *BudgetEvaluator) OnApplied(ctx context.Context, _ store.CostApplied) {
-	if err := e.Evaluate(ctx, e.now()); err != nil && ctx.Err() == nil {
+// sample. The hour comes from the sample's time, not the wall clock: a
+// sample applied late (a resumed laptop, a slow earlier hook) must not
+// evaluate an hour it hasn't closed and then skip that hour's close.
+func (e *BudgetEvaluator) OnApplied(ctx context.Context, at time.Time, _ store.CostApplied) {
+	if err := e.Evaluate(ctx, at); err != nil && ctx.Err() == nil {
 		log.Printf("reconcile: budgets: %v", err)
 	}
 }
@@ -116,16 +118,25 @@ func (e *BudgetEvaluator) Evaluate(ctx context.Context, at time.Time) error {
 		return err
 	}
 	figures := map[string]budgetFigures{} // by owner Project ("" at /)
+	// A Project whose analysis failed isn't asked again in this pass: its
+	// other budgets fail with it, and the shared deadline is left for
+	// the other Projects.
+	failedProjects := map[string]error{}
 	failed := 0
-	for _, b := range due {
+	for i, b := range due {
 		if ctx.Err() != nil {
-			return fmt.Errorf("%d budget(s) wait for the next sample: %w", len(due), ctx.Err())
+			return fmt.Errorf("%d of %d budget(s) wait for the next sample: %w", len(due)-i, len(due), ctx.Err())
 		}
 		project := ownerOf(b.Metadata, resource.KindProject)
 		f, ok := figures[project]
 		if !ok {
-			if f, err = budgetMonth(ctx, e.s.Costs, base, store.CostFilter{ProjectID: project}, hour, settings.Quality()); err != nil {
-				log.Printf("reconcile: budgets: %s: %v", b.Metadata.ID, err)
+			perr, known := failedProjects[project]
+			if !known {
+				f, perr = budgetMonth(ctx, e.s.Costs, base, store.CostFilter{ProjectID: project}, hour, settings.Quality())
+			}
+			if perr != nil {
+				failedProjects[project] = perr
+				log.Printf("reconcile: budgets: %s: %v", b.Metadata.ID, perr)
 				failed++
 				e.failed(ctx, b.Metadata.ID)
 				continue
@@ -320,18 +331,20 @@ func budgetStatus(spec resource.BudgetSpec, cur resource.BudgetStatus, f budgetF
 			ProjectionOnly: resource.FromMicro(p.FutureOnly),
 		}
 	}
-	// Only this month's crossings matter: each threshold notifies once a
-	// month.
+	// Only this month's crossings decide what fires: each threshold
+	// notifies once a month. An earlier month's crossing stays while a
+	// delivery of it is pending, so a send retried after the month turns
+	// still has the figures it crossed with.
 	next.Notified = nil
 	for _, n := range cur.Notified {
-		if n.Month == f.Month {
+		if n.Month == f.Month || pendingRef(cur.Deliveries, n.Ref()) {
 			next.Notified = append(next.Notified, n)
 		}
 	}
 	next.Deliveries = slices.Clone(cur.Deliveries)
 	amount := resource.ToMicro(spec.Amount)
 	for _, t := range spec.Thresholds {
-		if slices.ContainsFunc(next.Notified, func(n resource.BudgetNotified) bool { return n.Threshold == t }) {
+		if slices.ContainsFunc(next.Notified, func(n resource.BudgetNotified) bool { return n.Month == f.Month && n.Threshold == t }) {
 			continue
 		}
 		var value cost.Micro
@@ -366,6 +379,13 @@ func budgetStatus(spec resource.BudgetSpec, cur resource.BudgetStatus, f budgetF
 		next.Deliveries = nil
 	}
 	return next
+}
+
+// pendingRef reports whether a delivery of the crossing ref is pending.
+func pendingRef(ds []resource.AlertDelivery, ref string) bool {
+	return slices.ContainsFunc(ds, func(d resource.AlertDelivery) bool {
+		return d.Ref == ref && d.State == resource.DeliveryPending
+	})
 }
 
 // trimBudgetDeliveries keeps at most MaxBudgetDeliveries, dropping the

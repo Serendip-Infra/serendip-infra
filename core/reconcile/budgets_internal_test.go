@@ -123,3 +123,36 @@ func TestTrimBudgetDeliveries(t *testing.T) {
 		t.Errorf("trimmed to %d, first %+v", len(got), got[0])
 	}
 }
+
+// A crossing whose send is still pending when the month turns keeps its
+// notified entry, so the retry has its figures; it doesn't stop the same
+// threshold firing in the new month, and it goes once the send settles.
+func TestBudgetStatus_PendingAcrossMonths(t *testing.T) {
+	at := time.Date(2027, 1, 1, 1, 0, 0, 0, time.UTC)
+	actual80 := resource.BudgetThreshold{Percent: 80, Type: resource.ThresholdActual}
+	spec := resource.BudgetSpec{Amount: 10, Thresholds: []resource.BudgetThreshold{actual80}, ChannelIDs: []string{"ch-1"}}
+	dec := resource.BudgetNotified{Month: "2026-12", Threshold: actual80, At: at.Add(-2 * time.Hour), Value: 8}
+	cur := resource.BudgetStatus{
+		Month:      "2026-12",
+		Notified:   []resource.BudgetNotified{dec},
+		Deliveries: []resource.AlertDelivery{{ChannelID: "ch-1", Event: resource.DeliveryEventBudgetThreshold, State: resource.DeliveryPending, At: dec.At, Ref: dec.Ref()}},
+	}
+	jan := budgetFigures{Month: "2027-01", Spend: resource.ToMicro(1), Quality: cost.QualityPartial}
+
+	got := budgetStatus(spec, cur, jan, at)
+	if len(got.Notified) != 1 || got.Notified[0] != dec {
+		t.Fatalf("pending: notified = %+v, want December's kept", got.Notified)
+	}
+	// January crossing too: it fires beside December's, which doesn't count.
+	jan.Spend = resource.ToMicro(9)
+	got = budgetStatus(spec, cur, jan, at)
+	if len(got.Notified) != 2 || got.Notified[1].Month != "2027-01" || len(got.Deliveries) != 2 {
+		t.Fatalf("January's crossing: notified %+v, deliveries %+v", got.Notified, got.Deliveries)
+	}
+	// Once sent, December's entry goes.
+	cur.Deliveries[0].State = resource.DeliverySent
+	jan.Spend = resource.ToMicro(1)
+	if got = budgetStatus(spec, cur, jan, at); len(got.Notified) != 0 {
+		t.Fatalf("settled: notified = %+v, want none", got.Notified)
+	}
+}
