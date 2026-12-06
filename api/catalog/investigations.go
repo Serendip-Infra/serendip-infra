@@ -101,6 +101,24 @@ func investigationOperations() []Operation {
 				{Name: "from", In: InQuery, Description: "First UTC day, YYYY-MM-DD; default the start of this month"},
 				{Name: "to", In: InQuery, Description: "Last UTC day, YYYY-MM-DD, included; default today"},
 			}},
+		// Spec 030's delivery routes (plan decision 20).
+		{Name: "delivery_insights", CLI: []string{"insights", "delivery"}, MCP: true,
+			Summary: "DORA-aligned delivery insights for one Application, or a Project's Applications side by side (never one Project figure), in one Environment over a period: deployment days with per-Component counts, change lead time, the rollout failure rate, the change fail rate (interventions Serendip sees), deployment recovery and Incident resolution, each listing its delivery records, with the answer's limitations. Only Incidents and Builds you may read are counted or linked",
+			Method:  "GET", Path: "/v1/insights/delivery", Hints: Hints{ReadOnly: true}, Params: []Param{
+				{Name: "application", In: InQuery, Description: "An Application's ID (or give project)"},
+				{Name: "project", In: InQuery, Description: "A Project's ID, for its Applications side by side (or give application)"},
+				{Name: "environment", In: InQuery, Description: "An Environment of the Project; default the last in its pipeline, or its only one"},
+				{Name: "from", In: InQuery, Description: "First UTC day, YYYY-MM-DD; default 29 days ago"},
+				{Name: "to", In: InQuery, Description: "Last UTC day, YYYY-MM-DD, included; default today"},
+			}},
+		{Name: "delivery_records", CLI: []string{"deliveries"}, MCP: true,
+			Summary: "One Application's delivery records requested in a period: kind, release, Build, outcome and its times, and whether each is counted (rollbacks, redeploys and deploys rebuilt from the audit log aren't)",
+			Method:  "GET", Path: "/v1/deliveries", Hints: Hints{ReadOnly: true}, Params: []Param{
+				{Name: "application", In: InQuery, Required: true, Description: "An Application's ID"},
+				{Name: "environment", In: InQuery, Description: "Only this Environment's records; default every Environment"},
+				{Name: "from", In: InQuery, Description: "First UTC day, YYYY-MM-DD; default 29 days ago"},
+				{Name: "to", In: InQuery, Description: "Last UTC day, YYYY-MM-DD, included; default today"},
+			}},
 	}
 }
 

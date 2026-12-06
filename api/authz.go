@@ -93,6 +93,11 @@ const (
 	// Application/{id} or Environment/{id}. Anything else is decided at
 	// "/", and the handler answers 400.
 	targetCostScope
+	// targetDeliveryScope is the delivery routes' scope, from the query
+	// (spec 030): the Application named by "application", else the
+	// Project named by "project". Neither, or both, is decided at "/", and
+	// the handler answers 400.
+	targetDeliveryScope
 )
 
 // rule is one route's authorization requirement.
@@ -467,6 +472,11 @@ func insightsRoutes() map[string]rule {
 		// platform's, so they're decided at "/".
 		"GET /v1/costs":       {action: policy.Action{Name: policy.ActionCostsRead}, target: targetCostScope},
 		"GET /v1/costs/nodes": {action: policy.Action{Name: policy.ActionCostsRead}, target: targetRoot},
+		// The delivery routes link Builds and Incidents: readsOthers puts
+		// the read filter on the context, so only those the caller may
+		// read are listed or counted (criterion 29).
+		"GET /v1/deliveries":        {action: policy.Action{Name: policy.ActionDeliveriesRead}, target: targetDeliveryScope, readsOthers: true},
+		"GET /v1/insights/delivery": {action: policy.Action{Name: policy.ActionDeliveriesRead}, target: targetDeliveryScope, readsOthers: true},
 	}
 }
 
@@ -824,6 +834,12 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		return []check{{ru.action, msg}}, msg.ID, nil
 	case targetCostScope:
 		scope, ok := costScope(r.URL.Query().Get("scope"))
+		if !ok {
+			scope = resource.RootScope
+		}
+		return []check{{ru.action, scope}}, scope.ID, nil
+	case targetDeliveryScope:
+		scope, ok := deliveryScope(r)
 		if !ok {
 			scope = resource.RootScope
 		}

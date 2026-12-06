@@ -196,3 +196,24 @@ func TestRecordRelease(t *testing.T) {
 		t.Errorf("history grew to %d", len(h))
 	}
 }
+
+// Spec 030: the delivery insights' default Environment is the pipeline's
+// last stage that still exists.
+func TestPipeline_Last(t *testing.T) {
+	p := resource.Pipeline{Paths: []resource.PromotionPath{{From: "dev", To: []string{"test"}}, {From: "test", To: []string{"eu", "us"}}}}
+	for _, tc := range []struct {
+		existing []string
+		want     string
+	}{
+		{[]string{"dev", "test", "eu", "us"}, "us"},
+		{[]string{"dev", "test", "eu"}, "eu"},
+		{[]string{"dev", "test"}, ""},
+	} {
+		if got := p.Last(tc.existing); got != tc.want {
+			t.Errorf("Last(%v) = %q, want %q", tc.existing, got, tc.want)
+		}
+	}
+	if got := (resource.Pipeline{}).Last([]string{"only"}); got != "" {
+		t.Errorf("empty pipeline: Last = %q", got)
+	}
+}

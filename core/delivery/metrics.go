@@ -431,8 +431,8 @@ func Context(all []Record, incidents []Incident, p Period) map[string][]string {
 
 // Limitation is one item of the list every insights answer carries.
 type Limitation struct {
-	Code string
-	Text string
+	Code string `json:"code"`
+	Text string `json:"text"`
 }
 
 // LimitationInput is what the limitation list depends on.

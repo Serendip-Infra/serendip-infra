@@ -1116,6 +1116,58 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
     and the defaulted Environment; a Project answer has no total);
   - criterion 29 (an unreadable platform Incident is neither shown nor
     counted for that reader).
+- **Done as** (2026-12-06):
+  - **Routes:** both need `serendip/deliveries/read` (new
+    `policy.ActionDeliveriesRead`; Reader's `*/read` covers it), decided
+    at the Application or the Project (`targetDeliveryScope`; neither or
+    both is decided at `/` and answered 400). `readsOthers` puts the read
+    filter on the context; `mayRead` fails closed without it.
+    - `GET /v1/deliveries?application=…[&environment=…&from=…&to=…]`:
+      the records requested in the period, each with `counted` or
+      `notCounted` (rebuilt from the audit log, a rollback or redeploy,
+      not classified yet), its Build linked only if readable. Capped at
+      1 000 with `truncated` (RP-161).
+    - `GET /v1/insights/delivery?application=…|project=…[&environment=…]`:
+      one entry per readable Application, never a Project total. Each
+      has deployment days with per-Component counts, lead time, both
+      failure rates with their labels, settled/superseded/in progress,
+      recovery with its note, Incident resolution, the "during, not
+      caused by" context, its evidence records and Incident links, and
+      its limitations (criterion 28), plus "counted" and "evidence"
+      notes.
+    - Period: UTC days, default the last 30, at most 400; a future
+      `from` is 400. Records are read from a day before the period to
+      now, so one Ready inside the period and later recoveries count.
+  - **Default Environment:** `resource.Pipeline.Last` (the last stage
+    that promotes nowhere and still exists), else the Project's only
+    Environment, else 400 naming why. Its name is shown only with read on
+    it; otherwise its ID.
+  - **Incidents:** `delivery.Affects` (core, table-tested): an Incident
+    that names the Application, one of its Components, or one of their
+    Deployments (placed from the Deployment store), and this Environment
+    or none. A named Component narrows it (an Alert's Incident always
+    names the Application too). Only those opened in the period, then
+    relevant, then readable (one cached decision each) are counted.
+  - **RP-155 checked:** reads never use a record's stored Project; a
+    record filed under the Project its Application had left follows the
+    Application (tested). Noted in RP-155. RP-161 logs the per-request
+    costs.
+  - **T016's "not counted"** is covered by `TestDeliveries_ListMarks…`;
+    its kind run waits for a restart on this build.
+  - **Catalogue** `delivery_insights` (`serendip insights delivery`) and
+    `delivery_records` (`serendip deliveries`) pulled forward, as T018
+    did; T020 may regroup them.
+  - **Reviews:** contract-guardian PASS. go-reviewer's must-fix (an
+    Incident naming a Deployment in another Environment counted here;
+    unbounded list; every Incident checked) and its should-fix and cheap
+    findings are fixed, with tests (readable and unreadable Builds, the
+    lookback, named refusal cases, 404s, another Project's Environment,
+    the Environment name). Answered, not changed: a named Component
+    narrows an Incident that names the Application (above), and
+    `badDeliveryQuery` stays like the cost routes' `badCostQuery`.
+  - `go test ./...` green except `TestMaskClassesLinear` once under the
+    full parallel run (the known flake, its `bug` issue open); `./api/`
+    alone passes.
 
 ### T020: CLI and MCP
 

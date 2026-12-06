@@ -240,6 +240,26 @@ func (p Pipeline) First() string {
 	return ""
 }
 
+// Last is the pipeline's last stage among existing: the last Environment,
+// in Environments' order, that promotes nowhere. It's the delivery
+// insights' default Environment (spec 030 item 10). "" when none of the
+// pipeline's final stages exists, or for an empty pipeline.
+func (p Pipeline) Last(existing []string) string {
+	promotes := map[string]bool{}
+	for _, path := range p.Paths {
+		if len(path.To) > 0 {
+			promotes[path.From] = true
+		}
+	}
+	last := ""
+	for _, id := range p.Environments() {
+		if !promotes[id] && slices.Contains(existing, id) {
+			last = id
+		}
+	}
+	return last
+}
+
 func (p Pipeline) targeted(id string) bool {
 	for _, path := range p.Paths {
 		if slices.Contains(path.To, id) {

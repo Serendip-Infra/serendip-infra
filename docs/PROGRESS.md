@@ -13,8 +13,9 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 (spec 030: M1–M3 done, T013–T015, T017 and
-T018 done, T016 waits on T018/T019; task issues #468, #470–#479 open)
+Last updated: 2026-12-06 (spec 030: M1–M3 done, T013–T015 and
+T017–T019 done, T016 waits on a kind run; task issues #468, #472–#479
+open)
 
 ## Current phase
 
@@ -133,7 +134,7 @@ Branch `spec-030`, from `main` `6c7d8ea`.
 - **Kind state:** throwaway Project `t030c` (IDs in
   `~/.serendip-t018/t030c-ids.json`) has three Deployments, and the
   insights deploy deadline is 1 minute. Delete `t030c` and reset the
-  deadline after T018/T019 have used them. `t030c-bad`'s
+  deadline after T016's kind run has used them. `t030c-bad`'s
   `status.history` holds a release that never ran (written before the
   fix); it goes with the Project. The store's backup from before the
   backfill is `~/.serendip-t018/t023-before-t016.db`.
@@ -149,7 +150,18 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   pulled forward; RP-160. Criterion 17 passes on kind, and criterion 9
   holds through the query (`verification.md`). Kind keys: `t014-reader`
   is Reader at `/`, `t014-contrib` Contributor on t014-builds and t029.
-- **Next: T019**, the delivery routes (and T016's "not counted").
+- **Done: T019** (#471): `GET /v1/deliveries` and `GET
+  /v1/insights/delivery` (`api/delivery_handler.go`), decided at the
+  Application or Project (`targetDeliveryScope`, action
+  `serendip/deliveries/read`); `delivery.Affects` and
+  `resource.Pipeline.Last` in core; catalogue `delivery_insights` /
+  `delivery_records` pulled forward; RP-155 checked, RP-161 logged.
+  Notes in `tasks.md`.
+- **Next:** T016's kind run of "not counted" (needs `serendipd`
+  restarted on this build: the user runs `dev-up.ps1 -Restart`), then
+  `GET /v1/deliveries?application=…` on a t030c Application and on one
+  with backfilled records; record it in `verification.md` and close #468.
+  Then T020 (CLI and MCP).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,

@@ -133,6 +133,11 @@ const (
 	// decision 18): at "/", every line and node; below it, only the
 	// scope's own Deployments. Reader's "*/read" covers it.
 	ActionCostsRead = "serendip/costs/read"
+	// ActionDeliveriesRead reads delivery records and the delivery
+	// insights (spec 030 plan decision 18), decided at the Application
+	// or, for a Project's Applications side by side, the Project. Reader's
+	// "*/read" covers it.
+	ActionDeliveriesRead = "serendip/deliveries/read"
 )
 
 // builtInRoles mirror Azure's built-in roles of the same names and meaning

@@ -3874,6 +3874,14 @@ The text below is the T013 record.
   to that Project's readers. Then decide reads by the record's
   Deployment and Environment, or move a record's attribution with its
   Application.
+- **Checked in T019 (2026-12-06):** the delivery routes never decide or
+  filter by a record's stored Project. Both are decided at the
+  Application (or the Project, whose Applications come from the graph as
+  it stands), and records are read by `ApplicationID`. So a record
+  follows its Application: a record filed under the old Project is seen
+  by the new Project's readers, with the Application's other records,
+  and not by the old Project's. The stored `ProjectID` is unused by
+  reads.
 
 ## RP-156 — Delivery outcomes are read from reconciler passes, best effort
 
@@ -4104,3 +4112,30 @@ The text below is the T013 record.
   nodes with 20 expenses is about 9 500 × 22 steps, milliseconds. Revisit
   if many nodes or expenses make `GET /v1/costs` slow; the first lever is
   caching each hour's node costs per expenses-and-settings version.
+
+## RP-161 — The delivery insights read every Incident, and a Project's tree, per request
+
+- **Kind:** performance and behaviour. **Status:** Accepted, 2026-12-06
+  (spec 030 T019).
+- **What:**
+  - **Incidents:** `GET /v1/insights/delivery` lists every stored
+    Incident, keeps those the caller may read (one policy decision
+    each), then those that name the Application (or one of its
+    Components or Deployments) and the Environment, or no Environment.
+    An Incident that names only the Project isn't counted for its
+    Applications.
+  - **The tree:** the Project's Environments and Applications, and each
+    Application's Components, come from a walk of the ownership graph
+    beneath them.
+  - **Records:** read from a day before the period to now, so a deploy
+    requested just before the period and Ready inside it counts, and a
+    later deploy can show recovery. One Ready more than a day after its
+    request, from before the period, isn't counted.
+  - **`GET /v1/deliveries` doesn't page:** the period (at most 400 days)
+    bounds it. 13 months at 20 deploys a day across the install is about
+    7 900 records, all of one Application at most.
+- **Why accepted:** Incidents are tens to hundreds on the target
+  installs, and a Project's tree is small. Milliseconds.
+- **Revisit:** if the insights answer gets slow on a store with
+  thousands of Incidents (filter by `openedAt` in SQL first), or if an
+  Application's records outgrow one answer (page like the approvals).
