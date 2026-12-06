@@ -17,6 +17,9 @@ function mockFetch(routes: Record<string, unknown>, fallback: (url: string, init
       const key = `${init.method ?? "GET"} ${url}`;
       if (key in routes) return json(200, routes[key]);
       if (url in routes && (init.method ?? "GET") === "GET") return json(200, routes[url]);
+      // Spec 030's cost and insights answers are objects, not lists: a
+      // page that shows them gets 404 here unless a test names the route.
+      if (url.startsWith("/v1/costs") || url.startsWith("/v1/insights/delivery")) return json(404, { title: "not found", status: 404 });
       return fallback(url, init);
     }),
   );

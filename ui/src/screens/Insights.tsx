@@ -249,7 +249,7 @@ function AppCard({ a, env }: { a: AppInsight; env: InsightsAnswer["environment"]
 export function ApplicationInsights({ id }: { id: string }) {
   const path = `/v1/insights/delivery?application=${enc(id)}`;
   const q = usePoll((s) => apiFetch<InsightsAnswer>("GET", path, undefined, s), 60_000, `insights-${id}`);
-  const a = q.data?.applications[0];
+  const a = q.data?.applications?.[0];
   return (
     <section className="section" aria-labelledby="app-insights">
       <h2 id="app-insights" className="section-title">
@@ -274,7 +274,7 @@ export function ProjectInsights({ id }: { id: string }) {
         <RequestError error={q.error} what="the delivery insights" />
       ) : !q.data ? (
         <LoadingState what="the delivery insights" />
-      ) : q.data.applications.length === 0 ? (
+      ) : !q.data.applications?.length ? (
         <EmptyState title="No Applications yet" />
       ) : (
         <>
