@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 (spec 030: M1–M3 done, T013–T015 and
-T016–T019 done; task issues #472–#479 open)
+Last updated: 2026-12-06 (spec 030: M1–M4 done, T013–T020 done; task
+issues #473–#479 open)
 
 ## Current phase
 
@@ -159,8 +159,20 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   Notes in `tasks.md`.
 - **Done: T016** (#468, closed): "not counted" passed on kind through
   T019's routes (`verification.md`); rebuilt records' outcome now reads
-  `unknown`. `serendipd` on kind runs the T019 build.
-- **Next: T020** (CLI and MCP).
+  `unknown`. **The kind check of `unknown` waits for a restart:** the
+  09:05 restart's build was made before the fix (`0ce1192`). After the
+  next `dev-up.ps1 -Restart`, `serendip deliveries --application
+  01a1bf90-1ea5-7978-8c4e-13f2dadd8383` (t014-app) should show its 3
+  audit records as `unknown`; add one line to `verification.md`.
+- **Done: T020** (#472): the CLI groups `serendip cost expense …` and
+  `serendip budget …` (plan decision 20); "an" before a vowel in every
+  kind's summaries; `cmd/serendip/insights_test.go`. Criterion 31's
+  CLI and MCP part passes on kind as admin (`verification.md`). The test
+  CLI is now `~/.serendip-t018/bin/serendip.exe` (the old scratchpad
+  copy was gone); `cli-login.mjs`, `t023-api.sh` and `t023-mcp.py` point
+  at it.
+- **Next: T021** (M5 review: go-reviewer over the handlers,
+  contract-guardian over M5's `core/` changes).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,

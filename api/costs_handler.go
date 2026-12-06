@@ -31,7 +31,7 @@ const maxCostDays = 400
 const (
 	costPolicyNote  = "An allocation policy, not what the CPU or the memory cost to buy: each node's cost is split between CPU and memory by this weight, then over the reconciled shares of each."
 	costStorageNote = "Storage is shown in units only: it has no cost of its own in v1. The disk's price is part of the node's hardware cost, split over CPU and memory. That doesn't mean storage is free."
-	noExpensesNote  = "No expenses are recorded, so this is units only. An Owner at / enters expenses (serendip expenses create)."
+	noExpensesNote  = "No expenses are recorded, so this is units only. An Owner at / enters expenses (serendip cost expense create)."
 	unpricedNote    = "No node had compute hardware linked in this period, so this is units only: unpriced, not free."
 )
 

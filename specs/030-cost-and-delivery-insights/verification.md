@@ -421,3 +421,33 @@ exactly: 237 600 000 millicore-seconds (66 core-hours) and
 
 Money (criteria 5, 6, 8) was checked by the unit and API tests; T024's
 kind pass enters expenses.
+
+## T020: the CLI and MCP on kind (`serendip-t018`)
+
+**Criterion 31, CLI and MCP part: PASS** (2026-12-06). The CLI was built
+from `spec-030` with T020's change, against the running `serendipd`
+(the `ce34e03` build: T020 changes no route). Signed in as
+`person:admin`.
+
+- **CLI writes:**
+  - `cost settings get`, then `cost settings set` with the same
+    document (unchanged: no currency, deadline 1 minute);
+  - `cost expense create` (a one-off networkEquipment expense, 30),
+    `get`, `update` to 35, `list`;
+  - `budget create` on `t030c` (50, 80% actual), `update` to 60,
+    `list`;
+  - `budget delete` and `cost expense delete`: each answered "Done"
+    with its Approval's ID, and both lists were empty again.
+- **CLI reads:**
+  - `cost show` at `/` (with lines and categories) and at `Project/t030c`
+    (its own groups, no `/` lines);
+  - `cost nodes`: two rows for `serendip-t018-control-plane`, one per
+    node UID. The node object was re-created on 2026-12-05 near 13:10Z,
+    and the old UID's row reads not running;
+  - `deliveries --application t014-app` and `insights delivery
+    --application t014-app`.
+- **MCP** (`serendip mcp` over stdio, as the signed-in admin):
+  - 115 tools listed, among them `cost_analysis`, `cost_nodes`,
+    `delivery_insights`, `delivery_records` and `insights_settings_get`;
+  - each answered with its route's document;
+  - `expenses_create` is an unknown tool.

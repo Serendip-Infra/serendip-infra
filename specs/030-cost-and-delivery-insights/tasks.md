@@ -1190,6 +1190,23 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - the catalog parity test passes;
   - on kind, criterion 31's CLI and MCP part: each read and write works
     through the CLI, and each read through MCP, as admin.
+- **Done as** (2026-12-06; kind check in `verification.md`):
+  - Most of the catalogue was pulled forward in T008, T018 and T019.
+    T020 regroups the CRUD commands as plan decision 20 names them:
+    `serendip cost expense list|get|create|update|delete` and `serendip
+    budget …` (a kind's `CLI` group may now be several words). The
+    no-expenses note names `serendip cost expense create`.
+  - A kind's generated summaries say "an" before a vowel ("Create an
+    Expense", "Delete an Application"), for every kind.
+  - **MCP:** read tools `cost_analysis`, `cost_nodes`,
+    `delivery_insights`, `delivery_records` and `insights_settings_get`;
+    expense, budget and settings writes stay off MCP (existing
+    exclusions).
+  - **Tests:** `cmd/serendip/insights_test.go`: every command's read and
+    write through the CLI (an update sends the version it read), the old
+    `expenses` group is gone, and the MCP tools are listed and answer
+    while the writes aren't listed. `go test ./...` green, the parity
+    and reference tests included.
 
 ### T021: M5 review [A]
 
