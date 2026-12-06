@@ -184,12 +184,46 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   the first pass found 8 problems, all fixed (`fadddae`, `a286fda`,
   `ce3bd94`) and seen again. A platform Incident is neither shown to
   nor counted for a reader without access (`t014-contrib`).
-- **Next: T025 on the L480.** Install the spec-030 build as its
-  service (back up the store and binary first, as for spec 029; the
-  user runs the root steps). Then measure, against `main`: idle memory
-  and CPU, one sample with 50 Deployments, store size on a simulated
-  year, and the analysis and insights medians. Re-run criteria 9, 11,
-  15, 17 and 23 live there.
+- **Next: T025 on the L480. Method proposed 2026-12-06, waiting for the
+  user's OK** (the L480 is up; SSH works; it runs the spec-029 build,
+  39 pods, 26% CPU and 53% memory requested, limits 114%):
+  1. **Back up** `~/.serendip/serendipd.db` and `bin/serendipd` to
+     `~/old-serendip-2026-12-06/` (no root needed).
+  2. **Idle memory and CPU against `main`:** spec 029's method
+     (`profiles/edge-1/bench/results/2026-12-04-spec029-ai/idle-and-rss-scripts.sh`,
+     `~/t029/idle.sh` and `env.sh` on the node). The user stops the
+     service (`sudo systemctl stop serendipd`). `main` (`4c40516`) and
+     spec-030 each run by hand on **their own copy** of the store (the
+     spec-030 migration and backfill must not touch `main`'s): 10 min
+     idle, then RSS every 15 s for 5 min, plus CPU from `/proc/PID/stat`.
+     Collection runs in spec-030, so its cost is in the figure.
+  3. **One sample with 50 Deployments:** 50 real ones would be about
+     50 more pods on a node with limits at 114%. So a small tool,
+     `cmd/bench-cost` (`sample` mode), runs the **real** sampler against
+     the L480's cluster (the real read: 39 pods), adds synthetic holders
+     to make 50 Deployments over 2 nodes (seeded), and ticks a real
+     `CostCollector` into a store copy. It is the only work in its
+     process, so `getrusage` gives the sample's CPU, beside wall time.
+     12 ticks, median and max.
+  4. **Store size on a simulated year:** `bench-cost year` writes
+     through the real store functions into a fresh store: 13 months of
+     hourly samples (`ApplySample`, 50 Deployments on 2 nodes, used
+     filled with `SetUsed`), `Rollup` after 35 days, `Purge` past 13
+     months, and delivery records at 20 deploys a day (`OpenIn`,
+     `Advance`). Report the file size, the live pages and per-table
+     row counts against the plan's 11.5 MB estimate (target < 25 MB).
+  5. **Query medians:** a spec-030 `serendipd` on a copy of the
+     simulated-year store (its own port, no cluster), 21 calls each
+     to a Project's 30-day `GET /v1/costs` and an Application's 90-day
+     `GET /v1/insights/delivery`; median against 200 ms. The generator
+     also writes the Project, Application, Environment, Component and
+     Deployment resources the rows name.
+  6. **Install spec-030 as the service** (the user copies the binary
+     and restarts it), then re-run criteria 9, 11, 15, 17 and 23 live.
+  Results go to `profiles/edge-1/bench/results/2026-12-06-spec030-cost/`
+  (summary.md, result.json, scripts). `cmd/bench-cost` is new code
+  outside the tasks.md file list: its own small package with a test,
+  like `cmd/bench-edge1`.
 - **T026 started early, then paused on purpose:** uncommitted edits in
   `operations.md` (a "Cost and delivery insights" section),
   `resource-model.md`, `authorization.md` (the read routes),
