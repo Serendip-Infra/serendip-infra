@@ -152,6 +152,8 @@ func run() error {
 	var alerts *alerting
 	if kube != nil {
 		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing)
+		// Budgets (spec 030) notify through the alerts' delivery loop.
+		wireBudgets(db, bus, kube.costs, alerts.delivery)
 		serverOpts = append(serverOpts, api.WithNotifier(alerts.client, alerts.secrets), api.WithRuleEvaluated(alerts.evaluator.LastEvaluated),
 			api.WithIncidentDelivery(alerts.delivery.EnqueueIncident), api.WithIncidentCorrelator(alerts.evaluator.Incidents()),
 			api.WithInvestigations(alerts.evaluator.Investigations()))

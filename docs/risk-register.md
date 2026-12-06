@@ -4163,3 +4163,21 @@ The text below is the T013 record.
 - **Revisit:** if a year's answer takes over a second on the L480: cache
   a closed period's result per scope and settings version, or price
   whole days once.
+
+## RP-163 — The budget evaluator runs on the cost collector's goroutine
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-06 (spec 030
+  T022, contract-guardian).
+- **What:** at each hour close, every budget's scope gets two analyses:
+  the month so far, and the 28-day lookback. Scopes are shared, so it's
+  one pair at `/` and one per Project with a budget. They run after the
+  sample, on the collector's goroutine, bounded at 2 minutes
+  (`budgetEvalTimeout`). A slow pass can delay the next 5-minute sample.
+  The cap on an interval (10 minutes) limits what a late sample loses.
+  Budgets not reached in time wait for the next sample.
+- **Why accepted:** plan decision 21 asks for no new loop. The target
+  installs have a few budgets, and the lookback's older hours are daily
+  rows past 35 days, so a pass is milliseconds on kind.
+- **Revisit:** if a pass takes over 10 seconds on the L480. Then cache
+  each scope's closed days between passes, or move the pass to its own
+  goroutine.

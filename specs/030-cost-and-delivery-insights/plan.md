@@ -522,10 +522,20 @@ them.
       and `notified` (the threshold and month pairs already sent). It
       writes only when they change (the reconciler idempotence rule).
     - A crossing is enqueued on the existing `DeliveryLoop` with a
-      `budget:` key, beside `incident:`, so channels, retries and the
-      delivery record are reused.
+      `budget/` key, beside `incident/` (amended in T022 to match the
+      code's existing key), so channels, retries and the delivery record
+      are reused.
     - A notification is recorded on the budget's `status.deliveries`,
       like an Incident's.
+    - **Amended in T022:**
+      - An `Evaluated` condition gives the data quality as its reason,
+        or `AnalysisFailed` when the month couldn't be read.
+      - A budget is evaluated at every hour close. A new budget is
+        evaluated at the next sample. A spec edit waits for the next
+        hour close.
+      - A budget notification counts as `warning` for a channel's
+        minimum severity.
+      - A webhook gets `serendip.budget.v1`.
 
 ### Console
 

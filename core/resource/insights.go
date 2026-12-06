@@ -199,6 +199,12 @@ func ToMicro(v float64) cost.Micro {
 	return cost.Micro(math.Round(v * float64(cost.MicroPerUnit)))
 }
 
+// FromMicro is an amount for display: millionths back to a number, as
+// the API renders them. Never sum the results; sum Micro.
+func FromMicro(m cost.Micro) float64 {
+	return float64(m) / float64(cost.MicroPerUnit)
+}
+
 // validAmountIn checks an entered amount: a number, never negative (there
 // are no credits in v1), at most max.
 func validAmountIn(field string, v, max float64, errs *FieldErrors) {

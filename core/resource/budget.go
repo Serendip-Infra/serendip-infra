@@ -3,6 +3,7 @@ package resource
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"time"
 )
 
@@ -59,12 +60,28 @@ type BudgetForecast struct {
 	ProjectionOnly float64 `json:"projectionOnly"`
 }
 
+// DeliveryEventBudgetThreshold is a budget delivery's event: a threshold
+// was crossed. Its delivery's Ref is BudgetNotified.Ref, naming which.
+const DeliveryEventBudgetThreshold = "thresholdCrossed"
+
+// MaxBudgetDeliveries bounds a budget's status.deliveries: the oldest
+// settled ones go first. Five thresholds a month to 20 channels is 100.
+const MaxBudgetDeliveries = 100
+
 // BudgetNotified is one threshold already notified in one month, so each
 // threshold notifies once a month.
 type BudgetNotified struct {
 	Month     string          `json:"month"` // YYYY-MM, UTC
 	Threshold BudgetThreshold `json:"threshold"`
 	At        time.Time       `json:"at"`
+	// Value is what crossed it: the actual, or the forecast, then.
+	Value float64 `json:"value"`
+}
+
+// Ref names the crossing in its deliveries (AlertDelivery.Ref), such as
+// "2026-12/actual/80".
+func (n BudgetNotified) Ref() string {
+	return n.Month + "/" + n.Threshold.Type + "/" + strconv.FormatFloat(n.Threshold.Percent, 'f', -1, 64)
 }
 
 // BudgetStatus is written by the budget evaluator (plan decision 21) after

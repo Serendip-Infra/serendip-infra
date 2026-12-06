@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,9 @@ const (
 	// EventInvestigated: an Incident's automatic Investigation succeeded
 	// (spec 029); Detail is the report's summary.
 	EventInvestigated = resource.DeliveryEventInvestigated
+	// EventBudgetThreshold: a Budget's threshold was crossed (spec 030);
+	// Message.Budget says which.
+	EventBudgetThreshold = resource.DeliveryEventBudgetThreshold
 )
 
 // maxDetailLen caps the caller's condition line, so a card stays well
@@ -57,6 +61,69 @@ type Message struct {
 	// Incident is set when the notification is an Incident's (spec 028):
 	// a webhook then gets serendip.incident.v1.
 	Incident *IncidentInfo
+	// Budget is set when the notification is a Budget's (spec 030): a
+	// webhook then gets serendip.budget.v1.
+	Budget *BudgetInfo
+}
+
+// BudgetInfo is a budget notification's own fields. Amounts are in
+// Currency, for display.
+type BudgetInfo struct {
+	Name string
+	// Amount is the month's budget.
+	Amount   float64
+	Currency string
+	// Month is the UTC month crossed in, YYYY-MM.
+	Month string
+	// Percent and Type are the threshold: actual or forecast.
+	Percent float64
+	Type    string
+	// Value is what crossed it: the actual or the forecast, then.
+	Value float64
+	// Spend is the month's actual now, and Forecast its month-end
+	// forecast (nil without one).
+	Spend    float64
+	Forecast *float64
+	// Quality is the month's data quality: complete, partial or
+	// insufficient.
+	Quality string
+}
+
+// BudgetLines are a budget notification's summary and detail lines.
+func BudgetLines(b BudgetInfo) (summary, detail string) {
+	cur := ""
+	if b.Currency != "" {
+		cur = " " + b.Currency
+	}
+	pct := strconv.FormatFloat(b.Percent, 'f', -1, 64) + "%"
+	if b.Type == resource.ThresholdForecast {
+		summary = fmt.Sprintf("Budget %s is forecast to reach %s of %s%s in %s: %s%s forecast",
+			b.Name, pct, money(b.Amount), cur, b.Month, money(b.Value), cur)
+	} else {
+		summary = fmt.Sprintf("Budget %s reached %s of %s%s in %s: %s%s spent",
+			b.Name, pct, money(b.Amount), cur, b.Month, money(b.Value), cur)
+	}
+	switch b.Quality {
+	case "partial":
+		detail = "Data partial: some hours weren't observed, so the actual is at least this."
+	case "complete":
+		detail = "Data complete."
+	case "insufficient":
+		detail = "Data insufficient for a forecast."
+	}
+	if b.Type == resource.ThresholdForecast {
+		detail = strings.TrimSpace(detail + " A straight-line estimate over the last 28 days.")
+	}
+	return summary, detail
+}
+
+// money renders an amount for a person: two decimals, or three
+// significant digits below one cent so a tiny amount isn't shown as 0.
+func money(v float64) string {
+	if v != 0 && v < 0.01 && v > -0.01 {
+		return strconv.FormatFloat(v, 'g', 3, 64)
+	}
+	return strconv.FormatFloat(v, 'f', 2, 64)
 }
 
 // IncidentInfo is an Incident notification's own fields.
@@ -181,9 +248,50 @@ type WebhookIncident struct {
 	ConsoleURL  string     `json:"consoleUrl,omitempty"`
 }
 
-// webhookBody renders m as serendip.alert.v1, or an Incident's as
-// serendip.incident.v1.
+// BudgetWebhookVersion is a Budget's webhook body's version.
+const BudgetWebhookVersion = "serendip.budget.v1"
+
+// BudgetWebhookBody is serendip.budget.v1.
+type BudgetWebhookBody struct {
+	Version string        `json:"version"`
+	Event   string        `json:"event"`
+	Budget  WebhookBudget `json:"budget"`
+}
+
+// WebhookBudget is the budget inside a serendip.budget.v1 body.
+type WebhookBudget struct {
+	ID         string           `json:"id"`
+	Name       string           `json:"name"`
+	Project    string           `json:"project,omitempty"`
+	Month      string           `json:"month"`
+	Amount     float64          `json:"amount"`
+	Currency   string           `json:"currency,omitempty"`
+	Threshold  WebhookThreshold `json:"threshold"`
+	Value      float64          `json:"value"`
+	Spend      float64          `json:"spend"`
+	Forecast   *float64         `json:"forecast,omitempty"`
+	Quality    string           `json:"quality,omitempty"`
+	CrossedAt  time.Time        `json:"crossedAt"`
+	Summary    string           `json:"summary"`
+	ConsoleURL string           `json:"consoleUrl,omitempty"`
+}
+
+// WebhookThreshold is a budget threshold.
+type WebhookThreshold struct {
+	Percent float64 `json:"percent"`
+	Type    string  `json:"type"`
+}
+
+// webhookBody renders m as serendip.alert.v1, an Incident's as
+// serendip.incident.v1, or a Budget's as serendip.budget.v1.
 func webhookBody(m Message) ([]byte, error) {
+	if b := m.Budget; b != nil {
+		return json.Marshal(BudgetWebhookBody{Version: BudgetWebhookVersion, Event: m.Event, Budget: WebhookBudget{
+			ID: m.AlertID, Name: b.Name, Project: m.Project, Month: b.Month, Amount: b.Amount, Currency: b.Currency,
+			Threshold: WebhookThreshold{Percent: b.Percent, Type: b.Type}, Value: b.Value, Spend: b.Spend,
+			Forecast: b.Forecast, Quality: b.Quality, CrossedAt: m.StartedAt.UTC(), Summary: m.Summary, ConsoleURL: m.ConsoleURL,
+		}})
+	}
 	if in := m.Incident; in != nil {
 		b := IncidentWebhookBody{Version: IncidentWebhookVersion, Event: in.Event, Incident: WebhookIncident{
 			ID: m.AlertID, Number: in.Number, Title: in.Title, Severity: in.Severity, Status: in.Status,

@@ -422,6 +422,21 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter)}, nil
 }
 
+// wireBudgets adds the budget evaluator (spec 030 T022) to the cost
+// collector: after each hour closes it evaluates every budget, and sends
+// a threshold crossed through the alerts' delivery loop. Before the
+// collector runs.
+func wireBudgets(db *sql.DB, bus event.Bus, costs *reconcile.CostCollector, delivery *reconcile.DeliveryLoop) {
+	budgets := reconcile.NewBudgetEvaluator(reconcile.BudgetStores{
+		Budgets:  sqlite.NewStore[resource.BudgetSpec, resource.BudgetStatus](db, resource.KindBudget).SetBus(bus),
+		Settings: sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings),
+		Expenses: sqlite.NewStore[resource.ExpenseSpec, resource.ExpenseStatus](db, resource.KindExpense),
+		Projects: sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
+		Costs:    sqlite.NewCosts(db),
+	}, delivery, time.Now)
+	costs.OnApplied(budgets.OnApplied)
+}
+
 // costPlatformNamespaces are the namespaces whose pods and claims are the
 // platform's (specs/030 plan decision 7): kube-system, Serendip's own, and
 // every package's, whether installed or not. ProviderInstances don't
