@@ -315,6 +315,8 @@ const categoryWords: Record<string, string> = {
   other: "Other",
 };
 const equipment = ["computeHardware", "networkEquipment", "powerEquipment"];
+/** The categories a type allows: an asset is equipment. */
+const categoriesFor = (type: string) => Object.keys(categoryWords).filter((c) => type !== "asset" || equipment.includes(c));
 const typeWords: Record<ExpenseType, string> = { asset: "Asset (CAPEX, amortized)", oneOff: "One-off (OPEX)", recurring: "Recurring, monthly (OPEX)", bill: "Bill for a period (OPEX)" };
 
 /** The expense form: the type decides which fields there are (and the class). */
@@ -336,17 +338,23 @@ function ExpenseForm({ nodes, onDone }: { nodes: Array<{ uid: string; name: stri
   const [f, setF] = useState<Record<string, string>>({ name: "", type: "recurring", category: "internet", amount: "", from: "", until: "", lifetimeMonths: "36", salvage: "", description: "", node: "" });
   const w = useWrite();
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  // A type that doesn't allow the chosen category resets it, so the select
+  // always shows what is sent.
+  const setType = (e: { target: { value: string } }) => {
+    const allowed = categoriesFor(e.target.value);
+    setF({ ...f, type: e.target.value, category: allowed.includes(f.category!) ? f.category! : allowed[0]! });
+  };
   const body = expenseBody(f, nodes);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void w.run("POST", "/v1/expenses", body, () => onDone());
   };
-  const categories = Object.keys(categoryWords).filter((c) => f.type !== "asset" || equipment.includes(c));
+  const categories = categoriesFor(f.type!);
   return (
     <form className="panel form" onSubmit={submit} noValidate aria-label="New expense">
       <TextField id="exp-name" label="Name" value={f.name} onChange={set("name")} hint="Lowercase letters, digits and dashes." />
-      <SelectField id="exp-type" label="Type" value={f.type} onChange={set("type")} options={Object.entries(typeWords).map(([value, label]) => ({ value, label }))} hint="The type decides the class: an asset is CAPEX, the rest OPEX." />
-      <SelectField id="exp-category" label="Category" value={categories.includes(f.category!) ? f.category : categories[0]} onChange={set("category")} options={categories.map((c) => ({ value: c, label: categoryWords[c]! }))} />
+      <SelectField id="exp-type" label="Type" value={f.type} onChange={setType} options={Object.entries(typeWords).map(([value, label]) => ({ value, label }))} hint="The type decides the class: an asset is CAPEX, the rest OPEX." />
+      <SelectField id="exp-category" label="Category" value={f.category} onChange={set("category")} options={categories.map((c) => ({ value: c, label: categoryWords[c]! }))} />
       <TextField id="exp-amount" label={f.type === "asset" ? "Purchase price" : f.type === "recurring" ? "Amount a month" : "Amount"} inputMode="decimal" value={f.amount} onChange={set("amount")} />
       {f.type === "asset" && (
         <>

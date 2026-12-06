@@ -34,7 +34,9 @@ export function DailyBars({ id, title, days, format }: { id: string; title: stri
   const barW = Math.max(slot - 2, 1);
   const base = PAD.top + plotH;
   const y = (v: number) => base - (v / top) * plotH;
-  const shown = active ?? days.length - 1;
+  // The days can shrink under a kept selection (a new month on the next
+  // poll), so the selection is clamped, never read past the end.
+  const shown = Math.min(active ?? days.length - 1, days.length - 1);
   const cur = days[shown]!;
 
   const pick = (e: PointerEvent<SVGSVGElement>) => {
@@ -56,7 +58,7 @@ export function DailyBars({ id, title, days, format }: { id: string; title: stri
       </figcaption>
       <p className="chart-meta" aria-live="polite">
         {cur.day}: {cur.value === undefined ? "not recorded" : format(cur.value)}
-        {active === undefined && " (the latest day)"}
+        {shown === days.length - 1 && active !== shown && " (the latest day)"}
       </p>
       <div className="chart-box">
         <svg
@@ -76,7 +78,7 @@ export function DailyBars({ id, title, days, format }: { id: string; title: stri
             const x = PAD.left + i * slot + 1;
             const h = base - y(d.value);
             const r = Math.min(4, barW / 2, h);
-            return <path key={d.day} className={i === active ? "chart-bar chart-bar--active" : "chart-bar"} d={barPath(x, base, barW, h, r)} />;
+            return <path key={d.day} className={active !== undefined && i === shown ? "chart-bar chart-bar--active" : "chart-bar"} d={barPath(x, base, barW, h, r)} />;
           })}
           <text className="chart-axis" x={PAD.left} y={H - 6}>
             {days[0]!.day}

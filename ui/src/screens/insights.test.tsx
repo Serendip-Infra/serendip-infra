@@ -1,7 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { duration, rate } from "./Insights";
+import { duration, projectLimitations, rate } from "./Insights";
 
 // Spec 030 T024: delivery insights. Each number names its records, the
 // limitations are always listed, and a Project's Applications sit side by
@@ -85,6 +85,9 @@ it("an Application's card shows each number's evidence and every limitation", as
   expect(card.querySelector("#app1-rec-000001")).toBeTruthy();
   expect(within(card).getByRole("link", { name: "INC-7" }).getAttribute("href")).toBe("/incidents/i1");
   expect(within(card).getByText("no: rebuilt from the audit log")).toBeTruthy();
+  // Criterion 29: a failure links its record, and a Build opens its Component's builds.
+  expect(within(card).getByRole("link", { name: "000003" }).getAttribute("href")).toBe("#app1-rec-000003");
+  expect(within(card).getByRole("link", { name: "b1" }).getAttribute("href")).toBe("/applications/app1/components/c1?tab=builds");
   expect(within(card).getByText(/GET \/v1\/insights\/delivery\?application=app1/)).toBeTruthy();
 });
 
@@ -108,4 +111,13 @@ it("a Project's Insights tab puts its Applications side by side, with no total",
   expect(within(table).queryByText(/total/i)).toBeNull();
   expect(screen.getByText(/There is no Project total/)).toBeTruthy();
   expect(screen.getByText("No hotfix detection or rework rate.")).toBeTruthy();
+});
+
+it("a Project lists shared limitations once and the rest under their Application", () => {
+  const a = insight("app1", "storefront", { limitations: [limitations[1]!] });
+  const b = insight("app2", "admin", { limitations: [limitations[1]!, { code: "noCommit", text: "2 deploys have no commit time." }] });
+  expect(projectLimitations([a, b] as never)).toEqual([
+    { code: "noHotfix", text: "No hotfix detection or rework rate." },
+    { code: "app2-noCommit", text: "admin: 2 deploys have no commit time." },
+  ]);
 });

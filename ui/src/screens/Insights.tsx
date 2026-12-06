@@ -56,7 +56,7 @@ const leadText = (a: AppInsight) => {
   return `median ${duration(l.medianSeconds)}, 90th percentile ${duration(l.p90Seconds)}, over ${l.count}`;
 };
 
-function Records({ records, prefix }: { records: DeliveryRecord[]; prefix: string }) {
+function Records({ records, prefix, app }: { records: DeliveryRecord[]; prefix: string; app: string }) {
   if (records.length === 0) return <p className="field-hint">No deploys recorded in this period.</p>;
   return (
     <details>
@@ -89,7 +89,7 @@ function Records({ records, prefix }: { records: DeliveryRecord[]; prefix: strin
                 </td>
                 <td>{r.requestedAt.slice(0, 16).replace("T", " ")}</td>
                 <td>{r.readyAt ? r.readyAt.slice(0, 16).replace("T", " ") : "—"}</td>
-                <td className="mono">{r.build ? r.build.link : "—"}</td>
+                <td className="mono">{r.build ? <Link to={`/applications/${enc(app)}/components/${enc(r.component.id)}?tab=builds`}>{r.build.id.slice(-6)}</Link> : "—"}</td>
                 <td>{r.counted ? "yes" : `no: ${r.notCounted ?? ""}`}</td>
               </tr>
             ))}
@@ -104,12 +104,28 @@ function Limitations({ items }: { items: Array<{ code: string; text: string }> }
   return (
     <ul className="plain-list">
       {items.map((l) => (
-        <li key={l.code} className="field-hint">
+        <li key={l.code + l.text} className="field-hint">
           {l.text}
         </li>
       ))}
     </ul>
   );
+}
+
+/**
+ * A Project's limitations: those every Application shares once, and each
+ * other one under its Application's name, so no caveat is hidden behind
+ * another Application's.
+ */
+export function projectLimitations(apps: AppInsight[]): Array<{ code: string; text: string }> {
+  const shared = (text: string) => apps.every((a) => a.limitations.some((l) => l.text === text));
+  const out = (apps[0]?.limitations ?? []).filter((l) => shared(l.text));
+  for (const a of apps) {
+    for (const l of a.limitations) {
+      if (!shared(l.text)) out.push({ code: `${a.application.id}-${l.code}`, text: `${a.application.name}: ${l.text}` });
+    }
+  }
+  return out;
 }
 
 /** One Application's numbers, each with its evidence. */
@@ -150,9 +166,13 @@ function AppCard({ a, env }: { a: AppInsight; env: InsightsAnswer["environment"]
                 <span className="field-hint">
                   {" "}
                   Failures:{" "}
-                  {rf.failures
-                    .map((x) => `${x.record.slice(-6)} at ${x.failureAt.slice(0, 16).replace("T", " ")}${x.selfRecovered ? `, Ready by itself in ${duration(x.toReadySeconds)}` : ""}`)
-                    .join("; ")}
+                  {rf.failures.map((x, i) => (
+                    <span key={x.record}>
+                      {i > 0 && "; "}
+                      <a href={`#${p}-${x.record}`}>{x.record.slice(-6)}</a>
+                      {` at ${x.failureAt.slice(0, 16).replace("T", " ")}${x.selfRecovered ? `, Ready by itself in ${duration(x.toReadySeconds)}` : ""}`}
+                    </span>
+                  ))}
                 </span>
               )}
             </span>,
@@ -172,6 +192,7 @@ function AppCard({ a, env }: { a: AppInsight; env: InsightsAnswer["environment"]
               {a.recovery.recovered.length ? `median ${duration(a.recovery.medianSeconds)} over ${a.recovery.recovered.length}` : "none recovered"}
               {a.recovery.open.length > 0 && `, ${a.recovery.open.length} still open`}
               <span className="field-hint"> {a.recovery.note}</span>
+              <Evidence ids={[...a.recovery.recovered.map((x) => x.record), ...a.recovery.open]} prefix={p} />
             </span>,
           ],
           [
@@ -199,7 +220,7 @@ function AppCard({ a, env }: { a: AppInsight; env: InsightsAnswer["environment"]
       />
       <h3 className="subsection-title">Limitations</h3>
       <Limitations items={a.limitations} />
-      <Records records={a.records} prefix={p} />
+      <Records records={a.records} prefix={p} app={a.application.id} />
     </>
   );
 }
@@ -271,8 +292,8 @@ export function ProjectInsights({ id }: { id: string }) {
             </table>
           </div>
           <h3 className="subsection-title">Limitations</h3>
-          <Limitations items={q.data.applications[0]!.limitations} />
-          <p className="field-hint">Each Application's evidence and its own limitations are on its page.</p>
+          <Limitations items={projectLimitations(q.data.applications)} />
+          <p className="field-hint">Each Application's evidence is on its page.</p>
         </>
       )}
       <ApiEquivalent request={{ method: "GET", path }} />

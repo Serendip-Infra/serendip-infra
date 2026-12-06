@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { budgetBody, expenseBody, money } from "./Costs";
@@ -166,4 +166,24 @@ it("a Project's Costs tab reads its scope, grouped by Environment", async () => 
   expect(await screen.findByText("development")).toBeTruthy();
   expect(urls).toContain("/v1/budgets?ownerId=p1");
   expect(screen.getByRole("link", { name: "Costs", current: "page" })).toBeTruthy();
+});
+
+it("switching an expense to Asset sends the category the form shows", async () => {
+  mockFetch({});
+  goTo("/costs?tab=expenses");
+  render(<App />);
+  // Guarded shows a disabled placeholder while it checks access, then the
+  // real button.
+  const add = await waitFor(() => {
+    const b = screen.getByRole("button", { name: "Add expense" }) as HTMLButtonElement;
+    expect(b.disabled).toBe(false);
+    return b;
+  });
+  fireEvent.click(add);
+  const type = (await screen.findByLabelText("Type")) as HTMLSelectElement;
+  fireEvent.change(type, { target: { value: "asset" } });
+  const category = screen.getByLabelText("Category") as HTMLSelectElement;
+  expect(category.value).toBe("computeHardware");
+  const form = screen.getByRole("form", { name: "New expense" });
+  expect(within(form).getByText(/"category": "computeHardware"/)).toBeTruthy();
 });
