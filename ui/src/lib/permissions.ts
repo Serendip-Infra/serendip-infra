@@ -38,6 +38,8 @@ const paths: Record<string, string> = {
   Deployment: "deployments",
   ProviderInstance: "provider-instances",
   Build: "builds",
+  Expense: "expenses",
+  Budget: "budgets",
 };
 
 export function action(kind: string, verb: "read" | "write" | "delete"): string {

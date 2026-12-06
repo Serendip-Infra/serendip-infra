@@ -24,6 +24,8 @@ function mockFetch(routes: Record<string, unknown>, handler: Handler = () => und
       const handled = handler(url, init);
       if (handled) return handled;
       if (url in routes && (init.method ?? "GET") === "GET") return json(200, routes[url]);
+      // The Application's cost card (spec 030) isn't under test here.
+      if (url.startsWith("/v1/costs")) return json(404, { title: "not found", status: 404 });
       return json(200, []);
     }),
   );

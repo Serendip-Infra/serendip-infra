@@ -1211,3 +1211,162 @@ export interface AIStatus {
   watchers: AIWatcher[];
   hint?: string;
 }
+
+// Spec 030: cost insights (api/costs_handler.go, core/resource/insights.go,
+// expense.go, budget.go). Amounts are in the settings' currency, for
+// display.
+
+/** Where a number comes from (core/cost Label). */
+export type CostLabel = "measured" | "entered" | "estimated" | "unavailable";
+
+export interface CostUnits {
+  cpuCoreHours: number;
+  memoryGiBHours: number;
+  storageGiBHours?: number;
+}
+
+export interface CostUsage {
+  requested: CostUnits;
+  reconciled?: CostUnits;
+  overcommitted?: boolean;
+  used?: CostUnits;
+  requestedWhileMeasured?: CostUnits;
+  useAboveRequest?: string[];
+}
+
+export interface CostMoney {
+  amount: number;
+  cpu?: number;
+  memory?: number;
+  label: CostLabel;
+  partial?: boolean;
+}
+
+export interface CostRef {
+  id: string;
+  name: string;
+}
+
+export interface CostGroup {
+  id: string;
+  kind: string;
+  name: string;
+  deleted?: boolean;
+  project?: CostRef;
+  application?: CostRef;
+  environment?: CostRef;
+  usage: CostUsage;
+  cost?: CostMoney;
+}
+
+export interface CostLine {
+  usage?: CostUsage;
+  cost?: CostMoney;
+}
+
+export interface CostDay {
+  day: string;
+  usage: CostUnits;
+  amount?: number;
+}
+
+export interface CostAnswer {
+  scope: string;
+  from: string;
+  to: string;
+  groupBy: string;
+  currency?: string;
+  moneyNote?: string;
+  usage: CostUsage;
+  cost?: CostMoney;
+  rates?: { cpuCoreHour: number; memoryGiBHour: number };
+  groups: CostGroup[];
+  lines?: Record<string, CostLine>;
+  categories?: Array<{ category: string; records: number; noneRecorded?: boolean; amount: number }>;
+  electricityEstimated?: number;
+  days: CostDay[];
+  coverage: { hours: number; observedHours: number; pricedHours: number; pricedShare: number };
+  policy: { name: string; cpuWeightPercent: number; memoryWeightPercent: number; note: string };
+  storageNote: string;
+  labels: Record<string, CostLabel>;
+}
+
+export interface CostNode {
+  uid: string;
+  name: string;
+  seen: boolean;
+  running: boolean;
+  firstSeen?: string;
+  lastSeen?: string;
+  capacity: CostUnits;
+  allocatable: CostUnits;
+  overcommitment: CostUnits;
+  coveredHours: number;
+  pricedHours: number;
+  lines: Record<string, CostUnits>;
+  cost?: { hardware: number; other: number; electricity: Record<string, number>; comparisonEstimate?: number; total: number; observed: number; unobserved: number; noRunningNode?: number };
+}
+
+export interface CostNodesAnswer {
+  from: string;
+  to: string;
+  currency?: string;
+  moneyNote?: string;
+  nodes: CostNode[];
+  storageNote: string;
+  labels: Record<string, CostLabel>;
+}
+
+export interface InsightsSettingsSpec {
+  currency?: string;
+  kWhPrice?: number;
+  nodeWatts?: Record<string, number>;
+  cpuWeightPercent?: number;
+  completeCoveragePercent?: number;
+  minForecastHours?: number;
+  deployReadyMinutes?: number;
+}
+export type InsightsSettings = Resource<InsightsSettingsSpec, BaseStatus>;
+
+export type ExpenseType = "asset" | "oneOff" | "recurring" | "bill";
+
+export interface NodeLink {
+  nodeName: string;
+  nodeUID: string;
+  from: string;
+  until?: string;
+}
+
+export interface ExpenseSpec {
+  type: ExpenseType;
+  category: string;
+  description?: string;
+  amount: number;
+  salvage?: number;
+  lifetimeMonths?: number;
+  from: string;
+  until?: string;
+  nodeLinks?: NodeLink[];
+}
+export type Expense = Resource<ExpenseSpec, BaseStatus>;
+
+export interface BudgetThreshold {
+  percent: number;
+  type: "actual" | "forecast";
+}
+
+export interface BudgetSpec {
+  amount: number;
+  thresholds: BudgetThreshold[];
+  channelIds?: string[];
+}
+
+export interface BudgetStatus extends BaseStatus {
+  month?: string;
+  spend: number;
+  forecast?: { observed: number; estimatedGaps: number; projected: number; total: number; projectionOnly: number };
+  quality?: "complete" | "partial" | "insufficient";
+  notified?: Array<{ month: string; threshold: BudgetThreshold; at: string; value: number }>;
+  deliveries?: Array<{ channelId: string; event: string; state: string; at: string; ref?: string; lastError?: string }>;
+}
+export type Budget = Resource<BudgetSpec, BudgetStatus>;

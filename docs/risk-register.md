@@ -172,6 +172,19 @@ purpose), **Closed** (fixed).
 | RP-149 | A wrong node link already in effect can only be fixed by re-entering the expense | Behaviour | Decided | Spec 030 T006 |
 | RP-150 | A rolled-up day takes one attribution, its last hour's | Behaviour | Accepted | Spec 030 T007 |
 | RP-151 | The first currency can be set after expenses exist; deletes run outside the insights lock | Behaviour | Decided | Spec 030 T008 |
+| RP-152 | Claim attribution by labels is unit-tested only; the sampler lists the whole cluster every 5 minutes | Behaviour and performance | Accepted | Spec 030 T009 |
+| RP-153 | The platform namespaces are a fixed list in serendipd | Behaviour | Accepted | Spec 030 T010 |
+| RP-154 | Measured use in the cost analysis is best effort | Behaviour | Accepted | Spec 030 T011 |
+| RP-155 | A delivery record's Application and Project are read just before its write | Behaviour | Accepted | Spec 030 T013 |
+| RP-156 | Delivery outcomes are read from reconciler passes, best effort | Behaviour and performance | Accepted | Spec 030 T014 |
+| RP-157 | A deploy's commit time comes from matching its image to a build | Behaviour and performance | Accepted | Spec 030 T015 |
+| RP-158 | Earlier deploys rebuilt from the audit log know less than live ones | Behaviour | Accepted | Spec 030 T016 |
+| RP-159 | A deploy's failure and Ready must be the new rollout's, judged by the platform's rollout chain | Behaviour and performance | Accepted | Spec 030 T014 |
+| RP-160 | The cost query's approximations and its per-query pricing | Behaviour and performance | Accepted | Spec 030 T018 |
+| RP-161 | The delivery insights read every Incident, and a Project's tree, per request | Performance and behaviour | Accepted | Spec 030 T019 |
+| RP-162 | A cost answer is computed from the hourly rows on every request | Performance | Accepted | Spec 030 T021 |
+| RP-163 | The budget evaluator runs on the cost collector's goroutine | Performance | Accepted | Spec 030 T022 |
+| RP-164 | The console's JS budget goes from 160 to 176 KiB | Performance | Decided | Spec 030 T023 |
 
 ---
 
@@ -4181,3 +4194,20 @@ The text below is the T013 record.
 - **Revisit:** if a pass takes over 10 seconds on the L480. Then cache
   each scope's closed days between passes, or move the pass to its own
   goroutine.
+
+## RP-164 — The console's JS budget goes from 160 to 176 KiB
+
+- **Kind:** performance. **Status:** Decided, 2026-12-05 (the user,
+  approving spec 030's plan, decision 22); applied in T023.
+- **What:** spec 030's cost and insights screens need an estimated 12 to
+  16 KiB gzipped, and 6.8 KiB of the 160 KiB budget was free (RP-145).
+  `ui/scripts/check-size.mjs` now allows 176 KiB for the console's
+  single bundle. Its charts are plain SVG from the design tokens; no
+  chart library is added.
+- **Why accepted:** the budget guards the first load on the 8 GB node's
+  browser, which 16 KiB more gzipped JS doesn't change in practice.
+  Splitting the bundle is the alternative, and it's more work than the
+  screens justify now.
+- **Revisit:** before the budget is raised again. Then move the screens
+  people open rarely (costs, insights, the AI pages) into lazy chunks
+  with Vite's dynamic `import()`; the CSP allows `'self'` scripts.

@@ -291,6 +291,8 @@ minimum release age, and a frozen lockfile. The UI polls; nothing streams.
       - `vitest run`;
       - `vite build`, plus the bundle size check.
     - **Bundle budget:** ≤ 160 KB of gzipped JS for the initial load.
+      - **Amended by spec 030** (plan decision 22, approved 2026-12-05):
+        176 KiB, for the cost and insights screens (RP-164).
 11. **Design direction "Combined"** (user's pick, 2026-10-17; canvas
     https://claude.ai/artifact/DjRkfV2nLaoBn6sK3UtK57). It's direction A's
     structure and density, plus Impeccable's Operate-mode rules (a

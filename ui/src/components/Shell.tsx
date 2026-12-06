@@ -11,6 +11,7 @@ const nav: Array<{ label: string; to?: string }> = [
   { label: "Secrets", to: "/secrets" },
   { label: "Incidents", to: "/incidents" },
   { label: "Approvals", to: "/approvals" },
+  { label: "Costs", to: "/costs" },
   { label: "Platform", to: "/platform" },
   { label: "Packages", to: "/packages" },
   { label: "Settings", to: "/settings/notifications" },

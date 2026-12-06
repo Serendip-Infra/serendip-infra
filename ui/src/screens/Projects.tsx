@@ -10,7 +10,9 @@ import { PageHeader } from "../components/Shell";
 import { EmptyState, LoadingState } from "../components/States";
 import { ReadyStatus } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
-import { useNow, usePoll } from "../hooks/usePoll";
+import { useNow, usePoll, type Poll } from "../hooks/usePoll";
+import { Tabs } from "../components/Tabs";
+import { ProjectCosts } from "./Costs";
 import { accessPath, action } from "../lib/permissions";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
@@ -151,11 +153,10 @@ export function withPromotion(paths: PromotionPath[] | undefined, from: string, 
   return out;
 }
 
-export function ProjectDetail({ id }: { id: string }) {
+export function ProjectDetail({ id, tab = "overview" }: { id: string; tab?: string }) {
   const now = useNow();
   const project = usePoll((s) => apiFetch<Project>("GET", `/v1/projects/${encodeURIComponent(id)}`, undefined, s), 5_000, `project-${id}`);
   const envs = usePoll((s) => apiList<Environment>(`/v1/environments?ownerId=${encodeURIComponent(id)}`, s), 5_000, `project-envs-${id}`);
-  const apps = usePoll((s) => apiList<Application>(`/v1/applications?ownerId=${encodeURIComponent(id)}`, s), 15_000, `project-apps-${id}`);
   const scope = { kind: "Project", id };
   const access = usePermissions(scope);
   const canAddEnv = access.can(action("Environment", "write"));
@@ -205,6 +206,24 @@ export function ProjectDetail({ id }: { id: string }) {
         />
       )}
 
+      <Tabs
+        label="Project sections"
+        base={`/projects/${encodeURIComponent(id)}`}
+        current={tab === "costs" ? "costs" : "overview"}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "costs", label: "Costs" },
+        ]}
+      />
+      {tab === "costs" ? <ProjectCosts id={id} /> : <ProjectOverview id={id} p={p} envs={envs} canAddEnv={canAddEnv} nameOf={nameOf} promotesTo={promotesTo} />}
+    </>
+  );
+}
+
+function ProjectOverview({ id, p, envs, canAddEnv, nameOf, promotesTo }: { id: string; p: Project; envs: Poll<Environment[]>; canAddEnv: boolean | undefined; nameOf: (envId: string) => string; promotesTo: (envId: string) => string[] }) {
+  const apps = usePoll((s) => apiList<Application>(`/v1/applications?ownerId=${encodeURIComponent(id)}`, s), 15_000, `project-apps-${id}`);
+  return (
+    <>
       <section className="section" aria-labelledby="project-envs">
         <h2 id="project-envs" className="section-title">
           Environments

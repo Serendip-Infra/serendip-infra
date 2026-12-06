@@ -557,7 +557,8 @@ them.
         line are changed;
       - `specs/016-ui-mvp/plan.md` decision 10 gets an amendment line
         naming spec 030;
-      - the exception goes in the risk register (RP-F).
+      - the exception goes in the risk register (RP-F, logged as
+        RP-164).
 
       Plain SVG stays: no chart library.
 
