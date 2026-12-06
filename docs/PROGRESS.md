@@ -130,14 +130,6 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   time. On a copy of the L480's store: 7 ms, 596 audit rows, 6 deploys
   (`~/l480-store/l480-store.db` on the desktop). RP-158. Finished with
   T019 (below).
-- **Kind state:** throwaway Project `t030c` (IDs in
-  `~/.serendip-t018/t030c-ids.json`) has three Deployments, and the
-  insights deploy deadline is 1 minute. T016–T019 are done with
-  them: delete `t030c` and reset the deadline when convenient (or keep
-  them for T024's kind pass). `t030c-bad`'s
-  `status.history` holds a release that never ran (written before the
-  fix); it goes with the Project. The store's backup from before the
-  backfill is `~/.serendip-t018/t023-before-t016.db`.
 - **Done: T017** (#469): the M3 and M4 review. contract-guardian PASS,
   no must-fix from go-reviewer, and its cheap findings are fixed (the
   sampler skips an unreadable object, `Advance` won't put a later
@@ -205,9 +197,10 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   until T025's measurements are in, then finish T026 with docs-keeper.
 - **Kind state for spec 030:** the T022 test data is deleted (budget,
   channel, expense; the receiver stopped). The currency stays EUR, so
-  the kind cost screens are units only again. `t030c` (and the 1-minute
-  deploy deadline) remains: delete it and reset the deadline when
-  convenient.
+  the kind cost screens are units only again. `t030c` is deleted
+  (cascade, Approval `01a24a88-aa4b-71de-ac5a-e71fb1df083d`; its pods
+  went within a minute), and the deploy deadline is back to its default
+  of 15 minutes.
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,
