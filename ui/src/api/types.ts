@@ -1370,3 +1370,55 @@ export interface BudgetStatus extends BaseStatus {
   deliveries?: Array<{ channelId: string; event: string; state: string; at: string; ref?: string; lastError?: string }>;
 }
 export type Budget = Resource<BudgetSpec, BudgetStatus>;
+
+// Spec 030: delivery insights (api/delivery_handler.go).
+
+export interface DeliveryRecord {
+  id: string;
+  deployment: string;
+  component: CostRef;
+  environment?: string;
+  release?: string;
+  requestedRelease?: string;
+  build?: { id: string; link: string };
+  kind?: string;
+  source: string;
+  via?: string;
+  outcome: string;
+  failed?: boolean;
+  requestedAt: string;
+  committedAt?: string;
+  readyAt?: string;
+  deadlineAt?: string;
+  failedAt?: string;
+  supersededAt?: string;
+  supersedeCause?: string;
+  rolledBackBy?: string;
+  counted: boolean;
+  notCounted?: string;
+}
+
+export interface AppInsight {
+  application: CostRef;
+  limitations: Array<{ code: string; text: string }>;
+  deploymentFrequency: { deploymentDays: number; days: string[]; perWeek: number; medianBetweenSeconds?: number; perComponent: Array<{ component: CostRef; deploys: number }>; records: string[] };
+  leadTime: { count: number; medianSeconds?: number; p90Seconds?: number; valuesSeconds?: number[]; records: string[]; withoutCommit: string[] };
+  rolloutFailureRate: { failed: number; settled: number; rate?: number; label: string; failures: Array<{ record: string; failureAt: string; selfRecovered?: boolean; toReadySeconds?: number }> };
+  changeFailRate: { failed: number; settled: number; rate?: number; label: string; records: string[]; unresolved: string[] };
+  settled: string[];
+  superseded: string[];
+  inProgress: string[];
+  recovery: { medianSeconds?: number; recovered: Array<{ record: string; from: string; readyAt: string; seconds: number; by: string }>; open: string[]; note: string };
+  incidentResolution: { medianSeconds?: number; resolved: string[]; open: string[] };
+  context: { label: string; deploys: Record<string, string[]> };
+  records: DeliveryRecord[];
+  incidents: Array<{ id: string; number: number; title: string; openedAt: string; resolvedAt?: string; link: string }>;
+}
+
+export interface InsightsAnswer {
+  scope: string;
+  from: string;
+  to: string;
+  environment: { id: string; name: string; chosen: boolean };
+  applications: AppInsight[];
+}
