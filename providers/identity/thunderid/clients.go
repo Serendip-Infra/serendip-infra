@@ -140,6 +140,8 @@ func noRedirects(hc *http.Client) *http.Client {
 //     are skipped);
 //   - every token attribute a fresh install copies into access tokens,
 //     including "groups" (specs/017-authorization plan.md decision 9);
+//   - Serendip's logo on the sign-in page, when the client has none (one
+//     an operator set is kept);
 //   - the serendip-mcp client for AI assistants (specs/021 plan.md
 //     decision 1), created when missing, never changed when present.
 //
@@ -185,6 +187,10 @@ func updateClient(ctx context.Context, base string, hc *http.Client, token, redi
 	added, err := addTokenAttributes(cfg)
 	if err != nil {
 		return err
+	}
+	if logo, _ := app["logoUrl"].(string); logo == "" {
+		app["logoUrl"] = LogoURL
+		changed = true
 	}
 	if !changed && !added {
 		return nil
