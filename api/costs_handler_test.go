@@ -37,11 +37,11 @@ func seedCosts(t *testing.T, w *authzWorld) {
 			CostNodeRef: store.CostNodeRef{UID: nodeA, Name: "n1"},
 			Capacity:    q(4000, 8), Allocatable: q(3000, 7),
 			Lines: []store.CostLine{
-				{Holder: cost.HolderNonAllocatable, Requests: q(1000, 1), Shares: q(1000, 1)},
+				{Holder: cost.HolderNonAllocatable, Shares: q(1000, 1)},
 				{Holder: "dep-a", Requests: q(1000, 2), Shares: q(1000, 2)},
 				{Holder: "dep-b", Requests: q(1000, 2), Shares: q(1000, 2)},
 				{Holder: cost.HolderPlatform, Requests: q(500, 1), Shares: q(500, 1)},
-				{Holder: cost.HolderIdle, Requests: q(500, 2), Shares: q(500, 2)},
+				{Holder: cost.HolderIdle, Shares: q(500, 2)},
 			},
 		}},
 		Seen:    []store.CostNodeRef{{UID: nodeA, Name: "n1"}},
@@ -91,8 +91,17 @@ func TestCosts_UnitsOnlyWithoutExpenses(t *testing.T) {
 	}
 	// At "/", every line: non-allocatable, the Deployments, platform and
 	// idle add up to the node's capacity (criterion 9).
-	if got := m["usage"].(map[string]any)["requested"].(map[string]any)["cpuCoreHours"]; got != 4.0 {
-		t.Fatalf("core-hours = %v, want the node's 4", got)
+	// Idle and non-allocatable request nothing: their reconciled shares
+	// make up the rest.
+	u := m["usage"].(map[string]any)
+	if got := u["reconciled"].(map[string]any)["cpuCoreHours"]; got != 4.0 {
+		t.Fatalf("reconciled core-hours = %v, want the node's 4", got)
+	}
+	if got := u["requested"].(map[string]any)["cpuCoreHours"]; got != 2.5 {
+		t.Fatalf("requested core-hours = %v, want 2.5", got)
+	}
+	if u["overcommitted"] == true {
+		t.Fatal("idle's shares read as overcommitment")
 	}
 }
 

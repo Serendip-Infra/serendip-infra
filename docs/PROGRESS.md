@@ -13,8 +13,8 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 (spec 030: M1–M3 done, T013–T015 and T017
-done, T016 waits on T018/T019; task issues #468, #470–#479 open)
+Last updated: 2026-12-06 (spec 030: M1–M3 done, T013–T015, T017 and
+T018 done, T016 waits on T018/T019; task issues #468, #470–#479 open)
 
 ## Current phase
 
@@ -142,8 +142,14 @@ Branch `spec-030`, from `main` `6c7d8ea`.
   sampler skips an unreadable object, `Advance` won't put a later
   outcome on a superseded record, and the collector logs more). Notes
   in `tasks.md`.
-- **Next: T018**, the cost query and its routes (`core/cost.Analyze`,
-  `GET /v1/costs`, `GET /v1/costs/nodes`).
+- **Done: T018** `fdc3263` + kind fix (#470, closed; epic ticked):
+  `core/cost/analysis.Analyze` (a subpackage: `core/store` imports
+  `core/cost`), `GET /v1/costs` (decided at `scope` by `targetCostScope`)
+  and `GET /v1/costs/nodes`; catalogue `cost_analysis`/`cost_nodes`
+  pulled forward; RP-160. Criterion 17 passes on kind, and criterion 9
+  holds through the query (`verification.md`). Kind keys: `t014-reader`
+  is Reader at `/`, `t014-contrib` Contributor on t014-builds and t029.
+- **Next: T019**, the delivery routes (and T016's "not counted").
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. `git fsck` was clean, and the
   uncommitted work was redone from a copy on C:. If it happens again,

@@ -1095,6 +1095,12 @@ from that day. 7 tests cover criteria 1, 2 (the pricing half), 4 and 35
   - **Reviews:** contract-guardian PASS; its two cheap findings are fixed
     (a scope's `Result` zeroes every platform line; RP-160 notes coverage
     and days are platform-wide below `/`).
+  - **Kind** (`verification.md`): criterion 17 passes (403 at `/`, on
+    the nodes and on another Project; own rows only, equal to the same
+    Project's at `/`). It found that idle and non-allocatable, which
+    request nothing, hid their shares; `reconciled` now shows whenever it
+    differs from the request, with `overcommitted` apart. Criterion 9
+    holds through the query on the live store.
   - RP-160.
 
 ### T019: The delivery routes [P]

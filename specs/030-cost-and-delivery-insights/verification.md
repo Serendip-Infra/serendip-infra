@@ -352,3 +352,49 @@ Right after a write the platform still shows the previous rollout:
   - The Deployment's status kept the running release, and its history
     stayed empty, through a failed deploy.
 
+
+## T018: the cost routes on kind (`serendip-t018`)
+
+Run on 2026-12-06 against `serendipd` rebuilt from `spec-030` at
+`fdc3263` (`dev-up.ps1 -Restart`), over 2026-12-05 and 2026-12-06 (the
+answer ends at 02:00Z, the start of the current hour). No expenses are
+entered there, so every answer was units only, with its `moneyNote`.
+
+**Criterion 17 (project isolation): PASS.** As API keys: `t014-reader`
+(Reader at `/`) and `t014-contrib` (Contributor on the Projects
+t014-builds and t029, nothing at `/`).
+
+| Request | Reader at `/` | Contributor on t014-builds |
+|---|---|---|
+| `GET /v1/costs` (scope `/`) | 200 | 403 |
+| `GET /v1/costs/nodes` | 200 | 403 |
+| `scope=Project/<t023-other>` | — | 403 |
+| `scope=Project/<t014-builds>` | 200 | 200 |
+| `scope=Project/<t029>` | — | 200 |
+
+- The Contributor's answers have no `lines`, `categories` or
+  `electricityEstimated`, and only their own Project's Deployments: 3 in
+  t014-builds, 6 in t029.
+- t014-builds' usage in its own answer (4.95 core-hours, 12.375
+  GiB-hours) equals its group's at `/`.
+- At `/`, the groups are the six Projects with rows. t030 and t030b are
+  marked `deleted` (deleted on 2026-12-05); t030c, still stored, isn't.
+- `/v1/costs/nodes` lists two nodes named `serendip-t018-control-plane`
+  with different UIDs: the node re-registered with a new UID in T010's
+  criterion 7 check. Each keeps its own capacity and coverage.
+
+**Found and fixed:** idle and non-allocatable hold reconciled shares
+with no requests, so showing `reconciled` only for overcommitment left
+idle at 0 and the `/` total (56.2 core-hours requested) below capacity.
+`reconciled` now appears whenever it differs from the request, with
+`overcommitted` as its own flag.
+
+**Criterion 9, through the query:** run read-only on the live store
+(a throwaway program calling `analysis.Analyze`, deleted after), the
+reconciled shares at `/` over the period equal the nodes' capacity
+exactly: 237 600 000 millicore-seconds (66 core-hours) and
+494 747 644 723 200 byte-seconds (128 GiB-hours, rounded), with idle
+≥ 0.
+
+Money (criteria 5, 6, 8) was checked by the unit and API tests; T024's
+kind pass enters expenses.

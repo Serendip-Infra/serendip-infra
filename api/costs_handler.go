@@ -279,8 +279,12 @@ type unitView struct {
 type usageView struct {
 	Requested unitView `json:"requested"`
 	// Reconciled is what money is allocated by; it's only present when it
-	// differs from the request (an overcommitted node scaled it).
-	Reconciled *unitView `json:"reconciled,omitempty"`
+	// differs from the request: idle and non-allocatable request nothing
+	// and hold reconciled shares only, and an overcommitted node scales its
+	// holders' shares (Overcommitted). At "/", it adds up to the nodes'
+	// capacity (criterion 9).
+	Reconciled    *unitView `json:"reconciled,omitempty"`
+	Overcommitted bool      `json:"overcommitted,omitempty"`
 	// Used is the measured use over the hours it was measured, beside the
 	// requests over those hours; never charged.
 	Used            *unitView `json:"used,omitempty"`
@@ -439,10 +443,11 @@ func unitsOf(q cost.Quantities) unitView {
 
 func usageOf(u analysis.Units) usageView {
 	v := usageView{Requested: unitsOf(u.Requests)}
-	if u.Overcommitted() {
+	if u.Shares.CPUMilli != u.Requests.CPUMilli || u.Shares.MemoryBytes != u.Requests.MemoryBytes {
 		rec := unitsOf(cost.Quantities{CPUMilli: u.Shares.CPUMilli, MemoryBytes: u.Shares.MemoryBytes})
 		v.Reconciled = &rec
 	}
+	v.Overcommitted = u.Overcommitted()
 	if u.Measured {
 		used, req := unitsOf(u.Used), unitsOf(u.UsedRequests)
 		v.Used, v.RequestedInUse = &used, &req
