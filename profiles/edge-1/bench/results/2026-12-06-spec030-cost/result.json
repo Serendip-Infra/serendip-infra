@@ -12,5 +12,5 @@
     "storeMBSimulatedYear": {"file": 10.81, "live": 10.72, "vacuumed": 9.67, "target": 25, "verdict": "met"},
     "queryMedianMs": {"projectCosts30d": 151, "applicationInsights90d": 21, "target": 200, "verdict": "met"}
   },
-  "liveReruns": {"9": "PASS", "17": "PASS", "23": "PASS", "15": "pending", "11": "pending"}
+  "liveReruns": {"9": "PASS", "17": "PASS", "23": "PASS", "15": "PASS", "11": "pending"}
 }

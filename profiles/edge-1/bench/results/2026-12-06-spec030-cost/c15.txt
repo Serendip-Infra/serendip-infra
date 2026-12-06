@@ -1,0 +1,14 @@
+11:00Z closed covered 1800 (50.0%) | cpu capacity = sum of lines: True | dups 0 | holders 11
+12:00Z closed covered 3600 (100.0%) | cpu capacity = sum of lines: True | dups 0 | holders 11
+13:00Z closed covered 2700 (75.0%) | cpu capacity = sum of lines: True | dups 0 | holders 11
+    01a227a3-246 cpu_req 270000
+    01a241fb-c56 cpu_req 270000
+    01a241fb-c5d cpu_req 270000
+    01a241fb-c6d cpu_req 270000
+    01a241fb-c76 cpu_req 270000
+    01a241fb-c86 cpu_req 270000
+    01a24b1d-693 cpu_req 60000
+    01a24b1d-693 cpu_req 60000
+    01a24b1d-696 cpu_req 60000
+    idle cpu_req 0
+    platform cpu_req 4090500

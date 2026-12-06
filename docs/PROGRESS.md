@@ -192,10 +192,9 @@ Branch `spec-030`, from `main` `6c7d8ea`.
     (RP-165) and idle memory +4.9 MiB (RP-166): accepted by the user,
     **optimise later** (both RPs say how);
   - live re-runs 9, 17 and 23: PASS.
-  - **Still to run:** criterion 15 tonight (the user stops the service
-    at 19:10 local = 13:40Z and starts it at 19:20 = 13:50Z, then says
-    so; read the 13:00Z hour after 14:00Z: about 83% covered, no
-    duplicates). Criterion 11 on 2026-12-07 at about 6 am local, when
+  - Criterion 15: PASS (stopped 13:47Z, started 13:55Z; the 13:00Z
+    hour 2 700 s covered, 75%, as predicted; no duplicates).
+  - **Still to run:** criterion 11 on 2026-12-07 at about 6 am local, when
     the user messages: three closed hours untouched (14:00Z onwards),
     each Deployment exactly requests × 3600 s.
   - Then: the T025 section of `verification.md`, tasks.md "Done as",

@@ -131,6 +131,15 @@ Installed 11:26:36Z with a systemd drop-in giving it two API keys
 
   The deadline was set back to 15 minutes, and `t030l` was deleted
   (cascade, Approval `01a24b77-a81f-74db-9009-ee49e8243d0d`).
-- **Criterion 15 (crash and restart):** pending, tonight (stop 13:40Z,
-  start 13:50Z).
+- **Criterion 15 (crash and restart): PASS** (`c15.py`, `c15.txt`). The
+  user stopped the service at 13:47:17Z, after the 13:45Z sample, and
+  started it at 13:55:09Z. At the 14:00Z mark it logged "the last sample
+  (2026-12-06T13:45:00Z) is 15m0s old: starting fresh". The 13:00Z hour
+  closed with **2 700 s covered (75%)**, as predicted before the stop:
+  the 15 minutes from 13:45Z are uncovered, not filled. No duplicate
+  rows; capacity still equals the sum of the lines. Each of the six
+  Deployments running throughout has exactly 100m × 2 700 s = 270 000
+  millicore-s; `t030l`'s three have 60 000 (10 minutes, to their delete
+  at 13:10Z). The spec's "40 minutes in, 10 minutes out" shifted by a
+  few minutes, as on kind: 75% here, 83% in the spec's example.
 - **Criterion 11 (three full hours):** pending, read on 2026-12-07.
