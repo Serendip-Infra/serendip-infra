@@ -13,211 +13,38 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-06 night (spec 030: T001–T026 done; next T027,
-close the spec; task issue #479 open)
+Last updated: 2026-12-07 (spec 030 closed: PR #483 open, waiting for
+the user's word to merge)
 
 ## Current phase
 
-**Spec 030: Cost and delivery insights (epic #71, milestone "v1 GA").**
-Branch `spec-030`, from `main` `6c7d8ea`.
-- **spec.md Draft 2.2: approved by the user** on 2026-12-05, after
-  three review rounds. It covers:
-  - expenses (asset, one-off, recurring, bill);
-  - request-based reconciliation with reconciled shares;
-  - durable 5-minute sampling;
-  - DORA-aligned insights with two failure measures;
-  - Serendip Cloud deferred, not ruled out (also in the PRD).
-- **plan.md: approved 2026-12-05,** with the user's corrections:
-  - reconciled shares per interval;
-  - one atomic transaction per sample, applying only the unapplied
-    part;
-  - the currency is fixed once used;
-  - node links are effective-dated;
-  - estimated electricity stops after a node's last sighting;
-  - effective requests (overhead, sidecars, pod-level resources);
-  - a pod `Failure` field (current-release pods only);
-  - console budget 160 → 176 KiB (RP and spec 016 note in T023).
-
-  spec.md gained the plan-review amendment (criteria 34–36). The epic
-  #72 comment is posted.
-- **tasks.md: approved 2026-12-05** (T001–T027, M1–M8).
-- **Done: M1 (pure core), T001–T005,** all pushed to `spec-030`. The
-  notes are in `tasks.md`.
-  - T001 `12e65dd` (#453) and T002 `7e5d1a8` (#454): `core/cost`
-    expenses, electricity, reconciliation and allocation.
-  - T003 `2c1c79e` (#455): forecast, data quality, `Label`.
-  - T004 `ab34488` (#456): `core/delivery`. spec.md item 10's
-    rollout-failure wording was aligned with criterion 26 (a deploy
-    only late to Ready isn't a rollout failure).
-  - T005 `ce8ba11` (#457): go-reviewer's fixes, and ADR 0028 drafted
-    as Proposed (accepted in M8). T006 gained "amounts are never
-    negative".
-- **GitHub:**
-  - The task issues are #453 (T001) to #479 (T027), in order,
-    sub-issues of #71. The map is `state.json` in
-    `C:\Users\malit\AppData\Local\Temp\claude\s\876260874388\scratchpad\`.
-  - A paced script closed #453–#456 with commit comments and rewrote
-    epic #71 (IN PROGRESS, with the checklist). It's `followup.py` in
-    `C:\Users\malit\AppData\Local\Temp\claude\s\498379921540\scratchpad\`.
-  - A second pass of the same script closes #457 and ticks T005.
-  - From T006 on, per task: commit with `Closes #N`, push, then close
-    the issue and tick the epic (about one write a minute).
-- **Done: T006** `dff24bc` (#458, closed; epic ticked): the three kinds
-  in `core/resource`, which now imports the pure `core/cost`. Node
-  links in effect are history (RP-149). Amounts are JSON numbers
-  rounded to millionths, and dates are `YYYY-MM-DD`.
-- **Done: T007** `399080b` (#459, closed; epic ticked): migration 0013,
-  `store.CostStore` / `sqlite.Costs` (`ApplySample`, `Rows`,
-  `NodeRows`, `Nodes`, `Rollup`, `Purge`) and `store.DeliveryStore` /
-  `sqlite.Deliveries` (`OpenIn`, `SupersedeIn` in the caller's `Tx`,
-  set-once `Advance`, `Of`, `List`, `Purge`). RP-150 logged. The
-  Deployment store has no `UpdateIn` yet: T013 needs one to open a
-  record in the same transaction as a `PUT`.
-- **Done: T008** `a517542` (#460, closed; epic ticked):
-  `/v1/insights/settings` (singleton), `/v1/expenses` (Owner at `/`
-  only: Contributor's NotActions), `/v1/budgets`. One `insightsWrites`
-  lock (`lockedStore`) holds the currency lock (409) and the
-  overlapping-bill check (409). The first currency can be set with
-  expenses present (RP-151). Catalogue entries pulled forward for
-  parity (`serendip expenses|budgets …`, `serendip cost settings
-  get|set`); T020 may regroup them.
-- **Done: T009** `ab394b4` (#461, closed; epic ticked):
-  `reconcile.ResourceSampler` and `openchoreo.Sampler` (pods and claims
-  to Deployments by the `openchoreo.dev/component` and `…/environment`
-  labels; `effectiveRequest`). Checked on the L480 (6 of 6 Deployments)
-  and on kind (10 of 10; 5 orphaned spec-014 pods unattributed, as
-  they should be). RP-152 logged.
-- **Done: T010** `c8ab55b`, kind check `049e8cc` (#462, closed; epic
-  ticked): `reconcile.CostCollector`, `store.CostNoNode` for claims with
-  no node, and a fixed platform-namespace list in `wiring.go` (RP-153,
-  plan decision 7 amended). On kind, criteria 9, 11, 14, 15 and 7 pass
-  (`verification.md`); 14's Approvals step wasn't exercised.
-- **Done: T011** `bd5bfba` + `2f14742` (#463, closed; epic ticked):
-  `reconcile.UsageReader` and `CostUse` (a read 2 minutes after an hour
-  closes, one retry an hour later for a failure, not Ready, or a partial
-  answer), `CostStore.SetUsed` with the exact `cost.Split`, and the
-  openchoreo provider's two grouped PromQL queries. Both reviews' findings
-  were fixed. On kind, criterion 12 passes (`verification.md`). The "use
-  above request" mark is query-time, carried to T018. RP-154.
-- `t030b` is deleted (cascade, 2026-12-05; its pod went in a minute).
-- **Done: T012** `3edfecd` (#464, closed; epic ticked):
-  `CostCollector.Retention`, the daily pass in `Tick`
-  (`core/reconcile/costretention.go`), `MonthsBefore`, and the test-only
-  `SERENDIP_COST_ROLLUP_AFTER`. On kind, the 00:30Z pass on 12-06 rolled
-  2026-12-05 up, and the day matches its hours (`verification.md`).
-- **Done: T013** `96d3f4d` (#465, closed; epic ticked): delivery
-  records opened in the transaction of each person's Deployment write
-  (`writeDeployment`, `store.TxUpdater`/`UpdateIn`); the template create
-  opens one per Deployment; an undeploy, direct or by cascade,
-  supersedes in the sqlite store's `Delete`. RP-155 (**T019 must check
-  it**). A `bug` issue tracks `TestMaskClassesLinear`'s flake under a
-  full parallel run.
-- **Done: T014** `46e4a9c` + fixes `0f1232d`, `9a0db23`, `1d3d4b8`
-  (#466, closed): the `DeliveryTracker` and the provider's `rollout.go`.
-  Criterion 23 passes on kind (`verification.md`). The kind check found
-  that right after a write the platform still shows the previous
-  rollout, giving a false failure, an early Ready, and a never-run
-  release offered for rollback. The provider now reads a failure only
-  once the platform's chain has caught up, and confirms a Ready by the
-  workload's rollout (`RolloutPending`); RP-159. Comparing pod times was
-  dropped: the kind node's clock ran 13 s ahead of the host's.
-- **Done: T015** `2b9e401` (#467, closed): `BuildStatus.committedAt`,
-  a deploy's build found by image. On kind a live build of `t014-pub`
-  recorded it and its deploy's record got the build and the time;
-  RP-157.
-- **T016** `6516713` (#468): the audit-log backfill ran at the
-  restart (15 deploys, 11 ms) and the rebuilt deploys have no ready
-  time. On a copy of the L480's store: 7 ms, 596 audit rows, 6 deploys
-  (`~/l480-store/l480-store.db` on the desktop). RP-158. Finished with
-  T019 (below).
-- **Done: T017** (#469): the M3 and M4 review. contract-guardian PASS,
-  no must-fix from go-reviewer, and its cheap findings are fixed (the
-  sampler skips an unreadable object, `Advance` won't put a later
-  outcome on a superseded record, and the collector logs more). Notes
-  in `tasks.md`.
-- **Done: T018** `fdc3263` + kind fix (#470, closed; epic ticked):
-  `core/cost/analysis.Analyze` (a subpackage: `core/store` imports
-  `core/cost`), `GET /v1/costs` (decided at `scope` by `targetCostScope`)
-  and `GET /v1/costs/nodes`; catalogue `cost_analysis`/`cost_nodes`
-  pulled forward; RP-160. Criterion 17 passes on kind, and criterion 9
-  holds through the query (`verification.md`). Kind keys: `t014-reader`
-  is Reader at `/`, `t014-contrib` Contributor on t014-builds and t029.
-- **Done: T019** (#471): `GET /v1/deliveries` and `GET
-  /v1/insights/delivery` (`api/delivery_handler.go`), decided at the
-  Application or Project (`targetDeliveryScope`, action
-  `serendip/deliveries/read`); `delivery.Affects` and
-  `resource.Pipeline.Last` in core; catalogue `delivery_insights` /
-  `delivery_records` pulled forward; RP-155 checked, RP-161 logged.
-  Notes in `tasks.md`.
-- **Done: T016** (#468, closed): "not counted" passed on kind through
-  T019's routes (`verification.md`); rebuilt records' outcome now reads
-  `unknown`, checked on kind after the 09:32 restart (`serendipd` on
-  kind runs the T020 build).
-- **Done: T020** (#472): the CLI groups `serendip cost expense …` and
-  `serendip budget …` (plan decision 20); "an" before a vowel in every
-  kind's summaries; `cmd/serendip/insights_test.go`. Criterion 31's
-  CLI and MCP part passes on kind as admin (`verification.md`). The test
-  CLI is now `~/.serendip-t018/bin/serendip.exe` (the old scratchpad
-  copy was gone); `cli-login.mjs`, `t023-api.sh` and `t023-mcp.py` point
-  at it.
-- **Done: T021** (#473): the M5 review. contract-guardian PASS;
-  go-reviewer found no must-fix, and its findings are fixed:
-  - scope leaks in the cost groups and the delivery records, and in
-    their 400s;
-  - bounded reads (`DeliveryQuery.Limit`, `ResourcesExisting`);
-  - a shared `dayPeriod` and `failQuery`.
-
-  RP-161 amended, RP-162 added. Notes in `tasks.md`.
-- **Done: T022** `bf05cc6`, fixes `a75d3a7` and `2439268`, write-up
-  `9d67317` (#474, closed; epic ticked): the budget evaluator on the
-  collector's hook, which now gets the sample's time. Criteria 19 and 32
-  pass on kind: one `serendip.budget.v1` send at the 07:00Z crossing,
-  none at 08:00Z, recorded as sent on the budget (`verification.md`).
-- **Code review over T022–T024** (`c8b382d..a75d3a7`): 9 findings, all
-  fixed with tests that fail without them (`2439268` core, `7abe98b`
-  console). contract-guardian PASS.
-- **Done: T023 and T024** (#475, #476, closed; epic ticked; write-up
-  `594bdcc`): the Costs page, a Project's Costs and Insights tabs, the
-  Application's cost and Insights cards, `DailyBars`/`BudgetMeter`, the
-  JS budget at 176 KiB (RP-164; now 162.8). Checked by eye on kind from
-  screenshots (`~/.serendip-t018/t030/t023/shots.mjs`, `links.mjs`):
-  the first pass found 8 problems, all fixed (`fadddae`, `a286fda`,
-  `ce3bd94`) and seen again. A platform Incident is neither shown to
-  nor counted for a reader without access (`t014-contrib`).
-- **Done: T025** (#477): the L480 measured and re-run; summary in
-  `profiles/edge-1/bench/results/2026-12-06-spec030-cost/summary.md`.
-  Sample CPU (RP-165) and idle memory (RP-166) accepted, **optimise
-  later**. Criteria 9, 11, 15, 17, 23 pass live.
-- **Done: T026** (#478, closed; epic ticked): the docs. ADR 0028
-  Accepted with the measured figures; operations.md, resource-model.md,
-  authorization.md, build-vs-adopt.md; RP-168 and RP-169 (the plan's
-  RP-B, E, G). docs-keeper: no drift.
-- **Next: T027 (close the spec):** merge `main` into `spec-030`,
-  `verification.md`'s summary (criteria 1–36), epic #71 DONE, check
-  every task issue closed, open the PR as Yasindu007, ask the user
-  before merging.
-  - **L480 state:** spec 030 is its service (binary in
-    `~/.serendip/bin`, the spec-029 one in `~/old-serendip-2026-12-06/`
-    with the store backup). A systemd drop-in
-    `/etc/systemd/system/serendipd.service.d/t030-keys.conf` loads
-    `~/t030/service-keys.env`: `t030-verifier` (Owner at `/`) and
-    `t030-reader` (Reader on t029). `~/t030/api.sh` has `api KEY METHOD
-    PATH [BODY]` (BODY is the 4th argument). The deploy deadline is 15
-    minutes; `t030l` is deleted. No expenses or currency are set.
+**Spec 030: Cost and delivery insights (epic #71, milestone "v1 GA"):
+all 27 tasks done.** Branch `spec-030` (`main` merged in at `481bf82`).
+- **PR #483** (opened by Yasindu007, `Closes #71`). **Merge only when the
+  user says so**, then as `serendipinfra` with a merge commit.
+- `verification.md`'s summary: criteria 1–36 PASS. Criterion 13 (a
+  shared claim) is unit-tested only, because no Component can declare a
+  volume in v1. RP-165 (sample CPU 73 ms) and RP-166 (idle +4.9 MiB)
+  were accepted by the user, **to optimise later**.
+- Epic #71 is rewritten as DONE, and task issues #453–#479 are closed.
+- **After the merge:** this section shrinks to one line under "Done
+  specs", and spec 031 starts (#72).
+- **L480 state:** spec 030 (`6af361b`) is its service. The spec-029
+  binary and the store backup are in `~/old-serendip-2026-12-06/`. A
+  systemd drop-in `/etc/systemd/system/serendipd.service.d/t030-keys.conf`
+  loads `~/t030/service-keys.env`: `t030-verifier` (Owner at `/`) and
+  `t030-reader` (Reader on t029). `~/t030/api.sh` has `api KEY METHOD
+  PATH [BODY]`. The drop-in can go once nothing needs the keys (the user
+  runs it: `sudo`). No expenses or currency are set.
   - API keys: a key actor that was ever assigned isn't made Owner again
     on a later start (`EverAssigned`), so a run by hand needs a new
     actor name.
-- **Kind state for spec 030:** the T022 test data is deleted (budget,
-  channel, expense; the receiver stopped). The currency stays EUR, so
-  the kind cost screens are units only again. `t030c` is deleted
-  (cascade, Approval `01a24a88-aa4b-71de-ac5a-e71fb1df083d`; its pods
-  went within a minute), and the deploy deadline is back to its default
-  of 15 minutes.
+- **Kind state:** the currency is EUR, with no expenses or budgets (the
+  T027 expense is deleted). `t014-pub` in t014-prod was promoted and
+  rolled back in T027, so it runs its earlier release as before.
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
-  and came back after a restart. `git fsck` was clean, and the
-  uncommitted work was redone from a copy on C:. If it happens again,
-  stop writing to D: at once and copy work to C:. Consider checking the
-  drive's health.
+  and came back after a restart. If it happens again, stop writing to D:
+  at once and copy work to C:. Consider checking the drive's health.
 
 **Planned order after 030** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
@@ -228,14 +55,13 @@ epics keep theirs.
 **Fix outside a spec:** PR #481 (merged 2026-12-06, `1451a3a`) puts
 Serendip's logo on ThunderID's sign-in page. Applied on kind; the L480
 gets it from `serendip-identity-redirects` once it runs a build from
-`main` (`docs/architecture/identity.md`). `spec-030` picks it up when
-it's merged with `main`.
+`main` (`docs/architecture/identity.md`). `spec-030` has it (merged).
 PR #482 (merged 2026-12-06, `4c40516`): stale status text (README,
 PRD, GETTING-STARTED, the architecture index) and the CodeRabbit
 post-commit hook's path. The hook never produced a review: it gave WSL
 a `D:/` path since it was set up, and the CLI is signed out (the user
-can run `wsl` then `coderabbit auth login`). `spec-030` still has the
-old hook until it merges `main`.
+can run `wsl` then `coderabbit auth login`). `spec-030` has the fix
+(merged).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
