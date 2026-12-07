@@ -135,6 +135,21 @@ opened as one paced batch, sub-issues of epic #72.
   nodes and 3 with one down: each layer's text and fault tolerance
   (0 at 2 members, 1 at 3), and no input gives an Environment `ha`
   while any layer is single (criterion 16, unit).
+- **Done as (2026-12-07):** `availability.go` and its test (93.5%
+  coverage for the package). Five layers with stable codes
+  (`clusterControlPlane`, `serendipControlPlane`, `platformServices`,
+  `workloads`, `storage`; no product names in core), each with a level,
+  the failures it survives now, a summary and per-package details. The
+  cluster control plane counts healthy members above a majority ("3
+  members, 1 down, tolerates 0 more failures"; under a majority, "the
+  cluster's API is down"). Beyond the plan: `NodeView.Cordoned`
+  (cordoned machines don't count for workloads); storage takes copies
+  per volume, not a flag; workloads take `SingleReplicaComponents` and
+  stay single-instance while any Component has one replica or a local
+  volume (contract-guardian finding 1, fixed); packages not running are
+  reported as such (finding 2, fixed). contract-guardian PASS. A test
+  sweeps node sets, services, tied Components and copies: no Environment
+  is ever `ha`, and a layer is `ha` exactly when it tolerates a failure.
 
 ### T006 [P]: Roles
 

@@ -38,7 +38,9 @@ type NodeView struct {
 	Primary bool
 	// Healthy is the machine's last health; a machine asking to join
 	// isn't yet judged.
-	Healthy     bool
+	Healthy bool
+	// Cordoned machines take no new workloads.
+	Cordoned    bool
 	MemoryBytes int64
 	// DiskType is the reported kind of disk ("nvme", "ssd", "hdd").
 	DiskType string

@@ -1,0 +1,250 @@
+package topology
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/serendip-infra/serendip-infra/core/resource"
+)
+
+// Layer codes: stable, for clients (plan decision 14).
+const (
+	LayerClusterControlPlane  = "clusterControlPlane"
+	LayerSerendipControlPlane = "serendipControlPlane"
+	LayerPlatformServices     = "platformServices"
+	LayerWorkloads            = "workloads"
+	LayerStorage              = "storage"
+)
+
+// ServiceView is one platform package's workloads, as the Compute
+// provider sees them.
+type ServiceView struct {
+	Package string
+	// Nodes are the machines its running replicas are on, one entry per
+	// replica.
+	Nodes []string
+}
+
+// AvailabilityInput is what the availability report is made from.
+type AvailabilityInput struct {
+	// Nodes are the joined machines, with their health; Cordoned ones
+	// take no new workloads.
+	Nodes    []NodeView
+	Services []ServiceView
+	// LocalVolumeComponents counts Components tied to one machine by a
+	// local volume.
+	LocalVolumeComponents int
+	// SingleReplicaComponents counts Components running one replica: a
+	// lost machine stops them until they're rescheduled.
+	SingleReplicaComponents int
+	// StorageCopies is how many machines hold each volume: 1 for local
+	// volumes (v1; replication is spec 032), 0 read as 1.
+	StorageCopies int
+}
+
+// LayerAvailability is one layer's answer.
+type LayerAvailability struct {
+	Layer string                     `json:"layer"`
+	Level resource.AvailabilityLevel `json:"level"`
+	// FaultTolerance is how many more machines the layer survives losing
+	// as it stands now.
+	FaultTolerance int    `json:"faultTolerance"`
+	Summary        string `json:"summary"`
+	// Details are per-item lines (one per platform package).
+	Details []string `json:"details,omitempty"`
+}
+
+// AvailabilityReport is the availability of the platform, per layer, and
+// what that makes of every Environment.
+type AvailabilityReport struct {
+	Layers []LayerAvailability `json:"layers"`
+	// Environment is ha only when every layer is; Reason says which
+	// layers aren't.
+	Environment resource.AvailabilityLevel `json:"environment"`
+	Reason      string                     `json:"reason,omitempty"`
+}
+
+// Availability reports each layer's availability (plan decision 14). It
+// never upgrades: a layer is ha only when it survives losing a machine
+// now, and an Environment only when every layer does. Every Environment
+// depends on every layer in v1 (the Serendip control plane is always one
+// instance), so none is ever ha: honest by construction.
+func Availability(in AvailabilityInput) AvailabilityReport {
+	layers := []LayerAvailability{
+		clusterControlPlane(in.Nodes),
+		serendipControlPlane(in.Nodes),
+		platformServices(in.Services),
+		workloads(in.Nodes, in.LocalVolumeComponents, in.SingleReplicaComponents),
+		storage(in.StorageCopies),
+	}
+	r := AvailabilityReport{Layers: layers, Environment: resource.AvailabilityHA}
+	var single []string
+	for _, l := range layers {
+		if l.Level != resource.AvailabilityHA {
+			single = append(single, l.Layer)
+		}
+	}
+	if len(single) > 0 {
+		r.Environment = resource.AvailabilitySingleInstance
+		r.Reason = "not every layer survives losing a machine: " + strings.Join(single, ", ")
+	}
+	return r
+}
+
+func level(tolerance int) resource.AvailabilityLevel {
+	if tolerance > 0 {
+		return resource.AvailabilityHA
+	}
+	return resource.AvailabilitySingleInstance
+}
+
+// clusterControlPlane: N members tolerate (N-1)/2 failures; with some
+// down, what's left above a majority.
+func clusterControlPlane(ns []NodeView) LayerAvailability {
+	l := LayerAvailability{Layer: LayerClusterControlPlane, Level: resource.AvailabilitySingleInstance}
+	members := controlPlane(ns)
+	n := len(members)
+	healthy := 0
+	for _, m := range members {
+		if m.Healthy {
+			healthy++
+		}
+	}
+	quorum := n/2 + 1
+	switch {
+	case n == 0:
+		l.Summary = "no control-plane member has joined"
+		return l
+	case healthy < quorum:
+		l.Summary = fmt.Sprintf("%d members, %d down: under a majority, the cluster's API is down", n, n-healthy)
+		return l
+	case n == 1:
+		l.Summary = "single member on " + members[0].ID + ", tolerates 0 failures"
+		return l
+	}
+	l.FaultTolerance = healthy - quorum
+	l.Level = level(l.FaultTolerance)
+	if healthy == n {
+		l.Summary = fmt.Sprintf("%d members, tolerates %d %s", n, l.FaultTolerance, failures(l.FaultTolerance))
+	} else {
+		l.Summary = fmt.Sprintf("%d members, %d down, tolerates %d more %s", n, n-healthy, l.FaultTolerance, failures(l.FaultTolerance))
+	}
+	return l
+}
+
+func failures(k int) string {
+	if k == 1 {
+		return "failure"
+	}
+	return "failures"
+}
+
+// serendipControlPlane: serendipd is always one instance, on the primary.
+func serendipControlPlane(ns []NodeView) LayerAvailability {
+	l := LayerAvailability{Layer: LayerSerendipControlPlane, Level: resource.AvailabilitySingleInstance}
+	p, ok := primaryOf(ns)
+	switch {
+	case !ok:
+		l.Summary = "single instance"
+	case !p.Healthy:
+		l.Summary = "single instance on " + p.ID + " (down)"
+	default:
+		l.Summary = "single instance on " + p.ID
+	}
+	return l
+}
+
+// platformServices: a package survives losing a machine only when its
+// replicas are on two or more machines; the layer is the weakest package.
+func platformServices(svcs []ServiceView) LayerAvailability {
+	l := LayerAvailability{Layer: LayerPlatformServices, Level: resource.AvailabilitySingleInstance}
+	if len(svcs) == 0 {
+		l.Summary = "no platform services reported"
+		return l
+	}
+	sorted := slices.Clone(svcs)
+	slices.SortFunc(sorted, func(a, b ServiceView) int { return strings.Compare(a.Package, b.Package) })
+	minTol, singles, stopped := -1, 0, 0
+	for _, s := range sorted {
+		on := slices.Compact(slices.Sorted(slices.Values(s.Nodes)))
+		tol := max(len(on)-1, 0)
+		switch {
+		case len(s.Nodes) == 0:
+			l.Details = append(l.Details, s.Package+": not running")
+		case len(s.Nodes) > 1 && len(on) == 1:
+			l.Details = append(l.Details, fmt.Sprintf("%s: %d instances, all on %s", s.Package, len(s.Nodes), on[0]))
+		case len(on) == 1:
+			l.Details = append(l.Details, s.Package+": single instance on "+on[0])
+		default:
+			l.Details = append(l.Details, fmt.Sprintf("%s: %d instances on %s", s.Package, len(s.Nodes), strings.Join(on, ", ")))
+		}
+		switch {
+		case len(s.Nodes) == 0:
+			stopped++
+		case tol == 0:
+			singles++
+		}
+		if minTol < 0 || tol < minTol {
+			minTol = tol
+		}
+	}
+	l.FaultTolerance = minTol
+	l.Level = level(minTol)
+	var parts []string
+	if stopped > 0 {
+		parts = append(parts, fmt.Sprintf("%d of %d packages not running", stopped, len(sorted)))
+	}
+	if singles > 0 {
+		parts = append(parts, fmt.Sprintf("%d of %d packages single instance", singles, len(sorted)))
+	}
+	if len(parts) > 0 {
+		l.Summary = strings.Join(parts, "; ")
+	} else {
+		l.Summary = fmt.Sprintf("every package on 2 or more machines, tolerates %d %s", minTol, failures(minTol))
+	}
+	return l
+}
+
+// workloads: how many machines can take workloads, how many Components
+// can't move off theirs, and how many stop with their machine. It's ha
+// only when every Component has a second replica and can move.
+func workloads(ns []NodeView, tied, oneReplica int) LayerAvailability {
+	l := LayerAvailability{Layer: LayerWorkloads}
+	can := 0
+	for _, n := range ns {
+		if n.Healthy && !n.Cordoned {
+			can++
+		}
+	}
+	nodes := "nodes"
+	if can == 1 {
+		nodes = "node"
+	}
+	l.Summary = fmt.Sprintf("can run on %d %s", can, nodes)
+	if tied > 0 {
+		l.Summary += fmt.Sprintf("; %d %s tied to one node by %s volumes", tied, plural(tied, "Component", "Components"), plural(tied, "its", "their"))
+	}
+	if oneReplica > 0 {
+		l.Summary += fmt.Sprintf("; %d %s one replica", oneReplica, plural(oneReplica, "Component runs", "Components run"))
+	}
+	if tied == 0 && oneReplica == 0 {
+		l.FaultTolerance = max(can-1, 0)
+	}
+	l.Level = level(l.FaultTolerance)
+	return l
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
+func storage(copies int) LayerAvailability {
+	if copies > 1 {
+		return LayerAvailability{Layer: LayerStorage, Level: resource.AvailabilityHA, FaultTolerance: copies - 1, Summary: fmt.Sprintf("replicated, %d copies of each volume", copies)}
+	}
+	return LayerAvailability{Layer: LayerStorage, Level: resource.AvailabilitySingleInstance, Summary: "local, tied to one node"}
+}
