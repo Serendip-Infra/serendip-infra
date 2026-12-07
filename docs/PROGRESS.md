@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-07 (spec 031: T001–T008 done; T009 next)
+Last updated: 2026-12-07 (spec 031: T001–T009 done; T010 next)
 
 ## Current phase
 
@@ -29,12 +29,15 @@ etcd, joins are verified from the cluster's side.
   Onboarding roles; node actions Owner-only), T007 (`fa8d699`, node
   credentials, `NewNodeStores`, migration 0014, RP-177), T008
   (`e2d9270`, approval executors for join/drain/remove/apply,
-  `CheckRemove`; not wired into `serendipd` until T019). **M1 closed:** go-reviewer
+  `CheckRemove`; not wired into `serendipd` until T019), T009
+  (`910e363`, `snode_` tokens in the middleware, `nodeGate`, the six
+  agent route rules with 501 placeholders, `issueNodeAgent`). **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** M3 (API): T009 (node credential, middleware, `nodeGate`)
-  uses `ResolveNodeCredential`/`NodeTokenPrefix`; T011 uses
+- **Next:** T010 (the agent channel): replace `agentChannelPending`
+  with the real handlers on the routes `agentRouteRules` names, and
+  call `issueNodeAgent` in the redemption transaction. T011 uses
   `IssueNodeCredentialIn`, `NewNodeStores` and `reconcile.CheckRemove`
   (its `ErrRemoveRefused` → 409).
 - **Carried to later tasks** (in their Verify lines): T010 calls
@@ -45,12 +48,13 @@ etcd, joins are verified from the cluster's side.
   `WithNodeVerbs` (until then `serendipd` fails every verb but delete);
   T021 re-runs `CheckRemove` before draining and records a failed
   removal on the Node.
-- **Decided beyond the plan (tell the user):** a cordoned worker isn't
+- **Decided beyond the plan (tell the user):** the agent routes refuse
+  everyone but a node, an Owner at `/` included (T009); a cordoned worker isn't
   promoted in the HA plan; a node principal holds only Node Agent, at
   its own Node; an AI agent may hold Node Onboarding (joins still wait
   for a person).
 - **GitHub:** the 29 task issues exist (#484 = T001 … #512 = T029),
-  sub-issues of #72. #484–#489 closed by hand (the branch isn't
+  sub-issues of #72. #484–#492 closed by hand (the branch isn't
   merged); epic #72's body is in epic #1's layout, ticked per task.
   Per task from now on: commit with `Closes #N`, push, close the issue,
   tick the epic, one write a minute.
