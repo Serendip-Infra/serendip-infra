@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-07 (spec 031: T001 done, T002 next)
+Last updated: 2026-12-07 (spec 031: T001–T004 done, T005 next)
 
 ## Current phase
 
@@ -21,17 +21,27 @@ Last updated: 2026-12-07 (spec 031: T001 done, T002 next)
 `main` `db3ec40`), pushed. Spec, plan and tasks approved 2026-12-07;
 plan **Amendment 1** (after T001) approved too: the agent never calls
 etcd, joins are verified from the cluster's side.
-- **Done:** T001 (`e39e04b`, K3s POC on Google Cloud; results in
-  `verification.md`).
-- **Next:** T002 (`profiles/small-3/` README + Google Cloud scripts),
-  then M1 (T003–T006).
-- **GitHub, pending:** a paced background script
-  (`open_031_tasks.sh` in the session scratchpad; resumable, skips
-  existing issues) was opening the 29 task issues (#484 = T001, #498 =
-  T015 at 15:15). If it stopped (a `/clear` or a reap), rerun it, or
-  open the rest the same way. Then: close #484 (T001's commit says
-  "Closes #484" but the branch isn't merged), and rewrite epic #72's
-  body in epic #1's layout with the checklist and sub-issue numbers.
+- **Done:** T001 (`e39e04b`, K3s POC), T002 (`d85a4f9`,
+  `profiles/small-3/`), T003 (`2de5b85`, the Node, JoinInvitation,
+  NodeOperation and TopologyPlan kinds, approval verbs, node principal,
+  nodeHealth), T004 (`16e06c3`, `core/topology`). Each task's "Done as"
+  is in `tasks.md`.
+- **Next:** T005 (`core/topology/availability.go`), T006 (roles), then
+  the go-reviewer pass that closes M1.
+- **Carried to later tasks:** T011's Verify now includes "no answer
+  carries an invitation's `codeHash`" (T003 review). Until T008, the
+  approval reconciler fails every verb but delete.
+- **GitHub:** the 29 task issues exist (#484 = T001 … #512 = T029),
+  sub-issues of #72. #484–#487 closed by hand (the branch isn't
+  merged); epic #72's body is in epic #1's layout, ticked per task.
+  Per task from now on: commit with `Closes #N`, push, close the issue,
+  tick the epic, one write a minute.
+- **PR #513** (`fix-backfill-flaky`, opened by Yasindu007): fixes
+  `TestBackfillDeliveries`, which failed about 1 run in 5 (b's create
+  and update in one millisecond). Awaiting the user's merge permission.
+  Until it's merged, that test can fail on `spec-031`; it's not ours.
+  `gh`'s active account is serendipinfra: switch to Yasindu007 only to
+  open a PR (`gh auth switch -u Yasindu007`), then back.
 - **Test beds:** Google Cloud trial, project `serendip-test-517008`
   (account `serendipinfra@gmail.com`, $10 budget alert excluding
   credits; never upgrade; delete VMs after each use; nothing is running
