@@ -3,6 +3,7 @@ package resource
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"slices"
 	"strings"
 	"time"
@@ -19,12 +20,36 @@ const KindApproval Kind = "Approval"
 // it expires.
 const ApprovalTTL = 24 * time.Hour
 
-// ApprovalVerb is the destructive action an approval is for. Only delete
-// exists today; scale-to-zero, drain and volume operations join it when
-// the API has them.
+// ApprovalVerb is the action an approval is for: a destructive one
+// (constitution 5), or one a person must always allow (spec 031: a
+// machine joining, a topology plan).
 type ApprovalVerb string
 
-const ApprovalVerbDelete ApprovalVerb = "delete"
+const (
+	ApprovalVerbDelete ApprovalVerb = "delete"
+	// ApprovalVerbJoin lets a Node that asked to join do so, in the role
+	// and on the address the approval names (spec 031).
+	ApprovalVerbJoin ApprovalVerb = "join"
+	// ApprovalVerbDrain moves every pod off a Node.
+	ApprovalVerbDrain ApprovalVerb = "drain"
+	// ApprovalVerbRemove takes a Node out of the cluster and uninstalls
+	// the cluster from its machine.
+	ApprovalVerbRemove ApprovalVerb = "remove"
+	// ApprovalVerbApply runs a TopologyPlan.
+	ApprovalVerbApply ApprovalVerb = "apply"
+)
+
+// approvalVerbTargets are the kinds each verb other than delete may
+// target. Delete targets any deletable kind.
+var approvalVerbTargets = map[ApprovalVerb]Kind{
+	ApprovalVerbJoin:   KindNode,
+	ApprovalVerbDrain:  KindNode,
+	ApprovalVerbRemove: KindNode,
+	ApprovalVerbApply:  KindTopologyPlan,
+}
+
+// MaxAcknowledgedVolumes bounds a remove's acknowledged volumes.
+const MaxAcknowledgedVolumes = 100
 
 // ApprovalPhase is where an approval is in its lifecycle.
 type ApprovalPhase string
@@ -53,6 +78,20 @@ type ApprovalAction struct {
 	Verb    ApprovalVerb `json:"verb"`
 	Target  Scope        `json:"target"`
 	Cascade bool         `json:"cascade,omitempty"`
+	// Role and Address are a join's: what the Node joins as, and the
+	// address the cluster reaches it on.
+	Role    NodeRole `json:"role,omitempty"`
+	Address string   `json:"address,omitempty"`
+	// AcknowledgeVolumes are a remove's: the claims on the Node whose
+	// data the requester accepts losing, by name.
+	AcknowledgeVolumes []string `json:"acknowledgeVolumes,omitempty"`
+}
+
+// Equal reports whether a and b ask for the same action: one open
+// approval per action.
+func (a ApprovalAction) Equal(b ApprovalAction) bool {
+	return a.Verb == b.Verb && a.Target == b.Target && a.Cascade == b.Cascade &&
+		a.Role == b.Role && a.Address == b.Address && slices.Equal(a.AcknowledgeVolumes, b.AcknowledgeVolumes)
 }
 
 // ApprovalSpec is everything a client says about an approval. The rest is
@@ -175,18 +214,62 @@ const (
 // ValidateApprovalSpec checks what a client sent. Whether the caller may
 // request it, and whether the target exists, are answered elsewhere.
 func ValidateApprovalSpec(s ApprovalSpec) error {
-	if s.Action.Verb != ApprovalVerbDelete {
-		return fmt.Errorf("%w: action.verb: %q is not supported (only %q)", ErrValidation, s.Action.Verb, ApprovalVerbDelete)
+	a := s.Action
+	if a.Verb != ApprovalVerbDelete {
+		if _, ok := approvalVerbTargets[a.Verb]; !ok {
+			return fmt.Errorf("%w: action.verb: %q is not supported (delete, join, drain, remove or apply)", ErrValidation, a.Verb)
+		}
 	}
-	t := s.Action.Target
+	t := a.Target
 	if t.IsRoot() || t.Kind == "" || strings.TrimSpace(t.ID) == "" {
 		return fmt.Errorf("%w: action.target: kind and id are required", ErrValidation)
 	}
 	if !idRE.MatchString(t.ID) || t.ID == "." || t.ID == ".." {
 		return fmt.Errorf("%w: action.target.id: invalid ID %q", ErrValidation, t.ID)
 	}
+	if err := validateVerbFields(a); err != nil {
+		return err
+	}
 	if !validText(s.Reason, MaxApprovalReasonLen) {
 		return fmt.Errorf("%w: reason: at most %d characters, no control characters", ErrValidation, MaxApprovalReasonLen)
+	}
+	return nil
+}
+
+// validateVerbFields checks that each verb carries its own fields and
+// no other verb's.
+func validateVerbFields(a ApprovalAction) error {
+	if want, ok := approvalVerbTargets[a.Verb]; ok && a.Target.Kind != want {
+		return fmt.Errorf("%w: action.target: %s targets a %s", ErrValidation, a.Verb, want)
+	}
+	if a.Cascade && a.Verb != ApprovalVerbDelete {
+		return fmt.Errorf("%w: action.cascade: only a delete cascades", ErrValidation)
+	}
+	if a.Verb == ApprovalVerbJoin {
+		if !a.Role.Valid() {
+			return fmt.Errorf("%w: action.role: a join names controlPlane or worker", ErrValidation)
+		}
+		if net.ParseIP(a.Address) == nil {
+			return fmt.Errorf("%w: action.address: a join names the IP address the cluster reaches the Node on", ErrValidation)
+		}
+	} else if a.Role != "" || a.Address != "" {
+		return fmt.Errorf("%w: action.role and action.address: only a join has them", ErrValidation)
+	}
+	if a.Verb != ApprovalVerbRemove && len(a.AcknowledgeVolumes) > 0 {
+		return fmt.Errorf("%w: action.acknowledgeVolumes: only a remove has them", ErrValidation)
+	}
+	if len(a.AcknowledgeVolumes) > MaxAcknowledgedVolumes {
+		return fmt.Errorf("%w: action.acknowledgeVolumes: at most %d", ErrValidation, MaxAcknowledgedVolumes)
+	}
+	seen := map[string]bool{}
+	for i, v := range a.AcknowledgeVolumes {
+		if !idRE.MatchString(v) || v == "." || v == ".." {
+			return fmt.Errorf("%w: action.acknowledgeVolumes[%d]: not a volume name", ErrValidation, i)
+		}
+		if seen[v] {
+			return fmt.Errorf("%w: action.acknowledgeVolumes: %s is named twice", ErrValidation, v)
+		}
+		seen[v] = true
 	}
 	return nil
 }

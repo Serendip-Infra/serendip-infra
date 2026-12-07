@@ -1,5 +1,10 @@
 package resource
 
+import (
+	"net"
+	"time"
+)
+
 const (
 	KindSite    Kind = "Site"
 	KindCluster Kind = "Cluster"
@@ -31,14 +36,136 @@ type ClusterStatus struct {
 
 type Cluster = Resource[ClusterSpec, ClusterStatus]
 
-// NodeSpec has no fields yet -- a Node's meaningful data is what the
-// bootstrap agent observes (NodeStatus), not anything declared up front.
-type NodeSpec struct{}
+// NodeRole is what a joined machine does in the cluster (spec 031 plan
+// decision 2). Azure: an AKS system or user node pool.
+type NodeRole string
 
-// NodeStatus carries hardware facts reported by serendip-agent
-// (docs/architecture/bootstrap-agent.md "Hardware discovery"). Nothing
-// populates these fields in spec 001 -- that's spec 004's job; the shape
-// exists now so the topology planner and later specs have a stable target.
+const (
+	// NodeRoleControlPlane runs the cluster's control plane and is a
+	// member of its replicated datastore.
+	NodeRoleControlPlane NodeRole = "controlPlane"
+	// NodeRoleWorker runs workloads only.
+	NodeRoleWorker NodeRole = "worker"
+)
+
+// Valid reports whether r is a known role.
+func (r NodeRole) Valid() bool { return r == NodeRoleControlPlane || r == NodeRoleWorker }
+
+// NodeSpec is what a Node should be. Every field is written by the
+// server: the role and address by an executed join Approval (or a
+// topology plan step), Schedulable by cordon and uncordon, Remove by an
+// executed remove Approval. A client never writes a Node directly.
+type NodeSpec struct {
+	Role NodeRole `json:"role,omitempty"`
+	// Address is the IP the cluster reaches the machine on, confirmed at
+	// join.
+	Address string `json:"address,omitempty"`
+	// Schedulable is false while the Node is cordoned. Nil means true.
+	Schedulable *bool `json:"schedulable,omitempty"`
+	// Drain asks for every pod to be moved off (an executed drain
+	// Approval).
+	Drain bool `json:"drain,omitempty"`
+	// Remove asks for the machine to leave the cluster (an executed
+	// remove Approval).
+	Remove bool `json:"remove,omitempty"`
+}
+
+// IsSchedulable reports whether new pods may land on the Node.
+func (s NodeSpec) IsSchedulable() bool { return s.Schedulable == nil || *s.Schedulable }
+
+// NodePhase is where a Node is between its invitation and its removal.
+type NodePhase string
+
+const (
+	// NodeRequested: the agent redeemed an invitation and reported; the
+	// join waits for its Approval.
+	NodeRequested NodePhase = "Requested"
+	// NodeRejected: the join was rejected or expired. Nothing was
+	// installed, and the credential is revoked.
+	NodeRejected NodePhase = "Rejected"
+	NodeJoining  NodePhase = "Joining"
+	NodeJoined   NodePhase = "Joined"
+	NodeDraining NodePhase = "Draining"
+	NodeRemoving NodePhase = "Removing"
+	// NodeRemoved: the machine left; the record stays for history.
+	NodeRemoved NodePhase = "Removed"
+	// NodeFailed: a join or removal stopped; the conditions say where.
+	NodeFailed NodePhase = "Failed"
+)
+
+// Valid reports whether p is a known phase.
+func (p NodePhase) Valid() bool {
+	switch p {
+	case NodeRequested, NodeRejected, NodeJoining, NodeJoined, NodeDraining, NodeRemoving, NodeRemoved, NodeFailed:
+		return true
+	}
+	return false
+}
+
+// Datastore kinds a control-plane member reports. The names are generic:
+// "embedded" is the cluster's own single-file store, "replicated" the
+// one control-plane members share.
+const (
+	DatastoreEmbedded   = "embedded"
+	DatastoreReplicated = "replicated"
+)
+
+// NodeReport is what the machine's agent reported about itself.
+type NodeReport struct {
+	OS            string   `json:"os,omitempty"`
+	Kernel        string   `json:"kernel,omitempty"`
+	Arch          string   `json:"arch,omitempty"`
+	Hostname      string   `json:"hostname,omitempty"`
+	Addresses     []string `json:"addresses,omitempty"`
+	DNSServers    []string `json:"dnsServers,omitempty"`
+	FreeDiskBytes int64    `json:"freeDiskBytes,omitempty"`
+	// ClusterInstalled is true when the machine already runs a
+	// Kubernetes install (only an adoption may proceed then).
+	ClusterInstalled bool `json:"clusterInstalled,omitempty"`
+	// ControlPlaneInstance is the instance ID of a Serendip control plane
+	// running on this machine, if any: matching serendipd's own marks
+	// the primary.
+	ControlPlaneInstance string `json:"controlPlaneInstance,omitempty"`
+	// ReachesPrimary is the agent's check that the primary's cluster API
+	// answers from this machine, on each address it tried.
+	ReachesPrimary map[string]bool `json:"reachesPrimary,omitempty"`
+	AgentVersion   string          `json:"agentVersion,omitempty"`
+}
+
+// CompatibilityFinding is one compatibility check's result (spec 031 plan decision 9).
+// Code is stable, for clients; Message is for people.
+type CompatibilityFinding struct {
+	Code     string `json:"code"`
+	OK       bool   `json:"ok"`
+	Blocking bool   `json:"blocking,omitempty"`
+	Message  string `json:"message"`
+}
+
+// NodeRecommendation is the planner's suggested role, with its reasons.
+// PlanID names a TopologyPlan when the recommendation is a plan rather
+// than a plain join (the third node's HA plan).
+type NodeRecommendation struct {
+	Role    NodeRole `json:"role"`
+	Reasons []string `json:"reasons,omitempty"`
+	PlanID  string   `json:"planId,omitempty"`
+}
+
+// NodeMembership is what the cluster shows about a control-plane member,
+// read from the cluster's side (spec 031 plan Amendment 1): never from
+// the joining machine's own say-so.
+type NodeMembership struct {
+	// Member is true when the cluster lists the Node as a member of its
+	// replicated datastore.
+	Member bool `json:"member,omitempty"`
+	// ActivePeers and HasLeader are the member's own view, sent in its
+	// agent's heartbeat.
+	ActivePeers int  `json:"activePeers,omitempty"`
+	HasLeader   bool `json:"hasLeader,omitempty"`
+}
+
+// NodeStatus is recorded by the server: the agent's reports, the
+// cluster's view, and the Node's place in its lifecycle. The hardware
+// fields are spec 001's and keep their names.
 type NodeStatus struct {
 	Status
 	CPUCores              int    `json:"cpuCores,omitempty"`
@@ -47,6 +174,61 @@ type NodeStatus struct {
 	DiskBytes             int64  `json:"diskBytes,omitempty"`
 	NetworkMbps           int    `json:"networkMbps,omitempty"`
 	VirtualizationSupport bool   `json:"virtualizationSupport,omitempty"`
+
+	Phase NodePhase `json:"phase,omitempty"`
+	// Primary marks the machine that runs Serendip's control plane.
+	Primary        bool                   `json:"primary,omitempty"`
+	Report         *NodeReport            `json:"report,omitempty"`
+	Compatibility  []CompatibilityFinding `json:"compatibility,omitempty"`
+	Recommendation *NodeRecommendation    `json:"recommendation,omitempty"`
+	// InvitationID is the JoinInvitation the machine redeemed.
+	InvitationID string `json:"invitationId,omitempty"`
+	// ClusterName and ClusterUID are the cluster's own Node object.
+	ClusterName string `json:"clusterName,omitempty"`
+	ClusterUID  string `json:"clusterUid,omitempty"`
+	// Ready is the cluster's Ready condition: True, False or Unknown.
+	Ready string `json:"ready,omitempty"`
+	// Datastore is DatastoreEmbedded or DatastoreReplicated, for a
+	// control-plane member.
+	Datastore      string          `json:"datastore,omitempty"`
+	Membership     *NodeMembership `json:"membership,omitempty"`
+	ClusterVersion string          `json:"clusterVersion,omitempty"`
+	LastHeartbeat  time.Time       `json:"lastHeartbeat,omitzero"`
+	AgentVersion   string          `json:"agentVersion,omitempty"`
 }
 
 type Node = Resource[NodeSpec, NodeStatus]
+
+// Node condition types.
+const (
+	// NodeConditionHealthy: the agent's heartbeat is recent and the
+	// cluster reports the Node Ready.
+	NodeConditionHealthy = "Healthy"
+	// NodeConditionAgentConnected: the agent sent a heartbeat recently.
+	NodeConditionAgentConnected = "AgentConnected"
+	// NodeConditionSettingsDrift: the machine's cluster settings differ
+	// from the cluster's.
+	NodeConditionSettingsDrift = "SettingsDrift"
+)
+
+// ValidateNodeSpec checks a Node's spec as the server writes it.
+func ValidateNodeSpec(s NodeSpec) error {
+	if s.Role != "" && !s.Role.Valid() {
+		return invalid("role: controlPlane or worker")
+	}
+	if s.Address != "" && net.ParseIP(s.Address) == nil {
+		return invalid("address: an IP address")
+	}
+	if s.Remove && s.Role == "" {
+		return invalid("remove: a Node that never joined is rejected, not removed")
+	}
+	return nil
+}
+
+// ValidateNode checks a Node's envelope: it belongs to the platform.
+func ValidateNode(m Metadata, s NodeSpec) error {
+	if len(m.OwnerRefs) != 0 {
+		return invalid("metadata.ownerRefs: a Node belongs to the platform (no owner)")
+	}
+	return ValidateNodeSpec(s)
+}

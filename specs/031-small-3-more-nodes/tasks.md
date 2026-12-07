@@ -88,6 +88,18 @@ opened as one paced batch, sub-issues of epic #72.
   each verb's valid and invalid bodies, each kind's validation, and the
   JSON shape of each (golden strings, as the approval tests do).
 
+- **Done as (2026-12-07):** the four kinds and validators in
+  `core/resource` (`infra.go`, `joininvitation.go`, `nodeoperation.go`,
+  `topologyplan.go`); `ApprovalAction` gained `role`, `address`,
+  `acknowledgeVolumes` and an `Equal` (the API compared actions with
+  `==`); `CompatibilityFinding` (investigations already have a
+  `Finding`). contract-guardian PASS; its findings fixed here: each
+  operation parameter is checked by what it is (a bare `https://host:port`
+  server URL, an IP, a version, a path), results are limited to each
+  type's keys and the token operations report none; `codeHash` redaction
+  moved to T011's Verify. Until T008, the approval reconciler fails any
+  verb but delete, so a new-verb request can't act.
+
 ### T004: `core/topology`: compatibility, recommendation, plans
 
 - **Do:** `Compatibility` (decision 9's findings), `Recommend`, `PlanHA`,
@@ -196,7 +208,8 @@ opened as one paced batch, sub-issues of epic #72.
   Node Onboarding as criterion 24; cordon audited without an approval
   (criterion 18, unit); a `drain` asked by an agent waits for a person,
   by an Owner is decided by policy (criterion 19, unit); `deleteactions_test`
-  and the route-table test pass.
+  and the route-table test pass; no answer about an invitation carries
+  its `codeHash` (T003 review finding 2).
 
 ### T012 [A]: CLI and MCP through the catalogue
 

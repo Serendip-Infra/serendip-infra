@@ -92,7 +92,7 @@ func TestValidateCondition(t *testing.T) {
 		{"trace errors window", traceErrs(1, 61), false, "1 to 60"},
 		{"error rate type without block", resource.AlertCondition{Type: resource.ConditionTypeRequestErrorRate, TraceErrors: &resource.TraceErrorsCondition{WindowMinutes: 1}}, false, "requestErrorRate is required"},
 		{"two new blocks", resource.AlertCondition{Type: resource.ConditionTypeTraceErrors, TraceErrors: &resource.TraceErrorsCondition{WindowMinutes: 1}, RequestLatency: &resource.RequestLatencyCondition{Percentile: 95, AboveMs: 1, WindowMinutes: 1}}, false, "exactly one"},
-		{"unknown type", resource.AlertCondition{Type: "slo", TraceErrors: &resource.TraceErrorsCondition{WindowMinutes: 1}}, false, "requestLatency or traceErrors"},
+		{"unknown type", resource.AlertCondition{Type: "slo", TraceErrors: &resource.TraceErrorsCondition{WindowMinutes: 1}}, false, "requestLatency, traceErrors or nodeHealth"},
 		{"none set", resource.AlertCondition{Type: resource.ConditionTypeMetric}, false, "exactly one"},
 		{"two set", resource.AlertCondition{Type: resource.ConditionTypeRestarts, Restarts: &resource.RestartsCondition{WindowMinutes: 1}, LogMatch: &resource.LogMatchCondition{Text: "x", WindowMinutes: 1}}, false, "exactly one"},
 		{"type mismatch", resource.AlertCondition{Type: resource.ConditionTypeMetric, Restarts: &resource.RestartsCondition{WindowMinutes: 1}}, false, "metric is required"},
