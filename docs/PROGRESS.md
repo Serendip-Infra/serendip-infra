@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-07 (spec 031: T001–T009 done; T010 next)
+Last updated: 2026-12-07 (spec 031: T001–T010 done; T011 next)
 
 ## Current phase
 
@@ -31,30 +31,40 @@ etcd, joins are verified from the cluster's side.
   (`e2d9270`, approval executors for join/drain/remove/apply,
   `CheckRemove`; not wired into `serendipd` until T019), T009
   (`910e363`, `snode_` tokens in the middleware, `nodeGate`, the six
-  agent route rules with 501 placeholders, `issueNodeAgent`). **M1 closed:** go-reviewer
+  agent route rules, `issueNodeAgent`), T010 (`cd7963a`, the agent
+  channel: `SERENDIP_AGENT_ADDR`/`SERENDIP_AGENT_BINARIES` listener,
+  redemption, the six agent routes, in-memory join tokens, `/healthz`
+  instance ID with migration 0015; RP-170, RP-178, RP-179). **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T010 (the agent channel): replace `agentChannelPending`
-  with the real handlers on the routes `agentRouteRules` names, and
-  call `issueNodeAgent` in the redemption transaction. T011 uses
-  `IssueNodeCredentialIn`, `NewNodeStores` and `reconcile.CheckRemove`
-  (its `ErrRemoveRefused` → 409).
-- **Carried to later tasks** (in their Verify lines): T010 calls
-  `ValidateNodeReport` on heartbeats and reports; T011 "no answer
+- **Next:** T011 (node, invitation, plan and availability routes):
+  `POST /v1/joininvitations` makes the code (hash with
+  `resource.InvitationCodeHash`, as redemption does); uses
+  `NewNodeStores` and `reconcile.CheckRemove` (its `ErrRemoveRefused` →
+  409).
+- **Carried to later tasks** (in their Verify lines): T011 "no answer
   carries an invitation's `codeHash`" and "none is stored without
   one"; T014 builds adopt's `settings`
-  from an allowlist; T018 times out a `Claimed` operation; T019 wires
+  from an allowlist; T013 (agent side of T010's review: a Claimed join
+  without its token is reported Failed, reports only on change, no token
+  in progress/results); T018 times out a `Claimed` operation and reads
+  `NodeHeartbeats` with a restart grace (RP-178); T021 `Forget`s a
+  removed Node's heartbeat; T019 wires
   `WithNodeVerbs` (until then `serendipd` fails every verb but delete);
   T021 re-runs `CheckRemove` before draining and records a failed
   removal on the Node.
-- **Decided beyond the plan (tell the user):** the agent routes refuse
+- **Decided beyond the plan (told the user 2026-12-07, T010):** env
+  vars instead of `--agent-listen`/`--agent-binaries`; the console's
+  listener serves no `/v1/agent/*`; heartbeats kept in memory, written
+  on change or every 5 min; node names follow the cluster's rule, a
+  live name is 409. Earlier: the agent routes refuse
   everyone but a node, an Owner at `/` included (T009); a cordoned worker isn't
   promoted in the HA plan; a node principal holds only Node Agent, at
   its own Node; an AI agent may hold Node Onboarding (joins still wait
   for a person).
 - **GitHub:** the 29 task issues exist (#484 = T001 … #512 = T029),
-  sub-issues of #72. #484–#492 closed by hand (the branch isn't
+  sub-issues of #72. #484–#493 closed by hand (the branch isn't
   merged); epic #72's body is in epic #1's layout, ticked per task.
   Per task from now on: commit with `Closes #N`, push, close the issue,
   tick the epic, one write a minute.
