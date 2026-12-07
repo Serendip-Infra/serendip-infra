@@ -216,6 +216,35 @@ opened as one paced batch, sub-issues of epic #72.
   revoked and never after; only the hash is stored (the test reads the
   table); the migration applies to a copy of the L480's store shape
   (the spec-030 test fixture) without loss.
+- **Done as (2026-12-07):** migration `0014_nodes.sql`:
+  `node_credentials` (hash, node, issued, revoked; a partial unique index
+  allows one live credential per node) and
+  `idx_node_operations_node_phase`. `nodecreds.go`: `IssueNodeCredential`
+  (and `…In` a transaction, for T011's redeem), `ResolveNodeCredential`
+  (no cache; refuses unknown, malformed, revoked, or a deleted Node's),
+  `RevokeNodeCredential` (and `…In`). Issuing revokes the node's old
+  credential. Issue and revoke are audited as `NodeCredential` under the
+  Node's ID, with times only. `nodes.go`: `NewNodeStores` (invitations
+  keyed by `codeHash` through `resource.JoinInvitationKey`, so redeem
+  finds a code by index and two can't share one) and `NodeOperationsFor`
+  (oldest first, `INDEXED BY`; the test pins the plan). RP-177: operations
+  and revoked credentials are kept for ever, for now.
+  - Verified: `go test ./core/store/...` and `./core/...` pass. The
+    fixture test (`migration0014_test.go`) builds a spec-030 store
+    (hardware-only Node, assignment, principal, cost hours, snapshot,
+    delivery), takes 0014 out, re-applies it: every row of every table is
+    unchanged. Also run once on a real copy of the L480's store (SQLite
+    backup API, read-only; copy deleted from the node): schema 13 → 14,
+    12 tables and 5,701 rows unchanged.
+  - contract-guardian: PASS, four low findings or nits.
+    - Fixed: 1. A Rejected or Removed Node's credential is refused even
+      if nobody revoked it (tested).
+    - Carried: 3. An invitation with no `codeHash` has no unique key.
+      In T011's Verify.
+    - Left as is: 2. A Node row deleted directly keeps its credential
+      row live. It resolves to nothing (the join on the Node), and a
+      Node is removed through its phases, which revoke. 4. `INDEXED BY`
+      errors without 0014: deliberate, fail-closed.
 
 ### T008: Approvals: executors by verb
 
@@ -279,7 +308,8 @@ opened as one paced batch, sub-issues of epic #72.
   (criterion 18, unit); a `drain` asked by an agent waits for a person,
   by an Owner is decided by policy (criterion 19, unit); `deleteactions_test`
   and the route-table test pass; no answer about an invitation carries
-  its `codeHash` (T003 review finding 2).
+  its `codeHash` (T003 review finding 2); an invitation is never
+  stored without a `codeHash` (T007 review finding 3).
 
 ### T012 [A]: CLI and MCP through the catalogue
 

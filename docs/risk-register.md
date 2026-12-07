@@ -4340,3 +4340,21 @@ The text below is the T013 record.
   mistaken for a bug.
 - **Revisit:** if Owners forget links often enough that a console hint
   ("this node hasn't been seen for N days") is worth adding.
+
+## RP-177 — NodeOperations and revoked node credentials are kept for ever
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-07 (spec 031 T007).
+- **What:** every NodeOperation stays in the store, and a revoked node
+  credential keeps its row (hash, node, issued, revoked). Neither has a
+  retention pass yet.
+- **Why accepted:** a small-3 cluster makes a handful of operations per
+  join, plan step or removal: tens a year, not thousands. The agent's poll
+  reads a node's Pending operations through
+  `idx_node_operations_node_phase` (migration 0014; the test pins the
+  plan), so the count doesn't slow the 30 s poll. Revoked rows are what an
+  audit asks about ("which credential did this node hold, and when was it
+  revoked?").
+- **Revisit:** when a node's operations reach the hundreds (a busy
+  multi-node install, or automation that re-adopts often), add a retention
+  pass like the incidents' (spec 028), deleting finished operations past a
+  window through an Approval.

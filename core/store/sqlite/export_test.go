@@ -10,3 +10,7 @@ func SetCostStepHook(hook func(step string) error) (restore func()) {
 	costStepHook = hook
 	return func() { costStepHook = old }
 }
+
+// NodeOperationsSQL exposes NodeOperationsFor's query to tests that pin
+// its plan.
+var NodeOperationsSQL = nodeOperationsSQL

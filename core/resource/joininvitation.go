@@ -56,6 +56,11 @@ type JoinInvitationStatus struct {
 
 type JoinInvitation = Resource[JoinInvitationSpec, JoinInvitationStatus]
 
+// JoinInvitationKey is the JoinInvitation store's unique key: its code's
+// hash. Two invitations never share a code, and a redeemed code is found
+// through the key's index rather than by reading every invitation.
+func JoinInvitationKey(i JoinInvitation) string { return i.Status.CodeHash }
+
 // invitationMoves are the legal phase changes; all but Active are final.
 var invitationMoves = map[InvitationPhase][]InvitationPhase{
 	InvitationActive: {InvitationUsed, InvitationExpired, InvitationRevoked},
