@@ -62,6 +62,14 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** `bash -n` and `shellcheck` (if present) clean on each
   script; `deploy.sh --dry-run` prints the gcloud commands with no
   `--address`/external IP and one zone.
+- **Done as (2026-12-07):** `common.sh` (settings, overridable), plus
+  `quota.sh`, `deploy.sh`, `toggle.sh`, `teardown.sh` and a `tunnel.sh`
+  (IAP tunnels; outbound port 22 was blocked during T001). No VM gets an
+  external IP: Cloud NAT gives them downloads, IAP gives SSH. `bash -n`
+  clean on all six (`shellcheck` isn't installed on the desktop);
+  `quota.sh` ran against the project; `deploy.sh --dry-run` creates 3
+  VMs, all in `asia-southeast1-a`, each with `--no-address`, and no
+  external-IP flag.
 
 ## M1: Pure core
 
