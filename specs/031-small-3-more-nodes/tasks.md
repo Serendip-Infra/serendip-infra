@@ -1,0 +1,399 @@
+# Tasks: Spec 031, small-3: more nodes joining
+
+Status: Approved by the user, 2026-12-07, with `plan.md`. Task issues are
+opened as one paced batch, sub-issues of epic #72.
+
+- **[P]** can run beside the task before it.
+- **[A]** can be handed to a subagent (tests, docs).
+- **Order:** milestones in sequence, except M4 (agent) can run beside M3
+  (API) once M2 is done, and M6 (console) beside M5.
+- **Before a commit:** contract-guardian before every commit under
+  `core/` or `providers/`; go-reviewer at the end of M1, M3, M4 and M5.
+- **Each task:** one commit that closes its issue, pushed to `spec-031`.
+- **"Criterion N"** is spec.md's acceptance criterion N; **"decision N"**
+  is plan.md's.
+- **You (the user)** are marked where a step needs you.
+
+## M0: Proof of concept
+
+### T001: K3s POC on disposable VMs
+
+- **Do:** by hand, on three Ubuntu 24.04 VMs (Oracle Arm, or Google
+  Cloud), with K3s at the L480's version and `--flannel-backend=none
+  --disable-network-policy --secrets-encryption` + Cilium as the agent
+  installs it:
+  - a single server with some objects (namespaces, Secrets, a
+    Deployment); stop, copy `state.db*`, convert with `cluster-init`;
+    check every object is still there (U1);
+  - measure K3s's RSS before and after the conversion;
+  - `k3s token create --ttl 30m`: join a worker with it; try a server
+    with it (U2);
+  - join a 2nd and 3rd server with the server token; check members
+    through etcd's API on 2379 with the client certs, JSON gateway or
+    not (U8);
+  - delete a server's Kubernetes Node: is its member removed (U3)?
+  - agent → server: in place, and by uninstall + delete + reinstall
+    (U4, the `node-passwd` issue);
+  - stop K3s on a server: do pods keep serving (U9)?
+- **You:** create the VMs (SSH key only, no public serendipd) and give
+  me their addresses.
+- **Files:** `specs/031-small-3-more-nodes/verification.md` (POC
+  section); a plan amendment if any answer is "no".
+- **Verify:** every U1–U9 row in `plan.md` has a result with the
+  commands and output in `verification.md`, and each "no" has its
+  fallback chosen and approved by the user.
+
+### T002 [A]: `profiles/small-3`: README and Google Cloud scripts
+
+- **Do:** `profiles/small-3/README.md` (K3s and Cilium versions as
+  pinned for edge-1, the node minimums from decision 9, the ports
+  (U7), the budget). `gcp/`: `quota.sh`, `deploy.sh` (3 VMs in one
+  zone, own VPC, firewall between them only, no external IPs, 50 GB
+  pd-balanced, nightly stop schedule), `toggle.sh start|stop`,
+  `teardown.sh` (VMs, disks, schedule, firewall, VPC).
+- **Files:** `profiles/small-3/README.md`, `profiles/small-3/gcp/*.sh`.
+- **Verify:** `bash -n` and `shellcheck` (if present) clean on each
+  script; `deploy.sh --dry-run` prints the gcloud commands with no
+  `--address`/external IP and one zone.
+
+## M1: Pure core
+
+### T003: Resource types
+
+- **Do:** `NodeSpec`/`NodeStatus` (decision 2), `JoinInvitation`,
+  `NodeOperation` (types, phases, params without secrets),
+  `TopologyPlan`; `PrincipalNode`; approval verbs `join`, `drain`,
+  `remove`, `apply` with per-verb validation (target kind, `role`,
+  `address`, `acknowledgeVolumes`); `ConditionTypeNodeHealth`.
+  Validation functions for each kind.
+- **Files:** `core/resource/infra.go`, `joininvitation.go`,
+  `nodeoperation.go`, `topologyplan.go`, `approval.go`,
+  `authorization.go`, `alerting.go`, tests.
+- **Verify:** `go test ./core/resource/...` passes, with table cases for
+  each verb's valid and invalid bodies, each kind's validation, and the
+  JSON shape of each (golden strings, as the approval tests do).
+
+### T004: `core/topology`: compatibility, recommendation, plans
+
+- **Do:** `Compatibility` (decision 9's findings), `Recommend`, `PlanHA`,
+  `PlanDown`, `CheckEndState` (decision 11).
+- **Files:** `core/topology/doc.go`, `compatibility.go`, `recommend.go`,
+  `plan.go`, tests.
+- **Verify:** `go test ./core/topology/...` with cases for: each
+  incompatibility (criterion 3, unit); 1 → 2 nodes is worker with the
+  reason (criterion 8); the 3rd node yields the HA plan's 7 steps in
+  order plus "worker only" (criterion 9); a 4th node is a worker
+  (criterion 12); an even end state refused (criterion 13); removing
+  one of three proposes `PlanDown` (criterion 21, unit); a
+  control-plane member on another subnet refused.
+
+### T005 [P]: `core/topology`: availability
+
+- **Do:** `Availability` (decision 14), pure.
+- **Files:** `core/topology/availability.go`, test.
+- **Verify:** `go test ./core/topology/...` with cases for 1, 2, 3
+  nodes and 3 with one down: each layer's text and fault tolerance
+  (0 at 2 members, 1 at 3), and no input gives an Environment `ha`
+  while any layer is single (criterion 16, unit).
+
+### T006 [P]: Roles
+
+- **Do:** Node Agent (assignable only at a Node scope) and Node
+  Onboarding built-ins; Contributor's NotActions gain the node and
+  plan actions; Reader reads nodes, invitations and plans (decisions 3,
+  4).
+- **Files:** `core/policy/builtins.go`, tests.
+- **Verify:** `go test ./core/policy/...` with cases: Node Onboarding
+  may write invitations and read nodes and nothing else (criterion
+  24); Contributor can't cordon, drain, remove or apply; Node Agent at
+  Node A allows `nodes/agent/*` at A only (criterion 23, unit).
+
+## M2: Store and approvals
+
+### T007: Store: kinds, credentials, migration
+
+- **Do:** register the new kinds' stores; migration for
+  `node_credentials` (hash, node ID, issued, revoked) and indexes for
+  operations by node and phase; `IssueNodeCredential`,
+  `ResolveNodeCredential`, `RevokeNodeCredential`.
+- **Files:** `core/store/sqlite/` (migration, `nodecreds.go`), tests.
+- **Verify:** `go test ./core/store/...`: a credential resolves until
+  revoked and never after; only the hash is stored (the test reads the
+  table); the migration applies to a copy of the L480's store shape
+  (the spec-030 test fixture) without loss.
+
+### T008: Approvals: executors by verb
+
+- **Do:** the approval reconciler runs an executor per verb (decision
+  5); `delete` unchanged; `join`/`drain`/`remove` write the Node's spec
+  (or phase), `apply` the plan's phase; "Verified" when the target
+  reaches its end phase. The `remove` request is refused (409) for the
+  primary and for unacknowledged local volumes (via an injected check).
+  An expired `join` sets the Node `Rejected`.
+- **Files:** `core/reconcile/approval.go`, `approval_test.go`.
+- **Verify:** `go test ./core/reconcile/...`: each verb's execution
+  writes only desired state; a re-run is a no-op; `delete` tests still
+  pass unchanged; the 409 cases (criterion 20, unit).
+
+## M3: API
+
+### T009: Node credential, middleware and the gate
+
+- **Do:** `snode_` tokens in `AuthMiddleware`; `nodeGate` (decision 3);
+  the Node Agent assignment written with the credential.
+- **Files:** `api/middleware.go`, `api/nodegate.go`, `api/authz.go`,
+  tests.
+- **Verify:** `go test ./api/...`: a node token reaches only its own
+  `/v1/agent/nodes/{id}/…` (403 for another Node's, for `/v1/nodes`,
+  for anything else); revoked → 401 on the next request (criterion
+  23, unit); the route table test passes with the new routes.
+
+### T010: The agent channel
+
+- **Do:** `--agent-listen` and `--agent-binaries` in `serendipd`; the
+  listener serving only `/agent/install.sh`, `/agent/download/{arch}`,
+  `POST /agent/join`, `/agent/join/status` and `/v1/agent/*`
+  (decision 6); redemption (single use, expiry, revoked, rate limit,
+  audit); heartbeat, report, operations, claim (with the in-memory
+  token hand-off, decision 7), progress, result; the healthz instance
+  ID.
+- **Files:** `api/agent_channel.go`, `api/agent_tokens.go`,
+  `cmd/serendipd/main.go`, `wiring.go`, tests.
+- **Verify:** `go test ./api/... ./cmd/serendipd/...`: a used, expired
+  and revoked code each get the generic 401 on the wire and their own
+  reason via status and audit (criterion 2, unit); the 127.0.0.1
+  listener doesn't serve `/agent/*` and the agent listener doesn't
+  serve the console or other `/v1` routes; a join token is in a claim
+  answer once and in no store row, log line or audit row (test greps
+  them); a second redemption of a code fails.
+
+### T011: Node, invitation, plan and availability routes
+
+- **Do:** `POST /v1/joininvitations` (code once), `…/revoke`;
+  `POST /v1/nodes/{id}/cordon|uncordon|revokeCredential`; generic reads
+  for nodes, invitations and plans, server-written fields refused on
+  write; `GET /v1/availability`; approval requests with the new verbs,
+  their previews (blast radius: pods to evict, volumes, the member count
+  after).
+- **Files:** `api/node_handler.go`, `api/availability_handler.go`,
+  `api/authz.go`, `api/approval_handler.go`, tests.
+- **Verify:** `go test ./api/...`: Owner-only writes (Contributor 403);
+  Node Onboarding as criterion 24; cordon audited without an approval
+  (criterion 18, unit); a `drain` asked by an agent waits for a person,
+  by an Owner is decided by policy (criterion 19, unit); `deleteactions_test`
+  and the route-table test pass.
+
+### T012 [A]: CLI and MCP through the catalogue
+
+- **Do:** catalogue entries for every route in T011 (decision 16): the
+  CLI commands, the MCP read tools, approval requests; `serendip node
+  invite create` prints the one-line command; no MCP tool returns an
+  invitation code.
+- **Files:** `api/catalog/operations.go`, `cmd/serendip/commands.go`,
+  tests.
+- **Verify:** `go test ./api/catalog/... ./cmd/serendip/...`, including
+  `catalog_parity_test` (criterion 26, unit).
+
+## M4: The agent
+
+### T013: Resident mode and the client
+
+- **Do:** `serendip-agent run`: the state directory, the credential
+  file (0600), heartbeat every 30 s, operation polling (10 s busy, 30 s
+  idle), one operation at a time, progress and result, stop on 401;
+  crash recovery by verification (decision 8). `join`: redeem an
+  invitation (from the install script), show why a code was refused.
+  `agent/CLAUDE.md`: the consent rule in `run` mode.
+- **Files:** `agent/run/`, `agent/client/client.go`,
+  `cmd/serendip-agent/main.go`, `agent/CLAUDE.md`, tests.
+- **Verify:** `go test ./agent/...` against an `httptest` control plane:
+  heartbeats sent; an operation claimed, run (fake), reported; a 401
+  stops the loop; an operation claimed before a crash is verified, not
+  re-run. `CGO_ENABLED=0 go build` for linux/amd64 and linux/arm64,
+  binary < 30 MB.
+
+### T014: Operations: adopt, join token, worker, leave
+
+- **Do:** `adopt` (report the cluster settings, decision 10, and the
+  local `serendipd` instance ID), `issueJoinToken`, `joinWorker`
+  (version-pinned install, `--node-ip`, verify Ready and no server
+  token on disk), `leave` (the right uninstall script plus Cilium's
+  leftovers), each behind the command-runner seam.
+- **Files:** `agent/ops/*.go`, `agent/bootstrap/` (shared install
+  pieces), tests.
+- **Verify:** `go test ./agent/...`: each operation's commands and
+  environment against a fake runner (golden lists), idempotent re-runs,
+  the settings parser against sample `ExecStart`/`config.yaml` files
+  from T001.
+
+### T015: Operations: server join, backup, conversion, etcd
+
+- **Do:** `readServerToken`, `joinServer`, `backupDatastore`,
+  `convertDatastore`, `restartK3s`, `etcdMembers`, `etcdRemoveMember`
+  (stdlib HTTPS with the client certs, as T001 found), each with its
+  check.
+- **Files:** `agent/ops/*.go`, tests.
+- **Verify:** `go test ./agent/...`: commands and files against a fake
+  runner and a temp root; the conversion refuses to run without a
+  backup from the same plan; `etcdMembers` against an `httptest` TLS
+  server.
+
+### T016 [A]: The install script and the unit
+
+- **Do:** the `install.sh` template (detect arch, download, check
+  SHA-256, install the unit, run `join` with the code); the systemd
+  unit.
+- **Files:** `agent/install/install.sh.tmpl`, `serendip-agent.service`,
+  `api/agent_channel.go` (rendering), tests.
+- **Verify:** `go test ./api/...` renders it with the address and
+  hashes; `bash -n` and `shellcheck` on the rendered script; a wrong
+  hash stops it (test with a fake download).
+
+## M5: Provider and reconcilers
+
+### T017: The Compute provider
+
+- **Do:** `NodeCluster` interface in `core/reconcile`;
+  `providers/compute/kubernetes` implementing it (decision 15);
+  registered as Compute's default.
+- **Files:** `core/reconcile/nodecluster.go`,
+  `providers/compute/kubernetes/*.go`, `cmd/serendipd/wiring.go`,
+  tests.
+- **Verify:** `go test ./providers/compute/... ./core/...` against the
+  fake API server: nodes read, cordon patch, evictions (PDB 429
+  retried, DaemonSets skipped), node delete, local volumes by node
+  affinity; `check-imports.sh` passes; deleting the package keeps
+  `go build ./core/... ./api/...` working (constitution 2).
+
+### T018: The Node reconciler: health, cordon, events
+
+- **Do:** decision 13: Kubernetes mapping, `Healthy` and
+  `AgentConnected`, `SettingsDrift`, events, schedulable → cordon,
+  requeue every 30 s for joined nodes.
+- **Files:** `core/reconcile/node.go`, tests.
+- **Verify:** `go test ./core/reconcile/...` with a fake clock and
+  cluster: unhealthy after 90 s without heartbeat or after NotReady,
+  recovered without action (criteria 14, 15, unit); no store write
+  when nothing changed; one event per change.
+
+### T019: Joining end to end
+
+- **Do:** a redeemed invitation → Node `Requested` with compatibility
+  and recommendation; a `join` approval → operations in order (adopt;
+  or `issueJoinToken` then `joinWorker`) → `Joined`; reject or expiry →
+  `Rejected`, credential revoked, nothing installed.
+- **Files:** `core/reconcile/node.go`, `core/reconcile/nodejoin.go`,
+  tests; an `api` integration test.
+- **Verify:** `go test ./core/... ./api/...`: the whole flow with a fake
+  agent and cluster (criteria 1, 4, 5 at unit level); the token in the
+  claim answer only.
+
+### T020: The planner and the plan runner
+
+- **Do:** `TopologyReconciler` (propose, supersede) and the runner
+  (decision 11): one step at a time, each checked, stop on failure with
+  the state and restore pointer; the before/after object comparison.
+- **Files:** `core/reconcile/topology.go`, tests.
+- **Verify:** `go test ./core/reconcile/...`: the HA plan succeeds
+  against fakes; a failure injected at each of the 7 steps stops there
+  with its message (criterion 11, unit); a missing object after the
+  conversion stops at step 4; a superseded plan can't be applied.
+
+### T021: Drain, remove, demote
+
+- **Do:** decision 12 on the reconciler side: drain with eviction and
+  its timeout report; remove (member removal, Kubernetes delete,
+  `leave`, revoke, `Removed`); `PlanDown`'s demote.
+- **Files:** `core/reconcile/node.go`, `nodeleave.go`, tests.
+- **Verify:** `go test ./core/reconcile/...`: the order of calls for a
+  worker and for a control-plane member; a pod that won't leave is
+  named; removal leaves the record `Removed` with its credential
+  revoked (criterion 22, unit).
+
+### T022 [P]: `nodeHealth` alert condition
+
+- **Do:** the evaluator reads the Node store for `nodeHealth`
+  conditions (one Node or any, for a duration).
+- **Files:** `core/reconcile/alerts.go`, `core/resource/alerting.go`,
+  tests; the rule form's condition in the console (with T024).
+- **Verify:** `go test ./core/reconcile/...`: fires after the duration,
+  resolves on recovery, works with observability off.
+
+### T023 [P]: Availability and Environments
+
+- **Do:** `GET /v1/availability` from `core/topology.Availability` and
+  the provider; Environments' `availability` set with its reason.
+- **Files:** `core/reconcile/node.go` (or `availability.go`),
+  `api/availability_handler.go`, tests.
+- **Verify:** `go test ./core/... ./api/...`: the report for 1, 2 and 3
+  nodes from fakes; every Environment `single-instance` with the reason.
+
+## M6: Console
+
+### T024: Nodes, join requests, invitations, plans, availability
+
+- **Do:** decision 16's console screens; the alert rule form's
+  `nodeHealth`.
+- **Files:** `ui/src/screens/Nodes.tsx` (and parts),
+  `ui/src/components/Availability.tsx`, `ui/src/screens/Alerts.tsx`,
+  tests.
+- **Verify:** `npm test` and `npm run build` in `ui/` pass; tests for
+  approving a join as a worker, approving a plan, refusing removal of
+  the primary, the invitation's command shown once.
+
+## M7: Docs and live runs
+
+### T025 [A]: ADR and docs
+
+- **Do:** ADR 0029; `bootstrap-agent.md`, `deployment-profiles.md`
+  (what's implemented, flows), `operations.md` (join, leave, ports,
+  conversion restore, losing the primary), `authorization.md`,
+  `approvals.md`, `resource-model.md`, `risk-register.md` (RP-170 on),
+  `build-vs-adopt.md`.
+- **Files:** those docs.
+- **Verify:** criterion 29: no doc claims a `profiles/` directory that
+  doesn't exist (`grep`); docs-keeper review finds no mismatch with the
+  code.
+
+### T026: Live run on Google Cloud
+
+- **Do:** deploy with T002's scripts; bootstrap `node-1` and run
+  `serendipd` there with `--agent-listen`; adopt it; join `node-2` as a
+  worker; ask with `node-3`, approve the HA plan; power off a
+  control-plane VM and back on; remove both nodes back to one.
+- **You:** sign up for the trial and run `quota.sh` and `deploy.sh`
+  (or let me, once `gcloud` is signed in).
+- **Files:** `verification.md`.
+- **Verify:** criteria 1–26 checked live, each with its evidence in
+  `verification.md`; `teardown.sh` leaves nothing billable (`gcloud
+  compute instances list`, `disks list` empty).
+
+### T027: Measurements
+
+- **Do:** the agent's idle RSS/CPU on `node-1` and the L480;
+  `serendipd` idle with 3 nodes against 1; K3s's memory with etcd
+  against SQLite on the L480 (before and after its conversion in T028).
+- **Files:** `profiles/small-3/bench/results/…`, `risk-register.md`.
+- **Verify:** criteria 27 and 28: the numbers recorded, the agent
+  under 50 MB.
+
+### T028: Final run on the L480
+
+- **Do:** install `main`'s build plus this spec's on the L480 (backup
+  first, as before); adopt it; join the new machines (or the fallback
+  VMs); the HA plan; one machine off; if temporary, remove them back to
+  the L480 alone.
+- **You:** the `sudo` steps on the L480 and the new machines; be at
+  home (same LAN).
+- **Files:** `verification.md`, `docs/PROGRESS.md`.
+- **Verify:** criteria 5, 10, 14, 16, 22 rechecked on the L480 with
+  evidence; the L480's workloads and platform services healthy at the
+  end.
+
+### T029: Close the spec
+
+- **Do:** `verification.md` complete (every criterion PASS or a stated
+  reason); epic #72 body rewritten; PR from `spec-031`.
+- **Files:** `verification.md`, `docs/PROGRESS.md`.
+- **Verify:** every task issue closed; `go test ./...`, `go vet ./...`
+  and the UI tests pass on the branch.
