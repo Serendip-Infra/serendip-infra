@@ -13,15 +13,36 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-07 (spec 030 merged; spec 031 next, not started)
+Last updated: 2026-12-07 (spec 031: T001 done, T002 next)
 
 ## Current phase
 
-**Next: spec 031 small-3 (epic #72).** Branch `spec-031`, from `main`
-`db3ec40`. Nothing written yet: start with `specs/031-*/spec.md`
-(the `new-spec` skill), then plan and tasks, each approved by the user.
-- **The test nodes for 031:** the desktop and the Zenbook as temporary
-  VM nodes beside the L480 (see memory; not kept).
+**Spec 031 small-3 (epic #72), in progress.** Branch `spec-031` (from
+`main` `db3ec40`), pushed. Spec, plan and tasks approved 2026-12-07;
+plan **Amendment 1** (after T001) approved too: the agent never calls
+etcd, joins are verified from the cluster's side.
+- **Done:** T001 (`e39e04b`, K3s POC on Google Cloud; results in
+  `verification.md`).
+- **Next:** T002 (`profiles/small-3/` README + Google Cloud scripts),
+  then M1 (T003–T006).
+- **GitHub, pending:** a paced background script
+  (`open_031_tasks.sh` in the session scratchpad; resumable, skips
+  existing issues) was opening the 29 task issues (#484 = T001, #498 =
+  T015 at 15:15). If it stopped (a `/clear` or a reap), rerun it, or
+  open the rest the same way. Then: close #484 (T001's commit says
+  "Closes #484" but the branch isn't merged), and rewrite epic #72's
+  body in epic #1's layout with the checklist and sub-issue numbers.
+- **Test beds:** Google Cloud trial, project `serendip-test-517008`
+  (account `serendipinfra@gmail.com`, $10 budget alert excluding
+  credits; never upgrade; delete VMs after each use; nothing is running
+  now). Call gcloud by its full path
+  (`/c/Users/malit/AppData/Local/Google/Cloud SDK/google-cloud-sdk/bin/gcloud`).
+  Outbound port 22 may be blocked where the user is: reach VMs through
+  `gcloud compute start-iap-tunnel <vm> 22 --local-host-port=localhost:222N`
+  and plain `ssh -p 222N`; never `gcloud compute ssh` (it offered to
+  overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
+  final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
+  Oracle: no Arm capacity, abandoned.
 - **L480 state:** spec 030 (`6af361b`) is its service. The spec-029
   binary and the store backup are in `~/old-serendip-2026-12-06/`. A
   systemd drop-in `/etc/systemd/system/serendipd.service.d/t030-keys.conf`
