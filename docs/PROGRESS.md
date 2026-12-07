@@ -215,6 +215,10 @@ auth login`).
   real T470 run (RP-008).
 - **Hardware tiers:** how low/medium/high/custom installs fit with the
   topology profiles (`deployment-profiles.md`, open questions).
+- **Serendip's own logging** (the user, 2026-12-07: "will look into
+  logging separately"): `serendipd` runs on the host, so its logs reach
+  journald only, never OpenObserve; heartbeats leave no log line
+  (RP-178). Don't add per-heartbeat logging in spec 031.
 - **No public domain yet**, for email with DKIM. Not decided.
 - **After v1 GA:** the full test pass on real hardware; releases (tags,
   semver, changelog) and branch protection on `main`; Runbooks and a
