@@ -42,6 +42,13 @@ func TestAgentMayHold(t *testing.T) {
 		policy.SecretsUserRoleID:             true,
 		policy.LogReaderRoleID:               true,
 		policy.IncidentResponderRoleID:       true,
+		// The guardrail allows both. CheckAssign still refuses Node Agent
+		// to anything but a node. An agent may onboard machines (Azure: a
+		// service principal holding Connected Machine Onboarding is how
+		// machines are enrolled at scale); every join still waits for a
+		// person (spec 031 decision 2).
+		policy.NodeAgentRoleID:      true,
+		policy.NodeOnboardingRoleID: true,
 	}
 	roles := policy.BuiltInRoles()
 	if len(roles) != len(want) {

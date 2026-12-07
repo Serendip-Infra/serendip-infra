@@ -162,6 +162,17 @@ opened as one paced batch, sub-issues of epic #72.
   may write invitations and read nodes and nothing else (criterion
   24); Contributor can't cordon, drain, remove or apply; Node Agent at
   Node A allows `nodes/agent/*` at A only (criterion 23, unit).
+- **Done as (2026-12-07):** the node, invitation and plan action
+  constants and the two roles in `builtins.go` (Azure analogues named).
+  Contributor's NotActions gain node write and delete, every
+  `serendip/nodes/*/action`, `serendip/nodes/agent/*` (so a person
+  can't speak as a machine) and plan write, delete and actions; it
+  still reads them and writes invitations, as the plan has it. Beyond
+  the plan, in `CheckAssign`: Node Agent only to a node, at its own Node
+  (same ID), and a node holds no other role (contract-guardian and
+  go-reviewer findings). An AI agent may hold Node Onboarding (Azure:
+  service principals onboard machines); joins still wait for a person.
+  `TestNodeRoles`; built-in count 11. contract-guardian PASS.
 
 ## M2: Store and approvals
 

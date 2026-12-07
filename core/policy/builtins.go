@@ -19,6 +19,8 @@ const (
 	SecretsUserRoleID             = "0190d1c0-0000-7000-8000-000000000007"
 	LogReaderRoleID               = "0190d1c0-0000-7000-8000-000000000008"
 	IncidentResponderRoleID       = "0190d1c0-0000-7000-8000-000000000009"
+	NodeAgentRoleID               = "0190d1c0-0000-7000-8000-00000000000a"
+	NodeOnboardingRoleID          = "0190d1c0-0000-7000-8000-00000000000b"
 )
 
 // Actions the policy itself relies on.
@@ -140,6 +142,45 @@ const (
 	ActionDeliveriesRead = "serendip/deliveries/read"
 )
 
+// Node actions (specs/031-small-3-more-nodes plan decisions 3, 4), under
+// serendip/nodes/*, serendip/joininvitations/* and
+// serendip/topologyplans/* like the API's paths. Node writes, node
+// actions and plans are in Contributor's NotActions and decided at "/",
+// so only an Owner at "/" holds them, as for expenses: they change which
+// machines the cluster runs on. (Azure: Contributor doesn't manage Arc
+// machines' onboarding; Azure Connected Machine Resource Administrator
+// does.) Reader's "*/read" reads nodes,
+// invitations and plans.
+const (
+	ActionNodesRead   = "serendip/nodes/read"
+	ActionNodesWrite  = "serendip/nodes/write"
+	ActionNodesDelete = "serendip/nodes/delete"
+	// ActionNodeActions covers cordon, uncordon, drain, remove and
+	// revokeCredential (serendip/nodes/<verb>/action).
+	ActionNodeActions          = "serendip/nodes/*/action"
+	ActionNodeCordon           = "serendip/nodes/cordon/action"
+	ActionNodeUncordon         = "serendip/nodes/uncordon/action"
+	ActionNodeDrain            = "serendip/nodes/drain/action"
+	ActionNodeRemove           = "serendip/nodes/remove/action"
+	ActionNodeRevokeCredential = "serendip/nodes/revokeCredential/action"
+	// ActionNodeAgent covers what a machine's agent does on its own Node:
+	// heartbeats, reports, claiming and finishing operations. Only Node
+	// Agent (and Owner, through "*") holds it; Contributor doesn't, so a
+	// person can't speak as a machine.
+	ActionNodeAgent = "serendip/nodes/agent/*"
+	// ActionJoinInvitations covers reading, creating and revoking join
+	// invitations: what Node Onboarding holds.
+	ActionJoinInvitations      = "serendip/joininvitations/*"
+	ActionJoinInvitationsRead  = "serendip/joininvitations/read"
+	ActionJoinInvitationsWrite = "serendip/joininvitations/write"
+	ActionTopologyPlansRead    = "serendip/topologyplans/read"
+	ActionTopologyPlansWrite   = "serendip/topologyplans/write"
+	ActionTopologyPlansDelete  = "serendip/topologyplans/delete"
+	// ActionTopologyPlanActions covers apply and any later plan verb.
+	ActionTopologyPlanActions = "serendip/topologyplans/*/action"
+	ActionTopologyPlanApply   = "serendip/topologyplans/apply/action"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -150,11 +191,12 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, or change the insights settings or expenses.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings or expenses, or change nodes or topology plans.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
-				ActionInsightsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete},
+				ActionInsightsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete,
+				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions},
 		}},
 	},
 	ReaderRoleID: {
@@ -196,6 +238,19 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 			Actions:    []string{"*/read", ActionIncidentsWrite, ActionIncidentCommentsWrite, ActionInvestigationsWrite, ActionInvestigationsRun, ActionInvestigationsAccess},
 			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
 		}},
+	},
+	NodeAgentRoleID: {
+		RoleName:    "Node Agent",
+		Description: "What a machine's agent does on its own Node: heartbeats, reports and its approved operations. Assignable only to a node, at its Node; Serendip assigns it when the node's credential is issued.",
+		// Azure: an Arc machine's system-assigned managed identity, with
+		// its role at the machine.
+		Permissions: []resource.Permission{{Actions: []string{ActionNodeAgent}}},
+	},
+	NodeOnboardingRoleID: {
+		RoleName:    "Node Onboarding",
+		Description: "Create, read and revoke join invitations, and read nodes. Can't approve a join or change a node.",
+		// Azure: Azure Connected Machine Onboarding.
+		Permissions: []resource.Permission{{Actions: []string{ActionJoinInvitations, ActionNodesRead}}},
 	},
 	SecretsUserRoleID: {
 		RoleName:    "Secrets User",
