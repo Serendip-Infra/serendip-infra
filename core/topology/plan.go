@@ -1,0 +1,274 @@
+package topology
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+
+	"github.com/serendip-infra/serendip-infra/core/resource"
+)
+
+// steps numbers plan steps as they're added.
+type steps []resource.PlanStep
+
+func (s *steps) add(a resource.PlanAction, node, why, risk, check string) {
+	*s = append(*s, resource.PlanStep{N: len(*s) + 1, Action: a, NodeID: node, Why: why, Risk: risk, Check: check})
+}
+
+// PlanHA plans one control-plane member to three, when newNode asks to
+// join a cluster of one member and at least one worker (plan decision
+// 11): the primary's datastore backed up and converted (unless it's
+// already replicated), checked against a snapshot, newNode joined to the
+// control plane, and the strongest worker promoted. Between the join and
+// the promotion the cluster has two members for minutes: that's step 5's
+// stated risk.
+func PlanHA(inv Inventory, newNode string) (resource.TopologyPlanSpec, error) {
+	n, ok := find(inv.Pending, newNode)
+	if !ok {
+		return resource.TopologyPlanSpec{}, refuse("%s isn't asking to join", newNode)
+	}
+	if members := controlPlane(inv.Nodes); len(members) != 1 {
+		return resource.TopologyPlanSpec{}, refuse("the HA plan starts from one control-plane member, and the cluster has %d", len(members))
+	}
+	primary, err := joinedPrimary(inv)
+	if err != nil {
+		return resource.TopologyPlanSpec{}, err
+	}
+	if err := allHealthy(inv.Nodes); err != nil {
+		return resource.TopologyPlanSpec{}, err
+	}
+	if why := canLead(n, primary.Address); why != "" {
+		return resource.TopologyPlanSpec{}, refuse("%s", why)
+	}
+	var workers []NodeView
+	firstWhy := "no worker has joined"
+	for _, w := range inv.Nodes {
+		if w.Role == resource.NodeRoleControlPlane {
+			continue
+		}
+		if why := canLead(w, primary.Address); why != "" {
+			firstWhy = why
+			continue
+		}
+		workers = append(workers, w)
+	}
+	if len(workers) == 0 {
+		return resource.TopologyPlanSpec{}, refuse("no joined worker can become the third member: %s", firstWhy)
+	}
+	slices.SortFunc(workers, byStrength)
+	promote := workers[0]
+	if err := CheckEndState(inv, map[string]resource.NodeRole{n.ID: resource.NodeRoleControlPlane, promote.ID: resource.NodeRoleControlPlane}); err != nil {
+		return resource.TopologyPlanSpec{}, err
+	}
+
+	var s steps
+	if inv.Datastore != resource.DatastoreReplicated {
+		s.add(resource.PlanSnapshotObjects, "",
+			"to prove the conversion keeps every object",
+			"none: it only reads",
+			"the objects Serendip manages are counted, with their IDs")
+		s.add(resource.PlanBackupDatastore, primary.ID,
+			"a way back if the conversion fails",
+			"the cluster's API is down for the seconds the copy takes; workloads keep running",
+			"the backup's files are present and their sizes match")
+		s.add(resource.PlanConvertDatastore, primary.ID,
+			"a replicated datastore is what lets three members share the cluster's state",
+			"the cluster's API restarts; if the conversion fails, the backup restores it (operations.md)",
+			"the datastore is replicated with one member, and the machine is Ready")
+		s.add(resource.PlanCompareObjects, "",
+			"the conversion must keep every object",
+			"none: it only reads; a missing object stops the plan here, with the backup's path",
+			"every object counted before the conversion is present")
+	}
+	s.add(resource.PlanJoinControlPlane, n.ID,
+		"the second of three members",
+		"until the next step finishes, the cluster has two members and stops if either is lost (minutes)",
+		"the machine is Ready and the cluster shows two members")
+	s.add(resource.PlanPromote, promote.ID,
+		fmt.Sprintf("the third member, on the joined worker best suited to it (%s, %s of memory)", orUnknown(promote.DiskType), gb(promote.MemoryBytes)),
+		"its pods move to other machines while it rejoins; the cluster has two members until it's back",
+		"the machine is Ready again as a control-plane member, and the cluster shows three members")
+	s.add(resource.PlanFinalCheck, "",
+		"the end state",
+		"none: it only reads",
+		"three members, every machine Ready, every Component's Deployment as before")
+	return resource.TopologyPlanSpec{Goal: resource.PlanGoalHA, Steps: s, InventoryVersion: inv.Version}, nil
+}
+
+// PlanAdd plans newNode joining the control plane when the count is
+// even, which makes it odd again.
+func PlanAdd(inv Inventory, newNode string) (resource.TopologyPlanSpec, error) {
+	n, ok := find(inv.Pending, newNode)
+	if !ok {
+		return resource.TopologyPlanSpec{}, refuse("%s isn't asking to join", newNode)
+	}
+	members := controlPlane(inv.Nodes)
+	if len(members)%2 == 1 {
+		return resource.TopologyPlanSpec{}, ErrNothingToPlan
+	}
+	if err := allHealthy(inv.Nodes); err != nil {
+		return resource.TopologyPlanSpec{}, err
+	}
+	if err := CheckEndState(inv, map[string]resource.NodeRole{n.ID: resource.NodeRoleControlPlane}); err != nil {
+		return resource.TopologyPlanSpec{}, err
+	}
+	var s steps
+	s.add(resource.PlanJoinControlPlane, n.ID,
+		fmt.Sprintf("%d members survive no more failures than %d; one more makes an odd count", len(members), len(members)-1),
+		"none beyond the join itself: the cluster keeps its members while this one joins",
+		fmt.Sprintf("the machine is Ready and the cluster shows %d members", len(members)+1))
+	s.add(resource.PlanFinalCheck, "",
+		"the end state",
+		"none: it only reads",
+		fmt.Sprintf("%d members, every machine Ready", len(members)+1))
+	return resource.TopologyPlanSpec{Goal: resource.PlanGoalOddMembers, Steps: s, InventoryVersion: inv.Version}, nil
+}
+
+// PlanDown plans the cluster back to an odd count after removing leaves
+// it even (empty removing: the cluster as it is). It demotes one member,
+// an unhealthy one first, else the weakest. The primary is never demoted
+// or removed. Unlike the plans that add members, it doesn't require every
+// machine healthy: shrinking is how a cluster recovers from a lost one.
+func PlanDown(inv Inventory, removing string) (resource.TopologyPlanSpec, error) {
+	remaining := inv.Nodes
+	if removing != "" {
+		n, ok := find(inv.Nodes, removing)
+		if !ok {
+			return resource.TopologyPlanSpec{}, refuse("%s isn't a joined machine", removing)
+		}
+		if n.Primary {
+			return resource.TopologyPlanSpec{}, refuse("the primary can't be removed: it runs Serendip's control plane")
+		}
+		remaining = slices.DeleteFunc(slices.Clone(inv.Nodes), func(v NodeView) bool { return v.ID == removing })
+	}
+	members := controlPlane(remaining)
+	if len(members)%2 == 1 {
+		return resource.TopologyPlanSpec{}, ErrNothingToPlan
+	}
+	var candidates []NodeView
+	for _, m := range members {
+		if !m.Primary {
+			candidates = append(candidates, m)
+		}
+	}
+	if len(candidates) == 0 {
+		return resource.TopologyPlanSpec{}, refuse("no member but the primary to demote")
+	}
+	slices.SortFunc(candidates, func(a, b NodeView) int {
+		if a.Healthy != b.Healthy {
+			if !a.Healthy {
+				return -1
+			}
+			return 1
+		}
+		return byStrength(b, a)
+	})
+	d := candidates[0]
+	left := len(members) - 1
+	var s steps
+	s.add(resource.PlanDemote, d.ID,
+		fmt.Sprintf("%d members survive no more failures than %d; demoting one makes an odd count", len(members), left),
+		"its pods move to other machines while it rejoins as a worker",
+		fmt.Sprintf("the machine is Ready as a worker, and the cluster shows %d members", left))
+	s.add(resource.PlanFinalCheck, "",
+		"the end state",
+		"none: it only reads",
+		fmt.Sprintf("%d members, every machine Ready", left))
+	return resource.TopologyPlanSpec{Goal: resource.PlanGoalOddMembers, Steps: s, InventoryVersion: inv.Version}, nil
+}
+
+// CheckEndState refuses a planned set of roles the cluster shouldn't end
+// in (plan decision 11): an even or zero count of control-plane members,
+// a primary that isn't one, or a member that can't lead (memory, or
+// another subnet than the primary's). roles overrides the joined
+// machines' roles and gives the roles of machines asking to join; one
+// asking without a role here isn't counted.
+func CheckEndState(inv Inventory, roles map[string]resource.NodeRole) error {
+	all := append(slices.Clone(inv.Nodes), inv.Pending...)
+	for _, id := range slices.Sorted(maps.Keys(roles)) {
+		r := roles[id]
+		if _, ok := find(all, id); !ok {
+			return refuse("%s isn't a machine of this cluster", id)
+		}
+		if !r.Valid() {
+			return refuse("%q isn't a role", r)
+		}
+	}
+	primary, err := joinedPrimary(inv)
+	if err != nil {
+		return err
+	}
+	var members []NodeView
+	for i, n := range all {
+		role := n.Role
+		if i >= len(inv.Nodes) {
+			role = ""
+		}
+		if r, ok := roles[n.ID]; ok {
+			role = r
+		}
+		if n.Primary && role != resource.NodeRoleControlPlane {
+			return refuse("the primary stays a control-plane member")
+		}
+		if role == resource.NodeRoleControlPlane {
+			members = append(members, n)
+		}
+	}
+	if len(members)%2 == 0 {
+		return refuse("%d control-plane members survive no more failures than %d, and add a machine whose loss stops the cluster: plan an odd number",
+			len(members), len(members)-1)
+	}
+	for _, m := range members {
+		if m.Primary {
+			continue
+		}
+		if why := canLead(m, primary.Address); why != "" {
+			return refuse("%s", why)
+		}
+	}
+	return nil
+}
+
+// Consequence says, for an approval's preview, what removing a machine
+// does to the control plane (criterion 21). Empty for an unknown machine.
+func Consequence(inv Inventory, removing string) string {
+	n, ok := find(inv.Nodes, removing)
+	if !ok {
+		return ""
+	}
+	if n.Role != resource.NodeRoleControlPlane {
+		return fmt.Sprintf("%s is a worker: the control plane is unchanged", n.ID)
+	}
+	left := len(controlPlane(inv.Nodes)) - 1
+	if left%2 == 0 {
+		return fmt.Sprintf("removing %s leaves %d control-plane members, which survive the loss of %d: the cluster stops if any one is lost. "+
+			"Afterwards the planner proposes adding a machine or going back to one", n.ID, left, FaultTolerance(left))
+	}
+	return fmt.Sprintf("removing %s leaves %d control-plane members, which survive the loss of %d", n.ID, left, FaultTolerance(left))
+}
+
+func find(ns []NodeView, id string) (NodeView, bool) {
+	for _, n := range ns {
+		if n.ID == id {
+			return n, true
+		}
+	}
+	return NodeView{}, false
+}
+
+func joinedPrimary(inv Inventory) (NodeView, error) {
+	p, ok := primaryOf(inv.Nodes)
+	if !ok {
+		return NodeView{}, refuse("no primary has joined: adopt it first")
+	}
+	return p, nil
+}
+
+func allHealthy(ns []NodeView) error {
+	for _, n := range ns {
+		if !n.Healthy {
+			return refuse("%s is unhealthy: fix it before changing the control plane", n.ID)
+		}
+	}
+	return nil
+}

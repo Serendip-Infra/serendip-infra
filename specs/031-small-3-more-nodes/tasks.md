@@ -114,6 +114,19 @@ opened as one paced batch, sub-issues of epic #72.
   one of three proposes `PlanDown` (criterion 21, unit); a
   control-plane member on another subnet refused.
 
+- **Done as (2026-12-07):** `core/topology` (`doc.go`,
+  `compatibility.go`, `recommend.go`, `plan.go`, one test file, 90.8%
+  coverage). Beyond the plan's list: `PlanAdd` (a machine that makes an
+  even count odd), `Consequence` (the remove approval's preview text),
+  `FaultTolerance`, and a typed `Refusal` matching `ErrRefused`. The
+  kernel minimum is passed in by the profile (`Requirements`), so core
+  names no network layer; `NodeReport` gained `initSystem` for the
+  systemd check. `Recommend` answers machines in the order they asked,
+  each assuming the ones before are taken. `PlanDown` doesn't require
+  every machine healthy (shrinking is how a lost member is recovered
+  from), and demotes an unhealthy member first. contract-guardian PASS;
+  its nit (a map's order deciding which refusal is reported) fixed.
+
 ### T005 [P]: `core/topology`: availability
 
 - **Do:** `Availability` (decision 14), pure.

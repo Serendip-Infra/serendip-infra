@@ -112,10 +112,14 @@ const (
 
 // NodeReport is what the machine's agent reported about itself.
 type NodeReport struct {
-	OS            string   `json:"os,omitempty"`
-	Kernel        string   `json:"kernel,omitempty"`
-	Arch          string   `json:"arch,omitempty"`
-	Hostname      string   `json:"hostname,omitempty"`
+	OS     string `json:"os,omitempty"`
+	Kernel string `json:"kernel,omitempty"`
+	Arch   string `json:"arch,omitempty"`
+	// InitSystem is the machine's service manager, such as "systemd".
+	InitSystem string `json:"initSystem,omitempty"`
+	Hostname   string `json:"hostname,omitempty"`
+	// Addresses are the machine's addresses with their prefix length
+	// ("10.10.0.4/24"), so the planner can tell a subnet.
 	Addresses     []string `json:"addresses,omitempty"`
 	DNSServers    []string `json:"dnsServers,omitempty"`
 	FreeDiskBytes int64    `json:"freeDiskBytes,omitempty"`
