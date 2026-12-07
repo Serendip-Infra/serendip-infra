@@ -98,7 +98,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// go through AuthMiddleware at all -- it's mounted directly on
 	// topMux, not apiMux, so there's no bypass logic to get wrong inside
 	// a shared handler.
-	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs)(apiMux.mux))
+	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db))(apiMux.mux))
 	topMux.Handle("/v1/", v1)
 	if o.local != nil {
 		o.local.v1, o.local.inner = v1, apiMux.mux
@@ -405,6 +405,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	mountResource[resource.SiteSpec, resource.SiteStatus](apiMux, db, bus, resource.KindSite, "sites")
 	mountResource[resource.ClusterSpec, resource.ClusterStatus](apiMux, db, bus, resource.KindCluster, "clusters")
 	mountResource[resource.NodeSpec, resource.NodeStatus](apiMux, db, bus, resource.KindNode, "nodes")
+	// The agent channel's routes (spec 031); their handlers come with the
+	// channel itself (T010).
+	for _, pattern := range slices.Sorted(maps.Keys(agentRouteRules())) {
+		apiMux.HandleFunc(pattern, agentChannelPending)
+	}
 	// An Application's createdFrom is the server's (spec 027).
 	NewResourceHandler[resource.ApplicationSpec, resource.ApplicationStatus](appStore, "applications").
 		WithServerFields(applicationCreatedFrom).Register(apiMux)

@@ -305,6 +305,30 @@ opened as one paced batch, sub-issues of epic #72.
   `/v1/agent/nodes/{id}/…` (403 for another Node's, for `/v1/nodes`,
   for anything else); revoked → 401 on the next request (criterion
   23, unit); the route table test passes with the new routes.
+- **Done as (2026-12-07):** `api/nodegate.go`. The middleware resolves an
+  `snode_` token after the API keys, on every request
+  (`ResolveNodeCredential`, then the Node for its name): a `node`
+  principal, audited as `node:<name>` with the Node's ID as subject;
+  unknown or revoked → the generic 401, a store error → 503; a node
+  token never reaches the identity provider. `nodeGate` wraps every
+  route outside `runGate`: a node only on its own Node's six
+  `/v1/agent/nodes/{id}/…` routes, 403 elsewhere (the catch-all and
+  `/v1/session` included), a refused mutation audited. Their rules
+  (`agentRouteRules`, actions under `serendip/nodes/agent/`, decided at
+  the Node) are in the route table and registered with a 501
+  placeholder until T010 writes the handlers; the catalogue excludes
+  them from the CLI and MCP. `issueNodeAgent` writes the Node Agent
+  assignment (the node, at its own Node) and the credential in the
+  caller's transaction, for T010's redemption.
+  - **Beyond the plan:** the agent routes refuse everyone but a node,
+    an Owner at `/` included (its `*` covers `serendip/nodes/agent/*`),
+    so a person can't speak as a machine.
+  - Verified: `go test ./api/...` passes; 5 new tests (own routes
+    through, another Node's and non-agent routes 403, Owner refused on
+    agent routes, revoked/unknown/empty token 401, the policy alone
+    refuses another Node), `TestEveryRouteHasARule` and the catalogue
+    parity tests pass with the new routes. `./cmd/...` and
+    `./core/policy/...` pass.
 
 ### T010: The agent channel
 

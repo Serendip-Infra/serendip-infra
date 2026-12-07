@@ -699,6 +699,19 @@ var excluded = func() map[string]Exclusion {
 		e["POST /v1/incidents/{id}/investigations/{iid}/"+verb] = Exclusion{CLI: runnerOnly, MCP: runOnly}
 	}
 	investigationExclusions(e)
+	// A node's agent's own routes (spec 031 plan decisions 3 and 6): only
+	// the machine's agent calls them, with its node credential.
+	const nodeAgentOnly = "a node's agent calls it with its node credential; a person or an assistant never does (the API refuses them)"
+	for _, r := range []string{
+		"POST /v1/agent/nodes/{id}/heartbeat",
+		"POST /v1/agent/nodes/{id}/report",
+		"GET /v1/agent/nodes/{id}/operations",
+		"POST /v1/agent/nodes/{id}/operations/{opId}/claim",
+		"POST /v1/agent/nodes/{id}/operations/{opId}/progress",
+		"POST /v1/agent/nodes/{id}/operations/{opId}/result",
+	} {
+		e[r] = Exclusion{CLI: nodeAgentOnly, MCP: nodeAgentOnly}
+	}
 	for _, k := range kinds {
 		if k.AI {
 			continue

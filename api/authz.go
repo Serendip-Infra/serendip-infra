@@ -323,6 +323,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, incidentRoutes())
 	maps.Copy(t, aiRoutes())
 	maps.Copy(t, insightsRoutes())
+	maps.Copy(t, agentRouteRules())
 	for kind, path := range resourcePaths {
 		t["POST /v1/"+path] = rule{action: action(kind, "write"), target: targetParent, kind: kind}
 		t["GET /v1/"+path] = rule{list: true, action: action(kind, "read"), kind: kind}
@@ -568,7 +569,7 @@ func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 		panic(fmt.Sprintf("api: route %q has no authorization rule (api/authz.go routeTable)", pattern))
 	}
 	m.patterns = append(m.patterns, pattern)
-	m.mux.HandleFunc(pattern, runGate(pattern, ru, m.a.wrap(ru, h)))
+	m.mux.HandleFunc(pattern, m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, h))))
 }
 
 // callerKey carries the authenticated caller as the policy sees it.

@@ -170,6 +170,15 @@
     restricted caller and keeps its grants. Never build a `policy.Run`
     caller anywhere else, and never hand the runner a store or provider.
 
+  - a node token (`snode_…`, spec 031, `nodegate.go`), after the API
+    keys, resolves on every request (no cache) to a `node` principal,
+    audited as `node:<name>`; a revoked one is 401 at once. `nodeGate`
+    (outermost in `authzMux.HandleFunc`) lets a node reach only its own
+    Node's `/v1/agent/nodes/{id}/…` routes, and lets no one else reach
+    those routes (an Owner's `*` included): 403 either way, a refused
+    mutation audited. A node's credential is issued only with its Node
+    Agent assignment, in one transaction (`issueNodeAgent`).
+
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API
   keys only. Keep `api/` provider-neutral: it sees only the interface,
