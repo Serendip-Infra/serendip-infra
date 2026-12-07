@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"slices"
 	"time"
 )
 
@@ -63,10 +64,8 @@ var invitationMoves = map[InvitationPhase][]InvitationPhase{
 // InvitationTransition checks a phase change, so a used, expired or
 // revoked invitation can never be used again.
 func InvitationTransition(from, to InvitationPhase) error {
-	for _, p := range invitationMoves[from] {
-		if p == to {
-			return nil
-		}
+	if slices.Contains(invitationMoves[from], to) {
+		return nil
 	}
 	return invalid("an invitation can't move from %q to %q", from, to)
 }

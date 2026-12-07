@@ -1,7 +1,8 @@
 package resource
 
 import (
-	"net"
+	"net/netip"
+	"strings"
 	"time"
 )
 
@@ -220,11 +221,59 @@ func ValidateNodeSpec(s NodeSpec) error {
 	if s.Role != "" && !s.Role.Valid() {
 		return invalid("role: controlPlane or worker")
 	}
-	if s.Address != "" && net.ParseIP(s.Address) == nil {
-		return invalid("address: an IP address")
+	if s.Address != "" && !hostAddress(s.Address) {
+		return invalid("address: an IP address a machine can be reached on")
 	}
 	if s.Remove && s.Role == "" {
 		return invalid("remove: a Node that never joined is rejected, not removed")
+	}
+	return nil
+}
+
+// Bounds on what an agent reports about its machine.
+const (
+	maxReportText      = 256
+	maxReportAddresses = 32
+	maxReportDNS       = 16
+)
+
+// ValidateNodeReport checks what an agent reports about its machine
+// before it's stored: bounded text and counts, addresses with their
+// prefix length ("10.10.0.4/24"), DNS servers and reachesPrimary keys as
+// bare addresses, none with a zone.
+func ValidateNodeReport(r NodeReport) error {
+	for _, f := range [...]struct{ name, v string }{{"os", r.OS}, {"kernel", r.Kernel}, {"arch", r.Arch}, {"initSystem", r.InitSystem},
+		{"hostname", r.Hostname}, {"controlPlaneInstance", r.ControlPlaneInstance}, {"agentVersion", r.AgentVersion}} {
+		if !validText(f.v, maxReportText) || strings.ContainsAny(f.v, "\n\t") {
+			return invalid("report.%s: at most %d characters, one line", f.name, maxReportText)
+		}
+	}
+	if r.FreeDiskBytes < 0 {
+		return invalid("report.freeDiskBytes: not negative")
+	}
+	if len(r.Addresses) > maxReportAddresses {
+		return invalid("report.addresses: at most %d", maxReportAddresses)
+	}
+	for _, a := range r.Addresses {
+		if p, err := netip.ParsePrefix(a); err != nil || p.Addr().Zone() != "" {
+			return invalid("report.addresses: %q isn't an address with its prefix length", a)
+		}
+	}
+	if len(r.DNSServers) > maxReportDNS {
+		return invalid("report.dnsServers: at most %d", maxReportDNS)
+	}
+	for _, a := range r.DNSServers {
+		if ad, err := netip.ParseAddr(a); err != nil || ad.Zone() != "" {
+			return invalid("report.dnsServers: %q isn't an address", a)
+		}
+	}
+	if len(r.ReachesPrimary) > maxReportAddresses {
+		return invalid("report.reachesPrimary: at most %d", maxReportAddresses)
+	}
+	for a := range r.ReachesPrimary {
+		if ad, err := netip.ParseAddr(a); err != nil || ad.Zone() != "" {
+			return invalid("report.reachesPrimary: %q isn't a bare address", a)
+		}
 	}
 	return nil
 }

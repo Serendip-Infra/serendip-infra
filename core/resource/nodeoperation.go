@@ -1,7 +1,7 @@
 package resource
 
 import (
-	"net"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
@@ -41,6 +41,18 @@ const (
 	OpLeave NodeOperationType = "leave"
 )
 
+// nodeOpRequired are the parameters each type can't run without; the
+// others in nodeOpParams are optional (an address the agent otherwise
+// chooses itself).
+var nodeOpRequired = map[NodeOperationType][]string{
+	OpIssueJoinToken:   {"forNode"},
+	OpReadServerToken:  {"forNode"},
+	OpJoinWorker:       {"version", "server"},
+	OpJoinServer:       {"version", "server"},
+	OpConvertDatastore: {"backup"},
+	OpLeave:            {"role"},
+}
+
 // nodeOpParams are each type's allowed parameters. None is a secret: a
 // credential is handed to the agent in its claim answer, never stored
 // (plan decision 7).
@@ -76,7 +88,35 @@ var (
 	versionRE = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]{0,40}$`)
 	// backupRE is an absolute path of plain segments.
 	backupRE = regexp.MustCompile(`^(/[A-Za-z0-9._-]+)+$`)
+	// hostRE is a DNS name: labels of letters, digits and hyphens.
+	hostRE = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
 )
+
+// hostAddress reports whether a is an address a machine can be reached
+// on: not unspecified, loopback, multicast or link-local, and without a
+// zone. A 4in6 form is read as its IPv4 address.
+func hostAddress(v string) bool {
+	a, err := netip.ParseAddr(v)
+	if err != nil || a.Zone() != "" {
+		return false
+	}
+	a = a.Unmap()
+	return !a.IsUnspecified() && !a.IsLoopback() && !a.IsMulticast() && !a.IsLinkLocalUnicast()
+}
+
+// plainPath reports whether p is an absolute path of plain segments, none
+// of them "." or "..".
+func plainPath(p string) bool {
+	if len(p) > 512 || !backupRE.MatchString(p) {
+		return false
+	}
+	for _, seg := range strings.Split(p[1:], "/") {
+		if seg == "." || seg == ".." {
+			return false
+		}
+	}
+	return true
+}
 
 // validParam checks one parameter's value by what it is: a bare server
 // URL (no user, path or query, so nothing can ride in it), an IP address,
@@ -90,13 +130,14 @@ func validParam(k, v string) bool {
 			return false
 		}
 		port, err := strconv.Atoi(u.Port())
-		return err == nil && port > 0 && port < 65536 && u.Hostname() != ""
+		h := u.Hostname()
+		return err == nil && port > 0 && port < 65536 && len(h) <= 253 && (hostAddress(h) || hostRE.MatchString(h))
 	case "address":
-		return net.ParseIP(v) != nil
+		return hostAddress(v)
 	case "version":
 		return versionRE.MatchString(v)
 	case "backup":
-		return backupRE.MatchString(v) && !strings.Contains(v, "/..") && !strings.Contains(v, "/./")
+		return plainPath(v)
 	case "forNode":
 		return idRE.MatchString(v) && v != "." && v != ".."
 	case "role":
@@ -202,6 +243,11 @@ func ValidateNodeOperation(m Metadata, s NodeOperationSpec) error {
 		}
 		if !validParam(k, v) {
 			return invalid("params.%s: not a valid %s", k, k)
+		}
+	}
+	for _, k := range nodeOpRequired[s.Type] {
+		if _, ok := s.Params[k]; !ok {
+			return invalid("params.%s: %s needs it", k, s.Type)
 		}
 	}
 	if s.ApprovalID == "" && s.PlanID == "" {

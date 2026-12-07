@@ -41,6 +41,10 @@ const (
 var planActions = []PlanAction{PlanSnapshotObjects, PlanBackupDatastore, PlanConvertDatastore,
 	PlanCompareObjects, PlanJoinControlPlane, PlanPromote, PlanDemote, PlanRemove, PlanFinalCheck}
 
+// clusterWide are the actions that read the whole cluster and act on no
+// one Node; every other action names its Node.
+var clusterWide = []PlanAction{PlanSnapshotObjects, PlanCompareObjects, PlanFinalCheck}
+
 // PlanStep is one step, as reviewed.
 type PlanStep struct {
 	N      int        `json:"n"`
@@ -141,6 +145,12 @@ func ValidateTopologyPlan(m Metadata, s TopologyPlanSpec) error {
 		}
 		if err := refID("nodeId", st.NodeID, false); err != nil {
 			return err
+		}
+		if wide := slices.Contains(clusterWide, st.Action); wide != (st.NodeID == "") {
+			if wide {
+				return invalid("steps[%d].nodeId: %s acts on the whole cluster, not one Node", i, st.Action)
+			}
+			return invalid("steps[%d].nodeId: %s needs the Node it acts on", i, st.Action)
 		}
 		if err := plainText("why", st.Why, MaxPlanTextLen); err != nil {
 			return err

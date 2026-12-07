@@ -2,6 +2,8 @@ package resource_test
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -178,6 +180,26 @@ func TestValidateNodeOperation(t *testing.T) {
 			Params: map[string]string{"backup": "/var/lib/../../etc"}}, want: "params.backup"},
 		{name: "leave with a bad role", m: node, spec: resource.NodeOperationSpec{Type: resource.OpLeave, ApprovalID: "a-1",
 			Params: map[string]string{"role": "server"}}, want: "params.role"},
+		{name: "join worker without server", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinWorker, ApprovalID: "a-1",
+			Params: map[string]string{"version": "v1.2.3"}}, want: "params.server"},
+		{name: "join server without params", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinServer, ApprovalID: "a-1"}, want: "params."},
+		{name: "convert without backup", m: node, spec: resource.NodeOperationSpec{Type: resource.OpConvertDatastore, PlanID: "p-1", PlanStep: 3}, want: "params.backup"},
+		{name: "join token without forNode", m: node, spec: resource.NodeOperationSpec{Type: resource.OpIssueJoinToken, ApprovalID: "a-1"}, want: "params.forNode"},
+		{name: "leave without role", m: node, spec: resource.NodeOperationSpec{Type: resource.OpLeave, ApprovalID: "a-1"}, want: "params.role"},
+		{name: "server by name", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinWorker, ApprovalID: "a-1",
+			Params: map[string]string{"version": "v1.2.3", "server": "https://primary.lan:6443", "address": "::ffff:10.0.0.4"}}},
+		{name: "server host not a name", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinWorker, ApprovalID: "a-1",
+			Params: map[string]string{"version": "v1.2.3", "server": "https://-x_y:6443"}}, want: "params.server"},
+		{name: "loopback address", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinWorker, ApprovalID: "a-1",
+			Params: map[string]string{"version": "v1.2.3", "server": "https://10.0.0.2:6443", "address": "127.0.0.1"}}, want: "params.address"},
+		{name: "unspecified address", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinWorker, ApprovalID: "a-1",
+			Params: map[string]string{"version": "v1.2.3", "server": "https://10.0.0.2:6443", "address": "0.0.0.0"}}, want: "params.address"},
+		{name: "zoned address", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinWorker, ApprovalID: "a-1",
+			Params: map[string]string{"version": "v1.2.3", "server": "https://10.0.0.2:6443", "address": "fe80::1%eth0"}}, want: "params.address"},
+		{name: "backup ending in a dot segment", m: node, spec: resource.NodeOperationSpec{Type: resource.OpConvertDatastore, PlanID: "p-1", PlanStep: 3,
+			Params: map[string]string{"backup": "/var/."}}, want: "params.backup"},
+		{name: "backup with a dotted name", m: node, spec: resource.NodeOperationSpec{Type: resource.OpConvertDatastore, PlanID: "p-1", PlanStep: 3,
+			Params: map[string]string{"backup": "/var/lib/..hidden"}}},
 		{name: "allowed by nothing", m: node, spec: resource.NodeOperationSpec{Type: resource.OpAdopt}, want: "Approval or plan"},
 		{name: "step without plan", m: node, spec: resource.NodeOperationSpec{Type: resource.OpAdopt, ApprovalID: "a-1", PlanStep: 2}, want: "planStep"},
 		{name: "bad approval ID", m: node, spec: resource.NodeOperationSpec{Type: resource.OpAdopt, ApprovalID: "../x"}, want: "approvalId"},
@@ -236,6 +258,8 @@ func TestValidateTopologyPlan(t *testing.T) {
 		{name: "unknown action", mod: func(s *resource.TopologyPlanSpec) { s.Steps[0].Action = "reboot" }, want: "action"},
 		{name: "no why", mod: func(s *resource.TopologyPlanSpec) { s.Steps[0].Why = "" }, want: "why"},
 		{name: "no check", mod: func(s *resource.TopologyPlanSpec) { s.Steps[0].Check = " " }, want: "check"},
+		{name: "backup without a node", mod: func(s *resource.TopologyPlanSpec) { s.Steps[1].NodeID = "" }, want: "needs the Node"},
+		{name: "snapshot on a node", mod: func(s *resource.TopologyPlanSpec) { s.Steps[0].NodeID = "n-1" }, want: "whole cluster"},
 		{name: "no inventory", mod: func(s *resource.TopologyPlanSpec) { s.InventoryVersion = "" }, want: "inventoryVersion"},
 		{name: "owned", m: resource.Metadata{OwnerRefs: []resource.OwnerRef{{Kind: resource.KindProject, ID: "p"}}},
 			mod: func(*resource.TopologyPlanSpec) {}, want: "ownerRefs"},
@@ -378,5 +402,31 @@ func TestApprovalActionEqual(t *testing.T) {
 	cp.Role = resource.NodeRoleControlPlane
 	if join.Equal(cp) {
 		t.Error("joins in different roles are equal")
+	}
+}
+
+func TestValidateNodeReport(t *testing.T) {
+	good := resource.NodeReport{OS: "linux", Kernel: "6.8.0", Arch: "amd64", InitSystem: "systemd", Hostname: "node-2",
+		Addresses: []string{"10.10.0.4/24", "fd00::4/64"}, DNSServers: []string{"10.10.0.1"}, FreeDiskBytes: 40 << 30,
+		ReachesPrimary: map[string]bool{"10.10.0.4": true}}
+	wantErr(t, resource.ValidateNodeReport(good), "")
+	for name, tc := range map[string]struct {
+		mod  func(*resource.NodeReport)
+		want string
+	}{
+		"address without prefix":  {func(r *resource.NodeReport) { r.Addresses = []string{"10.10.0.4"} }, "report.addresses"},
+		"zoned address":           {func(r *resource.NodeReport) { r.Addresses = []string{"fe80::1%eth0/64"} }, "report.addresses"},
+		"too many addresses":      {func(r *resource.NodeReport) { r.Addresses = slices.Repeat([]string{"10.0.0.1/24"}, 33) }, "report.addresses"},
+		"dns not an address":      {func(r *resource.NodeReport) { r.DNSServers = []string{"dns.lan"} }, "report.dnsServers"},
+		"reaches key with prefix": {func(r *resource.NodeReport) { r.ReachesPrimary = map[string]bool{"10.10.0.4/24": true} }, "report.reachesPrimary"},
+		"multi-line kernel":       {func(r *resource.NodeReport) { r.Kernel = "6.8\nx" }, "report.kernel"},
+		"negative disk":           {func(r *resource.NodeReport) { r.FreeDiskBytes = -1 }, "freeDiskBytes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := good
+			r.ReachesPrimary = maps.Clone(good.ReachesPrimary)
+			tc.mod(&r)
+			wantErr(t, resource.ValidateNodeReport(r), tc.want)
+		})
 	}
 }

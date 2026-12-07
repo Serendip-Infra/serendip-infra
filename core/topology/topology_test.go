@@ -62,6 +62,12 @@ func TestCompatibility(t *testing.T) {
 			c.Report.ReachesPrimary = map[string]bool{"10.10.0.4": true, "192.168.9.4": false}
 			c.Address = netip.MustParseAddr("192.168.9.4")
 		}, want: []string{topology.CodeReachesPrimary}},
+		{name: "chosen address in IPv6 form", mod: func(c *topology.Candidate) {
+			c.Address = netip.MustParseAddr("::ffff:10.10.0.4")
+		}},
+		{name: "chosen address never checked", mod: func(c *topology.Candidate) {
+			c.Address = netip.MustParseAddr("10.10.0.7")
+		}, want: []string{topology.CodeReachesPrimary}},
 		{name: "control plane on another subnet", mod: func(c *topology.Candidate) {
 			c.Report.Addresses = []string{"192.168.9.4/24"}
 			c.Report.ReachesPrimary = map[string]bool{"192.168.9.4": true}
@@ -124,6 +130,14 @@ func TestParseAddress(t *testing.T) {
 	p, err = topology.ParseAddress("fd00::4")
 	if err != nil || p.Bits() != 128 {
 		t.Errorf("bare v6 = %v, %v", p, err)
+	}
+	p, err = topology.ParseAddress("::ffff:10.10.0.4/120")
+	if err != nil || p != netip.MustParsePrefix("10.10.0.4/24") {
+		t.Errorf("4in6 = %v, %v; want 10.10.0.4/24", p, err)
+	}
+	p, err = topology.ParseAddress("::ffff:10.10.0.4")
+	if err != nil || p != netip.MustParsePrefix("10.10.0.4/32") {
+		t.Errorf("bare 4in6 = %v, %v; want 10.10.0.4/32", p, err)
 	}
 	if _, err := topology.ParseAddress("node-2"); err == nil {
 		t.Error("a hostname parsed")
@@ -248,6 +262,7 @@ func TestPlanHARefusals(t *testing.T) {
 			want: "no joined worker can become the third member"},
 		{name: "a machine unhealthy", mod: func(inv *topology.Inventory) { inv.Nodes[1].Healthy = false }, want: "unhealthy"},
 		{name: "not asking", mod: func(inv *topology.Inventory) { inv.Pending = nil }, want: "isn't asking"},
+		{name: "the only worker cordoned", mod: func(inv *topology.Inventory) { inv.Nodes[1].Cordoned = true }, want: "cordoned"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -327,6 +342,11 @@ func TestCheckEndState(t *testing.T) { // criterion 13
 			return i
 		}(), roles: map[string]resource.NodeRole{"n2": cp, "n3": cp}, want: "subnet"},
 		{name: "unknown machine", inv: twoNodes(), roles: map[string]resource.NodeRole{"zz": cp}, want: "isn't a machine"},
+		{name: "joined and pending", inv: func() topology.Inventory {
+			i := twoNodes()
+			i.Pending = []topology.NodeView{node("n2", "", "10.10.0.3/24", 8, "ssd")}
+			return i
+		}(), roles: map[string]resource.NodeRole{"n2": cp}, want: "both joined and asking"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -381,6 +401,13 @@ func TestPlanDownRefusals(t *testing.T) {
 	}
 	if c := topology.Consequence(inv, "n2"); !strings.Contains(c, "worker") {
 		t.Errorf("consequence %q", c)
+	}
+	// A primary that isn't a member (an inconsistent inventory): nothing
+	// would be left, and the refusal says so.
+	inv = twoNodes()
+	inv.Nodes[0].Role = resource.NodeRoleWorker
+	if _, err := topology.PlanDown(inv, ""); !errors.Is(err, topology.ErrRefused) || !strings.Contains(err.Error(), "no control-plane member would be left") {
+		t.Errorf("no members: %v", err)
 	}
 }
 

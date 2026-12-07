@@ -130,7 +130,8 @@ func TestAvailabilityStages(t *testing.T) {
 }
 
 func TestAvailabilityServiceDetails(t *testing.T) {
-	r := Availability(AvailabilityInput{Services: []ServiceView{
+	up := []NodeView{cp("a", true, true), worker("b", true)}
+	r := Availability(AvailabilityInput{Nodes: up, Services: []ServiceView{
 		{Package: "secrets", Nodes: []string{"a"}},
 		{Package: "identity", Nodes: []string{"b", "a"}},
 		{Package: "observability"},
@@ -144,9 +145,26 @@ func TestAvailabilityServiceDetails(t *testing.T) {
 		t.Errorf("summary = %q %s", l.Summary, l.Level)
 	}
 	// Two replicas on one machine is still one machine.
-	r = Availability(AvailabilityInput{Services: []ServiceView{{Package: "identity", Nodes: []string{"a", "a"}}}})
+	r = Availability(AvailabilityInput{Nodes: up, Services: []ServiceView{{Package: "identity", Nodes: []string{"a", "a"}}}})
 	if l := layer(t, r, LayerPlatformServices); l.Level != resource.AvailabilitySingleInstance || l.Details[0] != "identity: 2 instances, all on a" {
 		t.Errorf("same-machine replicas: %+v", l)
+	}
+	// On two healthy machines a package tolerates one failure.
+	r = Availability(AvailabilityInput{Nodes: up, Services: []ServiceView{{Package: "identity", Nodes: []string{"a", "b"}}}})
+	if l := layer(t, r, LayerPlatformServices); l.Level != resource.AvailabilityHA || l.FaultTolerance != 1 {
+		t.Errorf("two healthy machines: %+v", l)
+	}
+	// A replica on a machine that's down, or one Serendip doesn't know,
+	// counts for nothing.
+	for name, ns := range map[string][]NodeView{
+		"b down":    {cp("a", true, true), worker("b", false)},
+		"b unknown": {cp("a", true, true)},
+	} {
+		r = Availability(AvailabilityInput{Nodes: ns, Services: []ServiceView{{Package: "identity", Nodes: []string{"a", "b"}}}})
+		l := layer(t, r, LayerPlatformServices)
+		if l.Level != resource.AvailabilitySingleInstance || l.FaultTolerance != 0 || l.Details[0] != "identity: 2 instances on a, b (1 of those machines down)" {
+			t.Errorf("%s: %+v", name, l)
+		}
 	}
 }
 

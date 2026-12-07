@@ -1,6 +1,7 @@
 package topology
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -41,19 +42,24 @@ func PlanHA(inv Inventory, newNode string) (resource.TopologyPlanSpec, error) {
 		return resource.TopologyPlanSpec{}, refuse("%s", why)
 	}
 	var workers []NodeView
-	firstWhy := "no worker has joined"
+	firstWhy := ""
 	for _, w := range inv.Nodes {
 		if w.Role == resource.NodeRoleControlPlane {
 			continue
 		}
+		if w.Cordoned {
+			// A cordoned machine is usually being drained or retired.
+			firstWhy = cmp.Or(firstWhy, w.ID+" is cordoned")
+			continue
+		}
 		if why := canLead(w, primary.Address); why != "" {
-			firstWhy = why
+			firstWhy = cmp.Or(firstWhy, why)
 			continue
 		}
 		workers = append(workers, w)
 	}
 	if len(workers) == 0 {
-		return resource.TopologyPlanSpec{}, refuse("no joined worker can become the third member: %s", firstWhy)
+		return resource.TopologyPlanSpec{}, refuse("no joined worker can become the third member: %s", cmp.Or(firstWhy, "no worker has joined"))
 	}
 	slices.SortFunc(workers, byStrength)
 	promote := workers[0]
@@ -142,6 +148,9 @@ func PlanDown(inv Inventory, removing string) (resource.TopologyPlanSpec, error)
 		remaining = slices.DeleteFunc(slices.Clone(inv.Nodes), func(v NodeView) bool { return v.ID == removing })
 	}
 	members := controlPlane(remaining)
+	if len(members) == 0 {
+		return resource.TopologyPlanSpec{}, refuse("no control-plane member would be left")
+	}
 	if len(members)%2 == 1 {
 		return resource.TopologyPlanSpec{}, ErrNothingToPlan
 	}
@@ -183,7 +192,16 @@ func PlanDown(inv Inventory, removing string) (resource.TopologyPlanSpec, error)
 // another subnet than the primary's). roles overrides the joined
 // machines' roles and gives the roles of machines asking to join; one
 // asking without a role here isn't counted.
+//
+// It doesn't judge health: the plans that call it refuse an unhealthy
+// cluster themselves (allHealthy), since shrinking is how a lost member
+// is recovered from.
 func CheckEndState(inv Inventory, roles map[string]resource.NodeRole) error {
+	for _, p := range inv.Pending {
+		if _, ok := find(inv.Nodes, p.ID); ok {
+			return refuse("%s is both joined and asking to join", p.ID)
+		}
+	}
 	all := append(slices.Clone(inv.Nodes), inv.Pending...)
 	for _, id := range slices.Sorted(maps.Keys(roles)) {
 		r := roles[id]

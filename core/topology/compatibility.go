@@ -114,7 +114,7 @@ func Compatibility(c Candidate, primary netip.Prefix, req Requirements) []resour
 		if !addr.IsValid() {
 			addr = addressIn(r.Addresses, primary)
 		}
-		same := addr.IsValid() && primary.Masked().Contains(addr)
+		same := addr.IsValid() && primary.Masked().Contains(addr.Unmap())
 		switch {
 		case same:
 			add(CodeSubnet, true, false, "on the primary's subnet (%s)", primary.Masked())
@@ -174,10 +174,17 @@ func majorMinor(v string) (int, int, bool) {
 }
 
 // reaches reads the agent's preflight: from the chosen address when there
-// is one, else from any address.
+// is one, else from any address. Keys are compared as addresses, not as
+// text, so "::ffff:10.0.0.4" is 10.0.0.4.
 func reaches(tried map[string]bool, addr netip.Addr) (bool, string) {
 	if addr.IsValid() {
-		return tried[addr.String()], addr.String()
+		want := addr.Unmap()
+		for k, ok := range tried {
+			if a, err := netip.ParseAddr(k); err == nil && a.Unmap() == want {
+				return ok, want.String()
+			}
+		}
+		return false, want.String() + " (the agent didn't check from it)"
 	}
 	if len(tried) == 0 {
 		return false, "any address (the agent reported no check)"
@@ -194,8 +201,8 @@ func reaches(tried map[string]bool, addr netip.Addr) (bool, string) {
 // subnet, or the zero Addr.
 func addressIn(addrs []string, primary netip.Prefix) netip.Addr {
 	for _, a := range addrs {
-		if p, err := ParseAddress(a); err == nil && primary.Masked().Contains(p.Addr()) {
-			return p.Addr()
+		if p, err := ParseAddress(a); err == nil && primary.Masked().Contains(p.Addr().Unmap()) {
+			return p.Addr().Unmap()
 		}
 	}
 	return netip.Addr{}
@@ -203,15 +210,21 @@ func addressIn(addrs []string, primary netip.Prefix) netip.Addr {
 
 // ParseAddress reads an address with its prefix length ("10.10.0.4/24").
 // A bare address is taken as a host route (/32 or /128), which no other
-// address shares.
+// address shares. An IPv4 address written in IPv6 form
+// ("::ffff:10.0.0.4/120") is read as the IPv4 one, so the two compare
+// equal.
 func ParseAddress(s string) (netip.Prefix, error) {
 	if p, err := netip.ParsePrefix(s); err == nil {
+		if a := p.Addr(); a.Is4In6() && p.Bits() >= 96 {
+			return netip.PrefixFrom(a.Unmap(), p.Bits()-96), nil
+		}
 		return p, nil
 	}
 	a, err := netip.ParseAddr(s)
 	if err != nil {
 		return netip.Prefix{}, fmt.Errorf("topology: %q is not an address", s)
 	}
+	a = a.Unmap()
 	return netip.PrefixFrom(a, a.BitLen()), nil
 }
 

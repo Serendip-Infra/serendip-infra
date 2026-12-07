@@ -84,6 +84,9 @@ func FaultTolerance(members int) int {
 // Recommend answers each machine asking to join, in the order they asked
 // (spec decision 4). Each answer assumes the ones before it are taken:
 // a machine after the third's HA plan is answered as for three members.
+// It doesn't model a person choosing an answer's alternative instead
+// (worker only): callers ask again after each decision, from the new
+// inventory.
 func Recommend(inv Inventory) []Recommendation {
 	state := inv
 	state.Nodes = slices.Clone(inv.Nodes)

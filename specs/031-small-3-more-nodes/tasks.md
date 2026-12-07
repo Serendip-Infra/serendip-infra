@@ -174,6 +174,35 @@ opened as one paced batch, sub-issues of epic #72.
   service principals onboard machines); joins still wait for a person.
   `TestNodeRoles`; built-in count 11. contract-guardian PASS.
 
+**M1 go-review (2026-12-07), over T003–T006:** 18 findings.
+- **Fixed:**
+  - In T006: 1, 2 and 18.
+  - In one review-fix commit:
+    - 3: required operation parameters.
+    - 4: plan steps name their Node, or none for cluster-wide actions.
+    - 6: `ValidateNodeReport`, which bounds the counts and lengths in an
+      agent's report.
+    - 7: plain backup paths. The address must be one a machine can be
+      reached on. The server's host must be a name or such an address.
+    - 5: a platform package counts only healthy machines.
+    - 10: PlanDown says when no member would be left.
+    - 11: CheckEndState refuses an ID that is both joined and pending,
+      and its doc says why it doesn't judge health.
+    - 12, 13: addresses in IPv6 form compare as IPv4, and the message
+      says when the agent didn't check from an address.
+    - 14: Recommend's doc says to ask again after each decision.
+    - 15: a cordoned worker isn't promoted.
+    - 16, 17: idioms.
+- **Carried:**
+  - 6: the endpoints call `ValidateNodeReport`. In T010's Verify.
+  - 8: a claimed operation times out. In T018's Verify.
+  - 9: adopt's settings come from an allowlist. In T014's Verify.
+- **Left as is:**
+  - 10's second half: PlanDown doesn't call CheckEndState. Demoting a
+    member only lowers an even count to an odd one and adds no member.
+  - 5's capacity part: workloads count machines, not free capacity. The
+    doc says so, and no Environment can be `ha` in v1.
+
 ## M2: Store and approvals
 
 ### T007: Store: kinds, credentials, migration
@@ -225,7 +254,9 @@ opened as one paced batch, sub-issues of epic #72.
   ID.
 - **Files:** `api/agent_channel.go`, `api/agent_tokens.go`,
   `cmd/serendipd/main.go`, `wiring.go`, tests.
-- **Verify:** `go test ./api/... ./cmd/serendipd/...`: a used, expired
+- **Verify:** `go test ./api/... ./cmd/serendipd/...`: heartbeats and
+  reports pass `resource.ValidateNodeReport` (M1 go-review finding 6); a
+  used, expired
   and revoked code each get the generic 401 on the wire and their own
   reason via status and audit (criterion 2, unit); the 127.0.0.1
   listener doesn't serve `/agent/*` and the agent listener doesn't
@@ -291,7 +322,9 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** `go test ./agent/...`: each operation's commands and
   environment against a fake runner (golden lists), idempotent re-runs,
   the settings parser against sample `ExecStart`/`config.yaml` files
-  from T001.
+  from T001; `adopt`'s `settings` result is built from an allowlist of
+  setting names, so a token or other secret flag never reaches it (M1
+  go-review finding 9).
 
 ### T015: Operations: server join, backup, conversion, etcd
 
@@ -342,7 +375,9 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** `go test ./core/reconcile/...` with a fake clock and
   cluster: unhealthy after 90 s without heartbeat or after NotReady,
   recovered without action (criteria 14, 15, unit); no store write
-  when nothing changed; one event per change.
+  when nothing changed; one event per change; a `Claimed` operation
+  whose agent stops reporting fails after a stated timeout, with the
+  reason (M1 go-review finding 8).
 
 ### T019: Joining end to end
 

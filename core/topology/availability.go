@@ -2,6 +2,7 @@ package topology
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -74,7 +75,7 @@ func Availability(in AvailabilityInput) AvailabilityReport {
 	layers := []LayerAvailability{
 		clusterControlPlane(in.Nodes),
 		serendipControlPlane(in.Nodes),
-		platformServices(in.Services),
+		platformServices(in.Services, in.Nodes),
 		workloads(in.Nodes, in.LocalVolumeComponents, in.SingleReplicaComponents),
 		storage(in.StorageCopies),
 	}
@@ -156,22 +157,37 @@ func serendipControlPlane(ns []NodeView) LayerAvailability {
 }
 
 // platformServices: a package survives losing a machine only when its
-// replicas are on two or more machines; the layer is the weakest package.
-func platformServices(svcs []ServiceView) LayerAvailability {
+// replicas are on two or more healthy machines; the layer is the weakest
+// package. A replica on a machine that's down or unknown counts for
+// nothing.
+func platformServices(svcs []ServiceView, ns []NodeView) LayerAvailability {
 	l := LayerAvailability{Layer: LayerPlatformServices, Level: resource.AvailabilitySingleInstance}
 	if len(svcs) == 0 {
 		l.Summary = "no platform services reported"
 		return l
 	}
+	healthy := map[string]bool{}
+	for _, n := range ns {
+		healthy[n.ID] = n.Healthy
+	}
 	sorted := slices.Clone(svcs)
 	slices.SortFunc(sorted, func(a, b ServiceView) int { return strings.Compare(a.Package, b.Package) })
-	minTol, singles, stopped := -1, 0, 0
+	minTol, singles, stopped := math.MaxInt, 0, 0
 	for _, s := range sorted {
 		on := slices.Compact(slices.Sorted(slices.Values(s.Nodes)))
-		tol := max(len(on)-1, 0)
+		up := 0
+		for _, id := range on {
+			if healthy[id] {
+				up++
+			}
+		}
+		tol := max(up-1, 0)
+		minTol = min(minTol, tol)
 		switch {
 		case len(s.Nodes) == 0:
+			stopped++
 			l.Details = append(l.Details, s.Package+": not running")
+			continue
 		case len(s.Nodes) > 1 && len(on) == 1:
 			l.Details = append(l.Details, fmt.Sprintf("%s: %d instances, all on %s", s.Package, len(s.Nodes), on[0]))
 		case len(on) == 1:
@@ -179,14 +195,11 @@ func platformServices(svcs []ServiceView) LayerAvailability {
 		default:
 			l.Details = append(l.Details, fmt.Sprintf("%s: %d instances on %s", s.Package, len(s.Nodes), strings.Join(on, ", ")))
 		}
-		switch {
-		case len(s.Nodes) == 0:
-			stopped++
-		case tol == 0:
-			singles++
+		if up < len(on) {
+			l.Details[len(l.Details)-1] += fmt.Sprintf(" (%d of those machines down)", len(on)-up)
 		}
-		if minTol < 0 || tol < minTol {
-			minTol = tol
+		if tol == 0 {
+			singles++
 		}
 	}
 	l.FaultTolerance = minTol
@@ -208,7 +221,9 @@ func platformServices(svcs []ServiceView) LayerAvailability {
 
 // workloads: how many machines can take workloads, how many Components
 // can't move off theirs, and how many stop with their machine. It's ha
-// only when every Component has a second replica and can move.
+// only when every Component has a second replica and can move. It counts
+// machines, not their free capacity: that a lost machine's pods fit on
+// the others is Kubernetes's scheduling, not checked here.
 func workloads(ns []NodeView, tied, oneReplica int) LayerAvailability {
 	l := LayerAvailability{Layer: LayerWorkloads}
 	can := 0
