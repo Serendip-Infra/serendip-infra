@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-07 (spec 031: T001–T004 done, T005 next)
+Last updated: 2026-12-07 (spec 031: M1 done, T001–T006; T007 next)
 
 ## Current phase
 
@@ -24,15 +24,25 @@ etcd, joins are verified from the cluster's side.
 - **Done:** T001 (`e39e04b`, K3s POC), T002 (`d85a4f9`,
   `profiles/small-3/`), T003 (`2de5b85`, the Node, JoinInvitation,
   NodeOperation and TopologyPlan kinds, approval verbs, node principal,
-  nodeHealth), T004 (`16e06c3`, `core/topology`). Each task's "Done as"
-  is in `tasks.md`.
-- **Next:** T005 (`core/topology/availability.go`), T006 (roles), then
-  the go-reviewer pass that closes M1.
-- **Carried to later tasks:** T011's Verify now includes "no answer
-  carries an invitation's `codeHash`" (T003 review). Until T008, the
-  approval reconciler fails every verb but delete.
+  nodeHealth), T004 (`16e06c3`, `core/topology`), T005 (`9e90718`,
+  availability per layer), T006 (`181367f`, Node Agent and Node
+  Onboarding roles; node actions Owner-only). **M1 closed:** go-reviewer
+  found 18 items; fixed in T006 and `3ddc054`, three carried, two left
+  as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
+  `tasks.md`.
+- **Next:** M2: T007 (store: the kinds, `node_credentials` migration),
+  then T008 (approval executors by verb).
+- **Carried to later tasks** (in their Verify lines): T010 calls
+  `ValidateNodeReport` on heartbeats and reports; T011 "no answer
+  carries an invitation's `codeHash`"; T014 builds adopt's `settings`
+  from an allowlist; T018 times out a `Claimed` operation. Until T008,
+  the approval reconciler fails every verb but delete.
+- **Decided beyond the plan (tell the user):** a cordoned worker isn't
+  promoted in the HA plan; a node principal holds only Node Agent, at
+  its own Node; an AI agent may hold Node Onboarding (joins still wait
+  for a person).
 - **GitHub:** the 29 task issues exist (#484 = T001 … #512 = T029),
-  sub-issues of #72. #484–#487 closed by hand (the branch isn't
+  sub-issues of #72. #484–#489 closed by hand (the branch isn't
   merged); epic #72's body is in epic #1's layout, ticked per task.
   Per task from now on: commit with `Closes #N`, push, close the issue,
   tick the epic, one write a minute.
