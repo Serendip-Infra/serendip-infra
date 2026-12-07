@@ -258,6 +258,40 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** `go test ./core/reconcile/...`: each verb's execution
   writes only desired state; a re-run is a no-op; `delete` tests still
   pass unchanged; the 409 cases (criterion 20, unit).
+- **Done as (2026-12-07):** `core/reconcile/approval_nodes.go` (and
+  hooks in `approval.go`): `WithNodeVerbs(NodeVerbs)` turns the node
+  verbs on; without it they fail (`NotExecuted`), as before. Each
+  executor reads its target, then writes it and the approval's move to
+  `Executed` (reason `DesiredStateWritten`) in one transaction, the
+  target's write carrying the approval as its decision. `join`: phase
+  `Requested` → `Joining`, with the role and address; `drain`:
+  `spec.drain`; `remove`: `spec.remove` (from Joined, Draining,
+  Removing or Failed); `apply`: plan `Proposed` → `Approved`. A Node's
+  version moves with each heartbeat, so its phase and spec are checked
+  instead; a plan's version is compared with the one reviewed.
+  `CheckRemove` (for T011's 409 too) refuses the primary, an
+  unacknowledged local volume (named), and any remove without a volume
+  reader (fail closed). Verified: `Reached`, or `NotReached` and
+  settled (failed, superseded, gone), else `Waiting`, checked every
+  30 s. An expired join rejects its Node in the same transaction. Added
+  `resource.NodeConditionDrained`. Not wired into `serendipd` yet: T019.
+  - Verified: `go test ./core/...` passes; 12 new tests (each verb,
+    re-runs write nothing, refusals, a volume read error retried, expiry,
+    fail-closed). The `delete` tests are unchanged and pass.
+  - contract-guardian: FAIL on one bug, then fixed.
+    - Fixed: 1. A remove of a Failed Node settled at once as not reached
+      (Failed now ends only a join or a drain; tested). 2. A `Drained`
+      left from an earlier drain verified a new one (it must be set at
+      or after execution; tested). 5. The expired join's Node write
+      records the approval as its decision.
+    - Carried: 4. The volume check runs before the transaction, so T021
+      re-checks before removing. 6. T019 wires `WithNodeVerbs` before a
+      join approval can exist.
+    - Left as is: 3. A join isn't bound to a Node version: a Node is
+      created per redemption, and `Rejected` never goes back to
+      `Requested`, so an old approval can't join a different machine.
+      7. No Node phase transition table exists. The executors write
+      only `Requested` → `Joining` and `Requested` → `Rejected`.
 
 ## M3: API
 
@@ -419,7 +453,8 @@ opened as one paced batch, sub-issues of epic #72.
   tests; an `api` integration test.
 - **Verify:** `go test ./core/... ./api/...`: the whole flow with a fake
   agent and cluster (criteria 1, 4, 5 at unit level); the token in the
-  claim answer only.
+  claim answer only; `serendipd` wires `WithNodeVerbs` (T008 review
+  finding 6).
 
 ### T020: The planner and the plan runner
 
@@ -441,7 +476,9 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** `go test ./core/reconcile/...`: the order of calls for a
   worker and for a control-plane member; a pod that won't leave is
   named; removal leaves the record `Removed` with its credential
-  revoked (criterion 22, unit).
+  revoked (criterion 22, unit); `CheckRemove` runs again before the
+  drain starts (T008 review finding 4); a removal that fails is
+  recorded on the Node, so its approval stops waiting.
 
 ### T022 [P]: `nodeHealth` alert condition
 

@@ -214,6 +214,9 @@ const (
 	// NodeConditionSettingsDrift: the machine's cluster settings differ
 	// from the cluster's.
 	NodeConditionSettingsDrift = "SettingsDrift"
+	// NodeConditionDrained: every pod that can leave has left (an executed
+	// drain Approval); False names the pods that wouldn't.
+	NodeConditionDrained = "Drained"
 )
 
 // ValidateNodeSpec checks a Node's spec as the server writes it.
