@@ -13,58 +13,48 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-07 (spec 030 closed: PR #483 open, waiting for
-the user's word to merge)
+Last updated: 2026-12-07 (spec 030 merged; spec 031 next, not started)
 
 ## Current phase
 
-**Spec 030: Cost and delivery insights (epic #71, milestone "v1 GA"):
-all 27 tasks done.** Branch `spec-030` (`main` merged in at `481bf82`).
-- **PR #483** (opened by Yasindu007, `Closes #71`). **Merge only when the
-  user says so**, then as `serendipinfra` with a merge commit.
-- `verification.md`'s summary: criteria 1–36 PASS. Criterion 13 (a
-  shared claim) is unit-tested only, because no Component can declare a
-  volume in v1. RP-165 (sample CPU 73 ms) and RP-166 (idle +4.9 MiB)
-  were accepted by the user, **to optimise later**.
-- Epic #71 is rewritten as DONE, and task issues #453–#479 are closed.
-- **After the merge:** this section shrinks to one line under "Done
-  specs", and spec 031 starts (#72).
+**Next: spec 031 small-3 (epic #72).** Branch `spec-031`, from `main`
+`db3ec40`. Nothing written yet: start with `specs/031-*/spec.md`
+(the `new-spec` skill), then plan and tasks, each approved by the user.
+- **The test nodes for 031:** the desktop and the Zenbook as temporary
+  VM nodes beside the L480 (see memory; not kept).
 - **L480 state:** spec 030 (`6af361b`) is its service. The spec-029
   binary and the store backup are in `~/old-serendip-2026-12-06/`. A
   systemd drop-in `/etc/systemd/system/serendipd.service.d/t030-keys.conf`
-  loads `~/t030/service-keys.env`: `t030-verifier` (Owner at `/`) and
-  `t030-reader` (Reader on t029). `~/t030/api.sh` has `api KEY METHOD
-  PATH [BODY]`. The drop-in can go once nothing needs the keys (the user
-  runs it: `sudo`). No expenses or currency are set.
-  - API keys: a key actor that was ever assigned isn't made Owner again
-    on a later start (`EverAssigned`), so a run by hand needs a new
-    actor name.
-- **Kind state:** the currency is EUR, with no expenses or budgets (the
-  T027 expense is deleted). `t014-pub` in t014-prod was promoted and
-  rolled back in T027, so it runs its earlier release as before.
+  loads `~/t030/service-keys.env` (`t030-verifier`, Owner at `/`;
+  `t030-reader`, Reader on t029); it can go once nothing needs the keys
+  (the user runs it: `sudo`). A run by hand needs a new key actor name
+  (`EverAssigned`). No expenses or currency are set. It runs `main`'s
+  console fixes and ThunderID logo only after a rebuild from `main`.
+- **Kind state:** the currency is EUR, with no expenses or budgets.
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.
 
-**Planned order after 030** (the user, 2026-11-24/28): 031 small-3
+**Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
 wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.
 
-**Fix outside a spec:** PR #481 (merged 2026-12-06, `1451a3a`) puts
-Serendip's logo on ThunderID's sign-in page. Applied on kind; the L480
-gets it from `serendip-identity-redirects` once it runs a build from
-`main` (`docs/architecture/identity.md`). `spec-030` has it (merged).
-PR #482 (merged 2026-12-06, `4c40516`): stale status text (README,
-PRD, GETTING-STARTED, the architecture index) and the CodeRabbit
-post-commit hook's path. The hook never produced a review: it gave WSL
-a `D:/` path since it was set up, and the CLI is signed out (the user
-can run `wsl` then `coderabbit auth login`). `spec-030` has the fix
-(merged).
+**Fixes outside a spec, merged 2026-12-06:** PR #481 (Serendip's logo on
+ThunderID's sign-in page; the L480 gets it once it runs a build from
+`main`) and PR #482 (stale status text, the CodeRabbit hook's path; the
+CodeRabbit CLI is signed out: the user can run `wsl` then `coderabbit
+auth login`).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
+- **030 Cost and delivery insights** (#71): PR #483 merged 2026-12-07 by
+  `serendipinfra` (`db3ec40`, merge commit). Criteria 1–36 PASS (13 by
+  unit tests only: no Component can declare a volume in v1). ADR 0028;
+  RP-149 to RP-169. **Optimise later:** RP-165 (sample CPU 73 ms on the
+  L480) and RP-166 (idle +4.9 MiB). CI caught a console crash on
+  malformed answers, fixed with `apiDocument` (`ui/src/api/client.ts`).
 - **029 AI diagnosis** (#70): PR #452 merged 2026-12-05 by
   `serendipinfra` (`6c7d8ea`, merge commit). Criteria 1–20 PASS.
   RP-147 and RP-148 accepted (RP-148: +1.4 MiB idle). ADR 0027.
