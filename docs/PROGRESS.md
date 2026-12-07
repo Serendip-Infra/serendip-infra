@@ -36,10 +36,9 @@ etcd, joins are verified from the cluster's side.
   merged); epic #72's body is in epic #1's layout, ticked per task.
   Per task from now on: commit with `Closes #N`, push, close the issue,
   tick the epic, one write a minute.
-- **PR #513** (`fix-backfill-flaky`, opened by Yasindu007): fixes
-  `TestBackfillDeliveries`, which failed about 1 run in 5 (b's create
-  and update in one millisecond). Awaiting the user's merge permission.
-  Until it's merged, that test can fail on `spec-031`; it's not ours.
+- **PR #513** (flaky `TestBackfillDeliveries` fix) merged into `main`
+  as `df851f7`. `spec-031` doesn't have it yet, so that test can still
+  fail here about 1 run in 5 until the branch takes `main`.
   `gh`'s active account is serendipinfra: switch to Yasindu007 only to
   open a PR (`gh auth switch -u Yasindu007`), then back.
 - **Test beds:** Google Cloud trial, project `serendip-test-517008`
