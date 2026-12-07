@@ -54,7 +54,7 @@ etcd, joins are verified from the cluster's side.
   `WithNodeVerbs` (until then `serendipd` fails every verb but delete);
   T021 re-runs `CheckRemove` before draining and records a failed
   removal on the Node.
-- **Decided beyond the plan (told the user 2026-12-07, T010):** env
+- **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written
   on change or every 5 min; node names follow the cluster's rule, a

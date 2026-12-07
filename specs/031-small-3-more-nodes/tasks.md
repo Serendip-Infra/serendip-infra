@@ -369,7 +369,8 @@ opened as one paced batch, sub-issues of epic #72.
   keeps every heartbeat; the Node is written on change or every 5 min
   (RP-178). `resource.NodeHardware`, `ValidateNodeHardware`,
   `ValidNodeName`, `InvitationCodeHash`.
-  - **Beyond the plan:** environment variables `SERENDIP_AGENT_ADDR` and
+  - **Beyond the plan** (confirmed by the user "for now", 2026-12-07):
+    environment variables `SERENDIP_AGENT_ADDR` and
     `SERENDIP_AGENT_BINARIES` instead of flags (serendipd reads only the
     environment); bound at startup, shut down first. The console's
     listener doesn't serve `/v1/agent/*` either. Node names follow the
