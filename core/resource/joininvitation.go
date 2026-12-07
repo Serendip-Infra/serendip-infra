@@ -1,6 +1,8 @@
 package resource
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
 	"time"
 )
@@ -55,6 +57,17 @@ type JoinInvitationStatus struct {
 }
 
 type JoinInvitation = Resource[JoinInvitationSpec, JoinInvitationStatus]
+
+// MaxInvitationCodeLen bounds a code a machine presents; a real one is
+// far shorter.
+const MaxInvitationCodeLen = 256
+
+// InvitationCodeHash is the hex SHA-256 of an invitation's code: the
+// only form the store keeps, and how a redeemed code is found.
+func InvitationCodeHash(code string) string {
+	sum := sha256.Sum256([]byte(code))
+	return hex.EncodeToString(sum[:])
+}
 
 // JoinInvitationKey is the JoinInvitation store's unique key: its code's
 // hash. Two invitations never share a code, and a redeemed code is found

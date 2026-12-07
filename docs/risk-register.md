@@ -4358,3 +4358,61 @@ The text below is the T013 record.
   multi-node install, or automation that re-adopts often), add a retention
   pass like the incidents' (spec 028), deleting finished operations past a
   window through an Approval.
+
+## RP-178 — A Node's stored lastHeartbeat may lag its agent by up to 5 minutes
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-07 (spec 031 T010).
+- **What:** the agent sends a heartbeat every 30 s. The agent channel
+  keeps every one in memory (`reconcile.NodeHeartbeats`) but writes the
+  Node only when what the agent reports changed (its version, its
+  datastore peers, a report), or once `lastHeartbeat` is 5 minutes old
+  (`HeartbeatPersistEvery`). So the stored `lastHeartbeat` can be up to
+  5 minutes behind; the in-memory time is exact but is lost on restart.
+- **Why accepted:** every store write is also an audit row with the
+  Node's full before and after. Writing each heartbeat would add about
+  2,880 audit rows a day per node (tens of MB a day on three nodes) that
+  say nothing. The Node reconciler (T018) reads the later of the two
+  times, so health uses the exact one while serendipd runs.
+- **Cost:** right after a restart, the reconciler only has the stored
+  time until each agent's next heartbeat (≤ 30 s). T018 gives a fresh
+  process a grace period before calling a Node unhealthy, so a restart
+  doesn't raise a false `NodeUnhealthy`.
+- **Revisit:** if the audit log grows retention (the rows would be cheap
+  to drop), or if a reader other than the reconciler needs an exact
+  stored time.
+
+## RP-170 — The agent channel is plain HTTP on the LAN until spec 034
+
+- **Kind:** security. **Status:** Accepted, 2026-12-07 (spec 031 plan;
+  the listener since T010).
+- **What:** `SERENDIP_AGENT_ADDR` serves the install script, the agent's
+  binaries, invitation redemption and the node routes without TLS. A
+  machine on the same LAN could read an invitation code, a node
+  credential or a join token in transit, or tamper with a download.
+- **Mitigated by:** single-use invitations that expire (1 h by default);
+  one revocable credential per node, resolved on every request; join
+  tokens held only in memory for 30 minutes and handed over once; a
+  worker never gets the control-plane token; the channel is off unless
+  set, and the console stays on 127.0.0.1.
+- **Revisit:** spec 034 (HTTPS), which puts the channel behind TLS.
+
+## RP-179 — The agent channel's redemption: what it reveals and keeps
+
+- **Kind:** security / performance. **Status:** Accepted, 2026-12-07
+  (spec 031 T010, go-review findings 1, 5, 14).
+- **What:** three things, accepted together.
+  - `POST /agent/join/status` tells anyone who holds a code's SHA-256
+    whether it's active, used, expired, revoked or unknown (criterion 2:
+    the machine learns why its code was refused without resending it).
+    Knowing the hash isn't knowing the code, and the answer is
+    rate-limited with redemption (10 a minute per address).
+  - Every refused redemption, an unknown code included, is an audit row
+    (criterion 2 asks for the attempt). An address can add at most 10
+    a minute.
+  - A join token leaves memory in the joining Node's claim answer. If that
+    answer is lost on the wire, the operation is Claimed and the token
+    gone: the agent (T013) finds a Claimed join operation without its
+    token, reports it Failed, and the join step (T019) asks for a new
+    token. Nothing joins with a half-received token.
+- **Revisit:** if audit rows from refused codes ever show up in numbers
+  (a noisy or hostile LAN), sample them per address; with spec 034's TLS.

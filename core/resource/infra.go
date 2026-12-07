@@ -281,6 +281,53 @@ func ValidateNodeReport(r NodeReport) error {
 	return nil
 }
 
+// NodeHardware is what an agent measured of its machine: the hardware
+// fields of NodeStatus, as the agent sends them.
+type NodeHardware struct {
+	CPUCores              int    `json:"cpuCores,omitempty"`
+	MemoryBytes           int64  `json:"memoryBytes,omitempty"`
+	DiskType              string `json:"diskType,omitempty"`
+	DiskBytes             int64  `json:"diskBytes,omitempty"`
+	NetworkMbps           int    `json:"networkMbps,omitempty"`
+	VirtualizationSupport bool   `json:"virtualizationSupport,omitempty"`
+}
+
+// Bounds on reported hardware: far above any machine Serendip runs on.
+const (
+	maxReportCores    = 4096
+	maxReportMbps     = 1_000_000
+	maxReportDiskType = 32
+)
+
+// ValidateNodeHardware checks what an agent measured before it's stored:
+// no negative or absurd counts, a short one-line disk type.
+func ValidateNodeHardware(h NodeHardware) error {
+	if h.CPUCores < 0 || h.CPUCores > maxReportCores {
+		return invalid("hardware.cpuCores: 0 to %d", maxReportCores)
+	}
+	if h.MemoryBytes < 0 || h.DiskBytes < 0 {
+		return invalid("hardware.memoryBytes and diskBytes: not negative")
+	}
+	if h.NetworkMbps < 0 || h.NetworkMbps > maxReportMbps {
+		return invalid("hardware.networkMbps: 0 to %d", maxReportMbps)
+	}
+	if !validText(h.DiskType, maxReportDiskType) || strings.ContainsAny(h.DiskType, "\n\t") {
+		return invalid("hardware.diskType: at most %d characters, one line", maxReportDiskType)
+	}
+	return nil
+}
+
+// ApplyTo copies the hardware into a Node's status.
+func (h NodeHardware) ApplyTo(st *NodeStatus) {
+	st.CPUCores, st.MemoryBytes, st.DiskType = h.CPUCores, h.MemoryBytes, h.DiskType
+	st.DiskBytes, st.NetworkMbps, st.VirtualizationSupport = h.DiskBytes, h.NetworkMbps, h.VirtualizationSupport
+}
+
+// ValidNodeName reports whether name can name a Node an agent enrols:
+// the cluster's own node-name rule, so it reads the same in the cluster,
+// the console and an audit actor (node:<name>).
+func ValidNodeName(name string) bool { return validNodeName(name) }
+
 // ValidateNode checks a Node's envelope: it belongs to the platform.
 func ValidateNode(m Metadata, s NodeSpec) error {
 	if len(m.OwnerRefs) != 0 {

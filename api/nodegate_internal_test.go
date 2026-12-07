@@ -22,9 +22,10 @@ import (
 // (plan decision 3; criterion 23, unit).
 
 type nodeWorld struct {
-	h      http.Handler
-	stores sqlite.NodeStores
-	db     *sql.DB
+	// h is the console's listener, agent the agent channel's.
+	h, agent http.Handler
+	stores   sqlite.NodeStores
+	db       *sql.DB
 	// tokens and ids by node name.
 	token, id map[string]string
 }
@@ -58,7 +59,9 @@ func newNodeWorld(t *testing.T, names ...string) *nodeWorld {
 			t.Fatal(err)
 		}
 	}
-	w.h = NewServer(db, bus, map[string]string{"key-owner": "owner"}, nil, nil, nil, nil).Handler
+	ch := &AgentChannel{}
+	w.h = NewServer(db, bus, map[string]string{"key-owner": "owner"}, nil, nil, nil, nil, WithAgentChannel(ch)).Handler
+	w.agent = ch.Handler()
 	return w
 }
 
@@ -68,21 +71,30 @@ func (w *nodeWorld) do(t *testing.T, token, method, path string) *httptest.Respo
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	w.h.ServeHTTP(rec, req)
+	w.listenerFor(path).ServeHTTP(rec, req)
 	return rec
+}
+
+// listenerFor is the listener a path is served on: the agent channel's
+// for the agent's paths, the console's for everything else.
+func (w *nodeWorld) listenerFor(path string) http.Handler {
+	if strings.HasPrefix(path, "/v1/agent/") || strings.HasPrefix(path, "/agent/") {
+		return w.agent
+	}
+	return w.h
 }
 
 func TestNodeToken_ReachesOnlyItsOwnAgentRoutes(t *testing.T) {
 	w := newNodeWorld(t, "worker-1", "worker-2")
 	tok, own, other := w.token["worker-1"], w.id["worker-1"], w.id["worker-2"]
 
-	// Its own Node's agent routes pass the gate and the policy; until the
-	// channel's handlers exist (T010) they answer 501.
+	// Its own Node's agent routes pass the gate and the policy, to their
+	// handlers (an unknown operation is the handler's 404).
 	for pattern := range agentRouteRules() {
 		method, path, _ := strings.Cut(pattern, " ")
 		path = strings.ReplaceAll(strings.ReplaceAll(path, "{id}", own), "{opId}", "op-1")
-		if rec := w.do(t, tok, method, path); rec.Code != http.StatusNotImplemented {
-			t.Errorf("own %s %s = %d, want 501 (through): %s", method, path, rec.Code, rec.Body)
+		if rec := w.do(t, tok, method, path); rec.Code == http.StatusUnauthorized || rec.Code == http.StatusForbidden || rec.Code == http.StatusMethodNotAllowed {
+			t.Errorf("own %s %s = %d, want it through to the handler: %s", method, path, rec.Code, rec.Body)
 		}
 	}
 	refused := []struct{ method, path string }{
@@ -124,7 +136,7 @@ func TestAgentRoutes_RefuseEveryoneButTheNode(t *testing.T) {
 func TestNodeToken_RevokedIsRefusedOnItsNextRequest(t *testing.T) {
 	w := newNodeWorld(t, "worker-1")
 	path := "/v1/agent/nodes/" + w.id["worker-1"] + "/heartbeat"
-	if rec := w.do(t, w.token["worker-1"], http.MethodPost, path); rec.Code != http.StatusNotImplemented {
+	if rec := w.do(t, w.token["worker-1"], http.MethodPost, path); rec.Code != http.StatusNoContent {
 		t.Fatalf("before revoke = %d: %s", rec.Code, rec.Body)
 	}
 	if _, err := sqlite.RevokeNodeCredential(context.Background(), w.db, w.id["worker-1"]); err != nil {

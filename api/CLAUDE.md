@@ -178,6 +178,14 @@
     those routes (an Owner's `*` included): 403 either way, a refused
     mutation audited. A node's credential is issued only with its Node
     Agent assignment, in one transaction (`issueNodeAgent`).
+  - The agent channel (`agent_channel.go`, spec 031 T010) is its own
+    listener (`AgentChannel`, `WithAgentChannel`): `/agent/*` and
+    `/v1/agent/*` only; the console's listener 404s both. Redemption
+    (`POST /agent/join`) answers one generic 401 for every refused code
+    and puts the reason only in the audit row and `/agent/join/status`.
+    A join token lives only in `joinTokens` (memory, 30 min) and leaves
+    only in the joining Node's claim answer, once: never log a request
+    body there, never put a token in a status, result or error.
 
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API

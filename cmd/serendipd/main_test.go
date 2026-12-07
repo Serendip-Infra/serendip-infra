@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -44,6 +46,40 @@ func TestParseAPIKeys(t *testing.T) {
 	for _, tt := range tests {
 		if got := parseAPIKeys(tt.raw); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("parseAPIKeys(%q) = %v, want %v", tt.raw, got, tt.want)
+		}
+	}
+}
+
+func TestAgentChannelConfig(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "f")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name, addr, bins string
+		off, fails       bool
+	}{
+		{name: "off", off: true},
+		{name: "binaries without an address", bins: dir, fails: true},
+		{name: "no port", addr: "192.168.1.22", fails: true},
+		{name: "the console's address", addr: "127.0.0.1:8088", fails: true},
+		{name: "binaries not a directory", addr: "192.168.1.22:8089", bins: file, fails: true},
+		{name: "binaries missing", addr: "192.168.1.22:8089", bins: filepath.Join(dir, "nope"), fails: true},
+		{name: "address only", addr: "192.168.1.22:8089"},
+		{name: "with binaries", addr: ":8089", bins: dir},
+	}
+	for _, c := range cases {
+		got, err := agentChannelConfig(c.addr, c.bins, "127.0.0.1:8088")
+		switch {
+		case c.fails && err == nil:
+			t.Errorf("%s: no error", c.name)
+		case !c.fails && err != nil:
+			t.Errorf("%s: %v", c.name, err)
+		case !c.fails && (got == nil) != c.off:
+			t.Errorf("%s: config %+v", c.name, got)
+		case got != nil && (got.addr != c.addr || got.binaries != c.bins):
+			t.Errorf("%s: config %+v", c.name, got)
 		}
 	}
 }

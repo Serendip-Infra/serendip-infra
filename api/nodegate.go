@@ -152,9 +152,3 @@ func issueNodeAgent(ctx context.Context, tx store.Tx, db *sql.DB, assignments st
 	}
 	return sqlite.IssueNodeCredentialIn(ctx, tx, db, node.Metadata.ID)
 }
-
-// agentChannelPending answers an agent route until the agent channel's
-// handlers are written (T010).
-func agentChannelPending(w http.ResponseWriter, r *http.Request) {
-	WriteProblem(w, http.StatusNotImplemented, "not implemented", "the agent channel isn't served yet", audit.RequestIDFrom(r.Context()))
-}

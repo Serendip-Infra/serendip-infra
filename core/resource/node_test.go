@@ -430,3 +430,29 @@ func TestValidateNodeReport(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateNodeHardwareAndName(t *testing.T) {
+	for _, h := range []resource.NodeHardware{{CPUCores: -1}, {CPUCores: 4097}, {MemoryBytes: -1}, {DiskBytes: -1},
+		{NetworkMbps: -1}, {DiskType: "nv\nme"}, {DiskType: "a-very-long-disk-type-name-beyond-32"}} {
+		if resource.ValidateNodeHardware(h) == nil {
+			t.Errorf("%+v: no error", h)
+		}
+	}
+	good := resource.NodeHardware{CPUCores: 4, MemoryBytes: 8 << 30, DiskType: "nvme", DiskBytes: 1 << 40, NetworkMbps: 1000, VirtualizationSupport: true}
+	if err := resource.ValidateNodeHardware(good); err != nil {
+		t.Fatal(err)
+	}
+	var st resource.NodeStatus
+	good.ApplyTo(&st)
+	if st.CPUCores != 4 || st.MemoryBytes != 8<<30 || st.DiskType != "nvme" || st.DiskBytes != 1<<40 || st.NetworkMbps != 1000 || !st.VirtualizationSupport {
+		t.Errorf("ApplyTo = %+v", st)
+	}
+	for name, ok := range map[string]bool{"worker-1": true, "l480.home": true, "Worker": false, "": false, "a b": false, "-x": false} {
+		if resource.ValidNodeName(name) != ok {
+			t.Errorf("ValidNodeName(%q) = %v", name, !ok)
+		}
+	}
+	if resource.InvitationCodeHash("x") == resource.InvitationCodeHash("y") || len(resource.InvitationCodeHash("x")) != 64 {
+		t.Error("InvitationCodeHash isn't a hex SHA-256")
+	}
+}

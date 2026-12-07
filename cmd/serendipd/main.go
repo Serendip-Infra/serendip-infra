@@ -68,6 +68,10 @@ func run() error {
 	dbPath := envOr("SERENDIP_DB_PATH", "serendip.db")
 	addr := envOr("SERENDIP_ADDR", ":8080")
 	apiKeys := parseAPIKeys(os.Getenv("SERENDIP_API_KEYS"))
+	agentListen, err := agentChannelConfig(os.Getenv("SERENDIP_AGENT_ADDR"), os.Getenv("SERENDIP_AGENT_BINARIES"), addr)
+	if err != nil {
+		return err
+	}
 	agentIssuers, err := parseAgentIssuers(os.Getenv("SERENDIP_AGENT_ISSUERS"), os.Getenv("SERENDIP_IDENTITY_ISSUER"))
 	if err != nil {
 		return err
@@ -178,8 +182,32 @@ func run() error {
 		runner = wireBuiltInRunner(bus, models)
 		serverOpts = append(serverOpts, runner.serverOptions()...)
 	}
+	// The agent channel (spec 031): its own listener, off unless set.
+	var channel *api.AgentChannel
+	if agentListen != nil {
+		channel = &api.AgentChannel{Binaries: agentListen.binaries, Heartbeats: reconcile.NewNodeHeartbeats()}
+		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
+	}
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.Addr = addr
+	var agentSrv *http.Server
+	var agentLn net.Listener
+	if channel != nil {
+		// Bound now, so a taken port stops startup rather than a running
+		// serendipd.
+		if agentLn, err = net.Listen("tcp", agentListen.addr); err != nil {
+			return fmt.Errorf("agent channel: %w", err)
+		}
+		agentSrv = &http.Server{
+			Addr:              agentListen.addr,
+			Handler:           channel.Handler(),
+			ReadHeaderTimeout: api.ReadHeaderTimeout,
+			ReadTimeout:       api.ReadTimeout,
+			WriteTimeout:      api.WriteTimeout,
+			IdleTimeout:       api.IdleTimeout,
+			MaxHeaderBytes:    api.MaxHeaderBytes,
+		}
+	}
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -190,6 +218,15 @@ func run() error {
 		}
 		close(errCh)
 	}()
+	agentErrCh := make(chan error, 1)
+	if agentSrv != nil {
+		go func() {
+			log.Printf("serendipd: agent channel listening on %s (plain HTTP, RP-170)", agentSrv.Addr)
+			if err := agentSrv.Serve(agentLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				agentErrCh <- err
+			}
+		}()
+	}
 
 	// engineDone always closes once Run returns, regardless of why --
 	// used below to make sure no reconcile call is still in flight
@@ -237,6 +274,15 @@ func run() error {
 	select {
 	case <-ctx.Done():
 		log.Print("serendipd: shutdown signal received")
+		// The agent channel stops first: no node writes while the loops
+		// drain.
+		if agentSrv != nil {
+			agentCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if err := agentSrv.Shutdown(agentCtx); err != nil {
+				log.Printf("serendipd: agent channel shutdown: %v", err)
+			}
+			cancel()
+		}
 		<-engineDone
 		waitAlerts(alertsDone)
 		if runner != nil {
@@ -259,6 +305,14 @@ func run() error {
 			return fmt.Errorf("serve: %w", err)
 		}
 		return nil
+	case err := <-agentErrCh:
+		stop()
+		<-engineDone
+		waitAlerts(alertsDone)
+		if runner != nil {
+			runner.waitIdle()
+		}
+		return fmt.Errorf("agent channel: %w", err)
 	case err := <-engineErrCh:
 		stop()
 		waitAlerts(alertsDone)
@@ -311,6 +365,38 @@ func consoleOrigin(addr string) (*url.URL, error) {
 		return nil, fmt.Errorf("SERENDIP_PUBLIC_URL: %w", err)
 	}
 	return origin, nil
+}
+
+// agentListenConfig is the agent channel's listener (spec 031 plan
+// decision 6).
+type agentListenConfig struct {
+	addr, binaries string
+}
+
+// agentChannelConfig reads SERENDIP_AGENT_ADDR (host:port; empty leaves
+// the channel off) and SERENDIP_AGENT_BINARIES (a directory, optional:
+// without it no binary is served). The channel never shares the
+// console's address.
+func agentChannelConfig(addr, binaries, consoleAddr string) (*agentListenConfig, error) {
+	if addr == "" {
+		if binaries != "" {
+			return nil, errors.New("SERENDIP_AGENT_BINARIES is set but SERENDIP_AGENT_ADDR isn't: the binaries are served only on the agent channel")
+		}
+		return nil, nil
+	}
+	if _, port, err := net.SplitHostPort(addr); err != nil || port == "" {
+		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q: want host:port, such as 192.168.1.22:8089", addr)
+	}
+	if addr == consoleAddr {
+		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q is the console's own address (SERENDIP_ADDR); the agent channel needs its own", addr)
+	}
+	if binaries != "" {
+		fi, err := os.Stat(binaries)
+		if err != nil || !fi.IsDir() {
+			return nil, fmt.Errorf("SERENDIP_AGENT_BINARIES %q: not a directory", binaries)
+		}
+	}
+	return &agentListenConfig{addr: addr, binaries: binaries}, nil
 }
 
 func envOr(key, fallback string) string {

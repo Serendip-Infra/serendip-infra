@@ -109,6 +109,39 @@ func (s *Store[S, St]) Get(ctx context.Context, resourceID string) (resource.Res
 	return scanResource[S, St](row, s.kind)
 }
 
+// GetByKey finds the resource whose unique key (SetUniqueKey,
+// SetResourceUniqueKey) is key, through the key's index; ErrNotFound when
+// none has it.
+func (s *Store[S, St]) GetByKey(ctx context.Context, key string) (resource.Resource[S, St], error) {
+	return s.getByKey(ctx, s.db, key)
+}
+
+// GetByKeyIn is GetByKey inside a transaction DB.Atomically opened on
+// this Store's database, so a read and the writes it decides commit
+// together.
+func (s *Store[S, St]) GetByKeyIn(ctx context.Context, t store.Tx, key string) (resource.Resource[S, St], error) {
+	tx, err := sqliteTx(t, s.db)
+	if err != nil {
+		return resource.Resource[S, St]{}, err
+	}
+	return s.getByKey(ctx, tx.tx, key)
+}
+
+// rowQuerier is a *sql.DB or *sql.Tx, for a read that runs in either.
+type rowQuerier interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func (s *Store[S, St]) getByKey(ctx context.Context, q rowQuerier, key string) (resource.Resource[S, St], error) {
+	if s.uniqueKey == nil || key == "" {
+		return resource.Resource[S, St]{}, store.ErrNotFound
+	}
+	return scanResource[S, St](q.QueryRowContext(ctx, `
+		SELECT id, name, labels, owner_refs, relationships, spec, status,
+		       resource_version, created_at, updated_at
+		FROM resources WHERE kind = ? AND unique_key = ?`, string(s.kind), key), s.kind)
+}
+
 // List always scopes to this Store's own constructor-bound kind;
 // opts.Kind is part of the store.Store interface but unused here since a
 // Store[S, St] is single-kind by construction (see the Store doc comment)

@@ -350,6 +350,46 @@ opened as one paced batch, sub-issues of epic #72.
   serve the console or other `/v1` routes; a join token is in a claim
   answer once and in no store row, log line or audit row (test greps
   them); a second redemption of a code fails.
+- **Done as (2026-12-07):** `api/agent_channel.go`: `AgentChannel` /
+  `WithAgentChannel` give `serendipd` the listener's handler: `/agent/*`
+  and `/v1/agent/*` only, audited on interface `agent`; the console's
+  listener 404s both (no shell either). `POST /agent/join` redeems in one
+  transaction (invitation by `codeHash` through the unique key,
+  `GetByKeyIn`; name check `NodeNameTakenIn`; Node `Requested` with report
+  and hardware; `issueNodeAgent`; invitation `Used`); refused codes get
+  one 401, their reason in the audit row and `POST /agent/join/status`;
+  10 a minute per address. Heartbeat, report, operations (Pending and
+  Claimed), claim, progress (latest 50), result (idempotent when
+  repeated). `api/agent_tokens.go`: join tokens in memory, keyed by the
+  joining Node and the join type, 30 min, handed over in the claim once
+  (a claim is refused 409 until held; dropped for a Node that can't
+  join; a result quoting its token is refused). `/healthz` answers the
+  instance ID (`sqlite.InstanceID`, migration `0015_instance.sql`).
+  `/agent/install.sh` is 501 until T016. `core/reconcile.NodeHeartbeats`
+  keeps every heartbeat; the Node is written on change or every 5 min
+  (RP-178). `resource.NodeHardware`, `ValidateNodeHardware`,
+  `ValidNodeName`, `InvitationCodeHash`.
+  - **Beyond the plan:** environment variables `SERENDIP_AGENT_ADDR` and
+    `SERENDIP_AGENT_BINARIES` instead of flags (serendipd reads only the
+    environment); bound at startup, shut down first. The console's
+    listener doesn't serve `/v1/agent/*` either. Node names follow the
+    cluster's node-name rule; a live name is 409 without spending the
+    code.
+  - Reviews: contract-guardian PASS (findings 2, 3, 5 fixed; 1 carried
+    to T018; 4 is RP-179). go-reviewer's 15: fixed 2, 3, 4, 7, 8, 9, 10,
+    11, 13, 15 and the concurrent-redeem test (6: transactions are
+    serialized on one connection, so the check holds); 1, 5, 14 are
+    RP-179; agent-side halves carried to T013 and T021; 12's string
+    check stays (the early bind now names a clash at startup). RP-170
+    written.
+  - Verified: `go test ./api/... ./cmd/... ./core/...` pass; 14 new
+    tests in `agent_channel_internal_test.go` (redemption, the four
+    refusals with one wire answer and their own reasons, rate limit,
+    both listeners' routes, the instance ID, downloads, heartbeat
+    validation and persistence, reports, the operation lifecycle, the
+    join token once and in no table column or log line, idempotent and
+    echo-checked results), store/resource/reconcile tests;
+    `check-imports.sh` clean.
 
 ### T011: Node, invitation, plan and availability routes
 
@@ -396,7 +436,12 @@ opened as one paced batch, sub-issues of epic #72.
   heartbeats sent; an operation claimed, run (fake), reported; a 401
   stops the loop; an operation claimed before a crash is verified, not
   re-run. `CGO_ENABLED=0 go build` for linux/amd64 and linux/arm64,
-  binary < 30 MB.
+  binary < 30 MB. From T010's go-review: a Claimed join operation
+  without its token (the claim answer was lost) is reported Failed,
+  never run (RP-179); a heartbeat carries a report only when it changed,
+  so an idle heartbeat writes nothing (RP-178); a 409 on a repeated
+  result is read as "already recorded"; no progress line, result or
+  error ever quotes a token.
 
 ### T014: Operations: adopt, join token, worker, leave
 
@@ -465,7 +510,10 @@ opened as one paced batch, sub-issues of epic #72.
   recovered without action (criteria 14, 15, unit); no store write
   when nothing changed; one event per change; a `Claimed` operation
   whose agent stops reporting fails after a stated timeout, with the
-  reason (M1 go-review finding 8).
+  reason (M1 go-review finding 8); health reads the later of the
+  stored `lastHeartbeat` and `reconcile.NodeHeartbeats` (shared with
+  the agent channel in `serendipd`), and a fresh process waits a grace
+  period before calling a Node unhealthy (RP-178, from T010).
 
 ### T019: Joining end to end
 
@@ -502,7 +550,9 @@ opened as one paced batch, sub-issues of epic #72.
   named; removal leaves the record `Removed` with its credential
   revoked (criterion 22, unit); `CheckRemove` runs again before the
   drain starts (T008 review finding 4); a removal that fails is
-  recorded on the Node, so its approval stops waiting.
+  recorded on the Node, so its approval stops waiting; a removed or
+  rejected Node is dropped from `reconcile.NodeHeartbeats` (`Forget`,
+  T010 reviews).
 
 ### T022 [P]: `nodeHealth` alert condition
 

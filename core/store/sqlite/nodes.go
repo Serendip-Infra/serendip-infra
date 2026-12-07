@@ -8,6 +8,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store"
 )
 
 // NodeStores are the stores of spec 031's kinds, built the same way by
@@ -71,4 +72,24 @@ func nodeOperationsSQL(nodeID string, phases []resource.NodeOperationPhase) (str
 		resource_version, created_at, updated_at
 		FROM resources INDEXED BY idx_node_operations_node_phase
 		WHERE ` + strings.Join(where, ` AND `) + ` ORDER BY created_at, id`, args
+}
+
+// NodeNameTakenIn reports whether a Node other than a Rejected or Removed
+// one already has name, inside t (open on db), so a redemption's check and
+// its create commit together. A machine that left may come back under its
+// old name. That's why there's no unique index on a Node's name: this
+// check, inside the creating transaction (one writer at a time), is the
+// rule.
+func NodeNameTakenIn(ctx context.Context, t store.Tx, db *sql.DB, name string) (bool, error) {
+	tx, err := sqliteTx(t, db)
+	if err != nil {
+		return false, err
+	}
+	var n int
+	if err := tx.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM resources
+		WHERE kind = ? AND name = ? AND COALESCE(json_extract(status, '$.phase'), '') NOT IN (?, ?)`,
+		string(resource.KindNode), name, string(resource.NodeRejected), string(resource.NodeRemoved)).Scan(&n); err != nil {
+		return false, fmt.Errorf("sqlite: node name in use: %w", err)
+	}
+	return n > 0, nil
 }
