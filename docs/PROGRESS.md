@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-07 (spec 031: T001–T007 done; T008 next)
+Last updated: 2026-12-07 (spec 031: T001–T008 done; T009 next)
 
 ## Current phase
 
@@ -27,19 +27,24 @@ etcd, joins are verified from the cluster's side.
   nodeHealth), T004 (`16e06c3`, `core/topology`), T005 (`9e90718`,
   availability per layer), T006 (`181367f`, Node Agent and Node
   Onboarding roles; node actions Owner-only), T007 (`fa8d699`, node
-  credentials, `NewNodeStores`, migration 0014, RP-177). **M1 closed:** go-reviewer
+  credentials, `NewNodeStores`, migration 0014, RP-177), T008
+  (`e2d9270`, approval executors for join/drain/remove/apply,
+  `CheckRemove`; not wired into `serendipd` until T019). **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** M2: T008 (approval executors by verb). Then M3 (API):
-  T009 uses `ResolveNodeCredential`/`NodeTokenPrefix`, T011 uses
-  `IssueNodeCredentialIn` and `NewNodeStores`.
+- **Next:** M3 (API): T009 (node credential, middleware, `nodeGate`)
+  uses `ResolveNodeCredential`/`NodeTokenPrefix`; T011 uses
+  `IssueNodeCredentialIn`, `NewNodeStores` and `reconcile.CheckRemove`
+  (its `ErrRemoveRefused` → 409).
 - **Carried to later tasks** (in their Verify lines): T010 calls
   `ValidateNodeReport` on heartbeats and reports; T011 "no answer
   carries an invitation's `codeHash`" and "none is stored without
   one"; T014 builds adopt's `settings`
-  from an allowlist; T018 times out a `Claimed` operation. Until T008,
-  the approval reconciler fails every verb but delete.
+  from an allowlist; T018 times out a `Claimed` operation; T019 wires
+  `WithNodeVerbs` (until then `serendipd` fails every verb but delete);
+  T021 re-runs `CheckRemove` before draining and records a failed
+  removal on the Node.
 - **Decided beyond the plan (tell the user):** a cordoned worker isn't
   promoted in the HA plan; a node principal holds only Node Agent, at
   its own Node; an AI agent may hold Node Onboarding (joins still wait
