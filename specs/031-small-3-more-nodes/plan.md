@@ -1,6 +1,31 @@
 # Plan: Spec 031, small-3: more nodes joining
 
 Status: Approved by the user, 2026-12-07 ("plan approved, create the VMs").
+Amended after T001, approved 2026-12-07 ("approve the plan change"): see
+"Amendment 1".
+
+## Amendment 1 (after T001, 2026-12-07)
+
+T001's results are in `verification.md`. Changes:
+
+- **The agent never calls etcd.** K3s's etcd serves no JSON gateway
+  (U8: HTTP 415), and deleting a control-plane member's Kubernetes Node
+  removes its etcd member (U3). The `etcdMembers` and
+  `etcdRemoveMember` operations are dropped; no etcd certificate is read.
+- **Membership is read from what K3s already shows:** each server's
+  `etcd.k3s.cattle.io/node-name` / `node-address` annotations (the
+  Compute provider), and each server agent's read of etcd's local metrics
+  (`http://127.0.0.1:2381/metrics`: active peers, has leader), sent in its
+  heartbeat.
+- **Joins are verified from the cluster's side.** A server join with an
+  empty token silently starts a second one-node cluster that reports
+  healthy. A join succeeds only when the existing cluster shows the new
+  Node Ready (and, for a control-plane member, a new member in the
+  annotations and the peers' metrics). The agent refuses to run a join
+  with an empty token.
+- **Promotion is the reinstall path** (U4 in place wasn't needed: the
+  reinstall joined in 23 s, with no `node-passwd` conflict when the Node
+  is deleted first).
 
 Spec: `spec.md` (approved 2026-12-07). Epic #72. ADR to write: 0029
 (node enrollment and the agent channel). No new Go dependency.
@@ -13,15 +38,15 @@ code depends on them.
 
 | # | Fact | Confirmed? |
 |---|---|---|
-| U1 | A SQLite server converts to embedded etcd by restarting with `cluster-init: true`. | Documented; **that data is kept is unconfirmed** |
-| U2 | `k3s token create --ttl` makes short-lived bootstrap tokens, documented as *agent* tokens; servers join with the server token (`server/token`). | Agents: documented. Servers with a bootstrap token: **unconfirmed** (assume no) |
-| U3 | Deleting a server's Node object makes K3s remove its etcd member (a controller keyed on node deletion). | **Unconfirmed** (community only) |
-| U4 | No documented in-place agent → server change. Safe path: drain, `k3s-agent-uninstall.sh`, delete the Node, reinstall as server. A stale `node-passwd` entry can refuse a re-join under the same name. | Community |
+| U1 | A SQLite server converts to embedded etcd by restarting with `cluster-init: true`. | **T001: yes** (53 objects, same UIDs) |
+| U2 | `k3s token create --ttl` makes short-lived bootstrap tokens, documented as *agent* tokens; servers join with the server token (`server/token`). | **T001: workers yes, servers no** (`forbidden`) |
+| U3 | Deleting a server's Node object makes K3s remove its etcd member (a controller keyed on node deletion). | **T001: yes** (`ConfChangeRemoveNode`) |
+| U4 | No documented in-place agent → server change. Safe path: drain, `k3s-agent-uninstall.sh`, delete the Node, reinstall as server. A stale `node-passwd` entry can refuse a re-join under the same name. | **T001: the reinstall path works** (23 s, no conflict) |
 | U5 | Flags that must match on every server: `cluster-cidr`, `service-cidr`, `cluster-dns`, `cluster-domain`, every `--disable*`, `secrets-encryption`; and (inference) `flannel-backend=none`. | Documented, except the last |
 | U6 | Embedded etcd isn't supported across a WAN; an odd number of servers; slow disks hurt it. | Documented |
 | U7 | Ports: 6443 (to servers), 2379–2380 (between servers), 10250 (all), Cilium VXLAN 8472/udp, health 4240. | Documented |
-| U8 | etcd's members are listed and removed through its API on `https://127.0.0.1:2379` with the client certs under `server/tls/etcd/`. Whether K3s's etcd serves the JSON gateway (`/v3/cluster/member/*`) is **unconfirmed**. | **Unconfirmed** |
-| U9 | Stopping the `k3s` service leaves running containers running (pods keep serving while the API is down). | Documented (K3s design) |
+| U8 | etcd's members are listed and removed through its API on `https://127.0.0.1:2379` with the client certs under `server/tls/etcd/`. Whether K3s's etcd serves the JSON gateway (`/v3/cluster/member/*`) is **unconfirmed**. | **T001: no gateway** (HTTP 415); not needed (Amendment 1) |
+| U9 | Stopping the `k3s` service leaves running containers running (pods keep serving while the API is down). | **T001: yes** (240/240 requests served) |
 
 ## Approach in one paragraph
 
@@ -101,7 +126,7 @@ key), stored as SHA-256 only.
 `{phase: Pending|Claimed|Succeeded|Failed, claimedAt, progress[],
 result, error}`. Types: `adopt`, `joinWorker`, `joinServer`,
 `backupDatastore`, `convertDatastore`, `issueJoinToken`,
-`readServerToken`, `etcdMembers`, `etcdRemoveMember`, `leave`
+`readServerToken`, `leave`
 (uninstall K3s), `restartK3s`. Params never hold a secret (decision 7).
 
 `TopologyPlan`: spec `{goal: "ha"|"singleControlPlane", steps:
@@ -246,7 +271,10 @@ the console's 127.0.0.1 listener is unchanged and doesn't serve
 3. **Join as a control-plane member** (only as a plan step):
    `readServerToken`, then `joinServer` with the cluster's server flags
    (decision 10), `--server https://<primary>:6443`, `--node-ip`.
-   Verified: Ready, and the etcd member list has it.
+   Verified from the cluster's side (Amendment 1): the existing cluster
+   shows the Node Ready with the `control-plane,etcd` roles and its etcd
+   annotations, and the primary's agent reports one more active peer.
+   The agent refuses an empty token.
 
 **Compatibility** (pure, `core/topology`, table-tested): Linux with
 systemd; x86-64 or arm64; memory ≥ 2 GB for a worker, ≥ 4 GB for a
@@ -307,8 +335,7 @@ never applies anything.
    members.
 6. Promote the 2nd node: drain it, `leave` (agent uninstall), delete
    its Kubernetes Node, then `joinServer`. Check: Ready, 3 members.
-   (Fallback if U4's in-place change proves safe in T001: change the
-   service in place, keeping the node's pods; the plan says which.)
+   (T001: this path joined in 23 s; the in-place change isn't used.)
 7. Final check: 3 members, all Ready, every Component Deployment as
    before.
 
@@ -329,9 +356,9 @@ the cluster is in, and what to do; nothing is undone automatically.
   approval acknowledges its claim.
 - **Remove:** `remove` Approval. Refused at request time (409, with the
   reason) for the primary; for a node holding bound local volumes not
-  named in `acknowledgeVolumes`. Then: drain; for a control-plane member,
-  `etcdRemoveMember` on another server's agent (U3/U8: if node deletion
-  does it, this step only verifies); delete the Kubernetes Node; `leave`
+  named in `acknowledgeVolumes`. Then: drain; delete the Kubernetes Node
+  (for a control-plane member, K3s removes its etcd member, U3; checked
+  by a remaining server's peers and the annotations); `leave`
   on the node (the matching K3s uninstall script, then the Cilium
   leftovers' clean-up from `operations.md`); revoke its credential;
   phase `Removed`. The record stays (cost history, audit); deleting it
@@ -341,8 +368,8 @@ the cluster is in, and what to do; nothing is undone automatically.
   planner then proposes `PlanDown` (remove or demote one more, or add
   one). Going from 2 members to 1 is a remove like any other, done while
   both are up.
-- **Demote:** a `PlanDown` step: drain, `etcdRemoveMember`, `leave`,
-  delete the Kubernetes Node, `joinWorker`.
+- **Demote:** a `PlanDown` step: drain, delete the Kubernetes Node (the
+  member goes with it), `leave`, `joinWorker`.
 
 ### 13. Health
 

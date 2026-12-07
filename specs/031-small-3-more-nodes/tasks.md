@@ -42,6 +42,13 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** every U1–U9 row in `plan.md` has a result with the
   commands and output in `verification.md`, and each "no" has its
   fallback chosen and approved by the user.
+- **Done as (2026-12-07):** on Google Cloud (three e2-medium VMs,
+  Oracle had no Arm capacity), K3s installed by this branch's
+  `serendip-agent bootstrap`. U1, U2, U3, U9 yes; U4 by the reinstall
+  path; U8 no and not needed. New: an empty token on a server join
+  silently makes a second cluster. Plan Amendment 1 approved by the
+  user (no etcd operations; joins verified from the cluster's side). VMs
+  and network deleted.
 
 ### T002 [A]: `profiles/small-3`: README and Google Cloud scripts
 
@@ -229,14 +236,15 @@ opened as one paced batch, sub-issues of epic #72.
 ### T015: Operations: server join, backup, conversion, etcd
 
 - **Do:** `readServerToken`, `joinServer`, `backupDatastore`,
-  `convertDatastore`, `restartK3s`, `etcdMembers`, `etcdRemoveMember`
-  (stdlib HTTPS with the client certs, as T001 found), each with its
-  check.
-- **Files:** `agent/ops/*.go`, tests.
+  `convertDatastore`, `restartK3s`, each with its check; the heartbeat's
+  local etcd read (active peers, has leader, from
+  `http://127.0.0.1:2381/metrics`) on control-plane nodes; joins refuse
+  an empty token (plan Amendment 1: no etcd operations).
+- **Files:** `agent/ops/*.go`, `agent/run/`, tests.
 - **Verify:** `go test ./agent/...`: commands and files against a fake
   runner and a temp root; the conversion refuses to run without a
-  backup from the same plan; `etcdMembers` against an `httptest` TLS
-  server.
+  backup from the same plan; an empty token is refused before anything
+  runs; the metrics read against T001's sample output.
 
 ### T016 [A]: The install script and the unit
 
