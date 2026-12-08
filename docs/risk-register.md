@@ -4593,3 +4593,48 @@ The text below is the T013 record.
 - **Revisit:** T027's measurements (reads per minute, `serendipd` idle
   with 3 nodes); T020's label check; T021's drain on the live runs (how
   long budgets hold a pass).
+
+## RP-184 — Node health: timeouts, events and reads
+
+- **Kind:** correctness / performance. **Status:** Accepted,
+  2026-12-08 (spec 031 T018).
+- **What:**
+  - **Timings.** A Node is unhealthy once its agent has sent no
+    heartbeat for 90 s (`NodeHeartbeatTimeout`), or at once when the
+    cluster reports it not Ready or doesn't list it. A fresh `serendipd`
+    gives every agent 90 s (`NodeStartGrace`) before it judges the
+    heartbeat on the stored time alone (RP-178); the cluster's NotReady
+    still counts during the grace.
+  - **Stuck operations.** A `Claimed` operation fails after 10 minutes
+    with neither progress nor a heartbeat (`ClaimedOperationTimeout`),
+    or 1 hour without progress while the agent still calls in
+    (`ClaimedOperationLimit`). A step that is slow but silent for an
+    hour would be failed while it still runs; the agent's steps report
+    progress well within that. The Node's phase is left to the join and
+    removal flows (T019, T021).
+  - **Events are log lines.** `NodeUnhealthy` and `NodeRecovered` are
+    logged by `serendipd` once per change of the `Healthy` condition.
+    The condition's transition, written as the engine's identity, is
+    the audited record. There is no activity feed to publish to (the
+    console shows the conditions, T023), and the event bus carries
+    resource changes only. While the cluster can't be read, a Node
+    already unhealthy stays so (not Unknown), so its recovery is still
+    reported once.
+  - **Cordon before the record.** The cordon is set in the cluster, then
+    recorded in the `Schedulable` condition. If that write fails, the
+    cluster has changed with no record until the next pass (at most
+    30 s; the next pass finds the flag set and writes the condition).
+  - **Settings drift** compares the cluster version with the primary's,
+    and a control-plane member's settings with the primary's, as each
+    one's latest `adopt` reported them. A member joined through
+    `joinServer` reports no settings until it is adopted, so for it only
+    the version is compared. A drift is reported, never fixed.
+  - **Reads per pass.** Each Node's pass, every 30 s, lists the
+    cluster's machines, lists the Node store (to find the primary), and
+    reads the Node's operations twice by index. On N nodes that is N
+    cluster lists and N store lists every 30 s, each growing with N:
+    fine at small-3, not at dozens of nodes.
+- **Revisit:** T024/T027's measurements (reads per minute and idle cost
+  on 3 nodes); one cluster read per resync instead of per Node if they
+  show the cost; a per-type deadline if an operation turns out slower;
+  an activity feed if the console gets one.

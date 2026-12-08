@@ -128,6 +128,14 @@ func run() error {
 		platformCleaners = kube.cleaners
 	}
 	registerApprovals(db, bus, engine, secretReconciler, platformCleaners)
+	// Spec 031: the Node reconciler and the agent channel share the
+	// in-memory heartbeats (RP-178).
+	heartbeats := reconcile.NewNodeHeartbeats()
+	var compute reconcile.NodeCluster
+	if kube != nil {
+		compute = kube.compute
+	}
+	registerNodes(db, bus, engine, compute, heartbeats)
 	if len(agentIssuers) > 0 {
 		agents, err := agentVerifiers(ctx, agentIssuers)
 		if err != nil {
@@ -185,7 +193,7 @@ func run() error {
 	// The agent channel (spec 031): its own listener, off unless set.
 	var channel *api.AgentChannel
 	if agentListen != nil {
-		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: reconcile.NewNodeHeartbeats()}
+		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: heartbeats}
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
@@ -345,6 +353,18 @@ func newReconcileEngine(db *sql.DB, bus event.Bus) *reconcile.Engine {
 			return refs, nil
 		})
 	return engine
+}
+
+// registerNodes wires the Node reconciler (spec 031 T018): health, the
+// cordon and settings drift, read through the Compute capability
+// (compute nil: no cluster, so what the cluster says stays Unknown).
+func registerNodes(db *sql.DB, bus event.Bus, engine *reconcile.Engine, compute reconcile.NodeCluster, heartbeats *reconcile.NodeHeartbeats) {
+	nodes := sqlite.NewNodeStores(db, bus)
+	opsFor := func(ctx context.Context, nodeID string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
+		return sqlite.NodeOperationsFor(ctx, db, nodeID, phases...)
+	}
+	engine.Register(resource.KindNode, reconcile.NewNodeReconciler(nodes.Nodes, nodes.Operations, opsFor, compute, heartbeats),
+		lister(nodes.Nodes, resource.KindNode))
 }
 
 // consoleOrigin is the console's public origin: SERENDIP_PUBLIC_URL, or

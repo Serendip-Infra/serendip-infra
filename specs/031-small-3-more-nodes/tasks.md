@@ -946,6 +946,73 @@ opened as one paced batch, sub-issues of epic #72.
   reconcile path, under the engine's audit identity (T017 contract
   review finding 4).
 
+- **Done as (2026-12-08):** `core/reconcile/node.go`: `NodeReconciler`
+  (registered in `serendipd` by `registerNodes`, over
+  `kubeWiring.compute`; it shares `NodeHeartbeats` with the agent
+  channel). The engine's 30 s resync brings each Node back.
+  - **Cluster view:** the machine is found by `status.clusterName`, or,
+    before that is set, by the one machine with `spec.address` (two
+    sharing it: none is guessed). It sets `clusterName`/`clusterUid`,
+    `ready`, `clusterVersion` and `membership.member` (false once the
+    machine is gone; the agent's peers are kept).
+  - **Health:** `AgentConnected` (heartbeat within 90 s, the later of
+    the stored and in-memory times), `Healthy` (that and Ready;
+    `NotInCluster`, `NotReady`, `HeartbeatMissing`). A 90 s grace after
+    a restart, as RP-178 asked. `Joining` maps the machine without
+    judging it; a `Failed` Node is judged only once it has a cluster
+    name.
+  - **Events:** `NodeUnhealthy`/`NodeRecovered` are logged once per
+    change. The audited record is the condition's transition. There is
+    no activity feed yet (RP-184).
+  - **Cordon:** wanted unschedulable while `spec.schedulable` is false or
+    `drain`/`remove` is set. `SetSchedulable` is called only here, then
+    recorded in a new `Schedulable` condition
+    (`resource.NodeConditionSchedulable`; Unknown when the machine is
+    gone).
+  - **SettingsDrift:** the version against the primary's; for a
+    control-plane member, the settings each one's latest `adopt`
+    reported. False on the primary (`Reference`); Unknown without a
+    reference.
+  - **Stuck operations:** a `Claimed` operation fails after 10 min with
+    no progress or heartbeat, or 1 h without progress
+    (`ClaimedOperationLimit`, go-review 3), counted from the process
+    start after a restart. The reason is in `status.error`. The move
+    goes through `NodeOperationTransition` (contract review 1).
+  - **Writes:** only on drift. A write that loses to a heartbeat
+    re-reads the Node and applies the pass again (3 tries, then a
+    requeue), reading the cluster once. A cordon already made isn't
+    repeated (go-review 1, 2).
+  - RP-184.
+  - **Reviews:**
+    - contract-guardian: PASS. Fixed 1. 2 (cordon before the record)
+      and 3 (events logged, not published) are in RP-184. 4 was already
+      tested.
+    - go-reviewer, 10 items. Fixed 1, 2, 3, 6 (a False Healthy stays
+      False while the cluster is unreadable, so recovery is reported
+      once), 7 and the test gaps in 10.
+    - Left as is: 4 (the Node's phase belongs to T019/T021; the doc
+      says so); 5 (a zero `RequeueAfter` takes the engine's backoff);
+      8 (reads per pass: RP-184, measured in T024/T027); 9
+      (`newCompute` never returns nil).
+  - Verified: `go test ./core/reconcile/...` passes, including 16
+    `TestNodeReconciler*` cases with a fake clock and cluster:
+    - unhealthy at 90 s + 1 s without a heartbeat, and at once on
+      NotReady or when the cluster doesn't list the machine;
+    - recovered with no action (criteria 14 and 15, unit);
+    - one event each way, including through an unreadable cluster;
+    - no write on an unchanged pass;
+    - the restart grace;
+    - cordon, drain and uncordon, each called once as
+      `system:reconciler`, and a failed cordon;
+    - a lost write race;
+    - Claimed timeouts (10 min silent, 1 h hung, after a restart);
+    - drift by version and by settings.
+
+    `go test ./core/... ./api/... ./cmd/... ./providers/... ./mcp/...
+    ./agent/...` passes, and `check-imports.sh` is clean. A grep shows
+    `SetSchedulable` is called outside `providers/` only in
+    `core/reconcile/node.go`.
+
 ### T019: Joining end to end
 
 - **Do:** a redeemed invitation → Node `Requested` with compatibility

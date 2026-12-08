@@ -217,6 +217,9 @@ const (
 	// NodeConditionDrained: every pod that can leave has left (an executed
 	// drain Approval); False names the pods that wouldn't.
 	NodeConditionDrained = "Drained"
+	// NodeConditionSchedulable: whether the cluster lets new pods land on
+	// the machine, as the Node reconciler last set it (cordon, uncordon).
+	NodeConditionSchedulable = "Schedulable"
 )
 
 // ValidateNodeSpec checks a Node's spec as the server writes it.
