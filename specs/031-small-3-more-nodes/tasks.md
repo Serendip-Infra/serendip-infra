@@ -571,6 +571,67 @@ opened as one paced batch, sub-issues of epic #72.
   result is read as "already recorded"; no progress line, result or
   error ever quotes a token.
 
+- **Done as (2026-12-08):**
+  - `agent/client/agent.go`: `client.Agent`, the agent channel's client
+    (`Join`, `JoinStatus` by the code's hash, `Heartbeat`, `SendReport`,
+    `Operations`, `Claim`, `Progress`, `Finish`), with its own wire
+    types; 401 is `ErrUnauthorized`, 409 a `ConflictError` (the
+    redemption's is `ErrNameInUse`), other answers a `StatusError`. No
+    request body is ever in an error.
+  - `agent/run/`: `State` in `/var/lib/serendip-agent` (`node.json` and
+    `credential`, 0600 in a 0700 directory, written through a rename);
+    `Run`, the loop: the report (and hardware) at start, a heartbeat
+    every 30 s carrying the report only when it changed (free disk
+    rounded to 1 GiB, so an idle heartbeat writes nothing, RP-178);
+    operations polled every 10 s while any is listed, 30 s otherwise,
+    one at a time, oldest first; a claim's 409 (token not held yet) moves
+    on to the next. A Claimed operation found in the list is verified
+    (`Executor.Verify`), never run: `ErrNotDone` reports it Failed, and a
+    join without its token says the token was lost (RP-179). `Session`
+    blanks every secret (`Secret`) in progress, results and errors, keeps
+    them on one line within the server's 1024-byte bound, and spaces
+    progress 1 s apart. `Ops` is the executor by type; T014/T015 fill it
+    (empty until then: every operation fails "can't run").
+    `Machine.Report` reads cheap local facts only.
+  - `cmd/serendip-agent`: `join <code> --server <url> [--name]` (the
+    code first, as the install script passes it; joined already → a
+    message, exit 0; a refused code → why, from `/agent/join/status`);
+    `run` (exit 3 on revocation); `version` (`-X main.version`).
+  - `agent/CLAUDE.md`: the consent rule in `run` mode (the executed
+    Approval is the consent; fixed operation types only), the state
+    files, verification after a crash, no secrets out, exit 3.
+  - Review: go-reviewer's 15.
+    - Fixed: 1 (text clipped to 1000 bytes on a character boundary; a
+      refused result is replaced by a short Failed one, then left), 2
+      (an unmeasured machine sends a heartbeat, not a zero hardware
+      report; measuring has a 1 min limit), 3 (three 401s in a row, not
+      one), 4 (a stop gives the running operation 60 s; a revocation
+      cuts it at once), 6 (result retries end after 10 min), 7 (progress
+      spaced 1 s), 8 (secrets under 8 characters ignored; encoded forms
+      are the operation's to mark), 11 (401 wrapped with the call;
+      bodies drained), 13 (`Load` checks the server URL; the directory
+      synced after a rename), 14, 15 (rune-safe truncation).
+    - Left as is: 5 (a join verified done after a crash succeeds: it
+      ran before the crash, plan decision 8; never run again, pinned by
+      a test), 9 and 10 (as intended), 12 (RP-170). 3, 4, 6 and 8 are
+      RP-180.
+  - Verified: `go test -race ./agent/... ./cmd/serendip-agent/` pass, and
+    `./cmd/... ./api/...`; `go vet`; `check-imports.sh` clean.
+    `CGO_ENABLED=0` builds for linux/amd64 (9.8 MB) and linux/arm64
+    (9.1 MB), not stripped. Tests against an `httptest` control plane:
+    heartbeats (report only on change; none without hardware), an
+    operation claimed, run, reported; a failure on one line; 401s stop
+    the loop (also mid-operation, with no result), one 401 doesn't; a
+    Claimed operation verified, not re-run; a Claimed join without its
+    token Failed, never run; a join verified done succeeds; no token in
+    any request body but the hand-over, nor in the log; a 409 on the
+    result not retried; a 503 retried; a not-ready claim doesn't block
+    the next; unknown types fail; a stop lets the operation finish, or
+    leaves it Claimed past the grace; long text clipped; a refused
+    result replaced. State files and modes; the machine report; `join`
+    (state saved, idempotent, each refusal's reason without the code,
+    argument checks); the client's answers.
+
 ### T014: Operations: adopt, join token, worker, leave
 
 - **Do:** `adopt` (report the cluster settings, decision 10, and the
@@ -585,7 +646,10 @@ opened as one paced batch, sub-issues of epic #72.
   the settings parser against sample `ExecStart`/`config.yaml` files
   from T001; `adopt`'s `settings` result is built from an allowlist of
   setting names, so a token or other secret flag never reaches it (M1
-  go-review finding 9).
+  go-review finding 9). From T013: each operation is a `run.Ops` entry
+  with a `Verify` that checks without repeating the work (`ErrNotDone`
+  when it isn't done), and marks every token it reads or makes with
+  `Session.Secret` (T015 likewise).
 
 ### T015: Operations: server join, backup, conversion, etcd
 
@@ -610,7 +674,10 @@ opened as one paced batch, sub-issues of epic #72.
   `api/agent_channel.go` (rendering), tests.
 - **Verify:** `go test ./api/...` renders it with the address and
   hashes; `bash -n` and `shellcheck` on the rendered script; a wrong
-  hash stops it (test with a fake download).
+  hash stops it (test with a fake download). From T013: the unit has
+  `RestartPreventExitStatus=3` (`run.ExitRevoked`, a revoked credential)
+  and `TimeoutStopSec` above `run.StopGrace` (60 s, RP-180), and the script runs `serendip-agent join <code> --server <addr>`
+  before it enables the unit.
 
 ## M5: Provider and reconcilers
 

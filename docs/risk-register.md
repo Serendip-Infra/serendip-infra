@@ -4421,3 +4421,30 @@ The text below is the T013 record.
     token. Nothing joins with a half-received token.
 - **Revisit:** if audit rows from refused codes ever show up in numbers
   (a noisy or hostile LAN), sample them per address; with spec 034's TLS.
+
+## RP-180 — The resident agent: when it stops, and what a stop does to an operation
+
+- **Kind:** availability / safety. **Status:** Accepted, 2026-12-08
+  (spec 031 T013, go-review findings 3, 4, 6, 8).
+- **What:**
+  - Three 401s in a row (any call: heartbeat, listing, claim, progress,
+    result) stop `serendip-agent run` with exit status 3, which the unit
+    doesn't restart (T016). A success resets the count. A revoked
+    credential answers 401 to everything, so it stops within about 30 s;
+    a proxy or a passing fault would need three refusals in a row to
+    strand a node, and the node is then brought back by hand
+    (`systemctl start serendip-agent`), or by a new join if it was
+    really revoked.
+  - A stop (SIGTERM) gives a running operation 60 s to finish and
+    report, so a host change isn't cut half way; the unit's
+    `TimeoutStopSec` must exceed it (T016). Past the grace the operation
+    is cancelled, stays Claimed, and the next start verifies it (never
+    re-runs it). A revoked credential cancels it at once.
+  - A result the server doesn't take is retried for 10 minutes, during
+    which the agent claims nothing new (heartbeats go on); then it's left
+    Claimed for the next start's verification or T018's timeout.
+  - Secrets are blanked in progress, results and errors by their literal
+    value only (eight characters or more); an operation that sends an
+    encoded form must mark that form too (`Session.Secret`).
+- **Revisit:** if a real node is ever stranded by a 401 that wasn't a
+  revocation; if an operation's honest runtime nears 60 s at stop time.
