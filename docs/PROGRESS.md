@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-08 (spec 031: T001–T017 done; T018 next)
+Last updated: 2026-12-08 (spec 031: T001–T018 done; T019 next)
 
 ## Current phase
 
@@ -57,18 +57,21 @@ etcd, joins are verified from the cluster's side.
   `NodeCluster` interface in `core/reconcile` and
   `providers/compute/kubernetes`, registered as `compute`; kept in
   `kubeWiring.compute`; `acknowledgeVolumes` now names volumes, not
-  claims; RP-183). **M1 closed:** go-reviewer
+  claims; RP-183), T018 (the Node reconciler, `core/reconcile/node.go`:
+  the cluster view, `Healthy`/`AgentConnected` with a 90 s restart grace,
+  cordon from the reconcile path into a `Schedulable` condition,
+  `SettingsDrift`, Claimed operations failed after 10 min silent or 1 h
+  hung, `NodeUnhealthy`/`NodeRecovered` as log lines; `registerNodes`
+  shares `NodeHeartbeats`; RP-184). **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** M5, T018 (the Node reconciler: health, cordon, events,
-  through `kubeWiring.compute`). For T019: a
+- **Next:** T019 (joining end to end). For T019: a
   cluster with no server settings omits `joinServer`'s `settings` param
   (an empty value is refused); `cni` is carried in it but isn't a flag.
   The install script is tested only with stubs and `dash`; its first
   real run is T026's on Google Cloud.
-- **Carried to later tasks** (in their Verify lines): T018 times out a `Claimed` operation and reads
-  `NodeHeartbeats` with a restart grace (RP-178); T021 `Forget`s a
+- **Carried to later tasks** (in their Verify lines): T021 `Forget`s a
   removed Node's heartbeat; T019 wires
   `WithNodeVerbs` (until then `serendipd` fails every verb but delete);
   T021 re-runs `CheckRemove` before draining and records a failed
