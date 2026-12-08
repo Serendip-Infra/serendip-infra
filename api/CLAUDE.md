@@ -73,6 +73,13 @@
     400 messages too. Parse periods with `dayPeriod` and answer with
     `failQuery`. Never read a list without a bound when the answer is cut
     (`DeliveryQuery.Limit`).
+  - Nodes, invitations and plans (spec 031, `node_handler.go`): a
+    Node's spec and its non-hardware status are the server's
+    (`nodeServerFields`). Joins, drains, removes and plan applies are
+    approval requests checked and previewed by `approvalNodes`, never
+    direct writes. An invitation's `codeHash` never leaves the store
+    (`InvitationHandler.view`). Cluster reads go through the optional
+    `NodeCluster`; what's missing is named `unknown`, never guessed.
   - A singleton kind (the heartbeat) has no `{id}`: its DELETE uses
     `targetSingleton`, which looks up the one resource so the Approval
     names it. List it in `singletonKinds` so approval requests can name it.

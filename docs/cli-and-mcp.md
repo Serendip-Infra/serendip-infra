@@ -532,6 +532,7 @@ tools.
 | `serendip approvals list` | `approvals_list` | `GET /v1/approvals` | Approvals the caller may read, newest first, a page at a time |
 | `serendip approvals reject <id>` | — | `POST /v1/approvals/{id}/reject` | Reject a request |
 | `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete that needs a person's approval. A person decides it; the requester never can |
+| `serendip availability` | `availability_get` | `GET /v1/availability` | The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, and what that makes of every Environment; unknown names what couldn't be read |
 | `serendip budget create` | — | `POST /v1/budgets` | Create a Budget |
 | `serendip budget delete <id>` | — | `DELETE /v1/budgets/{id}` | Delete a Budget. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip budget get <id>` | — | `GET /v1/budgets/{id}` | Get one Budget |
@@ -639,6 +640,15 @@ tools.
 | `serendip metrics <id>` | `deployments_metrics` | `GET /v1/deployments/{id}/metrics` | A Deployment's CPU (millicores) and memory (MiB) over a time range (the last hour by default, at least 15 minutes), against its requests and limits, and its HTTP requests (rate, 5xx rate, p50/p95/p99 latency in ms) where the network layer records them, with min, average, max and latest per series. What can't be measured is listed as unavailable, with why. Needs the observability package |
 | `serendip networking show` | `networking_get` | `GET /v1/networking` | The cluster's network layer: its name and version, whether network policies are enforced, whether connection records and request metrics can be read, its pod address ranges, what isn't available and why, and when this was read |
 | `serendip flows <id>` | `deployments_flows` | `GET /v1/deployments/{id}/flows` | A Deployment's connection records, newest first, each counting a minute's connections to or from it (a refused one counts the network layer's refusals, so retries can count more than once); refused ones carry the reason. The other end is named only if it's in the same Environment and you may read it (up to 20 Deployments); otherwise it's marked outside. Paged like deployments_logs_search. Needs the observability package and a network layer that records connections |
+| `serendip node invite create` | — | `POST /v1/joininvitations` | Create a JoinInvitation |
+| `serendip node invite get <id>` | — | `GET /v1/joininvitations/{id}` | Get one JoinInvitation |
+| `serendip node invite list` | — | `GET /v1/joininvitations` | List joininvitations the caller may read |
+| `serendip node invite revoke <id>` | — | `POST /v1/joininvitations/{id}/revoke` | Revoke an active join invitation: its code is refused from now on |
+| `serendip nodes cordon <id>` | — | `POST /v1/nodes/{id}/cordon` | Cordon a joined Node: no new pods land on it. Audited, no approval (uncordon undoes it). Only an Owner at / |
+| `serendip nodes revoke-credential <id>` | — | `POST /v1/nodes/{id}/revokeCredential` | Revoke a Node's agent credential: its agent's next call is refused. Only an Owner at / |
+| `serendip nodes uncordon <id>` | — | `POST /v1/nodes/{id}/uncordon` | Uncordon a joined Node: pods may land on it again. Only an Owner at / |
+| `serendip plan get <id>` | — | `GET /v1/topologyplans/{id}` | Get one TopologyPlan |
+| `serendip plan list` | — | `GET /v1/topologyplans` | List topologyplans the caller may read |
 | `serendip traffic <id>` | `applications_traffic` | `GET /v1/applications/{id}/traffic` | The HTTP traffic between an Application's Components in one Environment over a time range (the last hour by default, at least a minute): requests and failed (5xx) requests per second on each edge. Only edges whose two ends you may read are shown; omitted counts the Deployments left out. Needs the observability package and a network layer that records requests |
 | `serendip traces list <id>` | `deployments_traces_list` | `GET /v1/deployments/{id}/traces` | A Deployment's stored traces, newest first: each with its start, duration, root span, span count and whether a span failed. Paged like deployments_logs_search. Span data can hold sensitive values, so traces need their own permission. Needs the tracing package |
 | `serendip traces show <id> <traceId>` | `deployments_traces_get` | `GET /v1/deployments/{id}/traces/{traceId}` | One trace this Deployment is part of: its spans in start order, from the Deployments in its Environment whose traces you may read; partial says it has spans you can't see. Needs the tracing package |
@@ -749,6 +759,11 @@ tools.
 | `POST /v1/environments` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `POST /v1/expenses` | MCP | expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get |
 | `POST /v1/heartbeat/test` | MCP | a platform-wide setting, changed by people |
+| `POST /v1/joininvitations/{id}/revoke` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
+| `POST /v1/joininvitations` | MCP | the answer is an invitation's code, a credential, which no MCP tool returns (spec 031 plan decision 16, like a Secret's value) |
+| `POST /v1/nodes/{id}/cordon` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
+| `POST /v1/nodes/{id}/revokeCredential` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
+| `POST /v1/nodes/{id}/uncordon` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/nodes` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |
 | `POST /v1/notificationchannels/{id}/test` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |
 | `POST /v1/notificationchannels` | MCP | notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get |

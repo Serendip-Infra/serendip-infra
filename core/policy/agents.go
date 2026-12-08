@@ -3,6 +3,7 @@ package policy
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -28,7 +29,10 @@ var accessManagementActions = []string{
 // holds: raising what an AI run may read (specs/029-ai-diagnosis plan
 // decision 18; Azure: the on-behalf-of consent a person gives the SRE
 // Agent before it reads with more).
-var personOnly = []string{ActionInvestigationsAccess}
+//
+// Revoking a Node's credential locks its machine out with no approval to
+// ask for (spec 031 T011 review): a person does it.
+var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {
@@ -75,10 +79,21 @@ func managesAccess(a Action) bool {
 
 // isDelete reports whether a deletes something: any action, control or
 // data plane, ending in "/delete" (the API names every delete that way, a
-// test there checks it). Until approvals exist (spec 019), an agent's
-// delete always needs one.
+// test there checks it). An agent's delete always needs an approval.
 func isDelete(a Action) bool {
 	return strings.HasSuffix(strings.ToLower(a.Name), "/delete")
+}
+
+// approvalVerbActions are the node and plan actions that, like a delete,
+// an agent's roles allow only through a person's approval (spec 031 plan
+// decision 5): a drain or remove asked by an agent, or through an AI
+// assistant, waits for a person.
+var approvalVerbActions = []string{ActionNodeJoin, ActionNodeDrain, ActionNodeRemove, ActionTopologyPlanApply}
+
+// needsPersonForAgent reports whether an agent allowed a still needs a
+// person's approval for it.
+func needsPersonForAgent(a Action) bool {
+	return isDelete(a) || (!a.Data && slices.Contains(approvalVerbActions, a.Name))
 }
 
 // checkAgentAssignment applies the guardrails to an assignment for an

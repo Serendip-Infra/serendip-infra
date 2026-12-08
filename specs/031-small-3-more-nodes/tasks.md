@@ -409,6 +409,86 @@ opened as one paced batch, sub-issues of epic #72.
   and the route-table test pass; no answer about an invitation carries
   its `codeHash` (T003 review finding 2); an invitation is never
   stored without a `codeHash` (T007 review finding 3).
+- **Done as (2026-12-08):**
+  - `api/node_handler.go`:
+    - Nodes: generic reads; POST and PUT through `nodeServerFields`. A
+      client never sets the spec. An update with no spec keeps the
+      stored one, which is edge-1's enrolment. Status beyond the
+      hardware is kept, and the hardware too once the Node has a phase.
+      A Node that joined keeps its name.
+    - DELETE only for a Node with no phase, or one Rejected or Removed
+      (409 otherwise).
+    - `cordon`/`uncordon`: joined Nodes only, no approval, audited as a
+      store write, retried when a heartbeat's write intervenes.
+    - `revokeCredential`.
+  - Invitations: create (`sjoin_` plus 32 random bytes, answered once,
+    default one hour); list and get through a view with no `codeHash`
+    (expired shown once past its time); `revoke`.
+  - Plans: reads only.
+  - `api/availability_handler.go`: `GET /v1/availability` over the
+    joined Nodes. The layers the cluster's view didn't give are named in
+    `unknown`.
+  - `api/approval_nodes.go`: `POST /v1/approvals` for
+    join/drain/remove/apply checks the target's phase (409), runs
+    `reconcile.CheckRemove` (409), and writes `status.preview`: pods,
+    volumes, the consequence, the control-plane members and fault
+    tolerance after, the plan's steps, and what was `unknown`.
+    Approvals are named `<verb> <Kind>/<name>`.
+  - `api/authz.go`: each verb's action is checked at the target, both
+    when it's asked and when it's decided. Invitations and plans are in
+    `resourcePaths`, without generic updates or deletes. Node and
+    invitation creates are decided at `/`.
+  - **Beyond the plan:**
+    - `api.NodeCluster` (`WithNodeCluster`): optional funcs for local
+      volumes, pods, platform services and workload counts, which
+      T015/T019 fill. Until then a remove is refused, as
+      `CheckRemove` has it.
+    - `core/policy`: `ActionNodeJoin`, `ActionJoinInvitationRevoke` and
+      `ActionAvailabilityRead`. An agent's join, drain, remove or apply
+      is `NeedsApproval`, like its deletes, and `revokeCredential` is
+      person-only (review finding 1).
+    - `core/resource.ApprovalPreview`.
+    - `sqlite.Store.SetKeyRequired`, set on invitations.
+    - The catalogue gained `Verbs` per kind and the node operations
+      (`nodes cordon|uncordon|revoke-credential`, `node invite
+      create|list|get|revoke`, `plan list|get`, `availability`), so
+      the parity tests pass, and `docs/cli-and-mcp.md` lists them.
+      **T012 still has to do:**
+      - settle `nodes` vs `node` as the CLI group;
+      - the drain/remove/approve-join/reject-join/apply shortcuts;
+      - the invite command line;
+      - the verbs in `approvals_request`.
+  - Reviews: contract-guardian PASS.
+    - Fixed: 1. Revoking a credential is a person's.
+      3. A remove's preview names `controlPlane` unknown when the
+      Node isn't in the joined inventory. 6. A Node with an agent keeps
+      its hardware.
+    - Left as is:
+      - 2. The create's audit row holds the invitation's `codeHash`.
+        It's the hash of 256 random bits, and no route reads audit
+        diffs. An audit-read route must strip it.
+      - 4. A Node's phase can change between the delete's check and
+        the delete. The executor fails on a gone Node, and a join
+        approval names the Node's ID.
+      - 5, 7: nits, as intended.
+  - Verified: `go test ./api/... ./core/... ./cmd/... ./agent/...`
+    pass; `go vet`; `check-imports.sh` clean. New tests:
+    - `api/node_handler_test.go`:
+      - Owner-only writes (Contributor, Reader, Onboarding and a
+        Project Contributor get 403);
+      - cordon audited twice with no Approval (criterion 18);
+      - server fields refused;
+      - delete only once out;
+      - Onboarding creates, reads and revokes, and nothing else
+        (criterion 24);
+      - no answer carries the code or its hash;
+      - an Owner's drain decided by policy, an agent's waiting for a
+        person, approved by an Owner (criterion 19);
+      - the 409s and the previews;
+      - availability per layer.
+    - `TestNodeVerbsNeedAPersonForAgents`.
+    - `TestNodeStores_InvitationCodeIsUnique` (no hash on create or
+      update: refused).
 
 ### T012 [A]: CLI and MCP through the catalogue
 

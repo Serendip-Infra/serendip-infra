@@ -258,6 +258,19 @@ func TestNodeStores_InvitationCodeIsUnique(t *testing.T) {
 	if err := inv("aaaa"); !errors.Is(err, store.ErrDuplicate) {
 		t.Fatalf("second invitation with the same code = %v, want ErrDuplicate", err)
 	}
+	// Never stored without a code's hash (T007 review finding 3), on
+	// create or update.
+	if err := inv(""); !errors.Is(err, resource.ErrValidation) {
+		t.Fatalf("invitation without a code hash = %v, want ErrValidation", err)
+	}
+	got, err := s.Invitations.GetByKey(ctx, "bbbb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got.Status.CodeHash = ""
+	if _, err := s.Invitations.Update(ctx, got); !errors.Is(err, resource.ErrValidation) {
+		t.Fatalf("update dropping the code hash = %v, want ErrValidation", err)
+	}
 }
 
 func TestNodeOperationsFor(t *testing.T) {

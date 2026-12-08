@@ -22,12 +22,12 @@ type NodeStores struct {
 
 // NewNodeStores builds the node kinds' stores on db, publishing to bus
 // (nil publishes nothing). Invitations are keyed by their code's hash
-// (resource.JoinInvitationKey).
+// (resource.JoinInvitationKey), and one without a hash is never stored.
 func NewNodeStores(db *sql.DB, bus event.Bus) NodeStores {
 	return NodeStores{
 		Nodes: NewStore[resource.NodeSpec, resource.NodeStatus](db, resource.KindNode).SetBus(bus),
 		Invitations: NewStore[resource.JoinInvitationSpec, resource.JoinInvitationStatus](db, resource.KindJoinInvitation).
-			SetBus(bus).SetResourceUniqueKey(resource.JoinInvitationKey),
+			SetBus(bus).SetResourceUniqueKey(resource.JoinInvitationKey).SetKeyRequired(),
 		Operations: NewStore[resource.NodeOperationSpec, resource.NodeOperationStatus](db, resource.KindNodeOperation).SetBus(bus),
 		Plans:      NewStore[resource.TopologyPlanSpec, resource.TopologyPlanStatus](db, resource.KindTopologyPlan).SetBus(bus),
 	}

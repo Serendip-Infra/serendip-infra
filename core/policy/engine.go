@@ -101,6 +101,7 @@ func (d Decision) describe(action string, target resource.Scope) string {
 const (
 	reasonAgentManagesAccess = "an agent can't change role assignments or role definitions"
 	reasonAgentDelete        = "an agent's delete needs an approval"
+	reasonAgentNodeVerb      = "an agent's join, drain, remove or plan apply needs a person's approval"
 	reasonPersonOnly         = "only a person acting directly, not an agent or an assistant, can raise what an AI run may read"
 )
 
@@ -436,14 +437,21 @@ func (e *Engine) Decide(ctx context.Context, p Principal, a Action, target resou
 				ev := &Evidence{
 					AssignmentID: c.id, RoleDefinitionID: c.spec.RoleDefinitionID, RoleName: c.role.RoleName, Scope: c.spec.Scope,
 				}
-				if p.guarded() && isDelete(a) {
-					return Decision{Effect: NeedsApproval, Evidence: ev, Reason: reasonAgentDelete}, nil
+				if p.guarded() && needsPersonForAgent(a) {
+					return Decision{Effect: NeedsApproval, Evidence: ev, Reason: reasonAgentNeedsPerson(a)}, nil
 				}
 				return Decision{Effect: Allow, Evidence: ev}, nil
 			}
 		}
 	}
 	return Decision{Effect: Deny}, nil
+}
+
+func reasonAgentNeedsPerson(a Action) string {
+	if isDelete(a) {
+		return reasonAgentDelete
+	}
+	return reasonAgentNodeVerb
 }
 
 // EffectivePermissions returns the permission blocks that apply to p at

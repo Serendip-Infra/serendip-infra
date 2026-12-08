@@ -156,6 +156,10 @@ var resourcePaths = map[resource.Kind]string{
 	// write; budgets are owned by a Project or by nothing.
 	resource.KindExpense: "expenses",
 	resource.KindBudget:  "budgets",
+	// Spec 031 (plan decision 16): invitations and plans are at "/";
+	// neither has generic updates or deletes (node_handler.go).
+	resource.KindJoinInvitation: "joininvitations",
+	resource.KindTopologyPlan:   "topologyplans",
 }
 
 // nestedPaths are kinds served only beneath their owner's routes, with no
@@ -355,6 +359,18 @@ func routeTable() map[string]rule {
 	for _, route := range []string{"POST /v1/" + ex, "PUT /v1/" + ex + "/{id}"} {
 		t[route] = rule{action: action(resource.KindExpense, "write"), target: targetRoot, kind: resource.KindExpense}
 	}
+	// Nodes, invitations and plans are the platform's (spec 031 plan
+	// decision 4): their writes and actions are decided at "/", or at the
+	// Node, which inherits from "/" alone.
+	t["POST /v1/"+resourcePaths[resource.KindNode]] = rule{action: action(resource.KindNode, "write"), target: targetRoot, kind: resource.KindNode}
+	t["POST /v1/"+resourcePaths[resource.KindJoinInvitation]] = rule{action: action(resource.KindJoinInvitation, "write"), target: targetRoot, kind: resource.KindJoinInvitation}
+	// Invitations are created and revoked, plans only read: neither has
+	// the generic updates or deletes (node_handler.go).
+	for _, route := range []string{"PUT /v1/joininvitations/{id}", "DELETE /v1/joininvitations/{id}",
+		"POST /v1/topologyplans", "PUT /v1/topologyplans/{id}", "DELETE /v1/topologyplans/{id}"} {
+		delete(t, route)
+	}
+	maps.Copy(t, nodeRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]
@@ -907,7 +923,7 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		if err != nil {
 			return nil, "", err
 		}
-		out, err := a.deleteChecks(ctx, act.Target, act.Cascade)
+		out, err := a.actionChecks(ctx, act)
 		return out, act.Target.ID, err
 	case targetApprovalDecide:
 		ap, err := a.approvals.Get(ctx, id)
@@ -923,9 +939,14 @@ func (a *authorizer) checks(ctx context.Context, r *http.Request, ru rule) ([]ch
 		if err := policy.MayDecide(caller, ap.Status.RequestedBy.Principal); err != nil {
 			return nil, id, &refusal{err}
 		}
-		out, err := a.deleteChecks(ctx, ap.Spec.Action.Target, ap.Spec.Action.Cascade)
+		out, err := a.actionChecks(ctx, ap.Spec.Action)
 		if err != nil {
 			return nil, "", err
+		}
+		if ap.Spec.Action.Verb != resource.ApprovalVerbDelete {
+			// A node verb or plan apply removes nothing beyond its own
+			// action: its blast radius is its target.
+			return out, id, nil
 		}
 		// What the requester was shown, too, wherever it still exists: an
 		// approver must be allowed everything the approval would remove,
@@ -988,6 +1009,28 @@ func (a *authorizer) owns(ctx context.Context, owner, child resource.Scope) (boo
 		return false, err
 	}
 	return slices.Contains(owners, graph.ResourceRef{Kind: owner.Kind, ID: owner.ID}), nil
+}
+
+// actionChecks is what an approval's action needs: a delete's checks, or
+// for a node verb or plan apply, its action at the target (spec 031 plan
+// decision 5).
+func (a *authorizer) actionChecks(ctx context.Context, act resource.ApprovalAction) ([]check, error) {
+	if act.Verb == resource.ApprovalVerbDelete {
+		return a.deleteChecks(ctx, act.Target, act.Cascade)
+	}
+	name, ok := verbActions[act.Verb]
+	if !ok {
+		return nil, &badBody{fmt.Errorf("%w: action.verb: %q", resource.ErrValidation, act.Verb)}
+	}
+	return []check{{policy.Action{Name: name}, act.Target}}, nil
+}
+
+// verbActions are the actions an approval's verbs other than delete need.
+var verbActions = map[resource.ApprovalVerb]string{
+	resource.ApprovalVerbJoin:   policy.ActionNodeJoin,
+	resource.ApprovalVerbDrain:  policy.ActionNodeDrain,
+	resource.ApprovalVerbRemove: policy.ActionNodeRemove,
+	resource.ApprovalVerbApply:  policy.ActionTopologyPlanApply,
 }
 
 // deleteChecks is what deleting target needs: delete on it, and with

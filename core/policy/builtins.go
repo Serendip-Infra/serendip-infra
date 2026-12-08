@@ -155,9 +155,12 @@ const (
 	ActionNodesRead   = "serendip/nodes/read"
 	ActionNodesWrite  = "serendip/nodes/write"
 	ActionNodesDelete = "serendip/nodes/delete"
-	// ActionNodeActions covers cordon, uncordon, drain, remove and
+	// ActionNodeActions covers join, cordon, uncordon, drain, remove and
 	// revokeCredential (serendip/nodes/<verb>/action).
-	ActionNodeActions          = "serendip/nodes/*/action"
+	ActionNodeActions = "serendip/nodes/*/action"
+	// ActionNodeJoin lets a machine that asked to join do so (a join
+	// Approval).
+	ActionNodeJoin             = "serendip/nodes/join/action"
 	ActionNodeCordon           = "serendip/nodes/cordon/action"
 	ActionNodeUncordon         = "serendip/nodes/uncordon/action"
 	ActionNodeDrain            = "serendip/nodes/drain/action"
@@ -173,9 +176,14 @@ const (
 	ActionJoinInvitations      = "serendip/joininvitations/*"
 	ActionJoinInvitationsRead  = "serendip/joininvitations/read"
 	ActionJoinInvitationsWrite = "serendip/joininvitations/write"
+	// ActionJoinInvitationRevoke ends an invitation before it's used.
+	ActionJoinInvitationRevoke = "serendip/joininvitations/revoke/action"
 	ActionTopologyPlansRead    = "serendip/topologyplans/read"
 	ActionTopologyPlansWrite   = "serendip/topologyplans/write"
 	ActionTopologyPlansDelete  = "serendip/topologyplans/delete"
+	// ActionAvailabilityRead reads the platform's availability per layer
+	// (plan decision 14), decided at "/". Reader's "*/read" covers it.
+	ActionAvailabilityRead = "serendip/availability/read"
 	// ActionTopologyPlanActions covers apply and any later plan verb.
 	ActionTopologyPlanActions = "serendip/topologyplans/*/action"
 	ActionTopologyPlanApply   = "serendip/topologyplans/apply/action"

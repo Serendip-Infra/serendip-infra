@@ -1,6 +1,9 @@
 package catalog
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // kind is a resource kind the API serves, with its collection path.
 type kind struct {
@@ -12,6 +15,15 @@ type kind struct {
 	// CLI is the command group, when it isn't Path (spec 024: channels,
 	// smtp). Words are separated by spaces (spec 030: cost expense).
 	CLI string
+	// Verbs are the generic operations the kind has, of list, get,
+	// create, update and delete; nil is all five (spec 031: invitations
+	// and plans have no generic updates or deletes).
+	Verbs []string
+}
+
+// has reports whether k has the generic operation verb.
+func (k kind) has(verb string) bool {
+	return k.Verbs == nil || slices.Contains(k.Verbs, verb)
 }
 
 // cli is k's command, followed by verb.
@@ -24,32 +36,36 @@ func (k kind) cli(verb string) []string {
 
 // kinds mirrors api's resourcePaths; the parity test checks they agree.
 var kinds = []kind{
-	{"Organization", "organizations", false, ""},
-	{"Team", "teams", false, ""},
-	{"Project", "projects", false, ""},
-	{"Environment", "environments", false, ""},
-	{"Site", "sites", false, ""},
-	{"Cluster", "clusters", false, ""},
-	{"Node", "nodes", false, ""},
-	{"Application", "applications", true, ""},
-	{"Component", "components", true, ""},
-	{"Capability", "capabilities", false, ""},
-	{"Provider", "providers", false, ""},
-	{"ProviderInstance", "provider-instances", false, ""},
+	{"Organization", "organizations", false, "", nil},
+	{"Team", "teams", false, "", nil},
+	{"Project", "projects", false, "", nil},
+	{"Environment", "environments", false, "", nil},
+	{"Site", "sites", false, "", nil},
+	{"Cluster", "clusters", false, "", nil},
+	{"Node", "nodes", false, "", nil},
+	{"Application", "applications", true, "", nil},
+	{"Component", "components", true, "", nil},
+	{"Capability", "capabilities", false, "", nil},
+	{"Provider", "providers", false, "", nil},
+	{"ProviderInstance", "provider-instances", false, "", nil},
 	// Incidents are worked by agents too (spec 028 scope 12): reading,
 	// commenting and changing status; a delete needs a person.
-	{"Incident", "incidents", true, ""},
-	{"AlertRule", "alertrules", true, ""},
-	{"NotificationChannel", "notificationchannels", false, "channels"},
-	{"SMTPServer", "smtpservers", false, "smtp"},
-	{"Volume", "volumes", false, ""},
-	{"Secret", "secrets", true, ""},
-	{"Deployment", "deployments", true, ""},
-	{"Template", "templates", true, ""},
+	{"Incident", "incidents", true, "", nil},
+	{"AlertRule", "alertrules", true, "", nil},
+	{"NotificationChannel", "notificationchannels", false, "channels", nil},
+	{"SMTPServer", "smtpservers", false, "smtp", nil},
+	{"Volume", "volumes", false, "", nil},
+	{"Secret", "secrets", true, "", nil},
+	{"Deployment", "deployments", true, "", nil},
+	{"Template", "templates", true, "", nil},
 	// Spec 030: expenses (Owner at / to write) and budgets, with the
 	// commands plan decision 20 names.
-	{"Expense", "expenses", false, "cost expense"},
-	{"Budget", "budgets", false, "budget"},
+	{"Expense", "expenses", false, "cost expense", nil},
+	{"Budget", "budgets", false, "budget", nil},
+	// Spec 031 (plan decision 16): invitations are created and revoked,
+	// plans only read; an apply is an approval.
+	{"JoinInvitation", "joininvitations", false, "node invite", []string{"list", "get", "create"}},
+	{"TopologyPlan", "topologyplans", false, "plan", []string{"list", "get"}},
 }
 
 // KindPaths maps each kind's name to its collection path, for the parity
@@ -152,6 +168,9 @@ func crud(k kind) []Operation {
 			Method:  "DELETE", Path: "/v1/" + k.Path + "/{id}",
 			Params: []Param{id(what), cascadeParam}, Hints: Hints{Destructive: true, Idempotent: true}},
 	}
+	ops = slices.DeleteFunc(ops, func(op Operation) bool {
+		return !k.has(op.Name[strings.LastIndexByte(op.Name, '_')+1:])
+	})
 	if path, ok := secretEnvPath[k.Name]; ok {
 		for _, i := range []int{2, 3} {
 			ops[i].Params = append(ops[i].Params, secretEnvParams...)
@@ -474,6 +493,7 @@ var operations = func() []Operation {
 	}
 	ops = append(ops, incidentOperations()...)
 	ops = append(ops, investigationOperations()...)
+	ops = append(ops, nodeOperations()...)
 	return append(ops, conversationOperations()...)
 }()
 
@@ -668,6 +688,7 @@ var excluded = func() map[string]Exclusion {
 		notifySettings = "notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get"
 		infraWrites    = "infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get"
 		costWrites     = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
+		invitationCode = "the answer is an invitation's code, a credential, which no MCP tool returns (spec 031 plan decision 16, like a Secret's value)"
 	)
 	e := map[string]Exclusion{
 		"/":                                      {CLI: catchAll, MCP: catchAll},
@@ -712,6 +733,7 @@ var excluded = func() map[string]Exclusion {
 	} {
 		e[r] = Exclusion{CLI: nodeAgentOnly, MCP: nodeAgentOnly}
 	}
+	nodeExclusions(e)
 	for _, k := range kinds {
 		if k.AI {
 			continue
@@ -722,10 +744,53 @@ var excluded = func() map[string]Exclusion {
 			reason = notifySettings
 		case "Expense", "Budget":
 			reason = costWrites
+		case "JoinInvitation":
+			reason = invitationCode
 		}
-		for _, r := range []string{"POST /v1/" + k.Path, "PUT /v1/" + k.Path + "/{id}", "DELETE /v1/" + k.Path + "/{id}"} {
-			e[r] = Exclusion{MCP: reason}
+		for verb, r := range map[string]string{"create": "POST /v1/" + k.Path, "update": "PUT /v1/" + k.Path + "/{id}", "delete": "DELETE /v1/" + k.Path + "/{id}"} {
+			if k.has(verb) {
+				e[r] = Exclusion{MCP: reason}
+			}
 		}
 	}
 	return e
 }()
+
+// nodeOperations are spec 031's node actions beyond the generic reads
+// (plan decision 16). Joins, drains, removes and plan applies are
+// approval requests.
+func nodeOperations() []Operation {
+	node := id("Node")
+	return []Operation{
+		{Name: "nodes_cordon", CLI: []string{"nodes", "cordon"},
+			Summary: "Cordon a joined Node: no new pods land on it. Audited, no approval (uncordon undoes it). Only an Owner at /",
+			Method:  "POST", Path: "/v1/nodes/{id}/cordon", Params: []Param{node}, Hints: Hints{Idempotent: true}},
+		{Name: "nodes_uncordon", CLI: []string{"nodes", "uncordon"},
+			Summary: "Uncordon a joined Node: pods may land on it again. Only an Owner at /",
+			Method:  "POST", Path: "/v1/nodes/{id}/uncordon", Params: []Param{node}, Hints: Hints{Idempotent: true}},
+		{Name: "nodes_revoke_credential", CLI: []string{"nodes", "revoke-credential"},
+			Summary: "Revoke a Node's agent credential: its agent's next call is refused. Only an Owner at /",
+			Method:  "POST", Path: "/v1/nodes/{id}/revokeCredential", Params: []Param{node}, Hints: Hints{Destructive: true, Idempotent: true}},
+		{Name: "joininvitations_revoke", CLI: []string{"node", "invite", "revoke"},
+			Summary: "Revoke an active join invitation: its code is refused from now on",
+			Method:  "POST", Path: "/v1/joininvitations/{id}/revoke", Params: []Param{id("JoinInvitation")}, Hints: Hints{Idempotent: true}},
+		{Name: "availability_get", CLI: []string{"availability"}, MCP: true,
+			Summary: "The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, and what that makes of every Environment; unknown names what couldn't be read",
+			Method:  "GET", Path: "/v1/availability", Hints: Hints{ReadOnly: true}},
+	}
+}
+
+// nodeExclusions are the node actions left off MCP: an assistant reads
+// nodes, invitations and plans, and asks for drains, removes and applies
+// through approvals_request (spec 031 plan decision 16).
+func nodeExclusions(e map[string]Exclusion) {
+	const nodeActions = "node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request"
+	for _, r := range []string{
+		"POST /v1/nodes/{id}/cordon",
+		"POST /v1/nodes/{id}/uncordon",
+		"POST /v1/nodes/{id}/revokeCredential",
+		"POST /v1/joininvitations/{id}/revoke",
+	} {
+		e[r] = Exclusion{MCP: nodeActions}
+	}
+}

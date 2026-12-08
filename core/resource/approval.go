@@ -169,9 +169,12 @@ type ApprovalStatus struct {
 	// BlastRadius is everything the action removes, the target first. At
 	// request time it's what the action would remove; after execution it's
 	// what it did remove.
-	BlastRadius []ApprovalRef     `json:"blastRadius,omitempty"`
-	Decision    *ApprovalDecision `json:"decision,omitempty"`
-	ExecutedAt  time.Time         `json:"executedAt,omitzero"`
+	BlastRadius []ApprovalRef `json:"blastRadius,omitempty"`
+	// Preview is what a join, drain, remove or plan apply would do, as of
+	// the request (spec 031 plan decision 12). The server writes it.
+	Preview    *ApprovalPreview  `json:"preview,omitempty"`
+	Decision   *ApprovalDecision `json:"decision,omitempty"`
+	ExecutedAt time.Time         `json:"executedAt,omitzero"`
 	// Settled is set once nothing more will happen to the approval:
 	// rejected, expired or failed, or executed, cleaned up and verified.
 	// The reconciler only revisits unsettled approvals (spec 019 T007a).
@@ -179,6 +182,27 @@ type ApprovalStatus struct {
 }
 
 type Approval = Resource[ApprovalSpec, ApprovalStatus]
+
+// ApprovalPreview is a node verb's or plan apply's effect, shown to whoever
+// decides: a delete shows its blast radius instead.
+type ApprovalPreview struct {
+	// Consequence is what the action does to the cluster's control plane.
+	Consequence string `json:"consequence,omitempty"`
+	// ControlPlaneMembers is how many control-plane members the cluster
+	// has after the action, and their FaultTolerance how many of them it
+	// survives losing.
+	ControlPlaneMembers *int `json:"controlPlaneMembers,omitempty"`
+	FaultTolerance      *int `json:"faultTolerance,omitempty"`
+	// Pods are the pods a drain or remove evicts, as namespace/name.
+	Pods []string `json:"pods,omitempty"`
+	// Volumes are the bound volumes whose data lives only on the Node:
+	// a remove loses them.
+	Volumes []string `json:"volumes,omitempty"`
+	// Steps is how many steps an applied plan runs.
+	Steps int `json:"steps,omitempty"`
+	// Unknown names what couldn't be read for the preview.
+	Unknown []string `json:"unknown,omitempty"`
+}
 
 // approvalMoves are the legal phase transitions. Rejected, Expired,
 // Executed and Failed are terminal.

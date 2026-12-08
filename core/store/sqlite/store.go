@@ -51,6 +51,8 @@ type Store[S, St any] struct {
 	kind      resource.Kind
 	bus       event.Bus                             // nil is valid: Publish becomes a no-op
 	uniqueKey func(resource.Resource[S, St]) string // nil is valid: rows have no key
+	// keyRequired refuses a row whose unique key is empty (SetKeyRequired).
+	keyRequired bool
 }
 
 // NewStore returns a Store scoped to one resource kind, e.g.
@@ -88,6 +90,23 @@ func (s *Store[S, St]) SetUniqueKey(key func(S) string) *Store[S, St] {
 func (s *Store[S, St]) SetResourceUniqueKey(key func(resource.Resource[S, St]) string) *Store[S, St] {
 	s.uniqueKey = key
 	return s
+}
+
+// SetKeyRequired makes Create and Update refuse a row whose unique key is
+// empty, with resource.ErrValidation: for a kind found by its key (an
+// invitation by its code's hash), where a row without one could never be
+// found and would escape the key's uniqueness. Returns s for chaining.
+func (s *Store[S, St]) SetKeyRequired() *Store[S, St] {
+	s.keyRequired = true
+	return s
+}
+
+// checkKey refuses r when its key is required and empty.
+func (s *Store[S, St]) checkKey(r resource.Resource[S, St]) error {
+	if s.keyRequired && !s.keyOf(r).Valid {
+		return fmt.Errorf("%w: a %s needs its unique key", resource.ErrValidation, s.kind)
+	}
+	return nil
 }
 
 // keyOf is r's unique key, NULL without one.
@@ -252,6 +271,9 @@ func (s *Store[S, St]) createTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 	if err := resource.Validate(r.Metadata); err != nil {
 		return fail(err)
 	}
+	if err := s.checkKey(r); err != nil {
+		return fail(err)
+	}
 
 	now := time.Now().UTC()
 	r.Metadata.CreatedAt = now
@@ -362,6 +384,9 @@ func (s *Store[S, St]) updateTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 	}
 	r.Metadata.Kind = s.kind
 	if err := resource.Validate(r.Metadata); err != nil {
+		return fail(err)
+	}
+	if err := s.checkKey(r); err != nil {
 		return fail(err)
 	}
 

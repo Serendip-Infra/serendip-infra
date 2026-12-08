@@ -302,6 +302,8 @@ type serverOptions struct {
 	// and agent the channel's routes, built by NewServer.
 	agentChannel *AgentChannel
 	agent        *agentChannel
+	// nodeCluster is the cluster's view for the node routes (spec 031).
+	nodeCluster NodeCluster
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -418,7 +420,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").Register(apiMux)
 	mountResource[resource.SiteSpec, resource.SiteStatus](apiMux, db, bus, resource.KindSite, "sites")
 	mountResource[resource.ClusterSpec, resource.ClusterStatus](apiMux, db, bus, resource.KindCluster, "clusters")
-	mountResource[resource.NodeSpec, resource.NodeStatus](apiMux, db, bus, resource.KindNode, "nodes")
+	// Nodes, invitations, plans and availability (spec 031).
+	nodeStores := sqlite.NewNodeStores(db, bus)
+	newNodeHandler(db, nodeStores).Register(apiMux)
+	newInvitationHandler(nodeStores, time.Now).Register(apiMux)
+	(&PlanHandler{NewResourceHandler[resource.TopologyPlanSpec, resource.TopologyPlanStatus](nodeStores.Plans, "topologyplans")}).Register(apiMux)
+	(&AvailabilityHandler{nodes: nodeStores.Nodes, cluster: opts.nodeCluster}).Register(apiMux)
 	// The agent channel's routes (spec 031), served on its listener only.
 	opts.agent.register(apiMux)
 	// An Application's createdFrom is the server's (spec 027).
@@ -681,7 +688,8 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		head: func(ctx context.Context, kind resource.Kind, id string) (string, int64, error) {
 			return sqlite.ResourceHead(ctx, db, kind, id)
 		},
-		now: time.Now,
+		now:   time.Now,
+		nodes: &approvalNodes{nodes: nodeStores.Nodes, plans: nodeStores.Plans, cluster: opts.nodeCluster},
 	}).Register(apiMux)
 	NewRegistryHandler(registry.NewCapabilityRegistry(capStore)).Register(apiMux)
 	readiness := NewReadinessHandler(providers)
