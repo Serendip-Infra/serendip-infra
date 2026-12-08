@@ -884,6 +884,49 @@ opened as one paced batch, sub-issues of epic #72.
   affinity; `check-imports.sh` passes; deleting the package keeps
   `go build ./core/... ./api/...` working (constitution 2).
 
+- **Done as (2026-12-08):** `core/reconcile/nodecluster.go`: the
+  `NodeCluster` interface, `ClusterNode`, `PodRef` with its reasons,
+  `VolumeRef`, `Snapshot` (`Missing`, `Counts`), `WorkloadPlacement`,
+  `ErrNotInCluster`. `providers/compute/kubernetes` implements it over
+  `providers/kubernetes`'s client (VERSIONS.md); `serendipd` registers
+  it as `compute` at once (`newCompute`; it installs nothing) and keeps
+  it in `kubeWiring.compute` for T018–T021. `platformPackages` (namespace
+  → packages) replaces the cost sampler's list, which it now derives,
+  sorted. `openchoreo.ManagedLabel` exported; `OwnerReference` gained
+  `Controller`. RP-183; build-vs-adopt row.
+  - Beyond the plan's sketch: `Evict`'s list is `acknowledged`; roles
+    are `ControlPlane`/`DatastoreMember`; placements are per workload,
+    with their packages. **`acknowledgeVolumes` now names volumes (PVs),
+    not claims** (contract review finding 1: claim names repeat across
+    namespaces); the catalogue's and `ApprovalAction`'s wording says so.
+  - Reviews: contract-guardian PASS with fixes; go-reviewer 14 items.
+    Fixed: acknowledgement by volume; Ready pods only in placements;
+    uncontrolled pods stay (`Unmanaged`); a pod asked to leave is still
+    reported (`Terminating`), so an empty answer means drained; an error
+    keeps what the pass saw; 429 pods retried as one batch (10 s a pass
+    at most); `time.NewTimer`; ReplicaSet → Deployment only by the hash
+    suffix and the controlling owner; sorted answers; sorted cost
+    namespaces; packages as a list; ephemeral volumes' claims;
+    `Missing` on the whole reference; addresses IPs only;
+    `strings.CutPrefix`; `newCompute` returns the struct. Carried: the
+    mutations from reconcile paths, audited (T018, T021); the label's
+    reach (T020); per-workload `ServiceView` (T023); `api.NodeCluster`
+    wiring (T019). Left as is: no readiness entry for `compute` (nothing
+    to set up; the API server's reach shows in every other capability),
+    and a 404 on the eviction read as "gone" (policy/v1 is on every
+    supported version).
+  - Verified: `go test ./providers/... ./core/... ./api/... ./cmd/...
+    ./mcp/...` pass; fake API server cases: nodes read (roles, Ready,
+    addresses), cordon patch body and 404 → `ErrNotInCluster`, node
+    delete (404 fine), evictions (201 still reported, PDB 429 retried
+    then reported, 404 gone, 500 refused, DaemonSet/static/finished
+    skipped, uncontrolled kept, a cancelled wait keeps what it saw),
+    local volumes by affinity (hostname label, multiple terms, unbound,
+    another namespace's same-named claim), snapshot and `Missing`,
+    placements (not-Ready, hash-less ReplicaSet, shared namespace);
+    `check-imports.sh` clean; with `providers/compute` moved away, `go
+    build ./core/... ./api/...` passes (constitution 2).
+
 ### T018: The Node reconciler: health, cordon, events
 
 - **Do:** decision 13: Kubernetes mapping, `Healthy` and
@@ -898,7 +941,10 @@ opened as one paced batch, sub-issues of epic #72.
   reason (M1 go-review finding 8); health reads the later of the
   stored `lastHeartbeat` and `reconcile.NodeHeartbeats` (shared with
   the agent channel in `serendipd`), and a fresh process waits a grace
-  period before calling a Node unhealthy (RP-178, from T010).
+  period before calling a Node unhealthy (RP-178, from T010); the
+  cordon (`NodeCluster.SetSchedulable`) is called only from the
+  reconcile path, under the engine's audit identity (T017 contract
+  review finding 4).
 
 ### T019: Joining end to end
 
@@ -911,7 +957,9 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** `go test ./core/... ./api/...`: the whole flow with a fake
   agent and cluster (criteria 1, 4, 5 at unit level); the token in the
   claim answer only; `serendipd` wires `WithNodeVerbs` (T008 review
-  finding 6).
+  finding 6) and `api.NodeCluster` from the Compute provider (T017):
+  `LocalVolumes` by the Node's `kubernetesName`, answering
+  `VolumeRef.Volume` names (what `acknowledgeVolumes` holds now).
 
 ### T020: The planner and the plan runner
 
@@ -922,7 +970,10 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** `go test ./core/reconcile/...`: the HA plan succeeds
   against fakes; a failure injected at each of the 7 steps stops there
   with its message (criterion 11, unit); a missing object after the
-  conversion stops at step 4; a superseded plan can't be applied.
+  conversion stops at step 4; a superseded plan can't be applied. On
+  kind: `ManagedObjects` holds a Component's Deployment, claim and
+  namespace (the platform's component label reaches them, or the
+  label set grows; T017 contract review finding 7, RP-183).
 
 ### T021: Drain, remove, demote
 
@@ -937,7 +988,9 @@ opened as one paced batch, sub-issues of epic #72.
   drain starts (T008 review finding 4); a removal that fails is
   recorded on the Node, so its approval stops waiting; a removed or
   rejected Node is dropped from `reconcile.NodeHeartbeats` (`Forget`,
-  T010 reviews).
+  T010 reviews); `Evict` and `DeleteNode` are called only from the
+  reconcile path, under the engine's audit identity, with passes
+  repeated until none is left or 10 minutes pass (T017, RP-183).
 
 ### T022 [P]: `nodeHealth` alert condition
 
@@ -955,7 +1008,9 @@ opened as one paced batch, sub-issues of epic #72.
 - **Files:** `core/reconcile/node.go` (or `availability.go`),
   `api/availability_handler.go`, tests.
 - **Verify:** `go test ./core/... ./api/...`: the report for 1, 2 and 3
-  nodes from fakes; every Environment `single-instance` with the reason.
+  nodes from fakes; every Environment `single-instance` with the reason;
+  platform services from `PlatformWorkloads`, one `ServiceView` per
+  workload (never merged per package, RP-183).
 
 ## M6: Console
 

@@ -20,6 +20,7 @@ const (
 	capGateway     = "gateway"
 	capAppPlatform = "application-platform"
 	capIdentity    = "identity"
+	capCompute     = "compute"
 )
 
 // Provider-neutral readiness reasons.

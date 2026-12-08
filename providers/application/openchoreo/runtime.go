@@ -34,6 +34,11 @@ const (
 	labelPlatformComponentRelease = "openchoreo.dev/component-release-name"
 )
 
+// ManagedLabel marks the data-plane objects the platform made for a
+// Component: the Compute provider's snapshot counts them as Serendip's
+// (spec 031 plan decision 11).
+const ManagedLabel = labelPlatformComponent
+
 const (
 	// defaultTailLines is how many recent lines a log read starts with
 	// when the caller doesn't say.

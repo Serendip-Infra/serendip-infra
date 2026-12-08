@@ -4544,3 +4544,52 @@ The text below is the T013 record.
 - **Revisit:** on the live runs (T027/T028): the metrics page's exact
   form, the stop-copy-start time on the L480, and whether a backup
   needs pruning once plans repeat.
+
+## RP-183 — The Compute provider's drain and cluster reads
+
+- **Kind:** correctness / performance. **Status:** Accepted,
+  2026-12-08 (spec 031 T017).
+- **What:**
+  - **One pass, not a loop.** `Evict` asks each pod once; the pods whose
+    disruption budget answers 429 are asked again together, up to 3
+    rounds 5 s apart, so a pass waits 10 s at most however many are
+    blocked. A pod asked to leave is still reported (`Terminating`)
+    until it's gone: a drain is done only when a pass finds nothing.
+    The 10-minute bound of plan decision 12 is the caller's (T021).
+  - **Acknowledgements name the volume.** A remove's
+    `acknowledgeVolumes` names PersistentVolumes (unique in the
+    cluster), not claims, which repeat across namespaces (the contract
+    review's finding: a claim name would have let a drain take a
+    same-named claim's pod in another namespace).
+  - **What's left on a drain:** DaemonSet pods, static pods and finished
+    pods, as `kubectl drain` does. A pod with no controller stays
+    (`Unmanaged`), as `kubectl drain` refuses it without `--force`:
+    evicting it would lose it, so a person moves or deletes it. emptyDir
+    data goes without a flag (it's scratch by definition), unlike
+    `kubectl drain`'s `--delete-emptydir-data`.
+  - **Local means pinned by hostname.** A bound volume is local when
+    every required affinity term pins it, by `kubernetes.io/hostname`,
+    to this machine only (local-path's shape). A volume pinned by
+    another label or `matchFields`, or replicated (spec 032), isn't
+    reported. Generic ephemeral volumes are matched by their claim's
+    name (`<pod>-<volume>`).
+  - **Cluster-wide lists.** `PlatformWorkloads` lists every Running pod,
+    and `ManagedObjects` seven kinds cluster-wide, then filters: a few
+    reads instead of one per namespace, but each answer grows with the
+    cluster. ConfigMaps and Secrets aren't in the snapshot (Secrets
+    would bring their values into memory).
+  - **Availability is per workload, from ready pods.** A package's
+    Deployments and StatefulSets are reported one by one, so a package
+    with two single-replica workloads on two machines isn't read as
+    tolerating a loss; a pod that isn't Ready counts for nothing; a pod
+    whose ReplicaSet isn't `<deployment>-<pod-template-hash>` isn't
+    guessed into a Deployment. DaemonSets are left out (one per machine
+    by design). A namespace two packages share (`serendip-system`:
+    secrets and storage) gives its workloads both.
+  - **The snapshot's reach is a label.** A Component's objects outside
+    the platform namespaces count when they carry the platform's
+    component label (`openchoreo.ManagedLabel`); whether its claims and
+    namespaces carry it is checked on kind in T020.
+- **Revisit:** T027's measurements (reads per minute, `serendipd` idle
+  with 3 nodes); T020's label check; T021's drain on the live runs (how
+  long budgets hold a pass).

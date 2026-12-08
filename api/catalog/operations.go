@@ -671,7 +671,7 @@ func approvalRequestBody(args map[string]any) (any, error) {
 var requestVerbs = []string{"delete", "drain", "remove", "apply"}
 
 var acknowledgeVolumes = Param{Name: "acknowledgeVolumes", In: InField, Repeat: true,
-	Description: "A remove's: each volume claim whose data lives only on the Node's disk and is lost with it, by name (the remove is refused until all are named)"}
+	Description: "A remove's: each volume whose data lives only on the Node's disk and is lost with it, by the volume's name, unique in the cluster (the remove is refused until all are named)"}
 
 // approvalBody nests an approval request's flat arguments into the API's
 // ApprovalSpec, for verb on a resource of kind.

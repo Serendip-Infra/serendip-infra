@@ -82,8 +82,9 @@ type ApprovalAction struct {
 	// address the cluster reaches it on.
 	Role    NodeRole `json:"role,omitempty"`
 	Address string   `json:"address,omitempty"`
-	// AcknowledgeVolumes are a remove's: the claims on the Node whose
-	// data the requester accepts losing, by name.
+	// AcknowledgeVolumes are a remove's: the volumes on the Node whose
+	// data the requester accepts losing, by the volume's name (unique in
+	// the cluster, unlike a claim's).
 	AcknowledgeVolumes []string `json:"acknowledgeVolumes,omitempty"`
 }
 

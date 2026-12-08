@@ -59,6 +59,7 @@ Last updated: 2026-12-01.
 | Budget evaluation and its notifications | An hourly pass on the cost collector's goroutine, sent through spec 024's delivery loop as `serendip.budget.v1`; no new loop or sender | Spec 030 plan decision 21, T022, RP-163 |
 | The cost charts (`DailyBars`, `BudgetMeter`) | Plain SVG from the design tokens, like `MetricChart` | Spec 030 plan decision 22, RP-164 |
 | The agent's host operations (`agent/ops`: adopt, join token, worker join, leave) and its K3s settings reader | Thin steps around K3s's own tools, which are adopted: `get.k3s.io` installs, `k3s token create` makes join tokens, K3s's uninstallers remove it. Built: reading the settings (a unit's `ExecStart` and the few YAML forms K3s's config takes, behind an allowlist; a YAML library would be a dependency for that), and clearing Cilium's leftovers (an `iptables-restore --noflush` delta) | Spec 031 T014, RP-181 |
+| The Compute provider's drain (`providers/compute/kubernetes`: cordon, one eviction pass, local volumes, workload placement, a managed-object snapshot) | `kubectl drain` and client-go's `drain` package do the same, but client-go is a dependency (and an ADR) for a few REST calls, and shelling out to `kubectl` needs a binary on the host and reports in text. The Eviction API itself is adopted: it keeps PodDisruptionBudgets | Spec 031 T017, RP-183 |
 
 ## Adopted (other projects, integrated)
 
