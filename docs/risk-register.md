@@ -4448,3 +4448,39 @@ The text below is the T013 record.
     encoded form must mark that form too (`Session.Secret`).
 - **Revisit:** if a real node is ever stranded by a 401 that wasn't a
   revocation; if an operation's honest runtime nears 60 s at stop time.
+
+## RP-181 — The agent's host operations: what they trust, and what they leave
+
+- **Kind:** security / correctness / safety. **Status:** Accepted,
+  2026-12-08 (spec 031 T014, go-review findings 2, 5, 7, 9).
+- **What:**
+  - **The worker's join token stays on its disk.** K3s's installer
+    writes `K3S_TOKEN` to `/etc/systemd/system/k3s-agent.service.env`
+    (root-only). It's the 30-minute bootstrap token, never the server
+    token (criterion 6 checks the server's token files are absent). A
+    token whose `issueJoinToken` outcome was lost (a crash) can't be
+    handed over again; it isn't revoked, it expires in 30 minutes.
+  - **Settings are read, not run.** `adopt` reads the K3s unit's
+    `ExecStart` and `config.yaml{,.d/*.yaml}` through an allowlist (U5
+    plus `flannel-backend`, `secrets-encryption`, the CNI). The merge
+    follows K3s's documented config rule (a later source replaces; `+`
+    appends); that the command line replaces a config list rather than
+    adding to it is inferred, not checked live. A systemd drop-in that
+    replaces `ExecStart` makes `adopt` fail rather than report partial
+    settings. The YAML reader takes only what K3s's config uses.
+  - **The primary is guarded twice.** `leave` refuses when a local
+    `serendipd` answers `127.0.0.1:8088/healthz` or its unit file
+    exists. A control plane installed some other way, not answering, on
+    another port, could be uninstalled under; the server refuses removing
+    the primary first (T011's `CheckRemove`).
+  - **Cilium's leftovers:** `leave` deletes its CNI files, links and
+    iptables chains (an `iptables-restore --noflush` delta: other tools'
+    rules stay). Its cgroup mount and pinned BPF maps stay until a reboot,
+    reported in the result's `leftovers`; the agent doesn't reboot.
+  - A worker's Ready is read through its kubelet's own credentials,
+    which reach the cluster it joined (checked against `K3S_URL`);
+    `serendipd` confirms the Node from the cluster's side too (T018/T019,
+    Amendment 1).
+- **Revisit:** on the live runs (T027/T028): the CLI-versus-config
+  list merge, and whether a worker restarts cleanly after its bootstrap
+  token expires; if `serendipd` ever runs anywhere but its unit.

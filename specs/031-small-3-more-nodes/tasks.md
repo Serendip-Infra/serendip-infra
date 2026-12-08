@@ -651,6 +651,83 @@ opened as one paced batch, sub-issues of epic #72.
   when it isn't done), and marks every token it reads or makes with
   `Session.Secret` (T015 likewise).
 
+- **Done as (2026-12-08):**
+  - `agent/ops/`: `Host` (root, the `Runner` seam, the install script,
+    host name, local instance) and `Ops(h)`, the four `run.Ops` entries.
+    `ExecRunner`: no shell; the agent's own `K3S_*`/`INSTALL_K3S_*`
+    variables dropped; `WaitDelay` 10 s; stdout capped at 8 MB; a
+    failure's stderr tail with the command's `Secrets` blanked before the
+    cut, on a line or character boundary.
+    - `adopt`: the version (`k3s --version`); on a server, the datastore
+      (`embedded`/`replicated` by `server/db/etcd`) and `settings` (one
+      line, `name=value` sorted). Read-only, so `Verify` runs it again.
+      The settings come through an allowlist only (U5's CIDRs, DNS,
+      domain, `disable` and every `disable-*`, `flannel-backend`,
+      `secrets-encryption`, plus `cni=cilium` from the agent's
+      HelmChart): config.yaml, then config.yaml.d, then `ExecStart`, a
+      later source replacing and `+` appending; the CIDRs keep their
+      order (dual-stack); a switch that's off counts as unset; a drop-in
+      that replaces `ExecStart` fails `adopt`.
+    - `issueJoinToken`: `k3s token create --ttl 30m --description
+      serendip-<forNode>` on a server only; the token and its parts
+      marked secret, handed over in `Outcome.JoinToken` only. `Verify`:
+      `ErrNotDone` (a lost token can't be handed over; it expires).
+    - `joinWorker`: refuses an empty token before anything runs; refuses
+      on a machine with a server or incomplete install; an existing
+      worker that checks out isn't installed again. Install:
+      `INSTALL_K3S_VERSION`, `K3S_URL`, `K3S_TOKEN`, `INSTALL_K3S_EXEC=agent
+      --node-ip=<address>` piped into `sh -s -`. Check (and `Verify`): no
+      server token file, joined to this `server` (`K3S_URL` in the
+      installer's env file), `k3s-agent` active, the version as asked,
+      the Node Ready through the kubelet's kubeconfig; waits up to 5 min.
+      Results `clusterVersion`, `clusterName`.
+    - `leave`: refuses where `serendipd` answers or its unit exists, and
+      when the install isn't the role asked; runs K3s's matching
+      uninstaller, then clears Cilium's CNI files, links (a veth pair's
+      second end, gone with the first, isn't an error; an LXC host's own
+      `lxcbr0` is left) and iptables chains (an `iptables-restore
+      --noflush -w` delta: the jumps deleted, the chains flushed and
+      deleted). Result `leftovers` (`none`, or what a reboot clears).
+      Re-run: only what's left. `Verify`: done when K3s is gone.
+  - `agent/bootstrap`: `InstallScript` (bounded, shared with `Install`),
+    `UninstallScriptPath`/`AgentUninstallScriptPath`.
+  - `agent/run`: `Machine.Instance`/`LocalInstance` put the local
+    `serendipd`'s instance ID (`/healthz`, 1 s, no proxy, no keep-alive)
+    in the report's `controlPlaneInstance`, the adopt path's primary
+    mark (decision 9): there's no adopt result key for it, and the join's
+    first report needs it anyway. `NewSession` for operations outside
+    the loop. `serendip-agent run` wires `ops.Ops(ops.NewHost())`.
+  - **For T015:** `joinServer`'s params (`version`, `server`, `address`)
+    have no place for the settings it must match (decision 10): T015
+    adds one (a core change, contract-guardian), reusing `Settings`.
+  - Review: go-reviewer's 17.
+    - Fixed: 1 (the veth pair), 2 (the second guard), 3 (scrub before
+      the cut), 4 (the worker's cluster checked), 5, 6, 7 (the settings
+      merge, switches off, drop-ins), 8 (`WaitDelay`, capped output), 9
+      (the `--noflush` delta; "not installed" told from other errors), 10
+      (`lxc` + hex only), 11 (leftovers say what wasn't checked, and
+      iptables remnants), 12 (no keep-alive), 13 (env filtered), 14
+      (block scalars, `token+`), 15, 16 (a comment), 17 (the tests below).
+    - Left as is: none. 2, 5, 7 and 9's accepted parts are RP-181.
+  - Verified: `go test -race ./agent/... ./cmd/serendip-agent/` pass;
+    `go vet`; `check-imports.sh` clean; `CGO_ENABLED=0` builds for
+    linux/amd64 (10.0 MB) and linux/arm64 (9.3 MB). Golden command lists
+    against a fake runner for each operation (the worker's install
+    environment, the token command, the uninstallers, link deletes,
+    the iptables delta); re-runs (a joined worker not reinstalled; a
+    second leave clears nothing); verifications (done, not done, a lost
+    token, another cluster's worker, no token in the session); refusals
+    (empty token, a server joining as a worker, bad params, the
+    control plane's machine by answer and by unit, a role mismatch, a
+    missing uninstaller; failures of the uninstaller, a link delete,
+    `iptables-save`, `iptables-restore`); no token part in progress,
+    errors or a cut stderr; the settings parser on T001's unit, a unit
+    with `--token`/`--datastore-endpoint`/`--agent-token` and other
+    secrets, config files with a token, block scalars and `token+`
+    (none reaches the settings), dual-stack lists, switches off, a
+    drop-in. A mutation check: without the veth tolerance, `TestLeave`
+    fails.
+
 ### T015: Operations: server join, backup, conversion, etcd
 
 - **Do:** `readServerToken`, `joinServer`, `backupDatastore`,

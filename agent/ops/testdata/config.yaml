@@ -1,0 +1,8 @@
+# K3s config
+token: "config-token-value"   # never reported
+cluster-domain: cluster.example
+disable:
+  - metrics-server
+  - "traefik"
+write-kubeconfig-mode: "0644"
+flannel-backend: vxlan

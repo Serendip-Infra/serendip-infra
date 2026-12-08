@@ -99,6 +99,15 @@ type Session struct {
 	progress func(string)
 }
 
+// NewSession is a session outside the loop (an operation's tests, a
+// manual run): progress lines go to progress, and joinToken is marked
+// secret.
+func NewSession(joinToken string, progress func(string)) *Session {
+	s := &Session{JoinToken: joinToken, progress: progress}
+	s.Secret(joinToken)
+	return s
+}
+
 // Secret marks a value (a token the operation read or made) as one that
 // no progress line, result or error may quote. Only the literal value is
 // matched: an operation that encodes a secret marks the encoded form too.

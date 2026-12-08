@@ -1,0 +1,15 @@
+[Service]
+Type=notify
+ExecStartPre=-/sbin/modprobe overlay
+ExecStart=/usr/local/bin/k3s \
+    server \
+	'--token' 'K10abc::server:s3cr3t-server-token' \
+	'--cluster-cidr' '10.52.0.0/16' \
+	'--disable' 'traefik' \
+	'--disable=servicelb,local-storage' \
+	'--node-name=l480' \
+	'--datastore-endpoint=postgres://user:pa55word@db/k3s' \
+	"--service-cidr=10.53.0.0/16" \
+	'--secrets-encryption' \
+	'--kube-apiserver-arg=oidc-client-secret=hidden-value' \
+	'--agent-token' 'agent-secret-value' \

@@ -14,13 +14,14 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/agent/client"
+	agentops "github.com/serendip-infra/serendip-infra/agent/ops"
 	agentrun "github.com/serendip-infra/serendip-infra/agent/run"
 )
 
 // measure and machine read this host; tests replace them.
 var (
 	measure = agentrun.Hardware
-	machine = agentrun.Machine{}.Report
+	machine = agentrun.Machine{Instance: agentrun.LocalInstance}.Report
 )
 
 // stateDirDefault is the resident agent's state directory: the flag, then
@@ -159,7 +160,7 @@ func runResident(args []string) error {
 	err = agentrun.Run(ctx, agentrun.Config{
 		NodeID:   st.NodeID,
 		API:      client.NewAgent(st.Server, credential),
-		Executor: agentrun.Ops{}, // the operations come with T014 and T015
+		Executor: agentops.Ops(agentops.NewHost()),
 		Version:  version,
 		Machine:  machine,
 		Hardware: hw,

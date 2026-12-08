@@ -58,6 +58,7 @@ Last updated: 2026-12-01.
 | Delivery insights (`core/delivery`, delivery records) | DORA-aligned metrics from records the API opens and the Deployment reconciler advances, with two failure measures kept apart. OpenChoreo's portal had them through Backstage, which spec 020 rejected | Spec 030, ADR 0028 |
 | Budget evaluation and its notifications | An hourly pass on the cost collector's goroutine, sent through spec 024's delivery loop as `serendip.budget.v1`; no new loop or sender | Spec 030 plan decision 21, T022, RP-163 |
 | The cost charts (`DailyBars`, `BudgetMeter`) | Plain SVG from the design tokens, like `MetricChart` | Spec 030 plan decision 22, RP-164 |
+| The agent's host operations (`agent/ops`: adopt, join token, worker join, leave) and its K3s settings reader | Thin steps around K3s's own tools, which are adopted: `get.k3s.io` installs, `k3s token create` makes join tokens, K3s's uninstallers remove it. Built: reading the settings (a unit's `ExecStart` and the few YAML forms K3s's config takes, behind an allowlist; a YAML library would be a dependency for that), and clearing Cilium's leftovers (an `iptables-restore --noflush` delta) | Spec 031 T014, RP-181 |
 
 ## Adopted (other projects, integrated)
 

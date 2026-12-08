@@ -1,8 +1,10 @@
 package bootstrap
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -57,24 +59,16 @@ func InstallEnv(opts InstallOptions) []string {
 // becomes Ready once K3s's Helm controller has installed the chart), and
 // a failed download leaves the host unchanged.
 func Install(ctx context.Context, opts InstallOptions) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, installScriptURL, nil)
+	script, err := InstallScript(ctx)
 	if err != nil {
-		return fmt.Errorf("bootstrap: build install script request: %w", err)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("bootstrap: download install script: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("bootstrap: download install script: unexpected status %d", resp.StatusCode)
+		return err
 	}
 	if err := writeManifests("/", opts); err != nil {
 		return err
 	}
 
 	cmd := exec.CommandContext(ctx, "sh", "-s", "-")
-	cmd.Stdin = resp.Body
+	cmd.Stdin = bytes.NewReader(script)
 	cmd.Env = append(os.Environ(), InstallEnv(opts)...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -82,4 +76,34 @@ func Install(ctx context.Context, opts InstallOptions) error {
 		return fmt.Errorf("bootstrap: run install script: %w", err)
 	}
 	return nil
+}
+
+// maxInstallScript bounds the install script read into memory (it's
+// about 40 KB).
+const maxInstallScript = 4 << 20
+
+// InstallScript downloads the official get.k3s.io script. Install and
+// the resident agent's join operations (agent/ops) both run it, piped to
+// `sh -s -`, with their own environment.
+func InstallScript(ctx context.Context) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, installScriptURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("bootstrap: build install script request: %w", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("bootstrap: download install script: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("bootstrap: download install script: unexpected status %d", resp.StatusCode)
+	}
+	script, err := io.ReadAll(io.LimitReader(resp.Body, maxInstallScript+1))
+	if err != nil {
+		return nil, fmt.Errorf("bootstrap: download install script: %w", err)
+	}
+	if len(script) > maxInstallScript || len(script) == 0 {
+		return nil, fmt.Errorf("bootstrap: download install script: %d bytes, not a script", len(script))
+	}
+	return script, nil
 }
