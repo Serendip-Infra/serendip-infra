@@ -222,3 +222,7 @@ func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
 }
+
+// FreeBytes is the free space available to root on path's filesystem (0
+// when it can't be read, and off Linux).
+func FreeBytes(path string) int64 { return freeBytes(path) }

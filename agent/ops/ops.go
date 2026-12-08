@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -185,6 +186,13 @@ type Host struct {
 	// ReadyWait bounds a join's wait for its Node to be Ready; ReadyPoll
 	// spaces the checks.
 	ReadyWait, ReadyPoll time.Duration
+	// MetricsURL is the datastore's local metrics page, read with HTTP.
+	MetricsURL string
+	HTTP       *http.Client
+	// Now names a backup's directory.
+	Now func() time.Time
+	// FreeSpace reads the free bytes on a path's filesystem.
+	FreeSpace func(path string) int64
 }
 
 // NewHost is this machine.
@@ -211,18 +219,35 @@ func (h Host) withDefaults() Host {
 	if h.Instance == nil {
 		h.Instance = func(context.Context) string { return "" }
 	}
+	if h.MetricsURL == "" {
+		h.MetricsURL = metricsURL
+	}
+	if h.HTTP == nil {
+		h.HTTP = metricsClient
+	}
+	if h.Now == nil {
+		h.Now = time.Now
+	}
+	if h.FreeSpace == nil {
+		h.FreeSpace = run.FreeBytes
+	}
 	return h
 }
 
-// Ops are the operations this agent runs, by type (T015 adds the server
-// join and the datastore ones).
+// Ops are the operations this agent runs, by type (core/resource's
+// NodeOperationType values).
 func Ops(h Host) run.Ops {
 	h = h.withDefaults()
 	return run.Ops{
-		"adopt":          {Run: h.adopt, Verify: h.adopt},
-		"issueJoinToken": {Run: h.issueJoinToken, Verify: h.verifyIssueJoinToken},
-		"joinWorker":     {Run: h.joinWorker, Verify: h.verifyJoinWorker},
-		"leave":          {Run: h.leave, Verify: h.verifyLeave},
+		"adopt":            {Run: h.adopt, Verify: h.adopt},
+		"issueJoinToken":   {Run: h.issueJoinToken, Verify: h.verifyIssueJoinToken},
+		"readServerToken":  {Run: h.readServerToken, Verify: h.verifyReadServerToken},
+		"joinWorker":       {Run: h.joinWorker, Verify: h.verifyJoinWorker},
+		"joinServer":       {Run: h.joinServer, Verify: h.verifyJoinServer},
+		"backupDatastore":  {Run: h.backupDatastore, Verify: h.verifyBackupDatastore},
+		"convertDatastore": {Run: h.convertDatastore, Verify: h.verifyConvertDatastore},
+		"restartCluster":   {Run: h.restartCluster, Verify: h.verifyRestartCluster},
+		"leave":            {Run: h.leave, Verify: h.verifyLeave},
 	}
 }
 

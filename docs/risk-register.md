@@ -4484,3 +4484,55 @@ The text below is the T013 record.
 - **Revisit:** on the live runs (T027/T028): the CLI-versus-config
   list merge, and whether a worker restarts cleanly after its bootstrap
   token expires; if `serendipd` ever runs anywhere but its unit.
+
+## RP-182 — The agent's server join and datastore conversion
+
+- **Kind:** security / correctness / safety. **Status:** Accepted,
+  2026-12-08 (spec 031 T015).
+- **What:**
+  - **The server token rests where K3s puts it.** A new control-plane
+    member keeps the server token in `server/token` and the installer's
+    `k3s.service.env` (root-only), as every K3s server does. The agent
+    reads it on the primary only for an approved plan step
+    (`readServerToken`), hands it over once in memory, and marks its
+    forms (`K10…::server:<secret>`, `server:<secret>`, the secret) as
+    secrets. A hand-over lost to a crash isn't repeated; the step asks
+    again.
+  - **The join's own check is from this machine's side.** Joined to the
+    asked `K3S_URL`; the replicated datastore and no `state.db` (T001: an
+    empty token starts a one-node SQLite cluster that looks healthy); the
+    settings equal the cluster's; etcd's local metrics show a leader and
+    at least one other active peer; the Node Ready. The cluster's side
+    (the Node's etcd annotations, the other members' peer counts) is
+    `serendipd`'s to check (T019, Amendment 1). The CNI setting isn't a
+    flag: the new member runs the cluster's HelmChart, so `cni` isn't
+    compared on it.
+  - **The backup is a file copy with K3s stopped** (15 s on T001's VMs;
+    pods keep serving, U9). It holds SQLite's files and a manifest
+    (sizes, SHA-256, the operation and plan) written last; a crash
+    between the stop and the start leaves K3s stopped until the agent's
+    verification starts it, and an agent stopping mid-copy starts it
+    before it exits. The backup refuses to stop K3s without the
+    database's size plus 256 MiB free; a directory left without a
+    manifest is removed by the next backup. Backups are never pruned
+    (one per HA plan; the size of the datastore each). Writes between
+    the backup (plan step 2) and the conversion (step 3) aren't in it:
+    it's a safety copy of the moment before, not of the last second.
+  - **The conversion is guarded, not reversible.** It runs only as a plan
+    step, with a complete backup from the same plan, under
+    `/var/lib/serendip-agent/backups/`, sizes checked; it writes
+    `config.yaml.d/50-serendip-cluster-init.yaml` and restarts. A
+    conversion that doesn't check out is left as it is, with the
+    backup's path in the error (plan decision 11); restoring is by hand
+    (`operations.md`, T026).
+  - **A restart is never verified done.** After the agent restarts, K3s
+    running can't tell whether `restartCluster` ran; it's reported not
+    done and the step asks again (a restart is safe to repeat).
+  - **Membership from metrics is coarse.** `etcd_network_active_peers`
+    counts this member's live connections to others; `has_leader` says a
+    leader is known. Neither proves a write quorum; the sample in
+    `agent/ops/testdata/etcd-metrics.txt` is rebuilt from etcd's series
+    names, since T001 didn't keep the page.
+- **Revisit:** on the live runs (T027/T028): the metrics page's exact
+  form, the stop-copy-start time on the L480, and whether a backup
+  needs pruning once plans repeat.

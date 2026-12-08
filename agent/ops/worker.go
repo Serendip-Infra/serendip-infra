@@ -13,14 +13,14 @@ import (
 	"github.com/serendip-infra/serendip-infra/agent/run"
 )
 
-// workerParams are a joinWorker operation's parameters, checked again
-// here: they go into the install's environment.
-type workerParams struct {
+// joinParams are a join operation's parameters, checked again here:
+// they go into the install's environment.
+type joinParams struct {
 	version, server, address string
 }
 
-func readWorkerParams(p map[string]string) (workerParams, error) {
-	var w workerParams
+func readJoinParams(p map[string]string) (joinParams, error) {
+	var w joinParams
 	var err error
 	if w.version, err = param(p, "version"); err != nil {
 		return w, err
@@ -46,7 +46,7 @@ func readWorkerParams(p map[string]string) (workerParams, error) {
 // workerEnv is the install's environment for a worker join (spec 031 plan
 // decision 9, path 2): the cluster's version, its address, the token,
 // and the approved address as the node's IP.
-func workerEnv(w workerParams, token string) []string {
+func workerEnv(w joinParams, token string) []string {
 	exec := "agent"
 	if w.address != "" {
 		exec += " --node-ip=" + w.address
@@ -70,7 +70,7 @@ func (h Host) joinWorker(ctx context.Context, op client.Operation, s *run.Sessio
 		return run.Outcome{}, errors.New("refused: no join token came with the operation (a join without one could start a separate cluster)")
 	}
 	markToken(s, token)
-	w, err := readWorkerParams(op.Spec.Params)
+	w, err := readJoinParams(op.Spec.Params)
 	if err != nil {
 		return run.Outcome{}, err
 	}
@@ -109,7 +109,7 @@ func (h Host) joinWorker(ctx context.Context, op client.Operation, s *run.Sessio
 // verifyJoinWorker checks a join claimed before a restart: done only if
 // the worker is installed, Ready and clean.
 func (h Host) verifyJoinWorker(ctx context.Context, op client.Operation, _ *run.Session) (run.Outcome, error) {
-	w, err := readWorkerParams(op.Spec.Params)
+	w, err := readJoinParams(op.Spec.Params)
 	if err != nil {
 		return run.Outcome{}, err
 	}
@@ -127,13 +127,13 @@ func (h Host) verifyJoinWorker(ctx context.Context, op client.Operation, _ *run.
 // active, the version as asked, the Node Ready as the cluster sees it
 // (through the kubelet's own credentials, which reach the servers), and
 // no server token on the disk.
-func (h Host) checkWorker(ctx context.Context, w workerParams) (run.Outcome, error) {
+func (h Host) checkWorker(ctx context.Context, w joinParams) (run.Outcome, error) {
 	for _, f := range serverTokenFiles {
 		if h.exists(f) {
 			return run.Outcome{}, fmt.Errorf("a server token is on this worker's disk (%s)", f)
 		}
 	}
-	joined, err := h.joinedServer()
+	joined, err := h.joinedServer(agentEnv)
 	if err != nil {
 		return run.Outcome{}, err
 	}
@@ -150,37 +150,55 @@ func (h Host) checkWorker(ctx context.Context, w workerParams) (run.Outcome, err
 	if version != w.version {
 		return run.Outcome{}, fmt.Errorf("K3s %s is installed, not the cluster's %s", version, w.version)
 	}
-	name, err := h.nodeName()
+	name, err := h.nodeReady(ctx)
 	if err != nil {
 		return run.Outcome{}, err
-	}
-	ready, err := h.Run.Run(ctx, Command{Name: k3sBin, Args: []string{"kubectl", "--kubeconfig", kubeletConfig,
-		"get", "node", name, "-o", `jsonpath={.status.conditions[?(@.type=="Ready")].status}`}})
-	if err != nil {
-		return run.Outcome{}, fmt.Errorf("read Node %s from the cluster: %w", name, err)
-	}
-	if strings.TrimSpace(ready) != "True" {
-		return run.Outcome{}, fmt.Errorf("Node %s isn't Ready yet", name)
 	}
 	return run.Outcome{Result: map[string]string{"clusterVersion": version, "clusterName": name}}, nil
 }
 
-// agentEnv is where K3s's installer keeps a worker's K3S_URL and token
-// (root-only).
-const agentEnv = "/etc/systemd/system/k3s-agent.service.env"
+// nodeReady answers this machine's Node name if the cluster shows it
+// Ready, read through the kubelet's own credentials (a Node may read
+// itself), which reach the servers.
+func (h Host) nodeReady(ctx context.Context) (string, error) {
+	name, err := h.nodeName()
+	if err != nil {
+		return "", err
+	}
+	ready, err := h.Run.Run(ctx, Command{Name: k3sBin, Args: []string{"kubectl", "--kubeconfig", kubeletConfig,
+		"get", "node", name, "-o", `jsonpath={.status.conditions[?(@.type=="Ready")].status}`}})
+	if err != nil {
+		return "", fmt.Errorf("read Node %s from the cluster: %w", name, err)
+	}
+	if strings.TrimSpace(ready) != "True" {
+		return "", fmt.Errorf("Node %s isn't Ready yet", name)
+	}
+	return name, nil
+}
 
-// joinedServer is the cluster address the worker was installed with,
+// agentEnv and serverEnv are where K3s's installer keeps a joined
+// machine's K3S_URL and token (root-only).
+const (
+	agentEnv  = "/etc/systemd/system/k3s-agent.service.env"
+	serverEnv = "/etc/systemd/system/k3s.service.env"
+)
+
+// errNoJoinedServer: the environment file names no cluster address (a
+// cluster's first server).
+var errNoJoinedServer = errors.New("the install's environment names no cluster address")
+
+// joinedServer is the cluster address the machine was installed with,
 // from the installer's environment file (KEY='value' lines). Only the
 // K3S_URL line is read: the file also holds the token.
-func (h Host) joinedServer() (string, error) {
-	b, err := os.ReadFile(h.path(agentEnv))
+func (h Host) joinedServer(envFile string) (string, error) {
+	b, err := os.ReadFile(h.path(envFile))
 	if err != nil {
-		return "", fmt.Errorf("read the worker's cluster address: %w", err)
+		return "", fmt.Errorf("read the install's cluster address: %w", err)
 	}
 	for _, line := range strings.Split(string(b), "\n") {
 		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "K3S_URL="); ok {
 			return unquote(strings.TrimSpace(v)), nil
 		}
 	}
-	return "", errors.New("the worker's environment names no cluster address")
+	return "", errNoJoinedServer
 }

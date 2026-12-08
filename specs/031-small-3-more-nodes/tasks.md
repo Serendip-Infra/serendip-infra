@@ -741,6 +741,81 @@ opened as one paced batch, sub-issues of epic #72.
   backup from the same plan; an empty token is refused before anything
   runs; the metrics read against T001's sample output.
 
+- **Done as (2026-12-08):**
+  - `core/resource`: `joinServer` takes an optional `settings` param
+    (decision 10): `name=value` pairs, one blank between, each name
+    once, values without blanks or quotes, ≤ 1000 characters. Which
+    names count is the agent's allowlist. A cluster with no settings
+    omits the param (an empty value is refused).
+  - `agent/ops` (all nine `run.Ops` types now; the core type is
+    `restartCluster`, not `restartK3s`):
+    - `readServerToken`: reads `server/token` on a server only; the
+      token and its parts (`K10…::server:<secret>`, `server:<secret>`,
+      the secret) marked secret, handed over in `Outcome.JoinToken`
+      only. `Verify`: `ErrNotDone`, the step asks again.
+    - `joinServer`: refuses an empty token before anything runs; the
+      settings parsed through the allowlist (`cni` isn't a flag) and
+      passed as flags in `INSTALL_K3S_EXEC=server --node-ip=… …`; a
+      worker or incomplete install refused (the plan has it leave
+      first); a server not joined to this `server` refused; a running
+      member of this cluster that doesn't check out refused, a stopped
+      one installed again. Check (and `Verify`): `K3S_URL` in
+      `k3s.service.env`, active, the version, the replicated datastore
+      and **no `state.db`** (T001's empty-token cluster), the settings
+      equal the cluster's, a leader and ≥ 1 other active peer, the Node
+      Ready. The cluster's side is T019's.
+    - `backupDatastore`: a server on SQLite only; refuses without the
+      database's size + 256 MiB free; removes manifest-less leftovers;
+      `systemctl stop k3s`, copy `state.db{,-wal,-shm}` (0600, synced,
+      SHA-256), always start again (on an uncancelled context);
+      manifest (operation, plan, files) written last. Re-run and
+      `Verify` find the operation's backup; `Verify` starts a K3s left
+      stopped. Results `backup`, `bytes`.
+    - `convertDatastore`: refuses, before anything is written or run,
+      without a plan, outside `/var/lib/serendip-agent/backups/`, with
+      another plan's backup, or a backup missing a file, of another
+      size or another hash; writes
+      `config.yaml.d/50-serendip-cluster-init.yaml`, restarts, checks
+      the etcd directory, active, a leader, Ready. A failure says
+      nothing was undone and where the backup is. `Verify` checks only.
+    - `restartCluster`: the machine's unit, then active and Ready.
+      `Verify`: always `ErrNotDone` (a restart can't be told after the
+      fact; asked again).
+    - `Host.Membership`: on a server with the etcd directory, etcd's
+      `127.0.0.1:2381/metrics` (2 s, no proxy, no keep-alive, 4 MB cap):
+      active peers = `etcd_network_active_peers` series at ≥ 1, leader =
+      `etcd_server_has_leader`; nil otherwise. Wired as the heartbeat's
+      `Membership` in `serendip-agent run`.
+    - Refactors: `nodeReady` and `joinedServer(envFile)` shared with
+      the worker; `run.FreeBytes` exported.
+  - Reviews: contract-guardian PASS (notes: an empty `settings` is
+    refused, so it's omitted; the param stays optional). go-reviewer's
+    10: fixed 1 (start on an uncancelled context; the stop failure's
+    start joined into the error), 2 (hashes checked on the conversion;
+    exactly `state.db`), 3 (free space before the stop; leftovers
+    removed), 4 (restart never verified done), 5 (the read error
+    wrapped), 6 (the reason in progress; a running member not
+    reinstalled), 7 (the partial conversion named; directory synced), 9
+    (a prefix check before parsing; a 4 KB buffer). 8 is RP-182; left
+    as is: 10 (etcd's labels hold no `}`).
+  - Verified: `go test -race ./agent/... ./cmd/serendip-agent/` pass, and
+    `./core/... ./api/... ./cmd/...`; `go vet`; `gofmt`;
+    `check-imports.sh` clean; `CGO_ENABLED=0` builds for linux/amd64
+    (10.1 MB) and linux/arm64 (9.4 MB). Against a fake runner and a temp
+    root: the server install's command line (golden) and the checks
+    after it; re-runs (no second install, backup or restart); refusals
+    with no command run (empty token, a setting off the list, a worker,
+    a first server, another cluster's server, every bad backup); the
+    empty-token cluster (Ready on SQLite) fails; no leader, no peer,
+    metrics down, settings differing all fail; the backup's commands,
+    files, manifest, a failed stop or copy starting K3s again, a
+    cancelled one too, no space, leftovers; the conversion's drop-in
+    (not a setting a member must match), its failure naming the backup;
+    no token part in progress or a scrubbed line. The metrics read
+    against `testdata/etcd-metrics.txt`: rebuilt from etcd's series
+    names, as T001 didn't keep the page (RP-182). A mutation check:
+    without the same-plan check, `TestConvertDatastoreRefusals` fails.
+
 ### T016 [A]: The install script and the unit
 
 - **Do:** the `install.sh` template (detect arch, download, check

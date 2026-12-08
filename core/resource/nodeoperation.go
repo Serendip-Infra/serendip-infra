@@ -57,11 +57,13 @@ var nodeOpRequired = map[NodeOperationType][]string{
 // credential is handed to the agent in its claim answer, never stored
 // (plan decision 7).
 var nodeOpParams = map[NodeOperationType][]string{
-	OpAdopt:            nil,
-	OpIssueJoinToken:   {"forNode"},
-	OpReadServerToken:  {"forNode"},
-	OpJoinWorker:       {"version", "server", "address"},
-	OpJoinServer:       {"version", "server", "address"},
+	OpAdopt:           nil,
+	OpIssueJoinToken:  {"forNode"},
+	OpReadServerToken: {"forNode"},
+	OpJoinWorker:      {"version", "server", "address"},
+	// settings are the cluster's server settings a new member must share
+	// (plan decision 10), as the primary's adopt reported them.
+	OpJoinServer:       {"version", "server", "address", "settings"},
 	OpBackupDatastore:  nil,
 	OpConvertDatastore: {"backup"},
 	OpRestartCluster:   nil,
@@ -88,6 +90,10 @@ var (
 	versionRE = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]{0,40}$`)
 	// backupRE is an absolute path of plain segments.
 	backupRE = regexp.MustCompile(`^(/[A-Za-z0-9._-]+)+$`)
+	// settingRE is one "name=value" setting: a lower-case name, and a
+	// value of the characters addresses, lists and switches use (no
+	// blank or quote, so it can't become a second setting).
+	settingRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}=[A-Za-z0-9.,:/_-]{1,255}$`)
 	// hostRE is a DNS name: labels of letters, digits and hyphens.
 	hostRE = regexp.MustCompile(`^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)*[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
 )
@@ -142,8 +148,34 @@ func validParam(k, v string) bool {
 		return idRE.MatchString(v) && v != "." && v != ".."
 	case "role":
 		return NodeRole(v).Valid()
+	case "settings":
+		return validSettings(v)
 	}
 	return false
+}
+
+// MaxSettingsLen bounds a settings line, as an adopt result carries it.
+const MaxSettingsLen = 1000
+
+// validSettings checks a settings line: "name=value" pairs, one blank
+// between them, each name once. Which names a cluster takes is the
+// agent's to check.
+func validSettings(v string) bool {
+	if len(v) > MaxSettingsLen {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, kv := range strings.Split(v, " ") {
+		if !settingRE.MatchString(kv) {
+			return false
+		}
+		name, _, _ := strings.Cut(kv, "=")
+		if seen[name] {
+			return false
+		}
+		seen[name] = true
+	}
+	return true
 }
 
 // Valid reports whether t is a known operation type.

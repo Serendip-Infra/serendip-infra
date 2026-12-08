@@ -55,12 +55,16 @@ func markToken(s *run.Session, token string) {
 
 // tokenParts are a K3s token's forms that must never be quoted: the full
 // "K10<ca-hash>::<id>.<secret>", the bootstrap token "<id>.<secret>", and
-// the secret alone.
+// the secret alone; for the server token "K10<ca-hash>::server:<secret>",
+// "server:<secret>" and the secret.
 func tokenParts(token string) []string {
 	parts := []string{token}
 	if _, boot, ok := strings.Cut(token, "::"); ok {
 		parts = append(parts, boot)
 		token = boot
+	}
+	if user, secret, ok := strings.Cut(token, ":"); ok && (user == "server" || user == "node") {
+		return append(parts, secret)
 	}
 	if _, secret, ok := strings.Cut(token, "."); ok {
 		parts = append(parts, secret)

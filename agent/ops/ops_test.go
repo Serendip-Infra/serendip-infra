@@ -138,6 +138,7 @@ func host(t *testing.T, r *fakeRunner) Host {
 		Hostname:      func() (string, error) { return "Worker-1", nil },
 		ReadyWait:     50 * time.Millisecond,
 		ReadyPoll:     time.Millisecond,
+		FreeSpace:     func(string) int64 { return 10 << 30 },
 	}.withDefaults()
 }
 
@@ -758,10 +759,16 @@ func TestLeaveRefusals(t *testing.T) {
 }
 
 func TestOpsTypes(t *testing.T) {
+	// core/resource's NodeOperationType values, every one.
+	types := []string{"adopt", "issueJoinToken", "readServerToken", "joinWorker", "joinServer",
+		"backupDatastore", "convertDatastore", "restartCluster", "leave"}
 	o := Ops(Host{})
-	for _, typ := range []string{"adopt", "issueJoinToken", "joinWorker", "leave"} {
+	for _, typ := range types {
 		if o[typ].Run == nil || o[typ].Verify == nil {
 			t.Errorf("%s: run and verify", typ)
 		}
+	}
+	if len(o) != len(types) {
+		t.Errorf("%d operations, want %d", len(o), len(types))
 	}
 }

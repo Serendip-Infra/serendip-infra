@@ -157,13 +157,15 @@ func runResident(args []string) error {
 	}
 	cancel()
 	log.Printf("serendip-agent: running as %s (Node %s), control plane %s, version %s", st.Name, st.NodeID, st.Server, version)
+	host := agentops.NewHost()
 	err = agentrun.Run(ctx, agentrun.Config{
-		NodeID:   st.NodeID,
-		API:      client.NewAgent(st.Server, credential),
-		Executor: agentops.Ops(agentops.NewHost()),
-		Version:  version,
-		Machine:  machine,
-		Hardware: hw,
+		NodeID:     st.NodeID,
+		API:        client.NewAgent(st.Server, credential),
+		Executor:   agentops.Ops(host),
+		Version:    version,
+		Machine:    machine,
+		Hardware:   hw,
+		Membership: host.Membership,
 	})
 	if err == nil {
 		log.Printf("serendip-agent: stopped")
