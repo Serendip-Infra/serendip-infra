@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-08 (spec 031: T001–T012 done; T013 next)
+Last updated: 2026-12-08 (spec 031: T001–T013 done; T014 next)
 
 ## Current phase
 
@@ -42,18 +42,22 @@ etcd, joins are verified from the cluster's side.
   shortcuts `node drain|remove|approve-join`, `plan apply`;
   `approvals_request` gains `verb`; `node invite create` prints the
   one-line command; beyond the plan, `POST /v1/nodes/{id}/rejectJoin`
-  (`node reject-join`), person-only). **M1 closed:** go-reviewer
+  (`node reject-join`), person-only), T013 (`6c5cc1a`, `serendip-agent
+  join` and `run`: `agent/client.Agent`, `agent/run` loop, state in
+  `/var/lib/serendip-agent`, crash recovery by `Verify`, exit 3 after
+  three 401s, a stop gives an operation 60 s; RP-180; `run.Ops` is
+  empty until T014/T015). **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T013 (resident mode and the client: `serendip-agent run`,
-  heartbeat, operation polling, crash recovery; plus T010's carried
-  review items in its Verify line). Note for T016: the install script
-  takes the invitation code as its first argument (`sh -s -- <code>`).
+- **Next:** T014 (operations adopt, issueJoinToken, joinWorker, leave as
+  `run.Ops` entries, each with a `Verify` and its tokens marked with
+  `Session.Secret`). Note for T016: the install script takes the
+  invitation code as its first argument (`sh -s -- <code>`) and runs
+  `serendip-agent join <code> --server <addr>`; the unit needs
+  `RestartPreventExitStatus=3` and `TimeoutStopSec` > 60 s.
 - **Carried to later tasks** (in their Verify lines): T014 builds adopt's `settings`
-  from an allowlist; T013 (agent side of T010's review: a Claimed join
-  without its token is reported Failed, reports only on change, no token
-  in progress/results); T018 times out a `Claimed` operation and reads
+  from an allowlist; T018 times out a `Claimed` operation and reads
   `NodeHeartbeats` with a restart grace (RP-178); T021 `Forget`s a
   removed Node's heartbeat; T019 wires
   `WithNodeVerbs` (until then `serendipd` fails every verb but delete);
