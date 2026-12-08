@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-08 (spec 031: T001–T016 done; T017 next)
+Last updated: 2026-12-08 (spec 031: T001–T017 done; T018 next)
 
 ## Current phase
 
@@ -53,12 +53,16 @@ etcd, joins are verified from the cluster's side.
   convertDatastore, restartCluster, the heartbeat's etcd metrics read;
   RP-182), T016 (`a818cda`, `agent/install`: the install script and
   `serendip-agent.service`, served at `/agent/install.sh` with the
-  binaries' SHA-256; RP-170 extended). **M1 closed:** go-reviewer
+  binaries' SHA-256; RP-170 extended), T017 (`f9e5970`, the
+  `NodeCluster` interface in `core/reconcile` and
+  `providers/compute/kubernetes`, registered as `compute`; kept in
+  `kubeWiring.compute`; `acknowledgeVolumes` now names volumes, not
+  claims; RP-183). **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** M5, T017 (the Compute provider: `NodeCluster` in
-  `core/reconcile`, `providers/compute/kubernetes`). For T019: a
+- **Next:** M5, T018 (the Node reconciler: health, cordon, events,
+  through `kubeWiring.compute`). For T019: a
   cluster with no server settings omits `joinServer`'s `settings` param
   (an empty value is refused); `cni` is carried in it but isn't a flag.
   The install script is tested only with stubs and `dash`; its first
