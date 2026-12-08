@@ -629,7 +629,7 @@ func TestNodeRoles(t *testing.T) {
 	// Contributor can't change nodes, act on them, speak as their agent,
 	// or write or apply plans; it reads them all.
 	for _, a := range []string{policy.ActionNodesWrite, policy.ActionNodesDelete, policy.ActionNodeCordon, policy.ActionNodeUncordon,
-		policy.ActionNodeDrain, policy.ActionNodeRemove, policy.ActionNodeRevokeCredential, "serendip/nodes/agent/heartbeat/action",
+		policy.ActionNodeDrain, policy.ActionNodeRemove, policy.ActionNodeRevokeCredential, policy.ActionNodeRejectJoin, "serendip/nodes/agent/heartbeat/action",
 		policy.ActionTopologyPlansWrite, policy.ActionTopologyPlansDelete, policy.ActionTopologyPlanApply} {
 		checks = append(checks, check{who: bob, action: a, at: nodeA}, check{who: alice, action: a, at: nodeA, want: true})
 	}

@@ -114,8 +114,13 @@ func TestNodeVerbsNeedAPersonForAgents(t *testing.T) {
 			t.Errorf("%s by the Owner directly: %v, want allow", c.action, d.Effect)
 		}
 	}
-	if d := decide(viaAI, policy.ActionNodeRevokeCredential, node); d.Effect != policy.Deny || d.Reason == "" {
-		t.Errorf("revoking a credential through the assistant: %+v, want deny with a reason", d)
+	for _, a := range []string{policy.ActionNodeRevokeCredential, policy.ActionNodeRejectJoin} {
+		if d := decide(viaAI, a, node); d.Effect != policy.Deny || d.Reason == "" {
+			t.Errorf("%s through the assistant: %+v, want deny with a reason", a, d)
+		}
+		if d := decide(alice, a, node); d.Effect != policy.Allow {
+			t.Errorf("%s by the Owner directly: %v, want allow", a, d.Effect)
+		}
 	}
 	for _, a := range []string{policy.ActionNodeCordon, policy.ActionNodeUncordon, policy.ActionNodesRead} {
 		if d := decide(viaAI, a, node); d.Effect != policy.Allow {

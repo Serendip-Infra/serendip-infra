@@ -78,7 +78,7 @@ func parseArgs(op catalog.Operation, rest []string, stdin io.Reader) (map[string
 	byName := map[string]catalog.Param{}
 	body := ""
 	for _, p := range op.Params {
-		if p.In == catalog.InPath {
+		if p.ByPosition() {
 			path = append(path, p)
 		}
 		byName[p.Name] = p
@@ -337,6 +337,8 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		}
 	case op.Name == "packages_list":
 		printPackages(body, stdout)
+	case op.Name == "joininvitations_create":
+		printInvitation(body, stdout)
 	default:
 		printHuman(body, stdout)
 	}
@@ -349,6 +351,37 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 	if op.SecretValue && !g.showValue && op.Hints.ReadOnly {
 		fmt.Fprintln(stderr, "Values hidden; add --show-value to print them.")
 	}
+}
+
+// printInvitation prints a new join invitation's one-line command: the
+// only time its code is shown (spec 031 plan decision 16).
+func printInvitation(body []byte, out io.Writer) {
+	var a struct {
+		Invitation struct {
+			Metadata struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"metadata"`
+			Spec struct {
+				ExpiresAt string `json:"expiresAt"`
+			} `json:"spec"`
+		} `json:"invitation"`
+		Code        string `json:"code"`
+		Command     string `json:"command"`
+		CommandNote string `json:"commandNote"`
+	}
+	if json.Unmarshal(body, &a) != nil || a.Code == "" {
+		printHuman(body, out)
+		return
+	}
+	inv := a.Invitation
+	fmt.Fprintf(out, "Invitation %s (%s), usable once until %s.\n", clean(inv.Metadata.Name), clean(inv.Metadata.ID), clean(inv.Spec.ExpiresAt))
+	if a.Command != "" {
+		fmt.Fprintf(out, "Run this on the new machine (it's shown only now):\n\n  %s\n\n", clean(a.Command))
+	} else {
+		fmt.Fprintf(out, "Its code (shown only now): %s\nNo command: %s\n", clean(a.Code), clean(a.CommandNote))
+	}
+	fmt.Fprintln(out, "The machine then asks to join; approve it with: serendip node approve-join <node> --role ... --address ...")
 }
 
 // hideValues replaces a Secret value answer's values, keeping the keys.
@@ -726,7 +759,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 denied, 4 needs approval, 5 not found,
 func pathArgs(op catalog.Operation) []string {
 	var out []string
 	for _, p := range op.Params {
-		if p.In == catalog.InPath {
+		if p.ByPosition() {
 			out = append(out, "<"+p.Name+">")
 		}
 	}
@@ -738,7 +771,7 @@ func commandHelp(op catalog.Operation, out io.Writer) {
 	fmt.Fprintf(out, "serendip %s\n\n%s.\n\n", strings.Join(append(slices.Clone(op.CLI), pathArgs(op)...), " "), op.Summary)
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	for _, p := range op.Params {
-		if p.In == catalog.InPath {
+		if p.ByPosition() {
 			fmt.Fprintf(tw, "  <%s>\t%s\n", p.Name, p.Description)
 			continue
 		}

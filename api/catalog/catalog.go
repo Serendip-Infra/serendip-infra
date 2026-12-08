@@ -76,12 +76,20 @@ type Param struct {
 	// Repeat makes a string parameter a list: the CLI flag may be given
 	// more than once, and the argument is a list of strings.
 	Repeat bool
+	// Positional puts a field on the CLI by position, like a path
+	// parameter (spec 031: serendip node drain <id> asks for an approval
+	// naming the Node in its body).
+	Positional bool
 	// dflt is sent when the parameter is absent: MCPMax, once ForMCP has
 	// made the operation a tool's.
 	dflt string
 }
 
 func (p Param) typ() Type { return cmp.Or(p.Type, String) }
+
+// ByPosition reports whether the CLI takes p by position: a path
+// parameter, or a field marked Positional.
+func (p Param) ByPosition() bool { return p.In == InPath || p.Positional }
 
 // Hints describe an operation to MCP clients (tool annotations). They are
 // hints a client may show, never a safety boundary.

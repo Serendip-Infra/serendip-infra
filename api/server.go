@@ -422,8 +422,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	mountResource[resource.ClusterSpec, resource.ClusterStatus](apiMux, db, bus, resource.KindCluster, "clusters")
 	// Nodes, invitations, plans and availability (spec 031).
 	nodeStores := sqlite.NewNodeStores(db, bus)
-	newNodeHandler(db, nodeStores).Register(apiMux)
-	newInvitationHandler(nodeStores, time.Now).Register(apiMux)
+	newNodeHandler(db, bus, nodeStores).Register(apiMux)
+	agentAddr := ""
+	if opts.agentChannel != nil {
+		agentAddr = opts.agentChannel.Addr
+	}
+	newInvitationHandler(nodeStores, time.Now, agentAddr).Register(apiMux)
 	(&PlanHandler{NewResourceHandler[resource.TopologyPlanSpec, resource.TopologyPlanStatus](nodeStores.Plans, "topologyplans")}).Register(apiMux)
 	(&AvailabilityHandler{nodes: nodeStores.Nodes, cluster: opts.nodeCluster}).Register(apiMux)
 	// The agent channel's routes (spec 031), served on its listener only.

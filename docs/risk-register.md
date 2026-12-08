@@ -4394,6 +4394,11 @@ The text below is the T013 record.
   tokens held only in memory for 30 minutes and handed over once; a
   worker never gets the control-plane token; the channel is off unless
   set, and the console stays on 127.0.0.1.
+- **Also (T012):** the printed command (`curl … | sudo sh -s -- <code>`)
+  pipes the script to root and leaves the code in the new machine's
+  shell history and process list, as Azure Arc's onboarding script
+  does. The code is single-use and expires, so a copy found later is
+  refused.
 - **Revisit:** spec 034 (HTTPS), which puts the channel behind TLS.
 
 ## RP-179 — The agent channel's redemption: what it reveals and keeps

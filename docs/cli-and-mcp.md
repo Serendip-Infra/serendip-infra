@@ -77,6 +77,23 @@ the process list shows it:
   serendip approvals approve <id> --comment "agreed"
   ```
 
+## Nodes (spec 031)
+
+- **Adding a machine:** `serendip node invite create` prints a one-line
+  command to run on the new machine, once (the code works once, for an
+  hour by default). The machine then asks to join: `serendip node get
+  <id>` shows its report and the recommended role; `serendip node
+  approve-join <id> --role worker --address 192.168.1.24` lets it join,
+  `serendip node reject-join <id>` turns it down and leaves the machine
+  untouched.
+- **Drain, remove, apply** are approval requests: `serendip node drain
+  <id>`, `serendip node remove <id> [--acknowledgeVolumes NAME ...]`,
+  `serendip plan apply <id>`. An Owner's are decided at once; anyone
+  else's wait for a person. An AI assistant asks for them with
+  `approvals_request` (`verb` drain, remove or apply); it never creates
+  an invitation, approves or rejects a join, or revokes a credential.
+- **Cordon and uncordon** need no approval: `serendip node cordon <id>`.
+
 ## Secret values
 
 - **Value commands** need the secrets value data permission
@@ -531,7 +548,7 @@ tools.
 | `serendip approvals get <id>` | `approvals_get` | `GET /v1/approvals/{id}` | One approval, with its decision and what it removed |
 | `serendip approvals list` | `approvals_list` | `GET /v1/approvals` | Approvals the caller may read, newest first, a page at a time |
 | `serendip approvals reject <id>` | — | `POST /v1/approvals/{id}/reject` | Reject a request |
-| `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete that needs a person's approval. A person decides it; the requester never can |
+| `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete, a Node's drain or remove, or a topology plan's apply, that needs a person's approval. A person decides it; the requester never can |
 | `serendip availability` | `availability_get` | `GET /v1/availability` | The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, and what that makes of every Environment; unknown names what couldn't be read |
 | `serendip budget create` | — | `POST /v1/budgets` | Create a Budget |
 | `serendip budget delete <id>` | — | `DELETE /v1/budgets/{id}` | Delete a Budget. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
@@ -640,23 +657,28 @@ tools.
 | `serendip metrics <id>` | `deployments_metrics` | `GET /v1/deployments/{id}/metrics` | A Deployment's CPU (millicores) and memory (MiB) over a time range (the last hour by default, at least 15 minutes), against its requests and limits, and its HTTP requests (rate, 5xx rate, p50/p95/p99 latency in ms) where the network layer records them, with min, average, max and latest per series. What can't be measured is listed as unavailable, with why. Needs the observability package |
 | `serendip networking show` | `networking_get` | `GET /v1/networking` | The cluster's network layer: its name and version, whether network policies are enforced, whether connection records and request metrics can be read, its pod address ranges, what isn't available and why, and when this was read |
 | `serendip flows <id>` | `deployments_flows` | `GET /v1/deployments/{id}/flows` | A Deployment's connection records, newest first, each counting a minute's connections to or from it (a refused one counts the network layer's refusals, so retries can count more than once); refused ones carry the reason. The other end is named only if it's in the same Environment and you may read it (up to 20 Deployments); otherwise it's marked outside. Paged like deployments_logs_search. Needs the observability package and a network layer that records connections |
-| `serendip node invite create` | — | `POST /v1/joininvitations` | Create a JoinInvitation |
+| `serendip node invite create` | — | `POST /v1/joininvitations` | Create a join invitation and print the one-line command that enrols a new machine with it. The code is shown only now; it works once, until it expires |
 | `serendip node invite get <id>` | — | `GET /v1/joininvitations/{id}` | Get one JoinInvitation |
 | `serendip node invite list` | — | `GET /v1/joininvitations` | List joininvitations the caller may read |
 | `serendip node invite revoke <id>` | — | `POST /v1/joininvitations/{id}/revoke` | Revoke an active join invitation: its code is refused from now on |
-| `serendip nodes cordon <id>` | — | `POST /v1/nodes/{id}/cordon` | Cordon a joined Node: no new pods land on it. Audited, no approval (uncordon undoes it). Only an Owner at / |
-| `serendip nodes revoke-credential <id>` | — | `POST /v1/nodes/{id}/revokeCredential` | Revoke a Node's agent credential: its agent's next call is refused. Only an Owner at / |
-| `serendip nodes uncordon <id>` | — | `POST /v1/nodes/{id}/uncordon` | Uncordon a joined Node: pods may land on it again. Only an Owner at / |
+| `serendip node approve-join <id>` | — | `POST /v1/approvals` | Let a machine that asked to join do so, as a controlPlane member or a worker, on the address the cluster reaches it at (node get shows its report and the recommended role). Recorded as an Approval, decided at once for an Owner at / |
+| `serendip node cordon <id>` | — | `POST /v1/nodes/{id}/cordon` | Cordon a joined Node: no new pods land on it. Audited, no approval (uncordon undoes it). Only an Owner at / |
+| `serendip node create` | — | `POST /v1/nodes` | Create a Node |
+| `serendip node delete <id>` | — | `DELETE /v1/nodes/{id}` | Delete a Node. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
+| `serendip node drain <id>` | — | `POST /v1/approvals` | Move every pod off a joined Node, and keep it cordoned. Recorded as an Approval with what it moves; decided at once for an Owner at /, otherwise a person decides |
+| `serendip node get <id>` | — | `GET /v1/nodes/{id}` | Get one Node |
+| `serendip node list` | — | `GET /v1/nodes` | List nodes the caller may read |
+| `serendip node reject-join <id>` | — | `POST /v1/nodes/{id}/rejectJoin` | Turn down a machine's join request: nothing is installed on it, its agent's credential is refused, and a pending join approval is rejected with it. Only an Owner at / |
+| `serendip node remove <id>` | — | `POST /v1/approvals` | Take a Node out of the cluster and uninstall the cluster from its machine. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides |
+| `serendip node revoke-credential <id>` | — | `POST /v1/nodes/{id}/revokeCredential` | Revoke a Node's agent credential: its agent's next call is refused. Only an Owner at / |
+| `serendip node uncordon <id>` | — | `POST /v1/nodes/{id}/uncordon` | Uncordon a joined Node: pods may land on it again. Only an Owner at / |
+| `serendip node update <id>` | — | `PUT /v1/nodes/{id}` | Replace a Node's spec (send the version read, for a conflict check) |
+| `serendip plan apply <id>` | — | `POST /v1/approvals` | Run a proposed topology plan's steps in order. Recorded as an Approval; decided at once for an Owner at /, otherwise a person decides |
 | `serendip plan get <id>` | — | `GET /v1/topologyplans/{id}` | Get one TopologyPlan |
 | `serendip plan list` | — | `GET /v1/topologyplans` | List topologyplans the caller may read |
 | `serendip traffic <id>` | `applications_traffic` | `GET /v1/applications/{id}/traffic` | The HTTP traffic between an Application's Components in one Environment over a time range (the last hour by default, at least a minute): requests and failed (5xx) requests per second on each edge. Only edges whose two ends you may read are shown; omitted counts the Deployments left out. Needs the observability package and a network layer that records requests |
 | `serendip traces list <id>` | `deployments_traces_list` | `GET /v1/deployments/{id}/traces` | A Deployment's stored traces, newest first: each with its start, duration, root span, span count and whether a span failed. Paged like deployments_logs_search. Span data can hold sensitive values, so traces need their own permission. Needs the tracing package |
 | `serendip traces show <id> <traceId>` | `deployments_traces_get` | `GET /v1/deployments/{id}/traces/{traceId}` | One trace this Deployment is part of: its spans in start order, from the Deployments in its Environment whose traces you may read; partial says it has spans you can't see. Needs the tracing package |
-| `serendip nodes create` | — | `POST /v1/nodes` | Create a Node |
-| `serendip nodes delete <id>` | — | `DELETE /v1/nodes/{id}` | Delete a Node. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
-| `serendip nodes get <id>` | — | `GET /v1/nodes/{id}` | Get one Node |
-| `serendip nodes list` | — | `GET /v1/nodes` | List nodes the caller may read |
-| `serendip nodes update <id>` | — | `PUT /v1/nodes/{id}` | Replace a Node's spec (send the version read, for a conflict check) |
 | `serendip organizations create` | — | `POST /v1/organizations` | Create an Organization |
 | `serendip organizations delete <id>` | — | `DELETE /v1/organizations/{id}` | Delete an Organization. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip organizations get <id>` | — | `GET /v1/organizations/{id}` | Get one Organization |
@@ -762,6 +784,7 @@ tools.
 | `POST /v1/joininvitations/{id}/revoke` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/joininvitations` | MCP | the answer is an invitation's code, a credential, which no MCP tool returns (spec 031 plan decision 16, like a Secret's value) |
 | `POST /v1/nodes/{id}/cordon` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
+| `POST /v1/nodes/{id}/rejectJoin` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/nodes/{id}/revokeCredential` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/nodes/{id}/uncordon` | MCP | node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request |
 | `POST /v1/nodes` | MCP | infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get |

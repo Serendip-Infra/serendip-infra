@@ -7,10 +7,13 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"reflect"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -61,6 +64,7 @@ func nodeRoutes() map[string]rule {
 		"POST /v1/nodes/{id}/cordon":           {action: act(policy.ActionNodeCordon), target: targetResource, kind: node},
 		"POST /v1/nodes/{id}/uncordon":         {action: act(policy.ActionNodeUncordon), target: targetResource, kind: node},
 		"POST /v1/nodes/{id}/revokeCredential": {action: act(policy.ActionNodeRevokeCredential), target: targetResource, kind: node},
+		"POST /v1/nodes/{id}/rejectJoin":       {action: act(policy.ActionNodeRejectJoin), target: targetResource, kind: node},
 		"POST /v1/joininvitations/{id}/revoke": {action: act(policy.ActionJoinInvitationRevoke), target: targetResource, kind: inv},
 		"GET /v1/availability":                 {action: act(policy.ActionAvailabilityRead), target: targetRoot},
 	}
@@ -73,12 +77,16 @@ const nodeWriteRetries = 3
 // NodeHandler serves /v1/nodes.
 type NodeHandler struct {
 	*ResourceHandler[resource.NodeSpec, resource.NodeStatus]
-	nodes *sqlite.Store[resource.NodeSpec, resource.NodeStatus]
-	db    *sql.DB
+	nodes     *sqlite.Store[resource.NodeSpec, resource.NodeStatus]
+	approvals *sqlite.Store[resource.ApprovalSpec, resource.ApprovalStatus]
+	atomic    store.Atomic
+	db        *sql.DB
+	now       func() time.Time
 }
 
-func newNodeHandler(db *sql.DB, stores sqlite.NodeStores) *NodeHandler {
-	h := &NodeHandler{nodes: stores.Nodes, db: db}
+func newNodeHandler(db *sql.DB, bus event.Bus, stores sqlite.NodeStores) *NodeHandler {
+	h := &NodeHandler{nodes: stores.Nodes, db: db, atomic: sqlite.NewDB(db), now: time.Now,
+		approvals: sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)}
 	h.ResourceHandler = NewResourceHandler[resource.NodeSpec, resource.NodeStatus](stores.Nodes, "nodes").
 		WithServerFields(nodeServerFields)
 	return h
@@ -93,6 +101,7 @@ func (h *NodeHandler) Register(mux Mux) {
 	mux.HandleFunc("POST /v1/nodes/{id}/cordon", h.cordon)
 	mux.HandleFunc("POST /v1/nodes/{id}/uncordon", h.uncordon)
 	mux.HandleFunc("POST /v1/nodes/{id}/revokeCredential", h.revokeCredential)
+	mux.HandleFunc("POST /v1/nodes/{id}/rejectJoin", h.rejectJoin)
 }
 
 // nodeServerFields keeps a Node's server-written fields out of a client's
@@ -225,6 +234,83 @@ func (h *NodeHandler) revokeCredential(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, revokeCredentialAnswer{Revoked: revoked})
 }
 
+// rejectJoin turns down a join request (plan decision 16's reject-join):
+// the Node goes to Rejected, its credential is refused from then on, and
+// the machine is left untouched. A pending join approval for it is
+// rejected in the same transaction, so nobody approves what can no longer
+// happen. Rejecting a rejected Node answers it unchanged. The request's
+// comment is recorded with the approvals' decision.
+func (h *NodeHandler) rejectJoin(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	caller, ok := callerFrom(ctx)
+	if !ok {
+		WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", audit.RequestIDFrom(ctx))
+		return
+	}
+	var body decisionBody
+	if !decodeOptionalBody(w, r, &body) {
+		return
+	}
+	if err := resource.ValidateApprovalComment(body.Comment); err != nil {
+		writeStoreErr(w, r, err)
+		return
+	}
+	for range nodeWriteRetries {
+		n, err := h.nodes.Get(ctx, r.PathValue("id"))
+		if err != nil {
+			h.writeStoreError(w, r, err)
+			return
+		}
+		switch n.Status.Phase {
+		case resource.NodeRequested:
+		case resource.NodeRejected:
+			h.respond(w, r, http.StatusOK, n)
+			return
+		default:
+			conflict(w, r, fmt.Sprintf("%s is %s; only a join request is rejected (a Node in the cluster is removed)", n.Metadata.Name, lowerPhase(n.Status.Phase)))
+			return
+		}
+		pending, err := sqlite.ListApprovals(ctx, h.db, sqlite.ApprovalQuery{TargetID: n.Metadata.ID, Phase: resource.ApprovalPending})
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		now := h.now().UTC()
+		by := requesterOf(ctx, caller)
+		n.Status.Phase = resource.NodeRejected
+		var updated resource.Node
+		err = h.atomic.Atomically(ctx, func(tx store.Tx) error {
+			var err error
+			if updated, err = h.nodes.UpdateIn(ctx, tx, n); err != nil {
+				return err
+			}
+			for _, a := range pending {
+				if a.Spec.Action.Verb != resource.ApprovalVerbJoin {
+					continue
+				}
+				a.Status.Phase, a.Status.Settled, a.Status.ExpiresAt = resource.ApprovalRejected, true, time.Time{}
+				a.Status.Decision = &resource.ApprovalDecision{By: &by, At: now, Comment: body.Comment}
+				setApprovalCondition(&a, resource.ApprovalConditionDecided, resource.ConditionTrue, "Rejected",
+					"decided by "+by.Actor+": the join request was rejected", now)
+				if _, err := h.approvals.UpdateIn(ctx, tx, a); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if errors.Is(err, store.ErrConflict) {
+			continue // a heartbeat's write, or a decision: read again
+		}
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		h.respond(w, r, http.StatusOK, updated)
+		return
+	}
+	conflict(w, r, "the Node kept changing; retry")
+}
+
 func lowerPhase(p resource.NodePhase) string {
 	if p == "" {
 		return "not in the cluster"
@@ -243,10 +329,12 @@ type InvitationHandler struct {
 	*ResourceHandler[resource.JoinInvitationSpec, resource.JoinInvitationStatus]
 	invitations *sqlite.Store[resource.JoinInvitationSpec, resource.JoinInvitationStatus]
 	now         func() time.Time
+	// agentAddr is the agent channel's host:port; empty when it's off.
+	agentAddr string
 }
 
-func newInvitationHandler(stores sqlite.NodeStores, now func() time.Time) *InvitationHandler {
-	h := &InvitationHandler{invitations: stores.Invitations, now: now}
+func newInvitationHandler(stores sqlite.NodeStores, now func() time.Time, agentAddr string) *InvitationHandler {
+	h := &InvitationHandler{invitations: stores.Invitations, now: now, agentAddr: agentAddr}
 	h.ResourceHandler = NewResourceHandler[resource.JoinInvitationSpec, resource.JoinInvitationStatus](stores.Invitations, "joininvitations").
 		WithView(func(_ context.Context, i resource.JoinInvitation) (any, error) { return h.view(i), nil })
 	return h
@@ -274,6 +362,25 @@ func (h *InvitationHandler) view(i resource.JoinInvitation) resource.JoinInvitat
 type invitationCreated struct {
 	Invitation resource.JoinInvitation `json:"invitation"`
 	Code       string                  `json:"code"`
+	// Command is the line to run on the new machine, as root: the
+	// install script from the agent channel, given the code. Empty when
+	// the channel is off or listens on every address (it can't name the
+	// one a machine reaches); CommandNote then says why.
+	Command     string `json:"command,omitempty"`
+	CommandNote string `json:"commandNote,omitempty"`
+}
+
+// joinCommand is the one-line command for code on the agent channel at
+// addr, or a note saying why there's none.
+func joinCommand(addr, code string) (command, note string) {
+	if addr == "" {
+		return "", "the agent channel is off: set SERENDIP_AGENT_ADDR on serendipd to an address the new machine reaches"
+	}
+	host, _, err := net.SplitHostPort(addr)
+	if ip := net.ParseIP(host); err != nil || host == "" || (ip != nil && ip.IsUnspecified()) {
+		return "", "the agent channel listens on every address (" + addr + "); run: curl -fsSL http://<this server's address and port>/agent/install.sh | sudo sh -s -- " + code
+	}
+	return "curl -fsSL http://" + addr + "/agent/install.sh | sudo sh -s -- " + code, ""
 }
 
 // create makes an invitation: 32 random bytes, stored as their SHA-256
@@ -308,7 +415,8 @@ func (h *InvitationHandler) create(w http.ResponseWriter, r *http.Request) {
 		h.writeStoreError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, invitationCreated{Invitation: h.view(created), Code: code})
+	command, note := joinCommand(h.agentAddr, code)
+	writeJSON(w, http.StatusCreated, invitationCreated{Invitation: h.view(created), Code: code, Command: command, CommandNote: note})
 }
 
 // revoke ends an active invitation, so its code is refused (as revoked)

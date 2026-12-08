@@ -185,7 +185,7 @@ func run() error {
 	// The agent channel (spec 031): its own listener, off unless set.
 	var channel *api.AgentChannel
 	if agentListen != nil {
-		channel = &api.AgentChannel{Binaries: agentListen.binaries, Heartbeats: reconcile.NewNodeHeartbeats()}
+		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: reconcile.NewNodeHeartbeats()}
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)

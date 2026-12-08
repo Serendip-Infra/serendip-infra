@@ -31,8 +31,9 @@ var accessManagementActions = []string{
 // Agent before it reads with more).
 //
 // Revoking a Node's credential locks its machine out with no approval to
-// ask for (spec 031 T011 review): a person does it.
-var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential}
+// ask for (spec 031 T011 review): a person does it. So is turning a join
+// request down (T012): deciding a join, either way, is a person's.
+var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {

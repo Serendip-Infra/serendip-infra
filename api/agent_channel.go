@@ -38,6 +38,9 @@ const AgentInterfaceName = "agent"
 // AgentChannel is the agent listener's handler, filled by NewServer when
 // given through WithAgentChannel.
 type AgentChannel struct {
+	// Addr is the channel's host:port, as new machines reach it: a new
+	// invitation's join command names it (spec 031 plan decision 16).
+	Addr string
 	// Binaries is the directory holding serendip-agent-linux-amd64 and
 	// serendip-agent-linux-arm64; empty serves none.
 	Binaries string

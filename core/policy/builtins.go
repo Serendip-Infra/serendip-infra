@@ -155,8 +155,8 @@ const (
 	ActionNodesRead   = "serendip/nodes/read"
 	ActionNodesWrite  = "serendip/nodes/write"
 	ActionNodesDelete = "serendip/nodes/delete"
-	// ActionNodeActions covers join, cordon, uncordon, drain, remove and
-	// revokeCredential (serendip/nodes/<verb>/action).
+	// ActionNodeActions covers join, rejectJoin, cordon, uncordon, drain,
+	// remove and revokeCredential (serendip/nodes/<verb>/action).
 	ActionNodeActions = "serendip/nodes/*/action"
 	// ActionNodeJoin lets a machine that asked to join do so (a join
 	// Approval).
@@ -166,6 +166,8 @@ const (
 	ActionNodeDrain            = "serendip/nodes/drain/action"
 	ActionNodeRemove           = "serendip/nodes/remove/action"
 	ActionNodeRevokeCredential = "serendip/nodes/revokeCredential/action"
+	// ActionNodeRejectJoin turns a machine's join request down.
+	ActionNodeRejectJoin = "serendip/nodes/rejectJoin/action"
 	// ActionNodeAgent covers what a machine's agent does on its own Node:
 	// heartbeats, reports, claiming and finishing operations. Only Node
 	// Agent (and Owner, through "*") holds it; Contributor doesn't, so a

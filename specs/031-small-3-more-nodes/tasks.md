@@ -500,6 +500,53 @@ opened as one paced batch, sub-issues of epic #72.
   tests.
 - **Verify:** `go test ./api/catalog/... ./cmd/serendip/...`, including
   `catalog_parity_test` (criterion 26, unit).
+- **Done as (2026-12-08):**
+  - The CLI group is `node`, as the plan names it (like `node invite`,
+    `plan` and `cost expense`): `node list|get|create|update|delete`,
+    `cordon`, `uncordon`, `revoke-credential`.
+  - Approval shortcuts, CLI-only, each a `POST /v1/approvals`: `node
+    drain <id>`, `node remove <id> [--acknowledgeVolumes …]`, `node
+    approve-join <id> --role --address`, `plan apply <id>`. A new
+    `catalog.Param.Positional` takes a body field by position, like a
+    path parameter.
+  - `approvals_request` (CLI and MCP) gains `verb` (delete, drain,
+    remove, apply; a join isn't an assistant's to choose) and
+    `acknowledgeVolumes`.
+  - `node invite create` takes `--name --role --note --expiresAt`
+    instead of a JSON document. The API's answer gains `command`
+    (`curl -fsSL http://<agent addr>/agent/install.sh | sudo sh -s --
+    <code>`, from the new `api.AgentChannel.Addr`) or `commandNote` when
+    the channel is off or listens on every address. The CLI prints the
+    command; T016's script takes the code as its first argument.
+  - **Beyond the plan:**
+    - `POST /v1/nodes/{id}/rejectJoin` (`node reject-join <id>
+      [--comment]`). Nothing could turn a join request down before
+      T019 makes join approvals, and a Requested Node without one never
+      expires. It moves the Node to `Rejected` and rejects its pending
+      join approvals in the same transaction, with the decision recorded.
+      A Rejected Node answers unchanged; any other phase is 409.
+    - Its action, `serendip/nodes/rejectJoin/action`, is under Owner's
+      node-actions wildcard and person-only: deciding a join, either
+      way, is a person's. Off MCP, like the other node actions.
+  - Reviews: contract-guardian PASS, three low findings.
+    - Fixed: 1. The command's code in shell history, added to RP-170.
+      3. The reference doc names the `node` group throughout.
+    - Left as is: 2. A decision landing between `rejectJoin`'s read and
+      its write: the store's version check makes it a conflict, retried.
+  - Verified: `go test ./api/... ./core/... ./cmd/... ./agent/...` pass;
+    `go vet`; `check-imports.sh` clean. New tests:
+    - `api`: `TestNodes_RejectJoin` (Owner only, an agent refused,
+      the pending join approval rejected with the comment, 409 on a
+      joined Node, idempotent, a join refused afterwards);
+      `TestInvitations_JoinCommand` (an address, every address, off).
+    - `api/catalog`: request bodies of each shortcut, `verb`, and a
+      join refused by `approvals_request`.
+    - `cmd/serendip`: `TestNodeCommands` (the printed command, drain,
+      approve-join, reject-join, `--help` naming `<id>`),
+      `TestNodeToolsOnMCP` (no MCP tool creates an invitation or is a
+      node shortcut), and parse cases.
+    - `core/policy`: rejectJoin denied through an assistant, allowed
+      to the Owner; Contributor refused.
 
 ## M4: The agent
 
@@ -557,7 +604,8 @@ opened as one paced batch, sub-issues of epic #72.
 
 - **Do:** the `install.sh` template (detect arch, download, check
   SHA-256, install the unit, run `join` with the code); the systemd
-  unit.
+  unit. The code is the script's first argument (`sh -s -- <code>`, the
+  command T012's invitation answer prints).
 - **Files:** `agent/install/install.sh.tmpl`, `serendip-agent.service`,
   `api/agent_channel.go` (rendering), tests.
 - **Verify:** `go test ./api/...` renders it with the address and

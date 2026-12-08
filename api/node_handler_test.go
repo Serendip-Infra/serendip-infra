@@ -425,3 +425,68 @@ func TestAvailability_PerLayer(t *testing.T) {
 		t.Errorf("Serendip's layer %q doesn't name the primary", r.Layers[1].Summary)
 	}
 }
+
+// T012: reject-join turns a join request down, with any pending join
+// approval for it; only a Node asking to join is rejected, and only by an
+// Owner at "/".
+func TestNodes_RejectJoin(t *testing.T) {
+	w := newNodeWorld(t)
+	join := nodeVerb(resource.ApprovalVerbJoin, resource.KindNode, w.asking, "a new box")
+	join["action"].(map[string]any)["role"], join["action"].(map[string]any)["address"] = "worker", "192.168.1.24"
+	pending := w.request("tok-agent", join, http.StatusCreated)
+	if pending.Status.Phase != resource.ApprovalPending {
+		t.Fatalf("agent's join: %+v, want pending", pending.Status)
+	}
+	path := "/v1/nodes/" + w.asking + "/rejectJoin"
+	for _, tok := range []string{"tok-admin", "tok-reader", "tok-mixed", "tok-contrib"} {
+		w.expect(tok, http.MethodPost, path, nil, http.StatusForbidden)
+	}
+	// Deciding a join, either way, is a person's.
+	w.expect("tok-agent", http.MethodPost, path, nil, http.StatusForbidden)
+	w.expect("tok-owner", http.MethodPost, "/v1/nodes/"+w.worker+"/rejectJoin", nil, http.StatusConflict)
+	w.expect("tok-owner", http.MethodPost, path, map[string]any{"comment": "not ours"}, http.StatusOK)
+	if n := w.node(w.asking); n.Status.Phase != resource.NodeRejected {
+		t.Errorf("after reject-join: %s, want Rejected", n.Status.Phase)
+	}
+	var a resource.Approval
+	if err := json.Unmarshal(w.do("tok-owner", http.MethodGet, "/v1/approvals/"+pending.Metadata.ID, nil).Body.Bytes(), &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.Status.Phase != resource.ApprovalRejected || !a.Status.Settled || a.Status.Decision == nil || a.Status.Decision.Comment != "not ours" {
+		t.Errorf("the join approval after reject-join: %+v, want rejected with the comment", a.Status)
+	}
+	// Again: answered unchanged. The machine can't be approved now.
+	w.expect("tok-owner", http.MethodPost, path, nil, http.StatusOK)
+	w.request("tok-owner", join, http.StatusConflict)
+}
+
+// T012: a new invitation's answer carries the one-line command for the
+// agent channel's address, or says why there's none.
+func TestInvitations_JoinCommand(t *testing.T) {
+	for _, tc := range []struct{ addr, command, note string }{
+		{"192.168.1.22:8089", "curl -fsSL http://192.168.1.22:8089/agent/install.sh | sudo sh -s -- sjoin_", ""},
+		{"0.0.0.0:8089", "", "every address"},
+		{"", "", "SERENDIP_AGENT_ADDR"},
+	} {
+		var opts []api.ServerOption
+		if tc.addr != "" {
+			opts = append(opts, api.WithAgentChannel(&api.AgentChannel{Addr: tc.addr}))
+		}
+		w := newNodeWorld(t, opts...)
+		got := w.do("tok-owner", http.MethodPost, "/v1/joininvitations", map[string]any{"spec": map[string]any{}})
+		var created struct {
+			Code        string `json:"code"`
+			Command     string `json:"command"`
+			CommandNote string `json:"commandNote"`
+		}
+		if err := json.Unmarshal(got.Body.Bytes(), &created); err != nil || got.Code != http.StatusCreated {
+			t.Fatalf("%q: %d %s", tc.addr, got.Code, got.Body)
+		}
+		switch {
+		case tc.command != "" && (!strings.HasPrefix(created.Command, tc.command) || !strings.HasSuffix(created.Command, created.Code)):
+			t.Errorf("%q: command %q, want %q and the code", tc.addr, created.Command, tc.command)
+		case tc.command == "" && (created.Command != "" || !strings.Contains(created.CommandNote, tc.note)):
+			t.Errorf("%q: command %q, note %q; want no command and a note naming %q", tc.addr, created.Command, created.CommandNote, tc.note)
+		}
+	}
+}

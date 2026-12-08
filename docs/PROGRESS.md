@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-08 (spec 031: T001–T011 done; T012 next)
+Last updated: 2026-12-08 (spec 031: T001–T012 done; T013 next)
 
 ## Current phase
 
@@ -38,18 +38,18 @@ etcd, joins are verified from the cluster's side.
   (`dc56dec`, node/invitation/plan/availability routes, approval
   requests for the node verbs with previews; `api.NodeCluster` optional
   until T015/T019; an agent's node verbs wait for a person;
-  revokeCredential is person-only). **M1 closed:** go-reviewer
+  revokeCredential is person-only), T012 (CLI group `node`; approval
+  shortcuts `node drain|remove|approve-join`, `plan apply`;
+  `approvals_request` gains `verb`; `node invite create` prints the
+  one-line command; beyond the plan, `POST /v1/nodes/{id}/rejectJoin`
+  (`node reject-join`), person-only). **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T012 (CLI and MCP through the catalogue). T011 already
-  added the catalogue entries and the reference rows. Still to do:
-  - pick one CLI group: `nodes` (today) or `node` (as the plan and
-    `node invite` have it);
-  - `drain`/`remove`/`approve-join`/`reject-join`/`plan apply` as
-    approval shortcuts;
-  - `node invite create` printing the one-line command;
-  - the new verbs in `approvals_request` (MCP).
+- **Next:** T013 (resident mode and the client: `serendip-agent run`,
+  heartbeat, operation polling, crash recovery; plus T010's carried
+  review items in its Verify line). Note for T016: the install script
+  takes the invitation code as its first argument (`sh -s -- <code>`).
 - **Carried to later tasks** (in their Verify lines): T014 builds adopt's `settings`
   from an allowlist; T013 (agent side of T010's review: a Claimed join
   without its token is reported Failed, reports only on change, no token
