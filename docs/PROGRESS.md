@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-08 (spec 031: T001–T013 done; T014 next)
+Last updated: 2026-12-08 (spec 031: T001–T014 done; T015 next)
 
 ## Current phase
 
@@ -45,19 +45,24 @@ etcd, joins are verified from the cluster's side.
   (`node reject-join`), person-only), T013 (`6c5cc1a`, `serendip-agent
   join` and `run`: `agent/client.Agent`, `agent/run` loop, state in
   `/var/lib/serendip-agent`, crash recovery by `Verify`, exit 3 after
-  three 401s, a stop gives an operation 60 s; RP-180; `run.Ops` is
-  empty until T014/T015). **M1 closed:** go-reviewer
+  three 401s, a stop gives an operation 60 s; RP-180), T014
+  (`c2d6732`, `agent/ops`: adopt, issueJoinToken, joinWorker, leave
+  behind a `Runner` seam; the report carries the local `serendipd`'s
+  instance ID; RP-181). **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T014 (operations adopt, issueJoinToken, joinWorker, leave as
-  `run.Ops` entries, each with a `Verify` and its tokens marked with
-  `Session.Secret`). Note for T016: the install script takes the
-  invitation code as its first argument (`sh -s -- <code>`) and runs
-  `serendip-agent join <code> --server <addr>`; the unit needs
-  `RestartPreventExitStatus=3` and `TimeoutStopSec` > 60 s.
-- **Carried to later tasks** (in their Verify lines): T014 builds adopt's `settings`
-  from an allowlist; T018 times out a `Claimed` operation and reads
+- **Next:** T015 (readServerToken, joinServer, backupDatastore,
+  convertDatastore, restartK3s, the heartbeat's etcd metrics read), in
+  `agent/ops` beside T014's, reusing its `Settings`, `tokenParts`,
+  `checkWorker`-style checks. **`joinServer`'s params have no place for
+  the settings** it must match (decision 10): T015 adds a param in
+  `core/resource/nodeoperation.go` (contract-guardian before commit).
+  Note for T016: the install script takes the invitation code as its
+  first argument (`sh -s -- <code>`) and runs `serendip-agent join
+  <code> --server <addr>`; the unit needs `RestartPreventExitStatus=3`
+  and `TimeoutStopSec` > 60 s.
+- **Carried to later tasks** (in their Verify lines): T018 times out a `Claimed` operation and reads
   `NodeHeartbeats` with a restart grace (RP-178); T021 `Forget`s a
   removed Node's heartbeat; T019 wires
   `WithNodeVerbs` (until then `serendipd` fails every verb but delete);
