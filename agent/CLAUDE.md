@@ -29,3 +29,7 @@ Hard rules:
   operation's `Outcome.JoinToken` carries one, to the server's memory.
 - A 401 stops `run` with exit status 3 (`run.ExitRevoked`); the unit
   doesn't restart on it.
+- The install script (`agent/install/install.sh.tmpl`, T016) runs
+  piped into `sh` as root: keep its body in `main`, called last; give
+  every child `</dev/null`; only values `install.Render` checks go into
+  it; `join` runs before the unit is installed.

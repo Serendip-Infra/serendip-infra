@@ -1,0 +1,84 @@
+#!/bin/sh
+# Serendip node agent installer, served by serendipd's agent channel
+# (spec 031). Run it as root with an invitation code:
+#
+#   curl -fsSL {{.Server}}/agent/install.sh | sudo sh -s -- <code>
+#
+# It downloads serendip-agent for this machine's architecture from the
+# same server, checks its SHA-256, installs it, asks to join with the
+# code, and only then installs and starts the serendip-agent service.
+# Nothing joins the cluster until a person approves the join.
+#
+# Everything runs from main, called on the last line: a download cut
+# short runs nothing.
+set -eu
+
+SERVER='{{.Server}}'
+SHA256_AMD64='{{.SHA256AMD64}}'
+SHA256_ARM64='{{.SHA256ARM64}}'
+BIN=/usr/local/bin/serendip-agent
+UNIT=/etc/systemd/system/serendip-agent.service
+
+die() {
+	echo "serendip install: $*" >&2
+	exit 1
+}
+
+main() {
+	code="${1:-}"
+	[ -n "$code" ] || die "the invitation code is required: curl -fsSL $SERVER/agent/install.sh | sudo sh -s -- <code>"
+	case "$code" in
+	-*) die "the invitation code comes first: sh -s -- <code>" ;;
+	esac
+	[ "$(id -u)" -eq 0 ] || die "run it as root (sudo sh -s -- <code>)"
+	[ "$(uname -s)" = Linux ] || die "only Linux is supported"
+	systemctl show-environment </dev/null >/dev/null 2>&1 || die "systemd is required, running as the init system"
+	command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required (coreutils)"
+
+	case "$(uname -m)" in
+	x86_64 | amd64)
+		arch=linux-amd64
+		want=$SHA256_AMD64
+		;;
+	aarch64 | arm64)
+		arch=linux-arm64
+		want=$SHA256_ARM64
+		;;
+	*) die "unsupported architecture $(uname -m) (x86-64 or arm64 only)" ;;
+	esac
+	[ -n "$want" ] || die "this server doesn't serve serendip-agent for $arch (set SERENDIP_AGENT_BINARIES on serendipd)"
+
+	tmp=$(mktemp -d)
+	trap 'rm -rf "$tmp"' EXIT
+	trap 'exit 1' INT TERM
+
+	echo "serendip install: downloading serendip-agent ($arch)"
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL -o "$tmp/serendip-agent" "$SERVER/agent/download/$arch" </dev/null || die "the download failed"
+	elif command -v wget >/dev/null 2>&1; then
+		wget -q -O "$tmp/serendip-agent" "$SERVER/agent/download/$arch" </dev/null || die "the download failed"
+	else
+		die "curl or wget is required"
+	fi
+
+	got=$(sha256sum "$tmp/serendip-agent" | cut -d ' ' -f 1)
+	[ "$got" = "$want" ] || die "checksum mismatch for serendip-agent ($arch): expected $want, got $got; nothing was installed"
+
+	install -m 0755 "$tmp/serendip-agent" "$BIN" </dev/null
+	echo "serendip install: installed $BIN ($("$BIN" version </dev/null 2>/dev/null || echo unknown version))"
+
+	# Ask to join first: if the code is refused, no service is installed.
+	# A machine that joined already says so and carries on.
+	"$BIN" join "$code" --server "$SERVER" </dev/null
+
+	cat >"$UNIT" <<'SERENDIP_UNIT'
+{{.Unit}}SERENDIP_UNIT
+	chmod 0644 "$UNIT"
+	systemctl daemon-reload </dev/null
+	systemctl enable serendip-agent.service </dev/null >/dev/null
+	# A re-run picks up the new binary.
+	systemctl restart serendip-agent.service </dev/null
+	echo "serendip install: serendip-agent is running. Approve the join in Serendip; follow it here with: journalctl -u serendip-agent -f"
+}
+
+main "$@"

@@ -2,20 +2,25 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"maps"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
+	"github.com/serendip-infra/serendip-infra/agent/install"
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -90,6 +95,8 @@ type agentChannel struct {
 	tokens      *joinTokens
 	limiter     *rateLimiter
 	binaries    string
+	addr        string
+	hashes      *binaryHashes
 	now         func() time.Time
 }
 
@@ -104,8 +111,9 @@ func newAgentChannel(db *sql.DB, bus event.Bus, c *AgentChannel) *agentChannel {
 	ch.tokens = newJoinTokens(func() time.Time { return ch.now() })
 	ch.limiter = newRateLimiter(redeemPerMinute, redeemBurst, func() time.Time { return ch.now() })
 	if c != nil {
-		ch.binaries, ch.heartbeats = c.Binaries, c.Heartbeats
+		ch.binaries, ch.heartbeats, ch.addr = c.Binaries, c.Heartbeats, c.Addr
 	}
+	ch.hashes = &binaryHashes{dir: ch.binaries}
 	if ch.heartbeats == nil {
 		ch.heartbeats = reconcile.NewNodeHeartbeats()
 	}
@@ -137,9 +145,101 @@ func (ch *agentChannel) handler(v1 http.Handler) http.Handler {
 	}))
 }
 
-// installScript is rendered by T016 (the script and its hashes).
+// installScript is GET /agent/install.sh (T016): the script rendered
+// with this channel's address and the SHA-256 of each binary served
+// (empty for one that isn't).
 func (ch *agentChannel) installScript(w http.ResponseWriter, r *http.Request) {
-	WriteProblem(w, http.StatusNotImplemented, "not implemented", "the install script isn't served yet", audit.RequestIDFrom(r.Context()))
+	reqID := audit.RequestIDFrom(r.Context())
+	text, err := ch.renderInstall(scheme(r), r.Host)
+	if err != nil {
+		log.Printf("api: agent install script (request %s): %v", reqID, err)
+		WriteProblem(w, http.StatusInternalServerError, "internal error", "the install script couldn't be made; serendipd's log says why", reqID)
+		return
+	}
+	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, text)
+}
+
+// renderInstall renders the script. Its server is the channel's
+// configured address when that names a host, as the join command does;
+// on a channel listening on every address, the one the machine used (its
+// Host header, checked by install.Render).
+func (ch *agentChannel) renderInstall(scheme, host string) (string, error) {
+	amd64, err := ch.hashes.sum(agentArchs["linux-amd64"])
+	if err != nil {
+		return "", err
+	}
+	arm64, err := ch.hashes.sum(agentArchs["linux-arm64"])
+	if err != nil {
+		return "", err
+	}
+	if h, _, err := net.SplitHostPort(ch.addr); err == nil && h != "" {
+		if ip := net.ParseIP(h); ip == nil || !ip.IsUnspecified() {
+			host = ch.addr
+		}
+	}
+	return install.Render(install.Params{Server: scheme + "://" + host, SHA256AMD64: amd64, SHA256ARM64: arm64})
+}
+
+func scheme(r *http.Request) string {
+	if r.TLS != nil {
+		return "https"
+	}
+	return "http"
+}
+
+// binaryHashes caches each binary's SHA-256 by its size and modification
+// time, so the script doesn't read about 30 MB per request.
+type binaryHashes struct {
+	dir string
+	mu  sync.Mutex
+	got map[string]binaryHash
+}
+
+type binaryHash struct {
+	size int64
+	mod  time.Time
+	sum  string
+}
+
+// sum is name's hex SHA-256, or "" when the directory is unset or holds
+// no such regular file.
+func (h *binaryHashes) sum(name string) (string, error) {
+	if h.dir == "" {
+		return "", nil
+	}
+	f, err := os.Open(filepath.Join(h.dir, name))
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	// The key comes from the open file, so it matches the bytes hashed.
+	fi, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	if !fi.Mode().IsRegular() {
+		return "", nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if c, ok := h.got[name]; ok && c.size == fi.Size() && c.mod.Equal(fi.ModTime()) {
+		return c.sum, nil
+	}
+	d := sha256.New()
+	if _, err := io.Copy(d, f); err != nil {
+		return "", err
+	}
+	sum := hex.EncodeToString(d.Sum(nil))
+	if h.got == nil {
+		h.got = map[string]binaryHash{}
+	}
+	h.got[name] = binaryHash{size: fi.Size(), mod: fi.ModTime(), sum: sum}
+	return sum, nil
 }
 
 // download serves one agent binary from the binaries directory.

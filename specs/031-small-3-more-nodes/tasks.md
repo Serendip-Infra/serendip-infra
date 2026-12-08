@@ -830,6 +830,43 @@ opened as one paced batch, sub-issues of epic #72.
   `RestartPreventExitStatus=3` (`run.ExitRevoked`, a revoked credential)
   and `TimeoutStopSec` above `run.StopGrace` (60 s, RP-180), and the script runs `serendip-agent join <code> --server <addr>`
   before it enables the unit.
+- **Done as (2026-12-08):** `agent/install`: `install.sh.tmpl` and
+  `serendip-agent.service` embedded, `Render` (the server must match
+  http(s)://host[:port] with a port 1–65535, hashes 64 lowercase hex or
+  empty). `GET /agent/install.sh` renders it with the channel's address
+  when that names a host, else the request's `Host`, and each served
+  binary's SHA-256 (cached by size and time, empty for one not served:
+  the script stops on that architecture). The script: everything in
+  `main`, called last (a cut-off download runs nothing); root, Linux,
+  systemd as init (`systemctl show-environment`); arch; curl or wget;
+  checksum (a mismatch installs nothing); `install`; `join <code>
+  --server`; then the unit, `enable`, `restart` (a re-run takes the new
+  binary; `join` says it joined already). Children get `</dev/null`, so
+  none can eat the piped script. The unit: `Restart=always`,
+  `RestartPreventExitStatus=3`, `KillMode=mixed` (SIGTERM to the agent
+  only), `TimeoutStopSec=90`.
+  - Reviews: go-reviewer's 11, no injection path found. Fixed 1 (stdin),
+    2 (`main`), 3 (trap: `EXIT`, and `exit 1` on INT/TERM), 5 (a code
+    starting with `-` refused; codes start `sjoin_`), 6 (the configured
+    address first), 7 (early returns), 8 (the cache keys on the open
+    file's stat), 9 (tests for every-address and empty addresses), 10
+    (systemd as init checked; a re-run's join already passes), and its
+    table cases (port range, zone, newline, `_`). 4 and 11 added to
+    RP-170 (sudo's log; the hashes ride the same plain HTTP). Left as
+    is: 6's proxy scheme (no TLS proxy before spec 034), 8's lock held
+    while hashing (once per new binary).
+  - Verified: `go test ./api/... ./agent/... ./cmd/serendip-agent/`;
+    `go vet`; `check-imports.sh` clean. `TestInstallScript_Rendered…`
+    (address rules, hashes, a replaced binary, a bad `Host` never in the
+    script). `agent/install`: render and refusals; the unit's
+    `RestartPreventExitStatus=3` and `TimeoutStopSec` > `StopGrace`
+    against `agent/run`'s constants; the script under `sh` with stub
+    commands: a wrong hash installs nothing and runs no `systemctl`; the
+    right one installs and a failed join enables no unit; no code
+    refused; `sh -n`. On Ubuntu's `dash` (WSL): the same tests
+    (linux/amd64 build), `dash -n`, a cut-off script runs nothing;
+    `shellcheck -s sh` (koalaman/shellcheck:stable) clean;
+    `systemd-analyze verify` on the unit clean.
 
 ## M5: Provider and reconcilers
 

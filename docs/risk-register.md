@@ -4399,6 +4399,14 @@ The text below is the T013 record.
   shell history and process list, as Azure Arc's onboarding script
   does. The code is single-use and expires, so a copy found later is
   refused.
+- **Also (T016):** the install script carries each binary's SHA-256, but
+  it comes over the same plain HTTP as the binary, so the check catches
+  a corrupt or swapped file on the server's side, not a machine on the
+  path that rewrites both. The script names the address the machine
+  used (its `Host`) only when the channel listens on every address,
+  checked against a strict pattern before it goes into the script.
+  `sudo` also logs the command line, code included, to the auth log;
+  single-use and expiring, it's refused there as in shell history.
 - **Revisit:** spec 034 (HTTPS), which puts the channel behind TLS.
 
 ## RP-179 — The agent channel's redemption: what it reveals and keeps

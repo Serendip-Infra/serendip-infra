@@ -1,0 +1,22 @@
+[Unit]
+Description=Serendip node agent
+Documentation=https://github.com/Serendip-Infra/serendip-infra
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/serendip-agent run
+Restart=always
+RestartSec=5
+# Exit status 3 is a revoked credential (run.ExitRevoked): restarting
+# can't help, and a person joins the machine again instead.
+RestartPreventExitStatus=3
+# A stop gives a running operation 60 s to finish and report
+# (run.StopGrace, RP-180). SIGTERM reaches the agent only; the commands
+# it runs are killed only when the timeout ends.
+KillMode=mixed
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

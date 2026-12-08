@@ -3,7 +3,9 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -631,4 +633,68 @@ func TestResult_RepeatIsIdempotentAndATokenIsNeverEchoed(t *testing.T) {
 	if _, ok := w.ch.tokens.take("no-such-node", resource.OpJoinWorker); ok {
 		t.Error("a token is held for a Node that doesn't exist")
 	}
+}
+
+// Spec 031 T016: the install script names the address the machine used
+// and the SHA-256 of each binary served.
+func TestInstallScript_RenderedWithTheAddressAndHashes(t *testing.T) {
+	w := newChannelWorld(t)
+	w.ch.addr = "192.168.1.22:8089"
+	get := func(host string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/agent/install.sh", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		w.agent.ServeHTTP(rec, req)
+		return rec
+	}
+	// No binaries yet: both hashes empty, so the script stops on any
+	// machine with its own message.
+	rec := get("192.168.1.22:8089")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "SHA256_AMD64=''") ||
+		!strings.Contains(rec.Body.String(), "SERVER='http://192.168.1.22:8089'") {
+		t.Fatalf("no binaries = %d %s", rec.Code, rec.Body)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/x-shellscript") {
+		t.Errorf("Content-Type %q", ct)
+	}
+	write := func(body string) {
+		if err := os.WriteFile(filepath.Join(w.binaries, "serendip-agent-linux-amd64"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ELF-amd64")
+	// A configured host wins over the Host header, as in the join command.
+	rec = get("10.0.0.5:8089")
+	amd64 := "SHA256_AMD64='" + hexSum("ELF-amd64") + "'"
+	if body := rec.Body.String(); !strings.Contains(body, amd64) || !strings.Contains(body, "SHA256_ARM64=''") ||
+		!strings.Contains(body, "SERVER='http://192.168.1.22:8089'") {
+		t.Fatalf("amd64 served = %s", body)
+	}
+	if body := get("evil';id;'").Body.String(); !strings.Contains(body, "SERVER='http://192.168.1.22:8089'") || strings.Contains(body, "evil") {
+		t.Errorf("bad host = %s", body)
+	}
+	// Listening on every address (or no address known): the Host the
+	// machine used, and a Host that can't go into the script is a 500.
+	for _, addr := range []string{"0.0.0.0:8089", ":8089", "[::]:8089", ""} {
+		w.ch.addr = addr
+		if body := get("10.0.0.5:8089").Body.String(); !strings.Contains(body, "SERVER='http://10.0.0.5:8089'") {
+			t.Errorf("addr %q: script = %s", addr, body)
+		}
+		if rec := get("evil';id;'"); rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "evil") {
+			t.Errorf("addr %q, bad host = %d %s", addr, rec.Code, rec.Body)
+		}
+	}
+	w.ch.addr = "192.168.1.22:8089"
+	// A replaced binary gets its new hash (the cache keys on size and time).
+	write("ELF-amd64, a newer build")
+	future := time.Now().Add(time.Hour)
+	_ = os.Chtimes(filepath.Join(w.binaries, "serendip-agent-linux-amd64"), future, future)
+	if body := get("192.168.1.22:8089").Body.String(); !strings.Contains(body, hexSum("ELF-amd64, a newer build")) {
+		t.Errorf("stale hash after a new binary: %s", body)
+	}
+}
+
+func hexSum(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:])
 }
