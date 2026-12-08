@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-08 (spec 031: T001–T014 done; T015 next)
+Last updated: 2026-12-08 (spec 031: T001–T015 done; T016 next)
 
 ## Current phase
 
@@ -48,20 +48,21 @@ etcd, joins are verified from the cluster's side.
   three 401s, a stop gives an operation 60 s; RP-180), T014
   (`c2d6732`, `agent/ops`: adopt, issueJoinToken, joinWorker, leave
   behind a `Runner` seam; the report carries the local `serendipd`'s
-  instance ID; RP-181). **M1 closed:** go-reviewer
+  instance ID; RP-181), T015 (`6b6a6d6`, readServerToken, joinServer
+  with a new optional `settings` param in core, backupDatastore,
+  convertDatastore, restartCluster, the heartbeat's etcd metrics read;
+  RP-182). **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T015 (readServerToken, joinServer, backupDatastore,
-  convertDatastore, restartK3s, the heartbeat's etcd metrics read), in
-  `agent/ops` beside T014's, reusing its `Settings`, `tokenParts`,
-  `checkWorker`-style checks. **`joinServer`'s params have no place for
-  the settings** it must match (decision 10): T015 adds a param in
-  `core/resource/nodeoperation.go` (contract-guardian before commit).
-  Note for T016: the install script takes the invitation code as its
-  first argument (`sh -s -- <code>`) and runs `serendip-agent join
-  <code> --server <addr>`; the unit needs `RestartPreventExitStatus=3`
-  and `TimeoutStopSec` > 60 s.
+- **Next:** T016 (the install script and the unit): the script takes
+  the invitation code as its first argument (`sh -s -- <code>`) and runs
+  `serendip-agent join <code> --server <addr>` before it enables the
+  unit; the unit needs `RestartPreventExitStatus=3` and
+  `TimeoutStopSec` > 60 s. Then M5 (T017 the Compute provider).
+  For T019: a cluster with no server settings omits `joinServer`'s
+  `settings` param (an empty value is refused); `cni` is carried in it
+  but isn't a flag.
 - **Carried to later tasks** (in their Verify lines): T018 times out a `Claimed` operation and reads
   `NodeHeartbeats` with a restart grace (RP-178); T021 `Forget`s a
   removed Node's heartbeat; T019 wires
