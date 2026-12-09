@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-09 (spec 031: T001–T019 done; T020 next)
+Last updated: 2026-12-09 (spec 031: T001–T020 done; T021 next)
 
 ## Current phase
 
@@ -69,18 +69,26 @@ etcd, joins are verified from the cluster's side.
   `joinWorker`, `Joined` only when the cluster shows it, `Failed` with a
   `Joined` condition; rejected → credential revoked; `CheckJoin` (a new
   control-plane member only through a plan); `serendipd` wires
-  `WithNodeVerbs`, the join flow and `LocalVolumes`; RP-185).
+  `WithNodeVerbs`, the join flow and `LocalVolumes`; RP-185), T020
+  (`e11de6e`, `core/reconcile/topology.go`: the planner proposes the
+  HA plan and files its apply approval, supersedes stale plans; the
+  runner runs the 7 steps one checked step at a time, stopping with a
+  `clusterState`, the backup's path and the Node handed back `Failed`;
+  the snapshot now counts a Component's namespace and claims, seen on
+  kind; RP-186).
   **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T020 (the planner and the plan runner). For T020: a Node
-  moved to `Joining` by a plan step has no executed join approval, and
-  `joining` (nodejoin.go) fails such a Node today: route plan joins
-  around it. A cluster with no server settings omits `joinServer`'s
-  `settings` param (an empty value is refused); `cni` is carried in it
-  but isn't a flag. The install script is tested only with stubs and
-  `dash`; its first real run is T026's on Google Cloud.
+- **Next:** T021 (drain, remove, demote). For T021: the plan runner's
+  `demote` and `remove` steps answer "can't run yet", and the planner
+  doesn't propose `PlanDown`; add both. The promotion's drain
+  (`promote` in topology.go) shows the eviction loop to reuse. `cni` is
+  carried in `joinServer`'s settings but isn't a flag. The install
+  script is tested only with stubs and `dash`; its first real run is
+  T026's on Google Cloud. T025's `operations.md` restore section must
+  use the heading a failed plan names ("Restore after a failed
+  datastore conversion").
 - **Carried to later tasks** (in their Verify lines): T021 `Forget`s a
   removed Node's heartbeat (a rejected one's is done); T021 re-runs
   `CheckRemove` before draining and records a failed removal on the
