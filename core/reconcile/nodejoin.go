@@ -176,6 +176,9 @@ func (r *NodeReconciler) joinStep(ctx context.Context, n *resource.Node, now tim
 	case resource.NodeRequested:
 		return r.joinRequest(ctx, n, now, pass)
 	case resource.NodeJoining:
+		if n.Status.PlanID != "" {
+			return nil // a plan step joins or promotes it (topology.go)
+		}
 		return r.joining(ctx, n, now, pass)
 	}
 	return nil
@@ -694,24 +697,11 @@ func (r *NodeReconciler) joiningWorker(ctx context.Context, n *resource.Node, op
 	}
 	// joinWorker is Pending: it's claimable only while its token waits in
 	// memory. A restart or the token's expiry loses it: ask again.
-	if r.tokenLost(n.Metadata.ID, token, now) {
+	if tokenLost(r.join.TokenHeld, n.Metadata.ID, resource.OpJoinWorker, token, now) {
 		return askToken("the join token was lost before the machine claimed it (serendipd restarted, or it expired)")
 	}
 	joinProgress(n, "joining: waiting for the machine's agent to take its join", now)
 	return RequeueAfter{Delay: joinRecheck}
-}
-
-// tokenLost reports whether the token a succeeded token operation made no
-// longer waits for the claim.
-func (r *NodeReconciler) tokenLost(nodeID string, token resource.NodeOperation, now time.Time) bool {
-	age := now.Sub(token.Status.FinishedAt)
-	if age < joinTokenGrace {
-		return false
-	}
-	if r.join.TokenHeld != nil {
-		return !r.join.TokenHeld(nodeID, resource.OpJoinWorker)
-	}
-	return age > JoinTokenTTL
 }
 
 // verifyJoin ends a join whose operation succeeded: Joined once the

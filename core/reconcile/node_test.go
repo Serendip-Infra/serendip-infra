@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,6 +25,28 @@ type fakeNodeCluster struct {
 	machines []reconcile.ClusterNode
 	err      error
 	sets     []string // name=on, with the caller's audit actor
+	// For the plan runner: the managed objects, the pods an eviction
+	// pass leaves, and the machines deleted.
+	objects   []reconcile.ObjectRef
+	objectErr error
+	evictLeft []reconcile.PodRef
+	evicted   []string
+	deleted   []string
+}
+
+func (c *fakeNodeCluster) ManagedObjects(context.Context) (reconcile.Snapshot, error) {
+	return reconcile.Snapshot{Objects: append([]reconcile.ObjectRef(nil), c.objects...)}, c.objectErr
+}
+
+func (c *fakeNodeCluster) Evict(ctx context.Context, name string, _ []string) ([]reconcile.PodRef, error) {
+	c.evicted = append(c.evicted, name+" by "+audit.ActorFrom(ctx))
+	return c.evictLeft, nil
+}
+
+func (c *fakeNodeCluster) DeleteNode(ctx context.Context, name string) error {
+	c.deleted = append(c.deleted, name+" by "+audit.ActorFrom(ctx))
+	c.machines = slices.DeleteFunc(c.machines, func(m reconcile.ClusterNode) bool { return m.Name == name })
+	return nil
 }
 
 func (c *fakeNodeCluster) Nodes(context.Context) ([]reconcile.ClusterNode, error) {

@@ -34,10 +34,13 @@ const (
 	labelPlatformComponentRelease = "openchoreo.dev/component-release-name"
 )
 
-// ManagedLabel marks the data-plane objects the platform made for a
+// ManagedLabels mark the data-plane objects the platform made for a
 // Component: the Compute provider's snapshot counts them as Serendip's
-// (spec 031 plan decision 11).
-const ManagedLabel = labelPlatformComponent
+// (spec 031 plan decision 11). A Component's workloads carry the
+// component label; its namespace carries only the project one, and the
+// claims the platform renders may carry neither, so the snapshot also
+// counts everything inside a namespace it counts (seen on kind, T020).
+var ManagedLabels = []string{labelPlatformComponent, labelOCProject}
 
 const (
 	// defaultTailLines is how many recent lines a log read starts with

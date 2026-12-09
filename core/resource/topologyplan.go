@@ -96,7 +96,30 @@ type TopologyPlanStatus struct {
 	// ClusterState says, after a failure, what state the cluster is in
 	// and what to do (never undone automatically).
 	ClusterState string `json:"clusterState,omitempty"`
+	// Baseline is the cluster objects Serendip manages, as the plan
+	// found them before it changed anything: the conversion and the
+	// final check compare against it.
+	Baseline []ClusterObject `json:"baseline,omitempty"`
+	// Backup is where the datastore's backup was written on the primary
+	// (the way back after a failed conversion).
+	Backup string `json:"backup,omitempty"`
 }
+
+// ClusterObject names one cluster object, with the ID that tells a
+// re-created object from the original.
+type ClusterObject struct {
+	Kind      string `json:"kind"`
+	Namespace string `json:"namespace,omitempty"`
+	Name      string `json:"name"`
+	UID       string `json:"uid"`
+}
+
+// Step result phases.
+const (
+	StepRunning   = "Running"
+	StepSucceeded = "Succeeded"
+	StepFailed    = "Failed"
+)
 
 type TopologyPlan = Resource[TopologyPlanSpec, TopologyPlanStatus]
 

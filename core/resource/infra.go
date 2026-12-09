@@ -194,6 +194,9 @@ type NodeStatus struct {
 	Recommendation *NodeRecommendation    `json:"recommendation,omitempty"`
 	// InvitationID is the JoinInvitation the machine redeemed.
 	InvitationID string `json:"invitationId,omitempty"`
+	// PlanID is the TopologyPlan joining or promoting the machine now:
+	// the plan's runner, not the join flow, takes it through Joining.
+	PlanID string `json:"planId,omitempty"`
 	// ClusterName and ClusterUID are the cluster's own Node object.
 	ClusterName string `json:"clusterName,omitempty"`
 	ClusterUID  string `json:"clusterUid,omitempty"`

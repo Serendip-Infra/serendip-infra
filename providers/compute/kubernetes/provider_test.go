@@ -359,18 +359,19 @@ func TestEvict(t *testing.T) {
 
 func TestManagedObjectsAndMissing(t *testing.T) {
 	f := &fakeAPI{lists: map[string]string{
-		"/api/v1/namespaces":             `{"metadata":{"name":"openbao","uid":"n1"}},{"metadata":{"name":"default","uid":"n2"}}`,
+		"/api/v1/namespaces": `{"metadata":{"name":"openbao","uid":"n1"}},{"metadata":{"name":"default","uid":"n2"}},` +
+			`{"metadata":{"name":"dp-app","uid":"n3","labels":{"openchoreo.dev/project":"app"}}}`,
 		"/apis/apps/v1/deployments":      pod("openbao", "bao", `,"uid":"d1"}`) + "," + pod("default", "x", `,"uid":"d2"}`) + "," + pod("dp-app", "web", `,"uid":"d3","labels":{"openchoreo.dev/component":"web"}}`),
 		"/apis/apps/v1/statefulsets":     ``,
 		"/apis/apps/v1/daemonsets":       pod("kube-system", "cilium", `,"uid":"ds1"}`),
 		"/api/v1/services":               pod("default", "kubernetes", `,"uid":"s1"}`),
-		"/api/v1/persistentvolumeclaims": pod("dp-app", "data", `,"uid":"c1","labels":{"openchoreo.dev/component":"web"}}`),
+		"/api/v1/persistentvolumeclaims": pod("dp-app", "data", `,"uid":"c1"}`), // no label: its namespace counts
 		"/api/v1/persistentvolumes": `{"metadata":{"name":"pv-1","uid":"v1"},"spec":{"claimRef":{"namespace":"dp-app","name":"data"}}},` +
 			`{"metadata":{"name":"pv-2","uid":"v2"},"spec":{"claimRef":{"namespace":"default","name":"other"}}}`,
 	}}
 	p := newFake(t, f, Config{
 		PlatformNamespaces: map[string][]string{"openbao": {"secrets"}, "kube-system": {"cluster"}},
-		ManagedLabels:      []string{"openchoreo.dev/component"},
+		ManagedLabels:      []string{"openchoreo.dev/component", "openchoreo.dev/project"},
 	})
 	snap, err := p.ManagedObjects(context.Background())
 	if err != nil {
@@ -380,7 +381,7 @@ func TestManagedObjectsAndMissing(t *testing.T) {
 	for _, o := range snap.Objects {
 		uids = append(uids, o.UID)
 	}
-	if want := []string{"ds1", "d3", "d1", "n1", "v1", "c1"}; !reflect.DeepEqual(uids, want) {
+	if want := []string{"ds1", "d3", "d1", "n3", "n1", "v1", "c1"}; !reflect.DeepEqual(uids, want) {
 		t.Errorf("snapshot UIDs = %v, want %v", uids, want)
 	}
 	if c := snap.Counts(); c["Deployment"] != 2 || c["PersistentVolume"] != 1 {
@@ -390,6 +391,7 @@ func TestManagedObjectsAndMissing(t *testing.T) {
 	// After: bao re-created (new UID), the claim gone.
 	after := reconcile.Snapshot{Objects: []reconcile.ObjectRef{
 		{Kind: "Namespace", Name: "openbao", UID: "n1"},
+		{Kind: "Namespace", Name: "dp-app", UID: "n3"},
 		{Kind: "Deployment", Namespace: "openbao", Name: "bao", UID: "d1-new"},
 		{Kind: "Deployment", Namespace: "dp-app", Name: "web", UID: "d3"},
 		{Kind: "DaemonSet", Namespace: "kube-system", Name: "cilium", UID: "ds1"},

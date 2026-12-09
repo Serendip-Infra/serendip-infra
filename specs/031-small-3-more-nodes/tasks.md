@@ -1128,6 +1128,70 @@ opened as one paced batch, sub-issues of epic #72.
   kind: `ManagedObjects` holds a Component's Deployment, claim and
   namespace (the platform's component label reaches them, or the
   label set grows; T017 contract review finding 7, RP-183).
+- **Done as:**
+  - **The planner** (`PlannerRef`, brought back by the resync with the
+    unfinished plans): the inventory from the Nodes (joined ones, and
+    compatible ones waiting to join, oldest first), a digest of it,
+    `topology.Recommend`, one Proposed plan per machine whose
+    recommendation needs one, step Node names turned into Node IDs. The
+    waiting Node's recommendation carries the plan's ID. A Proposed or
+    Approved plan from an older inventory is Superseded. Each plan's
+    `apply` approval is filed by the planner (`system:reconciler`,
+    Pending, the plan's version as `targetVersion`), like a join's.
+    `PlanDown` isn't proposed yet: its demote step is T021's.
+  - **The runner:** `start` supersedes a stale Approved plan, else
+    Running at step 1 (a baseline first if there's no snapshot step).
+    Each pass works on the current step and records its message; a pass
+    with nothing new writes nothing. Steps: the snapshot (`baseline`),
+    the backup (`backup` path recorded), the conversion (the cluster
+    shows one Ready member; the primary's datastore `replicated`), the
+    comparison, the control-plane join (the waiting Node taken to
+    `Joining` with `planId`, `readServerToken` then `joinServer` with the
+    cluster's settings, verified from the cluster: Ready, a member, the
+    member count, the primary's peers), the promotion (cordon, drain,
+    `leave`, delete the old record, then the join), the final check
+    (members odd and matching, every machine Ready, Deployments as
+    before). A failed step stops the plan `Failed` with its message, a
+    `clusterState` (with the backup's path and the restore heading
+    T025 writes), an `Applied=False` condition, and the Node it took
+    handed back `Failed`. Nothing is undone.
+  - **The Node reconciler** leaves a `Joining` Node with a `planId` to
+    the plan.
+  - **The snapshot, on kind:** a Component's Deployments carry the
+    platform's component label; its namespace only the project label;
+    claims may carry neither. The label set grows by the project label,
+    and the Compute provider counts everything in a namespace it
+    counts. RP-186.
+  - **Reviews:**
+    - contract-guardian: PASS. Fixed 2 (an `Applied` condition), 4
+      (health and cordons out of the digest), 7 (the backup's message
+      says the agent reports it), 9 (an expired apply is asked again; a
+      rejected one isn't). 3: approving a superseded plan already fails
+      as stale (tested); its Pending approval stays to expiry (RP-186).
+      Left as is, with reasons in RP-186: 1 (evictions and the record's
+      deletion are named in the step and the log, like the Node
+      reconciler's cordon), 5 (the namespace-wide count; a false stop
+      at step 4 is re-run), 6 (`Deployment` is the provider's kind
+      string, not a product). 8: a zero requeue is the engine's
+      backoff.
+    - go-reviewer, 9 items. Fixed 1 (a pass after a lost plan write
+      finds the member joined: done, tested), 2 (the Node handed back
+      `Failed`, tested), 3 (errors timed from the first one), 4
+      (operations no agent takes time out; Claimed ones are the Node
+      reconciler's), 5 (as contract 4), 6 (a failed plan isn't
+      proposed again, tested), 7 (no primary in a promotion), 8 (the
+      promotion's `clusterState`). 9 needs nothing: conflicts requeue.
+  - Verified: `go test ./core/... ./api/... ./cmd/... ./providers/...
+    ./mcp/... ./agent/...` pass; `go vet`; `check-imports.sh` clean.
+    `core/reconcile/topology_test.go`, through the real approval
+    executor and Node reconciler with a fake agent and cluster: the HA
+    plan proposed (steps, approval, no second write) and run to three
+    members; a failure at each of the 7 steps (criterion 11, unit),
+    step 4 by a missing object; superseded plans (Proposed by the
+    planner, then approval fails as stale; Approved by the runner);
+    no plan with two machines; a lost write after the join. On kind
+    (`serendip-t018`): `ManagedObjects` held a Component's 2
+    Deployments, its namespace and an unlabelled claim made in it.
 
 ### T021: Drain, remove, demote
 
@@ -1185,7 +1249,9 @@ opened as one paced batch, sub-issues of epic #72.
 
 - **Do:** ADR 0029; `bootstrap-agent.md`, `deployment-profiles.md`
   (what's implemented, flows), `operations.md` (join, leave, ports,
-  conversion restore, losing the primary), `authorization.md`,
+  conversion restore under the heading "Restore after a failed datastore
+  conversion", which a failed plan's `clusterState` names (T020), losing
+  the primary), `authorization.md`,
   `approvals.md`, `resource-model.md`, `risk-register.md` (RP-170 on),
   `build-vs-adopt.md`.
 - **Files:** those docs.

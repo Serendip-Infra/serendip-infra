@@ -42,7 +42,8 @@ type Config struct {
 	// platform's.
 	PlatformNamespaces map[string][]string
 	// ManagedLabels are label keys that mark an object Serendip manages
-	// outside the platform namespaces (a Component's workloads).
+	// outside the platform namespaces (a Component's workloads). A
+	// namespace carrying one makes everything inside it Serendip's.
 	ManagedLabels []string
 }
 
@@ -443,11 +444,13 @@ var managedKinds = []struct{ kind, path string }{
 }
 
 // ManagedObjects snapshots the objects of managedKinds that are in a
-// platform namespace (or are one), or carry a managed label. A
-// PersistentVolume counts when its claim does.
+// platform namespace (or are one), carry a managed label, or are in a
+// namespace that carries one. A PersistentVolume counts when its claim
+// does.
 func (p *Provider) ManagedObjects(ctx context.Context) (reconcile.Snapshot, error) {
 	var snap reconcile.Snapshot
 	claims := map[string]bool{}
+	namespaces := map[string]bool{} // managed namespaces (listed first)
 	for _, k := range managedKinds {
 		items, err := p.client.List(ctx, k.path)
 		if err != nil {
@@ -455,7 +458,7 @@ func (p *Provider) ManagedObjects(ctx context.Context) (reconcile.Snapshot, erro
 		}
 		for _, o := range items {
 			m := o.Metadata
-			managed := p.managed(m) || (k.kind == "Namespace" && p.isPlatform(m.Name))
+			managed := p.managed(m) || namespaces[m.Namespace] || (k.kind == "Namespace" && p.isPlatform(m.Name))
 			if k.kind == "PersistentVolume" {
 				var spec volumeSpec
 				if err := decode(o.Spec, &spec); err != nil {
@@ -466,7 +469,10 @@ func (p *Provider) ManagedObjects(ctx context.Context) (reconcile.Snapshot, erro
 			if !managed {
 				continue
 			}
-			if k.kind == "PersistentVolumeClaim" {
+			switch k.kind {
+			case "Namespace":
+				namespaces[m.Name] = true
+			case "PersistentVolumeClaim":
 				claims[m.Namespace+"/"+m.Name] = true
 			}
 			snap.Objects = append(snap.Objects, reconcile.ObjectRef{Kind: k.kind, Namespace: m.Namespace, Name: m.Name, UID: m.UID})

@@ -214,7 +214,7 @@ func (f *joinFixture) agent(n resource.Node, run func(op resource.NodeOperation)
 		if op.Status.Phase != resource.OpPending {
 			continue
 		}
-		if op.Spec.Type == resource.OpJoinWorker {
+		if op.Spec.Type == resource.OpJoinWorker || op.Spec.Type == resource.OpJoinServer {
 			if !f.tokens[n.Metadata.ID] {
 				continue // the claim is refused until a token is held
 			}
@@ -229,7 +229,7 @@ func (f *joinFixture) agent(n resource.Node, run func(op resource.NodeOperation)
 		if _, err := f.ns.Operations.Update(context.Background(), op); err != nil {
 			f.t.Fatal(err)
 		}
-		if op.Spec.Type == resource.OpIssueJoinToken && out.err == "" {
+		if (op.Spec.Type == resource.OpIssueJoinToken || op.Spec.Type == resource.OpReadServerToken) && out.err == "" {
 			f.tokens[op.Spec.Params["forNode"]] = true
 		}
 	}

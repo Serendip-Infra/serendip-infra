@@ -413,11 +413,11 @@ func (r *NodeReconciler) settingsDrift(ctx context.Context, n *resource.Node, no
 		diffs = append(diffs, fmt.Sprintf("it runs %s, the primary %s", st.ClusterVersion, primary.Status.ClusterVersion))
 	}
 	if n.Spec.Role == resource.NodeRoleControlPlane {
-		mine, err := r.reportedSettings(ctx, n.Metadata.ID)
+		mine, err := reportedSettings(ctx, r.opsFor, n.Metadata.ID)
 		if err != nil {
 			return err
 		}
-		theirs, err := r.reportedSettings(ctx, primary.Metadata.ID)
+		theirs, err := reportedSettings(ctx, r.opsFor, primary.Metadata.ID)
 		if err != nil {
 			return err
 		}
@@ -449,24 +449,6 @@ func (r *NodeReconciler) primary(ctx context.Context) (resource.Node, bool, erro
 		}
 	}
 	return resource.Node{}, false, nil
-}
-
-// reportedSettings is the settings line of the Node's latest succeeded
-// adopt operation, or "".
-func (r *NodeReconciler) reportedSettings(ctx context.Context, nodeID string) (string, error) {
-	if r.opsFor == nil {
-		return "", nil
-	}
-	ops, err := r.opsFor(ctx, nodeID, resource.OpSucceeded)
-	if err != nil {
-		return "", err
-	}
-	for _, op := range slices.Backward(ops) {
-		if op.Spec.Type == resource.OpAdopt && op.Status.Result["settings"] != "" {
-			return op.Status.Result["settings"], nil
-		}
-	}
-	return "", nil
 }
 
 // differingSettings names the settings two "name=value" lines don't

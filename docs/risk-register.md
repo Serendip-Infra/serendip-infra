@@ -4689,3 +4689,69 @@ The text below is the T013 record.
   measurements; the kernel minimum from the cluster's reported network
   if another network is offered; withdrawing the machine's own approval
   when a person's executes, if the stale one confuses anyone.
+
+## RP-186 — Topology plans: proposing, running and stopping
+
+- **Kind:** correctness / performance. **Status:** Accepted,
+  2026-12-09 (spec 031 T020).
+- **What:**
+  - **The planner files the apply approval.** Like a join's (RP-185):
+    requested by `system:reconciler`, no principal, Pending until a
+    person decides, naming the plan's version so a changed plan can't
+    run. One Proposed plan per machine waiting to join that needs one;
+    the machine's recommendation carries the plan's ID.
+  - **Supersession by digest.** A plan records a digest of the inventory
+    it was made from (every joined and waiting Node's role, memory, disk
+    and address; the datastore). Any change to those supersedes a
+    Proposed or Approved plan, and a new one is proposed with a new
+    approval. Health and cordons are left out, so a machine's minute
+    offline doesn't churn plans; a step's own checks find a machine that
+    isn't Ready. A Running plan is never superseded. A superseded plan's
+    Pending approval stays until its 24 h expiry; approving it fails as
+    stale (tested). A rejected apply isn't asked again (the plan stays
+    Proposed until the cluster changes); an expired one is.
+  - **After a failure.** The same plan (same machine, same inventory)
+    isn't proposed again; a changed cluster makes a new one (after a
+    failed step 4 the datastore is converted, so a shorter plan is
+    proposed). A Node the plan took to `Joining` is handed back `Failed`
+    with the step's message, for a person to check and remove.
+  - **No automatic undo.** A failed step stops the plan `Failed`, with
+    the step's message and what state the cluster is in (and the
+    datastore backup's path, from step 2 on). Nothing is rolled back
+    (spec decision 5); the way back after a failed conversion is the
+    operations doc's restore.
+  - **Timeouts.** A step's check (the cluster showing what an operation
+    did, a drain finishing) fails the plan after 10 minutes
+    (`PlanStepTimeout`); so does an operation its agent hasn't taken, and
+    reads or writes that keep failing for 10 minutes from the first
+    failure (counted in memory). A Claimed operation is the Node
+    reconciler's to time out (10 min without a heartbeat, 1 h without
+    progress). A restarted `serendipd` counts from its own start, so a
+    restart gives a waiting step up to 10 minutes more.
+  - **Cluster writes aren't audit rows.** The promotion's evictions and
+    its deletion of the worker's old cluster record are made as
+    `system:reconciler` (on the context, like the Node reconciler's
+    cordon) and named in the step's message and the log; the store
+    writes around them (the Node cordoned, the plan's steps) are
+    audited.
+  - **Promotion's window.** Promoting a joined worker cordons and drains
+    it, removes its worker install and its cluster record, then joins it
+    as a member: its pods move, and the cluster has two members (it stops
+    if either is lost) until the promotion's check passes. The final
+    check compares Deployments only; claims and services are compared
+    after the conversion (step 4).
+  - **What the snapshot counts.** A Component's Deployments carry the
+    platform's component label; its namespace only the project label,
+    and claims the platform renders may carry neither. The Compute
+    provider now counts both labels and everything inside a namespace it
+    counts (seen on kind). Secrets and ConfigMaps stay out (RP-183).
+    The cost: any object in a Component's namespace re-created during a
+    plan (a redeploy mid-conversion) shows as missing and stops the plan
+    at step 4; re-run it after a look. The final check compares objects
+    of the kind `Deployment` by name: the provider's kind string, a
+    Kubernetes word, not a product.
+  - **Polling.** A Running plan is looked at every 5 s while it waits;
+    a pass that finds nothing new writes nothing.
+- **Revisit:** T021 (demotion and removal plans, `PlanDown`); T024/T027
+  on real machines (timeouts, the promotion window); comparing claims in
+  the final check if a promotion ever loses one.

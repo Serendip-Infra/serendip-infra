@@ -386,19 +386,27 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 		RevokeCredential: func(ctx context.Context, nodeID string) (bool, error) {
 			return sqlite.RevokeNodeCredential(ctx, db, nodeID)
 		},
-		InstanceID:   instance,
-		Requirements: joinRequirements,
-		// The cluster's API port on its control-plane members (K3s, like
-		// Kubernetes, serves it on 6443).
-		ClusterAPIPort: "6443",
+		InstanceID:     instance,
+		Requirements:   joinRequirements,
+		ClusterAPIPort: clusterAPIPort,
 	}
 	if channel != nil {
 		join.TokenHeld = channel.JoinTokenHeld
 	}
 	engine.Register(resource.KindNode, reconcile.NewNodeReconciler(nodes.Nodes, nodes.Operations, opsFor, compute, heartbeats).WithJoin(join),
 		lister(nodes.Nodes, resource.KindNode))
+	// The topology planner and the plan runner (spec 031 T020).
+	engine.Register(resource.KindTopologyPlan, reconcile.NewTopologyReconciler(reconcile.TopologyConfig{
+		Plans: nodes.Plans, Nodes: nodes.Nodes, Operations: nodes.Operations, OpsFor: opsFor,
+		Approvals: join.Approvals, ApprovalsFor: join.ApprovalsFor, Cluster: compute,
+		TokenHeld: join.TokenHeld, ClusterAPIPort: clusterAPIPort,
+	}), reconcile.TopologyLister(nodes.Plans))
 	return nil
 }
+
+// clusterAPIPort is the cluster's API port on its control-plane members
+// (K3s, like Kubernetes, serves it on 6443).
+const clusterAPIPort = "6443"
 
 // joinRequirements are what the cluster's components need of a joining
 // machine (spec 031 plan decision 9): the CNI's minimum kernel.

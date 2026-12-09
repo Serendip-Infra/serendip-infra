@@ -157,6 +157,11 @@ reconciler for node:<name>`). No policy check allowed it, so it is
 `Pending` and waits for a person; it expires in 24 hours like any other,
 and the Node is then `Rejected`. An incompatible machine is offered none.
 
+A topology plan's `apply` approval is filed the same way, by the
+topology planner when it proposes the plan (`requestDecision`: "filed by
+the topology planner"), with the plan's version as its `targetVersion`:
+a plan superseded or changed before the decision fails as stale.
+
 ## Deciding
 
 `POST /v1/approvals/{id}/approve` and `…/reject`, with an optional

@@ -486,7 +486,7 @@ func costPlatformNamespaces() []string {
 func newCompute(client *kubernetes.Client, registry *provider.Registry) *computekube.Provider {
 	c := computekube.NewProvider(client, computekube.Config{
 		PlatformNamespaces: platformPackages(),
-		ManagedLabels:      []string{openchoreo.ManagedLabel},
+		ManagedLabels:      openchoreo.ManagedLabels,
 	})
 	registry.Register(capCompute, c)
 	return c
