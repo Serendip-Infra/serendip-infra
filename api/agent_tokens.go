@@ -4,13 +4,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // joinTokenTTL is how long a join token waits in memory for the joining
 // agent's claim (spec 031 plan decision 7): the bootstrap token itself
 // lives 30 minutes on the cluster's side.
-const joinTokenTTL = 30 * time.Minute
+const joinTokenTTL = reconcile.JoinTokenTTL
 
 // maxJoinTokenLen bounds a token an agent hands over; the cluster's are
 // about 100 characters.
@@ -25,6 +26,9 @@ type joinTokens struct {
 
 	mu   sync.Mutex
 	held map[joinTokenKey]heldToken
+	// claiming are the tokens taken by a claim whose write hasn't landed
+	// yet: still held, as far as anyone asking is concerned.
+	claiming map[joinTokenKey]bool
 }
 
 // joinTokenKey is the Node that will join and the operation type that
@@ -41,7 +45,7 @@ type heldToken struct {
 }
 
 func newJoinTokens(now func() time.Time) *joinTokens {
-	return &joinTokens{now: now, held: map[joinTokenKey]heldToken{}}
+	return &joinTokens{now: now, held: map[joinTokenKey]heldToken{}, claiming: map[joinTokenKey]bool{}}
 }
 
 // tokenUse is the join operation a token-making operation's token is for,
@@ -70,6 +74,8 @@ func (j *joinTokens) put(forNode string, use resource.NodeOperationType, token s
 }
 
 // take removes and returns forNode's token for use: it's handed over once.
+// Until claimed or restore says how the claim ended, holds still reports
+// it, so the reconciler doesn't ask for another meanwhile.
 func (j *joinTokens) take(forNode string, use resource.NodeOperationType) (heldToken, bool) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -77,7 +83,25 @@ func (j *joinTokens) take(forNode string, use resource.NodeOperationType) (heldT
 	k := joinTokenKey{forNode, use}
 	t, ok := j.held[k]
 	delete(j.held, k)
+	if ok {
+		j.claiming[k] = true
+	}
 	return t, ok
+}
+
+// claimed says a taken token's claim landed: it's gone.
+func (j *joinTokens) claimed(forNode string, use resource.NodeOperationType) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	delete(j.claiming, joinTokenKey{forNode, use})
+}
+
+// holds reports whether a token for forNode's use waits, unexpired.
+func (j *joinTokens) holds(forNode string, use resource.NodeOperationType) bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	t, ok := j.held[joinTokenKey{forNode, use}]
+	return (ok && j.now().Before(t.expires)) || j.claiming[joinTokenKey{forNode, use}]
 }
 
 // restore puts back a token taken for a claim that didn't land, with its
@@ -86,6 +110,7 @@ func (j *joinTokens) restore(forNode string, use resource.NodeOperationType, t h
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	k := joinTokenKey{forNode, use}
+	delete(j.claiming, k)
 	if _, ok := j.held[k]; !ok && j.now().Before(t.expires) {
 		j.held[k] = t
 	}

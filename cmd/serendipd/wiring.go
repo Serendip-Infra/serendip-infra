@@ -627,7 +627,8 @@ func enqueueComponentDeployments(g reconcile.DependentsLister, enqueue func(grap
 // value from the approval's record, and verifies. secrets is nil without a
 // cluster; a Secret's clean-up then waits, honestly not ready, until one is
 // configured. Must run before engine.Run.
-func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secrets *reconcile.SecretReconciler, platformCleaners map[resource.Kind]reconcile.CleanupFunc) {
+func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secrets *reconcile.SecretReconciler, platformCleaners map[resource.Kind]reconcile.CleanupFunc,
+	nodes sqlite.NodeStores, volumes reconcile.LocalVolumesFunc) {
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	// The store's delete is kind-agnostic below its type parameters, so one
 	// raw store per call serves every kind.
@@ -650,6 +651,9 @@ func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secr
 	}
 	maps.Copy(cleaners, platformCleaners)
 	r := reconcile.NewApprovalReconciler(approvals, del, cleaners, exists, time.Now)
+	// The node verbs (spec 031) write desired state; the Node reconciler
+	// carries it out.
+	r.WithNodeVerbs(reconcile.NodeVerbs{Atomic: sqlite.NewDB(db), Approvals: approvals, Nodes: nodes.Nodes, Plans: nodes.Plans, LocalVolumes: volumes})
 	// Resync revisits only unsettled approvals, by their index: approvals
 	// only grow, so listing them all every resync would too.
 	engine.Register(resource.KindApproval, r, func(ctx context.Context) ([]graph.ResourceRef, error) {

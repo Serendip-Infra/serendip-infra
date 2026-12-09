@@ -1028,6 +1028,93 @@ opened as one paced batch, sub-issues of epic #72.
   `LocalVolumes` by the Node's `kubernetesName`, answering
   `VolumeRef.Volume` names (what `acknowledgeVolumes` holds now).
 
+- **Done as (2026-12-09):** `core/reconcile/nodejoin.go`, run in the
+  Node reconciler's pass (`joinStep`, `WithJoin(NodeJoin)`).
+  - **Requested:** compatibility (`topology.Compatibility`) and the
+    recommendation (`topology.Recommend`), with the join address (one
+    the agent found reaches the primary, on its subnet first). A
+    machine already in the cluster (its address matches one cluster
+    machine nobody else maps to) is adopted in the role the cluster
+    gives it. When nothing blocks it, a Pending join Approval is filed
+    for it, once. An incompatible machine is offered none, and neither
+    is one before the primary is adopted. A rejected approval makes the
+    Node `Rejected` (an expired one already did, T008).
+  - **Joining:** adopt (one `adopt`; `Primary` when the reported
+    instance ID is this `serendipd`'s, `Datastore` from the result), or
+    worker (`issueJoinToken` on the primary for this Node, then
+    `joinWorker` with the primary's version, `https://<primary>:6443`
+    and the approved address). `Joined` only when the cluster lists the
+    machine Ready in the role and version asked (Amendment 1), within
+    10 min of the operation's success; otherwise, or on a failed
+    operation, `Failed`, with its Pending operations (the primary's
+    token one included) failed. A new `Joined` condition says where the
+    join is. A lost token (restart, TTL) is asked for again, 3 times
+    at most. Rechecked every 5 s while it runs (15 s while installing).
+  - **Rejected:** the credential is revoked and the heartbeat forgotten
+    (T021's `Forget` for removed Nodes is still to do).
+  - **`CheckJoin`**, at request (`api/approval_nodes.go`) and execution:
+    compatibility known and not blocking; a control-plane member only by
+    adoption in its own role (a new one joins through a plan, T020).
+    `JoinPreview` is shared by both.
+  - **Wiring (`serendipd`):** `WithNodeVerbs` (T008 finding 6);
+    `WithJoin` (instance ID, approvals by target, credential revocation,
+    the minimum kernel 5.10, the cluster API's port, the channel's
+    `JoinTokenHeld`); `api.WithNodeCluster{LocalVolumes}` from the
+    Compute provider by the Node's cluster name, answering volume names
+    (an error refuses the remove, never hides volumes). Pods, platform
+    services and workload counts stay `unknown` (T023).
+  - **Beyond the plan:** the server files the join approval (requested
+    by `system:reconciler`, no principal, `requestDecision` naming the
+    machine; `approvals.md` "Filed by the server"), not the agent.
+    `NodeRecommendation` gains `address` and `adopt`. A token is held in
+    memory only for a `Joining` Node, and one being claimed counts as
+    held. RP-185.
+  - **Carried to T020:** a Node moved to `Joining` by a plan step has no
+    executed join approval; `joining` fails such a Node today, so T020
+    must route plan joins around it.
+  - **Reviews:**
+    - contract-guardian: PASS. Fixed 1 (the approval named the node as
+      its requester while the reconciler filed it: now the reconciler,
+      documented), 2 (the API port moved out of `core` into the
+      wiring), 4 (comment on expiry). 3 confirmed (operations carry
+      `approvalId`). 5 left as is: an agent's error text is already in
+      its operation's record, and the channel refuses a result quoting
+      its token. 6, 7 pass.
+    - go-reviewer, 11 items. Fixed 1 (the primary's Pending token
+      operation failed with the join; tokens held only for a Joining
+      Node), 2 (a claim in flight counts as held), 3 (a failed join
+      leaves no primary), 4 (a requeue never hides an error), 6
+      (comment: resync), 7 (no `targetVersion` on a join), 8 (slower
+      recheck while installing), 9 (zero finish time), 11 (comment).
+      5 checked: the executor writes the Node and the approval in one
+      transaction. 10: the steady-state no-write is now tested while a
+      join waits. Not added: a store-conflict injection test (each pass
+      re-reads approvals and operations before creating; reviewed).
+  - Verified: `go test ./core/... ./api/... ./cmd/... ./providers/...
+    ./mcp/... ./agent/...` pass; `go vet`; `check-imports.sh` clean.
+    New tests:
+    - `core/reconcile/nodejoin_test.go`, through the real executor and
+      reconciler with a fake agent and cluster:
+      - the whole flow: the primary adopted, then a worker joined, with
+        its operations in order and nothing before approval (criteria 1
+        and 5, unit);
+      - an incompatible machine offered no approval and refused when
+        asked anyway (criterion 3);
+      - rejection and expiry: `Rejected`, credential revoked, no
+        operation (criterion 4);
+      - a failed operation; lost tokens asked for again, then failure;
+      - verification from the cluster (absent, not Ready, another
+        version, another role);
+      - waiting for the primary; failed adoptions; the primary's token
+        operation failed with the join; `CheckJoin`'s table.
+    - `api`: the token held until claimed and seen by `JoinTokenHeld`,
+      held only for a joining Node, and the preview's 409s.
+    - `cmd/serendipd`: `localVolumes` by cluster name answering volume
+      names.
+    - The token in the claim answer only: T010's
+      `TestJoinToken_HandedOverOnceAndNeverStoredOrLogged`, still
+      passing.
+
 ### T020: The planner and the plan runner
 
 - **Do:** `TopologyReconciler` (propose, supersede) and the runner

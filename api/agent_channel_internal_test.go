@@ -37,6 +37,7 @@ type channelWorld struct {
 	binaries   string
 	clock      time.Time
 	ch         *agentChannel
+	public     *AgentChannel
 }
 
 func newChannelWorld(t *testing.T) *channelWorld {
@@ -60,7 +61,7 @@ func newChannelWorld(t *testing.T) *channelWorld {
 	srv := NewServer(db, bus, map[string]string{"key-owner": "owner"}, nil, nil, nil, console, WithAgentChannel(c))
 	w.console, w.agent = srv.Handler, c.Handler()
 	// The channel's clock, for expiry and the heartbeat's persistence.
-	w.ch = c.ch
+	w.ch, w.public = c.ch, c
 	w.ch.now = func() time.Time { return w.clock }
 	return w
 }
@@ -306,6 +307,19 @@ func TestDownload_ServesOnlyTheKnownBinaries(t *testing.T) {
 }
 
 // joined redeems a fresh code as name and returns its answer.
+// setPhase moves a Node to phase, as the reconcilers would.
+func (w *channelWorld) setPhase(t *testing.T, id string, phase resource.NodePhase) {
+	t.Helper()
+	n, err := w.stores.Nodes.Get(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Status.Phase = phase
+	if _, err := w.stores.Nodes.Update(context.Background(), n); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (w *channelWorld) joined(t *testing.T, name string) joinAnswer {
 	t.Helper()
 	w.invite(t, "code-"+name, resource.InvitationActive, time.Hour)
@@ -472,6 +486,7 @@ func TestJoinToken_HandedOverOnceAndNeverStoredOrLogged(t *testing.T) {
 
 	w := newChannelWorld(t)
 	primary, joining := w.joined(t, "primary"), w.joined(t, "joining")
+	w.setPhase(t, joining.NodeID, resource.NodeJoining) // its join was approved
 	const token = "K10deadbeef::server:0123456789abcdef-join-token"
 	issue := w.operation(t, primary.NodeID, resource.OpIssueJoinToken, map[string]string{"forNode": joining.NodeID})
 	join := w.operation(t, joining.NodeID, resource.OpJoinWorker, map[string]string{"version": "v1.36.4+k3s1", "server": "https://192.168.1.22:6443"})
@@ -492,8 +507,17 @@ func TestJoinToken_HandedOverOnceAndNeverStoredOrLogged(t *testing.T) {
 	if rec := w.send(t, w.agent, primary.Credential, http.MethodPost, issuePath+"result", operationResult{Phase: resource.OpSucceeded, JoinToken: "has space"}); rec.Code != http.StatusBadRequest {
 		t.Errorf("token with a space = %d, want 400", rec.Code)
 	}
+	if w.public.JoinTokenHeld(joining.NodeID, resource.OpJoinWorker) {
+		t.Error("JoinTokenHeld before the token was made")
+	}
 	if rec := w.send(t, w.agent, primary.Credential, http.MethodPost, issuePath+"result", operationResult{Phase: resource.OpSucceeded, JoinToken: token}); rec.Code != http.StatusNoContent {
 		t.Fatalf("issue result = %d: %s", rec.Code, rec.Body)
+	}
+	// The Node reconciler sees it waiting (T019), for this Node's worker
+	// join only.
+	if !w.public.JoinTokenHeld(joining.NodeID, resource.OpJoinWorker) || w.public.JoinTokenHeld(joining.NodeID, resource.OpJoinServer) ||
+		w.public.JoinTokenHeld(primary.NodeID, resource.OpJoinWorker) {
+		t.Error("JoinTokenHeld after the token was made: want it held for the joining Node's worker join only")
 	}
 	// Another node's join (or a server join) can't take it.
 	other := w.joined(t, "other")
@@ -508,8 +532,11 @@ func TestJoinToken_HandedOverOnceAndNeverStoredOrLogged(t *testing.T) {
 	if rec.Code != http.StatusOK || ans.JoinToken != token || ans.Operation.Status.Phase != resource.OpClaimed {
 		t.Fatalf("join claim = %d: %s", rec.Code, rec.Body)
 	}
-	if _, ok := w.ch.tokens.take(joining.NodeID, resource.OpJoinWorker); ok {
+	if _, ok := w.ch.tokens.take(joining.NodeID, resource.OpJoinWorker); ok || w.public.JoinTokenHeld(joining.NodeID, resource.OpJoinWorker) {
 		t.Error("the token is still held after it was handed over")
+	}
+	if (*AgentChannel)(nil).JoinTokenHeld(joining.NodeID, resource.OpJoinWorker) || (&AgentChannel{}).JoinTokenHeld(joining.NodeID, resource.OpJoinWorker) {
+		t.Error("JoinTokenHeld without a running channel")
 	}
 
 	// Nowhere in the store: every table's every text column, the logs.
@@ -697,4 +724,38 @@ func TestInstallScript_RenderedWithTheAddressAndHashes(t *testing.T) {
 func hexSum(s string) string {
 	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:])
+}
+
+// A token is held only for a Node that is joining: one made for a Node
+// whose join failed (or that waits for approval) is dropped, though the
+// operation's result stands. A claim in flight still counts as held.
+func TestJoinToken_HeldOnlyForAJoiningNode(t *testing.T) {
+	w := newChannelWorld(t)
+	primary, failed := w.joined(t, "primary"), w.joined(t, "failed")
+	w.setPhase(t, failed.NodeID, resource.NodeFailed)
+	issue := w.operation(t, primary.NodeID, resource.OpIssueJoinToken, map[string]string{"forNode": failed.NodeID})
+	p := "/v1/agent/nodes/" + primary.NodeID + "/operations/" + issue.Metadata.ID + "/"
+	w.send(t, w.agent, primary.Credential, http.MethodPost, p+"claim", nil)
+	if rec := w.send(t, w.agent, primary.Credential, http.MethodPost, p+"result", operationResult{Phase: resource.OpSucceeded, JoinToken: "K10abc"}); rec.Code != http.StatusNoContent {
+		t.Fatalf("result = %d: %s", rec.Code, rec.Body)
+	}
+	if w.public.JoinTokenHeld(failed.NodeID, resource.OpJoinWorker) {
+		t.Error("a token is held for a failed Node")
+	}
+
+	j := newJoinTokens(time.Now)
+	j.put("n", resource.OpJoinWorker, "t")
+	held, _ := j.take("n", resource.OpJoinWorker)
+	if !j.holds("n", resource.OpJoinWorker) {
+		t.Error("a token being claimed isn't reported held")
+	}
+	j.restore("n", resource.OpJoinWorker, held) // the claim's write failed
+	if !j.holds("n", resource.OpJoinWorker) {
+		t.Error("a restored token isn't held")
+	}
+	j.take("n", resource.OpJoinWorker)
+	j.claimed("n", resource.OpJoinWorker)
+	if j.holds("n", resource.OpJoinWorker) {
+		t.Error("a claimed token is still reported held")
+	}
 }

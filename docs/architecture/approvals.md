@@ -145,6 +145,18 @@ Requests an action explicitly, decided by the same checks as the
   and its blast radius (the target, and with cascade its descendants from
   the graph).
 
+### Filed by the server (spec 031)
+
+A machine that redeemed a join invitation never calls `POST
+/v1/approvals`: the Node reconciler files its `join` approval once the
+machine's compatibility is known and nothing blocks it. The record says
+who filed it, as its audit row does: `requestedBy` is
+`system:reconciler`, with no principal (like other server-side
+requests), and `requestDecision` names the machine (`filed by the
+reconciler for node:<name>`). No policy check allowed it, so it is
+`Pending` and waits for a person; it expires in 24 hours like any other,
+and the Node is then `Rejected`. An incompatible machine is offered none.
+
 ## Deciding
 
 `POST /v1/approvals/{id}/approve` and `…/reject`, with an optional

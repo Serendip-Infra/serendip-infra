@@ -4638,3 +4638,54 @@ The text below is the T013 record.
   on 3 nodes); one cluster read per resync instead of per Node if they
   show the cost; a per-type deadline if an operation turns out slower;
   an activity feed if the console gets one.
+
+## RP-185 — Joining: who asks, lost tokens, timings and the kernel rule
+
+- **Kind:** correctness / security / performance. **Status:** Accepted,
+  2026-12-09 (spec 031 T019).
+- **What:**
+  - **The server asks on the machine's behalf.** The plan has the
+    node's agent ask for its join. The Node reconciler asks instead, once
+    the machine's compatibility is known and nothing blocks it: a
+    Pending join Approval requested by `system:reconciler` (no
+    principal, as its audit row says), its `requestDecision` naming the
+    machine. No policy check ran (`approvals.md`, "Filed by the
+    server"). It always waits for
+    a person (spec decision 2); an incompatible machine is offered none
+    (criterion 3). One approval per request: if a person asks for
+    another (another role) and it executes, the machine's own one stays
+    Pending until its 24 h expiry, and fails as stale if approved.
+  - **A control-plane member joins only through a plan.** A plain join
+    approval gives a worker, or an adopted machine the role it already
+    has (`CheckJoin`, at request and at execution). An HA
+    recommendation offers "worker only" as the join approval; the plan
+    is T020's.
+  - **Lost join tokens.** A join token lives only in `serendipd`'s
+    memory (plan decision 7). A restart, or its 30 min TTL, loses it
+    while `joinWorker` waits for its claim. The reconciler asks the
+    primary again once a token made over a minute ago is no longer held
+    (`TokenHeld`), at most 3 times per join, then fails the join. Each
+    ask leaves an unused bootstrap token on the cluster until its own
+    TTL ends.
+  - **Verified from the cluster.** A join ends `Joined` only when the
+    cluster lists the machine Ready, in the role asked and (for a
+    worker) the primary's version. A machine that doesn't show up so
+    within 10 min of its operation's success (`JoinVerifyTimeout`) fails
+    the join. A failed join is left `Failed`; nothing is undone (a
+    person checks the machine, removes the Node and invites it again).
+  - **Polling while joining.** A Node in `Requested`-with-work or
+    `Joining` is looked at every 5 s (`joinRecheck`): an operation's
+    progress doesn't bring its Node back. One Node read, its operations
+    and approvals, and a cluster list per pass, only while a join runs.
+  - **Rejected Nodes.** The credential is revoked (audited by the
+    store) and the heartbeat forgotten on the first pass that sees
+    `Rejected`; each resync after that checks the credential again
+    (one indexed read, no write).
+  - **The kernel rule is fixed.** `serendipd` asks every machine for
+    kernel 5.10 or later, the minimum Cilium 1.18 to 1.20 name; K3s's
+    default network names none. A cluster on another network gets the
+    same rule.
+- **Revisit:** T020 (the plan's control-plane joins); T024/T027's
+  measurements; the kernel minimum from the cluster's reported network
+  if another network is offered; withdrawing the machine's own approval
+  when a person's executes, if the stale one confuses anyone.

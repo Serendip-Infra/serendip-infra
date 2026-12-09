@@ -60,7 +60,8 @@ func newNodeVerbFixture(t *testing.T, withVerbs bool) *nodeVerbFixture {
 func (f *nodeVerbFixture) node(name string, phase resource.NodePhase, primary bool) resource.Node {
 	f.t.Helper()
 	n, err := f.ns.Nodes.Create(context.Background(), resource.Node{Metadata: resource.Metadata{Name: name},
-		Status: resource.NodeStatus{Phase: phase, Primary: primary, MemoryBytes: 8 << 30, Report: &resource.NodeReport{Hostname: name}}})
+		Status: resource.NodeStatus{Phase: phase, Primary: primary, MemoryBytes: 8 << 30, Report: &resource.NodeReport{Hostname: name},
+			Compatibility: []resource.CompatibilityFinding{{Code: "os", OK: true, Message: "operating system: linux"}}, Recommendation: &resource.NodeRecommendation{Role: resource.NodeRoleWorker}}})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -228,7 +229,7 @@ func TestNodeVerbs_JoinWritesRoleAndAddressThenVerifies(t *testing.T) {
 func TestNodeVerbs_JoinChecksThePhaseNotTheVersion(t *testing.T) {
 	f := newNodeVerbFixture(t, true)
 	n := f.node("poc-2", resource.NodeRequested, false)
-	act := resource.ApprovalAction{Verb: resource.ApprovalVerbJoin, Target: nodeScope(n), Role: resource.NodeRoleControlPlane, Address: "10.10.0.4"}
+	act := resource.ApprovalAction{Verb: resource.ApprovalVerbJoin, Target: nodeScope(n), Role: resource.NodeRoleWorker, Address: "10.10.0.4"}
 	a := f.approval(act, resource.ApprovalApproved, n.Metadata.ResourceVersion, time.Time{})
 	f.setNode(n, func(n *resource.Node) { n.Status.LastHeartbeat = f.now })
 	f.mustExecute(a)

@@ -53,8 +53,9 @@ const (
 	// ReasonNotExecuted: the target isn't in a state the verb applies to
 	// (any more), or this server can't run the verb.
 	ReasonNotExecuted = "NotExecuted"
-	// ReasonRefused: a remove the rules refuse (the primary, or a local
-	// volume nobody acknowledged).
+	// ReasonRefused: a join or remove the rules refuse (an incompatible
+	// machine, a control-plane join outside a plan; the primary, or a
+	// local volume nobody acknowledged).
 	ReasonRefused = "Refused"
 	// ReasonDesiredStateWritten: the executor wrote what the approval
 	// asked for; a reconciler carries it out.
@@ -188,6 +189,9 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 	case resource.ApprovalVerbJoin:
 		if phase != resource.NodeRequested {
 			return nil, "", notNow(ReasonStaleTarget, "%s is %s, not waiting to join", name, phaseText(phase))
+		}
+		if err := CheckJoin(n, act.Role); err != nil {
+			return nil, "", notNow(ReasonRefused, "%s", err.Error())
 		}
 		n.Spec.Role, n.Spec.Address = act.Role, act.Address
 		n.Status.Phase = resource.NodeJoining

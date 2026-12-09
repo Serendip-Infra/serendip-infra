@@ -21,7 +21,8 @@ func TestNodeCommands(t *testing.T) {
 	nodes := sqlite.NewNodeStores(w.db, nil).Nodes
 	mk := func(name string, spec resource.NodeSpec, phase resource.NodePhase) string {
 		t.Helper()
-		n, err := nodes.Create(ctx, resource.Node{Metadata: resource.Metadata{Name: name}, Spec: spec, Status: resource.NodeStatus{Phase: phase}})
+		n, err := nodes.Create(ctx, resource.Node{Metadata: resource.Metadata{Name: name}, Spec: spec, Status: resource.NodeStatus{Phase: phase,
+			Compatibility: []resource.CompatibilityFinding{{Code: "os", OK: true, Message: "operating system: linux"}}, Recommendation: &resource.NodeRecommendation{Role: resource.NodeRoleWorker}}})
 		if err != nil {
 			t.Fatal(err)
 		}

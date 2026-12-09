@@ -84,6 +84,7 @@ type NodeReconciler struct {
 	opsFor     NodeOperationsFunc
 	cluster    NodeCluster
 	heartbeats *NodeHeartbeats
+	join       *NodeJoin
 	now        func() time.Time
 	started    time.Time
 	logf       func(format string, args ...any)
@@ -130,8 +131,11 @@ func (r *NodeReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) e
 		return err
 	}
 	phase := n.Status.Phase
+	if phase == resource.NodeRejected {
+		return r.settleRejected(ctx, n)
+	}
 	// A Node from before spec 031 (hardware only), or one that's done.
-	if phase == "" || phase == resource.NodeRejected || phase == resource.NodeRemoved {
+	if phase == "" || phase == resource.NodeRemoved {
 		return nil
 	}
 	now := r.now().UTC()
@@ -144,9 +148,10 @@ func (r *NodeReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) e
 	pass := &nodePass{}
 	for try := 1; ; try++ {
 		before := cloneNodeStatus(n.Status)
-		clusterErr := r.observe(ctx, &n, now, pass)
+		obsErr := r.observe(ctx, &n, now, pass)
+		joinErr := r.joinStep(ctx, &n, now, pass)
 		if reflect.DeepEqual(before, n.Status) {
-			return firstErr(clusterErr, opErr)
+			return firstErr(obsErr, opErr, joinErr)
 		}
 		_, err := r.nodes.Update(ctx, n)
 		if errors.Is(err, store.ErrConflict) {
@@ -162,7 +167,12 @@ func (r *NodeReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) e
 			return err
 		}
 		r.logHealthChange(n, before)
-		return firstErr(clusterErr, opErr)
+		if n.Status.Phase == resource.NodeRejected {
+			if err := r.settleRejected(ctx, n); err != nil {
+				return err
+			}
+		}
+		return firstErr(obsErr, opErr, joinErr)
 	}
 }
 
@@ -178,11 +188,25 @@ type nodePass struct {
 	err      error
 }
 
+// firstErr is the first real error; failing that, the soonest requeue
+// (a zero delay, the engine's backoff, counts as the latest), so a
+// requeue never hides an error.
 func firstErr(errs ...error) error {
+	var requeue *RequeueAfter
 	for _, err := range errs {
-		if err != nil {
+		if err == nil {
+			continue
+		}
+		rq, ok := errors.AsType[RequeueAfter](err)
+		if !ok {
 			return err
 		}
+		if requeue == nil || (rq.Delay > 0 && (requeue.Delay == 0 || rq.Delay < requeue.Delay)) {
+			requeue = &rq
+		}
+	}
+	if requeue != nil {
+		return *requeue
 	}
 	return nil
 }
@@ -603,6 +627,12 @@ func agentMessage(n resource.Node, connected bool) string {
 // copy can be compared after.
 func cloneNodeStatus(s resource.NodeStatus) resource.NodeStatus {
 	s.Conditions = slices.Clone(s.Conditions)
+	s.Compatibility = slices.Clone(s.Compatibility)
+	if s.Recommendation != nil {
+		rec := *s.Recommendation
+		rec.Reasons = slices.Clone(rec.Reasons)
+		s.Recommendation = &rec
+	}
 	if s.Membership != nil {
 		m := *s.Membership
 		s.Membership = &m

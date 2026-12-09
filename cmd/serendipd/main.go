@@ -27,6 +27,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
+	"github.com/serendip-infra/serendip-infra/core/topology"
 	"github.com/serendip-infra/serendip-infra/providers/identity/oidc"
 	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 )
@@ -127,15 +128,24 @@ func run() error {
 	if kube != nil {
 		platformCleaners = kube.cleaners
 	}
-	registerApprovals(db, bus, engine, secretReconciler, platformCleaners)
 	// Spec 031: the Node reconciler and the agent channel share the
-	// in-memory heartbeats (RP-178).
+	// in-memory heartbeats (RP-178) and the join tokens' state.
 	heartbeats := reconcile.NewNodeHeartbeats()
 	var compute reconcile.NodeCluster
 	if kube != nil {
 		compute = kube.compute
 	}
-	registerNodes(db, bus, engine, compute, heartbeats)
+	// The agent channel: its own listener, off unless set.
+	var channel *api.AgentChannel
+	if agentListen != nil {
+		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: heartbeats}
+	}
+	nodeStores := sqlite.NewNodeStores(db, bus)
+	volumes := localVolumes(nodeStores.Nodes, compute)
+	registerApprovals(db, bus, engine, secretReconciler, platformCleaners, nodeStores, volumes)
+	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, heartbeats, channel); err != nil {
+		return err
+	}
 	if len(agentIssuers) > 0 {
 		agents, err := agentVerifiers(ctx, agentIssuers)
 		if err != nil {
@@ -190,10 +200,11 @@ func run() error {
 		runner = wireBuiltInRunner(bus, models)
 		serverOpts = append(serverOpts, runner.serverOptions()...)
 	}
-	// The agent channel (spec 031): its own listener, off unless set.
-	var channel *api.AgentChannel
-	if agentListen != nil {
-		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: heartbeats}
+	// The node routes read the cluster through the Compute provider (spec
+	// 031): a remove's local volumes. What else they'd show is named
+	// unknown until it's wired.
+	serverOpts = append(serverOpts, api.WithNodeCluster(api.NodeCluster{LocalVolumes: volumes}))
+	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
@@ -358,13 +369,68 @@ func newReconcileEngine(db *sql.DB, bus event.Bus) *reconcile.Engine {
 // registerNodes wires the Node reconciler (spec 031 T018): health, the
 // cordon and settings drift, read through the Compute capability
 // (compute nil: no cluster, so what the cluster says stays Unknown).
-func registerNodes(db *sql.DB, bus event.Bus, engine *reconcile.Engine, compute reconcile.NodeCluster, heartbeats *reconcile.NodeHeartbeats) {
-	nodes := sqlite.NewNodeStores(db, bus)
+func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *reconcile.Engine, nodes sqlite.NodeStores, compute reconcile.NodeCluster,
+	heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
 	opsFor := func(ctx context.Context, nodeID string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return sqlite.NodeOperationsFor(ctx, db, nodeID, phases...)
 	}
-	engine.Register(resource.KindNode, reconcile.NewNodeReconciler(nodes.Nodes, nodes.Operations, opsFor, compute, heartbeats),
+	instance, err := sqlite.InstanceID(ctx, db)
+	if err != nil {
+		return fmt.Errorf("nodes: %w", err)
+	}
+	join := reconcile.NodeJoin{
+		Approvals: sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus),
+		ApprovalsFor: func(ctx context.Context, targetID string) ([]resource.Approval, error) {
+			return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{TargetID: targetID})
+		},
+		RevokeCredential: func(ctx context.Context, nodeID string) (bool, error) {
+			return sqlite.RevokeNodeCredential(ctx, db, nodeID)
+		},
+		InstanceID:   instance,
+		Requirements: joinRequirements,
+		// The cluster's API port on its control-plane members (K3s, like
+		// Kubernetes, serves it on 6443).
+		ClusterAPIPort: "6443",
+	}
+	if channel != nil {
+		join.TokenHeld = channel.JoinTokenHeld
+	}
+	engine.Register(resource.KindNode, reconcile.NewNodeReconciler(nodes.Nodes, nodes.Operations, opsFor, compute, heartbeats).WithJoin(join),
 		lister(nodes.Nodes, resource.KindNode))
+	return nil
+}
+
+// joinRequirements are what the cluster's components need of a joining
+// machine (spec 031 plan decision 9): the CNI's minimum kernel.
+var joinRequirements = topology.Requirements{MinKernel: "5.10"}
+
+// localVolumes names the bound volumes on a Node's own disk, by the
+// cluster's name for the machine. A Node the cluster has no name for
+// holds none there. Nil without a cluster: every remove is then refused.
+func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster) reconcile.LocalVolumesFunc {
+	if compute == nil {
+		return nil
+	}
+	return func(ctx context.Context, nodeID string) ([]string, error) {
+		n, err := nodes.Get(ctx, nodeID)
+		if err != nil {
+			return nil, err
+		}
+		if n.Status.ClusterName == "" {
+			return nil, nil
+		}
+		// A machine the cluster no longer lists can still have volumes
+		// pinned to it: an error here refuses the remove, never hides them.
+		refs, err := compute.LocalVolumes(ctx, n.Status.ClusterName)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(refs))
+		for _, v := range refs {
+			out = append(out, v.Volume)
+		}
+		return out, nil
+	}
 }
 
 // consoleOrigin is the console's public origin: SERENDIP_PUBLIC_URL, or

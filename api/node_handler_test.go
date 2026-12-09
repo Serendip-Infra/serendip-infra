@@ -53,7 +53,8 @@ func newNodeWorld(t *testing.T, opts ...api.ServerOption) *nodeWorld {
 		resource.NodeStatus{Status: resource.Status{Conditions: healthy}, Phase: resource.NodeJoined, Primary: true, MemoryBytes: 8 << 30})
 	w.worker = mk("box-2", resource.NodeSpec{Role: resource.NodeRoleWorker, Address: "192.168.1.23"},
 		resource.NodeStatus{Status: resource.Status{Conditions: healthy}, Phase: resource.NodeJoined, MemoryBytes: 8 << 30})
-	w.asking = mk("box-3", resource.NodeSpec{}, resource.NodeStatus{Phase: resource.NodeRequested})
+	w.asking = mk("box-3", resource.NodeSpec{}, resource.NodeStatus{Phase: resource.NodeRequested,
+		Compatibility: []resource.CompatibilityFinding{{Code: "os", OK: true, Message: "operating system: linux"}}, Recommendation: &resource.NodeRecommendation{Role: resource.NodeRoleWorker}})
 	p, err := s.Plans.Create(ctx, resource.TopologyPlan{Metadata: resource.Metadata{Name: "ha"},
 		Spec: resource.TopologyPlanSpec{Goal: resource.PlanGoalHA, InventoryVersion: "v1",
 			Steps: []resource.PlanStep{{N: 1, Action: resource.PlanSnapshotObjects, Why: "a baseline", Check: "objects listed"}}},
@@ -365,12 +366,15 @@ func TestApprovals_NodeVerbRefusalsAndPreviews(t *testing.T) {
 		t.Errorf("remove preview %+v", pv)
 	}
 
-	// A join's preview counts the members it makes.
+	// A new control-plane member joins only through a plan (T019).
 	join = nodeVerb(resource.ApprovalVerbJoin, resource.KindNode, w.asking, "")
 	join["action"].(map[string]any)["role"], join["action"].(map[string]any)["address"] = "controlPlane", "192.168.1.24"
+	w.request("tok-owner", join, http.StatusConflict)
+	// A join's preview counts the members after it.
+	join["action"].(map[string]any)["role"] = "worker"
 	j := w.request("tok-owner", join, http.StatusCreated)
-	if pv := j.Status.Preview; pv == nil || *pv.ControlPlaneMembers != 2 || *pv.FaultTolerance != 0 {
-		t.Errorf("join preview %+v, want 2 members tolerating none", pv)
+	if pv := j.Status.Preview; pv == nil || *pv.ControlPlaneMembers != 1 || *pv.FaultTolerance != 0 || !strings.Contains(pv.Consequence, "as a worker") {
+		t.Errorf("join preview %+v, want 1 member tolerating none", pv)
 	}
 
 	// A failed Node isn't in the joined inventory: its effect on the

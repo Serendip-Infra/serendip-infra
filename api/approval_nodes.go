@@ -72,14 +72,10 @@ func (a *approvalNodes) preview(ctx context.Context, act resource.ApprovalAction
 		if phase != resource.NodeRequested {
 			return nil, refuseVerb("%s is %s, not waiting to join", name, lowerPhase(phase))
 		}
-		if act.Role == resource.NodeRoleControlPlane {
-			members++
-			out.Consequence = fmt.Sprintf("%s joins the control plane: %d members, which survive the loss of %d", name, members, topology.FaultTolerance(members))
-		} else {
-			out.Consequence = fmt.Sprintf("%s joins as a worker: the control plane is unchanged", name)
+		if err := reconcile.CheckJoin(n, act.Role); err != nil {
+			return nil, refuseVerb("%s", err.Error())
 		}
-		setMembers(out, members)
-		return out, nil
+		return reconcile.JoinPreview(all, name, act.Role), nil
 
 	case resource.ApprovalVerbDrain:
 		if phase != resource.NodeJoined && phase != resource.NodeDraining {

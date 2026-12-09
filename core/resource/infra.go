@@ -153,6 +153,12 @@ type NodeRecommendation struct {
 	Role    NodeRole `json:"role"`
 	Reasons []string `json:"reasons,omitempty"`
 	PlanID  string   `json:"planId,omitempty"`
+	// Address is the address the machine would join on: the one its agent
+	// found reaches the primary, on the primary's subnet when it has one.
+	Address string `json:"address,omitempty"`
+	// Adopt is a machine already in this cluster: its join installs
+	// nothing, and its role is the one the cluster already gives it.
+	Adopt bool `json:"adopt,omitempty"`
 }
 
 // NodeMembership is what the cluster shows about a control-plane member,
@@ -220,6 +226,10 @@ const (
 	// NodeConditionSchedulable: whether the cluster lets new pods land on
 	// the machine, as the Node reconciler last set it (cordon, uncordon).
 	NodeConditionSchedulable = "Schedulable"
+	// NodeConditionJoined: where the machine's join is. False while it
+	// runs (reason InProgress) or once it stopped (JoinFailed), True once
+	// the cluster shows the machine as asked.
+	NodeConditionJoined = "Joined"
 )
 
 // ValidateNodeSpec checks a Node's spec as the server writes it.

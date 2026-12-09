@@ -61,6 +61,15 @@ type AgentChannel struct {
 // or nil before NewServer has run.
 func (c *AgentChannel) Handler() http.Handler { return c.handler }
 
+// JoinTokenHeld reports whether a join token for forNode's use operation
+// waits in memory for its claim, or is being claimed now
+// (reconcile.NodeJoin.TokenHeld). False before NewServer has run. c.ch
+// is read without a lock: NewServer sets it before serendipd starts the
+// reconcile engine, which is the only caller.
+func (c *AgentChannel) JoinTokenHeld(forNode string, use resource.NodeOperationType) bool {
+	return c != nil && c.ch != nil && c.ch.tokens.holds(forNode, use)
+}
+
 // WithAgentChannel builds the agent channel's handler into c. Without it
 // the agent routes still exist on the authorizing mux, but no listener
 // serves them.
@@ -646,6 +655,9 @@ func (ch *agentChannel) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	op.Status.Phase, op.Status.ClaimedAt = resource.OpClaimed, ch.now().UTC()
 	claimed, err := ch.nodes.Operations.Update(r.Context(), op)
+	if err == nil && token.value != "" {
+		ch.tokens.claimed(id, op.Spec.Type)
+	}
 	if err != nil {
 		if token.value != "" {
 			ch.tokens.restore(id, op.Spec.Type, token)
@@ -780,11 +792,11 @@ func echoesToken(in operationResult, token string) bool {
 	return false
 }
 
-// holdToken keeps a token for forNode's join, if that Node can still join;
+// holdToken keeps a token for forNode's join while that Node is joining;
 // otherwise it's dropped (the operation's result stands).
 func (ch *agentChannel) holdToken(ctx context.Context, forNode string, use resource.NodeOperationType, token string) {
 	n, err := ch.nodes.Nodes.Get(ctx, forNode)
-	if err != nil || n.Status.Phase == resource.NodeRejected || n.Status.Phase == resource.NodeRemoved {
+	if err != nil || n.Status.Phase != resource.NodeJoining {
 		log.Printf("api: a join token for Node %s was dropped: the Node can't join (%v)", forNode, err)
 		return
 	}
