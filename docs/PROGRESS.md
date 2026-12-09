@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-08 (spec 031: T001–T018 done; T019 next)
+Last updated: 2026-12-09 (spec 031: T001–T019 done; T020 next)
 
 ## Current phase
 
@@ -62,20 +62,30 @@ etcd, joins are verified from the cluster's side.
   cordon from the reconcile path into a `Schedulable` condition,
   `SettingsDrift`, Claimed operations failed after 10 min silent or 1 h
   hung, `NodeUnhealthy`/`NodeRecovered` as log lines; `registerNodes`
-  shares `NodeHeartbeats`; RP-184). **M1 closed:** go-reviewer
+  shares `NodeHeartbeats`; RP-184), T019 (`fb38864`, joining end to
+  end, `core/reconcile/nodejoin.go`: compatibility and recommendation
+  for a Requested Node, a Pending join Approval filed by the reconciler
+  (always a person's to decide), adopt or `issueJoinToken` →
+  `joinWorker`, `Joined` only when the cluster shows it, `Failed` with a
+  `Joined` condition; rejected → credential revoked; `CheckJoin` (a new
+  control-plane member only through a plan); `serendipd` wires
+  `WithNodeVerbs`, the join flow and `LocalVolumes`; RP-185).
+  **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T019 (joining end to end). For T019: a
-  cluster with no server settings omits `joinServer`'s `settings` param
-  (an empty value is refused); `cni` is carried in it but isn't a flag.
-  The install script is tested only with stubs and `dash`; its first
-  real run is T026's on Google Cloud.
+- **Next:** T020 (the planner and the plan runner). For T020: a Node
+  moved to `Joining` by a plan step has no executed join approval, and
+  `joining` (nodejoin.go) fails such a Node today: route plan joins
+  around it. A cluster with no server settings omits `joinServer`'s
+  `settings` param (an empty value is refused); `cni` is carried in it
+  but isn't a flag. The install script is tested only with stubs and
+  `dash`; its first real run is T026's on Google Cloud.
 - **Carried to later tasks** (in their Verify lines): T021 `Forget`s a
-  removed Node's heartbeat; T019 wires
-  `WithNodeVerbs` (until then `serendipd` fails every verb but delete);
-  T021 re-runs `CheckRemove` before draining and records a failed
-  removal on the Node.
+  removed Node's heartbeat (a rejected one's is done); T021 re-runs
+  `CheckRemove` before draining and records a failed removal on the
+  Node; T023 wires pods, platform services and workload counts into
+  `api.NodeCluster` (only `LocalVolumes` is wired).
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written
@@ -86,7 +96,7 @@ etcd, joins are verified from the cluster's side.
   its own Node; an AI agent may hold Node Onboarding (joins still wait
   for a person).
 - **GitHub:** the 29 task issues exist (#484 = T001 … #512 = T029),
-  sub-issues of #72. #484–#493 closed by hand (the branch isn't
+  sub-issues of #72. #484–#502 closed by hand (the branch isn't
   merged); epic #72's body is in epic #1's layout, ticked per task.
   Per task from now on: commit with `Closes #N`, push, close the issue,
   tick the epic, one write a minute.
