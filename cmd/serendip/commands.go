@@ -256,10 +256,67 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 		return exitError
 	}
 	if resp.Status >= 200 && resp.Status < 300 {
+		if decided, ok := decideFiled(ctx, c, op, resp, stderr); ok {
+			resp = decided
+		}
 		printSuccess(op, resp, g, stdout, stderr)
 		return exitOK
 	}
 	return printFailure(ctx, c, op, args, resp, g, stdout, stderr)
+}
+
+// decidesFiled names the approval shortcuts whose action the server files
+// itself (spec 031: the reconciler files a join's approval, the planner
+// a plan's apply). Asking for the same action is answered with that
+// pending approval; these commands then approve it, as the console's
+// Approve does, since asking was the decision. MCP never does: an AI
+// doesn't decide.
+var decidesFiled = map[string]bool{"nodes_approve_join": true, "topologyplans_apply": true}
+
+// decideFiled approves the pending approval a decidesFiled command was
+// answered with, when the server filed it (a system: requester) and so
+// the answer isn't the caller's own new request. It returns the decided
+// approval, or false to keep the first answer (a refusal is printed:
+// the caller may not decide it, and it stays pending).
+func decideFiled(ctx context.Context, c *apiClient, op catalog.Operation, resp response, stderr io.Writer) (response, bool) {
+	if !decidesFiled[op.Name] {
+		return response{}, false
+	}
+	var a struct {
+		Metadata struct {
+			ID string `json:"id"`
+		} `json:"metadata"`
+		Status struct {
+			Phase       string `json:"phase"`
+			RequestedBy struct {
+				Actor string `json:"actor"`
+			} `json:"requestedBy"`
+		} `json:"status"`
+	}
+	if json.Unmarshal(resp.Body, &a) != nil || a.Metadata.ID == "" || a.Status.Phase != "Pending" ||
+		!strings.HasPrefix(a.Status.RequestedBy.Actor, "system:") {
+		return response{}, false
+	}
+	approve, ok := catalog.Lookup("approvals_approve")
+	if !ok {
+		return response{}, false
+	}
+	req, err := approve.Request(map[string]any{"id": a.Metadata.ID})
+	if err != nil {
+		return response{}, false
+	}
+	decided, err := c.do(ctx, req)
+	if err != nil {
+		fmt.Fprintf(stderr, "serendip: approving the pending approval %s: %v\n", a.Metadata.ID, err)
+		return response{}, false
+	}
+	if decided.Status < 200 || decided.Status >= 300 {
+		fmt.Fprintf(stderr, "serendip: approval %s, filed by the server, stays pending: approving it answered %d: %s\n",
+			a.Metadata.ID, decided.Status, bytes.TrimSpace(decided.Body))
+		return response{}, false
+	}
+	fmt.Fprintf(stderr, "Approved approval %s, which the server had filed for this.\n", a.Metadata.ID)
+	return decided, true
 }
 
 // editsWithoutDocument reports an update given only edit flags (spec
