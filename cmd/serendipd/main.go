@@ -201,10 +201,10 @@ func run() error {
 		serverOpts = append(serverOpts, runner.serverOptions()...)
 	}
 	// The node routes read the cluster through the Compute provider (spec
-	// 031): a remove's local volumes, and the availability report's
-	// platform workloads and Component counts (T023). Without a cluster
-	// those are named unknown.
-	serverOpts = append(serverOpts, api.WithNodeCluster(nodeClusterView(compute, volumes)))
+	// 031): a remove's local volumes, a drain preview's pods, and the
+	// availability report's platform workloads and Component counts
+	// (T023). Without a cluster those are named unknown.
+	serverOpts = append(serverOpts, api.WithNodeCluster(nodeClusterView(nodeStores.Nodes, compute, volumes)))
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
@@ -419,15 +419,20 @@ const clusterAPIPort = "6443"
 // machine (spec 031 plan decision 9): the CNI's minimum kernel.
 var joinRequirements = topology.Requirements{MinKernel: "5.10"}
 
-// componentCounter is the Compute provider's Component counts, read only
-// by the availability report (not part of reconcile.NodeCluster).
-type componentCounter interface {
-	ComponentWorkloads(ctx context.Context) (localVolume, singleReplica int, err error)
-}
+// componentCounter and podLister are Compute provider reads only the
+// node and availability routes make (not part of reconcile.NodeCluster).
+type (
+	componentCounter interface {
+		ComponentWorkloads(ctx context.Context) (localVolume, singleReplica int, err error)
+	}
+	podLister interface {
+		PodsOn(ctx context.Context, name string) ([]string, error)
+	}
+)
 
 // nodeClusterView is what the node and availability routes read from the
 // cluster: nil fields without one.
-func nodeClusterView(compute reconcile.NodeCluster, volumes reconcile.LocalVolumesFunc) api.NodeCluster {
+func nodeClusterView(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster, volumes reconcile.LocalVolumesFunc) api.NodeCluster {
 	v := api.NodeCluster{LocalVolumes: volumes}
 	if compute == nil {
 		return v
@@ -435,6 +440,24 @@ func nodeClusterView(compute reconcile.NodeCluster, volumes reconcile.LocalVolum
 	v.PlatformWorkloads = compute.PlatformWorkloads
 	if c, ok := compute.(componentCounter); ok {
 		v.Workloads = c.ComponentWorkloads
+	}
+	if c, ok := compute.(podLister); ok {
+		// By the Node's cluster name. One not in the cluster yet runs
+		// nothing there; a joined one whose name isn't recorded yet is
+		// unknown, never "none".
+		v.Pods = func(ctx context.Context, nodeID string) ([]string, error) {
+			n, err := nodes.Get(ctx, nodeID)
+			if err != nil {
+				return nil, err
+			}
+			if n.Status.ClusterName == "" {
+				if n.Status.Phase == resource.NodeJoined || n.Status.Phase == resource.NodeDraining {
+					return nil, fmt.Errorf("node %s: the cluster's name for it isn't recorded yet", n.Metadata.Name)
+				}
+				return nil, nil
+			}
+			return c.PodsOn(ctx, n.Status.ClusterName)
+		}
 	}
 	return v
 }

@@ -273,6 +273,42 @@ func pinnedTo(spec volumeSpec, hosts map[string]bool) bool {
 	return true
 }
 
+// drainable: the pod is on the machine and a drain would move it. The
+// field selector is the server's; the machine is checked anyway, so a
+// server that ignored it can't drain another machine. Finished pods,
+// static pods and per-machine daemons stay, as with kubectl drain.
+func drainable(name string, m kube.ObjectMeta, spec podSpec, st podStatus) bool {
+	return spec.NodeName == name && st.Phase != "Succeeded" && st.Phase != "Failed" &&
+		m.Annotations[annotationMirror] == "" && controller(m).Kind != "DaemonSet"
+}
+
+// PodsOn names the pods a drain of the machine would move, as
+// namespace/name, sorted: the drain preview's list (spec 031 T023). It
+// only reads; whether each could leave is Evict's to find out. Not part
+// of reconcile.NodeCluster: only the approval preview reads it.
+func (p *Provider) PodsOn(ctx context.Context, name string) ([]string, error) {
+	pods, err := p.client.List(ctx, "/api/v1/pods?fieldSelector="+url.QueryEscape("spec.nodeName="+name))
+	if err != nil {
+		return nil, fmt.Errorf("list pods on %s: %w", name, err)
+	}
+	var out []string
+	for _, pod := range pods {
+		var spec podSpec
+		var st podStatus
+		if err := decode(pod.Spec, &spec); err != nil {
+			return nil, fmt.Errorf("decode pod %s/%s: %w", pod.Metadata.Namespace, pod.Metadata.Name, err)
+		}
+		if err := decode(pod.Status, &st); err != nil {
+			return nil, fmt.Errorf("decode pod %s/%s: %w", pod.Metadata.Namespace, pod.Metadata.Name, err)
+		}
+		if drainable(name, pod.Metadata, spec, st) {
+			out = append(out, pod.Metadata.Namespace+"/"+pod.Metadata.Name)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
 // Evict makes one eviction pass over the machine's pods.
 func (p *Provider) Evict(ctx context.Context, name string, acknowledged []string) ([]reconcile.PodRef, error) {
 	local, err := p.LocalVolumes(ctx, name)
@@ -297,10 +333,7 @@ func (p *Provider) Evict(ctx context.Context, name string, acknowledged []string
 		if err := decode(pod.Status, &st); err != nil {
 			return sortPods(remaining), fmt.Errorf("decode pod %s/%s: %w", pod.Metadata.Namespace, pod.Metadata.Name, err)
 		}
-		// The field selector is the server's; check it anyway, so a
-		// server that ignored it can't drain another machine.
-		if spec.NodeName != name || st.Phase == "Succeeded" || st.Phase == "Failed" ||
-			pod.Metadata.Annotations[annotationMirror] != "" || controller(pod.Metadata).Kind == "DaemonSet" {
+		if !drainable(name, pod.Metadata, spec, st) {
 			continue
 		}
 		ref := reconcile.PodRef{Namespace: pod.Metadata.Namespace, Name: pod.Metadata.Name}

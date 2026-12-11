@@ -1346,6 +1346,11 @@ opened as one paced batch, sub-issues of epic #72.
     naming the primary) from the Node store alone, writing only on a
     change. `topology.EnvironmentAvailability` never answers ha.
     Environments' status is now the server's (`WithServerStatus`).
+  - **A drain preview's pods:** `PodsOn` on the Compute provider (read
+    only, `Evict`'s filter shared as `drainable`), wired as
+    `api.NodeCluster.Pods` by the Node's cluster name; a joined Node
+    whose cluster name isn't recorded is unknown, not "none"
+    (contract-guardian's note, second pass: PASS).
   - `AvailabilityNodes` moved from `api` to `core/reconcile`.
     RP-188.
   - **Reviews:**
@@ -1368,7 +1373,8 @@ opened as one paced batch, sub-issues of epic #72.
     NamesByNode`, `TestPlatformServices_PerWorkload`, `TestWorkloads_
     UnknownNeverHA`, `TestEnvironmentAvailability`,
     `TestAvailability_FromTheCluster`, `TestEnvironments_Availability
-    IsTheServers`, `TestComponentWorkloads`.
+    IsTheServers`, `TestComponentWorkloads`, `TestPodsOn`,
+    `TestNodeClusterView_PodsByClusterName`.
 
 ## M6: Console
 

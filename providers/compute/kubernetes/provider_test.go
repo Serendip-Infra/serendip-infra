@@ -504,3 +504,25 @@ func TestComponentWorkloads(t *testing.T) {
 		t.Error("ComponentWorkloads without a component label: no error")
 	}
 }
+
+// PodsOn lists what a drain would move, as Evict filters it, and writes
+// nothing.
+func TestPodsOn(t *testing.T) {
+	const onNode = `,"spec":{"nodeName":"node-2"},"status":{"phase":"Running"}`
+	f := &fakeAPI{lists: map[string]string{"/api/v1/pods?fieldSelector=spec.nodeName%3Dnode-2": strings.Join([]string{
+		pod("app", "web", owned("ReplicaSet", "rs", "")+onNode),
+		pod("app", "bare", `}`+onNode), // no controller: a drain can't move it, but it's on the list
+		pod("kube-system", "cilium-x", owned("DaemonSet", "cilium", "")+onNode),
+		pod("kube-system", "static", owned("Node", "node-2", `,"annotations":{"kubernetes.io/config.mirror":"abc"}`)+onNode),
+		pod("app", "done", owned("ReplicaSet", "rs", "")+`,"spec":{"nodeName":"node-2"},"status":{"phase":"Succeeded"}`),
+		pod("app", "elsewhere", owned("ReplicaSet", "rs", "")+`,"spec":{"nodeName":"node-1"},"status":{"phase":"Running"}`),
+	}, ",")}}
+	p := newFake(t, f, Config{})
+	got, err := p.PodsOn(context.Background(), "node-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"app/bare", "app/web"}; !slices.Equal(got, want) || len(f.writes) != 0 {
+		t.Errorf("PodsOn = %v (writes %v), want %v", got, f.writes, want)
+	}
+}

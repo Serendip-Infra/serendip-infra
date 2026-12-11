@@ -481,10 +481,13 @@ func costPlatformNamespaces() []string {
 	return slices.Sorted(maps.Keys(platformPackages()))
 }
 
-// The availability report's Component counts come from the Compute
-// provider (nodeClusterView): a compile error, not a silent "unknown", if
-// it ever stops providing them.
-var _ componentCounter = (*computekube.Provider)(nil)
+// The availability report's Component counts and a drain preview's pods
+// come from the Compute provider (nodeClusterView): a compile error, not a
+// silent "unknown", if it ever stops providing them.
+var (
+	_ componentCounter = (*computekube.Provider)(nil)
+	_ podLister        = (*computekube.Provider)(nil)
+)
 
 // newCompute is the Compute capability's default provider (spec 031 plan
 // decision 15). It installs nothing, so it's registered at once.
