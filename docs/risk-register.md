@@ -210,6 +210,8 @@ purpose), **Closed** (fixed).
 | RP-187 | Leaving: drain, removal and demotion | Correctness and operations | Accepted | Spec 031 T021 |
 | RP-188 | Availability: the cluster's reads and Environments' answer | Correctness and performance | Accepted | Spec 031 T023 |
 | RP-189 | The console's Nodes screens leave 4.2 KiB of the JS budget | Performance | Accepted | Spec 031 T024 |
+| RP-190 | A machine's memory minimum allows an eighth under its size | Correctness | Accepted | Spec 031 T026 |
+| RP-191 | Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host | Correctness | Accepted | Spec 031 T026 |
 
 ---
 
@@ -4999,3 +5001,48 @@ The text below is the T013 record.
   screens into lazy chunks (RP-164's revisit: costs, insights, the AI
   pages, and now Nodes), and count the first load's chunk against the
   budget rather than every chunk together.
+
+## RP-190 — A machine's memory minimum allows an eighth under its size
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-12 (spec 031
+  T026).
+- **What:** the agent reports the kernel's `MemTotal`, always below
+  what's installed (the kernel and firmware keep part): a 4 GB VM
+  reported 3.8 GiB on Google Cloud, the 8 GB L480 reports 7.5. Against
+  exact minimums no 4 GB machine could be a control-plane member. The
+  compatibility check and the planner (`core/topology` `hasMemory`) now
+  count a machine reporting up to an eighth under a minimum as that
+  size: 3.5 GiB for a 4 GB control-plane member, 1.75 GiB for a 2 GB
+  worker.
+- **Cost:** a machine with, say, 3.6 GB installed passes as a 4 GB one.
+  Etcd and K3s's server then have about 10% less room than the
+  minimum assumed.
+- **Revisit:** if a member with between 3.5 and 4 GiB reported runs out
+  of memory (T027's and T028's measurements say how close a member
+  runs), or when hardware tiers set their own minimums.
+
+## RP-191 — Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-12 (spec 031
+  T026).
+- **What:**
+  - **Subnet:** Google Cloud gives a VM a /32 address and a route to
+    its gateway only; nothing on the machine says which machines share
+    its network. When the primary's address is a host prefix (/32,
+    /128), the compatibility check's subnet finding passes with a
+    message saying it can't be checked, and the planner doesn't require
+    a shared subnet for control-plane members (`subnetKnown`). Embedded
+    etcd still needs members on one low-latency network (U6); on such a
+    network that's the operator's to ensure. A LAN with a real prefix
+    (the target: a home or office LAN) is checked as before.
+  - **Reaching the primary:** the agent checks "reaches the primary" by
+    dialling port 6443 on the agent channel's host from each of its
+    addresses (`agent/run.ReachesPrimary`), every minute at most. That
+    host is the primary only because `serendipd` runs there (the
+    modular-monolith decision). An agent pointed at `serendipd` through
+    a proxy, a tunnel or a name that isn't the primary would report it
+    can't reach it: a refusal, never a false pass.
+- **Revisit:** if Serendip is installed on cloud VMs for real (a
+  subnet read from the cloud's metadata, or a latency check between
+  members), or if the agent channel can be reached other than at the
+  primary (the server would then send the primary's address).

@@ -6,9 +6,11 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"maps"
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -22,7 +24,32 @@ import (
 var (
 	measure = agentrun.Hardware
 	machine = agentrun.Machine{Instance: agentrun.LocalInstance}.Report
+	reaches = agentrun.ReachesPrimary
 )
+
+// reportFor is the machine's report with its check that the primary's
+// cluster API answers from each of its addresses (the agent channel's
+// host is the primary's: serendipd runs there).
+// The dials are redone at most once a minute, or when the machine's
+// addresses change: the report is read every heartbeat.
+func reportFor(server string) func(context.Context) client.Report {
+	var (
+		last  map[string]bool
+		from  []string
+		since time.Time
+	)
+	return func(ctx context.Context) client.Report {
+		rep := machine(ctx)
+		if last == nil || !slices.Equal(from, rep.Addresses) || time.Since(since) >= reachEvery {
+			last, from, since = reaches(ctx, server, rep.Addresses), slices.Clone(rep.Addresses), time.Now()
+		}
+		rep.ReachesPrimary = maps.Clone(last)
+		return rep
+	}
+}
+
+// reachEvery is how often the primary's reach is checked again.
+const reachEvery = time.Minute
 
 // stateDirDefault is the resident agent's state directory: the flag, then
 // SERENDIP_AGENT_STATE_DIR, then /var/lib/serendip-agent.
@@ -79,7 +106,7 @@ func runJoin(args []string) error {
 	if err != nil {
 		return fmt.Errorf("join: %w", err)
 	}
-	rep := machine(ctx)
+	rep := reportFor(base)(ctx)
 	rep.AgentVersion = version
 
 	c := client.NewAgent(base, "")
@@ -163,7 +190,7 @@ func runResident(args []string) error {
 		API:        client.NewAgent(st.Server, credential),
 		Executor:   agentops.Ops(host),
 		Version:    version,
-		Machine:    machine,
+		Machine:    reportFor(st.Server),
 		Hardware:   hw,
 		Membership: host.Membership,
 	})

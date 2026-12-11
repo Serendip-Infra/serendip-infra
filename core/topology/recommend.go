@@ -179,11 +179,11 @@ func primaryOf(ns []NodeView) (NodeView, bool) {
 // canLead says why a machine can't be a control-plane member, or "".
 func canLead(n NodeView, primary netip.Prefix) string {
 	switch {
-	case n.MemoryBytes < MinControlPlaneMemory:
-		return fmt.Sprintf("%s has %s of memory; a control-plane member needs %s", n.ID, gb(n.MemoryBytes), gb(MinControlPlaneMemory))
+	case !hasMemory(n.MemoryBytes, MinControlPlaneMemory):
+		return fmt.Sprintf("%s has %s of memory; a control-plane member needs a %s machine", n.ID, gb(n.MemoryBytes), gb(MinControlPlaneMemory))
 	case !primary.IsValid():
 		return "the primary's subnet isn't known"
-	case !n.Address.IsValid() || !primary.Masked().Contains(n.Address.Addr()):
+	case subnetKnown(primary) && (!n.Address.IsValid() || !primary.Masked().Contains(n.Address.Addr())):
 		return fmt.Sprintf("%s isn't on the primary's subnet (%s); control-plane members must share one network", n.ID, primary.Masked())
 	}
 	return ""

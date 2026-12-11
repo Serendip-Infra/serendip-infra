@@ -52,6 +52,20 @@ func TestCompatibility(t *testing.T) {
 			c.Role = resource.NodeRoleControlPlane
 		}, want: []string{topology.CodeMemory}},
 		{name: "worker memory, role undecided", mod: func(c *topology.Candidate) { c.MemoryBytes = 3 * gib }},
+		// A 4 GB machine's kernel reports about 3.8 GiB (T026, e2-medium).
+		{name: "a 4 GB machine as control plane", mod: func(c *topology.Candidate) {
+			c.MemoryBytes = 3900 << 20
+			c.Role = resource.NodeRoleControlPlane
+		}},
+		{name: "under a 4 GB machine as control plane", mod: func(c *topology.Candidate) {
+			c.MemoryBytes = 3584<<20 - 1 // an eighth under 4 GiB, less a byte
+			c.Role = resource.NodeRoleControlPlane
+		}, want: []string{topology.CodeMemory}},
+		{name: "exactly an eighth under 4 GiB as control plane", mod: func(c *topology.Candidate) {
+			c.MemoryBytes = 3584 << 20
+			c.Role = resource.NodeRoleControlPlane
+		}},
+		{name: "a 2 GB machine as a worker", mod: func(c *topology.Candidate) { c.MemoryBytes = 1900 << 20 }},
 		{name: "small disk", mod: func(c *topology.Candidate) { c.Report.FreeDiskBytes = 10 * gib }, want: []string{topology.CodeDisk}},
 		{name: "old kernel", mod: func(c *topology.Candidate) { c.Report.Kernel = "5.4.0-150-generic" }, want: []string{topology.CodeKernel}},
 		{name: "unreadable kernel", mod: func(c *topology.Candidate) { c.Report.Kernel = "" }, want: []string{topology.CodeKernel}},
@@ -416,5 +430,38 @@ func TestFaultTolerance(t *testing.T) {
 		if got := topology.FaultTolerance(members); got != want {
 			t.Errorf("FaultTolerance(%d) = %d, want %d", members, got, want)
 		}
+	}
+}
+
+// TestHostPrefixesOnCloudNetworks: a cloud VM's address is a /32 that
+// says nothing about its subnet (spec 031 T026, Google Cloud). The
+// subnet check can't be made, so it doesn't block, and says why; the
+// HA plan is still offered.
+func TestHostPrefixesOnCloudNetworks(t *testing.T) {
+	host := netip.MustParsePrefix("10.20.0.2/32")
+	c := goodCandidate()
+	c.Report.Addresses = []string{"10.20.0.4/32"}
+	c.Report.ReachesPrimary = map[string]bool{"10.20.0.4": true}
+	c.Role = resource.NodeRoleControlPlane
+	fs := topology.Compatibility(c, host, req)
+	if !topology.Compatible(fs) {
+		t.Fatalf("blocked on a /32 primary: %+v", fs)
+	}
+	found := false
+	for _, f := range fs {
+		if f.Code == topology.CodeSubnet {
+			found = f.OK && strings.Contains(f.Message, "can't be checked")
+		}
+	}
+	if !found {
+		t.Errorf("no subnet finding saying it can't be checked: %+v", fs)
+	}
+
+	inv := oneNode()
+	inv.Nodes[0].Address = host
+	inv.Nodes = append(inv.Nodes, node("n2", resource.NodeRoleWorker, "10.20.0.3/32", 4, "ssd"))
+	inv.Pending = []topology.NodeView{node("n3", "", "10.20.0.4/32", 4, "ssd")}
+	if _, err := topology.PlanHA(inv, "n3"); err != nil {
+		t.Errorf("PlanHA on /32 addresses: %v", err)
 	}
 }

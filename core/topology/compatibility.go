@@ -11,7 +11,8 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
-// The minimums a machine needs (profiles/small-3/README.md).
+// The minimums a machine needs (profiles/small-3/README.md). Memory is
+// the size a machine is sold as: see hasMemory.
 const (
 	MinWorkerMemory       int64 = 2 << 30
 	MinControlPlaneMemory int64 = 4 << 30
@@ -70,12 +71,12 @@ func Compatibility(c Candidate, primary netip.Prefix, req Requirements) []resour
 	add(CodeArch, archSupported(r.Arch), true, "architecture: %s (x86-64 or arm64)", orUnknown(r.Arch))
 
 	switch {
-	case c.MemoryBytes < MinWorkerMemory:
-		add(CodeMemory, false, !c.Adopting, "memory: %s, under the %s a worker needs", gb(c.MemoryBytes), gb(MinWorkerMemory))
-	case c.Role == resource.NodeRoleControlPlane && c.MemoryBytes < MinControlPlaneMemory:
-		add(CodeMemory, false, !c.Adopting, "memory: %s, under the %s a control-plane member needs", gb(c.MemoryBytes), gb(MinControlPlaneMemory))
-	case c.MemoryBytes < MinControlPlaneMemory:
-		add(CodeMemory, true, false, "memory: %s, enough for a worker; a control-plane member needs %s", gb(c.MemoryBytes), gb(MinControlPlaneMemory))
+	case !hasMemory(c.MemoryBytes, MinWorkerMemory):
+		add(CodeMemory, false, !c.Adopting, "memory: %s, under the %s machine a worker needs", gb(c.MemoryBytes), gb(MinWorkerMemory))
+	case c.Role == resource.NodeRoleControlPlane && !hasMemory(c.MemoryBytes, MinControlPlaneMemory):
+		add(CodeMemory, false, !c.Adopting, "memory: %s, under the %s machine a control-plane member needs", gb(c.MemoryBytes), gb(MinControlPlaneMemory))
+	case !hasMemory(c.MemoryBytes, MinControlPlaneMemory):
+		add(CodeMemory, true, false, "memory: %s, enough for a worker; a control-plane member needs a %s machine", gb(c.MemoryBytes), gb(MinControlPlaneMemory))
 	default:
 		add(CodeMemory, true, false, "memory: %s", gb(c.MemoryBytes))
 	}
@@ -109,7 +110,9 @@ func Compatibility(c Candidate, primary netip.Prefix, req Requirements) []resour
 		}
 	}
 
-	if primary.IsValid() && !c.Adopting {
+	if primary.IsValid() && !c.Adopting && !subnetKnown(primary) {
+		add(CodeSubnet, true, false, "the primary's address (%s) carries no subnet, as on cloud networks: whether control-plane members share one network can't be checked here, and they must", primary)
+	} else if primary.IsValid() && !c.Adopting {
 		addr := c.Address
 		if !addr.IsValid() {
 			addr = addressIn(r.Addresses, primary)
@@ -227,6 +230,19 @@ func ParseAddress(s string) (netip.Prefix, error) {
 	a = a.Unmap()
 	return netip.PrefixFrom(a, a.BitLen()), nil
 }
+
+// subnetKnown reports whether an address's prefix says its subnet: a
+// host prefix (/32, /128), as cloud networks give a machine, says
+// nothing about which machines share its network (spec 031 T026, Google
+// Cloud).
+func subnetKnown(p netip.Prefix) bool { return p.Bits() < p.Addr().BitLen() }
+
+// hasMemory reports whether memory the machine reports (the kernel's
+// MemTotal) means a machine of at least min: the kernel and firmware
+// keep part of what's installed, so a 4 GB machine reports about 3.8
+// GB and an 8 GB one about 7.5 (spec 031 T026). Up to an eighth of min
+// below it still counts as min.
+func hasMemory(reported, min int64) bool { return reported >= min-min/8 }
 
 func gb(b int64) string { return fmt.Sprintf("%.1f GB", float64(b)/(1<<30)) }
 
