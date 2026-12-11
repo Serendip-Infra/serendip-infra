@@ -4874,3 +4874,21 @@ The text below is the T013 record.
     ignored (it could claim ha before).
 - **Revisit:** T027's measurements (the report's time on 3 nodes);
   when Serendip's control plane can run more than once (post v1).
+
+## RP-189 — The console's Nodes screens leave 4.2 KiB of the JS budget
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-11 (spec 031
+  T024).
+- **What:** the Nodes page, a Node's and a plan's pages, the node verbs
+  on Approvals and the `nodeHealth` rule form add 8.8 KiB gzipped: the
+  console's bundle goes from 163.0 to 171.8 KiB of the 176 KiB budget
+  (RP-164). Specs 033 (setup wizard) and 035 (console gaps) add screens
+  too, and won't fit in what's left.
+- **Also here:** `GET /v1/availability` lists the cluster's workloads
+  on every read with no cache (RP-188), so the console reads it when the
+  Nodes page opens, on "Read again", and every 10 minutes at most while
+  the page stays open; it isn't polled like the rest of the page.
+- **Revisit:** before spec 033's console work. Split rarely opened
+  screens into lazy chunks (RP-164's revisit: costs, insights, the AI
+  pages, and now Nodes), and count the first load's chunk against the
+  budget rather than every chunk together.

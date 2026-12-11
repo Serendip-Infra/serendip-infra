@@ -12,6 +12,7 @@ import { EmptyState, LoadingState, Notice } from "../components/States";
 import { findCondition, StatusText, type StatusKind } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
+import { nodeActions, roleText } from "../lib/nodes";
 import { action } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
@@ -46,10 +47,54 @@ export function ApprovalStatusText({ a }: { a: Approval }) {
   return <StatusText kind={kind}>{word}</StatusText>;
 }
 
-/** "Delete component web", and "and everything it owns" for a cascade. */
+/** "Delete component web" ("and everything it owns" for a cascade), "Join node n2 as worker", "Apply topology plan …". */
 export function actionText(a: Approval): string {
-  const t = a.spec.action.target;
-  return `Delete ${(t.kind ?? "").toLowerCase()} ${a.status.targetName ?? t.id ?? ""}${a.spec.action.cascade ? " and everything it owns" : ""}`;
+  const act = a.spec.action;
+  const t = act.target;
+  const name = a.status.targetName ?? t.id ?? "";
+  switch (act.verb) {
+    case "join":
+      return `Join node ${name}${act.role ? ` as ${roleText(act.role).toLowerCase()}` : ""}`;
+    case "drain":
+      return `Drain node ${name}`;
+    case "remove":
+      return `Remove node ${name}`;
+    case "apply":
+      return `Apply topology plan ${name}`;
+    default:
+      return `Delete ${(t.kind ?? "").toLowerCase()} ${name}${act.cascade ? " and everything it owns" : ""}`;
+  }
+}
+
+/** The action a person needs, themselves, to decide an approval (core/policy). */
+export function decideAction(a: Approval): string {
+  const act = a.spec.action;
+  switch (act.verb) {
+    case "join":
+    case "drain":
+    case "remove":
+      return nodeActions[act.verb];
+    case "apply":
+      return nodeActions.planApply;
+    default:
+      return action(act.target.kind ?? "", "delete");
+  }
+}
+
+/** What approving does, said before it's done. */
+function approveWords(a: Approval): string {
+  switch (a.spec.action.verb) {
+    case "join":
+      return `${actionText(a)}${a.spec.action.address ? ` on ${a.spec.action.address}` : ""}? Serendip installs the cluster on the machine once you approve.`;
+    case "drain":
+      return `${actionText(a)}? Its pods move to other machines, and it stays cordoned.`;
+    case "remove":
+      return `${actionText(a)}? It's checked again first; if anything changed that makes it unsafe, it fails and nothing is removed.`;
+    case "apply":
+      return `${actionText(a)}? Its steps run one at a time, each checked before the next.`;
+    default:
+      return `${actionText(a)}? Serendip carries it out at once if nothing changed since the request; if anything did, it fails and nothing is deleted.`;
+  }
 }
 
 /** An actor as people read it: "agent:am/a1" stays; "person:" is dropped. */
@@ -121,7 +166,7 @@ export function ApprovalList() {
   return (
     <>
       <PageHeader title="Approvals" meta={<UpdatedLine at={pending.updatedAt} now={now} />} />
-      <p className="state-body">Every delete is recorded here. Your roles approve what they allow at once; requests that need a person wait below.</p>
+      <p className="state-body">Every delete, and every machine's join, drain or removal and every topology plan run, is recorded here. Your roles approve what they allow at once; requests that need a person wait below.</p>
 
       <section className="section" aria-labelledby="approvals-pending">
         <h2 id="approvals-pending" className="section-title">
@@ -171,7 +216,9 @@ export function ApprovalDetail({ id }: { id: string }) {
   const approval = usePoll((s) => apiFetch<Approval>("GET", `/v1/approvals/${encodeURIComponent(id)}`, undefined, s), 3_000, `approval-${id}`);
   const session = usePoll((s) => apiFetch<SessionInfo>("GET", "/v1/session", undefined, s), 300_000, "approval-session");
   const target = approval.data?.spec.action.target ?? {};
-  const canDelete = usePermissions(target).can(action(target.kind ?? "", "delete"));
+  const nodeVerb = approval.data !== undefined && approval.data.spec.action.verb !== "delete";
+  // Node verbs are decided at the platform; a delete at its target.
+  const canDelete = usePermissions(nodeVerb ? {} : target).can(approval.data ? decideAction(approval.data) : action(target.kind ?? "", "delete"));
   const [deciding, setDeciding] = useState<"approve" | "reject">();
 
   if (approval.error) return <RequestError error={approval.error} what="approval" action={<Link to="/approvals">Back to approvals</Link>} />;
@@ -182,7 +229,7 @@ export function ApprovalDetail({ id }: { id: string }) {
   // Offered only to someone who may decide: not the requester, and allowed
   // the delete themselves (with a cascade, the server also checks below).
   const mayDecide = session.data === undefined || canDelete === undefined ? undefined : !isRequester && canDelete;
-  const reason = isRequester ? "You asked for this, so someone else decides it." : "Deciding needs your roles to allow this delete yourself.";
+  const reason = isRequester ? "You asked for this, so someone else decides it." : nodeVerb ? "Deciding needs your roles to allow this yourself." : "Deciding needs your roles to allow this delete yourself.";
   const d = st.decision;
 
   return (
@@ -285,12 +332,21 @@ export function ApprovalDetail({ id }: { id: string }) {
         </section>
       </div>
 
-      <section className="section" aria-labelledby="approval-radius">
-        <h2 id="approval-radius" className="section-title">
-          {st.phase === "Executed" ? "What it removed" : "What it removes"}
-        </h2>
-        {(st.blastRadius?.length ?? 0) === 0 ? <p className="state-body">Nothing recorded.</p> : <BlastRadius refs={st.blastRadius ?? []} caption="Resources this approval removes" />}
-      </section>
+      {nodeVerb ? (
+        <section className="section" aria-labelledby="approval-preview">
+          <h2 id="approval-preview" className="section-title">
+            What it does
+          </h2>
+          <PreviewView a={a} />
+        </section>
+      ) : (
+        <section className="section" aria-labelledby="approval-radius">
+          <h2 id="approval-radius" className="section-title">
+            {st.phase === "Executed" ? "What it removed" : "What it removes"}
+          </h2>
+          {(st.blastRadius?.length ?? 0) === 0 ? <p className="state-body">Nothing recorded.</p> : <BlastRadius refs={st.blastRadius ?? []} caption="Resources this approval removes" />}
+        </section>
+      )}
 
       <section className="section" aria-labelledby="approval-conditions">
         <h2 id="approval-conditions" className="section-title">
@@ -303,6 +359,30 @@ export function ApprovalDetail({ id }: { id: string }) {
     </>
   );
 }
+
+/** PreviewView: a node verb's or plan apply's effect as of the request (spec 031): never a guess for what couldn't be read. */
+function PreviewView({ a }: { a: Approval }) {
+  const p = a.status.preview;
+  const act = a.spec.action;
+  const target = act.target;
+  const link = target.kind === "TopologyPlan" ? `/nodes/plans/${encodeURIComponent(target.id ?? "")}` : `/nodes/${encodeURIComponent(target.id ?? "")}`;
+  const items: Array<[string, React.ReactNode]> = [[target.kind === "TopologyPlan" ? "Plan" : "Node", <Link to={link}>{st(a)}</Link>]];
+  if (act.role) items.push(["Role", roleText(act.role)]);
+  if (act.address) items.push(["Address", <span className="mono">{act.address}</span>]);
+  if (p?.consequence) items.push(["Control plane", p.consequence]);
+  if (p?.controlPlaneMembers !== undefined) items.push(["Control-plane members after", `${p.controlPlaneMembers}${p.faultTolerance !== undefined ? `, surviving the loss of ${p.faultTolerance}` : ""}`]);
+  if (p?.steps) items.push(["Steps", String(p.steps)]);
+  if (act.verb === "drain" || act.verb === "remove") items.push(["Pods it moves", p?.unknown?.includes("pods") ? "Couldn't be read" : (p?.pods?.length ?? 0) === 0 ? "None" : p!.pods!.join(", ")]);
+  if (act.verb === "remove") {
+    items.push(["Volumes whose data is lost", (p?.volumes?.length ?? 0) === 0 ? "None" : p!.volumes!.join(", ")]);
+    if ((act.acknowledgeVolumes?.length ?? 0) > 0) items.push(["Acknowledged by the requester", act.acknowledgeVolumes!.join(", ")]);
+  }
+  const unknown = (p?.unknown ?? []).filter((u) => u !== "pods");
+  if (unknown.length > 0) items.push(["Couldn't be read", unknown.join(", ")]);
+  return <KeyValueList items={items} />;
+}
+
+const st = (a: Approval) => a.status.targetName ?? a.spec.action.target.id ?? "";
 
 /** Decide confirms an approve or reject, with an optional comment, and shows the request. */
 function Decide({ approval, verb, onDone, onCancel }: { approval: Approval; verb: "approve" | "reject"; onDone: () => void; onCancel: () => void }) {
@@ -328,8 +408,10 @@ function Decide({ approval, verb, onDone, onCancel }: { approval: Approval; verb
     <div className="panel" role="group" aria-label={verb === "approve" ? "Confirm approving" : "Confirm rejecting"}>
       <p>
         {verb === "approve"
-          ? `${actionText(approval)}? Serendip carries it out at once if nothing changed since the request; if anything did, it fails and nothing is deleted.`
-          : `Reject this request? Nothing is deleted, and it can't be approved later.`}
+          ? approveWords(approval)
+          : approval.spec.action.verb === "join"
+            ? "Reject this request? Nothing is installed on the machine, and its agent's credential is refused from now on."
+            : `Reject this request? Nothing ${approval.spec.action.verb === "delete" ? "is deleted" : "changes"}, and it can't be approved later.`}
       </p>
       <TextField id="decision-comment" label="Comment" hint="Optional. Recorded with your decision." value={comment} onChange={(e) => setComment(e.target.value)} maxLength={1024} />
       {failure &&

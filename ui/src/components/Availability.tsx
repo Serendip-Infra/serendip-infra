@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import type { CapabilityReadiness } from "../api/types";
+import type { AvailabilityAnswer, CapabilityReadiness } from "../api/types";
 import { availability, availabilityWords } from "../lib/health";
+import { layerWord, levelWords, toleranceText } from "../lib/nodes";
 import { Link } from "../lib/router";
 import { StatusText } from "./Status";
 
@@ -61,5 +62,51 @@ export function AvailabilityGate({
       <p>{why}</p>
       {(state === "notInstalled" || state === "unavailable") && <Link to="/packages">See packages</Link>}
     </section>
+  );
+}
+
+/**
+ * LayerAvailability shows GET /v1/availability (spec 031 plan decision
+ * 14): each layer's level, how many machines it survives losing now, its
+ * summary and its per-item details, and what that makes every
+ * Environment. A layer the server couldn't read says so; nothing is
+ * claimed for it. High availability is said only when the server says ha.
+ */
+export function LayerAvailability({ answer }: { answer: AvailabilityAnswer }) {
+  const env = levelWords(answer.environment);
+  const unknown = answer.unknown ?? [];
+  return (
+    <>
+      <p>
+        Environments: <StatusText kind={env.kind}>{answer.environment === "ha" ? "Highly available" : "Single instance"}</StatusText>
+        {answer.reason && ` ${answer.reason}`}
+      </p>
+      <ul className="plain-list" aria-label="Availability per layer">
+        {answer.layers.map((l) => {
+          const unread = unknown.includes(l.layer);
+          const w = levelWords(l.level);
+          return (
+            <li key={l.layer} className="panel rows">
+              <div className="pipeline-head">
+                <h3 className="subsection-title">{layerWord[l.layer] ?? l.layer}</h3>
+                {unread ? <StatusText kind="unknown">Not read</StatusText> : <StatusText kind={w.kind}>{w.word}</StatusText>}
+              </div>
+              <p>
+                {l.summary}
+                {!unread && ` ${toleranceText(l.faultTolerance)}`}
+              </p>
+              {unread && <p className="field-hint">The cluster couldn't be read for this layer, so it isn't counted as surviving anything.</p>}
+              {(l.details?.length ?? 0) > 0 && (
+                <ul className="plain-list" aria-label={`${layerWord[l.layer] ?? l.layer}: details`}>
+                  {l.details!.map((d) => (
+                    <li key={d}>{d}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

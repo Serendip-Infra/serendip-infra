@@ -48,6 +48,7 @@ export function valueUnit(c: AlertCondition | undefined): string {
   if (!c) return "";
   if (c.type === "packageDisk" || c.type === "requestErrorRate") return "%";
   if (c.type === "requestLatency") return " ms";
+  if (c.type === "nodeHealth") return " min";
   if (c.type === "metric" && c.metric) {
     if (c.metric.as !== "value") return "%";
     return c.metric.metric === "cpu" ? "m" : " MiB";
@@ -62,7 +63,7 @@ export function formatValue(v: number, c: AlertCondition | undefined): string {
 }
 
 /** "CPU above 80% of its request for 5 minutes". */
-export function conditionText(c: AlertCondition): string {
+export function conditionText(c: AlertCondition, nodeNames?: Map<string, string>): string {
   switch (c.type) {
     case "metric": {
       const m = c.metric;
@@ -86,6 +87,12 @@ export function conditionText(c: AlertCondition): string {
       return c.requestLatency ? `p${c.requestLatency.percentile} request latency above ${formatValue(c.requestLatency.aboveMs, c)} over ${minutes(c.requestLatency.windowMinutes)}` : "Request latency";
     case "traceErrors":
       return c.traceErrors ? `More than ${c.traceErrors.above} traces with an error in ${minutes(c.traceErrors.windowMinutes)}` : "Traces with errors";
+    case "nodeHealth": {
+      const n = c.nodeHealth;
+      if (!n) return "Node health";
+      const which = n.nodeId ? `Node ${nodeNames?.get(n.nodeId) ?? n.nodeId}` : "Any joined node";
+      return `${which} unhealthy for ${minutes(n.forMinutes)}`;
+    }
     default:
       return String((c as { type: string }).type);
   }
@@ -104,6 +111,8 @@ export function ruleStateWords(r: AlertRule, now: Date): { kind: "ok" | "warn" |
       QueryFailed: "the last query failed",
       NotDeployed: "the component isn't deployed there",
       NoData: "there's no data yet",
+      NodeGone: "its Node left the cluster",
+      NotJoined: "no joined Node to watch yet",
     };
     // A refused condition's own words say what's missing, such as the tracing package (spec 025).
     const refused = r.status.activeReason === "ConditionRefused" ? r.status.conditions?.find((c) => c.type === "Evaluating")?.message : undefined;

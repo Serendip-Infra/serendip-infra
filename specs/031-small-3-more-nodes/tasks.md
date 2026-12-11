@@ -1388,6 +1388,66 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** `npm test` and `npm run build` in `ui/` pass; tests for
   approving a join as a worker, approving a plan, refusing removal of
   the primary, the invitation's command shown once.
+- **Done as (2026-12-11):** `ui/src/screens/Nodes.tsx` (`/nodes`,
+  `/nodes/{id}`, `/nodes/plans/{id}`; "Nodes" in the rail after
+  Platform), `ui/src/lib/nodes.ts`, `LayerAvailability` in
+  `ui/src/components/Availability.tsx`; node verbs in `Approvals.tsx`;
+  the `nodeHealth` rule in `Alerts.tsx`.
+  - **Join requests:** each Requested Node with its hardware, report,
+    compatibility (a blocking finding disables approving, with its
+    words) and recommendation. Choices: adopt in the cluster's role;
+    otherwise "Approve as worker", plus "Approve the plan" when the
+    recommendation names one. A new control-plane member is never
+    offered outside a plan. Approving **decides the approval the
+    server filed** (`POST /v1/approvals/{id}/approve`, found by
+    `?phase=Pending&targetKind=`) when it asks for the same role and
+    address, or the plan's own apply approval; otherwise it sends the
+    CLI's request (`POST /v1/approvals`, verb join or apply). The
+    buttons wait for those lists, so an early click can't file a
+    duplicate. Reject sends `rejectJoin` with an optional comment.
+  - **A Node's page:** cordon and uncordon (direct), drain and remove
+    (approval requests, with a reason; remove takes the volumes whose
+    loss is acknowledged); remove is disabled for the primary with the
+    reason. A 409 shows the server's own refusal (`ActionConfirm`'s new
+    `refusals`), not the stale-edit message.
+  - **Invitations:** create (name, 1–24 hours, note; validated before
+    sending, `ActionConfirm`'s new `disabled`), the command (or the
+    code with `commandNote`) shown once with Copy, held only in that
+    component's state; revoke an active one.
+  - **Plans:** a list, and a plan's steps with each one's state,
+    times and message, polled every 3 s; a failed plan shows the step it
+    stopped at, `clusterState`, the backup's path and "Restore after a
+    failed datastore conversion" (T025's heading); "Approve the plan"
+    while Proposed.
+  - **Availability:** each layer's level, tolerance, summary and
+    details; an `unknown` layer reads "Not read", and "Highly available"
+    appears only when the server says ha. Read on open, on "Read again"
+    and every 10 min at most (no server cache, RP-188).
+  - **Approvals:** "Join node n3 as worker", "Drain node …", "Remove
+    node …", "Apply topology plan …"; deciding is checked against the
+    verb's action at `/`; a "What it does" section shows the preview
+    (consequence, members after and their tolerance, pods, volumes,
+    steps, what couldn't be read) instead of a blast radius.
+  - **Alerts:** a "Node health" section on the Alerts page lists
+    `nodeHealth` rules and creates one with no owner and no Environment
+    (any joined Node, or one), "Unhealthy for, minutes"; conditions
+    name the Node; an Alert's "Where" names its Node; `NodeGone` and
+    `NotJoined` have words.
+  - **Beyond the plan:** the top banner and the Overview count only
+    machines in the cluster (`isMember`), not requests or removed
+    records; the many-nodes sentence points at Nodes instead of "doesn't
+    verify high availability yet". The Platform page shows each
+    Environment's `HighlyAvailable` reason.
+  - **Verified:** `corepack pnpm typecheck`, `test` (305, 23 new in
+    `screens/nodes.test.tsx` and `lib/nodes.test.ts`: approving a join
+    as a worker by deciding the filed approval, and by a request when
+    none matches; approving a plan from a join request and from its
+    page; removal of the primary refused with the reason; a remove's
+    acknowledged volumes and a 409's reason; the invitation's command
+    shown once, then gone; a blocked join; a Reader offered nothing; a
+    failed plan's state; the node rule form) and `build` pass. The
+    bundle is 171.8 of 176 KiB, +8.8 KiB (RP-189). Not run live: T026
+    and T027 use these screens on real machines.
 
 ## M7: Docs and live runs
 

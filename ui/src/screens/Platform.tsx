@@ -9,7 +9,7 @@ import { Guarded } from "../components/Guarded";
 import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { EmptyState, LoadingState } from "../components/States";
-import { ReadyStatus, StatusText } from "../components/Status";
+import { findCondition, ReadyStatus, StatusText } from "../components/Status";
 import { listPackages } from "../hooks/useOptional";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
@@ -239,7 +239,10 @@ export function PlatformPage() {
                             <tr key={env.metadata.id}>
                               <td>{env.metadata.name}</td>
                               <td>{!inPipeline ? "Not in the pipeline" : to.length > 0 ? to.join(", ") : "Nothing (last)"}</td>
-                              <td>{env.status.availability === "ha" ? "High availability" : env.status.availability === "single-instance" ? "Single instance" : "Not reported"}</td>
+                              <td>
+                                {env.status.availability === "ha" ? "High availability" : env.status.availability === "single-instance" ? "Single instance" : "Not reported"}
+                                {findCondition(env.status.conditions, "HighlyAvailable")?.message && <span className="field-hint"> {findCondition(env.status.conditions, "HighlyAvailable")!.message}</span>}
+                              </td>
                             </tr>
                           );
                         })}
