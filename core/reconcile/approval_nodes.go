@@ -198,7 +198,12 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 		return r.updateNode(n), fmt.Sprintf("%s joins as %s on %s next", name, roleText(act.Role), act.Address), nil
 
 	case resource.ApprovalVerbDrain:
-		if phase != resource.NodeJoined && phase != resource.NodeDraining {
+		if phase == resource.NodeDraining {
+			// Its end would be judged against this drain's start, not
+			// the one running: ask again once it ends.
+			return nil, "", notNow(ReasonStaleTarget, "%s is being drained already", name)
+		}
+		if phase != resource.NodeJoined {
 			return nil, "", notNow(ReasonStaleTarget, "%s is %s; only a joined Node is drained", name, phaseText(phase))
 		}
 		msg := fmt.Sprintf("%s is drained next", name)
@@ -347,9 +352,13 @@ func (r *ApprovalReconciler) nodeVerbOutcome(ctx context.Context, a resource.App
 	case resource.ApprovalVerbDrain:
 		// Only a Drained set since this drain was asked for counts: one
 		// left from an earlier drain says nothing about this one.
-		if c := findCondition(n.Status.Conditions, resource.NodeConditionDrained); c != nil && c.Status == resource.ConditionTrue &&
-			!c.LastTransitionTime.Before(a.Status.ExecutedAt) {
-			return reached(fmt.Sprintf("%s is drained", name))
+		if c := findCondition(n.Status.Conditions, resource.NodeConditionDrained); c != nil && !c.LastTransitionTime.Before(a.Status.ExecutedAt) {
+			switch {
+			case c.Status == resource.ConditionTrue:
+				return reached(fmt.Sprintf("%s is drained", name))
+			case c.Reason == ReasonPodsRemain:
+				return ended(fmt.Sprintf("%s wasn't drained: %s", name, c.Message))
+			}
 		}
 		switch phase {
 		case resource.NodeRemoved:
@@ -363,6 +372,11 @@ func (r *ApprovalReconciler) nodeVerbOutcome(ctx context.Context, a resource.App
 		// Removed, or records why it couldn't.
 		if phase == resource.NodeRemoved {
 			return reached(fmt.Sprintf("%s left the cluster", name))
+		}
+		// A removal refused when it started, or stopped on the way.
+		if c := findCondition(n.Status.Conditions, resource.NodeConditionRemoved); c != nil && c.Status == resource.ConditionFalse &&
+			(c.Reason == ReasonRemoveRefused || c.Reason == ReasonRemoveFailed) && !c.LastTransitionTime.Before(a.Status.ExecutedAt) {
+			return ended(fmt.Sprintf("%s wasn't removed: %s", name, c.Message))
 		}
 	}
 	return waiting(fmt.Sprintf("%s is %s", name, phaseText(phase)))

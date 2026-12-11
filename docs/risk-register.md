@@ -4755,3 +4755,73 @@ The text below is the T013 record.
 - **Revisit:** T021 (demotion and removal plans, `PlanDown`); T024/T027
   on real machines (timeouts, the promotion window); comparing claims in
   the final check if a promotion ever loses one.
+
+## RP-187 — Leaving: drain, removal and demotion
+
+- **Kind:** correctness / operations. **Status:** Accepted,
+  2026-12-11 (spec 031 T021).
+- **What:**
+  - **A drain ends cordoned.** Eviction passes every 10 s for up to
+    10 minutes; then the Node is Joined again and still cordoned, with
+    `Drained` True, or False naming up to five pods that wouldn't leave
+    (and how many more). Uncordoning is the person's. A drain doesn't
+    retry after its 10 minutes: ask again.
+  - **Removal order differs by role (beyond the plan, which says delete
+    then `leave` for both).** A worker's agent uninstalls first and its
+    cluster record goes after: deleted first, a still-running kubelet
+    would register the machine again within seconds. A control-plane
+    member's record goes first, while it's up, so its datastore member
+    leaves while the others keep a majority (T001, U3); it uninstalls
+    after, and its record is deleted again if it showed up once more.
+    Seen only with the fake cluster so far: T026 checks both orders on
+    Google Cloud.
+  - **A dead machine is removed without its uninstall.** When the
+    cluster shows it not Ready (or doesn't list it), the drain is skipped
+    and its pods go when its record is deleted. When its agent is silent
+    (no heartbeat for 90 s), `leave` isn't asked for (or a Pending one is
+    failed), the removal goes on, and the `Removed` condition says to
+    uninstall the cluster's software by hand before the machine is used
+    again. Its credential is revoked either way.
+  - **Bounds.** A whole removal has 30 minutes (drain, member departure,
+    uninstall); a Claimed operation keeps its own timeouts (RP-184).
+    Stopped during the drain, the Node is Joined again and cordoned;
+    stopped later, it's `Failed` ("may be partly out of the cluster").
+    Either way `Removed=False` says why, and the approval settles
+    NotReached.
+  - **Removed is final.** The credential is revoked and the heartbeats
+    forgotten in the pass that writes `Removed`, and again (no-ops) on
+    later passes, which write nothing. `spec.remove` stays set on the
+    record.
+  - **PlanDown waits for a settled cluster.** It's proposed when the
+    member count is even and no machine waits to make it odd, but not
+    while a plan runs, a Node joins or is being removed, or a `Failed`
+    Node the cluster knows is left: such a Node may or may not be a
+    member, so the count isn't known until a person removes it. It
+    demotes an unhealthy member first, else the weakest; never the
+    primary.
+  - **Demotion's window.** Like a promotion (RP-186): drained, its
+    record and datastore member gone, uninstalled, then joined as a
+    worker with a fresh token. Its pods move, and it's off the cluster
+    for the minutes the worker install takes.
+  - **A plan's remove step** hands the Node to the same removal, with
+    the plan's apply approval as its authority and no volume
+    acknowledged: a Node holding local volumes is refused. No planner
+    proposes one yet.
+  - **Restarts don't count against a bound.** A drain's 10 minutes and a
+    removal's 30 count from the later of its start and `serendipd`'s
+    own start: time the server was down isn't the drain's fault. A
+    server restarting over and over stretches a removal, never fails it
+    early. Reads that keep failing before a removal starts (the volumes,
+    the cluster) refuse it after 5 minutes from its approval.
+  - **The member count is an upper bound.** After a member's record is
+    deleted, the removal (and a demotion) waits until the cluster shows
+    no more members than the other control-plane Nodes that may hold one
+    (joined, joining, failed or being removed). It can't wait for an
+    exact count: a Failed Node may or may not be a member.
+  - **A skipped uninstall stays skipped.** Once the removal failed a
+    `leave` for a silent agent (or the Node reconciler timed it out), a
+    returning agent doesn't fail the removal: it finishes, with the
+    by-hand note.
+- **Revisit:** T026 (both removal orders and a demotion on real
+  machines; whether a removed server registers again); T027 (drain
+  timings).

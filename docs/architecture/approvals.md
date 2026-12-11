@@ -231,6 +231,17 @@ every ref is gone from the store and sets `Verified` True and the approval
 `settled`. Its claim covers records and approval-driven clean-up only.
 Workload teardown is still reported by each kind's own reconciler.
 
+**The node verbs (spec 031).** `join`, `drain`, `remove` and `apply`
+write desired state; the Node reconciler or the plan runner carries it
+out, and the approval checks the target every 30 s until it ends.
+`Verified` True when it reached the verb's end (joined, drained,
+removed, the plan succeeded); False and settled (`NotReached`) when it
+ended elsewhere: a drain whose pods wouldn't leave (`Drained`
+`PodsRemain`), a removal refused when it started or stopped on the way
+(`Removed` `RemoveRefused` or `RemoveFailed`), a failed or superseded
+plan. Only an end recorded since the approval executed counts. A drain
+asked while one runs fails as stale.
+
 ## Reading approvals
 
 - `GET /v1/approvals/{id}`: needs **read on the target's kind at the

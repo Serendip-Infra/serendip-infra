@@ -34,6 +34,10 @@ const NodeStartGrace = NodeHeartbeatTimeout
 // didn't come back from) reaches it.
 const ClaimedOperationTimeout = 10 * time.Minute
 
+// agentStoppedText begins the error of an operation failed because its
+// agent went silent (the leave flow reads it).
+const agentStoppedText = "the agent stopped reporting"
+
 // ClaimedOperationLimit is how long a Claimed operation may go without
 // progress even while its agent keeps sending heartbeats: an agent stuck
 // in a step (a hung install) still calls in. The slowest step, a
@@ -131,11 +135,11 @@ func (r *NodeReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) e
 		return err
 	}
 	phase := n.Status.Phase
-	if phase == resource.NodeRejected {
+	if phase == resource.NodeRejected || phase == resource.NodeRemoved {
 		return r.settleRejected(ctx, n)
 	}
-	// A Node from before spec 031 (hardware only), or one that's done.
-	if phase == "" || phase == resource.NodeRemoved {
+	// A Node from before spec 031 (hardware only).
+	if phase == "" {
 		return nil
 	}
 	now := r.now().UTC()
@@ -147,11 +151,12 @@ func (r *NodeReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) e
 	// observations again, reading the cluster only once.
 	pass := &nodePass{}
 	for try := 1; ; try++ {
-		before := cloneNodeStatus(n.Status)
+		before, spec := cloneNodeStatus(n.Status), n.Spec
 		obsErr := r.observe(ctx, &n, now, pass)
 		joinErr := r.joinStep(ctx, &n, now, pass)
-		if reflect.DeepEqual(before, n.Status) {
-			return firstErr(obsErr, opErr, joinErr)
+		leaveErr := r.leaveStep(ctx, &n, now, pass)
+		if reflect.DeepEqual(before, n.Status) && reflect.DeepEqual(spec, n.Spec) {
+			return firstErr(obsErr, opErr, joinErr, leaveErr)
 		}
 		_, err := r.nodes.Update(ctx, n)
 		if errors.Is(err, store.ErrConflict) {
@@ -172,7 +177,7 @@ func (r *NodeReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) e
 				return err
 			}
 		}
-		return firstErr(obsErr, opErr, joinErr)
+		return firstErr(obsErr, opErr, joinErr, leaveErr)
 	}
 }
 
@@ -186,6 +191,11 @@ type nodePass struct {
 	read     bool
 	machines []ClusterNode
 	err      error
+	// evicted holds this pass's eviction answer: a write retried after a
+	// lost one doesn't ask the cluster again.
+	evicted   bool
+	remaining []PodRef
+	evictErr  error
 }
 
 // firstErr is the first real error; failing that, the soonest requeue
@@ -300,6 +310,10 @@ func (r *NodeReconciler) observeCluster(ctx context.Context, n *resource.Node, n
 		if st.Membership != nil {
 			st.Membership.Member = false
 		}
+	}
+	if !found && st.Phase == resource.NodeRemoving {
+		// Its record was deleted on purpose: it isn't unhealthy.
+		judge = false
 	}
 	if !judge {
 		return nil
@@ -516,7 +530,7 @@ func (r *NodeReconciler) timeOutOperations(ctx context.Context, n resource.Node,
 		var why string
 		switch {
 		case now.Sub(last) > ClaimedOperationTimeout:
-			why = fmt.Sprintf("the agent stopped reporting: no progress or heartbeat since %s (over %s)",
+			why = fmt.Sprintf(agentStoppedText+": no progress or heartbeat since %s (over %s)",
 				last.UTC().Format(time.RFC3339), ClaimedOperationTimeout)
 		case now.Sub(moved) > ClaimedOperationLimit:
 			why = fmt.Sprintf("the agent reported no progress since %s (over %s) though it still calls in",

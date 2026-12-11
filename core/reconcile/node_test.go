@@ -30,6 +30,7 @@ type fakeNodeCluster struct {
 	objects   []reconcile.ObjectRef
 	objectErr error
 	evictLeft []reconcile.PodRef
+	evictErr  error
 	evicted   []string
 	deleted   []string
 }
@@ -40,7 +41,7 @@ func (c *fakeNodeCluster) ManagedObjects(context.Context) (reconcile.Snapshot, e
 
 func (c *fakeNodeCluster) Evict(ctx context.Context, name string, _ []string) ([]reconcile.PodRef, error) {
 	c.evicted = append(c.evicted, name+" by "+audit.ActorFrom(ctx))
-	return c.evictLeft, nil
+	return c.evictLeft, c.evictErr
 }
 
 func (c *fakeNodeCluster) DeleteNode(ctx context.Context, name string) error {

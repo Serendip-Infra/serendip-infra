@@ -223,8 +223,7 @@ func (pi planInventory) withIDs(spec resource.TopologyPlanSpec) (resource.Topolo
 }
 
 // planKey says what a plan is for: the machine it joins to the control
-// plane. Plans that join none (none is proposed yet: demotion is T021's)
-// share one key.
+// plane. Plans that join none (PlanDown's demotion) share one key.
 func planKey(spec resource.TopologyPlanSpec) string {
 	for _, s := range spec.Steps {
 		if s.Action == resource.PlanJoinControlPlane {
@@ -239,8 +238,9 @@ func planKey(spec resource.TopologyPlanSpec) string {
 // superseded once its inventory has moved on. A Node waiting to join
 // carries its plan's ID in its recommendation.
 //
-// The plan back to an odd count after a removal (PlanDown) isn't
-// proposed until its demote step can run (T021).
+// With no machine waiting to join and an even count of members (after a
+// removal), it proposes PlanDown's demotion, but not while the cluster is
+// changing: a plan running, or a machine joining or being removed.
 func (r *TopologyReconciler) propose(ctx context.Context) error {
 	all, err := r.c.Nodes.List(ctx, store.ListOptions{})
 	if err != nil {
@@ -267,6 +267,20 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 	plans, err := r.c.Plans.List(ctx, store.ListOptions{})
 	if err != nil {
 		return err
+	}
+	if _, ok := joinedPrimary(all); ok && len(desired) == 0 && !changing(all, plans) {
+		// An even count with no machine waiting to make it odd: back down
+		// to an odd one (plan decision 12).
+		spec, err := topology.PlanDown(pi.inv, "")
+		switch {
+		case err == nil:
+			if spec, err = pi.withIDs(spec); err != nil {
+				return err
+			}
+			desired[planKey(spec)] = spec
+		case !errors.Is(err, topology.ErrNothingToPlan) && !errors.Is(err, topology.ErrRefused):
+			return err
+		}
 	}
 	have := map[string]resource.TopologyPlan{}
 	var errs []error
@@ -332,6 +346,27 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 	return firstErr(errs...)
 }
 
+// changing reports whether the cluster is mid-change: a plan running, or
+// a Node joining, being removed, or asked to be. An even count then is
+// passing (an HA plan's step 5, a removal's member gone before its Node).
+// A Failed Node the cluster knows counts too: it may be a member or not,
+// so the count isn't known until a person settles it (removes it).
+func changing(all []resource.Node, plans []resource.TopologyPlan) bool {
+	for _, p := range plans {
+		if p.Status.Phase == resource.PlanRunning {
+			return true
+		}
+	}
+	for _, n := range all {
+		if n.Status.Phase == resource.NodeJoining || n.Status.Phase == resource.NodeRemoving ||
+			(n.Spec.Remove && n.Status.Phase != resource.NodeRemoved) ||
+			(n.Status.Phase == resource.NodeFailed && n.Status.ClusterName != "") {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *TopologyReconciler) supersede(ctx context.Context, p resource.TopologyPlan) error {
 	if err := resource.PlanTransition(p.Status.Phase, resource.PlanSuperseded); err != nil {
 		return err
@@ -347,10 +382,13 @@ func (r *TopologyReconciler) supersede(ctx context.Context, p resource.TopologyP
 func (r *TopologyReconciler) create(ctx context.Context, spec resource.TopologyPlanSpec, pi planInventory) (resource.TopologyPlan, error) {
 	name := string(spec.Goal)
 	for _, s := range spec.Steps {
-		if s.Action == resource.PlanJoinControlPlane {
+		if s.Action == resource.PlanJoinControlPlane || s.Action == resource.PlanDemote {
 			for nm, n := range pi.byName {
 				if n.Metadata.ID == s.NodeID {
 					name = fmt.Sprintf("%s for %s", spec.Goal, nm)
+					if s.Action == resource.PlanDemote {
+						name = fmt.Sprintf("%s: demote %s", spec.Goal, nm)
+					}
 				}
 			}
 		}
@@ -613,6 +651,10 @@ func (r *TopologyReconciler) step(ctx context.Context, p *resource.TopologyPlan,
 		return r.joinMember(ctx, p, s, res)
 	case resource.PlanPromote:
 		return r.promote(ctx, p, s, res)
+	case resource.PlanDemote:
+		return r.demote(ctx, p, s, res)
+	case resource.PlanRemove:
+		return r.removeStep(ctx, p, s, res)
 	case resource.PlanFinalCheck:
 		return r.finalCheck(ctx, p)
 	}
@@ -640,6 +682,12 @@ func clusterState(s resource.PlanStep, p resource.TopologyPlan) string {
 		return "if the drain didn't finish, the worker is still in the cluster, cordoned: make it schedulable again to go back. " +
 			"Past the drain, the machine may be out of the cluster, or a member already: check the cluster's members; " +
 			"with two members the cluster stops if either is lost, so remove one, or finish the promotion by hand (operations.md)"
+	case resource.PlanDemote:
+		return "if the drain didn't finish, the member is still in the cluster, cordoned: make it schedulable again to go back. " +
+			"Past the drain, the machine may be out of the cluster, or rejoining as a worker: check the cluster's members, " +
+			"then remove the Node, or finish the demotion by hand (operations.md)"
+	case resource.PlanRemove:
+		return "the Node's Removed condition says how far its removal got"
 	case resource.PlanFinalCheck:
 		return "every step ran; the final check found the cluster not as planned: see the step's message"
 	}
@@ -935,67 +983,87 @@ func (r *TopologyReconciler) joinMember(ctx context.Context, p *resource.Topolog
 		return r.waitFor(res.StartedAt, "the cluster API's port, the primary's address and its cluster version must be known"), nil
 	}
 
+	join, out, joined, err := r.tokenThenJoin(ctx, p, s, n, primary, resource.OpReadServerToken, resource.OpJoinServer,
+		func() (map[string]string, error) {
+			settings, err := reportedSettings(ctx, r.c.OpsFor, primary.Metadata.ID)
+			if err != nil || settings == "" {
+				return nil, err
+			}
+			return map[string]string{"settings": settings}, nil
+		})
+	if !joined {
+		return out, err
+	}
+	return r.verifyMember(ctx, p, n, primary, all, join)
+}
+
+// tokenThenJoin runs a join through a plan step: tokenType on the primary
+// (the token waits in serendipd's memory), then joinType on n, which
+// claims it. joined is true once the join operation succeeded; the
+// caller checks it from the cluster's side. extra adds parameters to the
+// join beyond the version, the server and the address.
+func (r *TopologyReconciler) tokenThenJoin(ctx context.Context, p *resource.TopologyPlan, s resource.PlanStep, n, primary resource.Node,
+	tokenType, joinType resource.NodeOperationType, extra func() (map[string]string, error)) (resource.NodeOperation, stepOutcome, bool, error) {
+	var none resource.NodeOperation
 	tokens, err := r.planOps(ctx, primary.Metadata.ID, *p, s.N)
 	if err != nil {
-		return stepOutcome{}, err
+		return none, stepOutcome{}, false, err
 	}
 	tokens = slices.DeleteFunc(tokens, func(op resource.NodeOperation) bool {
-		return op.Spec.Type != resource.OpReadServerToken || op.Spec.Params["forNode"] != n.Metadata.ID
+		return op.Spec.Type != tokenType || op.Spec.Params["forNode"] != n.Metadata.ID
 	})
 	mine, err := r.planOps(ctx, n.Metadata.ID, *p, s.N)
 	if err != nil {
-		return stepOutcome{}, err
+		return none, stepOutcome{}, false, err
 	}
-	join, hasJoin := lastOf(mine, resource.OpJoinServer)
-	askToken := func(why string) (stepOutcome, error) {
+	join, hasJoin := lastOf(mine, joinType)
+	askToken := func(why string) (resource.NodeOperation, stepOutcome, bool, error) {
 		if len(tokens) >= maxJoinTokenAsks {
-			return stepFailed("%s, and the server token was read %d times already", why, len(tokens)), nil
+			return join, stepFailed("%s, and %d %s operations were asked for already", why, len(tokens), tokenType), false, nil
 		}
-		if err := r.createOp(ctx, primary, resource.OpReadServerToken, map[string]string{"forNode": n.Metadata.ID}, *p, s.N); err != nil {
-			return stepOutcome{}, err
+		if err := r.createOp(ctx, primary, tokenType, map[string]string{"forNode": n.Metadata.ID}, *p, s.N); err != nil {
+			return join, stepOutcome{}, false, err
 		}
-		return going("the primary reads the cluster's server token for %s", n.Metadata.Name), nil
+		return join, going("the primary makes the join token for %s (%s)", n.Metadata.Name, tokenType), false, nil
 	}
 	if hasJoin {
 		switch join.Status.Phase {
 		case resource.OpFailed:
-			return stepFailed("joinServer on %s failed: %s", n.Metadata.Name, join.Status.Error), nil
+			return join, stepFailed("%s on %s failed: %s", joinType, n.Metadata.Name, join.Status.Error), false, nil
 		case resource.OpSucceeded:
-			return r.verifyMember(ctx, p, n, primary, all, join)
+			return join, stepOutcome{}, true, nil
 		case resource.OpClaimed:
-			return going("joinServer on %s: %s", n.Metadata.Name, lastProgress(join, "installing")), nil
+			return join, going("%s on %s: %s", joinType, n.Metadata.Name, lastProgress(join, "installing")), false, nil
 		}
 	}
-	token, hasToken := lastOf(tokens, resource.OpReadServerToken)
+	token, hasToken := lastOf(tokens, tokenType)
 	switch {
 	case !hasToken:
 		return askToken("")
 	case token.Status.Phase == resource.OpFailed:
-		return askToken("reading the server token failed (" + token.Status.Error + ")")
+		return askToken(fmt.Sprintf("%s failed (%s)", tokenType, token.Status.Error))
 	case token.Status.Phase == resource.OpPending:
-		return r.untaken(token, primary), nil
+		return join, r.untaken(token, primary), false, nil
 	case token.Status.Phase != resource.OpSucceeded:
-		return going("the primary reads the cluster's server token for %s", n.Metadata.Name), nil
+		return join, going("the primary makes the join token for %s (%s)", n.Metadata.Name, tokenType), false, nil
 	}
 	if !hasJoin {
 		params := map[string]string{"version": primary.Status.ClusterVersion,
 			"server": "https://" + net.JoinHostPort(primary.Spec.Address, r.c.ClusterAPIPort), "address": n.Spec.Address}
-		settings, err := reportedSettings(ctx, r.c.OpsFor, primary.Metadata.ID)
+		more, err := extra()
 		if err != nil {
-			return stepOutcome{}, err
+			return join, stepOutcome{}, false, err
 		}
-		if settings != "" {
-			params["settings"] = settings
+		maps.Copy(params, more)
+		if err := r.createOp(ctx, n, joinType, params, *p, s.N); err != nil {
+			return join, stepOutcome{}, false, err
 		}
-		if err := r.createOp(ctx, n, resource.OpJoinServer, params, *p, s.N); err != nil {
-			return stepOutcome{}, err
-		}
-		return going("%s joins the control plane", n.Metadata.Name), nil
+		return join, going("%s on %s asked", joinType, n.Metadata.Name), false, nil
 	}
-	if tokenLost(r.c.TokenHeld, n.Metadata.ID, resource.OpJoinServer, token, r.now()) {
-		return askToken("the server token was lost before the machine claimed it (serendipd restarted, or it expired)")
+	if tokenLost(r.c.TokenHeld, n.Metadata.ID, joinType, token, r.now()) {
+		return askToken("the join token was lost before the machine claimed it (serendipd restarted, or it expired)")
 	}
-	return r.untaken(join, n), nil
+	return join, r.untaken(join, n), false, nil
 }
 
 // verifyMember checks a member's join from the cluster's side and, once
@@ -1072,29 +1140,8 @@ func (r *TopologyReconciler) promote(ctx context.Context, p *resource.TopologyPl
 			if w.Status.Phase != resource.NodeJoined || w.Spec.Role != resource.NodeRoleWorker {
 				return stepFailed("%s is %s as %s, not a joined worker", w.Metadata.Name, phaseText(w.Status.Phase), roleText(w.Spec.Role)), nil
 			}
-			if w.Spec.IsSchedulable() {
-				off := false
-				if err := r.changeNode(ctx, w.Metadata.ID, func(n *resource.Node) bool { n.Spec.Schedulable = &off; return true }); err != nil {
-					return stepOutcome{}, err
-				}
-				return going("%s is cordoned", w.Metadata.Name), nil
-			}
-			if w.Status.ClusterName == "" {
-				return stepFailed("the cluster has no record of %s to drain", w.Metadata.Name), nil
-			}
-			if c := findCondition(w.Status.Conditions, resource.NodeConditionSchedulable); c == nil || c.Status != resource.ConditionFalse {
-				return r.waitFor(res.StartedAt, "the cluster hasn't cordoned %s yet", w.Metadata.Name), nil
-			}
-			remaining, err := r.c.Cluster.Evict(ctx, w.Status.ClusterName, nil)
-			if err != nil {
-				return stepOutcome{}, clusterErr(err)
-			}
-			if len(remaining) > 0 {
-				var names []string
-				for _, pod := range remaining {
-					names = append(names, fmt.Sprintf("%s (%s)", pod, pod.Reason))
-				}
-				return r.waitFor(res.StartedAt, "%d pods haven't left %s: %s", len(remaining), w.Metadata.Name, strings.Join(names, ", ")), nil
+			if out, drained, err := r.planDrain(ctx, w, res); !drained {
+				return out, err
 			}
 			now := r.now().UTC()
 			if err := r.changeNode(ctx, w.Metadata.ID, func(n *resource.Node) bool {

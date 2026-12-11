@@ -233,6 +233,10 @@ const (
 	// runs (reason InProgress) or once it stopped (JoinFailed), True once
 	// the cluster shows the machine as asked.
 	NodeConditionJoined = "Joined"
+	// NodeConditionRemoved: where the machine's removal is. False while
+	// it runs (InProgress) or once it was refused or stopped, True once
+	// the machine left the cluster.
+	NodeConditionRemoved = "Removed"
 )
 
 // ValidateNodeSpec checks a Node's spec as the server writes it.

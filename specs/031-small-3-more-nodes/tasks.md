@@ -1209,6 +1209,75 @@ opened as one paced batch, sub-issues of epic #72.
   T010 reviews); `Evict` and `DeleteNode` are called only from the
   reconcile path, under the engine's audit identity, with passes
   repeated until none is left or 10 minutes pass (T017, RP-183).
+- **Done as (2026-12-11):** `core/reconcile/nodeleave.go`.
+  - **Drain** (the Node reconciler): `Joined` → `Draining`, cordoned,
+    one eviction pass every 10 s (with the approval's acknowledged
+    volumes), for up to 10 minutes; then `Joined` again and still
+    cordoned (`spec.schedulable` false: uncordon is the person's), with
+    `Drained` True, or False `PodsRemain` naming up to five pods (or the
+    cluster's refusal).
+  - **Remove:** `CheckRemove` again when it starts (refused →
+    `Removed=False RemoveRefused`, nothing touched); `Removing`; drained
+    unless the cluster shows it not Ready; then, for a worker, `leave`
+    and its cluster record deleted; for a control-plane member, its
+    record deleted first (its datastore member goes, U3), the members
+    shown at most the other control-plane Nodes, then `leave` and the
+    record again if listed; then the credential revoked, heartbeats
+    `Forget`ed, `Removed`, `Removed=True`. A silent agent's `leave` is
+    skipped and the condition says to uninstall by hand. Stopped in the
+    drain: `Joined`, cordoned; later: `Failed`. Either way
+    `Removed=False RemoveFailed`, and pending operations are failed. A
+    whole removal has 30 minutes. A `Removed` Node is settled like a
+    `Rejected` one (revoke and `Forget`, no write).
+  - **Approvals:** a drain settles on `PodsRemain`, a remove on
+    `RemoveRefused`/`RemoveFailed`, only when recorded since it
+    executed; a drain asked while one runs fails as stale.
+  - **The runner:** `demote` (drain, record and member deleted, `leave`
+    as a member, `issueJoinToken` → `joinWorker`, checked as a worker
+    from the cluster's side) and `remove` (hands the Node to its
+    removal, with the plan's apply approval as the authority and no
+    volumes acknowledged). `planDrain` is shared with the promotion and
+    `tokenThenJoin` with the control-plane join. The planner proposes
+    `PlanDown` when the count is even, no machine waits to make it odd,
+    and nothing is changing (a plan running, a Node joining or being
+    removed, a `Failed` Node the cluster knows).
+  - `serendipd` passes `LocalVolumes` to the Node reconciler too.
+  - **Beyond the plan:** a worker uninstalls before its record is
+    deleted (deleted first, its kubelet registers it again); a
+    control-plane member keeps the plan's order. RP-187.
+  - **Reviews:**
+    - contract-guardian: PASS. Fixed 1 (no credential revoker refuses
+      the removal up front) and 2 (one member count, `membersBut`).
+      Left as is: 3 (a restart restarts the bound: RP-187), 4 (an
+      agent's state is unknown only for the 90 s start grace, not 30
+      minutes), 5 (the reconciler clears the request fields by design,
+      as T020's promotion sets `spec.schedulable`), 6 (cluster-side
+      calls are named in the log and conditions, as RP-186).
+    - go-reviewer, 12 items. Fixed 1 (a drain with failing evictions
+      ends at 10 minutes; "never cordoned" worded apart), 2 (both
+      drain bounds from the later of the start and the process start),
+      3 (the member wait is an upper bound, counting joining, failed and
+      removing members), 4 (a skipped `leave` stays skipped; a default
+      for other phases), 5 (reads failing before a removal starts refuse
+      it after 5 minutes), 6 (a second drain while one runs fails as
+      stale), 7 (one eviction call per pass, kept across a write retry),
+      9 (one operations read in `demote`), 10 (the transition-time rule
+      commented at `restartCondition`), 11 (a plan's removal takes no
+      acknowledged volumes), 12 (tests below). 8 needs nothing:
+      operations are read before they're created.
+  - Verified: `go test ./core/... ./api/... ./cmd/... ./providers/...
+    ./mcp/... ./agent/...` pass; `go vet`; `check-imports.sh` clean.
+    `core/reconcile/nodeleave_test.go` (12 tests, through the real
+    approval executor, Node reconciler and plan runner with a fake
+    agent and cluster): a drain to its end and to its timeout; failing
+    evictions; a second drain; a worker removed in order (evict, `leave`,
+    record, revoke, `Forget`, no write after); `CheckRemove` again
+    before the drain, then with the volume acknowledged; a failed
+    uninstall; a dead machine; the drain timing out inside a removal,
+    with a restart not counted; a skipped uninstall kept; an old refusal
+    not settling a new approval; a member removed (record before
+    `leave`), then `PlanDown` proposed and run to one member; a plan's
+    remove step. Evictions and deletions are made as the engine.
 
 ### T022 [P]: `nodeHealth` alert condition
 

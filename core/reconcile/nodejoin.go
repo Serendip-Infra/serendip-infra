@@ -38,9 +38,9 @@ import (
 // A control-plane member joins only as a step of an applied topology plan
 // (decision 9, path 3), never through a plain join approval.
 
-// NodeJoin is what the join flow needs beyond the Node reconciler's own
-// stores. Without it (WithJoin) the reconciler leaves join requests and
-// joins alone.
+// NodeJoin is what the join and leave flows need beyond the Node
+// reconciler's own stores. Without it (WithJoin) the reconciler leaves
+// join requests, joins, drains and removals alone.
 type NodeJoin struct {
 	Approvals store.Store[resource.ApprovalSpec, resource.ApprovalStatus]
 	// ApprovalsFor lists the approvals whose target is the resource,
@@ -62,9 +62,12 @@ type NodeJoin struct {
 	// control-plane member: a worker joins through the primary's. Empty:
 	// no worker can join (the join waits, saying why).
 	ClusterAPIPort string
+	// LocalVolumes is checked again when a removal starts (nodeleave.go).
+	// Nil refuses every removal, as in NodeVerbs.
+	LocalVolumes LocalVolumesFunc
 }
 
-// WithJoin turns the join flow on.
+// WithJoin turns the join and leave flows on.
 func (r *NodeReconciler) WithJoin(j NodeJoin) *NodeReconciler {
 	r.join = &j
 	return r
@@ -147,8 +150,9 @@ func JoinPreview(joined []resource.Node, name string, role resource.NodeRole) *r
 	return out
 }
 
-// settleRejected revokes a rejected Node's credential and forgets its
-// heartbeats. Both are no-ops once done, so a resync writes nothing.
+// settleRejected revokes a rejected (or removed) Node's credential and
+// forgets its heartbeats. Both are no-ops once done, so a resync writes
+// nothing.
 func (r *NodeReconciler) settleRejected(ctx context.Context, n resource.Node) error {
 	r.heartbeats.Forget(n.Metadata.ID)
 	if r.join == nil || r.join.RevokeCredential == nil {
@@ -159,7 +163,7 @@ func (r *NodeReconciler) settleRejected(ctx context.Context, n resource.Node) er
 		return fmt.Errorf("revoking %s's credential: %w", n.Metadata.Name, err)
 	}
 	if revoked {
-		r.logf("serendipd: node %s (%s) was rejected; its credential is revoked", n.Metadata.Name, n.Metadata.ID)
+		r.logf("serendipd: node %s (%s) is %s; its credential is revoked", n.Metadata.Name, n.Metadata.ID, phaseText(n.Status.Phase))
 	}
 	return nil
 }

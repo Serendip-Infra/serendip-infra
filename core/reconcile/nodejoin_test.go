@@ -43,6 +43,8 @@ type joinFixture struct {
 	tokens  map[string]bool
 	revoked []string
 	logs    []string
+	// volumes are the bound local volumes on each Node, by Node ID.
+	volumes map[string][]string
 }
 
 func newJoinFixture(t *testing.T) *joinFixture {
@@ -58,7 +60,8 @@ func newJoinFixture(t *testing.T) *joinFixture {
 	}
 	f := &joinFixture{t: t, ctx: audit.WithActor(ctx, reconcile.ActorName), db: db, ns: sqlite.NewNodeStores(db, nil),
 		cluster: &fakeNodeCluster{}, hb: reconcile.NewNodeHeartbeats(), now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC),
-		tokens: map[string]bool{}}
+		tokens: map[string]bool{}, volumes: map[string][]string{}}
+	localVolumes := func(_ context.Context, id string) ([]string, error) { return f.volumes[id], nil }
 	f.approvals = sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval)
 	clock := func() time.Time { return f.now }
 	exists := func(ctx context.Context, kind resource.Kind, id string) (bool, error) {
@@ -69,7 +72,7 @@ func newJoinFixture(t *testing.T) *joinFixture {
 		return nil
 	}
 	f.ar = reconcile.NewApprovalReconciler(f.approvals, del, nil, exists, clock).WithNodeVerbs(reconcile.NodeVerbs{
-		Atomic: sqlite.NewDB(db), Approvals: f.approvals, Nodes: f.ns.Nodes, Plans: f.ns.Plans})
+		Atomic: sqlite.NewDB(db), Approvals: f.approvals, Nodes: f.ns.Nodes, Plans: f.ns.Plans, LocalVolumes: localVolumes})
 	opsFor := func(ctx context.Context, id string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return sqlite.NodeOperationsFor(ctx, db, id, phases...)
 	}
@@ -92,6 +95,7 @@ func newJoinFixture(t *testing.T) *joinFixture {
 			Requirements:   topology.Requirements{MinKernel: "5.10"},
 			TokenHeld:      func(forNode string, _ resource.NodeOperationType) bool { return f.tokens[forNode] },
 			ClusterAPIPort: "6443",
+			LocalVolumes:   localVolumes,
 		})
 	return f
 }

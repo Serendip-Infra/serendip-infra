@@ -143,7 +143,7 @@ func run() error {
 	nodeStores := sqlite.NewNodeStores(db, bus)
 	volumes := localVolumes(nodeStores.Nodes, compute)
 	registerApprovals(db, bus, engine, secretReconciler, platformCleaners, nodeStores, volumes)
-	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, heartbeats, channel); err != nil {
+	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, volumes, heartbeats, channel); err != nil {
 		return err
 	}
 	if len(agentIssuers) > 0 {
@@ -367,10 +367,11 @@ func newReconcileEngine(db *sql.DB, bus event.Bus) *reconcile.Engine {
 }
 
 // registerNodes wires the Node reconciler (spec 031 T018): health, the
-// cordon and settings drift, read through the Compute capability
-// (compute nil: no cluster, so what the cluster says stays Unknown).
+// cordon and settings drift, joins (T019), drains and removals (T021),
+// read through the Compute capability (compute nil: no cluster, so what
+// the cluster says stays Unknown, and volumes nil refuses every removal).
 func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *reconcile.Engine, nodes sqlite.NodeStores, compute reconcile.NodeCluster,
-	heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
+	volumes reconcile.LocalVolumesFunc, heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
 	opsFor := func(ctx context.Context, nodeID string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return sqlite.NodeOperationsFor(ctx, db, nodeID, phases...)
 	}
@@ -389,6 +390,7 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 		InstanceID:     instance,
 		Requirements:   joinRequirements,
 		ClusterAPIPort: clusterAPIPort,
+		LocalVolumes:   volumes,
 	}
 	if channel != nil {
 		join.TokenHeld = channel.JoinTokenHeld
