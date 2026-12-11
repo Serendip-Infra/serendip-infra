@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-11 (spec 031: T001–T021 done; T022 next)
+Last updated: 2026-12-11 (spec 031: T001–T022 done; T023 next)
 
 ## Current phase
 
@@ -81,13 +81,18 @@ etcd, joins are verified from the cluster's side.
   member's record goes first; credential revoked, heartbeats
   forgotten, `Removed`; a new `Removed` condition settles the approval;
   the runner's `demote` and `remove`; the planner proposes `PlanDown`;
-  `serendipd` passes `LocalVolumes` to the Node reconciler; RP-187).
+  `serendipd` passes `LocalVolumes` to the Node reconciler; RP-187),
+  T022 (`b2fdfcd`, `nodeHealth` rules evaluated in process from the
+  Node store, also with observability off; Alerts carry `spec.nodeId`
+  under `rule|node/<id>|`, Incidents' copies too; `nodeGone`,
+  `NodeGone`/`NotJoined`; Healthy Unknown is `NoData`).
   **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T022 (`nodeHealth` alert condition) and T023
-  (availability and Environments; both [P]), then T024 (console). T023
+- **Next:** T023 (availability and Environments), then T024 (console,
+  which also gets the alert rule form's `nodeHealth`; the `nodeId` types
+  and `nodeGone` words are in). T023
   wires pods, platform services and workload counts into
   `api.NodeCluster` (only `LocalVolumes` is wired). `cni` is carried in
   `joinServer`'s settings but isn't a flag. The install script is tested
