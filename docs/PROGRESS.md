@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-11 (spec 031: T001–T022 done; T023 next)
+Last updated: 2026-12-11 (spec 031: T001–T023 done; T024 next)
 
 ## Current phase
 
@@ -85,16 +85,23 @@ etcd, joins are verified from the cluster's side.
   T022 (`b2fdfcd`, `nodeHealth` rules evaluated in process from the
   Node store, also with observability off; Alerts carry `spec.nodeId`
   under `rule|node/<id>|`, Incidents' copies too; `nodeGone`,
-  `NodeGone`/`NotJoined`; Healthy Unknown is `NoData`).
+  `NodeGone`/`NotJoined`; Healthy Unknown is `NoData`), T023
+  (`a8b073c`, `GET /v1/availability` reads the cluster: one platform
+  `ServiceView` per workload named by Node, `ComponentWorkloads` counts
+  tied and single-replica Components, unread counts never ha; a new
+  Environment reconciler sets every Environment `single-instance` with a
+  `HighlyAvailable` condition from the Node store; Environments' status
+  is the server's; a drain preview's pods through `PodsOn`; RP-188).
   **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T023 (availability and Environments), then T024 (console,
-  which also gets the alert rule form's `nodeHealth`; the `nodeId` types
-  and `nodeGone` words are in). T023
-  wires pods, platform services and workload counts into
-  `api.NodeCluster` (only `LocalVolumes` is wired). `cni` is carried in
+- **Next:** T024 (console: decision 16's screens, availability per
+  layer with each layer's `details`, and the alert rule form's
+  `nodeHealth`; the `nodeId` types and `nodeGone` words are in). The
+  Environments' `HighlyAvailable` condition can show in the console too.
+  Every `api.NodeCluster` read is wired now (volumes, a drain's pods,
+  platform workloads, Component counts). `cni` is carried in
   `joinServer`'s settings but isn't a flag. The install script is tested
   only with stubs and `dash`; its first real run is T026's on Google
   Cloud, which also checks both removal orders, a demotion, and whether
