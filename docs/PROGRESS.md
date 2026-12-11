@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-11 (spec 031: T001–T023 done; T024 next)
+Last updated: 2026-12-11 (spec 031: T001–T024 done; T025 next)
 
 ## Current phase
 
@@ -91,17 +91,21 @@ etcd, joins are verified from the cluster's side.
   tied and single-replica Components, unread counts never ha; a new
   Environment reconciler sets every Environment `single-instance` with a
   `HighlyAvailable` condition from the Node store; Environments' status
-  is the server's; a drain preview's pods through `PodsOn`; RP-188).
+  is the server's; a drain preview's pods through `PodsOn`; RP-188),
+  T024 (the console: `/nodes` with join requests, machines,
+  availability per layer, invitations and plans; `/nodes/{id}`,
+  `/nodes/plans/{id}`; approving decides the approval the server filed
+  when it matches, else sends the CLI's request; node verbs on
+  Approvals with their preview; the `nodeHealth` rule form on Alerts;
+  availability read on open, not polled; bundle 171.8/176 KiB, RP-189).
   **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T024 (console: decision 16's screens, availability per
-  layer with each layer's `details`, and the alert rule form's
-  `nodeHealth`; the `nodeId` types and `nodeGone` words are in). The
-  Environments' `HighlyAvailable` condition can show in the console too.
-  Every `api.NodeCluster` read is wired now (volumes, a drain's pods,
-  platform workloads, Component counts). `cni` is carried in
+- **Next:** T025 (ADR and docs). Every `api.NodeCluster` read is wired
+  (volumes, a drain's pods, platform workloads, Component counts). The
+  console's Nodes screens are tested only with mocks; T026/T027 use them
+  on real machines. `cni` is carried in
   `joinServer`'s settings but isn't a flag. The install script is tested
   only with stubs and `dash`; its first real run is T026's on Google
   Cloud, which also checks both removal orders, a demotion, and whether
