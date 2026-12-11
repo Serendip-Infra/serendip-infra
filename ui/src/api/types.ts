@@ -135,7 +135,10 @@ export interface NodeSpec {
   remove?: boolean;
 }
 export interface NodeReport {
+  /** The platform, as Go names it ("linux"). */
   os?: string;
+  /** The operating system's own name, such as "Ubuntu 24.04.5 LTS". */
+  distribution?: string;
   kernel?: string;
   arch?: string;
   initSystem?: string;

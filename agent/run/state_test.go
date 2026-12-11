@@ -71,7 +71,7 @@ func TestMachine_Report(t *testing.T) {
 	free := int64(5<<30 + 12345)
 	m := Machine{Root: root, Interfaces: func() []string { return []string{"10.0.0.4/24"} }, FreeDisk: func() int64 { return free }}
 	rep := m.Report(context.Background())
-	if rep.OS != "Ubuntu 24.04.5 LTS" || rep.Kernel != "6.8.0-90-generic" || rep.InitSystem != "systemd" ||
+	if rep.OS != runtime.GOOS || rep.Distribution != "Ubuntu 24.04.5 LTS" || rep.Kernel != "6.8.0-90-generic" || rep.InitSystem != "systemd" ||
 		!rep.ClusterInstalled || rep.Arch != runtime.GOARCH {
 		t.Errorf("report = %+v", rep)
 	}

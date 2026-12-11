@@ -113,9 +113,14 @@ const (
 
 // NodeReport is what the machine's agent reported about itself.
 type NodeReport struct {
-	OS     string `json:"os,omitempty"`
-	Kernel string `json:"kernel,omitempty"`
-	Arch   string `json:"arch,omitempty"`
+	// OS is the platform the machine runs, as Go names it ("linux").
+	OS string `json:"os,omitempty"`
+	// Distribution is the operating system's own name for itself, such
+	// as "Ubuntu 24.04.5 LTS" (os-release's PRETTY_NAME); shown, never
+	// checked.
+	Distribution string `json:"distribution,omitempty"`
+	Kernel       string `json:"kernel,omitempty"`
+	Arch         string `json:"arch,omitempty"`
 	// InitSystem is the machine's service manager, such as "systemd".
 	InitSystem string `json:"initSystem,omitempty"`
 	Hostname   string `json:"hostname,omitempty"`
@@ -265,7 +270,7 @@ const (
 // prefix length ("10.10.0.4/24"), DNS servers and reachesPrimary keys as
 // bare addresses, none with a zone.
 func ValidateNodeReport(r NodeReport) error {
-	for _, f := range [...]struct{ name, v string }{{"os", r.OS}, {"kernel", r.Kernel}, {"arch", r.Arch}, {"initSystem", r.InitSystem},
+	for _, f := range [...]struct{ name, v string }{{"os", r.OS}, {"distribution", r.Distribution}, {"kernel", r.Kernel}, {"arch", r.Arch}, {"initSystem", r.InitSystem},
 		{"hostname", r.Hostname}, {"controlPlaneInstance", r.ControlPlaneInstance}, {"agentVersion", r.AgentVersion}} {
 		if !validText(f.v, maxReportText) || strings.ContainsAny(f.v, "\n\t") {
 			return invalid("report.%s: at most %d characters, one line", f.name, maxReportText)

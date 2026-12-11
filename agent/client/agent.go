@@ -47,6 +47,7 @@ func (e *StatusError) Error() string { return fmt.Sprintf("client: status %d: %s
 // Report is what the agent tells the control plane about its machine.
 type Report struct {
 	OS                   string          `json:"os,omitempty"`
+	Distribution         string          `json:"distribution,omitempty"`
 	Kernel               string          `json:"kernel,omitempty"`
 	Arch                 string          `json:"arch,omitempty"`
 	InitSystem           string          `json:"initSystem,omitempty"`

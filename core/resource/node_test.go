@@ -435,6 +435,7 @@ func TestValidateNodeReport(t *testing.T) {
 		"dns not an address":      {func(r *resource.NodeReport) { r.DNSServers = []string{"dns.lan"} }, "report.dnsServers"},
 		"reaches key with prefix": {func(r *resource.NodeReport) { r.ReachesPrimary = map[string]bool{"10.10.0.4/24": true} }, "report.reachesPrimary"},
 		"multi-line kernel":       {func(r *resource.NodeReport) { r.Kernel = "6.8\nx" }, "report.kernel"},
+		"multi-line distribution": {func(r *resource.NodeReport) { r.Distribution = "a\nb" }, "report.distribution"},
 		"negative disk":           {func(r *resource.NodeReport) { r.FreeDiskBytes = -1 }, "freeDiskBytes"},
 	} {
 		t.Run(name, func(t *testing.T) {

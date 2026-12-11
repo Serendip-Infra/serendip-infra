@@ -54,7 +54,8 @@ func (m Machine) Report(ctx context.Context) client.Report {
 	}
 	host, _ := os.Hostname()
 	rep := client.Report{
-		OS:               short(osName(filepath.Join(root, "etc/os-release"))),
+		OS:               runtime.GOOS,
+		Distribution:     short(osName(filepath.Join(root, "etc/os-release"))),
 		Kernel:           short(readLine(filepath.Join(root, "proc/sys/kernel/osrelease"))),
 		Arch:             runtime.GOARCH,
 		Hostname:         short(strings.ToLower(host)),

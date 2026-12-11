@@ -233,7 +233,7 @@ function JoinRequest({ node, access, pending, onChanged }: { node: NodeResource;
       <KeyValueList
         items={[
           ["Hardware", hardwareText(node)],
-          ["System", r ? [r.os, r.kernel && `kernel ${r.kernel}`, r.arch].filter(Boolean).join(", ") || "Not reported" : "Not reported"],
+          ["System", r ? [r.distribution ?? r.os, r.kernel && `kernel ${r.kernel}`, r.arch].filter(Boolean).join(", ") || "Not reported" : "Not reported"],
           ["Addresses", (r?.addresses ?? []).length > 0 ? <span className="mono">{r!.addresses!.join(", ")}</span> : "Not reported"],
           ["Recommendation", recommendationText(node)],
         ]}
@@ -821,7 +821,7 @@ export function NodeDetail({ id }: { id: string }) {
           <KeyValueList
             items={[
               ["Hardware", hardwareText(n)],
-              ["System", r ? [r.os, r.kernel && `kernel ${r.kernel}`, r.arch].filter(Boolean).join(", ") || "Not reported" : "Not reported"],
+              ["System", r ? [r.distribution ?? r.os, r.kernel && `kernel ${r.kernel}`, r.arch].filter(Boolean).join(", ") || "Not reported" : "Not reported"],
               ["Host name", r?.hostname ?? "Not reported"],
               ["Addresses", (r?.addresses ?? []).length > 0 ? <span className="mono">{r!.addresses!.join(", ")}</span> : "Not reported"],
               ["Network", s.networkMbps ? `${s.networkMbps} Mb/s` : "Not reported"],
