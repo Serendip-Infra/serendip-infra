@@ -121,7 +121,7 @@ etcd, joins are verified from the cluster's side.
   fresh primary (installed v3.16.4 by hand).
 - **Resume T026:** `profiles/small-3/gcp/toggle.sh start`, then tunnels
   with IPv4 forced (this network's IPv6 is broken, F7):
-  `CLOUDSDK_PYTHON_SITEPACKAGES=1 PYTHONPATH='D:	031\py4' bash
+  `CLOUDSDK_PYTHON_SITEPACKAGES=1 PYTHONPATH='D:\t031\py4' bash
   tunnel.sh`; `ssh -F D:/t031/ssh_config n1|n2|n3`. On n1 the CLI is
   `s` (the `ops` key). Copy `7447270`'s agent to n1 (both
   `/opt/serendip/agent-bin/` and `/usr/local/bin/serendip-agent`). Then:
