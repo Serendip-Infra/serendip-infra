@@ -223,7 +223,7 @@ func (c *IncidentCorrelator) AlertChanged(ctx context.Context, a resource.Alert,
 func (c *IncidentCorrelator) alertCopy(ctx context.Context, a resource.Alert, now time.Time) (resource.IncidentAlert, string, error) {
 	x := resource.IncidentAlert{
 		AlertID: a.Metadata.ID, RuleID: a.Spec.RuleID, ComponentID: a.Spec.ComponentID, EnvironmentID: a.Spec.EnvironmentID,
-		Severity: a.Spec.Severity, Summary: a.Spec.Summary, State: a.Status.State, StartedAt: a.Status.StartedAt, JoinedAt: now,
+		NodeID: a.Spec.NodeID, Severity: a.Spec.Severity, Summary: a.Spec.Summary, State: a.Status.State, StartedAt: a.Status.StartedAt, JoinedAt: now,
 	}
 	if a.Spec.ComponentID == "" {
 		return x, "", nil

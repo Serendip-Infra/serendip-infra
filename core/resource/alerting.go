@@ -255,6 +255,12 @@ const (
 	// ReasonNotDeployed: nothing of the rule's runs in its Environment.
 	ReasonNotDeployed = "NotDeployed"
 	ReasonNoData      = "NoData"
+	// ReasonNodeGone: a nodeHealth rule's Node no longer exists, or is
+	// leaving or has left the cluster.
+	ReasonNodeGone = "NodeGone"
+	// ReasonNotJoined: a nodeHealth rule has no joined Node to watch (its
+	// Node hasn't joined yet, or none has).
+	ReasonNotJoined = "NotJoined"
 )
 
 // AlertSilence suppresses a rule's deliveries, not its Alerts, until
@@ -298,12 +304,14 @@ type AlertRuleStatus struct {
 type AlertRule = Resource[AlertRuleSpec, AlertRuleStatus]
 
 // AlertSpec is fixed when serendipd opens the Alert: one firing of one
-// rule for one Component in one Environment. Alerts are written only by
-// serendipd and have no generic create, update or delete route.
+// rule for one Component in one Environment, or for one Node (a
+// nodeHealth rule's, spec 031). Alerts are written only by serendipd and
+// have no generic create, update or delete route.
 type AlertSpec struct {
 	RuleID        string   `json:"ruleId"`
 	ComponentID   string   `json:"componentId,omitempty"`
 	EnvironmentID string   `json:"environmentId,omitempty"`
+	NodeID        string   `json:"nodeId,omitempty"`
 	Severity      Severity `json:"severity"`
 	Summary       string   `json:"summary"`
 	Fingerprint   string   `json:"fingerprint"`
@@ -313,6 +321,12 @@ type AlertSpec struct {
 // one open Alert per rule, Component and Environment.
 func AlertFingerprint(ruleID, componentID, environmentID string) string {
 	return ruleID + "|" + componentID + "|" + environmentID
+}
+
+// NodeAlertFingerprint is a nodeHealth rule's key: one open Alert per
+// rule and Node.
+func NodeAlertFingerprint(ruleID, nodeID string) string {
+	return ruleID + "|node/" + nodeID + "|"
 }
 
 // Alert states, resolution reasons, delivery events and delivery states.
@@ -327,6 +341,9 @@ const (
 	// ResolvedRuleDisabled: the rule was disabled while its Alert fired
 	// (spec 024 T005), so nothing watches it any more.
 	ResolvedRuleDisabled = "ruleDisabled"
+	// ResolvedNodeGone: a nodeHealth Alert's Node was removed, or is
+	// leaving the cluster, so nothing watches it any more.
+	ResolvedNodeGone = "nodeGone"
 
 	DeliveryEventFiring   = "firing"
 	DeliveryEventResolved = "resolved"
@@ -1044,7 +1061,14 @@ func ValidateAlert(m Metadata, s AlertSpec, st AlertStatus) error {
 	if len(m.OwnerRefs) != 1 || m.OwnerRefs[0].Kind != KindAlertRule || m.OwnerRefs[0].ID != s.RuleID {
 		return invalid("metadata.ownerRefs: an Alert is owned by its rule")
 	}
-	if s.Fingerprint != AlertFingerprint(s.RuleID, s.ComponentID, s.EnvironmentID) {
+	if s.NodeID != "" {
+		if s.ComponentID != "" || s.EnvironmentID != "" {
+			return invalid("nodeId: a Node's Alert names no Component or Environment")
+		}
+		if s.Fingerprint != NodeAlertFingerprint(s.RuleID, s.NodeID) {
+			return invalid("fingerprint: rule|node/id|")
+		}
+	} else if s.Fingerprint != AlertFingerprint(s.RuleID, s.ComponentID, s.EnvironmentID) {
 		return invalid("fingerprint: rule|component|environment")
 	}
 	if !validSeverity(s.Severity) {

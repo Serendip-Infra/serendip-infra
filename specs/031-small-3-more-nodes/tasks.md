@@ -1287,6 +1287,31 @@ opened as one paced batch, sub-issues of epic #72.
   tests; the rule form's condition in the console (with T024).
 - **Verify:** `go test ./core/reconcile/...`: fires after the duration,
   resolves on recovery, works with observability off.
+- **Done as (2026-12-11):** `nodeHealth` rules are evaluated in the
+  evaluator's tick, in process (no query, no worker), from one Node list
+  a tick, read only when a node rule is due. They keep running with the
+  observability package removed; its removal resolves only the rules
+  that read it.
+  - **What it watches:** the named Node, or with none every Node in the
+    cluster (`Joined` or `Draining`), one Alert each. The value is the
+    whole minutes `Healthy` has been False (0 while True); it fires at
+    `forMinutes` (`>=`, not `>`), resolves `clear` on recovery, and
+    `nodeGone` when the Node is removed or leaving. Unknown (or not set
+    yet) is `NoData` and never resolves a firing Alert (contract review).
+    Nothing to watch: `NodeGone` (no record, `Removing`, `Removed`,
+    `Rejected`) or `NotJoined` (`Requested`, `Joining`, `Failed`, or no
+    Node at all). No Node store: `ConditionRefused`.
+  - **Beyond the plan:** an Alert carries `spec.nodeId` (no Component or
+    Environment) under the fingerprint `rule|node/<id>|`, checked by
+    `ValidateAlert`. An Incident's copy carries it too. A notification's
+    detail reads "Node n1: Unhealthy for 3 min (alerts after 3 min)",
+    then "Node n1: Healthy again after 4 min".
+  - The console's `nodeId` types and the `nodeGone` words went in now.
+    The rule form is T024's.
+  - Tests: `alerts_nodes_test.go` (6), `TestValidateNodeAlert`.
+  - contract-guardian: PASS; its four non-blocking items fixed (Unknown
+    as no data, a Node gone from the store named by its ID, a stats
+    comment, the doc's wrap).
 
 ### T023 [P]: Availability and Environments
 

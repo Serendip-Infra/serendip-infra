@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"log"
 	"math"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -73,6 +75,9 @@ type AlertStores struct {
 	// Investigations, with Incidents, turns on automatic Investigations
 	// and their notification (spec 029).
 	Investigations store.Store[resource.InvestigationSpec, resource.InvestigationStatus]
+	// Nodes is read by nodeHealth rules (spec 031 plan decision 13), with
+	// or without the observability package. Nil refuses them.
+	Nodes store.Store[resource.NodeSpec, resource.NodeStatus]
 }
 
 // alertWriter serialises the evaluator's and delivery loop's writes to
@@ -114,9 +119,11 @@ func (w *alertWriter) create(ctx context.Context, a resource.Alert) (resource.Al
 // openAlert is the evaluator's memory of one fingerprint's latest Alert:
 // a firing one, or one resolved within the reopen window.
 type openAlert struct {
-	id         string
-	ruleID     string
-	component  string
+	id     string
+	ruleID string
+	// subject is the Component (or, for a nodeHealth rule, the Node) the
+	// Alert is about.
+	subject    string
 	state      string
 	resolvedAt time.Time
 	value      float64
@@ -326,12 +333,14 @@ func (e *AlertEvaluator) Run(ctx context.Context) {
 	}
 }
 
-// evalJob is one query: one rule for one target.
+// evalJob is one query: one rule for one target. A nodeHealth job
+// names its Node instead, and has its answer before the queries run.
 type evalJob struct {
 	rule   resource.AlertRule
 	target LogTarget
 	fp     string
 	comp   string
+	node   string
 	value  ConditionValue
 	err    error
 	took   time.Duration
@@ -357,16 +366,21 @@ func (e *AlertEvaluator) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// nodeHealth rules read Serendip's own Node records, not the
+	// observability package: they're evaluated without it too.
 	if !installed {
-		e.packageRemoved(ctx, rules, now)
-		e.finishTick(ctx, now)
-		return nil
+		e.packageRemoved(ctx, slices.DeleteFunc(slices.Clone(rules), isNodeRule), now)
+	} else {
+		e.removedDone = false
 	}
-	e.removedDone = false
+	nodes := e.nodeLister(ctx)
 
-	var jobs []*evalJob
+	var jobs, local []*evalJob
 	var late time.Duration
 	for _, r := range rules {
+		if !installed && !isNodeRule(r) {
+			continue
+		}
 		mem := e.memory(r, now)
 		if !r.Spec.IsEnabled() {
 			// Due as soon as it's enabled again: the time it spent
@@ -387,6 +401,25 @@ func (e *AlertEvaluator) Tick(ctx context.Context) error {
 		mem.nextDue = mem.nextDue.Add(r.Spec.Interval())
 		if !mem.nextDue.After(now) {
 			mem.nextDue = now.Add(r.Spec.Interval())
+		}
+		if isNodeRule(r) {
+			js, reason, msg, err := nodeJobs(r, nodes, now)
+			if err != nil {
+				log.Printf("reconcile: alerts: rule %s: nodes: %v", r.Metadata.ID, err)
+				continue
+			}
+			keep := map[string]bool{}
+			for _, j := range js {
+				keep[j.node] = true
+			}
+			if reason != "" {
+				e.setRule(ctx, r, true, "", resource.ConditionFalse, reason, msg, now)
+				keep = nil
+			}
+			// A Node that left (or no longer exists): its Alert resolves.
+			e.resolveRule(ctx, r, keep, resource.ResolvedNodeGone, now)
+			local = append(local, js...)
+			continue
 		}
 		targets, reason, msg, err := e.targets(ctx, r)
 		if err != nil {
@@ -419,7 +452,9 @@ func (e *AlertEvaluator) Tick(ctx context.Context) error {
 	// The queries can take a while: transitions are timed when the
 	// answers are in.
 	now = e.now()
-	e.apply(ctx, jobs, now)
+	e.apply(ctx, append(slices.Clip(jobs), local...), now)
+	// The stats are the queries' (their timing and lateness): node jobs
+	// run no query, so they aren't counted.
 	if len(jobs) > 0 {
 		e.stats.add(jobs, time.Since(began), late)
 	}
@@ -505,7 +540,7 @@ func (e *AlertEvaluator) remember(a resource.Alert, now time.Time) {
 	if cur, ok := e.open[fp]; ok && cur.id != a.Metadata.ID && cur.state == resource.AlertFiring && a.Status.State != resource.AlertFiring {
 		return
 	}
-	e.open[fp] = &openAlert{id: a.Metadata.ID, ruleID: a.Spec.RuleID, component: a.Spec.ComponentID,
+	e.open[fp] = &openAlert{id: a.Metadata.ID, ruleID: a.Spec.RuleID, subject: cmp.Or(a.Spec.ComponentID, a.Spec.NodeID),
 		state: a.Status.State, resolvedAt: resolvedAt, value: a.Status.Value}
 }
 
@@ -613,6 +648,92 @@ func (e *AlertEvaluator) targets(ctx context.Context, r resource.AlertRule) (out
 	return out, "", "", nil
 }
 
+func isNodeRule(r resource.AlertRule) bool { return r.Spec.Condition.NodeHealth != nil }
+
+// nodeLister reads the Node records at most once a tick, and only when a
+// nodeHealth rule asks. kept is false without a Node store.
+func (e *AlertEvaluator) nodeLister(ctx context.Context) func() (nodes []resource.Node, kept bool, err error) {
+	var (
+		nodes []resource.Node
+		err   error
+		read  bool
+	)
+	return func() ([]resource.Node, bool, error) {
+		if e.s.Nodes == nil {
+			return nil, false, nil
+		}
+		if !read {
+			nodes, err = e.s.Nodes.List(ctx, store.ListOptions{})
+			read = true
+		}
+		return nodes, true, err
+	}
+}
+
+// nodeWatched reports whether a Node in phase p is in the cluster, so its
+// health is watched: joined, or joined and draining.
+func nodeWatched(p resource.NodePhase) bool {
+	return p == resource.NodeJoined || p == resource.NodeDraining
+}
+
+// unhealthyMinutes is how many whole minutes n's Healthy condition has
+// been False, 0 while it's True. Unknown, or not set yet, is no data: no
+// data never resolves a firing Alert (the Node reconciler keeps False
+// over Unknown too, so this guards rather than happens).
+func unhealthyMinutes(n resource.Node, now time.Time) (float64, error) {
+	c := findCondition(n.Status.Conditions, resource.NodeConditionHealthy)
+	switch {
+	case c == nil || c.Status == resource.ConditionUnknown:
+		return 0, ErrNoData
+	case c.Status != resource.ConditionFalse:
+		return 0, nil
+	}
+	return math.Floor(max(now.Sub(c.LastTransitionTime), 0).Minutes()), nil
+}
+
+// nodeJobs is what a nodeHealth rule watches, each answer already in: its
+// Node, or every Node in the cluster. reason is set when there's nothing
+// to watch.
+func nodeJobs(r resource.AlertRule, list func() ([]resource.Node, bool, error), now time.Time) (out []*evalJob, reason, msg string, err error) {
+	c := r.Spec.Condition.NodeHealth
+	nodes, kept, err := list()
+	if err != nil {
+		return nil, "", "", err
+	}
+	if !kept {
+		return nil, resource.ReasonConditionRefused, "this server keeps no Node records", nil
+	}
+	job := func(n resource.Node) *evalJob {
+		m, err := unhealthyMinutes(n, now)
+		return &evalJob{rule: r, node: n.Metadata.ID, fp: resource.NodeAlertFingerprint(r.Metadata.ID, n.Metadata.ID),
+			value: ConditionValue{Value: m, Current: m}, err: err}
+	}
+	if c.NodeID == "" {
+		for _, n := range nodes {
+			if nodeWatched(n.Status.Phase) {
+				out = append(out, job(n))
+			}
+		}
+		if len(out) == 0 {
+			return nil, resource.ReasonNotJoined, "no Node is in the cluster", nil
+		}
+		return out, "", "", nil
+	}
+	i := slices.IndexFunc(nodes, func(n resource.Node) bool { return n.Metadata.ID == c.NodeID })
+	if i < 0 {
+		return nil, resource.ReasonNodeGone, "its Node no longer exists", nil
+	}
+	n := nodes[i]
+	switch p := n.Status.Phase; {
+	case nodeWatched(p):
+		return []*evalJob{job(n)}, "", "", nil
+	case p == resource.NodeRemoving || p == resource.NodeRemoved || p == resource.NodeRejected:
+		return nil, resource.ReasonNodeGone, fmt.Sprintf("Node %s is %s", n.Metadata.Name, strings.ToLower(string(p))), nil
+	default:
+		return nil, resource.ReasonNotJoined, fmt.Sprintf("Node %s isn't in the cluster (%s)", n.Metadata.Name, p), nil
+	}
+}
+
 // evaluate runs jobs, at most AlertQueryWorkers at once, each with its own
 // timeout.
 func (e *AlertEvaluator) evaluate(ctx context.Context, jobs []*evalJob) {
@@ -695,8 +816,19 @@ func Threshold(c resource.AlertCondition) float64 {
 		return c.RequestLatency.AboveMs
 	case c.TraceErrors != nil:
 		return float64(c.TraceErrors.Above)
+	case c.NodeHealth != nil:
+		return float64(c.NodeHealth.ForMinutes)
 	}
 	return math.Inf(1)
+}
+
+// fires reports whether value crosses a condition's threshold: above it,
+// or for nodeHealth, unhealthy for at least its minutes.
+func fires(c resource.AlertCondition, value, threshold float64) bool {
+	if c.NodeHealth != nil {
+		return value >= threshold
+	}
+	return value > threshold
 }
 
 // apply turns the answers into rule and Alert state, in order. Errors
@@ -766,7 +898,7 @@ func (e *AlertEvaluator) apply(ctx context.Context, jobs []*evalJob, now time.Ti
 func (e *AlertEvaluator) transition(ctx context.Context, j *evalJob, now time.Time) {
 	r, cur := j.rule, e.open[j.fp]
 	threshold := Threshold(r.Spec.Condition)
-	firing := j.value.Value > threshold
+	firing := fires(r.Spec.Condition, j.value.Value, threshold)
 	switch {
 	case firing && cur != nil && cur.state == resource.AlertFiring:
 		if cur.value != j.value.Current {
@@ -819,7 +951,7 @@ func (e *AlertEvaluator) transition(ctx context.Context, j *evalJob, now time.Ti
 		a := resource.Alert{
 			Metadata: resource.Metadata{Name: r.Metadata.Name, OwnerRefs: []resource.OwnerRef{{Kind: resource.KindAlertRule, ID: r.Metadata.ID}}},
 			Spec: resource.AlertSpec{RuleID: r.Metadata.ID, ComponentID: j.comp, EnvironmentID: j.target.Environment.Metadata.ID,
-				Severity: r.Spec.Severity, Summary: r.Spec.Summary, Fingerprint: j.fp},
+				NodeID: j.node, Severity: r.Spec.Severity, Summary: r.Spec.Summary, Fingerprint: j.fp},
 			Status: resource.AlertStatus{State: resource.AlertFiring, StartedAt: now, Value: j.value.Current, Threshold: threshold},
 		}
 		// An Alert going into an Incident queues no deliveries of its own
@@ -894,7 +1026,7 @@ func (e *AlertEvaluator) resolve(ctx context.Context, cur *openAlert, reason str
 // Components in keep (nil keeps none).
 func (e *AlertEvaluator) resolveRule(ctx context.Context, r resource.AlertRule, keep map[string]bool, reason string, now time.Time) {
 	for _, o := range e.firingOf(r.Metadata.ID) {
-		if keep != nil && keep[o.component] {
+		if keep != nil && keep[o.subject] {
 			continue
 		}
 		e.resolve(ctx, o, reason, nil, now)
@@ -1133,6 +1265,7 @@ func resolvedDetail(reason string, last float64, lasted time.Duration) string {
 		resource.ResolvedRuleDeleted:    "its rule was deleted",
 		resource.ResolvedRuleDisabled:   "its rule was turned off",
 		resource.ResolvedComponentGone:  "its component is gone",
+		resource.ResolvedNodeGone:       "its Node left the cluster",
 	}[reason]
 	if why == "" {
 		return ""
@@ -1191,6 +1324,12 @@ func conditionDetail(c resource.AlertCondition, event string, current, threshold
 		what, unit = "Traces with errors", fmt.Sprintf(" in %d min", c.TraceErrors.WindowMinutes)
 	}
 	num := func(v float64) string { return fmt.Sprintf("%.4g", v) }
+	if c.NodeHealth != nil {
+		if event == resource.DeliveryEventResolved {
+			return "Healthy again after " + lastedWords(lasted)
+		}
+		return fmt.Sprintf("Unhealthy for %s min (alerts after %d min)", num(current), c.NodeHealth.ForMinutes)
+	}
 	if event == resource.DeliveryEventResolved {
 		return fmt.Sprintf("%s back under %s%s (now %s) after %s", what, num(threshold), unit, num(current), lastedWords(lasted))
 	}

@@ -122,6 +122,7 @@ export function resolvedWords(reason: string | undefined): string {
     packageRemoved: "package removed",
     componentGone: "its component is gone",
     ruleDisabled: "its rule was disabled",
+    nodeGone: "its Node left the cluster",
   };
   return reason ? (words[reason] ?? reason) : "";
 }

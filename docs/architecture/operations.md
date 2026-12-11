@@ -114,15 +114,27 @@ without request metrics, or without the tracing package, the rule reads
 
 An `Alert` is written only by `serendipd` and owned by its rule; there's
 no generic write or delete route.
-- **Folding:** the fingerprint is `rule|component|environment`. While it
-  fires, evaluations update the one Alert; a firing within 5 minutes of
-  its last resolution reopens the same Alert, so a flapping rule is one
+- **Folding:** the fingerprint is `rule|component|environment`, or
+  `rule|node/<id>|` for a `nodeHealth` rule's Alert, which names its
+  Node (`nodeId`) and no Component or Environment. While it fires,
+  evaluations update the one Alert; a firing within 5 minutes of its
+  last resolution reopens the same Alert, so a flapping rule is one
   record.
 - **Status:** `state` (`firing` or `resolved`), `startedAt`, `resolvedAt`
   with its reason (`clear`, `ruleDeleted`, `packageRemoved`,
-  `componentGone`), `value` and `threshold`, `acknowledged` (who, when),
-  and up to 20 `deliveries`.
+  `componentGone`, `ruleDisabled`, `nodeGone`), `value` and
+  `threshold`, `acknowledged` (who, when), and up to 20 `deliveries`.
 - **A `logMatch` Alert records the count,** never the log lines.
+- **`nodeHealth` (spec 031):** reads Serendip's own Node records, never
+  the observability package, so it fires with that package removed. It
+  watches one Node, or every Node in the cluster (joined or draining),
+  one Alert each. The value is the whole minutes the Node's `Healthy`
+  condition has been False, and it fires at `forMinutes`. A Node that is
+  removed or leaving resolves its Alert as `nodeGone`. `Healthy`
+  Unknown (or not set yet) is no data, which never resolves an Alert.
+  The rule reads `NodeGone` or `NotJoined` when there's nothing to
+  watch. The delay adds up: 90 s of missed heartbeats (or the cluster's NotReady), the Node
+  reconciler's 30 s requeue, then `forMinutes`, then the rule's interval.
 - **Retention:** resolved Alerts older than 30 days are removed hourly,
   at most 500 a pass, through one policy-decided Approval per rule
   (RP-071).

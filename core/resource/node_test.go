@@ -471,3 +471,30 @@ func TestValidateNodeHardwareAndName(t *testing.T) {
 		t.Error("InvitationCodeHash isn't a hex SHA-256")
 	}
 }
+
+// A Node's Alert (spec 031 T022) names its Node, never a Component or
+// Environment, under the node fingerprint.
+func TestValidateNodeAlert(t *testing.T) {
+	m := resource.Metadata{OwnerRefs: []resource.OwnerRef{{Kind: resource.KindAlertRule, ID: "r-1"}}}
+	ok := resource.AlertSpec{RuleID: "r-1", NodeID: "n-1", Severity: resource.SeverityCritical, Summary: "down",
+		Fingerprint: resource.NodeAlertFingerprint("r-1", "n-1")}
+	st := resource.AlertStatus{State: resource.AlertFiring}
+	tests := []struct {
+		name string
+		mod  func(*resource.AlertSpec)
+		want string
+	}{
+		{name: "ok", mod: func(*resource.AlertSpec) {}},
+		{name: "with a Component", mod: func(s *resource.AlertSpec) { s.ComponentID = "c-1" }, want: "nodeId"},
+		{name: "with an Environment", mod: func(s *resource.AlertSpec) { s.EnvironmentID = "e-1" }, want: "nodeId"},
+		{name: "component fingerprint", mod: func(s *resource.AlertSpec) { s.Fingerprint = resource.AlertFingerprint("r-1", "n-1", "") }, want: "fingerprint"},
+		{name: "another Node's fingerprint", mod: func(s *resource.AlertSpec) { s.Fingerprint = resource.NodeAlertFingerprint("r-1", "n-2") }, want: "fingerprint"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := ok
+			tt.mod(&s)
+			wantErr(t, resource.ValidateAlert(m, s, st), tt.want)
+		})
+	}
+}

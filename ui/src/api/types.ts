@@ -749,6 +749,8 @@ export interface AlertSpec {
   ruleId: string;
   componentId?: string;
   environmentId?: string;
+  /** A nodeHealth rule's Alert names its Node instead (spec 031). */
+  nodeId?: string;
   severity: Severity;
   summary: string;
   fingerprint: string;
@@ -910,6 +912,7 @@ export interface IncidentAlert {
   componentId?: string;
   applicationId?: string;
   environmentId?: string;
+  nodeId?: string;
   severity: Severity;
   summary: string;
   state: "firing" | "resolved";

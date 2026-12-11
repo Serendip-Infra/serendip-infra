@@ -149,6 +149,7 @@ type IncidentAlert struct {
 	ComponentID   string     `json:"componentId,omitempty"`
 	ApplicationID string     `json:"applicationId,omitempty"`
 	EnvironmentID string     `json:"environmentId,omitempty"`
+	NodeID        string     `json:"nodeId,omitempty"`
 	Severity      Severity   `json:"severity"`
 	Summary       string     `json:"summary"`
 	State         string     `json:"state"`
