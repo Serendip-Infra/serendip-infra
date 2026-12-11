@@ -34,13 +34,16 @@ recovery.
 4. **Bootstrap** — installs and configures K3s (ADR 0001) on a fresh node,
    using hardware/environment discovery to pick a recommended profile
    (`deployment-profiles.md`) rather than assuming one.
-5. **Cluster enrollment (join)** — a new node's agent discovers an existing
-   Serendip control endpoint and requests to join; the platform reports back
-   hardware compatibility and a recommended role (control-plane vs. worker)
-   before the user confirms.
+5. **Cluster enrollment (join)** — a new node's agent is pointed at an
+   existing Serendip control endpoint by an invitation and requests to
+   join; the platform reports back hardware compatibility and a
+   recommended role (control-plane vs. worker) before a person approves.
+   Built in spec 031 (below).
 6. **Health reporting** — reports node-level health independent of whether
-   the Kubernetes API server on that node is reachable.
-7. **Low-level upgrades** — K3s version upgrades, OS-level changes.
+   the Kubernetes API server on that node is reachable. Built in spec 031:
+   a heartbeat every 30 s.
+7. **Low-level upgrades** — K3s version upgrades, OS-level changes. Not
+   built (spec 031 Out 7).
 8. **Emergency diagnostics** — collects logs and state even when the cluster
    control plane is down, so a human (or, later, AI within the safety
    hierarchy below) has something to diagnose with.
@@ -61,13 +64,19 @@ storage, and VM infrastructure explicitly marked unavailable — constitution
 ## Enrollment flow (additional nodes)
 
 ```
-serendip-agent starts on new node
-  → discovers existing Serendip cluster (or is pointed at one)
-  → reports hardware to control plane
+an invitation's command runs on the new node
+  → install script downloads serendip-agent from the primary, checks it
+  → serendip-agent join redeems the invitation (a Node, a credential)
+  → serendip-agent.service starts `run`, which reports hardware,
+    environment and preflight results to the control plane
   → control plane returns compatibility + recommended role
-  → user approves join
-  → topology planner incorporates the node (deployment-profiles.md)
+  → a person approves the join (or the HA plan)
+  → the agent runs the approved join; the topology planner
+    incorporates the node (deployment-profiles.md)
 ```
+
+Detail in "Spec 031: the resident agent" below and in
+`deployment-profiles.md`, "Joining a node".
 
 ## Safety hierarchy
 
@@ -81,8 +90,9 @@ AI / Console → Serendip API → Policy → Controllers → Provider → Kubern
 
 AI never gets direct host access. All host mutations (installing K3s,
 formatting a disk, joining a node) are explicit agent subcommands guarded by
-`--confirm`; discovery/diagnostics are always safe and read-only
-(`agent/CLAUDE.md`). This mirrors constitution 5's rule that destructive
+`--confirm`, or, in the resident mode (spec 031), typed operations each
+created by an executed Approval or an approved plan step; discovery and
+diagnostics are always safe and read-only (`agent/CLAUDE.md`). This mirrors constitution 5's rule that destructive
 operations always require an explicit approval object, even from a human via
 the API.
 
@@ -93,6 +103,55 @@ the API.
   exists.
 - Target: <30MB binary, <50MB RSS idle (consistent with constitution 4's
   lightweight-by-default posture).
+
+## Spec 031: the resident agent (ADR 0029)
+
+Subcommands: `discover`, `register`, `bootstrap` (specs 004, 005, 025,
+026), and since spec 031 `join` and `run`.
+
+- **Install.** The invitation's one-line command (`curl -fsSL
+  http://<primary>:<port>/agent/install.sh | sudo sh -s -- <code>`) fetches
+  the script from `serendipd`'s agent channel (`SERENDIP_AGENT_ADDR`). It
+  downloads the agent for the machine's architecture, checks its SHA-256,
+  runs `serendip-agent join` with the code, then installs and starts
+  `serendip-agent.service` (`agent/install/`). Re-running the command
+  installs a newer agent and keeps the credential; there's no
+  self-update.
+- **`join`** redeems the code (`POST /agent/join`) and keeps the node's ID
+  and credential in `/var/lib/serendip-agent/` (0700; files 0600). It
+  changes nothing else on the host. A refused code is explained on the
+  machine (used, expired, revoked, unknown) through `/agent/join/status`,
+  which takes only the code's hash.
+- **`run`** (the unit, as root, `Restart=always`): a heartbeat every 30 s
+  (load, memory, disk, K3s's state, and on a control-plane member etcd's
+  local metrics from `127.0.0.1:2381`); the first report (hardware,
+  environment, preflight, the cluster's settings on the primary, the
+  local `serendipd`'s instance ID); operations polled every 10 s while
+  busy, 30 s otherwise, one at a time, with progress lines and a result.
+  It needs nothing from the Kubernetes API to keep going.
+- **Operations** (`agent/ops/`, a fixed set): `adopt`, `issueJoinToken`,
+  `readServerToken`, `joinWorker`, `joinServer`, `backupDatastore`,
+  `convertDatastore`, `restartCluster`, `leave`. Each is idempotent where
+  it can be; one claimed before a crash is verified on the next start,
+  never run again blindly.
+- **Consent.** In `run` the consent for a host change is the executed
+  Approval (or approved plan step) that created the operation; the agent
+  never invents one and runs no free-form command (RP-175). The manual
+  subcommands keep `--confirm`.
+- **Secrets.** Join tokens arrive only in an operation's claim answer,
+  once, and are blanked from progress, results, errors and logs. A
+  worker never holds the server token (checked on disk in T026).
+- **Stopping.** Three 401s in a row (a revoked credential) stop `run`
+  with exit status 3, which the unit doesn't restart. A stop gives a
+  running operation 60 s to finish (`TimeoutStopSec=90`). RP-180.
+- **Leaving.** `leave` runs K3s's uninstaller for the node's role, then
+  clears Cilium's leftovers (`operations.md`); it refuses on the machine
+  that runs `serendipd`.
+
+**The audit gap below is closed for these operations:** each one is a
+`NodeOperation` with its approval, progress and result, written through
+the store and audited as `node:<name>`. `bootstrap` and the manual
+subcommands still leave no audit record.
 
 ## Open questions
 
@@ -113,6 +172,8 @@ worth resolving whenever `resource-model.md`'s still-unresolved Network
 resource gets designed, or by extending `NodeStatus` directly, whichever
 turns out to fit better once there's a real consumer for these facts
 (e.g. the topology planner, when a future spec builds full enrollment).
+**Resolved in spec 031:** `NodeStatus.report` carries the OS, kernel,
+addresses and preflight results from the resident agent's report.
 
 **Breadcrumb from spec 005** (the actual K3s install/uninstall,
 `agent/bootstrap`): responsibility #4 ("Bootstrap — installs and

@@ -1464,6 +1464,43 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** criterion 29: no doc claims a `profiles/` directory that
   doesn't exist (`grep`); docs-keeper review finds no mismatch with the
   code.
+- **Done as (2026-12-11):** ADR 0029 (enrolment, the node credential,
+  approvals' verbs, the agent channel, the resident agent, tokens in
+  memory, joins checked from the cluster's side, the planner and HA
+  plan, the Compute provider, availability per layer).
+  - `deployment-profiles.md`: the table corrected (small-3 built by spec
+    031; standard-5 partly, no directory); what small-3 doesn't add;
+    joining, the planner, the HA plan's steps, availability per layer.
+  - `bootstrap-agent.md`: responsibilities' status, the real enrolment
+    flow, "Spec 031: the resident agent", spec 004's breadcrumb and the
+    audit gap resolved for operations.
+  - `operations.md`, "Nodes (spec 031)": the agent channel and ports,
+    adopting, joining, the HA plan, "Restore after a failed datastore
+    conversion", finishing a promotion or demotion by hand, leaving,
+    uninstalling by hand after a silent agent, health and alerts, losing
+    the primary. The restore isn't run live yet (T026).
+  - `authorization.md`: the `node` principal, Node Agent and Node
+    Onboarding, Contributor's NotActions, a "Nodes (spec 031)" route
+    table. `approvals.md`: the verbs, their fields, the preview, the
+    route checks. `resource-model.md`: Node, JoinInvitation,
+    NodeOperation, TopologyPlan.
+  - `risk-register.md`: RP-171 to RP-176 written (the plan's, never
+    added; 173 and 176 Open until T027), index rows RP-170 to RP-189.
+    `build-vs-adopt.md`: 3 built, 1 adopted, 6 rejected rows.
+    `profiles/README.md` says standard-5 has no directory;
+    `profiles/small-3/README.md` names `SERENDIP_AGENT_ADDR`.
+  - **docs-keeper:** 7 findings. Fixed 1 (`approvals.md` still said
+    "the only verb is `delete`"; its route table), 3 (the rate limit is
+    the two `/agent/join` routes only), 4 (an Owner's own join or apply
+    request is decided at once; the server-filed ones wait), 5 (a
+    backup directory is `<time>-<operation>`). 2: Contributor can make
+    and revoke invitations, as the plan's NotActions left it (a join
+    still waits for an Owner), now said in `authorization.md` and the
+    ADR. 6 and 7 needed nothing (the restore's paths match; the etcd
+    move is now guarded for a conversion that never started).
+  - Verified: criterion 29's `grep` finds no `profiles/` directory
+    claimed but `edge-1/` and `small-3/` (`profiles/installer` in the
+    constitution is a phrase); docs-keeper's mismatches fixed.
 
 ### T026: Live run on Google Cloud
 

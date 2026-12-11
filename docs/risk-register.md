@@ -190,6 +190,26 @@ purpose), **Closed** (fixed).
 | RP-167 | Nodes have no host firewall: the router is the only layer for IPv6 | Security | Open, fix later | L480 check, 2026-12-06 |
 | RP-168 | A deploy's Ready is up to about 30 s late, and only listed pod reasons read as failed | Behaviour | Accepted | Spec 030 T026 |
 | RP-169 | Hardware linked to a node that is gone keeps accruing until the link ends | Behaviour | Decided | Spec 030 T026 |
+| RP-170 | The agent channel is plain HTTP on the LAN until spec 034 | Security | Accepted | Spec 031 plan, T010 |
+| RP-171 | The primary is a single point of management | Availability | Accepted | Spec 031 plan |
+| RP-172 | The HA plan passes through two control-plane members | Availability | Accepted | Spec 031 plan |
+| RP-173 | Embedded etcd costs more than SQLite on the primary | Performance | Open, measured in T027 | Spec 031 plan |
+| RP-174 | Promotion reinstalls the 2nd node's cluster software | Availability | Accepted | Spec 031 plan |
+| RP-175 | The agent runs as root and does what the control plane hands it | Security | Accepted | Spec 031 plan |
+| RP-176 | Heartbeats and the Node reconciler's reads cost CPU per node | Performance | Open, measured in T027 | Spec 031 plan |
+| RP-177 | NodeOperations and revoked node credentials are kept for ever | Performance | Accepted | Spec 031 T007 |
+| RP-178 | A Node's stored lastHeartbeat may lag its agent by up to 5 minutes | Performance | Accepted | Spec 031 T010 |
+| RP-179 | The agent channel's redemption: what it reveals and keeps | Security and performance | Accepted | Spec 031 T010 |
+| RP-180 | The resident agent: when it stops, and what a stop does to an operation | Availability and safety | Accepted | Spec 031 T013 |
+| RP-181 | The agent's host operations: what they trust, and what they leave | Security, correctness and safety | Accepted | Spec 031 T014 |
+| RP-182 | The agent's server join and datastore conversion | Security, correctness and safety | Accepted | Spec 031 T015 |
+| RP-183 | The Compute provider's drain and cluster reads | Correctness and performance | Accepted | Spec 031 T017 |
+| RP-184 | Node health: timeouts, events and reads | Correctness and performance | Accepted | Spec 031 T018 |
+| RP-185 | Joining: who asks, lost tokens, timings and the kernel rule | Correctness, security and performance | Accepted | Spec 031 T019 |
+| RP-186 | Topology plans: proposing, running and stopping | Correctness and performance | Accepted | Spec 031 T020 |
+| RP-187 | Leaving: drain, removal and demotion | Correctness and operations | Accepted | Spec 031 T021 |
+| RP-188 | Availability: the cluster's reads and Environments' answer | Correctness and performance | Accepted | Spec 031 T023 |
+| RP-189 | The console's Nodes screens leave 4.2 KiB of the JS budget | Performance | Accepted | Spec 031 T024 |
 
 ---
 
@@ -4340,6 +4360,93 @@ The text below is the T013 record.
   mistaken for a bug.
 - **Revisit:** if Owners forget links often enough that a console hint
   ("this node hasn't been seen for N days") is worth adding.
+
+## RP-171 — The primary is a single point of management
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-07 (spec 031
+  plan, Out 2 and 3; written in T025).
+- **What:** `serendipd`, its SQLite store and the platform services
+  (identity, secrets, observability, OpenChoreo's control plane) run once,
+  on the primary. With it down, workloads on other nodes keep running and
+  a three-member Kubernetes control plane keeps answering, but nothing
+  can be managed: no console, API, CLI or MCP, no joins, drains or
+  removals, no alerts. Agents keep retrying and catch up when it's back.
+  Replacing a dead primary isn't built.
+- **Why accepted:** the modular monolith (one process, one store) is a
+  standing decision, and platform-service HA needs storage that can move
+  with them (spec 032 first). Availability says so per layer, and no
+  Environment reports `ha` (`operations.md`, "Losing the primary").
+- **Revisit:** after v1, with replicated storage: platform-service HA,
+  then a standby `serendipd` or a tested move of the store to a new
+  machine.
+
+## RP-172 — The HA plan passes through two control-plane members
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-07 (spec 031
+  plan; detail in RP-186 since T020).
+- **What:** between the HA plan's step 5 (the 3rd machine joins as a
+  member) and the end of step 6 (the 2nd is promoted), the cluster has
+  two members and stops if either is lost. The same window opens in a
+  demotion (RP-187).
+- **Why accepted:** it lasts the minutes a reinstall takes (23 s to join
+  in T001), and it's stated as the plan's risk before approval. Every
+  other order passes through two members too.
+- **Revisit:** on the live runs (T026, T028), with the window measured.
+
+## RP-173 — Embedded etcd costs more than SQLite on the primary
+
+- **Kind:** performance. **Status:** Open, 2026-12-07 (spec 031 plan;
+  measured in T027).
+- **What:** the HA plan converts the primary's datastore to embedded
+  etcd, which K3s runs inside its server: more memory and more disk
+  writes than SQLite, on every member. A cluster that went to etcd
+  stays there, also at one member (Out 8).
+- **Why open:** T001 measured it on Google Cloud's VMs; the L480's own
+  numbers, before and after its conversion, come in T027/T028 and go
+  here.
+- **Revisit:** T027.
+
+## RP-174 — Promotion reinstalls the 2nd node's cluster software
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-07 (spec 031
+  plan, Amendment 1; detail in RP-186).
+- **What:** K3s documents no in-place change from worker to server, so
+  the HA plan's promotion drains the worker, uninstalls it, deletes its
+  node record and joins it as a member. Its pods move; a pod with a
+  local volume on it would lose its data, so such a Node blocks the plan
+  (nothing acknowledges volumes in a plan step).
+- **Why accepted:** the reinstall joined in 23 s with no `node-passwd`
+  conflict in T001; in place isn't supported upstream.
+- **Revisit:** if K3s documents an in-place promotion.
+
+## RP-175 — The agent runs as root and does what the control plane hands it
+
+- **Kind:** security. **Status:** Accepted, 2026-12-07 (spec 031 plan;
+  `agent/CLAUDE.md`).
+- **What:** `serendip-agent.service` runs as root on every node, and
+  installs, converts, restarts and uninstalls K3s when an operation
+  says so. Whoever controls `serendipd` (or its store) can have every
+  node's agent do any of those things.
+- **Bounded by:** a fixed set of typed operations (`run.Ops`), never a
+  shell or a free-form command; each from an executed Approval or an
+  approved plan step; a per-node credential, revocable, that reads only
+  its own Node's operations; the agent refuses `leave` on the machine
+  running `serendipd` and a server join with an empty token.
+- **Revisit:** spec 034 (TLS on the channel, RP-170); signed operations
+  if the agent ever takes work from more than one control plane.
+
+## RP-176 — Heartbeats and the Node reconciler's reads cost CPU per node
+
+- **Kind:** performance. **Status:** Open, 2026-12-07 (spec 031 plan;
+  measured in T027).
+- **What:** each agent sends a heartbeat every 30 s and polls every 10
+  to 30 s; the Node reconciler re-reads the cluster's nodes every 30 s
+  per joined Node; the plan runner polls every 5 s while a plan runs.
+  Stored heartbeats are thinned (RP-178).
+- **Why open:** the agent's idle RSS and CPU, and `serendipd`'s idle
+  with three nodes against one, are T027's measurements (criteria 27,
+  28: the agent under 50 MB).
+- **Revisit:** T027.
 
 ## RP-177 — NodeOperations and revoked node credentials are kept for ever
 

@@ -11,8 +11,8 @@ tier.
 | Profile | Nodes | Topology | Status |
 |---|---|---|---|
 | `edge-1` | 1 | Single node runs control-plane + workloads | Implemented (`profiles/edge-1/`) |
-| `small-3` | 3 | 3 nodes, Kubernetes control-plane HA (embedded etcd, ADR 0001) | Implemented (`profiles/small-3/`) |
-| `standard-5` | 5 | 3 control-plane nodes + 2 dedicated workload nodes | Implemented (`profiles/standard-5/`) |
+| `small-3` | 3 | 3 nodes, Kubernetes control-plane HA (embedded etcd, ADR 0001) | Implemented by spec 031 (ADR 0029); `profiles/small-3/` holds its versions, node minimums, ports and the Google Cloud test bed |
+| `standard-5` | 5 | 3 control-plane nodes + 2 dedicated workload nodes | Partly: the planner recommends the 4th node on as workers; no placement bias and no `profiles/` directory |
 | private-cloud | 6–8+ | Adds a dedicated compute/VM cluster (Rancher + Harvester) alongside the Kubernetes cluster | Design-stage only — not yet a `profiles/` directory |
 
 `private-cloud` and later multi-cluster/hybrid tiers are described in the
@@ -33,13 +33,26 @@ enabled and replication reported unavailable.
 
 ### small-3 — what it enables
 
-Adds Kubernetes control-plane redundancy (3-node etcd quorum), workload
-spreading across nodes, PostgreSQL HA capability (CloudNativePG), and
-distributed storage capability (Longhorn becomes an option — ADR 0002).
-None of this is forced on; the topology planner recommends, the user
+Adds Kubernetes control-plane redundancy (3-member etcd quorum) and room
+for workloads on more machines. Built in spec 031: nodes join through
+invitations and approvals, and the third one brings the HA plan (below).
+None of it is forced on; the topology planner recommends, a person
 approves.
 
-### standard-5 — what it enables
+What it doesn't add yet (spec 031's Out):
+- **Serendip itself stays one instance** (`serendipd` and its SQLite) on
+  the **primary**, the node it runs on. If the primary is down, workloads
+  on the other nodes keep running and Kubernetes keeps its quorum, but
+  nothing can be managed until it's back (RP-171).
+- **Platform services** (OpenBao, ThunderID, observability, OpenChoreo's
+  control plane) keep one instance each on the primary, where their
+  volumes are. New nodes run applications.
+- **Volumes are local**, tied to one node: a Component with one can't
+  move. Longhorn (ADR 0002) is spec 032; PostgreSQL HA comes after it.
+- So **no Environment is `ha`**: availability is reported per layer
+  (below) and every Environment says `single-instance` with the reason.
+
+### standard-5 — what it enables (partly built)
 
 Adds dedicated workload capacity: control-plane nodes are scheduling-biased
 toward platform services, workload nodes toward applications (soft
@@ -47,6 +60,10 @@ preference, not a hard constraint — if a workload node dies, Kubernetes can
 still reschedule onto control-plane nodes). This is also the point at which
 Rancher becomes worth enabling, since there is now a real reason to think in
 terms of managed clusters rather than one cluster.
+
+Since spec 031 the planner recommends a 4th node and later ones as
+workers, so five nodes are three members and two workers. The scheduling
+bias isn't built (spec 031 Out 9), and no plan is made for five members.
 
 ### private-cloud (design-stage) — intended scope
 
@@ -59,47 +76,114 @@ Open questions.
 Nodes are added one at a time; the topology planner recomputes
 recommendations after every addition rather than requiring a fixed jump:
 
-1. **1 node** → `edge-1`. Adding a 2nd node keeps the install in an
-   `edge-1`-like state (still 1 control node) — the planner explicitly does
-   *not* rebalance to HA at 2 nodes, because 2 nodes cannot provide
-   meaningful quorum.
-2. **3rd node arrives** → the planner recommends promoting all three nodes
-   to control-plane-capable and establishing etcd quorum. This transition —
-   `edge-1`/2-node → `small-3` — is the first real upgrade: it is presented
-   as a reviewable plan, not applied silently.
-3. **4th–5th node arrive** → the planner recommends dedicating the new
-   node(s) to workloads rather than adding more control-plane members
-   (3 control-plane nodes is the target, not "more is better"). This is the
-   `small-3` → `standard-5` transition.
+1. **1 node** → `edge-1`. Adding a 2nd node keeps one control-plane
+   member: the planner recommends it as a worker and says why (two
+   members would stop if either were lost, worse than one).
+2. **3rd node arrives** → the planner offers the **HA plan** (the first
+   node's datastore converted to embedded etcd, three control-plane
+   members) and "worker only" beside it. This is the first real upgrade,
+   `edge-1`/2-node → `small-3`, and it's a reviewable plan, never applied
+   silently.
+3. **4th node and later** → recommended as workers (three control-plane
+   members is the target, not "more is better"): `small-3` →
+   `standard-5`.
 4. **6th+ node / private-cloud** → design-stage; the intended trigger is
    "sufficient capacity exists to justify a dedicated compute/VM cluster
    rather than growing the existing one," at which point Rancher registers a
    second (Harvester) cluster alongside the first.
 
+Going down works the same way: removing a member that leaves an even
+count makes the planner propose `PlanDown` (demote or remove one more),
+and a cluster can go back to one node. It stays on etcd then (Out 8).
+
+## Joining a node (spec 031, ADR 0029)
+
+```
+Owner (or Node Onboarding) creates an invitation → one-line command on the machine
+  → install script fetches serendip-agent from the primary (SHA-256 checked)
+  → agent redeems the code: a Node in Requested, a per-node credential
+  → agent reports hardware, environment and preflight results
+  → compatibility + recommended role (core/topology)
+  → the server files a join Approval; a person decides (always)
+  → worker: the primary's agent makes a 30-min join token, the new agent joins
+    (or the HA plan, for the 3rd machine)
+  → Joined once the cluster shows the node Ready
+```
+
+- **Three paths:** *adopt* (a machine already in the cluster, such as
+  the first node: no install; the one running `serendipd` becomes the
+  **primary**), *join as a worker*, and *join as a control-plane member*
+  (only as a plan step).
+- **Compatibility** (each a finding with a code and a message): Linux
+  with systemd, x86-64 or arm64, memory (2 GB worker, 4 GB member), free
+  disk (20 GB), the CNI's minimum kernel, no K3s already present unless
+  adopting, the primary's 6443 reachable from the chosen address, and
+  the primary's subnet for a member. Blocking findings mean no approval
+  is offered. Minimums and ports: `profiles/small-3/README.md`.
+- **Settings match the cluster:** a joining server gets the primary's
+  K3s version and server flags (network ranges, `--disable*`, secrets
+  encryption, the CNI's settings); a worker gets the version. A later
+  difference on any node is a `SettingsDrift` condition, not fixed
+  automatically.
+- **Address:** the person approving confirms the address the node joins
+  on (the LAN address is recommended; nodes across a WAN are out).
+
 ## Topology planner behavior
 
 The topology planner is a Serendip-native component (see `overview.md`
-build list). Its job, every time infrastructure inventory changes:
+build list): `core/topology` (pure functions) and the planner reconciler
+(`core/reconcile/topology.go`), run on every Node change:
 
 ```
 Current topology → Desired topology (given policy + hardware) → Migration plan → Apply (with approval)
 ```
 
 Concrete behavior:
-- **Never auto-migrates.** A recommendation is always presented for review
-  (e.g. "3 control-plane-capable nodes recommended — benefits: control-plane
-  redundancy, workload spreading, PostgreSQL HA capability, distributed
-  storage capability") before any reconciliation runs.
-- **Classifies new nodes** using their hardware profile and current cluster
-  state — e.g. a node arriving when control-plane capacity is already
-  sufficient is recommended as a workload node, not blindly added as a
-  generic worker.
-- **Understands hardware heterogeneity** — a node with an HDD is not treated
-  identically to one with NVMe for placement purposes (see `storage.md`).
-- **Produces an ordered migration plan** (e.g. "1. promote node, 2. establish
-  quorum, 3. enable workload spreading, 4. configure storage, 5. verify")
-  that the reconciliation engine executes step by step, each step verified
-  before the next (constitution 3).
+- **Never auto-migrates.** A plan is a `TopologyPlan` with ordered steps
+  (each with what it does, its risk and its check), `Proposed` with an
+  `apply` Approval that only a person decides. One approval runs the
+  whole plan.
+- **Classifies new nodes** by their hardware and the cluster's state (the
+  rules above); a person may pick the other role, and Serendip refuses
+  only an even number of control-plane members as a planned end state.
+- **Understands hardware heterogeneity**: it prefers SSD/NVMe and more
+  memory for control-plane members, and demotes an unhealthy member, else
+  the weakest, in `PlanDown`; never the primary.
+- **Supersedes stale plans**: a plan records a digest of the inventory it
+  was made from; a change makes a new one, and approving the old one
+  fails as stale.
+- **The HA plan's steps**, each checked before the next:
+  1. snapshot the Kubernetes objects Serendip manages;
+  2. back up the primary's datastore on the primary
+     (`/var/lib/serendip-agent/backups/<time>-<operation>/`);
+  3. convert it to embedded etcd (a restart);
+  4. compare with the snapshot (a missing object stops the plan);
+  5. join the 3rd machine as a member;
+  6. promote the 2nd: drain it, uninstall its worker, delete its node
+     record, join it as a member;
+  7. final check: three members, all Ready, every Deployment as before.
+
+  Between 5 and 6 the cluster has two members for minutes (RP-186). A
+  failed step stops the plan `Failed` with the step, the cluster's state
+  and the backup's path; nothing is undone automatically
+  (`operations.md`, "Restore after a failed datastore conversion").
+
+## Availability per layer
+
+`GET /v1/availability` (CLI `serendip availability`, the Nodes screen,
+the MCP tool `availability_get`) answers each layer on its own:
+
+| Layer | Answer |
+|---|---|
+| Kubernetes control plane | single member, or N members tolerating (N−1)/2 failures (0 at 2) |
+| Serendip control plane | single instance on the primary |
+| Platform services | per workload: the nodes its ready replicas are on |
+| Workloads | how many schedulable nodes can run them; Components tied to one node by a local volume, and those with one replica |
+| Storage | local, tied to one node |
+
+A layer that couldn't be read is `unknown`, never guessed. Each
+Environment's `availability` is `single-instance`, with the reason in its
+`HighlyAvailable` condition.
 
 ## Open questions
 

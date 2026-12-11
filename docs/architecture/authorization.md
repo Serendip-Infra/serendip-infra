@@ -41,8 +41,9 @@ scope            = "/" or one resource; applies to everything that resource owns
 | `group` | the group's name | the access token's `groups` claim |
 | `apiKey` | the key's actor name | `SERENDIP_API_KEYS` |
 | `agent` | `<issuer alias>/<sub>` | a token from a trusted agent issuer (spec 018, `identity.md`); must carry a person sponsor |
+| `node` | the Node's ID (actor `node:<name>`) | an `snode_` credential issued when a machine redeems a join invitation (spec 031); only on the agent channel's routes |
 
-A person acting through an AI assistant (spec 021) is not a fifth type: it
+A person acting through an AI assistant (spec 021) is not another type: it
 is a `person` principal with `Via` set to the assistant's client
 (`serendip-mcp`). Their own assignments and groups apply, plus the agent
 guardrails below. A role assignment can never carry `Via` (400): roles are
@@ -59,13 +60,15 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Role | Actions | Data actions |
 |---|---|---|
 | Owner | `*` | none |
-| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030) | none |
+| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031) | none |
 | Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025) | none |
 | User Access Administrator | `*/read`, `serendip/authorization/*`; no logs or traces | none |
 | Role Based Access Control Administrator | `*/read`, role assignments write and delete; no logs or traces | none |
 | Secrets Officer | `serendip/secrets/*` | `serendip/secrets/value/*` |
 | Secrets User | `serendip/secrets/read` | `serendip/secrets/value/read` |
 | Log Reader | `*/read`, including logs and traces | none |
+| Node Agent (spec 031) | `serendip/nodes/agent/*`; assignable only to a `node` principal at its own Node, and the only role a node may hold | none |
+| Node Onboarding (spec 031) | `serendip/joininvitations/*`, `serendip/nodes/read` | none |
 | Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write`; since spec 029 `serendip/incidents/investigations/write`, `/run` and `/access/action` | none |
 
 **Logs are their own action** (`serendip/components/logs/read`, spec 020):
@@ -389,6 +392,47 @@ own RBAC for interactive runs.
   decided as the person who applies it, audited with
   `cause: investigation:<iid>/recommendation:<rid>`; a destructive one
   files an Approval.
+
+## Nodes (spec 031)
+
+`api/node_handler.go`'s `nodeRoutes()`, `api/nodegate.go`'s
+`agentRouteRules()` and the approval verbs; plan decisions 3–5, ADR
+0029. Azure analogues: Azure Connected Machine Onboarding (Node
+Onboarding); an Arc machine's system-assigned managed identity with its
+role at the machine (Node Agent); Azure Connected Machine Resource
+Administrator, which Contributor isn't (node actions Owner-only).
+
+| Route | Action, scope |
+|---|---|
+| `GET /v1/nodes`, `…/{id}`; `GET /v1/topologyplans`, `…/{id}` | `serendip/nodes/read`, `serendip/topologyplans/read` (Reader, Node Onboarding reads nodes) |
+| `POST`, `PUT /v1/nodes…`; `DELETE /v1/nodes/{id}` | `serendip/nodes/write`, `/delete` at `/`: Owner only. The spec is the server's (a create with one, or a change, is 400); a client writes only hardware facts (single-node enrolment) |
+| `POST /v1/nodes/{id}/cordon`, `/uncordon` | `serendip/nodes/cordon/action`, `/uncordon/action` at the Node: Owner only; no approval |
+| `POST /v1/nodes/{id}/rejectJoin`, `/revokeCredential` | `serendip/nodes/rejectJoin/action`, `/revokeCredential/action`: Owner only, and a person only (`personOnly`): an agent or an assistant (`Via`) is denied whatever its roles |
+| `POST`, `GET /v1/joininvitations`, `…/{id}`; `POST …/{id}/revoke` | `serendip/joininvitations/*`: Node Onboarding, Contributor and Owner (Contributor isn't excluded: an invitation only lets a machine ask, and its join waits for an Owner's approval); Reader reads them, never a code. Generic `PUT` and `DELETE` don't exist |
+| `POST /v1/approvals` with `join`, `drain`, `remove` | `serendip/nodes/join/action`, `/drain/action`, `/remove/action` at the Node, as a delete's request is decided (`approvals.md`) |
+| `POST /v1/approvals` with `apply` | `serendip/topologyplans/apply/action` at the plan. `POST`, `PUT`, `DELETE` on plans don't exist: the planner writes them |
+| `GET /v1/availability` | `serendip/availability/read` at `/` |
+| `POST /v1/agent/nodes/{id}/heartbeat`, `/report`, `GET …/operations`, `POST …/operations/{opId}/claim`, `/progress`, `/result` | `serendip/nodes/agent/<verb>` at the Node: only that Node's own credential |
+| `GET /agent/install.sh`, `/agent/download/{arch}`, `POST /agent/join`, `/agent/join/status` | none: the agent channel only, the code is the credential. The two `/agent/join` routes are limited to 10 a minute per address; the script and downloads aren't |
+
+- **The node gate** (beside the policy, so neither is the only guard): a
+  `node` caller reaches only its own Node's `/v1/agent/nodes/{id}/…`
+  routes; anyone else calling them, an Owner included, is 403. Refused
+  writes are audited.
+- **A node credential** is resolved on every request (no cache), so a
+  revoked one is refused at once. It's revoked on reject, on removal and
+  by an Owner. A Node Agent assignment can't be made by hand for any
+  other principal or scope (400).
+- **The server-filed join and apply approvals wait for a person.** The
+  server files them (`system:reconciler`, no principal), so no policy
+  allows them. An Owner's own request (`node approve-join`, `plan
+  apply`, drain, remove) is decided at once like any other; an agent's
+  or an assistant's waits for a person (`approvals.md`, "Filed by the
+  server").
+- **AI.** MCP reads nodes, invitations (never a code: creating one isn't
+  an MCP tool), plans and availability. An agent may hold Node
+  Onboarding; its node verbs and an assistant's always wait for a
+  person.
 
 ## The evaluation (`core/policy`)
 

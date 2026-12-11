@@ -13,8 +13,9 @@ direction: **roles decide; an approval is the exception.**
   (`authorization.md`, Agents; spec 021).
 - A principal whose roles deny the action can't request it.
 
-The only verb is `delete`. The field is built to take scale-to-zero,
-drain and volume operations later.
+The verbs are `delete` and, since spec 031, `join`, `drain`, `remove`
+and `apply` (below). The field is built to take scale-to-zero and volume
+operations later.
 
 ## The `Approval` kind
 
@@ -26,7 +27,12 @@ exist for it. A decided approval can't change and none can be deleted
 through the API.
 
 **Spec (what the caller asks):**
-- `action`: `verb` (`delete`), `target` `{kind, id}`, `cascade`.
+- `action`: `verb`, `target` `{kind, id}`, `cascade` (a delete's only).
+  The verbs: `delete` (any kind the generic API serves); since spec 031
+  `join` (a Node, with `role` and `address`), `drain` and `remove` (a
+  Node; a remove may carry `acknowledgeVolumes`, the local volumes whose
+  loss it accepts by name) and `apply` (a TopologyPlan). A verb on the
+  wrong kind, or a field another verb's, is 400.
 - `reason`: free text, at most 2 KiB. Required when the request waits for a
   person; optional when policy approves it.
 
@@ -37,6 +43,12 @@ through the API.
 - `requestDecision`: the policy decision at request time (`allow: …` or
   `needsApproval: …`).
 - `targetName`, `targetVersion` and `ownerChain` as of the request.
+- `preview` (the node verbs and `apply`, instead of a blast radius):
+  the consequence for the control plane, the members after and how many
+  failures they tolerate, the pods evicted, the local volumes a remove
+  loses, a plan's step count, and what couldn't be read. A remove whose
+  volumes couldn't be read, or names one not acknowledged, is refused
+  (409); so is the primary's.
 - `blastRadius`: every resource removed (the target first, then a
   cascade's descendants: what it owns, and a Component's Deployments,
   bug #402) with kind, ID and name. Before execution it is
@@ -260,10 +272,10 @@ asked while one runs fails as stale.
 
 | Route | Decided as |
 |---|---|
-| `POST /v1/approvals` | the delete it asks for: delete at the target, and with cascade at each descendant. `NeedsApproval` is let through for this route only. |
+| `POST /v1/approvals` | the action it asks for: a delete's delete at the target, and with cascade at each descendant; `join`, `drain`, `remove` at the Node and `apply` at the plan as `serendip/nodes/<verb>/action` and `serendip/topologyplans/apply/action` (spec 031). `NeedsApproval` is let through for this route only. |
 | `GET /v1/approvals` | each item, by its read scope (above) |
 | `GET /v1/approvals/{id}` | read at the first surviving scope (above) |
-| `POST /v1/approvals/{id}/approve` | `MayDecide`, then the delete's checks, as of now |
+| `POST /v1/approvals/{id}/approve` | `MayDecide`, then the action's checks, as of now |
 | `POST /v1/approvals/{id}/reject` | the same |
 
 When the approval doesn't exist, `serendip/approvals/read` or
@@ -359,7 +371,7 @@ In `docs/risk-register.md`:
 - An approver's authority is live: a role removed before they decide
   means 403.
 
-Out of scope: other destructive verbs, approval policies for people
+Out of scope: other destructive verbs (beyond spec 031's node verbs), approval policies for people
 (quorum, "a second person"), pre-approved runbooks, cancelling a request,
 notifications about approvals (spec 024's channels carry alerts only), an audit read API, retention, and approvals for creates and
 updates.

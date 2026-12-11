@@ -42,7 +42,7 @@ what `edge-1` needs: about 8 GB.
 | UDP 8472 | all ↔ all | Cilium VXLAN |
 | TCP 4240 | all ↔ all | Cilium health |
 | TCP 4244 | all ↔ all | Hubble |
-| TCP 8089 (or the chosen port) | nodes → primary | Serendip's agent channel (`serendipd --agent-listen`) |
+| TCP 8089 (or the chosen port) | nodes → primary | Serendip's agent channel (`SERENDIP_AGENT_ADDR` on `serendipd`) |
 
 Etcd's metrics stay on 127.0.0.1:2381; the node's own agent reads them.
 
