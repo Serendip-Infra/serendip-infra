@@ -2,6 +2,7 @@ package topology
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -43,7 +44,7 @@ func TestAvailabilityStages(t *testing.T) {
 			layer: map[string]want{
 				LayerClusterControlPlane:  {"single member on a, tolerates 0 failures", 0, single},
 				LayerSerendipControlPlane: {"single instance on a", 0, single},
-				LayerPlatformServices:     {"2 of 2 packages single instance", 0, single},
+				LayerPlatformServices:     {"2 of 2 workloads single instance", 0, single},
 				LayerWorkloads:            {"can run on 1 node", 0, single},
 				LayerStorage:              {"local, tied to one node", 0, single},
 			},
@@ -78,7 +79,7 @@ func TestAvailabilityStages(t *testing.T) {
 			layer: map[string]want{
 				LayerClusterControlPlane:  {"3 members, tolerates 1 failure", 1, resource.AvailabilityHA},
 				LayerSerendipControlPlane: {"single instance on a", 0, single},
-				LayerPlatformServices:     {"2 of 2 packages single instance", 0, single},
+				LayerPlatformServices:     {"2 of 2 workloads single instance", 0, single},
 				LayerWorkloads:            {"can run on 3 nodes; 2 Components tied to one node by their volumes", 0, single},
 				LayerStorage:              {"local, tied to one node", 0, single},
 			},
@@ -141,7 +142,7 @@ func TestAvailabilityServiceDetails(t *testing.T) {
 	if !slices.Equal(l.Details, want) {
 		t.Errorf("details = %q, want %q", l.Details, want)
 	}
-	if l.Summary != "1 of 3 packages not running; 1 of 3 packages single instance" || l.Level != resource.AvailabilitySingleInstance {
+	if l.Summary != "1 of 3 workloads not running; 1 of 3 workloads single instance" || l.Level != resource.AvailabilitySingleInstance {
 		t.Errorf("summary = %q %s", l.Summary, l.Level)
 	}
 	// Two replicas on one machine is still one machine.
@@ -202,5 +203,55 @@ func TestAvailabilityNeverHA(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestEnvironmentAvailability(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		nodes []NodeView
+		want  string
+	}{
+		{"no node", nil, "Serendip's control plane runs as a single instance; "},
+		{"one", []NodeView{{ID: "a", Role: resource.NodeRoleControlPlane, Primary: true, Healthy: true}}, "single instance on a; "},
+		// Three healthy members change nothing, and the primary's health
+		// isn't in the message.
+		{"three", []NodeView{
+			{ID: "a", Role: resource.NodeRoleControlPlane, Primary: true},
+			{ID: "b", Role: resource.NodeRoleControlPlane, Healthy: true},
+			{ID: "c", Role: resource.NodeRoleControlPlane, Healthy: true},
+		}, "single instance on a; "},
+	} {
+		level, reason, msg := EnvironmentAvailability(tc.nodes)
+		if level != resource.AvailabilitySingleInstance || reason != EnvironmentReasonSingleInstance || !strings.Contains(msg, tc.want) {
+			t.Errorf("%s: EnvironmentAvailability = %s, %s, %q", tc.name, level, reason, msg)
+		}
+	}
+}
+
+// One ServiceView per workload: a package whose two single-replica
+// workloads are on two machines survives nothing (RP-183).
+func TestPlatformServices_PerWorkload(t *testing.T) {
+	up := []NodeView{cp("a", true, true), cp("b", false, true), cp("c", false, true)}
+	r := Availability(AvailabilityInput{Nodes: up, Services: []ServiceView{
+		{Package: "identity", Workload: "identity/web", Nodes: []string{"b"}},
+		{Package: "identity", Workload: "identity/db", Nodes: []string{"a"}},
+	}})
+	l := r.Layers[2]
+	want := []string{"identity (identity/db): single instance on a", "identity (identity/web): single instance on b"}
+	if l.Level != resource.AvailabilitySingleInstance || l.Summary != "2 of 2 workloads single instance" || !slices.Equal(l.Details, want) {
+		t.Errorf("platform services = %+v", l)
+	}
+}
+
+// Counts that couldn't be read never make the workloads layer ha.
+func TestWorkloads_UnknownNeverHA(t *testing.T) {
+	up := []NodeView{cp("a", true, true), cp("b", false, true), cp("c", false, true)}
+	l := Availability(AvailabilityInput{Nodes: up, ComponentsUnknown: true}).Layers[3]
+	if l.Level != resource.AvailabilitySingleInstance || l.FaultTolerance != 0 || !strings.Contains(l.Summary, "unknown") {
+		t.Errorf("workloads = %+v", l)
+	}
+	if l := Availability(AvailabilityInput{Nodes: up}).Layers[3]; l.Level != resource.AvailabilityHA || l.FaultTolerance != 2 {
+		t.Errorf("workloads, counts read = %+v", l)
 	}
 }

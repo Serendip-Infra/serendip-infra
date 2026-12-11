@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/policy"
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 )
@@ -430,6 +432,74 @@ func TestAvailability_PerLayer(t *testing.T) {
 	}
 }
 
+// T023: with the cluster's view wired, platform services are one line per
+// workload, a machine named by the cluster is named by its Node, the
+// Component counts reach the workloads layer, and a count that can't be
+// read leaves that layer unknown and never ha.
+func TestAvailability_FromTheCluster(t *testing.T) {
+	var countsErr, platformErr error
+	cluster := api.NodeCluster{
+		PlatformWorkloads: func(context.Context) ([]reconcile.WorkloadPlacement, error) {
+			if platformErr != nil {
+				return nil, platformErr
+			}
+			return []reconcile.WorkloadPlacement{
+				{Packages: []string{"identity"}, Kind: "Deployment", Workload: "identity/web", Nodes: []string{"box-1", "k-box-2"}},
+				{Packages: []string{"secrets", "storage"}, Kind: "StatefulSet", Workload: "serendip-system/vault", Nodes: []string{"k-box-2"}},
+			}, nil
+		},
+		Workloads: func(context.Context) (int, int, error) { return 1, 2, countsErr },
+	}
+	w := newNodeWorld(t, api.WithNodeCluster(cluster))
+	nodes := sqlite.NewNodeStores(w.db, nil).Nodes
+	n := w.node(w.worker)
+	n.Status.ClusterName = "k-box-2"
+	if _, err := nodes.Update(context.Background(), n); err != nil {
+		t.Fatal(err)
+	}
+	type report struct {
+		Layers []struct {
+			Layer, Level, Summary string
+			Details               []string
+		}
+		Environment string
+		Unknown     []string
+	}
+	read := func() report {
+		t.Helper()
+		got := w.do("tok-reader", http.MethodGet, "/v1/availability", nil)
+		var r report
+		if err := json.Unmarshal(got.Body.Bytes(), &r); err != nil || got.Code != http.StatusOK {
+			t.Fatalf("%d %s", got.Code, got.Body)
+		}
+		return r
+	}
+	r := read()
+	svc := r.Layers[2]
+	wantDetails := []string{"identity (identity/web): 2 instances on box-1, box-2", "secrets, storage (serendip-system/vault): single instance on box-2"}
+	if len(r.Unknown) != 0 || svc.Summary != "1 of 2 workloads single instance" || !slices.Equal(svc.Details, wantDetails) {
+		t.Errorf("platform services %+v, unknown %v", svc, r.Unknown)
+	}
+	if l := r.Layers[3]; l.Summary != "can run on 2 nodes; 1 Component tied to one node by its volumes; 2 Components run one replica" || l.Level != "single-instance" {
+		t.Errorf("workloads %+v", l)
+	}
+	if r.Environment != "single-instance" {
+		t.Errorf("environment %q", r.Environment)
+	}
+	// Counts that can't be read: the layer is unknown, never ha.
+	countsErr = errors.New("cluster unreachable")
+	r = read()
+	if !slices.Equal(r.Unknown, []string{"workloads"}) || r.Layers[3].Level != "single-instance" || !strings.Contains(r.Layers[3].Summary, "unknown") {
+		t.Errorf("counts unreadable: unknown %v, workloads %+v", r.Unknown, r.Layers[3])
+	}
+	// Platform workloads that can't be read: unknown too, never ha.
+	platformErr = errors.New("cluster unreachable")
+	r = read()
+	if !slices.Equal(r.Unknown, []string{"platformServices", "workloads"}) || r.Layers[2].Level != "single-instance" {
+		t.Errorf("both unreadable: unknown %v, platform services %+v", r.Unknown, r.Layers[2])
+	}
+}
+
 // T012: reject-join turns a join request down, with any pending join
 // approval for it; only a Node asking to join is rejected, and only by an
 // Owner at "/".
@@ -492,5 +562,18 @@ func TestInvitations_JoinCommand(t *testing.T) {
 		case tc.command == "" && (created.Command != "" || !strings.Contains(created.CommandNote, tc.note)):
 			t.Errorf("%q: command %q, note %q; want no command and a note naming %q", tc.addr, created.Command, created.CommandNote, tc.note)
 		}
+	}
+}
+
+// T023: an Environment's status is the server's; a client's claim of ha
+// is dropped (constitution 6).
+func TestEnvironments_AvailabilityIsTheServers(t *testing.T) {
+	w := newAuthzWorld(t, func(*authzWorld) {})
+	full := "/v1/environments/" + w.id["dev"]
+	doc := w.current(full, "")
+	doc["status"] = map[string]any{"availability": "ha"}
+	w.expect("key-ci", http.MethodPut, full, doc, http.StatusOK)
+	if got := w.current(full, ""); got["status"] != nil && got["status"].(map[string]any)["availability"] == "ha" {
+		t.Errorf("a client set the Environment's availability: %v", got["status"])
 	}
 }

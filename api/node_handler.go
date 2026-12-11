@@ -19,7 +19,6 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
-	"github.com/serendip-infra/serendip-infra/core/topology"
 )
 
 // The node routes (spec 031 plan decision 16): Nodes, join invitations and
@@ -40,9 +39,9 @@ type NodeCluster struct {
 	// Pods names the pods a drain of the Node would evict, as
 	// namespace/name (DaemonSet pods left out).
 	Pods func(ctx context.Context, nodeID string) ([]string, error)
-	// PlatformServices are the platform packages' replicas, by the
-	// machine (cluster node name) each runs on.
-	PlatformServices func(ctx context.Context) ([]topology.ServiceView, error)
+	// PlatformWorkloads are the platform packages' workloads and the
+	// machines (cluster names) their ready replicas are on.
+	PlatformWorkloads func(ctx context.Context) ([]reconcile.WorkloadPlacement, error)
 	// Workloads counts Components tied to one machine by a local volume,
 	// and those running one replica.
 	Workloads func(ctx context.Context) (localVolume, singleReplica int, err error)

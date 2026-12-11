@@ -1323,6 +1323,52 @@ opened as one paced batch, sub-issues of epic #72.
   nodes from fakes; every Environment `single-instance` with the reason;
   platform services from `PlatformWorkloads`, one `ServiceView` per
   workload (never merged per package, RP-183).
+- **Done as (2026-12-11):** `GET /v1/availability` now reads the
+  cluster through the Compute provider; every Environment's availability
+  is set by a new Environment reconciler.
+  - **Platform services:** `api.NodeCluster.PlatformWorkloads` (was
+    `PlatformServices`) from `PlatformWorkloads`; `reconcile.ServiceViews`
+    makes one `ServiceView` per workload (a new `Workload` field; details
+    read "identity (identity/web): 2 instances on box-1, box-2", the
+    summary counts workloads), each machine named by its joined Node
+    (cluster name mapped; a cluster name that is another Node's name is
+    marked "(not a Node)").
+  - **Workloads:** `ComponentWorkloads` on the Compute provider (outside
+    `reconcile.NodeCluster`, asserted at compile time in `serendipd`):
+    Components per namespace, from Deployment and StatefulSet templates,
+    tied when a claim is bound to a volume pinned to one machine (exact
+    claim shapes), one replica when a workload asks for one. Counts
+    that can't be read set `ComponentsUnknown`: never ha (it could read
+    ha before).
+  - **Environments:** `EnvironmentReconciler` (`core/reconcile/
+    availability.go`) sets `status.availability` `single-instance` and
+    a `HighlyAvailable` condition (False, `SerendipSingleInstance`,
+    naming the primary) from the Node store alone, writing only on a
+    change. `topology.EnvironmentAvailability` never answers ha.
+    Environments' status is now the server's (`WithServerStatus`).
+  - `AvailabilityNodes` moved from `api` to `core/reconcile`.
+    RP-188.
+  - **Reviews:**
+    - contract-guardian: PASS. Fixed 1 (a cluster name another Node
+      has). 2 (a primary change shows at the next resync) and 3 (what
+      the counts don't read) in RP-188; 4 (a provider without the counts
+      is unknown) by design, plus the compile-time check; 5 this record.
+    - go-reviewer, 10 items. Fixed 1 (blocker: `setCondition` replaced
+      the stored condition in place, so a changed message was never
+      written; a test moves the primary and failed before the fix), 2
+      (errors wrapped), 3 (exact claim shapes; StatefulSet scaled to zero
+      tied), 7 (compile-time check), 8 (platform read error test), 9
+      (only joined Nodes' cluster names). 4, 5 and 6 in RP-188 (an
+      autoscaler's over-count, unread pins, no cache). 10: the
+      direct `EnvironmentAvailability` test and zero-Node case exist.
+  - Verified: `go test ./core/... ./api/... ./cmd/... ./providers/...
+    ./mcp/... ./agent/...` pass; `go vet`; `check-imports.sh` clean.
+    Tests: `TestEnvironmentReconciler_SingleInstanceWithReason` (1, 2, 3
+    Nodes, no write when unchanged, primary moved), `TestServiceViews_
+    NamesByNode`, `TestPlatformServices_PerWorkload`, `TestWorkloads_
+    UnknownNeverHA`, `TestEnvironmentAvailability`,
+    `TestAvailability_FromTheCluster`, `TestEnvironments_Availability
+    IsTheServers`, `TestComponentWorkloads`.
 
 ## M6: Console
 

@@ -58,7 +58,7 @@ func (a *approvalNodes) preview(ctx context.Context, act resource.ApprovalAction
 	if err != nil {
 		return nil, err
 	}
-	inv := topology.Inventory{Nodes: availabilityNodes(all)}
+	inv := topology.Inventory{Nodes: reconcile.AvailabilityNodes(all)}
 	members := 0
 	for _, v := range inv.Nodes {
 		if v.Role == resource.NodeRoleControlPlane {

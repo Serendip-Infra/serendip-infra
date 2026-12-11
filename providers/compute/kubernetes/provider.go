@@ -45,6 +45,10 @@ type Config struct {
 	// outside the platform namespaces (a Component's workloads). A
 	// namespace carrying one makes everything inside it Serendip's.
 	ManagedLabels []string
+	// ComponentLabel is the label key whose value names the Component a
+	// workload runs (one of ManagedLabels). Empty: ComponentWorkloads
+	// can't tell Components apart and answers an error.
+	ComponentLabel string
 }
 
 // Provider implements reconcile.NodeCluster.
@@ -572,4 +576,168 @@ func (p *Provider) PlatformWorkloads(ctx context.Context) ([]reconcile.WorkloadP
 		return strings.Compare(a.Kind, b.Kind)
 	})
 	return out, nil
+}
+
+// ComponentWorkloads counts the Components running outside the platform
+// namespaces (spec 031 T023), each Component counted once per namespace
+// it runs in (one per Environment): localVolume are those a workload of
+// which uses a volume pinned to one machine, singleReplica those a
+// workload of which asks for exactly one replica. It reads the
+// Deployments' and StatefulSets' templates, not their pods: what a
+// Component asks for, whether or not it's running now. Not part of
+// reconcile.NodeCluster: only the availability report reads it.
+func (p *Provider) ComponentWorkloads(ctx context.Context) (localVolume, singleReplica int, err error) {
+	if p.cfg.ComponentLabel == "" {
+		return 0, 0, errors.New("no component label configured")
+	}
+	local, err := p.localClaims(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	type key struct{ ns, component string }
+	tied, single := map[key]bool{}, map[key]bool{}
+	for _, k := range []struct{ kind, path string }{
+		{"Deployment", "/apis/apps/v1/deployments"},
+		{"StatefulSet", "/apis/apps/v1/statefulsets"},
+	} {
+		items, err := p.client.List(ctx, k.path)
+		if err != nil {
+			return 0, 0, fmt.Errorf("list %s: %w", k.kind, err)
+		}
+		for _, o := range items {
+			m := o.Metadata
+			c := m.Labels[p.cfg.ComponentLabel]
+			if c == "" || p.isPlatform(m.Namespace) {
+				continue
+			}
+			var spec workloadSpec
+			if err := decode(o.Spec, &spec); err != nil {
+				return 0, 0, fmt.Errorf("decode %s %s/%s: %w", k.kind, m.Namespace, m.Name, err)
+			}
+			id := key{m.Namespace, c}
+			// An unset replica count is one (the API's default).
+			if spec.Replicas == nil || *spec.Replicas == 1 {
+				single[id] = true
+			}
+			if usesLocal(k.kind, m, spec, local[m.Namespace]) {
+				tied[id] = true
+			}
+		}
+	}
+	return len(tied), len(single), nil
+}
+
+// workloadSpec is a Deployment's or StatefulSet's spec: only the fields
+// read.
+type workloadSpec struct {
+	Replicas *int `json:"replicas"`
+	Template struct {
+		Spec podSpec `json:"spec"`
+	} `json:"template"`
+	VolumeClaimTemplates []struct {
+		Metadata struct {
+			Name string `json:"name"`
+		} `json:"metadata"`
+	} `json:"volumeClaimTemplates"`
+}
+
+// usesLocal: a workload's template names a claim bound to a volume pinned
+// to one machine. A StatefulSet's claims are <template>-<set>-<ordinal>;
+// an ephemeral volume's is <pod>-<volume>, with a StatefulSet's pod
+// <set>-<ordinal> and a Deployment's <deployment>-<hash>-<suffix>, matched
+// by those exact shapes so another workload's claims aren't taken for its
+// own. An ephemeral claim exists only while its pod does: a Deployment
+// with none running isn't counted as tied by one. claims are the
+// namespace's local claims' names.
+func usesLocal(kind string, m kube.ObjectMeta, spec workloadSpec, claims []string) bool {
+	if len(claims) == 0 {
+		return false
+	}
+	for _, v := range spec.Template.Spec.Volumes {
+		switch {
+		case v.PersistentVolumeClaim != nil:
+			if slices.Contains(claims, v.PersistentVolumeClaim.ClaimName) {
+				return true
+			}
+		case len(v.Ephemeral) > 0 && string(v.Ephemeral) != "null":
+			if slices.ContainsFunc(claims, func(c string) bool {
+				pod, ok := strings.CutSuffix(c, "-"+v.Name)
+				return ok && podOf(kind, m.Name, pod)
+			}) {
+				return true
+			}
+		}
+	}
+	for _, t := range spec.VolumeClaimTemplates {
+		if slices.ContainsFunc(claims, func(c string) bool {
+			n, ok := strings.CutPrefix(c, t.Metadata.Name+"-"+m.Name+"-")
+			return ok && ordinal(n)
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+// podOf: pod is a name the workload's controller gives its pods.
+func podOf(kind, workload, pod string) bool {
+	rest, ok := strings.CutPrefix(pod, workload+"-")
+	if !ok {
+		return false
+	}
+	if kind == "StatefulSet" {
+		return ordinal(rest)
+	}
+	hash, suffix, ok := strings.Cut(rest, "-")
+	return ok && hash != "" && suffix != "" && !strings.Contains(suffix, "-")
+}
+
+// ordinal: s is a StatefulSet pod's ordinal.
+func ordinal(s string) bool {
+	return s != "" && strings.Trim(s, "0123456789") == ""
+}
+
+// localClaims are the claims bound to a volume pinned to one machine by
+// its hostname, by namespace.
+func (p *Provider) localClaims(ctx context.Context) (map[string][]string, error) {
+	pvs, err := p.client.List(ctx, "/api/v1/persistentvolumes")
+	if err != nil {
+		return nil, fmt.Errorf("list volumes: %w", err)
+	}
+	out := map[string][]string{}
+	for _, pv := range pvs {
+		var spec volumeSpec
+		var st volumeStatus
+		if err := decode(pv.Spec, &spec); err != nil {
+			return nil, fmt.Errorf("decode volume %s: %w", pv.Metadata.Name, err)
+		}
+		if err := decode(pv.Status, &st); err != nil {
+			return nil, fmt.Errorf("decode volume %s: %w", pv.Metadata.Name, err)
+		}
+		if st.Phase != "Bound" || spec.ClaimRef == nil || !pinnedToOne(spec) {
+			continue
+		}
+		out[spec.ClaimRef.Namespace] = append(out[spec.ClaimRef.Namespace], spec.ClaimRef.Name)
+	}
+	return out, nil
+}
+
+// pinnedToOne: every required term pins the volume, by hostname, to the
+// same one machine.
+func pinnedToOne(spec volumeSpec) bool {
+	host := ""
+	for _, t := range spec.NodeAffinity.Required.NodeSelectorTerms {
+		for _, e := range t.MatchExpressions {
+			if e.Key != labelHostname || e.Operator != "In" {
+				continue
+			}
+			for _, v := range e.Values {
+				if host != "" && v != host {
+					return false
+				}
+				host = v
+			}
+		}
+	}
+	return host != "" && pinnedTo(spec, map[string]bool{host: true})
 }

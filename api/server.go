@@ -417,7 +417,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	appStore := sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication).SetBus(bus)
 	// A Project's pipeline names only its own Environments (spec 020).
 	NewResourceHandler[resource.ProjectSpec, resource.ProjectStatus](projectStore, "projects").WithValidate(projectValidator(envStore)).Register(apiMux)
-	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").Register(apiMux)
+	// An Environment's availability is the server's (spec 031 T023,
+	// constitution 6): a client can't claim ha.
+	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").WithServerStatus().Register(apiMux)
 	mountResource[resource.SiteSpec, resource.SiteStatus](apiMux, db, bus, resource.KindSite, "sites")
 	mountResource[resource.ClusterSpec, resource.ClusterStatus](apiMux, db, bus, resource.KindCluster, "clusters")
 	// Nodes, invitations, plans and availability (spec 031).

@@ -53,4 +53,12 @@ func TestNewComputeRegistersTheCapability(t *testing.T) {
 	if _, ok := got.(reconcile.NodeCluster); !ok {
 		t.Error("the compute capability isn't a NodeCluster")
 	}
+	// The availability report reads both its cluster views from it (T023).
+	v := nodeClusterView(c, nil)
+	if v.PlatformWorkloads == nil || v.Workloads == nil {
+		t.Errorf("nodeClusterView(compute): platform workloads wired %t, Component counts wired %t", v.PlatformWorkloads != nil, v.Workloads != nil)
+	}
+	if v := nodeClusterView(nil, nil); v.PlatformWorkloads != nil || v.Workloads != nil {
+		t.Error("nodeClusterView(nil) reads a cluster")
+	}
 }

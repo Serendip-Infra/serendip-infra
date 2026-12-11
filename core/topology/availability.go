@@ -18,13 +18,27 @@ const (
 	LayerStorage              = "storage"
 )
 
-// ServiceView is one platform package's workloads, as the Compute
-// provider sees them.
+// ServiceView is one platform workload, as the Compute provider sees it:
+// one per workload, never merged per package, so a package with two
+// single-replica workloads on two machines isn't read as surviving a
+// loss (RP-183).
 type ServiceView struct {
+	// Package names the platform package (or packages, comma-separated,
+	// when two share a namespace) the workload belongs to.
 	Package string
+	// Workload names it within the package (namespace/name), if known.
+	Workload string
 	// Nodes are the machines its running replicas are on, one entry per
 	// replica.
 	Nodes []string
+}
+
+// name is how a detail line names the workload.
+func (s ServiceView) name() string {
+	if s.Workload == "" {
+		return s.Package
+	}
+	return s.Package + " (" + s.Workload + ")"
 }
 
 // AvailabilityInput is what the availability report is made from.
@@ -39,6 +53,9 @@ type AvailabilityInput struct {
 	// SingleReplicaComponents counts Components running one replica: a
 	// lost machine stops them until they're rescheduled.
 	SingleReplicaComponents int
+	// ComponentsUnknown: the two counts above couldn't be read. The
+	// workloads layer then never answers better than single-instance.
+	ComponentsUnknown bool
 	// StorageCopies is how many machines hold each volume: 1 for local
 	// volumes (v1; replication is spec 032), 0 read as 1.
 	StorageCopies int
@@ -52,7 +69,7 @@ type LayerAvailability struct {
 	// as it stands now.
 	FaultTolerance int    `json:"faultTolerance"`
 	Summary        string `json:"summary"`
-	// Details are per-item lines (one per platform package).
+	// Details are per-item lines (one per platform workload).
 	Details []string `json:"details,omitempty"`
 }
 
@@ -76,7 +93,7 @@ func Availability(in AvailabilityInput) AvailabilityReport {
 		clusterControlPlane(in.Nodes),
 		serendipControlPlane(in.Nodes),
 		platformServices(in.Services, in.Nodes),
-		workloads(in.Nodes, in.LocalVolumeComponents, in.SingleReplicaComponents),
+		workloads(in.Nodes, in.LocalVolumeComponents, in.SingleReplicaComponents, in.ComponentsUnknown),
 		storage(in.StorageCopies),
 	}
 	r := AvailabilityReport{Layers: layers, Environment: resource.AvailabilityHA}
@@ -156,9 +173,9 @@ func serendipControlPlane(ns []NodeView) LayerAvailability {
 	return l
 }
 
-// platformServices: a package survives losing a machine only when its
+// platformServices: a workload survives losing a machine only when its
 // replicas are on two or more healthy machines; the layer is the weakest
-// package. A replica on a machine that's down or unknown counts for
+// workload. A replica on a machine that's down or unknown counts for
 // nothing.
 func platformServices(svcs []ServiceView, ns []NodeView) LayerAvailability {
 	l := LayerAvailability{Layer: LayerPlatformServices, Level: resource.AvailabilitySingleInstance}
@@ -171,7 +188,12 @@ func platformServices(svcs []ServiceView, ns []NodeView) LayerAvailability {
 		healthy[n.ID] = n.Healthy
 	}
 	sorted := slices.Clone(svcs)
-	slices.SortFunc(sorted, func(a, b ServiceView) int { return strings.Compare(a.Package, b.Package) })
+	slices.SortFunc(sorted, func(a, b ServiceView) int {
+		if c := strings.Compare(a.Package, b.Package); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Workload, b.Workload)
+	})
 	minTol, singles, stopped := math.MaxInt, 0, 0
 	for _, s := range sorted {
 		on := slices.Compact(slices.Sorted(slices.Values(s.Nodes)))
@@ -186,14 +208,14 @@ func platformServices(svcs []ServiceView, ns []NodeView) LayerAvailability {
 		switch {
 		case len(s.Nodes) == 0:
 			stopped++
-			l.Details = append(l.Details, s.Package+": not running")
+			l.Details = append(l.Details, s.name()+": not running")
 			continue
 		case len(s.Nodes) > 1 && len(on) == 1:
-			l.Details = append(l.Details, fmt.Sprintf("%s: %d instances, all on %s", s.Package, len(s.Nodes), on[0]))
+			l.Details = append(l.Details, fmt.Sprintf("%s: %d instances, all on %s", s.name(), len(s.Nodes), on[0]))
 		case len(on) == 1:
-			l.Details = append(l.Details, s.Package+": single instance on "+on[0])
+			l.Details = append(l.Details, s.name()+": single instance on "+on[0])
 		default:
-			l.Details = append(l.Details, fmt.Sprintf("%s: %d instances on %s", s.Package, len(s.Nodes), strings.Join(on, ", ")))
+			l.Details = append(l.Details, fmt.Sprintf("%s: %d instances on %s", s.name(), len(s.Nodes), strings.Join(on, ", ")))
 		}
 		if up < len(on) {
 			l.Details[len(l.Details)-1] += fmt.Sprintf(" (%d of those machines down)", len(on)-up)
@@ -206,15 +228,15 @@ func platformServices(svcs []ServiceView, ns []NodeView) LayerAvailability {
 	l.Level = level(minTol)
 	var parts []string
 	if stopped > 0 {
-		parts = append(parts, fmt.Sprintf("%d of %d packages not running", stopped, len(sorted)))
+		parts = append(parts, fmt.Sprintf("%d of %d workloads not running", stopped, len(sorted)))
 	}
 	if singles > 0 {
-		parts = append(parts, fmt.Sprintf("%d of %d packages single instance", singles, len(sorted)))
+		parts = append(parts, fmt.Sprintf("%d of %d workloads single instance", singles, len(sorted)))
 	}
 	if len(parts) > 0 {
 		l.Summary = strings.Join(parts, "; ")
 	} else {
-		l.Summary = fmt.Sprintf("every package on 2 or more machines, tolerates %d %s", minTol, failures(minTol))
+		l.Summary = fmt.Sprintf("every workload on 2 or more machines, tolerates %d %s", minTol, failures(minTol))
 	}
 	return l
 }
@@ -224,7 +246,7 @@ func platformServices(svcs []ServiceView, ns []NodeView) LayerAvailability {
 // only when every Component has a second replica and can move. It counts
 // machines, not their free capacity: that a lost machine's pods fit on
 // the others is Kubernetes's scheduling, not checked here.
-func workloads(ns []NodeView, tied, oneReplica int) LayerAvailability {
+func workloads(ns []NodeView, tied, oneReplica int, unknown bool) LayerAvailability {
 	l := LayerAvailability{Layer: LayerWorkloads}
 	can := 0
 	for _, n := range ns {
@@ -243,7 +265,10 @@ func workloads(ns []NodeView, tied, oneReplica int) LayerAvailability {
 	if oneReplica > 0 {
 		l.Summary += fmt.Sprintf("; %d %s one replica", oneReplica, plural(oneReplica, "Component runs", "Components run"))
 	}
-	if tied == 0 && oneReplica == 0 {
+	switch {
+	case unknown:
+		l.Summary += "; which Components are tied to a node or run one replica is unknown"
+	case tied == 0 && oneReplica == 0:
 		l.FaultTolerance = max(can-1, 0)
 	}
 	l.Level = level(l.FaultTolerance)
@@ -262,4 +287,25 @@ func storage(copies int) LayerAvailability {
 		return LayerAvailability{Layer: LayerStorage, Level: resource.AvailabilityHA, FaultTolerance: copies - 1, Summary: fmt.Sprintf("replicated, %d copies of each volume", copies)}
 	}
 	return LayerAvailability{Layer: LayerStorage, Level: resource.AvailabilitySingleInstance, Summary: "local, tied to one node"}
+}
+
+// EnvironmentReasonSingleInstance is the reason an Environment's
+// availability condition gives while Serendip's own control plane is one
+// instance (every Environment in v1).
+const EnvironmentReasonSingleInstance = "SerendipSingleInstance"
+
+// EnvironmentAvailability is what every Environment's status says (plan
+// decision 14), from the joined machines alone, with no cluster read: an
+// Environment depends on every layer, and Serendip's control plane is
+// always one instance in v1, so it's single-instance whatever else is.
+// The message names the primary but not its health, so it changes only
+// when the primary does; each layer's state is the availability report's.
+// It never answers ha: that needs every layer read, which this doesn't.
+func EnvironmentAvailability(nodes []NodeView) (level resource.AvailabilityLevel, reason, message string) {
+	message = "Serendip's control plane runs as a single instance"
+	if p, ok := primaryOf(nodes); ok {
+		message += " on " + p.ID
+	}
+	return resource.AvailabilitySingleInstance, EnvironmentReasonSingleInstance,
+		message + "; an Environment is highly available only when every layer is (GET /v1/availability)"
 }

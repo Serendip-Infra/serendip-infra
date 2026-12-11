@@ -42,6 +42,10 @@ const (
 // counts everything inside a namespace it counts (seen on kind, T020).
 var ManagedLabels = []string{labelPlatformComponent, labelOCProject}
 
+// ComponentLabel is the label whose value names the Component a workload
+// runs (spec 031 T023: the availability report counts Components by it).
+const ComponentLabel = labelPlatformComponent
+
 const (
 	// defaultTailLines is how many recent lines a log read starts with
 	// when the caller doesn't say.

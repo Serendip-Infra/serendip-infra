@@ -4825,3 +4825,52 @@ The text below is the T013 record.
 - **Revisit:** T026 (both removal orders and a demotion on real
   machines; whether a removed server registers again); T027 (drain
   timings).
+
+## RP-188 — Availability: the cluster's reads and Environments' answer
+
+- **Kind:** correctness / performance. **Status:** Accepted,
+  2026-12-11 (spec 031 T023).
+- **What:**
+  - **Every `GET /v1/availability` reads the cluster.** Platform
+    workloads (Deployments, StatefulSets and every Running pod, RP-183)
+    and the Component counts (Deployments, StatefulSets and every
+    PersistentVolume) are listed cluster-wide on each request, with no
+    cache: about six list calls, each growing with the cluster. It's a
+    person's read (the console's availability panel), not a loop; if
+    the console ever polls it, add a short cache (go-reviewer, T023).
+  - **Components are counted from their templates.** A Component (one
+    per namespace it runs in, so one per Environment) is "one replica"
+    when any of its Deployments or StatefulSets asks for exactly one
+    (unset reads as one; scaled to zero isn't counted), and "tied to a
+    node" when one of them names a claim bound to a volume pinned by
+    hostname to a single machine: by claim name, a StatefulSet's
+    `<template>-<set>-<n>` and an ephemeral volume's `<pod>-<volume>`
+    matched by shape. A Component is known by the platform's component
+    label; a workload without it isn't counted. Claims are matched by
+    exact name shapes, so a similarly named workload's claims aren't
+    taken for its own; an ephemeral claim exists only while its pod
+    does, so a Deployment with none running isn't tied by one.
+  - **What the counts miss.** Under-counted "tied": DaemonSets, Jobs,
+    hostPath volumes, a local volume with no hostname affinity, and a
+    claim still Pending (waiting for its first consumer). Over-counted
+    "one replica": a Deployment asking for one whose autoscaler keeps
+    more (the safe direction). The under-count is the unsafe one: the
+    workloads layer alone can read ha when what pins a Component is one
+    of those. No Environment can (they stay single-instance), and the
+    report's other layers are unaffected. Count them if spec 032 or a
+    live run shows them in use.
+  - **Unknown counts never read as ha.** When they can't be read, the
+    workloads layer is single-instance and says so, as is an unread
+    platform services layer.
+  - **Environments' answer reads no cluster.** The Environment
+    reconciler sets every Environment `single-instance` with the reason
+    `SerendipSingleInstance` (Serendip's control plane is one instance
+    in v1, so no Environment can be ha), from the Node store alone: one
+    Node list per Environment on each 30 s resync, a write only when the
+    primary changes (seen at the next resync: nothing enqueues
+    Environments on a Node's change). It never answers ha, since it
+    doesn't read every layer: the day the control plane can be more
+    than one instance, it needs the full report. A client's `status` on an Environment is now
+    ignored (it could claim ha before).
+- **Revisit:** T027's measurements (the report's time on 3 nodes);
+  when Serendip's control plane can run more than once (post v1).

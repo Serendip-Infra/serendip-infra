@@ -450,3 +450,57 @@ func TestPlatformWorkloads(t *testing.T) {
 		t.Errorf("PlatformWorkloads = %s", gj)
 	}
 }
+
+func TestComponentWorkloads(t *testing.T) {
+	w := func(ns, name, component, spec string) string {
+		labels := ""
+		if component != "" {
+			labels = `,"labels":{"platform/component":"` + component + `"}`
+		}
+		return `{"metadata":{"namespace":"` + ns + `","name":"` + name + `"` + labels + `},"spec":` + spec + `}`
+	}
+	pvc := func(claim string) string {
+		return `"template":{"spec":{"volumes":[{"name":"v","persistentVolumeClaim":{"claimName":"` + claim + `"}}]}}`
+	}
+	stsVolume := `,{"metadata":{"name":"pv-s"},"spec":{"claimRef":{"namespace":"app","name":"data-db-0"},
+  "nodeAffinity":{"required":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"In","values":["host-2"]}]}]}}},
+  "status":{"phase":"Bound"}},
+{"metadata":{"name":"pv-t"},"spec":{"claimRef":{"namespace":"app","name":"data-db-x-0"},
+  "nodeAffinity":{"required":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"In","values":["host-2"]}]}]}}},
+  "status":{"phase":"Bound"}},
+{"metadata":{"name":"pv-u"},"spec":{"claimRef":{"namespace":"app","name":"eph-store-7c-x1-scratch"},
+  "nodeAffinity":{"required":{"nodeSelectorTerms":[{"matchExpressions":[{"key":"kubernetes.io/hostname","operator":"In","values":["host-2"]}]}]}}},
+  "status":{"phase":"Bound"}}`
+	f := &fakeAPI{lists: map[string]string{
+		"/api/v1/persistentvolumes": volumes + stsVolume,
+		"/apis/apps/v1/deployments": strings.Join([]string{
+			w("app", "web", "web", `{"replicas":1,`+pvc("data")+`}`),                                                     // tied, single
+			w("app", "api", "api", `{"replicas":3,`+pvc("shared")+`}`),                                                   // shared volume: neither
+			w("app", "eph", "api", `{"replicas":2,"template":{"spec":{"volumes":[{"name":"scratch","ephemeral":{}}]}}}`), // eph-scratch, eph-store-…: not its pods' claims
+			w("app", "spread", "two", `{"replicas":2,`+pvc("two")+`}`),
+			w("app", "spread2", "two", `{"replicas":2,`+pvc("either")+`}`),
+			w("app", "eph-store", "store", `{"replicas":2,"template":{"spec":{"volumes":[{"name":"scratch","ephemeral":{}}]}}}`), // tied: eph-store-7c-x1-scratch                                                   // on either of two machines
+			w("app", "zero", "zero", `{"replicas":0}`),                                                                           // scaled to zero
+			w("app", "plain", "", `{"replicas":1}`),                                                                              // no Component's
+			w("kube-system", "coredns", "x", `{"replicas":1}`),                                                                   // the platform's
+			w("other", "web", "web", `{"template":{"spec":{}}}`),                                                                 // one replica by default
+		}, ","),
+		"/apis/apps/v1/statefulsets": strings.Join([]string{
+			w("app", "db", "db", `{"replicas":0,"volumeClaimTemplates":[{"metadata":{"name":"data"}}]}`),      // scaled to zero, its claims kept: tied
+			w("app", "d", "d", `{"volumeClaimTemplates":[{"metadata":{"name":"data"}}]}`),                     // one replica; data-db-0 isn't its
+			w("app", "db-x-y", "dbx", `{"replicas":2,"volumeClaimTemplates":[{"metadata":{"name":"data"}}]}`), // data-db-x-0 isn't its
+		}, ","),
+	}}
+	p := newFake(t, f, Config{PlatformNamespaces: map[string][]string{"kube-system": {"cluster"}}, ComponentLabel: "platform/component"})
+	tied, single, err := p.ComponentWorkloads(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Tied: app/web, app/store, app/db. Single: app/web, other/web, app/d.
+	if tied != 3 || single != 3 {
+		t.Errorf("ComponentWorkloads = %d tied, %d single; want 3, 3", tied, single)
+	}
+	if _, _, err := newFake(t, f, Config{}).ComponentWorkloads(context.Background()); err == nil {
+		t.Error("ComponentWorkloads without a component label: no error")
+	}
+}

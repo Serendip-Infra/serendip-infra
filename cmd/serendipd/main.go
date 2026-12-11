@@ -201,9 +201,10 @@ func run() error {
 		serverOpts = append(serverOpts, runner.serverOptions()...)
 	}
 	// The node routes read the cluster through the Compute provider (spec
-	// 031): a remove's local volumes. What else they'd show is named
-	// unknown until it's wired.
-	serverOpts = append(serverOpts, api.WithNodeCluster(api.NodeCluster{LocalVolumes: volumes}))
+	// 031): a remove's local volumes, and the availability report's
+	// platform workloads and Component counts (T023). Without a cluster
+	// those are named unknown.
+	serverOpts = append(serverOpts, api.WithNodeCluster(nodeClusterView(compute, volumes)))
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
@@ -403,6 +404,10 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 		Approvals: join.Approvals, ApprovalsFor: join.ApprovalsFor, Cluster: compute,
 		TokenHeld: join.TokenHeld, ClusterAPIPort: clusterAPIPort,
 	}), reconcile.TopologyLister(nodes.Plans))
+	// Every Environment's availability, from the Nodes (spec 031 T023):
+	// single-instance with its reason, rechecked on the engine's resync.
+	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).SetBus(bus)
+	engine.Register(resource.KindEnvironment, reconcile.NewEnvironmentReconciler(envs, nodes.Nodes), lister(envs, resource.KindEnvironment))
 	return nil
 }
 
@@ -413,6 +418,26 @@ const clusterAPIPort = "6443"
 // joinRequirements are what the cluster's components need of a joining
 // machine (spec 031 plan decision 9): the CNI's minimum kernel.
 var joinRequirements = topology.Requirements{MinKernel: "5.10"}
+
+// componentCounter is the Compute provider's Component counts, read only
+// by the availability report (not part of reconcile.NodeCluster).
+type componentCounter interface {
+	ComponentWorkloads(ctx context.Context) (localVolume, singleReplica int, err error)
+}
+
+// nodeClusterView is what the node and availability routes read from the
+// cluster: nil fields without one.
+func nodeClusterView(compute reconcile.NodeCluster, volumes reconcile.LocalVolumesFunc) api.NodeCluster {
+	v := api.NodeCluster{LocalVolumes: volumes}
+	if compute == nil {
+		return v
+	}
+	v.PlatformWorkloads = compute.PlatformWorkloads
+	if c, ok := compute.(componentCounter); ok {
+		v.Workloads = c.ComponentWorkloads
+	}
+	return v
+}
 
 // localVolumes names the bound volumes on a Node's own disk, by the
 // cluster's name for the machine. A Node the cluster has no name for

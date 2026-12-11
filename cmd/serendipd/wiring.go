@@ -481,12 +481,18 @@ func costPlatformNamespaces() []string {
 	return slices.Sorted(maps.Keys(platformPackages()))
 }
 
+// The availability report's Component counts come from the Compute
+// provider (nodeClusterView): a compile error, not a silent "unknown", if
+// it ever stops providing them.
+var _ componentCounter = (*computekube.Provider)(nil)
+
 // newCompute is the Compute capability's default provider (spec 031 plan
 // decision 15). It installs nothing, so it's registered at once.
 func newCompute(client *kubernetes.Client, registry *provider.Registry) *computekube.Provider {
 	c := computekube.NewProvider(client, computekube.Config{
 		PlatformNamespaces: platformPackages(),
 		ManagedLabels:      openchoreo.ManagedLabels,
+		ComponentLabel:     openchoreo.ComponentLabel,
 	})
 	registry.Register(capCompute, c)
 	return c
