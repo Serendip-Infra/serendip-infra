@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-11 (spec 031: T001–T025 done; T026 next)
+Last updated: 2026-12-12 (spec 031: T001–T025 done; T026 in progress)
 
 ## Current phase
 
@@ -107,15 +107,31 @@ etcd, joins are verified from the cluster's side.
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T026 (live run on Google Cloud: deploy with
-  `profiles/small-3/gcp/`, `serendipd` on `node-1` with
-  `SERENDIP_AGENT_ADDR`, adopt, join a worker, the HA plan, power one
-  off, remove both back to one; criteria 1–26 with evidence in
-  `verification.md`; `teardown.sh` after). The console's Nodes screens,
-  the install script, both removal orders, a demotion, whether a
-  removed server registers itself again (RP-187), and `operations.md`'s
-  restore (not yet run live) are first tried there. `cni` is carried in
-  `joinServer`'s settings but isn't a flag.
+- **In progress: T026** (live run on Google Cloud). Started 2026-12-11
+  22:58; the nightly schedule stopped the VMs at 03:00 (they're
+  `TERMINATED`, disks kept, so node 1's install survives). Done so far,
+  with evidence in `verification.md` "T026": the test bed deployed;
+  node 1 bootstrapped, `serendipd` up, **adopted** (criterion 1);
+  criterion 2 (used/revoked/expired/unknown codes) and 3 (one live
+  incompatibility) PASS. **Six live fixes**, committed and pushed:
+  `146e661` (report `os` = platform, new `distribution`), `d0413f3`
+  (CLI `approve-join`/`plan apply` decide the server-filed approval),
+  `7447270` (the agent's `reachesPrimary` dial, memory within an eighth
+  RP-190, /32 cloud addresses RP-191). Helm is a host prerequisite on a
+  fresh primary (installed v3.16.4 by hand).
+- **Resume T026:** `profiles/small-3/gcp/toggle.sh start`, then tunnels
+  with IPv4 forced (this network's IPv6 is broken, F7):
+  `CLOUDSDK_PYTHON_SITEPACKAGES=1 PYTHONPATH='D:	031\py4' bash
+  tunnel.sh`; `ssh -F D:/t031/ssh_config n1|n2|n3`. On n1 the CLI is
+  `s` (the `ops` key). Copy `7447270`'s agent to n1 (both
+  `/opt/serendip/agent-bin/` and `/usr/local/bin/serendip-agent`). Then:
+  reject n3's blocked request (criterion 4) and remove its stand-in
+  `/usr/local/bin/k3s`; join n2 as a worker (5–7); n3 → HA plan (8–11);
+  power-off (14–15); availability (16); stop `serendipd` (17); cordon,
+  drain, remove (18–22); 23, 25, 26; `teardown.sh`. Install scripts:
+  download, read, run as a file (`curl | sudo sh` is refused here, F8).
+  Built so far in `D:	031in`. The schedule stops at 03:00: deploy
+  overrode it from 23:00.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written
