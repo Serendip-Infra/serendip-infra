@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-09 (spec 031: T001–T020 done; T021 next)
+Last updated: 2026-12-11 (spec 031: T001–T021 done; T022 next)
 
 ## Current phase
 
@@ -75,25 +75,29 @@ etcd, joins are verified from the cluster's side.
   runner runs the 7 steps one checked step at a time, stopping with a
   `clusterState`, the backup's path and the Node handed back `Failed`;
   the snapshot now counts a Component's namespace and claims, seen on
-  kind; RP-186).
+  kind; RP-186), T021 (`c892438`, `core/reconcile/nodeleave.go`:
+  drain ends Joined and cordoned with `Drained`; removal re-runs
+  `CheckRemove`, drains, a worker uninstalls before its record goes, a
+  member's record goes first; credential revoked, heartbeats
+  forgotten, `Removed`; a new `Removed` condition settles the approval;
+  the runner's `demote` and `remove`; the planner proposes `PlanDown`;
+  `serendipd` passes `LocalVolumes` to the Node reconciler; RP-187).
   **M1 closed:** go-reviewer
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **Next:** T021 (drain, remove, demote). For T021: the plan runner's
-  `demote` and `remove` steps answer "can't run yet", and the planner
-  doesn't propose `PlanDown`; add both. The promotion's drain
-  (`promote` in topology.go) shows the eviction loop to reuse. `cni` is
-  carried in `joinServer`'s settings but isn't a flag. The install
-  script is tested only with stubs and `dash`; its first real run is
-  T026's on Google Cloud. T025's `operations.md` restore section must
-  use the heading a failed plan names ("Restore after a failed
-  datastore conversion").
-- **Carried to later tasks** (in their Verify lines): T021 `Forget`s a
-  removed Node's heartbeat (a rejected one's is done); T021 re-runs
-  `CheckRemove` before draining and records a failed removal on the
-  Node; T023 wires pods, platform services and workload counts into
-  `api.NodeCluster` (only `LocalVolumes` is wired).
+- **Next:** T022 (`nodeHealth` alert condition) and T023
+  (availability and Environments; both [P]), then T024 (console). T023
+  wires pods, platform services and workload counts into
+  `api.NodeCluster` (only `LocalVolumes` is wired). `cni` is carried in
+  `joinServer`'s settings but isn't a flag. The install script is tested
+  only with stubs and `dash`; its first real run is T026's on Google
+  Cloud, which also checks both removal orders, a demotion, and whether
+  a removed server registers itself again (RP-187). T025's
+  `operations.md` needs: "Restore after a failed datastore conversion"
+  (the heading a failed plan names), uninstalling by hand after a
+  removal whose agent was silent, and finishing a promotion or demotion
+  by hand.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written
