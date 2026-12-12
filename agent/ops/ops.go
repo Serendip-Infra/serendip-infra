@@ -184,7 +184,11 @@ type Host struct {
 	// none): leave refuses on that machine.
 	Instance func(ctx context.Context) string
 	// ReadyWait bounds a join's wait for its Node to be Ready; ReadyPoll
-	// spaces the checks.
+	// spaces the checks. A new machine pulls the network plugin's images
+	// before its Node is Ready: on the L480's home link that took 5 min
+	// 40 s (T028), so the default leaves room. The agent's heartbeats keep
+	// the operation alive meanwhile (the server's ClaimedOperationLimit is
+	// an hour).
 	ReadyWait, ReadyPoll time.Duration
 	// MetricsURL is the datastore's local metrics page, read with HTTP.
 	MetricsURL string
@@ -211,7 +215,7 @@ func (h Host) withDefaults() Host {
 		h.Root = "/"
 	}
 	if h.ReadyWait <= 0 {
-		h.ReadyWait = 5 * time.Minute
+		h.ReadyWait = 15 * time.Minute
 	}
 	if h.ReadyPoll <= 0 {
 		h.ReadyPoll = 5 * time.Second
