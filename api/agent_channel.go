@@ -376,6 +376,9 @@ func (ch *agentChannel) redeem(w http.ResponseWriter, r *http.Request) {
 		if why := resource.InvitationUnusable(inv.Spec, inv.Status.Phase, now); why != "" {
 			return &redeemRefused{reason: why, invitationID: inv.Metadata.ID}
 		}
+		// The invitation is the decision behind every write that follows
+		// (constitution 8; T026 found them recorded without one).
+		ctx := audit.WithPolicyDecision(ctx, fmt.Sprintf("allow: invitation %s (%s) redeemed", inv.Metadata.ID, inv.Metadata.Name))
 		taken, err := sqlite.NodeNameTakenIn(ctx, tx, ch.db, in.Name)
 		if err != nil {
 			return err

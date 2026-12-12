@@ -148,6 +148,27 @@ func TestRedeem_CreatesARequestedNodeWithItsCredential(t *testing.T) {
 	if err := w.db.QueryRow(`SELECT actor, interface FROM audit_log WHERE kind = 'Node' AND resource_id = ?`, a.NodeID).Scan(&actor, &iface); err != nil || actor != "node:worker-1" || iface != AgentInterfaceName {
 		t.Errorf("Node's audit = %q via %q (%v), want node:worker-1 via agent", actor, iface, err)
 	}
+	// Each of the redemption's writes names the invitation as its decision
+	// (constitution 8; T026 found none).
+	rows, err := w.db.Query(`SELECT kind, COALESCE(policy_decision, '') FROM audit_log WHERE actor = 'node:worker-1' AND kind IN ('Node', 'RoleAssignment', 'NodeCredential', 'JoinInvitation')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	kinds := map[string]bool{}
+	for rows.Next() {
+		var kind, decision string
+		if err := rows.Scan(&kind, &decision); err != nil {
+			t.Fatal(err)
+		}
+		kinds[kind] = true
+		if !strings.HasPrefix(decision, "allow: invitation ") || !strings.HasSuffix(decision, " redeemed") {
+			t.Errorf("%s's audit decision = %q, want the invitation", kind, decision)
+		}
+	}
+	if len(kinds) != 4 {
+		t.Errorf("audited kinds = %v, want Node, RoleAssignment, NodeCredential and JoinInvitation", kinds)
+	}
 }
 
 func TestRedeem_SpentCodesGetOneAnswerAndTheirOwnReason(t *testing.T) {
