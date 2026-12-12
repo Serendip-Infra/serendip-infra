@@ -221,6 +221,71 @@ func TestRefreshWatchers(t *testing.T) {
 	}
 }
 
+// T028 live: a workload failing before the conversion (crash-looping, its
+// image missing) never becomes available, so waiting for it held step 5
+// until its limit and stopped the plan. It's restarted, marked on the
+// workload with the same write, named, and not waited for, on this pass
+// and the next ones, even after its rollout replaced its old pods.
+func deploymentAnn(ns, name, meta, tmpl string, available int) string {
+	return `{"metadata":{"namespace":"` + ns + `","name":"` + name + `"` + meta + `},"spec":{"replicas":1,"template":{"metadata":{` + tmpl + `}}},` +
+		`"status":{"availableReplicas":` + itoa(available) + `}}`
+}
+
+func TestRefreshWatchers_UnavailableBeforeIsntWaitedFor(t *testing.T) {
+	f := &refreshAPI{lists: map[string]string{
+		"/apis/apps/v1/deployments":  deployment("shop", "web", "", 1) + "," + deployment("shop", "broken", "", 0),
+		"/apis/apps/v1/replicasets":  replicaSet("shop", "web-1", "web") + "," + replicaSet("shop", "broken-1", "broken"),
+		"/apis/apps/v1/daemonsets":   "",
+		"/apis/apps/v1/statefulsets": "",
+		"/api/v1/pods": refreshPod("shop", "web-1-a", "ReplicaSet/web-1", before) + "," +
+			refreshPod("shop", "broken-1-a", "ReplicaSet/broken-1", before),
+	}}
+	p := newRefreshFake(t, f)
+	p.lookup = func(context.Context, string, string) (bool, error) { return true, nil }
+	ctx := context.Background()
+
+	got, err := p.RefreshWatchers(ctx, conversion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var brokenPatch, webPatch string
+	for _, w := range f.took() {
+		switch {
+		case strings.Contains(w, "/deployments/broken "):
+			brokenPatch = w
+		case strings.Contains(w, "/deployments/web "):
+			webPatch = w
+		}
+	}
+	if !strings.Contains(brokenPatch, `"serendip.io/restarted-for":"2026-12-12T00:39:00Z"`) ||
+		!strings.Contains(brokenPatch, `"metadata":{"annotations":{"serendip.io/unavailable-for":"2026-12-12T00:39:00Z"}}`) {
+		t.Errorf("the unavailable workload's restart %q: want the marker on its template and on itself", brokenPatch)
+	}
+	if webPatch == "" || strings.Contains(webPatch, "unavailable-for") {
+		t.Errorf("the available workload's restart %q: restarted, not marked unavailable", webPatch)
+	}
+	if !slices.Equal(got.Unavailable, []string{"Deployment shop/broken"}) || len(got.Waiting) != 1 || !strings.Contains(got.Waiting[0], "shop/web") {
+		t.Fatalf("pass 1 %+v: want broken named, only web waited for", got)
+	}
+
+	// Later: web is back; broken's rollout replaced its old pod with a new
+	// one that isn't ready either. The marker on it keeps it named.
+	f.set("/apis/apps/v1/deployments", deployment("shop", "web", marked, 1)+","+
+		deploymentAnn("shop", "broken", `,"annotations":{"serendip.io/unavailable-for":"2026-12-12T00:39:00Z"}`, marked, 0))
+	f.set("/api/v1/pods", refreshPod("shop", "broken-2-a", "ReplicaSet/broken-1", after))
+	if got, err = p.RefreshWatchers(ctx, conversion); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Waiting) != 0 || got.DNS != reconcile.DNSResolved || !slices.Equal(got.Unavailable, []string{"Deployment shop/broken"}) {
+		t.Fatalf("pass 2 %+v", got)
+	}
+	for _, w := range f.took() {
+		if strings.Contains(w, "/deployments/") {
+			t.Errorf("asked again: %q", w)
+		}
+	}
+}
+
 // The DNS check: a known name first tells "can't ask from here" (the
 // check skipped) from "asked, and wrong" (not resolved, asked again on
 // the next pass).

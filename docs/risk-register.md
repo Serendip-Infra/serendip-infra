@@ -5073,6 +5073,14 @@ The text below is the T013 record.
     were named "restart by hand"): it ends, or its Job makes a new one,
     and a crash-looping container restarts its process; a Job pod that
     runs for long holding a watch keeps it stale until it ends.
+  - **Workloads unavailable before** (T028 live): a workload with no
+    available replica when the step first restarts it (crash-looping,
+    an image it can't pull) is restarted, marked on the workload
+    (`serendip.io/unavailable-for`), named in the step's message and not
+    waited for: it wasn't serving before, and waiting for it held the
+    step to its limit on the L480. The risk: a healthy workload that
+    reads 0 available at that moment (its only pod restarting) is not
+    waited for either; it's named, for a person to check.
   - **A stopped step isn't retried by a later plan:** the planner's
     next plan has no conversion, so no refresh step either. Its cluster
     state says what to restart by hand (`operations.md`, "After a
