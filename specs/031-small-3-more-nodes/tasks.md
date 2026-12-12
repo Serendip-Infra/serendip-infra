@@ -1554,6 +1554,12 @@ opened as one paced batch, sub-issues of epic #72.
   out), one accepted: a stopped step isn't retried by a later plan
   (RP-192, by hand in `operations.md`). The agent's `restartCluster`
   already waits for the Node to be Ready.
+  **Live on Google Cloud** (the same day, `verification.md` "T030"):
+  the plan Succeeded with 8 steps; step 5 took 2 min 39 s (20
+  workloads, one worker's K3s); afterwards a new Service resolved from
+  the primary and both other machines, and a new volume was Bound. F14
+  (Job pods named) fixed; F15 (Traefik's chart vs. the Gateway API
+  CRDs) carried as a bug (#515).
 
 ### T027: Measurements
 
@@ -1575,8 +1581,8 @@ opened as one paced batch, sub-issues of epic #72.
 - **Files:** `verification.md`, `docs/PROGRESS.md`.
 - **Verify:** criteria 5, 10, 14, 16, 22 rechecked on the L480 with
   evidence (16 and 26's console and MCP parts too, moved from T026);
-  T030's step live: after the conversion, a new Service resolves and no
-  pod from before it remains; the L480's workloads and platform services
+  T030's step on the L480 (checked on Google Cloud already): after the
+  conversion, a new Service resolves and no pod from before it remains; the L480's workloads and platform services
   healthy at the end.
 
 ### T029: Close the spec

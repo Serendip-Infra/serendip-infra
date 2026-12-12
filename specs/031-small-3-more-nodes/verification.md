@@ -77,7 +77,7 @@ VMs `poc-1`..`poc-3`, their disks, the `serendip-poc` network, subnet and
 three firewall rules deleted on 2026-12-07; `gcloud compute instances|disks|addresses|snapshots list`
 are empty. Only the project's free `default` network remains.
 
-## T026: Live run on Google Cloud (in progress, started 2026-12-11)
+## T026: Live run on Google Cloud (2026-12-11/12)
 
 **Where:** project `serendip-test-517008`, `asia-southeast1-a`,
 `profiles/small-3/gcp/deploy.sh` with `STOP_AT="0 3 * * *"`: `small3-1`
@@ -147,3 +147,54 @@ Left in `serendip-test-517008`: no instances, disks, addresses,
 snapshots, routers or resource policies; networks: `default` only.
 Console and MCP for criteria 16 and 26 move to T028 (the user,
 2026-12-12), as do T027's three-node measurements.
+
+## T030: The refresh step live on Google Cloud (2026-12-12)
+
+Plan Amendment 2's step checked on a fresh test bed, before the L480
+(the user's call: throwaway machines first, since the step restarts
+every workload). Build `9d3043b`; the same three VMs as T026
+(`asia-southeast1-a`), deployed 02:20, torn down 02:55 UTC.
+
+**Set-up:** `small3-1` bootstrapped on SQLite (K3s v1.36.4+k3s1,
+Cilium), `serendipd` as in T026 ("all capabilities ready" 4 min after
+its start); adopted as the primary; `small3-2` joined as a worker. Test
+workloads in `t030`: a 2-replica Deployment, an `OnDelete` StatefulSet,
+a bare pod. SQLite's last revision before the plan: 2910. `small3-3`
+asked: plan "ha for small3-3" proposed with 8 steps, `refreshWatchers`
+5th.
+
+**The plan (applied 02:41:17, Succeeded 02:50:25):**
+
+| Step | Took | Result |
+|---|---|---|
+| 1 snapshot | 1 s | 49 objects |
+| 2 backup | 48 s | 51.6 MB |
+| 3 convert | 58 s | replicated, one member |
+| 4 compare | 0 s | all 49 present |
+| **5 refresh** | **2 min 39 s** | "20 workloads restarted (DaemonSet kube-system/cilium, …), 1 other machines' cluster service restarted; a Service made now resolves through the cluster's DNS; not restarted, as nothing would start them again (restart them by hand): kube-system/helm-install-traefik-crd-…, kube-system/helm-install-traefik-…, t030/loose" |
+| 6 join small3-3 | 2 min 12 s | 2 members |
+| 7 promote small3-2 | 2 min 30 s | 3 members |
+| 8 final check | 0 s | 3 members, 3 Ready, 15 Deployments as before |
+
+**F11's checks, after the plan:**
+
+- A Service made after it (`t030/f11-check`) resolves through CoreDNS
+  from the primary and from a pod on each of `small3-2` and `small3-3`
+  (T026: NXDOMAIN).
+- A new `local-path` volume was Bound in 8 s, its pod Running on
+  `small3-2` (T026: never provisioned).
+- No pod created before the conversion (02:42:06) remains but three Job
+  pods (K3s's chart installers) and `t030/loose`, the bare pod the step
+  named. `db-0` (`OnDelete`) was recreated by its eviction; `web`
+  rolled out.
+- etcd's list revision read 3604 at 02:46, already past SQLite's 2910
+  (the restarts write); so the revision gap itself wasn't measured at
+  the conversion here. T026's numbers (35 581 → 23 145) stand for it.
+
+### Found
+
+| # | Finding | Outcome |
+|---|---|---|
+| F14 | Step 5 named K3s's two crash-looping Traefik chart-install Job pods as "restart them by hand". A Job's pod runs to completion or is retried by its Job, and a crash-looping container restarts its process anyway. | Fixed for what was seen: pods a Job owns are neither restarted nor named (`refresh.go`, a test case; the contract says so). A long-running Job pod's stale watch is the accepted remainder (RP-192). |
+| F15 | On this fresh primary, K3s's bundled Traefik chart never installed: `helm-install-traefik-crd` crash-looped, "CustomResourceDefinition backendtlspolicies.gateway.networking.k8s.io … exists and cannot be imported into the current release" (Gateway API CRDs, installed first by Serendip's gateway provider, as `serendipd` started right after the bootstrap). In T026 Traefik came up first. | Not fixed here: not this spec's (the gateway provider and the bootstrap's bundled Traefik, edge-1). Carried as bug #515. |
+

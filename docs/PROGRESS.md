@@ -121,7 +121,11 @@ etcd, joins are verified from the cluster's side.
   workload with a pod from before the conversion (system first), then
   checks a new Service resolves (`NodeCluster.RefreshWatchers`,
   `providers/compute/kubernetes/refresh.go`; RP-192; `operations.md`
-  "After a datastore conversion"). Unit-tested; live check in T028.
+  "After a datastore conversion"). Live on Google Cloud the same day
+  (`verification.md` "T030"): the plan Succeeded, step 5 in 2 min 39 s,
+  then a new Service resolved and a new volume was Bound. F14 fixed (Job
+  pods not named); F15 (K3s's Traefik chart vs. the Gateway API CRDs on
+  a fresh primary) carried as bug #515. Test bed torn down.
 - **Next: T027** (measurements; the three-node ones deferred by the
   user) **and T028** (the L480: console and MCP for 16 and 26, T030
   live), then T029.

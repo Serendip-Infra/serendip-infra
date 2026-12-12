@@ -135,10 +135,11 @@ func TestRefreshWatchers(t *testing.T) {
 			refreshPod("kube-system", "coredns-1-a", "ReplicaSet/coredns-1", before),
 			refreshPod("shop", "web-1-a", "ReplicaSet/web-1", before),
 			refreshPod("shop", "db-0", "StatefulSet/db", before),
-			refreshPod("shop", "loose", "", before),
-			refreshPod("shop", "held-1-a", "ReplicaSet/held-1", before),      // paused: named, not waited for                          // nothing would start it again
-			refreshPod("shop", "fresh", "ReplicaSet/web-1", after),           // started after: not touched
-			refreshPod("kube-system", "static", "Node/n1", before, "mirror"), // the node's own
+			refreshPod("shop", "loose", "", before),                                 // nothing would start it again
+			refreshPod("kube-system", "helm-install-x", "Job/helm-install", before), // a Job's: neither restarted nor named
+			refreshPod("shop", "held-1-a", "ReplicaSet/held-1", before),             // paused: named, not waited for
+			refreshPod("shop", "fresh", "ReplicaSet/web-1", after),                  // started after: not touched
+			refreshPod("kube-system", "static", "Node/n1", before, "mirror"),        // the node's own
 		}, ","),
 	}}
 	p := newRefreshFake(t, f)

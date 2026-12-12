@@ -65,6 +65,10 @@ type NodeCluster interface {
 	//   - Named in Unmanaged, never restarted: a pod no controller would
 	//     start again, and a workload whose rollout won't replace every
 	//     pod (paused, partitioned).
+	//   - Neither restarted nor named: a pod a Job controls. It ends,
+	//     or its Job makes a new one, and a crash-looping container
+	//     restarts its own process; a long-running one's watches are
+	//     not refreshed (an accepted gap).
 	//   - With nothing Waiting, it checks that a Service made now
 	//     resolves through the cluster's DNS: it makes a temporary
 	//     Service in the system's namespace and removes it.
@@ -83,7 +87,8 @@ type WatchRefresh struct {
 	// fewer ready than wanted), including any not restarted yet.
 	Waiting []string
 	// Unmanaged are pods from before since that nothing would start
-	// again, as "namespace/name": named, left running.
+	// again, as "namespace/name", and workloads whose rollout won't
+	// replace every pod: named, left running. A Job's pods aren't here.
 	Unmanaged []string
 	// DNS is the canary's outcome, checked only with nothing Waiting.
 	DNS DNSCheck

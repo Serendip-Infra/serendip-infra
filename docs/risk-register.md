@@ -5067,7 +5067,11 @@ The text below is the T013 record.
     person approved, with the risk on the step.
   - **Not covered:** a pod with no controller, and a workload whose
     rollout won't replace every pod (a paused Deployment, a
-    partitioned StatefulSet), are named, not restarted.
+    partitioned StatefulSet), are named, not restarted. A Job's pod is
+    neither restarted nor named (T030's F14: K3s's chart-install Jobs
+    were named "restart by hand"): it ends, or its Job makes a new one,
+    and a crash-looping container restarts its process; a Job pod that
+    runs for long holding a watch keeps it stale until it ends.
   - **A stopped step isn't retried by a later plan:** the planner's
     next plan has no conversion, so no refresh step either. Its cluster
     state says what to restart by hand (`operations.md`, "After a

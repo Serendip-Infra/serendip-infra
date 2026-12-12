@@ -135,6 +135,11 @@ func (p *Provider) RefreshWatchers(ctx context.Context, since time.Time) (reconc
 			key = cmp.Or(rsOwner[pod.Metadata.Namespace+"/"+c.Name], "ReplicaSet "+pod.Metadata.Namespace+"/"+c.Name)
 		case "DaemonSet", "StatefulSet":
 			key = c.Kind + " " + pod.Metadata.Namespace + "/" + c.Name
+		case "Job":
+			// A run to completion: it ends, or its Job retries it, and a
+			// crash-looping container starts its process (and its watches)
+			// again anyway. Not a long-running watcher to name.
+			continue
 		}
 		w, ok := byKey[key]
 		if !ok {
