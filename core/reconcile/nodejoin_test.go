@@ -350,7 +350,10 @@ func TestNodeJoin_AdoptThePrimaryThenJoinAWorker(t *testing.T) {
 	if got := opTypes(ops); got != "joinWorker:Pending" {
 		t.Fatalf("w-2's operations %s", got)
 	}
-	want := map[string]string{"version": joinVersion, "server": "https://10.0.0.1:6443", "address": "10.0.0.2"}
+	// The primary's settings go along: the worker needs its network's host
+	// settings from them (bug #527).
+	want := map[string]string{"version": joinVersion, "server": "https://10.0.0.1:6443", "address": "10.0.0.2",
+		"settings": "cni=cilium secrets-encryption=true"}
 	if fmt.Sprint(ops[0].Spec.Params) != fmt.Sprint(want) {
 		t.Fatalf("joinWorker params %v, want %v", ops[0].Spec.Params, want)
 	}

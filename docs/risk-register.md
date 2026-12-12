@@ -5117,9 +5117,14 @@ The text below is the T013 record.
   this mainly widens it to local addresses. The other way out,
   `src_valid_mark=0`, would fight tailscaled, which sets it again on
   each start.
-- **Not covered yet:** machines bootstrapped before this fix (the L480
-  gets the file by hand) and spec 031's join operations, which install
-  K3s on new machines without `bootstrap` (to follow on `spec-031`).
+- **Joins (spec 031, `spec-031`):** `joinWorker` and `joinServer` carry
+  the primary's reported settings; with `cni=cilium` the agent writes and
+  applies the same file before installing K3s. The core passes the
+  settings line through without reading it.
+- **Not covered:** machines bootstrapped or joined before this fix (the
+  L480 got the file by hand; a join already done is verified, never run
+  again, so it doesn't add the file), and a primary adopted without a recorded `cni`
+  setting (its joins pass none; the setting is then by hand).
 - **Revisit:** if Cilium's BPF TPROXY (`bpf.tproxy`) or a later Cilium
   stops depending on the kernel's martian check, drop the setting; or
   if a host firewall (RP-167) makes local-source packets matter.

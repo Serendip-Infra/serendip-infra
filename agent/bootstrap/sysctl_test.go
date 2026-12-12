@@ -37,7 +37,7 @@ func TestCiliumSysctlFile(t *testing.T) {
 func TestWriteCiliumSysctls(t *testing.T) {
 	root := t.TempDir()
 	fakeProc(t, root)
-	if err := writeCiliumSysctls(root, CNICilium); err != nil {
+	if err := WriteCiliumSysctls(root, CNICilium); err != nil {
 		t.Fatal(err)
 	}
 	file := filepath.Join(root, filepath.FromSlash(CiliumSysctlPath))
@@ -58,26 +58,26 @@ func TestWriteCiliumSysctls(t *testing.T) {
 	}
 
 	// Again: the same result, no error.
-	if err := writeCiliumSysctls(root, CNICilium); err != nil {
+	if err := WriteCiliumSysctls(root, CNICilium); err != nil {
 		t.Fatal(err)
 	}
 
 	// A later --cni default removes the file.
-	if err := writeCiliumSysctls(root, CNIDefault); err != nil {
+	if err := WriteCiliumSysctls(root, CNIDefault); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(file); !os.IsNotExist(err) {
 		t.Errorf("stale sysctl file kept: %v", err)
 	}
 	// And with nothing there, nothing fails.
-	if err := writeCiliumSysctls(t.TempDir(), CNIDefault); err != nil {
+	if err := WriteCiliumSysctls(t.TempDir(), CNIDefault); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestWriteCiliumSysctls_NoProc(t *testing.T) {
 	// A kernel without the setting fails clearly, naming it.
-	err := writeCiliumSysctls(t.TempDir(), CNICilium)
+	err := WriteCiliumSysctls(t.TempDir(), CNICilium)
 	if err == nil || !strings.Contains(err.Error(), "net.ipv4.conf.all.accept_local") {
 		t.Errorf("got %v, want an error naming the setting", err)
 	}

@@ -42,11 +42,12 @@ func CiliumSysctlFile() []byte {
 	return []byte(b.String())
 }
 
-// writeCiliumSysctls writes CiliumSysctlPath under root ("/" on a real
+// WriteCiliumSysctls writes CiliumSysctlPath under root ("/" on a real
 // host) and applies its settings now, through root's /proc/sys, so K3s's
-// first start already has them. Without Cilium it removes a file an
-// earlier attempt left; the running value stays until the next boot.
-func writeCiliumSysctls(root string, cni CNI) error {
+// first start already has them. bootstrap and spec 031's join operations
+// call it. Without Cilium it removes a file an earlier attempt left; the
+// running value stays until the next boot.
+func WriteCiliumSysctls(root string, cni CNI) error {
 	full := filepath.Join(root, filepath.FromSlash(CiliumSysctlPath))
 	if cni != CNICilium {
 		if err := os.Remove(full); err != nil && !errors.Is(err, fs.ErrNotExist) {

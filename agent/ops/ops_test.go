@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -129,10 +130,22 @@ func operation(typ string, params map[string]string) client.Operation {
 	return op
 }
 
+// acceptLocal is the kernel setting a Cilium join applies, under Root.
+const acceptLocal = "proc/sys/net/ipv4/conf/all/accept_local"
+
 func host(t *testing.T, r *fakeRunner) Host {
 	t.Helper()
+	root := t.TempDir()
+	// /proc/sys as on a host: a Cilium join applies a setting there.
+	p := filepath.Join(root, filepath.FromSlash(acceptLocal))
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	return Host{
-		Root:          t.TempDir(),
+		Root:          root,
 		Run:           r,
 		InstallScript: func(context.Context) ([]byte, error) { return []byte("#!/bin/sh\necho k3s\n"), nil },
 		Hostname:      func() (string, error) { return "Worker-1", nil },
@@ -432,6 +445,64 @@ func runnerThat(r *fakeRunner, then func()) Runner {
 type runnerFunc func(ctx context.Context, c Command) (string, error)
 
 func (f runnerFunc) Run(ctx context.Context, c Command) (string, error) { return f(ctx, c) }
+
+// ciliumSettings reports whether a join left the Cilium kernel setting
+// written and applied under root (bug #527).
+func ciliumSettings(t *testing.T, root string) bool {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(root, filepath.FromSlash(bootstrap.CiliumSysctlPath)))
+	now, _ := os.ReadFile(filepath.Join(root, filepath.FromSlash(acceptLocal)))
+	applied := strings.TrimSpace(string(now)) == "1"
+	if (err == nil) != applied {
+		t.Errorf("the file written %v, the setting applied %v", err == nil, applied)
+	}
+	return applied
+}
+
+func TestJoinWorkerAppliesTheNetworksHostSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name, settings string
+		want           bool
+	}{
+		{"cilium", "cni=cilium disable=traefik", true},
+		{"another plugin", "disable=traefik", false},
+		{"no settings", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &fakeRunner{answer: k3sAnswers("True")}
+			h := host(t, r)
+			h.Run = runnerThat(r, func() {
+				if !ciliumSettings(t, h.Root) && tc.want {
+					t.Error("K3s installed before the kernel setting")
+				}
+				installWorker(t, h.Root, testServer)
+			})
+			p := maps.Clone(workerOp.Spec.Params)
+			if tc.settings != "" {
+				p["settings"] = tc.settings
+			}
+			s, prog := session(testToken)
+			if _, err := h.joinWorker(context.Background(), operation("joinWorker", p), s); err != nil {
+				t.Fatal(err)
+			}
+			if got := ciliumSettings(t, h.Root); got != tc.want {
+				t.Errorf("applied %v, want %v", got, tc.want)
+			}
+			if got := slices.ContainsFunc(prog.lines, func(l string) bool { return strings.Contains(l, bootstrap.CiliumSysctlPath) }); got != tc.want {
+				t.Errorf("progress names the file %v, want %v: %q", got, tc.want, prog.lines)
+			}
+		})
+	}
+	// Settings the agent doesn't pass on refuse the join before anything runs.
+	r := &fakeRunner{}
+	h := host(t, r)
+	p := maps.Clone(workerOp.Spec.Params)
+	p["settings"] = "cni=cilium rm=-rf"
+	s, _ := session(testToken)
+	if _, err := h.joinWorker(context.Background(), operation("joinWorker", p), s); err == nil || len(r.cmds) > 0 || ciliumSettings(t, h.Root) {
+		t.Errorf("bad settings: err %v, commands %q", err, r.lines())
+	}
+}
 
 func TestJoinWorkerRefusals(t *testing.T) {
 	ctx := context.Background()

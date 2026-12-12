@@ -639,7 +639,7 @@ func (r *TopologyReconciler) demote(ctx context.Context, p *resource.TopologyPla
 		return r.waitFor(leave.Status.FinishedAt, "the cluster API's port, the primary's address and its cluster version must be known"), nil
 	}
 	join, out, joined, err := r.tokenThenJoin(ctx, p, s, n, primary, resource.OpIssueJoinToken, resource.OpJoinWorker,
-		func() (map[string]string, error) { return nil, nil })
+		func() (map[string]string, error) { return clusterSettings(ctx, r.c.OpsFor, primary.Metadata.ID) })
 	if !joined {
 		return out, err
 	}

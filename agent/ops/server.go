@@ -181,6 +181,9 @@ func (h Host) joinServer(ctx context.Context, op client.Operation, s *run.Sessio
 		s.Progress("a stopped control-plane install for this cluster is here (" + err.Error() + "); running the install again")
 	}
 
+	if err := h.hostSettings(j.joinParams, s); err != nil {
+		return run.Outcome{}, err
+	}
 	script, err := h.InstallScript(ctx)
 	if err != nil {
 		return run.Outcome{}, err

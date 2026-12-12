@@ -67,7 +67,7 @@ func Install(ctx context.Context, opts InstallOptions) error {
 	if err := writeManifests("/", opts); err != nil {
 		return err
 	}
-	if err := writeCiliumSysctls("/", opts.CNI); err != nil {
+	if err := WriteCiliumSysctls("/", opts.CNI); err != nil {
 		return err
 	}
 

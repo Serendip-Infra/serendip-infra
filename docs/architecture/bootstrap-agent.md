@@ -133,7 +133,10 @@ Subcommands: `discover`, `register`, `bootstrap` (specs 004, 005, 025,
   `readServerToken`, `joinWorker`, `joinServer`, `backupDatastore`,
   `convertDatastore`, `restartCluster`, `leave`. Each is idempotent where
   it can be; one claimed before a crash is verified on the next start,
-  never run again blindly.
+  never run again blindly. Both joins carry the primary's reported
+  settings (`settings`): a server join takes them as flags; either join
+  on a Cilium cluster (`cni=cilium`) first writes and applies the same
+  sysctl file as `bootstrap --cni cilium` (bug #527, RP-195).
 - **Consent.** In `run` the consent for a host change is the executed
   Approval (or approved plan step) that created the operation; the agent
   never invents one and runs no free-form command (RP-175). The manual
