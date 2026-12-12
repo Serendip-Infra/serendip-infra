@@ -182,6 +182,11 @@ func inventoryOf(all []resource.Node) planInventory {
 	}
 	out.inv.Datastore = primaryDatastore(all)
 	out.inv.Version = inventoryVersion(out.inv)
+	if p, ok := joinedPrimary(all); ok {
+		// The Node reconciler reads the cluster for it (spec 037).
+		c := findCondition(p.Status.Conditions, resource.NodeConditionBundledIngress)
+		out.inv.BundledIngress = c != nil && c.Status == resource.ConditionTrue
+	}
 	return out
 }
 
@@ -281,6 +286,20 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 		// An even count with no machine waiting to make it odd: back down
 		// to an odd one (plan decision 12).
 		spec, err := topology.PlanDown(pi.inv, "")
+		switch {
+		case err == nil:
+			if spec, err = pi.withIDs(spec); err != nil {
+				return err
+			}
+			desired[planKey(spec)] = spec
+		case !errors.Is(err, topology.ErrNothingToPlan) && !errors.Is(err, topology.ErrRefused):
+			return err
+		}
+	}
+	if _, ok := joinedPrimary(all); ok && !changing(all, plans) {
+		// The bundled ingress controller's removal (spec 037 decision 3),
+		// beside the other plans: the runner starts one at a time.
+		spec, err := topology.PlanRemoveBundledIngress(pi.inv)
 		switch {
 		case err == nil:
 			if spec, err = pi.withIDs(spec); err != nil {
@@ -461,7 +480,7 @@ func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPl
 			TargetName:      p.Metadata.Name,
 			TargetVersion:   p.Metadata.ResourceVersion,
 			BlastRadius:     []resource.ApprovalRef{{Kind: resource.KindTopologyPlan, ID: p.Metadata.ID, Name: p.Metadata.Name}},
-			Preview:         &resource.ApprovalPreview{Steps: len(p.Spec.Steps)},
+			Preview:         &resource.ApprovalPreview{Steps: len(p.Spec.Steps), Consequence: planConsequence(p.Spec.Goal)},
 		},
 	}
 	a.Status.Conditions = setCondition(nil, resource.ApprovalConditionDecided, resource.ConditionFalse, "AwaitingDecision",
@@ -473,6 +492,17 @@ func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPl
 		return fmt.Errorf("asking to apply plan %s: %w", p.Metadata.ID, err)
 	}
 	return nil
+}
+
+// planConsequence is what an apply's preview says beyond the steps.
+func planConsequence(g resource.PlanGoal) string {
+	if g != resource.PlanGoalRemoveBundledIngress {
+		return ""
+	}
+	return "each control-plane member's cluster service restarts in turn, the primary's last (the cluster's API is down for about a minute; " +
+		"workloads keep running). The bundled ingress controller is uninstalled with its own resource definitions and anything made from them. " +
+		"The gateway definitions and every gateway and route are kept, checked by the plan, but it takes no copy of them: " +
+		"keep your own copy of any route made by hand (operations.md, \"The bundled ingress controller\")"
 }
 
 // start moves an Approved plan to Running, unless the cluster changed
@@ -489,6 +519,17 @@ func (r *TopologyReconciler) start(ctx context.Context, p resource.TopologyPlan)
 	}
 	if r.c.Cluster == nil {
 		return RequeueAfter{}
+	}
+	plans, err := r.c.Plans.List(ctx, store.ListOptions{})
+	if err != nil {
+		return err
+	}
+	for _, o := range plans {
+		if o.Status.Phase == resource.PlanRunning && o.Metadata.ID != p.Metadata.ID {
+			// One plan at a time (spec 037 decision 3): this one waits,
+			// and is superseded if the other changes the inventory.
+			return RequeueAfter{Delay: joinRecheck}
+		}
 	}
 	if !slices.ContainsFunc(p.Spec.Steps, func(s resource.PlanStep) bool { return s.Action == resource.PlanSnapshotObjects }) {
 		snap, err := r.c.Cluster.ManagedObjects(ctx)
@@ -661,7 +702,19 @@ func (r *TopologyReconciler) step(ctx context.Context, p *resource.TopologyPlan,
 	case resource.PlanConvertDatastore:
 		return r.convert(ctx, p, s)
 	case resource.PlanCompareObjects:
-		return r.compare(ctx, p, "after the conversion")
+		when := "after the conversion"
+		if p.Spec.Goal == resource.PlanGoalRemoveBundledIngress {
+			when = "after the restarts"
+		}
+		return r.compare(ctx, p, when)
+	case resource.PlanClaimDefinitions:
+		changed, err := r.c.Cluster.ClaimGatewayDefinitions(ctx)
+		if err != nil {
+			return stepOutcome{}, clusterErr(err)
+		}
+		return stepDone("%d gateway definitions changed: each is marked to be kept, and only Serendip claims it", changed), nil
+	case resource.PlanDisableBundledIngress:
+		return r.disableBundled(ctx, p, s)
 	case resource.PlanRefreshWatchers:
 		return r.refresh(ctx, p, s, res)
 	case resource.PlanJoinControlPlane:
@@ -691,7 +744,18 @@ func clusterState(s resource.PlanStep, p resource.TopologyPlan) string {
 	case resource.PlanConvertDatastore:
 		return "the conversion may be half done; " + restore
 	case resource.PlanCompareObjects:
+		if p.Spec.Goal == resource.PlanGoalRemoveBundledIngress {
+			return "objects are missing after the restarts: Serendip's own gateway and routes come back from their reconcilers, " +
+				"and the gateway definitions from the gateway provider; anything else must be made again by hand " +
+				"(operations.md, \"The bundled ingress controller\")"
+		}
 		return "the datastore was converted but objects are missing; " + restore
+	case resource.PlanClaimDefinitions:
+		return "only the gateway definitions' ownership marks may have changed, some of them; nothing else. Apply a new plan"
+	case resource.PlanDisableBundledIngress:
+		return "the machines in the steps before have the bundled ingress controller turned off; this one may have it off, its cluster service " +
+			"restarting: check that it's Ready, then apply a new plan, which turns it off where it's still on " +
+			"(operations.md, \"The bundled ingress controller\")"
 	case resource.PlanRefreshWatchers:
 		return "the datastore is converted and every object kept; what the step names as waiting may still watch from before the conversion " +
 			"and miss changes: restart it by hand, and each other machine's cluster service (operations.md, \"After a datastore conversion\"), " +
@@ -1326,7 +1390,20 @@ func (r *TopologyReconciler) finalCheck(ctx context.Context, p *resource.Topolog
 		}
 	}
 	members := countMembers(machines)
-	if members != want || members%2 == 0 {
+	removing := p.Spec.Goal == resource.PlanGoalRemoveBundledIngress
+	if removing {
+		// The bundled controller's removal changes no roles, and runs on
+		// an embedded datastore too, which has no datastore members: it
+		// counts the cluster's control-plane machines, and an even count
+		// it started from isn't its to fix.
+		members = 0
+		for _, m := range machines {
+			if m.ControlPlane {
+				members++
+			}
+		}
+	}
+	if members != want || (members%2 == 0 && !removing) {
 		problems = append(problems, fmt.Sprintf("the cluster shows %d members, with %d control-plane Nodes", members, want))
 	}
 	after, err := r.c.Cluster.ManagedObjects(ctx)
@@ -1345,11 +1422,15 @@ func (r *TopologyReconciler) finalCheck(ctx context.Context, p *resource.Topolog
 	if len(problems) > 0 {
 		return stepFailed("%s", strings.Join(problems, "; ")), nil
 	}
+	if removing {
+		return r.bundledGone(ctx, p, all, fmt.Sprintf("%d members, %d machines Ready, %d Deployments as before", members, joined, len(deployments)))
+	}
 	return stepDone("%d members, %d machines Ready, %d Deployments as before", members, joined, len(deployments)), nil
 }
 
 // reportedSettings is the settings line of the Node's latest succeeded
-// adopt, or "".
+// operation that reports them (adopt, or the bundled ingress
+// controller's removal, spec 037 decision 6), or "".
 func reportedSettings(ctx context.Context, opsFor NodeOperationsFunc, nodeID string) (string, error) {
 	if opsFor == nil {
 		return "", nil
@@ -1359,7 +1440,7 @@ func reportedSettings(ctx context.Context, opsFor NodeOperationsFunc, nodeID str
 		return "", err
 	}
 	for _, op := range slices.Backward(ops) {
-		if op.Spec.Type == resource.OpAdopt && op.Status.Result["settings"] != "" {
+		if (op.Spec.Type == resource.OpAdopt || op.Spec.Type == resource.OpDisableBundledIngress) && op.Status.Result["settings"] != "" {
 			return op.Status.Result["settings"], nil
 		}
 	}

@@ -294,3 +294,56 @@ func allHealthy(ns []NodeView) error {
 	}
 	return nil
 }
+
+// PlanRemoveBundledIngress plans the cluster's bundled ingress controller
+// away (spec 037 plan decision 4): the objects counted, the gateway
+// definitions claimed so the controller's uninstall keeps them, the
+// controller turned off on each control-plane member in turn (the primary
+// last, so its API restarts once the others are back), then the objects
+// compared and the uninstall checked. ErrNothingToPlan when it isn't
+// present.
+func PlanRemoveBundledIngress(inv Inventory) (resource.TopologyPlanSpec, error) {
+	if !inv.BundledIngress {
+		return resource.TopologyPlanSpec{}, ErrNothingToPlan
+	}
+	primary, err := joinedPrimary(inv)
+	if err != nil {
+		return resource.TopologyPlanSpec{}, err
+	}
+	members := controlPlane(inv.Nodes)
+	if err := allHealthy(members); err != nil {
+		return resource.TopologyPlanSpec{}, err
+	}
+	others := slices.DeleteFunc(slices.Clone(members), func(m NodeView) bool { return m.ID == primary.ID })
+	slices.SortFunc(others, func(a, b NodeView) int { return cmp.Compare(a.ID, b.ID) })
+
+	var s steps
+	s.add(resource.PlanSnapshotObjects, "",
+		"to prove the removal keeps every object Serendip manages, the gateway definitions included",
+		"none: it only reads",
+		"the objects Serendip manages are counted, with their IDs")
+	s.add(resource.PlanClaimDefinitions, "",
+		"the bundled controller's install also owns the gateway definitions; its uninstall must keep them",
+		"none to workloads: it only changes the definitions' ownership marks",
+		"every gateway definition is marked to be kept and no longer claimed by the bundled controller's install")
+	for _, m := range append(others, primary) {
+		risk := "the machine's cluster service restarts (about a minute); its workloads keep running"
+		if m.ID == primary.ID {
+			risk = "the cluster's API restarts with the primary's service (about a minute); workloads keep running. " +
+				"The bundled controller's uninstall starts here: its own resource definitions, and anything made from them, are deleted"
+		}
+		s.add(resource.PlanDisableBundledIngress, m.ID,
+			"the bundled controller is a cluster setting; every member must turn it off",
+			risk,
+			"the machine is Ready again, and its reported settings turn the bundled controller off")
+	}
+	s.add(resource.PlanCompareObjects, "",
+		"the removal must keep every object, the gateway definitions included",
+		"none: it only reads; a missing object stops the plan here, naming it",
+		"every object counted before is present, with the same ID")
+	s.add(resource.PlanFinalCheck, "",
+		"the end state",
+		"none: it only reads",
+		"no part of the bundled controller left, the gateway definitions Serendip's alone, every member's settings alike, every machine Ready")
+	return resource.TopologyPlanSpec{Goal: resource.PlanGoalRemoveBundledIngress, Steps: s, InventoryVersion: inv.Version}, nil
+}

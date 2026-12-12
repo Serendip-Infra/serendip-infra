@@ -196,6 +196,10 @@ type nodePass struct {
 	evicted   bool
 	remaining []PodRef
 	evictErr  error
+	// The bundled ingress controller, read once for the primary.
+	bundledRead bool
+	bundled     BundledIngress
+	bundledErr  error
 }
 
 // firstErr is the first real error; failing that, the soonest requeue
@@ -326,7 +330,11 @@ func (r *NodeReconciler) observeCluster(ctx context.Context, n *resource.Node, n
 	} else if err := r.cordon(ctx, n, pass, m, now); err != nil {
 		return err
 	}
-	return r.settingsDrift(ctx, n, now)
+	driftErr := r.settingsDrift(ctx, n, now)
+	if !st.Primary {
+		return driftErr
+	}
+	return firstErr(driftErr, r.observeBundled(ctx, n, now, pass))
 }
 
 // healthUnknown marks Healthy Unknown when the cluster can't be read,

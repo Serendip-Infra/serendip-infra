@@ -111,6 +111,21 @@ docs). Every task's Verify line runs before it's marked done.
   join after the migration carries `disable=traefik`; the condition on
   the primary only; the runner refuses to create the operation for a
   Node that isn't a control-plane member.
+- **Done as (2026-12-12):** as described. The planner reads the
+  primary's `BundledIngress` condition (the Node reconciler reads the
+  cluster, once per pass), not the cluster itself; the inventory's flag
+  stays out of its version, so the removal doesn't supersede an HA plan.
+  Not proposed while the cluster is changing; an unhealthy member
+  refuses it. The step's check: the machine Ready and the agent's
+  settings carrying a `disable` value (core can't name the product). The
+  final check, for this goal, counts control-plane machines, not
+  datastore members (an embedded datastore has none: the one-machine
+  unit test found it), allows an even count it started from, calls the
+  idempotent claim again (0 changed is the check), compares each
+  member's settings with the primary's, then sets the primary's
+  condition False itself so the planner can't re-propose from a stale
+  one. The apply approval's preview carries a `consequence` (restarts,
+  the controller's own definitions deleted, no copy taken).
 
 ### T006 [P]: The console
 
