@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/delivery"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -63,6 +64,12 @@ func TestBackfillDeliveries(t *testing.T) {
 	// b, in prod: created, then a write that opened a live record at its
 	// own UpdatedAt, as the API does: that write isn't rebuilt again.
 	b := create(env2, "r1")
+	// The live record opens at the next write's time, and only writes
+	// strictly before it are rebuilt: let the clock leave the create's
+	// millisecond, or the create is skipped as already recorded.
+	for time.Now().UnixMilli() <= b.Metadata.UpdatedAt.UnixMilli() {
+		time.Sleep(100 * time.Microsecond)
+	}
 	b = update(b, func(d *resource.Deployment) { d.Spec.Release = "r3" })
 	db := sqlite.NewDB(sdb)
 	recs := sqlite.NewDeliveries(sdb)

@@ -1194,13 +1194,7 @@ func (r *TopologyReconciler) joinMember(ctx context.Context, p *resource.Topolog
 	}
 
 	join, out, joined, err := r.tokenThenJoin(ctx, p, s, n, primary, resource.OpReadServerToken, resource.OpJoinServer,
-		func() (map[string]string, error) {
-			settings, err := reportedSettings(ctx, r.c.OpsFor, primary.Metadata.ID)
-			if err != nil || settings == "" {
-				return nil, err
-			}
-			return map[string]string{"settings": settings}, nil
-		})
+		func() (map[string]string, error) { return clusterSettings(ctx, r.c.OpsFor, primary.Metadata.ID) })
 	if !joined {
 		return out, err
 	}
@@ -1459,6 +1453,17 @@ func (r *TopologyReconciler) finalCheck(ctx context.Context, p *resource.Topolog
 		return r.bundledGone(ctx, p, all, fmt.Sprintf("%d members, %d machines Ready, %d Deployments as before", members, joined, len(deployments)))
 	}
 	return stepDone("%d members, %d machines Ready, %d Deployments as before", members, joined, len(deployments)), nil
+}
+
+// clusterSettings is a join operation's settings parameter: the primary's
+// reported settings, or nothing when it reported none. A server join takes
+// them as flags; a worker join only the host settings its network needs.
+func clusterSettings(ctx context.Context, opsFor NodeOperationsFunc, primaryID string) (map[string]string, error) {
+	settings, err := reportedSettings(ctx, opsFor, primaryID)
+	if err != nil || settings == "" {
+		return nil, err
+	}
+	return map[string]string{"settings": settings}, nil
 }
 
 // reportedSettings is the settings line of the Node's latest succeeded

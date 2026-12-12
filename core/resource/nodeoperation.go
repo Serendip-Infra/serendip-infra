@@ -64,9 +64,11 @@ var nodeOpParams = map[NodeOperationType][]string{
 	OpAdopt:           nil,
 	OpIssueJoinToken:  {"forNode"},
 	OpReadServerToken: {"forNode"},
-	OpJoinWorker:      {"version", "server", "address"},
-	// settings are the cluster's server settings a new member must share
-	// (plan decision 10), as the primary's adopt reported them.
+	// settings are the cluster's settings, as the primary's adopt reported
+	// them: a new member must share them as server flags (plan decision
+	// 10); a worker takes only the host settings its network needs from
+	// them (bug #527).
+	OpJoinWorker:            {"version", "server", "address", "settings"},
 	OpJoinServer:            {"version", "server", "address", "settings"},
 	OpBackupDatastore:       nil,
 	OpConvertDatastore:      {"backup"},

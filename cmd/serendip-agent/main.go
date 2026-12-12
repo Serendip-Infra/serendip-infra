@@ -275,6 +275,10 @@ func printBootstrapPlan(opts bootstrap.InstallOptions, uninstall bool) {
 	}
 	fmt.Printf("Would first write %s (K3s's bundled Traefik stays off):\n", bootstrap.BundledIngressDropIn)
 	fmt.Print(string(bootstrap.BundledIngressConfig))
+	if opts.CNI == bootstrap.CNICilium {
+		fmt.Printf("Would first write %s and apply it:\n", bootstrap.CiliumSysctlPath)
+		fmt.Print(string(bootstrap.CiliumSysctlFile()))
+	}
 	// The real path warns about this too (on Linux; elsewhere nothing is read).
 	if warning := bootstrap.CheckKernelForCNI(opts.CNI); warning != "" {
 		fmt.Println("Warning:", warning)

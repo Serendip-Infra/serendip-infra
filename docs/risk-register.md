@@ -215,6 +215,7 @@ purpose), **Closed** (fixed).
 | RP-192 | The HA plan restarts every workload once, after the datastore conversion | Availability | Accepted | Spec 031 T030 (Amendment 2) |
 | RP-193 | Removing the bundled ingress controller: no copy of objects, by-hand finishes leave stale settings | Safety and correctness | Accepted | Spec 037 plan, T007 |
 | RP-194 | The bundled Traefik's cost, and what its removal frees: measured, the K3s restart not separable | Footprint | Mitigated | Spec 037 T008, T009 |
+| RP-195 | Cilium nodes accept packets with a local source address (`accept_local=1`), so L7 policies work beside Tailscale | Security | Accepted | Bug #527, 2026-12-12 |
 
 ---
 
@@ -5157,3 +5158,41 @@ The text below is the T013 record.
   - `profiles/edge-1/bench/results/2026-12-12-spec037-l480/`.
 - **Revisit:** sample the L480's `k3s-server` RSS again at a similar
   uptime (about 12 days after 2026-12-12) to settle the removal's share.
+
+## RP-195 — Cilium nodes accept packets with a local source address
+
+- **Kind:** security. **Status:** Accepted, 2026-12-12 (bug #527).
+- **What:** on the L480 every connection to a Component with Serendip's
+  request-visibility policy (`serendip-l7-*`, an L7 rule) timed out
+  through the gateway. Cilium hands such a connection to its Envoy by
+  marking it 0x200 and TPROXYing it; that mark's routing table (2004)
+  holds only `local default`. tailscaled turns
+  `net.ipv4.conf.all.src_valid_mark` on, so the kernel checks the
+  source with the mark, the pod's address resolves as local, and with
+  `accept_local=0` the SYN is dropped as a martian, silently (no drop
+  counter, no SYN-RECV, Envoy's listener at 0 connections). wg-quick
+  sets the same flag. Google Cloud's VMs, without Tailscale, never hit
+  it; spec 025 checked request visibility on kind only. Proven live:
+  `sysctl -w net.ipv4.conf.all.accept_local=1` and the route answered
+  200; deleting the policy also gave 200.
+- **The fix:** `serendip-agent bootstrap --cni cilium` writes
+  `/etc/sysctl.d/60-serendip-cilium.conf` with
+  `net.ipv4.conf.all.accept_local = 1` and applies it at once.
+- **The cost:** the kernel accepts a packet whose source is one of the
+  host's own addresses where it would drop it as a martian. Pods'
+  interfaces already run with `rp_filter=0` (Cilium's setting), so a
+  pod can already send from addresses it doesn't own toward the host;
+  this mainly widens it to local addresses. The other way out,
+  `src_valid_mark=0`, would fight tailscaled, which sets it again on
+  each start.
+- **Joins (spec 031, `spec-031`):** `joinWorker` and `joinServer` carry
+  the primary's reported settings; with `cni=cilium` the agent writes and
+  applies the same file before installing K3s. The core passes the
+  settings line through without reading it.
+- **Not covered:** machines bootstrapped or joined before this fix (the
+  L480 got the file by hand; a join already done is verified, never run
+  again, so it doesn't add the file), and a primary adopted without a recorded `cni`
+  setting (its joins pass none; the setting is then by hand).
+- **Revisit:** if Cilium's BPF TPROXY (`bpf.tproxy`) or a later Cilium
+  stops depending on the kernel's martian check, drop the setting; or
+  if a host firewall (RP-167) makes local-source packets matter.

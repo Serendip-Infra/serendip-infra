@@ -134,7 +134,10 @@ Subcommands: `discover`, `register`, `bootstrap` (specs 004, 005, 025,
   `convertDatastore`, `restartCluster`, `leave`, and since spec 037
   `disableBundledIngress`. Each is idempotent where it can be; one
   claimed before a crash is verified on the next start, never run again
-  blindly.
+  blindly. Both joins carry the primary's reported settings
+  (`settings`): a server join takes them as flags; either join on a
+  Cilium cluster (`cni=cilium`) first writes and applies the same sysctl
+  file as `bootstrap --cni cilium` (bug #527, RP-195).
 - **`disableBundledIngress`** (spec 037, a step of the
   `removeBundledIngress` plan): on a control-plane member only (refused
   on a worker: `--disable` is a server setting), it writes the same
@@ -222,9 +225,14 @@ local-storage and the rest keep K3s's defaults.
   `agent/bootstrap/cilium-values.yaml`. K3s's own Helm controller
   installs it; the agent has no Helm. The values are a copy of the
   `cilium` provider's, kept identical by `TestCiliumCopyMatchesProvider`.
+  It also writes `/etc/sysctl.d/60-serendip-cilium.conf`
+  (`net.ipv4.conf.all.accept_local = 1`) and applies it at once: with
+  `src_valid_mark` on (Tailscale, wg-quick), Cilium's L7 proxy
+  redirects are otherwise dropped as martians (bug #527, RP-195).
 - **`default`:** K3s's Flannel and its policy controller, as before.
 - A kernel older than Cilium's documented minimum is a warning, not a
-  refusal. `--dry-run` prints the flags and the manifest.
+  refusal. `--dry-run` prints the flags, the manifest and the sysctl
+  file. `--cni default` removes a sysctl file an earlier run left.
 - The node is NotReady until Cilium runs, and first boot fetches the
   chart and images from the internet (about 7 minutes on a home link
   with no cache), so `--timeout` defaults to 10 minutes with `cilium`

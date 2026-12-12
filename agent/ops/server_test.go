@@ -203,6 +203,9 @@ func TestJoinServer(t *testing.T) {
 	equal(t, "checks", got[1:], []string{"systemctl is-active k3s", k3sBin + " --version",
 		k3sBin + ` kubectl --kubeconfig ` + kubeletConfig + ` get node worker-1 -o jsonpath={.status.conditions[?(@.type=="Ready")].status}`})
 	noServerSecret(t, prog.lines...)
+	if !ciliumSettings(t, h.Root) {
+		t.Error("a Cilium cluster's member joined without the kernel setting (bug #527)")
+	}
 
 	// Again: verified, not installed again.
 	r.cmds = nil

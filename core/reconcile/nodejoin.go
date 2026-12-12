@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/netip"
 	"slices"
@@ -693,6 +694,14 @@ func (r *NodeReconciler) joiningWorker(ctx context.Context, n *resource.Node, op
 	if !hasJoin {
 		params := map[string]string{"version": version, "server": "https://" + net.JoinHostPort(primary.Spec.Address, r.join.ClusterAPIPort),
 			"address": n.Spec.Address}
+		// The cluster's settings, as the primary reported them: a worker
+		// takes no server flags from them, but the host settings its
+		// network needs (bug #527).
+		more, err := clusterSettings(ctx, r.opsFor, primary.Metadata.ID)
+		if err != nil {
+			return err
+		}
+		maps.Copy(params, more)
 		if err := r.createOp(ctx, *n, resource.OpJoinWorker, params, approval.Metadata.ID); err != nil {
 			return err
 		}

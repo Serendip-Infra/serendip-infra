@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/serendip-infra/serendip-infra/agent/bootstrap"
 	"github.com/serendip-infra/serendip-infra/agent/client"
 	"github.com/serendip-infra/serendip-infra/agent/run"
 )
@@ -17,6 +18,9 @@ import (
 // they go into the install's environment.
 type joinParams struct {
 	version, server, address string
+	// cni is the cluster's network plugin, from the settings parameter
+	// ("" when the primary reported none).
+	cni string
 }
 
 func readJoinParams(p map[string]string) (joinParams, error) {
@@ -40,7 +44,26 @@ func readJoinParams(p map[string]string) (joinParams, error) {
 			return w, errors.New("the address parameter isn't an IP address")
 		}
 	}
+	set, err := parseSettings(p["settings"])
+	if err != nil {
+		return w, err
+	}
+	w.cni = set["cni"]
 	return w, nil
+}
+
+// hostSettings applies the kernel settings the cluster's network plugin
+// needs before K3s starts, as bootstrap does on the first machine: with
+// Cilium, accept_local (bug #527, RP-195). Another plugin needs none.
+func (h Host) hostSettings(w joinParams, s *run.Session) error {
+	if w.cni != string(bootstrap.CNICilium) {
+		return nil
+	}
+	if err := bootstrap.WriteCiliumSysctls(h.Root, bootstrap.CNICilium); err != nil {
+		return err
+	}
+	s.Progress("wrote and applied " + bootstrap.CiliumSysctlPath + " (the cluster runs Cilium)")
+	return nil
 }
 
 // workerEnv is the install's environment for a worker join (spec 031 plan
@@ -85,6 +108,9 @@ func (h Host) joinWorker(ctx context.Context, op client.Operation, s *run.Sessio
 		s.Progress("a worker install is here but not Ready; running the install again")
 	}
 
+	if err := h.hostSettings(w, s); err != nil {
+		return run.Outcome{}, err
+	}
 	script, err := h.InstallScript(ctx)
 	if err != nil {
 		return run.Outcome{}, err

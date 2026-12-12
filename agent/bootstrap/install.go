@@ -57,13 +57,17 @@ func InstallEnv(opts InstallOptions) []string {
 // Manifests(opts) and the bundled-ingress drop-in are written after the
 // download and before the script runs, so K3s's first start already has them (with Cilium, the node only
 // becomes Ready once K3s's Helm controller has installed the chart), and
-// a failed download leaves the host unchanged.
+// a failed download leaves the host unchanged. With Cilium, the kernel
+// settings it needs (CiliumSysctlPath) are written and applied then too.
 func Install(ctx context.Context, opts InstallOptions) error {
 	script, err := InstallScript(ctx)
 	if err != nil {
 		return err
 	}
 	if err := prepare("/", opts); err != nil {
+		return err
+	}
+	if err := WriteCiliumSysctls("/", opts.CNI); err != nil {
 		return err
 	}
 
