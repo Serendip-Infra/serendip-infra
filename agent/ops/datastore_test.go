@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -241,6 +242,11 @@ func TestConvertDatastore(t *testing.T) {
 		k3sBin + ` kubectl --kubeconfig ` + kubeletConfig + ` get node worker-1 -o jsonpath={.status.conditions[?(@.type=="Ready")].status}`})
 	if b, _ := os.ReadFile(filepath.Join(h.Root, filepath.FromSlash(clusterInitFile))); !strings.Contains(string(b), "\ncluster-init: true\n") {
 		t.Errorf("drop-in: %q", b)
+	}
+	// Readable by a non-root kubectl, like K3s's other drop-ins.
+	if fi, err := os.Stat(filepath.Join(h.Root, filepath.FromSlash(clusterInitFile))); err != nil ||
+		(runtime.GOOS != "windows" && fi.Mode().Perm() != 0o644) {
+		t.Errorf("drop-in mode: %v %v", fi, err)
 	}
 	// The drop-in isn't a setting a joining server must match.
 	if set, err := h.serverSettings(); err != nil || set["cluster-init"] != "" {
