@@ -134,6 +134,13 @@ docs). Every task's Verify line runs before it's marked done.
 - **Files:** `ui/src/api/types.ts`, `ui/src/lib/nodes.ts`, tests.
 - **Verify:** `npx tsc --noEmit` and `npx vitest run` pass; the bundle
   size check passes.
+- **Done as (2026-12-12):** as described: the goal and both actions in
+  `types.ts`, their words in `nodes.ts` (the plan page and list were
+  already generic, so they show the new steps). Beyond the list: the
+  primary's node page shows a notice from the server's `BundledIngress`
+  condition (`bundledIngressNote`, primary and True only), pointing at
+  the plans. Typecheck, 307 tests and the build pass; bundle 172.0/176
+  KiB gz (was 171.8).
 
 ### T007 [A]: Docs
 

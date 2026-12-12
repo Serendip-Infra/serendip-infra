@@ -181,12 +181,27 @@ export const planActionWord: Record<PlanAction, string> = {
   demote: "Demote to a worker",
   remove: "Remove from the cluster",
   finalCheck: "Final check",
+  claimDefinitions: "Keep the gateway definitions as Serendip's own",
+  disableBundledIngress: "Turn the bundled ingress controller off",
 };
 
 export const planGoalWord: Record<string, string> = {
   ha: "High availability: three control-plane members",
   oddMembers: "An odd number of control-plane members",
+  removeBundledIngress: "Remove the cluster's bundled ingress controller",
 };
+
+/**
+ * Spec 037: on the primary, the server's BundledIngress condition True
+ * means the cluster still runs the ingress controller K3s bundles, which
+ * Serendip doesn't use; the plan that removes it waits for a person.
+ */
+export function bundledIngressNote(n: NodeResource): string | undefined {
+  if (!n.status.primary) return undefined;
+  const c = n.status.conditions?.find((x) => x.type === "BundledIngress");
+  if (c?.status !== "True") return undefined;
+  return "The cluster still runs its bundled ingress controller, which Serendip doesn't use. A topology plan that removes it, keeping the gateway definitions, waits for a person to approve it under Topology plans; nothing changes until then.";
+}
 
 export function planPhaseWords(p: TopologyPlan): { kind: StatusKind; word: string } {
   switch (p.status.phase) {

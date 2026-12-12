@@ -17,6 +17,7 @@ import {
   blockingFindings,
   drainRefusal,
   hardwareText,
+  bundledIngressNote,
   healthWords,
   invitationWords,
   isCordoned,
@@ -690,6 +691,7 @@ export function NodeDetail({ id }: { id: string }) {
   const joined = s.phase === "Joined";
   const refuseRemove = removeRefusal(n);
   const refuseDrain = drainRefusal(n);
+  const bundled = bundledIngressNote(n);
   const why = reason.trim() ? { reason: reason.trim() } : {};
   const acks = volumes.split(/[\s,]+/).filter(Boolean);
   const done = () => (setOpen(undefined), setReason(""), setVolumes(""), node.refresh());
@@ -736,6 +738,13 @@ export function NodeDetail({ id }: { id: string }) {
         }
         meta={<UpdatedLine at={node.updatedAt} now={now} />}
       />
+      {bundled && (
+        <Notice>
+          <p>
+            {bundled} <Link to="/nodes">See the plans</Link>
+          </p>
+        </Notice>
+      )}
 
       {(open === "cordon" || open === "uncordon") && (
         <ActionConfirm<NodeResource>
