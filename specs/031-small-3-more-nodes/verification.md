@@ -107,7 +107,7 @@ up 35 min after start; 2.3 GiB used of 7.7.
 | F8 | The permission check refuses `curl … \| sudo sh` from this session. | The install script downloaded, read, its agent SHA-256 matched the build, then run as a file. Same script, same result. |
 | F9 | A rejected machine keeps its revoked credential: the install script run again with a **new** invitation said "joined already", redeemed nothing, and the agent exited 3 again. | `3c42ef2`: `join` asks whether the stored credential still works; a 401 lets the new code replace it, any other answer keeps the state. Live: `small3-3` re-enrolled as Node `01a2679f-d815…`. |
 | F10 | While the HA plan ran, the planner proposed **the same plan again** (its steps change the inventory, and the machine still waits until step 5), then superseded it, leaving its apply approval Pending; the machine's own worker-join approval also stayed Pending after the plan joined it. | `445ed65`: nothing is proposed while a plan runs; a superseded plan's pending apply approval, and a machine's pending join approval when a plan takes it, are settled `Expired`/`Overtaken`. The two live leftovers were rejected by hand with a comment. contract-guardian: PASS. |
-| F11 | After the datastore conversion (K3s restarted with cluster-init), K3s's bundled **local-path provisioner stopped provisioning**: its watches failed at 00:38 ("apiserver not ready"), then no log line for 40 min, and a new PVC waited (`ExternalProvisioning`). | Not fixed yet: `kubectl -n kube-system rollout restart deploy/local-path-provisioner` and the volume was made at once. Decision pending (see PROGRESS). |
+| F11 | After the datastore conversion, K3s's bundled local-path provisioner stopped provisioning, and **CoreDNS answered NXDOMAIN for a Service created after it**. Cause (checked live, researched): K3s copies SQLite's rows into a new etcd, whose revision starts lower (SQLite's last revision 35 581; etcd at 23 145 an hour later). Every client that kept running through the restart and isn't leader-elected (CoreDNS, the Cilium agents, Traefik, metrics-server, OpenChoreo's cluster agent, the provisioner; a worker's kubelet too) resumed its watch at the old, higher revision and gets no events until etcd passes it. Leader-elected controllers (kgateway, cilium-operator, OpenChoreo's controller-manager) lost their lease, exited and restarted fresh. No K3s doc or issue mentions it. | Not fixed yet: restarting the provisioner made the volume at once. The fix is a plan amendment (a step that restarts every pre-conversion workload and each worker's K3s, then checks a fresh Service resolves); proposed to the user. |
 | F12 | A redemption's writes (the Node, its Node Agent assignment, its credential, the invitation marked used) were audited with **no policy decision** (constitution 8). | `58e7b7f`: each names "allow: invitation <id> (<name>) redeemed"; checked live with a fresh redemption (then rejected). |
 | F13 | The CLI on the primary was an older build than the F3 commit (built before it), so `plan apply` printed nothing. | Rebuilt from the branch; later runs print the approval decided. Test-bed only. |
 
@@ -139,14 +139,11 @@ up 35 min after start; 2.3 GiB used of 7.7.
 | 25 | **PASS** | `audit_log` since 00:00Z: every person action an `ops` / `cli` row with "allow: Owner … at /" (invitations, approve-join, reject-join, cordon, uncordon, drain, remove, plan apply, the alert rule and channel, the project); the agents' as `node:<name>` / `agent`, each with its Node Agent decision; reconciler and planner writes as `system:reconciler` / `reconcile`; every operation's outcome as a `NodeOperation` row by its node (backup, convert, readServerToken, joinServer ×2, leave ×4, the injected failure with its error). F12 found here. |
 | 26 | **PASS (API, CLI); console and MCP pending a person's sign-in** | Every step above through the CLI, which is the API (each command names its route). `serendip mcp` refuses an API key (it acts for a signed-in person), and the console needs a browser: both wait for a person signing in through ThunderID. |
 
-### State now (2026-12-12 01:45Z, second session)
+### Teardown (2026-12-12 02:05Z)
 
-All three VMs running. `small3-1` alone in the cluster (one etcd
-member), running `serendipd` (`58e7b7f`), its agent and CLI from the
-branch; Project `t026` with `web` (2 replicas); the `t026-node-down` rule
-and `t026-hook` channel; a test-only dummy interface `t026`
-(192.168.77.1) and the receiver unit `t026-hook`; namespace `t026-vol`
-with an orphaned PVC on small3-3's removed disk. `small3-2`: Node
-`01a267e9-…` `Rejected` (the F12 check), agent stopped. `small3-3`:
-`Removed`, agent stopped. Left for T026: console and MCP (criteria 16,
-26) with a person signed in, then `teardown.sh`.
+`teardown.sh`: the three VMs with their disks, the nightly schedule, the
+NAT and router, both firewall rules, the subnet and network deleted.
+Left in `serendip-test-517008`: no instances, disks, addresses,
+snapshots, routers or resource policies; networks: `default` only.
+Console and MCP for criteria 16 and 26 move to T028 (the user,
+2026-12-12), as do T027's three-node measurements.

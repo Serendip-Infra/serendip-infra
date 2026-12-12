@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 (spec 031: T001–T025 done; T026 nearly done)
+Last updated: 2026-12-12 (spec 031: T001–T025 done; T026 done; F11 amendment proposed)
 
 ## Current phase
 
@@ -107,29 +107,23 @@ etcd, joins are verified from the cluster's side.
   found 18 items; fixed in T006 and `3ddc054`, three carried, two left
   as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
   `tasks.md`.
-- **In progress: T026** (live run on Google Cloud), nearly done.
-  Criteria 1–11, 14, 15, 17–23, 25 PASS live; 16 and 26 PASS for API
-  and CLI, console and MCP wait for a person signed in (`serendip mcp`
-  refuses an API key); 12, 13, 24 are unit-only. Evidence and F1–F13 in
-  `verification.md` "T026". **Live fixes this session**, committed and
-  pushed: `3c42ef2` (F9: a revoked credential no longer blocks a new
-  join), `445ed65` (F10: no plan proposed while one runs; a superseded
-  plan's and a plan-taken Node's pending approvals settled
-  `Expired`/`Overtaken`; contract-guardian PASS), `58e7b7f` (F12: a
-  redemption's audit rows name the invitation as the decision).
-  **Open: F11**: after `convertDatastore`, K3s's bundled local-path
-  provisioner stopped provisioning until restarted (a decision for the
-  user: fix in the conversion step, or RP + `operations.md`).
-- **Test bed now:** all three VMs running (the schedule stops them at
-  03:00 local); `small3-1` alone, one etcd member, `serendipd`
-  `58e7b7f`; `small3-2`/`small3-3` removed, K3s uninstalled. To reach
-  them: `CLOUDSDK_PYTHON_SITEPACKAGES=1 PYTHONPATH='D:/t031/py4' bash
-  profiles/small-3/gcp/tunnel.sh` (IPv4 forced, F7), then `ssh -F
-  D:/t031/ssh_config n1|n2|n3`; on n1 the CLI is `s` (the `ops` key),
-  the audit reader `sudo python3 /tmp/audit.py <since> [id]`. Builds in
-  `D:/t031/bin`. Install scripts: download, read, run as a file (F8).
-  Left: console/MCP check (or move it to T028), then `teardown.sh` and
-  `gcloud compute instances list` / `disks list` empty.
+- **T026 done** (live run on Google Cloud, 2026-12-11/12; see its
+  "Done as" and `verification.md` "T026"): criteria 1–11, 14, 15,
+  17–23, 25 PASS live; console and MCP for 16 and 26 moved to T028 (the
+  user); T027's three-node measurements later too. Fixes this session:
+  `3c42ef2`, `445ed65`, `58e7b7f`. `teardown.sh` done, the project holds
+  only the `default` network.
+- **Next: F11, a plan amendment, waiting for the user's approval.**
+  After `convertDatastore` the etcd revision starts below SQLite's last
+  (35 581 → 23 145): every pod that ran through the restart and isn't
+  leader-elected (CoreDNS, Cilium agents, Traefik, metrics-server,
+  OpenChoreo's cluster agent, local-path) and each worker's kubelet
+  watches from a future revision and sees nothing (CoreDNS answered
+  NXDOMAIN for a new Service). Not in K3s's docs or issues. Proposed:
+  a new HA-plan step after `compareObjects` that restarts each worker's
+  K3s and rollout-restarts every workload whose pods started before the
+  conversion (system first), then checks a fresh Service resolves.
+  Live check: the L480's conversion in T028.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written

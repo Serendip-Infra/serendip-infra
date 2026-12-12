@@ -1514,6 +1514,16 @@ opened as one paced batch, sub-issues of epic #72.
 - **Verify:** criteria 1–26 checked live, each with its evidence in
   `verification.md`; `teardown.sh` leaves nothing billable (`gcloud
   compute instances list`, `disks list` empty).
+- **Done as (2026-12-12):** two sessions on `asia-southeast1-a` (1
+  e2-standard-2, 2 e2-medium). Criteria 1–11, 14, 15, 17–23, 25 PASS
+  live; 16 and 26 PASS for API and CLI, their console and MCP parts
+  moved to T028 (the user); 12, 13, 24 unit-only. Thirteen findings
+  (F1–F13 in `verification.md`), fixed live: `146e661`, `d0413f3`,
+  `7447270`, `3c42ef2` (a revoked credential no longer blocks a new
+  join), `445ed65` (no plan proposed while one runs; overtaken
+  approvals settled), `58e7b7f` (a redemption's audit decision). F11
+  (watches stale after the datastore conversion) carried to a plan
+  amendment. `teardown.sh`: nothing left but the `default` network.
 
 ### T027: Measurements
 
