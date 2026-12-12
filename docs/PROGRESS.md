@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 evening (spec 031's T028: criteria 21, 22 done, the L480 alone again; F10 fixed; F9/F7/F8 left; then 031 T027/T029, 037 T010)
+Last updated: 2026-12-12 night (spec 031's T028: every finding settled, F9/F8 fixed, F7 left to Node pools; next T027's write-up, T029, 037 T010)
 
 ## Current phase
 
@@ -185,10 +185,17 @@ etcd, joins are verified from the cluster's side.
   the cluster reached the planned state (F10, fixed after: a failed join
   looks for the machine for 5 min, RP-196). #527's join half: `f7993d7` (Closes #527 when 031 merges).
   Deleted at the user's request: the t029 seed Project.
-  **Next in T028:** F9 (a Node should say when its machine's address
-  changed), decide F7 (no plan promotes joined workers), F8 (small
-  preview and wording items, two more found). Then T027's
-  write-up (risk register), T029, 037's T010.
+  **Findings settled (2026-12-12 night):** F9 fixed `0f30c7d` (a Node
+  not Ready on a changed address reads `Healthy=False`,
+  `AddressChanged`, RP-197); F8 fixed `bfa8d52` (remove preview lists
+  only the Node's volumes; Removed/Rejected Nodes drop watch
+  conditions, joined ones their recommendation; "1 member" wording);
+  F7 left to the Node pools spec (the user), workaround in
+  `operations.md`, RP-198 (`0047834`). All on `spec-031`, merged into
+  `spec-037` (`aff0b0a`), both pushed. The L480 runs none of F7–F11's
+  fixes yet (it runs `4899e81`).
+  **Next:** close T028 (#511: tick #72), then T027's write-up (risk
+  register), T029, 037's T010.
   **Node pools** (platform and application workers, F7's promotion of
   joined workers): added to the PRD as a proposed spec (the user,
   2026-12-12); its place in the order is undecided.
