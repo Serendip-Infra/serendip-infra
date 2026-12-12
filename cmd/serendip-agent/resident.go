@@ -92,16 +92,22 @@ func runJoin(args []string) error {
 		return err
 	}
 
-	if st, _, err := agentrun.Load(*stateDir); err == nil {
-		// The install script may run again: joining twice isn't an error.
-		fmt.Printf("join: this machine joined already, as %s (Node %s) at %s; to join again, remove %s first\n", st.Name, st.NodeID, st.Server, *stateDir)
-		return nil
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+
+	if st, credential, err := agentrun.Load(*stateDir); err == nil {
+		if !credentialRefused(ctx, st, credential) {
+			// The install script may run again: joining twice isn't an error.
+			fmt.Printf("join: this machine joined already, as %s (Node %s) at %s; to join again, remove %s first\n", st.Name, st.NodeID, st.Server, *stateDir)
+			return nil
+		}
+		// A rejected or removed machine keeps a credential nobody
+		// accepts: the new code replaces it (Save overwrites both files).
+		fmt.Printf("join: this machine's earlier credential (Node %s at %s) is refused: it was revoked, as after a rejected join or a removal; asking to join again with the new code\n", st.NodeID, st.Server)
 	} else if !errors.Is(err, agentrun.ErrNotJoined) {
 		return fmt.Errorf("join: %w", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
 	hw, err := measure(ctx)
 	if err != nil {
 		return fmt.Errorf("join: %w", err)
@@ -122,6 +128,16 @@ func runJoin(args []string) error {
 	}
 	fmt.Printf("join: asked to join as %s (Node %s). A person approves or rejects the join in Serendip; `serendip-agent run` waits for it.\n", joined.Name, joined.NodeID)
 	return nil
+}
+
+// credentialRefused reports whether the control plane refuses the stored
+// credential (401). Any other answer, an unreachable server included,
+// keeps the state: only a refusal shows the credential is dead.
+func credentialRefused(ctx context.Context, st agentrun.State, credential string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	_, err := client.NewAgent(st.Server, credential).Operations(ctx, st.NodeID)
+	return errors.Is(err, client.ErrUnauthorized)
 }
 
 // refusedCode explains a refused code (criterion 2): the server's answer

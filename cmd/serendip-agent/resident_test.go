@@ -60,6 +60,13 @@ func joinPlane(t *testing.T, states map[string]string) (*httptest.Server, *[]str
 				}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]string{"state": state})
+		case "/v1/agent/nodes/node-7/operations":
+			// Only the credential the good code gives works.
+			if r.Header.Get("Authorization") != "Bearer snode_secret" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`[]`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -91,9 +98,53 @@ func TestJoin_SavesTheStateAndIsIdempotent(t *testing.T) {
 	if err := runJoin([]string{"--server", srv.URL, "--state-dir", dir, goodCode}); err != nil {
 		t.Fatalf("a second join = %v, want nil (joined already)", err)
 	}
-	if len(*bodies) != 1 {
-		t.Errorf("requests = %d, want 1: a joined machine doesn't redeem again", len(*bodies))
+	if n := redemptions(*bodies); n != 1 {
+		t.Errorf("redemptions = %d, want 1: a joined machine doesn't redeem again", n)
 	}
+
+	// An unreachable server keeps the state too: only a refusal shows
+	// the credential is dead.
+	down := httptest.NewServer(http.NotFoundHandler())
+	down.Close()
+	if err := agentrun.Save(dir, agentrun.State{NodeID: "node-7", Name: "worker-1", Server: down.URL}, "snode_secret"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runJoin([]string{goodCode, "--server", srv.URL, "--state-dir", dir}); err != nil {
+		t.Fatal(err)
+	}
+	if st, _, _ := agentrun.Load(dir); st.Server != down.URL || redemptions(*bodies) != 1 {
+		t.Errorf("state = %+v, redemptions = %d: an unreachable server replaced the state", st, redemptions(*bodies))
+	}
+}
+
+// T026 live: a rejected machine kept its revoked credential, and running
+// the install script again with a new invitation changed nothing.
+func TestJoin_ARefusedCredentialJoinsAgain(t *testing.T) {
+	fakeHost(t)
+	srv, bodies := joinPlane(t, nil)
+	dir := filepath.Join(t.TempDir(), "state")
+	if err := agentrun.Save(dir, agentrun.State{NodeID: "node-7", Name: "worker-1", Server: srv.URL}, "snode_revoked"); err != nil {
+		t.Fatal(err)
+	}
+	if err := runJoin([]string{goodCode, "--server", srv.URL, "--state-dir", dir}); err != nil {
+		t.Fatal(err)
+	}
+	if _, cred, err := agentrun.Load(dir); err != nil || cred != "snode_secret" {
+		t.Fatalf("credential = %q, %v; want the new one", cred, err)
+	}
+	if n := redemptions(*bodies); n != 1 {
+		t.Errorf("redemptions = %d, want 1", n)
+	}
+}
+
+func redemptions(bodies []string) int {
+	n := 0
+	for _, b := range bodies {
+		if strings.HasPrefix(b, "/agent/join ") {
+			n++
+		}
+	}
+	return n
 }
 
 func TestJoin_ARefusedCodeSaysWhy(t *testing.T) {
