@@ -13,33 +13,23 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 night (spec 031 closed: T029 done, its PR open and waiting for the user's yes to merge; next 037's T010)
+Last updated: 2026-12-12 night (spec 031 merged as PR #531; `spec-037` took `main`; next 037's T010)
 
 ## Current phase
 
-**Spec 031 small-3 (epic #72): all 30 tasks done, PR open.** Branch
-`spec-031` (from `main` `db3ec40`, `main` merged in at `fb7ad2e`).
-`verification.md` "Summary (T029)": criteria 1–29 PASS (GCP run T026
-and T030, the L480 with two VMs T028, measurements T027). Task issues
-#484–#512 closed; epic #72's body rewritten DONE. The PR (Yasindu007,
-`Closes #72`) **waits for the user's permission to merge** (as
-serendipinfra, merge commit). It also closes bug #527 (its join half,
-`f7993d7`). Accepted risks RP-170–192, RP-196–198. F7 (promoting a
-joined worker) is left to the **Node pools** spec, a proposed spec in
-the PRD (the user, 2026-12-12), its place in the order undecided.
-Decisions beyond the plan, kept: env vars instead of
-`--agent-listen`/`--agent-binaries`; heartbeats in memory, written on
-change or every 5 min; the agent routes refuse everyone but a node;
-an AI agent may hold Node Onboarding (joins still wait for a person).
+**Spec 031 small-3 merged** (PR #531, `3e72b6f`, 2026-12-12; epic #72
+and bug #527 closed). F7 (promoting a joined worker) is left to the
+**Node pools** spec, a proposed spec in the PRD (the user, 2026-12-12),
+its place in the order undecided.
 
 **Spec 037 Disable K3s's bundled Traefik (epic #516), next: T010
 (close).** Branch `spec-037` (from `spec-031`; approved 2026-12-12):
 new installs without Traefik and a one-time migration plan (bug #515).
 T001–T009 done, issues #517–#525 closed and ticked on #516 (T008 live
 on Google Cloud, plan Amendment 1 from it; T009 on the L480, the plan
-Succeeded in 40 s, RP-193, RP-194). Its PR merges **after** 031's:
-once 031 is in `main`, `spec-037` takes `main`, then T010 (verification
-complete, epic body, #515 closed, PR). Found during T009 outside the
+Succeeded in 40 s, RP-193, RP-194). `main` (with 031) merged in
+(`06f65d9`). Next: T010 (verification complete, epic body, #515
+closed, PR). Found during T009 outside the
 spec, both merged into `main`: bug #527 (PR #529, `accept_local=1`,
 RP-195) and bug #528 (PR #530, link speed).
 
@@ -107,6 +97,12 @@ auth login`).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
+- **031 small-3, more nodes joining** (#72): PR #531 merged 2026-12-12
+  by `serendipinfra` (`3e72b6f`, merge commit). Criteria 1–29 PASS (live
+  on Google Cloud and the L480 with two VMs; 12, 13, 24 by unit tests).
+  ADR 0029; RP-170 to RP-192, RP-196 to RP-198. Decisions beyond the
+  plan: env vars for the agent channel; heartbeats in memory, written on
+  change or every 5 min; an AI agent may hold Node Onboarding.
 - **030 Cost and delivery insights** (#71): PR #483 merged 2026-12-07 by
   `serendipinfra` (`db3ec40`, merge commit). Criteria 1–36 PASS (13 by
   unit tests only: no Component can declare a volume in v1). ADR 0028;
