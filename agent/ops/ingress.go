@@ -63,7 +63,7 @@ func (h Host) verifyDisableBundledIngress(ctx context.Context, _ client.Operatio
 // ingressDisabled reads the server's settings and checks they disable
 // the bundled ingress controller; the result carries them, as adopt's.
 func (h Host) ingressDisabled() (run.Outcome, error) {
-	set, err := h.serverSettings()
+	set, err := h.clusterSettings()
 	if err != nil {
 		return run.Outcome{}, err
 	}

@@ -50,6 +50,18 @@ func TestDisableBundledIngress(t *testing.T) {
 	if got := out.Result["settings"]; got != "disable=traefik flannel-backend=none secrets-encryption=true" {
 		t.Errorf("settings %q", got)
 	}
+
+	// With Cilium, the network plugin is reported too, as adopt reports
+	// it: the Node's settings follow this result, and joins read the
+	// plugin from them (T028: vm1 joined without its kernel setting).
+	touch(t, h.Root, bootstrap.CiliumManifestPath)
+	out, err = h.disableBundledIngress(context.Background(), operation("disableBundledIngress", nil), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := out.Result["settings"]; got != "cni=cilium disable=traefik flannel-backend=none secrets-encryption=true" {
+		t.Errorf("settings with Cilium %q", got)
+	}
 }
 
 // Already in effect (the drop-in older than K3s's current run): no

@@ -18,6 +18,21 @@ const maxSettings = 1000
 // datastore and settings. It only reads, so its verification runs it
 // again. The local control plane's instance ID, which marks the primary,
 // travels in the machine's report (run.Machine).
+// clusterSettings are the settings a server reports (adopt's and
+// disableBundledIngress's results): its K3s server settings, plus the
+// network plugin its bootstrap installed. A join takes the plugin from
+// them (bug #527), so every result that reports settings carries it.
+func (h Host) clusterSettings() (Settings, error) {
+	settings, err := h.serverSettings()
+	if err != nil {
+		return nil, err
+	}
+	if h.exists(bootstrap.CiliumManifestPath) {
+		settings["cni"] = "cilium"
+	}
+	return settings, nil
+}
+
 func (h Host) adopt(ctx context.Context, _ client.Operation, s *run.Session) (run.Outcome, error) {
 	kind := h.installed()
 	switch kind {
@@ -39,12 +54,9 @@ func (h Host) adopt(ctx context.Context, _ client.Operation, s *run.Session) (ru
 	if h.exists(etcdDir) {
 		res["datastore"] = datastoreReplicated
 	}
-	settings, err := h.serverSettings()
+	settings, err := h.clusterSettings()
 	if err != nil {
 		return run.Outcome{}, err
-	}
-	if h.exists(bootstrap.CiliumManifestPath) {
-		settings["cni"] = "cilium"
 	}
 	line := settings.String()
 	if len(line) > maxSettings {
