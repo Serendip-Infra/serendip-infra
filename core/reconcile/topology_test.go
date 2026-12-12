@@ -30,6 +30,9 @@ type planFixture struct {
 	// dropOnConvert makes the conversion lose an object; dropOnFinal
 	// loses a Deployment before the final check.
 	dropOnConvert, dropOnFinal bool
+	// tick moves the clock on each of drive's rounds (a failed join's
+	// grace only runs out as time passes).
+	tick time.Duration
 }
 
 var baseline = []reconcile.ObjectRef{
@@ -220,6 +223,7 @@ func (f *planFixture) drive(id string) resource.TopologyPlan {
 		for _, n := range all {
 			f.agent(n, f.outcome)
 		}
+		f.now = f.now.Add(f.tick)
 		f.beat()
 	}
 	f.t.Fatalf("plan %s didn't finish: %+v", id, f.plan(id).Status)
@@ -448,7 +452,10 @@ func TestTopology_AFailureStopsThePlanAtItsStep(t *testing.T) {
 		{3, func(f *planFixture) { f.fail[resource.OpConvertDatastore] = "K3s didn't come back" }, "K3s didn't come back", backupPath},
 		{4, nil, "Secret shop/db-password", backupPath},
 		{5, func(f *planFixture) { f.fail[resource.OpRestartCluster] = "k3s-agent didn't start" }, "didn't start", "restart it by hand"},
-		{6, func(f *planFixture) { f.fail[resource.OpJoinServer] = "the install script exited 1" }, "exited 1", "two"},
+		{6, func(f *planFixture) {
+			f.fail[resource.OpJoinServer] = "the install script exited 1"
+			f.tick = time.Minute // the failed join's grace runs out
+		}, "exited 1", "two"},
 		{7, func(f *planFixture) { f.fail[resource.OpLeave] = "the uninstall script is missing" }, "uninstall script is missing", "Past the drain"},
 		{8, nil, "Deployment shop/web", "final check"},
 	} {

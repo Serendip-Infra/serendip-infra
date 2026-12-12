@@ -691,13 +691,13 @@ func (r *TopologyReconciler) verifyWorker(ctx context.Context, p *resource.Topol
 	}
 	switch {
 	case !found:
-		return r.waitFor(join.Status.FinishedAt, "the cluster doesn't list %s on %s", n.Metadata.Name, n.Spec.Address), nil
+		return r.joinWait(join, n, "the cluster doesn't list %s on %s", n.Metadata.Name, n.Spec.Address), nil
 	case m.ControlPlane:
-		return stepFailed("the cluster shows %s as a control-plane member, not a worker", m.Name), nil
+		return stepFailed("the cluster shows %s as a control-plane member, not a worker%s", m.Name, joinFailedNote(join)), nil
 	case m.Version != primary.Status.ClusterVersion:
-		return stepFailed("the cluster shows %s running %s, not the cluster's %s", m.Name, m.Version, primary.Status.ClusterVersion), nil
+		return stepFailed("the cluster shows %s running %s, not the cluster's %s%s", m.Name, m.Version, primary.Status.ClusterVersion, joinFailedNote(join)), nil
 	case !m.Ready:
-		return r.waitFor(join.Status.FinishedAt, "the cluster shows %s not Ready", m.Name), nil
+		return r.joinWait(join, n, "the cluster shows %s not Ready", m.Name), nil
 	}
 	now := r.now().UTC()
 	if err := r.changeNode(ctx, n.Metadata.ID, func(n *resource.Node) bool {
