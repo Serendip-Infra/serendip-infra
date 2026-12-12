@@ -284,8 +284,9 @@ Earlier one-off reading (dev machine, Docker Desktop, 8 GB): kgateway
 controller about 50 MB, Envoy proxy about 19 MB, about 70 MB and about 1% CPU
 idle in total. The whole kind node idled at about 1.67 GiB with the full
 stack; `serendipd` about 21 MB. Details in ADR 0011. Since spec 037 K3s's
-bundled Traefik no longer runs; what that saves is measured in spec 037's
-T008 and T009.
+bundled Traefik no longer runs: its pod used 19–24 MiB on Google Cloud
+and 36 MiB on the L480, plus its 25–31 `traefik.io` CRDs on the API
+server (spec 037 T008, T009; RP-194).
 
 ## Not done / deferred
 

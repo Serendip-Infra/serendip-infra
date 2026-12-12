@@ -1,0 +1,60 @@
+Sat Dec 12 06:53:04 AM UTC 2026
+serendip-l480   959m   11%   3694Mi   47%   
+Mem:            7707        3302         700           9        4018        4404
+43104 serendipd
+13220 serendip-agent
+1110148 k3s-server
+Sat Dec 12 06:54:05 AM UTC 2026
+serendip-l480   906m   11%   3718Mi   48%   
+Mem:            7707        3271         736           9        4013        4435
+42856 serendipd
+13048 serendip-agent
+1125768 k3s-server
+Sat Dec 12 06:55:06 AM UTC 2026
+serendip-l480   795m   9%    3462Mi   44%   
+Mem:            7707        3068         937           9        4015        4639
+42952 serendipd
+13016 serendip-agent
+1166708 k3s-server
+Sat Dec 12 06:56:06 AM UTC 2026
+serendip-l480   778m   9%    3542Mi   45%   
+Mem:            7707        3128         875           9        4017        4579
+42684 serendipd
+13332 serendip-agent
+1170476 k3s-server
+Sat Dec 12 06:57:07 AM UTC 2026
+serendip-l480   997m   12%   3636Mi   47%   
+Mem:            7707        3201         800           9        4019        4505
+42904 serendipd
+13180 serendip-agent
+1170944 k3s-server
+Sat Dec 12 06:58:07 AM UTC 2026
+serendip-l480   930m   11%   3723Mi   48%   
+Mem:            7707        3314         685           9        4021        4393
+42816 serendipd
+13784 serendip-agent
+1202792 k3s-server
+Sat Dec 12 06:59:07 AM UTC 2026
+serendip-l480   812m   10%   3458Mi   44%   
+Mem:            7707        3021         977           9        4022        4686
+43040 serendipd
+13712 serendip-agent
+1136848 k3s-server
+Sat Dec 12 07:00:09 AM UTC 2026
+serendip-l480   844m   10%   3528Mi   45%   
+Mem:            7707        3121         875           9        4024        4586
+44284 serendipd
+12792 serendip-agent
+1138976 k3s-server
+Sat Dec 12 07:01:09 AM UTC 2026
+serendip-l480   897m   11%   3680Mi   47%   
+Mem:            7707        3200         756           9        4063        4506
+43616 serendipd
+12904 serendip-agent
+1174436 k3s-server
+Sat Dec 12 07:02:10 AM UTC 2026
+serendip-l480   937m   11%   3748Mi   48%   
+Mem:            7707        3291         665           9        4065        4416
+42996 serendipd
+12976 serendip-agent
+1175444 k3s-server

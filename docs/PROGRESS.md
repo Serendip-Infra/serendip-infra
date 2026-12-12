@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 (spec 037: T001–T008 done, T009 next)
+Last updated: 2026-12-12 (spec 037: T001–T009 done; spec 031's T028 next, then 037's T010)
 
 ## Current phase
 
@@ -151,10 +151,16 @@ etcd, joins are verified from the cluster's side.
     proposed again; the preview names each server and counts the
     definitions kept; F3 fixed (the snapshot no longer counts Traefik's
     own Deployment, Service, ServiceLB DaemonSet). Test bed torn down.
-    **Next: T009** (#525, the L480: backup first, the user runs the
-    `sudo` steps; criteria 3, 4, 5, 11 there, plus 10's console and
-    MCP), then T010 close. RP-193: only a by-hand finish now leaves
-    recorded settings stale; the re-proposed plan records them.
+    **T009 done** (#525, the L480, 2026-12-12, `verification.md`
+    "T009"): adopted as the primary, the plan approved in the console,
+    Succeeded in 40 s; criteria 3, 4, 5, 9, 10 (console and MCP) PASS,
+    11 measured (RP-194, bench results `2026-12-12-spec037-l480`).
+    Found outside the spec, to raise with the user as bug issues: F1
+    the app route `cmp-be13c5a065` times out through the gateway (was
+    so before), F2 the join report's `networkMbps` 10000 on a 100 Mb/s
+    link. **Next: spec 031's T028** on the migrated L480, then 031's
+    T027/T029, then 037's T010 (close). RP-193: only a by-hand finish
+    now leaves recorded settings stale; the re-proposed plan records them.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written
@@ -185,7 +191,17 @@ etcd, joins are verified from the cluster's side.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state:** spec 030 (`6af361b`) is its service. The spec-029
+- **L480 state (2026-12-12):** runs `spec-037`'s build (`7da8f83`);
+  spec 030's binary kept as `~/.serendip/bin/serendipd.spec030`, the
+  store backup in `~/old-serendip-2026-12-12/`. Agent channel on
+  (`/etc/systemd/system/serendipd.service.d/t037-agent.conf`,
+  `192.168.1.22:8089`, binaries in `~/.serendip/agent-bin`);
+  `serendip-agent` installed and the L480 adopted as the primary Node
+  (`01a268fb-47d7-…`); Traefik removed. `~/t037/cli.sh` runs the CLI as
+  `t030-verifier`. On the desktop: the kind dev `serendipd.exe` and the
+  `serendip-t018` container were stopped for the console tunnel, and
+  the local CLI is signed in to the L480 (`localhost:8088`).
+  Before that: spec 030 (`6af361b`) was its service. The spec-029
   binary and the store backup are in `~/old-serendip-2026-12-06/`. A
   systemd drop-in `/etc/systemd/system/serendipd.service.d/t030-keys.conf`
   loads `~/t030/service-keys.env` (`t030-verifier`, Owner at `/`;

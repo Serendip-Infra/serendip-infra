@@ -1,0 +1,8 @@
+Sat Dec 12 06:43:21 AM UTC 2026
+serendip-l480   1031m   12%   4130Mi   53%   
+kube-system                                            svclb-traefik-80784fed-xj8c4                              0m    0Mi     
+kube-system                                            traefik-59b7647586-t6hz7                                  1m    36Mi    
+Mem:            7707        3838         327           8        3854        3868
+1772608 k3s-server
+47352 serendipd
+13104 serendip-agent

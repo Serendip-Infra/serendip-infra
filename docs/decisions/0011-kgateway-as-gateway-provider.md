@@ -172,8 +172,10 @@ it back re-enables it by hand, outside Serendip's support
 (`operations.md`). Checked live in spec 037's T001 on K3s v1.36.4: the
 uninstall kept the 8 Gateway API CRDs and the GatewayClass, Gateway and
 HTTPRoute with their UIDs, and deleted Traefik's own 31 `traefik.io`
-CRDs (RP-193). The footprint saved is measured in spec 037's T008 and
-T009 (`profiles/edge-1/bench/results/`).
+CRDs (RP-193). The footprint saved, measured in spec 037's T008 and
+T009: Traefik's pod 19–24 MiB (Google Cloud) and 36 MiB (the L480), plus
+its CRDs' cost on the API server (RP-194,
+`profiles/edge-1/bench/results/2026-12-12-spec037-l480/`).
 
 ## Measured footprint
 

@@ -204,6 +204,18 @@ docs). Every task's Verify line runs before it's marked done.
 - **Verify:** criteria 3, 4, 5 and 11 on the L480 with evidence; its
   routes answer and its workloads are healthy after; spec 031's T028
   can then start.
+- **Done as (2026-12-12):** as described (`verification.md` "T009").
+  The store backed up, `spec-037`'s build installed, the agent channel
+  on (the user's `sudo` steps), the L480 adopted as the primary; the
+  condition named every Traefik part, the plan was proposed with its
+  approval, and the user approved it in the console. Succeeded in 40 s
+  (K3s's restart 20 s): 98 objects kept with their IDs, the 10 Gateway
+  API definitions Serendip's, no Traefik part or `traefik.io` CRD left.
+  The API down in 1 of 237 samples; ThunderID's route answered
+  throughout. Criteria 3, 4, 5, 9, 10 (console and MCP too) PASS, 11
+  measured (pod 36 MiB; the K3s restart's own reset not separable,
+  RP-194). Found outside the spec: an app route already timing out (F1)
+  and the join report's link speed (F2), reported to the user.
 
 ### T010: Close the spec
 

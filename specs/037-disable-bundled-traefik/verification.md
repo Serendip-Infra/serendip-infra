@@ -122,3 +122,38 @@ Serendip's state removed, rebooted) between runs.
 | F2 | The apply approval's preview gave the consequence in general terms, not each server nor the count kept (criterion 4). | Amendment 1 (the user chose "name and count"): seen live (4). Unit test. |
 | F3 | Run B's first plan Failed at the comparison: "3 of 65 objects are missing after the restarts: DaemonSet kube-system/svclb-traefik-0ee68825, Deployment kube-system/traefik, Service kube-system/traefik". The snapshot counted the controller's own objects (`kube-system` is a platform namespace). Run A didn't show it (Traefik never ran). The cluster itself ended as planned. | Fixed: the provider leaves them out of `ManagedObjects` (the Deployment and Service only with release `traefik`'s mark, the DaemonSet by ServiceLB's labels, both confirmed live), and `BundledIngress` lists the DaemonSet. contract-guardian: pass. To re-check, Run B's cluster was put back as at its start (Helm's marks on the 8 definitions, the drop-ins removed, each member restarted, Traefik Running); the second plan Succeeded (5). |
 | F4 | Every key in `SERENDIP_API_KEYS` becomes Owner at `/` when `serendipd` starts ("migrated from unscoped API key", spec 017), so a second key isn't a non-Owner until that assignment is replaced. | By design (spec 017's migration); a test-bed note. The Contributor here got its role through `access assignments`. |
+
+## T009: The L480 (2026-12-12)
+
+The ThinkPad L480 (edge-1, one machine, K3s v1.36.4 with Cilium, up 12
+days with Traefik installed first). Build: `spec-037` at `7da8f83`. The
+store backed up first (`~/old-serendip-2026-12-12/`, SHA-256 equal to
+the live store); the user ran the `sudo` steps (the agent channel's
+drop-in `t037-agent.conf`, `SERENDIP_AGENT_ADDR=192.168.1.22:8089`; the
+agent's install from an invitation). Raw files and the footprint:
+`profiles/edge-1/bench/results/2026-12-12-spec037-l480/`.
+
+**Before (06:36):** HelmCharts `traefik` and `traefik-crd`, the
+Deployment, the LoadBalancer Service (192.168.1.22:80/443), DaemonSet
+`svclb-traefik-80784fed`, two Completed installer pods; 25 `traefik.io`
+CRDs; 10 Gateway API definitions at v1.6.1, 8 of them Helm's (release
+`traefik-crd`, `keep`, `managed-by: Helm`), `tcproutes` and `udproutes`
+Serendip's; GatewayClass `kgateway`, Gateway `serendip-external`, three
+HTTPRoutes.
+
+| # | Result | Evidence |
+|---|---|---|
+| 3 | **PASS** | Adopted 06:40:50 (Node `Joined`, primary, `SettingsDrift` False "Reference"). `BundledIngress` True, "present and Serendip doesn't use it (DaemonSet kube-system/svclb-traefik-80784fed, Deployment kube-system/traefik, HelmChart kube-system/traefik, HelmChart kube-system/traefik-crd, Pod …helm-install-traefik-4gv8t, Pod …helm-install-traefik-crd-4n52l, Service kube-system/traefik); the topology plan removeBundledIngress removes it". After: False, "the cluster has no bundled ingress controller". |
+| 4 | **PASS** | Plan proposed 06:41:17 with its apply Approval: Pending, `system:reconciler`, "a plan always waits for a person". Preview: "the cluster service restarts on serendip-l480 (the primary) … on a cluster with one server, its API is down for about a minute … The 10 gateway definitions and every gateway and route are kept … it takes no copy of them". Nothing changed before the approval (06:50:49, `person:admin`, in the console). |
+| 5 | **PASS** | Succeeded 06:50:49–06:51:29 (40 s): "98 objects counted"; "10 gateway definitions changed"; "serendip-l480 is Ready again; its settings: disable=traefik disable-network-policy=true flannel-backend=none secrets-encryption=true" (20 s); "all 98 objects counted before are present, with the same IDs"; final check passed. After: no Traefik HelmChart, Deployment, Service, DaemonSet, Job or pod, no `traefik.io` CRD; the 10 definitions v1.6.1, same UIDs, `keep`, no Helm release or `managed-by`; the GatewayClass, Gateway and three HTTPRoutes with the same UIDs; the drop-in `60-serendip-bundled-ingress.yaml`. Polled every 2 s, 237 samples (06:42–07:03): the API down in 1 (06:51:07); ThunderID's route 200 in all; the app route unanswered in all, before and after alike (F1). Workloads after: 30 pods Running; the only ones not Running are three pods of project 98ca7b752 (ImagePullBackOff, CrashLoopBackOff), failing since 7 days before and the same at 06:42. |
+| 9 | **PASS (again here)** | No plan proposed after the success; `approvals_request` (MCP) to apply it again: "409 conflict: the plan is Succeeded; only a proposed plan is applied". |
+| 10 | **PASS** | Console: the notice on the primary's node page, the plan's page showing each step live, the approval decided there (`person:admin`). MCP (`serendip mcp`, signed in as admin, driven over stdio): `resources_get` reads the plan (Succeeded, 5 steps) and the Node (`BundledIngress` False); `approvals_get` the approval (Decided by `person:admin`, Executed, Verified); `approvals_request` files the apply (refused here, 9). API and CLI as in T008. |
+| 11 | **Measured** | Traefik's pod 36 MiB; working set 4038–4130 MiB before, 3458–3748 MiB after (10 samples over 10 min); `k3s-server` RSS 1707–1731 before, 1084–1174 after. Most of the drop is K3s's own memory after 12 days' uptime, which any restart resets: the removal's share is the pod's 36 MiB and the 25 CRDs' cost on the API server, not separable here. RP-194. |
+
+### Found
+
+| # | Finding | Outcome |
+|---|---|---|
+| F1 | The external route to the `cmp-be13c5a065` component (project `app-6795d29620`, nginx) times out through the gateway (503 after 5 s), while its Service answers 200 from the host. The gateway pod carries `openchoreo.dev/system-component=gateway`, which OpenChoreo's NetworkPolicy allows; a CiliumNetworkPolicy `serendip-l7-openchoreo-cmp-be13c5a065` also applies. Unchanged by the removal (failing in every sample before and after). | Outside this spec: reported to the user for a bug issue; looked at separately. |
+| F2 | The L480's join report says `networkMbps: 10000`, though its Ethernet link runs at 100 Mb/s. | Outside this spec (spec 031's discovery): reported to the user. |
+| F3 | The MCP tools have no plan- or node-specific tool; the generic `resources_get`/`resources_list` (kinds `topologyplans`, `nodes`) and the approval tools cover them. | By design (generic kinds); noted. |

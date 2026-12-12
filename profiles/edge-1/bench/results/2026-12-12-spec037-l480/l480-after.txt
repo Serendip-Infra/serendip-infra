@@ -1,0 +1,39 @@
+== poller 06:50-06:53, non-ok lines:
+06:51:07 api=DOWN identity=200 app=000
+samples: 15
+app codes:
+    106 app=000
+Sat Dec 12 06:51:45 AM UTC 2026
+NAMESPACE     NAME     REPO                     CHART    VERSION   TARGETNAMESPACE   BOOTSTRAP   FAILED
+kube-system   cilium   https://helm.cilium.io   cilium   1.20.5    kube-system       true        False
+kube-system                                            helm-install-cilium-nslsz                                 0/1   Completed      0                  12d
+traefik.io CRDs: 0
+backendtlspolicies.gateway.networking.k8s.io 6e187741-35cf-4405-af1f-67cc2eafefa8 v1.6.1 None keep None
+gatewayclasses.gateway.networking.k8s.io 557301db-2c78-48c3-9704-67b3e7ef5a84 v1.6.1 None keep None
+gateways.gateway.networking.k8s.io 1e668b29-e8d3-4cc9-aabc-ee29a612b4e9 v1.6.1 None keep None
+grpcroutes.gateway.networking.k8s.io 8a4fc6ab-5fe6-4cc2-96c5-c83785ebfb9e v1.6.1 None keep None
+httproutes.gateway.networking.k8s.io f544f555-eb46-4608-8ac3-dc45d759ac5a v1.6.1 None keep None
+listenersets.gateway.networking.k8s.io 130580a3-20d1-4212-86a0-1ff6a57bf903 v1.6.1 None keep None
+referencegrants.gateway.networking.k8s.io b5c926c9-d2b0-4952-87c9-eb3f6f596663 v1.6.1 None keep None
+tcproutes.gateway.networking.k8s.io 4ef4c8fa-3f53-46e5-9f2d-d5c63fd156c7 v1.6.1 None keep None
+tlsroutes.gateway.networking.k8s.io ca3d134a-11a0-4574-8901-3031c19a92d6 v1.6.1 None keep None
+udproutes.gateway.networking.k8s.io b21ad838-4e14-4a64-889a-58244150afc1 v1.6.1 None keep None
+KIND           NS                                                     NAME                           UID
+GatewayClass   <none>                                                 kgateway                       c43440f9-c889-4223-9666-093e0b5f8b25
+Gateway        kgateway-system                                        serendip-external              11617602-43f3-460f-a826-e5a9536c4e21
+HTTPRoute      dp-openchoreo-co-app-6795d2962-env-5741cec4-7c830ca1   cmp-be13c5a065-http-3372eeb6   e78e570b-070f-48ff-86e6-5e0b8e639a14
+HTTPRoute      openchoreo-observability-plane                         openobserve                    488c5c15-76d1-4b3e-bdf6-b080bcb5c151
+HTTPRoute      serendip-identity                                      serendip-identity              ded99c20-4d67-4938-912d-47591e95a70a
+60-serendip-bundled-ingress.yaml
+# Written by serendip-agent (specs/037-disable-bundled-traefik): K3s's
+# bundled Traefik stays off; Serendip routes through its Gateway capability.
+disable+:
+  - traefik
+AgentConnected True HeartbeatRecent | the agent sent a heartbeat in the last 1m30s
+Joined True Joined | the cluster shows serendip-l480 Ready as a control-plane member
+Healthy True Healthy | the cluster reports it Ready and its agent is connected
+Schedulable True Schedulable | new pods may be placed on it
+SettingsDrift False Reference | the cluster's settings are read from this machine (the primary)
+BundledIngress False Absent | the cluster has no bundled ingress controller
+ID                                    NAME                  STATUS
+01a268fc-07a5-7252-aa01-f2758509725e  removeBundledIngress  Succeeded
