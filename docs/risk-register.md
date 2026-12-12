@@ -5119,10 +5119,20 @@ The text below is the T013 record.
     condition then turns True and the planner proposes the removal
     again (the join changed the machines), so it ends removed, after a
     second plan.
-  - **Not re-proposed after a failure** until the machines change: a
-    stopped plan is finished by hand (above) or waits for the next join
-    or removal.
-- **Revisit:** if a by-hand finish happens in practice (T008, T009 or a
+  - **Re-proposed after a failure** (plan Amendment 1, from T008's
+    F1): a stopped plan was at first not proposed again until the
+    machines changed, while its own message said to apply a new one; on
+    Google Cloud, Traefik came back and no plan followed. Now a new plan
+    is proposed while the controller is present, and it waits for a
+    person. Applying it records each member's settings, so the usual
+    way on no longer leaves them stale; only a by-hand finish does.
+  - **Seen in T008** (Google Cloud, one machine): a server that didn't
+    come back (a bad K3s config, criterion 8) finished on its own once
+    fixed, because its drop-in was written before the failed restart.
+    Its record was still right there only because an earlier plan had
+    recorded `disable=traefik`. A first-time failure on that step leaves
+    the record without it until the new plan runs.
+- **Revisit:** if a by-hand finish happens in practice (T009 or a
   user's cluster), give the agent a way to report its settings again
   (a heartbeat field or a no-op operation) so records follow the
   machine; and if K3s changes how it uninstalls a disabled addon

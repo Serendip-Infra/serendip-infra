@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 (spec 037: T001–T007 done, T008 next)
+Last updated: 2026-12-12 (spec 037: T001–T008 done, T009 next)
 
 ## Current phase
 
@@ -144,13 +144,17 @@ etcd, joins are verified from the cluster's side.
     172.0/176 KiB), T007 docs (`dd6aee2`: ADR 0011 amendment,
     `operations.md` "The bundled ingress controller", RP-193) all done,
     issues #517–#523 closed and ticked on #516.
-    **Next: T008** (#524, live on Google Cloud: both orders, a
-    three-member cluster, the footprint), then T009 L480, T010 close. No
-    GCP VMs running. **Open point for the user (RP-193):** a by-hand
-    finish of a stopped removal plan leaves the members' recorded K3s
-    settings stale (they come only from agent operations), so a later
-    server join copies Traefik back on and a second plan removes it.
-    Revisit if T008/T009 ever need a by-hand finish.
+    T008 live on Google Cloud (2026-12-12, `verification.md` "T008"):
+    criteria 1–9 PASS, 10 via API/CLI (console and MCP in T009), 11
+    measured on GCP (Traefik's pod 19–24 MiB; the L480 in T009). Plan
+    **Amendment 1** (the user chose F1 and F2): a failed removal is
+    proposed again; the preview names each server and counts the
+    definitions kept; F3 fixed (the snapshot no longer counts Traefik's
+    own Deployment, Service, ServiceLB DaemonSet). Test bed torn down.
+    **Next: T009** (#525, the L480: backup first, the user runs the
+    `sudo` steps; criteria 3, 4, 5, 11 there, plus 10's console and
+    MCP), then T010 close. RP-193: only a by-hand finish now leaves
+    recorded settings stale; the re-proposed plan records them.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written

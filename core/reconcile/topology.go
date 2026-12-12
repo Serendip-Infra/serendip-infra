@@ -314,8 +314,12 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 	var errs []error
 	for _, p := range plans {
 		// The same plan isn't proposed again after it failed: a person
-		// looks first; a changed cluster makes a new one.
-		if want, ok := desired[planKey(p.Spec)]; ok && p.Status.Phase == resource.PlanFailed && want.InventoryVersion == p.Spec.InventoryVersion {
+		// looks first; a changed cluster makes a new one. The bundled
+		// ingress controller's removal is the exception (spec 037 plan
+		// Amendment 1): its steps are safe to repeat, and its failure
+		// says to apply a new plan; that plan still waits for a person.
+		if want, ok := desired[planKey(p.Spec)]; ok && p.Status.Phase == resource.PlanFailed && want.InventoryVersion == p.Spec.InventoryVersion &&
+			p.Spec.Goal != resource.PlanGoalRemoveBundledIngress {
 			delete(desired, planKey(p.Spec))
 		}
 	}
@@ -480,7 +484,7 @@ func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPl
 			TargetName:      p.Metadata.Name,
 			TargetVersion:   p.Metadata.ResourceVersion,
 			BlastRadius:     []resource.ApprovalRef{{Kind: resource.KindTopologyPlan, ID: p.Metadata.ID, Name: p.Metadata.Name}},
-			Preview:         &resource.ApprovalPreview{Steps: len(p.Spec.Steps), Consequence: planConsequence(p.Spec.Goal)},
+			Preview:         &resource.ApprovalPreview{Steps: len(p.Spec.Steps), Consequence: r.planConsequence(ctx, p.Spec)},
 		},
 	}
 	a.Status.Conditions = setCondition(nil, resource.ApprovalConditionDecided, resource.ConditionFalse, "AwaitingDecision",
@@ -494,14 +498,43 @@ func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPl
 	return nil
 }
 
-// planConsequence is what an apply's preview says beyond the steps.
-func planConsequence(g resource.PlanGoal) string {
-	if g != resource.PlanGoalRemoveBundledIngress {
+// planConsequence is what an apply's preview says beyond the steps. For
+// the bundled ingress controller's removal it names each machine whose
+// cluster service restarts, in order, and counts the gateway definitions
+// kept (criterion 4), as read when the approval is filed; a Node or a
+// count that can't be read is left unnamed or uncounted, not guessed.
+func (r *TopologyReconciler) planConsequence(ctx context.Context, spec resource.TopologyPlanSpec) string {
+	if spec.Goal != resource.PlanGoalRemoveBundledIngress {
 		return ""
 	}
-	return "each control-plane member's cluster service restarts in turn, the primary's last (the cluster's API is down for about a minute; " +
-		"workloads keep running). The bundled ingress controller is uninstalled with its own resource definitions and anything made from them. " +
-		"The gateway definitions and every gateway and route are kept, checked by the plan, but it takes no copy of them: " +
+	var servers []string
+	for _, s := range spec.Steps {
+		if s.Action != resource.PlanDisableBundledIngress {
+			continue
+		}
+		name := "node " + s.NodeID
+		if n, err := r.c.Nodes.Get(ctx, s.NodeID); err == nil {
+			name = n.Metadata.Name
+			if n.Status.Primary {
+				name += " (the primary)"
+			}
+		}
+		servers = append(servers, name)
+	}
+	kept := "The gateway definitions"
+	if r.c.Cluster != nil {
+		if b, err := r.c.Cluster.BundledIngress(ctx); err == nil && b.Definitions > 0 {
+			kept = fmt.Sprintf("The %d gateway definitions", b.Definitions)
+		}
+	}
+	restarts := "each control-plane member's cluster service restarts in turn, the primary's last"
+	if len(servers) > 0 {
+		restarts = "the cluster service restarts on " + strings.Join(servers, ", then ")
+	}
+	return restarts + ", one at a time, each Ready before the next " +
+		"(on a cluster with one server, its API is down for about a minute; workloads keep running). " +
+		"The bundled ingress controller is uninstalled with its own resource definitions and anything made from them. " +
+		kept + " and every gateway and route are kept, checked by the plan, but it takes no copy of them: " +
 		"keep your own copy of any route made by hand (operations.md, \"The bundled ingress controller\")"
 }
 

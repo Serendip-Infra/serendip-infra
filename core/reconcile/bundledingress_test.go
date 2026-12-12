@@ -103,6 +103,14 @@ func TestBundledIngress_RemovedOnOneMachine(t *testing.T) {
 		a.Status.Preview.Steps != 5 || !strings.Contains(a.Status.Preview.Consequence, "takes no copy") {
 		t.Fatalf("apply approval %+v %+v", a.Spec, a.Status.Preview)
 	}
+	// No count read (0): the definitions are named, not counted.
+	if c := a.Status.Preview.Consequence; !strings.HasPrefix(c, "the cluster service restarts on cp-1 (the primary), one at a time") ||
+		!strings.Contains(c, ". The gateway definitions and every gateway and route are kept") {
+		t.Errorf("preview %q", c)
+	}
+	if c := condition2(f.node(f.primary).Status.Conditions, resource.NodeConditionBundledIngress); !strings.Contains(c.Message, "after a failure a new one is proposed") {
+		t.Errorf("condition %q", c.Message)
+	}
 	f.propose()
 	if ps := f.plans(); len(ps) != 1 || ps[0].Metadata.ResourceVersion != p.Metadata.ResourceVersion {
 		t.Fatalf("a second planner pass changed the plans: %+v", ps)
@@ -164,9 +172,15 @@ func TestBundledIngress_OnePlanAtATimeThenThreeMembers(t *testing.T) {
 	}
 
 	// The controller back (a person re-enabled it): three members now.
-	f.cluster.bundled = reconcile.BundledIngress{Present: true, Parts: bundledParts}
+	f.cluster.bundled = reconcile.BundledIngress{Present: true, Parts: bundledParts, Definitions: 8}
 	f.beat()
 	p, a := f.proposedIngress2(2)
+	// Criterion 4: the preview names each server in turn and counts
+	// what's kept (T008's F2).
+	if c := a.Status.Preview.Consequence; !strings.Contains(c, "restarts on w-2, then w-3, then cp-1 (the primary), one at a time") ||
+		!strings.Contains(c, "The 8 gateway definitions and every gateway and route are kept") {
+		t.Errorf("preview %q", c)
+	}
 	if got, want := stepsText(p, f.names()),
 		"snapshotObjects, claimDefinitions, disableBundledIngress w-2, disableBundledIngress w-3, disableBundledIngress cp-1, compareObjects, finalCheck"; got != want {
 		t.Fatalf("steps\n got %s\nwant %s", got, want)
@@ -215,7 +229,9 @@ func lastOfType(ops []resource.NodeOperation, t resource.NodeOperationType) (res
 }
 
 // A failure at each step stops the plan there, with the cluster's state;
-// the same plan isn't proposed again for the same cluster.
+// a new plan is proposed while the controller is still there (plan
+// Amendment 1, T008's F1: the failure says to apply one), and it waits
+// for a person like the first.
 func TestBundledIngress_AFailureStopsThePlanAtItsStep(t *testing.T) {
 	for _, tc := range []struct {
 		step   int
@@ -280,8 +296,12 @@ func TestBundledIngress_AFailureStopsThePlanAtItsStep(t *testing.T) {
 			f.cluster.bundled = reconcile.BundledIngress{Present: true, Parts: bundledParts}
 			f.beat()
 			f.propose()
-			if ps := f.plans(); len(ps) != 1 {
-				t.Errorf("proposed again after the failure: %d plans", len(ps))
+			ps := f.plans()
+			if len(ps) != 2 || ps[1].Status.Phase != resource.PlanProposed || ps[1].Metadata.ID == p.Metadata.ID {
+				t.Fatalf("after the failure, plans %+v; want the failed one and a new proposed one", ps)
+			}
+			if a := f.onlyApproval(resource.Node{Metadata: resource.Metadata{ID: ps[1].Metadata.ID}}); a.Status.Phase != resource.ApprovalPending {
+				t.Errorf("the new plan's approval is %s, want Pending", a.Status.Phase)
 			}
 		})
 	}

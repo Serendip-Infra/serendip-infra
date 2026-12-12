@@ -899,10 +899,11 @@ API definitions Serendip installs itself (bug #515; ADR 0011,
   `removeBundledIngress` and files its `apply` Approval; only a person
   decides it (`serendip plan list`, `serendip plan get <id>`, `serendip
   plan apply <id>`, the Nodes screen, or the MCP tools). The preview
-  names each server that restarts. Its steps, each checked before the
-  next:
+  names each server that restarts, in order, and counts the Gateway API
+  definitions kept. Its steps, each checked before the next:
   1. count the objects Serendip manages, the Gateway API definitions
-     included;
+     included (Traefik's own Deployment, Service and ServiceLB DaemonSet
+     aren't Serendip's and aren't counted: they're what goes);
   2. `claimDefinitions`: every Gateway API CRD K3s's chart owns (or
      nobody owns) is marked `helm.sh/resource-policy: keep` and loses
      Helm's ownership marks, so the uninstall keeps it;
@@ -922,13 +923,20 @@ API definitions Serendip installs itself (bug #515; ADR 0011,
   (`k3s kubectl get ingressroutes.traefik.io -A -o yaml`).
 - **One plan at a time:** the runner starts a plan only when no other
   is Running, so an HA plan approved alongside waits.
-- **Not proposed again after a failure** until the machines change (a
-  join, a removal). It's not proposed while the cluster is changing, nor
-  while a member is unhealthy.
+- **After a failure, a new plan is proposed** while Traefik is still
+  there (spec 037 plan Amendment 1): every step is safe to repeat, and
+  the new plan waits for a person like the first. Fix what the failed
+  step names first. It's not proposed while the cluster is changing,
+  nor while a member is unhealthy.
 
 **By hand, when the plan stopped.** The plan's message names the step
-and the cluster's state. Every step is safe to repeat. On the primary,
-as root, finish what's left:
+and the cluster's state. Every step is safe to repeat, so the usual way
+on is to fix what the step names (a server that didn't come back: its
+`journalctl -u k3s`) and apply the new plan the planner proposes; that
+also keeps Serendip's record of each member's settings current. If a
+server finishes on its own (its drop-in was written before a failed
+restart, and a later restart reads it), Traefik goes without a plan.
+To finish by hand instead, on the primary, as root:
 
 ```sh
 # step 2, if it stopped there: claim the definitions K3s's chart owns, or nobody owns

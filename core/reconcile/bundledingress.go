@@ -47,7 +47,7 @@ func (r *NodeReconciler) observeBundled(ctx context.Context, n *resource.Node, n
 	}
 	st.Conditions = setCondition(st.Conditions, resource.NodeConditionBundledIngress, resource.ConditionTrue, ReasonBundledIngressPresent,
 		fmt.Sprintf("the cluster's bundled ingress controller is present and Serendip doesn't use it (%s); "+
-			"the topology plan %s removes it: it's proposed for a person to apply, and after a failure not again until the cluster changes", nameList(pass.bundled.Parts), resource.PlanGoalRemoveBundledIngress), now)
+			"the topology plan %s removes it: it's proposed for a person to apply, and after a failure a new one is proposed", nameList(pass.bundled.Parts), resource.PlanGoalRemoveBundledIngress), now)
 	return nil
 }
 

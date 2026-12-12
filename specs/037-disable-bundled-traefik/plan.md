@@ -48,7 +48,8 @@ chart never installed (Serendip went first) ends cleanly.
 3. **The planner proposes the plan** when the provider reports one
    present and no plan of this goal is already Proposed, Approved,
    Running, or Failed for the same inventory. It isn't proposed
-   automatically again after a failure (as with spec 031's plans). It
+   automatically again after a failure (as with spec 031's plans;
+   **changed by Amendment 1**: it is). It
    is independent of the topology plans: it's proposed beside them,
    and **the runner starts only one plan at a time** (a new guard in
    `start`: another Running plan → wait). A join or promotion changes
@@ -112,6 +113,34 @@ chart never installed (Serendip went first) ends cleanly.
     from `spec-031`. Spec 031's PR merges first (after its T028 runs on
     the migrated L480 and T029), then 037's PR, rebased on `main`, shows
     only its own commits. The L480 runs `spec-037`'s build for T028.
+
+## Amendment 1 (T008, approved 2026-12-12)
+
+T008's live run on Google Cloud found three things the unit tests
+couldn't (`verification.md`, "T008"). The user chose the first two.
+
+- **F1, re-proposed after a failure** (decision 3 changed): a failed
+  step's message says "apply a new plan", but the planner didn't
+  propose one until the machines changed, and a person can't create a
+  plan. Now the removal is proposed again while the controller is
+  present, Failed or not; its steps are safe to repeat and the new plan
+  waits for a person like the first. Spec 031's plans keep the old rule.
+  RP-193 updated.
+- **F2, the preview names and counts** (criterion 4's wording): the
+  apply approval's consequence names each server in restart order, the
+  primary marked, and the number of gateway definitions kept, read when
+  the approval is filed (`NodeCluster.BundledIngress` gains
+  `Definitions`). An unread count is left out, not guessed.
+- **F3, the controller's own objects aren't counted** (a bug, fixed): the
+  snapshot (decision 7) counted Traefik's Deployment and Service and K3s
+  ServiceLB's DaemonSet for that Service, because `kube-system` is a
+  platform namespace; the comparison then failed on exactly what the
+  plan removes. The provider's `ManagedObjects` now leaves out the
+  bundled controller's objects (the Deployment and Service only with its
+  chart release's mark, the DaemonSet by ServiceLB's labels for that
+  Service), and `BundledIngress` lists the DaemonSet as a part, so the
+  final check waits for it. The HA plan's comparison loses only these
+  objects (contract-guardian: not a meaningful weakening).
 
 ## Interfaces and types
 

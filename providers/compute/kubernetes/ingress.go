@@ -20,6 +20,10 @@ const (
 	// bundledIngressInstaller prefixes the HelmChart installers' pods
 	// (helm-install-traefik-…, helm-install-traefik-crd-…).
 	bundledIngressInstaller = "helm-install-" + bundledIngressName
+	// K3s's ServiceLB runs a DaemonSet (svclb-traefik-…) for each
+	// LoadBalancer Service, labelled with the Service it serves.
+	serviceLBNameLabel      = "svccontroller.k3s.cattle.io/svcname"
+	serviceLBNamespaceLabel = "svccontroller.k3s.cattle.io/svcnamespace"
 
 	gatewayGroup = "gateway.networking.k8s.io"
 	crdPath      = "/apis/apiextensions.k8s.io/v1/customresourcedefinitions"
@@ -33,8 +37,9 @@ const (
 )
 
 // BundledIngress reports what's left of the bundled ingress controller
-// (reconcile.NodeCluster): its HelmCharts, Deployment, Service and
-// installer pods. A cluster without the HelmChart kind has none.
+// (reconcile.NodeCluster): its HelmCharts, Deployment, Service, its
+// Service's ServiceLB DaemonSet and installer pods. A cluster without the
+// HelmChart kind has none.
 func (p *Provider) BundledIngress(ctx context.Context) (reconcile.BundledIngress, error) {
 	var out reconcile.BundledIngress
 	ns := "/namespaces/" + bundledIngressNamespace
@@ -42,6 +47,7 @@ func (p *Provider) BundledIngress(ctx context.Context) (reconcile.BundledIngress
 		{"HelmChart", "/apis/helm.cattle.io/v1" + ns + "/helmcharts"},
 		{"Deployment", "/apis/apps/v1" + ns + "/deployments"},
 		{"Service", "/api/v1" + ns + "/services"},
+		{"DaemonSet", "/apis/apps/v1" + ns + "/daemonsets"},
 	} {
 		items, err := p.client.List(ctx, c.path)
 		if err != nil {
@@ -51,7 +57,7 @@ func (p *Provider) BundledIngress(ctx context.Context) (reconcile.BundledIngress
 			return out, fmt.Errorf("list %s: %w", c.kind, err)
 		}
 		for _, o := range items {
-			if o.Metadata.Name == bundledIngressName || (c.kind == "HelmChart" && o.Metadata.Name == bundledIngressName+"-crd") {
+			if bundledIngressObject(c.kind, o.Metadata) {
 				out.Parts = append(out.Parts, c.kind+" "+bundledIngressNamespace+"/"+o.Metadata.Name)
 			}
 		}
@@ -67,7 +73,35 @@ func (p *Provider) BundledIngress(ctx context.Context) (reconcile.BundledIngress
 	}
 	slices.Sort(out.Parts)
 	out.Present = len(out.Parts) > 0
+	// The count is only for the removal's preview: a definitions list
+	// that fails leaves it 0 (uncounted), never hides the controller.
+	if out.Present {
+		if defs, err := p.gatewayDefinitions(ctx); err == nil {
+			out.Definitions = len(defs)
+		}
+	}
 	return out, nil
+}
+
+// bundledIngressObject reports whether an object of kind is one of the
+// bundled controller's own: its two HelmCharts, the Deployment and
+// Service its chart's release installed (by Helm's release mark, so
+// another object of the same name isn't taken for it), or that
+// Service's ServiceLB DaemonSet. They aren't Serendip's: the snapshot
+// leaves them out, so their removal isn't a lost object (spec 037 T008).
+func bundledIngressObject(kind string, m kube.ObjectMeta) bool {
+	if m.Namespace != "" && m.Namespace != bundledIngressNamespace {
+		return false
+	}
+	switch kind {
+	case "HelmChart":
+		return m.Name == bundledIngressName || m.Name == bundledIngressName+"-crd"
+	case "Deployment", "Service":
+		return m.Name == bundledIngressName && m.Annotations[helmReleaseName] == bundledIngressName
+	case "DaemonSet":
+		return m.Labels[serviceLBNameLabel] == bundledIngressName && m.Labels[serviceLBNamespaceLabel] == bundledIngressNamespace
+	}
+	return false
 }
 
 // notServed is a list of a kind the cluster doesn't serve (404).

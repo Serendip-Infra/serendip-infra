@@ -177,6 +177,21 @@ docs). Every task's Verify line runs before it's marked done.
 - **Files:** `verification.md`.
 - **Verify:** criteria 1–11 checked live with their evidence;
   teardown leaves only the `default` network.
+- **Done as (2026-12-12):** four runs (`verification.md` "T008"):
+  new install with `serendipd` at once and after 5 min (1); joins and
+  an HA plan (2); Serendip first on one machine (3, 6, 8, 9); Traefik
+  first on three members, the L480's case (3, 4, 5, 7, 9, 11). Criteria
+  1–9 PASS live; 10 through the API and CLI, the console and MCP in
+  T009; 11 measured here, the L480 in T009. Found and fixed under plan
+  **Amendment 1** (the user chose F1 and F2): F1, the removal is
+  proposed again after a failure; F2, the preview names each server and
+  counts the definitions kept; F3, the snapshot counted Traefik's own
+  Deployment, Service and ServiceLB DaemonSet, so the comparison failed
+  on what the plan removes (the provider now leaves them out;
+  `BundledIngress` lists the DaemonSet). All three were re-checked live.
+  contract-guardian: pass, its three notes folded in. `go vet ./...`
+  and `go test ./...` pass. `operations.md` and RP-193 updated.
+  Teardown: only `default` left.
 
 ### T009: The L480
 

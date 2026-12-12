@@ -66,3 +66,59 @@ plan will do it. Deployed 08:50 Sri Lanka time and torn down after the run; only
   them alone, so nothing will change their version back.
 - The chart installs no admission policy: step 2 needs only the CRDs
   (the safe-upgrades policy is Serendip's own).
+
+## T008: Live on Google Cloud (2026-12-12)
+
+Three VMs (`small3-1` e2-standard-2 8 GB, `small3-2`/`-3` e2-medium
+4 GB, `asia-southeast1-a`), deployed 04:38 and torn down 06:25 UTC; only
+the `default` network is left. Builds: this spec's at `fd568c5`, then
+with T008's fixes (Amendment 1); the "old build" is spec 031's agent
+(no drop-in in its bootstrap). Each machine was wiped (K3s uninstalled,
+Serendip's state removed, rebooted) between runs.
+
+**Runs:**
+
+- **Run 1, new install, `serendipd` at once:** new agent bootstrap
+  04:40:17–04:41:46, `serendipd` started at once, ready 04:45:04. Then
+  `small3-2` joined as a worker and `small3-3` asked to join: HA plan
+  (8 steps) Succeeded 04:51:08–04:59:46.
+- **Run A, Serendip first, one machine:** old agent bootstrap
+  05:06:49–05:07:10, `serendipd` (new) at once, ready 05:11:28. Both
+  Traefik installers crash-looped: "CustomResourceDefinition
+  backendtlspolicies… exists and cannot be imported into the current
+  release" (T030's F15, bug #515).
+- **Run B, Traefik first, three members (the L480's case):** old agent
+  bootstrap 05:27:17; Traefik Ready 05:29:43 with 8 Gateway API
+  definitions v1.5.1 owned by release `traefik-crd`; `serendipd` started
+  after (ready 05:32:39) and upgraded them in place to v1.6.1, still
+  Helm's. A Project `t008` with `web` from the `web-server` template;
+  its route and ThunderID's answered through the external gateway (200,
+  302). Then the same joins: HA plan Succeeded 05:38:47–05:47:33.
+- **Run C, new install, `serendipd` after a delay:** new agent bootstrap
+  06:12:43–06:13:03; checked 5 min later; `serendipd` started 06:18:21,
+  ready 06:21:06.
+
+**Criteria:**
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | **PASS** | At once (Run 1), at 04:42, 04:46 and 05:00, and after a delay (Run C) at 06:18 (no `serendipd` yet) and 06:21 (ready): the drop-in `60-serendip-bundled-ingress.yaml` (`disable+: [traefik]`); only Cilium's HelmChart; no Traefik Deployment, Service, Job or pod; no `traefik.io` CRD. The 10 Gateway API definitions (v1.6.1, Serendip's) carry no Helm release, `managed-by` or `keep`. |
+| 2 | **PASS** | Run 1, after the HA plan: three `control-plane,etcd` members Ready. `small3-2` and `small3-3` show `SettingsDrift` False ("same cluster version and settings as the primary"). `small3-2`'s `k3s.service` runs `server … --disable=traefik …`, copied from the primary's settings (a joined server has no drop-in). No `traefik.yaml` in its manifests. In Run B the members joined with Traefik on, as the primary had it, also without drift; the removal then turned it off on all three (7). |
+| 3 | **PASS** | Run A's primary: `BundledIngress` True, "present and Serendip doesn't use it (HelmChart kube-system/traefik, HelmChart kube-system/traefik-crd, Pod …helm-install-traefik-crd-…, Pod …helm-install-traefik-…); the topology plan removeBundledIngress removes it". Run B's also names the Deployment and Service. Run 1's: False, "the cluster has no bundled ingress controller", and no plan. |
+| 4 | **PASS (after F2); AI agent by unit test** | The planner files the apply Approval with the plan: Pending, requested by `system:reconciler`, "a plan always waits for a person (spec 031 decision 2)". The preview after F2: "the cluster service restarts on small3-2…, then small3-3…, then small3-1… (the primary), one at a time, each Ready before the next … The bundled ingress controller is uninstalled with its own resource definitions and anything made from them. The 10 gateway definitions and every gateway and route are kept … it takes no copy of them". The plan's steps name each server. Nothing changed before the apply. A Contributor's `plan apply` and `approvals request` were refused (403, "missing serendip/topologyplans/apply/action", Owner-only since spec 031), each audited as a deny. An agent's request waiting for a person: `TestApprovals_DrainByOwnerAndByAgent` (`api/node_handler_test.go:312`). Audit since 05:48: reconciler writes to plans (31), approvals (9) and operations (6); each node's agent 6 operation writes; the Owner's 2 approval decisions; 3 denies. |
+| 5 | **PASS (after F3)** | Run B, second plan (06:03:06–06:04:48, 1 min 42 s): 62 objects; "8 gateway definitions changed"; each server "Ready again; its settings: disable=traefik …"; "all 62 objects counted before are present, with the same IDs"; final check "no part of the bundled ingress controller left, the gateway definitions Serendip's alone, every member's settings the primary's". After: no Traefik HelmChart, Deployment, Service, ServiceLB DaemonSet, Job, pod or `traefik.io` CRD; all 10 definitions v1.6.1 with the same UIDs, `keep`, no Helm marks; the Gateway, GatewayClass and both HTTPRoutes with the same UIDs; both routes answered 200/302 in all 65 samples (every 2 s). The first plan stopped on F3 (below) with the same result on the cluster. |
+| 6 | **PASS** | Run A (05:13:55–05:15:14, 1 min 19 s): 59 objects; 10 definitions claimed; `small3-1` Ready again in 39 s with `disable=traefik`; all 59 kept; final check passed. After: only Cilium's HelmChart, no installer pod or Job, the definitions' UIDs unchanged (`backendtlspolicies` 42f13041… before and after). Condition False. |
+| 7 | **PASS** | Run B: the members restarted one at a time, the primary last (37 s, 36 s, 23 s), each Ready before the next. The API polled on all three every 2 s: one server down in 2 of 65 samples (06:04:04 `small3-3`, 06:04:27 `small3-1`), never all three. The first plan likewise (2 of 56). After: `SettingsDrift` False on both members, the primary the reference. An HA plan approved alongside: the removal stayed Approved while it ran, then was superseded when the membership changed and proposed again for three members (decision 3). |
+| 8 | **PASS** | Run A, Traefik put back by hand, then `https-listen-port: notaport` planted in `/etc/rancher/k3s/config.yaml.d/99-t008-break.yaml`: plan Failed at step 3, "disableBundledIngress on small3-1… failed: restart k3s: systemctl: exit status 1 …", with the state "the machines in the steps before have the bundled ingress controller turned off; this one may have it off, its cluster service restarting: check that it's Ready, then apply a new plan … (operations.md, "The bundled ingress controller")". Nothing deleted. With the bad file removed, K3s started with the drop-in already written and Traefik went. Then F1 (below). |
+| 9 | **PASS** | After each success no plan was proposed (60 s, Run A; 5 min, Run B). `plan apply` on a Succeeded plan: "conflict: the plan is Succeeded; only a proposed plan is applied". A repeated step changes nothing: the claim on a claimed cluster "0 gateway definitions changed"; the final check calls it again expecting 0. |
+| 10 | **PASS (API, CLI); console and MCP in T009** | Everything above through the CLI, which is the API. The console's goal, steps and notice (T006) and the MCP tools need a person signed in through ThunderID: checked on the L480 (T009), as spec 031 did. |
+| 11 | **Measured (Google Cloud); the L480 in T009** | Run B, three members. Traefik's pod used 19–24 MiB, its three ServiceLB pods ~0 MiB. Working set (`kubectl top nodes`) before, 06:02: 2192 / 1434 / 1604 MiB. After, 06:10, settled: 2240 / 1281 / 1594 MiB. The machine running Traefik (`small3-2`) dropped 153 MiB, and the others moved within noise after their K3s restarts. Run A's case (installers only) frees only the crash-looping installer pods. The risk register's footprint entry waits for the L480's numbers (T009). |
+
+### Found
+
+| # | Finding | Outcome |
+|---|---|---|
+| F1 | After a failed removal (criterion 8), Traefik back on: no new plan was proposed (the failed plan had the same inventory version, and decision 3 suppressed it), though the failure says "apply a new plan" and a person can't create one. | Amendment 1 (the user chose "re-propose"): proposed again while present, waiting for a person. Live: a new plan with a Pending approval 25 s after the controller came back (06:01:31). Unit test updated. RP-193 updated. |
+| F2 | The apply approval's preview gave the consequence in general terms, not each server nor the count kept (criterion 4). | Amendment 1 (the user chose "name and count"): seen live (4). Unit test. |
+| F3 | Run B's first plan Failed at the comparison: "3 of 65 objects are missing after the restarts: DaemonSet kube-system/svclb-traefik-0ee68825, Deployment kube-system/traefik, Service kube-system/traefik". The snapshot counted the controller's own objects (`kube-system` is a platform namespace). Run A didn't show it (Traefik never ran). The cluster itself ended as planned. | Fixed: the provider leaves them out of `ManagedObjects` (the Deployment and Service only with release `traefik`'s mark, the DaemonSet by ServiceLB's labels, both confirmed live), and `BundledIngress` lists the DaemonSet. contract-guardian: pass. To re-check, Run B's cluster was put back as at its start (Helm's marks on the 8 definitions, the drop-ins removed, each member restarted, Traefik Running); the second plan Succeeded (5). |
+| F4 | Every key in `SERENDIP_API_KEYS` becomes Owner at `/` when `serendipd` starts ("migrated from unscoped API key", spec 017), so a second key isn't a non-Owner until that assignment is replaced. | By design (spec 017's migration); a test-bed note. The Contributor here got its role through `access assignments`. |

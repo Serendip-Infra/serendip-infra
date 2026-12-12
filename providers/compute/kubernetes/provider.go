@@ -492,7 +492,8 @@ var managedKinds = []struct{ kind, path string }{
 // ManagedObjects snapshots the objects of managedKinds that are in a
 // platform namespace (or are one), carry a managed label, or are in a
 // namespace that carries one. A PersistentVolume counts when its claim
-// does.
+// does. The bundled ingress controller's own objects never count: they
+// aren't Serendip's, and its removal deletes them (spec 037).
 func (p *Provider) ManagedObjects(ctx context.Context) (reconcile.Snapshot, error) {
 	var snap reconcile.Snapshot
 	claims := map[string]bool{}
@@ -505,6 +506,9 @@ func (p *Provider) ManagedObjects(ctx context.Context) (reconcile.Snapshot, erro
 		for _, o := range items {
 			m := o.Metadata
 			managed := p.managed(m) || namespaces[m.Namespace] || (k.kind == "Namespace" && p.isPlatform(m.Name))
+			if bundledIngressObject(k.kind, m) {
+				managed = false // the bundled controller's, not Serendip's
+			}
 			if k.kind == "PersistentVolume" {
 				var spec volumeSpec
 				if err := decode(o.Spec, &spec); err != nil {
