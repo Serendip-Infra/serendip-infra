@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 night (spec 031's T028: every finding settled, F9/F8 fixed, F7 left to Node pools; next T027's write-up, T029, 037 T010)
+Last updated: 2026-12-12 night (spec 031's T028 and T027 done; next 031's T029, then 037's T010)
 
 ## Current phase
 
@@ -164,41 +164,31 @@ etcd, joins are verified from the cluster's side.
     on `spec-031` after it takes `main`**). F2 = bug #528: PR #530
     (`fix-node-link-speed`: the default route's interface, else the
     fastest physical one; live on the L480 1000, was 10000), merged into `main` (`fb7ad2e`), #528 closed.
-    **Spec 031's T028 is in progress** (below).
-- **T028 in progress (2026-12-12 evening).** `verification.md` "T028"
-  and `tasks.md` T028 (on `spec-031`) hold the detail. Machines: the
-  L480 (primary, `.22`), `serendip-vm1-amd` (VirtualBox on the desktop,
-  `.12`, user `serendipamd`), `serendip-vm2-intel` (VirtualBox on the
-  Zenbook, `.31` static, user `serendipintel`); DHCP reservations for
-  all three in the router (ZTE F670L). Now: **the L480 alone again**
-  (one etcd member, every workload healthy); both VMs removed, K3s gone
-  from them (VMs can be powered off). Done live: criteria 5, 6, 8, 9, 10, 14, 15, 16 (all
-  four interfaces, every stage), 21, 22, 26 (console, MCP), a worker's removal,
-  T030's step, T027's numbers. Fixed during the run (on `spec-031`,
-  merged into `spec-037`; the L480 runs `4899e81`): `f3d2589` (cni in
-  disableBundledIngress's settings), `42e2312` (15-min join wait),
-  `f425e67` (console: Remove on a Failed Node), `3bf7be8` (a plan
-  settles its machine's worker join; step 5 skips workloads unavailable
-  before), `4544d9e` (F11: a stopped demotion leaves a worker record;
-  removal takes the role from the cluster; the L480 doesn't run it yet).
-  The L480 lost power mid-demotion (14:26–14:49): the plan Failed though
-  the cluster reached the planned state (F10, fixed after: a failed join
-  looks for the machine for 5 min, RP-196). #527's join half: `f7993d7` (Closes #527 when 031 merges).
-  Deleted at the user's request: the t029 seed Project.
-  **Findings settled (2026-12-12 night):** F9 fixed `0f30c7d` (a Node
-  not Ready on a changed address reads `Healthy=False`,
-  `AddressChanged`, RP-197); F8 fixed `bfa8d52` (remove preview lists
-  only the Node's volumes; Removed/Rejected Nodes drop watch
-  conditions, joined ones their recommendation; "1 member" wording);
-  F7 left to the Node pools spec (the user), workaround in
-  `operations.md`, RP-198 (`0047834`). All on `spec-031`, merged into
-  `spec-037` (`aff0b0a`), both pushed. The L480 runs none of F7–F11's
-  fixes yet (it runs `4899e81`).
-  **Next:** close T028 (#511: tick #72), then T027's write-up (risk
-  register), T029, 037's T010.
+- **T028 done** (#511, `6cd5c86`; `verification.md` "T028"): on the L480
+  with two VirtualBox VMs (`serendip-vm1-amd` `.12`, `serendip-vm2-intel`
+  `.31`; DHCP reservations in the router). Criteria 5, 6, 8, 9, 10, 14,
+  15, 16, 21, 22 and 26's console/MCP parts live; T030's step on real
+  machines. F1–F11 settled: fixed `f3d2589`, `42e2312`, `f425e67`,
+  `3bf7be8`, `4544d9e`, `27aa602` (RP-196), `0f30c7d` (RP-197),
+  `bfa8d52`; F4 not a bug; F7 left to the Node pools spec (RP-198).
+  #527's join half: `f7993d7` (Closes #527 when 031 merges). Now the
+  L480 alone on a one-member etcd, every workload healthy; it runs
+  `4899e81`, none of F7–F11's fixes (it gets them when the spec closes).
+- **T027 done** (#510, `3d91c00`;
+  `profiles/small-3/bench/results/2026-12-12-l480/`): agent 11–14 MiB
+  (criterion 27); `serendipd` 38.7–43 MiB / 0.6% of a core with one
+  node, 43.4 MiB / 1.0% with three; `k3s-server` 1.06–1.15 GiB on
+  SQLite alone, 1.33 GiB on one etcd member, 1.84 GiB with three. RP-173
+  and RP-176 Accepted. Also `5244624` (fix(agent)): the cluster-init
+  drop-in is 0644 (a non-root `kubectl` warned); the L480's own file
+  stays 0600 until `sudo chmod 644
+  /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`.
+  Both closed and ticked on #72; `spec-031` merged into `spec-037`.
+- **Next:** spec 031's T029 (close: verification complete, epic #72's
+  body, PR from `spec-031`, which merges before 037's), then 037's T010.
   **Node pools** (platform and application workers, F7's promotion of
-  joined workers): added to the PRD as a proposed spec (the user,
-  2026-12-12); its place in the order is undecided.
+  joined workers): a proposed spec in the PRD (the user, 2026-12-12);
+  its place in the order is undecided.
   Test-bed notes: a webhook receiver (`python -I D:/t028/hook/recv.py
   D:/t028/evidence/webhook.log`, port 8765) for the `t028-node-health`
   rule and the `t028-webhook` channel; the desktop CLI signs in through
