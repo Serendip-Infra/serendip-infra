@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 (spec 037: T001–T006 done, T007 next)
+Last updated: 2026-12-12 (spec 037: T001–T007 done, T008 next)
 
 ## Current phase
 
@@ -141,9 +141,16 @@ etcd, joins are verified from the cluster's side.
     plan proposed from it, one plan at a time, the final check counts
     control-plane machines, not datastore members) T006 console (`6f6cf34`: goal,
     actions, a notice on the primary's page from its condition; bundle
-    172.0/176 KiB) all done, issues #517–#522 closed and ticked on #516.
-    **Next: T007** (#523, docs, RP-193), then T008 GCP live, T009 L480,
-    T010 close. No GCP VMs running.
+    172.0/176 KiB), T007 docs (`dd6aee2`: ADR 0011 amendment,
+    `operations.md` "The bundled ingress controller", RP-193) all done,
+    issues #517–#523 closed and ticked on #516.
+    **Next: T008** (#524, live on Google Cloud: both orders, a
+    three-member cluster, the footprint), then T009 L480, T010 close. No
+    GCP VMs running. **Open point for the user (RP-193):** a by-hand
+    finish of a stopped removal plan leaves the members' recorded K3s
+    settings stale (they come only from agent operations), so a later
+    server join copies Traefik back on and a second plan removes it.
+    Revisit if T008/T009 ever need a by-hand finish.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written
