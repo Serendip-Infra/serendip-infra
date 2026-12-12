@@ -61,6 +61,16 @@ docs). Every task's Verify line runs before it's marked done.
   passes: present / absent / installer-only; the claim's patches, and a
   second claim changing nothing; the snapshot with and without the
   Gateway API.
+- **Done as (2026-12-12):** as described, except the snapshot counts the
+  Gateway API **definitions only** (by UID), not their objects:
+  contract-guardian found that counting people's routes would fail spec
+  031's HA comparison whenever a route is re-created, and an uninstall
+  can lose a route only through its definition (plan decision 7
+  updated). The claim takes over only K3s's chart's ownership; another
+  release's definitions are left. Tests: present / installers only /
+  gone / no HelmChart kind (404); the claim's patch, another release's
+  CRD skipped, an undecodable CRD of another group skipped, a second
+  claim changing nothing; the snapshot's definitions.
 
 ### T004 [P]: The agent: the operation and the bootstrap
 

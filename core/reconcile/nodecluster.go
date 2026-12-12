@@ -76,6 +76,25 @@ type NodeCluster interface {
 	// The result is valid only when err is nil. The caller's record of
 	// the pass (the plan's step) is the audit trail of its writes.
 	RefreshWatchers(ctx context.Context, since time.Time) (WatchRefresh, error)
+	// BundledIngress reports what's left of the ingress controller the
+	// cluster's distribution bundles, which Serendip doesn't use (spec
+	// 037): its install records, workload, Service and installer pods.
+	// A cluster whose distribution bundles none reports nothing.
+	BundledIngress(ctx context.Context) (BundledIngress, error)
+	// ClaimGatewayDefinitions makes Serendip the gateway definitions'
+	// only owner (spec 037): each is marked to be kept when another
+	// owner's install is removed, and loses that owner's claim. It
+	// returns how many it changed; repeating it changes none. Only the
+	// bundled controller's claim is taken over; another owner's is left.
+	// The calling plan step is the audit record of its writes.
+	ClaimGatewayDefinitions(ctx context.Context) (int, error)
+}
+
+// BundledIngress is what's left of the bundled ingress controller.
+type BundledIngress struct {
+	Present bool
+	// Parts are its remaining objects, as "Kind namespace/name", sorted.
+	Parts []string
 }
 
 // WatchRefresh is one RefreshWatchers pass.

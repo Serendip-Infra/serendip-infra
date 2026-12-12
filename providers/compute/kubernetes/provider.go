@@ -524,6 +524,12 @@ func (p *Provider) ManagedObjects(ctx context.Context) (reconcile.Snapshot, erro
 			snap.Objects = append(snap.Objects, reconcile.ObjectRef{Kind: k.kind, Namespace: m.Namespace, Name: m.Name, UID: m.UID})
 		}
 	}
+	// The Gateway API's definitions (spec 037 plan decision 7).
+	gw, err := p.gatewayObjects(ctx)
+	if err != nil {
+		return reconcile.Snapshot{}, err
+	}
+	snap.Objects = append(snap.Objects, gw...)
 	slices.SortFunc(snap.Objects, reconcile.CompareObjectRef)
 	return snap, nil
 }

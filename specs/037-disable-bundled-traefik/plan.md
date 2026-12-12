@@ -58,7 +58,8 @@ chart never installed (Serendip went first) ends cleanly.
    1. `snapshotObjects` (exists), with the Gateway API definitions and
       objects now counted (decision 7);
    2. `claimDefinitions` (new, cluster-wide): every Gateway API CRD
-      gets
+      that is unowned or owned by K3s's chart (another release's is left
+      alone) gets
       `helm.sh/resource-policy: keep` if missing, and loses Helm's
       ownership (`meta.helm.sh/release-name`, `-namespace`,
       `app.kubernetes.io/managed-by: Helm`). The `keep` comes first: it
@@ -86,12 +87,14 @@ chart never installed (Serendip went first) ends cleanly.
    `reportedSettings` reads the last succeeded `adopt` **or**
    `disableBundledIngress` with a `settings` result. Drift checks and
    server joins then see the migrated settings. Criterion 2.
-7. **The snapshot counts the Gateway API**: the provider's
-   `ManagedObjects` adds the `gateway.networking.k8s.io` CRDs, and every
-   Gateway, HTTPRoute, GRPCRoute, ReferenceGrant and BackendTLSPolicy,
-   in any namespace (they're few, and a person's routes matter as much
-   as the platform's). A kind whose CRD is absent is skipped. The HA
-   plan's comparison gains them too.
+7. **The snapshot counts the Gateway API's definitions**: the
+   provider's `ManagedObjects` adds the `gateway.networking.k8s.io`
+   CRDs, by UID. An uninstall can lose a route only by deleting its
+   definition, so the definitions are what the comparison needs. The
+   routes themselves aren't counted: people and their tools delete and
+   re-create them, which would fail the HA plan's comparison, an
+   unrelated plan (T003's review). The HA plan's comparison gains the
+   definitions, which it never touches.
 8. **New installs get the same drop-in**: the bootstrap writes the
    decision-5 file before installing K3s, so a new primary never
    installs Traefik, and the agent's settings reader, the drift check
