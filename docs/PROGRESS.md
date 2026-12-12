@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 (spec 037: T001–T009 done; spec 031's T028 next, then 037's T010)
+Last updated: 2026-12-12 evening (spec 031's T028 in progress on the L480 + 2 VMs; then 031 T027/T029, 037 T010)
 
 ## Current phase
 
@@ -164,9 +164,37 @@ etcd, joins are verified from the cluster's side.
     on `spec-031` after it takes `main`**). F2 = bug #528: PR #530
     (`fix-node-link-speed`: the default route's interface, else the
     fastest physical one; live on the L480 1000, was 10000), merged into `main` (`fb7ad2e`), #528 closed.
-    **Next: spec 031's T028** on the migrated L480, then 031's
-    T027/T029, then 037's T010 (close). RP-193: only a by-hand finish
-    now leaves recorded settings stale; the re-proposed plan records them.
+    **Spec 031's T028 is in progress** (below).
+- **T028 in progress (2026-12-12 evening).** `verification.md` "T028"
+  and `tasks.md` T028 (on `spec-031`) hold the detail. Machines: the
+  L480 (primary, `.22`), `serendip-vm1-amd` (VirtualBox on the desktop,
+  `.12`, user `serendipamd`), `serendip-vm2-intel` (VirtualBox on the
+  Zenbook, `.31` static, user `serendipintel`); DHCP reservations for
+  all three in the router (ZTE F670L). Now: **three `control-plane,etcd`
+  members, `ha`**. Done live: criteria 5, 6, 8, 9, 10, 14, 15, 16 (all
+  four interfaces, every stage), 26 (console, MCP), a worker's removal,
+  T030's step, T027's numbers. Fixed during the run (on `spec-031`,
+  merged into `spec-037`; the L480 runs `4899e81`): `f3d2589` (cni in
+  disableBundledIngress's settings), `42e2312` (15-min join wait),
+  `f425e67` (console: Remove on a Failed Node), `3bf7be8` (a plan
+  settles its machine's worker join; step 5 skips workloads unavailable
+  before). #527's join half: `f7993d7` (Closes #527 when 031 merges).
+  Deleted at the user's request: the t029 seed Project.
+  **Next in T028:** remove both VMs back to the L480 alone (criteria
+  21, 22: the planner's `PlanDown`, demotion), then F9 (a Node should
+  say when its machine's address changed), decide F7 (no plan promotes
+  joined workers) and F8 (small preview and wording items). Then T027's
+  write-up (risk register), T029, 037's T010.
+  **Proposed, not decided:** a spec for node pools (platform vs
+  application workers); the user asked, answer pending.
+  Test-bed notes: a webhook receiver (`python -I D:/t028/hook/recv.py
+  D:/t028/evidence/webhook.log`, port 8765) for the `t028-node-health`
+  rule and the `t028-webhook` channel; the desktop CLI signs in through
+  the console tunnel (`ssh -N -L 8088:localhost:8088 -L
+  30080:localhost:30080 serendip@serendip-l480`); `~/t037/cli.sh` on the
+  L480 runs the CLI with an API key; `D:\t028\mcp_call.py` calls MCP
+  tools; `D:\t028\update*.sh` are the sudo scripts used. VirtualBox VMs
+  froze twice (Hyper-V underneath), and a VM's DHCP lease can move.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written
