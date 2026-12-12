@@ -152,6 +152,19 @@ docs). Every task's Verify line runs before it's marked done.
 - **Files:** those docs.
 - **Verify:** docs-keeper finds no mismatch with the code;
   `grep -ri traefik core/` finds nothing.
+- **Done as (2026-12-12):** as described. ADR 0011 gains an
+  "Amendment" section; `operations.md` "The bundled ingress controller
+  (spec 037)": the plan, a by-hand finish (the claim loop skips another
+  release's definitions, as the code does), putting Traefik back;
+  `deployment-profiles.md` (edge-1, the plan, settings a join copies);
+  `build-vs-adopt.md` (one built row, two rejected); RP-193. Found while
+  writing it: a by-hand finish leaves the members' recorded settings
+  stale (they come only from agent operations), so a later server join
+  copies Traefik back on, and a second plan removes it; written into
+  RP-193 with a revisit trigger. The footprint's entry waits for T008
+  and T009's measurements. docs-keeper: one mismatch (that loop) and a
+  stale line in the footprint doc, both fixed. `grep -ri traefik core/`
+  finds nothing.
 
 ### T008: Live on Google Cloud
 

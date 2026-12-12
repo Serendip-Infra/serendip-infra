@@ -137,7 +137,8 @@ control-plane CPU on this stack is reproducible to about ±30 mcores, not
   breakdown will look different.
 - K3s also runs **Traefik and ServiceLB**, which kind doesn't. Their idle
   cost, a candidate for trimming since Serendip doesn't use Traefik (ADR
-  0011), **can only be measured on K3s**.
+  0011), **can only be measured on K3s**. (Measured below, finding 4;
+  Traefik turned off in spec 037.)
 
 ## Spec 014 re-run (2026-10-17)
 
@@ -305,6 +306,8 @@ runs, each on a fresh cluster with no packages. Raw data:
   cache are the "node overhead outside pods": about 1.4 GiB, the biggest
   single share, as finding 3 expected.
 - **Traefik (finding 4) costs 20–24 MiB and 1–3 mcores** at idle.
+  Spec 037 turns it off (new installs, and a one-time plan for existing
+  clusters); the saving is measured again in its T008 and T009.
 - **8 GB is enough** (RP-089, decided 2026-11-29): the idle node is 32% of
   8 GB less 2 GB for the OS. A spot reading with the observability
   package and nginx was about 3.1 GiB (working set). The observability

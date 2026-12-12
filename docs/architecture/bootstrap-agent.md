@@ -131,9 +131,21 @@ Subcommands: `discover`, `register`, `bootstrap` (specs 004, 005, 025,
   It needs nothing from the Kubernetes API to keep going.
 - **Operations** (`agent/ops/`, a fixed set): `adopt`, `issueJoinToken`,
   `readServerToken`, `joinWorker`, `joinServer`, `backupDatastore`,
-  `convertDatastore`, `restartCluster`, `leave`. Each is idempotent where
-  it can be; one claimed before a crash is verified on the next start,
-  never run again blindly.
+  `convertDatastore`, `restartCluster`, `leave`, and since spec 037
+  `disableBundledIngress`. Each is idempotent where it can be; one
+  claimed before a crash is verified on the next start, never run again
+  blindly.
+- **`disableBundledIngress`** (spec 037, a step of the
+  `removeBundledIngress` plan): on a control-plane member only (refused
+  on a worker: `--disable` is a server setting), it writes the same
+  drop-in as `bootstrap`, restarts `k3s` unless its current run started
+  after the drop-in was written (read as Unix seconds from `systemctl
+  show`; unknown means restart), waits for the unit and the node Ready,
+  and returns the K3s settings read afresh. A later config file that
+  replaces the `disable` list fails it, with the settings it read. The
+  Node's reported settings follow the latest `adopt` or
+  `disableBundledIngress` result, so drift checks and a later server
+  join see `disable=traefik`.
 - **Consent.** In `run` the consent for a host change is the executed
   Approval (or approved plan step) that created the operation; the agent
   never invents one and runs no free-form command (RP-175). The manual
@@ -191,6 +203,13 @@ in-place network swap is available. Verified end-to-end on a real
 (disposable) Linux host: install, `Ready` node, and the official
 uninstall script all behave as K3s's own documentation describes — no
 Serendip-specific surprises in either direction.
+**Since spec 037, Traefik is the exception:** `bootstrap` writes
+`/etc/rancher/k3s/config.yaml.d/60-serendip-bundled-ingress.yaml`
+(`disable+: [traefik]`) before K3s installs (with the CNI's manifests,
+in one `prepare` step; `--dry-run` prints it), so a new primary never
+installs it. Its CRD chart claimed the Gateway API definitions Serendip
+installs itself (bug #515; ADR 0011, "Amendment"). ServiceLB,
+local-storage and the rest keep K3s's defaults.
 
 **Spec 025: the CNI is chosen here** (ADR 0023, `networking.md`).
 `serendip-agent bootstrap --cni cilium|default`, `cilium` the default:

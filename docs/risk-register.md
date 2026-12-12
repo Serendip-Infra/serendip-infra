@@ -213,6 +213,7 @@ purpose), **Closed** (fixed).
 | RP-190 | A machine's memory minimum allows an eighth under its size | Correctness | Accepted | Spec 031 T026 |
 | RP-191 | Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host | Correctness | Accepted | Spec 031 T026 |
 | RP-192 | The HA plan restarts every workload once, after the datastore conversion | Availability | Accepted | Spec 031 T030 (Amendment 2) |
+| RP-193 | Removing the bundled ingress controller: no copy of objects, by-hand finishes leave stale settings | Safety and correctness | Accepted | Spec 037 plan, T007 |
 
 ---
 
@@ -5089,3 +5090,40 @@ The text below is the T013 record.
 - **Revisit:** if K3s fixes the conversion upstream (the copy keeping
   the old revisions, or a compaction that forces clients to list again),
   the step can be dropped for the fixed versions.
+
+## RP-193 — Removing the bundled ingress controller: no copy of objects, by-hand finishes leave stale settings
+
+- **Kind:** safety and correctness. **Status:** Accepted, 2026-12-12
+  (spec 037 plan, Risks; T007).
+- **What:** the `removeBundledIngress` plan turns K3s's bundled Traefik
+  off on every control-plane member, and K3s's uninstall then removes
+  its charts (`operations.md`, "The bundled ingress controller").
+  - **No copy is taken.** The Gateway API definitions survive only
+    through the `helm.sh/resource-policy: keep` mark the plan's
+    `claimDefinitions` step sets first (spec 037 T001: kept, same UIDs,
+    on K3s v1.36.4). If a K3s or Helm change ignored it, every Gateway
+    and route would go with their definitions: the snapshot and
+    comparison stop the plan at once, naming them; the gateway provider
+    re-creates the definitions from its pin and Serendip's own Gateway
+    and routes come back from their reconcilers, but a route a person
+    made by hand is lost. Traefik's own `traefik.io` CRDs (31 in T001)
+    are deleted by design, with anything made from them. A full export
+    would outgrow a plan's status; the approval's preview and
+    `operations.md` say to export first.
+  - **By-hand finishes leave stale settings.** Serendip records a
+    member's K3s settings from its agent's operations (`adopt` and the
+    plan's `disableBundledIngress`), not from a fresh read each time.
+    A member finished by hand keeps its old record: it can show
+    `SettingsDrift`, and a later server join copies the primary's old
+    settings, Traefik on, which brings Traefik back. The primary's
+    condition then turns True and the planner proposes the removal
+    again (the join changed the machines), so it ends removed, after a
+    second plan.
+  - **Not re-proposed after a failure** until the machines change: a
+    stopped plan is finished by hand (above) or waits for the next join
+    or removal.
+- **Revisit:** if a by-hand finish happens in practice (T008, T009 or a
+  user's cluster), give the agent a way to report its settings again
+  (a heartbeat field or a no-op operation) so records follow the
+  machine; and if K3s changes how it uninstalls a disabled addon
+  (re-check `keep` on each K3s bump, ADR 0001's pin).
