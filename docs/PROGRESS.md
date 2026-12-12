@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 (spec 031: T001–T026 done; T030 (Amendment 2, F11) done)
+Last updated: 2026-12-12 (spec 037: T001–T005 done, T006 next)
 
 ## Current phase
 
@@ -136,12 +136,13 @@ etcd, joins are verified from the cluster's side.
     (`9f43fb3`), T003 provider (`a4c3378`: `BundledIngress`,
     `ClaimGatewayDefinitions`, snapshot counts Gateway API CRDs only),
     T004 agent (`cc6625c`: op `disableBundledIngress`, bootstrap
-    drop-in) all done, issues #517–#520 closed and ticked on #516.
-    **Next: T005** (#521, planner + runner: `PlanRemoveBundledIngress`,
-    proposal from the primary's `BundledIngress` condition, steps,
-    one-plan guard, `reportedSettings` following the latest
-    adopt/disableBundledIngress result). Then T006 console, T007 docs
-    (RP-193), T008 GCP live, T009 L480, T010 close. No GCP VMs running.
+    drop-in), T005 planner + runner (`f2896ff`:
+    `core/reconcile/bundledingress.go`; the primary's condition, the
+    plan proposed from it, one plan at a time, the final check counts
+    control-plane machines, not datastore members) all done, issues
+    #517–#521 closed and ticked on #516. **Next: T006** (#522, the
+    console), then T007 docs (RP-193), T008 GCP live, T009 L480, T010
+    close. No GCP VMs running.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written
