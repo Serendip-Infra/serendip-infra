@@ -281,6 +281,16 @@ describe("a node's page", () => {
     expect(JSON.parse(posts()[0]!.init.body as string)).toEqual({ action: { verb: "remove", target: { kind: "Node", id: "n2" }, acknowledgeVolumes: ["pv-a"] } });
   });
 
+  it("offers a failed join's Node removal only", async () => {
+    const failed = { ...worker, status: { ...worker.status, phase: "Failed" } };
+    goTo("/nodes/n2");
+    mockFetch({ "/v1/session": session, "/v1/nodes/n2": failed }, () => owner);
+    render(<App />);
+    expect(await enabled("Remove")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Drain" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cordon" })).toBeNull();
+  });
+
   it("cordons with the request it shows", async () => {
     goTo("/nodes/n2");
     mockFetch({ "/v1/session": session, "/v1/nodes/n2": worker }, () => owner, (_url, init) => (init.method === "POST" ? json(200, { ...worker, spec: { ...worker.spec, schedulable: false } }) : undefined));
