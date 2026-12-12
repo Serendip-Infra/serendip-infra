@@ -199,7 +199,7 @@ asked: plan "ha for small3-3" proposed with 8 steps, `refreshWatchers`
 | F15 | On this fresh primary, K3s's bundled Traefik chart never installed: `helm-install-traefik-crd` crash-looped, "CustomResourceDefinition backendtlspolicies.gateway.networking.k8s.io … exists and cannot be imported into the current release" (Gateway API CRDs, installed first by Serendip's gateway provider, as `serendipd` started right after the bootstrap). In T026 Traefik came up first. | Not fixed here: not this spec's (the gateway provider and the bootstrap's bundled Traefik, edge-1). Carried as bug #515. |
 
 
-## T028: Final run on the L480 (2026-12-12, in progress)
+## T028: Final run on the L480 (2026-12-12)
 
 Machines: the L480 (primary, `192.168.1.22`), `serendip-vm1-amd`
 (VirtualBox on the desktop, 4 vCPU, 8 GB, `192.168.1.12`) and
