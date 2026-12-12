@@ -297,6 +297,48 @@ func TestNodeReconcilerNotReady(t *testing.T) {
 	}
 }
 
+// T028 F9: a machine not Ready whose agent reports none of the addresses
+// the cluster knows it by says its address changed, naming both.
+func TestNodeReconcilerAddressChanged(t *testing.T) {
+	f := newNodeHealthFixture(t, true)
+	n := f.node("w", resource.NodeRoleWorker, "10.0.0.2", false)
+	f.hb.Seen(n.Metadata.ID, f.now)
+	report := func(addrs ...string) {
+		t.Helper()
+		cur := f.get(n.Metadata.ID)
+		cur.Status.Report = &resource.NodeReport{Addresses: addrs}
+		if _, err := f.db.Nodes.Update(context.Background(), cur); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report("10.0.0.2/24", "100.64.0.9/32")
+	f.reconcile(n.Metadata.ID)
+
+	// Not Ready on its old address: only NotReady.
+	f.cluster.machines[1].Ready = false
+	wantCond(t, f.reconcile(n.Metadata.ID), resource.NodeConditionHealthy, resource.ConditionFalse, reconcile.ReasonNotReady)
+
+	// DHCP moved it: the agent reports .7 now.
+	report("10.0.0.7/24", "100.64.0.9/32")
+	got := f.reconcile(n.Metadata.ID)
+	wantCond(t, got, resource.NodeConditionHealthy, resource.ConditionFalse, reconcile.ReasonAddressChanged)
+	msg := nodeCond(got, resource.NodeConditionHealthy).Message
+	if !strings.Contains(msg, "knows it as 10.0.0.2") || !strings.Contains(msg, "reports 10.0.0.7;") {
+		t.Fatalf("message: %q", msg)
+	}
+
+	// Ready again on the new address (a worker re-registers): healthy.
+	f.cluster.machines[1].Ready = true
+	f.cluster.machines[1].Addresses = []string{"10.0.0.7"}
+	wantCond(t, f.reconcile(n.Metadata.ID), resource.NodeConditionHealthy, resource.ConditionTrue, reconcile.ReasonHealthy)
+
+	// The agent silent: its report may be stale, so no address claim.
+	f.cluster.machines[1].Ready = false
+	f.cluster.machines[1].Addresses = []string{"10.0.0.2"}
+	f.now = f.now.Add(reconcile.NodeHeartbeatTimeout + time.Second)
+	wantCond(t, f.reconcile(n.Metadata.ID), resource.NodeConditionHealthy, resource.ConditionFalse, reconcile.ReasonNotReady)
+}
+
 // RP-178: a fresh process doesn't call an agent disconnected on the
 // stored time alone until the grace has passed.
 func TestNodeReconcilerRestartGrace(t *testing.T) {

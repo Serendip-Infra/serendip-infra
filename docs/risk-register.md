@@ -215,6 +215,7 @@ purpose), **Closed** (fixed).
 | RP-192 | The HA plan restarts every workload once, after the datastore conversion | Availability | Accepted | Spec 031 T030 (Amendment 2) |
 | RP-195 | Cilium nodes accept packets with a local source address (`accept_local=1`), so L7 policies work beside Tailscale | Security | Accepted | Bug #527, 2026-12-12 |
 | RP-196 | A plan's join that failed waits 5 more minutes for the cluster to show the machine before its step fails | Availability | Accepted | Spec 031 T028 (F10), 2026-12-12 |
+| RP-197 | `AddressChanged` compares the agent's reported addresses with the cluster's, so an address the agent doesn't report could read as a change | Correctness | Accepted | Spec 031 T028 (F9), 2026-12-12 |
 
 ---
 
@@ -5159,3 +5160,27 @@ The text below is the T013 record.
   failed and that the cluster is being checked.
 - **Revisit:** if the agent learns to tell "couldn't reach the cluster"
   from "the install failed", only the first needs the grace.
+
+## RP-197 — `AddressChanged` is a comparison of two address lists
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-12 (spec 031
+  T028, F9).
+- **What:** on the test bed a VM came back on a new DHCP address; its
+  etcd member couldn't bind the old one, and its Node read only "not
+  Ready". Now a Node the cluster reports not Ready, whose agent is
+  connected, reads `Healthy=False` with reason `AddressChanged` when
+  none of the addresses in the agent's latest report is one the cluster
+  lists for the machine; the message names the cluster's first address
+  and the agent's on the same subnet.
+- **The limit:** it's a heuristic. If the cluster knew the machine only
+  by an address the agent doesn't report (an interface the agent skips),
+  a not-Ready machine would read `AddressChanged` wrongly. A join's
+  address comes from the agent's own report, so this needs a machine
+  changed by hand. The reason only appears while the machine is already
+  not Ready, and with a silent agent (a possibly stale report) it never
+  does.
+- **Not done:** Serendip doesn't move a member to its new address; the
+  message asks for the old one back (a DHCP reservation or a static
+  address).
+- **Revisit:** if a false `AddressChanged` is seen, or if moving a
+  member to a new address becomes a supported operation.

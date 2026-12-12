@@ -879,6 +879,13 @@ stopped itself (exit status 3) if it came back.
 - A Node is **Healthy** when its agent's heartbeat is under 90 s old
   and the cluster shows it Ready. A change logs `NodeUnhealthy` or
   `NodeRecovered`; after a `serendipd` restart there's a 90 s grace.
+- **`AddressChanged`:** a machine the cluster reports not Ready, whose
+  connected agent reports none of the addresses the cluster knows it
+  by, reads `Healthy=False` with this reason, naming the old and the new
+  address. A control-plane member's datastore won't start on a new
+  address, so give the machine its old one back (a DHCP reservation or a
+  static address; spec 031 T028 F9). Serendip doesn't move a member to
+  a new address.
 - **Alerts:** a `nodeHealth` rule (Alerts › Node health, or
   `/v1/alertrules` with no owner and no Environment) fires while a
   chosen Node, or any joined one, is unhealthy for the given minutes. It
