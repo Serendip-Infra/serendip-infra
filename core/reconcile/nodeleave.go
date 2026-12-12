@@ -348,11 +348,21 @@ func (r *NodeReconciler) removing(ctx context.Context, n *resource.Node, now tim
 	leave, hasLeave := lastOf(ops, resource.OpLeave)
 	known, connected := r.agent(*n, now)
 	agentGone := known && !connected
+	// The role it leaves as: what the cluster shows when it lists the
+	// machine, else the record's (a plan stopped mid-step can leave the
+	// two apart, T028's F11).
+	role := n.Spec.Role
+	if found {
+		role = resource.NodeRoleWorker
+		if m.ControlPlane {
+			role = resource.NodeRoleControlPlane
+		}
+	}
 
 	// 2. A control-plane member's record goes first, while it's up: its
 	// datastore member goes with it (U3), and the members left must
 	// show it.
-	if n.Spec.Role == resource.NodeRoleControlPlane && !hasLeave {
+	if role == resource.NodeRoleControlPlane && !hasLeave {
 		if found {
 			if err := r.cluster.DeleteNode(ctx, m.Name); err != nil {
 				return clusterErr(fmt.Errorf("deleting %s's cluster record: %w", n.Metadata.Name, err))
@@ -381,7 +391,6 @@ func (r *NodeReconciler) removing(ctx context.Context, n *resource.Node, now tim
 		if !known {
 			return progress("waiting to hear from its agent before asking it to uninstall")
 		}
-		role := n.Spec.Role
 		if err := r.createOp(ctx, *n, resource.OpLeave, map[string]string{"role": string(role)}, a.Metadata.ID); err != nil {
 			return err
 		}
@@ -627,6 +636,26 @@ func (r *TopologyReconciler) demote(ctx context.Context, p *resource.TopologyPla
 		return r.untaken(leave, n), nil
 	case resource.OpClaimed:
 		return going("leave on %s: %s", n.Metadata.Name, lastProgress(leave, "removing its install")), nil
+	}
+	if n.Spec.Role != resource.NodeRoleWorker {
+		// Its server install is gone: from here the machine holds nothing
+		// or a worker, so the record says worker before the rejoin. A plan
+		// that stops now leaves a Node whose removal asks the agent to
+		// leave as a worker, which also clears a machine with nothing
+		// installed (T028's F11: the record said controlPlane, and the
+		// removal's leave was refused on the worker).
+		if err := r.changeNode(ctx, n.Metadata.ID, func(n *resource.Node) bool {
+			if n.Spec.Role == resource.NodeRoleWorker {
+				return false
+			}
+			n.Spec.Role = resource.NodeRoleWorker
+			n.Status.Datastore, n.Status.Membership = "", nil
+			return true
+		}); err != nil {
+			return stepOutcome{}, err
+		}
+		n.Spec.Role = resource.NodeRoleWorker
+		n.Status.Datastore, n.Status.Membership = "", nil
 	}
 	primary, _, err := r.primary(ctx)
 	if errors.Is(err, errNoPrimary) {
