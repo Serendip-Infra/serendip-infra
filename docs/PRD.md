@@ -145,6 +145,20 @@ section above):
 5. Observability + operations (AI diagnosis, incident lifecycle)
 6. Application platform depth + customer pilot
 
+### Proposed specs, not yet placed
+
+- **Node pools** (the user, 2026-12-12, during spec 031's T028): name
+  groups of machines and their purpose, such as control-plane members,
+  **platform workers** (the platform's own services) and **application
+  workers** (Components), and place each kind of workload on its pool
+  (labels and taints set by Serendip, scheduling set per package and per
+  Component). Example asked for: 3 control-plane members + 2 platform
+  workers + 2 application workers. Its plans would also cover T028's F7:
+  promoting workers that have already joined, which no plan does today.
+  Machines on another network (a cloud) are out of its scope: they need
+  a cluster network that reaches every node (Tailscale or a VPN), its own
+  decision. Whether it lands before or after v1 GA is undecided.
+
 ### After v1 GA (planned epics)
 
 - **Runbooks** (the autonomy matrix's SEV2 row, `ai-operations.md`):

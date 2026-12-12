@@ -185,8 +185,9 @@ etcd, joins are verified from the cluster's side.
   say when its machine's address changed), decide F7 (no plan promotes
   joined workers) and F8 (small preview and wording items). Then T027's
   write-up (risk register), T029, 037's T010.
-  **Proposed, not decided:** a spec for node pools (platform vs
-  application workers); the user asked, answer pending.
+  **Node pools** (platform and application workers, F7's promotion of
+  joined workers): added to the PRD as a proposed spec (the user,
+  2026-12-12); its place in the order is undecided.
   Test-bed notes: a webhook receiver (`python -I D:/t028/hook/recv.py
   D:/t028/evidence/webhook.log`, port 8765) for the `t028-node-health`
   rule and the `t028-webhook` channel; the desktop CLI signs in through
