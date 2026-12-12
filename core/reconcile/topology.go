@@ -48,6 +48,12 @@ const (
 	// cluster to show what the step's operation did, and how long a
 	// promotion's drain may take (plan decision 12: 10 minutes).
 	PlanStepTimeout = 10 * time.Minute
+	// JoinFailedGrace is how long a step whose join operation failed
+	// still looks for the machine in the cluster before failing with the
+	// agent's error, from the failure or serendipd's start, whichever is
+	// later (T028's F10: the agent's Ready wait ran out while the primary
+	// was down, and the machine came up Ready after the primary did).
+	JoinFailedGrace = 5 * time.Minute
 )
 
 // TopologyConfig is what the planner and the runner need.
@@ -950,6 +956,33 @@ func (r *TopologyReconciler) waitFor(since time.Time, format string, args ...any
 	return going("checking: %s", msg)
 }
 
+// joinWait is a join check's wait: PlanStepTimeout after a join that
+// succeeded; after one that failed, JoinFailedGrace, then the step fails
+// with the agent's error and what the cluster last showed.
+func (r *TopologyReconciler) joinWait(join resource.NodeOperation, n resource.Node, format string, args ...any) stepOutcome {
+	if join.Status.Phase != resource.OpFailed {
+		return r.waitFor(join.Status.FinishedAt, format, args...)
+	}
+	since := join.Status.FinishedAt
+	if since.IsZero() || since.Before(r.started) {
+		since = r.started
+	}
+	msg := fmt.Sprintf(format, args...)
+	if r.now().Sub(since) > JoinFailedGrace {
+		return stepFailed("%s on %s failed: %s; after %s the cluster still shows: %s", join.Spec.Type, n.Metadata.Name, join.Status.Error, JoinFailedGrace, msg)
+	}
+	return going("checking: %s on %s failed (%s); looking for it in the cluster: %s", join.Spec.Type, n.Metadata.Name, join.Status.Error, msg)
+}
+
+// joinFailedNote is what a failed join adds to a check that fails at once:
+// the agent's error, which may be the cause.
+func joinFailedNote(join resource.NodeOperation) string {
+	if join.Status.Phase != resource.OpFailed {
+		return ""
+	}
+	return fmt.Sprintf(" (%s failed: %s)", join.Spec.Type, join.Status.Error)
+}
+
 func (r *TopologyReconciler) primary(ctx context.Context) (resource.Node, []resource.Node, error) {
 	all, err := r.c.Nodes.List(ctx, store.ListOptions{})
 	if err != nil {
@@ -1228,8 +1261,9 @@ func (r *TopologyReconciler) joinMember(ctx context.Context, p *resource.Topolog
 
 // tokenThenJoin runs a join through a plan step: tokenType on the primary
 // (the token waits in serendipd's memory), then joinType on n, which
-// claims it. joined is true once the join operation succeeded; the
-// caller checks it from the cluster's side. extra adds parameters to the
+// claims it. joined is true once the join operation ended, succeeded or
+// failed; the caller checks it from the cluster's side, a failed one only
+// for JoinFailedGrace (joinWait). extra adds parameters to the
 // join beyond the version, the server and the address.
 func (r *TopologyReconciler) tokenThenJoin(ctx context.Context, p *resource.TopologyPlan, s resource.PlanStep, n, primary resource.Node,
 	tokenType, joinType resource.NodeOperationType, extra func() (map[string]string, error)) (resource.NodeOperation, stepOutcome, bool, error) {
@@ -1257,9 +1291,7 @@ func (r *TopologyReconciler) tokenThenJoin(ctx context.Context, p *resource.Topo
 	}
 	if hasJoin {
 		switch join.Status.Phase {
-		case resource.OpFailed:
-			return join, stepFailed("%s on %s failed: %s", joinType, n.Metadata.Name, join.Status.Error), false, nil
-		case resource.OpSucceeded:
+		case resource.OpFailed, resource.OpSucceeded:
 			return join, stepOutcome{}, true, nil
 		case resource.OpClaimed:
 			return join, going("%s on %s: %s", joinType, n.Metadata.Name, lastProgress(join, "installing")), false, nil
@@ -1326,13 +1358,13 @@ func (r *TopologyReconciler) verifyMember(ctx context.Context, p *resource.Topol
 	}
 	switch {
 	case !found:
-		return r.waitFor(join.Status.FinishedAt, "the cluster doesn't list %s on %s", n.Metadata.Name, n.Spec.Address), nil
+		return r.joinWait(join, n, "the cluster doesn't list %s on %s", n.Metadata.Name, n.Spec.Address), nil
 	case !m.Ready || !m.ControlPlane || !m.DatastoreMember:
-		return r.waitFor(join.Status.FinishedAt, "%s Ready %t, control plane %t, a datastore member %t", m.Name, m.Ready, m.ControlPlane, m.DatastoreMember), nil
+		return r.joinWait(join, n, "%s Ready %t, control plane %t, a datastore member %t", m.Name, m.Ready, m.ControlPlane, m.DatastoreMember), nil
 	case members != want:
-		return r.waitFor(join.Status.FinishedAt, "the cluster shows %d members, want %d", members, want), nil
+		return r.joinWait(join, n, "the cluster shows %d members, want %d", members, want), nil
 	case peers < want-1:
-		return r.waitFor(join.Status.FinishedAt, "the primary's agent reports %d active peers, want %d", max(peers, 0), want-1), nil
+		return r.joinWait(join, n, "the primary's agent reports %d active peers, want %d", max(peers, 0), want-1), nil
 	}
 	now := r.now().UTC()
 	if err := r.changeNode(ctx, n.Metadata.ID, func(n *resource.Node) bool {

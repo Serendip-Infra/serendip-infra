@@ -1595,8 +1595,8 @@ opened as one paced batch, sub-issues of epic #72.
   PASS (2026-12-12 afternoon): vm1 removed (3 → 2 members), the
   planner's demotion of vm2 (failed through a power loss on the L480,
   F10), vm2 removed; the L480 alone, one etcd member, every workload
-  healthy. F11 fixed (`4544d9e`). Left: F9's address condition,
-  F7/F8/F10 decisions.
+  healthy. F11 fixed (`4544d9e`), F10 fixed (`27aa602`, RP-196). Left:
+  F9's address condition, F7/F8 decisions.
 
 ### T029: Close the spec
 

@@ -11,6 +11,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store"
 )
 
 // ask files a node verb's approval as a person would, and approves it:
@@ -346,6 +347,7 @@ func TestNodeLeave_RemoveAMemberThenDemoteToOne(t *testing.T) {
 func TestNodeLeave_DemotionStoppedAtTheWorkerJoin(t *testing.T) {
 	f, down := removeAMemberToTwo(t)
 	f.fail[resource.OpJoinWorker] = "the worker wasn't Ready within 15m0s"
+	f.tick = time.Minute // the machine never shows up: the grace runs out
 	if down = f.drive(down.Metadata.ID); down.Status.Phase != resource.PlanFailed {
 		t.Fatalf("PlanDown %s: %+v", down.Status.Phase, down.Status.Steps)
 	}
@@ -353,7 +355,11 @@ func TestNodeLeave_DemotionStoppedAtTheWorkerJoin(t *testing.T) {
 	if w2.Status.Phase != resource.NodeFailed || w2.Spec.Role != resource.NodeRoleWorker || w2.Status.Datastore != "" || w2.Status.Membership != nil {
 		t.Fatalf("w-2: %s as %s, datastore %q, membership %+v", w2.Status.Phase, w2.Spec.Role, w2.Status.Datastore, w2.Status.Membership)
 	}
+	if msg := down.Status.Steps[0].Message; !strings.Contains(msg, "wasn't Ready within 15m0s") || !strings.Contains(msg, "doesn't list w-2") {
+		t.Errorf("step 1: %q", msg)
+	}
 	// The machine's kubelet registered after all.
+	f.tick = 0
 	delete(f.fail, resource.OpJoinWorker)
 	f.cluster.machines = append(f.cluster.machines, reconcile.ClusterNode{Name: "w-2", UID: "u-w-2", Ready: true, Version: joinVersion,
 		Addresses: []string{"10.0.0.2"}})
@@ -372,6 +378,47 @@ func TestNodeLeave_DemotionStoppedAtTheWorkerJoin(t *testing.T) {
 	n = f.reconcile(f.reconcile(n))
 	if n.Status.Phase != resource.NodeRemoved || !slices.Equal(f.cluster.deleted, []string{"w-2" + engine}) {
 		t.Fatalf("phase %s, deleted %v: %+v", n.Status.Phase, f.cluster.deleted, condition2(n.Status.Conditions, resource.NodeConditionRemoved))
+	}
+}
+
+// T028's F10 (the L480): the worker join's own Ready wait ran out while
+// the primary was down, and serendipd came back after the operation had
+// failed. The machine shows up Ready as a worker within JoinFailedGrace of
+// serendipd's start, so the step succeeds and the Node ends Joined.
+func TestNodeLeave_FailedWorkerJoinFoundInTheCluster(t *testing.T) {
+	f, down := removeAMemberToTwo(t)
+	f.fail[resource.OpJoinWorker] = "the worker wasn't Ready within 15m0s"
+	var p resource.TopologyPlan
+	for range 40 { // up to the join's failure
+		p = f.drivePassOnly(down.Metadata.ID)
+		if ops := f.ops(f.w2); len(ops) > 0 && ops[len(ops)-1].Spec.Type == resource.OpJoinWorker &&
+			ops[len(ops)-1].Status.Phase == resource.OpFailed {
+			break
+		}
+		all, _ := f.ns.Nodes.List(context.Background(), store.ListOptions{})
+		for _, n := range all {
+			f.agent(n, f.outcome)
+		}
+		f.beat()
+	}
+	// The primary (and serendipd on it) was down for 20 minutes; it
+	// comes back to a failed join.
+	f.now = f.now.Add(20 * time.Minute)
+	f.tr.WithClock(func() time.Time { return f.now }, f.now) // serendipd starts
+	f.beat()
+	if p = f.drivePassOnly(down.Metadata.ID); p.Status.Phase != resource.PlanRunning ||
+		!strings.Contains(p.Status.Steps[0].Message, "looking for it in the cluster") {
+		t.Fatalf("plan %s: %+v", p.Status.Phase, p.Status.Steps)
+	}
+	f.now = f.now.Add(time.Minute)
+	f.cluster.machines = append(f.cluster.machines, reconcile.ClusterNode{Name: "w-2", UID: "u-w-2", Ready: true, Version: joinVersion,
+		Addresses: []string{"10.0.0.2"}})
+	if p = f.drive(down.Metadata.ID); p.Status.Phase != resource.PlanSucceeded {
+		t.Fatalf("plan %s: %+v", p.Status.Phase, p.Status.Steps)
+	}
+	w2 := f.node(f.w2)
+	if w2.Status.Phase != resource.NodeJoined || w2.Spec.Role != resource.NodeRoleWorker || !w2.Spec.IsSchedulable() {
+		t.Errorf("w-2: %s as %s, schedulable %t", w2.Status.Phase, w2.Spec.Role, w2.Spec.IsSchedulable())
 	}
 }
 

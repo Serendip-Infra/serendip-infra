@@ -216,6 +216,7 @@ purpose), **Closed** (fixed).
 | RP-193 | Removing the bundled ingress controller: no copy of objects, by-hand finishes leave stale settings | Safety and correctness | Accepted | Spec 037 plan, T007 |
 | RP-194 | The bundled Traefik's cost, and what its removal frees: measured, the K3s restart not separable | Footprint | Mitigated | Spec 037 T008, T009 |
 | RP-195 | Cilium nodes accept packets with a local source address (`accept_local=1`), so L7 policies work beside Tailscale | Security | Accepted | Bug #527, 2026-12-12 |
+| RP-196 | A plan's join that failed waits 5 more minutes for the cluster to show the machine before its step fails | Availability | Accepted | Spec 031 T028 (F10), 2026-12-12 |
 
 ---
 
@@ -5204,3 +5205,25 @@ The text below is the T013 record.
 - **Revisit:** if Cilium's BPF TPROXY (`bpf.tproxy`) or a later Cilium
   stops depending on the kernel's martian check, drop the setting; or
   if a host firewall (RP-167) makes local-source packets matter.
+
+## RP-196 — A plan's failed join waits 5 minutes for the cluster before its step fails
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-12 (spec 031
+  T028, F10).
+- **What:** on the L480 a demotion's worker join failed because the
+  agent's own wait for Ready (15 min) ran out while the primary, which
+  runs `serendipd`, had lost power. When `serendipd` came back it failed
+  the plan step at once; the machine was Ready as a worker 28 s later,
+  so the cluster was as planned and the Node recorded `Failed`.
+- **The fix:** a plan step whose join operation (`joinWorker`,
+  `joinServer`) failed runs the same cluster-side check as one that
+  succeeded, for `JoinFailedGrace` (5 min) from the failure or
+  `serendipd`'s start, whichever is later. If the cluster shows the
+  machine as planned, the step succeeds; otherwise it fails with the
+  agent's error and what the cluster last showed.
+- **The cost:** a join that truly failed (the install script exits 1, a
+  download fails) is reported up to 5 minutes later than before, the
+  plan stays Running meanwhile, and the step's message says the join
+  failed and that the cluster is being checked.
+- **Revisit:** if the agent learns to tell "couldn't reach the cluster"
+  from "the install failed", only the first needs the grace.

@@ -311,12 +311,14 @@ each stage:
   "not Ready"; the Node should say its address changed (the agent
   reports the new one). Test-bed fix: DHCP reservations, and a static
   `.31` on vm2 (the router kept the old lease).
-- **F10 (open):** a plan step that failed only because the primary was
-  down (the worker's Ready wait timed out through the outage) stays
-  Failed, and its Node `Failed`, though the cluster reached the planned
-  state a minute after the primary came back. The runner could check
-  the step's end state again once the primary is back before failing
-  it.
+- **F10 (fixed `27aa602`):** a plan step that failed only because the
+  primary was down (the worker's Ready wait timed out through the
+  outage) stayed Failed, and its Node `Failed`, though the cluster
+  reached the planned state a minute after the primary came back. Now a
+  failed join runs the step's cluster-side check for `JoinFailedGrace`
+  (5 min, from the failure or `serendipd`'s start, whichever is later)
+  before the step fails with the agent's error (RP-196). Unit-tested;
+  not repeated live (it needs another power cut mid-plan).
 - **F11 (fixed `4544d9e`):** after F10, vm2's record still said
   `controlPlane` while the machine held a K3s worker; its removal
   deleted the record first (a member's order) and asked the agent to
@@ -330,4 +332,4 @@ each stage:
   join-time recommendation after it joined (vm2's still said "with three
   machines … converts the primary's datastore").
 
-**Still to do:** F9's condition, F7/F8/F10 decisions.
+**Still to do:** F9's condition, F7/F8 decisions.
