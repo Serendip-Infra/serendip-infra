@@ -361,7 +361,9 @@ func TestApprovals_NodeVerbRefusalsAndPreviews(t *testing.T) {
 	join["action"].(map[string]any)["role"], join["action"].(map[string]any)["address"] = "worker", "192.168.1.23"
 	w.request("tok-owner", join, http.StatusConflict)
 
-	a := w.request("tok-owner", nodeVerb(resource.ApprovalVerbRemove, resource.KindNode, w.worker, "", "data-db-0"), http.StatusCreated)
+	a := w.request("tok-owner", nodeVerb(resource.ApprovalVerbRemove, resource.KindNode, w.worker, "", "data-db-0", "data-elsewhere"), http.StatusCreated)
+	// T028 F8: only the volumes the Node holds are listed as lost, not
+	// every name the requester acknowledged.
 	pv := a.Status.Preview
 	if pv == nil || !slices.Equal(pv.Volumes, []string{"data-db-0"}) || !slices.Equal(pv.Pods, []string{"web/nginx-1"}) ||
 		pv.ControlPlaneMembers == nil || *pv.ControlPlaneMembers != 1 || !strings.Contains(pv.Consequence, "worker") || len(pv.Unknown) != 0 {
@@ -386,7 +388,7 @@ func TestApprovals_NodeVerbRefusalsAndPreviews(t *testing.T) {
 	if _, err := sqlite.NewNodeStores(w.db, nil).Nodes.Update(context.Background(), failed); err != nil {
 		t.Fatal(err)
 	}
-	f := w.request("tok-owner", nodeVerb(resource.ApprovalVerbRemove, resource.KindNode, w.worker, "", "data-db-0"), http.StatusOK) // the open one
+	f := w.request("tok-owner", nodeVerb(resource.ApprovalVerbRemove, resource.KindNode, w.worker, "", "data-db-0", "data-elsewhere"), http.StatusOK) // the open one
 	if f.Metadata.ID != a.Metadata.ID {
 		t.Errorf("a second identical remove opened %s, want the open %s", f.Metadata.ID, a.Metadata.ID)
 	}

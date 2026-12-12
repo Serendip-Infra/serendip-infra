@@ -301,16 +301,21 @@ each stage:
 - **F6 (fixed `3bf7be8`):** step 5 waited for workloads unavailable
   before the conversion (the t029 seed Project, deleted at the user's
   request). Now named, not waited for (RP-192).
-- **F7 (open):** a machine that joined as a worker can't reach HA
-  without a remove and a new join: no plan promotes joined workers.
-- **F8 (open, small):** a removal's preview lists an acknowledged
-  volume name that isn't on the Node as "data lost"; a Removed Node
-  shows its last health; a recommendation says "the plan converts the
-  primary's datastore" when it no longer does.
-- **F9 (open):** a member whose address changed (DHCP) only reads
-  "not Ready"; the Node should say its address changed (the agent
-  reports the new one). Test-bed fix: DHCP reservations, and a static
-  `.31` on vm2 (the router kept the old lease).
+- **F7 (left to the Node pools spec, the user, 2026-12-12):** a
+  machine that joined as a worker can't reach HA without a remove and a
+  new join: no plan promotes joined workers. The workaround is in
+  `operations.md` ("The HA plan"); RP-198.
+- **F8 (fixed, see "F8, more"):** a removal's preview listed an
+  acknowledged volume name that isn't on the Node as "data lost"; a
+  Removed Node showed its last health; a recommendation said "the plan
+  converts the primary's datastore" when it no longer did.
+- **F9 (fixed `0f30c7d`):** a member whose address changed (DHCP) only
+  read "not Ready". Now a Node not Ready whose connected agent reports
+  none of the cluster's addresses for it reads `Healthy=False`,
+  `AddressChanged`, naming the old and new address and asking for the
+  old one back (RP-197; `operations.md`). Unit-tested; not repeated
+  live. Test-bed fix: DHCP reservations, and a static `.31` on vm2 (the
+  router kept the old lease).
 - **F10 (fixed `27aa602`):** a plan step that failed only because the
   primary was down (the worker's Ready wait timed out through the
   outage) stayed Failed, and its Node `Failed`, though the cluster
@@ -328,8 +333,16 @@ each stage:
   cluster when the cluster lists the machine. Live recovery (the old
   build): the user ran `k3s-agent-uninstall.sh` on vm2, then the
   removal went through.
-- **F8, more:** the demotion's check reads "1 members"; a Node keeps its
+- **F8, more:** the demotion's check read "1 members"; a Node kept its
   join-time recommendation after it joined (vm2's still said "with three
   machines … converts the primary's datastore").
+  **All of F8 fixed:** the preview lists the volumes the Node holds; a
+  Removed or Rejected Node drops `Healthy`, `AgentConnected`,
+  `Schedulable` and `SettingsDrift` (old records on their next pass);
+  a Joined, Draining, Removing or Removed Node drops its
+  recommendation; the recommendation names the conversion only when the
+  plan has that step; counts read "1 member", "1 control-plane member",
+  "1 Deployment"; "N members survive no more failures than M members".
 
-**Still to do:** F9's condition, F7/F8 decisions.
+**Findings settled:** F1–F11 fixed, F4 not a bug, F7 left to the Node
+pools spec.

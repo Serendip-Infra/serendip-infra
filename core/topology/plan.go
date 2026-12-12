@@ -124,7 +124,7 @@ func PlanAdd(inv Inventory, newNode string) (resource.TopologyPlanSpec, error) {
 	}
 	var s steps
 	s.add(resource.PlanJoinControlPlane, n.ID,
-		fmt.Sprintf("%d members survive no more failures than %d; one more makes an odd count", len(members), len(members)-1),
+		fmt.Sprintf("%d members survive no more failures than %s; one more makes an odd count", len(members), MemberCount(len(members)-1)),
 		"none beyond the join itself: the cluster keeps its members while this one joins",
 		fmt.Sprintf("the machine is Ready and the cluster shows %d members", len(members)+1))
 	s.add(resource.PlanFinalCheck, "",
@@ -180,13 +180,13 @@ func PlanDown(inv Inventory, removing string) (resource.TopologyPlanSpec, error)
 	left := len(members) - 1
 	var s steps
 	s.add(resource.PlanDemote, d.ID,
-		fmt.Sprintf("%d members survive no more failures than %d; demoting one makes an odd count", len(members), left),
+		fmt.Sprintf("%d members survive no more failures than %s; demoting one makes an odd count", len(members), MemberCount(left)),
 		"its pods move to other machines while it rejoins as a worker",
-		fmt.Sprintf("the machine is Ready as a worker, and the cluster shows %d members", left))
+		"the machine is Ready as a worker, and the cluster shows "+MemberCount(left))
 	s.add(resource.PlanFinalCheck, "",
 		"the end state",
 		"none: it only reads",
-		fmt.Sprintf("%d members, every machine Ready", left))
+		MemberCount(left)+", every machine Ready")
 	return resource.TopologyPlanSpec{Goal: resource.PlanGoalOddMembers, Steps: s, InventoryVersion: inv.Version}, nil
 }
 

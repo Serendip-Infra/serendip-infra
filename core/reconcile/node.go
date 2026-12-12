@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/netip"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
+	"github.com/serendip-infra/serendip-infra/core/topology"
 )
 
 // NodeHeartbeatTimeout is how long a Node's agent may go without a
@@ -46,8 +48,12 @@ const ClaimedOperationLimit = time.Hour
 
 // Reasons for the Node reconciler's conditions.
 const (
-	ReasonHealthy          = "Healthy"
-	ReasonNotReady         = "NotReady"
+	ReasonHealthy  = "Healthy"
+	ReasonNotReady = "NotReady"
+	// ReasonAddressChanged: not Ready, and none of the addresses the
+	// agent reports is one the cluster knows the machine by (DHCP gave it
+	// a new one; a control-plane member can't start on it).
+	ReasonAddressChanged   = "AddressChanged"
 	ReasonNotInCluster     = "NotInCluster"
 	ReasonHeartbeatMissing = "HeartbeatMissing"
 	ReasonHeartbeatRecent  = "HeartbeatRecent"
@@ -155,6 +161,15 @@ func (r *NodeReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) e
 		obsErr := r.observe(ctx, &n, now, pass)
 		joinErr := r.joinStep(ctx, &n, now, pass)
 		leaveErr := r.leaveStep(ctx, &n, now, pass)
+		if n.Status.Phase == resource.NodeRejected || n.Status.Phase == resource.NodeRemoved {
+			n.Status.Conditions = withoutWatchConditions(n.Status.Conditions)
+		}
+		switch n.Status.Phase {
+		case resource.NodeJoined, resource.NodeDraining, resource.NodeRemoving, resource.NodeRemoved:
+			// The join-time recommendation answered "what should it be"
+			// for a cluster that has since changed (T028 F8).
+			n.Status.Recommendation = nil
+		}
 		if reflect.DeepEqual(before, n.Status) && reflect.DeepEqual(spec, n.Spec) {
 			return firstErr(obsErr, opErr, joinErr, leaveErr)
 		}
@@ -323,7 +338,7 @@ func (r *NodeReconciler) observeCluster(ctx context.Context, n *resource.Node, n
 		return nil
 	}
 
-	r.setHealthy(n, now, found, m.Ready, agentKnown, connected)
+	r.setHealthy(n, now, found, m, agentKnown, connected)
 	if !found {
 		st.Conditions = setCondition(st.Conditions, resource.NodeConditionSchedulable, resource.ConditionUnknown,
 			ReasonNotInCluster, "the cluster has no machine for it", now)
@@ -350,16 +365,23 @@ func healthUnknown(st *resource.NodeStatus, reason, msg string, now time.Time) {
 // setHealthy sets Healthy: a recent heartbeat and the cluster's Ready.
 // With the agent's state unknown (a fresh process), only the cluster's
 // NotReady can change it.
-func (r *NodeReconciler) setHealthy(n *resource.Node, now time.Time, found, ready, agentKnown, connected bool) {
+func (r *NodeReconciler) setHealthy(n *resource.Node, now time.Time, found bool, m ClusterNode, agentKnown, connected bool) {
 	st := &n.Status
 	var causes []string
 	reason := ""
 	if !found {
 		reason = ReasonNotInCluster
 		causes = append(causes, "the cluster has no machine for it")
-	} else if !ready {
+	} else if !m.Ready {
 		reason = ReasonNotReady
 		causes = append(causes, "the cluster reports it not Ready")
+		if agentKnown && connected {
+			if old, cur, ok := addressChanged(st.Report, m); ok {
+				reason = ReasonAddressChanged
+				causes = append(causes, fmt.Sprintf("its address changed: the cluster knows it as %s, its agent now reports %s; "+
+					"give the machine its old address back (a DHCP reservation or a static address), a control-plane member can't start on a new one", old, cur))
+			}
+		}
 	}
 	if agentKnown && !connected {
 		if reason == "" {
@@ -575,6 +597,48 @@ func (r *NodeReconciler) logHealthChange(n resource.Node, before resource.NodeSt
 	case now.Status == resource.ConditionTrue && was != nil && was.Status == resource.ConditionFalse:
 		r.logf("serendipd: %s: node %s (%s)", EventNodeRecovered, n.Metadata.Name, n.Metadata.ID)
 	}
+}
+
+// addressChanged reports whether the agent's latest report holds none of
+// the addresses the cluster knows machine m by, and if so names the
+// cluster's first one and the agent's on the same subnet (else all of
+// them). Unparseable or missing data never counts as a change.
+func addressChanged(rep *resource.NodeReport, m ClusterNode) (old, now string, changed bool) {
+	if rep == nil || len(rep.Addresses) == 0 {
+		return "", "", false
+	}
+	var known []netip.Addr
+	for _, s := range m.Addresses {
+		if a, err := netip.ParseAddr(s); err == nil {
+			known = append(known, a.Unmap())
+		}
+	}
+	if len(known) == 0 {
+		return "", "", false
+	}
+	var mine []netip.Prefix
+	for _, s := range rep.Addresses {
+		if p, err := topology.ParseAddress(s); err == nil {
+			if slices.Contains(known, p.Addr()) {
+				return "", "", false
+			}
+			mine = append(mine, p)
+		}
+	}
+	if len(mine) == 0 {
+		return "", "", false
+	}
+	var same, all []string
+	for _, p := range mine {
+		all = append(all, p.Addr().String())
+		if p.Contains(known[0]) {
+			same = append(same, p.Addr().String())
+		}
+	}
+	if len(same) == 0 {
+		same = all
+	}
+	return known[0].String(), strings.Join(same, ", "), true
 }
 
 // findMachine is the cluster's machine for n: by the name the cluster

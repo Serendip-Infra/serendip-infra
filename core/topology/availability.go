@@ -135,7 +135,7 @@ func clusterControlPlane(ns []NodeView) LayerAvailability {
 		l.Summary = "no control-plane member has joined"
 		return l
 	case healthy < quorum:
-		l.Summary = fmt.Sprintf("%d members, %d down: under a majority, the cluster's API is down", n, n-healthy)
+		l.Summary = fmt.Sprintf("%s, %d down: under a majority, the cluster's API is down", MemberCount(n), n-healthy)
 		return l
 	case n == 1:
 		l.Summary = "single member on " + members[0].ID + ", tolerates 0 failures"

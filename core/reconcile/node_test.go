@@ -322,6 +322,86 @@ func TestNodeReconcilerNotReady(t *testing.T) {
 	}
 }
 
+// T028 F9: a machine not Ready whose agent reports none of the addresses
+// the cluster knows it by says its address changed, naming both.
+func TestNodeReconcilerAddressChanged(t *testing.T) {
+	f := newNodeHealthFixture(t, true)
+	n := f.node("w", resource.NodeRoleWorker, "10.0.0.2", false)
+	f.hb.Seen(n.Metadata.ID, f.now)
+	report := func(addrs ...string) {
+		t.Helper()
+		cur := f.get(n.Metadata.ID)
+		cur.Status.Report = &resource.NodeReport{Addresses: addrs}
+		if _, err := f.db.Nodes.Update(context.Background(), cur); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report("10.0.0.2/24", "100.64.0.9/32")
+	f.reconcile(n.Metadata.ID)
+
+	// Not Ready on its old address: only NotReady.
+	f.cluster.machines[1].Ready = false
+	wantCond(t, f.reconcile(n.Metadata.ID), resource.NodeConditionHealthy, resource.ConditionFalse, reconcile.ReasonNotReady)
+
+	// DHCP moved it: the agent reports .7 now.
+	report("10.0.0.7/24", "100.64.0.9/32")
+	got := f.reconcile(n.Metadata.ID)
+	wantCond(t, got, resource.NodeConditionHealthy, resource.ConditionFalse, reconcile.ReasonAddressChanged)
+	msg := nodeCond(got, resource.NodeConditionHealthy).Message
+	if !strings.Contains(msg, "knows it as 10.0.0.2") || !strings.Contains(msg, "reports 10.0.0.7;") {
+		t.Fatalf("message: %q", msg)
+	}
+
+	// Ready again on the new address (a worker re-registers): healthy.
+	f.cluster.machines[1].Ready = true
+	f.cluster.machines[1].Addresses = []string{"10.0.0.7"}
+	wantCond(t, f.reconcile(n.Metadata.ID), resource.NodeConditionHealthy, resource.ConditionTrue, reconcile.ReasonHealthy)
+
+	// The agent silent: its report may be stale, so no address claim.
+	f.cluster.machines[1].Ready = false
+	f.cluster.machines[1].Addresses = []string{"10.0.0.2"}
+	f.now = f.now.Add(reconcile.NodeHeartbeatTimeout + time.Second)
+	wantCond(t, f.reconcile(n.Metadata.ID), resource.NodeConditionHealthy, resource.ConditionFalse, reconcile.ReasonNotReady)
+}
+
+// T028 F8: a Removed Node recorded before the fix loses its last health
+// on the next pass, once; the pass after writes nothing.
+func TestNodeReconcilerRemovedDropsHealth(t *testing.T) {
+	f := newNodeHealthFixture(t, true)
+	old := f.now.Add(-time.Hour)
+	n, err := f.db.Nodes.Create(context.Background(), resource.Node{Metadata: resource.Metadata{Name: "gone"},
+		Spec: resource.NodeSpec{Role: resource.NodeRoleWorker, Address: "10.0.0.9"},
+		Status: resource.NodeStatus{Phase: resource.NodeRemoved, Recommendation: &resource.NodeRecommendation{Role: resource.NodeRoleWorker},
+			Status: resource.Status{Conditions: []resource.Condition{
+				{Type: resource.NodeConditionHealthy, Status: resource.ConditionFalse, Reason: reconcile.ReasonNotReady, LastTransitionTime: old},
+				{Type: resource.NodeConditionAgentConnected, Status: resource.ConditionFalse, Reason: reconcile.ReasonHeartbeatMissing, LastTransitionTime: old},
+				{Type: resource.NodeConditionRemoved, Status: resource.ConditionTrue, Reason: reconcile.ReasonRemoved, LastTransitionTime: old},
+			}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := f.reconcile(n.Metadata.ID)
+	if len(got.Status.Conditions) != 1 || got.Status.Conditions[0].Type != resource.NodeConditionRemoved || got.Status.Recommendation != nil {
+		t.Fatalf("conditions: %+v", got.Status.Conditions)
+	}
+	if again := f.reconcile(n.Metadata.ID); again.Metadata.ResourceVersion != got.Metadata.ResourceVersion {
+		t.Fatal("a second pass over a Removed Node wrote it")
+	}
+}
+
+// T028 F8: a joined Node drops its join-time recommendation.
+func TestNodeReconcilerJoinedDropsRecommendation(t *testing.T) {
+	f := newNodeHealthFixture(t, true)
+	n := f.node("w", resource.NodeRoleWorker, "10.0.0.2", false)
+	n.Status.Recommendation = &resource.NodeRecommendation{Role: resource.NodeRoleWorker, Address: "10.0.0.2"}
+	if _, err := f.db.Nodes.Update(context.Background(), n); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.reconcile(n.Metadata.ID); got.Status.Recommendation != nil {
+		t.Fatalf("recommendation kept: %+v", got.Status.Recommendation)
+	}
+}
+
 // RP-178: a fresh process doesn't call an agent disconnected on the
 // stored time alone until the grace has passed.
 func TestNodeReconcilerRestartGrace(t *testing.T) {

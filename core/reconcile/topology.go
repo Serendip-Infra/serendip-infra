@@ -1362,7 +1362,7 @@ func (r *TopologyReconciler) verifyMember(ctx context.Context, p *resource.Topol
 	case !m.Ready || !m.ControlPlane || !m.DatastoreMember:
 		return r.joinWait(join, n, "%s Ready %t, control plane %t, a datastore member %t", m.Name, m.Ready, m.ControlPlane, m.DatastoreMember), nil
 	case members != want:
-		return r.joinWait(join, n, "the cluster shows %d members, want %d", members, want), nil
+		return r.joinWait(join, n, "the cluster shows %s, want %d", topology.MemberCount(members), want), nil
 	case peers < want-1:
 		return r.joinWait(join, n, "the primary's agent reports %d active peers, want %d", max(peers, 0), want-1), nil
 	}
@@ -1379,7 +1379,7 @@ func (r *TopologyReconciler) verifyMember(ctx context.Context, p *resource.Topol
 	}); err != nil {
 		return stepOutcome{}, err
 	}
-	return stepDone("%s is Ready as a control-plane member; the cluster shows %d members", m.Name, members), nil
+	return stepDone("%s is Ready as a control-plane member; the cluster shows %s", m.Name, topology.MemberCount(members)), nil
 }
 
 // promote makes a joined worker a control-plane member (plan decision 11,
@@ -1488,7 +1488,7 @@ func (r *TopologyReconciler) finalCheck(ctx context.Context, p *resource.Topolog
 		}
 	}
 	if members != want || (members%2 == 0 && !removing) {
-		problems = append(problems, fmt.Sprintf("the cluster shows %d members, with %d control-plane Nodes", members, want))
+		problems = append(problems, fmt.Sprintf("the cluster shows %s, with %d control-plane Nodes", topology.MemberCount(members), want))
 	}
 	after, err := r.c.Cluster.ManagedObjects(ctx)
 	if err != nil {
@@ -1507,9 +1507,9 @@ func (r *TopologyReconciler) finalCheck(ctx context.Context, p *resource.Topolog
 		return stepFailed("%s", strings.Join(problems, "; ")), nil
 	}
 	if removing {
-		return r.bundledGone(ctx, p, all, fmt.Sprintf("%d members, %d machines Ready, %d Deployments as before", members, joined, len(deployments)))
+		return r.bundledGone(ctx, p, all, fmt.Sprintf("%s, %d machines Ready, %s as before", topology.MemberCount(members), joined, countNoun(len(deployments), "Deployment")))
 	}
-	return stepDone("%d members, %d machines Ready, %d Deployments as before", members, joined, len(deployments)), nil
+	return stepDone("%s, %d machines Ready, %s as before", topology.MemberCount(members), joined, countNoun(len(deployments), "Deployment")), nil
 }
 
 // clusterSettings is a join operation's settings parameter: the primary's
@@ -1554,4 +1554,12 @@ func tokenLost(held func(string, resource.NodeOperationType) bool, nodeID string
 		return !held(nodeID, use)
 	}
 	return age > JoinTokenTTL
+}
+
+// countNoun is "1 <noun>" or "n <noun>s".
+func countNoun(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
 }

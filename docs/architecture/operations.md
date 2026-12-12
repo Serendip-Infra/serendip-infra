@@ -746,6 +746,15 @@ and, from step 2 on, the backup's path. Nothing is undone automatically.
 What to do depends on the step: the plan's message says it, and the two
 by-hand cases are below.
 
+**Workers that joined before a third machine:** the HA plan is proposed
+only when a machine asks to join a cluster of one member and at least
+one worker. If every machine already joined as a worker (approved as a
+worker, or joined before the third arrived), no plan promotes them.
+Remove one worker (`serendip node remove <id>`), then run the install
+command on it again with a new invitation: it asks to join and the HA
+plan is offered (spec 031 T028 F7, RP-198). A plan that promotes joined
+workers is left to the proposed Node pools spec (`PRD.md`).
+
 ### Restore after a failed datastore conversion
 
 When step 3 (convert) or step 4 (compare) failed, the primary may be on
@@ -879,6 +888,13 @@ stopped itself (exit status 3) if it came back.
 - A Node is **Healthy** when its agent's heartbeat is under 90 s old
   and the cluster shows it Ready. A change logs `NodeUnhealthy` or
   `NodeRecovered`; after a `serendipd` restart there's a 90 s grace.
+- **`AddressChanged`:** a machine the cluster reports not Ready, whose
+  connected agent reports none of the addresses the cluster knows it
+  by, reads `Healthy=False` with this reason, naming the old and the new
+  address. A control-plane member's datastore won't start on a new
+  address, so give the machine its old one back (a DHCP reservation or a
+  static address; spec 031 T028 F9). Serendip doesn't move a member to
+  a new address.
 - **Alerts:** a `nodeHealth` rule (Alerts › Node health, or
   `/v1/alertrules` with no owner and no Environment) fires while a
   chosen Node, or any joined one, is unhealthy for the given minutes. It

@@ -134,8 +134,8 @@ func recommendOne(inv Inventory, p NodeView) Recommendation {
 				len(members), reason(err)), "remove or demote a member to make the count odd")
 		}
 		return Recommendation{NodeID: p.ID, Role: resource.NodeRoleControlPlane, Plan: &plan, Alternative: resource.NodeRoleWorker,
-			Reasons: []string{fmt.Sprintf("the control plane has %d members, which survive no more failures than %d; a member here makes %d, which survive %d",
-				len(members), len(members)-1, len(members)+1, FaultTolerance(len(members)+1))}}
+			Reasons: []string{fmt.Sprintf("the control plane has %d members, which survive no more failures than %s; a member here makes %d, which survive the loss of %d",
+				len(members), MemberCount(len(members)-1), len(members)+1, FaultTolerance(len(members)+1))}}
 	case len(members) >= 3:
 		return worker(fmt.Sprintf("the control plane already has %d members and survives the loss of %d; more members add load, not availability",
 			len(members), FaultTolerance(len(members))))
@@ -147,9 +147,23 @@ func recommendOne(inv Inventory, p NodeView) Recommendation {
 	if err != nil {
 		return worker("high availability needs three control-plane members, and it can't be planned now: " + reason(err))
 	}
+	does := "the plan joins this machine to the control plane and promotes a worker"
+	if slices.ContainsFunc(plan.Steps, func(s resource.PlanStep) bool { return s.Action == resource.PlanConvertDatastore }) {
+		// Only the first HA plan converts it; once replicated, it stays so
+		// (T028 F8).
+		does = "the plan converts the primary's datastore, joins this machine to the control plane and promotes a worker"
+	}
 	return Recommendation{NodeID: p.ID, Role: resource.NodeRoleControlPlane, Plan: &plan, Alternative: resource.NodeRoleWorker,
 		Reasons: []string{"with three machines, three control-plane members keep the cluster running when any one is lost",
-			"the plan converts the primary's datastore, joins this machine to the control plane and promotes a worker; choosing worker only keeps one member"}}
+			does + "; choosing worker only keeps one member"}}
+}
+
+// MemberCount is "1 member" or "n members".
+func MemberCount(n int) string {
+	if n == 1 {
+		return "1 member"
+	}
+	return fmt.Sprintf("%d members", n)
 }
 
 // reason is a refusal's reason, without the package's prefix.

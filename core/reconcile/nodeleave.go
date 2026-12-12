@@ -374,7 +374,7 @@ func (r *NodeReconciler) removing(ctx context.Context, n *resource.Node, now tim
 			return err
 		}
 		if got := countMembers(machines); got > most {
-			return progress(fmt.Sprintf("waiting for the cluster to show at most %d control-plane members (it shows %d)", most, got))
+			return progress(fmt.Sprintf("waiting for the cluster to show at most %s (it shows %d)", controlPlaneCount(most), got))
 		}
 		if st.Membership != nil {
 			st.Membership.Member = false
@@ -622,7 +622,7 @@ func (r *TopologyReconciler) demote(ctx context.Context, p *resource.TopologyPla
 		}
 		most := membersBut(all, n.Metadata.ID)
 		if got := countMembers(machines); got > most {
-			return r.waitFor(since, "the cluster shows %d control-plane members, want at most %d once %s left", got, most, n.Metadata.Name), nil
+			return r.waitFor(since, "the cluster shows %s, want at most %d once %s left", controlPlaneCount(got), most, n.Metadata.Name), nil
 		}
 		if err := r.createOp(ctx, n, resource.OpLeave, map[string]string{"role": string(resource.NodeRoleControlPlane)}, *p, s.N); err != nil {
 			return stepOutcome{}, err
@@ -751,4 +751,12 @@ func (r *TopologyReconciler) removeStep(ctx context.Context, p *resource.Topolog
 		return stepOutcome{}, err
 	}
 	return going("%s is handed to its removal", n.Metadata.Name), nil
+}
+
+// controlPlaneCount is "1 control-plane member" or "n control-plane members".
+func controlPlaneCount(n int) string {
+	if n == 1 {
+		return "1 control-plane member"
+	}
+	return fmt.Sprintf("%d control-plane members", n)
 }

@@ -153,6 +153,12 @@ func TestNodeLeave_RemoveAWorker(t *testing.T) {
 		t.Fatalf("phase %s, revoked %v", n.Status.Phase, f.revoked)
 	}
 	wantCond(t, n, resource.NodeConditionRemoved, resource.ConditionTrue, reconcile.ReasonRemoved)
+	// T028 F8: nothing watches it now, so its last health isn't shown.
+	for _, typ := range []string{resource.NodeConditionHealthy, resource.NodeConditionAgentConnected, resource.NodeConditionSchedulable} {
+		if c := condition2(n.Status.Conditions, typ); c.Type != "" {
+			t.Errorf("a Removed Node keeps %s: %+v", typ, c)
+		}
+	}
 	if _, ok := f.hb.Last(n.Metadata.ID); ok {
 		t.Error("a removed Node's heartbeats are still held")
 	}
@@ -327,7 +333,7 @@ func TestNodeLeave_RemoveAMemberThenDemoteToOne(t *testing.T) {
 	if m, ok := f.machine("w-2"); !ok || m.ControlPlane {
 		t.Errorf("w-2 in the cluster: %+v", m)
 	}
-	if !strings.Contains(down.Status.Steps[1].Message, "1 members") {
+	if !strings.Contains(down.Status.Steps[1].Message, "1 member,") {
 		t.Errorf("final check %q", down.Status.Steps[1].Message)
 	}
 	// One member: nothing more to plan.
