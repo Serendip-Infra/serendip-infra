@@ -264,6 +264,17 @@ func TestTopology_HAPlanRunsToThreeMembers(t *testing.T) {
 	if p = f.plan(p.Metadata.ID); p.Status.Phase != resource.PlanApproved {
 		t.Fatalf("after the approval: %s", p.Status.Phase)
 	}
+	if p = f.drivePassOnly(p.Metadata.ID); p.Status.Phase != resource.PlanRunning {
+		t.Fatalf("after the first pass: %s", p.Status.Phase)
+	}
+	// T026 live: while it runs, its steps change the inventory and w-3
+	// still waits, but the planner proposes nothing.
+	f.setNode(f.primary, func(n *resource.Node) { n.Status.Datastore = resource.DatastoreReplicated })
+	f.propose()
+	if ps := f.plans(); len(ps) != 1 {
+		t.Fatalf("the planner proposed while a plan ran: %d plans", len(ps))
+	}
+	f.setNode(f.primary, func(n *resource.Node) { n.Status.Datastore = resource.DatastoreEmbedded })
 	p = f.drive(p.Metadata.ID)
 	if p.Status.Phase != resource.PlanSucceeded || len(p.Status.Steps) != 7 || p.Status.Backup != backupPath || len(p.Status.Baseline) != 3 {
 		t.Fatalf("plan %s, %d step results, backup %q, %d baseline objects: %+v", p.Status.Phase, len(p.Status.Steps), p.Status.Backup,
@@ -305,6 +316,21 @@ func TestTopology_HAPlanRunsToThreeMembers(t *testing.T) {
 	}
 	if a = f.approve(a); !a.Status.Settled || condition(a, resource.ApprovalConditionVerified).Status != resource.ConditionTrue {
 		t.Errorf("apply approval: %+v", a.Status.Conditions)
+	}
+	// T026 live: w-3's join approval (as a worker) was left pending after
+	// the plan joined it. It's settled when the plan takes the machine.
+	joins := 0
+	for _, j := range f.joinApprovals(f.w3) {
+		if j.Spec.Action.Verb != resource.ApprovalVerbJoin {
+			continue
+		}
+		joins++
+		if c := condition(j, resource.ApprovalConditionDecided); j.Status.Phase != resource.ApprovalExpired || !j.Status.Settled || c.Reason != reconcile.ReasonOvertaken {
+			t.Errorf("w-3's join approval: %s, settled %t, %+v", j.Status.Phase, j.Status.Settled, c)
+		}
+	}
+	if joins != 1 {
+		t.Errorf("w-3 has %d join approvals, want 1", joins)
 	}
 }
 
@@ -437,9 +463,11 @@ func TestTopology_SupersededPlanCantBeApplied(t *testing.T) {
 		if fresh.Status.Phase != resource.PlanProposed || f.node(f.w3).Status.Recommendation.PlanID != fresh.Metadata.ID {
 			t.Fatalf("new plan %+v", fresh.Status)
 		}
-		a = f.decide(a, resource.ApprovalApproved)
-		if c := condition(a, resource.ApprovalConditionExecuted); a.Status.Phase != resource.ApprovalFailed || c.Reason != reconcile.ReasonStaleTarget {
-			t.Fatalf("applying a superseded plan: %s %+v", a.Status.Phase, c)
+		// T026 live: its pending apply approval is settled with it, so
+		// nobody is asked to decide a plan that can't run.
+		a = f.onlyApproval(resource.Node{Metadata: resource.Metadata{ID: p.Metadata.ID}})
+		if c := condition(a, resource.ApprovalConditionDecided); a.Status.Phase != resource.ApprovalExpired || !a.Status.Settled || c.Reason != reconcile.ReasonOvertaken {
+			t.Fatalf("a superseded plan's apply approval: %s %+v", a.Status.Phase, c)
 		}
 		if got := f.plan(p.Metadata.ID); got.Status.Phase != resource.PlanSuperseded {
 			t.Fatalf("the superseded plan moved: %s", got.Status.Phase)

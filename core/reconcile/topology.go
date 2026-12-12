@@ -268,6 +268,15 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	for _, p := range plans {
+		if p.Status.Phase == resource.PlanRunning {
+			// Nothing is proposed while a plan runs: its steps change the
+			// inventory, and the machine it joins still waits until its
+			// step, so the same plan would be proposed again (T026 live).
+			// The next pass after it ends proposes from what it left.
+			return nil
+		}
+	}
 	if _, ok := joinedPrimary(all); ok && len(desired) == 0 && !changing(all, plans) {
 		// An even count with no machine waiting to make it odd: back down
 		// to an odd one (plan decision 12).
@@ -369,6 +378,12 @@ func changing(all []resource.Node, plans []resource.TopologyPlan) bool {
 
 func (r *TopologyReconciler) supersede(ctx context.Context, p resource.TopologyPlan) error {
 	if err := resource.PlanTransition(p.Status.Phase, resource.PlanSuperseded); err != nil {
+		return err
+	}
+	// Its pending apply approval goes first: if the plan's write is lost,
+	// the next pass supersedes it again, and nothing is left to decide.
+	if err := overtake(ctx, r.c.Approvals, r.c.ApprovalsFor, p.Metadata.ID, resource.ApprovalVerbApply,
+		"the plan was superseded: the cluster changed since it was made", r.now().UTC()); err != nil {
 		return err
 	}
 	p.Status.Phase = resource.PlanSuperseded
@@ -961,6 +976,13 @@ func (r *TopologyReconciler) joinMember(ctx context.Context, p *resource.Topolog
 			return stepFailed("%s is %s, not waiting to join", n.Metadata.Name, phaseText(n.Status.Phase)), nil
 		}
 		now := r.now().UTC()
+		// Its join approval (as a worker, the choice offered beside the
+		// plan) is settled first, so it can't be approved once the plan
+		// has the machine (T026 live: it stayed pending after the join).
+		if err := overtake(ctx, r.c.Approvals, r.c.ApprovalsFor, n.Metadata.ID, resource.ApprovalVerbJoin,
+			fmt.Sprintf("plan %s joins it as a control-plane member", p.Metadata.Name), now); err != nil {
+			return stepOutcome{}, err
+		}
 		err := r.changeNode(ctx, n.Metadata.ID, func(n *resource.Node) bool {
 			n.Spec.Role, n.Spec.Address = resource.NodeRoleControlPlane, n.Status.Recommendation.Address
 			n.Status.Phase, n.Status.PlanID = resource.NodeJoining, p.Metadata.ID

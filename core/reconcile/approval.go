@@ -110,6 +110,44 @@ func (r *ApprovalReconciler) expire(ctx context.Context, a resource.Approval) er
 	return err
 }
 
+// overtake settles the pending approvals of verb on targetID that events
+// made pointless (a plan superseded, a machine a plan joined): Expired,
+// saying why, so nobody is asked to decide them. Each is written once:
+// a settled one is skipped, so a repeated pass writes nothing.
+func overtake(ctx context.Context, approvals store.Store[resource.ApprovalSpec, resource.ApprovalStatus],
+	approvalsFor func(context.Context, string) ([]resource.Approval, error), targetID string, verb resource.ApprovalVerb, why string, now time.Time) error {
+	if approvals == nil || approvalsFor == nil {
+		return nil
+	}
+	all, err := approvalsFor(ctx, targetID)
+	if err != nil {
+		return err
+	}
+	for _, a := range all {
+		if a.Spec.Action.Verb != verb || a.Status.Phase != resource.ApprovalPending {
+			continue
+		}
+		if err := resource.ApprovalTransition(a.Status.Phase, resource.ApprovalExpired); err != nil {
+			return err
+		}
+		// Not expire()'s path: for a join, expireJoin would reject the
+		// Node, and here the Node goes on (a plan joins it).
+		a.Status.Phase = resource.ApprovalExpired
+		a.Status.Settled = true
+		a.Status.Conditions = upsertCondition(a.Status.Conditions, resource.Condition{
+			Type: resource.ApprovalConditionDecided, Status: resource.ConditionTrue, Reason: ReasonOvertaken,
+			Message: "no longer needed: " + why, LastTransitionTime: now,
+		})
+		if _, err := approvals.Update(ctx, a); err != nil {
+			return fmt.Errorf("settling approval %s: %w", a.Metadata.ID, err)
+		}
+	}
+	return nil
+}
+
+// ReasonOvertaken is a pending approval that events made pointless.
+const ReasonOvertaken = "Overtaken"
+
 // execute runs an approved action. The store checks, in the delete's own
 // transaction, that the target and what a cascade removes are exactly what
 // was reviewed, and moves the approval to Executed with it.
