@@ -155,10 +155,14 @@ etcd, joins are verified from the cluster's side.
     "T009"): adopted as the primary, the plan approved in the console,
     Succeeded in 40 s; criteria 3, 4, 5, 9, 10 (console and MCP) PASS,
     11 measured (RP-194, bench results `2026-12-12-spec037-l480`).
-    Found outside the spec, to raise with the user as bug issues: F1
-    the app route `cmp-be13c5a065` times out through the gateway (was
-    so before), F2 the join report's `networkMbps` 10000 on a 100 Mb/s
-    link. **Next: spec 031's T028** on the migrated L480, then 031's
+    Found outside the spec: F1 = bug #527 (an L7-policy route timing out
+    beside Tailscale: `src_valid_mark` makes the proxy redirect a
+    martian; fix PR #529, branch `fix-cilium-accept-local`, the agent's
+    bootstrap writes `accept_local=1`, RP-195; **open: merge #529 with
+    permission, then the same in spec 031's join operations on
+    `spec-031`; the L480 has it at runtime, the sysctl.d file by hand**).
+    F2 = bug #528 (the agent's link speed takes Cilium's virtual
+    interfaces' 10000; not fixed yet). **Next: spec 031's T028** on the migrated L480, then 031's
     T027/T029, then 037's T010 (close). RP-193: only a by-hand finish
     now leaves recorded settings stale; the re-proposed plan records them.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
