@@ -1591,8 +1591,12 @@ opened as one paced batch, sub-issues of epic #72.
   `f425e67`, `3bf7be8` (F1–F3, F5, F6). Measurements (T027), the L480:
   K3s server RSS 1.44 GiB on SQLite (2 nodes) → 1.84 GiB on etcd (3
   members), ~30% of a core idle; `serendipd` 41 MB (1 node) → 43.4 MB (3
-  nodes), ~1% CPU; agents 11–14 MB on all three. Left: both VMs removed
-  (criteria 21, 22), F9's address condition, F7/F8.
+  nodes), ~1% CPU; agents 11–14 MB on all three. Criteria 21 and 22
+  PASS (2026-12-12 afternoon): vm1 removed (3 → 2 members), the
+  planner's demotion of vm2 (failed through a power loss on the L480,
+  F10), vm2 removed; the L480 alone, one etcd member, every workload
+  healthy. F11 fixed (`4544d9e`). Left: F9's address condition,
+  F7/F8/F10 decisions.
 
 ### T029: Close the spec
 

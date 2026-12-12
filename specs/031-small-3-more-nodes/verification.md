@@ -257,6 +257,31 @@ each stage:
   agent ran `leave` (K3s uninstalled, no Cilium links left), the Node
   Removed, its credential revoked (the agent stopped on 401).
 - **Measurements (T027):** see the table in `tasks.md` T028.
+- **21 PASS:** vm1's removal (one of three members, 14:20:18) stated
+  "removing serendip-vm1-amd leaves 2 control-plane members, which
+  survive the loss of 0 … Afterwards the planner proposes adding a
+  machine or going back to one" (preview: 2 members, fault tolerance 0,
+  the 12 pods it moves). Drained in ~20 s, its record and etcd member
+  gone, its agent's `leave` uninstalled K3s; Removed 14:21:13, its
+  credential revoked (its agent exited on 401). The planner proposed
+  "oddMembers: demote serendip-vm2-intel" (2 steps) at 14:21:38.
+- **The demotion and a power loss:** applied 14:22; vm2 cordoned,
+  drained, its record and etcd member deleted, `leave` (controlPlane),
+  a join token, `joinWorker` installed K3s as a worker by 14:24:28,
+  then waited for Ready. The L480 **lost power** about 14:26 (the
+  user) and was back at 14:49; `serendipd` and K3s came up by
+  themselves. The worker's wait ran past 15 min while the primary was
+  down, so the plan **Failed** at step 1 (as designed: a person looks
+  first). vm2 then came up Ready as a worker on its own (14:51:10): the
+  cluster was as planned, the Node record `Failed` (F10, F11).
+- **22 PASS:** after vm2's by-hand uninstall (F11) its removal again
+  (15:18:51): the agent's `leave` found nothing installed and cleared
+  what was left; Removed 15:19:03, credential revoked. End state: the
+  L480 alone, `control-plane,etcd`, a single etcd member ("single member
+  on serendip-l480"); every pod Running or Completed, every Deployment
+  and StatefulSet ready; platform services 24 of 24; `/readyz` 200; the
+  planner proposes nothing; memory 3.0 GiB used of 7.5. Both VMs: no
+  K3s binary, no `/var/lib/rancher/k3s`, no Cilium links.
 
 **Findings:**
 - **F1 (fixed `f3d2589`):** after spec 037's plan the primary reported
@@ -286,6 +311,23 @@ each stage:
   "not Ready"; the Node should say its address changed (the agent
   reports the new one). Test-bed fix: DHCP reservations, and a static
   `.31` on vm2 (the router kept the old lease).
+- **F10 (open):** a plan step that failed only because the primary was
+  down (the worker's Ready wait timed out through the outage) stays
+  Failed, and its Node `Failed`, though the cluster reached the planned
+  state a minute after the primary came back. The runner could check
+  the step's end state again once the primary is back before failing
+  it.
+- **F11 (fixed `4544d9e`):** after F10, vm2's record still said
+  `controlPlane` while the machine held a K3s worker; its removal
+  deleted the record first (a member's order) and asked the agent to
+  leave as `controlPlane`, which the agent refused ("this machine holds
+  a worker of K3s"). Now the demotion records the Node a worker once its
+  control-plane `leave` succeeds, and a removal takes the role from the
+  cluster when the cluster lists the machine. Live recovery (the old
+  build): the user ran `k3s-agent-uninstall.sh` on vm2, then the
+  removal went through.
+- **F8, more:** the demotion's check reads "1 members"; a Node keeps its
+  join-time recommendation after it joined (vm2's still said "with three
+  machines … converts the primary's datastore").
 
-**Still to do:** remove both VMs back to the L480 alone (criteria 21,
-22: demotion, two members, one), F9's condition, F7/F8 decisions.
+**Still to do:** F9's condition, F7/F8/F10 decisions.
