@@ -199,7 +199,29 @@ asked: plan "ha for small3-3" proposed with 8 steps, `refreshWatchers`
 | F15 | On this fresh primary, K3s's bundled Traefik chart never installed: `helm-install-traefik-crd` crash-looped, "CustomResourceDefinition backendtlspolicies.gateway.networking.k8s.io … exists and cannot be imported into the current release" (Gateway API CRDs, installed first by Serendip's gateway provider, as `serendipd` started right after the bootstrap). In T026 Traefik came up first. | Not fixed here: not this spec's (the gateway provider and the bootstrap's bundled Traefik, edge-1). Carried as bug #515. |
 
 
-## T028: Final run on the L480 (2026-12-12, in progress)
+## T027: Measurements (2026-12-12)
+
+Detail and raw readings: `profiles/small-3/bench/results/2026-12-12-l480/`.
+
+| On the L480 | SQLite, 1 machine | SQLite, 2 | etcd, 3 members | etcd, 1 member |
+|---|---|---|---|---|
+| `k3s-server` RSS | 1084–1174 MiB | 1476 MiB | 1887 MiB | 1365 MiB |
+| `serendipd` RSS / CPU | 41–43 MiB | 41.2 MiB | 43.4 MiB / 1.0% | 38.7 MiB / 0.6% |
+| `serendip-agent` RSS / CPU | — | 12.5 MiB | 13.1 MiB / 0.07% | 13.0 MiB / 0.07% |
+
+- **27 PASS:** the agent idles at 11–14 MiB on every machine (vm1 13.6,
+  vm2 10.7), under 50 MB.
+- **28 PASS:** measured as above; RP-173 (etcd against SQLite) and
+  RP-176 (`serendipd` with three nodes against one) Accepted with these
+  numbers. Uptimes differ between readings, so the one-machine etcd
+  cost is bounded ("a few hundred MiB at most"), not exact.
+- Seen in passing: `kubectl` (K3s's) as the `serendip` user warns that
+  it can't read `/etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`
+  (root-only); harmless, the kubeconfig is used. Fixed `5244624`: the
+  agent writes it 0644 (it holds no secret). The L480's existing file
+  stays 0600 until changed by hand.
+
+## T028: Final run on the L480 (2026-12-12)
 
 Machines: the L480 (primary, `192.168.1.22`), `serendip-vm1-amd`
 (VirtualBox on the desktop, 4 vCPU, 8 GB, `192.168.1.12`) and

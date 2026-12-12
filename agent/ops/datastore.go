@@ -320,7 +320,10 @@ func (h Host) convertDatastore(ctx context.Context, op client.Operation, s *run.
 	if err := h.singleServer(); err != nil {
 		return run.Outcome{}, err
 	}
-	if err := writeFileSync(h.path(clusterInitFile), []byte(clusterInit)); err != nil {
+	// 0644 like the other drop-ins: it holds no secret, and K3s's kubectl
+	// reads the directory as whoever runs it (a root-only file there made
+	// every non-root kubectl warn).
+	if err := writeFileSync(h.path(clusterInitFile), []byte(clusterInit), 0o644); err != nil {
 		return run.Outcome{}, fmt.Errorf("write the conversion's setting: %w", err)
 	}
 	s.Progress("converting the datastore: restarting K3s with cluster-init (the backup is in " + backup + ")")
@@ -415,8 +418,9 @@ func (h Host) checkConverted(ctx context.Context) error {
 	return err
 }
 
-// writeFileSync writes a root-only file through a synced temporary one.
-func writeFileSync(name string, b []byte) error {
+// writeFileSync writes a file with mode perm through a synced temporary
+// one.
+func writeFileSync(name string, b []byte, perm os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 		return err
 	}
@@ -425,7 +429,10 @@ func writeFileSync(name string, b []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(b)
+	err = f.Chmod(perm) // not through OpenFile's mode, which the umask trims
+	if err == nil {
+		_, err = f.Write(b)
+	}
 	if err == nil {
 		err = f.Sync()
 	}

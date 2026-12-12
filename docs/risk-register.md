@@ -193,10 +193,10 @@ purpose), **Closed** (fixed).
 | RP-170 | The agent channel is plain HTTP on the LAN until spec 034 | Security | Accepted | Spec 031 plan, T010 |
 | RP-171 | The primary is a single point of management | Availability | Accepted | Spec 031 plan |
 | RP-172 | The HA plan passes through two control-plane members | Availability | Accepted | Spec 031 plan |
-| RP-173 | Embedded etcd costs more than SQLite on the primary | Performance | Open, measured in T027 | Spec 031 plan |
+| RP-173 | Embedded etcd costs more than SQLite on the primary | Performance | Accepted, measured in T027 | Spec 031 plan |
 | RP-174 | Promotion reinstalls the 2nd node's cluster software | Availability | Accepted | Spec 031 plan |
 | RP-175 | The agent runs as root and does what the control plane hands it | Security | Accepted | Spec 031 plan |
-| RP-176 | Heartbeats and the Node reconciler's reads cost CPU per node | Performance | Open, measured in T027 | Spec 031 plan |
+| RP-176 | Heartbeats and the Node reconciler's reads cost CPU per node | Performance | Accepted, measured in T027 | Spec 031 plan |
 | RP-177 | NodeOperations and revoked node credentials are kept for ever | Performance | Accepted | Spec 031 T007 |
 | RP-178 | A Node's stored lastHeartbeat may lag its agent by up to 5 minutes | Performance | Accepted | Spec 031 T010 |
 | RP-179 | The agent channel's redemption: what it reveals and keeps | Security and performance | Accepted | Spec 031 T010 |
@@ -4404,16 +4404,28 @@ The text below is the T013 record.
 
 ## RP-173 — Embedded etcd costs more than SQLite on the primary
 
-- **Kind:** performance. **Status:** Open, 2026-12-07 (spec 031 plan;
-  measured in T027).
+- **Kind:** performance. **Status:** Accepted, 2026-12-12 (spec 031
+  plan; measured in T027).
 - **What:** the HA plan converts the primary's datastore to embedded
   etcd, which K3s runs inside its server: more memory and more disk
   writes than SQLite, on every member. A cluster that went to etcd
   stays there, also at one member (Out 8).
-- **Why open:** T001 measured it on Google Cloud's VMs; the L480's own
-  numbers, before and after its conversion, come in T027/T028 and go
-  here.
-- **Revisit:** T027.
+- **Measured (T027, the L480;
+  `profiles/small-3/bench/results/2026-12-12-l480/`):** `k3s-server`
+  RSS 1.06–1.15 GiB on SQLite alone (minutes after a restart), 1.44 GiB
+  on SQLite with a worker, 1.84 GiB on etcd with three members, 1.33
+  GiB on a one-member etcd after the others left (an hour after boot);
+  ~26–30% of a core idle on etcd. The other members ran K3s in 0.75–0.95
+  GiB. Uptimes differ between readings (K3s grows with uptime: 1.7 GiB
+  after 12 days on SQLite), so etcd on one machine costs a few hundred
+  MiB at most; three members cost the primary about +0.4–0.7 GiB.
+  T001 on e2-medium saw no clear difference.
+- **Why accepted:** the L480 (7.5 GiB) stayed near 3 GiB used in every
+  stage; HA needs etcd, and a one-machine install never pays it (only
+  the HA plan converts).
+- **Revisit:** if the `small-3` minimum (4 GB for a control-plane
+  member) proves too small, or with a 16 GB L480 after v1 GA's full
+  test pass.
 
 ## RP-174 — Promotion reinstalls the 2nd node's cluster software
 
@@ -4446,16 +4458,22 @@ The text below is the T013 record.
 
 ## RP-176 — Heartbeats and the Node reconciler's reads cost CPU per node
 
-- **Kind:** performance. **Status:** Open, 2026-12-07 (spec 031 plan;
-  measured in T027).
+- **Kind:** performance. **Status:** Accepted, 2026-12-12 (spec 031
+  plan; measured in T027).
 - **What:** each agent sends a heartbeat every 30 s and polls every 10
   to 30 s; the Node reconciler re-reads the cluster's nodes every 30 s
   per joined Node; the plan runner polls every 5 s while a plan runs.
   Stored heartbeats are thinned (RP-178).
-- **Why open:** the agent's idle RSS and CPU, and `serendipd`'s idle
-  with three nodes against one, are T027's measurements (criteria 27,
-  28: the agent under 50 MB).
-- **Revisit:** T027.
+- **Measured (T027, the L480;
+  `profiles/small-3/bench/results/2026-12-12-l480/`):** the agent idles
+  at 11–14 MiB RSS on each machine and ~0.07% of a core (criterion 27:
+  under 50 MB). `serendipd` read 38.7–43 MiB with one node and 43.4 MiB
+  with three, 0.6% of a core against 1.0%: about +0.4% of a core and a
+  few MiB for two more nodes.
+- **Why accepted:** small against the 41 MB `serendipd` and K3s's
+  quarter of a core.
+- **Revisit:** with more than a handful of nodes (a pool of workers,
+  the Node pools spec), measure the reconciler's reads again.
 
 ## RP-177 — NodeOperations and revoked node credentials are kept for ever
 

@@ -1569,6 +1569,17 @@ opened as one paced batch, sub-issues of epic #72.
 - **Files:** `profiles/small-3/bench/results/…`, `risk-register.md`.
 - **Verify:** criteria 27 and 28: the numbers recorded, the agent
   under 50 MB.
+- **Done as (2026-12-12):** read on the L480 and both VMs during T028
+  (SQLite with a worker, etcd with three members) and once more with
+  the L480 alone on a one-member etcd; spec 037's T009 is the SQLite
+  one-machine baseline. Results in
+  `profiles/small-3/bench/results/2026-12-12-l480/` (Google Cloud's
+  `node-1` was gone; the VMs stand in for a second agent). Agent 11–14
+  MiB, ~0.07% of a core (criterion 27 PASS); `serendipd` 38.7–43 MiB
+  and 0.6% of a core with one node, 43.4 MiB and 1.0% with three;
+  `k3s-server` 1.06–1.15 GiB on SQLite alone, 1.33 GiB on one etcd
+  member, 1.84 GiB with three (criterion 28 PASS). RP-173 and RP-176
+  Accepted with the numbers.
 
 ### T028: Final run on the L480
 
@@ -1584,7 +1595,7 @@ opened as one paced batch, sub-issues of epic #72.
   T030's step on the L480 (checked on Google Cloud already): after the
   conversion, a new Service resolves and no pod from before it remains; the L480's workloads and platform services
   healthy at the end.
-- **In progress (2026-12-12):** see `verification.md` "T028". Done
+- **Done as (2026-12-12):** see `verification.md` "T028". Done
   live: criteria 5, 6, 8, 9, 10 (two plans), 14, 15, 16 (every stage,
   all four interfaces), 26's console and MCP parts, T030's step (a new
   Service resolved), a worker's removal. Fixes: `f3d2589`, `42e2312`,
@@ -1595,8 +1606,11 @@ opened as one paced batch, sub-issues of epic #72.
   PASS (2026-12-12 afternoon): vm1 removed (3 → 2 members), the
   planner's demotion of vm2 (failed through a power loss on the L480,
   F10), vm2 removed; the L480 alone, one etcd member, every workload
-  healthy. F11 fixed (`4544d9e`), F10 fixed (`27aa602`, RP-196). Left:
-  F9's address condition, F7/F8 decisions.
+  healthy. F11 fixed (`4544d9e`), F10 fixed (`27aa602`, RP-196), F9
+  fixed (`0f30c7d`, RP-197), F8 fixed (`bfa8d52`); F7 left to the Node
+  pools spec (the user), its workaround in `operations.md`, RP-198
+  (`0047834`). F9 and F10 unit-tested, not repeated live. The L480
+  still runs `4899e81` (none of F7–F11's fixes) until the spec closes.
 
 ### T029: Close the spec
 
