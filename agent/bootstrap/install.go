@@ -54,8 +54,8 @@ func InstallEnv(opts InstallOptions) []string {
 // no shell-quoting ambiguity and download errors are distinguishable
 // from install-script execution errors.
 //
-// Manifests(opts) are written after the download and before the script
-// runs, so K3s's first start already has them (with Cilium, the node only
+// Manifests(opts) and the bundled-ingress drop-in are written after the
+// download and before the script runs, so K3s's first start already has them (with Cilium, the node only
 // becomes Ready once K3s's Helm controller has installed the chart), and
 // a failed download leaves the host unchanged.
 func Install(ctx context.Context, opts InstallOptions) error {
@@ -63,7 +63,7 @@ func Install(ctx context.Context, opts InstallOptions) error {
 	if err != nil {
 		return err
 	}
-	if err := writeManifests("/", opts); err != nil {
+	if err := prepare("/", opts); err != nil {
 		return err
 	}
 
@@ -76,6 +76,17 @@ func Install(ctx context.Context, opts InstallOptions) error {
 		return fmt.Errorf("bootstrap: run install script: %w", err)
 	}
 	return nil
+}
+
+// prepare writes what K3s's first start must already find, under root:
+// the manifests, and the drop-in that keeps K3s's bundled Traefik from
+// ever starting (spec 037).
+func prepare(root string, opts InstallOptions) error {
+	if err := writeManifests(root, opts); err != nil {
+		return err
+	}
+	_, err := WriteBundledIngressDropIn(root)
+	return err
 }
 
 // maxInstallScript bounds the install script read into memory (it's

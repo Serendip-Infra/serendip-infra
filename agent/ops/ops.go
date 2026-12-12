@@ -239,15 +239,16 @@ func (h Host) withDefaults() Host {
 func Ops(h Host) run.Ops {
 	h = h.withDefaults()
 	return run.Ops{
-		"adopt":            {Run: h.adopt, Verify: h.adopt},
-		"issueJoinToken":   {Run: h.issueJoinToken, Verify: h.verifyIssueJoinToken},
-		"readServerToken":  {Run: h.readServerToken, Verify: h.verifyReadServerToken},
-		"joinWorker":       {Run: h.joinWorker, Verify: h.verifyJoinWorker},
-		"joinServer":       {Run: h.joinServer, Verify: h.verifyJoinServer},
-		"backupDatastore":  {Run: h.backupDatastore, Verify: h.verifyBackupDatastore},
-		"convertDatastore": {Run: h.convertDatastore, Verify: h.verifyConvertDatastore},
-		"restartCluster":   {Run: h.restartCluster, Verify: h.verifyRestartCluster},
-		"leave":            {Run: h.leave, Verify: h.verifyLeave},
+		"adopt":                 {Run: h.adopt, Verify: h.adopt},
+		"issueJoinToken":        {Run: h.issueJoinToken, Verify: h.verifyIssueJoinToken},
+		"readServerToken":       {Run: h.readServerToken, Verify: h.verifyReadServerToken},
+		"joinWorker":            {Run: h.joinWorker, Verify: h.verifyJoinWorker},
+		"joinServer":            {Run: h.joinServer, Verify: h.verifyJoinServer},
+		"backupDatastore":       {Run: h.backupDatastore, Verify: h.verifyBackupDatastore},
+		"convertDatastore":      {Run: h.convertDatastore, Verify: h.verifyConvertDatastore},
+		"restartCluster":        {Run: h.restartCluster, Verify: h.verifyRestartCluster},
+		"disableBundledIngress": {Run: h.disableBundledIngress, Verify: h.verifyDisableBundledIngress},
+		"leave":                 {Run: h.leave, Verify: h.verifyLeave},
 	}
 }
 

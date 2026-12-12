@@ -218,3 +218,34 @@ func TestWriteAtomic(t *testing.T) {
 		}
 	})
 }
+
+// Spec 037: the bundled-ingress drop-in, world-readable, written once.
+func TestWriteBundledIngressDropIn(t *testing.T) {
+	root := t.TempDir()
+	wrote, err := WriteBundledIngressDropIn(root)
+	if err != nil || !wrote {
+		t.Fatalf("first write: %t, %v", wrote, err)
+	}
+	full := filepath.Join(root, filepath.FromSlash(BundledIngressDropIn))
+	b, err := os.ReadFile(full)
+	if err != nil || !strings.Contains(string(b), "disable+:\n  - traefik\n") {
+		t.Fatalf("content %q, %v", b, err)
+	}
+	if wrote, err = WriteBundledIngressDropIn(root); err != nil || wrote {
+		t.Errorf("second write: %t, %v", wrote, err)
+	}
+}
+
+// Spec 037: Install's pre-install writes include the drop-in, beside the
+// manifests, so K3s's first start already has it.
+func TestPrepare(t *testing.T) {
+	root := t.TempDir()
+	if err := prepare(root, InstallOptions{CNI: CNICilium}); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{BundledIngressDropIn, CiliumManifestPath} {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(p))); err != nil {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+}

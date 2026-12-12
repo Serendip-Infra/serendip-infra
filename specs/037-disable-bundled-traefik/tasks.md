@@ -83,6 +83,14 @@ docs). Every task's Verify line runs before it's marked done.
   worker refused; no restart when already in effect; the result's
   settings include `disable=traefik`; the bootstrap writes the file
   before the install runs.
+- **Done as (2026-12-12):** as described. "Already in effect" means the
+  unit's current run started after the drop-in was written, read as
+  Unix seconds (`systemctl show --timestamp=unix`: a zone abbreviation
+  such as `+0530` wouldn't parse); unknown means restart, which is safe
+  to repeat. A later config that replaces the `disable` list fails the
+  operation with the settings it read. The bootstrap's pre-install
+  writes are one `prepare(root, opts)`, tested; `--dry-run` prints the
+  drop-in.
 
 ### T005: The plan and the planner
 

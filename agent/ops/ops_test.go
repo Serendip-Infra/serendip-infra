@@ -761,7 +761,7 @@ func TestLeaveRefusals(t *testing.T) {
 func TestOpsTypes(t *testing.T) {
 	// core/resource's NodeOperationType values, every one.
 	types := []string{"adopt", "issueJoinToken", "readServerToken", "joinWorker", "joinServer",
-		"backupDatastore", "convertDatastore", "restartCluster", "leave"}
+		"backupDatastore", "convertDatastore", "restartCluster", "leave", "disableBundledIngress"}
 	o := Ops(Host{})
 	for _, typ := range types {
 		if o[typ].Run == nil || o[typ].Verify == nil {

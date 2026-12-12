@@ -273,6 +273,8 @@ func printBootstrapPlan(opts bootstrap.InstallOptions, uninstall bool) {
 		fmt.Printf("Would first write %s (K3s's Helm controller installs it):\n", p)
 		fmt.Print(string(manifests[p]))
 	}
+	fmt.Printf("Would first write %s (K3s's bundled Traefik stays off):\n", bootstrap.BundledIngressDropIn)
+	fmt.Print(string(bootstrap.BundledIngressConfig))
 	// The real path warns about this too (on Linux; elsewhere nothing is read).
 	if warning := bootstrap.CheckKernelForCNI(opts.CNI); warning != "" {
 		fmt.Println("Warning:", warning)
