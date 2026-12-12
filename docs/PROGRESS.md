@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 evening (spec 031's T028 in progress on the L480 + 2 VMs; then 031 T027/T029, 037 T010)
+Last updated: 2026-12-12 evening (spec 031's T028: criteria 21, 22 done, the L480 alone again; F9/F7/F8/F10 left; then 031 T027/T029, 037 T010)
 
 ## Current phase
 
@@ -170,20 +170,24 @@ etcd, joins are verified from the cluster's side.
   L480 (primary, `.22`), `serendip-vm1-amd` (VirtualBox on the desktop,
   `.12`, user `serendipamd`), `serendip-vm2-intel` (VirtualBox on the
   Zenbook, `.31` static, user `serendipintel`); DHCP reservations for
-  all three in the router (ZTE F670L). Now: **three `control-plane,etcd`
-  members, `ha`**. Done live: criteria 5, 6, 8, 9, 10, 14, 15, 16 (all
-  four interfaces, every stage), 26 (console, MCP), a worker's removal,
+  all three in the router (ZTE F670L). Now: **the L480 alone again**
+  (one etcd member, every workload healthy); both VMs removed, K3s gone
+  from them (VMs can be powered off). Done live: criteria 5, 6, 8, 9, 10, 14, 15, 16 (all
+  four interfaces, every stage), 21, 22, 26 (console, MCP), a worker's removal,
   T030's step, T027's numbers. Fixed during the run (on `spec-031`,
   merged into `spec-037`; the L480 runs `4899e81`): `f3d2589` (cni in
   disableBundledIngress's settings), `42e2312` (15-min join wait),
   `f425e67` (console: Remove on a Failed Node), `3bf7be8` (a plan
   settles its machine's worker join; step 5 skips workloads unavailable
-  before). #527's join half: `f7993d7` (Closes #527 when 031 merges).
+  before), `4544d9e` (F11: a stopped demotion leaves a worker record;
+  removal takes the role from the cluster; the L480 doesn't run it yet).
+  The L480 lost power mid-demotion (14:26–14:49): the plan Failed though
+  the cluster reached the planned state (F10, open). #527's join half: `f7993d7` (Closes #527 when 031 merges).
   Deleted at the user's request: the t029 seed Project.
-  **Next in T028:** remove both VMs back to the L480 alone (criteria
-  21, 22: the planner's `PlanDown`, demotion), then F9 (a Node should
-  say when its machine's address changed), decide F7 (no plan promotes
-  joined workers) and F8 (small preview and wording items). Then T027's
+  **Next in T028:** F9 (a Node should say when its machine's address
+  changed), decide F7 (no plan promotes joined workers), F8 (small
+  preview and wording items, two more found) and F10 (re-check a step's
+  end state once the primary is back, instead of failing it). Then T027's
   write-up (risk register), T029, 037's T010.
   **Node pools** (platform and application workers, F7's promotion of
   joined workers): added to the PRD as a proposed spec (the user,
