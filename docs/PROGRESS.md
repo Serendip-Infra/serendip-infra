@@ -157,12 +157,14 @@ etcd, joins are verified from the cluster's side.
     11 measured (RP-194, bench results `2026-12-12-spec037-l480`).
     Found outside the spec: F1 = bug #527 (an L7-policy route timing out
     beside Tailscale: `src_valid_mark` makes the proxy redirect a
-    martian; fix PR #529, branch `fix-cilium-accept-local`, the agent's
-    bootstrap writes `accept_local=1`, RP-195; **open: merge #529 with
-    permission, then the same in spec 031's join operations on
-    `spec-031`; the L480 has it at runtime, the sysctl.d file by hand**).
-    F2 = bug #528 (the agent's link speed takes Cilium's virtual
-    interfaces' 10000; not fixed yet). **Next: spec 031's T028** on the migrated L480, then 031's
+    martian; PR #529 **merged** into `main` (`80004c3`): the agent's
+    bootstrap writes `/etc/sysctl.d/60-serendip-cilium.conf`,
+    `accept_local=1`, RP-195; the L480 has the file (the user, by hand).
+    **Still open on #527: the same call in spec 031's join operations,
+    on `spec-031` after it takes `main`**). F2 = bug #528: PR #530
+    (`fix-node-link-speed`: the default route's interface, else the
+    fastest physical one; live on the L480 1000, was 10000), CI green,
+    **waiting for the user's permission to merge**. **Next: spec 031's T028** on the migrated L480, then 031's
     T027/T029, then 037's T010 (close). RP-193: only a by-hand finish
     now leaves recorded settings stale; the re-proposed plan records them.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
