@@ -65,6 +65,9 @@ type NodeCluster interface {
 	//     rollout, or an eviction per old pod where it rolls only on
 	//     delete). A workload is back when no pod of it predates since
 	//     and its ready count reaches what it wants.
+	//   - Named in Unavailable, restarted but not waited for: a workload
+	//     with no available replica when it was first restarted (it
+	//     wasn't serving before the conversion).
 	//   - Named in Unmanaged, never restarted: a pod no controller would
 	//     start again, and a workload whose rollout won't replace every
 	//     pod (paused, partitioned).
@@ -108,7 +111,7 @@ type BundledIngress struct {
 // WatchRefresh is one RefreshWatchers pass.
 type WatchRefresh struct {
 	// Restarted are the workloads restarted, in this pass or an earlier
-	// one, as "Kind namespace/name", sorted.
+	// one, as "Kind namespace/name", sorted (Unavailable's among them).
 	Restarted []string
 	// Waiting are those not back yet (pods from before since remain, or
 	// fewer ready than wanted), including any not restarted yet.
@@ -117,6 +120,10 @@ type WatchRefresh struct {
 	// again, as "namespace/name", and workloads whose rollout won't
 	// replace every pod: named, left running. A Job's pods aren't here.
 	Unmanaged []string
+	// Unavailable are workloads restarted but not waited for: none of
+	// their replicas was available when they were first restarted, as
+	// "Kind namespace/name".
+	Unavailable []string
 	// DNS is the canary's outcome, checked only with nothing Waiting.
 	DNS DNSCheck
 	// DNSMessage says what the canary found.

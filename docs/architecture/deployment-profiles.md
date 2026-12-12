@@ -85,7 +85,10 @@ recommendations after every addition rather than requiring a fixed jump:
    node's datastore converted to embedded etcd, three control-plane
    members) and "worker only" beside it. This is the first real upgrade,
    `edge-1`/2-node → `small-3`, and it's a reviewable plan, never applied
-   silently.
+   silently. The two are alternatives: once the plan is approved and
+   starts, the machine's own join request is settled (Overtaken), and a
+   join approved anyway isn't executed while the plan holds the machine
+   (T028 live).
 3. **4th node and later** → recommended as workers (three control-plane
    members is the target, not "more is better"): `small-3` →
    `standard-5`.

@@ -305,7 +305,8 @@ func TestTopology_HAPlanRunsToThreeMembers(t *testing.T) {
 	// start until nothing waited, restarted w-2's cluster service (w-3
 	// wasn't joined yet), and named the pod nothing would restart.
 	if r := p.Status.Steps[4]; !strings.Contains(r.Message, "2 workloads restarted (Deployment kube-system/dns, Deployment shop/web), 1 other machines") ||
-		!strings.Contains(r.Message, "resolved") || !strings.Contains(r.Message, "shop/loose") {
+		!strings.Contains(r.Message, "resolved") || !strings.Contains(r.Message, "shop/loose") ||
+		!strings.Contains(r.Message, "not waited for, as none of their replicas was available before (check them): Deployment shop/broken") {
 		t.Errorf("refresh: %q", r.Message)
 	}
 	if len(f.cluster.refreshSince) != 3 || !f.cluster.refreshSince[0].Equal(p.Status.Steps[2].StartedAt) {
@@ -368,6 +369,53 @@ func TestTopology_HAPlanRunsToThreeMembers(t *testing.T) {
 	}
 	if joins != 1 {
 		t.Errorf("w-3 has %d join approvals, want 1", joins)
+	}
+}
+
+// T028 live: the plan was approved, and during step 3 the third machine's
+// join approval (as a worker) was approved too, joining it as a worker
+// under the running plan. Starting the plan settles that approval; a join
+// approved anyway while the plan holds the machine isn't executed.
+func TestTopology_StartingThePlanSettlesTheMachinesJoin(t *testing.T) {
+	f := newPlanFixture(t)
+	p, a := f.proposedHA()
+	var join resource.Approval
+	for _, j := range f.joinApprovals(f.w3) {
+		if j.Spec.Action.Verb == resource.ApprovalVerbJoin {
+			join = j
+		}
+	}
+	if join.Status.Phase != resource.ApprovalPending {
+		t.Fatalf("w-3's join approval before the plan: %s", join.Status.Phase)
+	}
+	f.decide(a, resource.ApprovalApproved)
+	if p = f.drivePassOnly(p.Metadata.ID); p.Status.Phase != resource.PlanRunning {
+		t.Fatalf("after the first pass: %s", p.Status.Phase)
+	}
+	got, err := f.approvals.Get(f.ctx, join.Metadata.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := condition(got, resource.ApprovalConditionDecided); got.Status.Phase != resource.ApprovalExpired || c.Reason != reconcile.ReasonOvertaken {
+		t.Fatalf("w-3's join approval once the plan runs: %s %+v", got.Status.Phase, c)
+	}
+
+	// One decided anyway (a request filed by hand, approved at once).
+	late, err := f.approvals.Create(f.ctx, resource.Approval{
+		Metadata: resource.Metadata{Name: "join w-3 by hand"},
+		Spec: resource.ApprovalSpec{Action: resource.ApprovalAction{Verb: resource.ApprovalVerbJoin,
+			Target: resource.Scope{Kind: resource.KindNode, ID: f.w3.Metadata.ID}, Role: resource.NodeRoleWorker, Address: "10.0.0.3"}},
+		Status: resource.ApprovalStatus{Phase: resource.ApprovalPending},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	late = f.decide(late, resource.ApprovalApproved)
+	if late.Status.Phase == resource.ApprovalExecuted || !strings.Contains(condition(late, resource.ApprovalConditionExecuted).Message, "joins w-3 as a control-plane member") {
+		t.Fatalf("a join approved while the plan holds w-3: %s %+v", late.Status.Phase, late.Status.Conditions)
+	}
+	if n := f.node(f.w3); n.Status.Phase != resource.NodeRequested || n.Spec.Role == resource.NodeRoleWorker {
+		t.Fatalf("w-3 after the late join: %s as %q", n.Status.Phase, n.Spec.Role)
 	}
 }
 

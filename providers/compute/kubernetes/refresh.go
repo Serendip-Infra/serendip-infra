@@ -28,6 +28,13 @@ const (
 	// annotationRestartedFor marks a pod template restarted for one
 	// conversion (its start, RFC 3339), so a pass asks each workload once.
 	annotationRestartedFor = "serendip.io/restarted-for"
+	// annotationUnavailableFor marks a workload (its own metadata) that
+	// had no available replica when it was restarted for one conversion:
+	// it wasn't serving before, so it's named, not waited for (T028: a
+	// crash-looping workload would hold the step for 30 minutes, then
+	// stop the plan). Kept on the workload because each pass reads the
+	// cluster afresh, and a rollout may have replaced its pods since.
+	annotationUnavailableFor = "serendip.io/unavailable-for"
 	// labelDNSCheck marks the canary Service, so a leftover is removed.
 	labelDNSCheck = "serendip.io/dns-check"
 	// systemNamespace's workloads (DNS, the CNI) restart first: the rest
@@ -44,6 +51,7 @@ const (
 type workload struct {
 	kind, plural, namespace, name string
 	marker                        string // annotationRestartedFor's value
+	unavailable                   string // annotationUnavailableFor's value
 	rolls                         bool   // a template change replaces its pods
 	held                          string // why a rollout won't finish (paused, a partition): named, not waited for
 	refused                       string // the last eviction's refusal
@@ -181,6 +189,10 @@ func (p *Provider) RefreshWatchers(ctx context.Context, since time.Time) (reconc
 				return out, err
 			}
 			out.Restarted = append(out.Restarted, w.key())
+			if w.unavailable == marker {
+				out.Unavailable = append(out.Unavailable, w.key())
+				continue
+			}
 			if len(w.stale) > 0 || w.ready < w.want {
 				msg := fmt.Sprintf("%s (%d of %d ready, %d from before", w.key(), w.ready, w.want, len(w.stale))
 				if w.refused != "" {
@@ -192,6 +204,7 @@ func (p *Provider) RefreshWatchers(ctx context.Context, since time.Time) (reconc
 	}
 	slices.Sort(out.Restarted)
 	slices.Sort(out.Unmanaged)
+	slices.Sort(out.Unavailable)
 	if len(out.Waiting) == 0 {
 		out.DNS, out.DNSMessage = p.dnsCheck(ctx)
 	}
@@ -208,7 +221,8 @@ func readWorkload(kind, plural string, o kube.Object) (*workload, error) {
 		return nil, fmt.Errorf("decode %s %s/%s: %w", kind, o.Metadata.Namespace, o.Metadata.Name, err)
 	}
 	w := &workload{kind: kind, plural: plural, namespace: o.Metadata.Namespace, name: o.Metadata.Name,
-		marker: spec.Template.Metadata.Annotations[annotationRestartedFor], want: 1}
+		marker: spec.Template.Metadata.Annotations[annotationRestartedFor], want: 1,
+		unavailable: o.Metadata.Annotations[annotationUnavailableFor]}
 	if spec.Replicas != nil {
 		w.want = *spec.Replicas
 	}
@@ -239,6 +253,12 @@ func (p *Provider) restart(ctx context.Context, w *workload, marker string) erro
 	if w.marker != marker {
 		patch := map[string]any{"spec": map[string]any{"template": map[string]any{
 			"metadata": map[string]any{"annotations": map[string]string{annotationRestartedFor: marker}}}}}
+		if w.want > 0 && w.ready == 0 {
+			// Nothing of it was available before this restart: noted with
+			// the restart, in the same write, so a later pass knows.
+			patch["metadata"] = map[string]any{"annotations": map[string]string{annotationUnavailableFor: marker}}
+			w.unavailable = marker
+		}
 		path := "/apis/apps/v1/namespaces/" + w.namespace + "/" + w.plural + "/" + w.name
 		if _, err := p.client.Patch(ctx, path, patch); err != nil && !errors.Is(err, kube.ErrNotFound) {
 			return fmt.Errorf("restart %s: %w", w.key(), err)

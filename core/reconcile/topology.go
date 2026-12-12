@@ -538,6 +538,21 @@ func (r *TopologyReconciler) planConsequence(ctx context.Context, spec resource.
 		"keep your own copy of any route made by hand (operations.md, \"The bundled ingress controller\")"
 }
 
+// overtakeJoins settles the pending join approvals of the machines a
+// plan joins to the control plane.
+func (r *TopologyReconciler) overtakeJoins(ctx context.Context, p resource.TopologyPlan) error {
+	for _, s := range p.Spec.Steps {
+		if s.Action != resource.PlanJoinControlPlane || s.NodeID == "" {
+			continue
+		}
+		if err := overtake(ctx, r.c.Approvals, r.c.ApprovalsFor, s.NodeID, resource.ApprovalVerbJoin,
+			fmt.Sprintf("plan %s joins it as a control-plane member", p.Metadata.Name), r.now().UTC()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // start moves an Approved plan to Running, unless the cluster changed
 // since it was made: then it's Superseded, and nothing runs. A plan whose
 // steps don't take a snapshot first (the datastore is already replicated)
@@ -570,6 +585,13 @@ func (r *TopologyReconciler) start(ctx context.Context, p resource.TopologyPlan)
 			return clusterErr(err)
 		}
 		p.Status.Baseline = clusterObjects(snap)
+	}
+	// The machines it joins are the plan's from now on: their join
+	// approvals (as a worker, offered beside the plan) are settled before
+	// it runs, not at their step (T028 live: one approved during step 3
+	// joined the machine as a worker under the running plan).
+	if err := r.overtakeJoins(ctx, p); err != nil {
+		return err
 	}
 	if err := resource.PlanTransition(p.Status.Phase, resource.PlanRunning); err != nil {
 		return err
@@ -1054,6 +1076,9 @@ func (r *TopologyReconciler) refresh(ctx context.Context, p *resource.TopologyPl
 		nameList(rf.Restarted), machines, cmp.Or(rf.DNSMessage, "the DNS check wasn't made"))
 	if len(rf.Unmanaged) > 0 {
 		msg += fmt.Sprintf("; not restarted, as nothing would start them again (restart them by hand): %s", nameList(rf.Unmanaged))
+	}
+	if len(rf.Unavailable) > 0 {
+		msg += fmt.Sprintf("; restarted but not waited for, as none of their replicas was available before (check them): %s", nameList(rf.Unavailable))
 	}
 	return stepDone("%s", msg), nil
 }

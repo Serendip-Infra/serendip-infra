@@ -69,7 +69,8 @@ func (c *fakeNodeCluster) ClaimGatewayDefinitions(context.Context) (int, error) 
 
 func (c *fakeNodeCluster) RefreshWatchers(_ context.Context, since time.Time) (reconcile.WatchRefresh, error) {
 	c.refreshSince = append(c.refreshSince, since)
-	out := reconcile.WatchRefresh{Restarted: []string{"Deployment kube-system/dns", "Deployment shop/web"}, Unmanaged: []string{"shop/loose"}}
+	out := reconcile.WatchRefresh{Restarted: []string{"Deployment kube-system/dns", "Deployment shop/web"}, Unmanaged: []string{"shop/loose"},
+		Unavailable: []string{"Deployment shop/broken"}}
 	if c.refreshWaits > 0 {
 		c.refreshWaits--
 		out.Waiting = []string{"Deployment shop/web (0 of 1 ready, 1 from before)"}

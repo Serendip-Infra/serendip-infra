@@ -193,6 +193,13 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 		if err := CheckJoin(n, act.Role); err != nil {
 			return nil, "", notNow(ReasonRefused, "%s", err.Error())
 		}
+		if plan, err := r.joiningPlan(ctx, n.Metadata.ID); err != nil {
+			return nil, "", err
+		} else if plan != "" {
+			// The plan joins it; a join of its own would race the plan's
+			// step (T028 live).
+			return nil, "", notNow(ReasonStaleTarget, "plan %s, approved, joins %s as a control-plane member", plan, name)
+		}
 		n.Spec.Role, n.Spec.Address = act.Role, act.Address
 		n.Status.Phase = resource.NodeJoining
 		return r.updateNode(n), fmt.Sprintf("%s joins as %s on %s next", name, roleText(act.Role), act.Address), nil
@@ -232,6 +239,29 @@ func (r *ApprovalReconciler) nodeWrite(ctx context.Context, a resource.Approval)
 		n.Spec.Remove = true
 		return r.updateNode(n), msg, nil
 	}
+}
+
+// joiningPlan names an approved or running plan that joins the Node to
+// the control plane, or "".
+func (r *ApprovalReconciler) joiningPlan(ctx context.Context, nodeID string) (string, error) {
+	if r.nodes.Plans == nil {
+		return "", nil
+	}
+	plans, err := r.nodes.Plans.List(ctx, store.ListOptions{})
+	if err != nil {
+		return "", err
+	}
+	for _, p := range plans {
+		if p.Status.Phase != resource.PlanApproved && p.Status.Phase != resource.PlanRunning {
+			continue
+		}
+		if slices.ContainsFunc(p.Spec.Steps, func(s resource.PlanStep) bool {
+			return s.Action == resource.PlanJoinControlPlane && s.NodeID == nodeID
+		}) {
+			return p.Metadata.Name, nil
+		}
+	}
+	return "", nil
 }
 
 func (r *ApprovalReconciler) updateNode(n resource.Node) txWrite {

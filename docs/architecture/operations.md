@@ -789,6 +789,9 @@ new Service doesn't resolve, a new pod gets no network policy). Every
 workload restarts once, through its own rollout; a single-instance one
 is briefly down. A pod nothing would start again (no controller) is
 named in the step's message and left running: delete and recreate it.
+A workload with no available replica when the step restarts it (it
+wasn't serving before: crash-looping, or an image it can't pull) is
+restarted but not waited for, and named in the message: check it.
 
 If step 5 stopped (a machine's K3s didn't come back, or a workload or
 the DNS check didn't within 30 minutes), the datastore is converted and
