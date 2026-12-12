@@ -301,8 +301,10 @@ each stage:
 - **F6 (fixed `3bf7be8`):** step 5 waited for workloads unavailable
   before the conversion (the t029 seed Project, deleted at the user's
   request). Now named, not waited for (RP-192).
-- **F7 (open):** a machine that joined as a worker can't reach HA
-  without a remove and a new join: no plan promotes joined workers.
+- **F7 (left to the Node pools spec, the user, 2026-12-12):** a
+  machine that joined as a worker can't reach HA without a remove and a
+  new join: no plan promotes joined workers. The workaround is in
+  `operations.md` ("The HA plan"); RP-198.
 - **F8 (fixed, see "F8, more"):** a removal's preview listed an
   acknowledged volume name that isn't on the Node as "data lost"; a
   Removed Node showed its last health; a recommendation said "the plan
@@ -342,4 +344,5 @@ each stage:
   plan has that step; counts read "1 member", "1 control-plane member",
   "1 Deployment"; "N members survive no more failures than M members".
 
-**Still to do:** F7's decision (the user).
+**Findings settled:** F1–F11 fixed, F4 not a bug, F7 left to the Node
+pools spec.

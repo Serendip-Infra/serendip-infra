@@ -216,6 +216,7 @@ purpose), **Closed** (fixed).
 | RP-195 | Cilium nodes accept packets with a local source address (`accept_local=1`), so L7 policies work beside Tailscale | Security | Accepted | Bug #527, 2026-12-12 |
 | RP-196 | A plan's join that failed waits 5 more minutes for the cluster to show the machine before its step fails | Availability | Accepted | Spec 031 T028 (F10), 2026-12-12 |
 | RP-197 | `AddressChanged` compares the agent's reported addresses with the cluster's, so an address the agent doesn't report could read as a change | Correctness | Accepted | Spec 031 T028 (F9), 2026-12-12 |
+| RP-198 | No plan promotes workers that already joined: HA needs a worker removed and joined again | Operations | Accepted | Spec 031 T028 (F7), 2026-12-12 |
 
 ---
 
@@ -5184,3 +5185,20 @@ The text below is the T013 record.
   address).
 - **Revisit:** if a false `AddressChanged` is seen, or if moving a
   member to a new address becomes a supported operation.
+
+## RP-198 — No plan promotes workers that already joined
+
+- **Kind:** operations. **Status:** Accepted, 2026-12-12 (spec 031
+  T028, F7; the user chose to leave it to the Node pools spec).
+- **What:** the planner proposes the HA plan only when a machine asks
+  to join a cluster of one member with at least one worker. A cluster
+  whose machines all joined as workers (one approved "as worker", or
+  workers that joined before a third machine came) gets no plan to
+  three members.
+- **Workaround:** remove one worker and join it again with a new
+  invitation; its request is then offered the HA plan (`operations.md`,
+  "The HA plan").
+- **Not done:** a plan that promotes two joined workers, proposed or
+  asked for. The proposed Node pools spec (`PRD.md`) covers it.
+- **Revisit:** with the Node pools spec, or sooner if a real install
+  needs it.

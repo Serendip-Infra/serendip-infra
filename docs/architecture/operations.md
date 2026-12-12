@@ -746,6 +746,15 @@ and, from step 2 on, the backup's path. Nothing is undone automatically.
 What to do depends on the step: the plan's message says it, and the two
 by-hand cases are below.
 
+**Workers that joined before a third machine:** the HA plan is proposed
+only when a machine asks to join a cluster of one member and at least
+one worker. If every machine already joined as a worker (approved as a
+worker, or joined before the third arrived), no plan promotes them.
+Remove one worker (`serendip node remove <id>`), then run the install
+command on it again with a new invitation: it asks to join and the HA
+plan is offered (spec 031 T028 F7, RP-198). A plan that promotes joined
+workers is left to the proposed Node pools spec (`PRD.md`).
+
 ### Restore after a failed datastore conversion
 
 When step 3 (convert) or step 4 (compare) failed, the primary may be on
