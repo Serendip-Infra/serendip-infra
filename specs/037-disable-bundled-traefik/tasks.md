@@ -24,6 +24,14 @@ docs). Every task's Verify line runs before it's marked done.
   the agent's settings reader (`agent/ops` settings, run on the VM)
   showing `disable=traefik`. Teardown leaves nothing billable. A
   surprise changes `plan.md` (an amendment) before T002.
+- **Done as (2026-12-12):** all three cases as planned
+  (`verification.md` "T001"). A: every Traefik part gone 32 s after a
+  13 s restart; the 8 Gateway API CRDs and the GatewayClass, Gateway
+  and HTTPRoute kept their UIDs; the 31 Traefik CRDs deleted. B:
+  installers gone 43 s after the restart, the CRDs untouched. C: no
+  Traefik ever. The agent's reader shows `disable=traefik`. No
+  amendment; F5 corrected (K3s ships v1.5.1; the L480's v1.6.1 is
+  Serendip's in-place upgrade). Teardown: only `default` left.
 
 ### T002: Resource types
 
@@ -43,8 +51,8 @@ docs). Every task's Verify line runs before it's marked done.
   (`providers/compute/kubernetes/ingress.go`): the parts read from the
   cluster (HelmCharts `traefik`, `traefik-crd`, the Deployment and
   Service, installer pods); the claim as merge patches (`keep` added,
-  Helm's annotations and label removed), on the CRDs and the
-  safe-upgrades policy and binding, idempotent. `managedKinds` gains the
+  Helm's annotations and label removed), on the Gateway API CRDs
+  (the chart installs no admission policy, T001), idempotent. `managedKinds` gains the
   Gateway API CRDs and objects (any namespace; an absent CRD skipped).
 - **Files:** `core/reconcile/nodecluster.go`,
   `providers/compute/kubernetes/ingress.go`, `provider.go`, tests; the
@@ -83,7 +91,8 @@ docs). Every task's Verify line runs before it's marked done.
   then fails after the timeout; not proposed when absent, nor again
   after a failure; a second approved plan waits for the first; a server
   join after the migration carries `disable=traefik`; the condition on
-  the primary only.
+  the primary only; the runner refuses to create the operation for a
+  Node that isn't a control-plane member.
 
 ### T006 [P]: The console
 

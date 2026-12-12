@@ -15,12 +15,12 @@ new Go dependency, no new ADR: ADR 0011 is amended.
 | F2 | `traefik-crd`'s CRDs are in `templates/`, so Helm deletes them on uninstall, **except** those annotated `helm.sh/resource-policy: keep`; the Gateway API CRDs carry it. Helm deletes a release's objects by its manifest, not by their labels: the `keep` annotation is the only guard. | #515 research; the L480 (all three Gateway API CRDs checked: `keep`, release `traefik-crd`) |
 | F3 | K3s before v1.35.4 deleted the Gateway API CRDs when Traefik was disabled; Serendip pins v1.36.4. | K3s networking docs |
 | F4 | `--disable` needn't match across servers (only `servicelb` must), but addon manifests aren't synced: keep every server the same. | K3s server CLI docs |
-| F5 | The L480: Gateway API bundle v1.6.1 (chart 40.1.4), the same as Serendip's pin; Traefik running. | read-only check, 2026-12-12 |
+| F5 | K3s v1.36.4's chart (40.1.4) ships Gateway API **v1.5.1**; the L480's read v1.6.1 because Serendip's gateway provider upgraded them in place while Helm still owned them. Traefik running there. | read-only check and T001, 2026-12-12 |
 | F6 | The bootstrap's server flags carry no `--disable` today (`agent/bootstrap/cni.go`); a server join passes the primary's settings as flags (`agent/ops/server.go`). | code |
 | F7 | A Node's reported settings come only from its adoption's result (`reportedSettings` reads the last `adopt`). After a migration they'd be stale, and a later server join would copy them, Traefik included. | code (`core/reconcile/topology.go`) |
 | F8 | The plan routes, CLI and MCP tools don't depend on a plan's goal or actions (the catalogue is generic); the console's types list them. | code |
 
-**Unconfirmed until T001:** that on v1.36.4 the uninstall really keeps the
+**Confirmed by T001** (`verification.md`; no amendment needed), was unconfirmed: that on v1.36.4 the uninstall really keeps the
 Gateway API CRDs and their objects; that a `config.yaml.d` drop-in with
 `disable+:` adds to the disable list the way the agent's settings reader
 assumes; what happens to `traefik.io` CRDs; that an uninstall where the
@@ -58,7 +58,7 @@ chart never installed (Serendip went first) ends cleanly.
    1. `snapshotObjects` (exists), with the Gateway API definitions and
       objects now counted (decision 7);
    2. `claimDefinitions` (new, cluster-wide): every Gateway API CRD
-      (and the safe-upgrades admission policy and binding) gets
+      gets
       `helm.sh/resource-policy: keep` if missing, and loses Helm's
       ownership (`meta.helm.sh/release-name`, `-namespace`,
       `app.kubernetes.io/managed-by: Helm`). The `keep` comes first: it
@@ -114,8 +114,10 @@ chart never installed (Serendip went first) ends cleanly.
 
 - `core/resource`: `PlanGoalRemoveBundledIngress`; actions
   `PlanClaimDefinitions` (cluster-wide), `PlanDisableBundledIngress`
-  (per Node); `OpDisableBundledIngress` (validation: no params, a
-  control-plane Node); `NodeConditionBundledIngress`.
+  (per Node); `OpDisableBundledIngress` (validation: no params; the
+  control-plane-only rule can't be checked there, which sees no role: the
+  plan builder emits it only for members, the runner re-checks the Node's
+  role before creating it, and the agent refuses on a worker); `NodeConditionBundledIngress`.
 - `core/reconcile.NodeCluster`: `BundledIngress(ctx) (BundledIngress,
   error)` (`Present bool`, `Parts []string`);
   `ClaimGatewayDefinitions(ctx) (int, error)` (how many were changed;
