@@ -902,6 +902,106 @@ stopped itself (exit status 3) if it came back.
 - `SettingsDrift` on a Node means its K3s settings differ from the
   cluster's; Serendip doesn't fix it.
 
+### The bundled ingress controller (spec 037)
+
+K3s ships Traefik as a bundled addon. Serendip doesn't use it (routes go
+through the Gateway capability), and its CRD chart claims the Gateway
+API definitions Serendip installs itself (bug #515; ADR 0011,
+"Amendment"). New installs turn it off before K3s installs
+(`bootstrap-agent.md`). A cluster set up before spec 037 still has it:
+
+- **Found:** the primary Node's `BundledIngress` condition is True,
+  naming what's left (HelmCharts `traefik`, `traefik-crd`, the
+  Deployment, the Service, installer pods). The console shows it as a
+  notice on the primary's page. A cluster without it says False.
+- **The plan:** the planner proposes a topology plan with the goal
+  `removeBundledIngress` and files its `apply` Approval; only a person
+  decides it (`serendip plan list`, `serendip plan get <id>`, `serendip
+  plan apply <id>`, the Nodes screen, or the MCP tools). The preview
+  names each server that restarts, in order, and counts the Gateway API
+  definitions kept. Its steps, each checked before the next:
+  1. count the objects Serendip manages, the Gateway API definitions
+     included (Traefik's own Deployment, Service and ServiceLB DaemonSet
+     aren't Serendip's and aren't counted: they're what goes);
+  2. `claimDefinitions`: every Gateway API CRD K3s's chart owns (or
+     nobody owns) is marked `helm.sh/resource-policy: keep` and loses
+     Helm's ownership marks, so the uninstall keeps it;
+  3. `disableBundledIngress`, one step per control-plane member, the
+     primary last: the agent writes
+     `/etc/rancher/k3s/config.yaml.d/60-serendip-bundled-ingress.yaml`
+     and restarts K3s (about a minute; workloads keep running; on the
+     primary the Kubernetes API is down for that minute);
+  4. compare with step 1 (a missing definition stops the plan);
+  5. final check: K3s's uninstall of Traefik finished (it runs after
+     the primary's restart; up to the step's limit), the definitions
+     Serendip's alone, every member's settings the primary's.
+- **What's deleted:** Traefik and its own `traefik.io` CRDs, with
+  anything made from them (an IngressRoute someone wrote by hand).
+  Nothing in Serendip uses them. Gateways and HTTPRoutes are kept. The
+  plan takes no copy (RP-193): export what you made by hand first
+  (`k3s kubectl get ingressroutes.traefik.io -A -o yaml`).
+- **One plan at a time:** the runner starts a plan only when no other
+  is Running, so an HA plan approved alongside waits.
+- **After a failure, a new plan is proposed** while Traefik is still
+  there (spec 037 plan Amendment 1): every step is safe to repeat, and
+  the new plan waits for a person like the first. Fix what the failed
+  step names first. It's not proposed while the cluster is changing,
+  nor while a member is unhealthy.
+
+**By hand, when the plan stopped.** The plan's message names the step
+and the cluster's state. Every step is safe to repeat, so the usual way
+on is to fix what the step names (a server that didn't come back: its
+`journalctl -u k3s`) and apply the new plan the planner proposes; that
+also keeps Serendip's record of each member's settings current. If a
+server finishes on its own (its drop-in was written before a failed
+restart, and a later restart reads it), Traefik goes without a plan.
+To finish by hand instead, on the primary, as root:
+
+```sh
+# step 2, if it stopped there: claim the definitions K3s's chart owns, or nobody owns
+for c in $(k3s kubectl get crd -o name | grep 'gateway.networking.k8s.io$'); do
+  rel=$(k3s kubectl get $c -o jsonpath='{.metadata.annotations.meta\.helm\.sh/release-name}')
+  case "$rel" in ''|traefik-crd) ;; *) echo "skipping $c: release $rel"; continue ;; esac
+  k3s kubectl annotate $c helm.sh/resource-policy=keep meta.helm.sh/release-name- meta.helm.sh/release-namespace- --overwrite
+  k3s kubectl label $c app.kubernetes.io/managed-by-
+done
+```
+
+Then on each control-plane member not yet done, the primary last:
+
+```sh
+cat > /etc/rancher/k3s/config.yaml.d/60-serendip-bundled-ingress.yaml <<'YAML'
+disable+:
+  - traefik
+YAML
+systemctl restart k3s
+k3s kubectl get nodes        # the machine Ready again before the next
+```
+
+Check, on the primary: `k3s kubectl -n kube-system get
+helmchart,deploy,svc,pod | grep traefik` prints nothing (within a
+minute or two), and `k3s kubectl get crd | grep gateway.networking`
+lists the definitions as before. The primary's condition turns False at
+the Node reconciler's next pass.
+- **Recorded settings stay as before:** Serendip records a machine's
+  K3s settings from its agent's operations (adopt, and this plan's
+  step), so a machine changed by hand keeps its old record. A member
+  may show `SettingsDrift`, and a later server join would copy the
+  primary's old settings, Traefik on; the primary's condition would
+  then turn True again and the planner propose the plan again (RP-193).
+- **If a definition went missing** (step 4 stopped): the gateway
+  provider puts the definitions back from its pin at its next
+  re-ensure, and Serendip's Gateway and routes come back from their
+  reconcilers. A route made by hand is gone unless exported.
+
+**Putting Traefik back** (outside Serendip's support): on every
+control-plane member, delete the drop-in and restart `k3s`, one at a
+time. K3s re-installs its chart. If Serendip's Gateway API definitions
+are already there, K3s's `traefik-crd` chart can't adopt them and its
+installer crash-loops (the bug #515 case); Serendip doesn't fix that.
+The primary's condition turns True and the planner proposes the
+removal again; leave it unapproved.
+
 ### Losing the primary
 
 The primary runs `serendipd`, its store and the platform services
@@ -926,7 +1026,8 @@ The primary runs `serendipd`, its store and the platform services
 
 - **API:** `/v1/nodes` (with `/cordon`, `/uncordon`, `/rejectJoin`,
   `/revokeCredential`), `/v1/joininvitations` (and `/revoke`),
-  `/v1/topologyplans`, `GET /v1/availability`, and `POST /v1/approvals`
+  `/v1/topologyplans` (the HA, `PlanDown` and `removeBundledIngress`
+  plans), `GET /v1/availability`, and `POST /v1/approvals`
   with the verbs `join`, `drain`, `remove`, `apply`. Authorization:
   `authorization.md` (spec 031 rows).
 - **CLI and MCP:** `docs/cli-and-mcp.md` (`serendip node …`, `serendip

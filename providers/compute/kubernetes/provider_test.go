@@ -361,11 +361,12 @@ func TestManagedObjectsAndMissing(t *testing.T) {
 	f := &fakeAPI{lists: map[string]string{
 		"/api/v1/namespaces": `{"metadata":{"name":"openbao","uid":"n1"}},{"metadata":{"name":"default","uid":"n2"}},` +
 			`{"metadata":{"name":"dp-app","uid":"n3","labels":{"openchoreo.dev/project":"app"}}}`,
-		"/apis/apps/v1/deployments":      pod("openbao", "bao", `,"uid":"d1"}`) + "," + pod("default", "x", `,"uid":"d2"}`) + "," + pod("dp-app", "web", `,"uid":"d3","labels":{"openchoreo.dev/component":"web"}}`),
-		"/apis/apps/v1/statefulsets":     ``,
-		"/apis/apps/v1/daemonsets":       pod("kube-system", "cilium", `,"uid":"ds1"}`),
-		"/api/v1/services":               pod("default", "kubernetes", `,"uid":"s1"}`),
-		"/api/v1/persistentvolumeclaims": pod("dp-app", "data", `,"uid":"c1"}`), // no label: its namespace counts
+		"/apis/apps/v1/deployments":                               pod("openbao", "bao", `,"uid":"d1"}`) + "," + pod("default", "x", `,"uid":"d2"}`) + "," + pod("dp-app", "web", `,"uid":"d3","labels":{"openchoreo.dev/component":"web"}}`),
+		"/apis/apps/v1/statefulsets":                              ``,
+		"/apis/apiextensions.k8s.io/v1/customresourcedefinitions": ``,
+		"/apis/apps/v1/daemonsets":                                pod("kube-system", "cilium", `,"uid":"ds1"}`),
+		"/api/v1/services":                                        pod("default", "kubernetes", `,"uid":"s1"}`),
+		"/api/v1/persistentvolumeclaims":                          pod("dp-app", "data", `,"uid":"c1"}`), // no label: its namespace counts
 		"/api/v1/persistentvolumes": `{"metadata":{"name":"pv-1","uid":"v1"},"spec":{"claimRef":{"namespace":"dp-app","name":"data"}}},` +
 			`{"metadata":{"name":"pv-2","uid":"v2"},"spec":{"claimRef":{"namespace":"default","name":"other"}}}`,
 	}}

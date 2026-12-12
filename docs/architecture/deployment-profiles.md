@@ -24,7 +24,9 @@ implemented in this repo. Treat them as roadmap, not shipped.
 Single machine (reference: one T470, 16-32GB RAM). Everything on one node:
 Serendip control plane, Thunder, OpenBao, cert-manager, kgateway, Cilium,
 OpenTelemetry, local-path storage, OpenChoreo, lightweight observability
-backend.
+backend. K3s's bundled Traefik is off (spec 037; about 20–24 MiB at idle
+in `profiles/edge-1/bench/002-edge1-footprint.md`): external routes go
+through kgateway, and K3s's ServiceLB stays for LoadBalancer Services.
 
 Explicitly **not** available: HA of any kind, distributed storage, VM
 infrastructure. The UI reports this honestly (constitution 6) — e.g. a
@@ -177,6 +179,18 @@ Concrete behavior:
   failed step stops the plan `Failed` with the step, the cluster's state
   and the backup's path; nothing is undone automatically
   (`operations.md`, "Restore after a failed datastore conversion").
+- **The bundled ingress controller's removal** (spec 037, goal
+  `removeBundledIngress`): proposed when the primary's `BundledIngress`
+  condition is True (a cluster set up before spec 037), beside the other
+  plans; it doesn't supersede them, and the runner starts one plan at a
+  time. Steps: snapshot (the Gateway API definitions counted too),
+  `claimDefinitions`, `disableBundledIngress` on each control-plane
+  member with the primary last, compare, final check (the uninstall
+  finished, the definitions Serendip's alone, every member's settings
+  the primary's). `operations.md`, "The bundled ingress controller".
+- **Settings a server join copies** are the primary's latest reported
+  ones (its adoption, or this plan's step on it), so a member that joins
+  after the removal gets `--disable=traefik` too.
 
 ## Availability per layer
 

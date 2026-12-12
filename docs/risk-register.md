@@ -213,6 +213,8 @@ purpose), **Closed** (fixed).
 | RP-190 | A machine's memory minimum allows an eighth under its size | Correctness | Accepted | Spec 031 T026 |
 | RP-191 | Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host | Correctness | Accepted | Spec 031 T026 |
 | RP-192 | The HA plan restarts every workload once, after the datastore conversion | Availability | Accepted | Spec 031 T030 (Amendment 2) |
+| RP-193 | Removing the bundled ingress controller: no copy of objects, by-hand finishes leave stale settings | Safety and correctness | Accepted | Spec 037 plan, T007 |
+| RP-194 | The bundled Traefik's cost, and what its removal frees: measured, the K3s restart not separable | Footprint | Mitigated | Spec 037 T008, T009 |
 | RP-195 | Cilium nodes accept packets with a local source address (`accept_local=1`), so L7 policies work beside Tailscale | Security | Accepted | Bug #527, 2026-12-12 |
 | RP-196 | A plan's join that failed waits 5 more minutes for the cluster to show the machine before its step fails | Availability | Accepted | Spec 031 T028 (F10), 2026-12-12 |
 | RP-197 | `AddressChanged` compares the agent's reported addresses with the cluster's, so an address the agent doesn't report could read as a change | Correctness | Accepted | Spec 031 T028 (F9), 2026-12-12 |
@@ -5119,6 +5121,72 @@ The text below is the T013 record.
 - **Revisit:** if K3s fixes the conversion upstream (the copy keeping
   the old revisions, or a compaction that forces clients to list again),
   the step can be dropped for the fixed versions.
+
+## RP-193 — Removing the bundled ingress controller: no copy of objects, by-hand finishes leave stale settings
+
+- **Kind:** safety and correctness. **Status:** Accepted, 2026-12-12
+  (spec 037 plan, Risks; T007).
+- **What:** the `removeBundledIngress` plan turns K3s's bundled Traefik
+  off on every control-plane member, and K3s's uninstall then removes
+  its charts (`operations.md`, "The bundled ingress controller").
+  - **No copy is taken.** The Gateway API definitions survive only
+    through the `helm.sh/resource-policy: keep` mark the plan's
+    `claimDefinitions` step sets first (spec 037 T001: kept, same UIDs,
+    on K3s v1.36.4). If a K3s or Helm change ignored it, every Gateway
+    and route would go with their definitions: the snapshot and
+    comparison stop the plan at once, naming them; the gateway provider
+    re-creates the definitions from its pin and Serendip's own Gateway
+    and routes come back from their reconcilers, but a route a person
+    made by hand is lost. Traefik's own `traefik.io` CRDs (31 in T001)
+    are deleted by design, with anything made from them. A full export
+    would outgrow a plan's status; the approval's preview and
+    `operations.md` say to export first.
+  - **By-hand finishes leave stale settings.** Serendip records a
+    member's K3s settings from its agent's operations (`adopt` and the
+    plan's `disableBundledIngress`), not from a fresh read each time.
+    A member finished by hand keeps its old record: it can show
+    `SettingsDrift`, and a later server join copies the primary's old
+    settings, Traefik on, which brings Traefik back. The primary's
+    condition then turns True and the planner proposes the removal
+    again (the join changed the machines), so it ends removed, after a
+    second plan.
+  - **Re-proposed after a failure** (plan Amendment 1, from T008's
+    F1): a stopped plan was at first not proposed again until the
+    machines changed, while its own message said to apply a new one; on
+    Google Cloud, Traefik came back and no plan followed. Now a new plan
+    is proposed while the controller is present, and it waits for a
+    person. Applying it records each member's settings, so the usual
+    way on no longer leaves them stale; only a by-hand finish does.
+  - **Seen in T008** (Google Cloud, one machine): a server that didn't
+    come back (a bad K3s config, criterion 8) finished on its own once
+    fixed, because its drop-in was written before the failed restart.
+    Its record was still right there only because an earlier plan had
+    recorded `disable=traefik`. A first-time failure on that step leaves
+    the record without it until the new plan runs.
+- **Revisit:** if a by-hand finish happens in practice (T009 or a
+  user's cluster), give the agent a way to report its settings again
+  (a heartbeat field or a no-op operation) so records follow the
+  machine; and if K3s changes how it uninstalls a disabled addon
+  (re-check `keep` on each K3s bump, ADR 0001's pin).
+
+## RP-194 — The bundled Traefik's cost, and what its removal frees
+
+- **Kind:** footprint. **Status:** Mitigated, 2026-12-12 (spec 037:
+  new installs never run it; `removeBundledIngress` removes it).
+- **What:** K3s's bundled Traefik ran on every install before spec 037,
+  unused (Serendip routes through kgateway). Measured (constitution 4):
+  - **Google Cloud** (T008, e2-medium): Traefik's pod 19–24 MiB, its
+    ServiceLB pods ~0; the machine running it 153 MiB lower after.
+  - **The L480** (T009, 12 days' uptime): the pod 36 MiB, 25
+    `traefik.io` CRDs. Working set 4038–4130 MiB before, 3458–3748 MiB
+    after (10 samples over 10 min); `k3s-server` RSS 1707–1731 before,
+    1084–1174 after. That drop is mostly K3s's own memory, which any
+    restart after a long uptime resets: the removal's own share is the
+    pod's 36 MiB plus the CRDs' cost on the API server (RP-046 measured
+    CRDs' cost there), not separable in this run.
+  - `profiles/edge-1/bench/results/2026-12-12-spec037-l480/`.
+- **Revisit:** sample the L480's `k3s-server` RSS again at a similar
+  uptime (about 12 days after 2026-12-12) to settle the removal's share.
 
 ## RP-195 — Cilium nodes accept packets with a local source address
 

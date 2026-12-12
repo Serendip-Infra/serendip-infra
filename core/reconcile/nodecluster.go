@@ -42,7 +42,10 @@ type NodeCluster interface {
 	// machine's disk, by their claims.
 	LocalVolumes(ctx context.Context, name string) ([]VolumeRef, error)
 	// ManagedObjects snapshots the cluster objects Serendip manages, for
-	// the HA plan's before/after check (plan decision 11, steps 1 and 4).
+	// the HA plan's before/after check (plan decision 11, steps 1 and 4)
+	// and the bundled ingress controller's removal (spec 037). The
+	// bundled controller's own objects are never in it: they aren't
+	// Serendip's, and its removal deletes them.
 	ManagedObjects(ctx context.Context) (Snapshot, error)
 	// PlatformWorkloads are the platform packages' workloads and the
 	// machines their running replicas are on.
@@ -79,6 +82,30 @@ type NodeCluster interface {
 	// The result is valid only when err is nil. The caller's record of
 	// the pass (the plan's step) is the audit trail of its writes.
 	RefreshWatchers(ctx context.Context, since time.Time) (WatchRefresh, error)
+	// BundledIngress reports what's left of the ingress controller the
+	// cluster's distribution bundles, which Serendip doesn't use (spec
+	// 037): its install records, workload, Service, the load balancer's
+	// workload for that Service, and installer pods.
+	// A cluster whose distribution bundles none reports nothing.
+	BundledIngress(ctx context.Context) (BundledIngress, error)
+	// ClaimGatewayDefinitions makes Serendip the gateway definitions'
+	// only owner (spec 037): each is marked to be kept when another
+	// owner's install is removed, and loses that owner's claim. It
+	// returns how many it changed; repeating it changes none. Only the
+	// bundled controller's claim is taken over; another owner's is left.
+	// The calling plan step is the audit record of its writes.
+	ClaimGatewayDefinitions(ctx context.Context) (int, error)
+}
+
+// BundledIngress is what's left of the bundled ingress controller.
+type BundledIngress struct {
+	Present bool
+	// Parts are its remaining objects, as "Kind namespace/name", sorted.
+	Parts []string
+	// Definitions counts the gateway definitions in the cluster, which
+	// its removal keeps (the apply approval's preview names the count);
+	// 0 when nothing is present or they couldn't be counted.
+	Definitions int
 }
 
 // WatchRefresh is one RefreshWatchers pass.

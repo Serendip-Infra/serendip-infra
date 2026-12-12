@@ -96,12 +96,31 @@ shared by every consumer in the cluster. A cluster set up under spec 011
 (v1.3.0) gets upgraded to v1.6.1 on the next `serendipd` start, and the
 safe-upgrades policy is installed alongside.
 
+**Serendip is their only owner (spec 037).** K3s v1.36's bundled Traefik
+installs the same definitions through its `traefik-crd` Helm chart. If it
+ran first, Helm owned them (a K3s upgrade could change their version); if
+Serendip ran first, K3s's chart crash-looped (bug #515). So:
+- New installs turn Traefik off before K3s installs (`bootstrap-agent.md`).
+- An existing cluster that still has it shows a `BundledIngress` condition
+  on its primary Node, and the topology plan `removeBundledIngress` (a
+  person approves it) takes it away. Its `claimDefinitions` step
+  (`ClaimGatewayDefinitions` in the Compute provider) adds
+  `helm.sh/resource-policy: keep` to every `gateway.networking.k8s.io` CRD
+  K3s's chart owns, or that nobody owns, and removes the chart's Helm
+  ownership marks (`meta.helm.sh/release-name`, `-namespace`,
+  `app.kubernetes.io/managed-by`); another release's definitions are left
+  alone. Then K3s's uninstall of Traefik keeps them and every Gateway and
+  route made from them (`operations.md`, "The bundled ingress controller").
+- `EnsureCRDs`' rules above don't change. A bundle newer than kgateway
+  supports is left as it is.
+
 ## Exposure and addressing
 
 The Gateway's Envoy Service is a **NodePort, default 30080**
 (`SERENDIP_GATEWAY_NODE_PORT`, must be in 30000-32767; invalid values fail
-startup). K3s keeps Traefik and ServiceLB on node ports 80/443 (spec 005); a
-NodePort never touches them. So the port overlap is resolved by not contending:
+startup). K3s's ServiceLB holds node ports 80/443 for LoadBalancer Services
+(spec 005); a NodePort never touches it. (K3s's bundled Traefik used them too
+until spec 037 turned it off; below.) So the port overlap is resolved by not contending:
 **no `agent/bootstrap` change and no migration. Already-bootstrapped clusters
 need nothing.** The same mechanism works on kind (via `extraPortMappings` of
 the nodePort) and on K3s.
@@ -264,8 +283,10 @@ higher.
 Earlier one-off reading (dev machine, Docker Desktop, 8 GB): kgateway
 controller about 50 MB, Envoy proxy about 19 MB, about 70 MB and about 1% CPU
 idle in total. The whole kind node idled at about 1.67 GiB with the full
-stack; `serendipd` about 21 MB. Traefik still idles unused on K3s. Details in
-ADR 0011.
+stack; `serendipd` about 21 MB. Details in ADR 0011. Since spec 037 K3s's
+bundled Traefik no longer runs: its pod used 19–24 MiB on Google Cloud
+and 36 MiB on the L480, plus its 25–31 `traefik.io` CRDs on the API
+server (spec 037 T008, T009; RP-194).
 
 ## Not done / deferred
 
@@ -275,8 +296,8 @@ ADR 0011.
 - API management (auth, rate limiting, analytics); multiple Gateways,
   per-Application or per-Environment gateways; a bring-your-own (`external`)
   gateway provider; non-HTTP (TCP/UDP) exposure; gateway HA.
-- Disabling Traefik to serve on 80/443 through a LoadBalancer Service (needs a
-  migration story for existing clusters).
+- Serving on 80/443 through a LoadBalancer Service (spec 034, HTTPS).
+  Traefik, which held them, is off since spec 037; ServiceLB stays.
 - A `Gateway` resource kind. (~~Live repair~~: since spec 014 the
   foundations loop restores a deleted or edited Gateway within the re-ensure
   interval.)

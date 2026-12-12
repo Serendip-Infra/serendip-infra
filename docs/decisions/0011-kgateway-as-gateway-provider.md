@@ -1,6 +1,7 @@
 # ADR 0011: kgateway as the default Gateway provider
 
-Status: Accepted
+Status: Accepted; amended 2026-12-12 (spec 037: K3s's bundled Traefik
+disabled, see "Amendment" below)
 Date: 2026-10-11
 
 ## Context
@@ -88,13 +89,15 @@ sources.
      no migration for existing clusters, and the same mechanism on kind
      (via `extraPortMappings`) and on K3s.
    - Serving on 80/443 by disabling Traefik is a deliberate later step,
-     with its own migration story.
+     with its own migration story. (Spec 037 disabled Traefik, for other
+     reasons; serving on 80/443 is still spec 034's. See "Amendment".)
 
 ## Consequences
 
 - External URLs carry the NodePort (`…:30080`).
-- Traefik keeps running unused on K3s installs, a known footprint cost to
-  weigh in the T470 benchmark.
+- ~~Traefik keeps running unused on K3s installs, a known footprint cost
+  to weigh in the T470 benchmark.~~ Since spec 037 it doesn't run (see
+  "Amendment").
 - Every kgateway minor narrows its supported Gateway API range, so
   upgrading kgateway can force another CRD bump. Pin both together and
   bump them in the same change.
@@ -123,6 +126,56 @@ Fallbacks:
 OpenChoreo only needs a conformant Gateway it can reference by name. A
 swap means changing this provider and the component types' expectations
 of the class name, not the Application Platform design.
+
+## Amendment (spec 037, 2026-12-12): K3s's bundled Traefik disabled
+
+**Why.** Two owners of the Gateway API definitions (bug #515, found in
+spec 031's T030). K3s v1.36's `traefik-crd` chart installs the Gateway
+API CRDs too, and whichever goes first wins:
+- **Serendip first** (a fresh primary): K3s's Helm install refuses CRDs
+  it didn't create, and Traefik's two installer pods crash-loop in
+  `kube-system` for the cluster's life.
+- **Traefik first** (the L480): the definitions kgateway depends on
+  belong to a Helm release Serendip doesn't control, and a K3s upgrade
+  with a new chart could move their version out of kgateway's narrow
+  range.
+Traefik also serves nothing here (routes go through the Gateway
+capability's NodePort) and costs memory on every primary
+(constitution 4). Which case an install lands in was down to timing.
+
+**Decided:**
+1. **Traefik is off on every Serendip server.** One K3s config drop-in,
+   `/etc/rancher/k3s/config.yaml.d/60-serendip-bundled-ingress.yaml`
+   (`disable+: [traefik]`), written by `serendip-agent bootstrap` before
+   K3s installs. A machine that joins as a control-plane member copies
+   the primary's settings, so it gets `--disable=traefik` too.
+2. **Existing clusters migrate once, through a topology plan** with the
+   goal `removeBundledIngress`, which a person approves
+   (`deployment-profiles.md`, `operations.md` "The bundled ingress
+   controller"). It first marks the Gateway API CRDs
+   `helm.sh/resource-policy: keep` and removes K3s's chart's Helm
+   ownership from them, then turns Traefik off on each control-plane
+   member (the primary last), so K3s's uninstall keeps the definitions
+   and every object made from them.
+3. **Serendip is the Gateway API definitions' only owner.** The install
+   rules above are unchanged (create what's missing, upgrade an older
+   bundle, never downgrade a newer one). Another release's definitions
+   (not K3s's chart) are left alone.
+4. **The primary Node reports a cluster that still runs it** (condition
+   `BundledIngress`), read from the cluster, so clusters set up before
+   spec 037 are found.
+
+**Unchanged:** the Gateway stays a NodePort (30080). ServiceLB stays
+enabled for other LoadBalancer Services. Serving on 80/443 is spec 034's
+(HTTPS). Serendip doesn't install or manage Traefik; someone who wants
+it back re-enables it by hand, outside Serendip's support
+(`operations.md`). Checked live in spec 037's T001 on K3s v1.36.4: the
+uninstall kept the 8 Gateway API CRDs and the GatewayClass, Gateway and
+HTTPRoute with their UIDs, and deleted Traefik's own 31 `traefik.io`
+CRDs (RP-193). The footprint saved, measured in spec 037's T008 and
+T009: Traefik's pod 19–24 MiB (Google Cloud) and 36 MiB (the L480), plus
+its CRDs' cost on the API server (RP-194,
+`profiles/edge-1/bench/results/2026-12-12-spec037-l480/`).
 
 ## Measured footprint
 

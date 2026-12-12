@@ -273,6 +273,8 @@ func printBootstrapPlan(opts bootstrap.InstallOptions, uninstall bool) {
 		fmt.Printf("Would first write %s (K3s's Helm controller installs it):\n", p)
 		fmt.Print(string(manifests[p]))
 	}
+	fmt.Printf("Would first write %s (K3s's bundled Traefik stays off):\n", bootstrap.BundledIngressDropIn)
+	fmt.Print(string(bootstrap.BundledIngressConfig))
 	if opts.CNI == bootstrap.CNICilium {
 		fmt.Printf("Would first write %s and apply it:\n", bootstrap.CiliumSysctlPath)
 		fmt.Print(string(bootstrap.CiliumSysctlFile()))

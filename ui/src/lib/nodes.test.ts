@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NodeResource, TopologyPlan } from "../api/types";
-import { formatBytes, healthWords, isMember, joinChoices, removeRefusal, stepWords, toleranceText } from "./nodes";
+import { bundledIngressNote, formatBytes, healthWords, planActionWord, planGoalWord, isMember, joinChoices, removeRefusal, stepWords, toleranceText } from "./nodes";
 import { conditionText } from "./alerts";
 
 const at = "2026-12-11T10:00:00Z";
@@ -56,6 +56,20 @@ describe("nodes", () => {
     };
     expect(stepWords(p, p.spec.steps[0]!).word).toBe("Failed");
     expect(stepWords(p, p.spec.steps[1]!).word).toBe("Not run");
+  });
+
+  it("says the bundled ingress controller only on the primary, from the server's condition", () => {
+    const present = [{ type: "BundledIngress", status: "True" as const, reason: "Present", lastTransitionTime: at }];
+    expect(bundledIngressNote(node({ primary: true, conditions: present }))).toMatch(/bundled ingress controller/);
+    expect(bundledIngressNote(node({ conditions: present }))).toBeUndefined();
+    expect(bundledIngressNote(node({ primary: true, conditions: [{ ...present[0]!, status: "False" }] }))).toBeUndefined();
+    expect(bundledIngressNote(node({ primary: true }))).toBeUndefined();
+  });
+
+  it("names spec 037's goal and steps", () => {
+    expect(planGoalWord.removeBundledIngress).toMatch(/bundled ingress/);
+    expect(planActionWord.claimDefinitions).toMatch(/gateway definitions/);
+    expect(planActionWord.disableBundledIngress).toMatch(/off/);
   });
 
   it("words a nodeHealth condition", () => {

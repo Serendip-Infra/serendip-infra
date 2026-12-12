@@ -40,6 +40,31 @@ type fakeNodeCluster struct {
 	refreshDNS   reconcile.DNSCheck
 	refreshErr   error
 	refreshSince []time.Time
+	// The bundled ingress controller (spec 037): what's left of it, an
+	// error, the claims asked, and how many definitions each claim
+	// changes (0 once the list runs out).
+	bundled      reconcile.BundledIngress
+	bundledErr   error
+	claimErr     error
+	claims       int
+	claimChanges []int
+}
+
+func (c *fakeNodeCluster) BundledIngress(context.Context) (reconcile.BundledIngress, error) {
+	return c.bundled, c.bundledErr
+}
+
+func (c *fakeNodeCluster) ClaimGatewayDefinitions(context.Context) (int, error) {
+	c.claims++
+	if c.claimErr != nil {
+		return 0, c.claimErr
+	}
+	if len(c.claimChanges) == 0 {
+		return 0, nil
+	}
+	n := c.claimChanges[0]
+	c.claimChanges = c.claimChanges[1:]
+	return n, nil
 }
 
 func (c *fakeNodeCluster) RefreshWatchers(_ context.Context, since time.Time) (reconcile.WatchRefresh, error) {

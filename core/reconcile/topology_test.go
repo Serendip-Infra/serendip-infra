@@ -30,6 +30,10 @@ type planFixture struct {
 	// dropOnConvert makes the conversion lose an object; dropOnFinal
 	// loses a Deployment before the final check.
 	dropOnConvert, dropOnFinal bool
+	// Spec 037: dropOnDisable makes turning the bundled ingress
+	// controller off lose an object; ingressStays keeps the controller
+	// after the primary's turn (its uninstall never finishes).
+	dropOnDisable, ingressStays bool
 	// tick moves the clock on each of drive's rounds (a failed join's
 	// grace only runs out as time passes).
 	tick time.Duration
@@ -163,6 +167,14 @@ func (f *planFixture) outcome(op resource.NodeOperation) agentOutcome {
 		return agentOutcome{result: map[string]string{"clusterVersion": joinVersion, "clusterName": owner.Metadata.Name}}
 	case resource.OpLeave:
 		return agentOutcome{result: map[string]string{"leftovers": "none"}}
+	case resource.OpDisableBundledIngress:
+		if f.dropOnDisable {
+			f.cluster.objects = slices.DeleteFunc(f.cluster.objects, func(o reconcile.ObjectRef) bool { return o.Kind == "Namespace" })
+		}
+		if owner.Status.Primary && !f.ingressStays {
+			f.cluster.bundled = reconcile.BundledIngress{}
+		}
+		return agentOutcome{result: map[string]string{"settings": migratedSettings}}
 	}
 	return agentOutcome{}
 }

@@ -211,7 +211,7 @@ export interface InvitationCreated {
   commandNote?: string;
 }
 
-export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck";
+export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck" | "claimDefinitions" | "disableBundledIngress";
 export type PlanPhase = "Proposed" | "Approved" | "Running" | "Succeeded" | "Failed" | "Superseded";
 export interface PlanStep {
   n: number;
@@ -222,7 +222,7 @@ export interface PlanStep {
   check: string;
 }
 export interface TopologyPlanSpec {
-  goal: "ha" | "oddMembers";
+  goal: "ha" | "oddMembers" | "removeBundledIngress";
   steps: PlanStep[];
   inventoryVersion: string;
 }

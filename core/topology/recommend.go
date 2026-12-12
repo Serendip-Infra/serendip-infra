@@ -57,6 +57,10 @@ type Inventory struct {
 	// Version identifies the inventory a plan was made from, so a plan
 	// made from an older one is seen as stale.
 	Version string
+	// BundledIngress is whether the cluster's bundled ingress controller,
+	// which Serendip doesn't use, is present (spec 037). It isn't part of
+	// Version: its removal shouldn't supersede the other plans.
+	BundledIngress bool
 }
 
 // Recommendation is the planner's answer for one machine asking to join.

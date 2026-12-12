@@ -62,6 +62,7 @@ Last updated: 2026-12-11.
 | The Compute provider's drain (`providers/compute/kubernetes`: cordon, one eviction pass, local volumes, workload placement, a managed-object snapshot) | `kubectl drain` and client-go's `drain` package do the same, but client-go is a dependency (and an ADR) for a few REST calls, and shelling out to `kubectl` needs a binary on the host and reports in text. The Eviction API itself is adopted: it keeps PodDisruptionBudgets | Spec 031 T017, RP-183 |
 | Node enrolment and the resident agent (`JoinInvitation`, the node credential and Node Agent role, `NodeOperation`, the agent channel, `serendip-agent join`/`run`) | Azure Arc's model (an onboarding script, a role to onboard, a pulling agent with a per-machine identity) on Serendip's own RBAC, approvals and audit; no off-the-shelf agent knows them. Standard library only | Spec 031, ADR 0029 |
 | The topology planner and plan runner (`core/topology`, `TopologyPlan`) | Recommendations, the HA and `PlanDown` plans and availability per layer as pure functions; a plan runs one checked step at a time through the agents. Nothing upstream plans K3s's control-plane membership | Spec 031 plan decisions 11 and 14, RP-186 |
+| Removing K3s's bundled Traefik from a running cluster (the `removeBundledIngress` plan, `ClaimGatewayDefinitions`, the agent's `disableBundledIngress`) | K3s's own `--disable` and its addon uninstall are adopted; built: the claim of the Gateway API definitions before the uninstall (Helm's `keep` policy, ownership marks removed), the per-member restart as plan steps, the checks | Spec 037, ADR 0011 amendment, RP-193 |
 | The agent's server join, datastore backup and conversion (`agent/ops`) | K3s's own installer and `cluster-init` restart are adopted; built: the stop-copy-start backup with a manifest, and the checks that the join really joined (T001: an empty token starts a second one-node cluster that looks healthy) | Spec 031 T015, RP-182 |
 
 ## Adopted (other projects, integrated)
@@ -163,6 +164,8 @@ Last updated: 2026-12-11.
 | Promoting a worker to server in place | Drain, uninstall, delete the node record, join as a member | Not documented by K3s; the reinstall joined in 23 s in T001 | Spec 031 T001, RP-174 |
 | Rancher's cluster registration for adding nodes | Serendip's own join flow on K3s | A heavy component for one cluster at this size; Rancher stays a `standard-5`-and-later option (`deployment-profiles.md`) | ADR 0029 |
 | client-go's `drain` package or `kubectl drain` | The Compute provider's own eviction pass | A dependency or a host binary for a few REST calls (above) | Spec 031 T017 |
+| Keeping K3s's bundled Traefik (ADR 0011's original choice), or letting its `traefik-crd` chart own the Gateway API definitions | Traefik off; Serendip the definitions' only owner | Two owners: whichever went first won, so an install was down to timing (bug #515), and a K3s upgrade could move the definitions under kgateway. Traefik also served nothing here, at 20–24 MiB idle | Spec 037, ADR 0011 amendment |
+| A new migration mechanism (a one-off job or a dedicated reconciler) for removing it | A topology plan with a new goal | Spec 031's plans already give a person's approval, one checked step at a time, a safe stop and every interface | Spec 037 plan decision 1 |
 
 ## Open (decided later)
 

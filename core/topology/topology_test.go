@@ -487,3 +487,75 @@ func TestHostPrefixesOnCloudNetworks(t *testing.T) {
 		t.Errorf("PlanHA on /32 addresses: %v", err)
 	}
 }
+
+func stepList(spec resource.TopologyPlanSpec) string {
+	var out []string
+	for _, s := range spec.Steps {
+		out = append(out, strings.TrimSpace(string(s.Action)+" "+s.NodeID))
+	}
+	return strings.Join(out, ", ")
+}
+
+// Spec 037: one step per control-plane member, the primary last; workers
+// have no step.
+func TestPlanRemoveBundledIngress(t *testing.T) {
+	tests := []struct {
+		name string
+		inv  topology.Inventory
+		want string
+	}{
+		{name: "one machine", inv: oneNode(),
+			want: "snapshotObjects, claimDefinitions, disableBundledIngress l480, compareObjects, finalCheck"},
+		{name: "a worker has no step", inv: twoNodes(),
+			want: "snapshotObjects, claimDefinitions, disableBundledIngress l480, compareObjects, finalCheck"},
+		{name: "three members, the primary last", inv: func() topology.Inventory {
+			inv := threeMembers()
+			inv.Nodes = append(inv.Nodes, node("a-worker", resource.NodeRoleWorker, "10.10.0.5/24", 8, "ssd"))
+			// The primary listed in the middle: order is by role, then ID.
+			inv.Nodes[0], inv.Nodes[1] = inv.Nodes[1], inv.Nodes[0]
+			return inv
+		}(),
+			want: "snapshotObjects, claimDefinitions, disableBundledIngress n2, disableBundledIngress n3, disableBundledIngress l480, compareObjects, finalCheck"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.inv.BundledIngress = true
+			spec, err := topology.PlanRemoveBundledIngress(tt.inv)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := stepList(spec); got != tt.want {
+				t.Errorf("steps\n got %s\nwant %s", got, tt.want)
+			}
+			if spec.Goal != resource.PlanGoalRemoveBundledIngress || spec.InventoryVersion != tt.inv.Version {
+				t.Errorf("goal %s, version %s", spec.Goal, spec.InventoryVersion)
+			}
+			if err := resource.ValidateTopologyPlan(resource.Metadata{Name: "p"}, spec); err != nil {
+				t.Errorf("invalid: %v", err)
+			}
+		})
+	}
+}
+
+func TestPlanRemoveBundledIngressRefusals(t *testing.T) {
+	if _, err := topology.PlanRemoveBundledIngress(oneNode()); !errors.Is(err, topology.ErrNothingToPlan) {
+		t.Errorf("absent: %v", err)
+	}
+	inv := threeMembers()
+	inv.BundledIngress = true
+	inv.Nodes[2].Healthy = false
+	if _, err := topology.PlanRemoveBundledIngress(inv); !errors.Is(err, topology.ErrRefused) || !strings.Contains(err.Error(), "n3") {
+		t.Errorf("an unhealthy member: %v", err)
+	}
+	// An unhealthy worker doesn't matter: it has no step.
+	inv = twoNodes()
+	inv.BundledIngress = true
+	inv.Nodes[1].Healthy = false
+	if _, err := topology.PlanRemoveBundledIngress(inv); err != nil {
+		t.Errorf("an unhealthy worker: %v", err)
+	}
+	inv = topology.Inventory{Nodes: []topology.NodeView{node("n2", resource.NodeRoleControlPlane, "10.10.0.3/24", 8, "ssd")}, BundledIngress: true}
+	if _, err := topology.PlanRemoveBundledIngress(inv); !errors.Is(err, topology.ErrRefused) {
+		t.Errorf("no primary: %v", err)
+	}
+}
