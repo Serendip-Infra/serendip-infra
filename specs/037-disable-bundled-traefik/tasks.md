@@ -1,0 +1,137 @@
+# Tasks: Spec 037, disable K3s's bundled Traefik
+
+Status: Approved with `plan.md`, 2026-12-12 ("approve").
+
+[P] parallel-safe with the task before; [A] subagent-eligible (tests,
+docs). Every task's Verify line runs before it's marked done.
+
+### T001: POC on a throwaway VM
+
+- **Do:** one Google Cloud VM (T002 of spec 031's scripts, `small3-1`
+  only). Case A, Traefik first: bootstrap K3s v1.36.4 as today, wait for
+  Traefik, install the Gateway API objects Serendip makes (a Gateway, an
+  HTTPRoute), then by hand what the plan will do: `keep` and the Helm
+  ownership removed on the Gateway API CRDs, the drop-in
+  (`disable+: [traefik]`), K3s restarted. Case B, Serendip first: a
+  fresh K3s, the Gateway API CRDs applied before Traefik's chart runs
+  (its installer crash-loops), then the drop-in and a restart. Case C:
+  a new K3s with the drop-in written before the install.
+- **Files:** `verification.md`.
+- **Verify:** recorded for each case: the Gateway API CRDs and objects
+  kept with the same UIDs (A); the `traefik.io` CRDs' fate; Traefik's
+  HelmCharts, Deployment, Service, ServiceLB pods and installer pods
+  gone, and how long the uninstall took (A, B); no Traefik ever (C);
+  the agent's settings reader (`agent/ops` settings, run on the VM)
+  showing `disable=traefik`. Teardown leaves nothing billable. A
+  surprise changes `plan.md` (an amendment) before T002.
+
+### T002: Resource types
+
+- **Do:** `PlanGoalRemoveBundledIngress`; actions `claimDefinitions`
+  (cluster-wide) and `disableBundledIngress` (per Node), in the
+  validator's lists; `OpDisableBundledIngress` (no params);
+  `NodeConditionBundledIngress`.
+- **Files:** `core/resource/topologyplan.go`, `nodeoperation.go`, the
+  Node condition's file, tests.
+- **Verify:** `go test ./core/resource/` passes, with cases for the new
+  goal, both actions' Node rules, and the operation's validation.
+
+### T003 [P]: The Compute provider
+
+- **Do:** `NodeCluster.BundledIngress` and `ClaimGatewayDefinitions`
+  in core's interface; their Kubernetes implementation
+  (`providers/compute/kubernetes/ingress.go`): the parts read from the
+  cluster (HelmCharts `traefik`, `traefik-crd`, the Deployment and
+  Service, installer pods); the claim as merge patches (`keep` added,
+  Helm's annotations and label removed), on the CRDs and the
+  safe-upgrades policy and binding, idempotent. `managedKinds` gains the
+  Gateway API CRDs and objects (any namespace; an absent CRD skipped).
+- **Files:** `core/reconcile/nodecluster.go`,
+  `providers/compute/kubernetes/ingress.go`, `provider.go`, tests; the
+  core test fake.
+- **Verify:** `go test ./providers/compute/... ./core/reconcile/`
+  passes: present / absent / installer-only; the claim's patches, and a
+  second claim changing nothing; the snapshot with and without the
+  Gateway API.
+
+### T004 [P]: The agent: the operation and the bootstrap
+
+- **Do:** the `disableBundledIngress` handler (refused on a worker;
+  writes the drop-in; restarts K3s unless already in effect; waits for
+  the unit and Node Ready; returns `settings`); its verify. The
+  bootstrap writes the same drop-in before installing K3s.
+- **Files:** `agent/ops/`, `agent/bootstrap/`, tests.
+- **Verify:** `go test ./agent/...` passes: the file's content; a
+  worker refused; no restart when already in effect; the result's
+  settings include `disable=traefik`; the bootstrap writes the file
+  before the install runs.
+
+### T005: The plan and the planner
+
+- **Do:** `core/topology.PlanRemoveBundledIngress` (steps as decision
+  4, members in order, the primary last); the inventory's
+  `BundledIngress`; the planner proposing it (decision 3); the runner's
+  steps (`claimDefinitions`, `disableBundledIngress`, `finalCheck` by
+  goal) and their `clusterState`; the one-plan-at-a-time guard in
+  `start`; `reportedSettings` following the latest report; the primary
+  Node's `BundledIngress` condition (the Node reconciler).
+- **Files:** `core/topology/`, `core/reconcile/topology.go`, `node.go`,
+  tests.
+- **Verify:** `go test ./core/...` passes: one machine and three
+  members (each a step, the primary last); a failure at each step stops
+  the plan with its state; the final check waits for the uninstall,
+  then fails after the timeout; not proposed when absent, nor again
+  after a failure; a second approved plan waits for the first; a server
+  join after the migration carries `disable=traefik`; the condition on
+  the primary only.
+
+### T006 [P]: The console
+
+- **Do:** the goal, both actions and the condition in the console's
+  types and labels; the plan page shows the new steps.
+- **Files:** `ui/src/api/types.ts`, `ui/src/lib/nodes.ts`, tests.
+- **Verify:** `npx tsc --noEmit` and `npx vitest run` pass; the bundle
+  size check passes.
+
+### T007 [A]: Docs
+
+- **Do:** ADR 0011 amended; `bootstrap-agent.md`, `gateway.md`,
+  `deployment-profiles.md`, `operations.md` ("The bundled ingress
+  controller": the plan, by hand if it stops, re-enabling Traefik),
+  `build-vs-adopt.md`; RP-193 (no object backup) and the footprint's
+  entry once measured.
+- **Files:** those docs.
+- **Verify:** docs-keeper finds no mismatch with the code;
+  `grep -ri traefik core/` finds nothing.
+
+### T008: Live on Google Cloud
+
+- **Do:** three VMs with this spec's build. A primary bootstrapped
+  fresh, `serendipd` started at once (criterion 1, then once more after
+  a delay); a cluster bootstrapped with the old build (Traefik first) so
+  the plan has work, run on one machine, then on three members
+  (criteria 2–9, 7 with the API polled through the restarts); the
+  footprint on the VM.
+- **Files:** `verification.md`.
+- **Verify:** criteria 1–11 checked live with their evidence;
+  teardown leaves only the `default` network.
+
+### T009: The L480
+
+- **Do:** `spec-037`'s build on the L480 (backup first); the primary's
+  condition and the proposed plan; approve; the footprint before and
+  after.
+- **You:** the `sudo` steps (installing the build).
+- **Files:** `verification.md`, `profiles/edge-1/bench/results/…`,
+  the risk register.
+- **Verify:** criteria 3, 4, 5 and 11 on the L480 with evidence; its
+  routes answer and its workloads are healthy after; spec 031's T028
+  can then start.
+
+### T010: Close the spec
+
+- **Do:** `verification.md` complete; epic body rewritten; #515 closed;
+  the PR from `spec-037` after spec 031's merges (decision 11).
+- **Files:** `verification.md`, `docs/PROGRESS.md`.
+- **Verify:** every task issue closed; `go test ./...`, `go vet ./...`
+  and the UI's tests pass on the branch.

@@ -126,9 +126,12 @@ etcd, joins are verified from the cluster's side.
   then a new Service resolved and a new volume was Bound. F14 fixed (Job
   pods not named); F15 (K3s's Traefik chart vs. the Gateway API CRDs on
   a fresh primary) carried as bug #515. Test bed torn down.
-- **Next: T027** (measurements; the three-node ones deferred by the
-  user) **and T028** (the L480: console and MCP for 16 and 26, T030
-  live), then T029.
+- **Next: spec 037 first** (epic #516, branch `spec-037` from
+  `spec-031`; approved 2026-12-12): K3s's bundled Traefik disabled, new
+  installs and a one-time migration plan (bug #515). Its T009 migrates
+  the L480; **then spec 031's T028** runs on it (console and MCP for 16
+  and 26, T030 on the real machine), T027 (three-node measurements
+  deferred), T029. Spec 031's PR merges before 037's.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written
