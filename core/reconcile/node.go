@@ -161,6 +161,15 @@ func (r *NodeReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) e
 		obsErr := r.observe(ctx, &n, now, pass)
 		joinErr := r.joinStep(ctx, &n, now, pass)
 		leaveErr := r.leaveStep(ctx, &n, now, pass)
+		if n.Status.Phase == resource.NodeRejected || n.Status.Phase == resource.NodeRemoved {
+			n.Status.Conditions = withoutWatchConditions(n.Status.Conditions)
+		}
+		switch n.Status.Phase {
+		case resource.NodeJoined, resource.NodeDraining, resource.NodeRemoving, resource.NodeRemoved:
+			// The join-time recommendation answered "what should it be"
+			// for a cluster that has since changed (T028 F8).
+			n.Status.Recommendation = nil
+		}
 		if reflect.DeepEqual(before, n.Status) && reflect.DeepEqual(spec, n.Spec) {
 			return firstErr(obsErr, opErr, joinErr, leaveErr)
 		}

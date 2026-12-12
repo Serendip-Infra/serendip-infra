@@ -291,6 +291,28 @@ func TestPlanHARefusals(t *testing.T) {
 	}
 }
 
+// T028 F8: once the datastore is replicated the plan has no conversion,
+// and the recommendation doesn't promise one.
+func TestRecommendThirdNodeReplicatedSaysNoConversion(t *testing.T) {
+	inv := twoNodes()
+	inv.Pending = []topology.NodeView{node("n3", "", "10.10.0.4/24", 4, "ssd")}
+	why := strings.Join(topology.Recommend(inv)[0].Reasons, " ")
+	if !strings.Contains(why, "converts the primary's datastore") {
+		t.Fatalf("embedded: %q", why)
+	}
+	inv.Datastore = resource.DatastoreReplicated
+	recs := topology.Recommend(inv)
+	if len(recs) != 1 || recs[0].Plan == nil {
+		t.Fatalf("recommendations = %+v", recs)
+	}
+	if why := strings.Join(recs[0].Reasons, " "); strings.Contains(why, "converts") || !strings.Contains(why, "joins this machine") {
+		t.Errorf("replicated: %q", why)
+	}
+	if topology.MemberCount(1) != "1 member" || topology.MemberCount(3) != "3 members" {
+		t.Error("MemberCount")
+	}
+}
+
 func TestRecommendThirdNodeWorkerWhenHACantBePlanned(t *testing.T) {
 	inv := twoNodes()
 	inv.Pending = []topology.NodeView{node("n3", "", "192.168.9.4/24", 8, "ssd")}

@@ -142,7 +142,7 @@ func JoinPreview(joined []resource.Node, name string, role resource.NodeRole) *r
 	out := &resource.ApprovalPreview{}
 	if role == resource.NodeRoleControlPlane {
 		members++
-		out.Consequence = fmt.Sprintf("%s joins the control plane: %d members, which survive the loss of %d", name, members, topology.FaultTolerance(members))
+		out.Consequence = fmt.Sprintf("%s joins the control plane: %s, which survive the loss of %d", name, topology.MemberCount(members), topology.FaultTolerance(members))
 	} else {
 		out.Consequence = fmt.Sprintf("%s joins as a worker: the control plane is unchanged", name)
 	}
@@ -157,7 +157,7 @@ func JoinPreview(joined []resource.Node, name string, role resource.NodeRole) *r
 func (r *NodeReconciler) settleRejected(ctx context.Context, n resource.Node) error {
 	r.heartbeats.Forget(n.Metadata.ID)
 	if r.join == nil || r.join.RevokeCredential == nil {
-		return nil
+		return r.dropWatchConditions(ctx, n)
 	}
 	revoked, err := r.join.RevokeCredential(ctx, n.Metadata.ID)
 	if err != nil {
@@ -165,6 +165,42 @@ func (r *NodeReconciler) settleRejected(ctx context.Context, n resource.Node) er
 	}
 	if revoked {
 		r.logf("serendipd: node %s (%s) is %s; its credential is revoked", n.Metadata.Name, n.Metadata.ID, phaseText(n.Status.Phase))
+	}
+	return r.dropWatchConditions(ctx, n)
+}
+
+// watchConditions are what the Node reconciler keeps current only while
+// it watches a machine.
+var watchConditions = []string{resource.NodeConditionHealthy, resource.NodeConditionAgentConnected,
+	resource.NodeConditionSchedulable, resource.NodeConditionSettingsDrift}
+
+// withoutWatchConditions is conds less the watch conditions.
+func withoutWatchConditions(conds []resource.Condition) []resource.Condition {
+	for _, t := range watchConditions {
+		conds = removeCondition(conds, t)
+	}
+	return conds
+}
+
+// dropWatchConditions removes a Removed or Rejected Node's watch
+// conditions, and a Removed one's join-time recommendation: no one
+// watches it any more, so they would only mislead (T028 F8). Nothing is
+// written when there's nothing to drop.
+func (r *NodeReconciler) dropWatchConditions(ctx context.Context, n resource.Node) error {
+	conds := withoutWatchConditions(n.Status.Conditions)
+	staleRec := n.Status.Phase == resource.NodeRemoved && n.Status.Recommendation != nil
+	if len(conds) == len(n.Status.Conditions) && !staleRec {
+		return nil
+	}
+	n.Status.Conditions = conds
+	if staleRec {
+		n.Status.Recommendation = nil
+	}
+	if _, err := r.nodes.Update(ctx, n); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			return RequeueAfter{}
+		}
+		return ignoreNotFound(err)
 	}
 	return nil
 }

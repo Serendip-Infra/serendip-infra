@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -96,8 +97,13 @@ func (a *approvalNodes) preview(ctx context.Context, act resource.ApprovalAction
 			}
 			return nil, err
 		}
-		// CheckRemove read the volumes: every one is acknowledged.
-		out.Volumes = act.AcknowledgeVolumes
+		// CheckRemove passed, so every volume on the Node is acknowledged;
+		// list those it holds, not every name the requester gave (T028 F8).
+		bound, err := a.cluster.LocalVolumes(ctx, n.Metadata.ID)
+		if err != nil {
+			return nil, fmt.Errorf("reading %s's local volumes: %w", name, err)
+		}
+		out.Volumes = slices.Sorted(slices.Values(bound))
 		a.pods(ctx, n, out)
 		out.Consequence = topology.Consequence(inv, name)
 		if out.Consequence == "" {
