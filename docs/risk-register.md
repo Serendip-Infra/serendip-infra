@@ -212,6 +212,7 @@ purpose), **Closed** (fixed).
 | RP-189 | The console's Nodes screens leave 4.2 KiB of the JS budget | Performance | Accepted | Spec 031 T024 |
 | RP-190 | A machine's memory minimum allows an eighth under its size | Correctness | Accepted | Spec 031 T026 |
 | RP-191 | Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host | Correctness | Accepted | Spec 031 T026 |
+| RP-192 | The HA plan restarts every workload once, after the datastore conversion | Availability | Accepted | Spec 031 T030 (Amendment 2) |
 
 ---
 
@@ -5046,3 +5047,41 @@ The text below is the T013 record.
   subnet read from the cloud's metadata, or a latency check between
   members), or if the agent channel can be reached other than at the
   primary (the server would then send the primary's address).
+
+## RP-192 — The HA plan restarts every workload once, after the datastore conversion
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-12 (spec 031
+  Amendment 2, T030; T026 F11).
+- **What:** K3s's conversion from SQLite to embedded etcd copies the
+  rows into an etcd whose revision starts lower. A client that ran
+  through the restart (CoreDNS, the CNI's agents, ingress, the workers'
+  kubelets, any operator that isn't leader-elected) resumes its watch
+  at a revision not reached yet and sees no change until it is; nothing
+  tells it to list again. The HA plan's step 5 (`refreshWatchers`)
+  restarts each other machine's K3s and rolls out every workload with a
+  pod from before the conversion, the system namespace first.
+  - **Cost:** every workload restarts once, through its own rollout and
+    disruption budgets; a single-instance workload is briefly down, a
+    StatefulSet rolls one pod at a time, and the step can take tens of
+    minutes (its limit: 30). It happens once per cluster, in a plan a
+    person approved, with the risk on the step.
+  - **Not covered:** a pod with no controller, and a workload whose
+    rollout won't replace every pod (a paused Deployment, a
+    partitioned StatefulSet), are named, not restarted.
+  - **A stopped step isn't retried by a later plan:** the planner's
+    next plan has no conversion, so no refresh step either. Its cluster
+    state says what to restart by hand (`operations.md`, "After a
+    datastore conversion"). Accepted because the step's work is a
+    handful of commands, and keeping the conversion time on the Node
+    for a stand-alone refresh would add state for a once-per-cluster
+    event.
+    A client outside the cluster holding a watch (none in Serendip:
+    `serendipd` holds none) would need its own restart. The DNS check
+    is skipped when `serendipd` isn't on the cluster's network (it
+    says so).
+  - **Rejected:** raising etcd's revision after the conversion (the
+    events already missed stay missed); restarting only what was seen
+    broken on Google Cloud (a list that goes stale with every package).
+- **Revisit:** if K3s fixes the conversion upstream (the copy keeping
+  the old revisions, or a compaction that forces clients to list again),
+  the step can be dropped for the fixed versions.

@@ -1,6 +1,7 @@
 package reconcile_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -33,6 +34,25 @@ type fakeNodeCluster struct {
 	evictErr  error
 	evicted   []string
 	deleted   []string
+	// RefreshWatchers: the passes it answers Waiting first, its DNS
+	// outcome after (resolved when empty), an error, and the times asked.
+	refreshWaits int
+	refreshDNS   reconcile.DNSCheck
+	refreshErr   error
+	refreshSince []time.Time
+}
+
+func (c *fakeNodeCluster) RefreshWatchers(_ context.Context, since time.Time) (reconcile.WatchRefresh, error) {
+	c.refreshSince = append(c.refreshSince, since)
+	out := reconcile.WatchRefresh{Restarted: []string{"Deployment kube-system/dns", "Deployment shop/web"}, Unmanaged: []string{"shop/loose"}}
+	if c.refreshWaits > 0 {
+		c.refreshWaits--
+		out.Waiting = []string{"Deployment shop/web (0 of 1 ready, 1 from before)"}
+		return out, c.refreshErr
+	}
+	out.DNS = cmp.Or(c.refreshDNS, reconcile.DNSResolved)
+	out.DNSMessage = "the DNS check: " + string(out.DNS)
+	return out, c.refreshErr
 }
 
 func (c *fakeNodeCluster) ManagedObjects(context.Context) (reconcile.Snapshot, error) {

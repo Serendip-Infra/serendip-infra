@@ -662,6 +662,8 @@ func (r *TopologyReconciler) step(ctx context.Context, p *resource.TopologyPlan,
 		return r.convert(ctx, p, s)
 	case resource.PlanCompareObjects:
 		return r.compare(ctx, p, "after the conversion")
+	case resource.PlanRefreshWatchers:
+		return r.refresh(ctx, p, s, res)
 	case resource.PlanJoinControlPlane:
 		return r.joinMember(ctx, p, s, res)
 	case resource.PlanPromote:
@@ -690,6 +692,10 @@ func clusterState(s resource.PlanStep, p resource.TopologyPlan) string {
 		return "the conversion may be half done; " + restore
 	case resource.PlanCompareObjects:
 		return "the datastore was converted but objects are missing; " + restore
+	case resource.PlanRefreshWatchers:
+		return "the datastore is converted and every object kept; what the step names as waiting may still watch from before the conversion " +
+			"and miss changes: restart it by hand, and each other machine's cluster service (operations.md, \"After a datastore conversion\"), " +
+			"then apply a new plan"
 	case resource.PlanJoinControlPlane:
 		return "the new machine may be a member already: check the cluster's members; while there are two the cluster stops if either is lost. " +
 			"Remove the new Node to go back to one member, or check the machine and apply a new plan"
@@ -892,6 +898,91 @@ func (r *TopologyReconciler) convert(ctx context.Context, p *resource.TopologyPl
 		return stepOutcome{}, err
 	}
 	return stepDone("the datastore is replicated with one member, and %s is Ready", m.Name), nil
+}
+
+// RefreshTimeout bounds the refresh step: every workload's rollout, the
+// cluster's system first, takes longer than one check's PlanStepTimeout.
+const RefreshTimeout = 30 * time.Minute
+
+// refresh restarts what ran through the conversion (Amendment 2, T026
+// F11): each other joined machine's cluster service first, through its
+// agent, so new pods can start there; then every workload whose pods
+// predate the conversion, through the Compute provider; then a Service
+// made now must resolve.
+func (r *TopologyReconciler) refresh(ctx context.Context, p *resource.TopologyPlan, s resource.PlanStep, res resource.StepResult) (stepOutcome, error) {
+	since, ok := conversionStart(*p)
+	if !ok {
+		return stepFailed("no conversion ran in this plan, so nothing needs refreshing"), nil
+	}
+	primary, all, err := r.primary(ctx)
+	if errors.Is(err, errNoPrimary) {
+		return stepFailed("no joined primary"), nil
+	}
+	if err != nil {
+		return stepOutcome{}, err
+	}
+	machines := 0
+	for _, n := range all {
+		if n.Metadata.ID == primary.Metadata.ID || n.Status.Phase != resource.NodeJoined {
+			continue
+		}
+		if _, out, ok, err := r.oneOp(ctx, *p, s.N, n, resource.OpRestartCluster, nil); err != nil || !ok {
+			return out, err
+		}
+		machines++
+	}
+	rf, err := r.c.Cluster.RefreshWatchers(ctx, since)
+	if err != nil {
+		return stepOutcome{}, clusterErr(err)
+	}
+	start := res.StartedAt
+	if start.IsZero() || start.Before(r.started) {
+		start = r.started
+	}
+	wait := func(format string, args ...any) stepOutcome {
+		msg := fmt.Sprintf(format, args...)
+		if r.now().Sub(start) > RefreshTimeout {
+			return stepFailed("%s, %s later", msg, RefreshTimeout)
+		}
+		return going("%s", msg)
+	}
+	if len(rf.Waiting) > 0 {
+		return wait("restarting what ran through the conversion: %d restarted, waiting for %s", len(rf.Restarted), nameList(rf.Waiting)), nil
+	}
+	if rf.DNS == DNSNotResolved {
+		return wait("every workload is back, but %s", rf.DNSMessage), nil
+	}
+	// The plan's record is the audit trail of these restarts: it names them.
+	msg := fmt.Sprintf("%d workloads restarted (%s), %d other machines' cluster service restarted; %s", len(rf.Restarted),
+		nameList(rf.Restarted), machines, cmp.Or(rf.DNSMessage, "the DNS check wasn't made"))
+	if len(rf.Unmanaged) > 0 {
+		msg += fmt.Sprintf("; not restarted, as nothing would start them again (restart them by hand): %s", nameList(rf.Unmanaged))
+	}
+	return stepDone("%s", msg), nil
+}
+
+// conversionStart is when the plan's conversion step started: pods
+// older than that ran through it.
+func conversionStart(p resource.TopologyPlan) (time.Time, bool) {
+	for _, st := range p.Spec.Steps {
+		if st.Action != resource.PlanConvertDatastore {
+			continue
+		}
+		for _, res := range p.Status.Steps {
+			if res.N == st.N && !res.StartedAt.IsZero() {
+				return res.StartedAt, true
+			}
+		}
+	}
+	return time.Time{}, false
+}
+
+func nameList(names []string) string {
+	const show = 10
+	if len(names) > show {
+		return strings.Join(names[:show], ", ") + fmt.Sprintf(" and %d more", len(names)-show)
+	}
+	return strings.Join(names, ", ")
 }
 
 func countMembers(machines []ClusterNode) int {

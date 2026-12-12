@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 )
 
 // NodeCluster is the Compute capability (spec 031 plan decision 15): what
@@ -46,7 +47,65 @@ type NodeCluster interface {
 	// PlatformWorkloads are the platform packages' workloads and the
 	// machines their running replicas are on.
 	PlatformWorkloads(ctx context.Context) ([]WorkloadPlacement, error)
+	// RefreshWatchers makes one pass at restarting every workload with a
+	// pod created before since (the HA plan's conversion, Amendment 2):
+	// the new datastore's revisions start below the old one's, so a
+	// watch resumed across the conversion sees nothing.
+	//
+	//   - since is the same on every pass of one conversion: a workload
+	//     is asked to restart once per since, the passes repeat until
+	//     nothing is Waiting, and repeating one is safe. A pod's age is
+	//     the cluster's record of its creation, on the cluster API's
+	//     clock (this server's, on the primary).
+	//   - The cluster's own system workloads go first, others only once
+	//     those are back. Each restarts through its own rules (a
+	//     rollout, or an eviction per old pod where it rolls only on
+	//     delete). A workload is back when no pod of it predates since
+	//     and its ready count reaches what it wants.
+	//   - Named in Unmanaged, never restarted: a pod no controller would
+	//     start again, and a workload whose rollout won't replace every
+	//     pod (paused, partitioned).
+	//   - With nothing Waiting, it checks that a Service made now
+	//     resolves through the cluster's DNS: it makes a temporary
+	//     Service in the system's namespace and removes it.
+	//
+	// The result is valid only when err is nil. The caller's record of
+	// the pass (the plan's step) is the audit trail of its writes.
+	RefreshWatchers(ctx context.Context, since time.Time) (WatchRefresh, error)
 }
+
+// WatchRefresh is one RefreshWatchers pass.
+type WatchRefresh struct {
+	// Restarted are the workloads restarted, in this pass or an earlier
+	// one, as "Kind namespace/name", sorted.
+	Restarted []string
+	// Waiting are those not back yet (pods from before since remain, or
+	// fewer ready than wanted), including any not restarted yet.
+	Waiting []string
+	// Unmanaged are pods from before since that nothing would start
+	// again, as "namespace/name": named, left running.
+	Unmanaged []string
+	// DNS is the canary's outcome, checked only with nothing Waiting.
+	DNS DNSCheck
+	// DNSMessage says what the canary found.
+	DNSMessage string
+}
+
+// DNSCheck is whether a Service made now resolves.
+type DNSCheck string
+
+const (
+	// DNSNotChecked: something was still Waiting.
+	DNSNotChecked DNSCheck = ""
+	DNSResolved   DNSCheck = "resolved"
+	// DNSNotResolved: the DNS answered, for a name that must exist, but
+	// not for the new Service (or wrongly): ask again on a later pass.
+	DNSNotResolved DNSCheck = "notResolved"
+	// DNSUnreachable: the cluster's DNS couldn't be asked from here (this
+	// server isn't on a cluster machine's network). Whether that passes
+	// is the caller's to decide.
+	DNSUnreachable DNSCheck = "unreachable"
+)
 
 // ErrNotInCluster: the cluster has no machine by the name given.
 var ErrNotInCluster = errors.New("no such machine in the cluster")

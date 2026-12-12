@@ -85,6 +85,10 @@ func PlanHA(inv Inventory, newNode string) (resource.TopologyPlanSpec, error) {
 			"the conversion must keep every object",
 			"none: it only reads; a missing object stops the plan here, with the backup's path",
 			"every object counted before the conversion is present")
+		s.add(resource.PlanRefreshWatchers, "",
+			"the new datastore numbers its changes below the old one, so whatever ran through the conversion watches from a number not reached yet and misses every change (a new Service isn't found)",
+			"every workload restarts once, the cluster's system first, through its own rollout; a single-instance one is briefly down; each other machine's cluster service restarts (workloads keep running)",
+			"each other machine Ready again, every workload back at its replicas with no pod from before the conversion, and a Service made now resolves (checked where this server can ask the cluster's DNS)")
 	}
 	s.add(resource.PlanJoinControlPlane, n.ID,
 		"the second of three members",

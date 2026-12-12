@@ -2,7 +2,54 @@
 
 Status: Approved by the user, 2026-12-07 ("plan approved, create the VMs").
 Amended after T001, approved 2026-12-07 ("approve the plan change"): see
-"Amendment 1".
+"Amendment 1". Amended after T026, approved 2026-12-12 ("yes do the need
+full"): see "Amendment 2".
+
+## Amendment 2 (after T026, 2026-12-12)
+
+T026's finding F11 (`verification.md`): after the conversion, a Service
+created later didn't resolve. K3s copies the SQLite datastore's rows into
+a new embedded etcd whose revision starts lower (live: the old
+datastore's highest row 35581, etcd's list revision 23145 an hour
+later). A client that ran through the restart resumes its watch at a
+revision etcd hasn't reached, and hears no event until it does; no
+`410 Gone` makes it list again. Leader-elected controllers lost their
+lease and restarted, so they were fine; CoreDNS, the Cilium agents,
+Traefik, metrics-server, OpenChoreo's cluster-agent and the workers'
+kubelets weren't. No upstream document or issue covers it (oss-researcher,
+2026-12-12). Raising etcd's revision after the fact doesn't bring back
+the missed events. Changes:
+
+- **A new HA-plan step, `refreshWatchers`, after `compareObjects`** (8
+  steps, was 7). It runs only in a plan that converts the datastore.
+  - First, `restartCluster` on every other joined machine, through its
+    agent (an existing operation): each worker's kubelet and proxy then
+    list again.
+  - Then, through a new Compute method (`NodeCluster.RefreshWatchers`),
+    every Deployment, DaemonSet and StatefulSet (and ReplicaSet without
+    a Deployment) with a pod started before the conversion restarts.
+    The cluster's system namespace goes first; the rest restarts only
+    once those are back. A restart is a pod-template annotation
+    (`serendip.io/restarted-for: <the conversion's start>`), as
+    `kubectl rollout restart` does: each workload's own rollout rules
+    and disruption budgets apply, and the annotation makes the request
+    once per conversion. A workload that only rolls on delete
+    (`OnDelete`) has its old pods evicted. A pod nothing would start
+    again is named in the step's message, not deleted.
+  - The check: no pod from before the conversion left, every workload
+    at its ready count, and a Service created now resolves through the
+    cluster's DNS (asked from `serendipd`'s machine; skipped, saying so,
+    when that isn't on the cluster's network).
+  - A 30-minute limit (`RefreshTimeout`), longer than other steps',
+    since every workload rolls. A failure stops the plan with what to
+    restart by hand (`operations.md`, "After a datastore conversion").
+- **The risk is stated in the step:** every workload restarts once; a
+  single-instance one is briefly down. RP-192 records it.
+- **`serendipd` itself needs nothing:** it holds no watch, and its one
+  versioned read uses `resourceVersion=0`.
+- **Verified:** unit tests (provider and runner), and live at the
+  L480's conversion in T028, with a new Service resolving at the end.
+  Task T030 carries it.
 
 ## Amendment 1 (after T001, 2026-12-07)
 

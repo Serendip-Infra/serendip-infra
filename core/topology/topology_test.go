@@ -211,7 +211,7 @@ func TestRecommendThirdNodeHAPlan(t *testing.T) { // criterion 9
 		t.Fatalf("recommendation = %+v: want control plane, the HA plan, and worker only offered", r)
 	}
 	want := []resource.PlanAction{resource.PlanSnapshotObjects, resource.PlanBackupDatastore, resource.PlanConvertDatastore,
-		resource.PlanCompareObjects, resource.PlanJoinControlPlane, resource.PlanPromote, resource.PlanFinalCheck}
+		resource.PlanCompareObjects, resource.PlanRefreshWatchers, resource.PlanJoinControlPlane, resource.PlanPromote, resource.PlanFinalCheck}
 	var got []resource.PlanAction
 	for i, s := range r.Plan.Steps {
 		got = append(got, s.Action)
@@ -223,7 +223,7 @@ func TestRecommendThirdNodeHAPlan(t *testing.T) { // criterion 9
 		t.Fatalf("steps %v, want %v", got, want)
 	}
 	s := r.Plan.Steps
-	if s[1].NodeID != "l480" || s[2].NodeID != "l480" || s[4].NodeID != "n3" || s[5].NodeID != "n2" {
+	if s[1].NodeID != "l480" || s[2].NodeID != "l480" || s[4].NodeID != "" || s[5].NodeID != "n3" || s[6].NodeID != "n2" {
 		t.Errorf("steps on the wrong machines: %+v", s)
 	}
 	if r.Plan.Goal != resource.PlanGoalHA || r.Plan.InventoryVersion != "inv-1" {

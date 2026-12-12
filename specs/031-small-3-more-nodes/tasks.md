@@ -1525,6 +1525,36 @@ opened as one paced batch, sub-issues of epic #72.
   (watches stale after the datastore conversion) carried to a plan
   amendment. `teardown.sh`: nothing left but the `default` network.
 
+### T030: Refresh what ran through the conversion (Amendment 2)
+
+- **Do:** the `refreshWatchers` plan action and HA-plan step after
+  `compareObjects`; `NodeCluster.RefreshWatchers` and its Kubernetes
+  implementation (system namespace first, a template annotation per
+  conversion, `OnDelete` workloads by eviction, unmanaged pods named,
+  a canary Service resolved through the cluster's DNS); the runner's
+  step (`restartCluster` on every other joined machine first,
+  `RefreshTimeout`, the cluster state on failure); the console's label;
+  RP-192; `operations.md` and `deployment-profiles.md`.
+- **Files:** `core/resource/topologyplan.go`, `core/topology/plan.go`,
+  `core/reconcile/{nodecluster,topology}.go`,
+  `providers/compute/kubernetes/refresh.go`, `ui/src/…`, docs.
+- **Verify:** `go test ./core/... ./providers/compute/...` pass: the
+  HA plan has 8 steps; the refresh restarts the system first, asks each
+  workload once, evicts an `OnDelete` one's old pods, names an unmanaged
+  pod, removes its canary; a failure at step 5 stops the plan with the
+  by-hand note; DNS not resolving waits, then fails after
+  `RefreshTimeout`; unreachable passes. Live in T028.
+- **Done as (2026-12-12):** as described; `go test ./...`, `go vet`
+  and the UI's type check and tests pass. contract-guardian PASS, eight
+  notes: seven fixed (pod age from its creation time, the API's clock,
+  not a worker's; a known name asked first, so only a DNS that can't be
+  reached skips the check; the restarted workloads named in the step;
+  an eviction's refusal shown; 3 DNS tries a pass, not 10; paused or
+  partitioned workloads named, not waited for; the contract spelled
+  out), one accepted: a stopped step isn't retried by a later plan
+  (RP-192, by hand in `operations.md`). The agent's `restartCluster`
+  already waits for the Node to be Ready.
+
 ### T027: Measurements
 
 - **Do:** the agent's idle RSS/CPU on `node-1` and the L480;
@@ -1544,8 +1574,10 @@ opened as one paced batch, sub-issues of epic #72.
   home (same LAN).
 - **Files:** `verification.md`, `docs/PROGRESS.md`.
 - **Verify:** criteria 5, 10, 14, 16, 22 rechecked on the L480 with
-  evidence; the L480's workloads and platform services healthy at the
-  end.
+  evidence (16 and 26's console and MCP parts too, moved from T026);
+  T030's step live: after the conversion, a new Service resolves and no
+  pod from before it remains; the L480's workloads and platform services
+  healthy at the end.
 
 ### T029: Close the spec
 

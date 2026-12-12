@@ -31,6 +31,10 @@ const (
 	PlanBackupDatastore  PlanAction = "backupDatastore"
 	PlanConvertDatastore PlanAction = "convertDatastore"
 	PlanCompareObjects   PlanAction = "compareObjects"
+	// PlanRefreshWatchers restarts what ran through the conversion: the
+	// new datastore's revisions start below the old one's, so a watch
+	// resumed across it sees nothing (plan Amendment 2, T026 F11).
+	PlanRefreshWatchers  PlanAction = "refreshWatchers"
 	PlanJoinControlPlane PlanAction = "joinControlPlane"
 	PlanPromote          PlanAction = "promote"
 	PlanDemote           PlanAction = "demote"
@@ -39,11 +43,11 @@ const (
 )
 
 var planActions = []PlanAction{PlanSnapshotObjects, PlanBackupDatastore, PlanConvertDatastore,
-	PlanCompareObjects, PlanJoinControlPlane, PlanPromote, PlanDemote, PlanRemove, PlanFinalCheck}
+	PlanCompareObjects, PlanRefreshWatchers, PlanJoinControlPlane, PlanPromote, PlanDemote, PlanRemove, PlanFinalCheck}
 
 // clusterWide are the actions that read the whole cluster and act on no
 // one Node; every other action names its Node.
-var clusterWide = []PlanAction{PlanSnapshotObjects, PlanCompareObjects, PlanFinalCheck}
+var clusterWide = []PlanAction{PlanSnapshotObjects, PlanCompareObjects, PlanRefreshWatchers, PlanFinalCheck}
 
 // PlanStep is one step, as reviewed.
 type PlanStep struct {

@@ -175,6 +175,7 @@ export const planActionWord: Record<PlanAction, string> = {
   backupDatastore: "Back up the datastore",
   convertDatastore: "Convert the datastore to the replicated one",
   compareObjects: "Check every object is still there",
+  refreshWatchers: "Restart what ran through the conversion",
   joinControlPlane: "Join as a control-plane member",
   promote: "Promote to the control plane",
   demote: "Demote to a worker",

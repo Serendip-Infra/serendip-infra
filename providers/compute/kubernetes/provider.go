@@ -60,13 +60,22 @@ type Provider struct {
 	// (evictTries-1)*evictWait at most, however many pods are blocked.
 	evictTries int
 	evictWait  time.Duration
+	// The DNS check (RefreshWatchers): asked dnsTries times, dnsWait
+	// apart, as the cluster's DNS takes a moment to see a new Service;
+	// few, as the pass runs on the engine's goroutine and the runner
+	// asks again on its next pass.
+	dnsTries int
+	dnsWait  time.Duration
+	lookup   func(ctx context.Context, addr, host string) (bool, error)
+	now      func() time.Time
 }
 
 var _ reconcile.NodeCluster = (*Provider)(nil)
 
 // NewProvider returns a Provider over client.
 func NewProvider(client *kube.Client, cfg Config) *Provider {
-	return &Provider{client: client, cfg: cfg, evictTries: 3, evictWait: 5 * time.Second}
+	return &Provider{client: client, cfg: cfg, evictTries: 3, evictWait: 5 * time.Second,
+		dnsTries: 3, dnsWait: time.Second, lookup: lookupDNS, now: time.Now}
 }
 
 // Wire shapes: only the fields read.

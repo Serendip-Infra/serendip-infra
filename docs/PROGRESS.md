@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 (spec 031: T001–T025 done; T026 done; F11 amendment proposed)
+Last updated: 2026-12-12 (spec 031: T001–T026 done; T030 (Amendment 2, F11) done)
 
 ## Current phase
 
@@ -113,17 +113,18 @@ etcd, joins are verified from the cluster's side.
   user); T027's three-node measurements later too. Fixes this session:
   `3c42ef2`, `445ed65`, `58e7b7f`. `teardown.sh` done, the project holds
   only the `default` network.
-- **Next: F11, a plan amendment, waiting for the user's approval.**
-  After `convertDatastore` the etcd revision starts below SQLite's last
-  (35 581 → 23 145): every pod that ran through the restart and isn't
-  leader-elected (CoreDNS, Cilium agents, Traefik, metrics-server,
-  OpenChoreo's cluster agent, local-path) and each worker's kubelet
-  watches from a future revision and sees nothing (CoreDNS answered
-  NXDOMAIN for a new Service). Not in K3s's docs or issues. Proposed:
-  a new HA-plan step after `compareObjects` that restarts each worker's
-  K3s and rollout-restarts every workload whose pods started before the
-  conversion (system first), then checks a fresh Service resolves.
-  Live check: the L480's conversion in T028.
+- **T030 done** (plan Amendment 2, approved 2026-12-12, for T026's
+  F11: after `convertDatastore` the etcd revision starts below SQLite's
+  last, so whatever ran through the restart watches from a future
+  revision and sees nothing). The HA plan has 8 steps: step 5
+  `refreshWatchers` restarts each other machine's K3s, rolls out every
+  workload with a pod from before the conversion (system first), then
+  checks a new Service resolves (`NodeCluster.RefreshWatchers`,
+  `providers/compute/kubernetes/refresh.go`; RP-192; `operations.md`
+  "After a datastore conversion"). Unit-tested; live check in T028.
+- **Next: T027** (measurements; the three-node ones deferred by the
+  user) **and T028** (the L480: console and MCP for 16 and 26, T030
+  live), then T029.
 - **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
   vars instead of `--agent-listen`/`--agent-binaries`; the console's
   listener serves no `/v1/agent/*`; heartbeats kept in memory, written

@@ -158,12 +158,19 @@ Concrete behavior:
      (`/var/lib/serendip-agent/backups/<time>-<operation>/`);
   3. convert it to embedded etcd (a restart);
   4. compare with the snapshot (a missing object stops the plan);
-  5. join the 3rd machine as a member;
-  6. promote the 2nd: drain it, uninstall its worker, delete its node
+  5. refresh what ran through the conversion: the new datastore's
+     revisions start below the old one's, so a client that kept running
+     watches from a revision not reached yet and misses every change
+     (spec 031 Amendment 2). Each other machine's K3s restarts, then
+     every workload with a pod from before the conversion rolls out
+     again, the system namespace first; a Service created now must
+     resolve (RP-192);
+  6. join the 3rd machine as a member;
+  7. promote the 2nd: drain it, uninstall its worker, delete its node
      record, join it as a member;
-  7. final check: three members, all Ready, every Deployment as before.
+  8. final check: three members, all Ready, every Deployment as before.
 
-  Between 5 and 6 the cluster has two members for minutes (RP-186). A
+  Between 6 and 7 the cluster has two members for minutes (RP-186). A
   failed step stops the plan `Failed` with the step, the cluster's state
   and the backup's path; nothing is undone automatically
   (`operations.md`, "Restore after a failed datastore conversion").

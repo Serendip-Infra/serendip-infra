@@ -738,7 +738,7 @@ tokens).
 
 ### The HA plan
 
-Applying it runs seven steps (`deployment-profiles.md`); the plan's page
+Applying it runs eight steps (`deployment-profiles.md`); the plan's page
 (`serendip plan get <id>`) shows each step's progress. The primary's
 Kubernetes API restarts during the conversion; pods keep serving. A
 failed step stops the plan `Failed`, with the step, the cluster's state
@@ -779,9 +779,37 @@ systemctl start k3s
 - Not yet run live: T026 checks it on Google Cloud. Keep the
   `failed` directory until the cluster is checked.
 
+### After a datastore conversion
+
+Step 5 restarts every workload that ran through the conversion, and
+each other machine's K3s: the new datastore numbers its changes from
+lower than the old one, so a client that kept running waits for changes
+from a number not reached yet. Until it restarts, it sees no change (a
+new Service doesn't resolve, a new pod gets no network policy). Every
+workload restarts once, through its own rollout; a single-instance one
+is briefly down. A pod nothing would start again (no controller) is
+named in the step's message and left running: delete and recreate it.
+
+If step 5 stopped (a machine's K3s didn't come back, or a workload or
+the DNS check didn't within 30 minutes), the datastore is converted and
+every object kept. Restart what the message names as waiting, on the
+primary:
+
+```sh
+k3s kubectl -n <namespace> rollout restart deployment/<name>   # or daemonset/, statefulset/
+k3s kubectl -n <namespace> delete pod <name>                    # one that rolls only on delete
+sudo systemctl restart k3s-agent                                 # on each other machine, if needed
+```
+
+Then check that a new Service resolves (`k3s kubectl create service
+clusterip dns-check --tcp=80`, then `nslookup
+dns-check.default.svc.cluster.local 10.43.0.10` on the primary, then
+delete it), and apply the new plan the planner proposes (it no longer
+converts).
+
 ### Finishing a promotion or demotion by hand
 
-If a promotion (step 6) or a `PlanDown` demotion stopped past its
+If a promotion (step 7) or a `PlanDown` demotion stopped past its
 drain, the machine may be out of the cluster, half reinstalled, or a
 member already. First check the members, on the primary:
 `k3s kubectl get nodes -o wide` (roles `control-plane,etcd` for
