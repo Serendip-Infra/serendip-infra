@@ -224,3 +224,10 @@ docs). Every task's Verify line runs before it's marked done.
 - **Files:** `verification.md`, `docs/PROGRESS.md`.
 - **Verify:** every task issue closed; `go test ./...`, `go vet ./...`
   and the UI's tests pass on the branch.
+- **Done as (2026-12-12):** `verification.md` "T010": criteria 1–13
+  PASS. Issues #517–#525 closed; `go vet ./...`, `go test ./...`, `npx
+  tsc --noEmit` and `npx vitest run` (308 tests) pass on the branch
+  with `main` (spec 031) merged in. Found: spec 031's merge brought a
+  `disable=traefik` test value into `core/resource/node_test.go`;
+  changed to a neutral value (contract-guardian: pass). The epic body
+  rewritten; the PR closes #516 and #515.

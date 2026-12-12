@@ -157,3 +157,32 @@ HTTPRoutes.
 | F1 | The external route to the `cmp-be13c5a065` component (project `app-6795d29620`, nginx) times out through the gateway (503 after 5 s), while its Service answers 200 from the host. The gateway pod carries `openchoreo.dev/system-component=gateway`, which OpenChoreo's NetworkPolicy allows; a CiliumNetworkPolicy `serendip-l7-openchoreo-cmp-be13c5a065` also applies. Unchanged by the removal (failing in every sample before and after). | Outside this spec: bug #527. Cause found the same day: Serendip's request-visibility policy (an L7 rule) sends the connection to Cilium's Envoy by TPROXY, and with Tailscale's `src_valid_mark=1` the kernel dropped the redirected SYN as a martian. Proven with `accept_local=1` (200). Fixed in the agent's bootstrap by PR #529 (RP-195); the L480 set by hand; spec 031's joins to follow. |
 | F2 | The L480's join report says `networkMbps: 10000`, though its Ethernet link runs at 100 Mb/s. | Outside this spec: bug #528. The agent takes the highest speed of any interface that's up, and Cilium's virtual interfaces report 10000 (the uplink `enp0s31f6` reports 1000). |
 | F3 | The MCP tools have no plan- or node-specific tool; the generic `resources_get`/`resources_list` (kinds `topologyplans`, `nodes`) and the approval tools cover them. | By design (generic kinds); noted. |
+
+## T010: Close the spec (2026-12-12)
+
+| # | Result | Evidence |
+|---|---|---|
+| 1 | **PASS** | T008 (Run 1 at once, Run C after 5 min). |
+| 2 | **PASS** | T008 (Run 1; Run B's members after the removal). |
+| 3 | **PASS** | T008 (Runs A, B, 1), T009 (the L480). |
+| 4 | **PASS** | T008 (after F2; the AI agent's request by unit test), T009. |
+| 5 | **PASS** | T008 Run B (after F3), T009 (98 objects, same IDs). |
+| 6 | **PASS** | T008 Run A. |
+| 7 | **PASS** | T008 Run B (2 of 65 samples one server down, never all three). |
+| 8 | **PASS** | T008 Run A (a planted bad setting; then F1, Amendment 1). |
+| 9 | **PASS** | T008, T009. |
+| 10 | **PASS** | API and CLI (T008); console and MCP (T009). |
+| 11 | **PASS** | Measured on Google Cloud (T008) and the L480 (T009); RP-194, `profiles/edge-1/bench/results/2026-12-12-spec037-l480/`. |
+| 12 | **PASS** | Criteria 1–9 on Google Cloud in both orders and on three members (T008); 3, 4, 5, 11 on the L480 (T009), before spec 031's T028, which ran on the migrated L480. |
+| 13 | **PASS** | ADR 0011's amendment, `bootstrap-agent.md`, `gateway.md`, `operations.md` ("The bundled ingress controller"), `deployment-profiles.md`, `build-vs-adopt.md`, RP-193 and RP-194 (T007, T008, T009); docs-keeper found no mismatch after its two fixes. #515 closed by this spec. |
+
+**Checks on the branch (after `main` with spec 031 merged in):** `go
+vet ./...` and `go test ./...` pass; `npx tsc --noEmit` and `npx vitest
+run` pass (22 files, 308 tests). `grep -ri traefik core/` found one
+test value brought in by spec 031's merge (`core/resource/node_test.go`,
+a worker join's settings); changed to a neutral value, so it finds
+nothing again.
+
+**Findings settled:** T008's F1 and F2 (Amendment 1) and F3 fixed, F4
+by design; T009's F1 and F2 outside the spec (bugs #527 and #528, both
+fixed on `main`), F3 by design. Accepted: RP-193, RP-194.

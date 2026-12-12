@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 night (spec 031 merged as PR #531; `spec-037` took `main`; next 037's T010)
+Last updated: 2026-12-12 night (spec 037 closed, its PR waiting for the user's merge; next 036)
 
 ## Current phase
 
@@ -22,18 +22,14 @@ and bug #527 closed). F7 (promoting a joined worker) is left to the
 **Node pools** spec, a proposed spec in the PRD (the user, 2026-12-12),
 its place in the order undecided.
 
-**Spec 037 Disable K3s's bundled Traefik (epic #516), next: T010
-(close).** Branch `spec-037` (from `spec-031`; approved 2026-12-12):
-new installs without Traefik and a one-time migration plan (bug #515).
-T001–T009 done, issues #517–#525 closed and ticked on #516 (T008 live
-on Google Cloud, plan Amendment 1 from it; T009 on the L480, the plan
-Succeeded in 40 s, RP-193, RP-194). `main` (with 031) merged in
-(`06f65d9`). Next: T010 (verification complete, epic body, #515
-closed, PR). Found during T009 outside the
-spec, both merged into `main`: bug #527 (PR #529, `accept_local=1`,
-RP-195) and bug #528 (PR #530, link speed).
+**Spec 037 Disable K3s's bundled Traefik (epic #516): closed** (T010,
+2026-12-12): criteria 1–13 PASS, every task issue closed, the PR from
+`spec-037` open and **waiting for the user's yes to merge** (it closes
+#516 and bug #515). Found outside the spec during T009, both merged into
+`main`: bug #527 (PR #529, `accept_local=1`, RP-195) and bug #528 (PR
+#530, link speed).
 
-**After 037:** the planned order below (036 Workload identity next).
+**Next:** once 037 merges, 036 Workload identity (#382), from `upstream/main`.
 
 Test-bed notes (T028): a webhook receiver (`python -I
 D:/t028/hook/recv.py D:/t028/evidence/webhook.log`, port 8765) for the
@@ -97,6 +93,10 @@ auth login`).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
+- **037 Disable the bundled Traefik** (#516): closed 2026-12-12, PR
+  open. Criteria 1–13 PASS (Google Cloud in both orders and on three
+  members; the L480 migrated in 40 s). Amendment 1 (re-propose after a
+  failure; the preview names servers and counts). RP-193, RP-194.
 - **031 small-3, more nodes joining** (#72): PR #531 merged 2026-12-12
   by `serendipinfra` (`3e72b6f`, merge commit). Criteria 1–29 PASS (live
   on Google Cloud and the L480 with two VMs; 12, 13, 24 by unit tests).

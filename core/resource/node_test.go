@@ -200,7 +200,7 @@ func TestValidateNodeOperation(t *testing.T) {
 		{name: "settings without a value", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinServer, PlanID: "p-1", PlanStep: 5,
 			Params: map[string]string{"version": "v1.2.3", "server": "https://10.0.0.2:6443", "settings": "secrets-encryption"}}, want: "params.settings"},
 		{name: "settings on a worker join", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinWorker, ApprovalID: "a-1",
-			Params: map[string]string{"version": "v1.2.3", "server": "https://10.0.0.2:6443", "settings": "cni=cilium disable=traefik"}}},
+			Params: map[string]string{"version": "v1.2.3", "server": "https://10.0.0.2:6443", "settings": "cni=cilium disable=ingress"}}},
 		{name: "bad settings on a worker join", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinWorker, ApprovalID: "a-1",
 			Params: map[string]string{"version": "v1.2.3", "server": "https://10.0.0.2:6443", "settings": "disable=x;rm"}}, want: "params.settings"},
 		{name: "convert without backup", m: node, spec: resource.NodeOperationSpec{Type: resource.OpConvertDatastore, PlanID: "p-1", PlanStep: 3}, want: "params.backup"},
