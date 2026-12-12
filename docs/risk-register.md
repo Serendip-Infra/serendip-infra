@@ -213,6 +213,7 @@ purpose), **Closed** (fixed).
 | RP-190 | A machine's memory minimum allows an eighth under its size | Correctness | Accepted | Spec 031 T026 |
 | RP-191 | Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host | Correctness | Accepted | Spec 031 T026 |
 | RP-192 | The HA plan restarts every workload once, after the datastore conversion | Availability | Accepted | Spec 031 T030 (Amendment 2) |
+| RP-195 | Cilium nodes accept packets with a local source address (`accept_local=1`), so L7 policies work beside Tailscale | Security | Accepted | Bug #527, 2026-12-12 |
 
 ---
 
@@ -5089,3 +5090,36 @@ The text below is the T013 record.
 - **Revisit:** if K3s fixes the conversion upstream (the copy keeping
   the old revisions, or a compaction that forces clients to list again),
   the step can be dropped for the fixed versions.
+
+## RP-195 — Cilium nodes accept packets with a local source address
+
+- **Kind:** security. **Status:** Accepted, 2026-12-12 (bug #527).
+- **What:** on the L480 every connection to a Component with Serendip's
+  request-visibility policy (`serendip-l7-*`, an L7 rule) timed out
+  through the gateway. Cilium hands such a connection to its Envoy by
+  marking it 0x200 and TPROXYing it; that mark's routing table (2004)
+  holds only `local default`. tailscaled turns
+  `net.ipv4.conf.all.src_valid_mark` on, so the kernel checks the
+  source with the mark, the pod's address resolves as local, and with
+  `accept_local=0` the SYN is dropped as a martian, silently (no drop
+  counter, no SYN-RECV, Envoy's listener at 0 connections). wg-quick
+  sets the same flag. Google Cloud's VMs, without Tailscale, never hit
+  it; spec 025 checked request visibility on kind only. Proven live:
+  `sysctl -w net.ipv4.conf.all.accept_local=1` and the route answered
+  200; deleting the policy also gave 200.
+- **The fix:** `serendip-agent bootstrap --cni cilium` writes
+  `/etc/sysctl.d/60-serendip-cilium.conf` with
+  `net.ipv4.conf.all.accept_local = 1` and applies it at once.
+- **The cost:** the kernel accepts a packet whose source is one of the
+  host's own addresses where it would drop it as a martian. Pods'
+  interfaces already run with `rp_filter=0` (Cilium's setting), so a
+  pod can already send from addresses it doesn't own toward the host;
+  this mainly widens it to local addresses. The other way out,
+  `src_valid_mark=0`, would fight tailscaled, which sets it again on
+  each start.
+- **Not covered yet:** machines bootstrapped before this fix (the L480
+  gets the file by hand) and spec 031's join operations, which install
+  K3s on new machines without `bootstrap` (to follow on `spec-031`).
+- **Revisit:** if Cilium's BPF TPROXY (`bpf.tproxy`) or a later Cilium
+  stops depending on the kernel's martian check, drop the setting; or
+  if a host firewall (RP-167) makes local-source packets matter.

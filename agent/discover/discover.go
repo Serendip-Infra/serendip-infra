@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -30,7 +31,7 @@ type Result struct {
 	MemoryBytes           int64
 	DiskType              string // "nvme", "ssd", "hdd", or "" if undetermined
 	DiskBytes             int64
-	NetworkMbps           int // highest observed among up, non-loopback interfaces; 0 if none determinable
+	NetworkMbps           int // the default route's interface, else the fastest physical one (networkMbps); 0 if none determinable
 	VirtualizationSupport bool
 
 	OS                string
@@ -89,33 +90,92 @@ func Discover(ctx context.Context) (Result, error) {
 	return res, nil
 }
 
-// discoverNetworkMbps reads /sys/class/net/<iface>/speed for every up,
-// non-loopback interface and returns the highest value found. Best-
-// effort, not an error path: many virtual/Wi-Fi/containerized
-// interfaces -- including WSL2's own virtual adapter, which is what
-// this spec's own verification runs against (plan.md Risks) -- don't
-// expose a readable speed file, or report the kernel's "-1 = unknown"
-// sentinel. Those are skipped, not treated as failures.
+// discoverNetworkMbps is the machine's link speed: networkMbps over the
+// up, non-loopback interfaces, read from the real /proc and /sys.
 func discoverNetworkMbps() int {
 	ifaces, err := net.Interfaces()
 	if err != nil {
 		return 0
 	}
-	best := 0
+	names := make([]string, 0, len(ifaces))
 	for _, iface := range ifaces {
 		if iface.Flags&net.FlagLoopback != 0 || iface.Flags&net.FlagUp == 0 {
 			continue
 		}
-		raw, err := os.ReadFile(fmt.Sprintf("/sys/class/net/%s/speed", iface.Name))
+		names = append(names, iface.Name)
+	}
+	return networkMbps("/", names)
+}
+
+// networkMbps reads link speeds under root ("/" on a real host) for the
+// named up, non-loopback interfaces:
+//   - the interface holding the default route (lowest metric in
+//     /proc/net/route), when its /sys/class/net/<iface>/speed is readable;
+//   - otherwise the highest speed among physical interfaces, those with a
+//     /sys/class/net/<iface>/device link.
+//
+// Virtual interfaces (Cilium's cilium_host and lxc*, veth, bridges,
+// tailscale0) report a nominal speed such as 10000 that says nothing
+// about the machine's network (bug #528: the L480's 1000 Mb/s uplink was
+// reported as 10000). Best-effort, not an error path: many interfaces --
+// WSL2's virtual adapter, Wi-Fi -- have no readable speed or report the
+// kernel's "-1 = unknown"; those are skipped, and 0 means none was found.
+func networkMbps(root string, names []string) int {
+	up := make(map[string]bool, len(names))
+	for _, n := range names {
+		up[n] = true
+	}
+	if iface := defaultRouteIface(root); up[iface] {
+		if mbps := linkSpeed(root, iface); mbps > 0 {
+			return mbps
+		}
+	}
+	best := 0
+	for _, n := range names {
+		if _, err := os.Stat(filepath.Join(root, "sys", "class", "net", n, "device")); err != nil {
+			continue
+		}
+		if mbps := linkSpeed(root, n); mbps > best {
+			best = mbps
+		}
+	}
+	return best
+}
+
+// linkSpeed is /sys/class/net/<iface>/speed under root in Mb/s; 0 when
+// unreadable or unknown.
+func linkSpeed(root, iface string) int {
+	raw, err := os.ReadFile(filepath.Join(root, "sys", "class", "net", iface, "speed"))
+	if err != nil {
+		return 0
+	}
+	mbps, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || mbps <= 0 {
+		return 0
+	}
+	return mbps
+}
+
+// defaultRouteIface is the interface of the IPv4 default route with the
+// lowest metric in /proc/net/route under root; "" if there is none.
+// Columns: Iface Destination Gateway Flags RefCnt Use Metric Mask ...
+func defaultRouteIface(root string) string {
+	raw, err := os.ReadFile(filepath.Join(root, "proc", "net", "route"))
+	if err != nil {
+		return ""
+	}
+	best, bestMetric := "", -1
+	for i, line := range strings.Split(string(raw), "\n") {
+		f := strings.Fields(line)
+		if i == 0 || len(f) < 8 || f[1] != "00000000" || f[7] != "00000000" {
+			continue
+		}
+		metric, err := strconv.Atoi(f[6])
 		if err != nil {
 			continue
 		}
-		mbps, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-		if err != nil || mbps <= 0 {
-			continue
-		}
-		if mbps > best {
-			best = mbps
+		if bestMetric < 0 || metric < bestMetric {
+			best, bestMetric = f[0], metric
 		}
 	}
 	return best
