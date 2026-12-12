@@ -198,3 +198,94 @@ asked: plan "ha for small3-3" proposed with 8 steps, `refreshWatchers`
 | F14 | Step 5 named K3s's two crash-looping Traefik chart-install Job pods as "restart them by hand". A Job's pod runs to completion or is retried by its Job, and a crash-looping container restarts its process anyway. | Fixed for what was seen: pods a Job owns are neither restarted nor named (`refresh.go`, a test case; the contract says so). A long-running Job pod's stale watch is the accepted remainder (RP-192). |
 | F15 | On this fresh primary, K3s's bundled Traefik chart never installed: `helm-install-traefik-crd` crash-looped, "CustomResourceDefinition backendtlspolicies.gateway.networking.k8s.io … exists and cannot be imported into the current release" (Gateway API CRDs, installed first by Serendip's gateway provider, as `serendipd` started right after the bootstrap). In T026 Traefik came up first. | Not fixed here: not this spec's (the gateway provider and the bootstrap's bundled Traefik, edge-1). Carried as bug #515. |
 
+
+## T028: Final run on the L480 (2026-12-12, in progress)
+
+Machines: the L480 (primary, `192.168.1.22`), `serendip-vm1-amd`
+(VirtualBox on the desktop, 4 vCPU, 8 GB, `192.168.1.12`) and
+`serendip-vm2-intel` (VirtualBox on the Zenbook, 8 vCPU, 6 GB,
+`192.168.1.31`), one home LAN (100 Mb/s to the L480). Builds:
+`spec-037` with `spec-031` merged (`1ba74c2`, then `b88d0a1`, `4899e81`).
+Evidence files: `D:\t028\evidence\` on the desktop (CLI, MCP and
+availability readings, the webhook log, watcher logs).
+
+**Stage readings (criterion 16).** API, CLI, MCP and console agree at
+each stage:
+- 1 node: every layer single-instance, 24 of 24 platform workloads.
+- 2 nodes: workloads "can run on 2 nodes"; the rest single-instance
+  (6 Components then ran one replica, so workloads stayed
+  single-instance). The console's card read "1 node" until Read again
+  (it reads on open, RP-189).
+- 3 members: cluster control plane `ha`, "3 members, tolerates 1
+  failure"; the rest single-instance; Environment single-instance.
+- One down: "3 members, 1 down, tolerates 0 more failures"; workloads
+  "can run on 2 nodes"; platform services "12 of 24 workloads not
+  running" until Kubernetes moved them (~5 min).
+
+**Criteria rechecked on the L480:**
+- **5 PASS:** vm1 joined as a worker (Ready, v1.36.4+k3s1, Cilium,
+  SettingsDrift Matching); `joinWorker` took 7 min (Cilium's images on
+  the home link).
+- **6 PASS (dirs):** no `/var/lib/rancher/k3s/server` on the worker.
+- **8 PASS:** with two machines the recommendation was worker ("two
+  control-plane members are worse than one").
+- **9 PASS:** vm2's request offered "Approve the plan" and "Approve as
+  worker"; the 8-step HA plan proposed with steps, risks and checks.
+- **10 PASS (two plans):** plan 1 (8 steps, approved 12:07:37): steps
+  1–4 in 65 s (98 objects, backup 115 MB, conversion, all present);
+  step 5 restarted 28 workloads, other machines' K3s, and "a Service
+  made now resolves" (T030 live on the L480), but held 32 min on the
+  t029 seed Project's broken workloads (F6); step 6 failed: vm2 had
+  joined as a worker mid-plan (F5). After vm2's removal and new join,
+  plan 2 (3 steps, no conversion) Succeeded 12:49–13:06: vm2 joined the
+  control plane, vm1 promoted (~11 min), "3 members, 3 machines Ready,
+  23 Deployments as before".
+- **14 PASS:** vm2 powered off ~13:13:40; `/readyz` ok throughout; vm2
+  NotReady and `Healthy=False` by 13:14:06; `NodeUnhealthy` logged
+  13:14:05; `AgentConnected=False` 13:14:38; the `nodeHealth` Alert
+  (naming the Node) fired 13:15:20 and its webhook was delivered at
+  once; pods on the L480 and vm1 kept running. Cost seen: the external
+  gateway was on vm2, so people couldn't renew sign-ins for ~9 min
+  until Kubernetes moved it (single-instance platform services, as the
+  availability read says).
+- **15 PASS:** after start, vm2 came back on another DHCP address
+  (`.32`; F9) and its etcd member couldn't bind `.31`. Once its address
+  was `.31` again (14:08:42), with nobody acting: Ready 14:09:01,
+  `Healthy=True` 14:09:17, the Alert resolved and delivered 14:09:18;
+  three members, `ha` again.
+- **Criterion 19/22 (worker):** vm2's removal (12:43) drained it, its
+  agent ran `leave` (K3s uninstalled, no Cilium links left), the Node
+  Removed, its credential revoked (the agent stopped on 401).
+- **Measurements (T027):** see the table in `tasks.md` T028.
+
+**Findings:**
+- **F1 (fixed `f3d2589`):** after spec 037's plan the primary reported
+  settings without `cni=cilium`, so joins skipped Cilium's kernel
+  setting (#527). After the fix both join paths wrote it live.
+- **F2 (fixed `42e2312`):** a join waited 5 min for Ready; Cilium's
+  images took 5 min 40 s: now 15 min.
+- **F3 (fixed `f425e67`):** the console offered no Remove on a Failed
+  Node.
+- **F4 (not a bug):** vm1 froze (VirtualBox on Hyper-V) and was removed
+  while its agent was silent: removed with "uninstall it by hand", as
+  designed; the by-hand uninstall worked.
+- **F5 (fixed `3bf7be8`):** the machine's own worker join stayed
+  approvable until the plan's step 6; approved mid-plan, it joined
+  vm2 as a worker. Now settled when the plan starts, and refused while
+  a plan holds the machine. Live: the join went Expired (Overtaken).
+- **F6 (fixed `3bf7be8`):** step 5 waited for workloads unavailable
+  before the conversion (the t029 seed Project, deleted at the user's
+  request). Now named, not waited for (RP-192).
+- **F7 (open):** a machine that joined as a worker can't reach HA
+  without a remove and a new join: no plan promotes joined workers.
+- **F8 (open, small):** a removal's preview lists an acknowledged
+  volume name that isn't on the Node as "data lost"; a Removed Node
+  shows its last health; a recommendation says "the plan converts the
+  primary's datastore" when it no longer does.
+- **F9 (open):** a member whose address changed (DHCP) only reads
+  "not Ready"; the Node should say its address changed (the agent
+  reports the new one). Test-bed fix: DHCP reservations, and a static
+  `.31` on vm2 (the router kept the old lease).
+
+**Still to do:** remove both VMs back to the L480 alone (criteria 21,
+22: demotion, two members, one), F9's condition, F7/F8 decisions.

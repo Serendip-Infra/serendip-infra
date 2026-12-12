@@ -1584,6 +1584,15 @@ opened as one paced batch, sub-issues of epic #72.
   T030's step on the L480 (checked on Google Cloud already): after the
   conversion, a new Service resolves and no pod from before it remains; the L480's workloads and platform services
   healthy at the end.
+- **In progress (2026-12-12):** see `verification.md` "T028". Done
+  live: criteria 5, 6, 8, 9, 10 (two plans), 14, 15, 16 (every stage,
+  all four interfaces), 26's console and MCP parts, T030's step (a new
+  Service resolved), a worker's removal. Fixes: `f3d2589`, `42e2312`,
+  `f425e67`, `3bf7be8` (F1–F3, F5, F6). Measurements (T027), the L480:
+  K3s server RSS 1.44 GiB on SQLite (2 nodes) → 1.84 GiB on etcd (3
+  members), ~30% of a core idle; `serendipd` 41 MB (1 node) → 43.4 MB (3
+  nodes), ~1% CPU; agents 11–14 MB on all three. Left: both VMs removed
+  (criteria 21, 22), F9's address condition, F7/F8.
 
 ### T029: Close the spec
 
