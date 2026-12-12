@@ -13,209 +13,52 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 night (spec 031's T028 and T027 done; next 031's T029, then 037's T010)
+Last updated: 2026-12-12 night (spec 031 closed: T029 done, its PR open and waiting for the user's yes to merge; next 037's T010)
 
 ## Current phase
 
-**Spec 031 small-3 (epic #72), in progress.** Branch `spec-031` (from
-`main` `db3ec40`), pushed. Spec, plan and tasks approved 2026-12-07;
-plan **Amendment 1** (after T001) approved too: the agent never calls
-etcd, joins are verified from the cluster's side.
-- **Done:** T001 (`e39e04b`, K3s POC), T002 (`d85a4f9`,
-  `profiles/small-3/`), T003 (`2de5b85`, the Node, JoinInvitation,
-  NodeOperation and TopologyPlan kinds, approval verbs, node principal,
-  nodeHealth), T004 (`16e06c3`, `core/topology`), T005 (`9e90718`,
-  availability per layer), T006 (`181367f`, Node Agent and Node
-  Onboarding roles; node actions Owner-only), T007 (`fa8d699`, node
-  credentials, `NewNodeStores`, migration 0014, RP-177), T008
-  (`e2d9270`, approval executors for join/drain/remove/apply,
-  `CheckRemove`; not wired into `serendipd` until T019), T009
-  (`910e363`, `snode_` tokens in the middleware, `nodeGate`, the six
-  agent route rules, `issueNodeAgent`), T010 (`cd7963a`, the agent
-  channel: `SERENDIP_AGENT_ADDR`/`SERENDIP_AGENT_BINARIES` listener,
-  redemption, the six agent routes, in-memory join tokens, `/healthz`
-  instance ID with migration 0015; RP-170, RP-178, RP-179), T011
-  (`dc56dec`, node/invitation/plan/availability routes, approval
-  requests for the node verbs with previews; `api.NodeCluster` optional
-  until T015/T019; an agent's node verbs wait for a person;
-  revokeCredential is person-only), T012 (CLI group `node`; approval
-  shortcuts `node drain|remove|approve-join`, `plan apply`;
-  `approvals_request` gains `verb`; `node invite create` prints the
-  one-line command; beyond the plan, `POST /v1/nodes/{id}/rejectJoin`
-  (`node reject-join`), person-only), T013 (`6c5cc1a`, `serendip-agent
-  join` and `run`: `agent/client.Agent`, `agent/run` loop, state in
-  `/var/lib/serendip-agent`, crash recovery by `Verify`, exit 3 after
-  three 401s, a stop gives an operation 60 s; RP-180), T014
-  (`c2d6732`, `agent/ops`: adopt, issueJoinToken, joinWorker, leave
-  behind a `Runner` seam; the report carries the local `serendipd`'s
-  instance ID; RP-181), T015 (`6b6a6d6`, readServerToken, joinServer
-  with a new optional `settings` param in core, backupDatastore,
-  convertDatastore, restartCluster, the heartbeat's etcd metrics read;
-  RP-182), T016 (`a818cda`, `agent/install`: the install script and
-  `serendip-agent.service`, served at `/agent/install.sh` with the
-  binaries' SHA-256; RP-170 extended), T017 (`f9e5970`, the
-  `NodeCluster` interface in `core/reconcile` and
-  `providers/compute/kubernetes`, registered as `compute`; kept in
-  `kubeWiring.compute`; `acknowledgeVolumes` now names volumes, not
-  claims; RP-183), T018 (the Node reconciler, `core/reconcile/node.go`:
-  the cluster view, `Healthy`/`AgentConnected` with a 90 s restart grace,
-  cordon from the reconcile path into a `Schedulable` condition,
-  `SettingsDrift`, Claimed operations failed after 10 min silent or 1 h
-  hung, `NodeUnhealthy`/`NodeRecovered` as log lines; `registerNodes`
-  shares `NodeHeartbeats`; RP-184), T019 (`fb38864`, joining end to
-  end, `core/reconcile/nodejoin.go`: compatibility and recommendation
-  for a Requested Node, a Pending join Approval filed by the reconciler
-  (always a person's to decide), adopt or `issueJoinToken` →
-  `joinWorker`, `Joined` only when the cluster shows it, `Failed` with a
-  `Joined` condition; rejected → credential revoked; `CheckJoin` (a new
-  control-plane member only through a plan); `serendipd` wires
-  `WithNodeVerbs`, the join flow and `LocalVolumes`; RP-185), T020
-  (`e11de6e`, `core/reconcile/topology.go`: the planner proposes the
-  HA plan and files its apply approval, supersedes stale plans; the
-  runner runs the 7 steps one checked step at a time, stopping with a
-  `clusterState`, the backup's path and the Node handed back `Failed`;
-  the snapshot now counts a Component's namespace and claims, seen on
-  kind; RP-186), T021 (`c892438`, `core/reconcile/nodeleave.go`:
-  drain ends Joined and cordoned with `Drained`; removal re-runs
-  `CheckRemove`, drains, a worker uninstalls before its record goes, a
-  member's record goes first; credential revoked, heartbeats
-  forgotten, `Removed`; a new `Removed` condition settles the approval;
-  the runner's `demote` and `remove`; the planner proposes `PlanDown`;
-  `serendipd` passes `LocalVolumes` to the Node reconciler; RP-187),
-  T022 (`b2fdfcd`, `nodeHealth` rules evaluated in process from the
-  Node store, also with observability off; Alerts carry `spec.nodeId`
-  under `rule|node/<id>|`, Incidents' copies too; `nodeGone`,
-  `NodeGone`/`NotJoined`; Healthy Unknown is `NoData`), T023
-  (`a8b073c`, `GET /v1/availability` reads the cluster: one platform
-  `ServiceView` per workload named by Node, `ComponentWorkloads` counts
-  tied and single-replica Components, unread counts never ha; a new
-  Environment reconciler sets every Environment `single-instance` with a
-  `HighlyAvailable` condition from the Node store; Environments' status
-  is the server's; a drain preview's pods through `PodsOn`; RP-188),
-  T024 (the console: `/nodes` with join requests, machines,
-  availability per layer, invitations and plans; `/nodes/{id}`,
-  `/nodes/plans/{id}`; approving decides the approval the server filed
-  when it matches, else sends the CLI's request; node verbs on
-  Approvals with their preview; the `nodeHealth` rule form on Alerts;
-  availability read on open, not polled; bundle 171.8/176 KiB, RP-189),
-  T025 (ADR 0029; `deployment-profiles.md`, `bootstrap-agent.md`,
-  `operations.md` "Nodes (spec 031)", `authorization.md`,
-  `approvals.md`, `resource-model.md`; RP-171–176 written, the index
-  to RP-189; `build-vs-adopt.md`; Contributor may make invitations, as
-  the plan left it).
-  **M1 closed:** go-reviewer
-  found 18 items; fixed in T006 and `3ddc054`, three carried, two left
-  as is (the list is under M1 in `tasks.md`). Each task's "Done as" is in
-  `tasks.md`.
-- **T026 done** (live run on Google Cloud, 2026-12-11/12; see its
-  "Done as" and `verification.md` "T026"): criteria 1–11, 14, 15,
-  17–23, 25 PASS live; console and MCP for 16 and 26 moved to T028 (the
-  user); T027's three-node measurements later too. Fixes this session:
-  `3c42ef2`, `445ed65`, `58e7b7f`. `teardown.sh` done, the project holds
-  only the `default` network.
-- **T030 done** (plan Amendment 2, approved 2026-12-12, for T026's
-  F11: after `convertDatastore` the etcd revision starts below SQLite's
-  last, so whatever ran through the restart watches from a future
-  revision and sees nothing). The HA plan has 8 steps: step 5
-  `refreshWatchers` restarts each other machine's K3s, rolls out every
-  workload with a pod from before the conversion (system first), then
-  checks a new Service resolves (`NodeCluster.RefreshWatchers`,
-  `providers/compute/kubernetes/refresh.go`; RP-192; `operations.md`
-  "After a datastore conversion"). Live on Google Cloud the same day
-  (`verification.md` "T030"): the plan Succeeded, step 5 in 2 min 39 s,
-  then a new Service resolved and a new volume was Bound. F14 fixed (Job
-  pods not named); F15 (K3s's Traefik chart vs. the Gateway API CRDs on
-  a fresh primary) carried as bug #515. Test bed torn down.
-- **Next: spec 037 first** (epic #516, branch `spec-037` from
-  `spec-031`; approved 2026-12-12): K3s's bundled Traefik disabled, new
-  installs and a one-time migration plan (bug #515). Its T009 migrates
-  the L480; **then spec 031's T028** runs on it (console and MCP for 16
-  and 26, T030 on the real machine), T027 (three-node measurements
-  deferred), T029. Spec 031's PR merges before 037's.
-  - **Spec 037 so far (2026-12-12):** T001 POC (`e39e051`), T002 types
-    (`9f43fb3`), T003 provider (`a4c3378`: `BundledIngress`,
-    `ClaimGatewayDefinitions`, snapshot counts Gateway API CRDs only),
-    T004 agent (`cc6625c`: op `disableBundledIngress`, bootstrap
-    drop-in), T005 planner + runner (`f2896ff`:
-    `core/reconcile/bundledingress.go`; the primary's condition, the
-    plan proposed from it, one plan at a time, the final check counts
-    control-plane machines, not datastore members) T006 console (`6f6cf34`: goal,
-    actions, a notice on the primary's page from its condition; bundle
-    172.0/176 KiB), T007 docs (`dd6aee2`: ADR 0011 amendment,
-    `operations.md` "The bundled ingress controller", RP-193) all done,
-    issues #517–#523 closed and ticked on #516.
-    T008 live on Google Cloud (2026-12-12, `verification.md` "T008"):
-    criteria 1–9 PASS, 10 via API/CLI (console and MCP in T009), 11
-    measured on GCP (Traefik's pod 19–24 MiB; the L480 in T009). Plan
-    **Amendment 1** (the user chose F1 and F2): a failed removal is
-    proposed again; the preview names each server and counts the
-    definitions kept; F3 fixed (the snapshot no longer counts Traefik's
-    own Deployment, Service, ServiceLB DaemonSet). Test bed torn down.
-    **T009 done** (#525, the L480, 2026-12-12, `verification.md`
-    "T009"): adopted as the primary, the plan approved in the console,
-    Succeeded in 40 s; criteria 3, 4, 5, 9, 10 (console and MCP) PASS,
-    11 measured (RP-194, bench results `2026-12-12-spec037-l480`).
-    Found outside the spec: F1 = bug #527 (an L7-policy route timing out
-    beside Tailscale: `src_valid_mark` makes the proxy redirect a
-    martian; PR #529 **merged** into `main` (`80004c3`): the agent's
-    bootstrap writes `/etc/sysctl.d/60-serendip-cilium.conf`,
-    `accept_local=1`, RP-195; the L480 has the file (the user, by hand).
-    **Still open on #527: the same call in spec 031's join operations,
-    on `spec-031` after it takes `main`**). F2 = bug #528: PR #530
-    (`fix-node-link-speed`: the default route's interface, else the
-    fastest physical one; live on the L480 1000, was 10000), merged into `main` (`fb7ad2e`), #528 closed.
-- **T028 done** (#511, `6cd5c86`; `verification.md` "T028"): on the L480
-  with two VirtualBox VMs (`serendip-vm1-amd` `.12`, `serendip-vm2-intel`
-  `.31`; DHCP reservations in the router). Criteria 5, 6, 8, 9, 10, 14,
-  15, 16, 21, 22 and 26's console/MCP parts live; T030's step on real
-  machines. F1–F11 settled: fixed `f3d2589`, `42e2312`, `f425e67`,
-  `3bf7be8`, `4544d9e`, `27aa602` (RP-196), `0f30c7d` (RP-197),
-  `bfa8d52`; F4 not a bug; F7 left to the Node pools spec (RP-198).
-  #527's join half: `f7993d7` (Closes #527 when 031 merges). Now the
-  L480 alone on a one-member etcd, every workload healthy; it runs
-  `4899e81`, none of F7–F11's fixes (it gets them when the spec closes).
-- **T027 done** (#510, `3d91c00`;
-  `profiles/small-3/bench/results/2026-12-12-l480/`): agent 11–14 MiB
-  (criterion 27); `serendipd` 38.7–43 MiB / 0.6% of a core with one
-  node, 43.4 MiB / 1.0% with three; `k3s-server` 1.06–1.15 GiB on
-  SQLite alone, 1.33 GiB on one etcd member, 1.84 GiB with three. RP-173
-  and RP-176 Accepted. Also `5244624` (fix(agent)): the cluster-init
-  drop-in is 0644 (a non-root `kubectl` warned); the L480's own file
-  stays 0600 until `sudo chmod 644
-  /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`.
-  Both closed and ticked on #72; `spec-031` merged into `spec-037`.
-- **Next:** spec 031's T029 (close: verification complete, epic #72's
-  body, PR from `spec-031`, which merges before 037's), then 037's T010.
-  **Node pools** (platform and application workers, F7's promotion of
-  joined workers): a proposed spec in the PRD (the user, 2026-12-12);
-  its place in the order is undecided.
-  Test-bed notes: a webhook receiver (`python -I D:/t028/hook/recv.py
-  D:/t028/evidence/webhook.log`, port 8765) for the `t028-node-health`
-  rule and the `t028-webhook` channel; the desktop CLI signs in through
-  the console tunnel (`ssh -N -L 8088:localhost:8088 -L
-  30080:localhost:30080 serendip@serendip-l480`); `~/t037/cli.sh` on the
-  L480 runs the CLI with an API key; `D:\t028\mcp_call.py` calls MCP
-  tools; `D:\t028\update*.sh` are the sudo scripts used. VirtualBox VMs
-  froze twice (Hyper-V underneath), and a VM's DHCP lease can move.
-- **Decided beyond the plan (T010; the user confirmed "for now", 2026-12-07):** env
-  vars instead of `--agent-listen`/`--agent-binaries`; the console's
-  listener serves no `/v1/agent/*`; heartbeats kept in memory, written
-  on change or every 5 min; node names follow the cluster's rule, a
-  live name is 409. Earlier: the agent routes refuse
-  everyone but a node, an Owner at `/` included (T009); a cordoned worker isn't
-  promoted in the HA plan; a node principal holds only Node Agent, at
-  its own Node; an AI agent may hold Node Onboarding (joins still wait
-  for a person).
-- **GitHub:** the 29 task issues exist (#484 = T001 … #512 = T029),
-  sub-issues of #72. #484–#502 closed by hand (the branch isn't
-  merged); epic #72's body is in epic #1's layout, ticked per task.
-  Per task from now on: commit with `Closes #N`, push, close the issue,
-  tick the epic, one write a minute.
-- **PR #513** (flaky `TestBackfillDeliveries` fix) merged into `main`
-  as `df851f7`. `spec-031` doesn't have it yet, so that test can still
-  fail here about 1 run in 5 until the branch takes `main`.
-  `gh`'s active account is serendipinfra: switch to Yasindu007 only to
-  open a PR (`gh auth switch -u Yasindu007`), then back.
+**Spec 031 small-3 (epic #72): all 30 tasks done, PR open.** Branch
+`spec-031` (from `main` `db3ec40`, `main` merged in at `fb7ad2e`).
+`verification.md` "Summary (T029)": criteria 1–29 PASS (GCP run T026
+and T030, the L480 with two VMs T028, measurements T027). Task issues
+#484–#512 closed; epic #72's body rewritten DONE. The PR (Yasindu007,
+`Closes #72`) **waits for the user's permission to merge** (as
+serendipinfra, merge commit). It also closes bug #527 (its join half,
+`f7993d7`). Accepted risks RP-170–192, RP-196–198. F7 (promoting a
+joined worker) is left to the **Node pools** spec, a proposed spec in
+the PRD (the user, 2026-12-12), its place in the order undecided.
+Decisions beyond the plan, kept: env vars instead of
+`--agent-listen`/`--agent-binaries`; heartbeats in memory, written on
+change or every 5 min; the agent routes refuse everyone but a node;
+an AI agent may hold Node Onboarding (joins still wait for a person).
+
+**Spec 037 Disable K3s's bundled Traefik (epic #516), next: T010
+(close).** Branch `spec-037` (from `spec-031`; approved 2026-12-12):
+new installs without Traefik and a one-time migration plan (bug #515).
+T001–T009 done, issues #517–#525 closed and ticked on #516 (T008 live
+on Google Cloud, plan Amendment 1 from it; T009 on the L480, the plan
+Succeeded in 40 s, RP-193, RP-194). Its PR merges **after** 031's:
+once 031 is in `main`, `spec-037` takes `main`, then T010 (verification
+complete, epic body, #515 closed, PR). Found during T009 outside the
+spec, both merged into `main`: bug #527 (PR #529, `accept_local=1`,
+RP-195) and bug #528 (PR #530, link speed).
+
+**After 037:** the planned order below (036 Workload identity next).
+
+Test-bed notes (T028): a webhook receiver (`python -I
+D:/t028/hook/recv.py D:/t028/evidence/webhook.log`, port 8765) for the
+`t028-node-health` rule and the `t028-webhook` channel; `~/t037/cli.sh`
+on the L480 runs the CLI with an API key; `D:\t028\mcp_call.py` calls
+MCP tools; `D:\t028\update*.sh` are the sudo scripts used. The two
+VirtualBox VMs (`serendip-vm1-amd` `.12`, `serendip-vm2-intel` `.31`,
+DHCP reservations) froze twice (Hyper-V underneath). The L480 runs
+`4899e81` (none of T028's F7–F11 fixes) until it's rebuilt from `main`
+after the merges; its cluster-init drop-in stays 0600 until `sudo chmod
+644 /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`.
+
+`gh`'s active account is serendipinfra: switch to Yasindu007 only to
+open a PR (`gh auth switch -u Yasindu007`), then back.
+
 - **Test beds:** Google Cloud trial, project `serendip-test-517008`
   (account `serendipinfra@gmail.com`, $10 budget alert excluding
   credits; never upgrade; delete VMs after each use; nothing is running
@@ -227,7 +70,7 @@ etcd, joins are verified from the cluster's side.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-12):** runs `spec-037`'s build (`7da8f83`);
+- **L480 state (2026-12-12):** runs `spec-037`'s build (`4899e81`, after T028), alone on a one-member etcd;
   spec 030's binary kept as `~/.serendip/bin/serendipd.spec030`, the
   store backup in `~/old-serendip-2026-12-12/`. Agent channel on
   (`/etc/systemd/system/serendipd.service.d/t037-agent.conf`,
