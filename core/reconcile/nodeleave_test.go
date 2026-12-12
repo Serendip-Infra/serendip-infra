@@ -243,12 +243,11 @@ func TestNodeLeave_RemoveADeadMachine(t *testing.T) {
 	f.wantVerified(a, resource.ConditionTrue, reconcile.ReasonReached)
 }
 
-// Criterion 22 (unit), a control-plane member, then PlanDown: the member's
-// record goes first, while it's up, and the members left must show it
-// before it uninstalls. The two members left are an even count, so the
-// planner proposes demoting the one that isn't the primary, and the
-// demotion (drain, record, uninstall, worker join) ends at one member.
-func TestNodeLeave_RemoveAMemberThenDemoteToOne(t *testing.T) {
+// removeAMemberToTwo runs the HA plan, removes w-3 (a member) and checks
+// the planner then proposes PlanDown's demotion of w-2, which it returns
+// approved, not yet run.
+func removeAMemberToTwo(t *testing.T) (*planFixture, resource.TopologyPlan) {
+	t.Helper()
 	f := newPlanFixture(t)
 	p, apply := f.proposedHA()
 	f.decide(apply, resource.ApprovalApproved)
@@ -294,6 +293,16 @@ func TestNodeLeave_RemoveAMemberThenDemoteToOne(t *testing.T) {
 	}
 	f.decide(f.onlyApproval(resource.Node{Metadata: resource.Metadata{ID: down.Metadata.ID}}), resource.ApprovalApproved)
 	f.cluster.evicted, f.cluster.deleted = nil, nil
+	return f, down
+}
+
+// Criterion 22 (unit), a control-plane member, then PlanDown: the member's
+// record goes first, while it's up, and the members left must show it
+// before it uninstalls. The two members left are an even count, so the
+// planner proposes demoting the one that isn't the primary, and the
+// demotion (drain, record, uninstall, worker join) ends at one member.
+func TestNodeLeave_RemoveAMemberThenDemoteToOne(t *testing.T) {
+	f, down := removeAMemberToTwo(t)
 	if down = f.drive(down.Metadata.ID); down.Status.Phase != resource.PlanSucceeded {
 		t.Fatalf("PlanDown %s: %+v", down.Status.Phase, down.Status.Steps)
 	}
@@ -326,6 +335,57 @@ func TestNodeLeave_RemoveAMemberThenDemoteToOne(t *testing.T) {
 		if q.Status.Phase == resource.PlanProposed {
 			t.Errorf("proposed after the demotion: %s", q.Metadata.Name)
 		}
+	}
+}
+
+// T028's F11 (the L480): the demotion left the control plane, then its
+// worker join failed (the primary lost power while the worker waited for
+// Ready), and the machine came up a worker anyway. The Node is Failed and
+// says worker, and its removal asks the agent to leave as a worker before
+// its record goes, as for any worker.
+func TestNodeLeave_DemotionStoppedAtTheWorkerJoin(t *testing.T) {
+	f, down := removeAMemberToTwo(t)
+	f.fail[resource.OpJoinWorker] = "the worker wasn't Ready within 15m0s"
+	if down = f.drive(down.Metadata.ID); down.Status.Phase != resource.PlanFailed {
+		t.Fatalf("PlanDown %s: %+v", down.Status.Phase, down.Status.Steps)
+	}
+	w2 := f.node(f.w2)
+	if w2.Status.Phase != resource.NodeFailed || w2.Spec.Role != resource.NodeRoleWorker || w2.Status.Datastore != "" || w2.Status.Membership != nil {
+		t.Fatalf("w-2: %s as %s, datastore %q, membership %+v", w2.Status.Phase, w2.Spec.Role, w2.Status.Datastore, w2.Status.Membership)
+	}
+	// The machine's kubelet registered after all.
+	delete(f.fail, resource.OpJoinWorker)
+	f.cluster.machines = append(f.cluster.machines, reconcile.ClusterNode{Name: "w-2", UID: "u-w-2", Ready: true, Version: joinVersion,
+		Addresses: []string{"10.0.0.2"}})
+	f.cluster.evicted, f.cluster.deleted = nil, nil
+
+	f.ask(w2, resource.ApprovalVerbRemove)
+	n := f.reconcile(f.reconcile(w2)) // Removing, drained, the uninstall asked for
+	ops := f.ops(n)
+	if leave := ops[len(ops)-1]; leave.Spec.Type != resource.OpLeave || leave.Spec.Params["role"] != "worker" {
+		t.Fatalf("ops %s, last %+v", opTypes(ops), leave.Spec.Params)
+	}
+	if len(f.cluster.deleted) != 0 {
+		t.Fatalf("a worker's record went before its uninstall: %v", f.cluster.deleted)
+	}
+	f.agent(n, f.outcome)
+	n = f.reconcile(f.reconcile(n))
+	if n.Status.Phase != resource.NodeRemoved || !slices.Equal(f.cluster.deleted, []string{"w-2" + engine}) {
+		t.Fatalf("phase %s, deleted %v: %+v", n.Status.Phase, f.cluster.deleted, condition2(n.Status.Conditions, resource.NodeConditionRemoved))
+	}
+}
+
+// A record that still says controlPlane while the cluster shows a worker
+// (a plan stopped before it could write the role): the removal follows
+// the cluster, so the leave isn't refused on the machine.
+func TestNodeLeave_RemoveFollowsTheClustersRole(t *testing.T) {
+	f := newPlanFixture(t)
+	f.setNode(f.w2, func(n *resource.Node) { n.Spec.Role = resource.NodeRoleControlPlane })
+	f.ask(f.node(f.w2), resource.ApprovalVerbRemove)
+	n := f.reconcile(f.reconcile(f.w2))
+	ops := f.ops(n)
+	if leave := ops[len(ops)-1]; leave.Spec.Type != resource.OpLeave || leave.Spec.Params["role"] != "worker" || len(f.cluster.deleted) != 0 {
+		t.Fatalf("ops %s, last %+v, deleted %v", opTypes(ops), leave.Spec.Params, f.cluster.deleted)
 	}
 }
 
