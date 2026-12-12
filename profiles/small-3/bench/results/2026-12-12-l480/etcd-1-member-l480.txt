@@ -1,0 +1,19 @@
+Sat Dec 12 03:52:04 PM UTC 2026
+ 15:52:04 up  1:02,  1 user,  load average: 0.53, 0.54, 0.57
+k3s-server pid=1045 VmRSS:	 1397800 kB start=Sat Dec 12 14:49:55 2026
+serendipd pid=1338 VmRSS:	   39616 kB start=Sat Dec 12 14:50:11 2026
+serendip-agent pid=1024 VmRSS:	   13332 kB start=Sat Dec 12 14:49:55 2026
+k3s-server cpu 31.05 s in 120 s = 25.9% of a core
+serendipd cpu 0.70 s in 120 s = 0.6% of a core
+serendip-agent cpu 0.08 s in 120 s = 0.1% of a core
+Mem:            7707        2915        2173           9        2883        4791
+time="2026-12-12T15:54:04Z" level=warning msg="open /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml: permission denied"
+time="2026-12-12T15:54:04Z" level=warning msg="open /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml: permission denied"
+time="2026-12-12T15:54:04Z" level=warning msg="open /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml: permission denied"
+serendip-l480   561m   7%    4517Mi   58%   
+time="2026-12-12T15:54:04Z" level=warning msg="open /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml: permission denied"
+time="2026-12-12T15:54:04Z" level=warning msg="open /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml: permission denied"
+time="2026-12-12T15:54:04Z" level=warning msg="open /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml: permission denied"
+serendip-l480   Ready   control-plane,etcd   13d   v1.36.4+k3s1   192.168.1.22   <none>   Ubuntu 24.04.5 LTS   6.8.0-155-generic (amd64)   containerd://2.3.4-k3s1.36
+
+[exited with code 0]

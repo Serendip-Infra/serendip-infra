@@ -1569,6 +1569,17 @@ opened as one paced batch, sub-issues of epic #72.
 - **Files:** `profiles/small-3/bench/results/…`, `risk-register.md`.
 - **Verify:** criteria 27 and 28: the numbers recorded, the agent
   under 50 MB.
+- **Done as (2026-12-12):** read on the L480 and both VMs during T028
+  (SQLite with a worker, etcd with three members) and once more with
+  the L480 alone on a one-member etcd; spec 037's T009 is the SQLite
+  one-machine baseline. Results in
+  `profiles/small-3/bench/results/2026-12-12-l480/` (Google Cloud's
+  `node-1` was gone; the VMs stand in for a second agent). Agent 11–14
+  MiB, ~0.07% of a core (criterion 27 PASS); `serendipd` 38.7–43 MiB
+  and 0.6% of a core with one node, 43.4 MiB and 1.0% with three;
+  `k3s-server` 1.06–1.15 GiB on SQLite alone, 1.33 GiB on one etcd
+  member, 1.84 GiB with three (criterion 28 PASS). RP-173 and RP-176
+  Accepted with the numbers.
 
 ### T028: Final run on the L480
 

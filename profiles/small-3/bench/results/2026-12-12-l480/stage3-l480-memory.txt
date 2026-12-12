@@ -1,0 +1,14 @@
+2026-12-12T14:09:51Z
+k3s-server VmRSS:	 1932712 kB cpu_s=2639.83
+serendipd VmRSS:	 44452 kB cpu_s=60.55
+serendip-agent VmRSS:	 13460 kB cpu_s=6.79
+k3s-server +60s cpu_s=2658.04
+serendipd +60s cpu_s=61.17
+serendip-agent +60s cpu_s=6.83
+Mem:            7707        3087         869           6        4062        4620
+serendip-vm1-amd
+k3s-server VmRSS:	 998716 kB
+serendip-agent VmRSS:	 13900 kB
+serendip-vm2-intel
+k3s-server VmRSS:	 783928 kB
+serendip-agent VmRSS:	 10944 kB
