@@ -21,6 +21,10 @@ const (
 	// PlanGoalOddMembers: back to an odd number of control-plane members
 	// after a removal.
 	PlanGoalOddMembers PlanGoal = "oddMembers"
+	// PlanGoalRemoveBundledIngress: the cluster's bundled ingress
+	// controller, which Serendip doesn't use, removed from every
+	// control-plane member, the gateway definitions kept (spec 037).
+	PlanGoalRemoveBundledIngress PlanGoal = "removeBundledIngress"
 )
 
 // PlanAction is what one step does.
@@ -40,14 +44,21 @@ const (
 	PlanDemote           PlanAction = "demote"
 	PlanRemove           PlanAction = "remove"
 	PlanFinalCheck       PlanAction = "finalCheck"
+	// PlanClaimDefinitions makes Serendip the gateway definitions' only
+	// owner, marked to be kept when another owner uninstalls (spec 037).
+	PlanClaimDefinitions PlanAction = "claimDefinitions"
+	// PlanDisableBundledIngress turns the bundled ingress controller off
+	// on one control-plane member (spec 037).
+	PlanDisableBundledIngress PlanAction = "disableBundledIngress"
 )
 
 var planActions = []PlanAction{PlanSnapshotObjects, PlanBackupDatastore, PlanConvertDatastore,
-	PlanCompareObjects, PlanRefreshWatchers, PlanJoinControlPlane, PlanPromote, PlanDemote, PlanRemove, PlanFinalCheck}
+	PlanCompareObjects, PlanRefreshWatchers, PlanJoinControlPlane, PlanPromote, PlanDemote, PlanRemove, PlanFinalCheck,
+	PlanClaimDefinitions, PlanDisableBundledIngress}
 
 // clusterWide are the actions that read the whole cluster and act on no
 // one Node; every other action names its Node.
-var clusterWide = []PlanAction{PlanSnapshotObjects, PlanCompareObjects, PlanRefreshWatchers, PlanFinalCheck}
+var clusterWide = []PlanAction{PlanSnapshotObjects, PlanCompareObjects, PlanRefreshWatchers, PlanFinalCheck, PlanClaimDefinitions}
 
 // PlanStep is one step, as reviewed.
 type PlanStep struct {
@@ -154,8 +165,8 @@ func ValidateTopologyPlan(m Metadata, s TopologyPlanSpec) error {
 	if len(m.OwnerRefs) != 0 {
 		return invalid("metadata.ownerRefs: a plan belongs to the platform (no owner)")
 	}
-	if s.Goal != PlanGoalHA && s.Goal != PlanGoalOddMembers {
-		return invalid("goal: ha or oddMembers")
+	if s.Goal != PlanGoalHA && s.Goal != PlanGoalOddMembers && s.Goal != PlanGoalRemoveBundledIngress {
+		return invalid("goal: ha, oddMembers or removeBundledIngress")
 	}
 	if len(s.Steps) == 0 || len(s.Steps) > MaxPlanSteps {
 		return invalid("steps: 1 to %d", MaxPlanSteps)

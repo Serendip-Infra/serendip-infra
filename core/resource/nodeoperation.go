@@ -37,6 +37,10 @@ const (
 	OpBackupDatastore  NodeOperationType = "backupDatastore"
 	OpConvertDatastore NodeOperationType = "convertDatastore"
 	OpRestartCluster   NodeOperationType = "restartCluster"
+	// OpDisableBundledIngress: on a control-plane member, turn the
+	// cluster's bundled ingress controller off and restart the cluster's
+	// service; reports the settings afresh (spec 037).
+	OpDisableBundledIngress NodeOperationType = "disableBundledIngress"
 	// OpLeave: uninstall the cluster from the machine and clean up.
 	OpLeave NodeOperationType = "leave"
 )
@@ -63,11 +67,12 @@ var nodeOpParams = map[NodeOperationType][]string{
 	OpJoinWorker:      {"version", "server", "address"},
 	// settings are the cluster's server settings a new member must share
 	// (plan decision 10), as the primary's adopt reported them.
-	OpJoinServer:       {"version", "server", "address", "settings"},
-	OpBackupDatastore:  nil,
-	OpConvertDatastore: {"backup"},
-	OpRestartCluster:   nil,
-	OpLeave:            {"role"},
+	OpJoinServer:            {"version", "server", "address", "settings"},
+	OpBackupDatastore:       nil,
+	OpConvertDatastore:      {"backup"},
+	OpRestartCluster:        nil,
+	OpLeave:                 {"role"},
+	OpDisableBundledIngress: nil,
 }
 
 // nodeOpResults are the result keys each type may report. The two token
@@ -83,6 +88,8 @@ var nodeOpResults = map[NodeOperationType][]string{
 	OpConvertDatastore: {"datastore"},
 	OpRestartCluster:   nil,
 	OpLeave:            {"leftovers"},
+	// settings: the member's settings read after the change, as adopt's.
+	OpDisableBundledIngress: {"settings"},
 }
 
 var (

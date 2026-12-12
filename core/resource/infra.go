@@ -228,6 +228,10 @@ const (
 	// NodeConditionSettingsDrift: the machine's cluster settings differ
 	// from the cluster's.
 	NodeConditionSettingsDrift = "SettingsDrift"
+	// NodeConditionBundledIngress (the primary only): True while the
+	// cluster's bundled ingress controller, which Serendip doesn't use,
+	// is present; its message names the plan that removes it (spec 037).
+	NodeConditionBundledIngress = "BundledIngress"
 	// NodeConditionDrained: every pod that can leave has left (an executed
 	// drain Approval); False names the pods that wouldn't.
 	NodeConditionDrained = "Drained"

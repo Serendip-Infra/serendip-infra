@@ -154,6 +154,9 @@ func TestValidateNodeOperation(t *testing.T) {
 		{name: "plan step", m: node, spec: resource.NodeOperationSpec{Type: resource.OpConvertDatastore, PlanID: "p-1", PlanStep: 3,
 			Params: map[string]string{"backup": "/var/lib/serendip-agent/backups/1"}}},
 		{name: "adopt", m: node, spec: resource.NodeOperationSpec{Type: resource.OpAdopt, ApprovalID: "a-1"}},
+		{name: "disable the bundled ingress", m: node, spec: resource.NodeOperationSpec{Type: resource.OpDisableBundledIngress, PlanID: "p-1", PlanStep: 3}},
+		{name: "disable the bundled ingress with a param", m: node, spec: resource.NodeOperationSpec{Type: resource.OpDisableBundledIngress, PlanID: "p-1", PlanStep: 3,
+			Params: map[string]string{"settings": "disable=x"}}, want: "params"},
 		{name: "no owner", spec: resource.NodeOperationSpec{Type: resource.OpAdopt, ApprovalID: "a-1"}, want: "ownerRefs"},
 		{name: "owned by a Project", m: resource.Metadata{OwnerRefs: []resource.OwnerRef{{Kind: resource.KindProject, ID: "p"}}},
 			spec: resource.NodeOperationSpec{Type: resource.OpAdopt, ApprovalID: "a-1"}, want: "ownerRefs"},
@@ -185,7 +188,7 @@ func TestValidateNodeOperation(t *testing.T) {
 		{name: "join server without params", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinServer, ApprovalID: "a-1"}, want: "params."},
 		{name: "join server with settings", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinServer, PlanID: "p-1", PlanStep: 5,
 			Params: map[string]string{"version": "v1.2.3", "server": "https://10.0.0.2:6443", "address": "10.0.0.5",
-				"settings": "cluster-cidr=10.42.0.0/16,fd00::/56 disable=servicelb,traefik secrets-encryption=true"}}},
+				"settings": "cluster-cidr=10.42.0.0/16,fd00::/56 disable=servicelb,x secrets-encryption=true"}}},
 		{name: "settings with a second command", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinServer, PlanID: "p-1", PlanStep: 5,
 			Params: map[string]string{"version": "v1.2.3", "server": "https://10.0.0.2:6443", "settings": "disable=x;rm"}}, want: "params.settings"},
 		{name: "settings with a quote", m: node, spec: resource.NodeOperationSpec{Type: resource.OpJoinServer, PlanID: "p-1", PlanStep: 5,
@@ -249,6 +252,9 @@ func TestNodeOperationTransitionAndResult(t *testing.T) {
 	wantErr(t, report(resource.OpBackupDatastore, map[string]string{"backup": "a\nb"}, "", ""), "one line")
 	wantErr(t, report(resource.OpAdopt, nil, "\x1b[2J", ""), "control")
 	wantErr(t, report("runShell", nil, "", ""), "type")
+	// Spec 037: the member's settings read afresh, as adopt reports them.
+	wantErr(t, report(resource.OpDisableBundledIngress, map[string]string{"settings": "disable=x secrets-encryption=true"}, "", ""), "")
+	wantErr(t, report(resource.OpDisableBundledIngress, map[string]string{"datastore": "replicated"}, "", ""), "not a result")
 }
 
 func haPlan() resource.TopologyPlanSpec {
@@ -267,6 +273,21 @@ func TestValidateTopologyPlan(t *testing.T) {
 	}{
 		{name: "ha plan", mod: func(*resource.TopologyPlanSpec) {}},
 		{name: "odd members", mod: func(s *resource.TopologyPlanSpec) { s.Goal = resource.PlanGoalOddMembers }},
+		// Spec 037: the claim acts on the whole cluster, the disable on
+		// one member.
+		{name: "remove the bundled ingress", mod: func(s *resource.TopologyPlanSpec) {
+			s.Goal = resource.PlanGoalRemoveBundledIngress
+			s.Steps = []resource.PlanStep{
+				{N: 1, Action: resource.PlanClaimDefinitions, Why: "keep them", Check: "unowned"},
+				{N: 2, Action: resource.PlanDisableBundledIngress, NodeID: "n-1", Why: "unused", Risk: "a restart", Check: "Ready, disabled"},
+			}
+		}},
+		{name: "claim on a node", mod: func(s *resource.TopologyPlanSpec) {
+			s.Steps[0] = resource.PlanStep{N: 1, Action: resource.PlanClaimDefinitions, NodeID: "n-1", Why: "w", Check: "c"}
+		}, want: "whole cluster"},
+		{name: "disable without a node", mod: func(s *resource.TopologyPlanSpec) {
+			s.Steps[1] = resource.PlanStep{N: 2, Action: resource.PlanDisableBundledIngress, Why: "w", Check: "c"}
+		}, want: "needs the Node"},
 		{name: "no goal", mod: func(s *resource.TopologyPlanSpec) { s.Goal = "" }, want: "goal"},
 		{name: "no steps", mod: func(s *resource.TopologyPlanSpec) { s.Steps = nil }, want: "steps"},
 		{name: "out of order", mod: func(s *resource.TopologyPlanSpec) { s.Steps[1].N = 3 }, want: "numbered"},
