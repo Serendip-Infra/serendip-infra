@@ -1,5 +1,57 @@
 # Verification: Spec 031, small-3: more nodes joining
 
+## Summary (T029)
+
+Every acceptance criterion has a result. "GCP" is the Google Cloud run
+(T026, T030), "L480" the final run on the L480 with two VirtualBox VMs
+(T028), "unit" names the tests. The sections below have the detail.
+
+| # | Criterion | Result |
+|---|---|---|
+| 1 | Invitation → one-line install → join request | PASS live: GCP (adopting the primary), the L480 (two VMs) |
+| 2 | Used, expired, revoked, unknown invitations refused | PASS live (GCP); unit `TestRedeem_CreatesARequestedNodeWithItsCredential` |
+| 3 | Incompatible machine refused with its reason | PASS: unit `TestCompatibility`, `TestNodeJoin_IncompatibleMachineIsOfferedNoApproval`; live, one (GCP) |
+| 4 | Rejecting leaves no K3s | PASS live (GCP); unit `TestNodeJoin_RejectedApprovalRejectsTheRequest` |
+| 5 | 2nd node joins as a Ready worker | PASS live: GCP and the L480 |
+| 6 | No control-plane credential on a worker | PASS live: GCP (token and files), the L480 (directories) |
+| 7 | Two replicas spread; local volumes pinned | PASS live (GCP) |
+| 8 | Two nodes: no HA, and why | PASS: unit `TestRecommendSecondNodeIsWorker`; live GCP and the L480 |
+| 9 | 3rd machine: the HA plan offered | PASS: unit `TestRecommendThirdNodeHAPlan`; live GCP and the L480 |
+| 10 | The plan runs step by step | PASS: unit `TestTopology_HAPlanRunsToThreeMembers`; live GCP (7 steps, then 8 with T030) and the L480 (two plans, F5/F6 fixed) |
+| 11 | A failed step stops the plan with the state | PASS: unit `TestTopology_AFailureStopsThePlanAtItsStep`, `TestNodeLeave_FailedUninstallFailsTheRemoval`; live, one (GCP) |
+| 12 | A 4th node is a worker | PASS, unit: `TestRecommendFourthNodeIsWorker` |
+| 13 | An even end state is refused | PASS, unit: `TestCheckEndState`, `TestPlanHARefusals` |
+| 14 | One member powered off | PASS live: GCP and the L480 (Alert and webhook naming the Node) |
+| 15 | Back without anyone acting | PASS live: GCP and the L480 (after F9: an address change now reads `AddressChanged`) |
+| 16 | Availability per layer at each stage | PASS: unit `TestAvailabilityStages`, `TestAvailabilityNeverHA`; live API and CLI (GCP), API, CLI, MCP and console (the L480) |
+| 17 | `serendipd` stopped: agents and cluster carry on | PASS live (GCP) |
+| 18 | Cordon/uncordon, no approval, audited | PASS: unit `TestNodes_CordonIsAuditedWithoutAnApproval`; live (GCP) |
+| 19 | Drain and remove through an Approval | PASS: unit `TestApprovals_DrainByOwnerAndByAgent`; live GCP and the L480 |
+| 20 | Primary and unacknowledged volumes refused | PASS: unit `TestApprovals_NodeVerbRefusalsAndPreviews`; live (GCP) |
+| 21 | Removing one of three states the consequence | PASS: unit `TestPlanDown`, `TestNodeLeave_RemoveAMemberThenDemoteToOne`; live GCP and the L480 |
+| 22 | Both temporary nodes removed, clean | PASS live: GCP and the L480 (one etcd member left, every workload healthy) |
+| 23 | One node's credential can't reach another's | PASS: unit `TestNodeToken_ReachesOnlyItsOwnAgentRoutes`, `TestNodeRoles`; live (GCP) |
+| 24 | Node Onboarding: invitations and reads only | PASS, unit: `TestInvitations_OnboardingAndTheCodeOnce`, `TestNodeRoles` |
+| 25 | Every action audited | PASS live (GCP, the `audit_log` read) |
+| 26 | API, CLI, MCP and console | PASS: API and CLI (GCP), MCP and console (the L480, T028) |
+| 27 | Agent idles under 50 MB | PASS (the L480): 11–14 MiB |
+| 28 | `serendipd` and K3s measured | PASS (the L480, T027); RP-173 and RP-176 Accepted |
+| 29 | Docs say what was built | PASS (T025, kept current through T030 and T028): ADR 0029; `deployment-profiles.md` names `profiles/edge-1/` and `profiles/small-3/` only, both present |
+
+- **Accepted risks:** RP-170 to RP-192 and RP-196 to RP-198
+  (`docs/risk-register.md`; RP-195 came with bug #527's fix),
+  RP-173 and RP-176 with the L480's numbers.
+- **Found and fixed on the way:** T026's F1–F15 (F15 carried as bug
+  #515, fixed by spec 037), T028's F1–F11 (F4 not a bug; F7, promoting
+  a joined worker, left to the Node pools spec, RP-198), and the
+  cluster-init drop-in's mode (T027). The join half of bug #527 is on
+  this branch (`f7993d7`).
+- **Every task issue** (#484 to #511) is closed; T029 (#512) closes
+  with this commit.
+- **Checks at the close** (2026-12-12, `main` merged in): `go vet ./...`
+  and `go test ./...` pass (53 packages); the UI tests pass (22 files,
+  306 tests).
+
 ## T001: K3s POC (2026-12-07)
 
 **Where:** Google Cloud trial, project `serendip-test-517008`,

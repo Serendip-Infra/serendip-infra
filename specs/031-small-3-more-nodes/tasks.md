@@ -1619,3 +1619,8 @@ opened as one paced batch, sub-issues of epic #72.
 - **Files:** `verification.md`, `docs/PROGRESS.md`.
 - **Verify:** every task issue closed; `go test ./...`, `go vet ./...`
   and the UI tests pass on the branch.
+- **Done as (2026-12-12):** `verification.md` "Summary (T029)": all 29
+  criteria PASS, each with its unit tests or live run. #484–#511 closed;
+  `go vet` and `go test ./...` pass (53 packages), UI 306 tests pass.
+  Epic #72's body rewritten; the PR from `spec-031` merges before
+  spec 037's. Done
