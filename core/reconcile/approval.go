@@ -37,6 +37,8 @@ type ApprovalReconciler struct {
 	cleaners map[resource.Kind]CleanupFunc
 	exists   func(ctx context.Context, kind resource.Kind, id string) (bool, error)
 	now      func() time.Time
+	// nodes executes the node verbs (spec 031); nil fails them.
+	nodes *NodeVerbs
 }
 
 func NewApprovalReconciler(
@@ -101,22 +103,67 @@ func (r *ApprovalReconciler) expire(ctx context.Context, a resource.Approval) er
 		Type: resource.ApprovalConditionDecided, Status: resource.ConditionTrue, Reason: "Expired",
 		Message: "nobody decided before " + a.Status.ExpiresAt.Format(time.RFC3339), LastTransitionTime: now,
 	})
+	if a.Spec.Action.Verb == resource.ApprovalVerbJoin && r.nodes != nil {
+		return r.expireJoin(ctx, a)
+	}
 	_, err := r.approvals.Update(ctx, a)
 	return err
 }
+
+// overtake settles the pending approvals of verb on targetID that events
+// made pointless (a plan superseded, a machine a plan joined): Expired,
+// saying why, so nobody is asked to decide them. Each is written once:
+// a settled one is skipped, so a repeated pass writes nothing.
+func overtake(ctx context.Context, approvals store.Store[resource.ApprovalSpec, resource.ApprovalStatus],
+	approvalsFor func(context.Context, string) ([]resource.Approval, error), targetID string, verb resource.ApprovalVerb, why string, now time.Time) error {
+	if approvals == nil || approvalsFor == nil {
+		return nil
+	}
+	all, err := approvalsFor(ctx, targetID)
+	if err != nil {
+		return err
+	}
+	for _, a := range all {
+		if a.Spec.Action.Verb != verb || a.Status.Phase != resource.ApprovalPending {
+			continue
+		}
+		if err := resource.ApprovalTransition(a.Status.Phase, resource.ApprovalExpired); err != nil {
+			return err
+		}
+		// Not expire()'s path: for a join, expireJoin would reject the
+		// Node, and here the Node goes on (a plan joins it).
+		a.Status.Phase = resource.ApprovalExpired
+		a.Status.Settled = true
+		a.Status.Conditions = upsertCondition(a.Status.Conditions, resource.Condition{
+			Type: resource.ApprovalConditionDecided, Status: resource.ConditionTrue, Reason: ReasonOvertaken,
+			Message: "no longer needed: " + why, LastTransitionTime: now,
+		})
+		if _, err := approvals.Update(ctx, a); err != nil {
+			return fmt.Errorf("settling approval %s: %w", a.Metadata.ID, err)
+		}
+	}
+	return nil
+}
+
+// ReasonOvertaken is a pending approval that events made pointless.
+const ReasonOvertaken = "Overtaken"
 
 // execute runs an approved action. The store checks, in the delete's own
 // transaction, that the target and what a cascade removes are exactly what
 // was reviewed, and moves the approval to Executed with it.
 func (r *ApprovalReconciler) execute(ctx context.Context, a resource.Approval) error {
 	act := a.Spec.Action
-	if act.Verb != resource.ApprovalVerbDelete {
-		return r.fail(ctx, a, ReasonDeleteFailed, fmt.Sprintf("%q can't be executed", act.Verb))
-	}
 	// A second layer under the API's (constitution 5): only policy, or a
 	// person or API key who isn't the requester, can have approved it.
 	if err := decidedLegitimately(a); err != nil {
-		return r.fail(ctx, a, ReasonDeleteFailed, "not executed: "+err.Error())
+		reason := ReasonDeleteFailed
+		if act.Verb != resource.ApprovalVerbDelete {
+			reason = ReasonNotExecuted
+		}
+		return r.fail(ctx, a, reason, "not executed: "+err.Error())
+	}
+	if act.Verb != resource.ApprovalVerbDelete {
+		return r.executeNodeVerb(ctx, a)
 	}
 	radius := make([]resource.Scope, len(a.Status.BlastRadius))
 	for i, ref := range a.Status.BlastRadius {
@@ -213,6 +260,14 @@ func (r *ApprovalReconciler) fail(ctx context.Context, a resource.Approval, reas
 func (r *ApprovalReconciler) finish(ctx context.Context, a resource.Approval) error {
 	if c := findCondition(a.Status.Conditions, resource.ApprovalConditionVerified); c != nil && c.Status == resource.ConditionTrue {
 		return nil
+	}
+	if a.Spec.Action.Verb != resource.ApprovalVerbDelete {
+		// The node verbs remove nothing: Verified is the target reaching
+		// the verb's end.
+		if a.Status.Settled {
+			return nil
+		}
+		return r.verifyNodeVerb(ctx, a)
 	}
 	for i := range a.Status.BlastRadius {
 		ref := a.Status.BlastRadius[i]

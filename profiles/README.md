@@ -1,6 +1,8 @@
 # Deployment profiles
 
 edge-1 (1 node) -> small-3 (3 nodes, HA) -> standard-5 (3 control + 2 work).
+`edge-1/` and `small-3/` exist; standard-5 has no directory yet
+(`docs/architecture/deployment-profiles.md`).
 Each profile: component list, pinned versions, resource budget, bench/ folder
 with benchmark scripts + recorded results from reference T470 hardware.
 Profiles are data, not code — the installer/topology planner consumes them.

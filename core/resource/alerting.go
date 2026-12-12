@@ -94,6 +94,12 @@ const (
 	ConditionTypeRequestErrorRate = "requestErrorRate"
 	ConditionTypeRequestLatency   = "requestLatency"
 	ConditionTypeTraceErrors      = "traceErrors"
+	// ConditionTypeNodeHealth (spec 031 plan decision 13) fires while a
+	// Node is unhealthy. It reads Serendip's own Node records, not the
+	// observability backend, so it works with observability off. A
+	// nodeHealth rule watches the platform: it has no owner and no
+	// Environment.
+	ConditionTypeNodeHealth = "nodeHealth"
 )
 
 // MaxLatencyAboveMs bounds a latency threshold: ten minutes.
@@ -121,6 +127,14 @@ type AlertCondition struct {
 	RequestErrorRate *RequestErrorRateCondition `json:"requestErrorRate,omitempty"`
 	RequestLatency   *RequestLatencyCondition   `json:"requestLatency,omitempty"`
 	TraceErrors      *TraceErrorsCondition      `json:"traceErrors,omitempty"`
+	NodeHealth       *NodeHealthCondition       `json:"nodeHealth,omitempty"`
+}
+
+// NodeHealthCondition fires when a Node (NodeID), or any joined Node when
+// NodeID is empty, has been unhealthy for ForMinutes.
+type NodeHealthCondition struct {
+	NodeID     string `json:"nodeId,omitempty"`
+	ForMinutes int    `json:"forMinutes"`
 }
 
 // MetricCondition fires when every point over the last ForMinutes is
@@ -241,6 +255,12 @@ const (
 	// ReasonNotDeployed: nothing of the rule's runs in its Environment.
 	ReasonNotDeployed = "NotDeployed"
 	ReasonNoData      = "NoData"
+	// ReasonNodeGone: a nodeHealth rule's Node no longer exists, or is
+	// leaving or has left the cluster.
+	ReasonNodeGone = "NodeGone"
+	// ReasonNotJoined: a nodeHealth rule has no joined Node to watch (its
+	// Node hasn't joined yet, or none has).
+	ReasonNotJoined = "NotJoined"
 )
 
 // AlertSilence suppresses a rule's deliveries, not its Alerts, until
@@ -284,12 +304,14 @@ type AlertRuleStatus struct {
 type AlertRule = Resource[AlertRuleSpec, AlertRuleStatus]
 
 // AlertSpec is fixed when serendipd opens the Alert: one firing of one
-// rule for one Component in one Environment. Alerts are written only by
-// serendipd and have no generic create, update or delete route.
+// rule for one Component in one Environment, or for one Node (a
+// nodeHealth rule's, spec 031). Alerts are written only by serendipd and
+// have no generic create, update or delete route.
 type AlertSpec struct {
 	RuleID        string   `json:"ruleId"`
 	ComponentID   string   `json:"componentId,omitempty"`
 	EnvironmentID string   `json:"environmentId,omitempty"`
+	NodeID        string   `json:"nodeId,omitempty"`
 	Severity      Severity `json:"severity"`
 	Summary       string   `json:"summary"`
 	Fingerprint   string   `json:"fingerprint"`
@@ -299,6 +321,12 @@ type AlertSpec struct {
 // one open Alert per rule, Component and Environment.
 func AlertFingerprint(ruleID, componentID, environmentID string) string {
 	return ruleID + "|" + componentID + "|" + environmentID
+}
+
+// NodeAlertFingerprint is a nodeHealth rule's key: one open Alert per
+// rule and Node.
+func NodeAlertFingerprint(ruleID, nodeID string) string {
+	return ruleID + "|node/" + nodeID + "|"
 }
 
 // Alert states, resolution reasons, delivery events and delivery states.
@@ -313,6 +341,9 @@ const (
 	// ResolvedRuleDisabled: the rule was disabled while its Alert fired
 	// (spec 024 T005), so nothing watches it any more.
 	ResolvedRuleDisabled = "ruleDisabled"
+	// ResolvedNodeGone: a nodeHealth Alert's Node was removed, or is
+	// leaving the cluster, so nothing watches it any more.
+	ResolvedNodeGone = "nodeGone"
 
 	DeliveryEventFiring   = "firing"
 	DeliveryEventResolved = "resolved"
@@ -616,13 +647,13 @@ func ValidateHost(field, h string) error {
 func ValidateCondition(c AlertCondition, builtIn bool) error {
 	set := 0
 	for _, p := range []bool{c.Metric != nil, c.Restarts != nil, c.LogMatch != nil, c.PackageDisk != nil,
-		c.RequestErrorRate != nil, c.RequestLatency != nil, c.TraceErrors != nil} {
+		c.RequestErrorRate != nil, c.RequestLatency != nil, c.TraceErrors != nil, c.NodeHealth != nil} {
 		if p {
 			set++
 		}
 	}
 	if set != 1 {
-		return invalid("condition: set exactly one of metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors or packageDisk, matching condition.type")
+		return invalid("condition: set exactly one of metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth or packageDisk, matching condition.type")
 	}
 	switch c.Type {
 	case ConditionTypeMetric:
@@ -716,28 +747,53 @@ func ValidateCondition(c AlertCondition, builtIn bool) error {
 			return invalid("condition.traceErrors.above: 0 to %d", MaxCountAbove)
 		}
 		return minutesIn("condition.traceErrors.windowMinutes", t.WindowMinutes, MinIntervalMinutes, MaxIntervalMinutes, false)
+	case ConditionTypeNodeHealth:
+		n := c.NodeHealth
+		if n == nil {
+			return invalid("condition.nodeHealth is required for type nodeHealth")
+		}
+		if err := refID("condition.nodeHealth.nodeId", n.NodeID, false); err != nil {
+			return err
+		}
+		return minutesIn("condition.nodeHealth.forMinutes", n.ForMinutes, MinIntervalMinutes, MaxIntervalMinutes, false)
 	}
-	return invalid("condition.type: metric, restarts, logMatch, requestErrorRate, requestLatency or traceErrors")
+	return invalid("condition.type: metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors or nodeHealth")
 }
 
 // ValidateAlertRule checks a rule's owner and spec. A rule is owned by
-// one Component or Application; a built-in rule by its ProviderInstance.
+// one Component or Application; a built-in rule by its ProviderInstance;
+// a nodeHealth rule by nothing (it watches the platform's machines).
 func ValidateAlertRule(m Metadata, s AlertRuleSpec) error {
-	if len(m.OwnerRefs) != 1 {
+	if s.Condition.Type == ConditionTypeNodeHealth {
+		switch {
+		case len(m.OwnerRefs) != 0:
+			return invalid("metadata.ownerRefs: a nodeHealth rule watches the platform and has no owner")
+		case s.EnvironmentID != "":
+			return invalid("environmentId: a nodeHealth rule watches Nodes, not an Environment")
+		case s.BuiltIn:
+			return invalid("builtIn: a nodeHealth rule isn't a package's built-in rule")
+		}
+	} else if len(m.OwnerRefs) != 1 {
 		return invalid("metadata.ownerRefs: a rule has exactly one owner, its Component or Application")
+	} else {
+		switch owner := m.OwnerRefs[0].Kind; {
+		case s.BuiltIn && owner != KindProviderInstance:
+			return invalid("metadata.ownerRefs: a built-in rule is owned by its package's ProviderInstance")
+		case !s.BuiltIn && owner != KindComponent && owner != KindApplication:
+			return invalid("metadata.ownerRefs: a rule is owned by a Component or an Application")
+		}
 	}
-	switch owner := m.OwnerRefs[0].Kind; {
-	case s.BuiltIn && owner != KindProviderInstance:
-		return invalid("metadata.ownerRefs: a built-in rule is owned by its package's ProviderInstance")
-	case !s.BuiltIn && owner != KindComponent && owner != KindApplication:
-		return invalid("metadata.ownerRefs: a rule is owned by a Component or an Application")
-	}
-	if s.BuiltIn {
+	switch {
+	case s.Condition.Type == ConditionTypeNodeHealth:
+		// No Environment, checked above.
+	case s.BuiltIn:
 		if s.EnvironmentID != "" {
 			return invalid("environmentId: a built-in rule watches the package, not an Environment")
 		}
-	} else if err := refID("environmentId", s.EnvironmentID, true); err != nil {
-		return err
+	default:
+		if err := refID("environmentId", s.EnvironmentID, true); err != nil {
+			return err
+		}
 	}
 	if err := ValidateCondition(s.Condition, s.BuiltIn); err != nil {
 		return err
@@ -1005,7 +1061,14 @@ func ValidateAlert(m Metadata, s AlertSpec, st AlertStatus) error {
 	if len(m.OwnerRefs) != 1 || m.OwnerRefs[0].Kind != KindAlertRule || m.OwnerRefs[0].ID != s.RuleID {
 		return invalid("metadata.ownerRefs: an Alert is owned by its rule")
 	}
-	if s.Fingerprint != AlertFingerprint(s.RuleID, s.ComponentID, s.EnvironmentID) {
+	if s.NodeID != "" {
+		if s.ComponentID != "" || s.EnvironmentID != "" {
+			return invalid("nodeId: a Node's Alert names no Component or Environment")
+		}
+		if s.Fingerprint != NodeAlertFingerprint(s.RuleID, s.NodeID) {
+			return invalid("fingerprint: rule|node/id|")
+		}
+	} else if s.Fingerprint != AlertFingerprint(s.RuleID, s.ComponentID, s.EnvironmentID) {
 		return invalid("fingerprint: rule|component|environment")
 	}
 	if !validSeverity(s.Severity) {

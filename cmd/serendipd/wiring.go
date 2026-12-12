@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/ai/openaicompat"
 	"github.com/serendip-infra/serendip-infra/providers/application/openchoreo"
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
+	computekube "github.com/serendip-infra/serendip-infra/providers/compute/kubernetes"
 	"github.com/serendip-infra/serendip-infra/providers/gateway/kgateway"
 	"github.com/serendip-infra/serendip-infra/providers/identity/oidc"
 	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
@@ -74,8 +76,11 @@ type kubeWiring struct {
 	// package is Ready (spec 023).
 	observability *lazyObservability
 	authn         *lazyAuthenticator
-	login         *lazyLogin
-	directory     *lazyDirectory
+	// compute is the Compute capability (spec 031): the node reconcilers
+	// and the node routes read and drain machines through it (T018-T021).
+	compute   reconcile.NodeCluster
+	login     *lazyLogin
+	directory *lazyDirectory
 	// issuer is the human issuer once identity is set up, or "".
 	issuer func() string
 	plan   setupPlan
@@ -130,6 +135,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	if err != nil {
 		return nil, fmt.Errorf("build client: %w", err)
 	}
+	compute := newCompute(client, registry)
 	nodePort, err := parseNodePort(os.Getenv("SERENDIP_GATEWAY_NODE_PORT"))
 	if err != nil {
 		return nil, err
@@ -419,7 +425,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	})
 	return &kubeWiring{secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter)}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute}, nil
 }
 
 // wireBudgets adds the budget evaluator (spec 030 T022) to the cost
@@ -437,23 +443,62 @@ func wireBudgets(db *sql.DB, bus event.Bus, costs *reconcile.CostCollector, deli
 	costs.OnApplied(budgets.OnApplied)
 }
 
-// costPlatformNamespaces are the namespaces whose pods and claims are the
-// platform's (specs/030 plan decision 7): kube-system, Serendip's own, and
-// every package's, whether installed or not. ProviderInstances don't
-// record namespaces, and a namespace of a package that isn't installed
-// holds nothing (T009's kind run: builds and AI add four). A new package
-// adds its namespaces here, or its pods show as unattributed (RP-153).
-// The sampler reads the list as a set, so a namespace two providers
-// share may appear twice.
-func costPlatformNamespaces() []string {
-	return []string{
-		"kube-system",
-		openbao.Namespace, localpath.Namespace, thunderid.Namespace, kgateway.Namespace,
-		openchoreo.CertManagerNamespace, openchoreo.ControlPlaneNamespace, openchoreo.DataPlaneNamespace,
-		obsplane.PlaneNamespace, // observability and tracing
-		buildplane.PlaneNamespace, buildplane.BuildsNamespace, buildplane.RunNamespace,
-		llamacpp.Namespace,
+// platformPackages maps each namespace whose pods and claims are the
+// platform's (specs/030 plan decision 7) to the packages it belongs to, as
+// the availability report names it (spec 031): kube-system, Serendip's
+// own, and every package's, whether installed or not. ProviderInstances
+// don't record namespaces, and a namespace of a package that isn't
+// installed holds nothing (spec 030 T009's kind run: builds and AI add
+// four). A new package adds its namespaces here, or its pods show as
+// unattributed (RP-153) and its workloads are missing from availability.
+func platformPackages() map[string][]string {
+	m := map[string][]string{}
+	for _, p := range []struct {
+		pkg string
+		nss []string
+	}{
+		{"cluster", []string{"kube-system"}},
+		{capSecrets, []string{openbao.Namespace}},
+		{capStorage, []string{localpath.Namespace}},
+		{capIdentity, []string{thunderid.Namespace}},
+		{capGateway, []string{kgateway.Namespace}},
+		{capAppPlatform, []string{openchoreo.CertManagerNamespace, openchoreo.ControlPlaneNamespace, openchoreo.DataPlaneNamespace}},
+		{capObservability, []string{obsplane.PlaneNamespace}}, // observability and tracing
+		{capBuild, []string{buildplane.PlaneNamespace, buildplane.BuildsNamespace, buildplane.RunNamespace}},
+		{"local-model", []string{llamacpp.Namespace}},
+	} {
+		// Two packages may share a namespace (secrets and storage do).
+		for _, ns := range p.nss {
+			m[ns] = append(m[ns], p.pkg)
+		}
 	}
+	return m
+}
+
+// costPlatformNamespaces are platformPackages' namespaces, sorted, for
+// the cost sampler.
+func costPlatformNamespaces() []string {
+	return slices.Sorted(maps.Keys(platformPackages()))
+}
+
+// The availability report's Component counts and a drain preview's pods
+// come from the Compute provider (nodeClusterView): a compile error, not a
+// silent "unknown", if it ever stops providing them.
+var (
+	_ componentCounter = (*computekube.Provider)(nil)
+	_ podLister        = (*computekube.Provider)(nil)
+)
+
+// newCompute is the Compute capability's default provider (spec 031 plan
+// decision 15). It installs nothing, so it's registered at once.
+func newCompute(client *kubernetes.Client, registry *provider.Registry) *computekube.Provider {
+	c := computekube.NewProvider(client, computekube.Config{
+		PlatformNamespaces: platformPackages(),
+		ManagedLabels:      openchoreo.ManagedLabels,
+		ComponentLabel:     openchoreo.ComponentLabel,
+	})
+	registry.Register(capCompute, c)
+	return c
 }
 
 // wireCostCollector builds the cost collector (spec 030): the platform's
@@ -591,7 +636,8 @@ func enqueueComponentDeployments(g reconcile.DependentsLister, enqueue func(grap
 // value from the approval's record, and verifies. secrets is nil without a
 // cluster; a Secret's clean-up then waits, honestly not ready, until one is
 // configured. Must run before engine.Run.
-func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secrets *reconcile.SecretReconciler, platformCleaners map[resource.Kind]reconcile.CleanupFunc) {
+func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secrets *reconcile.SecretReconciler, platformCleaners map[resource.Kind]reconcile.CleanupFunc,
+	nodes sqlite.NodeStores, volumes reconcile.LocalVolumesFunc) {
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	// The store's delete is kind-agnostic below its type parameters, so one
 	// raw store per call serves every kind.
@@ -614,6 +660,9 @@ func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secr
 	}
 	maps.Copy(cleaners, platformCleaners)
 	r := reconcile.NewApprovalReconciler(approvals, del, cleaners, exists, time.Now)
+	// The node verbs (spec 031) write desired state; the Node reconciler
+	// carries it out.
+	r.WithNodeVerbs(reconcile.NodeVerbs{Atomic: sqlite.NewDB(db), Approvals: approvals, Nodes: nodes.Nodes, Plans: nodes.Plans, LocalVolumes: volumes})
 	// Resync revisits only unsettled approvals, by their index: approvals
 	// only grow, so listing them all every resync would too.
 	engine.Register(resource.KindApproval, r, func(ctx context.Context) ([]graph.ResourceRef, error) {

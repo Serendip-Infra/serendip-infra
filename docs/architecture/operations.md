@@ -114,15 +114,27 @@ without request metrics, or without the tracing package, the rule reads
 
 An `Alert` is written only by `serendipd` and owned by its rule; there's
 no generic write or delete route.
-- **Folding:** the fingerprint is `rule|component|environment`. While it
-  fires, evaluations update the one Alert; a firing within 5 minutes of
-  its last resolution reopens the same Alert, so a flapping rule is one
+- **Folding:** the fingerprint is `rule|component|environment`, or
+  `rule|node/<id>|` for a `nodeHealth` rule's Alert, which names its
+  Node (`nodeId`) and no Component or Environment. While it fires,
+  evaluations update the one Alert; a firing within 5 minutes of its
+  last resolution reopens the same Alert, so a flapping rule is one
   record.
 - **Status:** `state` (`firing` or `resolved`), `startedAt`, `resolvedAt`
   with its reason (`clear`, `ruleDeleted`, `packageRemoved`,
-  `componentGone`), `value` and `threshold`, `acknowledged` (who, when),
-  and up to 20 `deliveries`.
+  `componentGone`, `ruleDisabled`, `nodeGone`), `value` and
+  `threshold`, `acknowledged` (who, when), and up to 20 `deliveries`.
 - **A `logMatch` Alert records the count,** never the log lines.
+- **`nodeHealth` (spec 031):** reads Serendip's own Node records, never
+  the observability package, so it fires with that package removed. It
+  watches one Node, or every Node in the cluster (joined or draining),
+  one Alert each. The value is the whole minutes the Node's `Healthy`
+  condition has been False, and it fires at `forMinutes`. A Node that is
+  removed or leaving resolves its Alert as `nodeGone`. `Healthy`
+  Unknown (or not set yet) is no data, which never resolves an Alert.
+  The rule reads `NodeGone` or `NotJoined` when there's nothing to
+  watch. The delay adds up: 90 s of missed heartbeats (or the cluster's NotReady), the Node
+  reconciler's 30 s requeue, then `forMinutes`, then the rule's interval.
 - **Retention:** resolved Alerts older than 30 days are removed hourly,
   at most 500 a pass, through one policy-decided Approval per rule
   (RP-071).
@@ -664,6 +676,266 @@ DORA's metric definitions.
 - **Console:** the Costs page (overview, nodes, expenses, budgets,
   settings), a Project's Costs and Insights tabs, and the cost and
   Insights cards on an Application page.
+
+## Nodes (spec 031)
+
+Design: `deployment-profiles.md` ("Joining a node", "Topology planner
+behavior", "Availability per layer"), `bootstrap-agent.md`, ADR 0029.
+Versions, node minimums and ports: `profiles/small-3/README.md`. What an
+operator does:
+
+### Turning on the agent channel
+
+The console stays on 127.0.0.1. Agents on other machines reach
+`serendipd` through a second listener, off unless set:
+
+- `SERENDIP_AGENT_ADDR=<the primary's LAN address>:8089` (not the
+  console's `SERENDIP_ADDR`). With an address of `0.0.0.0` or `:8089`
+  the invitation can't name the one a machine reaches, so it prints the
+  command with a placeholder.
+- `SERENDIP_AGENT_BINARIES=<a directory>` holding
+  `serendip-agent-linux-amd64` and/or `-arm64`, served to new machines
+  with their SHA-256 in the install script.
+- The channel is plain HTTP until spec 034 (RP-170): use it only on a
+  LAN you trust.
+- **Ports between nodes** (open them on any host firewall; nodes have
+  none by default, RP-167): TCP 6443 to control-plane members, TCP
+  2379–2380 between members, TCP 10250 between all, UDP 8472 (Cilium
+  VXLAN), TCP 4240 (Cilium health) and 4244 (Hubble) between all, and
+  the agent channel's port from every node to the primary.
+
+### Adopting the first node
+
+Run an invitation's command on the primary too (the machine running
+`serendipd`). Its agent finds K3s already there and the local
+`serendipd`'s instance ID, so the join request is an *adopt*: approving
+it installs nothing, and the Node is marked **primary**. Joins of other
+machines need the primary adopted first (its agent makes their join
+tokens).
+
+### Joining
+
+1. `serendip node invite create [--role worker|controlPlane]` (or Nodes ›
+   Invitations) prints the command once: `curl -fsSL
+   http://<addr>/agent/install.sh | sudo sh -s -- <code>`. The code is
+   single-use and expires in an hour; `serendip node invite revoke <id>`
+   ends it early.
+2. Run it on the new machine (Ubuntu 24.04 or another Linux with
+   systemd). It installs the agent and asks to join; nothing joins
+   until approved. Follow it there with `journalctl -u serendip-agent
+   -f`. A refused code says why (used, expired, revoked, unknown).
+3. The join request (Nodes › Join requests, `serendip node get <id>`)
+   shows the report, compatibility and the recommended role. A blocking
+   finding offers no approval: fix the machine and run the command from
+   a new invitation.
+4. Approve as a worker (`serendip node approve-join <id> --role worker
+   --address <ip>`), approve the HA plan when the 3rd machine asks
+   (`serendip plan apply <id>`), or reject (`serendip node reject-join
+   <id>`: the machine is left without K3s, its credential revoked). An
+   unanswered request expires in 24 h and is rejected.
+5. The Node is `Joined` once the cluster shows it Ready. A failed join is
+   `Failed` with a `Joined` condition saying why.
+
+### The HA plan
+
+Applying it runs eight steps (`deployment-profiles.md`); the plan's page
+(`serendip plan get <id>`) shows each step's progress. The primary's
+Kubernetes API restarts during the conversion; pods keep serving. A
+failed step stops the plan `Failed`, with the step, the cluster's state
+and, from step 2 on, the backup's path. Nothing is undone automatically.
+What to do depends on the step: the plan's message says it, and the two
+by-hand cases are below.
+
+**Workers that joined before a third machine:** the HA plan is proposed
+only when a machine asks to join a cluster of one member and at least
+one worker. If every machine already joined as a worker (approved as a
+worker, or joined before the third arrived), no plan promotes them.
+Remove one worker (`serendip node remove <id>`), then run the install
+command on it again with a new invitation: it asks to join and the HA
+plan is offered (spec 031 T028 F7, RP-198). A plan that promotes joined
+workers is left to the proposed Node pools spec (`PRD.md`).
+
+### Restore after a failed datastore conversion
+
+When step 3 (convert) or step 4 (compare) failed, the primary may be on
+etcd with objects missing, or half converted. To put back the SQLite
+datastore from step 2's backup, on the **primary**, as root (the
+backup's directory, `<time>-<operation ID>`, is in the plan's message):
+
+```sh
+B=/var/lib/serendip-agent/backups/<the directory from the plan's message>
+D=/var/lib/rancher/k3s/server/db
+cat $B/serendip-backup.json          # the files, sizes and SHA-256
+cd $B && sha256sum state.db*         # must match the manifest
+systemctl stop k3s
+rm /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml
+mkdir $D/failed && { [ ! -d $D/etcd ] || mv $D/etcd $D/failed/; }
+mv $D/state.db* $D/failed/
+cp -p $B/state.db* $D/
+systemctl start k3s
+```
+
+- K3s starts etcd whenever `server/db/etcd` exists, so that directory
+  must move aside with the file that asked for the conversion.
+- Check: `k3s kubectl get nodes` shows the primary Ready, and within a
+  minute the Node's datastore reads SQLite again (its agent's
+  heartbeat). Writes made between the backup and the conversion are
+  lost (RP-182).
+- The plan stays `Failed`, and the machine it was joining is handed
+  back `Failed`: remove it. The same plan isn't proposed again for the
+  same cluster; look for the cause (the plan's message, `journalctl -u
+  k3s` on the primary) before inviting the machine again.
+- Not yet run live: T026 checks it on Google Cloud. Keep the
+  `failed` directory until the cluster is checked.
+
+### After a datastore conversion
+
+Step 5 restarts every workload that ran through the conversion, and
+each other machine's K3s: the new datastore numbers its changes from
+lower than the old one, so a client that kept running waits for changes
+from a number not reached yet. Until it restarts, it sees no change (a
+new Service doesn't resolve, a new pod gets no network policy). Every
+workload restarts once, through its own rollout; a single-instance one
+is briefly down. A pod nothing would start again (no controller) is
+named in the step's message and left running: delete and recreate it.
+A workload with no available replica when the step restarts it (it
+wasn't serving before: crash-looping, or an image it can't pull) is
+restarted but not waited for, and named in the message: check it.
+
+If step 5 stopped (a machine's K3s didn't come back, or a workload or
+the DNS check didn't within 30 minutes), the datastore is converted and
+every object kept. Restart what the message names as waiting, on the
+primary:
+
+```sh
+k3s kubectl -n <namespace> rollout restart deployment/<name>   # or daemonset/, statefulset/
+k3s kubectl -n <namespace> delete pod <name>                    # one that rolls only on delete
+sudo systemctl restart k3s-agent                                 # on each other machine, if needed
+```
+
+Then check that a new Service resolves (`k3s kubectl create service
+clusterip dns-check --tcp=80`, then `nslookup
+dns-check.default.svc.cluster.local 10.43.0.10` on the primary, then
+delete it), and apply the new plan the planner proposes (it no longer
+converts).
+
+### Finishing a promotion or demotion by hand
+
+If a promotion (step 7) or a `PlanDown` demotion stopped past its
+drain, the machine may be out of the cluster, half reinstalled, or a
+member already. First check the members, on the primary:
+`k3s kubectl get nodes -o wide` (roles `control-plane,etcd` for
+members). With two members the cluster stops if either is lost, so act
+soon:
+
+- **The Serendip way (preferred; no token is handled by a person):**
+  remove the Node (`serendip node remove <id>`), which uninstalls what's
+  left, then join the machine again from a new invitation. With three
+  machines the planner proposes a new plan for it.
+- **By hand, when `serendipd` can't** (it's down, or the agent won't
+  answer): uninstall what's on the machine (below), then install it in
+  the role it was going to: as a member, with the primary's K3s
+  version and exactly the server flags in its `k3s.service` and
+  `/etc/rancher/k3s/config.yaml*`, `--server https://<primary>:6443`
+  and the server token from the primary's
+  `/var/lib/rancher/k3s/server/token`; as a worker, with a token from
+  `k3s token create --ttl 30m` on the primary. Either way a person then
+  holds a cluster credential: delete it from the shell history. Serendip
+  sees the result at its next pass; a Node it can't match stays
+  `Failed`, so remove it and adopt the machine through an invitation.
+
+### Leaving: cordon, drain, remove
+
+- **Cordon / uncordon** (`serendip node cordon|uncordon <id>`): no
+  approval, audited.
+- **Drain** (`serendip node drain <id>`) and **remove** (`serendip node
+  remove <id> [--acknowledgeVolumes NAME ...]`) are approval requests:
+  an Owner's are decided at once, an AI agent's wait for a person. The
+  request's preview lists the pods, the volumes and what happens to the
+  control plane.
+- **Refused:** removing the primary; removing a node whose local
+  volumes aren't all acknowledged by name (their data is lost).
+- **A drain** evicts for up to 10 minutes and ends with the node still
+  cordoned; `Drained` False names the pods that wouldn't leave.
+- **A removal** drains, takes the node out of the cluster (a member
+  leaves etcd with it), uninstalls K3s through its agent (and Cilium's
+  leftovers), revokes its credential and ends `Removed`. The record stays
+  for history; delete it afterwards like any resource.
+- **Going down to one member:** a removal that leaves an even count of
+  members makes the planner propose `PlanDown`. Remove members while
+  both are up; the cluster stays on etcd at one member.
+
+### Uninstalling by hand after a removal whose agent was silent
+
+When the node's agent sent nothing for 90 s, a removal goes on without
+the uninstall, and the Node's `Removed` condition says so. Before the
+machine is used again, on it, as root:
+
+```sh
+/usr/local/bin/k3s-agent-uninstall.sh   # a worker; a member: k3s-uninstall.sh
+rm -f /etc/cni/net.d/05-cilium.conflist /opt/cni/bin/cilium-cni /opt/cni/bin/loopback
+systemctl disable --now serendip-agent
+rm -rf /var/lib/serendip-agent /etc/systemd/system/serendip-agent.service /usr/local/bin/serendip-agent
+reboot
+```
+
+The reboot clears Cilium's links, maps and rules ("Uninstalling K3s
+with Cilium" above). The credential was already revoked, so the agent
+stopped itself (exit status 3) if it came back.
+
+### Health and alerts
+
+- A Node is **Healthy** when its agent's heartbeat is under 90 s old
+  and the cluster shows it Ready. A change logs `NodeUnhealthy` or
+  `NodeRecovered`; after a `serendipd` restart there's a 90 s grace.
+- **`AddressChanged`:** a machine the cluster reports not Ready, whose
+  connected agent reports none of the addresses the cluster knows it
+  by, reads `Healthy=False` with this reason, naming the old and the new
+  address. A control-plane member's datastore won't start on a new
+  address, so give the machine its old one back (a DHCP reservation or a
+  static address; spec 031 T028 F9). Serendip doesn't move a member to
+  a new address.
+- **Alerts:** a `nodeHealth` rule (Alerts › Node health, or
+  `/v1/alertrules` with no owner and no Environment) fires while a
+  chosen Node, or any joined one, is unhealthy for the given minutes. It
+  reads the Node store, so it works with observability off.
+- `SettingsDrift` on a Node means its K3s settings differ from the
+  cluster's; Serendip doesn't fix it.
+
+### Losing the primary
+
+The primary runs `serendipd`, its store and the platform services
+(spec 031 Out 2, 3; RP-171):
+
+- **Workloads on other nodes keep running.** With three members the
+  Kubernetes API keeps answering through the other two; with one
+  member (the primary) it's gone until the primary is back, though
+  running pods keep serving.
+- **Nothing can be managed**: no console, API, CLI or MCP, no joins,
+  drains or removals, no alerts or notifications, no cost samples.
+  Agents keep heartbeating and retrying, and catch up when it returns.
+- **Platform services on it stop** (identity, secrets, observability,
+  OpenChoreo's control plane): sign-in fails, and anything that needs
+  them waits for the primary.
+- **Back:** bring the primary up again. Replacing a dead primary isn't
+  built (Out 7), and moving `serendipd`'s store and OpenBao's init file
+  to a new machine is untested: keep the primary's disk healthy and its
+  store backed up.
+
+### Where to use it
+
+- **API:** `/v1/nodes` (with `/cordon`, `/uncordon`, `/rejectJoin`,
+  `/revokeCredential`), `/v1/joininvitations` (and `/revoke`),
+  `/v1/topologyplans`, `GET /v1/availability`, and `POST /v1/approvals`
+  with the verbs `join`, `drain`, `remove`, `apply`. Authorization:
+  `authorization.md` (spec 031 rows).
+- **CLI and MCP:** `docs/cli-and-mcp.md` (`serendip node …`, `serendip
+  node invite …`, `serendip plan …`, `serendip availability`). MCP reads
+  nodes, invitations (never codes), plans and availability; its drains,
+  removes and applies wait for a person.
+- **Console:** Platform › Nodes (join requests, machines, availability,
+  invitations, plans), a Node's and a plan's pages, and the node verbs
+  on Approvals.
 
 ## SLOs and error budgets
 

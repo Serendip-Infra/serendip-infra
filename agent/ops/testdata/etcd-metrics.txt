@@ -1,0 +1,23 @@
+# A member's view in a cluster of four, one of them down. Lines in the
+# form etcd serves on 127.0.0.1:2381/metrics (T001; the page itself
+# wasn't kept, so this is rebuilt from its series names).
+# HELP etcd_network_active_peers The current number of active peer connections.
+# TYPE etcd_network_active_peers gauge
+etcd_network_active_peers{Local="8e9e05c52164694d",Remote="91bc3c398fb3c146"} 1
+etcd_network_active_peers{Local="8e9e05c52164694d",Remote="fd422379fda50e48"} 1
+etcd_network_active_peers{Local="8e9e05c52164694d",Remote="2a7c1a0e9f3b6d11"} 0
+# HELP etcd_network_disconnected_peers_total The total number of disconnected peers.
+# TYPE etcd_network_disconnected_peers_total counter
+etcd_network_disconnected_peers_total{Local="8e9e05c52164694d",Remote="2a7c1a0e9f3b6d11"} 1
+# HELP etcd_network_peer_sent_bytes_total The total number of bytes sent to peers.
+# TYPE etcd_network_peer_sent_bytes_total counter
+etcd_network_peer_sent_bytes_total{To="91bc3c398fb3c146"} 1.234567e+06
+# HELP etcd_server_has_leader Whether or not a leader exists. 1 is existence, 0 is not.
+# TYPE etcd_server_has_leader gauge
+etcd_server_has_leader 1
+# HELP etcd_server_is_leader Whether or not this member is a leader. 1 if is, 0 otherwise.
+# TYPE etcd_server_is_leader gauge
+etcd_server_is_leader 0
+# HELP etcd_server_leader_changes_seen_total The number of leader changes seen.
+# TYPE etcd_server_leader_changes_seen_total counter
+etcd_server_leader_changes_seen_total 2

@@ -33,7 +33,7 @@ func TestAuthMiddleware_AgentSponsor(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var gotSponsor, gotActor string
-			h := authMiddleware(nil, oneAgent{}, nil, nil, tt.sponsorOf, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			h := authMiddleware(nil, oneAgent{}, nil, nil, tt.sponsorOf, nil, nil)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				gotSponsor, gotActor = audit.SponsorFrom(r.Context()), audit.ActorFrom(r.Context())
 			}))
 			req := httptest.NewRequest(http.MethodGet, "/v1/session", nil)

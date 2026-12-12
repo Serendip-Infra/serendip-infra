@@ -27,6 +27,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
+	"github.com/serendip-infra/serendip-infra/core/topology"
 	"github.com/serendip-infra/serendip-infra/providers/identity/oidc"
 	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 )
@@ -68,6 +69,10 @@ func run() error {
 	dbPath := envOr("SERENDIP_DB_PATH", "serendip.db")
 	addr := envOr("SERENDIP_ADDR", ":8080")
 	apiKeys := parseAPIKeys(os.Getenv("SERENDIP_API_KEYS"))
+	agentListen, err := agentChannelConfig(os.Getenv("SERENDIP_AGENT_ADDR"), os.Getenv("SERENDIP_AGENT_BINARIES"), addr)
+	if err != nil {
+		return err
+	}
 	agentIssuers, err := parseAgentIssuers(os.Getenv("SERENDIP_AGENT_ISSUERS"), os.Getenv("SERENDIP_IDENTITY_ISSUER"))
 	if err != nil {
 		return err
@@ -123,7 +128,24 @@ func run() error {
 	if kube != nil {
 		platformCleaners = kube.cleaners
 	}
-	registerApprovals(db, bus, engine, secretReconciler, platformCleaners)
+	// Spec 031: the Node reconciler and the agent channel share the
+	// in-memory heartbeats (RP-178) and the join tokens' state.
+	heartbeats := reconcile.NewNodeHeartbeats()
+	var compute reconcile.NodeCluster
+	if kube != nil {
+		compute = kube.compute
+	}
+	// The agent channel: its own listener, off unless set.
+	var channel *api.AgentChannel
+	if agentListen != nil {
+		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: heartbeats}
+	}
+	nodeStores := sqlite.NewNodeStores(db, bus)
+	volumes := localVolumes(nodeStores.Nodes, compute)
+	registerApprovals(db, bus, engine, secretReconciler, platformCleaners, nodeStores, volumes)
+	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, volumes, heartbeats, channel); err != nil {
+		return err
+	}
 	if len(agentIssuers) > 0 {
 		agents, err := agentVerifiers(ctx, agentIssuers)
 		if err != nil {
@@ -151,7 +173,7 @@ func run() error {
 	// sender; started below with the other loops.
 	var alerts *alerting
 	if kube != nil {
-		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing)
+		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
 		// Budgets (spec 030) notify through the alerts' delivery loop.
 		wireBudgets(db, bus, kube.costs, alerts.delivery)
 		serverOpts = append(serverOpts, api.WithNotifier(alerts.client, alerts.secrets), api.WithRuleEvaluated(alerts.evaluator.LastEvaluated),
@@ -178,8 +200,34 @@ func run() error {
 		runner = wireBuiltInRunner(bus, models)
 		serverOpts = append(serverOpts, runner.serverOptions()...)
 	}
+	// The node routes read the cluster through the Compute provider (spec
+	// 031): a remove's local volumes, a drain preview's pods, and the
+	// availability report's platform workloads and Component counts
+	// (T023). Without a cluster those are named unknown.
+	serverOpts = append(serverOpts, api.WithNodeCluster(nodeClusterView(nodeStores.Nodes, compute, volumes)))
+	if channel != nil {
+		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
+	}
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.Addr = addr
+	var agentSrv *http.Server
+	var agentLn net.Listener
+	if channel != nil {
+		// Bound now, so a taken port stops startup rather than a running
+		// serendipd.
+		if agentLn, err = net.Listen("tcp", agentListen.addr); err != nil {
+			return fmt.Errorf("agent channel: %w", err)
+		}
+		agentSrv = &http.Server{
+			Addr:              agentListen.addr,
+			Handler:           channel.Handler(),
+			ReadHeaderTimeout: api.ReadHeaderTimeout,
+			ReadTimeout:       api.ReadTimeout,
+			WriteTimeout:      api.WriteTimeout,
+			IdleTimeout:       api.IdleTimeout,
+			MaxHeaderBytes:    api.MaxHeaderBytes,
+		}
+	}
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -190,6 +238,15 @@ func run() error {
 		}
 		close(errCh)
 	}()
+	agentErrCh := make(chan error, 1)
+	if agentSrv != nil {
+		go func() {
+			log.Printf("serendipd: agent channel listening on %s (plain HTTP, RP-170)", agentSrv.Addr)
+			if err := agentSrv.Serve(agentLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				agentErrCh <- err
+			}
+		}()
+	}
 
 	// engineDone always closes once Run returns, regardless of why --
 	// used below to make sure no reconcile call is still in flight
@@ -237,6 +294,15 @@ func run() error {
 	select {
 	case <-ctx.Done():
 		log.Print("serendipd: shutdown signal received")
+		// The agent channel stops first: no node writes while the loops
+		// drain.
+		if agentSrv != nil {
+			agentCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			if err := agentSrv.Shutdown(agentCtx); err != nil {
+				log.Printf("serendipd: agent channel shutdown: %v", err)
+			}
+			cancel()
+		}
 		<-engineDone
 		waitAlerts(alertsDone)
 		if runner != nil {
@@ -259,6 +325,14 @@ func run() error {
 			return fmt.Errorf("serve: %w", err)
 		}
 		return nil
+	case err := <-agentErrCh:
+		stop()
+		<-engineDone
+		waitAlerts(alertsDone)
+		if runner != nil {
+			runner.waitIdle()
+		}
+		return fmt.Errorf("agent channel: %w", err)
 	case err := <-engineErrCh:
 		stop()
 		waitAlerts(alertsDone)
@@ -293,6 +367,130 @@ func newReconcileEngine(db *sql.DB, bus event.Bus) *reconcile.Engine {
 	return engine
 }
 
+// registerNodes wires the Node reconciler (spec 031 T018): health, the
+// cordon and settings drift, joins (T019), drains and removals (T021),
+// read through the Compute capability (compute nil: no cluster, so what
+// the cluster says stays Unknown, and volumes nil refuses every removal).
+func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *reconcile.Engine, nodes sqlite.NodeStores, compute reconcile.NodeCluster,
+	volumes reconcile.LocalVolumesFunc, heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
+	opsFor := func(ctx context.Context, nodeID string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
+		return sqlite.NodeOperationsFor(ctx, db, nodeID, phases...)
+	}
+	instance, err := sqlite.InstanceID(ctx, db)
+	if err != nil {
+		return fmt.Errorf("nodes: %w", err)
+	}
+	join := reconcile.NodeJoin{
+		Approvals: sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus),
+		ApprovalsFor: func(ctx context.Context, targetID string) ([]resource.Approval, error) {
+			return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{TargetID: targetID})
+		},
+		RevokeCredential: func(ctx context.Context, nodeID string) (bool, error) {
+			return sqlite.RevokeNodeCredential(ctx, db, nodeID)
+		},
+		InstanceID:     instance,
+		Requirements:   joinRequirements,
+		ClusterAPIPort: clusterAPIPort,
+		LocalVolumes:   volumes,
+	}
+	if channel != nil {
+		join.TokenHeld = channel.JoinTokenHeld
+	}
+	engine.Register(resource.KindNode, reconcile.NewNodeReconciler(nodes.Nodes, nodes.Operations, opsFor, compute, heartbeats).WithJoin(join),
+		lister(nodes.Nodes, resource.KindNode))
+	// The topology planner and the plan runner (spec 031 T020).
+	engine.Register(resource.KindTopologyPlan, reconcile.NewTopologyReconciler(reconcile.TopologyConfig{
+		Plans: nodes.Plans, Nodes: nodes.Nodes, Operations: nodes.Operations, OpsFor: opsFor,
+		Approvals: join.Approvals, ApprovalsFor: join.ApprovalsFor, Cluster: compute,
+		TokenHeld: join.TokenHeld, ClusterAPIPort: clusterAPIPort,
+	}), reconcile.TopologyLister(nodes.Plans))
+	// Every Environment's availability, from the Nodes (spec 031 T023):
+	// single-instance with its reason, rechecked on the engine's resync.
+	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).SetBus(bus)
+	engine.Register(resource.KindEnvironment, reconcile.NewEnvironmentReconciler(envs, nodes.Nodes), lister(envs, resource.KindEnvironment))
+	return nil
+}
+
+// clusterAPIPort is the cluster's API port on its control-plane members
+// (K3s, like Kubernetes, serves it on 6443).
+const clusterAPIPort = "6443"
+
+// joinRequirements are what the cluster's components need of a joining
+// machine (spec 031 plan decision 9): the CNI's minimum kernel.
+var joinRequirements = topology.Requirements{MinKernel: "5.10"}
+
+// componentCounter and podLister are Compute provider reads only the
+// node and availability routes make (not part of reconcile.NodeCluster).
+type (
+	componentCounter interface {
+		ComponentWorkloads(ctx context.Context) (localVolume, singleReplica int, err error)
+	}
+	podLister interface {
+		PodsOn(ctx context.Context, name string) ([]string, error)
+	}
+)
+
+// nodeClusterView is what the node and availability routes read from the
+// cluster: nil fields without one.
+func nodeClusterView(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster, volumes reconcile.LocalVolumesFunc) api.NodeCluster {
+	v := api.NodeCluster{LocalVolumes: volumes}
+	if compute == nil {
+		return v
+	}
+	v.PlatformWorkloads = compute.PlatformWorkloads
+	if c, ok := compute.(componentCounter); ok {
+		v.Workloads = c.ComponentWorkloads
+	}
+	if c, ok := compute.(podLister); ok {
+		// By the Node's cluster name. One not in the cluster yet runs
+		// nothing there; a joined one whose name isn't recorded yet is
+		// unknown, never "none".
+		v.Pods = func(ctx context.Context, nodeID string) ([]string, error) {
+			n, err := nodes.Get(ctx, nodeID)
+			if err != nil {
+				return nil, err
+			}
+			if n.Status.ClusterName == "" {
+				if n.Status.Phase == resource.NodeJoined || n.Status.Phase == resource.NodeDraining {
+					return nil, fmt.Errorf("node %s: the cluster's name for it isn't recorded yet", n.Metadata.Name)
+				}
+				return nil, nil
+			}
+			return c.PodsOn(ctx, n.Status.ClusterName)
+		}
+	}
+	return v
+}
+
+// localVolumes names the bound volumes on a Node's own disk, by the
+// cluster's name for the machine. A Node the cluster has no name for
+// holds none there. Nil without a cluster: every remove is then refused.
+func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster) reconcile.LocalVolumesFunc {
+	if compute == nil {
+		return nil
+	}
+	return func(ctx context.Context, nodeID string) ([]string, error) {
+		n, err := nodes.Get(ctx, nodeID)
+		if err != nil {
+			return nil, err
+		}
+		if n.Status.ClusterName == "" {
+			return nil, nil
+		}
+		// A machine the cluster no longer lists can still have volumes
+		// pinned to it: an error here refuses the remove, never hides them.
+		refs, err := compute.LocalVolumes(ctx, n.Status.ClusterName)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]string, 0, len(refs))
+		for _, v := range refs {
+			out = append(out, v.Volume)
+		}
+		return out, nil
+	}
+}
+
 // consoleOrigin is the console's public origin: SERENDIP_PUBLIC_URL, or
 // http://localhost:<port of addr>. A non-localhost http origin needs
 // SERENDIP_ALLOW_INSECURE_ORIGIN=1, since the session cookie would cross a
@@ -311,6 +509,38 @@ func consoleOrigin(addr string) (*url.URL, error) {
 		return nil, fmt.Errorf("SERENDIP_PUBLIC_URL: %w", err)
 	}
 	return origin, nil
+}
+
+// agentListenConfig is the agent channel's listener (spec 031 plan
+// decision 6).
+type agentListenConfig struct {
+	addr, binaries string
+}
+
+// agentChannelConfig reads SERENDIP_AGENT_ADDR (host:port; empty leaves
+// the channel off) and SERENDIP_AGENT_BINARIES (a directory, optional:
+// without it no binary is served). The channel never shares the
+// console's address.
+func agentChannelConfig(addr, binaries, consoleAddr string) (*agentListenConfig, error) {
+	if addr == "" {
+		if binaries != "" {
+			return nil, errors.New("SERENDIP_AGENT_BINARIES is set but SERENDIP_AGENT_ADDR isn't: the binaries are served only on the agent channel")
+		}
+		return nil, nil
+	}
+	if _, port, err := net.SplitHostPort(addr); err != nil || port == "" {
+		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q: want host:port, such as 192.168.1.22:8089", addr)
+	}
+	if addr == consoleAddr {
+		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q is the console's own address (SERENDIP_ADDR); the agent channel needs its own", addr)
+	}
+	if binaries != "" {
+		fi, err := os.Stat(binaries)
+		if err != nil || !fi.IsDir() {
+			return nil, fmt.Errorf("SERENDIP_AGENT_BINARIES %q: not a directory", binaries)
+		}
+	}
+	return &agentListenConfig{addr: addr, binaries: binaries}, nil
 }
 
 func envOr(key, fallback string) string {

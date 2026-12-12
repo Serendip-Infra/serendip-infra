@@ -42,10 +42,12 @@ type alerting struct {
 //
 // requests says whether the network layer records HTTP requests (spec 025),
 // and tracing reads traces while the tracing package is Ready; request
-// and trace conditions are refused while either is nil.
+// and trace conditions are refused while either is nil. nodes are the
+// Node records nodeHealth rules watch (spec 031).
 func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider, secrets *reconcile.SecretReconciler, consoleURL string,
 	ranges func(context.Context) ([]netip.Prefix, error),
 	requests func(context.Context) (bool, string), tracing *lazyTracing,
+	nodes store.Store[resource.NodeSpec, resource.NodeStatus],
 ) *alerting {
 	stores := reconcile.AlertStores{
 		Rules:        sqlite.NewStore[resource.AlertRuleSpec, resource.AlertRuleStatus](db, resource.KindAlertRule).SetBus(bus),
@@ -64,6 +66,8 @@ func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider
 		// Investigations (spec 029): automatic ones, and the writer the
 		// API and the reaper share.
 		Investigations: sqlite.NewStore[resource.InvestigationSpec, resource.InvestigationStatus](db, resource.KindInvestigation).SetBus(bus),
+		// Nodes (spec 031): nodeHealth rules read the Node records.
+		Nodes: nodes,
 	}
 	instances := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
 	client := notify.NewClient(notify.Options{})

@@ -435,8 +435,8 @@ func TestBuiltInRolesAreValid(t *testing.T) {
 			t.Errorf("built-in %s (%s): %v", r.RoleName, id, err)
 		}
 	}
-	if len(policy.BuiltInRoles()) != 9 {
-		t.Errorf("%d built-in roles, want 9", len(policy.BuiltInRoles()))
+	if len(policy.BuiltInRoles()) != 11 {
+		t.Errorf("%d built-in roles, want 11", len(policy.BuiltInRoles()))
 	}
 }
 
@@ -608,5 +608,78 @@ func TestFailsClosedWhenTheIndexCantLoad(t *testing.T) {
 	}
 	if err := engine.CheckUnassign(w.ctx, alice, "any"); err == nil {
 		t.Error("CheckUnassign succeeded without an index")
+	}
+}
+
+// Node roles (spec 031 plan decisions 3, 4; criteria 23, 24).
+func TestNodeRoles(t *testing.T) {
+	w := newWorld(t)
+	nodeA := resource.Scope{Kind: resource.KindNode, ID: "node-a"}
+	nodeB := resource.Scope{Kind: resource.KindNode, ID: "node-b"}
+	plan := resource.Scope{Kind: resource.KindTopologyPlan, ID: "plan-1"}
+	agentA := policy.Principal{Type: resource.PrincipalNode, ID: "node-a"}
+	w.grant(alice, policy.OwnerRoleID, resource.RootScope, nil)
+	w.grant(bob, policy.ContributorRoleID, resource.RootScope, nil)
+	w.grant(carol, policy.NodeOnboardingRoleID, resource.RootScope, nil)
+	w.grant(agentA, policy.NodeAgentRoleID, nodeA, nil)
+	dave := policy.Principal{Type: resource.PrincipalPerson, ID: "sub-dave"}
+	w.grant(dave, policy.ReaderRoleID, resource.RootScope, nil)
+
+	var checks []check
+	// Contributor can't change nodes, act on them, speak as their agent,
+	// or write or apply plans; it reads them all.
+	for _, a := range []string{policy.ActionNodesWrite, policy.ActionNodesDelete, policy.ActionNodeCordon, policy.ActionNodeUncordon,
+		policy.ActionNodeDrain, policy.ActionNodeRemove, policy.ActionNodeRevokeCredential, policy.ActionNodeRejectJoin, "serendip/nodes/agent/heartbeat/action",
+		policy.ActionTopologyPlansWrite, policy.ActionTopologyPlansDelete, policy.ActionTopologyPlanApply} {
+		checks = append(checks, check{who: bob, action: a, at: nodeA}, check{who: alice, action: a, at: nodeA, want: true})
+	}
+	for _, a := range []string{policy.ActionNodesRead, policy.ActionJoinInvitationsRead, policy.ActionTopologyPlansRead} {
+		checks = append(checks, check{who: bob, action: a, at: nodeA, want: true}, check{who: dave, action: a, at: nodeA, want: true})
+	}
+	checks = append(checks,
+		check{who: bob, action: policy.ActionTopologyPlansRead, at: plan, want: true},
+		check{who: bob, action: policy.ActionTopologyPlanApply, at: plan},
+		check{who: dave, action: policy.ActionNodeCordon, at: nodeA},
+		check{who: dave, action: policy.ActionJoinInvitationsWrite, at: resource.RootScope},
+	)
+	// Node Onboarding: invitations and reading nodes, nothing else.
+	checks = append(checks,
+		check{who: carol, action: policy.ActionJoinInvitationsWrite, at: resource.RootScope, want: true},
+		check{who: carol, action: policy.ActionJoinInvitationsRead, at: resource.RootScope, want: true},
+		check{who: carol, action: "serendip/joininvitations/revoke/action", at: resource.RootScope, want: true},
+		check{who: carol, action: policy.ActionNodesRead, at: nodeA, want: true},
+		check{who: carol, action: policy.ActionNodesWrite, at: nodeA},
+		check{who: carol, action: policy.ActionNodeCordon, at: nodeA},
+		check{who: carol, action: "serendip/nodes/agent/heartbeat/action", at: nodeA},
+		check{who: carol, action: policy.ActionTopologyPlansRead, at: plan},
+		check{who: carol, action: "serendip/projects/read", at: projA},
+		check{who: carol, action: "serendip/approvals/write", at: resource.RootScope},
+	)
+	// Node Agent at node A: its agent actions at A only.
+	checks = append(checks,
+		check{who: agentA, action: "serendip/nodes/agent/heartbeat/action", at: nodeA, want: true},
+		check{who: agentA, action: "serendip/nodes/agent/operations/claim/action", at: nodeA, want: true},
+		check{who: agentA, action: "serendip/nodes/agent/heartbeat/action", at: nodeB},
+		check{who: agentA, action: "serendip/nodes/agent/heartbeat/action", at: resource.RootScope},
+		check{who: agentA, action: policy.ActionNodesRead, at: nodeA},
+		check{who: agentA, action: policy.ActionNodeCordon, at: nodeA},
+		check{who: agentA, action: policy.ActionJoinInvitationsWrite, at: resource.RootScope},
+	)
+	w.expect(checks...)
+
+	// Node Agent is assignable only to a node, at a Node.
+	asNode := resource.PrincipalRef{Type: resource.PrincipalNode, ID: "node-b"}
+	asPerson := resource.PrincipalRef{Type: resource.PrincipalPerson, ID: dave.ID}
+	if err := w.engine.CheckAssign(w.ctx, alice, resource.RoleAssignmentSpec{Principal: asNode, RoleDefinitionID: policy.NodeAgentRoleID, Scope: nodeB}); err != nil {
+		t.Errorf("node at its Node: %v", err)
+	}
+	for name, spec := range map[string]resource.RoleAssignmentSpec{
+		"at /":         {Principal: asNode, RoleDefinitionID: policy.NodeAgentRoleID, Scope: resource.RootScope},
+		"at a Project": {Principal: asNode, RoleDefinitionID: policy.NodeAgentRoleID, Scope: projA},
+		"to a person":  {Principal: asPerson, RoleDefinitionID: policy.NodeAgentRoleID, Scope: nodeB},
+	} {
+		if err := w.engine.CheckAssign(w.ctx, alice, spec); !errors.Is(err, policy.ErrNotAssignable) {
+			t.Errorf("Node Agent %s: err = %v, want ErrNotAssignable", name, err)
+		}
 	}
 }

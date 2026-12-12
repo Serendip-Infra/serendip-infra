@@ -54,8 +54,8 @@ Only its own objects, re-ensured on the interval:
   default-deny off, so Envoy sees the requests without admitting anyone
   new. Owned by the NetworkPolicy. The redirect to Envoy needs the
   node's `net.ipv4.conf.all.accept_local=1` wherever something turns
-  `src_valid_mark` on (Tailscale, wg-quick): the bootstrap sets it
-  (bug #527, RP-195). A shape it can't copy is skipped with
+  `src_valid_mark` on (Tailscale, wg-quick): the bootstrap sets it,
+  and so do spec 031's joins on new machines (bug #527, RP-195). A shape it can't copy is skipped with
   a reason (RP-082). If Envoy's pinned `http-retry-count: "0"` or
   `http-normalize-path: "false"` drifts, every such policy is removed
   (RP-081). A write is audited as an external change (RP-090).

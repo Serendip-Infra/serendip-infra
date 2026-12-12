@@ -73,6 +73,13 @@
     400 messages too. Parse periods with `dayPeriod` and answer with
     `failQuery`. Never read a list without a bound when the answer is cut
     (`DeliveryQuery.Limit`).
+  - Nodes, invitations and plans (spec 031, `node_handler.go`): a
+    Node's spec and its non-hardware status are the server's
+    (`nodeServerFields`). Joins, drains, removes and plan applies are
+    approval requests checked and previewed by `approvalNodes`, never
+    direct writes. An invitation's `codeHash` never leaves the store
+    (`InvitationHandler.view`). Cluster reads go through the optional
+    `NodeCluster`; what's missing is named `unknown`, never guessed.
   - A singleton kind (the heartbeat) has no `{id}`: its DELETE uses
     `targetSingleton`, which looks up the one resource so the Approval
     names it. List it in `singletonKinds` so approval requests can name it.
@@ -169,6 +176,23 @@
     at the Incident's owning scope); the run claim accepts that one
     restricted caller and keeps its grants. Never build a `policy.Run`
     caller anywhere else, and never hand the runner a store or provider.
+
+  - a node token (`snode_…`, spec 031, `nodegate.go`), after the API
+    keys, resolves on every request (no cache) to a `node` principal,
+    audited as `node:<name>`; a revoked one is 401 at once. `nodeGate`
+    (outermost in `authzMux.HandleFunc`) lets a node reach only its own
+    Node's `/v1/agent/nodes/{id}/…` routes, and lets no one else reach
+    those routes (an Owner's `*` included): 403 either way, a refused
+    mutation audited. A node's credential is issued only with its Node
+    Agent assignment, in one transaction (`issueNodeAgent`).
+  - The agent channel (`agent_channel.go`, spec 031 T010) is its own
+    listener (`AgentChannel`, `WithAgentChannel`): `/agent/*` and
+    `/v1/agent/*` only; the console's listener 404s both. Redemption
+    (`POST /agent/join`) answers one generic 401 for every refused code
+    and puts the reason only in the audit row and `/agent/join/status`.
+    A join token lives only in `joinTokens` (memory, 30 min) and leaves
+    only in the joining Node's claim answer, once: never log a request
+    body there, never put a token in a status, result or error.
 
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API

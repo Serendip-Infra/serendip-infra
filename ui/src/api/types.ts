@@ -120,7 +120,144 @@ export interface ComponentStatus extends BaseStatus {
 
 export type Component = Resource<ComponentSpec, ComponentStatus>;
 
-export type NodeResource = Resource<Record<string, unknown>, BaseStatus>;
+// --- Nodes (spec 031): core/resource/infra.go, joininvitation.go, topologyplan.go ---
+
+export type NodeRole = "controlPlane" | "worker";
+export type NodePhase = "Requested" | "Rejected" | "Joining" | "Joined" | "Draining" | "Removing" | "Removed" | "Failed";
+
+/** Written by the server only: an executed approval, cordon or uncordon. */
+export interface NodeSpec {
+  role?: NodeRole;
+  address?: string;
+  /** False while cordoned; absent means true. */
+  schedulable?: boolean;
+  drain?: boolean;
+  remove?: boolean;
+}
+export interface NodeReport {
+  /** The platform, as Go names it ("linux"). */
+  os?: string;
+  /** The operating system's own name, such as "Ubuntu 24.04.5 LTS". */
+  distribution?: string;
+  kernel?: string;
+  arch?: string;
+  initSystem?: string;
+  hostname?: string;
+  addresses?: string[];
+  dnsServers?: string[];
+  freeDiskBytes?: number;
+  clusterInstalled?: boolean;
+  controlPlaneInstance?: string;
+  reachesPrimary?: Record<string, boolean>;
+  agentVersion?: string;
+}
+export interface CompatibilityFinding {
+  code: string;
+  ok: boolean;
+  blocking?: boolean;
+  message: string;
+}
+export interface NodeRecommendation {
+  role: NodeRole;
+  reasons?: string[];
+  /** A TopologyPlan to approve instead of a plain join. */
+  planId?: string;
+  address?: string;
+  /** The machine is already in the cluster: the join adopts it in its role. */
+  adopt?: boolean;
+}
+export interface NodeStatus extends BaseStatus {
+  cpuCores?: number;
+  memoryBytes?: number;
+  diskType?: string;
+  diskBytes?: number;
+  networkMbps?: number;
+  virtualizationSupport?: boolean;
+  phase?: NodePhase;
+  primary?: boolean;
+  report?: NodeReport;
+  compatibility?: CompatibilityFinding[];
+  recommendation?: NodeRecommendation;
+  invitationId?: string;
+  planId?: string;
+  clusterName?: string;
+  clusterUid?: string;
+  ready?: string;
+  datastore?: string;
+  membership?: { member?: boolean; activePeers?: number; hasLeader?: boolean };
+  clusterVersion?: string;
+  lastHeartbeat?: string;
+  agentVersion?: string;
+}
+export type NodeResource = Resource<NodeSpec, NodeStatus>;
+
+export type InvitationPhase = "Active" | "Used" | "Expired" | "Revoked";
+export interface JoinInvitationSpec {
+  expiresAt: string;
+  role?: NodeRole;
+  note?: string;
+}
+export interface JoinInvitationStatus extends BaseStatus {
+  phase: InvitationPhase;
+  usedBy?: string;
+  usedAt?: string;
+}
+export type JoinInvitation = Resource<JoinInvitationSpec, JoinInvitationStatus>;
+/** POST /v1/joininvitations: the only answer that carries the code. */
+export interface InvitationCreated {
+  invitation: JoinInvitation;
+  code: string;
+  command?: string;
+  commandNote?: string;
+}
+
+export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck";
+export type PlanPhase = "Proposed" | "Approved" | "Running" | "Succeeded" | "Failed" | "Superseded";
+export interface PlanStep {
+  n: number;
+  action: PlanAction;
+  nodeId?: string;
+  why: string;
+  risk?: string;
+  check: string;
+}
+export interface TopologyPlanSpec {
+  goal: "ha" | "oddMembers";
+  steps: PlanStep[];
+  inventoryVersion: string;
+}
+export interface StepResult {
+  n: number;
+  phase: "Running" | "Succeeded" | "Failed";
+  startedAt?: string;
+  finishedAt?: string;
+  message?: string;
+}
+export interface TopologyPlanStatus extends BaseStatus {
+  phase: PlanPhase;
+  current?: number;
+  steps?: StepResult[];
+  clusterState?: string;
+  backup?: string;
+}
+export type TopologyPlan = Resource<TopologyPlanSpec, TopologyPlanStatus>;
+
+export type AvailabilityLayerName = "clusterControlPlane" | "serendipControlPlane" | "platformServices" | "workloads" | "storage";
+export interface LayerAvailability {
+  layer: AvailabilityLayerName | string;
+  level: AvailabilityLevel;
+  faultTolerance: number;
+  summary: string;
+  details?: string[];
+}
+/** GET /v1/availability */
+export interface AvailabilityAnswer {
+  layers: LayerAvailability[];
+  environment: AvailabilityLevel;
+  reason?: string;
+  /** Layers that couldn't be read. */
+  unknown?: string[];
+}
 
 /** GET /v1/readiness: capability name to its readiness. */
 export interface CapabilityReadiness {
@@ -245,10 +382,28 @@ export interface GroupsView {
 
 export type ApprovalPhase = "Pending" | "Approved" | "Rejected" | "Expired" | "Executed" | "Failed";
 
+export type ApprovalVerb = "delete" | "join" | "drain" | "remove" | "apply";
+
 export interface ApprovalAction {
-  verb: "delete";
+  verb: ApprovalVerb;
   target: Scope;
   cascade?: boolean;
+  /** A join's: the role and the address the cluster reaches the machine on. */
+  role?: NodeRole;
+  address?: string;
+  /** A remove's: the local volumes whose data the requester accepts losing. */
+  acknowledgeVolumes?: string[];
+}
+
+/** A node verb's or plan apply's effect, as of the request (spec 031). */
+export interface ApprovalPreview {
+  consequence?: string;
+  controlPlaneMembers?: number;
+  faultTolerance?: number;
+  pods?: string[];
+  volumes?: string[];
+  steps?: number;
+  unknown?: string[];
 }
 
 export interface ApprovalSpec {
@@ -290,6 +445,7 @@ export interface ApprovalStatus extends BaseStatus {
   targetVersion?: number;
   ownerChain?: Scope[];
   blastRadius?: ApprovalRef[];
+  preview?: ApprovalPreview;
   decision?: ApprovalDecision;
   executedAt?: string;
   settled?: boolean;
@@ -700,7 +856,7 @@ export interface CountCondition {
   windowMinutes: number;
 }
 export interface AlertCondition {
-  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors";
+  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors" | "nodeHealth";
   metric?: MetricCondition;
   restarts?: CountCondition;
   logMatch?: CountCondition & { text: string };
@@ -710,6 +866,8 @@ export interface AlertCondition {
   requestLatency?: { percentile: 95 | 99; aboveMs: number; windowMinutes: number };
   /** Spec 025: the tracing package. */
   traceErrors?: CountCondition;
+  /** Spec 031: a Node (or, with no nodeId, every joined Node) unhealthy for forMinutes. */
+  nodeHealth?: { nodeId?: string; forMinutes: number };
 }
 
 export interface AlertRuleSpec {
@@ -749,6 +907,8 @@ export interface AlertSpec {
   ruleId: string;
   componentId?: string;
   environmentId?: string;
+  /** A nodeHealth rule's Alert names its Node instead (spec 031). */
+  nodeId?: string;
   severity: Severity;
   summary: string;
   fingerprint: string;
@@ -910,6 +1070,7 @@ export interface IncidentAlert {
   componentId?: string;
   applicationId?: string;
   environmentId?: string;
+  nodeId?: string;
   severity: Severity;
   summary: string;
   state: "firing" | "resolved";

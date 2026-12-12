@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-12-01.
+Last updated: 2026-12-11.
 
 ## Built (Serendip's own code)
 
@@ -58,6 +58,11 @@ Last updated: 2026-12-01.
 | Delivery insights (`core/delivery`, delivery records) | DORA-aligned metrics from records the API opens and the Deployment reconciler advances, with two failure measures kept apart. OpenChoreo's portal had them through Backstage, which spec 020 rejected | Spec 030, ADR 0028 |
 | Budget evaluation and its notifications | An hourly pass on the cost collector's goroutine, sent through spec 024's delivery loop as `serendip.budget.v1`; no new loop or sender | Spec 030 plan decision 21, T022, RP-163 |
 | The cost charts (`DailyBars`, `BudgetMeter`) | Plain SVG from the design tokens, like `MetricChart` | Spec 030 plan decision 22, RP-164 |
+| The agent's host operations (`agent/ops`: adopt, join token, worker join, leave) and its K3s settings reader | Thin steps around K3s's own tools, which are adopted: `get.k3s.io` installs, `k3s token create` makes join tokens, K3s's uninstallers remove it. Built: reading the settings (a unit's `ExecStart` and the few YAML forms K3s's config takes, behind an allowlist; a YAML library would be a dependency for that), and clearing Cilium's leftovers (an `iptables-restore --noflush` delta) | Spec 031 T014, RP-181 |
+| The Compute provider's drain (`providers/compute/kubernetes`: cordon, one eviction pass, local volumes, workload placement, a managed-object snapshot) | `kubectl drain` and client-go's `drain` package do the same, but client-go is a dependency (and an ADR) for a few REST calls, and shelling out to `kubectl` needs a binary on the host and reports in text. The Eviction API itself is adopted: it keeps PodDisruptionBudgets | Spec 031 T017, RP-183 |
+| Node enrolment and the resident agent (`JoinInvitation`, the node credential and Node Agent role, `NodeOperation`, the agent channel, `serendip-agent join`/`run`) | Azure Arc's model (an onboarding script, a role to onboard, a pulling agent with a per-machine identity) on Serendip's own RBAC, approvals and audit; no off-the-shelf agent knows them. Standard library only | Spec 031, ADR 0029 |
+| The topology planner and plan runner (`core/topology`, `TopologyPlan`) | Recommendations, the HA and `PlanDown` plans and availability per layer as pure functions; a plan runs one checked step at a time through the agents. Nothing upstream plans K3s's control-plane membership | Spec 031 plan decisions 11 and 14, RP-186 |
+| The agent's server join, datastore backup and conversion (`agent/ops`) | K3s's own installer and `cluster-init` restart are adopted; built: the stop-copy-start backup with a manifest, and the checks that the join really joined (T001: an empty token starts a second one-node cluster that looks healthy) | Spec 031 T015, RP-182 |
 
 ## Adopted (other projects, integrated)
 
@@ -92,6 +97,7 @@ Last updated: 2026-12-01.
 | llama.cpp's `llama-server` (MIT, image pinned by digest) | The local-model package (`providers/ai/llamacpp`), offered only at the `fitsUseful` tier (a GPU with ≥ 6 GiB free) | Spec 029 plan decision 14, ADR 0027 | One binary, OpenAI-compatible, unloads when idle (keeps up to ~400 MiB, RP-131). CPU-only T470-class nodes measured too slow (RP-130). Model: Gemma 4 E4B, Qwen3.5 4B as fallback (both Apache-2.0, checked in T001) |
 | Claude Code (the person's own), as a runner | The plugin (`plugins/serendip/`) on demand, and the opt-in watcher (`serendip investigate --watch`) | Spec 029 plan decisions 6 and 7, ADR 0027 | **Not a dependency**: nothing bundled; it runs under the person's own subscription and roles. Data leaves the machine (RP-123); plan limits (RP-127); terms grey area for unattended use (RP-128); CLI churn (RP-132) |
 | OpenChoreo's SRE-agent report shape (`agents/sre-agent/openapi.yaml`) | The Investigation report: `high`/`medium`/`low` causes, excluded causes, the path, `noRootCauseIdentified` with an outcome, recommendation states | Spec 029 plan decision 1 | Adopted as design only; the agent itself is rejected (below) |
+| K3s's embedded etcd, its SQLite → etcd conversion (`cluster-init`) and its bootstrap tokens (`k3s token create --ttl`) | Control-plane HA at three nodes; worker join tokens | ADR 0001, spec 031 T001 | T001: the conversion kept every object with the same UIDs; deleting a member's Kubernetes Node removes its etcd member; bootstrap tokens join workers only, so a server join reads the server token for an approved plan step (RP-182). Etcd's local metrics (`127.0.0.1:2381`) read for membership |
 
 ## Rejected (considered and turned down)
 
@@ -151,6 +157,12 @@ Last updated: 2026-12-01.
 | A bundled default model, or a CPU-only (`backgroundOnly`) local-model tier | No default; the package only with a GPU; the plugin or a LAN endpoint elsewhere | T001: 24–28 min per investigation on a simulated T470 with the best model; the user judged it too slow to offer | Spec 029 T001, RP-130 |
 | Granite 4.0 Micro as the local model | Gemma 4 E4B (Qwen3.5 4B as fallback) | Slowest in T001 (33–46 min) and answered in Markdown instead of submitting a report | Spec 029 T001 |
 | An agent framework (LangChain Go, an MCP client loop) for the built-in runner | `investigate/`: its own loop over `core/ai` and the API in process | The loop is a few hundred lines; a framework is a dependency (and ADR) and would call tools around the API rather than through its run session, gate and masking | Spec 029 T011 |
+| Copying K3s's token off node 1 and running its installer by hand | Invitations, a join request, an Approval, tokens passed through memory | Unchecked settings, no audit, and the server token on every worker | Spec 031 decisions 1 and 7, ADR 0029 |
+| `serendipd` acting on hosts over SSH, or pushing operations to agents | Agents pull typed operations | The control plane would hold host credentials, and every node would need an inbound port | ADR 0029 |
+| Calling etcd's API from the agent (member list and remove) | Kubernetes's node annotations and etcd's local metrics | K3s's etcd serves no JSON gateway (T001, HTTP 415), and deleting a node removes its member anyway | Spec 031 Amendment 1 |
+| Promoting a worker to server in place | Drain, uninstall, delete the node record, join as a member | Not documented by K3s; the reinstall joined in 23 s in T001 | Spec 031 T001, RP-174 |
+| Rancher's cluster registration for adding nodes | Serendip's own join flow on K3s | A heavy component for one cluster at this size; Rancher stays a `standard-5`-and-later option (`deployment-profiles.md`) | ADR 0029 |
+| client-go's `drain` package or `kubectl drain` | The Compute provider's own eviction pass | A dependency or a host binary for a few REST calls (above) | Spec 031 T017 |
 
 ## Open (decided later)
 

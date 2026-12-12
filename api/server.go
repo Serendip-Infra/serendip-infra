@@ -15,6 +15,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
+	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/notify"
 	"github.com/serendip-infra/serendip-infra/core/policy"
@@ -81,10 +82,16 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	o.investigations = investigationWriter(db, bus, o.investigations)
 	o.runs = newRunSessions(o.investigations, investigationStore(db, bus))
 	o.inner = apiMux.mux
+	o.agent = newAgentChannel(db, bus, o.agentChannel)
 	registerAPI(apiMux, db, bus, engine, approvals, secretReconciler, providers, console, o)
 
 	topMux := http.NewServeMux()
-	topMux.HandleFunc("GET /healthz", healthzHandler)
+	topMux.HandleFunc("GET /healthz", healthzHandler(instanceIDOf(db)))
+	// The agent channel is served on its own listener only (spec 031 plan
+	// decision 6), never on this one, whatever the console's catch-all
+	// would make of the path.
+	topMux.HandleFunc("/agent/", notFoundHandler)
+	topMux.HandleFunc("/v1/agent/", notFoundHandler)
 	origin := ""
 	if console != nil && console.Origin != nil {
 		origin = console.Origin.String()
@@ -98,10 +105,13 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// go through AuthMiddleware at all -- it's mounted directly on
 	// topMux, not apiMux, so there's no bypass logic to get wrong inside
 	// a shared handler.
-	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs)(apiMux.mux))
+	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db))(apiMux.mux))
 	topMux.Handle("/v1/", v1)
 	if o.local != nil {
 		o.local.v1, o.local.inner = v1, apiMux.mux
+	}
+	if o.agentChannel != nil {
+		o.agentChannel.handler, o.agentChannel.ch = o.agent.handler(v1), o.agent
 	}
 	if o.mcp {
 		// Without resource metadata a 401 names no document to read.
@@ -288,6 +298,12 @@ type serverOptions struct {
 	// door, filled by NewServer.
 	builtIn BuiltInRunner
 	local   *Local
+	// agentChannel is the agent listener's handler to fill (spec 031),
+	// and agent the channel's routes, built by NewServer.
+	agentChannel *AgentChannel
+	agent        *agentChannel
+	// nodeCluster is the cluster's view for the node routes (spec 031).
+	nodeCluster NodeCluster
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -401,10 +417,23 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	appStore := sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication).SetBus(bus)
 	// A Project's pipeline names only its own Environments (spec 020).
 	NewResourceHandler[resource.ProjectSpec, resource.ProjectStatus](projectStore, "projects").WithValidate(projectValidator(envStore)).Register(apiMux)
-	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").Register(apiMux)
+	// An Environment's availability is the server's (spec 031 T023,
+	// constitution 6): a client can't claim ha.
+	NewResourceHandler[resource.EnvironmentSpec, resource.EnvironmentStatus](envStore, "environments").WithServerStatus().Register(apiMux)
 	mountResource[resource.SiteSpec, resource.SiteStatus](apiMux, db, bus, resource.KindSite, "sites")
 	mountResource[resource.ClusterSpec, resource.ClusterStatus](apiMux, db, bus, resource.KindCluster, "clusters")
-	mountResource[resource.NodeSpec, resource.NodeStatus](apiMux, db, bus, resource.KindNode, "nodes")
+	// Nodes, invitations, plans and availability (spec 031).
+	nodeStores := sqlite.NewNodeStores(db, bus)
+	newNodeHandler(db, bus, nodeStores).Register(apiMux)
+	agentAddr := ""
+	if opts.agentChannel != nil {
+		agentAddr = opts.agentChannel.Addr
+	}
+	newInvitationHandler(nodeStores, time.Now, agentAddr).Register(apiMux)
+	(&PlanHandler{NewResourceHandler[resource.TopologyPlanSpec, resource.TopologyPlanStatus](nodeStores.Plans, "topologyplans")}).Register(apiMux)
+	(&AvailabilityHandler{nodes: nodeStores.Nodes, cluster: opts.nodeCluster}).Register(apiMux)
+	// The agent channel's routes (spec 031), served on its listener only.
+	opts.agent.register(apiMux)
 	// An Application's createdFrom is the server's (spec 027).
 	NewResourceHandler[resource.ApplicationSpec, resource.ApplicationStatus](appStore, "applications").
 		WithServerFields(applicationCreatedFrom).Register(apiMux)
@@ -665,7 +694,8 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		head: func(ctx context.Context, kind resource.Kind, id string) (string, int64, error) {
 			return sqlite.ResourceHead(ctx, db, kind, id)
 		},
-		now: time.Now,
+		now:   time.Now,
+		nodes: &approvalNodes{nodes: nodeStores.Nodes, plans: nodeStores.Plans, cluster: opts.nodeCluster},
 	}).Register(apiMux)
 	NewRegistryHandler(registry.NewCapabilityRegistry(capStore)).Register(apiMux)
 	readiness := NewReadinessHandler(providers)
@@ -710,8 +740,28 @@ func templateVersionStore(db *sql.DB, bus event.Bus) *sqlite.Store[resource.Temp
 	return s
 }
 
-func healthzHandler(w http.ResponseWriter, r *http.Request) {
-	w.WriteHeader(http.StatusOK)
+// healthzHandler answers 200 with this control plane's instance ID, so
+// an agent on the same machine can tell it runs beside serendipd (spec
+// 031 plan decision 9). It needs no token: the ID is no credential, and
+// only matching it to an approved Node means anything.
+func healthzHandler(instance string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "instance": instance})
+	}
+}
+
+// instanceIDOf reads the store's instance ID; if it can't, this process
+// gets a random one for its life (logged), so liveness never depends on
+// it.
+func instanceIDOf(db *sql.DB) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	instance, err := sqlite.InstanceID(ctx, db)
+	if err != nil {
+		log.Printf("api: instance id unreadable, using one for this process only: %v", err)
+		return "process-" + id.New()
+	}
+	return instance
 }
 
 // singletonIn finds a singleton kind's one resource (the heartbeat), for

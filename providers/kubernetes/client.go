@@ -54,6 +54,9 @@ type OwnerReference struct {
 	Kind       string `json:"kind"`
 	Name       string `json:"name"`
 	UID        string `json:"uid"`
+	// Controller marks the owner that manages the object (a pod's
+	// ReplicaSet), as opposed to one that only keeps it alive.
+	Controller *bool `json:"controller,omitempty"`
 }
 
 // Object is the minimal envelope every Kubernetes API object shares.

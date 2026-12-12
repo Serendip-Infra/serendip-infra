@@ -13,58 +13,106 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-07 (spec 030 closed: PR #483 open, waiting for
-the user's word to merge)
+Last updated: 2026-12-12 night (spec 031 closed: T029 done, its PR open and waiting for the user's yes to merge; next 037's T010)
 
 ## Current phase
 
-**Spec 030: Cost and delivery insights (epic #71, milestone "v1 GA"):
-all 27 tasks done.** Branch `spec-030` (`main` merged in at `481bf82`).
-- **PR #483** (opened by Yasindu007, `Closes #71`). **Merge only when the
-  user says so**, then as `serendipinfra` with a merge commit.
-- `verification.md`'s summary: criteria 1–36 PASS. Criterion 13 (a
-  shared claim) is unit-tested only, because no Component can declare a
-  volume in v1. RP-165 (sample CPU 73 ms) and RP-166 (idle +4.9 MiB)
-  were accepted by the user, **to optimise later**.
-- Epic #71 is rewritten as DONE, and task issues #453–#479 are closed.
-- **After the merge:** this section shrinks to one line under "Done
-  specs", and spec 031 starts (#72).
-- **L480 state:** spec 030 (`6af361b`) is its service. The spec-029
+**Spec 031 small-3 (epic #72): all 30 tasks done, PR open.** Branch
+`spec-031` (from `main` `db3ec40`, `main` merged in at `fb7ad2e`).
+`verification.md` "Summary (T029)": criteria 1–29 PASS (GCP run T026
+and T030, the L480 with two VMs T028, measurements T027). Task issues
+#484–#512 closed; epic #72's body rewritten DONE. The PR (Yasindu007,
+`Closes #72`) **waits for the user's permission to merge** (as
+serendipinfra, merge commit). It also closes bug #527 (its join half,
+`f7993d7`). Accepted risks RP-170–192, RP-196–198. F7 (promoting a
+joined worker) is left to the **Node pools** spec, a proposed spec in
+the PRD (the user, 2026-12-12), its place in the order undecided.
+Decisions beyond the plan, kept: env vars instead of
+`--agent-listen`/`--agent-binaries`; heartbeats in memory, written on
+change or every 5 min; the agent routes refuse everyone but a node;
+an AI agent may hold Node Onboarding (joins still wait for a person).
+
+**Spec 037 Disable K3s's bundled Traefik (epic #516), next: T010
+(close).** Branch `spec-037` (from `spec-031`; approved 2026-12-12):
+new installs without Traefik and a one-time migration plan (bug #515).
+T001–T009 done, issues #517–#525 closed and ticked on #516 (T008 live
+on Google Cloud, plan Amendment 1 from it; T009 on the L480, the plan
+Succeeded in 40 s, RP-193, RP-194). Its PR merges **after** 031's:
+once 031 is in `main`, `spec-037` takes `main`, then T010 (verification
+complete, epic body, #515 closed, PR). Found during T009 outside the
+spec, both merged into `main`: bug #527 (PR #529, `accept_local=1`,
+RP-195) and bug #528 (PR #530, link speed).
+
+**After 037:** the planned order below (036 Workload identity next).
+
+Test-bed notes (T028): a webhook receiver (`python -I
+D:/t028/hook/recv.py D:/t028/evidence/webhook.log`, port 8765) for the
+`t028-node-health` rule and the `t028-webhook` channel; `~/t037/cli.sh`
+on the L480 runs the CLI with an API key; `D:\t028\mcp_call.py` calls
+MCP tools; `D:\t028\update*.sh` are the sudo scripts used. The two
+VirtualBox VMs (`serendip-vm1-amd` `.12`, `serendip-vm2-intel` `.31`,
+DHCP reservations) froze twice (Hyper-V underneath). The L480 runs
+`4899e81` (none of T028's F7–F11 fixes) until it's rebuilt from `main`
+after the merges; its cluster-init drop-in stays 0600 until `sudo chmod
+644 /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`.
+
+`gh`'s active account is serendipinfra: switch to Yasindu007 only to
+open a PR (`gh auth switch -u Yasindu007`), then back.
+
+- **Test beds:** Google Cloud trial, project `serendip-test-517008`
+  (account `serendipinfra@gmail.com`, $10 budget alert excluding
+  credits; never upgrade; delete VMs after each use; nothing is running
+  now). Call gcloud by its full path
+  (`/c/Users/malit/AppData/Local/Google/Cloud SDK/google-cloud-sdk/bin/gcloud`).
+  Outbound port 22 may be blocked where the user is: reach VMs through
+  `gcloud compute start-iap-tunnel <vm> 22 --local-host-port=localhost:222N`
+  and plain `ssh -p 222N`; never `gcloud compute ssh` (it offered to
+  overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
+  final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
+  Oracle: no Arm capacity, abandoned.
+- **L480 state (2026-12-12):** runs `spec-037`'s build (`4899e81`, after T028), alone on a one-member etcd;
+  spec 030's binary kept as `~/.serendip/bin/serendipd.spec030`, the
+  store backup in `~/old-serendip-2026-12-12/`. Agent channel on
+  (`/etc/systemd/system/serendipd.service.d/t037-agent.conf`,
+  `192.168.1.22:8089`, binaries in `~/.serendip/agent-bin`);
+  `serendip-agent` installed and the L480 adopted as the primary Node
+  (`01a268fb-47d7-…`); Traefik removed. `~/t037/cli.sh` runs the CLI as
+  `t030-verifier`. On the desktop: the kind dev `serendipd.exe` and the
+  `serendip-t018` container were stopped for the console tunnel, and
+  the local CLI is signed in to the L480 (`localhost:8088`).
+  Before that: spec 030 (`6af361b`) was its service. The spec-029
   binary and the store backup are in `~/old-serendip-2026-12-06/`. A
   systemd drop-in `/etc/systemd/system/serendipd.service.d/t030-keys.conf`
-  loads `~/t030/service-keys.env`: `t030-verifier` (Owner at `/`) and
-  `t030-reader` (Reader on t029). `~/t030/api.sh` has `api KEY METHOD
-  PATH [BODY]`. The drop-in can go once nothing needs the keys (the user
-  runs it: `sudo`). No expenses or currency are set.
-  - API keys: a key actor that was ever assigned isn't made Owner again
-    on a later start (`EverAssigned`), so a run by hand needs a new
-    actor name.
-- **Kind state:** the currency is EUR, with no expenses or budgets (the
-  T027 expense is deleted). `t014-pub` in t014-prod was promoted and
-  rolled back in T027, so it runs its earlier release as before.
+  loads `~/t030/service-keys.env` (`t030-verifier`, Owner at `/`;
+  `t030-reader`, Reader on t029); it can go once nothing needs the keys
+  (the user runs it: `sudo`). A run by hand needs a new key actor name
+  (`EverAssigned`). No expenses or currency are set. It runs `main`'s
+  console fixes and ThunderID logo only after a rebuild from `main`.
+- **Kind state:** the currency is EUR, with no expenses or budgets.
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.
 
-**Planned order after 030** (the user, 2026-11-24/28): 031 small-3
+**Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
 wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.
 
-**Fix outside a spec:** PR #481 (merged 2026-12-06, `1451a3a`) puts
-Serendip's logo on ThunderID's sign-in page. Applied on kind; the L480
-gets it from `serendip-identity-redirects` once it runs a build from
-`main` (`docs/architecture/identity.md`). `spec-030` has it (merged).
-PR #482 (merged 2026-12-06, `4c40516`): stale status text (README,
-PRD, GETTING-STARTED, the architecture index) and the CodeRabbit
-post-commit hook's path. The hook never produced a review: it gave WSL
-a `D:/` path since it was set up, and the CLI is signed out (the user
-can run `wsl` then `coderabbit auth login`). `spec-030` has the fix
-(merged).
+**Fixes outside a spec, merged 2026-12-06:** PR #481 (Serendip's logo on
+ThunderID's sign-in page; the L480 gets it once it runs a build from
+`main`) and PR #482 (stale status text, the CodeRabbit hook's path; the
+CodeRabbit CLI is signed out: the user can run `wsl` then `coderabbit
+auth login`).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
+- **030 Cost and delivery insights** (#71): PR #483 merged 2026-12-07 by
+  `serendipinfra` (`db3ec40`, merge commit). Criteria 1–36 PASS (13 by
+  unit tests only: no Component can declare a volume in v1). ADR 0028;
+  RP-149 to RP-169. **Optimise later:** RP-165 (sample CPU 73 ms on the
+  L480) and RP-166 (idle +4.9 MiB). CI caught a console crash on
+  malformed answers, fixed with `apiDocument` (`ui/src/api/client.ts`).
 - **029 AI diagnosis** (#70): PR #452 merged 2026-12-05 by
   `serendipinfra` (`6c7d8ea`, merge commit). Criteria 1–20 PASS.
   RP-147 and RP-148 accepted (RP-148: +1.4 MiB idle). ADR 0027.
@@ -163,6 +211,10 @@ can run `wsl` then `coderabbit auth login`). `spec-030` has the fix
   real T470 run (RP-008).
 - **Hardware tiers:** how low/medium/high/custom installs fit with the
   topology profiles (`deployment-profiles.md`, open questions).
+- **Serendip's own logging** (the user, 2026-12-07: "will look into
+  logging separately"): `serendipd` runs on the host, so its logs reach
+  journald only, never OpenObserve; heartbeats leave no log line
+  (RP-178). Don't add per-heartbeat logging in spec 031.
 - **No public domain yet**, for email with DKIM. Not decided.
 - **After v1 GA:** the full test pass on real hardware; releases (tags,
   semver, changelog) and branch protection on `main`; Runbooks and a

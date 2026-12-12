@@ -101,6 +101,7 @@ func (d Decision) describe(action string, target resource.Scope) string {
 const (
 	reasonAgentManagesAccess = "an agent can't change role assignments or role definitions"
 	reasonAgentDelete        = "an agent's delete needs an approval"
+	reasonAgentNodeVerb      = "an agent's join, drain, remove or plan apply needs a person's approval"
 	reasonPersonOnly         = "only a person acting directly, not an agent or an assistant, can raise what an AI run may read"
 )
 
@@ -436,14 +437,21 @@ func (e *Engine) Decide(ctx context.Context, p Principal, a Action, target resou
 				ev := &Evidence{
 					AssignmentID: c.id, RoleDefinitionID: c.spec.RoleDefinitionID, RoleName: c.role.RoleName, Scope: c.spec.Scope,
 				}
-				if p.guarded() && isDelete(a) {
-					return Decision{Effect: NeedsApproval, Evidence: ev, Reason: reasonAgentDelete}, nil
+				if p.guarded() && needsPersonForAgent(a) {
+					return Decision{Effect: NeedsApproval, Evidence: ev, Reason: reasonAgentNeedsPerson(a)}, nil
 				}
 				return Decision{Effect: Allow, Evidence: ev}, nil
 			}
 		}
 	}
 	return Decision{Effect: Deny}, nil
+}
+
+func reasonAgentNeedsPerson(a Action) string {
+	if isDelete(a) {
+		return reasonAgentDelete
+	}
+	return reasonAgentNodeVerb
 }
 
 // EffectivePermissions returns the permission blocks that apply to p at
@@ -503,6 +511,16 @@ func (e *Engine) CheckAssign(ctx context.Context, caller Principal, spec resourc
 		if err := e.checkAssignable(ctx, role, spec.Scope); err != nil {
 			return err
 		}
+	}
+	// Node Agent is a machine's own role at its own Node, and a machine
+	// holds nothing else (spec 031 plan decision 3): never wider, never a
+	// person's, never another machine's.
+	if spec.RoleDefinitionID == NodeAgentRoleID &&
+		(spec.Scope.Kind != resource.KindNode || spec.Principal.Type != resource.PrincipalNode || spec.Principal.ID != spec.Scope.ID) {
+		return fmt.Errorf("%w: Node Agent is assignable only to a node, at its own Node", ErrNotAssignable)
+	}
+	if spec.Principal.Type == resource.PrincipalNode && spec.RoleDefinitionID != NodeAgentRoleID {
+		return fmt.Errorf("%w: a node holds only Node Agent, at its own Node", ErrNotAssignable)
 	}
 	// Authority first: a caller who may not make this assignment learns
 	// nothing about the agent it names.

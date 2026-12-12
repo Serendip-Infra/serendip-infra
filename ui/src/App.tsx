@@ -6,6 +6,7 @@ import { Shell } from "./components/Shell";
 import { Banner, LoadingState } from "./components/States";
 import { usePoll } from "./hooks/usePoll";
 import { match, useLocation } from "./lib/router";
+import { isMember } from "./lib/nodes";
 import { isSingleNode, topologySentence } from "./lib/topology";
 import { ApplicationDetail, ApplicationList, NewApplication } from "./screens/Applications";
 import { ComponentDetail, ComponentForm, NotFound } from "./screens/Components";
@@ -19,6 +20,7 @@ import { AISettingsPage } from "./screens/AISettings";
 import { SecretDetail, SecretList } from "./screens/Secrets";
 import { DeploymentConfigure } from "./screens/Deploy";
 import { ApplicationTopology } from "./screens/Topology";
+import { NodeDetail, NodesPage, PlanDetail } from "./screens/Nodes";
 import { PackagesPage, PlatformPage } from "./screens/Platform";
 import { Overview } from "./screens/Overview";
 import { CostsPage } from "./screens/Costs";
@@ -78,7 +80,8 @@ export function App() {
 
 function SignedIn({ path, actor, onSignOut, children }: { path: string; actor: string; onSignOut: () => void; children: React.ReactNode }) {
   const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 60_000, "topology");
-  const banner = nodes.data && isSingleNode(nodes.data.length) ? <Banner>{topologySentence(nodes.data.length)}</Banner> : undefined;
+  const members = Array.isArray(nodes.data) ? nodes.data.filter(isMember).length : undefined;
+  const banner = members !== undefined && isSingleNode(members) ? <Banner>{topologySentence(members)}</Banner> : undefined;
   // Pending approvals the person can see, for the rail. A full page (100)
   // reads "100+" rather than a count it doesn't have.
   const pending = usePoll((s) => apiPage<Approval>("/v1/approvals?phase=Pending&limit=100", s), 30_000, "rail-pending");
@@ -117,6 +120,9 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if ((p = match("/secrets/:id", path))) return <SecretDetail id={p.id!} />;
   if (path === "/costs") return <CostsPage tab={query.get("tab") ?? "overview"} />;
   if (path === "/platform") return <PlatformPage />;
+  if (path === "/nodes") return <NodesPage />;
+  if ((p = match("/nodes/plans/:id", path))) return <PlanDetail id={p.id!} />;
+  if ((p = match("/nodes/:id", path))) return <NodeDetail id={p.id!} />;
   if (path === "/packages") return <PackagesPage />;
   if (path === "/approvals") return <ApprovalList />;
   if (path === "/alerts") return <AlertsPage query={query} />;

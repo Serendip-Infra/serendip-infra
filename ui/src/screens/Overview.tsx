@@ -9,6 +9,7 @@ import { accessPath } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { availability, availabilityWords } from "../lib/health";
 import { formatAge } from "../lib/time";
+import { isMember } from "../lib/nodes";
 import { nodeCountSentence } from "../lib/topology";
 import { UpdatedLine } from "./common";
 
@@ -33,7 +34,13 @@ export function Overview() {
         <h2 id="ov-topology" className="section-title">
           Topology
         </h2>
-        {nodes.error ? <RequestError error={nodes.error} what="nodes" /> : nodes.data ? <p>{nodeCountSentence(nodes.data.length)}</p> : <LoadingState what="nodes" />}
+        {nodes.error ? <RequestError error={nodes.error} what="nodes" /> : nodes.data ? (
+          <p>
+            {nodeCountSentence(Array.isArray(nodes.data) ? nodes.data.filter(isMember).length : 0)} <Link to="/nodes">See nodes</Link>
+          </p>
+        ) : (
+          <LoadingState what="nodes" />
+        )}
       </section>
 
       <section className="section" aria-labelledby="ov-capabilities">

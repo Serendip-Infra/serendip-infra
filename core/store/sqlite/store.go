@@ -51,6 +51,8 @@ type Store[S, St any] struct {
 	kind      resource.Kind
 	bus       event.Bus                             // nil is valid: Publish becomes a no-op
 	uniqueKey func(resource.Resource[S, St]) string // nil is valid: rows have no key
+	// keyRequired refuses a row whose unique key is empty (SetKeyRequired).
+	keyRequired bool
 }
 
 // NewStore returns a Store scoped to one resource kind, e.g.
@@ -90,6 +92,23 @@ func (s *Store[S, St]) SetResourceUniqueKey(key func(resource.Resource[S, St]) s
 	return s
 }
 
+// SetKeyRequired makes Create and Update refuse a row whose unique key is
+// empty, with resource.ErrValidation: for a kind found by its key (an
+// invitation by its code's hash), where a row without one could never be
+// found and would escape the key's uniqueness. Returns s for chaining.
+func (s *Store[S, St]) SetKeyRequired() *Store[S, St] {
+	s.keyRequired = true
+	return s
+}
+
+// checkKey refuses r when its key is required and empty.
+func (s *Store[S, St]) checkKey(r resource.Resource[S, St]) error {
+	if s.keyRequired && !s.keyOf(r).Valid {
+		return fmt.Errorf("%w: a %s needs its unique key", resource.ErrValidation, s.kind)
+	}
+	return nil
+}
+
 // keyOf is r's unique key, NULL without one.
 func (s *Store[S, St]) keyOf(r resource.Resource[S, St]) sql.NullString {
 	if s.uniqueKey == nil {
@@ -107,6 +126,39 @@ func (s *Store[S, St]) Get(ctx context.Context, resourceID string) (resource.Res
 		       resource_version, created_at, updated_at
 		FROM resources WHERE id = ? AND kind = ?`, resourceID, string(s.kind))
 	return scanResource[S, St](row, s.kind)
+}
+
+// GetByKey finds the resource whose unique key (SetUniqueKey,
+// SetResourceUniqueKey) is key, through the key's index; ErrNotFound when
+// none has it.
+func (s *Store[S, St]) GetByKey(ctx context.Context, key string) (resource.Resource[S, St], error) {
+	return s.getByKey(ctx, s.db, key)
+}
+
+// GetByKeyIn is GetByKey inside a transaction DB.Atomically opened on
+// this Store's database, so a read and the writes it decides commit
+// together.
+func (s *Store[S, St]) GetByKeyIn(ctx context.Context, t store.Tx, key string) (resource.Resource[S, St], error) {
+	tx, err := sqliteTx(t, s.db)
+	if err != nil {
+		return resource.Resource[S, St]{}, err
+	}
+	return s.getByKey(ctx, tx.tx, key)
+}
+
+// rowQuerier is a *sql.DB or *sql.Tx, for a read that runs in either.
+type rowQuerier interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func (s *Store[S, St]) getByKey(ctx context.Context, q rowQuerier, key string) (resource.Resource[S, St], error) {
+	if s.uniqueKey == nil || key == "" {
+		return resource.Resource[S, St]{}, store.ErrNotFound
+	}
+	return scanResource[S, St](q.QueryRowContext(ctx, `
+		SELECT id, name, labels, owner_refs, relationships, spec, status,
+		       resource_version, created_at, updated_at
+		FROM resources WHERE kind = ? AND unique_key = ?`, string(s.kind), key), s.kind)
 }
 
 // List always scopes to this Store's own constructor-bound kind;
@@ -219,6 +271,9 @@ func (s *Store[S, St]) createTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 	if err := resource.Validate(r.Metadata); err != nil {
 		return fail(err)
 	}
+	if err := s.checkKey(r); err != nil {
+		return fail(err)
+	}
 
 	now := time.Now().UTC()
 	r.Metadata.CreatedAt = now
@@ -329,6 +384,9 @@ func (s *Store[S, St]) updateTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 	}
 	r.Metadata.Kind = s.kind
 	if err := resource.Validate(r.Metadata); err != nil {
+		return fail(err)
+	}
+	if err := s.checkKey(r); err != nil {
 		return fail(err)
 	}
 

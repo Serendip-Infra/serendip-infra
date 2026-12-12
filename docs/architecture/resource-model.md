@@ -126,7 +126,37 @@ Site → Cluster → Node
 - **Node** — a machine. Carries hardware facts (CPU, RAM, disk type/size,
   network, virtualization support) reported by the bootstrap agent — see
   `bootstrap-agent.md`. Nodes are the input to the topology planner
-  (`deployment-profiles.md`).
+  (`deployment-profiles.md`). Built out in spec 031 (ADR 0029), at `/`,
+  owner-less (*Azure:* an Arc-enabled server):
+  - **spec**, written only by the server (approvals and cordon): `role`
+    (`controlPlane` or `worker`), `address`, `schedulable`, `remove`;
+  - **status**: `phase` (`Requested` → `Joining` → `Joined`, then
+    `Draining` or `Removing` → `Removed`; or `Rejected`, `Failed`),
+    `primary` (runs `serendipd`), the agent's `report` (OS, kernel,
+    addresses, preflight), `compatibility` findings, the
+    `recommendation`, the Kubernetes node it maps to (name, UID, Ready,
+    version), its datastore, the last heartbeat and agent version, and
+    the conditions `Healthy`, `AgentConnected`, `Schedulable`,
+    `SettingsDrift`, `Joined`, `Drained`, `Removed`.
+  A join request is a `Requested` Node; deleting a `Removed` Node is an
+  ordinary delete.
+- **JoinInvitation** (spec 031) — a one-time, expiring (1 h by default),
+  revocable code that enrols one machine; stored as SHA-256, shown once
+  in the create answer. At `/`. *Azure:* Arc's onboarding script.
+- **NodeOperation** (spec 031) — owned by its Node: one typed host action
+  for its agent (`adopt`, `issueJoinToken`, `readServerToken`,
+  `joinWorker`, `joinServer`, `backupDatastore`, `convertDatastore`,
+  `restartCluster`, `leave`), with the Approval or plan step behind it;
+  phase `Pending` → `Claimed` → `Succeeded`/`Failed`, progress lines and
+  a result. Params never hold a secret. Written only by the server and
+  the agent. *Azure:* an Arc machine's run command.
+- **TopologyPlan** (spec 031) — the planner's recommended change of
+  roles: a goal (`ha` or `oddMembers`), ordered steps (action,
+  node, why, risk, check), the digest of the inventory it was made from;
+  phase `Proposed` → `Approved` → `Running` → `Succeeded`/`Failed`, or
+  `Superseded`. Written only by the planner and runner; applied through
+  an `apply` Approval. *Azure:* an Advisor recommendation applied after
+  a what-if.
 
 ### Cross-cutting infrastructure resources
 

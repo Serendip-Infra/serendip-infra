@@ -83,3 +83,48 @@ func TestRolesAreNeverAssignedToAnAssistant(t *testing.T) {
 		t.Error("an assignment naming an assistant was valid")
 	}
 }
+
+// A drain, remove, join or plan apply asked through an AI assistant, or
+// by an agent, waits for a person even when its roles allow it; the
+// same person acting directly is allowed, and cordon never waits (spec
+// 031 plan decision 5, criterion 19).
+func TestNodeVerbsNeedAPersonForAgents(t *testing.T) {
+	w := newWorld(t)
+	w.grant(alice, policy.OwnerRoleID, resource.RootScope, nil)
+	viaAI := alice
+	viaAI.Via = "serendip-mcp"
+	node := resource.Scope{Kind: resource.KindNode, ID: "node-a"}
+	plan := resource.Scope{Kind: resource.KindTopologyPlan, ID: "plan-1"}
+	decide := func(p policy.Principal, action string, at resource.Scope) policy.Decision {
+		t.Helper()
+		d, err := w.engine.Decide(w.ctx, p, policy.Action{Name: action}, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	for _, c := range []struct {
+		action string
+		at     resource.Scope
+	}{{policy.ActionNodeDrain, node}, {policy.ActionNodeRemove, node}, {policy.ActionNodeJoin, node}, {policy.ActionTopologyPlanApply, plan}} {
+		if d := decide(viaAI, c.action, c.at); d.Effect != policy.NeedsApproval || d.Reason == "" {
+			t.Errorf("%s through the assistant: %+v, want needsApproval with a reason", c.action, d)
+		}
+		if d := decide(alice, c.action, c.at); d.Effect != policy.Allow {
+			t.Errorf("%s by the Owner directly: %v, want allow", c.action, d.Effect)
+		}
+	}
+	for _, a := range []string{policy.ActionNodeRevokeCredential, policy.ActionNodeRejectJoin} {
+		if d := decide(viaAI, a, node); d.Effect != policy.Deny || d.Reason == "" {
+			t.Errorf("%s through the assistant: %+v, want deny with a reason", a, d)
+		}
+		if d := decide(alice, a, node); d.Effect != policy.Allow {
+			t.Errorf("%s by the Owner directly: %v, want allow", a, d.Effect)
+		}
+	}
+	for _, a := range []string{policy.ActionNodeCordon, policy.ActionNodeUncordon, policy.ActionNodesRead} {
+		if d := decide(viaAI, a, node); d.Effect != policy.Allow {
+			t.Errorf("%s through the assistant: %v, want allow", a, d.Effect)
+		}
+	}
+}

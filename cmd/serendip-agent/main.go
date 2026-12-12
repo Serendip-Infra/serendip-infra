@@ -1,12 +1,14 @@
-// Command serendip-agent is the node bootstrap agent: hardware/
-// environment discovery, local node identity, and self-registration
-// against a Serendip control plane's /v1/nodes API. Lives outside
-// Kubernetes (agent/CLAUDE.md). See specs/004-bootstrap-agent/plan.md.
+// Command serendip-agent is the node agent: hardware/environment
+// discovery, local node identity, self-registration against a Serendip
+// control plane's /v1/nodes API (spec 004), and, since spec 031, joining
+// a control plane with an invitation and running resident
+// (`serendip-agent run`). Lives outside Kubernetes (agent/CLAUDE.md).
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -17,10 +19,19 @@ import (
 	"github.com/serendip-infra/serendip-infra/agent/client"
 	"github.com/serendip-infra/serendip-infra/agent/discover"
 	"github.com/serendip-infra/serendip-infra/agent/identity"
+	agentrun "github.com/serendip-infra/serendip-infra/agent/run"
 )
 
+// version is set at build time (-ldflags "-X main.version=...").
+var version = "dev"
+
 func main() {
-	if err := run(os.Args[1:]); err != nil {
+	err := run(os.Args[1:])
+	if errors.Is(err, agentrun.ErrRevoked) {
+		fmt.Fprintln(os.Stderr, "serendip-agent:", err)
+		os.Exit(agentrun.ExitRevoked)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "serendip-agent:", err)
 		os.Exit(1)
 	}
@@ -39,6 +50,13 @@ func run(args []string) error {
 		return runRegister(args[1:])
 	case "bootstrap":
 		return runBootstrap(args[1:])
+	case "join":
+		return runJoin(args[1:])
+	case "run":
+		return runResident(args[1:])
+	case "version":
+		fmt.Println(version)
+		return nil
 	default:
 		usage()
 		os.Exit(2)
@@ -47,7 +65,7 @@ func run(args []string) error {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: serendip-agent <discover|register|bootstrap> [flags]")
+	fmt.Fprintln(os.Stderr, "usage: serendip-agent <discover|register|bootstrap|join|run|version> [flags]")
 }
 
 // runDiscover prints discovered facts as JSON to stdout. No network

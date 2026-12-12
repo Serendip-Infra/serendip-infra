@@ -190,7 +190,33 @@ purpose), **Closed** (fixed).
 | RP-167 | Nodes have no host firewall: the router is the only layer for IPv6 | Security | Open, fix later | L480 check, 2026-12-06 |
 | RP-168 | A deploy's Ready is up to about 30 s late, and only listed pod reasons read as failed | Behaviour | Accepted | Spec 030 T026 |
 | RP-169 | Hardware linked to a node that is gone keeps accruing until the link ends | Behaviour | Decided | Spec 030 T026 |
+| RP-170 | The agent channel is plain HTTP on the LAN until spec 034 | Security | Accepted | Spec 031 plan, T010 |
+| RP-171 | The primary is a single point of management | Availability | Accepted | Spec 031 plan |
+| RP-172 | The HA plan passes through two control-plane members | Availability | Accepted | Spec 031 plan |
+| RP-173 | Embedded etcd costs more than SQLite on the primary | Performance | Accepted, measured in T027 | Spec 031 plan |
+| RP-174 | Promotion reinstalls the 2nd node's cluster software | Availability | Accepted | Spec 031 plan |
+| RP-175 | The agent runs as root and does what the control plane hands it | Security | Accepted | Spec 031 plan |
+| RP-176 | Heartbeats and the Node reconciler's reads cost CPU per node | Performance | Accepted, measured in T027 | Spec 031 plan |
+| RP-177 | NodeOperations and revoked node credentials are kept for ever | Performance | Accepted | Spec 031 T007 |
+| RP-178 | A Node's stored lastHeartbeat may lag its agent by up to 5 minutes | Performance | Accepted | Spec 031 T010 |
+| RP-179 | The agent channel's redemption: what it reveals and keeps | Security and performance | Accepted | Spec 031 T010 |
+| RP-180 | The resident agent: when it stops, and what a stop does to an operation | Availability and safety | Accepted | Spec 031 T013 |
+| RP-181 | The agent's host operations: what they trust, and what they leave | Security, correctness and safety | Accepted | Spec 031 T014 |
+| RP-182 | The agent's server join and datastore conversion | Security, correctness and safety | Accepted | Spec 031 T015 |
+| RP-183 | The Compute provider's drain and cluster reads | Correctness and performance | Accepted | Spec 031 T017 |
+| RP-184 | Node health: timeouts, events and reads | Correctness and performance | Accepted | Spec 031 T018 |
+| RP-185 | Joining: who asks, lost tokens, timings and the kernel rule | Correctness, security and performance | Accepted | Spec 031 T019 |
+| RP-186 | Topology plans: proposing, running and stopping | Correctness and performance | Accepted | Spec 031 T020 |
+| RP-187 | Leaving: drain, removal and demotion | Correctness and operations | Accepted | Spec 031 T021 |
+| RP-188 | Availability: the cluster's reads and Environments' answer | Correctness and performance | Accepted | Spec 031 T023 |
+| RP-189 | The console's Nodes screens leave 4.2 KiB of the JS budget | Performance | Accepted | Spec 031 T024 |
+| RP-190 | A machine's memory minimum allows an eighth under its size | Correctness | Accepted | Spec 031 T026 |
+| RP-191 | Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host | Correctness | Accepted | Spec 031 T026 |
+| RP-192 | The HA plan restarts every workload once, after the datastore conversion | Availability | Accepted | Spec 031 T030 (Amendment 2) |
 | RP-195 | Cilium nodes accept packets with a local source address (`accept_local=1`), so L7 policies work beside Tailscale | Security | Accepted | Bug #527, 2026-12-12 |
+| RP-196 | A plan's join that failed waits 5 more minutes for the cluster to show the machine before its step fails | Availability | Accepted | Spec 031 T028 (F10), 2026-12-12 |
+| RP-197 | `AddressChanged` compares the agent's reported addresses with the cluster's, so an address the agent doesn't report could read as a change | Correctness | Accepted | Spec 031 T028 (F9), 2026-12-12 |
+| RP-198 | No plan promotes workers that already joined: HA needs a worker removed and joined again | Operations | Accepted | Spec 031 T028 (F7), 2026-12-12 |
 
 ---
 
@@ -4342,6 +4368,758 @@ The text below is the T013 record.
 - **Revisit:** if Owners forget links often enough that a console hint
   ("this node hasn't been seen for N days") is worth adding.
 
+## RP-171 — The primary is a single point of management
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-07 (spec 031
+  plan, Out 2 and 3; written in T025).
+- **What:** `serendipd`, its SQLite store and the platform services
+  (identity, secrets, observability, OpenChoreo's control plane) run once,
+  on the primary. With it down, workloads on other nodes keep running and
+  a three-member Kubernetes control plane keeps answering, but nothing
+  can be managed: no console, API, CLI or MCP, no joins, drains or
+  removals, no alerts. Agents keep retrying and catch up when it's back.
+  Replacing a dead primary isn't built.
+- **Why accepted:** the modular monolith (one process, one store) is a
+  standing decision, and platform-service HA needs storage that can move
+  with them (spec 032 first). Availability says so per layer, and no
+  Environment reports `ha` (`operations.md`, "Losing the primary").
+- **Revisit:** after v1, with replicated storage: platform-service HA,
+  then a standby `serendipd` or a tested move of the store to a new
+  machine.
+
+## RP-172 — The HA plan passes through two control-plane members
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-07 (spec 031
+  plan; detail in RP-186 since T020).
+- **What:** between the HA plan's step 5 (the 3rd machine joins as a
+  member) and the end of step 6 (the 2nd is promoted), the cluster has
+  two members and stops if either is lost. The same window opens in a
+  demotion (RP-187).
+- **Why accepted:** it lasts the minutes a reinstall takes (23 s to join
+  in T001), and it's stated as the plan's risk before approval. Every
+  other order passes through two members too.
+- **Revisit:** on the live runs (T026, T028), with the window measured.
+
+## RP-173 — Embedded etcd costs more than SQLite on the primary
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-12 (spec 031
+  plan; measured in T027).
+- **What:** the HA plan converts the primary's datastore to embedded
+  etcd, which K3s runs inside its server: more memory and more disk
+  writes than SQLite, on every member. A cluster that went to etcd
+  stays there, also at one member (Out 8).
+- **Measured (T027, the L480;
+  `profiles/small-3/bench/results/2026-12-12-l480/`):** `k3s-server`
+  RSS 1.06–1.15 GiB on SQLite alone (minutes after a restart), 1.44 GiB
+  on SQLite with a worker, 1.84 GiB on etcd with three members, 1.33
+  GiB on a one-member etcd after the others left (an hour after boot);
+  ~26–30% of a core idle on etcd. The other members ran K3s in 0.75–0.95
+  GiB. Uptimes differ between readings (K3s grows with uptime: 1.7 GiB
+  after 12 days on SQLite), so etcd on one machine costs a few hundred
+  MiB at most; three members cost the primary about +0.4–0.7 GiB.
+  T001 on e2-medium saw no clear difference.
+- **Why accepted:** the L480 (7.5 GiB) stayed near 3 GiB used in every
+  stage; HA needs etcd, and a one-machine install never pays it (only
+  the HA plan converts).
+- **Revisit:** if the `small-3` minimum (4 GB for a control-plane
+  member) proves too small, or with a 16 GB L480 after v1 GA's full
+  test pass.
+
+## RP-174 — Promotion reinstalls the 2nd node's cluster software
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-07 (spec 031
+  plan, Amendment 1; detail in RP-186).
+- **What:** K3s documents no in-place change from worker to server, so
+  the HA plan's promotion drains the worker, uninstalls it, deletes its
+  node record and joins it as a member. Its pods move; a pod with a
+  local volume on it would lose its data, so such a Node blocks the plan
+  (nothing acknowledges volumes in a plan step).
+- **Why accepted:** the reinstall joined in 23 s with no `node-passwd`
+  conflict in T001; in place isn't supported upstream.
+- **Revisit:** if K3s documents an in-place promotion.
+
+## RP-175 — The agent runs as root and does what the control plane hands it
+
+- **Kind:** security. **Status:** Accepted, 2026-12-07 (spec 031 plan;
+  `agent/CLAUDE.md`).
+- **What:** `serendip-agent.service` runs as root on every node, and
+  installs, converts, restarts and uninstalls K3s when an operation
+  says so. Whoever controls `serendipd` (or its store) can have every
+  node's agent do any of those things.
+- **Bounded by:** a fixed set of typed operations (`run.Ops`), never a
+  shell or a free-form command; each from an executed Approval or an
+  approved plan step; a per-node credential, revocable, that reads only
+  its own Node's operations; the agent refuses `leave` on the machine
+  running `serendipd` and a server join with an empty token.
+- **Revisit:** spec 034 (TLS on the channel, RP-170); signed operations
+  if the agent ever takes work from more than one control plane.
+
+## RP-176 — Heartbeats and the Node reconciler's reads cost CPU per node
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-12 (spec 031
+  plan; measured in T027).
+- **What:** each agent sends a heartbeat every 30 s and polls every 10
+  to 30 s; the Node reconciler re-reads the cluster's nodes every 30 s
+  per joined Node; the plan runner polls every 5 s while a plan runs.
+  Stored heartbeats are thinned (RP-178).
+- **Measured (T027, the L480;
+  `profiles/small-3/bench/results/2026-12-12-l480/`):** the agent idles
+  at 11–14 MiB RSS on each machine and ~0.07% of a core (criterion 27:
+  under 50 MB). `serendipd` read 38.7–43 MiB with one node and 43.4 MiB
+  with three, 0.6% of a core against 1.0%: about +0.4% of a core and a
+  few MiB for two more nodes.
+- **Why accepted:** small against the 41 MB `serendipd` and K3s's
+  quarter of a core.
+- **Revisit:** with more than a handful of nodes (a pool of workers,
+  the Node pools spec), measure the reconciler's reads again.
+
+## RP-177 — NodeOperations and revoked node credentials are kept for ever
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-07 (spec 031 T007).
+- **What:** every NodeOperation stays in the store, and a revoked node
+  credential keeps its row (hash, node, issued, revoked). Neither has a
+  retention pass yet.
+- **Why accepted:** a small-3 cluster makes a handful of operations per
+  join, plan step or removal: tens a year, not thousands. The agent's poll
+  reads a node's Pending operations through
+  `idx_node_operations_node_phase` (migration 0014; the test pins the
+  plan), so the count doesn't slow the 30 s poll. Revoked rows are what an
+  audit asks about ("which credential did this node hold, and when was it
+  revoked?").
+- **Revisit:** when a node's operations reach the hundreds (a busy
+  multi-node install, or automation that re-adopts often), add a retention
+  pass like the incidents' (spec 028), deleting finished operations past a
+  window through an Approval.
+
+## RP-178 — A Node's stored lastHeartbeat may lag its agent by up to 5 minutes
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-07 (spec 031 T010).
+- **What:** the agent sends a heartbeat every 30 s. The agent channel
+  keeps every one in memory (`reconcile.NodeHeartbeats`) but writes the
+  Node only when what the agent reports changed (its version, its
+  datastore peers, a report), or once `lastHeartbeat` is 5 minutes old
+  (`HeartbeatPersistEvery`). So the stored `lastHeartbeat` can be up to
+  5 minutes behind; the in-memory time is exact but is lost on restart.
+- **Why accepted:** every store write is also an audit row with the
+  Node's full before and after. Writing each heartbeat would add about
+  2,880 audit rows a day per node (tens of MB a day on three nodes) that
+  say nothing. The Node reconciler (T018) reads the later of the two
+  times, so health uses the exact one while serendipd runs.
+- **Cost:** right after a restart, the reconciler only has the stored
+  time until each agent's next heartbeat (≤ 30 s). T018 gives a fresh
+  process a grace period before calling a Node unhealthy, so a restart
+  doesn't raise a false `NodeUnhealthy`.
+- **Revisit:** if the audit log grows retention (the rows would be cheap
+  to drop), or if a reader other than the reconciler needs an exact
+  stored time.
+
+## RP-170 — The agent channel is plain HTTP on the LAN until spec 034
+
+- **Kind:** security. **Status:** Accepted, 2026-12-07 (spec 031 plan;
+  the listener since T010).
+- **What:** `SERENDIP_AGENT_ADDR` serves the install script, the agent's
+  binaries, invitation redemption and the node routes without TLS. A
+  machine on the same LAN could read an invitation code, a node
+  credential or a join token in transit, or tamper with a download.
+- **Mitigated by:** single-use invitations that expire (1 h by default);
+  one revocable credential per node, resolved on every request; join
+  tokens held only in memory for 30 minutes and handed over once; a
+  worker never gets the control-plane token; the channel is off unless
+  set, and the console stays on 127.0.0.1.
+- **Also (T012):** the printed command (`curl … | sudo sh -s -- <code>`)
+  pipes the script to root and leaves the code in the new machine's
+  shell history and process list, as Azure Arc's onboarding script
+  does. The code is single-use and expires, so a copy found later is
+  refused.
+- **Also (T016):** the install script carries each binary's SHA-256, but
+  it comes over the same plain HTTP as the binary, so the check catches
+  a corrupt or swapped file on the server's side, not a machine on the
+  path that rewrites both. The script names the address the machine
+  used (its `Host`) only when the channel listens on every address,
+  checked against a strict pattern before it goes into the script.
+  `sudo` also logs the command line, code included, to the auth log;
+  single-use and expiring, it's refused there as in shell history.
+- **Revisit:** spec 034 (HTTPS), which puts the channel behind TLS.
+
+## RP-179 — The agent channel's redemption: what it reveals and keeps
+
+- **Kind:** security / performance. **Status:** Accepted, 2026-12-07
+  (spec 031 T010, go-review findings 1, 5, 14).
+- **What:** three things, accepted together.
+  - `POST /agent/join/status` tells anyone who holds a code's SHA-256
+    whether it's active, used, expired, revoked or unknown (criterion 2:
+    the machine learns why its code was refused without resending it).
+    Knowing the hash isn't knowing the code, and the answer is
+    rate-limited with redemption (10 a minute per address).
+  - Every refused redemption, an unknown code included, is an audit row
+    (criterion 2 asks for the attempt). An address can add at most 10
+    a minute.
+  - A join token leaves memory in the joining Node's claim answer. If that
+    answer is lost on the wire, the operation is Claimed and the token
+    gone: the agent (T013) finds a Claimed join operation without its
+    token, reports it Failed, and the join step (T019) asks for a new
+    token. Nothing joins with a half-received token.
+- **Revisit:** if audit rows from refused codes ever show up in numbers
+  (a noisy or hostile LAN), sample them per address; with spec 034's TLS.
+
+## RP-180 — The resident agent: when it stops, and what a stop does to an operation
+
+- **Kind:** availability / safety. **Status:** Accepted, 2026-12-08
+  (spec 031 T013, go-review findings 3, 4, 6, 8).
+- **What:**
+  - Three 401s in a row (any call: heartbeat, listing, claim, progress,
+    result) stop `serendip-agent run` with exit status 3, which the unit
+    doesn't restart (T016). A success resets the count. A revoked
+    credential answers 401 to everything, so it stops within about 30 s;
+    a proxy or a passing fault would need three refusals in a row to
+    strand a node, and the node is then brought back by hand
+    (`systemctl start serendip-agent`), or by a new join if it was
+    really revoked.
+  - A stop (SIGTERM) gives a running operation 60 s to finish and
+    report, so a host change isn't cut half way; the unit's
+    `TimeoutStopSec` must exceed it (T016). Past the grace the operation
+    is cancelled, stays Claimed, and the next start verifies it (never
+    re-runs it). A revoked credential cancels it at once.
+  - A result the server doesn't take is retried for 10 minutes, during
+    which the agent claims nothing new (heartbeats go on); then it's left
+    Claimed for the next start's verification or T018's timeout.
+  - Secrets are blanked in progress, results and errors by their literal
+    value only (eight characters or more); an operation that sends an
+    encoded form must mark that form too (`Session.Secret`).
+- **Revisit:** if a real node is ever stranded by a 401 that wasn't a
+  revocation; if an operation's honest runtime nears 60 s at stop time.
+
+## RP-181 — The agent's host operations: what they trust, and what they leave
+
+- **Kind:** security / correctness / safety. **Status:** Accepted,
+  2026-12-08 (spec 031 T014, go-review findings 2, 5, 7, 9).
+- **What:**
+  - **The worker's join token stays on its disk.** K3s's installer
+    writes `K3S_TOKEN` to `/etc/systemd/system/k3s-agent.service.env`
+    (root-only). It's the 30-minute bootstrap token, never the server
+    token (criterion 6 checks the server's token files are absent). A
+    token whose `issueJoinToken` outcome was lost (a crash) can't be
+    handed over again; it isn't revoked, it expires in 30 minutes.
+  - **Settings are read, not run.** `adopt` reads the K3s unit's
+    `ExecStart` and `config.yaml{,.d/*.yaml}` through an allowlist (U5
+    plus `flannel-backend`, `secrets-encryption`, the CNI). The merge
+    follows K3s's documented config rule (a later source replaces; `+`
+    appends); that the command line replaces a config list rather than
+    adding to it is inferred, not checked live. A systemd drop-in that
+    replaces `ExecStart` makes `adopt` fail rather than report partial
+    settings. The YAML reader takes only what K3s's config uses.
+  - **The primary is guarded twice.** `leave` refuses when a local
+    `serendipd` answers `127.0.0.1:8088/healthz` or its unit file
+    exists. A control plane installed some other way, not answering, on
+    another port, could be uninstalled under; the server refuses removing
+    the primary first (T011's `CheckRemove`).
+  - **Cilium's leftovers:** `leave` deletes its CNI files, links and
+    iptables chains (an `iptables-restore --noflush` delta: other tools'
+    rules stay). Its cgroup mount and pinned BPF maps stay until a reboot,
+    reported in the result's `leftovers`; the agent doesn't reboot.
+  - A worker's Ready is read through its kubelet's own credentials,
+    which reach the cluster it joined (checked against `K3S_URL`);
+    `serendipd` confirms the Node from the cluster's side too (T018/T019,
+    Amendment 1).
+- **Revisit:** on the live runs (T027/T028): the CLI-versus-config
+  list merge, and whether a worker restarts cleanly after its bootstrap
+  token expires; if `serendipd` ever runs anywhere but its unit.
+
+## RP-182 — The agent's server join and datastore conversion
+
+- **Kind:** security / correctness / safety. **Status:** Accepted,
+  2026-12-08 (spec 031 T015).
+- **What:**
+  - **The server token rests where K3s puts it.** A new control-plane
+    member keeps the server token in `server/token` and the installer's
+    `k3s.service.env` (root-only), as every K3s server does. The agent
+    reads it on the primary only for an approved plan step
+    (`readServerToken`), hands it over once in memory, and marks its
+    forms (`K10…::server:<secret>`, `server:<secret>`, the secret) as
+    secrets. A hand-over lost to a crash isn't repeated; the step asks
+    again.
+  - **The join's own check is from this machine's side.** Joined to the
+    asked `K3S_URL`; the replicated datastore and no `state.db` (T001: an
+    empty token starts a one-node SQLite cluster that looks healthy); the
+    settings equal the cluster's; etcd's local metrics show a leader and
+    at least one other active peer; the Node Ready. The cluster's side
+    (the Node's etcd annotations, the other members' peer counts) is
+    `serendipd`'s to check (T019, Amendment 1). The CNI setting isn't a
+    flag: the new member runs the cluster's HelmChart, so `cni` isn't
+    compared on it.
+  - **The backup is a file copy with K3s stopped** (15 s on T001's VMs;
+    pods keep serving, U9). It holds SQLite's files and a manifest
+    (sizes, SHA-256, the operation and plan) written last; a crash
+    between the stop and the start leaves K3s stopped until the agent's
+    verification starts it, and an agent stopping mid-copy starts it
+    before it exits. The backup refuses to stop K3s without the
+    database's size plus 256 MiB free; a directory left without a
+    manifest is removed by the next backup. Backups are never pruned
+    (one per HA plan; the size of the datastore each). Writes between
+    the backup (plan step 2) and the conversion (step 3) aren't in it:
+    it's a safety copy of the moment before, not of the last second.
+  - **The conversion is guarded, not reversible.** It runs only as a plan
+    step, with a complete backup from the same plan, under
+    `/var/lib/serendip-agent/backups/`, sizes checked; it writes
+    `config.yaml.d/50-serendip-cluster-init.yaml` and restarts. A
+    conversion that doesn't check out is left as it is, with the
+    backup's path in the error (plan decision 11); restoring is by hand
+    (`operations.md`, T026).
+  - **A restart is never verified done.** After the agent restarts, K3s
+    running can't tell whether `restartCluster` ran; it's reported not
+    done and the step asks again (a restart is safe to repeat).
+  - **Membership from metrics is coarse.** `etcd_network_active_peers`
+    counts this member's live connections to others; `has_leader` says a
+    leader is known. Neither proves a write quorum; the sample in
+    `agent/ops/testdata/etcd-metrics.txt` is rebuilt from etcd's series
+    names, since T001 didn't keep the page.
+- **Revisit:** on the live runs (T027/T028): the metrics page's exact
+  form, the stop-copy-start time on the L480, and whether a backup
+  needs pruning once plans repeat.
+
+## RP-183 — The Compute provider's drain and cluster reads
+
+- **Kind:** correctness / performance. **Status:** Accepted,
+  2026-12-08 (spec 031 T017).
+- **What:**
+  - **One pass, not a loop.** `Evict` asks each pod once; the pods whose
+    disruption budget answers 429 are asked again together, up to 3
+    rounds 5 s apart, so a pass waits 10 s at most however many are
+    blocked. A pod asked to leave is still reported (`Terminating`)
+    until it's gone: a drain is done only when a pass finds nothing.
+    The 10-minute bound of plan decision 12 is the caller's (T021).
+  - **Acknowledgements name the volume.** A remove's
+    `acknowledgeVolumes` names PersistentVolumes (unique in the
+    cluster), not claims, which repeat across namespaces (the contract
+    review's finding: a claim name would have let a drain take a
+    same-named claim's pod in another namespace).
+  - **What's left on a drain:** DaemonSet pods, static pods and finished
+    pods, as `kubectl drain` does. A pod with no controller stays
+    (`Unmanaged`), as `kubectl drain` refuses it without `--force`:
+    evicting it would lose it, so a person moves or deletes it. emptyDir
+    data goes without a flag (it's scratch by definition), unlike
+    `kubectl drain`'s `--delete-emptydir-data`.
+  - **Local means pinned by hostname.** A bound volume is local when
+    every required affinity term pins it, by `kubernetes.io/hostname`,
+    to this machine only (local-path's shape). A volume pinned by
+    another label or `matchFields`, or replicated (spec 032), isn't
+    reported. Generic ephemeral volumes are matched by their claim's
+    name (`<pod>-<volume>`).
+  - **Cluster-wide lists.** `PlatformWorkloads` lists every Running pod,
+    and `ManagedObjects` seven kinds cluster-wide, then filters: a few
+    reads instead of one per namespace, but each answer grows with the
+    cluster. ConfigMaps and Secrets aren't in the snapshot (Secrets
+    would bring their values into memory).
+  - **Availability is per workload, from ready pods.** A package's
+    Deployments and StatefulSets are reported one by one, so a package
+    with two single-replica workloads on two machines isn't read as
+    tolerating a loss; a pod that isn't Ready counts for nothing; a pod
+    whose ReplicaSet isn't `<deployment>-<pod-template-hash>` isn't
+    guessed into a Deployment. DaemonSets are left out (one per machine
+    by design). A namespace two packages share (`serendip-system`:
+    secrets and storage) gives its workloads both.
+  - **The snapshot's reach is a label.** A Component's objects outside
+    the platform namespaces count when they carry the platform's
+    component label (`openchoreo.ManagedLabel`); whether its claims and
+    namespaces carry it is checked on kind in T020.
+- **Revisit:** T027's measurements (reads per minute, `serendipd` idle
+  with 3 nodes); T020's label check; T021's drain on the live runs (how
+  long budgets hold a pass).
+
+## RP-184 — Node health: timeouts, events and reads
+
+- **Kind:** correctness / performance. **Status:** Accepted,
+  2026-12-08 (spec 031 T018).
+- **What:**
+  - **Timings.** A Node is unhealthy once its agent has sent no
+    heartbeat for 90 s (`NodeHeartbeatTimeout`), or at once when the
+    cluster reports it not Ready or doesn't list it. A fresh `serendipd`
+    gives every agent 90 s (`NodeStartGrace`) before it judges the
+    heartbeat on the stored time alone (RP-178); the cluster's NotReady
+    still counts during the grace.
+  - **Stuck operations.** A `Claimed` operation fails after 10 minutes
+    with neither progress nor a heartbeat (`ClaimedOperationTimeout`),
+    or 1 hour without progress while the agent still calls in
+    (`ClaimedOperationLimit`). A step that is slow but silent for an
+    hour would be failed while it still runs; the agent's steps report
+    progress well within that. The Node's phase is left to the join and
+    removal flows (T019, T021).
+  - **Events are log lines.** `NodeUnhealthy` and `NodeRecovered` are
+    logged by `serendipd` once per change of the `Healthy` condition.
+    The condition's transition, written as the engine's identity, is
+    the audited record. There is no activity feed to publish to (the
+    console shows the conditions, T023), and the event bus carries
+    resource changes only. While the cluster can't be read, a Node
+    already unhealthy stays so (not Unknown), so its recovery is still
+    reported once.
+  - **Cordon before the record.** The cordon is set in the cluster, then
+    recorded in the `Schedulable` condition. If that write fails, the
+    cluster has changed with no record until the next pass (at most
+    30 s; the next pass finds the flag set and writes the condition).
+  - **Settings drift** compares the cluster version with the primary's,
+    and a control-plane member's settings with the primary's, as each
+    one's latest `adopt` reported them. A member joined through
+    `joinServer` reports no settings until it is adopted, so for it only
+    the version is compared. A drift is reported, never fixed.
+  - **Reads per pass.** Each Node's pass, every 30 s, lists the
+    cluster's machines, lists the Node store (to find the primary), and
+    reads the Node's operations twice by index. On N nodes that is N
+    cluster lists and N store lists every 30 s, each growing with N:
+    fine at small-3, not at dozens of nodes.
+- **Revisit:** T024/T027's measurements (reads per minute and idle cost
+  on 3 nodes); one cluster read per resync instead of per Node if they
+  show the cost; a per-type deadline if an operation turns out slower;
+  an activity feed if the console gets one.
+
+## RP-185 — Joining: who asks, lost tokens, timings and the kernel rule
+
+- **Kind:** correctness / security / performance. **Status:** Accepted,
+  2026-12-09 (spec 031 T019).
+- **What:**
+  - **The server asks on the machine's behalf.** The plan has the
+    node's agent ask for its join. The Node reconciler asks instead, once
+    the machine's compatibility is known and nothing blocks it: a
+    Pending join Approval requested by `system:reconciler` (no
+    principal, as its audit row says), its `requestDecision` naming the
+    machine. No policy check ran (`approvals.md`, "Filed by the
+    server"). It always waits for
+    a person (spec decision 2); an incompatible machine is offered none
+    (criterion 3). One approval per request: if a person asks for
+    another (another role) and it executes, the machine's own one stays
+    Pending until its 24 h expiry, and fails as stale if approved.
+  - **A control-plane member joins only through a plan.** A plain join
+    approval gives a worker, or an adopted machine the role it already
+    has (`CheckJoin`, at request and at execution). An HA
+    recommendation offers "worker only" as the join approval; the plan
+    is T020's.
+  - **Lost join tokens.** A join token lives only in `serendipd`'s
+    memory (plan decision 7). A restart, or its 30 min TTL, loses it
+    while `joinWorker` waits for its claim. The reconciler asks the
+    primary again once a token made over a minute ago is no longer held
+    (`TokenHeld`), at most 3 times per join, then fails the join. Each
+    ask leaves an unused bootstrap token on the cluster until its own
+    TTL ends.
+  - **Verified from the cluster.** A join ends `Joined` only when the
+    cluster lists the machine Ready, in the role asked and (for a
+    worker) the primary's version. A machine that doesn't show up so
+    within 10 min of its operation's success (`JoinVerifyTimeout`) fails
+    the join. A failed join is left `Failed`; nothing is undone (a
+    person checks the machine, removes the Node and invites it again).
+  - **Polling while joining.** A Node in `Requested`-with-work or
+    `Joining` is looked at every 5 s (`joinRecheck`): an operation's
+    progress doesn't bring its Node back. One Node read, its operations
+    and approvals, and a cluster list per pass, only while a join runs.
+  - **Rejected Nodes.** The credential is revoked (audited by the
+    store) and the heartbeat forgotten on the first pass that sees
+    `Rejected`; each resync after that checks the credential again
+    (one indexed read, no write).
+  - **The kernel rule is fixed.** `serendipd` asks every machine for
+    kernel 5.10 or later, the minimum Cilium 1.18 to 1.20 name; K3s's
+    default network names none. A cluster on another network gets the
+    same rule.
+- **Revisit:** T020 (the plan's control-plane joins); T024/T027's
+  measurements; the kernel minimum from the cluster's reported network
+  if another network is offered; withdrawing the machine's own approval
+  when a person's executes, if the stale one confuses anyone.
+
+## RP-186 — Topology plans: proposing, running and stopping
+
+- **Kind:** correctness / performance. **Status:** Accepted,
+  2026-12-09 (spec 031 T020).
+- **What:**
+  - **The planner files the apply approval.** Like a join's (RP-185):
+    requested by `system:reconciler`, no principal, Pending until a
+    person decides, naming the plan's version so a changed plan can't
+    run. One Proposed plan per machine waiting to join that needs one;
+    the machine's recommendation carries the plan's ID.
+  - **Supersession by digest.** A plan records a digest of the inventory
+    it was made from (every joined and waiting Node's role, memory, disk
+    and address; the datastore). Any change to those supersedes a
+    Proposed or Approved plan, and a new one is proposed with a new
+    approval. Health and cordons are left out, so a machine's minute
+    offline doesn't churn plans; a step's own checks find a machine that
+    isn't Ready. A Running plan is never superseded. A superseded plan's
+    Pending approval stays until its 24 h expiry; approving it fails as
+    stale (tested). A rejected apply isn't asked again (the plan stays
+    Proposed until the cluster changes); an expired one is.
+  - **After a failure.** The same plan (same machine, same inventory)
+    isn't proposed again; a changed cluster makes a new one (after a
+    failed step 4 the datastore is converted, so a shorter plan is
+    proposed). A Node the plan took to `Joining` is handed back `Failed`
+    with the step's message, for a person to check and remove.
+  - **No automatic undo.** A failed step stops the plan `Failed`, with
+    the step's message and what state the cluster is in (and the
+    datastore backup's path, from step 2 on). Nothing is rolled back
+    (spec decision 5); the way back after a failed conversion is the
+    operations doc's restore.
+  - **Timeouts.** A step's check (the cluster showing what an operation
+    did, a drain finishing) fails the plan after 10 minutes
+    (`PlanStepTimeout`); so does an operation its agent hasn't taken, and
+    reads or writes that keep failing for 10 minutes from the first
+    failure (counted in memory). A Claimed operation is the Node
+    reconciler's to time out (10 min without a heartbeat, 1 h without
+    progress). A restarted `serendipd` counts from its own start, so a
+    restart gives a waiting step up to 10 minutes more.
+  - **Cluster writes aren't audit rows.** The promotion's evictions and
+    its deletion of the worker's old cluster record are made as
+    `system:reconciler` (on the context, like the Node reconciler's
+    cordon) and named in the step's message and the log; the store
+    writes around them (the Node cordoned, the plan's steps) are
+    audited.
+  - **Promotion's window.** Promoting a joined worker cordons and drains
+    it, removes its worker install and its cluster record, then joins it
+    as a member: its pods move, and the cluster has two members (it stops
+    if either is lost) until the promotion's check passes. The final
+    check compares Deployments only; claims and services are compared
+    after the conversion (step 4).
+  - **What the snapshot counts.** A Component's Deployments carry the
+    platform's component label; its namespace only the project label,
+    and claims the platform renders may carry neither. The Compute
+    provider now counts both labels and everything inside a namespace it
+    counts (seen on kind). Secrets and ConfigMaps stay out (RP-183).
+    The cost: any object in a Component's namespace re-created during a
+    plan (a redeploy mid-conversion) shows as missing and stops the plan
+    at step 4; re-run it after a look. The final check compares objects
+    of the kind `Deployment` by name: the provider's kind string, a
+    Kubernetes word, not a product.
+  - **Polling.** A Running plan is looked at every 5 s while it waits;
+    a pass that finds nothing new writes nothing.
+- **Revisit:** T021 (demotion and removal plans, `PlanDown`); T024/T027
+  on real machines (timeouts, the promotion window); comparing claims in
+  the final check if a promotion ever loses one.
+
+## RP-187 — Leaving: drain, removal and demotion
+
+- **Kind:** correctness / operations. **Status:** Accepted,
+  2026-12-11 (spec 031 T021).
+- **What:**
+  - **A drain ends cordoned.** Eviction passes every 10 s for up to
+    10 minutes; then the Node is Joined again and still cordoned, with
+    `Drained` True, or False naming up to five pods that wouldn't leave
+    (and how many more). Uncordoning is the person's. A drain doesn't
+    retry after its 10 minutes: ask again.
+  - **Removal order differs by role (beyond the plan, which says delete
+    then `leave` for both).** A worker's agent uninstalls first and its
+    cluster record goes after: deleted first, a still-running kubelet
+    would register the machine again within seconds. A control-plane
+    member's record goes first, while it's up, so its datastore member
+    leaves while the others keep a majority (T001, U3); it uninstalls
+    after, and its record is deleted again if it showed up once more.
+    Seen only with the fake cluster so far: T026 checks both orders on
+    Google Cloud.
+  - **A dead machine is removed without its uninstall.** When the
+    cluster shows it not Ready (or doesn't list it), the drain is skipped
+    and its pods go when its record is deleted. When its agent is silent
+    (no heartbeat for 90 s), `leave` isn't asked for (or a Pending one is
+    failed), the removal goes on, and the `Removed` condition says to
+    uninstall the cluster's software by hand before the machine is used
+    again. Its credential is revoked either way.
+  - **Bounds.** A whole removal has 30 minutes (drain, member departure,
+    uninstall); a Claimed operation keeps its own timeouts (RP-184).
+    Stopped during the drain, the Node is Joined again and cordoned;
+    stopped later, it's `Failed` ("may be partly out of the cluster").
+    Either way `Removed=False` says why, and the approval settles
+    NotReached.
+  - **Removed is final.** The credential is revoked and the heartbeats
+    forgotten in the pass that writes `Removed`, and again (no-ops) on
+    later passes, which write nothing. `spec.remove` stays set on the
+    record.
+  - **PlanDown waits for a settled cluster.** It's proposed when the
+    member count is even and no machine waits to make it odd, but not
+    while a plan runs, a Node joins or is being removed, or a `Failed`
+    Node the cluster knows is left: such a Node may or may not be a
+    member, so the count isn't known until a person removes it. It
+    demotes an unhealthy member first, else the weakest; never the
+    primary.
+  - **Demotion's window.** Like a promotion (RP-186): drained, its
+    record and datastore member gone, uninstalled, then joined as a
+    worker with a fresh token. Its pods move, and it's off the cluster
+    for the minutes the worker install takes.
+  - **A plan's remove step** hands the Node to the same removal, with
+    the plan's apply approval as its authority and no volume
+    acknowledged: a Node holding local volumes is refused. No planner
+    proposes one yet.
+  - **Restarts don't count against a bound.** A drain's 10 minutes and a
+    removal's 30 count from the later of its start and `serendipd`'s
+    own start: time the server was down isn't the drain's fault. A
+    server restarting over and over stretches a removal, never fails it
+    early. Reads that keep failing before a removal starts (the volumes,
+    the cluster) refuse it after 5 minutes from its approval.
+  - **The member count is an upper bound.** After a member's record is
+    deleted, the removal (and a demotion) waits until the cluster shows
+    no more members than the other control-plane Nodes that may hold one
+    (joined, joining, failed or being removed). It can't wait for an
+    exact count: a Failed Node may or may not be a member.
+  - **A skipped uninstall stays skipped.** Once the removal failed a
+    `leave` for a silent agent (or the Node reconciler timed it out), a
+    returning agent doesn't fail the removal: it finishes, with the
+    by-hand note.
+- **Revisit:** T026 (both removal orders and a demotion on real
+  machines; whether a removed server registers again); T027 (drain
+  timings).
+
+## RP-188 — Availability: the cluster's reads and Environments' answer
+
+- **Kind:** correctness / performance. **Status:** Accepted,
+  2026-12-11 (spec 031 T023).
+- **What:**
+  - **Every `GET /v1/availability` reads the cluster.** Platform
+    workloads (Deployments, StatefulSets and every Running pod, RP-183)
+    and the Component counts (Deployments, StatefulSets and every
+    PersistentVolume) are listed cluster-wide on each request, with no
+    cache: about six list calls, each growing with the cluster. It's a
+    person's read (the console's availability panel), not a loop; if
+    the console ever polls it, add a short cache (go-reviewer, T023).
+  - **Components are counted from their templates.** A Component (one
+    per namespace it runs in, so one per Environment) is "one replica"
+    when any of its Deployments or StatefulSets asks for exactly one
+    (unset reads as one; scaled to zero isn't counted), and "tied to a
+    node" when one of them names a claim bound to a volume pinned by
+    hostname to a single machine: by claim name, a StatefulSet's
+    `<template>-<set>-<n>` and an ephemeral volume's `<pod>-<volume>`
+    matched by shape. A Component is known by the platform's component
+    label; a workload without it isn't counted. Claims are matched by
+    exact name shapes, so a similarly named workload's claims aren't
+    taken for its own; an ephemeral claim exists only while its pod
+    does, so a Deployment with none running isn't tied by one.
+  - **What the counts miss.** Under-counted "tied": DaemonSets, Jobs,
+    hostPath volumes, a local volume with no hostname affinity, and a
+    claim still Pending (waiting for its first consumer). Over-counted
+    "one replica": a Deployment asking for one whose autoscaler keeps
+    more (the safe direction). The under-count is the unsafe one: the
+    workloads layer alone can read ha when what pins a Component is one
+    of those. No Environment can (they stay single-instance), and the
+    report's other layers are unaffected. Count them if spec 032 or a
+    live run shows them in use.
+  - **Unknown counts never read as ha.** When they can't be read, the
+    workloads layer is single-instance and says so, as is an unread
+    platform services layer.
+  - **Environments' answer reads no cluster.** The Environment
+    reconciler sets every Environment `single-instance` with the reason
+    `SerendipSingleInstance` (Serendip's control plane is one instance
+    in v1, so no Environment can be ha), from the Node store alone: one
+    Node list per Environment on each 30 s resync, a write only when the
+    primary changes (seen at the next resync: nothing enqueues
+    Environments on a Node's change). It never answers ha, since it
+    doesn't read every layer: the day the control plane can be more
+    than one instance, it needs the full report. A client's `status` on an Environment is now
+    ignored (it could claim ha before).
+- **Revisit:** T027's measurements (the report's time on 3 nodes);
+  when Serendip's control plane can run more than once (post v1).
+
+## RP-189 — The console's Nodes screens leave 4.2 KiB of the JS budget
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-11 (spec 031
+  T024).
+- **What:** the Nodes page, a Node's and a plan's pages, the node verbs
+  on Approvals and the `nodeHealth` rule form add 8.8 KiB gzipped: the
+  console's bundle goes from 163.0 to 171.8 KiB of the 176 KiB budget
+  (RP-164). Specs 033 (setup wizard) and 035 (console gaps) add screens
+  too, and won't fit in what's left.
+- **Also here:** `GET /v1/availability` lists the cluster's workloads
+  on every read with no cache (RP-188), so the console reads it when the
+  Nodes page opens, on "Read again", and every 10 minutes at most while
+  the page stays open; it isn't polled like the rest of the page.
+- **Revisit:** before spec 033's console work. Split rarely opened
+  screens into lazy chunks (RP-164's revisit: costs, insights, the AI
+  pages, and now Nodes), and count the first load's chunk against the
+  budget rather than every chunk together.
+
+## RP-190 — A machine's memory minimum allows an eighth under its size
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-12 (spec 031
+  T026).
+- **What:** the agent reports the kernel's `MemTotal`, always below
+  what's installed (the kernel and firmware keep part): a 4 GB VM
+  reported 3.8 GiB on Google Cloud, the 8 GB L480 reports 7.5. Against
+  exact minimums no 4 GB machine could be a control-plane member. The
+  compatibility check and the planner (`core/topology` `hasMemory`) now
+  count a machine reporting up to an eighth under a minimum as that
+  size: 3.5 GiB for a 4 GB control-plane member, 1.75 GiB for a 2 GB
+  worker.
+- **Cost:** a machine with, say, 3.6 GB installed passes as a 4 GB one.
+  Etcd and K3s's server then have about 10% less room than the
+  minimum assumed.
+- **Revisit:** if a member with between 3.5 and 4 GiB reported runs out
+  of memory (T027's and T028's measurements say how close a member
+  runs), or when hardware tiers set their own minimums.
+
+## RP-191 — Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-12 (spec 031
+  T026).
+- **What:**
+  - **Subnet:** Google Cloud gives a VM a /32 address and a route to
+    its gateway only; nothing on the machine says which machines share
+    its network. When the primary's address is a host prefix (/32,
+    /128), the compatibility check's subnet finding passes with a
+    message saying it can't be checked, and the planner doesn't require
+    a shared subnet for control-plane members (`subnetKnown`). Embedded
+    etcd still needs members on one low-latency network (U6); on such a
+    network that's the operator's to ensure. A LAN with a real prefix
+    (the target: a home or office LAN) is checked as before.
+  - **Reaching the primary:** the agent checks "reaches the primary" by
+    dialling port 6443 on the agent channel's host from each of its
+    addresses (`agent/run.ReachesPrimary`), every minute at most. That
+    host is the primary only because `serendipd` runs there (the
+    modular-monolith decision). An agent pointed at `serendipd` through
+    a proxy, a tunnel or a name that isn't the primary would report it
+    can't reach it: a refusal, never a false pass.
+- **Revisit:** if Serendip is installed on cloud VMs for real (a
+  subnet read from the cloud's metadata, or a latency check between
+  members), or if the agent channel can be reached other than at the
+  primary (the server would then send the primary's address).
+
+## RP-192 — The HA plan restarts every workload once, after the datastore conversion
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-12 (spec 031
+  Amendment 2, T030; T026 F11).
+- **What:** K3s's conversion from SQLite to embedded etcd copies the
+  rows into an etcd whose revision starts lower. A client that ran
+  through the restart (CoreDNS, the CNI's agents, ingress, the workers'
+  kubelets, any operator that isn't leader-elected) resumes its watch
+  at a revision not reached yet and sees no change until it is; nothing
+  tells it to list again. The HA plan's step 5 (`refreshWatchers`)
+  restarts each other machine's K3s and rolls out every workload with a
+  pod from before the conversion, the system namespace first.
+  - **Cost:** every workload restarts once, through its own rollout and
+    disruption budgets; a single-instance workload is briefly down, a
+    StatefulSet rolls one pod at a time, and the step can take tens of
+    minutes (its limit: 30). It happens once per cluster, in a plan a
+    person approved, with the risk on the step.
+  - **Not covered:** a pod with no controller, and a workload whose
+    rollout won't replace every pod (a paused Deployment, a
+    partitioned StatefulSet), are named, not restarted. A Job's pod is
+    neither restarted nor named (T030's F14: K3s's chart-install Jobs
+    were named "restart by hand"): it ends, or its Job makes a new one,
+    and a crash-looping container restarts its process; a Job pod that
+    runs for long holding a watch keeps it stale until it ends.
+  - **Workloads unavailable before** (T028 live): a workload with no
+    available replica when the step first restarts it (crash-looping,
+    an image it can't pull) is restarted, marked on the workload
+    (`serendip.io/unavailable-for`), named in the step's message and not
+    waited for: it wasn't serving before, and waiting for it held the
+    step to its limit on the L480. The risk: a healthy workload that
+    reads 0 available at that moment (its only pod restarting) is not
+    waited for either; it's named, for a person to check.
+  - **A stopped step isn't retried by a later plan:** the planner's
+    next plan has no conversion, so no refresh step either. Its cluster
+    state says what to restart by hand (`operations.md`, "After a
+    datastore conversion"). Accepted because the step's work is a
+    handful of commands, and keeping the conversion time on the Node
+    for a stand-alone refresh would add state for a once-per-cluster
+    event.
+    A client outside the cluster holding a watch (none in Serendip:
+    `serendipd` holds none) would need its own restart. The DNS check
+    is skipped when `serendipd` isn't on the cluster's network (it
+    says so).
+  - **Rejected:** raising etcd's revision after the conversion (the
+    events already missed stay missed); restarting only what was seen
+    broken on Google Cloud (a list that goes stale with every package).
+- **Revisit:** if K3s fixes the conversion upstream (the copy keeping
+  the old revisions, or a compaction that forces clients to list again),
+  the step can be dropped for the fixed versions.
+
 ## RP-195 — Cilium nodes accept packets with a local source address
 
 - **Kind:** security. **Status:** Accepted, 2026-12-12 (bug #527).
@@ -4368,9 +5146,77 @@ The text below is the T013 record.
   this mainly widens it to local addresses. The other way out,
   `src_valid_mark=0`, would fight tailscaled, which sets it again on
   each start.
-- **Not covered yet:** machines bootstrapped before this fix (the L480
-  gets the file by hand) and spec 031's join operations, which install
-  K3s on new machines without `bootstrap` (to follow on `spec-031`).
+- **Joins (spec 031, `spec-031`):** `joinWorker` and `joinServer` carry
+  the primary's reported settings; with `cni=cilium` the agent writes and
+  applies the same file before installing K3s. The core passes the
+  settings line through without reading it.
+- **Not covered:** machines bootstrapped or joined before this fix (the
+  L480 got the file by hand; a join already done is verified, never run
+  again, so it doesn't add the file), and a primary adopted without a recorded `cni`
+  setting (its joins pass none; the setting is then by hand).
 - **Revisit:** if Cilium's BPF TPROXY (`bpf.tproxy`) or a later Cilium
   stops depending on the kernel's martian check, drop the setting; or
   if a host firewall (RP-167) makes local-source packets matter.
+
+## RP-196 — A plan's failed join waits 5 minutes for the cluster before its step fails
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-12 (spec 031
+  T028, F10).
+- **What:** on the L480 a demotion's worker join failed because the
+  agent's own wait for Ready (15 min) ran out while the primary, which
+  runs `serendipd`, had lost power. When `serendipd` came back it failed
+  the plan step at once; the machine was Ready as a worker 28 s later,
+  so the cluster was as planned and the Node recorded `Failed`.
+- **The fix:** a plan step whose join operation (`joinWorker`,
+  `joinServer`) failed runs the same cluster-side check as one that
+  succeeded, for `JoinFailedGrace` (5 min) from the failure or
+  `serendipd`'s start, whichever is later. If the cluster shows the
+  machine as planned, the step succeeds; otherwise it fails with the
+  agent's error and what the cluster last showed.
+- **The cost:** a join that truly failed (the install script exits 1, a
+  download fails) is reported up to 5 minutes later than before, the
+  plan stays Running meanwhile, and the step's message says the join
+  failed and that the cluster is being checked.
+- **Revisit:** if the agent learns to tell "couldn't reach the cluster"
+  from "the install failed", only the first needs the grace.
+
+## RP-197 — `AddressChanged` is a comparison of two address lists
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-12 (spec 031
+  T028, F9).
+- **What:** on the test bed a VM came back on a new DHCP address; its
+  etcd member couldn't bind the old one, and its Node read only "not
+  Ready". Now a Node the cluster reports not Ready, whose agent is
+  connected, reads `Healthy=False` with reason `AddressChanged` when
+  none of the addresses in the agent's latest report is one the cluster
+  lists for the machine; the message names the cluster's first address
+  and the agent's on the same subnet.
+- **The limit:** it's a heuristic. If the cluster knew the machine only
+  by an address the agent doesn't report (an interface the agent skips),
+  a not-Ready machine would read `AddressChanged` wrongly. A join's
+  address comes from the agent's own report, so this needs a machine
+  changed by hand. The reason only appears while the machine is already
+  not Ready, and with a silent agent (a possibly stale report) it never
+  does.
+- **Not done:** Serendip doesn't move a member to its new address; the
+  message asks for the old one back (a DHCP reservation or a static
+  address).
+- **Revisit:** if a false `AddressChanged` is seen, or if moving a
+  member to a new address becomes a supported operation.
+
+## RP-198 — No plan promotes workers that already joined
+
+- **Kind:** operations. **Status:** Accepted, 2026-12-12 (spec 031
+  T028, F7; the user chose to leave it to the Node pools spec).
+- **What:** the planner proposes the HA plan only when a machine asks
+  to join a cluster of one member with at least one worker. A cluster
+  whose machines all joined as workers (one approved "as worker", or
+  workers that joined before a third machine came) gets no plan to
+  three members.
+- **Workaround:** remove one worker and join it again with a new
+  invitation; its request is then offered the HA plan (`operations.md`,
+  "The HA plan").
+- **Not done:** a plan that promotes two joined workers, proposed or
+  asked for. The proposed Node pools spec (`PRD.md`) covers it.
+- **Revisit:** with the Node pools spec, or sooner if a real install
+  needs it.

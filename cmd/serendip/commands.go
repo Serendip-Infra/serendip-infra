@@ -78,7 +78,7 @@ func parseArgs(op catalog.Operation, rest []string, stdin io.Reader) (map[string
 	byName := map[string]catalog.Param{}
 	body := ""
 	for _, p := range op.Params {
-		if p.In == catalog.InPath {
+		if p.ByPosition() {
 			path = append(path, p)
 		}
 		byName[p.Name] = p
@@ -256,10 +256,67 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 		return exitError
 	}
 	if resp.Status >= 200 && resp.Status < 300 {
+		if decided, ok := decideFiled(ctx, c, op, resp, stderr); ok {
+			resp = decided
+		}
 		printSuccess(op, resp, g, stdout, stderr)
 		return exitOK
 	}
 	return printFailure(ctx, c, op, args, resp, g, stdout, stderr)
+}
+
+// decidesFiled names the approval shortcuts whose action the server files
+// itself (spec 031: the reconciler files a join's approval, the planner
+// a plan's apply). Asking for the same action is answered with that
+// pending approval; these commands then approve it, as the console's
+// Approve does, since asking was the decision. MCP never does: an AI
+// doesn't decide.
+var decidesFiled = map[string]bool{"nodes_approve_join": true, "topologyplans_apply": true}
+
+// decideFiled approves the pending approval a decidesFiled command was
+// answered with, when the server filed it (a system: requester) and so
+// the answer isn't the caller's own new request. It returns the decided
+// approval, or false to keep the first answer (a refusal is printed:
+// the caller may not decide it, and it stays pending).
+func decideFiled(ctx context.Context, c *apiClient, op catalog.Operation, resp response, stderr io.Writer) (response, bool) {
+	if !decidesFiled[op.Name] {
+		return response{}, false
+	}
+	var a struct {
+		Metadata struct {
+			ID string `json:"id"`
+		} `json:"metadata"`
+		Status struct {
+			Phase       string `json:"phase"`
+			RequestedBy struct {
+				Actor string `json:"actor"`
+			} `json:"requestedBy"`
+		} `json:"status"`
+	}
+	if json.Unmarshal(resp.Body, &a) != nil || a.Metadata.ID == "" || a.Status.Phase != "Pending" ||
+		!strings.HasPrefix(a.Status.RequestedBy.Actor, "system:") {
+		return response{}, false
+	}
+	approve, ok := catalog.Lookup("approvals_approve")
+	if !ok {
+		return response{}, false
+	}
+	req, err := approve.Request(map[string]any{"id": a.Metadata.ID})
+	if err != nil {
+		return response{}, false
+	}
+	decided, err := c.do(ctx, req)
+	if err != nil {
+		fmt.Fprintf(stderr, "serendip: approving the pending approval %s: %v\n", a.Metadata.ID, err)
+		return response{}, false
+	}
+	if decided.Status < 200 || decided.Status >= 300 {
+		fmt.Fprintf(stderr, "serendip: approval %s, filed by the server, stays pending: approving it answered %d: %s\n",
+			a.Metadata.ID, decided.Status, bytes.TrimSpace(decided.Body))
+		return response{}, false
+	}
+	fmt.Fprintf(stderr, "Approved approval %s, which the server had filed for this.\n", a.Metadata.ID)
+	return decided, true
 }
 
 // editsWithoutDocument reports an update given only edit flags (spec
@@ -337,6 +394,8 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		}
 	case op.Name == "packages_list":
 		printPackages(body, stdout)
+	case op.Name == "joininvitations_create":
+		printInvitation(body, stdout)
 	default:
 		printHuman(body, stdout)
 	}
@@ -349,6 +408,37 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 	if op.SecretValue && !g.showValue && op.Hints.ReadOnly {
 		fmt.Fprintln(stderr, "Values hidden; add --show-value to print them.")
 	}
+}
+
+// printInvitation prints a new join invitation's one-line command: the
+// only time its code is shown (spec 031 plan decision 16).
+func printInvitation(body []byte, out io.Writer) {
+	var a struct {
+		Invitation struct {
+			Metadata struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"metadata"`
+			Spec struct {
+				ExpiresAt string `json:"expiresAt"`
+			} `json:"spec"`
+		} `json:"invitation"`
+		Code        string `json:"code"`
+		Command     string `json:"command"`
+		CommandNote string `json:"commandNote"`
+	}
+	if json.Unmarshal(body, &a) != nil || a.Code == "" {
+		printHuman(body, out)
+		return
+	}
+	inv := a.Invitation
+	fmt.Fprintf(out, "Invitation %s (%s), usable once until %s.\n", clean(inv.Metadata.Name), clean(inv.Metadata.ID), clean(inv.Spec.ExpiresAt))
+	if a.Command != "" {
+		fmt.Fprintf(out, "Run this on the new machine (it's shown only now):\n\n  %s\n\n", clean(a.Command))
+	} else {
+		fmt.Fprintf(out, "Its code (shown only now): %s\nNo command: %s\n", clean(a.Code), clean(a.CommandNote))
+	}
+	fmt.Fprintln(out, "The machine then asks to join; approve it with: serendip node approve-join <node> --role ... --address ...")
 }
 
 // hideValues replaces a Secret value answer's values, keeping the keys.
@@ -726,7 +816,7 @@ Exit codes: 0 ok, 1 error, 2 usage, 3 denied, 4 needs approval, 5 not found,
 func pathArgs(op catalog.Operation) []string {
 	var out []string
 	for _, p := range op.Params {
-		if p.In == catalog.InPath {
+		if p.ByPosition() {
 			out = append(out, "<"+p.Name+">")
 		}
 	}
@@ -738,7 +828,7 @@ func commandHelp(op catalog.Operation, out io.Writer) {
 	fmt.Fprintf(out, "serendip %s\n\n%s.\n\n", strings.Join(append(slices.Clone(op.CLI), pathArgs(op)...), " "), op.Summary)
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	for _, p := range op.Params {
-		if p.In == catalog.InPath {
+		if p.ByPosition() {
 			fmt.Fprintf(tw, "  <%s>\t%s\n", p.Name, p.Description)
 			continue
 		}

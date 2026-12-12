@@ -70,7 +70,7 @@ func RequestIDFromContext(ctx context.Context) string {
 // It looks up no agent sponsors: use it for people and API keys. NewServer
 // wires the full middleware, which records an agent's sponsor (spec 018).
 func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) func(http.Handler) http.Handler {
-	return authMiddleware(apiKeys, authn, nil, nil, nil, nil)
+	return authMiddleware(apiKeys, authn, nil, nil, nil, nil, nil)
 }
 
 // authMiddleware is AuthMiddleware plus, when console is non-nil, the
@@ -97,7 +97,13 @@ func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) fun
 // agent:investigation/<sub> with the claimant as sponsor. A token whose
 // session ended (submitted, released, cancelled, reaped, or the lease
 // passed) is 401 like any bad credential.
-func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error), runs *runSessions) func(http.Handler) http.Handler {
+//
+// A node token (snode_…, spec 031), when nodes is non-nil and after the
+// API keys, resolves to its Node: a node principal, audited as
+// node:<name>. It's read on every request, so a revoked one is 401 at
+// once; a node token never goes on to the identity provider. nodeGate
+// then keeps it to its own Node's agent routes.
+func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error), runs *runSessions, nodes nodeResolver) func(http.Handler) http.Handler {
 	person := func(ctx context.Context, p identity.Principal) (context.Context, error) {
 		if p.Kind == identity.KindAgent {
 			id := identity.AgentID(p)
@@ -181,6 +187,20 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 				recordSeen(r.Context(), principals, sqlite.KnownPrincipal{Type: resource.PrincipalAPIKey, ID: actor, DisplayName: actor})
 				ctx := withCaller(r.Context(), policy.Principal{Type: resource.PrincipalAPIKey, ID: actor})
 				next.ServeHTTP(w, r.WithContext(audit.WithActor(ctx, actor)))
+				return
+			}
+			if nodes != nil && strings.HasPrefix(token, sqlite.NodeTokenPrefix) {
+				n, err := nodes(r.Context(), token)
+				if err != nil {
+					if !errors.Is(err, errNodeTokenInvalid) {
+						log.Printf("api: node token unchecked (request %s): %v", reqID, err)
+						WriteProblem(w, http.StatusServiceUnavailable, "not ready", "the node token can't be checked right now; retry later", reqID)
+						return
+					}
+					WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", reqID)
+					return
+				}
+				next.ServeHTTP(w, r.WithContext(n.identity(r.Context())))
 				return
 			}
 			if authn != nil {

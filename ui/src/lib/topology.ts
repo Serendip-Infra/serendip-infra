@@ -1,8 +1,9 @@
-// Honest topology wording (constitution 6). Serendip doesn't verify high
-// availability yet, so more nodes never claims it.
+// Honest topology wording (constitution 6). More machines never claims
+// high availability: what each layer survives is GET /v1/availability's
+// answer (spec 031), shown on the Nodes page.
 export function topologySentence(nodeCount: number): string {
   if (nodeCount <= 1) return "Single node. Nothing protects this install from a node failure.";
-  return `${nodeCount} nodes registered. Serendip doesn't verify high availability yet, so don't assume a node failure is survivable.`;
+  return `${nodeCount} nodes in the cluster. More machines alone don't make it survive losing one: see Nodes for what each layer survives.`;
 }
 
 /** The plain fact, for the Overview; the banner carries the warning. */

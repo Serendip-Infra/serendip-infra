@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { apiFetch, apiList, isShown, type ApiError, type NetworkError } from "../api/client";
-import type { Alert, AlertCondition, AlertRule, AlertRuleIncidents, AlertRuleSpec, Application, ChannelListItem, Component, Environment, IncidentGrouping, OwnerRef, Severity } from "../api/types";
+import type { Alert, AlertCondition, AlertRule, AlertRuleIncidents, AlertRuleSpec, Application, ChannelListItem, Component, Environment, IncidentGrouping, NodeResource, OwnerRef, Severity } from "../api/types";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
@@ -160,7 +160,11 @@ function AlertTable({ alerts, names, access, now, onChanged, caption }: { alerts
               <td>
                 <AlertStateText alert={a} />
               </td>
-              <td>{[a.spec.componentId && (names.get(a.spec.componentId) ?? a.spec.componentId), a.spec.environmentId && (names.get(a.spec.environmentId) ?? a.spec.environmentId)].filter(Boolean).join(" · ") || "Platform"}</td>
+              <td>
+                {[a.spec.nodeId && `Node ${names.get(a.spec.nodeId) ?? a.spec.nodeId}`, a.spec.componentId && (names.get(a.spec.componentId) ?? a.spec.componentId), a.spec.environmentId && (names.get(a.spec.environmentId) ?? a.spec.environmentId)]
+                  .filter(Boolean)
+                  .join(" · ") || "Platform"}
+              </td>
               <td className="mono">
                 {formatValue(a.status.value, undefined)} (threshold {formatValue(a.status.threshold, undefined)})
               </td>
@@ -257,13 +261,15 @@ function RuleActions({ rule, access, open, setOpen, onChanged }: { rule: AlertRu
 }
 
 /** RuleList: rules with their state, and silence, edit and delete under the caller's roles at scope. */
-function RuleList({ rules, envNames, access, channels, owner, envs, onChanged, idPrefix }: {
+function RuleList({ rules, envNames, access, channels, owner, envs, nodes, onChanged, idPrefix }: {
   rules: AlertRule[];
   envNames: Map<string, string>;
   access: Access;
   channels: ChannelListItem[] | undefined;
-  owner: OwnerRef;
+  /** Null for the platform's nodeHealth rules, which have no owner. */
+  owner: OwnerRef | null;
   envs: Environment[];
+  nodes?: NodeResource[] | undefined;
   onChanged: () => void;
   idPrefix: string;
 }) {
@@ -283,16 +289,16 @@ function RuleList({ rules, envNames, access, channels, owner, envs, onChanged, i
           </div>
           <KeyValueList
             items={[
-              ["Condition", conditionText(r.spec.condition)],
+              ["Condition", conditionText(r.spec.condition, nodeNames(nodes))],
               ["Severity", <SeverityText severity={r.spec.severity} />],
-              ["Environment", r.spec.environmentId ? (envNames.get(r.spec.environmentId) ?? r.spec.environmentId) : "The package"],
+              ["Environment", r.spec.environmentId ? (envNames.get(r.spec.environmentId) ?? r.spec.environmentId) : r.spec.condition.type === "nodeHealth" ? "None: it watches the platform's machines" : "The package"],
               ["Last value", r.status.lastValue !== undefined ? `${formatValue(r.status.lastValue, r.spec.condition)}${r.status.lastEvaluated ? `, ${formatAge(r.status.lastEvaluated, now)}` : ""}` : "Not evaluated yet"],
               ["Notifies", channelNames(r.spec.channelIds, channels)],
             ]}
           />
           <RuleActions rule={r} access={access} open={open} setOpen={setOpen} onChanged={onChanged} />
           {open?.id === r.metadata.id && open.kind === "silence" && <SilenceForm rule={r} onDone={done} onCancel={() => setOpen(undefined)} />}
-          {open?.id === r.metadata.id && open.kind === "edit" && <RuleForm idPrefix={`${idPrefix}-edit`} owner={owner} envs={envs} channels={channels} rule={r} onDone={done} onCancel={() => setOpen(undefined)} />}
+          {open?.id === r.metadata.id && open.kind === "edit" && <RuleForm idPrefix={`${idPrefix}-edit`} owner={owner} envs={envs} nodes={nodes} channels={channels} rule={r} onDone={done} onCancel={() => setOpen(undefined)} />}
           {open?.id === r.metadata.id && open.kind === "delete" && (
             <DeleteConfirm
               target={{ kind: "AlertRule", id: r.metadata.id, name: r.metadata.name }}
@@ -307,6 +313,10 @@ function RuleList({ rules, envNames, access, channels, owner, envs, onChanged, i
       ))}
     </ul>
   );
+}
+
+function nodeNames(nodes: NodeResource[] | undefined): Map<string, string> | undefined {
+  return nodes ? new Map(nodes.map((n) => [n.metadata.id, n.metadata.name] as [string, string])) : undefined;
 }
 
 function channelNames(ids: string[] | undefined, channels: ChannelListItem[] | undefined): string {
@@ -336,6 +346,8 @@ interface RuleState {
   above: string;
   minutes: string;
   text: string;
+  /** A nodeHealth rule's Node; "" watches every joined Node. */
+  nodeId: string;
   intervalMinutes: string;
   enabled: boolean;
   channelIds: string[];
@@ -345,17 +357,17 @@ interface RuleState {
   windowMinutes: string;
 }
 
-function initialState(rule: AlertRule | undefined, envs: Environment[]): RuleState {
+function initialState(rule: AlertRule | undefined, envs: Environment[], platform = false): RuleState {
   const c = rule?.spec.condition;
   const above =
     c?.metric?.above ?? c?.restarts?.above ?? c?.logMatch?.above ?? c?.packageDisk?.percentOfBudget ?? c?.requestErrorRate?.abovePercent ?? c?.requestLatency?.aboveMs ?? c?.traceErrors?.above;
-  const mins = c?.metric?.forMinutes ?? c?.restarts?.windowMinutes ?? c?.logMatch?.windowMinutes ?? c?.requestErrorRate?.windowMinutes ?? c?.requestLatency?.windowMinutes ?? c?.traceErrors?.windowMinutes;
+  const mins = c?.metric?.forMinutes ?? c?.restarts?.windowMinutes ?? c?.logMatch?.windowMinutes ?? c?.requestErrorRate?.windowMinutes ?? c?.requestLatency?.windowMinutes ?? c?.traceErrors?.windowMinutes ?? c?.nodeHealth?.forMinutes;
   return {
     name: rule?.metadata.name ?? "",
     summary: rule?.spec.summary ?? "",
     severity: rule?.spec.severity ?? "warning",
     environmentId: rule?.spec.environmentId ?? envs[0]?.metadata.id ?? "",
-    type: c?.type ?? "metric",
+    type: c?.type ?? (platform ? "nodeHealth" : "metric"),
     metric: c?.metric?.metric ?? "cpu",
     percentile: c?.requestLatency?.percentile === 99 ? "99" : "95",
     minRequests: c?.requestErrorRate?.minRequests !== undefined ? String(c.requestErrorRate.minRequests) : "",
@@ -363,6 +375,7 @@ function initialState(rule: AlertRule | undefined, envs: Environment[]): RuleSta
     above: above !== undefined ? String(above) : "80",
     minutes: mins !== undefined ? String(mins) : "5",
     text: c?.logMatch?.text ?? "",
+    nodeId: c?.nodeHealth?.nodeId ?? "",
     intervalMinutes: String(rule?.spec.intervalMinutes ?? 1),
     enabled: rule?.spec.enabled !== false,
     channelIds: rule?.spec.channelIds ?? [],
@@ -390,6 +403,8 @@ function toCondition(s: RuleState): AlertCondition {
       return { type: "requestLatency", requestLatency: { percentile: s.percentile === "99" ? 99 : 95, aboveMs: above, windowMinutes: mins } };
     case "traceErrors":
       return { type: "traceErrors", traceErrors: { above, windowMinutes: mins } };
+    case "nodeHealth":
+      return { type: "nodeHealth", nodeHealth: { ...(s.nodeId ? { nodeId: s.nodeId } : {}), forMinutes: mins } };
   }
 }
 
@@ -411,7 +426,9 @@ export function validateRule(s: RuleState, creating: boolean): Record<string, st
   if (s.summary.trim() === "") e.summary = "Enter a summary: it's the notification's headline.";
   else if (s.summary.length > 200) e.summary = "At most 200 characters.";
   const above = Number(s.above);
-  if (s.above.trim() === "" || !Number.isFinite(above) || above < 0) e.above = "Enter a number, 0 or more.";
+  if (s.type === "nodeHealth") {
+    // No threshold: it fires on how long the Node has been unhealthy.
+  } else if (s.above.trim() === "" || !Number.isFinite(above) || above < 0) e.above = "Enter a number, 0 or more.";
   else if ((s.type === "restarts" || s.type === "logMatch" || s.type === "traceErrors") && (!Number.isInteger(above) || above > 999)) e.above = "A whole number up to 999.";
   else if (s.type === "requestErrorRate" && above >= 100) e.above = "A percentage of requests, under 100.";
   else if (s.type === "requestLatency" && (above <= 0 || above > 600_000)) e.above = "Milliseconds, above 0 and at most 600000 (ten minutes).";
@@ -419,7 +436,7 @@ export function validateRule(s: RuleState, creating: boolean): Record<string, st
   if (s.type !== "packageDisk") {
     const m = Number(s.minutes);
     if (!Number.isInteger(m) || m < 1 || m > 60) e.minutes = "Whole minutes, 1 to 60.";
-    if (s.environmentId === "") e.environmentId = "Choose an Environment.";
+    if (s.environmentId === "" && s.type !== "nodeHealth") e.environmentId = "Choose an Environment.";
   }
   if (s.type === "logMatch" && s.text.trim() === "") e.text = "Enter the text to count.";
   if (s.type === "requestErrorRate" && s.minRequests.trim() !== "") {
@@ -437,12 +454,13 @@ export function validateRule(s: RuleState, creating: boolean): Record<string, st
 
 /**
  * RuleForm creates a rule owned by owner (a Component or an Application),
- * or edits rule. A built-in rule keeps its condition type; only its
+ * or, with no owner, a platform nodeHealth rule (spec 031), or edits rule. A built-in rule keeps its condition type; only its
  * threshold, severity, channels, interval and whether it's on change.
  */
-export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCancel }: {
-  owner: OwnerRef;
+export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone, onCancel }: {
+  owner: OwnerRef | null;
   envs: Environment[];
+  nodes?: NodeResource[] | undefined;
   channels: ChannelListItem[] | undefined;
   rule?: AlertRule;
   idPrefix: string;
@@ -450,7 +468,8 @@ export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCanc
   onCancel: () => void;
 }) {
   const creating = rule === undefined;
-  const [s, setS] = useState(() => initialState(rule, envs));
+  const platform = owner === null;
+  const [s, setS] = useState(() => initialState(rule, envs, platform));
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
@@ -460,7 +479,7 @@ export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCanc
   const err = (k: string) => (errors[k] ? { error: errors[k] } : {});
 
   const spec: AlertRuleSpec = {
-    ...(builtIn ? {} : { environmentId: s.environmentId }),
+    ...(builtIn || platform ? {} : { environmentId: s.environmentId }),
     condition: toCondition(s),
     severity: s.severity,
     summary: s.summary.trim(),
@@ -471,7 +490,7 @@ export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCanc
     ...incidentSettings(s),
   };
   const request: ApiRequest = creating
-    ? { method: "POST", path: "/v1/alertrules", body: { metadata: { name: s.name.trim(), ownerRefs: [owner] }, spec } }
+    ? { method: "POST", path: "/v1/alertrules", body: { metadata: { name: s.name.trim(), ...(owner ? { ownerRefs: [owner] } : {}) }, spec } }
     : { method: "PUT", path: `/v1/alertrules/${rule.metadata.id}`, body: { metadata: rule.metadata, spec } };
 
   async function submit(e: FormEvent) {
@@ -498,6 +517,7 @@ export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCanc
     requestErrorRate: "Above, % of requests failing",
     requestLatency: "Above, milliseconds",
     traceErrors: "More than, traces with an error",
+    nodeHealth: "",
   };
   return (
     <form className="panel form" onSubmit={submit} noValidate aria-label={creating ? "New alert rule" : `Edit ${rule.metadata.name}`}>
@@ -506,7 +526,7 @@ export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCanc
       <TextField id={id("summary")} label="Summary" hint="The notification's headline, for example “web is using most of its memory”." value={s.summary} maxLength={200} onChange={(e) => update({ summary: e.target.value })} {...err("summary")} />
       <div className="form-row">
         <SelectField id={id("severity")} label="Severity" value={s.severity} onChange={(e) => update({ severity: e.target.value as Severity })} options={severities.map((v) => ({ value: v, label: severityWord[v] }))} />
-        {!builtIn && (
+        {!builtIn && !platform && (
           <SelectField
             id={id("env")}
             label="Environment"
@@ -517,7 +537,20 @@ export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCanc
           />
         )}
       </div>
-      {!builtIn && (
+      {platform && (
+        <SelectField
+          id={id("node")}
+          label="Node"
+          hint="Unhealthy: its agent stopped reporting, or the cluster doesn't report it Ready."
+          value={s.nodeId}
+          onChange={(e) => update({ nodeId: e.target.value })}
+          options={[
+            { value: "", label: "Any joined node (one alert each)" },
+            ...(nodes ?? []).filter((n) => n.status.phase === "Joined" || n.status.phase === "Draining" || n.metadata.id === s.nodeId).map((n) => ({ value: n.metadata.id, label: n.metadata.name })),
+          ]}
+        />
+      )}
+      {!builtIn && !platform && (
         <SelectField
           id={id("type")}
           label="Condition"
@@ -564,9 +597,9 @@ export function RuleForm({ owner, envs, channels, rule, idPrefix, onDone, onCanc
       )}
       {s.type === "logMatch" && <TextField id={id("text")} label="Containing" hint="Plain text, matched as a phrase. Alerts record the count, never the lines." value={s.text} maxLength={200} onChange={(e) => update({ text: e.target.value })} {...err("text")} />}
       <div className="form-row">
-        <TextField id={id("above")} label={aboveLabel[s.type]} inputMode="decimal" value={s.above} onChange={(e) => update({ above: e.target.value })} {...err("above")} />
+        {s.type !== "nodeHealth" && <TextField id={id("above")} label={aboveLabel[s.type]} inputMode="decimal" value={s.above} onChange={(e) => update({ above: e.target.value })} {...err("above")} />}
         {s.type !== "packageDisk" && (
-          <TextField id={id("minutes")} label={s.type === "metric" ? "For, minutes" : "Within, minutes"} inputMode="numeric" value={s.minutes} onChange={(e) => update({ minutes: e.target.value })} {...err("minutes")} />
+          <TextField id={id("minutes")} label={s.type === "nodeHealth" ? "Unhealthy for, minutes" : s.type === "metric" ? "For, minutes" : "Within, minutes"} inputMode="numeric" value={s.minutes} onChange={(e) => update({ minutes: e.target.value })} {...err("minutes")} />
         )}
         {s.type === "requestErrorRate" && (
           <TextField id={id("min-requests")} label="At least, requests" hint="Optional: below this many requests in the window, the rule doesn't fire." inputMode="numeric" value={s.minRequests} onChange={(e) => update({ minRequests: e.target.value })} {...err("minRequests")} />
@@ -758,7 +791,11 @@ export function AlertsPage({ query }: { query: URLSearchParams }) {
   if (severity) params.set("severity", severity);
   const path = `/v1/alerts${params.toString() ? `?${params}` : ""}`;
   const alerts = usePoll((s) => apiList<Alert>(path, s), 15_000, `alerts-${path}`);
-  const builtIn = usePoll(async (s) => (await apiList<AlertRule>("/v1/alertrules", s)).filter((r) => r.spec.builtIn), 60_000, "alerts-builtin");
+  const rules = usePoll((s) => apiList<AlertRule>("/v1/alertrules", s), 60_000, "alerts-rules");
+  const builtIn = rules.data?.filter((r) => r.spec.builtIn);
+  const nodeRules = rules.data?.filter((r) => r.spec.condition.type === "nodeHealth");
+  const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 60_000, "alerts-nodes");
+  const [creatingNodeRule, setCreatingNodeRule] = useState(false);
   const channels = useChannels();
   const rootAccess = usePermissions({});
   const now = useNow();
@@ -766,8 +803,8 @@ export function AlertsPage({ query }: { query: URLSearchParams }) {
   // read. Anything else stays an ID (spec 024 T010).
   const places = usePoll(
     async (s) => {
-      const [comps, envs] = await Promise.all([apiList<Component>("/v1/components", s), apiList<Environment>("/v1/environments", s)]);
-      return new Map<string, string>([...comps, ...envs].map((r) => [r.metadata.id, r.metadata.name] as [string, string]));
+      const [comps, envs, machines] = await Promise.all([apiList<Component>("/v1/components", s), apiList<Environment>("/v1/environments", s), apiList<NodeResource>("/v1/nodes", s).catch(() => [])]);
+      return new Map<string, string>([...comps, ...envs, ...machines].map((r) => [r.metadata.id, r.metadata.name] as [string, string]));
     },
     60_000,
     "alerts-places",
@@ -806,13 +843,36 @@ export function AlertsPage({ query }: { query: URLSearchParams }) {
         <AlertTable alerts={alerts.data} names={places.data ?? new Map()} now={now} onChanged={alerts.refresh} caption="Alerts" />
       )}
       <ApiEquivalent request={{ method: "GET", path }} />
-      {builtIn.data && builtIn.data.length > 0 && (
+      <section className="section" aria-labelledby="alerts-nodes">
+        <div className="pipeline-head">
+          <h2 id="alerts-nodes" className="section-title">
+            Node health
+          </h2>
+          <Guarded allowed={rootAccess.can(alertActions.ruleWrite)} label="New node rule" reason="Your roles at the platform don't allow creating alert rules.">
+            <button type="button" className="button" onClick={() => setCreatingNodeRule(true)} disabled={creatingNodeRule}>
+              New node rule
+            </button>
+          </Guarded>
+        </div>
+        <p className="field-hint">Alerts when a machine stays unhealthy. They work without the observability package.</p>
+        {creatingNodeRule && (
+          <RuleForm idPrefix="node-rule-new" owner={null} envs={[]} nodes={nodes.data} channels={channels.data} onDone={() => (setCreatingNodeRule(false), rules.refresh())} onCancel={() => setCreatingNodeRule(false)} />
+        )}
+        {rules.error ? (
+          <RequestError error={rules.error} what="alert rules" />
+        ) : !nodeRules ? (
+          <LoadingState what="node rules" />
+        ) : (
+          <RuleList idPrefix="node-rule" rules={nodeRules} envNames={new Map()} access={rootAccess} channels={channels.data} owner={null} envs={[]} nodes={nodes.data} onChanged={rules.refresh} />
+        )}
+      </section>
+      {builtIn && builtIn.length > 0 && (
         <section className="section" aria-labelledby="alerts-builtin">
           <h2 id="alerts-builtin" className="section-title">
             Packages' built-in rules
           </h2>
           <p className="field-hint">They go with their package. Change the threshold, silence or turn them off; they can't be deleted.</p>
-          <RuleList idPrefix="builtin-rule" rules={builtIn.data} envNames={new Map()} access={rootAccess} channels={channels.data} owner={{ kind: "ProviderInstance", id: "" }} envs={[]} onChanged={builtIn.refresh} />
+          <RuleList idPrefix="builtin-rule" rules={builtIn} envNames={new Map()} access={rootAccess} channels={channels.data} owner={{ kind: "ProviderInstance", id: "" }} envs={[]} onChanged={rules.refresh} />
         </section>
       )}
     </>

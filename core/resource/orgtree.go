@@ -56,10 +56,14 @@ type EnvironmentSpec struct {
 
 // AvailabilityLevel is the honest, never-silently-upgraded description of
 // what failure protection an Environment actually has (constitution rule
-// 6). Nothing sets this yet in spec 001 -- the field exists so later specs
-// (reconciliation, topology planner) never have to add it as a breaking
-// change.
+// 6). The server sets it (spec 031 T023, the Environment reconciler), with
+// its reason in the EnvironmentConditionHighlyAvailable condition; a
+// client's value is ignored.
 type AvailabilityLevel string
+
+// EnvironmentConditionHighlyAvailable says whether the Environment
+// survives losing a machine, and why not (spec 031 plan decision 14).
+const EnvironmentConditionHighlyAvailable = "HighlyAvailable"
 
 const (
 	AvailabilitySingleInstance AvailabilityLevel = "single-instance"

@@ -33,6 +33,9 @@ type ApprovalHandler struct {
 	// store.ErrNotFound.
 	head func(ctx context.Context, kind resource.Kind, id string) (string, int64, error)
 	now  func() time.Time
+	// nodes checks and previews the node verbs and plan applies (spec
+	// 031); nil refuses them.
+	nodes *approvalNodes
 	// mu serialises requests, so two identical requests can't both create
 	// a pending approval (one serendipd per store).
 	mu sync.Mutex
@@ -94,6 +97,21 @@ func (h *ApprovalHandler) request(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
+	var preview *resource.ApprovalPreview
+	if spec.Action.Verb != resource.ApprovalVerbDelete {
+		if h.nodes == nil {
+			conflict(w, r, fmt.Sprintf("%q can't be requested on this server", spec.Action.Verb))
+			return
+		}
+		if preview, err = h.nodes.preview(ctx, spec.Action); err != nil {
+			if rf, ok := errors.AsType[*deployRefusal](err); ok {
+				WriteProblem(w, rf.status, rf.title, rf.detail, audit.RequestIDFrom(ctx))
+				return
+			}
+			writeStoreErr(w, r, err)
+			return
+		}
+	}
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -106,7 +124,7 @@ func (h *ApprovalHandler) request(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, a := range sameTarget {
 		open := a.Status.Phase == resource.ApprovalPending || a.Status.Phase == resource.ApprovalApproved
-		if open && a.Spec.Action == spec.Action {
+		if open && a.Spec.Action.Equal(spec.Action) {
 			// The same action again gets the one already open, whoever asks:
 			// one open approval per action. A person who could approve an
 			// agent's pending request is answered with it, and can approve
@@ -149,7 +167,7 @@ func (h *ApprovalHandler) request(w http.ResponseWriter, r *http.Request) {
 		evidence = *d
 	}
 	a := resource.Approval{
-		Metadata: resource.Metadata{ID: id.New(), Name: fmt.Sprintf("delete %s/%s", target.Kind, name)},
+		Metadata: resource.Metadata{ID: id.New(), Name: fmt.Sprintf("%s %s/%s", spec.Action.Verb, target.Kind, name)},
 		Spec:     spec,
 		Status: resource.ApprovalStatus{
 			RequestedBy:     requesterOf(ctx, caller),
@@ -159,6 +177,7 @@ func (h *ApprovalHandler) request(w http.ResponseWriter, r *http.Request) {
 			TargetVersion:   version,
 			OwnerChain:      chain,
 			BlastRadius:     radius,
+			Preview:         preview,
 		},
 	}
 	if needsPerson {

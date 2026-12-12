@@ -1,0 +1,6 @@
+2026-12-12T12:04:42Z
+k3s-server VmRSS:	 1511312 kB
+serendipd VmRSS:	 42192 kB
+serendip-agent VmRSS:	 12836 kB
+Mem:            7707        3355         646           9        4019        4351
+VmRSS:	   14296 kB

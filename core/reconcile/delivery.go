@@ -603,6 +603,17 @@ func (d *DeliveryLoop) message(ctx context.Context, it pendingItem) notify.Messa
 			m.Detail = s
 		}
 	}
+	// A Node's Alert names its Node: no Component or Environment does.
+	// One whose record is gone is named by its ID.
+	if a.Spec.NodeID != "" {
+		name := a.Spec.NodeID
+		if d.s.Nodes != nil {
+			if n, err := d.s.Nodes.Get(ctx, a.Spec.NodeID); err == nil {
+				name = n.Metadata.Name
+			}
+		}
+		m.Detail = strings.TrimSuffix("Node "+name+": "+m.Detail, ": ")
+	}
 	if it.d.Event == resource.DeliveryEventResolved {
 		// The resolution replies to the firing in the same thread.
 		for _, x := range a.Status.Deliveries {

@@ -13,6 +13,7 @@ const nav: Array<{ label: string; to?: string }> = [
   { label: "Approvals", to: "/approvals" },
   { label: "Costs", to: "/costs" },
   { label: "Platform", to: "/platform" },
+  { label: "Nodes", to: "/nodes" },
   { label: "Packages", to: "/packages" },
   { label: "Settings", to: "/settings/notifications" },
   // Shown so the shape of the product is honest, never as a working link

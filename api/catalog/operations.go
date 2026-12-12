@@ -1,6 +1,10 @@
 package catalog
 
-import "strings"
+import (
+	"cmp"
+	"slices"
+	"strings"
+)
 
 // kind is a resource kind the API serves, with its collection path.
 type kind struct {
@@ -12,6 +16,15 @@ type kind struct {
 	// CLI is the command group, when it isn't Path (spec 024: channels,
 	// smtp). Words are separated by spaces (spec 030: cost expense).
 	CLI string
+	// Verbs are the generic operations the kind has, of list, get,
+	// create, update and delete; nil is all five (spec 031: invitations
+	// and plans have no generic updates or deletes).
+	Verbs []string
+}
+
+// has reports whether k has the generic operation verb.
+func (k kind) has(verb string) bool {
+	return k.Verbs == nil || slices.Contains(k.Verbs, verb)
 }
 
 // cli is k's command, followed by verb.
@@ -24,32 +37,38 @@ func (k kind) cli(verb string) []string {
 
 // kinds mirrors api's resourcePaths; the parity test checks they agree.
 var kinds = []kind{
-	{"Organization", "organizations", false, ""},
-	{"Team", "teams", false, ""},
-	{"Project", "projects", false, ""},
-	{"Environment", "environments", false, ""},
-	{"Site", "sites", false, ""},
-	{"Cluster", "clusters", false, ""},
-	{"Node", "nodes", false, ""},
-	{"Application", "applications", true, ""},
-	{"Component", "components", true, ""},
-	{"Capability", "capabilities", false, ""},
-	{"Provider", "providers", false, ""},
-	{"ProviderInstance", "provider-instances", false, ""},
+	{"Organization", "organizations", false, "", nil},
+	{"Team", "teams", false, "", nil},
+	{"Project", "projects", false, "", nil},
+	{"Environment", "environments", false, "", nil},
+	{"Site", "sites", false, "", nil},
+	{"Cluster", "clusters", false, "", nil},
+	// Spec 031 (plan decision 16): node, like node invite.
+	{"Node", "nodes", false, "node", nil},
+	{"Application", "applications", true, "", nil},
+	{"Component", "components", true, "", nil},
+	{"Capability", "capabilities", false, "", nil},
+	{"Provider", "providers", false, "", nil},
+	{"ProviderInstance", "provider-instances", false, "", nil},
 	// Incidents are worked by agents too (spec 028 scope 12): reading,
 	// commenting and changing status; a delete needs a person.
-	{"Incident", "incidents", true, ""},
-	{"AlertRule", "alertrules", true, ""},
-	{"NotificationChannel", "notificationchannels", false, "channels"},
-	{"SMTPServer", "smtpservers", false, "smtp"},
-	{"Volume", "volumes", false, ""},
-	{"Secret", "secrets", true, ""},
-	{"Deployment", "deployments", true, ""},
-	{"Template", "templates", true, ""},
+	{"Incident", "incidents", true, "", nil},
+	{"AlertRule", "alertrules", true, "", nil},
+	{"NotificationChannel", "notificationchannels", false, "channels", nil},
+	{"SMTPServer", "smtpservers", false, "smtp", nil},
+	{"Volume", "volumes", false, "", nil},
+	{"Secret", "secrets", true, "", nil},
+	{"Deployment", "deployments", true, "", nil},
+	{"Template", "templates", true, "", nil},
 	// Spec 030: expenses (Owner at / to write) and budgets, with the
 	// commands plan decision 20 names.
-	{"Expense", "expenses", false, "cost expense"},
-	{"Budget", "budgets", false, "budget"},
+	{"Expense", "expenses", false, "cost expense", nil},
+	{"Budget", "budgets", false, "budget", nil},
+	// Spec 031 (plan decision 16): invitations are created and revoked,
+	// plans only read; an apply is an approval.
+	// An invitation's create is nodeOperations' joininvitations_create.
+	{"JoinInvitation", "joininvitations", false, "node invite", []string{"list", "get"}},
+	{"TopologyPlan", "topologyplans", false, "plan", []string{"list", "get"}},
 }
 
 // KindPaths maps each kind's name to its collection path, for the parity
@@ -152,6 +171,9 @@ func crud(k kind) []Operation {
 			Method:  "DELETE", Path: "/v1/" + k.Path + "/{id}",
 			Params: []Param{id(what), cascadeParam}, Hints: Hints{Destructive: true, Idempotent: true}},
 	}
+	ops = slices.DeleteFunc(ops, func(op Operation) bool {
+		return !k.has(op.Name[strings.LastIndexByte(op.Name, '_')+1:])
+	})
 	if path, ok := secretEnvPath[k.Name]; ok {
 		for _, i := range []int{2, 3} {
 			ops[i].Params = append(ops[i].Params, secretEnvParams...)
@@ -270,12 +292,14 @@ var operations = func() []Operation {
 			Summary: "One approval, with its decision and what it removed", Method: "GET", Path: "/v1/approvals/{id}",
 			Params: []Param{approvalID}, Hints: Hints{ReadOnly: true}},
 		Operation{Name: "approvals_request", CLI: []string{"approvals", "request"}, MCP: true,
-			Summary: "Ask for a delete that needs a person's approval. A person decides it; the requester never can",
+			Summary: "Ask for a delete, a Node's drain or remove, or a topology plan's apply, that needs a person's approval. A person decides it; the requester never can",
 			Method:  "POST", Path: "/v1/approvals",
 			Params: []Param{
-				{Name: "kind", In: InField, Required: true, Enum: approvableKinds(), Description: "Kind of the resource to delete"},
-				{Name: "id", In: InField, Required: true, Description: "ID of the resource to delete"},
-				{Name: "cascade", In: InField, Type: Boolean, Description: "Also delete everything it owns"},
+				{Name: "verb", In: InField, Enum: requestVerbs, Description: "What to do; delete when omitted. drain and remove name a Node, apply a TopologyPlan"},
+				{Name: "kind", In: InField, Required: true, Enum: approvableKinds(), Description: "Kind of the resource"},
+				{Name: "id", In: InField, Required: true, Description: "ID of the resource"},
+				{Name: "cascade", In: InField, Type: Boolean, Description: "A delete's: also delete everything it owns"},
+				acknowledgeVolumes,
 				{Name: "reason", In: InField, Description: "Why; required when a person must decide"},
 			},
 			body: approvalRequestBody},
@@ -474,6 +498,7 @@ var operations = func() []Operation {
 	}
 	ops = append(ops, incidentOperations()...)
 	ops = append(ops, investigationOperations()...)
+	ops = append(ops, nodeOperations()...)
 	return append(ops, conversationOperations()...)
 }()
 
@@ -636,15 +661,57 @@ func alertingOperations() []Operation {
 // approvalRequestBody nests the flat arguments into the API's ApprovalSpec.
 // Request has checked their types and that kind and id are there.
 func approvalRequestBody(args map[string]any) (any, error) {
-	action := map[string]any{"verb": "delete", "target": map[string]any{"kind": args["kind"], "id": args["id"]}}
+	verb, _ := args["verb"].(string)
+	return approvalBody(cmp.Or(verb, "delete"), args["kind"], args)
+}
+
+// requestVerbs are the verbs approvals_request asks for. A join isn't
+// one: an assistant doesn't choose a machine's role (node approve-join
+// on the CLI, a person's).
+var requestVerbs = []string{"delete", "drain", "remove", "apply"}
+
+var acknowledgeVolumes = Param{Name: "acknowledgeVolumes", In: InField, Repeat: true,
+	Description: "A remove's: each volume whose data lives only on the Node's disk and is lost with it, by the volume's name, unique in the cluster (the remove is refused until all are named)"}
+
+// approvalBody nests an approval request's flat arguments into the API's
+// ApprovalSpec, for verb on a resource of kind.
+func approvalBody(verb string, kind any, args map[string]any) (any, error) {
+	action := map[string]any{"verb": verb, "target": map[string]any{"kind": kind, "id": args["id"]}}
 	if c, _ := args["cascade"].(bool); c {
 		action["cascade"] = true
+	}
+	for _, f := range []string{"role", "address", "acknowledgeVolumes"} {
+		if v, ok := args[f]; ok {
+			action[f] = v
+		}
 	}
 	body := map[string]any{"action": action}
 	if r, _ := args["reason"].(string); r != "" {
 		body["reason"] = r
 	}
 	return body, nil
+}
+
+// invitationBody nests node invite create's flags into a JoinInvitation.
+func invitationBody(args map[string]any) (any, error) {
+	spec := map[string]any{}
+	for _, f := range []string{"role", "note", "expiresAt"} {
+		if v, ok := args[f]; ok {
+			spec[f] = v
+		}
+	}
+	body := map[string]any{"spec": spec}
+	if n, ok := args["name"]; ok {
+		body["metadata"] = map[string]any{"name": n}
+	}
+	return body, nil
+}
+
+// approvalShortcut is the body of a CLI command that asks for one verb
+// on one kind (spec 031: node drain <id> is approvals request --verb
+// drain --kind Node --id <id>).
+func approvalShortcut(verb, kind string) func(map[string]any) (any, error) {
+	return func(args map[string]any) (any, error) { return approvalBody(verb, kind, args) }
 }
 
 func underscore(s string) string {
@@ -699,6 +766,20 @@ var excluded = func() map[string]Exclusion {
 		e["POST /v1/incidents/{id}/investigations/{iid}/"+verb] = Exclusion{CLI: runnerOnly, MCP: runOnly}
 	}
 	investigationExclusions(e)
+	// A node's agent's own routes (spec 031 plan decisions 3 and 6): only
+	// the machine's agent calls them, with its node credential.
+	const nodeAgentOnly = "a node's agent calls it with its node credential; a person or an assistant never does (the API refuses them)"
+	for _, r := range []string{
+		"POST /v1/agent/nodes/{id}/heartbeat",
+		"POST /v1/agent/nodes/{id}/report",
+		"GET /v1/agent/nodes/{id}/operations",
+		"POST /v1/agent/nodes/{id}/operations/{opId}/claim",
+		"POST /v1/agent/nodes/{id}/operations/{opId}/progress",
+		"POST /v1/agent/nodes/{id}/operations/{opId}/result",
+	} {
+		e[r] = Exclusion{CLI: nodeAgentOnly, MCP: nodeAgentOnly}
+	}
+	nodeExclusions(e)
 	for _, k := range kinds {
 		if k.AI {
 			continue
@@ -710,9 +791,93 @@ var excluded = func() map[string]Exclusion {
 		case "Expense", "Budget":
 			reason = costWrites
 		}
-		for _, r := range []string{"POST /v1/" + k.Path, "PUT /v1/" + k.Path + "/{id}", "DELETE /v1/" + k.Path + "/{id}"} {
-			e[r] = Exclusion{MCP: reason}
+		for verb, r := range map[string]string{"create": "POST /v1/" + k.Path, "update": "PUT /v1/" + k.Path + "/{id}", "delete": "DELETE /v1/" + k.Path + "/{id}"} {
+			if k.has(verb) {
+				e[r] = Exclusion{MCP: reason}
+			}
 		}
 	}
 	return e
 }()
+
+// nodeOperations are spec 031's node actions beyond the generic reads
+// (plan decision 16). Joins, drains, removes and plan applies are
+// approval requests: on the CLI each has its own command, and on MCP
+// approvals_request asks for drains, removes and applies.
+func nodeOperations() []Operation {
+	node := id("Node")
+	// byPosition is an approval shortcut's target: in the request's
+	// body, given like a path parameter.
+	byPosition := func(what string) Param {
+		return Param{Name: "id", In: InField, Required: true, Positional: true, Description: what + " ID"}
+	}
+	reason := Param{Name: "reason", In: InField, Description: "Why; required when a person must decide"}
+	return []Operation{
+		{Name: "nodes_cordon", CLI: []string{"node", "cordon"},
+			Summary: "Cordon a joined Node: no new pods land on it. Audited, no approval (uncordon undoes it). Only an Owner at /",
+			Method:  "POST", Path: "/v1/nodes/{id}/cordon", Params: []Param{node}, Hints: Hints{Idempotent: true}},
+		{Name: "nodes_uncordon", CLI: []string{"node", "uncordon"},
+			Summary: "Uncordon a joined Node: pods may land on it again. Only an Owner at /",
+			Method:  "POST", Path: "/v1/nodes/{id}/uncordon", Params: []Param{node}, Hints: Hints{Idempotent: true}},
+		{Name: "nodes_revoke_credential", CLI: []string{"node", "revoke-credential"},
+			Summary: "Revoke a Node's agent credential: its agent's next call is refused. Only an Owner at /",
+			Method:  "POST", Path: "/v1/nodes/{id}/revokeCredential", Params: []Param{node}, Hints: Hints{Destructive: true, Idempotent: true}},
+		{Name: "nodes_approve_join", CLI: []string{"node", "approve-join"},
+			Summary: "Let a machine that asked to join do so, as a controlPlane member or a worker, on the address the cluster reaches it at (node get shows its report and the recommended role). Recorded as an Approval, decided at once for an Owner at /",
+			Method:  "POST", Path: "/v1/approvals",
+			Params: []Param{byPosition("Node"),
+				{Name: "role", In: InField, Required: true, Enum: []string{"controlPlane", "worker"}, Description: "What it joins as"},
+				{Name: "address", In: InField, Required: true, Description: "The IP address the cluster reaches it at"},
+				reason},
+			body: approvalShortcut("join", "Node")},
+		{Name: "nodes_reject_join", CLI: []string{"node", "reject-join"},
+			Summary: "Turn down a machine's join request: nothing is installed on it, its agent's credential is refused, and a pending join approval is rejected with it. Only an Owner at /",
+			Method:  "POST", Path: "/v1/nodes/{id}/rejectJoin",
+			Params: []Param{node, {Name: "comment", In: InField, Description: "Why, recorded with the decision"}}, Hints: Hints{Idempotent: true}},
+		{Name: "nodes_drain", CLI: []string{"node", "drain"},
+			Summary: "Move every pod off a joined Node, and keep it cordoned. Recorded as an Approval with what it moves; decided at once for an Owner at /, otherwise a person decides",
+			Method:  "POST", Path: "/v1/approvals", Params: []Param{byPosition("Node"), reason},
+			body: approvalShortcut("drain", "Node"), Hints: Hints{Destructive: true}},
+		{Name: "nodes_remove", CLI: []string{"node", "remove"},
+			Summary: "Take a Node out of the cluster and uninstall the cluster from its machine. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides",
+			Method:  "POST", Path: "/v1/approvals", Params: []Param{byPosition("Node"), acknowledgeVolumes, reason},
+			body: approvalShortcut("remove", "Node"), Hints: Hints{Destructive: true}},
+		{Name: "topologyplans_apply", CLI: []string{"plan", "apply"},
+			Summary: "Run a proposed topology plan's steps in order. Recorded as an Approval; decided at once for an Owner at /, otherwise a person decides",
+			Method:  "POST", Path: "/v1/approvals", Params: []Param{byPosition("TopologyPlan"), reason},
+			body: approvalShortcut("apply", "TopologyPlan")},
+		{Name: "joininvitations_create", CLI: []string{"node", "invite", "create"},
+			Summary: "Create a join invitation and print the one-line command that enrols a new machine with it. The code is shown only now; it works once, until it expires",
+			Method:  "POST", Path: "/v1/joininvitations",
+			Params: []Param{
+				{Name: "name", In: InField, Description: "A name for it; invitation-<time> when omitted"},
+				{Name: "role", In: InField, Enum: []string{"controlPlane", "worker"}, Description: "The role you expect the machine to take, shown to whoever approves its join (the approval decides)"},
+				{Name: "note", In: InField, Description: "A note shown with the join request, such as where the machine is"},
+				{Name: "expiresAt", In: InField, Description: "When it stops working, as RFC 3339 such as 2026-12-08T18:00:00Z; an hour from now when omitted, at most a day"},
+			},
+			body: invitationBody},
+		{Name: "joininvitations_revoke", CLI: []string{"node", "invite", "revoke"},
+			Summary: "Revoke an active join invitation: its code is refused from now on",
+			Method:  "POST", Path: "/v1/joininvitations/{id}/revoke", Params: []Param{id("JoinInvitation")}, Hints: Hints{Idempotent: true}},
+		{Name: "availability_get", CLI: []string{"availability"}, MCP: true,
+			Summary: "The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, and what that makes of every Environment; unknown names what couldn't be read",
+			Method:  "GET", Path: "/v1/availability", Hints: Hints{ReadOnly: true}},
+	}
+}
+
+// nodeExclusions are the node actions left off MCP: an assistant reads
+// nodes, invitations and plans, and asks for drains, removes and applies
+// through approvals_request (spec 031 plan decision 16).
+func nodeExclusions(e map[string]Exclusion) {
+	const nodeActions = "node actions are a person's, on the CLI or the console; an assistant reads nodes and asks for a drain or remove through approvals_request"
+	e["POST /v1/joininvitations"] = Exclusion{MCP: "the answer is an invitation's code, a credential, which no MCP tool returns (spec 031 plan decision 16, like a Secret's value)"}
+	for _, r := range []string{
+		"POST /v1/nodes/{id}/cordon",
+		"POST /v1/nodes/{id}/uncordon",
+		"POST /v1/nodes/{id}/revokeCredential",
+		"POST /v1/nodes/{id}/rejectJoin",
+		"POST /v1/joininvitations/{id}/revoke",
+	} {
+		e[r] = Exclusion{MCP: nodeActions}
+	}
+}
