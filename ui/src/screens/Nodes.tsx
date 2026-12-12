@@ -688,12 +688,22 @@ export function NodeDetail({ id }: { id: string }) {
   const p = phaseWords(n);
   const h = healthWords(n);
   const joined = s.phase === "Joined";
+  // A failed join leaves a Node only removal can clear (its message says
+  // so); the server takes a Failed Node's remove like a Joined one's.
+  const failed = s.phase === "Failed";
   const refuseRemove = removeRefusal(n);
   const refuseDrain = drainRefusal(n);
   const why = reason.trim() ? { reason: reason.trim() } : {};
   const acks = volumes.split(/[\s,]+/).filter(Boolean);
   const done = () => (setOpen(undefined), setReason(""), setVolumes(""), node.refresh());
   const toApproval = (a: Approval) => navigate(`/approvals/${enc(a.metadata.id)}`);
+  const removeButton = (
+    <Guarded allowed={refuseRemove ? false : access.can(nodeActions.remove)} label="Remove" reason={refuseRemove ?? noAccess}>
+      <button type="button" className="button" onClick={() => setOpen("remove")} disabled={open !== undefined}>
+        Remove
+      </button>
+    </Guarded>
+  );
 
   return (
     <>
@@ -706,7 +716,7 @@ export function NodeDetail({ id }: { id: string }) {
           </span>
         }
         actions={
-          joined && (
+          (joined && (
             <>
               {isCordoned(n) ? (
                 <Guarded allowed={access.can(nodeActions.uncordon)} label="Uncordon" reason={noAccess}>
@@ -726,13 +736,10 @@ export function NodeDetail({ id }: { id: string }) {
                   Drain
                 </button>
               </Guarded>
-              <Guarded allowed={refuseRemove ? false : access.can(nodeActions.remove)} label="Remove" reason={refuseRemove ?? noAccess}>
-                <button type="button" className="button" onClick={() => setOpen("remove")} disabled={open !== undefined}>
-                  Remove
-                </button>
-              </Guarded>
+              {removeButton}
             </>
-          )
+          )) ||
+          (failed && removeButton)
         }
         meta={<UpdatedLine at={node.updatedAt} now={now} />}
       />
