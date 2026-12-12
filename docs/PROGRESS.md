@@ -13,7 +13,7 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why).
 
-Last updated: 2026-12-12 evening (spec 031's T028: criteria 21, 22 done, the L480 alone again; F9/F7/F8/F10 left; then 031 T027/T029, 037 T010)
+Last updated: 2026-12-12 evening (spec 031's T028: criteria 21, 22 done, the L480 alone again; F10 fixed; F9/F7/F8 left; then 031 T027/T029, 037 T010)
 
 ## Current phase
 
@@ -182,12 +182,12 @@ etcd, joins are verified from the cluster's side.
   before), `4544d9e` (F11: a stopped demotion leaves a worker record;
   removal takes the role from the cluster; the L480 doesn't run it yet).
   The L480 lost power mid-demotion (14:26–14:49): the plan Failed though
-  the cluster reached the planned state (F10, open). #527's join half: `f7993d7` (Closes #527 when 031 merges).
+  the cluster reached the planned state (F10, fixed after: a failed join
+  looks for the machine for 5 min, RP-196). #527's join half: `f7993d7` (Closes #527 when 031 merges).
   Deleted at the user's request: the t029 seed Project.
   **Next in T028:** F9 (a Node should say when its machine's address
   changed), decide F7 (no plan promotes joined workers), F8 (small
-  preview and wording items, two more found) and F10 (re-check a step's
-  end state once the primary is back, instead of failing it). Then T027's
+  preview and wording items, two more found). Then T027's
   write-up (risk register), T029, 037's T010.
   **Node pools** (platform and application workers, F7's promotion of
   joined workers): added to the PRD as a proposed spec (the user,
