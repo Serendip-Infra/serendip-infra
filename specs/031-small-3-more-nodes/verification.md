@@ -217,7 +217,9 @@ Detail and raw readings: `profiles/small-3/bench/results/2026-12-12-l480/`.
   cost is bounded ("a few hundred MiB at most"), not exact.
 - Seen in passing: `kubectl` (K3s's) as the `serendip` user warns that
   it can't read `/etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`
-  (root-only); harmless, the kubeconfig is used.
+  (root-only); harmless, the kubeconfig is used. Fixed `5244624`: the
+  agent writes it 0644 (it holds no secret). The L480's existing file
+  stays 0600 until changed by hand.
 
 ## T028: Final run on the L480 (2026-12-12)
 
