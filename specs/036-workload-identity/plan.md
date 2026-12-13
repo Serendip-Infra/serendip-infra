@@ -1,0 +1,474 @@
+# Plan: Spec 036, Workload identity
+
+Status: Draft, 2026-12-13. Waiting for the user's approval.
+
+Spec: `spec.md` (approved 2026-12-13). Epic #382.
+
+## Research (2026-12-13, oss-researcher; T001 checks it live)
+
+**OpenBao 2.7.x Kubernetes auth.**
+- It is turned on with `sys/auth/kubernetes`.
+- With OpenBao in the cluster, the config needs only
+  `kubernetes_host=https://kubernetes.default.svc`. OpenBao then reviews
+  tokens with its own pod's ServiceAccount token and CA, which it
+  re-reads. That ServiceAccount needs a ClusterRoleBinding to
+  `system:auth-delegator`.
+- A role (`auth/kubernetes/role/<name>`) binds exact ServiceAccount
+  names and namespaces. It also takes an `audience` (the `aud` claim
+  must match), `token_policies` and `token_ttl`.
+- The issuer isn't checked by default (`disable_iss_validation` is true
+  on new mounts).
+- A token of a deleted pod fails TokenReview. An OpenBao token already
+  issued lives until its TTL ends.
+
+**Policies.** One explicit ACL policy per role, listing
+`<mount>/data/<path>` with `read`, is the simplest and the easiest to
+audit. Templated policies would need entity metadata and would widen
+the blast radius of a mistake. No limit on the number of roles or
+policies is documented.
+
+**Secrets Store CSI driver plus `openbao-csi-provider`.**
+- The provider is v2.0.3 (2026-07-29), maintained, with releases about
+  every quarter.
+- Its SecretProviderClass (`provider: openbao`) takes `roleName`,
+  `baoAddress` (renamed from `vaultAddress` in 2.0.0) and `objects`
+  (`objectName`, `secretPath`, `secretKey`).
+- It signs in as the pod's own ServiceAccount.
+- The driver runs one DaemonSet (three containers per node), and the
+  provider runs another (one container).
+- Rotation (`enableSecretRotation`, poll every 2 m by default) is off
+  by default and marked alpha. Each cycle makes one OpenBao read per
+  mounted pod.
+- `syncSecret` is off by default.
+- Not documented, so T001 checks them: compatibility with K8s 1.36,
+  RSS, the token audience the driver requests, whether plain HTTP works
+  for `baoAddress`, and K3s's kubelet path.
+
+**OpenChoreo 1.3.1.**
+- A component type can render any kind, and there is no allow-list.
+  Pod fields can be made conditional with `${cond ? x : oc_omit()}`.
+  An absent key renders nothing, so the output can stay byte-identical
+  when a feature is off.
+- The release hash includes the whole component type spec, so any
+  change to the type makes new releases. A release pins its type
+  snapshot, which is why spec 026 needed `releaseTakesSecretEnv`.
+- The data-plane cluster agent may write ServiceAccounts but not
+  `secretproviderclasses`.
+- A rendered object whose kind isn't in the controller's known list can
+  be orphaned if a status update fails.
+- OpenChoreo has nothing built in for workload identity or CSI mounts.
+  Its `files` with `secretKeyRef` need External Secrets Operator, which
+  Serendip doesn't install.
+
+**This repo** (code map, 2026-12-13):
+- Nothing reconciles when a role assignment changes. The policy engine
+  only drops its cache.
+- Deleting a resource leaves the role assignments scoped to it, or made
+  to it, in place; they then grant nothing.
+- No network policy covers `serendip-system`.
+- `serendipd` uses OpenBao's root token for everything, through the API
+  server's service proxy.
+- Packages have no list of their users.
+
+## Decisions
+
+### 1. The identity is a field on the Deployment (spec open question 5)
+
+- `DeploymentSpec.Identity` is `{type: "SystemAssigned" | "None"}`. It
+  is absent or `None` by default.
+- `DeploymentStatus.Identity` is `{principalId, serviceAccount}`.
+  - Azure analogue: `identity { type = "SystemAssigned" }` and
+    `principal_id`.
+- **The principal ID is a new UUIDv7, made by the handler** when a
+  create or update turns the identity on. The handler writes it into
+  the status of the same write, so it's in that write's answer (spec
+  "Fit" 2).
+- Turning the identity off and on again gives a new ID, as in Azure. So
+  an old assignment can never come back to life.
+- The principal is `{type: "workload", id: <principalId>}`.
+  - A workload never calls Serendip's API, so it never authenticates
+    to Serendip and has no audit actor of its own.
+  - It exists only to be named in role assignments.
+- **Why a field, not a resource:** a resource would need its own
+  lifecycle, delete approval and graph node, for something that lives
+  and dies with one Deployment. A user-assigned identity (spec: out)
+  would be the resource kind, later.
+
+### 2. Which roles a workload may hold, and where
+
+- `core/policy` gets `WorkloadAssignableRoles`, a list holding only
+  Secrets User (spec "Fit" 1).
+- `Engine.CheckAssign` refuses any other role for a `workload`
+  principal with 400 (`ErrNotAssignable`), the way the node rule does.
+- The handler then checks the following:
+  - **The principal must be live:** a Deployment whose status holds
+    this `principalId` with the identity on. Otherwise the answer is
+    422.
+  - **The scope must be in reach:** the Deployment's Project, a scope
+    inside it, or a scope on the Project's path above it. Otherwise the
+    answer is 422. This reuses `inProject`'s ancestor walk.
+- **What an assignment covers is cut to reach.** An assignment at `/`
+  covers the Secrets at `/` and in the Deployment's own Project, never
+  another Project's.
+  - The reconciler only checks candidate Secrets in reach (decision 4),
+    so this needs no extra rule.
+  - The docs say plainly that this is narrower than an Azure
+    assignment at a management group.
+- Making an assignment still needs User Access Administrator or Owner
+  at the scope (403, audited), unchanged.
+
+### 3. The pod's credential (spec open question 1)
+
+- **One ServiceAccount per Deployment with an identity:**
+  `<component>-identity`, in the data-plane namespace that the
+  ProjectReleaseBinding reports.
+  - It sets `automountServiceAccountToken: false`.
+  - The application provider server-side applies it directly, as it
+    does `<component>-secret-env`, not through the component type. That
+    needs no RBAC change for OpenChoreo, and Serendip owns its clean-up.
+- **The component type gains one `environmentConfigs` property,
+  `serendipIdentity {serviceAccount, role, files}`.** When
+  `serviceAccount` is set, the pod gets the following:
+  - `serviceAccountName`.
+  - A projected token volume: audience `serendip-secrets`, 1 h expiry,
+    at `/var/run/secrets/serendip/identity/token`.
+  - Environment variables:
+
+    | Variable | Value |
+    |---|---|
+    | `SERENDIP_IDENTITY_TOKEN_FILE` | the token path |
+    | `SERENDIP_SECRETS_ADDR` | `http://openbao.serendip-system.svc:8200` |
+    | `SERENDIP_SECRETS_AUTH_PATH` | `auth/kubernetes/login` |
+    | `SERENDIP_SECRETS_ROLE` | the role name |
+    | `BAO_ADDR` | the same address, so OpenBao's and Vault's standard clients work unchanged |
+
+  - When it's unset, every one of these is `oc_omit()`. T001 checks
+    that the rendered output is byte-identical to today's.
+- **No pod gets a mounted API-server token that it didn't have
+  before.** The projected token's audience is `serendip-secrets`, so it
+  can't be used against the Kubernetes API.
+- **A release from before this spec ignores the property** (as in spec
+  026). The provider checks the release's type snapshot
+  (`releaseTakesIdentity`). It reports `IdentityReady=False`
+  `NeedsNewRelease` and applies nothing that depends on the property.
+- **Future capabilities reuse this sign-in** (spec "Fit" 4). Their
+  roles add paths to the same OpenBao role's policy (decision 4). An
+  engine that wants the pod's token directly gets a second projected
+  token with its own audience, never this one.
+
+### 4. Access in the Secrets provider (spec open questions 2 and 6)
+
+- **At setup, the OpenBao deployer:**
+  - adds ServiceAccount `openbao`, which the StatefulSet uses (this
+    rolls OpenBao once, and spec 026's re-unseal covers it);
+  - adds the ClusterRoleBinding `serendip-openbao-tokenreview` to
+    `system:auth-delegator`;
+  - turns on the Kubernetes auth method at `auth/kubernetes`, if it's
+    missing;
+  - writes its config: only `kubernetes_host`. Every step is
+    idempotent.
+- **Per Deployment with an identity:**
+  - an ACL policy `serendip-wl-<principalId>`;
+  - a role `serendip-wl-<principalId>`:
+    - bound to exactly the ServiceAccount and namespace;
+    - `audience=serendip-secrets`;
+    - `token_policies` = the policy;
+    - `token_ttl` 15 m, `token_max_ttl` 1 h.
+- **Core works out grants, and the provider works out paths** (spec
+  "Fit" 3).
+  - `DeploymentReconciler` lists the Secrets in reach. For each, it asks
+    the policy engine whether the workload principal holds
+    `serendip/secrets/value/read` there.
+  - The result is a sorted `[]WorkloadGrant{Capability: "secrets",
+    ResourceID, Access: "read"}`.
+  - A new optional interface on the Secrets provider,
+    `WorkloadAccessProvider`, takes it: `EnsureWorkloadAccess(ctx,
+    WorkloadAccess{Name, Namespace, ServiceAccount, Audience, Grants})`,
+    `DeleteWorkloadAccess` and `WorkloadAccessVersion`.
+  - The OpenBao provider maps each grant to
+    `secret/data/<storageKey>` and writes the policy and role.
+  - A later capability adds its own grant kinds and paths, not a new
+    mechanism.
+- **Idempotent** (criterion 11). The reconciler hashes the grants and
+  the binding into `status.identity.accessVersion`. Each resync, the
+  provider reads the policy and the role back (two OpenBao GETs) and
+  writes only on a difference. That also repairs a hand edit or a
+  rebuilt OpenBao.
+- **When a change arrives** (spec open question 6):
+  - The engine's bus subscription for `RoleAssignment` events also
+    enqueues the Deployment whose `principalId` the assignment names.
+  - Creating or deleting a Secret enqueues the identity Deployments
+    that the Secret is in reach of.
+  - Both reach OpenBao within one pass, and the 30 s resync is the
+    backstop.
+- **Where an application finds a Secret.** `SecretStatus` gains
+  `providerPath`, set by `SecretReconciler` (for OpenBao,
+  `secret/data/<storageKey>`). The API, CLI and console show it, so an
+  application knows what to read (spec item 5). It names a location,
+  never a value.
+
+### 5. Secret files (spec items 4 and 6–8)
+
+- **Shape:**
+  - `ComponentSpec.SecretFiles` is `{mountPath, files[{name, secret,
+    key}]}`.
+  - `DeploymentOverrides.SecretFiles` replaces or adds files by `name`.
+    Spec 020's rule holds: promotion never carries overrides.
+  - `mountPath` is absolute. It defaults to `/etc/serendip/secrets` and
+    can't be under `/var/run/secrets`.
+  - A `name` is a file name (`[A-Za-z0-9._-]`, no `..`). There are at
+    most 32 files.
+- **The reach rule (422) applies, with no Secrets role needed from the
+  person** (spec item 8). The 403 check in `secretEnvChecker` is for
+  variables only.
+- **Delivery:**
+  - The application provider applies one SecretProviderClass,
+    `<component>-secret-files`, in the data-plane namespace.
+    - `provider: openbao`, the role, and `baoAddress`.
+    - Each object is `{objectName: name, secretPath, secretKey: key}`.
+    - `syncSecret` is never set.
+  - `serendipIdentity.files` puts a CSI inline volume (driver
+    `secrets-store.csi.k8s.io`, read-only) on the pod at `mountPath`.
+  - Serendip applies the SecretProviderClass, not OpenChoreo: no RBAC
+    change and no orphan risk.
+- **Status and Ready.** `SecretFilesDelivered` is checked in this
+  order:
+
+  | Reason | Meaning |
+  |---|---|
+  | `IdentityOff` | the identity isn't on |
+  | `PackageNotInstalled` | the secret-files package isn't installed |
+  | `NotAuthorized` | the workload has no grant on the Secret; the condition names it |
+  | `NotFound` | the Secret doesn't exist |
+  | `SecretHasNoValue` | the Secret has no value |
+  | `KeyNotFound` | the key isn't in the value |
+  | `ProviderNotReady` | the Secrets capability isn't ready |
+  | `NeedsNewRelease` | the running release predates this spec |
+  | `MountFailed` | the pod's `FailedMount` event; the condition carries the event's reason, never its message, which could echo a path |
+  | `Delivered` | the files are in place |
+
+  - The key checks reuse spec 026's in-memory read. The value is read
+    only when the references or the Secret's `lastSyncedAt` change, and
+    it is dropped at once.
+  - A Deployment with file references isn't Ready unless the condition
+    is True.
+- **Rotation (spec item 6).** The package turns on the driver's
+  rotation with a 2 m poll.
+  - A new value reaches the file within 2 m plus a kubelet sync, with
+    no roll.
+  - `status.secretFiles.valueChangedAt` records when a named Secret's
+    value last changed (from `OnValueWritten`). The condition message
+    says "files refresh within 2 m of a change".
+  - This uses the driver's alpha feature (risk below). The fallback,
+    rolling the pods like spec 026's annotation, stays one switch away.
+
+### 6. The `secretfiles` package (spec item 4, "Fit" 5)
+
+- **What it installs:** the Secrets Store CSI driver and
+  `openbao-csi-provider`, at versions pinned in T001.
+  - They go into namespace `serendip-secretfiles`, with
+    `syncSecret=false`, `enableSecretRotation=true` and
+    `rotationPollInterval=2m`.
+  - They are installed with Helm, through the existing shell-out (ADR
+    0010).
+- **Declaration:** in `packageCatalogue`, with `Requirements` measured
+  on the L480 in T011. Its namespace joins `platformPackages`.
+- **Users are listable.** `GET /v1/packages` gains `users` for this
+  package: the Deployments with secret files.
+  - Removal is refused (409, naming them) while any exist.
+  - This is the first package with dependents. The after-GA on-demand
+    mode reads the same list.
+
+### 7. Who may reach OpenBao (spec open question 4)
+
+- **On Cilium** (the agent's default CNI), the OpenBao deployer applies
+  a CiliumNetworkPolicy on the OpenBao pod. It allows port 8200 only
+  from:
+  - the API server, the host and remote nodes (`serendipd`'s service
+    proxy);
+  - the CSI provider's namespace;
+  - pods labelled `serendip.dev/identity: "true"`, which the component
+    type adds with the identity.
+- **Every other pod is refused.** A pod without an identity can't even
+  try a login.
+- **On kindnet, and on clusters where Serendip doesn't know the CNI,**
+  there's no policy, and `GET /v1/secrets/status` says
+  `podAccessRestricted: false`.
+- **Plain HTTP until spec 034** is the user's decision (2026-12-13). It
+  is recorded as a risk.
+- T001 checks that the policy keeps `serendipd`'s proxy working on
+  K3s with Cilium before anything ships. A mistake there would cut
+  Serendip off from every Secret.
+
+### 8. Clean-up (spec item 1, criterion 9)
+
+- **When the identity is turned off**, `status.identity.principalId`
+  stays until the reconciler has removed four things:
+  - the OpenBao role and policy;
+  - the ServiceAccount;
+  - the SecretProviderClass;
+  - every role assignment made to that principal.
+
+  Then it clears the status.
+- **Deleting a Deployment does the same in `UndeployCleanup`**, and a
+  Component, Application or Project delete reaches it through the
+  existing cascade.
+- **Assignments are removed by the store in one transaction**
+  (`DeleteAssignmentsToPrincipal`).
+  - They are audited as `system:reconciler`, with the Deployment's ID
+    in the reason.
+  - Azure leaves such assignments as "Identity not found", and
+    Serendip removes them, because the spec asks for no debris.
+- Assignments *scoped to* deleted resources stay as they are today
+  (dangling, granting nothing). They are out of scope here.
+- **Not found counts as done** for every object.
+
+### 9. Graph (spec item 9)
+
+- A file reference adds a `depends-on` edge from its Component or
+  Deployment to its Secret, through `secretEdges`. The Secret delete
+  guard (409) then covers it unchanged.
+- **A workload's assignment adds an edge** from the Deployment to the
+  assignment's scope.
+  - Its edge type is new, `has-access-to`, so blast-radius and
+    dependents queries can tell access from dependency.
+  - The edge type is set on the assignment's create and removed on its
+    delete, in the same transaction.
+  - It's read only by the graph endpoints, and it never blocks a
+    delete.
+
+### 10. Interfaces (spec item 10)
+
+- **API:**
+  - `PUT` and `POST /v1/deployments` take `spec.identity` and
+    `overrides.secretFiles`.
+  - `/v1/components` takes `spec.secretFiles`.
+  - `/v1/authorization/roleAssignments` takes `principalType:
+    "workload"`.
+  - `GET /v1/authorization/principals?type=workload` lists the
+    Deployments with an identity, by Component and Environment.
+  - `GET /v1/packages` gains `users`, and `GET /v1/secrets/{id}` gains
+    `providerPath`.
+- **CLI** (from the catalog):
+  - `--identity system-assigned|none` on deployment create and update;
+  - `--secret-file name=<secret>:<key>`, `--remove-secret-file name`
+    and `--secret-files-path`, on components and deployments;
+  - `principalType workload` on `access assignments create`.
+- **MCP:** the same catalog operations. The read-only investigation
+  tools gain nothing new.
+- **Console:**
+  - The Deployment configure form gets an Identity switch. It shows the
+    principal ID, an "Access" link that opens the role-assignment form
+    with the principal filled in, and the secret-files editor, beside
+    spec 026's variables.
+  - The stage view shows both new conditions.
+  - The Access screen's principal picker gains Workload.
+  - The Secret page shows `providerPath`.
+- **Nothing shows a value.**
+
+### 11. Conditions and Ready
+
+- **`IdentityReady`:**
+
+  | Reason | Meaning |
+  |---|---|
+  | `Ready` | the identity works |
+  | `Pending` | it's being set up |
+  | `ProviderNotReady` | the Secrets provider isn't ready |
+  | `NeedsNewRelease` | the running release predates this spec |
+  | `Failed` | something failed; the message holds IDs only |
+
+- **`SecretFilesDelivered`:** the reasons in decision 5.
+- **Ready** requires `IdentityReady` when the identity is on, and
+  `SecretFilesDelivered` when files are named.
+- When a provider is down, nothing is changed in the cluster or in
+  OpenBao, and running pods keep their mounts and tokens (spec 026's
+  rule).
+
+### 12. Upgrade (criterion 13)
+
+- **The component type changes, so new releases carry a new hash.**
+  Existing ReleaseBindings keep their pinned release.
+- If T001 shows that the type change re-renders pinned releases or
+  rolls pods, the roll is measured on the L480 and recorded (as
+  RP-099). Otherwise nothing without an identity changes.
+- Spec 026's secret variables are untouched: no shape change and no
+  new check.
+
+## What it costs
+
+- **`serendipd`:**
+  - Per Deployment with an identity, each resync costs two OpenBao GETs
+    and one cluster GET.
+  - Each assignment or Secret change triggers one policy-engine
+    decision per candidate Secret.
+  - It adds no goroutines. Target: idle RSS within 2 MiB of spec 037's
+    on the same host (criterion 12).
+- **OpenBao:**
+  - one role and one policy per identity;
+  - a login every ≤ 15 m per pod that fetches;
+  - one read per mounted pod every 2 m.
+- **Cluster, without the package:**
+  - one ServiceAccount per identity;
+  - no new pods.
+- **Cluster, with the package:** two DaemonSets, measured on the L480
+  and shown before install.
+
+## Risks to register (RP-199 onward)
+
+- **Tokens and values cross the cluster network in plain HTTP** until
+  spec 034. This is the user's decision (2026-12-13). The Cilium policy
+  narrows who can connect; kindnet has no policy.
+- **Anyone who can change what a Deployment runs can read every Secret
+  its identity holds**, as in Azure. Granting the role is the guard.
+- **Rotation uses the CSI driver's alpha feature.** The fallback is a
+  roll.
+- **Workload reads aren't in Serendip's audit log**, and OpenBao's
+  audit device stays off (no storage plan on the T470). This is the
+  same class as RP-100.
+- **An issued OpenBao token outlives its pod** by up to 15 m.
+- **Assignments in reach are cut to the Deployment's Project**, which
+  is narrower than Azure's management-group inheritance.
+- **The OpenBao ServiceAccount change rolls OpenBao once** on upgrade.
+  It comes back sealed and is re-unsealed within 10 s.
+- **The CSI driver's support for K8s 1.36 isn't published.** It is
+  pinned after T001.
+- **Each identity costs two OpenBao GETs per resync.**
+
+## Build vs adopt
+
+- **Builds:**
+  - the `workload` principal and its rules;
+  - the grant computation;
+  - the OpenBao role and policy writer;
+  - the ServiceAccount and SecretProviderClass apply.
+- **Adopts:**
+  - OpenBao's Kubernetes auth;
+  - the Secrets Store CSI driver;
+  - `openbao-csi-provider`;
+  - Kubernetes projected tokens.
+- **Rejects:**
+  - OpenBao's agent injector (a sidecar per pod);
+  - templated OpenBao policies;
+  - OpenChoreo `files` with External Secrets Operator;
+  - rendering the ServiceAccount or SecretProviderClass through the
+    component type (it needs RBAC, risks an orphan, and only moves the
+    clean-up);
+  - an Azure Key Vault-compatible API (the user, 2026-12-13).
+
+## Not done (from the spec's Out)
+
+- user-assigned identities;
+- workloads writing Secrets;
+- service-to-service identity;
+- federation to clouds;
+- moving existing variables to files;
+- TLS (spec 034);
+- auditing workload reads;
+- dynamic credentials;
+- other clusters;
+- removing assignments scoped to deleted resources (decision 8).
+
+## Tasks
+
+See `tasks.md`.
