@@ -113,3 +113,16 @@ cert-manager 1.21.2, by serendipd's own setup code. Detail:
 - **Cilium API missing** (kind): a DELETE of the policy answers 404.
 - **Re-check on an upgrade of Cilium:** the entity names, the `Valid` condition, and the
   namespace-label rule for selectors.
+
+## Spec 036, T014 (2026-12-13)
+
+On the L480 (K3s v1.36.4+k3s1, Cilium 1.20.5, cert-manager 1.21.2, OpenBao 2.7.1), by the real
+`serendipd`. Detail: `specs/036-workload-identity/testdata/t014-live.txt`.
+
+- **The upgrade from spec 037's build** switched OpenBao to TLS and its own ServiceAccount: one roll
+  of OpenBao (about 11 s without the Secrets provider), nothing else rolled.
+- **The `secretfiles` package** (driver 1.6.2, `openbao-csi-provider` 2.0.3) installed through the API
+  in 51 s, 41 s of it pulling 123 MiB of images over a 100 Mb/s link; mounts, refreshes at 1 m,
+  and removal worked on K8s 1.36 as on 1.34 (RP-217).
+- **A forced renewal** of `openbao-tls`: the kubelet updated the mounted certificate within 17 s;
+  `SIGHUP` reloaded it with no failed request.

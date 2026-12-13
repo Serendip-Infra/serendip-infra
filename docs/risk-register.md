@@ -235,7 +235,7 @@ purpose), **Closed** (fixed).
 | RP-212 | An identity's ServiceAccount is set in both pod fields, so that turning it off clears both and an upgrade rolls nothing | Availability, correctness | Decided | Spec 036 T007, 2026-12-13 |
 | RP-213 | Removing an identity lists ServiceAccounts, ConfigMaps and SecretProviderClasses cluster-wide by label, on every Undeploy | Performance, privilege | Accepted | Spec 036 T007, 2026-12-13 |
 | RP-214 | A token copied out of a pod works until the pod is gone (a few seconds' lag), and an OpenBao token got with it until its TTL | Security | Accepted | Spec 036 T007, 2026-12-13 |
-| RP-215 | The secret-files package's cost is a first cut from kind | Honesty of cost | Accepted | Spec 036 T008, 2026-12-13 |
+| RP-215 | The secret-files package's stated cost leaves out the API server's share | Honesty of cost | Accepted | Spec 036 T008, 2026-12-13; measured in T014 |
 | RP-216 | File refresh uses the CSI driver's alpha rotation | Dependency | Accepted | Spec 036 T008, 2026-12-13 |
 | RP-217 | The CSI driver publishes no Kubernetes support matrix | Dependency | Accepted | Spec 036 T008, 2026-12-13 |
 | RP-218 | A package's removal guard lets through what it can't read | Safety | Accepted | Spec 036 T008, 2026-12-13 |
@@ -252,6 +252,7 @@ purpose), **Closed** (fixed).
 | RP-229 | The network policy in front of the secrets store lets in any pod that carries the identity label, which anyone who may create a pod can set | Security (defence in depth) | Accepted | Spec 036 T012, 2026-12-13 |
 | RP-230 | The secrets store's network policy is applied when serendipd starts, not repaired in between | Drift | Accepted | Spec 036 T012, 2026-12-13 |
 | RP-231 | One resourceVersion covers spec and status, so a status write can refuse an edit as a conflict | Behaviour | Accepted; the console retries | Spec 036 T013, 2026-12-13 |
+| RP-232 | Turning the workload audit on or off takes effect up to about a minute and a half later | Behaviour | Accepted | Spec 036 T014, 2026-12-13 |
 
 ---
 
@@ -5688,21 +5689,29 @@ The text below is the T013 record.
 - **Revisit:** if a shorter OpenBao TTL is wanted (it costs a login per
   TTL per pod), or if pods must be revoked faster than access is.
 
-## RP-215 — The secret-files package's cost is a first cut from kind
+## RP-215 — The secret-files package's stated cost leaves out the API server's share
 
-- **Kind:** honesty of cost. **Status:** Accepted until spec 036 T014,
-  2026-12-13 (spec 036 T008).
-- **What:** `openbao.FilesRequirements` is the package's own pods on
-  kind (the four containers' working set and CPU, idle and while a
-  mount refreshed every minute), not the node's use on the L480 as the
-  other packages' are. What the pods add to the API server and the
-  container runtime isn't in it, so it's a lower bound. Its `Results`
-  file is `specs/036-workload-identity/testdata/t008-live.txt`.
-- **Why:** the package must be installable to build and check T009 to
-  T013 on kind; the L480 run is T014.
-- **Revisit:** T014 replaces the numbers with the L480's node-level
-  measurement (spec 036's "Fit": the cost measured there before
-  install).
+- **Kind:** honesty of cost. **Status:** Accepted, 2026-12-13 (spec 036
+  T008; measured on the L480 in T014).
+- **What:** `openbao.FilesRequirements` is measured on the L480 (T014,
+  `profiles/edge-1/bench/results/2026-12-13-l480-secretfiles`):
+  - idle 35 MiB and 5m CPU;
+  - in use (two pods refreshing every minute) 40 MiB and 10m.
+
+  It's the package's four containers (metrics-server: 21–24 MiB idle,
+  28–30 in use) plus each pod's containerd shim (about 5 MiB of its own,
+  from `RssAnon`). What the two pods add to the API server and the
+  kubelet isn't in it:
+  - the node's whole working set drifted ±100 MiB over the hour;
+  - installing read +83 MiB, but removing read no drop.
+
+  So the drift hides a share that small. T008's kind first cut (25 MiB,
+  2m, from the pods alone) is replaced.
+- **Why accepted:** the share left out is below what the L480 can
+  resolve. The stated figures are what could be measured and
+  attributed.
+- **Revisit:** if a quieter node, or a run of several install and
+  removal cycles, can separate a share of more than ~10 MiB.
 
 ## RP-216 — File refresh uses the CSI driver's alpha rotation
 
@@ -6069,3 +6078,23 @@ The text below is the T013 record.
 - **Revisit:** with the Terraform/OpenTofu provider (after GA), whose
   applies read and write resources that reconcilers are busy with. Then
   add a spec generation and let writes check it.
+
+## RP-232 — Turning the workload audit on or off takes effect up to about a minute and a half later
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-13 (spec 036 T014).
+- **What:** the switch (`PUT /v1/secrets/settings`) writes OpenBao's
+  `audit.hcl` into its ConfigMap. The provider sends `SIGHUP` only once
+  the kubelet has updated the mounted file. On the L480, on took 15 s
+  and off took 81 s, and entries kept being written until then. On kind
+  (T011) it took about 60 s.
+- **What holds it:** `WorkloadAuditApplied` stays Pending ("waiting
+  for the kubelet to update OpenBao's configuration file") until OpenBao
+  lists, or no longer lists, the device. A Secret's access log answers
+  `audit.state` from that condition, with `since` when it took effect,
+  so nobody reads the delay as the audit being on or off.
+- **Why accepted:** OpenBao 2.7 refuses `sys/audit` writes, so the
+  device must be declared in its config (plan decision 15). A restart
+  to load it at once would bring OpenBao back sealed.
+- **Revisit:** if people need the audit to stop at once, for example for
+  cost. A shorter kubelet `syncFrequency` would shorten it for every
+  ConfigMap on the node.

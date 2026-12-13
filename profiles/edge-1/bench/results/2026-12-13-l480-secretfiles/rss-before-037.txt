@@ -1,0 +1,19 @@
+# before-037: serendipd /home/serendip/.serendip/bin/serendipd sha256=afeef6f82fa0aac1 pid=1338
+2026-12-13T17:57:34Z rss_kib=41844 pods=31 mem_used_mib=3134
+2026-12-13T17:58:04Z rss_kib=41116 pods=31 mem_used_mib=3032
+2026-12-13T17:58:35Z rss_kib=41376 pods=31 mem_used_mib=3026
+2026-12-13T17:59:05Z rss_kib=41548 pods=31 mem_used_mib=3007
+2026-12-13T17:59:35Z rss_kib=41728 pods=31 mem_used_mib=3033
+2026-12-13T18:00:05Z rss_kib=42132 pods=31 mem_used_mib=3082
+2026-12-13T18:00:35Z rss_kib=41712 pods=31 mem_used_mib=3060
+2026-12-13T18:01:06Z rss_kib=41680 pods=31 mem_used_mib=3076
+2026-12-13T18:01:36Z rss_kib=41640 pods=31 mem_used_mib=3054
+2026-12-13T18:02:06Z rss_kib=41880 pods=31 mem_used_mib=3078
+2026-12-13T18:02:36Z rss_kib=41812 pods=31 mem_used_mib=3089
+2026-12-13T18:03:07Z rss_kib=41900 pods=31 mem_used_mib=3176
+2026-12-13T18:03:37Z rss_kib=42624 pods=31 mem_used_mib=3140
+2026-12-13T18:04:07Z rss_kib=42344 pods=31 mem_used_mib=3139
+2026-12-13T18:04:37Z rss_kib=41848 pods=31 mem_used_mib=3143
+2026-12-13T18:05:07Z rss_kib=36268 pods=31 mem_used_mib=3299
+2026-12-13T18:05:38Z rss_kib=38420 pods=31 mem_used_mib=3241
+# stopped at 18:06:06: samples from 18:05:07 on are the new build

@@ -1362,7 +1362,7 @@ opt-in audit and the refresh settings).
   first file's roll. The bed is deleted (`--cascade`, approval
   `01a27053-7d97-…`).
 
-## T014: On the L480, and the measurements
+## T014: On the L480, and the measurements ✅
 
 - **Do:**
   - Rebuild the L480's `serendipd` from `spec-036` (the user runs the
@@ -1380,6 +1380,92 @@ opt-in audit and the refresh settings).
     `testdata/t014-*`.
   - `GET /v1/packages` shows the measured figures.
   - `go test ./...` passes.
+
+**Done as** (2026-12-13), on the L480 (`testdata/t014-live.txt`; the
+samples in `profiles/edge-1/bench/results/2026-12-13-l480-secretfiles/`):
+- **The bed came first, on spec 037's build.** The L480 had no Secret,
+  so Project `t036l` got Secret A and Component V, which takes A as a
+  spec 026 variable. The verifier key, Owner at `/`, needed Secrets
+  Officer on the Project to write a value: Owner has no data actions,
+  as in Azure.
+- **Criterion 13, the upgrade:**
+  - The user ran `update.sh` (`sudo`) at 18:04:53.
+  - One roll: OpenBao's, for its own ServiceAccount and TLS. It was
+    deleted at 18:04:55, and the Secrets provider was active at
+    18:05:06, so about 11 s without Secrets.
+  - Nothing else changed. Both data-plane Deployments kept their
+    generation, pods and ReplicaSets. Their ReleaseBindings moved to
+    new releases (the new component type), as on kind.
+  - V kept its pod and `secretEnvVersion`, and `APP_A` still matched.
+  - A's existing value became the baseline (`valueVersion` 1), not a
+    write.
+- **Criterion 12, lightweight:**
+  - Idle RSS: 40.8 MiB on spec 037 (up 27 h), 38.4 MiB on spec 036
+    (up 1–13 min) with the same resources, and 40.3 MiB an hour later.
+  - Without the package, no new pods (31 and 31).
+  - The package's cost replaces T008's kind cut: 35 MiB and 5m idle, 40
+    MiB and 10m in use. That's the four containers (21–24 MiB idle,
+    28–30 in use) plus each pod's containerd shim (about 5 MiB of its
+    own, from `RssAnon`).
+  - **Found:** the node's working set drifted ±100 MiB over the hour.
+    Install read +83 MiB, and removal read no drop. So the API server's
+    share can't be told apart, and RP-215 is rewritten to say so.
+  - The peak is the in-use figure, as for every package. The one-time
+    start (+320m for some 15 s while 123 MiB of images unpack) is in the
+    Note (`contract-guardian`'s finding, answered in the comment).
+  - The install took 51 s through the API, 41 s of it pulling images
+    over the L480's 100 Mb/s link. Removal took 11 s.
+  - **Shown before install:** after a second `sudo` step
+    (`update2.sh`, no OpenBao roll), `GET /v1/packages` and
+    `GET /v1/packages/secretfiles` on the L480 show 35 MiB and 5m idle,
+    40 MiB and 10m in use, the L480's `measuredOn` and the results
+    folder.
+- **Criterion 4:** W and F, each with an identity (Secrets Officer and
+  Secrets User on A), mount A's `password`. Both files match, and the
+  namespace's only Secret is V's spec 026 variable.
+- **Criterion 14:**
+  - Plain HTTP gets OpenBao's 400 ("Client sent an HTTP request to an
+    HTTPS server").
+  - The system CAs fail (curl exit 60), and Serendip's CA verifies.
+  - A forced renewal (`cmctl renew`'s Issuing condition) reached the
+    pods in 19 s: the kubelet's file update within 17 s, then
+    `SIGHUP`. All 76 probes passed (the pod, `serendipd`, the mount),
+    and OpenBao didn't restart.
+- **Criterion 15:**
+  - W's write appeared in `GET /v1/secrets/A/value` at once.
+  - Serendip noticed it in 21 s (`lastWrittenBy` workload, inferred), V
+    rolled to the new value, and F's file had it in 36 s (1 m refresh).
+  - W's delete, metadata delete and destroy were 403, and F's write
+    was 403.
+- **Criterion 16:**
+  - It's off by default (no `audit.hcl`, no audit line since OpenBao's
+    start).
+  - Without Owner at `/`, both PUTs were 403 with `audit_log` rows. The
+    CLI stops at its GET first, which isn't audited, so the PUTs went by
+    curl.
+  - The Owner turned it on, applied in 15 s. W's write, F's read and F's
+    denied write each gave one request/response pair naming the role,
+    with the value as an HMAC.
+  - A Log Reader on `t036l` read them from the logs package with the
+    Deployments named.
+  - Off stops them, applied in 81 s (RP-232, new).
+  - **Cost per read** (3 × 500 reads each way): +0.50 ms of OpenBao CPU
+    (5.29 to 5.79 ms), +2.2 ms of latency (21.6 to 23.8 ms), and 3.87 KB
+    of log. The rounds spread as much as the time difference, so the
+    log volume is the sure cost.
+- **T012 again, with `serendipd` itself:** `podAccessRestricted` true,
+  the policy Valid before OpenBao's new pod, W in, V (no label) timed
+  out, and the CSI provider got through.
+- **Clean-up:** the people's two assignments on `t036l` were deleted
+  first (spec 017's leftover otherwise). Then `--cascade` removed 10
+  resources, and the workloads' assignments went by their own
+  approvals: no labelled object, no namespace, no Secret left. The
+  package was removed, with its two CRDs left (Helm).
+- **No value anywhere:** the evidence, the results and `serendipd`'s
+  journal since 17:50 hold none of the test values (searched on the
+  L480).
+- `go test ./...` passes. RP-215 is rewritten and RP-232 is new.
+  `VERSIONS.md` has a T014 section.
 
 ## T015 [A] [P]: Docs
 

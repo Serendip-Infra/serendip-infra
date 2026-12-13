@@ -1,0 +1,26 @@
+# after-036: serendipd /home/serendip/.serendip/bin/serendipd sha256=33bc567c2c7ae25a pid=42152
+2026-12-13T18:06:06Z rss_kib=38868 pods=31 mem_used_mib=3241
+2026-12-13T18:06:36Z rss_kib=39244 pods=31 mem_used_mib=3250
+2026-12-13T18:07:06Z rss_kib=39208 pods=31 mem_used_mib=3288
+2026-12-13T18:07:36Z rss_kib=39300 pods=31 mem_used_mib=3158
+2026-12-13T18:08:07Z rss_kib=39400 pods=31 mem_used_mib=3191
+2026-12-13T18:08:37Z rss_kib=39384 pods=31 mem_used_mib=3162
+2026-12-13T18:09:07Z rss_kib=39824 pods=31 mem_used_mib=3175
+2026-12-13T18:09:37Z rss_kib=38820 pods=31 mem_used_mib=3205
+2026-12-13T18:10:07Z rss_kib=39132 pods=31 mem_used_mib=3214
+2026-12-13T18:10:38Z rss_kib=39268 pods=31 mem_used_mib=3216
+2026-12-13T18:11:08Z rss_kib=39116 pods=31 mem_used_mib=3214
+2026-12-13T18:11:38Z rss_kib=39492 pods=31 mem_used_mib=3117
+2026-12-13T18:12:08Z rss_kib=39152 pods=31 mem_used_mib=3113
+2026-12-13T18:12:38Z rss_kib=39596 pods=31 mem_used_mib=3103
+2026-12-13T18:13:09Z rss_kib=39192 pods=31 mem_used_mib=3128
+2026-12-13T18:13:39Z rss_kib=39628 pods=31 mem_used_mib=3088
+2026-12-13T18:14:09Z rss_kib=39648 pods=31 mem_used_mib=3093
+2026-12-13T18:14:39Z rss_kib=39972 pods=31 mem_used_mib=3087
+2026-12-13T18:15:10Z rss_kib=39408 pods=31 mem_used_mib=3096
+2026-12-13T18:15:40Z rss_kib=39400 pods=31 mem_used_mib=3117
+2026-12-13T18:16:10Z rss_kib=39368 pods=31 mem_used_mib=3099
+2026-12-13T18:16:40Z rss_kib=39540 pods=31 mem_used_mib=3199
+2026-12-13T18:17:10Z rss_kib=39236 pods=31 mem_used_mib=3220
+2026-12-13T18:17:41Z rss_kib=39724 pods=31 mem_used_mib=3146
+# done

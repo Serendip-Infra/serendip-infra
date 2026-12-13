@@ -1,0 +1,22 @@
+# before-pkg from 2026-12-13T18:18:35Z, every 15 s for 300 s
+18:18:35 cpu=0m mem=0Mi containers=0 | node_cpu=622m node_ws=4791Mi | free_used=3150Mi | shims=29 shim_rss=506Mi | pods=31
+18:18:51 cpu=0m mem=0Mi containers=0 | node_cpu=640m node_ws=4789Mi | free_used=3153Mi | shims=29 shim_rss=513Mi | pods=31
+18:19:06 cpu=0m mem=0Mi containers=0 | node_cpu=673m node_ws=4796Mi | free_used=3151Mi | shims=29 shim_rss=506Mi | pods=31
+18:19:22 cpu=0m mem=0Mi containers=0 | node_cpu=620m node_ws=4788Mi | free_used=3169Mi | shims=29 shim_rss=514Mi | pods=31
+18:19:37 cpu=0m mem=0Mi containers=0 | node_cpu=598m node_ws=4799Mi | free_used=3193Mi | shims=29 shim_rss=509Mi | pods=31
+18:19:52 cpu=0m mem=0Mi containers=0 | node_cpu=619m node_ws=4793Mi | free_used=3174Mi | shims=29 shim_rss=515Mi | pods=31
+18:20:08 cpu=0m mem=0Mi containers=0 | node_cpu=648m node_ws=4799Mi | free_used=3170Mi | shims=29 shim_rss=509Mi | pods=31
+18:20:23 cpu=0m mem=0Mi containers=0 | node_cpu=734m node_ws=4794Mi | free_used=3180Mi | shims=29 shim_rss=514Mi | pods=31
+18:20:39 cpu=0m mem=0Mi containers=0 | node_cpu=650m node_ws=4804Mi | free_used=3132Mi | shims=29 shim_rss=510Mi | pods=31
+18:20:54 cpu=0m mem=0Mi containers=0 | node_cpu=574m node_ws=4799Mi | free_used=3080Mi | shims=29 shim_rss=514Mi | pods=31
+18:21:10 cpu=0m mem=0Mi containers=0 | node_cpu=695m node_ws=4700Mi | free_used=3068Mi | shims=29 shim_rss=509Mi | pods=31
+18:21:25 cpu=0m mem=0Mi containers=0 | node_cpu=593m node_ws=4695Mi | free_used=3065Mi | shims=29 shim_rss=513Mi | pods=31
+18:21:41 cpu=0m mem=0Mi containers=0 | node_cpu=691m node_ws=4696Mi | free_used=3098Mi | shims=29 shim_rss=511Mi | pods=31
+18:21:56 cpu=0m mem=0Mi containers=0 | node_cpu=564m node_ws=4694Mi | free_used=3182Mi | shims=29 shim_rss=514Mi | pods=31
+18:22:12 cpu=0m mem=0Mi containers=0 | node_cpu=638m node_ws=4804Mi | free_used=3181Mi | shims=29 shim_rss=511Mi | pods=31
+18:22:27 cpu=0m mem=0Mi containers=0 | node_cpu=657m node_ws=4802Mi | free_used=3178Mi | shims=29 shim_rss=513Mi | pods=31
+18:22:42 cpu=0m mem=0Mi containers=0 | node_cpu=654m node_ws=4800Mi | free_used=3172Mi | shims=29 shim_rss=512Mi | pods=31
+18:22:58 cpu=0m mem=0Mi containers=0 | node_cpu=550m node_ws=4794Mi | free_used=3181Mi | shims=29 shim_rss=512Mi | pods=31
+18:23:13 cpu=0m mem=0Mi containers=0 | node_cpu=646m node_ws=4800Mi | free_used=3076Mi | shims=29 shim_rss=514Mi | pods=31
+18:23:29 cpu=0m mem=0Mi containers=0 | node_cpu=671m node_ws=4670Mi | free_used=3021Mi | shims=29 shim_rss=509Mi | pods=31
+# done
