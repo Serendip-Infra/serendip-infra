@@ -11,9 +11,10 @@ Companion docs: `docs/PRD.md` (why/what/roadmap, changes rarely),
 `docs/constitution.md` (non-negotiable rules, changes almost never),
 `docs/risk-register.md` (known risks, performance costs and trade-offs,
 with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
-builds, adopts or rejected, and why).
+builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
+ordered plan after v1 GA).
 
-Last updated: 2026-12-12 night (spec 037 merged as PR #532; next 036)
+Last updated: 2026-12-13 (after-GA plan written; spec 036 draft 2 awaits approval)
 
 ## Current phase
 
@@ -26,7 +27,24 @@ its place in the order undecided.
 #515 closed).
 
 **Next:** spec 036 Workload identity (#382), on branch `spec-036` (from
-`upstream/main` after 037's merge).
+`upstream/main` after 037's merge). `spec.md` is **Draft 2**, which adds
+"Fit with the after-GA plan". It's waiting for the user's approval.
+After that: `/plan-spec 036` (open questions 1–6; upstream research
+goes through the `oss-researcher`).
+
+**After GA** (the user, 2026-12-13, after a review of floci-az):
+`docs/roadmap-after-ga.md` and the PRD's "After v1 GA" section give the
+order:
+1. Terraform/OpenTofu provider
+2. on-demand packages
+3. PostgreSQL
+4. object storage (S3)
+5. cache and messaging
+6. Azure Policy, ported from floci-az
+7. optional floci-az dev/test package
+
+Apps use standard drivers, not the Azure SDKs. There's no ARM
+compatibility.
 
 Test-bed notes (T028): a webhook receiver (`python -I
 D:/t028/hook/recv.py D:/t028/evidence/webhook.log`, port 8765) for the
