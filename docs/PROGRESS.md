@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T010 done, T011 next)
+Last updated: 2026-12-13 (spec 036 T001–T011 done, T012 next)
 
 ## Current phase
 
@@ -103,21 +103,41 @@ file-refresh settings.
     write; it's inferred (RP-223).
   - `status.providerPath` is set. RP-014 is fixed and closed.
   - Criterion 15 passed live. Evidence: `testdata/t010-live.txt`.
-- **T011 (the opt-in audit) is next.**
-  - The dev `serendipd` (PID 23860) runs T010's build. Restart it with
-    `!powershell -NoProfile -ExecutionPolicy Bypass -File
-    scripts/dev-up.ps1 -Restart`: a bare `!.\scripts\...` runs in bash
-    and fails.
-  - **T010's bed is kept for T011** (Project t036h; IDs in
-    `D:\t036\t010\ids.txt`; scripts there):
-    - W holds Secrets Officer on A, and V holds Secrets User on A and
-      takes it as `APP_A`;
-    - Secret B has no grant;
-    - `run-in.sh <Deployment> write|read|delete…` signs in from the
-      pod and prints only codes and hashes.
+- **T011 is done** (`9d2a419`, #543 closed): the opt-in audit.
+  - The switch is `PUT /v1/secrets/settings` (Owner at `/`).
+    `SecretsSettingsReconciler` reports `WorkloadAuditApplied`. The
+    device is its own `audit.hcl` in OpenBao's ConfigMap, under its own
+    field manager, reloaded by `SIGHUP`.
+  - With the audit on, a noticed write's writer comes from OpenBao's
+    recent log (RP-223 narrowed, RP-226).
+  - **Changed from plan decision 15** (the user chose both):
+    - a Secret's access log, `GET /v1/secrets/{id}/accesslog` (Log
+      Reader; CLI `secrets access-log`), replaces the logs-filter link;
+    - every caller is audited, since OpenBao has no filter (RP-225: 50
+      lines/min on kind, 94% Serendip's).
+  - `contract-guardian` passed; its findings are fixed (the `audit`
+    field in the answer among them). RP-225 to RP-228. Evidence:
+    `testdata/t011-live.txt`.
+- **T012 (who may reach OpenBao: the CiliumNetworkPolicy) is next.** It
+  runs in a K3s and Cilium container (T001's item 4 recipe).
+  - The dev `serendipd` (PID 20924) runs T011's build before the review
+    fixes. Restart it with `!powershell -NoProfile -ExecutionPolicy
+    Bypass -File scripts/dev-up.ps1 -Restart`: a bare `!.\scripts\...`
+    runs in bash and fails.
+  - **T010's bed is still up, kept for T013's console screenshots**
+    (the Secret page's access log has entries). It's Project t036h,
+    with IDs in `D:\t036\t010\ids.txt` and scripts in `D:\t036\t010`
+    and `D:\t036\t011`:
+    - `run.sh` does a known-value write;
+    - `as.sh <key> METHOD PATH` calls the API as a dev API key without
+      printing it;
+    - `o2q.sh` runs SQL on OpenObserve.
+    - `t023-logreader` holds Log Reader on t036h (assignment in
+      `D:\t036\t011\ids-t011.txt`).
 
-    Delete the bed with `--cascade` after T011.
-  - The package is installed (`01a26f2d-a04e-…`), with default settings.
+    Delete the bed with `--cascade` after T013.
+  - The audit is off on `serendip-t018` again (a settings record
+    exists). The package is installed (`01a26f2d-a04e-…`).
   - The current CLI is `D:\t036\t009\serendip-new.exe`.
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
