@@ -57,11 +57,11 @@ file-refresh settings.
   - `Deployer.EnsureCAConfigMap` is for T008.
   - RP-205 to RP-208 are registered. Evidence:
     `testdata/t005-live.txt`.
-- **T006 (the reconciler) is next.** The dev `serendipd` (PID 38012)
-  runs T005's build from just before the review fix (the `CheckFailing`
-  report). Restart it with `pwsh -File scripts/dev-up.ps1 -Restart`,
-  which the user types with `!`, because a backslash path is lost in
-  bash.
+- **T006 (the reconciler) is next.** The dev `serendipd` (PID 8636)
+  runs T005's final build (`5de5d0e`). All capabilities are ready, and
+  OpenBao wasn't rolled again. To restart it, the user types `!pwsh
+  -File scripts/dev-up.ps1 -Restart`, because a backslash path is lost
+  in bash.
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
   `userContentEdits`, with only T005's changes. The memory now says to
