@@ -104,6 +104,9 @@ type certManagerAPI struct {
 func (f *certManagerAPI) handler(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if serveNoNetworkPolicy(w, r) {
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == tlsSecretPath:

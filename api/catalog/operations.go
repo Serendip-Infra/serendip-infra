@@ -502,7 +502,7 @@ var operations = func() []Operation {
 			Params: []Param{id("Secret"), {Name: "data", In: InField, Type: Object, Required: true, Description: "Key/value pairs"}},
 			Hints:  Hints{Destructive: true, Idempotent: true}},
 		Operation{Name: "secrets_status", CLI: []string{"secrets", "status"}, MCP: true,
-			Summary: "Whether the Secrets capability is ready, and whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason. Names no Secret or value",
+			Summary: "Whether the Secrets capability is ready, whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason, and whether pods without a workload identity are kept from reaching the secrets store (podAccessRestricted). Names no Secret or value",
 			Method:  "GET", Path: "/v1/secrets/status", Hints: Hints{ReadOnly: true}},
 		// Spec 036: a Secret's access log, from the secrets store's
 		// opt-in audit (q isn't taken: the entries are matched by the

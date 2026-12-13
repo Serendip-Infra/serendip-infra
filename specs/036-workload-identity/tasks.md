@@ -1178,14 +1178,14 @@ opt-in audit and the refresh settings).
       `audit` field, the cursor bound), which unit tests cover. The
       console (T013) shows `audit.state` against a rebuilt `serendipd`.
 
-## T012: Who may reach OpenBao
+## T012: Who may reach OpenBao ✅
 
 - **Do:**
   - On Cilium, the OpenBao deployer applies the plan decision 7
     CiliumNetworkPolicy.
   - `GET /v1/secrets/status` reports `podAccessRestricted`.
 - **Files:** `providers/secrets/openbao/deploy.go`, a new `netpol.go`,
-  `api/secret_handler.go`, and tests.
+  `api/secrets_status.go` (not `secret_handler.go`), and tests.
 - **Verify:**
   - Tests pass.
   - Live in a K3s and Cilium container:
@@ -1195,6 +1195,60 @@ opt-in audit and the refresh settings).
     - CSI mounts work.
   - On kind it reports `false`.
   - `contract-guardian` is clean.
+
+**Done as** (2026-12-13):
+- **The policy** (`providers/secrets/openbao/netpol.go`):
+  `Deployer.WithCiliumPolicy(on)`. On Cilium, `Ensure` applies
+  `serendip-openbao-ingress` before the StatefulSet, so OpenBao never
+  runs without it. Port 8200 is let in only from:
+  - the `kube-apiserver`, `host` and `remote-node` entities;
+  - the `serendip-secretfiles` namespace;
+  - `serendip.dev/identity: "true"` in any namespace (a namespace
+    `Exists` term, or the selector matches `serendip-system` only).
+
+  Elsewhere `Ensure` deletes a leftover policy (404 is nothing to do),
+  so the policy exists only where Cilium enforces it. The Service and
+  the policy select the pod by one `openBaoPodLabels()`.
+- **Detection:** `serendipd`'s Secrets setup calls `cilium.Detect` once
+  (one GET), since the networking loop's cache may not be read yet. A
+  failed lookup fails the setup step, which is retried like the others.
+- **The report:** `reconcile.PodAccessReporter` (optional, forwarded by
+  `lazySecrets`). The provider claims the restriction only when the
+  stored policy has the applied spec (a hand edit doesn't count) and
+  Cilium's `Valid` condition is True (a `contract-guardian` finding).
+  `GET /v1/secrets/status`'s `podAccessRestricted` also needs the
+  networking facts to say policies are enforced. It's false when
+  anything isn't so or can't be read; a read error is logged, not
+  answered. The MCP and CLI summary names it. The console doesn't show
+  it yet.
+- **Live on K3s 1.36 + Cilium 1.20.5** (`testdata/t012-live.txt`), by
+  `serendipd`'s own setup code in a harness:
+  - `serendipd` bootstrapped, wrote and read through the API server's
+    proxy under the policy;
+  - a labelled pod signed in and read;
+  - an unlabelled pod timed out;
+  - a CSI mount worked;
+  - the report was `true`.
+  - **Controls:** with the policy deleted, the unlabelled pod (the
+    bound ServiceAccount) signed in, which shows the role is the gate
+    (RP-229). With a rule added by hand the report was `false`, and
+    `Ensure` restored the policy whole.
+- **On kind** (`serendip-t018`, the dev `serendipd` restarted with this
+  build): `podAccessRestricted: false`. kindnet enforces policies, but
+  there's no Cilium policy. The setup's delete answered 404 and the
+  setup went on.
+- **Found live:** Cilium in a K3s container needs a shared bpffs inside
+  the container (`mount --make-shared`). This is a fact about the test
+  bed, not about Serendip.
+- `contract-guardian` passed. Its findings are fixed: the report now
+  checks the spec and the condition, RP-229, VERSIONS.md, and this Files
+  line. A transient lookup failure is retried, as designed.
+- RP-229 (the label is self-asserted; host-network pods count as the
+  host) and RP-230 (applied at `serendipd`'s start, not repaired in
+  between; the report turns `false` at once).
+- `TestMaskClassesLinear` failed once in the full parallel run (timing
+  under load, the known flake with its own `bug` issue) and passed 3 of
+  3 alone.
 
 ## T013: Console
 

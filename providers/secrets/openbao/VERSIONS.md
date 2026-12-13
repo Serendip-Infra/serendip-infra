@@ -95,3 +95,21 @@ The `secretfiles` package on `serendip-t018` (kind, K8s 1.34), at T001's version
   containers); the provider sets none.
 - **Re-check on an upgrade:** the ClusterRoleBinding's release label and whether a value now drops
   it, the provider still mounting without it, and Helm's `--repo` with an absent repository list.
+
+## Spec 036, T012 (2026-12-13)
+
+Checked in a `rancher/k3s:v1.36.4-k3s1` container with Cilium 1.20.5 (the agent's HelmChart) and
+cert-manager 1.21.2, by serendipd's own setup code. Detail:
+`specs/036-workload-identity/testdata/t012-live.txt`.
+
+- **`CiliumNetworkPolicy` `cilium.io/v2`** on `app: openbao`, port 8200 only: `fromEntities
+  [kube-apiserver, host, remote-node]` keeps the API server's https: Service proxy and the kubelet's
+  probe working; `fromEndpoints` with `k8s:io.kubernetes.pod.namespace` lets in a namespace, and
+  needs `matchExpressions: [{key: k8s:io.kubernetes.pod.namespace, operator: Exists}]` to match a
+  label in every namespace (without it, only the policy's own). Unlabelled pods time out.
+- **Stored as applied:** the API server keeps the spec unchanged, and Cilium sets
+  `status.conditions[type=Valid]` within a second. `ingress` is replaced whole by server-side apply,
+  so a rule added by hand is removed by the next apply.
+- **Cilium API missing** (kind): a DELETE of the policy answers 404.
+- **Re-check on an upgrade of Cilium:** the entity names, the `Valid` condition, and the
+  namespace-label rule for selectors.

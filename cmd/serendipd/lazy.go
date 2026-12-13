@@ -209,6 +209,21 @@ func (l *lazySecrets) EncryptionAtRest(ctx context.Context) (reconcile.Encryptio
 	return reconcile.EncryptionNotReported(), nil
 }
 
+var _ reconcile.PodAccessReporter = (*lazySecrets)(nil)
+
+// PodAccessRestricted forwards the optional report (spec 036 plan
+// decision 7), and answers false for a provider that has none.
+func (l *lazySecrets) PodAccessRestricted(ctx context.Context) (bool, error) {
+	p, err := l.get()
+	if err != nil {
+		return false, err
+	}
+	if r, ok := p.(reconcile.PodAccessReporter); ok {
+		return r.PodAccessRestricted(ctx)
+	}
+	return false, nil
+}
+
 var _ reconcile.WorkloadAccessProvider = (*lazySecrets)(nil)
 
 // workloadAccess is the provider's workload access (spec 036), or

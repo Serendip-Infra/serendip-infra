@@ -249,6 +249,8 @@ purpose), **Closed** (fixed).
 | RP-226 | The audit names a write's writer only while OpenBao's recent log holds it | Honesty of status | Accepted | Spec 036 T011, 2026-12-13 |
 | RP-227 | With the audit on, OpenBao refuses requests if it can't write its log | Availability | Accepted | Spec 036 T011, 2026-12-13 |
 | RP-228 | A Secret's access log holds only answers on its value path, for as long as the logs package keeps them | Completeness | Accepted | Spec 036 T011, 2026-12-13 |
+| RP-229 | The network policy in front of the secrets store lets in any pod that carries the identity label, which anyone who may create a pod can set | Security (defence in depth) | Accepted | Spec 036 T012, 2026-12-13 |
+| RP-230 | The secrets store's network policy is applied when serendipd starts, not repaired in between | Drift | Accepted | Spec 036 T012, 2026-12-13 |
 
 ---
 
@@ -5977,3 +5979,44 @@ The text below is the T013 record.
   would otherwise crowd the answer (RP-225).
 - **Revisit:** if Log Readers need workloads' refused attempts on other
   paths.
+
+## RP-229 — The network policy lets in any pod that carries the identity label
+
+- **Kind:** security (defence in depth). **Status:** Accepted,
+  2026-12-13 (spec 036 T012; plan decision 7).
+- **What:** on Cilium, a CiliumNetworkPolicy on OpenBao's pod lets in
+  port 8200 only from these sources:
+  - the API server, the host and other nodes (serendipd's proxy hop and
+    the kubelet);
+  - the secret-files package's namespace;
+  - pods labelled `serendip.dev/identity: "true"`, in any namespace.
+
+  The label is self-asserted. Anyone who may create a pod can set it and
+  reach OpenBao's port, though not sign in. A pod on the host network
+  counts as the host, so it's let in too.
+- **What holds it:** reaching the port grants nothing. A sign-in needs a
+  token of the exact ServiceAccount, namespace and audience an
+  identity's role binds, and the role grants only that identity's
+  Secrets. Everything is over TLS. Live on K3s 1.36 with Cilium 1.20.5
+  (T012): an unlabelled pod timed out. With the policy deleted, the same
+  pod, which ran as the bound ServiceAccount, signed in and read: the
+  role, not the label, is the gate.
+- **Revisit:** if Cilium can match a ServiceAccount the platform alone
+  controls, or if a Kubernetes admission rule should stop pods outside
+  an identity from setting the label.
+
+## RP-230 — The network policy is applied when serendipd starts, not repaired in between
+
+- **Kind:** drift. **Status:** Accepted, 2026-12-13 (spec 036 T012).
+- **What:** the OpenBao deployer applies the policy, like all its other
+  objects, when the Secrets setup runs: at serendipd's start, and again
+  only if that setup failed. A policy deleted by hand stays deleted until
+  the next start. Pods without an identity can then reach OpenBao's
+  port, though not sign in (RP-229). The network layer is also read only
+  then: a cluster that moves to Cilium gets the policy at the next
+  start.
+- **What holds it:** `GET /v1/secrets/status` reads the policy on every
+  call, so `podAccessRestricted` turns `false` as soon as it's gone.
+  Restarting serendipd applies it again (T012: back within 1 s).
+- **Revisit:** when the Secrets capability joins the foundations
+  re-ensure loop (spec 014 plan decision 2), the policy goes with it.

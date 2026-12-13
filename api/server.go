@@ -347,7 +347,9 @@ func WithIncidentDelivery(f func(incidentID string)) ServerOption {
 
 // WithSecretsStatus lets GET /v1/secrets/status say whether the cluster
 // encrypts Secrets at rest (spec 026). Without it the route answers not
-// ready, unknown.
+// ready, unknown. When r is also a reconcile.PodAccessReporter, and
+// WithNetworking's facts say policies are enforced, the answer says
+// whether pods without a workload identity are kept out (spec 036).
 func WithSecretsStatus(r reconcile.EncryptionReporter) ServerOption {
 	return func(o *serverOptions) { o.secretsStatus = r }
 }
@@ -706,7 +708,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		now:       func() time.Time { return time.Now().UTC() },
 	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
-	secretsStatusHandler{reporter: opts.secretsStatus}.Register(apiMux)
+	secretsStatusHandler{reporter: opts.secretsStatus, facts: opts.networkFacts}.Register(apiMux)
 	(&secretsSettingsHandler{
 		settings: sqlite.NewStore[resource.SecretsSettingsSpec, resource.SecretsSettingsStatus](db, resource.KindSecretsSettings).SetBus(bus),
 		mu:       &sync.Mutex{},

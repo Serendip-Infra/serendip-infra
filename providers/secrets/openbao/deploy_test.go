@@ -70,11 +70,23 @@ var rolledOutStatefulSet = kubernetes.Object{
 	Status:   json.RawMessage(`{"observedGeneration":2,"readyReplicas":1,"updatedReplicas":1}`),
 }
 
+// serveNoNetworkPolicy answers the network policy's delete as a cluster
+// without Cilium does (404: the API isn't served), and reports whether r
+// was that delete.
+func serveNoNetworkPolicy(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodDelete || r.URL.Path != networkPolicyPath {
+		return false
+	}
+	w.WriteHeader(http.StatusNotFound)
+	return true
+}
+
 // applyRecorder answers every apply by echoing the body, every GET of
-// the StatefulSet as rolled out, and openbao-tls as issued.
+// the StatefulSet as rolled out, openbao-tls as issued, and the network
+// policy's delete as a cluster without Cilium.
 func applyRecorder(t *testing.T, got *[]appliedObject) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if serveIssuedTLSSecret(w, r) {
+		if serveIssuedTLSSecret(w, r) || serveNoNetworkPolicy(w, r) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")

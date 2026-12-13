@@ -85,6 +85,8 @@ type Deployer struct {
 
 	// waiting, when set (WithWaiting), hears what Ensure waits for.
 	waiting func(message string)
+	// ciliumPolicy is WithCiliumPolicy's: the network layer is Cilium.
+	ciliumPolicy bool
 }
 
 // NewDeployer builds a Deployer. Call Ensure to actually create the
@@ -110,8 +112,10 @@ func (d *Deployer) WithWaiting(waiting func(message string)) *Deployer {
 // Ensure server-side-applies (kubernetes.FieldManager) the namespace,
 // the TLS objects (ensureTLS: it first waits for cert-manager, then for
 // the certificate's Secret), the ConfigMap, PVC, Service, ServiceAccount,
-// its token-review ClusterRoleBinding and the StatefulSet, in that
-// dependency order --
+// its token-review ClusterRoleBinding, the network policy in front of the
+// pod (netpol.go: applied on Cilium, removed elsewhere; before the pod
+// starts, so it's never reachable without it) and the StatefulSet, in
+// that dependency order --
 // each later object references an earlier one by name (the
 // StatefulSet mounts the certificate's Secret, the ConfigMap and the PVC
 // and runs as the ServiceAccount; the Service selects the StatefulSet's Pods), so
@@ -149,6 +153,9 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 	}
 	if err := d.ensureTokenReviewBinding(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure ClusterRoleBinding %s: %w", TokenReviewBindingName, err)
+	}
+	if err := d.ensureNetworkPolicy(ctx); err != nil {
+		return fmt.Errorf("openbao: ensure network policy %s: %w", NetworkPolicyName, err)
 	}
 	if err := d.ensureStatefulSet(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure StatefulSet %s: %w", StatefulSetName, err)
@@ -235,6 +242,10 @@ func (d *Deployer) apply(ctx context.Context, path string, obj kubernetes.Object
 	return err
 }
 
+// openBaoPodLabels are the labels on OpenBao's pod: the Service and the
+// network policy select it by them.
+func openBaoPodLabels() map[string]string { return map[string]string{"app": "openbao"} }
+
 func namespacedPath(resource, name string) string {
 	return fmt.Sprintf("/api/v1/namespaces/%s/%s/%s", Namespace, resource, name)
 }
@@ -295,7 +306,7 @@ func (d *Deployer) ensurePVC(ctx context.Context) error {
 // carry both keys.
 func (d *Deployer) ensureService(ctx context.Context) error {
 	specBytes, err := json.Marshal(map[string]any{
-		"selector": map[string]string{"app": "openbao"},
+		"selector": openBaoPodLabels(),
 		"ports": []map[string]any{
 			{"port": ListenPort, "targetPort": ListenPort, "protocol": "TCP"},
 		},
@@ -360,7 +371,7 @@ func (d *Deployer) ensureTokenReviewBinding(ctx context.Context) error {
 // Passing just "server" relies entirely on the entrypoint's own
 // default, with no flag ever duplicated.
 func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
-	labels := map[string]string{"app": "openbao"}
+	labels := openBaoPodLabels()
 	specBytes, err := json.Marshal(map[string]any{
 		"serviceName": ServiceName,
 		"replicas":    1,

@@ -34,6 +34,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/identity/oidc"
 	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
+	"github.com/serendip-infra/serendip-infra/providers/networking/cilium"
 	obsplane "github.com/serendip-infra/serendip-infra/providers/observability/openchoreo"
 	"github.com/serendip-infra/serendip-infra/providers/secrets/openbao"
 	"github.com/serendip-infra/serendip-infra/providers/storage/localpath"
@@ -268,7 +269,15 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return nil
 		},
 		secrets: func(ctx context.Context, waiting func(string)) error {
-			deployer := openbao.NewDeployer(client).WithWaiting(waiting)
+			// On Cilium, a network policy keeps pods without an identity
+			// from reaching OpenBao (spec 036 plan decision 7). Asked
+			// here, not from the networking loop's cache, which may not
+			// have read the cluster yet: one GET at setup.
+			onCilium, err := cilium.Detect(ctx, client)
+			if err != nil {
+				return fmt.Errorf("network layer: %w", err)
+			}
+			deployer := openbao.NewDeployer(client).WithWaiting(waiting).WithCiliumPolicy(onCilium)
 			if err := deployer.Ensure(ctx); err != nil {
 				return fmt.Errorf("deploy: %w", err)
 			}

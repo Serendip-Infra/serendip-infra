@@ -239,6 +239,15 @@ type SecretAuditReader interface {
 	AuditEntry(sec resource.Secret, line string) (SecretAccessEntry, bool)
 }
 
+// PodAccessReporter is the part of a SecretsProvider that says whether
+// pods without a workload identity are kept from connecting to it at all
+// (spec 036 plan decision 7). It's defence in depth: the sign-in and the
+// role stay the gate. An error means the cluster couldn't be asked.
+// Optional; without it the answer is false.
+type PodAccessReporter interface {
+	PodAccessRestricted(ctx context.Context) (bool, error)
+}
+
 // SecretOperation is what an access did to a value.
 type SecretOperation string
 

@@ -41,6 +41,28 @@ func TestLazySecrets_EncryptionAtRest(t *testing.T) {
 	}
 }
 
+type guardedSecrets struct{ plainSecrets }
+
+func (guardedSecrets) PodAccessRestricted(context.Context) (bool, error) { return true, nil }
+
+// The lazy handle forwards the pod-access report (spec 036 T012), answers
+// false for a provider without one, and not ready before one is set.
+func TestLazySecrets_PodAccessRestricted(t *testing.T) {
+	ctx := context.Background()
+	var l lazySecrets
+	if _, err := l.PodAccessRestricted(ctx); !errors.Is(err, reconcile.ErrProviderNotReady) {
+		t.Errorf("before a provider: err = %v, want ErrProviderNotReady", err)
+	}
+	l.set(guardedSecrets{})
+	if got, err := l.PodAccessRestricted(ctx); err != nil || !got {
+		t.Errorf("with a reporter = %v, %v; want true", got, err)
+	}
+	l.set(plainSecrets{})
+	if got, err := l.PodAccessRestricted(ctx); err != nil || got {
+		t.Errorf("without a reporter = %v, %v; want false", got, err)
+	}
+}
+
 type filesSecrets struct{ plainSecrets }
 
 func (filesSecrets) SecretFilesSource(context.Context, reconcile.WorkloadAccess, []reconcile.SecretFileRef) (reconcile.MountSource, error) {
