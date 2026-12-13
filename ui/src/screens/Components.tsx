@@ -25,6 +25,9 @@ import { emptySource, fromSpec, isSSH, takenBySpec, toSpec, validate, type Compo
 import { ownerOf } from "../lib/pipeline";
 import { ComponentIncidents } from "./Incidents";
 import { SecretEnvEditor, SecretEnvTable } from "./SecretEnv";
+import { SecretFilesEditor, SecretFilesTable } from "./SecretFiles";
+import { putSpec } from "../lib/specWrite";
+import { defaultSecretFilesPath } from "../lib/secretFiles";
 import { Link, navigate } from "../lib/router";
 import { componentStages, exposedPorts } from "../lib/stages";
 import { FormFailure } from "../components/RequestError";
@@ -58,6 +61,7 @@ export function ComponentDetail({ appId, id, tab = "overview" }: { appId: string
   const ports = c.spec.ports ?? [];
   const env = Object.entries(c.spec.env ?? {});
   const secretEnv = c.spec.secretEnv ?? [];
+  const secretFiles = c.spec.secretFiles?.files ?? [];
 
   return (
     <>
@@ -136,6 +140,7 @@ export function ComponentDetail({ appId, id, tab = "overview" }: { appId: string
                   ...ports.map((p): [string, React.ReactNode] => [`Port ${p.name}`, `${p.port}, ${p.expose ? "exposed" : "inside the cluster only"}`]),
                   ["Environment", env.length === 0 ? "None" : `${env.length} variable${env.length === 1 ? "" : "s"}`],
                   ["Secret variables", secretEnv.length === 0 ? "None" : `${secretEnv.length}, listed below`],
+                  ["Secret files", secretFiles.length === 0 ? "None" : `${secretFiles.length}, listed below`],
                   ...(c.status.endpoints ?? []).map((e): [string, React.ReactNode] => [`Endpoint ${e.name}`, <SafeLink href={e.url} />]),
                 ]}
               />
@@ -157,6 +162,19 @@ export function ComponentDetail({ appId, id, tab = "overview" }: { appId: string
               </h2>
               <p className="field-hint">Set from Secrets' values in every Environment, unless an Environment overrides one. Values are never shown. Each Environment's delivery is on the Deploy tab.</p>
               <SecretEnvTable list={secretEnv} caption="Secret variables" />
+            </section>
+          )}
+
+          {secretFiles.length > 0 && (
+            <section className="section" aria-labelledby="comp-secretfiles">
+              <h2 id="comp-secretfiles" className="section-title">
+                Secret files
+              </h2>
+              <p className="field-hint">
+                Mounted in <span className="mono">{c.spec.secretFiles?.mountPath || defaultSecretFilesPath}</span> in every Environment, unless an Environment overrides
+                one. Each Environment's deployment reads them with its own identity; delivery is on the Deploy tab. Values are never shown.
+              </p>
+              <SecretFilesTable files={secretFiles} caption="Secret files" />
             </section>
           )}
 
@@ -248,7 +266,7 @@ const nextKey = () => rowKey++;
 
 export function ComponentForm({ appId, id }: { appId: string; id?: string }) {
   const creating = id === undefined;
-  const [state, setState] = useState<ComponentFormState>({ name: "", from: "image", image: "", source: emptySource, ports: [{ key: nextKey(), name: "http", port: "80", expose: true }], env: [], secretEnv: [] });
+  const [state, setState] = useState<ComponentFormState>({ name: "", from: "image", image: "", source: emptySource, ports: [{ key: nextKey(), name: "http", port: "80", expose: true }], env: [], secretEnv: [], secretFiles: [], secretFilesPath: "" });
   const [existing, setExisting] = useState<Component>();
   const [loadError, setLoadError] = useState<ApiError | NetworkError>();
   const [submitted, setSubmitted] = useState(false);
@@ -295,7 +313,8 @@ export function ComponentForm({ appId, id }: { appId: string; id?: string }) {
     setBusy(true);
     setFailure(undefined);
     try {
-      const saved = await apiFetch<Component>(request.method as "POST" | "PUT", request.path, request.body);
+      // An edit retries past a status-only change (lib/specWrite).
+      const saved = existing && !creating ? await putSpec(request.path, existing, spec) : await apiFetch<Component>("POST", request.path, request.body);
       navigate(compPath(appId, saved.metadata.id));
     } catch (err) {
       if (isShown(err)) setFailure(err);
@@ -436,6 +455,19 @@ export function ComponentForm({ appId, id }: { appId: string; id?: string }) {
           taken={takenBySpec(state, dependencyEnvs)}
           projectId={app.data ? ownerOf(app.data.metadata, "Project") : undefined}
           listErrors={Object.fromEntries(Object.entries(errors).flatMap(([k, v]) => (k.startsWith("secretEnv-") && v ? [[k.slice(10), v]] : [])))}
+        />
+
+        <SecretFilesEditor
+          idPrefix="comp-sfile"
+          legend="Secret files"
+          hint="Each mounts one key of a Secret's value as a file, in every Environment. Each Environment's deployment reads it with its own identity, which needs Secrets User on the Secret. The value never passes through Serendip or the cluster's store."
+          rows={state.secretFiles}
+          onChange={(secretFiles) => update({ secretFiles })}
+          mountPath={state.secretFilesPath}
+          onMountPath={(secretFilesPath) => update({ secretFilesPath })}
+          mountHint={`Where the files go. Empty means ${defaultSecretFilesPath}.`}
+          mountError={errors["secretFiles-path"]}
+          projectId={app.data ? ownerOf(app.data.metadata, "Project") : undefined}
         />
 
         {failure && <FormFailure error={failure} />}

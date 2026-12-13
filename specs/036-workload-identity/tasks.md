@@ -1250,7 +1250,7 @@ opt-in audit and the refresh settings).
   under load, the known flake with its own `bug` issue) and passed 3 of
   3 alone.
 
-## T013: Console
+## T013: Console ✅
 
 - **Do:**
   - **The Deployment configure form.** Add an Identity switch, the
@@ -1269,6 +1269,98 @@ opt-in audit and the refresh settings).
   - In the browser against `serendip-t018`: criterion 10's console half,
     the audit switch and the package settings. No value is shown.
     Screenshots go to `testdata/t013-*`.
+
+**Done as** (2026-12-13):
+- **The Deployment configure form** (`Deploy.tsx`):
+  - an Identity switch;
+  - with the identity on: the principal ID, `IdentityReady` in words,
+    and "Assign it a role in the Project". The link opens the Project's
+    access page with the add form filled in for the workload
+    (`/access?scope=Project/…&principalType=workload&principal=…`);
+  - turning it off warns first: the identity, its role assignments and
+    what it made go, the pods roll once, and turning it on again makes a
+    new ID;
+  - the secret-files editor (`SecretFiles.tsx`) beside the secret
+    variables: file, Secret, key, and the directory. Changing a file is
+    removing it and adding it again, as for variables.
+  - The form sends `identity: {type: "None"}` only when it turns one
+    off; one never set stays unset.
+- **The Component form and page** have the same editor and a read-only
+  table, since the CLI takes `--secret-file` on components too (parity).
+- **The stage view:** an Identity line, and "N secret files, delivered /
+  waiting / not delivered: reason" for the merged list, with the last
+  value change. A ready condition's message is shown too ("reaches 1
+  Secret(s), 1 of them read-write").
+- **The Access screen:** a Workload principal type. Its roles come from
+  a new `assignableToWorkloads` on role definitions
+  (`api/authorization_handler.go`, from `policy.WorkloadAssignableRoles`;
+  a custom role never is), so the console doesn't restate the rule.
+  Workloads show as "<component> in <environment>". Project and Secret
+  access pages name their resource. T015 adds the field to
+  `authorization.md`.
+- **The Secret page:** the path in the secrets store, when the value
+  last changed, and who wrote it ("a workload (inferred …)" without the
+  audit). **Changed from the task's list:** the audit-log link became
+  the access log itself (`SecretAccessLog.tsx`), as T011 decided. It has
+  a time range, Refresh, and older pages, and says whether the audit
+  records now, so an empty list isn't read as "nobody". It's offered
+  only with Log Reader there. A Project owner is named.
+- **Settings › Secrets** (a new tab, `SecretsSettings.tsx`): the
+  workload audit switch, confirmed with its request and Owner-only, its
+  state in words, and whether pods without an identity can connect
+  (`podAccessRestricted`).
+- **The packages page:** "Used by" and the file refresh, with a form
+  for it (`PUT /v1/packages/{name}`). A small package's idle CPU no
+  longer rounds to "0 CPU cores".
+- **The JS budget** (RP-164, RP-189): T013 took the single bundle from
+  172.0 to 179.2 KiB of 176. As RP-164's revisit says, rarely opened
+  screens now load on demand (costs, insights, the AI page, Nodes,
+  Topology; `ui/src/lib/lazy.ts`), and `check-size.mjs` holds the first
+  load to the budget: 162.1 KiB. All JS is 187.2 KiB. RP-189 is fixed.
+- **Found live and fixed:**
+  - Right after the audit switch, the settings still carried the last
+    pass's `Applied` for the old setting until the reconciler's next
+    pass (6 s on kind). The page said "On", "the secrets store's audit
+    is off" and "recording since 2 hr. ago" at once, and the access log's
+    `audit.state` would have said "on" since then. A PUT that changes
+    `workloadAudit` now marks the condition Pending in the same write
+    (`api/secrets_settings.go`, tested).
+  - Saving a Deployment's form 3 s after its last save answered 409
+    "Someone changed this since you opened it", though nobody had: the
+    store has one `resourceVersion` for spec and status, and the rollout's
+    status writes moved it. The Deployment and Component forms now write
+    through `putSpec` (`ui/src/lib/specWrite.ts`): on a 409 they read
+    again, and send the same change on the fresh version when the stored
+    spec is still the one they opened. A changed spec keeps the 409.
+    RP-231 (a spec generation is the fuller fix; revisit with the
+    Terraform provider).
+  - Wording: "Last value change: now"; the Project owner by name.
+- **Seen, by design:** "1 secret file, delivered" while the Deployment
+  was still rolling. `Delivered` means the source is made and checked.
+  Ready shows the roll. Noted under RP-222.
+- **In the browser** (`testdata/t013-live.txt`, screenshots
+  `t013-01` to `t013-24`): headless Chrome, signed in as `admin` on
+  `serendip-t018` with this build, on T010's bed.
+  - Identity: V's identity turned off (a warning first) and on (a new
+    principal).
+  - Roles: one assigned from the Access link (the form filled in, only
+    the two Secrets roles offered) and removed.
+  - Files: a.pw added and delivered, changed to app.pw, removed.
+  - The Secret page; the audit turned on ("Turning on", then "On,
+    recording since now", "Audit on" in the access log) and off; the
+    refresh set to 3m and back.
+  - **No value:** 24 page texts and 522 requests hold no trace of a
+    marker value written before the run, and no request reached a
+    `/value` route.
+- **Checks:** `corepack pnpm typecheck`, `test` (373 tests, 25 files)
+  and `build` pass; `go test ./api/` passes.
+- **Left as is:** a role assignment at a deleted scope stays (seen when
+  the bed was deleted: T011's Log Reader assignment on t036h). It
+  predates this spec (spec 017) and grants nothing, since IDs aren't
+  reused. It's raised with the user.
+- RP-231 is new; RP-164 is updated, RP-189 fixed, and RP-222 notes the
+  first file's roll. The bed is deleted (`--cascade`, approval
+  `01a27053-7d97-…`).
 
 ## T014: On the L480, and the measurements
 

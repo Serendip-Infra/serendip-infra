@@ -1,0 +1,120 @@
+Spec 036 T013: the console, walked through in headless Chrome on kind
+=====================================================================
+
+When: 2026-12-13, 16:47 to 16:53 UTC.
+Where: serendip-t018 (kind), the dev serendipd rebuilt from spec-036 with
+this console (PID 22092), signed in as admin through ThunderID.
+Bed: T010's Project t036h (Environment t036h-dev, Components t036h-w and
+t036h-v, Secret t036h-a; IDs in D:\t036\t010\ids.txt).
+Driver: D:\t036\t013\walk.mjs over ~/.serendip-t018/cdp.mjs. It clicks and
+types as a person would, screenshots each step (t013-NN-*.png here), keeps
+each page's text (D:\t036\t013\text), and records every request the page
+makes (D:\t036\t013\requests.txt).
+
+Before the run, Secret t036h-a got a new random value through the CLI
+(D:\t036\t013\setval.sh), kept in a local file for the search below only,
+then deleted.
+
+Criterion 10's console half
+---------------------------
+Turning an identity on and off (t036h-v's Deployment):
+- 10: unticking "Give this deployment its own identity" shows "Turning it
+  off removes the identity, every role assignment it holds, and what it
+  made in the cluster and the secrets store ..." before saving.
+- 11: the stage view then says "Identity: Off" (the clean-up was done
+  within seconds; "Off, being removed" shows while it isn't).
+- 12: ticking it again and saving gives a new principal,
+  01a2704e-1aa9-7254-8ef9-2adfa8d6f038, "On, ready: no role assignment
+  gives the identity a Secret yet".
+
+Assigning a role to it and removing one:
+- 13: "Assign it a role in the Project" opens the Project t036h's access
+  page with the add form filled in: Principal type "Workload (a
+  deployment's identity)", the principal ID, and only Secrets Officer
+  and Secrets User offered (assignableToWorkloads).
+- 14: "Assign role" lists "t036h-v in t036h-dev  Workload  Secrets User
+  This scope  T013: assigned from the console".
+- 15: "Remove" then "Remove assignment" takes it away (no row left).
+
+Adding, changing and removing a file reference (t036h-w's Deployment):
+- 02: its configure form: the identity on, its principal ID, "On, ready:
+  the identity reaches 1 Secret(s), 1 of them read-write", the Access
+  link, and the secret-files editor beside the secret variables.
+- 03: a.pw from t036h-a's key "password", added in the form.
+- 04: after saving, the stage view: "1 secret file, delivered: 1 file(s)
+  in /etc/serendip/secrets; files refresh within about 2m of a change
+  Last value change: 18 min. ago." (Delivered shows while the pods still
+  roll: RP-222.)
+- 08: a.pw replaced by app.pw (removed and added again), saved, and seen
+  in the form.
+- 09: app.pw removed and saved: the stage view has no secret files.
+
+Viewing the status: 01 and 04 (the stage view's Identity and Secret files
+lines), 02 and 12 (the configure form).
+
+The Secret page (t036h-a)
+-------------------------
+- 16: "Path in the secrets store secret/data/01a26f9b-.../t036h/a",
+  "Value last changed 19 min. ago", "Written by Serendip, through its
+  API" (the CLI write above), Owner "Project t036h". The access log
+  (last 24 hours) lists T011's entries: a read by Serendip, a workload's
+  denied write and allowed read (by principal only: that identity was
+  turned off since), and "Write Allowed Workload t036h-w-dev in
+  t036h-dev". With the audit off it says so: "The workload audit is off,
+  so accesses aren't recorded now, and an empty list doesn't mean nobody
+  read the value ...".
+
+The audit switch (Settings > Secrets)
+-------------------------------------
+- 17: "Audit Off", "Pods without an identity: Can connect" (kind, no
+  Cilium policy).
+- 18: "Turn it on" asks first, with the request.
+- 19: right after: "Audit Turning on", "Status turning the secrets
+  store's audit on" (the Pending the PUT now sets).
+- 20: 70 s later: "Audit On", "the secrets store's audit is on",
+  "Recording since now".
+- 21: the Secret page's access log after Refresh: "Audit on Accesses are
+  recorded since now."
+- 22: turned off again the same way: "Audit Off".
+
+The package settings (Packages)
+-------------------------------
+- 05 (text): secretfiles "Used by t036h-w in t036h-dev (Deployment)" while
+  a.pw was set; "File refresh On: mounted files are read again every 2m".
+- 06, 07: "Change settings", 3m, saved: "read again every 3m". Put back to
+  2m the same way.
+- 23, 24 (retaken scrolled to the section, after the file was removed):
+  "Used by Nothing now", "Idle: 25 MiB of memory and 0.002 CPU cores",
+  and the settings form.
+
+No value shown
+--------------
+python -I D:\t036\t013\novalue.py:
+  values searched: 1; page texts: 24; requests: 522
+  texts holding a value: 0 []
+  requests holding a value: 0
+  requests to a value route: 0 []
+
+The page's writes, all from the steps above:
+  3 PUT /v1/deployments/<t036h-w-dev>   (add, change, remove a file)
+  2 PUT /v1/deployments/<t036h-v-dev>   (identity off, on)
+  1 POST /v1/authorization/roleAssignments, 1 DELETE of it
+  2 PUT /v1/packages/secretfiles        (3m, back to 2m)
+  2 PUT /v1/secrets/settings            (on, off)
+No save needed putSpec's retry in this run (each PUT answered first time);
+the retry is covered by ui/src/lib/specwrite.test.ts.
+
+Found in the two earlier runs, fixed before this one
+----------------------------------------------------
+- Run 1, 16:32: right after "Turn it on", the page said "Audit On",
+  "Status the secrets store's audit is off", "Recording since 2 hr. ago":
+  the last pass's Applied still described the old setting until the
+  reconciler's next pass (6 s). The access log's audit.state reads the
+  same condition. Fixed in api/secrets_settings.go: a PUT that changes
+  workloadAudit marks it Pending (TestSpec036_SecretsSettings).
+- Run 2, 16:41: saving t036h-w's form 3 s after its last save answered
+  409 "Someone changed this since you opened it", though nobody had: the
+  rollout's status writes moved the one resourceVersion. Fixed with
+  ui/src/lib/specWrite.ts (RP-231).
+- Wording: "Last value change: ..."; a Secret's Project owner by name; a
+  2-millicore idle no longer reads "0 CPU cores".

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { apiFetch, apiList } from "../api/client";
-import type { Application, Condition, OwnerRef, Secret, SecretsStatus } from "../api/types";
+import type { Application, Condition, OwnerRef, Project, Secret, SecretsStatus, ValueWriter } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
@@ -15,6 +15,7 @@ import { accessPath, action } from "../lib/permissions";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { UpdatedLine } from "./common";
+import { SecretAccessLog } from "./SecretAccessLog";
 
 // Secrets (spec 019): what exists, where it belongs, and whether its value
 // is stored. Values are never read or shown here: that's a separate data
@@ -30,12 +31,37 @@ export function ValueStatus({ conditions }: { conditions: Condition[] | undefine
   return <StatusText kind={c ? kind : "unknown"}>{word}</StatusText>;
 }
 
+/**
+ * Who wrote the current value (spec 036). A workload's write is noticed by
+ * its new version; which workload is known only with the audit on, and
+ * without it "a workload" is inferred, which the page says.
+ */
+function WrittenBy({ by }: { by: ValueWriter | undefined }) {
+  if (!by) return <>Not known</>;
+  if (by.type === "serendip") return <>Serendip, through its API</>;
+  if (by.principalId) {
+    return (
+      <>
+        A workload, principal{" "}
+        <span className="mono" translate="no">
+          {by.principalId}
+        </span>
+      </>
+    );
+  }
+  return <>A workload (inferred: written outside Serendip, and a workload may write it). Turn on the workload audit to see which.</>;
+}
+
 /** Owner links to its page when the console has one. */
-function Owner({ owner, apps }: { owner: OwnerRef | undefined; apps: Application[] | undefined }) {
+function Owner({ owner, apps, projects }: { owner: OwnerRef | undefined; apps: Application[] | undefined; projects: Project[] | undefined }) {
   if (!owner) return <>None</>;
   if (owner.kind === "Application") {
     const name = apps?.find((a) => a.metadata.id === owner.id)?.metadata.name;
     return <Link to={`/applications/${encodeURIComponent(owner.id)}`}>{name ?? owner.id}</Link>;
+  }
+  if (owner.kind === "Project") {
+    const name = projects?.find((p) => p.metadata.id === owner.id)?.metadata.name;
+    return <Link to={`/projects/${encodeURIComponent(owner.id)}`}>{name ? `Project ${name}` : `Project ${owner.id}`}</Link>;
   }
   return <span className="mono">{`${owner.kind} ${owner.id}`}</span>;
 }
@@ -70,6 +96,7 @@ export function SecretList({ ownerId }: { ownerId?: string | undefined }) {
   const path = ownerId ? `/v1/secrets?ownerId=${encodeURIComponent(ownerId)}` : "/v1/secrets";
   const secrets = usePoll((s) => apiList<Secret>(path, s), 15_000, `secrets-${ownerId ?? ""}`);
   const apps = usePoll((s) => apiList<Application>("/v1/applications", s), 60_000, "secrets-apps");
+  const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 60_000, "secrets-projects");
   const ownerName = ownerId ? apps.data?.find((a) => a.metadata.id === ownerId)?.metadata.name : undefined;
 
   return (
@@ -77,6 +104,11 @@ export function SecretList({ ownerId }: { ownerId?: string | undefined }) {
       <PageHeader
         {...(ownerId ? { crumbs: [{ label: "Secrets", to: "/secrets" }] } : {})}
         title={ownerId ? `Secrets of ${ownerName ?? "an application"}` : "Secrets"}
+        actions={
+          <Link className="button" to="/settings/secrets">
+            Secrets settings
+          </Link>
+        }
         meta={<UpdatedLine at={secrets.updatedAt} now={now} />}
       />
       <p className="state-body">Values aren't shown here. Reading or changing a value needs its own permission, through the API.</p>
@@ -109,7 +141,7 @@ export function SecretList({ ownerId }: { ownerId?: string | undefined }) {
                     {s.spec.path}
                   </td>
                   <td>
-                    <Owner owner={s.metadata.ownerRefs?.[0]} apps={apps.data} />
+                    <Owner owner={s.metadata.ownerRefs?.[0]} apps={apps.data} projects={projects.data} />
                   </td>
                   <td>
                     <ValueStatus conditions={s.status.conditions} />
@@ -134,6 +166,7 @@ export function SecretDetail({ id }: { id: string }) {
   const now = useNow();
   const secret = usePoll((s) => apiFetch<Secret>("GET", `/v1/secrets/${encodeURIComponent(id)}`, undefined, s), 10_000, `secret-${id}`);
   const apps = usePoll((s) => apiList<Application>("/v1/applications", s), 60_000, "secret-apps");
+  const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 60_000, "secret-projects");
   const scope = { kind: "Secret", id };
   const canDelete = usePermissions(scope).can(action("Secret", "delete"));
   const [deleting, setDeleting] = useState(false);
@@ -189,15 +222,42 @@ export function SecretDetail({ id }: { id: string }) {
                   {s.spec.path}
                 </span>,
               ],
-              ["Owner", <Owner owner={s.metadata.ownerRefs?.[0]} apps={apps.data} />],
+              ["Owner", <Owner owner={s.metadata.ownerRefs?.[0]} apps={apps.data} projects={projects.data} />],
               [
                 "ID",
                 <span className="mono" translate="no">
                   {s.metadata.id}
                 </span>,
               ],
+              ...(s.status.providerPath
+                ? [
+                    [
+                      "Path in the secrets store",
+                      <span className="mono" translate="no">
+                        {s.status.providerPath}
+                      </span>,
+                    ] as [string, React.ReactNode],
+                  ]
+                : []),
+              ...(s.status.lastSyncedAt
+                ? [
+                    [
+                      "Value last changed",
+                      <time dateTime={s.status.lastSyncedAt} title={s.status.lastSyncedAt}>
+                        {formatAge(s.status.lastSyncedAt, now)}
+                      </time>,
+                    ] as [string, React.ReactNode],
+                    ["Written by", <WrittenBy by={s.status.lastWrittenBy} />] as [string, React.ReactNode],
+                  ]
+                : []),
             ]}
           />
+          {s.status.providerPath && (
+            <p className="field-hint">
+              A deployment with its own identity and a Secrets role here reads the value at this path through the secrets store's own API and client libraries. It's
+              a location, never a value.
+            </p>
+          )}
         </section>
         <section className="section" aria-labelledby="secret-conditions">
           <h2 id="secret-conditions" className="section-title">
@@ -208,6 +268,8 @@ export function SecretDetail({ id }: { id: string }) {
       </div>
 
       <ApiEquivalent request={{ method: "GET", path: `/v1/secrets/${id}` }} />
+
+      <SecretAccessLog id={id} />
     </>
   );
 }

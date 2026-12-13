@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/policy"
@@ -316,19 +317,53 @@ func TestSpec036_SecretsSettings(t *testing.T) {
 		t.Fatalf("audited refusals: %d, want 1", denied)
 	}
 
-	w.call(t, "tok-owner", http.MethodPut, "/v1/secrets/settings", on, http.StatusCreated)
+	// A write that changes the setting leaves WorkloadAuditApplied
+	// Pending until the reconciler's next pass, so the last pass's
+	// Applied never describes the old setting.
+	auditCond := func(s resource.SecretsSettings) resource.Condition {
+		t.Helper()
+		for _, c := range s.Status.Conditions {
+			if c.Type == "WorkloadAuditApplied" {
+				return c
+			}
+		}
+		t.Fatalf("no WorkloadAuditApplied: %+v", s.Status)
+		return resource.Condition{}
+	}
+	if err := json.Unmarshal(w.call(t, "tok-owner", http.MethodPut, "/v1/secrets/settings", on, http.StatusCreated), &s); err != nil {
+		t.Fatal(err)
+	}
+	if c := auditCond(s); c.Status != resource.ConditionUnknown || c.Reason != "Pending" || c.Message != "turning the secrets store's audit on" {
+		t.Fatalf("after turning it on: %+v", c)
+	}
+	// The reconciler's pass: applied.
+	st := sqlite.NewStore[resource.SecretsSettingsSpec, resource.SecretsSettingsStatus](w.db, resource.KindSecretsSettings)
+	s.Status.Conditions = []resource.Condition{{Type: "WorkloadAuditApplied", Status: resource.ConditionTrue, Reason: "Applied", Message: "the secrets store's audit is on", LastTransitionTime: time.Now()}}
+	if _, err := st.Update(context.Background(), s); err != nil {
+		t.Fatal(err)
+	}
+	// The same setting again keeps what the reconciler said.
+	if err := json.Unmarshal(w.call(t, "tok-owner", http.MethodPut, "/v1/secrets/settings", on, http.StatusOK), &s); err != nil {
+		t.Fatal(err)
+	}
+	if c := auditCond(s); c.Reason != "Applied" {
+		t.Fatalf("an unchanged setting reset the condition: %+v", c)
+	}
 	if err := json.Unmarshal(w.call(t, "tok-owner", http.MethodPut, "/v1/secrets/settings", map[string]any{"spec": map[string]any{}}, http.StatusOK), &s); err != nil {
 		t.Fatal(err)
 	}
 	if s.Spec.WorkloadAudit {
 		t.Fatal("a field left out isn't off")
 	}
+	if c := auditCond(s); c.Status != resource.ConditionUnknown || c.Reason != "Pending" || c.Message != "turning the secrets store's audit off" || len(s.Status.Conditions) != 1 {
+		t.Fatalf("after turning it off: %+v", s.Status.Conditions)
+	}
 	var writes int
 	if err := w.db.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE kind = 'SecretsSettings' AND actor = 'person:owner'`).Scan(&writes); err != nil {
 		t.Fatal(err)
 	}
-	if writes != 2 {
-		t.Fatalf("audited writes: %d, want 2", writes)
+	if writes != 3 {
+		t.Fatalf("audited writes: %d, want 3", writes)
 	}
 	// Owned by something isn't the singleton.
 	w.call(t, "tok-owner", http.MethodPut, "/v1/secrets/settings", map[string]any{

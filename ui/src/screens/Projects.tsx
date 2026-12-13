@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../api/client";
 import type { Application, Environment, Project, PromotionPath } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
@@ -12,12 +12,15 @@ import { ReadyStatus } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
 import { useNow, usePoll, type Poll } from "../hooks/usePoll";
 import { Tabs } from "../components/Tabs";
-import { ProjectCosts } from "./Costs";
-import { ProjectInsights } from "./Insights";
 import { accessPath, action } from "../lib/permissions";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { dnsLabelError, UpdatedLine } from "./common";
+import { lazyNamed } from "../lib/lazy";
+
+// The cost and delivery tabs load on demand (RP-164).
+const ProjectCosts = lazyNamed(() => import("./Costs").then((m) => m.ProjectCosts));
+const ProjectInsights = lazyNamed(() => import("./Insights").then((m) => m.ProjectInsights));
 
 // Projects and their Environments (bug #401). A Project's Ready says its
 // pipeline is in place on the platform; an Environment has no reconciler
@@ -217,7 +220,17 @@ export function ProjectDetail({ id, tab = "overview" }: { id: string; tab?: stri
           { id: "insights", label: "Insights" },
         ]}
       />
-      {tab === "costs" ? <ProjectCosts id={id} /> : tab === "insights" ? <ProjectInsights id={id} /> : <ProjectOverview id={id} p={p} envs={envs} canAddEnv={canAddEnv} nameOf={nameOf} promotesTo={promotesTo} />}
+      {tab === "costs" ? (
+        <Suspense fallback={<LoadingState what="costs" />}>
+          <ProjectCosts id={id} />
+        </Suspense>
+      ) : tab === "insights" ? (
+        <Suspense fallback={<LoadingState what="delivery insights" />}>
+          <ProjectInsights id={id} />
+        </Suspense>
+      ) : (
+        <ProjectOverview id={id} p={p} envs={envs} canAddEnv={canAddEnv} nameOf={nameOf} promotesTo={promotesTo} />
+      )}
     </>
   );
 }

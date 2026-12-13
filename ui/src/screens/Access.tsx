@@ -13,12 +13,23 @@ import { formatAge } from "../lib/time";
 import { FormFailure } from "../components/RequestError";
 import { UpdatedLine } from "./common";
 
+// The types a role can be assigned to here. A node's one role comes with
+// its join (spec 031), so it isn't offered.
 const principalTypes: Array<{ value: PrincipalType; label: string }> = [
   { value: "person", label: "Person" },
   { value: "group", label: "Group" },
   { value: "apiKey", label: "API key" },
   { value: "agent", label: "Agent" },
+  { value: "workload", label: "Workload (a deployment's identity)" },
 ];
+
+const typeLabels: Record<string, string> = { person: "Person", group: "Group", apiKey: "API key", agent: "Agent", workload: "Workload", node: "Node" };
+
+/** A principal to fill the add form with, from a link (a deployment's "Assign it a role"). */
+export interface InitialPrincipal {
+  type: PrincipalType;
+  id: string;
+}
 
 /** A principal as the pickers know it: from the directory or from sign-ins. */
 type Candidate = DirectoryItem;
@@ -68,7 +79,7 @@ function DirectoryNote({ dir }: { dir: DirectoryView | undefined }) {
   return dir.truncated ? <p className="field-hint">More match than are shown: type more of the name.</p> : null;
 }
 
-const typeLabel = (t: string) => principalTypes.find((p) => p.value === t)?.label ?? t;
+const typeLabel = (t: string) => typeLabels[t] ?? t;
 
 /** "the whole platform" or "Project 01a1…": where an assignment applies. */
 export function describeScope(s: Scope): string {
@@ -81,7 +92,17 @@ export function describeScope(s: Scope): string {
  * above and where from; adding an assignment when the caller may; and
  * checking what a principal can do here.
  */
-export function AccessControl({ scope, name, crumbs }: { scope: Scope; name?: string; crumbs?: Array<{ label: string; to: string }> }) {
+export function AccessControl({
+  scope,
+  name,
+  crumbs,
+  initial,
+}: {
+  scope: Scope;
+  name?: string;
+  crumbs?: Array<{ label: string; to: string }>;
+  initial?: InitialPrincipal | undefined;
+}) {
   const now = useNow();
   const param = scopeParam(scope);
   const assignments = usePoll(
@@ -191,7 +212,7 @@ export function AccessControl({ scope, name, crumbs }: { scope: Scope; name?: st
 
         <h3 className="section-title">Add a role assignment</h3>
         {canAssign ? (
-          <AddAssignment scope={scope} roles={roles.data ?? []} principals={principals.data ?? []} onAdded={assignments.refresh} />
+          <AddAssignment scope={scope} roles={roles.data ?? []} principals={principals.data ?? []} onAdded={assignments.refresh} initial={initial} />
         ) : (
           <p>{canAssign === undefined ? "Checking whether you can assign roles here…" : "Your roles here don't include assigning roles."}</p>
         )}
@@ -331,9 +352,21 @@ function ResolvedSubject({ text, resolved }: { text: string; resolved: { id: str
   );
 }
 
-function AddAssignment({ scope, roles, principals, onAdded }: { scope: Scope; roles: RoleDefinition[]; principals: KnownPrincipal[]; onAdded: () => void }) {
-  const [type, setType] = useState<PrincipalType>("person");
-  const [id, setId] = useState("");
+function AddAssignment({
+  scope,
+  roles,
+  principals,
+  onAdded,
+  initial,
+}: {
+  scope: Scope;
+  roles: RoleDefinition[];
+  principals: KnownPrincipal[];
+  onAdded: () => void;
+  initial?: InitialPrincipal | undefined;
+}) {
+  const [type, setType] = useState<PrincipalType>(initial?.type ?? "person");
+  const [id, setId] = useState(initial?.id ?? "");
   const [sponsorText, setSponsorText] = useState("");
   const [roleId, setRoleId] = useState("");
   const [description, setDescription] = useState("");
@@ -343,9 +376,11 @@ function AddAssignment({ scope, roles, principals, onAdded }: { scope: Scope; ro
   const [added, setAdded] = useState<string>();
 
   const isAgent = type === "agent";
+  const isWorkload = type === "workload";
   // An agent may only hold the roles the server says it may (spec 018):
-  // never one that can change who has access.
-  const offered = isAgent ? roles.filter((r) => r.assignableToAgents) : roles;
+  // never one that can change who has access. A workload holds only the
+  // data roles the server lists for it (spec 036).
+  const offered = isAgent ? roles.filter((r) => r.assignableToAgents) : isWorkload ? roles.filter((r) => r.assignableToWorkloads) : roles;
   const role = offered.some((r) => r.metadata.id === roleId) ? roleId : (offered[0]?.metadata.id ?? "");
   const dir = useDirectory(type, id);
   const options = candidates(type, principals, dir);
@@ -387,7 +422,7 @@ function AddAssignment({ scope, roles, principals, onAdded }: { scope: Scope; ro
       <SelectField id="ra-type" label="Principal type" value={type} onChange={(e) => setType(e.target.value as PrincipalType)} options={principalTypes} />
       <TextField
         id="ra-principal"
-        label={type === "person" ? "Person" : type === "group" ? "Group name" : type === "agent" ? "Agent" : "API key name"}
+        label={type === "person" ? "Person" : type === "group" ? "Group name" : type === "agent" ? "Agent" : isWorkload ? "Deployment" : "API key name"}
         hint={
           type === "person"
             ? "A name or subject from the identity provider."
@@ -395,7 +430,9 @@ function AddAssignment({ scope, roles, principals, onAdded }: { scope: Scope; ro
               ? "The group's name at the identity provider."
               : type === "agent"
                 ? "The agent's issuer alias and subject, as alias/subject. An agent that has called Serendip is suggested."
-                : "The key's name in SERENDIP_API_KEYS."
+                : isWorkload
+                  ? "A deployment with its own identity, as its component in its environment, or its principal ID. Turn the identity on in the deployment's settings first."
+                  : "The key's name in SERENDIP_API_KEYS."
         }
         list="ra-suggestions"
         value={id}
@@ -432,6 +469,12 @@ function AddAssignment({ scope, roles, principals, onAdded }: { scope: Scope; ro
         options={offered.map((r) => ({ value: r.metadata.id, label: r.builtIn ? r.spec.roleName : `${r.spec.roleName} (custom)` }))}
       />
       {isAgent && <p className="field-hint">Agents can't hold roles that change who has access, and their deletes need an approval.</p>}
+      {isWorkload && (
+        <p className="field-hint">
+          A workload holds only Secrets roles, here or on a Secret, in its own Project or above it. Its pods then read (or, with Secrets Officer, write) those
+          Secrets' values through the secrets store with their own credentials. It never deletes one.
+        </p>
+      )}
       <TextField id="ra-description" label="Description" hint="Why they need it. Recorded with the assignment." value={description} onChange={(e) => setDescription(e.target.value)} />
       {failure && <FormFailure error={failure} />}
       {added && (
@@ -539,6 +582,11 @@ function CheckAccess({ assignments, roles, principals }: { assignments: RoleAssi
           ) : (
             <>{who} hasn't signed in to Serendip yet and their groups can't be read, so only roles assigned to them directly are shown.</>
           )}
+        </p>
+      )}
+      {checked?.type === "workload" && (
+        <p className="field-hint" role="status">
+          Workloads have no groups: only roles assigned to the workload itself apply, and it uses them only to read or write Secrets' values.
         </p>
       )}
       {checked?.type === "agent" && (

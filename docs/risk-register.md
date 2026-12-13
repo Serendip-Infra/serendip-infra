@@ -184,7 +184,7 @@ purpose), **Closed** (fixed).
 | RP-161 | The delivery insights read every Incident, and a Project's tree, per request | Performance and behaviour | Accepted | Spec 030 T019 |
 | RP-162 | A cost answer is computed from the hourly rows on every request | Performance | Accepted | Spec 030 T021 |
 | RP-163 | The budget evaluator runs on the cost collector's goroutine | Performance | Accepted | Spec 030 T022 |
-| RP-164 | The console's JS budget goes from 160 to 176 KiB | Performance | Decided | Spec 030 T023 |
+| RP-164 | The console's JS budget goes from 160 to 176 KiB | Performance | Decided; split in spec 036 T013 | Spec 030 T023 |
 | RP-165 | A cost sample takes about 73 ms of CPU, over the 50 ms target | Performance | Decided, optimise later | Spec 030 T025 |
 | RP-166 | `serendipd` idles 4.9 MiB higher with spec 030 | Performance | Decided, optimise later | Spec 030 T025 |
 | RP-167 | Nodes have no host firewall: the router is the only layer for IPv6 | Security | Open, fix later | L480 check, 2026-12-06 |
@@ -209,7 +209,7 @@ purpose), **Closed** (fixed).
 | RP-186 | Topology plans: proposing, running and stopping | Correctness and performance | Accepted | Spec 031 T020 |
 | RP-187 | Leaving: drain, removal and demotion | Correctness and operations | Accepted | Spec 031 T021 |
 | RP-188 | Availability: the cluster's reads and Environments' answer | Correctness and performance | Accepted | Spec 031 T023 |
-| RP-189 | The console's Nodes screens leave 4.2 KiB of the JS budget | Performance | Accepted | Spec 031 T024 |
+| RP-189 | The console's Nodes screens leave 4.2 KiB of the JS budget | Performance | Fixed (spec 036 T013) | Spec 031 T024 |
 | RP-190 | A machine's memory minimum allows an eighth under its size | Correctness | Accepted | Spec 031 T026 |
 | RP-191 | Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host | Correctness | Accepted | Spec 031 T026 |
 | RP-192 | The HA plan restarts every workload once, after the datastore conversion | Availability | Accepted | Spec 031 T030 (Amendment 2) |
@@ -251,6 +251,7 @@ purpose), **Closed** (fixed).
 | RP-228 | A Secret's access log holds only answers on its value path, for as long as the logs package keeps them | Completeness | Accepted | Spec 036 T011, 2026-12-13 |
 | RP-229 | The network policy in front of the secrets store lets in any pod that carries the identity label, which anyone who may create a pod can set | Security (defence in depth) | Accepted | Spec 036 T012, 2026-12-13 |
 | RP-230 | The secrets store's network policy is applied when serendipd starts, not repaired in between | Drift | Accepted | Spec 036 T012, 2026-12-13 |
+| RP-231 | One resourceVersion covers spec and status, so a status write can refuse an edit as a conflict | Behaviour | Accepted; the console retries | Spec 036 T013, 2026-12-13 |
 
 ---
 
@@ -4285,6 +4286,19 @@ The text below is the T013 record.
 - **Revisit:** before the budget is raised again. Then move the screens
   people open rarely (costs, insights, the AI pages) into lazy chunks
   with Vite's dynamic `import()`; the CSP allows `'self'` scripts.
+- **Done in spec 036 T013** (2026-12-13), as this revisit says, rather
+  than raising the budget. T013's screens took the single bundle from
+  172.0 to 179.2 KiB.
+  - Costs, insights, the AI page, Nodes and Topology now load on
+    demand (`ui/src/lib/lazy.ts`).
+  - `check-size.mjs` holds the first load to 176 KiB: the module
+    script and the chunks `index.html` preloads. It lists the other
+    chunks and prints the total.
+  - After the split, the first load is 162.0 KiB and all JS together is
+    187.1 KiB. Splitting adds about 8 KiB in total, because each chunk
+    carries its own imports.
+  - **Keep in mind:** a lazy chunk isn't budgeted, so only screens
+    people open rarely belong in one.
 
 ## RP-165 — A cost sample takes about 73 ms of CPU, over the 50 ms target
 
@@ -5064,6 +5078,8 @@ The text below is the T013 record.
   screens into lazy chunks (RP-164's revisit: costs, insights, the AI
   pages, and now Nodes), and count the first load's chunk against the
   budget rather than every chunk together.
+- **Fixed in spec 036 T013** (2026-12-13), as above: the first load is
+  162.0 KiB of 176, which leaves 14 KiB for specs 033 and 035 (RP-164).
 
 ## RP-190 — A machine's memory minimum allows an eighth under its size
 
@@ -5826,6 +5842,11 @@ The text below is the T013 record.
   the refresh in its message ("file refresh is off: a file keeps its
   value until its pod restarts"). A new mount path changes the template,
   so the pods do roll.
+- **And on the first file** (seen in T013's console check): the
+  condition says `Delivered` as soon as the source is made and checked,
+  while the pods are still rolling to mount it. The Deployment's Ready
+  says the roll is in progress, and `MountFailed` names a pod that
+  can't mount it (RP-221).
 - **Also:** the key check reads values in memory only when the
   references or a named Secret's last write change. After a restart of
   `serendipd`, each Deployment's values are read once more.
@@ -6020,3 +6041,31 @@ The text below is the T013 record.
   Restarting serendipd applies it again (T012: back within 1 s).
 - **Revisit:** when the Secrets capability joins the foundations
   re-ensure loop (spec 014 plan decision 2), the policy goes with it.
+
+## RP-231 — One resourceVersion covers spec and status, so a status write can refuse an edit as a conflict
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-13 (spec 036
+  T013); the console retries.
+- **What:** the store keeps one `resourceVersion` per resource, and a
+  reconciler's status write moves it as a spec write does. A client that
+  sends the version it read (as every console form and the CLI's update
+  do) gets 409 if a status write lands in between, though nobody changed
+  what it edits. Spec 036 makes this likelier: a rolling Deployment's
+  `IdentityReady` and `SecretFilesDelivered` change within seconds. In
+  T013's console check, saving a Deployment's form 3 s after its last
+  save answered 409 "Someone changed this since you opened it".
+- **What holds it:**
+  - The console's Deployment and Component forms write through `putSpec`
+    (`ui/src/lib/specWrite.ts`). On a 409 it reads the resource again,
+    and when the stored spec is still the one the form opened, it sends
+    the same change once more on the fresh version. A changed spec keeps
+    the 409.
+  - The CLI reads and writes within milliseconds, so it rarely meets
+    one. When it does, it prints the server's words and exits 6
+    (conflict). Running the command again reads afresh.
+- **Why accepted:** a version for the spec alone (Kubernetes'
+  `metadata.generation`, checked by `If-Match`) changes the store and
+  every handler's update. The console was where people met it.
+- **Revisit:** with the Terraform/OpenTofu provider (after GA), whose
+  applies read and write resources that reconcilers are busy with. Then
+  add a spec generation and let writes check it.

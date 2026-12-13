@@ -16,7 +16,7 @@ import { mayBeInScope, nextRowKey, validateDraft, type SecretEnvDraft, type Secr
 const secretPath = (id: string) => `/secrets/${encodeURIComponent(id)}`;
 
 /** The Secret's name, linked to its page; its ID when the caller can't list it. */
-function SecretName({ id, known }: { id: string; known: Secret[] | undefined }) {
+export function SecretName({ id, known }: { id: string; known: Secret[] | undefined }) {
   const s = known?.find((x) => x.metadata.id === id);
   return s ? (
     <Link to={secretPath(id)}>{s.metadata.name}</Link>
@@ -28,7 +28,7 @@ function SecretName({ id, known }: { id: string; known: Secret[] | undefined }) 
 }
 
 /** The Secrets the caller can list, and the Applications to tell which may be in scope. */
-function useSecretChoices() {
+export function useSecretChoices() {
   const secrets = usePoll((s) => apiList<Secret>("/v1/secrets", s), 60_000, "secretenv-secrets");
   const apps = usePoll((s) => apiList<Application>("/v1/applications", s), 60_000, "secretenv-apps");
   return { secrets, apps };

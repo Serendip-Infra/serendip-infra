@@ -168,19 +168,31 @@ func TestAgents_Guardrails(t *testing.T) {
 	// ...and every assignment for an agent names the same sponsor.
 	w.expect("tok-owner", http.MethodPost, authzPath+"roleAssignments", agentBody(policy.ContributorRoleID, "sub-reader"), http.StatusBadRequest)
 
-	// The role list says which roles an agent may hold.
+	// The role list says which roles an agent may hold, and which a
+	// workload may (spec 036: Secrets User and Secrets Officer only).
 	var defs []struct {
-		Metadata           resource.Metadata `json:"metadata"`
-		AssignableToAgents bool              `json:"assignableToAgents"`
+		Metadata              resource.Metadata `json:"metadata"`
+		AssignableToAgents    bool              `json:"assignableToAgents"`
+		AssignableToWorkloads bool              `json:"assignableToWorkloads"`
 	}
 	got = w.do("tok-owner", http.MethodGet, authzPath+"roleDefinitions", nil)
 	if err := json.Unmarshal(got.Body.Bytes(), &defs); err != nil {
 		t.Fatal(err)
 	}
+	workloadRoles := 0
 	for _, d := range defs {
 		if want := policy.AgentMayHold(policy.BuiltInRoles()[d.Metadata.ID]); d.AssignableToAgents != want {
 			t.Errorf("%s assignableToAgents = %v, want %v", d.Metadata.Name, d.AssignableToAgents, want)
 		}
+		if want := d.Metadata.ID == policy.SecretsUserRoleID || d.Metadata.ID == policy.SecretsOfficerRoleID; d.AssignableToWorkloads != want {
+			t.Errorf("%s assignableToWorkloads = %v, want %v", d.Metadata.Name, d.AssignableToWorkloads, want)
+		}
+		if d.AssignableToWorkloads {
+			workloadRoles++
+		}
+	}
+	if workloadRoles != 2 {
+		t.Errorf("%d roles assignable to workloads, want 2", workloadRoles)
 	}
 	// A custom role is judged the same way.
 	for name, actions := range map[string][]string{"writer-of-all": {"*/write"}, "restarter": {"serendip/components/read"}} {
@@ -189,13 +201,17 @@ func TestAgents_Guardrails(t *testing.T) {
 			"permissions": []any{map[string]any{"actions": actions}},
 		}})
 		var created struct {
-			AssignableToAgents bool `json:"assignableToAgents"`
+			AssignableToAgents    bool `json:"assignableToAgents"`
+			AssignableToWorkloads bool `json:"assignableToWorkloads"`
 		}
 		if err := json.Unmarshal(got.Body.Bytes(), &created); err != nil || got.Code != http.StatusCreated {
 			t.Fatalf("create %s: %d %s", name, got.Code, got.Body)
 		}
 		if want := name == "restarter"; created.AssignableToAgents != want {
 			t.Errorf("custom role %s assignableToAgents = %v, want %v", name, created.AssignableToAgents, want)
+		}
+		if created.AssignableToWorkloads {
+			t.Errorf("custom role %s assignableToWorkloads = true; a workload holds built-in data roles only", name)
 		}
 	}
 }

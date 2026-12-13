@@ -15,17 +15,29 @@ import { PageHeader } from "../components/Shell";
 import { EmptyState, LoadingState, Notice } from "../components/States";
 import { ReadyStatus, StatusText } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
-import { usePoll } from "../hooks/usePoll";
+import { useNow, usePoll } from "../hooks/usePoll";
 import { action } from "../lib/permissions";
 import { acceptsNewRelease, orderEnvironments, ownerOf, promotionTargets } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
 import { fromFormState, schemaFields, toFormState, type SchemaFormState } from "../lib/schemaForm";
 import { fromRows, listErrors, toRows, type SecretEnvRow } from "../lib/secretEnv";
+import { defaultSecretFilesPath, fromFileRows, identityOn, mergeSecretFiles, mountPathError, toFileRows, type SecretFileRow } from "../lib/secretFiles";
+import { putSpec } from "../lib/specWrite";
+import { formatAge } from "../lib/time";
 import { SecretEnvDelivery, SecretEnvEditor } from "./SecretEnv";
+import { IdentityState, SecretFilesDelivery, SecretFilesEditor } from "./SecretFiles";
 
 const enc = encodeURIComponent;
 export const compPath = (appId: string, id: string) => `/applications/${enc(appId)}/components/${enc(id)}`;
 const configurePath = (appId: string, compId: string, depId: string) => `${compPath(appId, compId)}/deployments/${enc(depId)}/configure`;
+
+/**
+ * Where a workload's roles are assigned: its Project's access control,
+ * with the add form filled in for the principal. A role there covers every
+ * Secret in the Project; a Secret's own page assigns one Secret only.
+ */
+export const workloadAccessPath = (projectId: string, principalId: string) =>
+  `/access?scope=${enc(`Project/${projectId}`)}&principalType=workload&principal=${enc(principalId)}`;
 
 /** What one Environment runs, as the API reports it. */
 export function runningRelease(d: Deployment): string | undefined {
@@ -151,6 +163,7 @@ function EnvironmentStage({
   onDone: () => void;
 }) {
   const id = env.metadata.id;
+  const now = useNow();
   const access = usePermissions({ kind: "Environment", id });
   const canWrite = access.can(action("Deployment", "write"));
   const canDelete = access.can(action("Deployment", "delete"));
@@ -193,6 +206,7 @@ function EnvironmentStage({
   const counts = [
     Object.keys(o.env ?? {}).length > 0 ? plural(Object.keys(o.env ?? {}).length, "variable") : "",
     (o.secretEnv?.length ?? 0) > 0 ? plural(o.secretEnv?.length ?? 0, "secret variable") : "",
+    (o.secretFiles?.files?.length ?? 0) > 0 ? plural(o.secretFiles?.files?.length ?? 0, "secret file") : "",
     Object.keys(o.config ?? {}).length > 0 ? plural(Object.keys(o.config ?? {}).length, "setting") : "",
     Object.keys(o.traits ?? {}).length > 0 ? plural(Object.keys(o.traits ?? {}).length, "trait") : "",
   ].filter(Boolean);
@@ -200,6 +214,9 @@ function EnvironmentStage({
   // What the Deployment runs with: the Component's secret variables, each
   // replaced by an override of the same name (core/resource MergeSecretEnv).
   const secretVars = new Set([...(comp.spec.secretEnv ?? []), ...(o.secretEnv ?? [])].map((e) => e.env)).size;
+  // ...and its secret files, merged the same way (MergeSecretFiles).
+  const secretFiles = mergeSecretFiles(comp.spec.secretFiles, o.secretFiles).files.length;
+  const changedAt = d.status.secretFiles?.valueChangedAt;
 
   return (
     <>
@@ -226,7 +243,24 @@ function EnvironmentStage({
               ]
             : []),
           ["Overrides", counts.length > 0 ? counts.join(", ") : "None"],
+          ["Identity", <IdentityLine d={d} />],
           ...(secretVars > 0 ? [["Secret variables", <SecretEnvDelivery conditions={d.status.conditions} count={secretVars} />] as [string, React.ReactNode]] : []),
+          ...(secretFiles > 0
+            ? [
+                [
+                  "Secret files",
+                  <>
+                    <SecretFilesDelivery conditions={d.status.conditions} count={secretFiles} />
+                    {changedAt && (
+                      <span className="field-hint">
+                        {" "}
+                        Last value change: <time dateTime={changedAt}>{formatAge(changedAt, now)}</time>.
+                      </span>
+                    )}
+                  </>,
+                ] as [string, React.ReactNode],
+              ]
+            : []),
           ...(d.status.endpoints ?? []).map((e): [string, React.ReactNode] => [`Endpoint ${e.name}`, <SafeLink href={e.url} />]),
         ]}
       />
@@ -313,6 +347,32 @@ function EnvironmentStage({
   );
 }
 
+/**
+ * IdentityLine: whether the Deployment has its own identity, and whether it
+ * works (IdentityReady). A turned-off identity keeps its principal ID until
+ * its clean-up is done, and says so.
+ */
+function IdentityLine({ d }: { d: Deployment }) {
+  const principal = d.status.identity?.principalId;
+  if (!identityOn(d.spec)) return <>{principal ? "Off, being removed" : "Off"}</>;
+  return (
+    <>
+      <IdentityState conditions={d.status.conditions} />
+      {principal && (
+        <>
+          {" "}
+          <span className="field-hint">
+            Principal{" "}
+            <span className="mono" translate="no">
+              {principal}
+            </span>
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
 /** Promoting needs deployments write at the target Environment, so it's checked there. */
 function PromoteButton({ to, disabled, onClick }: { to: Environment; disabled: boolean; onClick: () => void }) {
   const allowed = usePermissions({ kind: "Environment", id: to.metadata.id }).can(action("Deployment", "write"));
@@ -361,6 +421,9 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
   const [loadError, setLoadError] = useState<ApiError | NetworkError>();
   const [env, setEnv] = useState<EnvRow[]>([]);
   const [secretEnv, setSecretEnv] = useState<SecretEnvRow[]>([]);
+  const [identity, setIdentity] = useState(false);
+  const [files, setFiles] = useState<SecretFileRow[]>([]);
+  const [filesPath, setFilesPath] = useState("");
   const [compSpec, setCompSpec] = useState<Component["spec"]>();
   const [projectId, setProjectId] = useState<string>();
   const [config, setConfig] = useState<SchemaFormState>({});
@@ -391,6 +454,9 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
       setSchemas(s);
       setEnv(Object.entries(o.env ?? {}).map(([name, value]) => ({ key: nextKey(), name, value })));
       setSecretEnv(toRows(o.secretEnv));
+      setIdentity(identityOn(dep.spec));
+      setFiles(toFileRows(o.secretFiles));
+      setFilesPath(o.secretFiles?.mountPath ?? "");
       setCompSpec(comp?.spec);
       setProjectId(app ? ownerOf(app.metadata, "Project") : undefined);
       setConfig(toFormState(s?.environment, o.config));
@@ -424,9 +490,11 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
     seen.add(r.name);
   });
   const secretErrors = listErrors(secretEnv, taken);
+  const pathError = mountPathError(filesPath.trim());
   const errors: Record<string, string> = {};
   if (submitted) {
     Object.assign(errors, envErrors);
+    if (pathError) errors["secretFiles-path"] = pathError;
     for (const [k, v] of Object.entries(secretErrors)) errors[`secretEnv-${k}`] = v;
     for (const [p, e] of Object.entries(cfg.errors)) errors[`config.${p}`] = e;
     for (const [t, r] of Object.entries(traitResults)) for (const [p, e] of Object.entries(r.errors)) errors[`trait.${t}.${p}`] = e;
@@ -437,13 +505,24 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
   const overrides: DeploymentOverrides = {};
   if (env.length > 0) overrides.env = Object.fromEntries(env.map((r) => [r.name, r.value]));
   if (secretEnv.length > 0) overrides.secretEnv = fromRows(secretEnv);
+  const secretFiles = fromFileRows(files, filesPath);
+  if (secretFiles) overrides.secretFiles = secretFiles;
   const config_ = schemas ? keepUndescribed(o.config, schemas.environment, cfg.values) : o.config;
   if (config_ && Object.keys(config_).length > 0) overrides.config = config_;
   const traits_ = schemas
     ? Object.fromEntries(Object.entries(traitResults).flatMap(([t, r]) => (Object.keys(r.values).length > 0 ? [[t, r.values]] : [])))
     : o.traits;
   if (traits_ && Object.keys(traits_).length > 0) overrides.traits = traits_;
-  const request: ApiRequest = { method: "PUT", path: `/v1/deployments/${id}`, body: { ...d, spec: { ...d.spec, overrides } } };
+  // Turning the identity off says None; one never set stays unset.
+  const wasOn = identityOn(d.spec);
+  const spec: Deployment["spec"] = { ...d.spec, overrides };
+  if (identity) spec.identity = { type: "SystemAssigned" };
+  else if (d.spec.identity) spec.identity = { type: "None" };
+  const opened = d;
+  const request: ApiRequest = { method: "PUT", path: `/v1/deployments/${id}`, body: { ...d, spec } };
+  const principal = d.status.identity?.principalId;
+  const compFiles = compSpec?.secretFiles?.files ?? [];
+  const compDir = compSpec?.secretFiles?.mountPath || defaultSecretFilesPath;
   const back = `${compPath(appId, compId)}?tab=deploy`;
   const where = envName ?? "this environment";
 
@@ -452,6 +531,7 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
     setSubmitted(true);
     const invalid =
       Object.keys(envErrors).length > 0 ||
+      pathError !== undefined ||
       Object.keys(secretErrors).length > 0 ||
       Object.keys(cfg.errors).length > 0 ||
       Object.values(traitResults).some((r) => Object.keys(r.errors).length > 0);
@@ -462,7 +542,8 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
     setBusy(true);
     setFailure(undefined);
     try {
-      await apiFetch<Deployment>("PUT", request.path, request.body);
+      // A status write during a rollout isn't someone else's change.
+      await putSpec(request.path, opened, spec);
       navigate(back);
     } catch (err) {
       if (isShown(err)) setFailure(err);
@@ -492,6 +573,52 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
             </Notice>
           </div>
         )}
+
+        <fieldset>
+          <legend>Identity</legend>
+          <div className="field">
+            <label className="checkbox">
+              <input type="checkbox" checked={identity} onChange={(e) => setIdentity(e.target.checked)} aria-describedby="identity-hint" />
+              Give this deployment its own identity
+            </label>
+            <span id="identity-hint" className="field-hint">
+              A workload principal that role assignments can name, and short-lived credentials its pods use with the secrets store, renewed by the platform.
+              Each environment's deployment has its own (Azure: a system-assigned managed identity). It can hold Secrets User or Secrets Officer only.
+            </span>
+          </div>
+          {wasOn && identity && (
+            <KeyValueList
+              items={[
+                [
+                  "Principal ID",
+                  principal ? (
+                    <span className="mono" translate="no">
+                      {principal}
+                    </span>
+                  ) : (
+                    "Not set yet"
+                  ),
+                ],
+                ["Status", <IdentityState conditions={d.status.conditions} />],
+                [
+                  "Access",
+                  projectId && principal ? (
+                    <Link to={workloadAccessPath(projectId, principal)}>Assign it a role in the Project</Link>
+                  ) : (
+                    "Assign roles on a Secret's page, as a workload."
+                  ),
+                ],
+              ]}
+            />
+          )}
+          {!wasOn && identity && <p className="field-hint">Its principal ID is made when you save, and shown here. Then give it a role on the Secrets it needs.</p>}
+          {wasOn && !identity && (
+            <Notice>
+              Turning it off removes the identity, every role assignment it holds, and what it made in the cluster and the secrets store. Its pods roll once. Turning
+              it on again makes a new principal ID.
+            </Notice>
+          )}
+        </fieldset>
 
         <fieldset>
           <legend>Environment variables</legend>
@@ -534,6 +661,23 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
           taken={taken}
           projectId={projectId}
           listErrors={submitted ? secretErrors : {}}
+        />
+
+        <SecretFilesEditor
+          idPrefix="ovr-sfile"
+          legend={`Secret files for ${where}`}
+          hint={
+            compFiles.length > 0
+              ? `The component mounts ${compFiles.map((f) => f.name).join(", ")} in every environment. Add one of those names to replace its Secret or key in ${where} only, or a new name to add one.${identity ? "" : " Files need this deployment's identity: turn it on above."}`
+              : `Mount Secrets' keys as files in ${where} only. Values never pass through Serendip or the cluster's store.${identity ? "" : " Files need this deployment's identity: turn it on above."}`
+          }
+          rows={files}
+          onChange={setFiles}
+          mountPath={filesPath}
+          onMountPath={setFilesPath}
+          mountHint={`Where the files go. Empty keeps the component's, ${compDir}.`}
+          mountError={errors["secretFiles-path"]}
+          projectId={projectId}
         />
 
         {schemaError ? (

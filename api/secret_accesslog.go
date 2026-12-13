@@ -54,7 +54,7 @@ func auditStateFrom(settings store.Store[resource.SecretsSettingsSpec, resource.
 		}
 		var applied *resource.Condition
 		for i := range s.Status.Conditions {
-			if s.Status.Conditions[i].Type == "WorkloadAuditApplied" {
+			if s.Status.Conditions[i].Type == workloadAuditApplied {
 				applied = &s.Status.Conditions[i]
 			}
 		}

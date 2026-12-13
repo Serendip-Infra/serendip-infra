@@ -5,6 +5,7 @@
 // something the server would accept, apart from requiring a DNS-label name.
 import type { ComponentSource, ComponentSpec } from "../api/types";
 import { fromRows, listErrors, toRows, type SecretEnvRow } from "./secretEnv";
+import { fromFileRows, mountPathError, toFileRows, type SecretFileRow } from "./secretFiles";
 import { dnsLabel, dnsLabelError } from "../screens/common";
 
 export interface PortRow {
@@ -43,6 +44,9 @@ export interface ComponentFormState {
   env: EnvRow[];
   /** Secret variables (spec 026): names only. */
   secretEnv: SecretEnvRow[];
+  /** Secret files (spec 036) and their directory ("" for the default): names only. */
+  secretFiles: SecretFileRow[];
+  secretFilesPath: string;
 }
 
 export type FormErrors = Partial<Record<string, string>>;
@@ -70,6 +74,8 @@ export function toSpec(s: ComponentFormState): ComponentSpec {
   const env = s.env.filter((e) => e.name.trim() !== "");
   if (env.length > 0) spec.env = Object.fromEntries(env.map((e) => [e.name.trim(), e.value]));
   if (s.secretEnv.length > 0) spec.secretEnv = fromRows(s.secretEnv);
+  const files = fromFileRows(s.secretFiles, s.secretFilesPath);
+  if (files) spec.secretFiles = files;
   return spec;
 }
 
@@ -92,6 +98,8 @@ export function fromSpec(name: string, spec: ComponentSpec): ComponentFormState 
     ports: (spec.ports ?? []).map((p) => ({ key: key++, name: p.name, port: String(p.port), expose: Boolean(p.expose) })),
     env: Object.entries(spec.env ?? {}).map(([n, v]) => ({ key: key++, name: n, value: v })),
     secretEnv: toRows(spec.secretEnv),
+    secretFiles: toFileRows(spec.secretFiles),
+    secretFilesPath: spec.secretFiles?.mountPath ?? "",
   };
 }
 
@@ -173,5 +181,7 @@ export function validate(s: ComponentFormState, { creating, dependencyEnvs = [] 
     seenEnv.add(name);
   });
   for (const [env, msg] of Object.entries(listErrors(s.secretEnv, takenBySpec(s, dependencyEnvs)))) errors[`secretEnv-${env}`] = msg;
+  const pathError = mountPathError(s.secretFilesPath.trim());
+  if (pathError) errors["secretFiles-path"] = pathError;
   return errors;
 }

@@ -16,7 +16,7 @@ import { alertActions, channelTarget, channelTypeWord, isPlatformChannel, severi
 import { navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { dnsLabelError, UpdatedLine } from "./common";
-import { SettingsTabs } from "./AISettings";
+import { SettingsTabs } from "./SettingsTabs";
 
 // Settings › Notifications (spec 024 plan decision 14): channels, SMTP
 // servers and the heartbeat. Every credential is a Secret, chosen here by

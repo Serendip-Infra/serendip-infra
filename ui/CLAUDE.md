@@ -26,6 +26,11 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
   third-party origin: fonts are bundled, no CDN, no analytics.
 - One design system: tokens and shared components only (`ui/DESIGN.md`).
   No one-off colours, sizes or components in screens.
+- The JS budget covers the first load only (`scripts/check-size.mjs`).
+  Screens people open rarely load on demand through `lib/lazy.ts`
+  (`lazyNamed`) behind a `Suspense`, and nothing else may import them
+  statically, or they fall back into the first load (RP-164). Frequent
+  screens stay in the first load.
 
 ## Dependencies (supply chain)
 
@@ -52,7 +57,7 @@ corepack pnpm install --frozen-lockfile   # never a plain install in CI/verify
 corepack pnpm audit --audit-level high
 corepack pnpm typecheck
 corepack pnpm test
-corepack pnpm build    # writes ../cmd/serendipd/console/dist/app, checks the JS budget (176 KiB gz; 160 until spec 030, RP-164)
+corepack pnpm build    # writes ../cmd/serendipd/console/dist/app, checks the first load's JS budget (176 KiB gz, RP-164)
 corepack pnpm dev      # vite dev server, proxies /v1 and /auth to serendipd on :8080
 ```
 

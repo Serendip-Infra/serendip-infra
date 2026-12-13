@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { apiFetch, apiList, apiPage, isShown, onSessionEnded, signOut, type ApiError, type NetworkError } from "./api/client";
 import type { AlertSummary, Approval, NodeResource, SessionInfo } from "./api/types";
 import { RequestError } from "./components/RequestError";
@@ -16,17 +16,23 @@ import { AlertDetail, AlertsPage } from "./screens/Alerts";
 import { ApprovalDetail, ApprovalList } from "./screens/Approvals";
 import { IncidentDetail, IncidentsPage } from "./screens/Incidents";
 import { NotificationsPage } from "./screens/Notifications";
-import { AISettingsPage } from "./screens/AISettings";
 import { SecretDetail, SecretList } from "./screens/Secrets";
+import { SecretsSettingsPage } from "./screens/SecretsSettings";
 import { DeploymentConfigure } from "./screens/Deploy";
-import { ApplicationTopology } from "./screens/Topology";
-import { NodeDetail, NodesPage, PlanDetail } from "./screens/Nodes";
 import { PackagesPage, PlatformPage } from "./screens/Platform";
 import { Overview } from "./screens/Overview";
-import { CostsPage } from "./screens/Costs";
 import { NewProject, ProjectDetail, ProjectList } from "./screens/Projects";
 import { SignIn } from "./screens/SignIn";
 import { CreateFromTemplate, TemplateDetail, TemplateGallery } from "./screens/Templates";
+import { lazyNamed } from "./lib/lazy";
+
+// Opened rarely, so loaded on demand (RP-164).
+const AISettingsPage = lazyNamed(() => import("./screens/AISettings").then((m) => m.AISettingsPage));
+const ApplicationTopology = lazyNamed(() => import("./screens/Topology").then((m) => m.ApplicationTopology));
+const NodesPage = lazyNamed(() => import("./screens/Nodes").then((m) => m.NodesPage));
+const NodeDetail = lazyNamed(() => import("./screens/Nodes").then((m) => m.NodeDetail));
+const PlanDetail = lazyNamed(() => import("./screens/Nodes").then((m) => m.PlanDetail));
+const CostsPage = lazyNamed(() => import("./screens/Costs").then((m) => m.CostsPage));
 
 type SessionState = { kind: "checking" } | { kind: "signedIn"; info: SessionInfo } | { kind: "signedOut"; ended: boolean } | { kind: "error"; error: ApiError | NetworkError };
 
@@ -73,7 +79,9 @@ export function App() {
 
   return (
     <SignedIn path={path} actor={session.info.actor} onSignOut={handleSignOut}>
-      <Routes path={path} query={query} />
+      <Suspense fallback={<LoadingState what="the page" />}>
+        <Routes path={path} query={query} />
+      </Suspense>
     </SignedIn>
   );
 }
@@ -100,7 +108,11 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if (path === "/") return <Overview />;
   if (path === "/access") {
     const scope = parseScopeParam(query.get("scope"));
-    return scope ? <AccessPage scope={scope} /> : <NotFound />;
+    // A link may fill in the add form (spec 036: a deployment's identity).
+    const type = query.get("principalType");
+    const principal = query.get("principal");
+    const initial = type === "workload" && principal ? { type, id: principal } as const : undefined;
+    return scope ? <AccessPage scope={scope} initial={initial} /> : <NotFound />;
   }
   if (path === "/projects") return <ProjectList />;
   if (path === "/projects/new") return <NewProject />;
@@ -131,6 +143,7 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if ((p = match("/incidents/:id", path))) return <IncidentDetail id={p.id!} />;
   if (path === "/settings/notifications") return <NotificationsPage />;
   if (path === "/settings/ai") return <AISettingsPage />;
+  if (path === "/settings/secrets") return <SecretsSettingsPage />;
   if ((p = match("/approvals/:id", path))) return <ApprovalDetail id={p.id!} />;
   return <NotFound />;
 }

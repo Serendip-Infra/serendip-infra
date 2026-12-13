@@ -62,17 +62,22 @@ func (h *AuthorizationHandler) Register(mux Mux) {
 // roles are marked, and can't be changed or deleted. AssignableToAgents is
 // policy.AgentMayHold's answer, so clients offer agents only the roles the
 // server will accept, without restating the rule (spec 018).
+// AssignableToWorkloads is the same for workload principals: whether the
+// role is in policy.WorkloadAssignableRoles (spec 036). A custom role never
+// is.
 type roleDefinitionView struct {
 	resource.RoleDefinition
-	BuiltIn            bool `json:"builtIn"`
-	AssignableToAgents bool `json:"assignableToAgents"`
+	BuiltIn               bool `json:"builtIn"`
+	AssignableToAgents    bool `json:"assignableToAgents"`
+	AssignableToWorkloads bool `json:"assignableToWorkloads"`
 }
 
 func builtInView(id string, spec resource.RoleDefinitionSpec) roleDefinitionView {
 	return roleDefinitionView{
-		RoleDefinition:     resource.RoleDefinition{Metadata: resource.Metadata{ID: id, Name: spec.RoleName, Kind: resource.KindRoleDefinition}, Spec: spec},
-		BuiltIn:            true,
-		AssignableToAgents: policy.AgentMayHold(spec),
+		RoleDefinition:        resource.RoleDefinition{Metadata: resource.Metadata{ID: id, Name: spec.RoleName, Kind: resource.KindRoleDefinition}, Spec: spec},
+		BuiltIn:               true,
+		AssignableToAgents:    policy.AgentMayHold(spec),
+		AssignableToWorkloads: slices.Contains(policy.WorkloadAssignableRoles, id),
 	}
 }
 
