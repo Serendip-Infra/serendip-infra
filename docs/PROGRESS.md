@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T012 done, T013 next)
+Last updated: 2026-12-13 (spec 036 T001–T013 done, T014 next)
 
 ## Current phase
 
@@ -129,28 +129,33 @@ file-refresh settings.
   - Cilium in a K3s container needs a shared bpffs inside it (recipe:
     `D:\t036\t012\k3s-up.sh`).
   - RP-229, RP-230. Evidence: `testdata/t012-live.txt`.
-- **T013 (the console) is next**, in the browser against
-  `serendip-t018`.
-  - `podAccessRestricted` isn't in T013's list; showing it on the
-    Secrets screen is optional.
-  - The dev `serendipd` (PID 29772) runs T012's build. Restart it with
-    `!powershell -NoProfile -ExecutionPolicy Bypass -File
-    scripts/dev-up.ps1 -Restart`: a bare `!.\scripts\...` runs in bash
-    and fails.
-  - **T010's bed is still up, kept for T013's console screenshots**
-    (the Secret page's access log has entries). It's Project t036h,
-    with IDs in `D:\t036\t010\ids.txt` and scripts in `D:\t036\t010`
-    and `D:\t036\t011`:
-    - `run.sh` does a known-value write;
-    - `as.sh <key> METHOD PATH` calls the API as a dev API key without
-      printing it;
-    - `o2q.sh` runs SQL on OpenObserve.
-    - `t023-logreader` holds Log Reader on t036h (assignment in
-      `D:\t036\t011\ids-t011.txt`).
-
-    Delete the bed with `--cascade` after T013.
-  - The audit is off on `serendip-t018` again (a settings record
-    exists). The package is installed (`01a26f2d-a04e-…`).
+- **T013 is done** (#545 closed): the console, walked through in
+  headless Chrome on `serendip-t018` (`testdata/t013-live.txt`,
+  `t013-01` to `t013-24`). No page or request held a marker value.
+  - The parts: identity on/off and the Access link, secret files (on
+    Components too), both conditions, the Workload type, the Secret
+    page's path, writer and access log, Settings › Secrets, and the
+    package's users and refresh.
+  - The API gained `assignableToWorkloads` on role definitions. T015
+    adds it to `authorization.md`.
+  - **JS budget:** rarely opened screens load on demand, and only the
+    first load is budgeted: 162.2 of 176 KiB (RP-164 updated, RP-189
+    fixed).
+  - **Found live and fixed:** a stale `WorkloadAuditApplied` right after
+    the switch (a changing PUT now marks it Pending), and a 409 on saving
+    a rolling Deployment's form (`putSpec` retries past a status-only
+    change; RP-231).
+  - **Raised, not fixed:** a role assignment at a deleted scope stays
+    (spec 017). T011's Log Reader assignment on the deleted t036h is
+    still there and grants nothing. Ask whether to file a `bug` issue.
+  - T010's bed (Project t036h) is deleted. The dev `serendipd` (PID
+    22092) runs T013's build. The audit is off on `serendip-t018`, and
+    the package's refresh is 2m.
+- **T014 is next**, on the L480:
+  - rebuild its `serendipd` from `spec-036` (the user runs the `sudo`
+    steps);
+  - criteria 4, 12 to 16 on K3s with Cilium, the package's cost, and
+    T012's checks again.
   - The current CLI is `D:\t036\t009\serendip-new.exe`.
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
