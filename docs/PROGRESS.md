@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T007 done, T008 next)
+Last updated: 2026-12-13 (spec 036 T001–T008 done, T009 next)
 
 ## Current phase
 
@@ -65,31 +65,38 @@ file-refresh settings.
   - `serendipd` shares one policy engine between the API and the
     reconciler (`api.WithPolicyEngine`).
   - RP-209 to RP-211 are registered.
-- **T007 is done** (#539): the pod side in the OpenChoreo provider.
-  - A `<component>-identity` ServiceAccount and the
-    `serendip-secrets-ca` CA in the data-plane namespace.
-  - The component type's reserved `serendipIdentity` property and the
-    pod fields.
-  - A SecretProviderClass, which T009 wires up.
-  - Clean-up by label, which also sweeps CAs.
-  - **Found live:** T001's `serviceAccountName: "default"` would have
-    rolled every existing Deployment. Both ServiceAccount fields are now
-    set together and omitted together (RP-212).
-  - **In core:** `SignIn` gains `CACertFileEnv` and `PodLabels`, and the
-    observation gains `ReleaseLacksOnlyIdentity`.
-  - Live on kind: criteria 1, 2, 3, 9 (the identity's part) and 11
-    pass, and the upgrade rolled nothing. RP-212 to RP-214. Evidence is
-    in `testdata/t007-*`, and the in-pod probe is `t007-probe.sh`.
-- **T008 (the `secretfiles` package and its settings) is next.** It's
-  live, so check first whether packages take settings yet (plan decision
-  6). The dev `serendipd` (PID 7668) runs T007's build. The CLI is
-  signed in, and `D:\t036\serendip.exe` is a current CLI.
+- **T007 is done** (`d477234`, #539 closed): the pod side in the
+  OpenChoreo provider: the identity ServiceAccount, the CA, the component
+  type's `serendipIdentity`, the SecretProviderClass (wired in T009),
+  clean-up by label. Both ServiceAccount fields are set and omitted
+  together (RP-212). RP-212 to RP-214; `testdata/t007-*`.
+- **T008 is done** (`17cedf7`, #540 closed): the optional `secretfiles`
+  package (the CSI driver and OpenBao's CSI provider by Helm).
+  - Packages take settings (`ProviderInstanceSpec.Settings`,
+    `PUT /v1/packages/{name}`) and name users (`GET /v1/packages`).
+    Removal is 409 while users exist, through a delete guard in the
+    store's transaction (`SetDeleteGuard`), on both delete paths.
+  - Found live: Helm's `--repo` read the host's repository list
+    (`helm.RepoChart` keeps it off), and the provider chart's
+    cluster-wide token grant isn't needed, so every pass deletes it
+    (RP-219).
+  - RP-215 to RP-219; `testdata/t008-live.txt`. Requirements are a kind
+    first cut until T014.
+- **T009 (secret files delivered, and their status) is next.** The
+  package is installed on kind (`01a26ef9-8cd8-…`, Ready). The dev
+  `serendipd` (PID 32344) runs T008's build before the last review
+  fixes (grant found by label, private repository-list directory): the
+  next start reapplies the charts once (the fingerprint changed). The
+  CLI at `D:\t036\serendip.exe` is current and signed in. T009 writes the
+  SecretProviderClass parameters (`SecretFilesSourcer`), which T008 only
+  hand-wrote (`D:\t036\t008\mount.yaml`).
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
   `userContentEdits`, with only T005's changes. The memory now says to
   build and check the body in a file on D: first.
-- The scratch test beds are deleted. `serendip-t018` is back to its
-  spec-029 state, plus T004's Kubernetes auth and T005's TLS.
+- The scratch test beds are deleted (T008's Project `t036f` too).
+  `serendip-t018` is its spec-029 state, plus T004's Kubernetes auth,
+  T005's TLS, and T008's package with the driver's two CRDs.
 
 **After GA** (the user, 2026-12-13, after a review of floci-az):
 `docs/roadmap-after-ga.md` and the PRD's "After v1 GA" section give the
