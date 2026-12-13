@@ -164,6 +164,46 @@ func (l *lazySecrets) EncryptionAtRest(ctx context.Context) (reconcile.Encryptio
 	return reconcile.EncryptionNotReported(), nil
 }
 
+var _ reconcile.WorkloadAccessProvider = (*lazySecrets)(nil)
+
+// workloadAccess is the provider's workload access (spec 036), or
+// ErrIdentityUnsupported for a provider without it.
+func (l *lazySecrets) workloadAccess() (reconcile.WorkloadAccessProvider, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	wa, ok := p.(reconcile.WorkloadAccessProvider)
+	if !ok {
+		return nil, reconcile.ErrIdentityUnsupported
+	}
+	return wa, nil
+}
+
+func (l *lazySecrets) EnsureWorkloadAccess(ctx context.Context, a reconcile.WorkloadAccess) error {
+	wa, err := l.workloadAccess()
+	if err != nil {
+		return err
+	}
+	return wa.EnsureWorkloadAccess(ctx, a)
+}
+
+func (l *lazySecrets) DeleteWorkloadAccess(ctx context.Context, principalID string) error {
+	wa, err := l.workloadAccess()
+	if err != nil {
+		return err
+	}
+	return wa.DeleteWorkloadAccess(ctx, principalID)
+}
+
+func (l *lazySecrets) SignIn(ctx context.Context, a reconcile.WorkloadAccess) (reconcile.SignIn, error) {
+	wa, err := l.workloadAccess()
+	if err != nil {
+		return reconcile.SignIn{}, err
+	}
+	return wa.SignIn(ctx, a)
+}
+
 type lazyPlatform struct {
 	lazy[reconcile.ApplicationPlatformProvider]
 }
@@ -313,6 +353,46 @@ func (l *lazyDeployments) Undeploy(ctx context.Context, d resource.Deployment) e
 		return err
 	}
 	return p.Undeploy(ctx, d)
+}
+
+var _ reconcile.IdentityProvider = (*lazyDeployments)(nil)
+
+// identity is the platform's pod identity (spec 036), or
+// ErrIdentityUnsupported for a platform without it.
+func (l *lazyDeployments) identity() (reconcile.IdentityProvider, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	ip, ok := p.(reconcile.IdentityProvider)
+	if !ok {
+		return nil, reconcile.ErrIdentityUnsupported
+	}
+	return ip, nil
+}
+
+func (l *lazyDeployments) EnsureIdentity(ctx context.Context, comp resource.Component, env resource.Environment, d resource.Deployment, caCert string) (reconcile.PlatformIdentity, error) {
+	ip, err := l.identity()
+	if err != nil {
+		return reconcile.PlatformIdentity{}, err
+	}
+	return ip.EnsureIdentity(ctx, comp, env, d, caCert)
+}
+
+func (l *lazyDeployments) DeleteIdentity(ctx context.Context, comp resource.Component, d resource.Deployment) error {
+	ip, err := l.identity()
+	if err != nil {
+		return err
+	}
+	return ip.DeleteIdentity(ctx, comp, d)
+}
+
+func (l *lazyDeployments) EnsureSecretFiles(ctx context.Context, comp resource.Component, env resource.Environment, d resource.Deployment, files *reconcile.PodSecretFiles) error {
+	ip, err := l.identity()
+	if err != nil {
+		return err
+	}
+	return ip.EnsureSecretFiles(ctx, comp, env, d, files)
 }
 
 // lazyRuntime is the platform's RuntimeProvider (spec 020), set with

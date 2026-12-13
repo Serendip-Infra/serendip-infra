@@ -229,6 +229,9 @@ purpose), **Closed** (fixed).
 | RP-206 | OpenBao loads a renewed certificate only on `SIGHUP`, sent by `serendipd` through `pods/exec`; checked once a minute | Availability, operations | Accepted | Spec 036 T001, T005, 2026-12-13 |
 | RP-207 | The Secrets capability needs cert-manager, which the application platform installs; there's no plain-HTTP fallback | Availability | Accepted | Spec 036 T001, T005, 2026-12-13 |
 | RP-208 | The internal CA's private key is a Secret in `serendip-system` | Security | Accepted | Spec 036 T005, 2026-12-13 |
+| RP-209 | Any role assignment change, or a Secret created or deleted, wakes every identity | Performance | Decided | Spec 036 T006, 2026-12-13 |
+| RP-210 | Each pass of an identity with an assignment lists every Secret | Performance | Watch | Spec 036 T006, 2026-12-13 |
+| RP-211 | While an identity can't be set up, its Deployment isn't deployed | Availability | Decided | Spec 036 T006, 2026-12-13 |
 
 ---
 
@@ -5504,3 +5507,77 @@ The text below is the T013 record.
   the key means re-issuing `openbao-tls` and pods getting the new CA.
 - **Revisit:** with spec 034's certificates (console and apps), or if
   the CA should live outside the cluster.
+
+## RP-209 — Any role assignment change, or a Secret created or deleted, wakes every identity
+
+- **Kind:** performance. **Status:** Decided, 2026-12-13 (spec 036
+  T006).
+- **What:** what a workload identity reaches changes when a role
+  assignment is made or removed, or a Secret comes or goes (plan
+  decision 4). `DeploymentReconciler.WatchAccess` then enqueues every
+  Deployment with an identity, not only the one the assignment names.
+  - A bus event carries only the resource's ID, and a removed
+    assignment can't be read any more, so the principal isn't known
+    without a store read in the handler, which bus handlers mustn't do.
+  - Each woken Deployment costs one pass: the grants (in memory), two
+    OpenBao reads, and the platform's apply. A pass with nothing changed
+    writes nothing.
+  - The Deployments are an in-memory list the reconciler keeps from its
+    own passes, so it's empty for up to one resync after a restart. The
+    30 s resync covers anything missed.
+- **Why accepted:** assignment changes and Secret creates or deletes are
+  people's actions, rare next to the resync, and there are few
+  identities at edge scale.
+- **Revisit:** with hundreds of identities, or assignment churn from
+  automation. A hook in the role-assignment writes that names the
+  principal would wake only its Deployment.
+
+## RP-210 — Each pass of an identity with an assignment lists every Secret
+
+- **Kind:** performance. **Status:** Watch, 2026-12-13 (spec 036 T006).
+- **What:** to work out an identity's grants, its Deployment's pass
+  lists every Secret (one SQLite read) and, for each one in its
+  Project's reach, asks the policy engine twice (value read and value
+  write, both in memory). That's every 30 s per identity, and on every
+  wake (RP-209).
+  - An identity with no role assignment skips it
+    (`HasAssignment`, from the engine's index).
+- **Why accepted:** at edge scale there are tens of Secrets and few
+  identities, so a pass costs well under a millisecond of decisions.
+- **Revisit:** at hundreds of Secrets times tens of identities, or if
+  T014's L480 measurement shows it. Then list only the Secrets in the
+  Project's reach, or keep the grants until the policy index or the
+  Secrets change.
+
+## RP-211 — While an identity can't be set up, its Deployment isn't deployed
+
+- **Kind:** availability. **Status:** Decided, 2026-12-13 (spec 036
+  T006; plan decision 11 and spec item 7).
+- **What:** when a Deployment's identity is on but the Secrets
+  capability or the platform isn't ready, can't give identities, or
+  fails to set it up, the pass doesn't call Deploy. The running pods
+  keep their identity and access, as spec 026's rule keeps secret
+  variables. A new release or override for that Deployment waits as
+  well, and Ready says why.
+  - A first deploy into an Environment that can't hold the identity yet
+    deploys without it (`Pending`). Its pods roll once more when the
+    identity is ready, and the Deployment isn't Ready until then.
+- **Also, removing a turned-off identity:**
+  - Its access and role assignments go on the first pass. Its platform
+    identity (the pods' service account and mount source) goes only on
+    a pass whose Deploy ran, so the pods are first moved off it. Until
+    then the status keeps the principal, and turning the identity on
+    again is 409 (RP-201).
+  - While the Deployment can't be deployed, each pass revokes again:
+    two deletes of objects that are already gone, and one read of the
+    assignments. They're idempotent.
+  - The platform identity goes right after Deploy is asked to run the
+    pods without it, not after the rollout ends. The old pods can't
+    renew their token while they're replaced, but their access was
+    revoked anyway.
+- **Why decided:** deploying without the identity would change pods'
+  access behind the person's back. Holding the release is the honest
+  answer, and it shows in the condition.
+- **Revisit:** if a release must go out while the Secrets capability is
+  down.
+

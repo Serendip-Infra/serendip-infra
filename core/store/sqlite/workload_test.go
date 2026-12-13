@@ -110,3 +110,80 @@ func TestWorkloadPrincipals(t *testing.T) {
 		t.Fatalf("audited removals: %d, %v; want 2", audited, err)
 	}
 }
+
+// A deleted Deployment's Approval records the workload principal its
+// status held, directly and through a cascade, so the clean-up can remove
+// the identity once the record is gone (spec 036 plan decision 8).
+func TestDelete_RecordsTheHeldPrincipal(t *testing.T) {
+	ctx := context.Background()
+	db := openMigrated(t)
+	under := func(k resource.Kind, id string) []resource.OwnerRef { return []resource.OwnerRef{{Kind: k, ID: id}} }
+	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)
+	env, err := envs.Create(ctx, resource.Environment{Metadata: resource.Metadata{Name: "dev"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	comp, err := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).Create(ctx,
+		resource.Component{Metadata: resource.Metadata{Name: "api"}, Spec: resource.ComponentSpec{Image: "nginx"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
+	deploy := func(name, principal string) resource.Deployment {
+		t.Helper()
+		d := resource.Deployment{Metadata: resource.Metadata{Name: name, OwnerRefs: under(resource.KindEnvironment, env.Metadata.ID)},
+			Spec: resource.DeploymentSpec{Component: comp.Metadata.ID}}
+		if principal != "" {
+			d.Spec.Identity = &resource.DeploymentIdentity{Type: resource.IdentitySystemAssigned}
+			d.Status.Identity = &resource.DeploymentIdentityStatus{PrincipalID: principal}
+		}
+		got, err := deps.Create(ctx, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval)
+	radius := func() map[string]resource.ApprovalRef {
+		t.Helper()
+		all, err := approvals.List(ctx, store.ListOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]resource.ApprovalRef{}
+		for _, a := range all {
+			for _, r := range a.Status.BlastRadius {
+				out[r.ID] = r
+			}
+		}
+		return out
+	}
+	approve := func(target resource.Scope, cascade bool) context.Context {
+		return store.WithApproval(ctx, store.ApprovalIntent{Approval: resource.Approval{
+			Spec: resource.ApprovalSpec{Action: resource.ApprovalAction{Verb: resource.ApprovalVerbDelete, Target: target, Cascade: cascade}},
+			Status: resource.ApprovalStatus{Phase: resource.ApprovalApproved, RequestedBy: resource.ApprovalActor{Actor: "alice"},
+				Decision: &resource.ApprovalDecision{ByPolicy: true, Evidence: "allow: Owner"}},
+		}})
+	}
+
+	direct := deploy("direct", "0190d1c0-0000-7000-8000-0000000000a1")
+	if err := deps.Delete(approve(resource.Scope{Kind: resource.KindDeployment, ID: direct.Metadata.ID}, false), direct.Metadata.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	cascaded := deploy("cascaded", "0190d1c0-0000-7000-8000-0000000000a2")
+	plain := deploy("plain", "")
+	if err := envs.Delete(approve(resource.Scope{Kind: resource.KindEnvironment, ID: env.Metadata.ID}, true), env.Metadata.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	got := radius()
+	for id, want := range map[string]string{
+		direct.Metadata.ID:   "0190d1c0-0000-7000-8000-0000000000a1",
+		cascaded.Metadata.ID: "0190d1c0-0000-7000-8000-0000000000a2",
+		plain.Metadata.ID:    "",
+		env.Metadata.ID:      "",
+	} {
+		if r, ok := got[id]; !ok || r.PrincipalID != want {
+			t.Errorf("blast radius ref %s = %+v (found %v), want principal %q", id, r, ok, want)
+		}
+	}
+}

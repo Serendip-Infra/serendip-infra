@@ -111,7 +111,11 @@ func run() error {
 	}
 	consoleRoutes := consoleURIs{callback: origin.String() + "/auth/callback", postLogout: origin.String() + "/"}
 
-	kube, err := wireKubernetes(os.Getenv("SERENDIP_KUBECONFIG"), registry, db, bus, engine, consoleRoutes,
+	// One policy engine decides for the API and works out workload
+	// identities' grants for the Deployment reconciler (spec 036), so both
+	// see the same assignments.
+	policyEngine, stopPolicy := api.NewPolicyEngine(db, bus)
+	kube, err := wireKubernetes(os.Getenv("SERENDIP_KUBECONFIG"), registry, db, bus, engine, policyEngine, consoleRoutes,
 		func(issuer string) bool { return isAgentIssuer(agentIssuers, issuer) })
 	if err != nil {
 		return fmt.Errorf("kubernetes: %w", err)
@@ -208,7 +212,9 @@ func run() error {
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
+	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine))
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
+	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr
 	var agentSrv *http.Server
 	var agentLn net.Listener

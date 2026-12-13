@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/serendip-infra/serendip-infra/core/graph"
+	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
@@ -183,7 +185,8 @@ type IdentityProvider interface {
 	// Environment can hold it.
 	EnsureIdentity(ctx context.Context, comp resource.Component, env resource.Environment, d resource.Deployment, caCert string) (PlatformIdentity, error)
 	// DeleteIdentity removes it, and d's secret-files source. Not found
-	// counts as done. Only d's ID and spec are needed.
+	// counts as done. Only d's ID and spec are needed: after a delete, comp
+	// carries only its ID and d only its ID, name and last spec.
 	DeleteIdentity(ctx context.Context, comp resource.Component, d resource.Deployment) error
 	// EnsureSecretFiles makes d's secret-files source exist (nil removes
 	// it).
@@ -199,3 +202,45 @@ type PlatformIdentity struct {
 
 // ErrIdentityPending is an identity whose Environment can't hold it yet.
 var ErrIdentityPending = errors.New("identity: the Environment isn't ready for it yet")
+
+// ErrIdentityUnsupported is the answer of a provider handle whose provider
+// can't give workloads an identity (it lacks IdentityProvider or
+// WorkloadAccessProvider). Clean-up counts it as done: nothing was made.
+var ErrIdentityUnsupported = errors.New("identity: this platform can't give workloads an identity")
+
+// WorkloadAuthorizer is what the Deployment reconciler asks to work out an
+// identity's grants: the policy engine.
+type WorkloadAuthorizer interface {
+	// HasAssignment says whether any role assignment names p.
+	HasAssignment(ctx context.Context, p resource.PrincipalRef) (bool, error)
+	// Decide says whether p may perform a at target.
+	Decide(ctx context.Context, p policy.Principal, a policy.Action, target resource.Scope) (policy.Decision, error)
+	// Ancestors are ref's owners, transitively.
+	Ancestors(ctx context.Context, ref graph.ResourceRef) ([]graph.ResourceRef, error)
+}
+
+// RevokeIdentityFunc removes what a workload identity was given: its
+// access in the Secrets capability and every role assignment made to it
+// (spec 036 plan decision 8). reason says why, for the audit trail. Both
+// count missing as done, so it can be retried.
+type RevokeIdentityFunc func(ctx context.Context, principalID, reason string) error
+
+// IdentityRevoker is the RevokeIdentityFunc over secrets (its
+// WorkloadAccessProvider part, when it has one) and removeAssignments,
+// which deletes every role assignment made to the workload principal
+// (the store's, audited as the context's actor). Both steps run even when
+// one fails.
+func IdentityRevoker(secrets SecretsProvider, removeAssignments func(ctx context.Context, principalID, reason string) (int, error)) RevokeIdentityFunc {
+	return func(ctx context.Context, principalID, reason string) error {
+		var errs []error
+		if wa, ok := secrets.(WorkloadAccessProvider); ok {
+			if err := wa.DeleteWorkloadAccess(ctx, principalID); err != nil && !errors.Is(err, ErrIdentityUnsupported) {
+				errs = append(errs, fmt.Errorf("remove workload %s's access: %w", principalID, err))
+			}
+		}
+		if _, err := removeAssignments(ctx, principalID, reason); err != nil {
+			errs = append(errs, fmt.Errorf("remove workload %s's role assignments: %w", principalID, err))
+		}
+		return errors.Join(errs...)
+	}
+}

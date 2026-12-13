@@ -354,11 +354,11 @@ func TestCleanups(t *testing.T) {
 	ctx := context.Background()
 	fake := &fakeDeployments{}
 	spec, _ := json.Marshal(resource.DeploymentSpec{Component: "c1"})
-	if err := reconcile.UndeployCleanup(fake)(ctx, resource.ApprovalRef{Kind: resource.KindDeployment, ID: "d1", LastSpec: spec}); err != nil {
+	if err := reconcile.UndeployCleanup(fake, nil)(ctx, resource.ApprovalRef{Kind: resource.KindDeployment, ID: "d1", LastSpec: spec}); err != nil {
 		t.Fatal(err)
 	}
 	// The ID is all it needs: a damaged last spec doesn't strand it.
-	if err := reconcile.UndeployCleanup(fake)(ctx, resource.ApprovalRef{ID: "d2", LastSpec: []byte("{oops")}); err != nil {
+	if err := reconcile.UndeployCleanup(fake, nil)(ctx, resource.ApprovalRef{ID: "d2", LastSpec: []byte("{oops")}); err != nil {
 		t.Fatal(err)
 	}
 	if len(fake.undeployed) != 2 || fake.undeployed[0].Metadata.ID != "d1" || fake.undeployed[1].Metadata.ID != "d2" {

@@ -62,6 +62,11 @@ type DeploymentObservation struct {
 	secretEnvResolved bool
 	secretEnv         *resource.Condition
 	secretEnvVersion  string
+	// identity is what the pass decided about the Deployment's identity
+	// (spec 036), and deployed whether Deploy ran without an error on it;
+	// both set by the reconciler.
+	identity identityResult
+	deployed bool
 }
 
 // DeploymentProvider runs Components in Environments.

@@ -597,7 +597,7 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	if err != nil {
 		return fmt.Errorf("sqlite: marshal deleted spec: %w", err)
 	}
-	removed := append([]removedRow{{ref: ref, name: before.Metadata.Name, spec: targetSpec}}, cascaded...)
+	removed := append([]removedRow{{ref: ref, name: before.Metadata.Name, spec: targetSpec, principal: heldPrincipal(beforeJSON)}}, cascaded...)
 	if err := supersedeUndeployed(ctx, tx, removed, now); err != nil {
 		return err
 	}
@@ -743,7 +743,7 @@ func cascadeDeleteChild(ctx context.Context, tx *sql.Tx, ref graph.ResourceRef, 
 	if err := graph.DeleteEdgesFor(ctx, tx, ref); err != nil {
 		return err
 	}
-	*deleted = append(*deleted, removedRow{ref: ref, name: name, spec: spec})
+	*deleted = append(*deleted, removedRow{ref: ref, name: name, spec: spec, principal: heldPrincipal(beforeJSON)})
 	visited[ref] = true
 
 	return writeAudit(ctx, tx, audit.Record{

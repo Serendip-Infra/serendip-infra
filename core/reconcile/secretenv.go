@@ -240,11 +240,7 @@ func (r *DeploymentReconciler) resolveSecretEnv(ctx context.Context, comp resour
 // no SecretEnvDelivered condition at all). Messages name Serendip's own
 // state, so a new one is news.
 func secretEnvUnchanged(conditions []resource.Condition, want *resource.Condition) bool {
-	existing := findCondition(conditions, conditionSecretEnvDelivered)
-	if want == nil {
-		return existing == nil
-	}
-	return existing != nil && existing.Status == want.Status && existing.Reason == want.Reason && existing.Message == want.Message
+	return optionalCondUnchanged(conditions, conditionSecretEnvDelivered, want)
 }
 
 // DependentsLister lists what a Secret's value reaches through secret

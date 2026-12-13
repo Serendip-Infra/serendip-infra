@@ -75,7 +75,10 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	for _, opt := range opts {
 		opt(&o)
 	}
-	engine, stopPolicy := newPolicyEngine(db, bus)
+	engine, stopPolicy := o.policy, func() {}
+	if engine == nil {
+		engine, stopPolicy = NewPolicyEngine(db, bus)
+	}
 	migrateAPIKeys(engine, db, bus, apiKeys)
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db), versionIDIn(templateVersionStore(db, nil)))}
@@ -147,10 +150,11 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 // Set it before NewServer; tests shorten it.
 var PolicyRebuildInterval = 30 * time.Second
 
-// newPolicyEngine returns the policy engine over db's role assignments and
+// NewPolicyEngine returns the policy engine over db's role assignments and
 // definitions, kept current by bus events and a periodic rebuild, and the
-// function that stops both.
-func newPolicyEngine(db *sql.DB, bus event.Bus) (*policy.Engine, func()) {
+// function that stops both. NewServer makes its own unless given one
+// (WithPolicyEngine).
+func NewPolicyEngine(db *sql.DB, bus event.Bus) (*policy.Engine, func()) {
 	assignments := sqlite.NewStore[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus](db, resource.KindRoleAssignment).SetBus(bus)
 	definitions := sqlite.NewStore[resource.RoleDefinitionSpec, resource.RoleDefinitionStatus](db, resource.KindRoleDefinition).SetBus(bus)
 	engine := policy.NewEngine(assignments, definitions, graph.NewSQLiteGraph(db).Owners)
@@ -257,6 +261,8 @@ func sponsorLookup(engine *policy.Engine) func(ctx context.Context, agentID stri
 type ServerOption func(*serverOptions)
 
 type serverOptions struct {
+	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
+	policy    *policy.Engine
 	directory identity.Directory
 	runtime   reconcile.RuntimeProvider
 	schemas   reconcile.ConfigSchemaProvider
@@ -352,6 +358,13 @@ func WithSecretsStatus(r reconcile.EncryptionReporter) ServerOption {
 // be quick.
 func WithSecretEnvChanged(f func(ctx context.Context, componentID string)) ServerOption {
 	return func(o *serverOptions) { o.secretEnvChanged = f }
+}
+
+// WithPolicyEngine makes the server decide with e (from NewPolicyEngine),
+// shared with the reconcilers that work out workload identities' grants
+// (spec 036), instead of making its own. The caller stops it.
+func WithPolicyEngine(e *policy.Engine) ServerOption {
+	return func(o *serverOptions) { o.policy = e }
 }
 
 // WithDirectory lets the authorization routes read the identity provider's

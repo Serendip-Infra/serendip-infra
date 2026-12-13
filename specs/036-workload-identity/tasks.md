@@ -459,7 +459,93 @@ opt-in audit and the refresh settings).
     Evidence goes to `testdata/t005-*`.
   - `contract-guardian` is clean.
 
-## T006: The reconciler: identity, grants, events, clean-up
+## T006: The reconciler: identity, grants, events, clean-up ✅
+
+**Done as** (2026-12-13):
+- **The identity on each pass** (`core/reconcile/deploymentidentity.go`,
+  `DeploymentReconciler.UseIdentity`).
+  - It runs once the Component, Application and Environment are read,
+    before anything can make the pass wait. So a removed assignment
+    reaches the Secrets capability even while a release waits.
+  - The order is `SignIn` (for the CA), the platform's
+    `EnsureIdentity`, the grants, then `EnsureWorkloadAccess`. Deploy
+    then gets `PodIdentity`.
+  - The status records `{principalId, platformIdentity
+    ("partition/subject"), accessVersion}` and `IdentityReady`. Ready
+    needs it while the identity is on.
+- **The grants.** An identity with no assignment reads no Secret
+  (`HasAssignment`). Otherwise every Secret in reach of the Project is
+  checked: in the Project, or on its path, `/` included. The policy
+  engine decides value read, then value write, for each.
+- **When something isn't ready.**
+  - A provider that isn't ready, can't give identities, or fails: no
+    Deploy. The pods and the identity's status stay as they were. The
+    reason is `ProviderNotReady`, `Unsupported` or `Failed`. A `Failed`
+    message names the step only; the provider's error goes to the log.
+  - `ErrIdentityPending` deploys without the identity (`Pending`, not
+    Ready), and the next pass gives it.
+  - A release from before the identity gives `NeedsNewRelease`.
+- **Removing a turned-off identity** (runs after Deploy).
+  - The access and the assignments go on every pass until that works
+    (`IdentityRevoker`: `DeleteWorkloadAccess`, then
+    `sqlite.DeleteAssignmentsToPrincipal`).
+  - The platform identity (`DeleteIdentity`) goes only on a pass whose
+    Deploy ran. This came from `contract-guardian`'s F1: the first
+    version deleted it, and cleared the status, while a Component that
+    wasn't Ready kept the pods on it.
+  - Then `status.identity` and the condition are cleared.
+- **Beyond the plan:**
+  - **The clean-up for a deleted Deployment.** Its principal lived in
+    status, which is gone by clean-up time. So `ApprovalRef` gains
+    `principalId`, which the store fills from the deleted row's status,
+    in direct and cascaded deletes. `approvalView` strips it like
+    `lastSpec`.
+    - `UndeployCleanup(provider, revoke)` then calls `Undeploy`, the
+      revoke and `DeleteIdentity`. The Component is passed by its ID
+      from the last spec. Each step runs even when another fails.
+  - **The wake-up.** `WatchAccess` wakes **every** Deployment with an
+    identity on a role assignment event (any type), and on a Secret
+    created or deleted. The plan woke only the named principal's
+    Deployment, but an event carries only an ID, and a removed
+    assignment can't be read (RP-209). On assignment events it calls
+    the policy engine's `Invalidate` first. The list of who has an
+    identity is kept by the reconciler's own passes.
+  - **One policy engine.** `serendipd` makes one with
+    `api.NewPolicyEngine` and shares it with the API
+    (`api.WithPolicyEngine`), so grants and API decisions see the same
+    assignments, with no second index or goroutine.
+  - **The lazy handles** forward `WorkloadAccessProvider` and
+    `IdentityProvider`. A provider without them answers the new
+    `ErrIdentityUnsupported`, which the clean-up counts as done. Until
+    T007, the OpenChoreo provider answers it, so an identity shows
+    `Unsupported`.
+- **Risks:** RP-209 (waking every identity), RP-210 (listing the Secrets
+  per pass), RP-211 (no deploy while an identity can't be set up, and
+  the removal's order).
+- **Verified:**
+  - `go test ./core/... ./api/... ./cmd/...` passes. The new tests in
+    `core/reconcile/deploymentidentity_test.go`:
+    - grants at a Secret, the Project (the Application's Secret too) and
+      `/`, cut to reach;
+    - Officer giving read-write;
+    - no grant for another Project's Secret;
+    - wake-ups on assignment and Secret events, and none on updates or
+      once the identity is gone;
+    - no provider write and no store write on unchanged passes;
+    - each provider not ready or unsupported, with no change;
+    - a failure naming the step;
+    - pending, and `NeedsNewRelease`;
+    - the removal's order, once, its retry, and the platform identity
+      kept until a pass deploys;
+    - `UndeployCleanup` and `IdentityRevoker`.
+  - Also tested: the store's `principalId` (`TestDelete_RecordsTheHeldPrincipal`)
+    and `approvalView` hiding it.
+  - Mutation checks: turning off the reach cut, or the "only after a
+    Deploy" guard, fails the tests.
+  - `check-imports.sh` is clean. `contract-guardian` passed: F1 fixed
+    with a test, F2 (provider reads each pass, writes only on a
+    difference) covered by the idempotence test and RP-209/RP-210, F3
+    (the process-lifetime subscription) needs nothing.
 
 - **Do:** in `DeploymentReconciler`:
   - work out the grants (Secrets in reach × engine decisions for

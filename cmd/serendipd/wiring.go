@@ -18,6 +18,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/ai"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
+	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/provider"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -121,7 +122,7 @@ type consoleURIs struct {
 // -- instead of stopping it. The Lookup + type-assert pattern from earlier
 // specs is gone: each setup step hands its concrete provider to the
 // matching lazy handle directly, and registers it for completeness.
-func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.DB, bus event.Bus, engine *reconcile.Engine, console consoleURIs, isAgentIssuer func(string) bool) (*kubeWiring, error) {
+func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.DB, bus event.Bus, engine *reconcile.Engine, authz *policy.Engine, console consoleURIs, isAgentIssuer func(string) bool) (*kubeWiring, error) {
 	if kubeconfigPath == "" {
 		log.Print("serendipd: SERENDIP_KUBECONFIG not set, no Kubernetes-facing providers active")
 		return nil, nil
@@ -241,7 +242,12 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		login.set(rp)
 		log.Printf("serendipd: console login enabled (callback %s)", console.callback)
 	}
-	secretReconciler := registerKubernetesReconcilers(db, bus, engine, storage, secrets, platform, deployments, builds)
+	// Spec 036: a workload identity that's turned off or deleted loses its
+	// access and its role assignments (plan decision 8).
+	revoke := reconcile.IdentityRevoker(secrets, func(ctx context.Context, principalID, reason string) (int, error) {
+		return sqlite.DeleteAssignmentsToPrincipal(ctx, db, bus, resource.PrincipalWorkload, principalID, reason)
+	})
+	secretReconciler := registerKubernetesReconcilers(db, bus, engine, storage, secrets, platform, deployments, builds, authz, revoke)
 
 	// baoProvider is the Secrets provider once its setup succeeded, for the
 	// certificate reload that follows it.
@@ -416,7 +422,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		return ""
 	}
 	cleaners := map[resource.Kind]reconcile.CleanupFunc{
-		resource.KindDeployment:  reconcile.UndeployCleanup(deployments),
+		resource.KindDeployment:  reconcile.UndeployCleanup(deployments, revoke),
 		resource.KindEnvironment: reconcile.EnvironmentCleanup(deployments),
 		resource.KindProject:     reconcile.PipelineCleanup(deployments),
 	}
@@ -594,7 +600,7 @@ func ensurePlatformFoundations(ctx context.Context, client *kubernetes.Client, e
 // SecretReconciler api.SecretHandler needs. Must run before engine.Run.
 func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.Engine,
 	storage reconcile.StorageProvider, secrets reconcile.SecretsProvider, platform reconcile.ApplicationPlatformProvider, deployments reconcile.DeploymentProvider,
-	builds reconcile.BuildProvider,
+	builds reconcile.BuildProvider, authz *policy.Engine, revoke reconcile.RevokeIdentityFunc,
 ) *reconcile.SecretReconciler {
 	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus)
 	engine.Register(resource.KindVolume, reconcile.NewVolumeReconciler(volumes, storage), lister(volumes, resource.KindVolume))
@@ -627,8 +633,16 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 	tracker := reconcile.NewDeliveryTracker(sqlite.NewDeliveries(db),
 		reconcile.InsightsDeadline(sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings)), time.Now).
 		WithBuilds(sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](db, resource.KindBuild))
-	engine.Register(resource.KindDeployment, reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).
-		UseSecrets(secretStore, secrets).TrackDeliveries(tracker), lister(deploymentStore, resource.KindDeployment))
+	deploymentReconciler := reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).
+		UseSecrets(secretStore, secrets).TrackDeliveries(tracker)
+	if authz != nil {
+		deploymentReconciler.UseIdentity(authz, revoke)
+		// Spec 036: a role assignment or a Secret coming or going changes
+		// what identities reach; their Deployments are reconciled now. For
+		// the life of the process, like the engine's own subscription.
+		deploymentReconciler.WatchAccess(bus, engine.Enqueue, authz.Invalidate)
+	}
+	engine.Register(resource.KindDeployment, deploymentReconciler, lister(deploymentStore, resource.KindDeployment))
 	engine.Register(resource.KindProject, reconcile.NewProjectReconciler(projects, deployments), lister(projects, resource.KindProject))
 
 	return secretReconciler
