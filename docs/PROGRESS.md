@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (after-GA plan written; spec 036 draft 2 awaits approval)
+Last updated: 2026-12-13 (spec 036 approved; T001 done, T002 next)
 
 ## Current phase
 
@@ -26,11 +26,18 @@ its place in the order undecided.
 **Spec 037 merged** (PR #532, `6905506`, 2026-12-12; epic #516 and bug
 #515 closed).
 
-**Next:** spec 036 Workload identity (#382), on branch `spec-036` (from
-`upstream/main` after 037's merge). `spec.md` is **Draft 2**, which adds
-"Fit with the after-GA plan". It's waiting for the user's approval.
-After that: `/plan-spec 036` (open questions 1–6; upstream research
-goes through the `oss-researcher`).
+**Now:** spec 036 Workload identity (#382), branch `spec-036` (pushed to
+the fork). The spec, plan and 16 tasks are approved (2026-12-13), with
+TLS to OpenBao, workload writes (Secrets Officer), an opt-in audit and
+file-refresh settings.
+- User-assigned identities and federated credentials went to a proposed
+  spec in the PRD.
+- Task issues #533–#548 are sub-issues of #382, and the epic body is
+  current.
+- **T001 is done** (`b51bc7f`, #533 closed): `plan.md` "Checked live in
+  T001". **T002 (core types) is next.**
+- The scratch test beds are deleted. `serendip-t018` is back to its
+  spec-029 state.
 
 **After GA** (the user, 2026-12-13, after a review of floci-az):
 `docs/roadmap-after-ga.md` and the PRD's "After v1 GA" section give the
