@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T004 done, T005 next)
+Last updated: 2026-12-13 (spec 036 T001–T005 done, T006 next)
 
 ## Current phase
 
@@ -44,17 +44,28 @@ file-refresh settings.
   `has-access-to` edges with each assignment.
   `sqlite.DeleteAssignmentsToPrincipal` is waiting for T006's reconciler.
   RP-199 to RP-202 are registered.
-- **T004 is done** (#536 closed): OpenBao runs as its own
-  `openbao` ServiceAccount (token review only), and Kubernetes auth is
-  on. `WorkloadAccessProvider` writes one policy and one role per
-  identity, only on a difference. `SignIn` is not ready until OpenBao has
-  a CA (T005). RP-203 (the one-time roll, about 11 s) and RP-204 (policy
-  syntax in paths).
-- **T005 (OpenBao on TLS only) is next.** It sets the provider's
-  `caCert`, which `SignIn` gives pods. The dev `serendipd` (PID 5112)
-  runs T004's build, started with `pwsh -File scripts/dev-up.ps1
-  -Restart`. The user types it with `!`, because a backslash path is
-  lost in bash.
+- **T004 is done** (`7e389b2`, #536 closed): OpenBao's own
+  ServiceAccount, Kubernetes auth, one policy and one role per identity.
+  RP-203, RP-204.
+- **T005 is done** (`5de5d0e`, #537 closed): OpenBao serves TLS only.
+  - cert-manager issues an internal CA and `openbao-tls`.
+  - `serendipd` uses the `https:` service proxy.
+  - The Secrets setup waits for cert-manager.
+  - `CertReloader` sends `SIGHUP` through the new
+    `kubernetes.Client.Exec` after a renewal. A failing check shows as
+    reason `CheckFailing`.
+  - `Deployer.EnsureCAConfigMap` is for T008.
+  - RP-205 to RP-208 are registered. Evidence:
+    `testdata/t005-live.txt`.
+- **T006 (the reconciler) is next.** The dev `serendipd` (PID 38012)
+  runs T005's build from just before the review fix (the `CheckFailing`
+  report). Restart it with `pwsh -File scripts/dev-up.ps1 -Restart`,
+  which the user types with `!`, because a backslash path is lost in
+  bash.
+- **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
+  pipe into `gh issue edit`. It was restored from GraphQL
+  `userContentEdits`, with only T005's changes. The memory now says to
+  build and check the body in a file on D: first.
 - The scratch test beds are deleted. `serendip-t018` is back to its
   spec-029 state, plus T004's Kubernetes auth.
 
