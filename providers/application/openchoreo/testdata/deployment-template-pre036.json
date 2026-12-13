@@ -1,0 +1,44 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "labels": "${metadata.labels}",
+    "name": "${metadata.name}",
+    "namespace": "${metadata.namespace}"
+  },
+  "spec": {
+    "replicas": "${environmentConfigs.replicas}",
+    "selector": {
+      "matchLabels": "${metadata.podSelectors}"
+    },
+    "template": {
+      "metadata": {
+        "annotations": {
+          "serendip.dev/secret-env-version": "${environmentConfigs.serendipSecretEnv.version}"
+        },
+        "labels": "${metadata.podSelectors}"
+      },
+      "spec": {
+        "containers": [
+          {
+            "env": "${dependencies.toContainerEnvs()}",
+            "envFrom": "${dyn(configurations.toContainerEnvFrom()) + (environmentConfigs.serendipSecretEnv.name != \"\" ? [{\"secretRef\": {\"name\": environmentConfigs.serendipSecretEnv.name}}] : [])}",
+            "image": "${workload.container.image}",
+            "imagePullPolicy": "${environmentConfigs.imagePullPolicy}",
+            "name": "main",
+            "resources": {
+              "limits": {
+                "cpu": "${environmentConfigs.resources.limits.cpu}",
+                "memory": "${environmentConfigs.resources.limits.memory}"
+              },
+              "requests": {
+                "cpu": "${environmentConfigs.resources.requests.cpu}",
+                "memory": "${environmentConfigs.resources.requests.memory}"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

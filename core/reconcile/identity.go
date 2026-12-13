@@ -59,6 +59,14 @@ type SignIn struct {
 	// Env is extra variables the provider's own clients read (for
 	// example its standard address variable), by name.
 	Env map[string]string
+	// CACertFileEnv names variables the provider's own clients read for
+	// the CA file's path: only the platform knows where it puts CACert,
+	// so it sets each of them to that path.
+	CACertFileEnv []string
+	// PodLabels are labels the pods carry, so the capability's network
+	// rules let them reach Address. Self-asserted: the sign-in, not the
+	// label, is what grants access.
+	PodLabels map[string]string
 }
 
 // PodSecretFiles is a Deployment's merged secret files with their source.

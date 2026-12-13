@@ -572,7 +572,105 @@ opt-in audit and the refresh settings).
     - clean-up order and idempotence.
   - `contract-guardian` is clean.
 
-## T007: OpenChoreo: ServiceAccount, the component type, the pod side
+## T007: OpenChoreo: ServiceAccount, the component type, the pod side ✅
+
+**Done as** (2026-12-13):
+- **The platform identity** (`providers/application/openchoreo/identity.go`).
+  - `EnsureIdentity` applies `<component>-identity` (no API-server
+    token mounted), then `serendip-secrets-ca` with the CA, in the
+    Deployment's data-plane namespace. The answer is `{namespace,
+    ServiceAccount}`. `ErrIdentityPending` comes back until the
+    namespace exists.
+  - `EnsureSecretFiles` applies or deletes `<component>-secret-files`
+    (a SecretProviderClass, never `syncSecret`). Only unit-tested here:
+    the reconciler calls it from T009.
+  - `DeleteIdentity` finds the ServiceAccount and the class by the
+    Deployment's ID label, in any namespace. It then sweeps each CA
+    whose namespace has no identity ServiceAccount left. `Undeploy`
+    does the same after the binding goes, so pods are never left
+    running without their identity. RP-213.
+- **The component type.**
+  - A reserved `serendipIdentity` property
+    `{serviceAccount, audience, caConfigMap, labels, env, files}`. The
+    variables and labels are values, so the type names no Secrets
+    product.
+  - The pod fields are all `oc_omit()` or no-ops when unset.
+  - `releaseTooOld` checks secret variables, then the identity, with
+    `releaseTakesIdentity`.
+- **Beyond the plan:**
+  - **Both ServiceAccount fields, never `"default"`** (RP-212). A
+    server-side-apply probe before going live showed that T001's
+    `"default"` would have rolled every existing Deployment: no live
+    template sets the field. Setting `serviceAccountName` and its
+    deprecated twin together, and omitting both, clears both.
+  - **`SignIn` gains `CACertFileEnv` and `PodLabels`**, so OpenBao's
+    `BAO_CACERT` and its network-policy label reach the pods without
+    the platform naming OpenBao.
+  - **`DeploymentObservation.ReleaseLacksOnlyIdentity`.** Without it, a
+    release too old for an identity set `SecretEnvDelivered` to
+    `NeedsNewRelease` even with no secret variables, or ones delivered.
+    The core now sets it only when that Deploy was giving secret
+    variables, and the release lacks them.
+  - `contract-guardian`'s findings, all fixed:
+    - the identity goes after the binding in `Undeploy`;
+    - selector labels win in the merge;
+    - two comments.
+- **Risks:** RP-212 to RP-214 (RP-214: a copied token still worked about
+  1 s after its pod was deleted, and was refused from 5 s on).
+- **Verified:**
+  - `go test ./core/... ./api/... ./cmd/... ./providers/...`, vet,
+    gofmt and `check-imports.sh` are clean. The new tests:
+    - `TestComponentType_IdentityUnsetRendersTodaysPod`, against a golden
+      copy of the pre-036 pod template
+      (`providers/application/openchoreo/testdata/deployment-template-pre036.json`);
+    - the pod fields;
+    - `EnsureIdentity` (pending, objects, no write on an unchanged pass,
+      a renewed CA);
+    - `identityEnv`;
+    - the binding with and without the identity;
+    - releases before identities;
+    - `EnsureSecretFiles`;
+    - `DeleteIdentity` and its CA sweep;
+    - `Undeploy` and its retry;
+    - core `TestSecretEnv_ReleaseLacksOnlyIdentity`, and no
+      `SecretEnvDelivered` for an identity alone.
+  - Mutation checks fail the tests: an un-omitted field, the env
+    unguarded, the sweep always deleting, and the core guard dropped.
+  - Live on `serendip-t018` (scratch Project `t036`, deleted after).
+    The evidence is `testdata/t007-*`, and the in-pod probe is
+    `t007-probe.sh`.
+    - **Upgrade:** the type went from generation 6 to 7 and 9 bindings
+      moved to new releases, but no Deployment's generation changed.
+    - **Criterion 1:**
+      - each create's answer holds the principal ID;
+      - the pods have both ServiceAccount fields, the token, the CA,
+        the label and the seven variables;
+      - each OpenBao role binds one ServiceAccount, namespace and
+        audience.
+      - Turned off, the status cleared in 4 s. The ServiceAccount, role,
+        policy and assignment are gone, and the template holds neither
+        field (the pod is on `default`). The last identity's CA was
+        swept.
+    - **Criterion 2:** A is read over HTTPS with the CA, and B is 403.
+      Assigning B gave read in 2 s, and removing it refused in 1 s.
+    - **Criterion 3:** each of these is refused:
+      - another Deployment's pod (403 on A; its token as web@dev's role:
+        "service account name not authorized");
+      - the same Component in another Environment ("namespace not
+        authorized");
+      - a pod without an identity ("invalid audience");
+      - a copied token, 5 s after its pod was deleted.
+    - **Criterion 11:** across 75 s (two resyncs), no ServiceAccount,
+      ConfigMap, Deployment, binding, OpenBao role or policy, or
+      Serendip record changed.
+    - **Criterion 9, the identity's part:** deleting the Project with
+      `--cascade` while web@stage had an identity left nothing:
+      - no namespaces;
+      - no identity ServiceAccounts or CAs;
+      - no OpenBao roles or policies;
+      - no workload assignments.
+  - `contract-guardian` passed: no blockers, and its four should-fix
+    items are fixed.
 
 - **Do:**
   - **The ServiceAccount.** Server-side apply `<component>-identity`.

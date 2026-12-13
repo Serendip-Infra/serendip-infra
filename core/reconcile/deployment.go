@@ -190,7 +190,11 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	obs = settle(obs)
 	obs.deployed = true
 	if obs.Reason == ReasonNeedsNewRelease {
-		obs.secretEnv = secretEnvCond(resource.ConditionFalse, ReasonNeedsNewRelease, obs.Message)
+		// Only secret variables this Deploy was giving are held back: an
+		// identity alone can make a release too old.
+		if sec.deployVersion != "" && !obs.ReleaseLacksOnlyIdentity {
+			obs.secretEnv = secretEnvCond(resource.ConditionFalse, ReasonNeedsNewRelease, obs.Message)
+		}
 		if id.pod != nil {
 			// The release predates identities, so the platform applied
 			// nothing that depends on one (plan decision 3).

@@ -137,10 +137,19 @@ On `serendip-t018` with a probe copy (`t036-service`) of `serendip-service`; det
   `volumeMounts`) and `env` as `dyn(dependencies.toContainerEnvs()) + (on ? [...] : [])` pass admission.
 - **Unset renders byte-identically** to today's type, and a Deployment moved to such a release keeps
   its generation (no roll).
-- **`serviceAccountName` must not be omitted:** server-side apply drops it, but the deprecated
-  `serviceAccount` keeps the old name, so the pods keep the identity's ServiceAccount. Rendered as
-  `${on ? sa : "default"}` it clears, and a Deployment already on `default` isn't touched.
+- **`serviceAccountName` alone must not be omitted:** server-side apply drops it, but the deprecated
+  `serviceAccount` keeps the old name, so the pods keep the identity's ServiceAccount. T001 rendered
+  `${on ? sa : "default"}`; **T007 replaced it** (RP-212): no live template sets the field, so
+  `"default"` gave every existing Deployment a new generation. The type sets both
+  `serviceAccountName` and `serviceAccount` while on, and omits both while off: applied together
+  they're owned by OpenChoreo's field manager, and omitting both cleared both, live
+  (`testdata/t007-upgrade.txt`, `t007-1-identity.txt`).
 - **A pre-036 release** accepts the property in its binding and silently ignores it, as with
   `serendipSecretEnv`: the provider checks the release's type snapshot.
-- **Re-check on an upgrade:** the deprecated `serviceAccount` behaviour, and the `oc_merge` and
-  `dyn()` forms.
+- **T007, live with the real type:** the property's `env` as an array of `{name, value}` objects and
+  `labels` as a string map are accepted and render (`dyn([...]) + (cond ? [...] : [])` for the volumes
+  and mounts). The type update moved 9 bindings to new releases and rolled nothing.
+- **The secret-files class** is `secrets-store.csi.x-k8s.io/v1` `SecretProviderClass`, applied by
+  Serendip in the data-plane namespace (not rendered by OpenChoreo). Unit-tested in T007, live in T009.
+- **Re-check on an upgrade:** the deprecated `serviceAccount` behaviour (both fields cleared when
+  omitted), and the `oc_merge` and `dyn()` forms.

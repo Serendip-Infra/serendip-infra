@@ -30,6 +30,11 @@ const (
 	workloadNamePrefix = "serendip-wl-"
 	// maxPrincipalIDLen bounds a principal ID used in a name.
 	maxPrincipalIDLen = 64
+	// WorkloadPodLabel marks a pod with an identity, so the network policy
+	// in front of OpenBao (spec 036 plan decision 7) lets it in. Anyone who
+	// may create a pod can set it: the Kubernetes sign-in and the role
+	// remain the gate.
+	WorkloadPodLabel = "serendip.dev/identity"
 )
 
 var _ reconcile.WorkloadAccessProvider = (*Provider)(nil)
@@ -213,8 +218,9 @@ var workloadAddress = fmt.Sprintf("https://%s.%s.svc:%d", ServiceName, Namespace
 var errNoTLS = fmt.Errorf("%w: the secrets store doesn't serve TLS yet, so pods can't sign in to it", reconcile.ErrProviderNotReady)
 
 // SignIn is how a's pods sign in: Kubernetes auth with a's role, over TLS
-// with the CA. BAO_ADDR lets OpenBao's (and Vault's) standard clients find
-// it unchanged. It calls nothing: the role is EnsureWorkloadAccess's.
+// with the CA. BAO_ADDR and BAO_CACERT let OpenBao's (and Vault's)
+// standard clients find it, and trust it, unchanged. The pods carry
+// WorkloadPodLabel. It calls nothing: the role is EnsureWorkloadAccess's.
 // Without the CA (OpenBao not on TLS yet) it's ErrProviderNotReady, so no
 // pod is given an address it can't reach.
 func (p *Provider) SignIn(_ context.Context, a reconcile.WorkloadAccess) (reconcile.SignIn, error) {
@@ -226,11 +232,13 @@ func (p *Provider) SignIn(_ context.Context, a reconcile.WorkloadAccess) (reconc
 		return reconcile.SignIn{}, errNoTLS
 	}
 	return reconcile.SignIn{
-		Address:  workloadAddress,
-		AuthPath: "auth/" + KubernetesAuthMount + "/login",
-		Role:     workloadName(a.PrincipalID),
-		Audience: workloadAudience,
-		CACert:   ca,
-		Env:      map[string]string{"BAO_ADDR": workloadAddress},
+		Address:       workloadAddress,
+		AuthPath:      "auth/" + KubernetesAuthMount + "/login",
+		Role:          workloadName(a.PrincipalID),
+		Audience:      workloadAudience,
+		CACert:        ca,
+		Env:           map[string]string{"BAO_ADDR": workloadAddress},
+		CACertFileEnv: []string{"BAO_CACERT"},
+		PodLabels:     map[string]string{WorkloadPodLabel: "true"},
 	}, nil
 }

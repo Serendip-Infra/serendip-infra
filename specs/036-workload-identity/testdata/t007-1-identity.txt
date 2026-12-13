@@ -1,0 +1,75 @@
+T007 live, criterion 1: identity on and off (serendip-t018), 2026-12-13
+Scratch Project t036: Environments t036-dev and t036-stage, Application t036-shop, Components t036-web (cmp-d1d6f55081)
+and t036-other (cmp-571d8bc47d), nginx:1.27; Deployments web@dev, web@stage, other@dev with an identity, other@stage without.
+Each create's answer held its principal ID:
+D1 web@dev:    01a26ea3-2000-7c18-87bd-80ab3382f6cf {'principalId': '01a26ea3-2000-7402-965f-b9917082859b'}
+D2 web@stage:  01a26ea3-20c2-706a-b230-16c512ccb6ec {'principalId': '01a26ea3-20c2-7069-8908-2e6bb9d076d9'}
+D3 other@dev:  01a26ea3-2170-7f1b-ae10-c847d24b1614 {'principalId': '01a26ea3-2170-7f1a-a9d2-f032013e0bb6'}
+D4 other@stage (no identity): 01a26ea3-2207-733e-b97c-69b8029b3dac None
+
+=== criterion 1: identity on (2026-12-13, 2026-12-13T09:02:29Z) ===
+-- namespace dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af
+KIND             NAME                      OBJ              DEPLOYMENT                             AUTOMOUNT
+ServiceAccount   cmp-571d8bc47d-identity   serviceaccount   01a26ea3-2170-7f1b-ae10-c847d24b1614   false
+ServiceAccount   cmp-d1d6f55081-identity   serviceaccount   01a26ea3-2000-7c18-87bd-80ab3382f6cf   false
+ConfigMap        serendip-secrets-ca       ca               <none>                                 <none>
+-- namespace dp-openchoreo-co-app-9c63d4238-env-cbb4b8cc-446fc43f
+KIND             NAME                      OBJ              DEPLOYMENT                             AUTOMOUNT
+ServiceAccount   cmp-d1d6f55081-identity   serviceaccount   01a26ea3-20c2-706a-b230-16c512ccb6ec   false
+ConfigMap        serendip-secrets-ca       ca               <none>                                 <none>
+-- web@dev's pod
+pod cmp-571d8bc47d-env-41240da611-544d0530-7b45fd7d-ccllj Running
+  label serendip.dev/identity = true
+  serviceAccountName = cmp-571d8bc47d-identity  serviceAccount = cmp-571d8bc47d-identity  automount = False
+  volume {"name": "serendip-identity", "projected": {"defaultMode": 420, "sources": [{"serviceAccountToken": {"audience": "serendip-secrets", "expirationSeconds": 3600, "path": "token"}}]}}
+  volume {"configMap": {"defaultMode": 420, "name": "serendip-secrets-ca"}, "name": "serendip-secrets-ca"}
+  mount {"mountPath": "/var/run/secrets/serendip/identity", "name": "serendip-identity", "readOnly": true}
+  mount {"mountPath": "/var/run/secrets/serendip/ca", "name": "serendip-secrets-ca", "readOnly": true}
+  env SERENDIP_IDENTITY_TOKEN_FILE = /var/run/secrets/serendip/identity/token
+  env SERENDIP_SECRETS_ADDR = https://openbao.serendip-system.svc:8200
+  env SERENDIP_SECRETS_CACERT = /var/run/secrets/serendip/ca/ca.crt
+  env SERENDIP_SECRETS_AUTH_PATH = auth/kubernetes/login
+  env SERENDIP_SECRETS_ROLE = serendip-wl-01a26ea3-2170-7f1a-a9d2-f032013e0bb6
+  env BAO_ADDR = https://openbao.serendip-system.svc:8200
+  env BAO_CACERT = /var/run/secrets/serendip/ca/ca.crt
+pod cmp-d1d6f55081-env-41240da611-2fd5a9d6-74795d55f7-7f82l Running
+  label serendip.dev/identity = true
+  serviceAccountName = cmp-d1d6f55081-identity  serviceAccount = cmp-d1d6f55081-identity  automount = False
+  volume {"name": "serendip-identity", "projected": {"defaultMode": 420, "sources": [{"serviceAccountToken": {"audience": "serendip-secrets", "expirationSeconds": 3600, "path": "token"}}]}}
+  volume {"configMap": {"defaultMode": 420, "name": "serendip-secrets-ca"}, "name": "serendip-secrets-ca"}
+  mount {"mountPath": "/var/run/secrets/serendip/identity", "name": "serendip-identity", "readOnly": true}
+  mount {"mountPath": "/var/run/secrets/serendip/ca", "name": "serendip-secrets-ca", "readOnly": true}
+  env SERENDIP_IDENTITY_TOKEN_FILE = /var/run/secrets/serendip/identity/token
+  env SERENDIP_SECRETS_ADDR = https://openbao.serendip-system.svc:8200
+  env SERENDIP_SECRETS_CACERT = /var/run/secrets/serendip/ca/ca.crt
+  env SERENDIP_SECRETS_AUTH_PATH = auth/kubernetes/login
+  env SERENDIP_SECRETS_ROLE = serendip-wl-01a26ea3-2000-7402-965f-b9917082859b
+  env BAO_ADDR = https://openbao.serendip-system.svc:8200
+  env BAO_CACERT = /var/run/secrets/serendip/ca/ca.crt
+
+=== OpenBao: roles and policies for the three identities ===
+roles: ['serendip-wl-01a26ea3-2000-7402-965f-b9917082859b', 'serendip-wl-01a26ea3-20c2-7069-8908-2e6bb9d076d9', 'serendip-wl-01a26ea3-2170-7f1a-a9d2-f032013e0bb6']
+role 01a26ea3-2000-7402-965f-b9917082859b {'bound_service_account_names': ['cmp-d1d6f55081-identity'], 'bound_service_account_namespaces': ['dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af'], 'audience': 'serendip-secrets', 'token_policies': ['serendip-wl-01a26ea3-2000-7402-965f-b9917082859b'], 'token_ttl': 900}
+  policy: {"path":{}}
+role 01a26ea3-2170-7f1a-a9d2-f032013e0bb6 {'bound_service_account_names': ['cmp-571d8bc47d-identity'], 'bound_service_account_namespaces': ['dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af'], 'audience': 'serendip-secrets', 'token_policies': ['serendip-wl-01a26ea3-2170-7f1a-a9d2-f032013e0bb6'], 'token_ttl': 900}
+  policy: {"path":{}}
+
+=== criterion 1: web@dev's identity off (2026-12-13T09:15:59Z) ===
+before: assignments to the principal: ['01a26ea5-bda7-7676-9902-4fd34558cc48']
+answer: spec.identity {'type': 'None'} status.identity {'principalId': '01a26ea3-2000-7402-965f-b9917082859b', 'platformIdentity': 'dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af/cmp-d1d6f55081-identity', 'accessVersion': '9e6b61684edd5436'}
+after 4s: status.identity / conditions: None [('Ready', 'False', 'Progressing')]
+-- debris search (09:16:37):
+   ServiceAccounts labelled with web@dev's ID: 0
+   identity ServiceAccounts in dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af: serviceaccount/cmp-571d8bc47d-identity 
+   CA ConfigMap in dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af (other@dev still has an identity): configmap/serendip-secrets-ca
+   OpenBao role: No value found at auth/kubernetes/role/serendip-wl-01a26ea3-2000-7402-965f-b9917082859b
+   OpenBao policy: No policy named: serendip-wl-01a26ea3-2000-7402-965f-b9917082859b
+   role assignments to the principal: []
+   Deployment: identity None [('Ready', 'True', 'Deployed')]
+-- web@dev's pod template and pod:
+   gen 2 serviceAccountName None serviceAccount None automount None volumes None mounts None env [] label None
+POD                                                       PHASE     SA
+cmp-d1d6f55081-env-41240da611-2fd5a9d6-588b684ccd-k8rtc   Running   default
+=== other@dev off: the last identity in dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af (2026-12-13T09:16:50Z) ===
+   identity objects left in dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af: (none means the CA was swept)
+   OpenBao role for other@dev: No value found at auth/kubernetes/role/serendip-wl-01a26ea3-2170-7f1a-a9d2-f032013e0bb6

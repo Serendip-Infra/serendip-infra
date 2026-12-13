@@ -54,6 +54,10 @@ type DeploymentObservation struct {
 	// counts a Ready, and the reconciler records the release as running
 	// (status.release and status.history), only once it's this rollout's.
 	RolloutPending bool
+	// ReleaseLacksOnlyIdentity, with ReasonNeedsNewRelease, says the
+	// release takes secret variables and predates only the identity (spec
+	// 036), so the secret variables' condition isn't held back by it.
+	ReleaseLacksOnlyIdentity bool
 
 	// Set by the reconciler, not the provider: whether secret variables
 	// were resolved on this pass at all (when not, status keeps what it

@@ -368,6 +368,23 @@ func TestSecretEnv_NeedsNewRelease(t *testing.T) {
 	}
 }
 
+// A release that lacks only what an identity needs doesn't hold the
+// secret variables back (spec 036 T007).
+func TestSecretEnv_ReleaseLacksOnlyIdentity(t *testing.T) {
+	f := newSecretEnvFixture(t)
+	id := f.secret(t, "s", map[string]any{"k": "v"})
+	f.setComponentSecretEnv(t, sev("A", id, "k"))
+	f.reconcile(t)
+	f.platform.obs = reconcile.DeploymentObservation{Release: "old", Reason: reconcile.ReasonNeedsNewRelease, Message: "predates identities", ReleaseLacksOnlyIdentity: true}
+	d := f.reconcile(t)
+	if c := cond(d, "SecretEnvDelivered"); c == nil || c.Status != resource.ConditionTrue {
+		t.Fatalf("SecretEnvDelivered = %+v, want it still delivered", c)
+	}
+	if c := cond(d, "Ready"); c == nil || c.Status != resource.ConditionFalse || c.Reason != reconcile.ReasonNeedsNewRelease {
+		t.Fatalf("Ready = %+v", c)
+	}
+}
+
 func TestSecretEnv_UnsupportedPlatform(t *testing.T) {
 	s := newDeployStores(t)
 	secrets := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](s.db, resource.KindSecret)

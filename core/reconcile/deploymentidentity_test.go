@@ -415,6 +415,10 @@ func TestIdentity_NeedsNewRelease(t *testing.T) {
 	if c := cond(d, "IdentityReady"); c == nil || c.Reason != reconcile.ReasonNeedsNewRelease || c.Status != resource.ConditionFalse {
 		t.Errorf("IdentityReady %+v", c)
 	}
+	// With no secret variables, their condition doesn't appear (T007).
+	if c := cond(d, "SecretEnvDelivered"); c != nil {
+		t.Errorf("SecretEnvDelivered %+v, want none", c)
+	}
 }
 
 func TestIdentity_TurnedOffIsRemovedInOrderOnce(t *testing.T) {

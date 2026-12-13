@@ -214,6 +214,8 @@ func componentTypeSpec() map[string]any {
 						"version": map[string]any{"type": "string", "default": ""},
 					},
 				},
+				// Reserved for Serendip too (identity.go): the pod identity.
+				identityProperty: identityPropertySchema(),
 			},
 		}},
 		"resources": []any{
@@ -302,6 +304,76 @@ func httpRouteExternalTemplate() map[string]any {
 	}
 }
 
+// identityPropertySchema is the identity property's schema
+// (identityConfig). Every field defaults to empty, which is "no identity".
+func identityPropertySchema() map[string]any {
+	str := map[string]any{"type": "string", "default": ""}
+	return map[string]any{
+		"type":    "object",
+		"default": map[string]any{},
+		"properties": map[string]any{
+			"serviceAccount": str,
+			"audience":       str,
+			"caConfigMap":    str,
+			"labels": map[string]any{
+				"type":                 "object",
+				"additionalProperties": map[string]any{"type": "string"},
+				"default":              map[string]any{},
+			},
+			"env": map[string]any{
+				"type":    "array",
+				"default": []any{},
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"name":  map[string]any{"type": "string"},
+						"value": map[string]any{"type": "string"},
+					},
+				},
+			},
+			"files": map[string]any{
+				"type":    "object",
+				"default": map[string]any{},
+				"properties": map[string]any{
+					"secretProviderClass": str,
+					"mountPath":           str,
+				},
+			},
+		},
+	}
+}
+
+// The identity's pod fields (plan decision 3), as CEL. With the property
+// unset each is oc_omit() (it renders nothing) or adds nothing, so the pod
+// is the one rendered before and no Deployment without an identity rolls.
+// The ServiceAccount is set in both serviceAccountName and its deprecated
+// twin serviceAccount: Kubernetes copies one into the other, so with only
+// serviceAccountName applied, omitting it later left the twin on a deleted
+// ServiceAccount (T001); with both applied, omitting both clears them
+// (T007). T001's other fix, rendering "default" when unset, would have
+// changed every existing Deployment's template, and rolled it (T007).
+const (
+	idConfig  = "environmentConfigs." + identityProperty
+	idOn      = idConfig + `.serviceAccount != ""`
+	idFilesOn = idConfig + `.files.secretProviderClass != ""`
+
+	idTokenVolume = `{"name": "serendip-identity", "projected": {"sources": [{"serviceAccountToken": {"audience": ` + idConfig + `.audience, "expirationSeconds": ` + identityTokenExpiry + `, "path": "` + identityTokenPath + `"}}]}}`
+	idCAVolume    = `{"name": "serendip-secrets-ca", "configMap": {"name": ` + idConfig + `.caConfigMap}}`
+	idFilesVolume = `{"name": "serendip-secret-files", "csi": {"driver": "` + secretFilesDriver + `", "readOnly": true, "volumeAttributes": {"secretProviderClass": ` + idConfig + `.files.secretProviderClass}}}`
+	idTokenMount  = `{"name": "serendip-identity", "mountPath": "` + identityTokenDir + `", "readOnly": true}`
+	idCAMount     = `{"name": "serendip-secrets-ca", "mountPath": "` + identityCADir + `", "readOnly": true}`
+	idFilesMount  = `{"name": "serendip-secret-files", "mountPath": ` + idConfig + `.files.mountPath, "readOnly": true}`
+
+	// The selector labels win, so a capability's label can't unmatch the
+	// pods from their Deployment.
+	idPodLabels      = "${" + idOn + " ? oc_merge(" + idConfig + ".labels, metadata.podSelectors) : metadata.podSelectors}"
+	idServiceAccount = "${" + idOn + " ? " + idConfig + ".serviceAccount : oc_omit()}"
+	idAutomount      = "${" + idOn + " ? false : oc_omit()}"
+	idVolumes        = "${" + idOn + " ? dyn([" + idTokenVolume + ", " + idCAVolume + "]) + (" + idFilesOn + " ? [" + idFilesVolume + "] : []) : oc_omit()}"
+	idVolumeMounts   = "${" + idOn + " ? dyn([" + idTokenMount + ", " + idCAMount + "]) + (" + idFilesOn + " ? [" + idFilesMount + "] : []) : oc_omit()}"
+	idContainerEnv   = "${dyn(dependencies.toContainerEnvs()) + (" + idOn + " ? " + idConfig + ".env : [])}"
+)
+
 func deploymentTemplate() map[string]any {
 	return map[string]any{
 		"apiVersion": "apps/v1",
@@ -316,11 +388,15 @@ func deploymentTemplate() map[string]any {
 			"selector": map[string]any{"matchLabels": "${metadata.podSelectors}"},
 			"template": map[string]any{
 				"metadata": map[string]any{
-					"labels": "${metadata.podSelectors}",
+					"labels": idPodLabels,
 					// A new version of the secret variables rolls the pods.
 					"annotations": map[string]any{secretEnvVersionAnnotation: "${environmentConfigs.serendipSecretEnv.version}"},
 				},
 				"spec": map[string]any{
+					"serviceAccountName":           idServiceAccount,
+					"serviceAccount":               idServiceAccount,
+					"automountServiceAccountToken": idAutomount,
+					"volumes":                      idVolumes,
 					"containers": []any{map[string]any{
 						"name":            "main",
 						"image":           "${workload.container.image}",
@@ -335,7 +411,8 @@ func deploymentTemplate() map[string]any {
 								"memory": "${environmentConfigs.resources.limits.memory}",
 							},
 						},
-						"env": "${dependencies.toContainerEnvs()}",
+						"env":          idContainerEnv,
+						"volumeMounts": idVolumeMounts,
 						// dyn() is needed to concatenate (T001: no '_+_'
 						// overload for list(EnvFromEntry) otherwise).
 						"envFrom": `${dyn(configurations.toContainerEnvFrom()) + (environmentConfigs.serendipSecretEnv.name != "" ? [{"secretRef": {"name": environmentConfigs.serendipSecretEnv.name}}] : [])}`,

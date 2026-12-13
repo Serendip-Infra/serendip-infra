@@ -113,7 +113,9 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
   `SIGHUP`.
 - **`serviceAccountName` renders `"default"` when the identity is off**
   (decision 3). Omitting it left the deprecated twin field pointing at
-  the old ServiceAccount.
+  the old ServiceAccount. **T007 replaced this:** `"default"` would have
+  rolled every existing Deployment, so both fields are set together and
+  omitted together (decision 3).
 - **The file refresh bound is the longer of the interval and about
   90 s** (decisions 5 and 6). The interval's minimum becomes 60 s.
 - **The CSI charts need the same providers directory.** The provider's
@@ -187,9 +189,14 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
     does `<component>-secret-env`, not through the component type. That
     needs no RBAC change for OpenChoreo, and Serendip owns its clean-up.
 - **The component type gains one `environmentConfigs` property,
-  `serendipIdentity {serviceAccount, role, files}`.** When
+  `serendipIdentity {serviceAccount, audience, caConfigMap, labels, env,
+  files}`** (T007: the variables and labels are sent as values, so the
+  type names no Secrets product and needn't change when one does). When
   `serviceAccount` is set, the pod gets the following:
-  - `serviceAccountName`.
+  - `serviceAccountName` and its deprecated twin `serviceAccount`.
+  - The labels the Secrets provider asks for (`SignIn.PodLabels`:
+    `serendip.dev/identity: "true"`, decision 7), merged under the
+    selector labels so they can't unmatch the pods.
   - A projected token volume: audience `serendip-secrets`, 1 h expiry,
     at `/var/run/secrets/serendip/identity/token`.
   - Environment variables:
@@ -198,24 +205,29 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
     |---|---|
     | `SERENDIP_IDENTITY_TOKEN_FILE` | the token path |
     | `SERENDIP_SECRETS_ADDR` | `https://openbao.serendip-system.svc:8200` |
-    | `SERENDIP_SECRETS_CACERT` and `BAO_CACERT` | the CA file (decision 13) |
+    | `SERENDIP_SECRETS_CACERT` and `BAO_CACERT` | the CA file (decision 13); `BAO_CACERT` comes from `SignIn.CACertFileEnv` (T007) |
     | `SERENDIP_SECRETS_AUTH_PATH` | `auth/kubernetes/login` |
     | `SERENDIP_SECRETS_ROLE` | the role name |
     | `BAO_ADDR` | the same address, so OpenBao's and Vault's standard clients work unchanged |
 
-  - When it's unset, every one of these is `oc_omit()`, **except
-    `serviceAccountName`, which renders `"default"`** (amended by T001).
-    - Omitting it isn't enough. Server-side apply drops the field, but
-      Kubernetes's deprecated twin `serviceAccount` keeps the old name,
-      so turning an identity off would leave pods pointing at a deleted
-      ServiceAccount.
-    - With `"default"`, T001 checked that the old name is cleared, and
-      that a Deployment already on `default` isn't touched (no new
-      generation).
-    - The rendered spec differs from today's, but the applied
-      Deployment doesn't, so nothing rolls.
-    - With the property unset and everything else omitted, T001's
-      render was byte-identical and the Deployment kept its generation.
+  - When it's unset, **every one of these is `oc_omit()`**, both
+    ServiceAccount fields included (amended by T001, then by T007).
+    - Omitting `serviceAccountName` alone isn't enough. Server-side
+      apply drops the field, but Kubernetes's deprecated twin
+      `serviceAccount` keeps the old name, so turning an identity off
+      would leave pods pointing at a deleted ServiceAccount (T001).
+    - T001's fix, rendering `"default"` when unset, was checked only on
+      a Deployment already on `default`. **T007 found that no live
+      template sets the field**, and that adding `"default"` gives a
+      Deployment a new generation: every existing Deployment would have
+      rolled on upgrade.
+    - So the type sets both fields while the identity is on. Applied
+      together, they're both owned by the platform's field manager, and
+      omitting both clears both (T007, `testdata/t007-upgrade.txt`).
+    - With the property unset, the pod template is the one rendered
+      before, byte for byte (the golden test). On `serendip-t018` the
+      type update moved 9 bindings to new releases and changed no
+      Deployment's generation (T007).
 - **No pod gets a mounted API-server token that it didn't have
   before.** The projected token's audience is `serendip-secrets`, so it
   can't be used against the Kubernetes API.

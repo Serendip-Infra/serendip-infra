@@ -39,11 +39,16 @@ type fakeAPI struct {
 	// that actually changed a stored object.
 	applies []appliedReq
 	writes  int
+	// selectLists serves a GET with a labelSelector on a collection, in a
+	// namespace or cluster-wide, from the stored objects (k=v terms only).
+	selectLists bool
 }
 
 type appliedReq struct {
 	path, fieldManager, force string
 	body                      kubernetes.Object
+	// raw is the request as sent, for top-level fields Object drops.
+	raw []byte
 }
 
 const methodApply = "APPLY"
@@ -76,11 +81,12 @@ func jsonEqual(a, b json.RawMessage) bool {
 
 func (f *fakeAPI) apply(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	var in kubernetes.Object
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	raw, _ := io.ReadAll(r.Body)
+	if err := json.Unmarshal(raw, &in); err != nil {
 		t.Errorf("decode apply body: %v", err)
 	}
 	q := r.URL.Query()
-	f.applies = append(f.applies, appliedReq{path: r.URL.Path, fieldManager: q.Get("fieldManager"), force: q.Get("force"), body: in})
+	f.applies = append(f.applies, appliedReq{path: r.URL.Path, fieldManager: q.Get("fieldManager"), force: q.Get("force"), body: in, raw: raw})
 
 	obj, existed := f.objects[r.URL.Path]
 	changed := !existed || !jsonEqual(obj.Spec, in.Spec) || !jsonEqual(obj.Data, in.Data)
@@ -202,6 +208,10 @@ func (f *fakeAPI) handler(t *testing.T) http.HandlerFunc {
 					json.NewEncoder(w).Encode(map[string]any{"items": items})
 					return
 				}
+				if items, isList := f.selected(r); isList {
+					json.NewEncoder(w).Encode(map[string]any{"items": items})
+					return
+				}
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
@@ -250,6 +260,43 @@ func (f *fakeAPI) handler(t *testing.T) http.HandlerFunc {
 			w.Write([]byte("{}"))
 		}
 	}
+}
+
+// selected serves a labelSelector list when selectLists is on: the stored
+// objects whose collection is the path, or whose collection less its
+// /namespaces/<ns> part is (a cluster-wide list), with every k=v label.
+// The caller holds f.mu.
+func (f *fakeAPI) selected(r *http.Request) ([]kubernetes.Object, bool) {
+	selector := r.URL.Query().Get("labelSelector")
+	if !f.selectLists || selector == "" {
+		return nil, false
+	}
+	items := []kubernetes.Object{}
+	for key, obj := range f.objects {
+		i := strings.LastIndex(key, "/")
+		coll := key[:i]
+		clusterWide := coll
+		if j := strings.Index(coll, "/namespaces/"); j >= 0 {
+			rest := coll[j+len("/namespaces/"):]
+			if k := strings.Index(rest, "/"); k >= 0 {
+				clusterWide = coll[:j] + rest[k:]
+			}
+		}
+		if r.URL.Path != coll && r.URL.Path != clusterWide {
+			continue
+		}
+		match := true
+		for _, term := range strings.Split(selector, ",") {
+			k, v, _ := strings.Cut(term, "=")
+			if obj.Metadata.Labels[k] != v {
+				match = false
+			}
+		}
+		if match {
+			items = append(items, obj)
+		}
+	}
+	return items, true
 }
 
 // mergeJSON is a one-level-deep merge of patch's top-level keys into base,

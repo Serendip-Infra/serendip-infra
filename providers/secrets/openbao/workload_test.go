@@ -474,6 +474,12 @@ func TestSignIn(t *testing.T) {
 	if got.Env["BAO_ADDR"] != want.Address || len(got.Env) != 1 {
 		t.Errorf("Env = %v, want only BAO_ADDR", got.Env)
 	}
+	if len(got.CACertFileEnv) != 1 || got.CACertFileEnv[0] != "BAO_CACERT" {
+		t.Errorf("CACertFileEnv = %v, want BAO_CACERT", got.CACertFileEnv)
+	}
+	if len(got.PodLabels) != 1 || got.PodLabels["serendip.dev/identity"] != "true" {
+		t.Errorf("PodLabels = %v, want serendip.dev/identity=true", got.PodLabels)
+	}
 	if _, err := p.SignIn(context.Background(), reconcile.WorkloadAccess{}); !errors.Is(err, errBadWorkloadAccess) {
 		t.Errorf("SignIn without a principal: err = %v", err)
 	}

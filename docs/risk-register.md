@@ -232,6 +232,9 @@ purpose), **Closed** (fixed).
 | RP-209 | Any role assignment change, or a Secret created or deleted, wakes every identity | Performance | Decided | Spec 036 T006, 2026-12-13 |
 | RP-210 | Each pass of an identity with an assignment lists every Secret | Performance | Watch | Spec 036 T006, 2026-12-13 |
 | RP-211 | While an identity can't be set up, its Deployment isn't deployed | Availability | Decided | Spec 036 T006, 2026-12-13 |
+| RP-212 | An identity's ServiceAccount is set in both pod fields, so that turning it off clears both and an upgrade rolls nothing | Availability, correctness | Decided | Spec 036 T007, 2026-12-13 |
+| RP-213 | Removing an identity lists ServiceAccounts, ConfigMaps and SecretProviderClasses cluster-wide by label, on every Undeploy | Performance, privilege | Accepted | Spec 036 T007, 2026-12-13 |
+| RP-214 | A token copied out of a pod works until the pod is gone (a few seconds' lag), and an OpenBao token got with it until its TTL | Security | Accepted | Spec 036 T007, 2026-12-13 |
 
 ---
 
@@ -5580,4 +5583,70 @@ The text below is the T013 record.
   answer, and it shows in the condition.
 - **Revisit:** if a release must go out while the Secrets capability is
   down.
+
+## RP-212 — An identity's ServiceAccount is set in both pod fields
+
+- **Kind:** availability, correctness. **Status:** Decided, 2026-12-13
+  (spec 036 T007; plan decision 3).
+- **What:** with an identity on, the component type sets both
+  `serviceAccountName` and its deprecated twin `serviceAccount`; with it
+  off, it omits both.
+  - Kubernetes copies one field into the other. With only
+    `serviceAccountName` applied, omitting it later left the twin on the
+    deleted ServiceAccount, so the pods kept pointing at it (T001).
+  - T001's fix, rendering `"default"` when unset, would have changed
+    every existing Deployment's pod template (none sets the field) and
+    rolled it on upgrade. T007 caught it with a server-side-apply probe
+    before the type went live (`testdata/t007-upgrade.txt`).
+  - Applied together, both fields are owned by the platform's field
+    manager, and omitting both clears both. Checked live through
+    OpenChoreo: the pods went back to `default` and the template held
+    neither field.
+- **What it rests on:** OpenChoreo applying rendered objects with
+  server-side apply under one field manager. A platform version that
+  applies differently could leave the twin again.
+- **Revisit:** on an OpenChoreo upgrade (T014's check on the L480 and
+  T001's probe show how), or if Kubernetes drops the deprecated field.
+
+## RP-213 — Removing an identity lists three kinds cluster-wide
+
+- **Kind:** performance, privilege. **Status:** Accepted, 2026-12-13
+  (spec 036 T007).
+- **What:** `DeleteIdentity`, and every `Undeploy`, find what to remove
+  by label: ServiceAccounts and SecretProviderClasses carrying the
+  Deployment's ID, across all namespaces, then each identity CA
+  ConfigMap whose namespace has no identity ServiceAccount left.
+  - That's three or four label-selected lists per Undeploy, even for a
+    Deployment that never had an identity. Undeploys are rare, and the
+    server filters by label.
+  - It needs cluster-wide list and delete on those kinds. `serendipd`
+    already runs with cluster-admin (the K3s or kind admin kubeconfig),
+    so nothing new is granted.
+- **Why:** after a delete, neither the Deployment's Component nor its
+  binding (which names the namespace) may exist. Finding by label is
+  what makes a clean-up that failed half-way finish on its retry,
+  including a CA left behind.
+- **Revisit:** if `serendipd` moves to a least-privilege role (it would
+  need these verbs), or if Undeploys become frequent.
+
+## RP-214 — A copied pod token works until its pod is gone
+
+- **Kind:** security. **Status:** Accepted, 2026-12-13 (spec 036 T007;
+  criterion 3).
+- **What:** a workload's projected token, copied out of its pod, signs
+  in as that identity from anywhere that reaches OpenBao, until one of
+  these happens:
+  - the pod is deleted: the API server's token review refuses it. T007
+    saw it still accepted about 1 s after the delete, and refused from
+    5 s on;
+  - the token expires (1 h; the kubelet renews the pod's own copy).
+- An OpenBao token got with it lives until its TTL ends (15 min, at
+  most 1 h), even after the pod is gone. Removing access deletes the
+  policy, which ends what such a token may read at once.
+- **Why accepted:** it's how Kubernetes-bound credentials work (AKS
+  workload identity has the same shape). Copying the token needs exec
+  into the pod, or its node. The network policy (decision 7) keeps
+  ordinary pods from reaching OpenBao at all.
+- **Revisit:** if a shorter OpenBao TTL is wanted (it costs a login per
+  TTL per pod), or if pods must be revoked faster than access is.
 

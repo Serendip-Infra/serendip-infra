@@ -1,0 +1,42 @@
+T007 live, criteria 11 and 9 (the identity's part) (serendip-t018), 2026-12-13
+
+=== criterion 11 on kind: three snapshots, a resync (30 s) apart and more ===
+first snapshot 09:15:47 minus 75 s:
+ServiceAccount/dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af/cmp-571d8bc47d-identity rv=2675072
+ServiceAccount/dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af/cmp-d1d6f55081-identity rv=2675042
+ConfigMap/dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af/serendip-secrets-ca rv=2675044
+ServiceAccount/dp-openchoreo-co-app-9c63d4238-env-cbb4b8cc-446fc43f/cmp-d1d6f55081-identity rv=2675165
+ConfigMap/dp-openchoreo-co-app-9c63d4238-env-cbb4b8cc-446fc43f/serendip-secrets-ca rv=2675166
+Deployment/cmp-571d8bc47d-env-41240da611-544d0530 gen=1
+Deployment/cmp-d1d6f55081-env-41240da611-2fd5a9d6 gen=1
+Deployment/cmp-571d8bc47d-env-cbb4b8cc66-3cb91da8 gen=1
+Deployment/cmp-d1d6f55081-env-cbb4b8cc66-49633970 gen=2
+cmp-571d8bc47d-env-41240da611 gen=1
+cmp-571d8bc47d-env-cbb4b8cc66 gen=1
+cmp-d1d6f55081-env-41240da611 gen=2
+cmp-d1d6f55081-env-cbb4b8cc66 gen=2
+policy 01a26ea3-2000-7402-965f-b9917082859b sha=6d195fba2e0b role sha=c766a1c0700b
+policy 01a26ea3-20c2-7069-8908-2e6bb9d076d9 sha=a9ff00b02165 role sha=91b6d741dfb7
+policy 01a26ea3-2170-7f1a-a9d2-f032013e0bb6 sha=a9ff00b02165 role sha=bd32bb692fef
+serendip t036-web-dev rv 9
+serendip t036-web-stage rv 4
+serendip t036-other-dev rv 3
+serendip t036-other-stage rv 3
+diff after 75 s (empty = nothing written):
+(no difference)
+
+=== criterion 9 (the identity's part): delete Project t036 with --cascade while web@stage has an identity (2026-12-13T09:17:12Z) ===
+   before: identity objects in dp-openchoreo-co-app-9c63d4238-env-cbb4b8cc-446fc43f: serviceaccount/cmp-d1d6f55081-identity configmap/serendip-secrets-ca 
+Done.
+Recorded as approval 01a26eb1-247d-79e0-939e-a677299cc325.
+   after 10s (09:17:25):
+   data-plane namespaces left: Error from server (NotFound): namespaces "dp-openchoreo-co-app-9c63d4238-env-41240da6-913a13af" not found Error from server (NotFound): namespaces "dp-openchoreo-co-app-9c63d4238-env-cbb4b8cc-446fc43f" not found 
+   identity objects anywhere for the four Deployments: 0
+   identity CA ConfigMaps in any app namespace: 0
+command terminated with exit code 2
+   OpenBao roles serendip-wl-01a26ea3*: []
+   OpenBao policies serendip-wl-01a26ea3*: 0
+   role assignments to the four principals: 0
+   Serendip records named t036-*: 0 Deployments, 0 Projects
+[('Executed', 'True', 'Deleted', 'removed 12 resource(s)'), ('CleanedUp', 'True', 'Done', 'every clean-up for what it removed is done'), ('Verified', 'True', 'Gone', 'all 12 removed record(s) are gone from Serendip')]
+blast radius: 12
