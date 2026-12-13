@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T013 done, T014 next)
+Last updated: 2026-12-14 (spec 036 T001–T014 done, T015 next)
 
 ## Current phase
 
@@ -151,12 +151,16 @@ file-refresh settings.
   - T010's bed (Project t036h) is deleted. The dev `serendipd` (PID
     22092) runs T013's build. The audit is off on `serendip-t018`, and
     the package's refresh is 2m.
-- **T014 is next**, on the L480:
-  - rebuild its `serendipd` from `spec-036` (the user runs the `sudo`
-    steps);
-  - criteria 4, 12 to 16 on K3s with Cilium, the package's cost, and
-    T012's checks again.
-  - The current CLI is `D:\t036\t009\serendip-new.exe`.
+- **T014 is done** (`8594ea1`, #546 closed): spec 036 on the L480
+  (`testdata/t014-live.txt`). Criteria 4, 12–16 and T012's checks PASS.
+  - The upgrade from spec 037's build rolled only OpenBao (~11 s).
+  - The package's measured cost replaces T008's kind cut: 35 MiB/5m
+    idle, 40 MiB/10m in use. `GET /v1/packages` shows it. Samples:
+    `profiles/edge-1/bench/results/2026-12-13-l480-secretfiles/`.
+  - RP-215 is rewritten (the API server's share is lost in the node's
+    drift) and RP-232 is new (the audit switch applies in 15–81 s).
+- **T015 (Docs) is next**, then T016 (close the spec; ask before the
+  PR). The current CLI is `D:\t036\t009\serendip-new.exe`.
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
   `userContentEdits`, with only T005's changes. The memory now says to
@@ -185,9 +189,8 @@ D:/t028/hook/recv.py D:/t028/evidence/webhook.log`, port 8765) for the
 on the L480 runs the CLI with an API key; `D:\t028\mcp_call.py` calls
 MCP tools; `D:\t028\update*.sh` are the sudo scripts used. The two
 VirtualBox VMs (`serendip-vm1-amd` `.12`, `serendip-vm2-intel` `.31`,
-DHCP reservations) froze twice (Hyper-V underneath). The L480 runs
-`4899e81` (none of T028's F7–F11 fixes) until it's rebuilt from `main`
-after the merges; its cluster-init drop-in stays 0600 until `sudo chmod
+DHCP reservations) froze twice (Hyper-V underneath). The L480 now runs
+spec 036's build, which has T028's F7–F11 fixes; its cluster-init drop-in stays 0600 until `sudo chmod
 644 /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`.
 
 `gh`'s active account is serendipinfra: switch to Yasindu007 only to
@@ -204,24 +207,22 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-12):** runs `spec-037`'s build (`4899e81`, after T028), alone on a one-member etcd;
-  spec 030's binary kept as `~/.serendip/bin/serendipd.spec030`, the
-  store backup in `~/old-serendip-2026-12-12/`. Agent channel on
-  (`/etc/systemd/system/serendipd.service.d/t037-agent.conf`,
-  `192.168.1.22:8089`, binaries in `~/.serendip/agent-bin`);
-  `serendip-agent` installed and the L480 adopted as the primary Node
-  (`01a268fb-47d7-…`); Traefik removed. `~/t037/cli.sh` runs the CLI as
-  `t030-verifier`. On the desktop: the kind dev `serendipd.exe` and the
-  `serendip-t018` container were stopped for the console tunnel, and
-  the local CLI is signed in to the L480 (`localhost:8088`).
-  Before that: spec 030 (`6af361b`) was its service. The spec-029
-  binary and the store backup are in `~/old-serendip-2026-12-06/`. A
-  systemd drop-in `/etc/systemd/system/serendipd.service.d/t030-keys.conf`
-  loads `~/t030/service-keys.env` (`t030-verifier`, Owner at `/`;
-  `t030-reader`, Reader on t029); it can go once nothing needs the keys
-  (the user runs it: `sudo`). A run by hand needs a new key actor name
-  (`EverAssigned`). No expenses or currency are set. It runs `main`'s
-  console fixes and ThunderID logo only after a rebuild from `main`.
+- **L480 state (2026-12-14):** runs `spec-036`'s build (16aac6b plus
+  T014's figures, sha256 `c237ced3…`, since 2026-12-13 22:23 UTC), alone
+  on a one-member etcd. OpenBao serves TLS; the workload audit is off;
+  the `secretfiles` package is removed (its two CRDs stay); T014's bed
+  (Project t036l) is deleted. Backups: spec 037's binary and the store in
+  `~/old-serendip-2026-12-13-t036/`, earlier ones in
+  `~/old-serendip-2026-12-12/`. T014's scripts and the new CLI are in
+  `~/t036` (`cli.sh` runs it as `t030-verifier`; no test value is left).
+  The agent channel is on (`t037-agent.conf`, `192.168.1.22:8089`), the
+  L480 is the primary Node (`01a268fb-47d7-…`), Traefik is removed. The
+  drop-in `t030-keys.conf` loads `~/t030/service-keys.env`
+  (`t030-verifier`, Owner at `/`; `t030-reader`, Reader on t029); it
+  can go once nothing needs the
+  keys (the user runs it: `sudo`). A run by hand needs a new key actor
+  name (`EverAssigned`). It runs `main`'s console fixes only after a
+  rebuild from `main`.
 - **Kind state:** the currency is EUR, with no expenses or budgets.
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. If it happens again, stop writing to D:
@@ -286,9 +287,9 @@ auth login`).
   cilium`). Secrets encryption is on. Kubeconfig: `~/.kube/config`.
 - **`serendipd`:** the systemd service `serendipd.service`, running as
   `serendip`, with its state in `~/.serendip/`. The binary
-  `~/.serendip/bin/serendipd` is the **spec-029 final build**. It listens
-  on 127.0.0.1:8088. Logs: `journalctl -u serendipd`. Backup of the store
-  and the earlier `main` binary: `~/old-serendip-2026-12-04/`.
+  `~/.serendip/bin/serendipd`. It listens
+  on 127.0.0.1:8088. Logs: `journalctl -u serendipd`. See "L480 state"
+  above for the build it runs and the backups.
   - The AI connection is **disabled**, because its endpoint was a desktop
     tunnel. The desktop's llama-server, proxy and tunnels are stopped.
     The CUDA build and the model are kept in `D:\t029`.
