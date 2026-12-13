@@ -67,7 +67,7 @@ file-refresh settings.
   `userContentEdits`, with only T005's changes. The memory now says to
   build and check the body in a file on D: first.
 - The scratch test beds are deleted. `serendip-t018` is back to its
-  spec-029 state, plus T004's Kubernetes auth.
+  spec-029 state, plus T004's Kubernetes auth and T005's TLS.
 
 **After GA** (the user, 2026-12-13, after a review of floci-az):
 `docs/roadmap-after-ga.md` and the PRD's "After v1 GA" section give the
