@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T002 done, T003 next)
+Last updated: 2026-12-13 (spec 036 T001–T003 done, T004 next)
 
 ## Current phase
 
@@ -39,8 +39,14 @@ file-refresh settings.
 - **T002 is done** (`6c0efb7`, #534 closed): the core types and the
   provider interfaces in `core/reconcile/identity.go`. `Deploy` now takes
   `DeployExtras`.
-- **T003 (API: identity, secret files, workload assignments, settings)
-  is next.**
+- **T003 is done** (`e0f52b8`, #535 closed): the API's part. Turning an
+  identity on again before its clean-up is 409 (RP-201). The store keeps
+  `has-access-to` edges with each assignment.
+  `sqlite.DeleteAssignmentsToPrincipal` is waiting for T006's reconciler.
+  RP-199 to RP-202 are registered.
+- **T004 (OpenBao: Kubernetes auth and workload access) is next.** It
+  ends with a live check on `serendip-t018` (start it with `docker start
+  serendip-t018-control-plane`).
 - The scratch test beds are deleted. `serendip-t018` is back to its
   spec-029 state.
 
