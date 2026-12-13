@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T008 done, T009 next)
+Last updated: 2026-12-13 (spec 036 T001–T009 done, T010 next)
 
 ## Current phase
 
@@ -82,14 +82,26 @@ file-refresh settings.
     (RP-219).
   - RP-215 to RP-219; `testdata/t008-live.txt`. Requirements are a kind
     first cut until T014.
-- **T009 (secret files delivered, and their status) is next.** The
-  package is installed on kind (`01a26ef9-8cd8-…`, Ready). The dev
-  `serendipd` (PID 32344) runs T008's build before the last review
-  fixes (grant found by label, private repository-list directory): the
-  next start reapplies the charts once (the fingerprint changed). The
-  CLI at `D:\t036\serendip.exe` is current and signed in. T009 writes the
-  SecretProviderClass parameters (`SecretFilesSourcer`), which T008 only
-  hand-wrote (`D:\t036\t008\mount.yaml`).
+- **T009 is done** (#541 closed): `SecretFilesDelivered`.
+  - The causes are checked in plan decision 5's order, as amended by
+    T009. Ready needs the condition. `valueChangedAt` comes from the
+    named Secrets' `lastSyncedAt`.
+  - The source goes to the platform only when Deploy runs, and
+    `MountFailed` outranks the platform's `DeployFailed`.
+  - Found live and fixed:
+    - `MountFailed` was hidden by `DeployFailed`;
+    - every `--remove-secret-file` was refused (a T003 gap);
+    - `--rotation false` was refused (every boolean flag now takes a
+      following `true` or `false`).
+  - RP-220 to RP-222. Evidence: `testdata/t009-live.txt`.
+- **T010 (writes by workloads are noticed) is next.**
+  - The dev `serendipd` (PID 2212) runs T009's build, except the last
+    review fix (`DeployFailed` kept only when the pods were read).
+  - The package is reinstalled as `01a26f2d-a04e-…`, with default
+    settings.
+  - The current CLI is `D:\t036\t009\serendip-new.exe`.
+    `D:\t036\serendip.exe` predates the CLI fixes.
+  - T009's bed (Project t036g) is deleted, with no debris.
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
   `userContentEdits`, with only T005's changes. The memory now says to
