@@ -1,6 +1,10 @@
 # Plan: Spec 036, Workload identity
 
-Status: Draft, 2026-12-13. Waiting for the user's approval.
+Status: Draft 2, 2026-12-13. Waiting for the user's approval.
+- Decisions 13–15 are new: TLS, workload writes and the opt-in
+  audit.
+- Decision 6 gains the refresh settings.
+- The Azure notes now cite Microsoft's docs, read 2026-12-13.
 
 Spec: `spec.md` (approved 2026-12-13). Epic #382.
 
@@ -83,8 +87,11 @@ policies is documented.
   create or update turns the identity on. The handler writes it into
   the status of the same write, so it's in that write's answer (spec
   "Fit" 2).
-- Turning the identity off and on again gives a new ID, as in Azure. So
-  an old assignment can never come back to life.
+- Turning the identity off and on again gives a new ID, so an old
+  assignment can never come back to life.
+  - This is Serendip's choice.
+  - Microsoft's docs say only that turning a system-assigned identity
+    off deletes it from Entra ID, which implies the same.
 - The principal is `{type: "workload", id: <principalId>}`.
   - A workload never calls Serendip's API, so it never authenticates
     to Serendip and has no audit actor of its own.
@@ -96,8 +103,8 @@ policies is documented.
 
 ### 2. Which roles a workload may hold, and where
 
-- `core/policy` gets `WorkloadAssignableRoles`, a list holding only
-  Secrets User (spec "Fit" 1).
+- `core/policy` gets `WorkloadAssignableRoles`, a list holding Secrets
+  User and Secrets Officer (spec "Fit" 1).
 - `Engine.CheckAssign` refuses any other role for a `workload`
   principal with 400 (`ErrNotAssignable`), the way the node rule does.
 - The handler then checks the following:
@@ -114,6 +121,10 @@ policies is documented.
     so this needs no extra rule.
   - The docs say plainly that this is narrower than an Azure
     assignment at a management group.
+  - The user confirmed the rule on 2026-12-13. It matches Microsoft's
+    Key Vault RBAC guide: "a vault per application per environment,
+    with roles assigned at the key vault scope". A Project is the
+    nearest thing Serendip has to a vault.
 - Making an assignment still needs User Access Administrator or Owner
   at the scope (403, audited), unchanged.
 
@@ -137,7 +148,8 @@ policies is documented.
     | Variable | Value |
     |---|---|
     | `SERENDIP_IDENTITY_TOKEN_FILE` | the token path |
-    | `SERENDIP_SECRETS_ADDR` | `http://openbao.serendip-system.svc:8200` |
+    | `SERENDIP_SECRETS_ADDR` | `https://openbao.serendip-system.svc:8200` |
+    | `SERENDIP_SECRETS_CACERT` and `BAO_CACERT` | the CA file (decision 13) |
     | `SERENDIP_SECRETS_AUTH_PATH` | `auth/kubernetes/login` |
     | `SERENDIP_SECRETS_ROLE` | the role name |
     | `BAO_ADDR` | the same address, so OpenBao's and Vault's standard clients work unchanged |
@@ -179,8 +191,13 @@ policies is documented.
   - `DeploymentReconciler` lists the Secrets in reach. For each, it asks
     the policy engine whether the workload principal holds
     `serendip/secrets/value/read` there.
+  - It also asks about `serendip/secrets/value/write` (Secrets
+    Officer).
   - The result is a sorted `[]WorkloadGrant{Capability: "secrets",
-    ResourceID, Access: "read"}`.
+    ResourceID, Access: "read" | "readWrite"}`.
+  - The OpenBao policy gives `read` for a read grant, and `read`,
+    `create`, `update` for a read-write grant. It never gives `delete`
+    or `destroy`, and gives no `metadata/` delete (decision 14).
   - A new optional interface on the Secrets provider,
     `WorkloadAccessProvider`, takes it: `EnsureWorkloadAccess(ctx,
     WorkloadAccess{Name, Namespace, ServiceAccount, Audience, Grants})`,
@@ -224,7 +241,8 @@ policies is documented.
 - **Delivery:**
   - The application provider applies one SecretProviderClass,
     `<component>-secret-files`, in the data-plane namespace.
-    - `provider: openbao`, the role, and `baoAddress`.
+    - `provider: openbao`, the role, `baoAddress` (HTTPS) and
+      `baoCACertPath` (decision 13).
     - Each object is `{objectName: name, secretPath, secretKey: key}`.
     - `syncSecret` is never set.
   - `serendipIdentity.files` puts a CSI inline volume (driver
@@ -253,7 +271,8 @@ policies is documented.
   - A Deployment with file references isn't Ready unless the condition
     is True.
 - **Rotation (spec item 6).** The package turns on the driver's
-  rotation with a 2 m poll.
+  rotation with a 2 m poll by default. The package's settings can turn
+  it off or change the interval (decision 6).
   - A new value reaches the file within 2 m plus a kubelet sync, with
     no roll.
   - `status.secretFiles.valueChangedAt` records when a named Secret's
@@ -269,6 +288,17 @@ policies is documented.
   - They go into namespace `serendip-secretfiles`, with
     `syncSecret=false`, `enableSecretRotation=true` and
     `rotationPollInterval=2m`.
+- **Refresh settings** (spec item 6). `PUT /v1/packages/secretfiles`
+  takes `settings: {rotation: {enabled, pollInterval}}`.
+  - `pollInterval` is 30 s to 1 h.
+  - A change reapplies the driver's chart, which restarts its
+    DaemonSet; mounts already in place keep working.
+  - Owner at `/`, as for every package write.
+  - AKS analogue: `--enable-secret-rotation` and
+    `--rotation-poll-interval`. AKS ships rotation off, and Serendip
+    ships it on because the spec requires rotation.
+  - T007 checks whether packages already take settings. If not, the
+    field is added to the package resource in this task.
   - They are installed with Helm, through the existing shell-out (ADR
     0010).
 - **Declaration:** in `packageCatalogue`, with `Requirements` measured
@@ -294,8 +324,8 @@ policies is documented.
 - **On kindnet, and on clusters where Serendip doesn't know the CNI,**
   there's no policy, and `GET /v1/secrets/status` says
   `podAccessRestricted: false`.
-- **Plain HTTP until spec 034** is the user's decision (2026-12-13). It
-  is recorded as a risk.
+- The policy is defence in depth on top of TLS (decision 13), not
+  instead of it.
 - T001 checks that the policy keeps `serendipd`'s proxy working on
   K3s with Cilium before anything ships. A mistake there would cut
   Serendip off from every Secret.
@@ -395,6 +425,90 @@ policies is documented.
 - Spec 026's secret variables are untouched: no shape change and no
   new check.
 
+### 13. TLS to OpenBao (spec item 12)
+
+- **The certificate comes from cert-manager,** which OpenChoreo's
+  deployer already installs (1.21.2). Serendip adopts it rather than
+  writing its own CA code.
+- **The OpenBao deployer applies:**
+  - a self-signed `Issuer` that makes a CA `Certificate`
+    (`serendip-internal-ca`, ECDSA P-256, 10 years);
+  - a CA `Issuer` from it;
+  - the `openbao-tls` `Certificate`: DNS names `openbao`,
+    `openbao.serendip-system`, `openbao.serendip-system.svc` and
+    `….svc.cluster.local`; 1 year, renewed 30 days before it ends.
+- **The OpenBao listener** gets `tls_cert_file` and `tls_key_file`
+  from the mounted Secret, and `tls_disable` goes.
+  - The switch-over rolls OpenBao once, and the existing re-unseal
+    brings it back.
+- **Renewal.** T001 checks whether OpenBao 2.7 picks up a renewed
+  certificate on its own, or on `SIGHUP`.
+  - If neither, the deployer rolls the pod when the Secret's
+    certificate changes. That's once a year, a few seconds sealed, and
+    re-unsealed within 10 s. It is measured in criterion 14.
+- **Order.** The Secrets provider's setup waits for cert-manager's
+  CRDs.
+  - Today OpenChoreo's deployer runs first, and T001 checks the order
+    on a fresh install.
+  - Without cert-manager, the Secrets capability reports not ready,
+    with the reason, rather than falling back to HTTP.
+- **Who checks the certificate:**
+  - **`serendipd`** reaches OpenBao through the API server's service
+    proxy (`https:openbao:8200`). The API server doesn't check a
+    backend's certificate. So that hop is encrypted, and it's trusted
+    because the API server and its own TLS stand in front of it (a
+    risk entry).
+  - **The CSI provider** gets the CA through `baoCACertPath`, from a
+    ConfigMap mounted into its DaemonSet.
+  - **Pods** get the CA in a file. Serendip applies a ConfigMap,
+    `serendip-secrets-ca`, in each data-plane namespace that has an
+    identity Deployment, and the component type mounts it. The public
+    CA certificate isn't secret.
+- **Upgrade.** The first `serendipd` start on this spec switches
+  OpenBao to TLS. Spec 026's variables keep working, because
+  `serendipd` reads through the proxy.
+
+### 14. Workloads writing values (spec item 2)
+
+- **A read-write grant** gives `create` and `update` on the Secret's
+  `data/` path (decision 4).
+- **Serendip notices the write.** `SecretReconciler` reads KV v2's
+  `current_version` from the Secret's `metadata/` path each resync, for
+  each Secret that some workload may write, and only those.
+  - When the version moves, it sets `lastSyncedAt` and calls
+    `OnValueWritten`. Spec 026's variables then roll, and the secret
+    files' `valueChangedAt` moves.
+  - That's one OpenBao GET per such Secret per resync.
+  - `status.lastWrittenBy` says `workload` with the principal ID when
+    the write didn't come through Serendip's API (it is read from the
+    version's metadata when the audit is on, decision 15; otherwise
+    `unknown`).
+- **A workload's write isn't in Serendip's audit log**, because it
+  didn't pass through Serendip. The opt-in audit (decision 15) records
+  it. This is a risk entry.
+- **A workload can't delete a value.** Deleting a Secret stays a
+  Serendip operation, behind its approval (constitution 5).
+
+### 15. The opt-in audit (spec item 13)
+
+- **`PUT /v1/secrets/settings`** with `{workloadAudit: true}`, Owner at
+  `/`, audited. The Secrets provider turns on OpenBao's `file` audit
+  device with `file_path=stdout`, so the entries go to OpenBao's
+  container log.
+  - When the logs package is installed, they're collected like every
+    pod's logs, kept for its retention, and read by Log Reader. That's
+    the Key Vault diagnostic-logs analogue: logs into Log Analytics.
+  - Without the package, they stay in the container log, and the
+    console says so.
+- **Values never appear.** OpenBao HMACs request and response data by
+  default, and T001 checks that it does for KV v2 reads.
+- **Turning it off** disables the device.
+- **One risk:** OpenBao refuses requests when every audit device fails
+  to write. Stdout rarely fails, and it's a risk entry.
+- **The Secret's page** links to the logs filtered to OpenBao's audit
+  entries for that Secret's path, when the logs package is installed.
+- Its cost per read is measured on the L480 (criterion 16).
+
 ## What it costs
 
 - **`serendipd`:**
@@ -416,16 +530,22 @@ policies is documented.
 
 ## Risks to register (RP-199 onward)
 
-- **Tokens and values cross the cluster network in plain HTTP** until
-  spec 034. This is the user's decision (2026-12-13). The Cilium policy
-  narrows who can connect; kindnet has no policy.
+- **The API server doesn't check OpenBao's certificate** on
+  `serendipd`'s proxy hop. That hop is encrypted, and it's trusted
+  through the API server.
+- **A renewal may roll OpenBao once a year,** for a few seconds sealed
+  (decision 13).
+- **Writes by workloads aren't in Serendip's audit log.** They are in
+  OpenBao's when the opt-in audit is on.
+- **Noticing writes by workloads costs one OpenBao GET** per writable
+  Secret per resync.
+- **OpenBao blocks requests if its audit device can't write** (stdout).
 - **Anyone who can change what a Deployment runs can read every Secret
   its identity holds**, as in Azure. Granting the role is the guard.
 - **Rotation uses the CSI driver's alpha feature.** The fallback is a
   roll.
-- **Workload reads aren't in Serendip's audit log**, and OpenBao's
-  audit device stays off (no storage plan on the T470). This is the
-  same class as RP-100.
+- **Workload reads are audited only when an Owner opts in,** as in
+  Azure. They are kept only while the logs package keeps them.
 - **An issued OpenBao token outlives its pod** by up to 15 m.
 - **Assignments in reach are cut to the Deployment's Project**, which
   is narrower than Azure's management-group inheritance.
@@ -446,7 +566,9 @@ policies is documented.
   - OpenBao's Kubernetes auth;
   - the Secrets Store CSI driver;
   - `openbao-csi-provider`;
-  - Kubernetes projected tokens.
+  - Kubernetes projected tokens;
+  - cert-manager, already installed, for OpenBao's certificate;
+  - OpenBao's audit device.
 - **Rejects:**
   - OpenBao's agent injector (a sidecar per pod);
   - templated OpenBao policies;
@@ -458,13 +580,15 @@ policies is documented.
 
 ## Not done (from the spec's Out)
 
-- user-assigned identities;
-- workloads writing Secrets;
+- user-assigned identities, federated identity credentials and
+  workload calls to Serendip's API (a proposed spec of their own, in
+  the PRD);
+- workloads deleting values;
 - service-to-service identity;
 - federation to clouds;
 - moving existing variables to files;
-- TLS (spec 034);
-- auditing workload reads;
+- certificates for the console and apps (spec 034);
+- workload access in Serendip's own audit log;
 - dynamic credentials;
 - other clusters;
 - removing assignments scoped to deleted resources (decision 8).

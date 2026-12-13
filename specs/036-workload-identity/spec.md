@@ -1,7 +1,12 @@
 # Spec 036: Workload identity
 
 Status: Approved, 2026-12-13 (Draft 2, which adds "Fit with the
-after-GA plan"; open question 4 decided).
+after-GA plan"). Amended the same day, as the user chose:
+- TLS to the Secrets provider, workloads writing values (Secrets
+  Officer), an opt-in audit of workload reads and rotation settings
+  join this spec (items 2, 6, 12 and 13).
+- User-assigned identities, federated identity credentials and workload
+  calls to Serendip's API go to a proposed spec of their own (Out).
 
 Epic #382. `identity.md` section 3 has described workload identity since
 the start, and it's still unbuilt: "platform and workload identity are
@@ -55,18 +60,26 @@ own.
    its role assignments and everything it created in the cluster and in
    the Secrets provider.
 2. **Workload identities hold Secrets roles only.** A `workload`
-   principal can hold Secrets User (reading values) at a Secret, or at a
-   scope that contains Secrets, but only in its own Project or above
-   it. This is the same reach rule that spec 026 uses for references.
-   Every other role is refused (400), as for `node` principals. The
-   roles a `workload` principal may hold are kept as one list, not as a
-   rule in the code. It holds only Secrets User here, and later
-   capabilities add their data roles to it ("Fit with the after-GA
-   plan"). Making or removing these assignments uses the existing
-   authorization rules (User Access Administrator or Owner at the
-   scope), the same role-assignment API, and the same audit trail.
-   Azure analogue: assigning *Key Vault Secrets User* to an app's
-   managed identity.
+   principal can hold Secrets User (reading values) or Secrets Officer
+   (reading and writing values) at a Secret, or at a scope that
+   contains Secrets, but only in its own Project or above it. This is
+   the same reach rule that spec 026 uses for references, and it
+   matches Microsoft's advice of a vault per application per
+   environment, with roles at the vault. Every other role is refused
+   (400), as for `node` principals.
+   - The roles a `workload` principal may hold are kept as one list,
+     not as a rule in the code. Later capabilities add their data roles
+     to it ("Fit with the after-GA plan").
+   - A workload never deletes a value. A delete stays a Serendip
+     operation behind an approval (constitution 5).
+   - A value that a workload writes is noticed like one written through
+     Serendip. Deployments that take it as a spec 026 variable roll, and
+     the Secret's status shows the change.
+   - Making or removing these assignments uses the existing
+     authorization rules (User Access Administrator or Owner at the
+     scope), the same role-assignment API, and the same audit trail.
+   - Azure analogue: assigning *Key Vault Secrets User* or *Key Vault
+     Secrets Officer* to an app's managed identity.
 3. **The identity works in the cluster.** An identity that is turned on
    gives the Deployment's pods credentials that the Secrets provider
    accepts. They are short-lived, bound to the pod and renewed by the
@@ -96,6 +109,11 @@ own.
    a file refresh or a rolling restart, whichever the plan chooses. An
    application that fetches its own values sees the new one on its next
    read.
+   - The package's file refresh can be turned off and its interval set,
+     as the AKS add-on's `--enable-secret-rotation` and
+     `--rotation-poll-interval` allow.
+   - Unlike AKS, it's on by default, because this spec requires
+     rotation.
 7. **Honest status.** A Deployment reports as conditions whether its
    identity is ready and whether its secret files are delivered. When
    they aren't, the reason names the Secret and key, never a value:
@@ -125,15 +143,37 @@ own.
     `application-platform.md`, `operations.md`, `cli-and-mcp.md`,
     `docs/build-vs-adopt.md` and `docs/risk-register.md` (RP-096
     narrowed, plus new entries).
+12. **TLS to the Secrets provider** (Azure: Key Vault answers HTTPS
+    only). The Secrets provider listens only on TLS, with a certificate
+    from a cluster-internal CA that renews itself.
+    - `serendipd`, the secret-files package and pods with an identity
+      all reach it over TLS and check its certificate.
+    - Pods get the CA as a file named by an environment variable.
+    - Nothing reaches the provider in plain HTTP afterwards. This is
+      separate from spec 034, which covers certificates for the console
+      and apps.
+13. **An opt-in audit of workload access** (Azure: Key Vault diagnostic
+    logs, whose `SecretGet` entries appear only once logging is turned
+    on). An Owner can turn on the Secrets provider's own audit log,
+    and it's off by default.
+    - Each entry says which workload (by Deployment) read or wrote which
+      Secret, and when. It never holds a value.
+    - The entries reach the logs package when it's installed, and are
+      kept for as long as it keeps logs. People with Log Reader read
+      them.
+    - Its cost is measured on the L480.
 
 ### Out
 
 - **OpenBao's agent injector** and any per-pod sidecar. It adds a
   container to every pod, and AKS has no equivalent (epic #382).
-- **User-assigned identities** (one identity shared by several
-  Deployments). Each Deployment has its own. This can be a follow-up.
-- **Workloads writing Secrets** (Secrets Officer on a workload), and
-  any role beyond Secrets User.
+- **User-assigned identities, federated identity credentials, and
+  workloads calling Serendip's API with their identity.** These are a
+  proposed spec of their own (the user, 2026-12-13), placed in the PRD
+  before the Terraform provider. Each Deployment here has only its own
+  system-assigned identity.
+- **Any role beyond Secrets User and Secrets Officer**, and workloads
+  deleting values.
 - **Service-to-service identity** between Components (`identity.md`,
   "Service-to-service"), SPIFFE, and mTLS.
 - **Federation to clouds** (an Entra ID app, AWS IAM roles) and OIDC
@@ -141,11 +181,9 @@ own.
 - **Moving existing secret variables to files** automatically.
   Variables stay as they are, and a person changes a variable to a file
   by hand.
-- **TLS between pods and the Secrets provider.** That's spec 034
-  (HTTPS). The plan records what is exposed until then.
-- **Auditing values read by workloads** in Serendip's audit log. This
-  stays deferred, as in RP-100. The plan says whether the provider's
-  own audit device is turned on.
+- **Workload reads in Serendip's own audit log.** They go to the
+  provider's opt-in audit log instead (item 13). Serendip's audit log
+  keeps recording only changes made through Serendip, as in RP-100.
 - **Dynamic credentials, PKI and secret versions pinned per release.**
 - **Clusters other than the one Serendip runs its data plane on.**
 - **An Azure Key Vault-compatible API.** Apps read through the
@@ -190,8 +228,11 @@ keeps that later work an addition rather than a rework.
   `RoleAssignment` gains the `workload` principal type and its rules.
   `Secret` keeps its shape and gains `depends-on` edges from file
   references.
+- **Secrets settings** gain the opt-in workload audit (Owner at `/`),
+  and the secret-files package gains its refresh settings.
 - **Capabilities:** Secrets (accepts workload credentials and keeps
-  access in step with role assignments), Application Platform (gives
+  access in step with role assignments, listens on TLS only, and
+  notices values that workloads write), Application Platform (gives
   pods their identity, mounts files and sets the fetch variables),
   Authorization (the new principal type), and Packages (the optional
   secret-files package).
@@ -232,7 +273,9 @@ unless a unit test is named.
 6. **Rotation.** Writing a new value to A makes the mounted file show
    it within the documented bound, with no edit to the Component or
    Deployment, and the status shows when. A pod that fetches A sees the
-   new value on its next read.
+   new value on its next read. With the package's file refresh turned
+   off, the file keeps the old value until the pod restarts. With a
+   different interval set, the new interval is the bound.
 7. **Honest status.** A file reference where the workload has no role
    on the Secret, the Secret has no value, the key doesn't exist, the
    identity is off, or the package isn't installed leaves the
@@ -240,8 +283,8 @@ unless a unit test is named.
    and key, never a value, and fixing the cause clears it with no other
    edit. When the Secrets capability isn't ready, the condition says so
    and running pods are left as they are.
-8. **Role rules.** Assigning any role other than Secrets User to a
-   `workload` principal, assigning one outside its Project's reach, or
+8. **Role rules.** Assigning any role other than Secrets User or
+   Secrets Officer to a `workload` principal, assigning one outside its Project's reach, or
    naming a Deployment that doesn't exist or has no identity is refused
    with 400 or 422. Assigning without User Access Administrator or
    Owner at the scope is 403 and audited. These are unit-tested, and the
@@ -266,6 +309,35 @@ unless a unit test is named.
     variables (the L480) keeps them working unchanged, and no
     Deployment without an identity changes. Any one-time roll is
     measured and recorded.
+14. **TLS only.** After setup:
+    - a plain-HTTP request to the Secrets provider from inside the
+      cluster is refused;
+    - `serendipd`, a mount and a pod's own read all work over TLS with
+      the certificate checked;
+    - a pod that trusts a different CA fails to connect;
+    - when the certificate renews (forced in the test), everything
+      keeps working with no manual step, and any brief outage is
+      measured and recorded.
+
+    This is checked on kind and on the L480.
+15. **Workloads writing values.** A pod whose identity holds Secrets
+    Officer on A writes a new value through the provider's API. Then:
+    - `GET /v1/secrets/{id}/value` returns it;
+    - a Deployment that takes A as a spec 026 variable rolls within one
+      resync, and A's status shows the change;
+    - the same pod can't delete A's value;
+    - a Secrets User pod can't write.
+16. **Opt-in audit.** It's off by default, and the provider writes no
+    audit entries. After an Owner turns it on:
+    - a pod's read and write of A each give one entry naming the
+      Deployment and the Secret, holding no value (a search for the
+      value finds nothing);
+    - with the logs package, the entries are found in the logs by a Log
+      Reader;
+    - turning it off stops the entries;
+    - turning it on or off without Owner at `/` is 403 and audited.
+
+    The cost per read is measured on the L480.
 
 ## Open questions (for the plan)
 
@@ -290,10 +362,9 @@ unless a unit test is named.
 4. **Reachability from pods.** OpenBao's Service is internal to
    `serendip-system`. The plan must cover what network policy (spec
    025) allows pods with an identity to reach it, and whether pods
-   without an identity are kept out. Until spec 034, the token and the
-   values cross the cluster network in plain HTTP. **Decided (the
-   user, 2026-12-13):** accepted for v1 with a risk-register entry;
-   spec 034 (HTTPS) closes it.
+   without an identity are kept out. **Superseded (the user,
+   2026-12-13):** plain HTTP is no longer accepted. Item 12 puts TLS
+   on the provider in this spec.
 5. **Where the identity lives in the model.** It could be a field on
    the Deployment (closest to a system-assigned identity) or a resource
    of its own. The principal ID could be the Deployment's ID or a new

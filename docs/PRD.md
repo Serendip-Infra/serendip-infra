@@ -158,6 +158,24 @@ section above):
   Machines on another network (a cloud) are out of its scope: they need
   a cluster network that reaches every node (Tailscale or a VPN), its own
   decision. Whether it lands before or after v1 GA is undecided.
+- **User-assigned identities and federated credentials** (the user,
+  2026-12-13, split out of spec 036). Builds on spec 036's
+  system-assigned workload identity:
+  - **`ManagedIdentity`**, a resource in a Project with its own
+    lifecycle (Azure's user-assigned managed identity). It can be
+    shared by several Deployments, and its role assignments can be made
+    before anything is deployed. A Deployment can hold `SystemAssigned`,
+    `UserAssigned` or both.
+  - **Federated identity credentials** on it (issuer, subject and
+    audience), so a token from GitHub Actions, another cluster or
+    another OIDC issuer can act as the identity.
+  - **Workloads calling Serendip's API** with their identity (a managed
+    identity calling ARM), under the agent guardrails.
+
+  Microsoft recommends user-assigned identities when access must exist
+  before deployment and for replicated resources. It comes before the
+  after-GA Terraform provider, which needs it. Whether it lands before
+  or after v1 GA is undecided.
 
 ### After v1 GA (planned epics)
 

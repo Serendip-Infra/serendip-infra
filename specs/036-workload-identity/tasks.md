@@ -1,7 +1,8 @@
 # Tasks: Spec 036, Workload identity
 
-Status: Draft, 2026-12-13. Waiting for the user's approval with
-`plan.md`.
+Status: Draft 2, 2026-12-13. Waiting for the user's approval with
+`plan.md`. It adds TLS, workload writes, the opt-in audit and the
+refresh settings.
 
 - **[P]** means the task can run in parallel with the task before it.
 - **[A]** means a subagent can do it.
@@ -23,17 +24,18 @@ Status: Draft, 2026-12-13. Waiting for the user's approval with
   2. **The component type with `serendipIdentity`** (plan decisions 3
      and 5). With the property unset, the RenderedRelease is
      byte-identical to today's. With it set, the pod gets the
-     ServiceAccount, the token, the variables, the label and the CSI
-     volume. Check also:
+     ServiceAccount, the token, the variables, the label, the CA and
+     the CSI volume. Check also:
      - whether changing the type re-renders a pinned release or rolls
        its pods (plan decision 12);
      - whether a pre-036 release ignores the property.
   3. **The Secrets Store CSI driver and `openbao-csi-provider`.**
      - Pin their versions.
-     - Check that a mount works over plain HTTP on kind and on K3s.
-     - Find the token audience the driver requests, and set the
-       driver's `tokenRequests` to `serendip-secrets` if needed.
-     - Check that rotation at 2 m updates the file.
+     - Check that a mount works over TLS with `baoCACertPath`, on kind
+       and on K3s.
+     - Find the token audience the driver requests.
+     - Check that rotation updates the file at 2 m and at a changed
+       interval, and that with rotation off it doesn't.
      - Check that `syncSecret` is off and that no cluster Secret
        appears.
      - Take a first RSS reading.
@@ -42,6 +44,27 @@ Status: Draft, 2026-12-13. Waiting for the user's approval with
      - that a pod with the identity label connects;
      - that a pod without it is refused;
      - that the CSI provider connects.
+  5. **TLS** (plan decision 13):
+     - cert-manager's CA and certificate;
+     - an OpenBao listener with TLS only;
+     - the service proxy with `https:openbao:8200`;
+     - a plain-HTTP request being refused;
+     - whether OpenBao 2.7 reloads a renewed certificate by itself, on
+       `SIGHUP`, or only on a restart (force a renewal with `cmctl
+       renew`);
+     - on a fresh install, whether cert-manager is ready before the
+       Secrets setup runs.
+  6. **Workload writes** (plan decision 14). Check:
+     - a policy with `create` and `update` but no `delete`: a write
+       works, and a delete and a destroy are refused;
+     - that `metadata/`'s `current_version` moves on a write;
+     - what the version's metadata says about who wrote it.
+  7. **The audit device** (plan decision 15). Check:
+     - that `file` to `stdout` works;
+     - that KV v2 read and write entries hold HMACs, not values (search
+       for the value);
+     - which field names the role, and so the Deployment;
+     - that the logs package collects the entries.
 - **Files:** `specs/036-workload-identity/testdata/t001-*`,
   `providers/application/openchoreo/VERSIONS.md`,
   `providers/secrets/openbao/VERSIONS.md` (new), and `plan.md`
@@ -60,194 +83,209 @@ Status: Draft, 2026-12-13. Waiting for the user's approval with
     `DeploymentOverrides.SecretFiles`.
   - **Secret files on the Component.** Add `ComponentSpec.SecretFiles`,
     with validation (mount path, names, at most 32 files, no
-    duplicates), a merge by name, and `depends-on` edges through
-    `secretEdges`.
-  - **Secret status.** Add `SecretStatus.ProviderPath`.
-  - **The `workload` principal type.** Add it in `ValidPrincipalType`
-    and `validatePrincipal`.
+    duplicates), a merge by name, and `depends-on` edges.
+  - **Secret status.** Add `SecretStatus.ProviderPath` and
+    `LastWrittenBy`.
+  - **Secrets settings.** Add `workloadAudit`.
+  - **The `workload` principal type.**
   - **The role list.** Add `policy.WorkloadAssignableRoles` (Secrets
-    User), and add the `workload` rule in `Engine.CheckAssign` (400 for
-    any other role).
+    User and Secrets Officer), and add the `workload` rule in
+    `Engine.CheckAssign`.
   - **The edge type.** Add `EdgeHasAccessTo`.
-  - **Interfaces.** Add the `WorkloadAccessProvider` and
-    `WorkloadGrant` types in `core/reconcile`, plus the optional
-    identity and secret-file methods on the application provider's
-    interface.
-- **Files:** `core/resource/deployment.go`, `app.go`, `secretenv.go`
-  (or a new `secretfiles.go`), `authorization.go`, `envelope.go`,
-  `secret*.go`; `core/policy/builtins.go`, `engine.go`;
-  `core/reconcile/platform.go`, `secrets.go`; and their `_test.go`
-  files.
+  - **Interfaces.** Add `WorkloadAccessProvider`, `WorkloadGrant`
+    (`read` or `readWrite`), the write-noticing and audit methods on the
+    Secrets provider (optional interfaces), and the identity and
+    secret-file methods on the application provider.
+- **Files:** `core/resource/deployment.go`, `app.go`, a new
+  `secretfiles.go`, `authorization.go`, `envelope.go`, `secret*.go`;
+  `core/policy/builtins.go`, `engine.go`; `core/reconcile/platform.go`,
+  `secrets.go`; and their tests.
 - **Verify:**
-  - `go test ./core/...` passes, with new table-driven cases for:
+  - `go test ./core/...` passes, with table-driven cases for:
     - secret-file validation and merge;
     - `workload` principal validation;
-    - `CheckAssign`: Secrets User allowed, each other built-in role
-      refused for a workload, nodes unchanged.
+    - `CheckAssign`: Secrets User and Secrets Officer allowed, every
+      other built-in role refused for a workload, nodes unchanged.
   - `go build ./core/... ./api/...` builds without the provider
     packages.
   - `bash .claude/scripts/check-imports.sh` and `contract-guardian` are
     clean.
 
-## T003: API: identity, secret files, workload assignments
+## T003: API: identity, secret files, workload assignments, settings
 
 - **Do:**
   - **Deployment create and update.** Make a new principal ID when the
-    identity turns on, and return it in the same answer. Clear nothing
-    on off (the reconciler does).
-  - **Secret files on Components and Deployments.** Check reach (422),
-    with no 403 for files.
+    identity turns on, and return it in the same answer.
+  - **Secret files.** Check reach (422), with no 403 for files.
   - **Workload role assignments.** The principal must be live (422),
     and the scope must be in reach (422). Write the `has-access-to`
     edge in the same transaction.
-  - **The principals directory.** `type=workload` lists the
-    Deployments with an identity.
-  - **The catalog.** Add the `workload` principal type, `--identity`,
-    `--secret-file`, `--remove-secret-file` and `--secret-files-path`.
-    The CLI and MCP get these from the catalog.
-- **Files:** `api/deployment_handler.go`, `api/topology_handler.go`,
-  `api/secretenv_check.go` (or a new `secretfiles_check.go`),
-  `api/authorization_handler.go`, `core/store/sqlite/principals.go`,
-  `core/store/sqlite/store.go` (edge, `DeleteAssignmentsToPrincipal`),
-  `api/catalog/operations.go`, `api/catalog/secretfiles.go`, and tests.
+  - **The principals directory.** `type=workload`.
+  - **`PUT /v1/secrets/settings`** with `workloadAudit`: Owner at `/`,
+    audited.
+  - **The catalog, CLI and MCP.** Add the `workload` principal type,
+    `--identity`, `--secret-file`, `--remove-secret-file`,
+    `--secret-files-path`, and the secrets settings command.
+- **Files:** `api/deployment_handler.go`, `api/topology_handler.go`, a
+  new `api/secretfiles_check.go`, `api/authorization_handler.go`,
+  `api/secret_handler.go`, `core/store/sqlite/principals.go`,
+  `store.go` (the edge and `DeleteAssignmentsToPrincipal`),
+  `api/catalog/operations.go`, a new `api/catalog/secretfiles.go`, and
+  tests.
 - **Verify:**
   - `go test ./api/... ./core/... ./cmd/...` passes, with handler
     tests for:
-    - the principal ID in the create and update answer;
+    - the principal ID in the answer;
     - a new ID after turning the identity off and on;
     - 400 for a disallowed role, 422 for a dead principal and for
       out-of-reach scopes, and 403 (audited) without User Access
       Administrator;
     - secret files without a Secrets role;
-    - the edge written and removed.
+    - the edge written and removed;
+    - the settings write: 403 without Owner, audited.
   - `serendip deployment update --help` shows the new flags.
 
 ## T004: OpenBao: Kubernetes auth and workload access
 
 - **Do:**
-  - **The deployer.** Add the `openbao` ServiceAccount on the
-    StatefulSet and the `serendip-openbao-tokenreview`
-    ClusterRoleBinding.
+  - **The deployer.** Add the `openbao` ServiceAccount and the
+    `serendip-openbao-tokenreview` ClusterRoleBinding.
   - **Setup.** Turn on `auth/kubernetes` and write its config, both
     idempotently.
-  - **`WorkloadAccessProvider`** (plan decision 4):
-    - `EnsureWorkloadAccess` reads the policy and role back and writes
-      them only on a difference;
-    - `DeleteWorkloadAccess` (not found counts as done);
-    - `WorkloadAccessVersion`.
+  - **`WorkloadAccessProvider`.** Policies with `read`, or `read`,
+    `create`, `update`, and never `delete` or `destroy`. Roles,
+    read-back and write on a difference, delete, and version.
   - **`ProviderPath`** for a Secret.
-- **Files:** `providers/secrets/openbao/deploy.go`, `bootstrap.go` (or
-  a new `kubeauth.go`), a new `workload.go`, `client.go`,
-  `provider.go`, and tests with the fake OpenBao server.
+- **Files:** `providers/secrets/openbao/deploy.go`, a new `kubeauth.go`,
+  a new `workload.go`, `client.go`, `provider.go`, and tests with the
+  fake OpenBao server.
 - **Verify:**
   - `go test ./providers/secrets/...` passes, with cases for:
-    - a policy listing exactly the grants' paths;
-    - a role bound to exactly one ServiceAccount, namespace and
-      audience;
-    - a second `Ensure` with no change making no write;
-    - a hand-edited policy being restored;
-    - delete of a missing role or policy.
-  - Live on `serendip-t018`: after a `serendipd` restart, `bao auth
-    list` shows `kubernetes/`, and OpenBao comes back unsealed after
-    its one roll.
+    - exact paths and capabilities for read and read-write grants;
+    - no `delete` capability ever;
+    - the role bound to one ServiceAccount, namespace and audience;
+    - no write on an unchanged `Ensure`;
+    - a hand edit being restored;
+    - delete of missing objects.
+  - Live on `serendip-t018`: `bao auth list` shows `kubernetes/`, and
+    OpenBao comes back unsealed after its roll.
   - `contract-guardian` is clean.
 
-## T005: The reconciler: identity, grants, events, clean-up
+## T005: OpenBao on TLS only
+
+- **Do:** following plan decision 13 as amended by T001:
+  - the cert-manager CA `Issuer`, `Certificate` and CA chain;
+  - the TLS listener;
+  - the CA ConfigMap for the CSI provider;
+  - the proxy URL as `https:`;
+  - the renewal handling T001 settled on;
+  - setup waiting for cert-manager, and the Secrets capability not
+    ready (with a reason) without it.
+- **Files:** `providers/secrets/openbao/deploy.go`, a new `tls.go`,
+  `cmd/serendipd/wiring.go` (the proxy URL), and tests.
+- **Verify:**
+  - `go test ./providers/secrets/... ./cmd/...` passes.
+  - Live on `serendip-t018`:
+    - a plain-HTTP request from a pod is refused;
+    - `serendipd` reads and writes values;
+    - spec 026's variables still reach pods;
+    - a forced renewal (`cmctl renew`) keeps everything working, with
+      any outage measured.
+
+    Evidence goes to `testdata/t005-*`.
+  - `contract-guardian` is clean.
+
+## T006: The reconciler: identity, grants, events, clean-up
 
 - **Do:** in `DeploymentReconciler`:
-  - work out the grants (Secrets in reach × an engine decision for
-    `value/read`);
-  - call the application provider (ServiceAccount, binding config) and
-    the Secrets provider (access);
-  - set `IdentityReady` and `status.identity.accessVersion`;
+  - work out the grants (Secrets in reach × engine decisions for
+    `value/read` and `value/write`);
+  - call the application provider and the Secrets provider;
+  - set `IdentityReady` and `accessVersion`;
   - include the identity in Ready.
-- **Events:** subscribe to `RoleAssignment` events (enqueue the
-  Deployment the principal names) and to Secret create and delete
-  (enqueue the identity Deployments in reach).
+- **Events:** subscribe to `RoleAssignment` events and to Secret create
+  and delete.
 - **Clean-up:** on identity off and in `UndeployCleanup`, delete the
   access, the ServiceAccount, the SecretProviderClass and the
-  assignments to the principal, then clear the status. Not found counts
-  as done.
+  assignments, then clear the status.
 - **Files:** `core/reconcile/deployment.go`, a new
   `core/reconcile/identity.go`, `secrets.go`,
   `cmd/serendipd/wiring.go`, and tests.
 - **Verify:**
   - `go test ./core/reconcile/...` passes, with table-driven cases for:
-    - grants from an assignment at a Secret, at the Project and at `/`
-      (cut to reach);
+    - grants at a Secret, the Project and `/` (cut to reach);
+    - Officer giving read-write;
     - no grant for another Project's Secret;
-    - enqueue on assignment and Secret events;
-    - an unchanged pass making no provider write;
-    - the provider being down: no change, condition
-      `ProviderNotReady`;
+    - enqueue on events;
+    - no provider write on an unchanged pass;
+    - the provider down giving `ProviderNotReady` with no change;
     - clean-up order and idempotence.
   - `contract-guardian` is clean.
 
-## T006: OpenChoreo: ServiceAccount, the component type, the pod side
+## T007: OpenChoreo: ServiceAccount, the component type, the pod side
 
 - **Do:**
-  - **The ServiceAccount.** Server-side apply `<component>-identity`
-    (`automountServiceAccountToken: false`) in the data-plane
-    namespace.
-  - **The component type.** Add the `serendipIdentity` schema property
-    and the pod fields from plan decisions 3, 5 and 7 (service account,
-    projected token, variables, label, CSI volume), all `oc_omit()`
-    when unset.
-  - **`releaseTakesIdentity`**, giving `NeedsNewRelease`.
-  - **`bindingConfig`** carries the property.
-  - **The SecretProviderClass.** Apply and delete
-    `<component>-secret-files`.
-  - **`Undeploy`** deletes both objects.
+  - **The ServiceAccount.** Server-side apply `<component>-identity`.
+  - **The CA ConfigMap.** Apply `serendip-secrets-ca` in data-plane
+    namespaces with identity Deployments.
+  - **The component type.** Add `serendipIdentity` and the pod fields
+    (service account, projected token, variables, CA mount, label, CSI
+    volume), all `oc_omit()` when unset.
+  - **`releaseTakesIdentity`.**
+  - **The SecretProviderClass.** Apply and delete it.
+  - **`Undeploy`** deletes the objects.
 - **Files:** `providers/application/openchoreo/defaults.go`, a new
   `identity.go`, `deployments.go`, `secretenv.go`, and tests.
 - **Verify:**
   - `go test ./providers/application/...` passes, including a
-    golden-render test showing that the type with the property unset
+    golden-render test showing that, with the property unset, the type
     renders today's pod template.
-  - Live on `serendip-t018`, from inside a pod with an identity
-    holding Secrets User on Secret A:
+  - Live on `serendip-t018`, from inside pods:
     - criterion 1: identity on and off, with no debris;
-    - criterion 2: reading A with `curl` against
-      `$SERENDIP_SECRETS_ADDR` works, B is refused, and assigning B
-      then removing it is followed within one resync;
-    - criterion 3: no borrowing, from another Deployment, another
-      Environment and a pod without an identity.
+    - criterion 2: reading A over HTTPS with the CA works, B is
+      refused, and assigning B then removing it is followed within one
+      resync;
+    - criterion 3: no borrowing.
 
-    Evidence goes to `testdata/t006-*`.
+    Evidence goes to `testdata/t007-*`.
   - `contract-guardian` is clean.
 
-## T007: The `secretfiles` package
+## T008: The `secretfiles` package and its settings
 
 - **Do:**
-  - **The installer.** Helm, with the driver and the provider at T001's
-    pinned versions, in `serendip-secretfiles`, with `syncSecret=false`
-    and rotation every 2 m.
-  - **The catalogue entry.** Add it with first-cut `Requirements` from
-    T001 (T011 replaces them).
-  - **`platformPackages`.** Add the package's namespace.
-  - **Users.** Add `users` to `GET /v1/packages`, and refuse removal
-    (409) while users exist.
-- **Files:** a new `providers/secrets/openbao/csi.go` (or
-  `providers/secretfiles/...`, decided by provider-model rules),
-  `cmd/serendipd/packages.go`, `wiring.go`, `api/package_handler.go`,
-  `core/reconcile/providerinstance.go`, and tests.
+  - **The installer.** Helm, at T001's pinned versions, in
+    `serendip-secretfiles`, with `syncSecret=false`, the CA ConfigMap
+    mounted, and rotation on at 2 m.
+  - **The catalogue entry**, with first-cut `Requirements`.
+  - **`platformPackages`.**
+  - **Users** in `GET /v1/packages`, and removal refused (409) while
+    users exist.
+  - **Settings.** `rotation {enabled, pollInterval}` (30 s–1 h) through
+    `PUT /v1/packages/secretfiles`. A change reapplies the chart.
+- **Files:** `providers/secrets/openbao/csi.go` (or another place, as
+  provider-model rules decide), `cmd/serendipd/packages.go`,
+  `wiring.go`, `api/package_handler.go`,
+  `core/reconcile/providerinstance.go`, the package resource if it has
+  no settings yet, and tests.
 - **Verify:**
-  - `go test ./...` for the touched packages passes, with a test of
-    removal refused with users.
-  - Live on `serendip-t018`: install through the API. The two
-    DaemonSets are Ready, `GET /v1/packages` shows the package and its
-    `users`, and removal with a user is 409. Remove it and install it
-    again.
+  - Tests pass, with cases for removal refused with users and for
+    settings validation.
+  - Live on `serendip-t018`:
+    - install through the API: the DaemonSets are Ready and `users` is
+      shown;
+    - removal with a user is 409;
+    - changing the interval reapplies the chart, and mounts keep
+      working;
+    - remove and install again.
   - `contract-guardian` is clean.
 
-## T008: Secret files delivered, and their status
+## T009: Secret files delivered, and their status
 
 - **Do:**
-  - **`SecretFilesDelivered`**, with the reasons and order of plan
-    decision 5. The key checks reuse spec 026's in-memory read, and
-    `MountFailed` comes from the pod's events (reason only).
+  - **`SecretFilesDelivered`**, with plan decision 5's reasons and
+    order.
   - **Ready** includes it.
-  - **`OnValueWritten`** sets `status.secretFiles.valueChangedAt`.
+  - **`OnValueWritten`** sets `valueChangedAt`.
 - **Files:** a new `core/reconcile/secretfiles.go`, `deployment.go`,
   `secrets.go`, `providers/application/openchoreo/identity.go`, and
   tests.
@@ -255,111 +293,147 @@ Status: Draft, 2026-12-13. Waiting for the user's approval with
   - `go test ./core/... ./providers/...` passes.
   - Live on `serendip-t018` with the package:
     - criterion 4: the file holds the value;
-    - criterion 6: a rotation reaches the file within 2 m plus a
-      kubelet sync, with no roll, and `valueChangedAt` set;
+    - criterion 6: rotation within the interval with no roll; with
+      rotation off, no change until a restart;
     - criterion 7: each failure reason, fixed with no other edit;
-    - criterion 5: a value search over every cluster Secret, the
-      database, the API answers, the log and the platform objects finds
-      nothing.
+    - criterion 5: the value search finds nothing.
 
-    Evidence goes to `testdata/t008-*`.
+    Evidence goes to `testdata/t009-*`.
   - `contract-guardian` is clean.
 
-## T009: Who may reach OpenBao
+## T010: Writes by workloads are noticed
+
+- **Do:**
+  - `SecretReconciler` reads `current_version` each resync for each
+    Secret some workload may write.
+  - When it moves: set `lastSyncedAt` and `lastWrittenBy`, and call
+    `OnValueWritten`.
+  - The OpenBao provider's metadata read.
+- **Files:** `core/reconcile/secrets.go`,
+  `providers/secrets/openbao/client.go`, `provider.go`, and tests.
+- **Verify:**
+  - `go test ./core/reconcile/... ./providers/secrets/...` passes, with
+    cases for:
+    - only writable Secrets polled;
+    - an unchanged version making no write;
+    - a moved version enqueueing the users.
+  - Live, criterion 15:
+    - an Officer pod's write is returned by the value route;
+    - a variable Deployment rolls within one resync;
+    - the status shows the change;
+    - the pod's delete is refused;
+    - a User pod's write is refused.
+
+    Evidence goes to `testdata/t010-*`.
+  - `contract-guardian` is clean.
+
+## T011: The opt-in audit
+
+- **Do:**
+  - The Secrets provider turns OpenBao's `stdout` audit device on and
+    off from `workloadAudit`, reconciled idempotently.
+  - `lastWrittenBy` reads the writer from the entries when it's on.
+  - The Secret page's link to the logs filter.
+- **Files:** `providers/secrets/openbao/` (a new `audit.go`),
+  `core/reconcile/secrets.go`, `api/secret_handler.go`, and tests.
+- **Verify:**
+  - Tests pass.
+  - Live, criterion 16:
+    - off by default, with no entries;
+    - on: one entry per read and per write, naming the Deployment, with
+      no value (searched);
+    - found in OpenObserve by a Log Reader;
+    - off stops the entries;
+    - 403 without Owner.
+
+    Evidence goes to `testdata/t011-*`.
+  - `contract-guardian` is clean.
+
+## T012: Who may reach OpenBao
 
 - **Do:**
   - On Cilium, the OpenBao deployer applies the plan decision 7
-    CiliumNetworkPolicy. It doesn't apply it on other CNIs.
+    CiliumNetworkPolicy.
   - `GET /v1/secrets/status` reports `podAccessRestricted`.
-- **Files:** `providers/secrets/openbao/deploy.go`, a new
-  `netpol.go`, `api/secret_handler.go` (status), `ui/src/...` (the
-  status line), and tests.
+- **Files:** `providers/secrets/openbao/deploy.go`, a new `netpol.go`,
+  `api/secret_handler.go`, and tests.
 - **Verify:**
-  - `go test ./providers/secrets/... ./api/...` passes.
-  - Live in a K3s and Cilium container (and on the L480 in T011):
-    - `serendipd` reads and writes values;
-    - a pod with an identity reads A;
+  - Tests pass.
+  - Live in a K3s and Cilium container:
+    - `serendipd` reads and writes;
+    - an identity pod reads;
     - a pod without one can't connect;
-    - CSI mounts still work.
+    - CSI mounts work.
   - On kind it reports `false`.
   - `contract-guardian` is clean.
 
-## T010: Console
+## T013: Console
 
 - **Do:**
   - **The Deployment configure form.** Add an Identity switch, the
-    principal ID, an Access link to the role-assignment form filled in,
-    and a secret-files editor beside the variables.
-  - **The stage view.** Show `IdentityReady` and
-    `SecretFilesDelivered`.
-  - **The Access screen.** Add the Workload principal type and picker.
-  - **The Secret page.** Show `providerPath`.
-  - **The packages page.** Show `users`.
-- **Files:** `ui/src/api/types.ts`, `ui/src/screens/Deploy.tsx`,
-  `SecretEnv.tsx` (or a new `SecretFiles.tsx`), `Access.tsx`,
-  `Platform.tsx`, the Secret page, `ui/src/lib/`, and their tests.
+    principal ID, an Access link, and a secret-files editor.
+  - **The stage view.** Show both new conditions.
+  - **The Access screen.** Add the Workload principal type.
+  - **The Secret page.** Show `providerPath`, `lastWrittenBy` and the
+    audit-log link.
+  - **Secrets settings.** Add the workload audit switch.
+  - **The packages page.** Show `users` and the refresh settings.
+- **Files:** `ui/src/api/types.ts`, `ui/src/screens/Deploy.tsx`, a new
+  `SecretFiles.tsx`, `Access.tsx`, `Platform.tsx`, the Secret page and
+  settings, `ui/src/lib/`, and tests.
 - **Verify:**
   - `npm --prefix ui run build` and `npm --prefix ui test` pass.
-  - In the browser against `serendip-t018`, criterion 10's console
-    half: turn an identity on and off, assign a role and remove it, add,
-    change and remove a file, and view the conditions. No value is
-    shown. Screenshots go to `testdata/t010-*`.
+  - In the browser against `serendip-t018`: criterion 10's console half,
+    the audit switch and the package settings. No value is shown.
+    Screenshots go to `testdata/t013-*`.
 
-## T011: On the L480, and the measurements
+## T014: On the L480, and the measurements
 
 - **Do:**
   - Rebuild the L480's `serendipd` from `spec-036` (the user runs the
     `sudo` steps).
-  - **Criterion 13.** Upgrade with spec 026's variables in use: they
-    keep working, and record any roll and nothing changing without an
-    identity.
-  - **Criterion 4 on K3s.**
-  - **Measure the package** on the L480 (CPU, memory, pods) and put the
-    figures in `Requirements`.
-  - **Criterion 12.** `serendipd`'s idle RSS against spec 037's on the
-    same host.
-  - Repeat T009's checks.
-- **Files:** `providers/.../requirements.go` (the package's figures),
+  - **Criterion 13.** The upgrade, including the switch to TLS.
+  - **Criteria 4, 14, 15 and 16 on K3s.**
+  - **Measure** the package (CPU, memory, pods), the audit's cost per
+    read, and `serendipd`'s idle RSS (criterion 12).
+  - Repeat T012's checks.
+- **Files:** the package's `requirements.go`,
   `profiles/edge-1/bench/results/2026-12-xx-l480-secretfiles/`, and
-  `specs/036-workload-identity/testdata/t011-*`.
+  `specs/036-workload-identity/testdata/t014-*`.
 - **Verify:**
-  - Criteria 4, 12 and 13 have evidence in `testdata/t011-*`.
-  - `GET /v1/packages` on the L480 shows the measured figures.
-  - `go test ./...` passes after the figures change.
+  - Criteria 4, 12, 13, 14, 15 and 16 have evidence in
+    `testdata/t014-*`.
+  - `GET /v1/packages` shows the measured figures.
+  - `go test ./...` passes.
 
-## T012 [A] [P]: Docs
+## T015 [A] [P]: Docs
 
 - **Do:**
-  - Write ADR 0030 (workload identity and secret files; it amends ADR
-    0024's revisit).
-  - Update `identity.md` section 3 ("What's built").
-  - Update `secrets.md`, `authorization.md` (the `workload` principal
-    and its rules), `application-platform.md`, `operations.md` and
-    `cli-and-mcp.md`.
+  - Write ADR 0030 (workload identity, secret files, TLS to OpenBao;
+    it amends ADR 0024's revisit).
+  - Update `identity.md` section 3, `secrets.md`, `authorization.md`,
+    `application-platform.md`, `operations.md` and `cli-and-mcp.md`.
   - Update `docs/build-vs-adopt.md`.
-  - Update `docs/risk-register.md`: RP-199 onward from the plan, and
-    RP-096 narrowed.
+  - Update `docs/risk-register.md`: RP-199 onward, and RP-096
+    narrowed.
 - **Files:** `docs/decisions/0030-workload-identity.md` and the files
   above.
 - **Verify:**
-  - Each doc names what T002–T011 built, with no stale "not built"
-    line.
-  - `grep -n "RP-19[9]\|RP-2[0-9][0-9]" docs/risk-register.md` lists
-    the new entries.
+  - Each doc names what was built, with no stale "not built" line.
+  - The risk entries are listed.
   - `docs-keeper` review is clean.
 
-## T013: Close the spec
+## T016: Close the spec
 
 - **Do:**
-  - Run every criterion (1–13) again, or point to its evidence, in
-    `verification.md`.
+  - Point every criterion (1–16) to its evidence in `verification.md`.
   - Run the full test suite.
   - Update `docs/PROGRESS.md`.
-  - Rewrite the epic body (DONE).
+  - Rewrite the epic body.
   - Ask the user before opening and merging the PR.
 - **Files:** `specs/036-workload-identity/verification.md` and
   `docs/PROGRESS.md`.
 - **Verify:**
   - `go test ./...` and the UI tests pass.
-  - Every criterion has PASS with evidence in `verification.md`.
-  - All task issues are closed before the PR's `Closes #382`.
+  - Every criterion is PASS with evidence.
+  - All task issues are closed before `Closes #382`.
