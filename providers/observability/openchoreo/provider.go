@@ -35,6 +35,8 @@ type Provider struct {
 	requests func(ctx context.Context) (bool, string)
 	// flows reads the network layer's connection records (flows.go).
 	flows *flowStore
+	// platform reads the platform's own logs (platformlogs.go).
+	platform platformLogs
 	// maxAnswer is the most lines asked of one query (adapterMaxLimit;
 	// smaller in tests).
 	maxAnswer int
@@ -49,7 +51,7 @@ func NewProvider(client *kubernetes.Client) *Provider {
 
 func newProvider(client *kubernetes.Client, now func() time.Time) *Provider {
 	return &Provider{adapters: adapters{client: client}, prometheus: prometheus{client: client}, scopes: newScopes(client, now),
-		flows: newFlowStore(client), now: now, maxAnswer: adapterMaxLimit}
+		flows: newFlowStore(client), platform: platformLogs{client: client}, now: now, maxAnswer: adapterMaxLimit}
 }
 
 const (

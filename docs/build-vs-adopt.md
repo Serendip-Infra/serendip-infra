@@ -64,6 +64,7 @@ Last updated: 2026-12-13.
 | The topology planner and plan runner (`core/topology`, `TopologyPlan`) | Recommendations, the HA and `PlanDown` plans and availability per layer as pure functions; a plan runs one checked step at a time through the agents. Nothing upstream plans K3s's control-plane membership | Spec 031 plan decisions 11 and 14, RP-186 |
 | Removing K3s's bundled Traefik from a running cluster (the `removeBundledIngress` plan, `ClaimGatewayDefinitions`, the agent's `disableBundledIngress`) | K3s's own `--disable` and its addon uninstall are adopted; built: the claim of the Gateway API definitions before the uninstall (Helm's `keep` policy, ownership marks removed), the per-member restart as plan steps, the checks | Spec 037, ADR 0011 amendment, RP-193 |
 | The agent's server join, datastore backup and conversion (`agent/ops`) | K3s's own installer and `cluster-init` restart are adopted; built: the stop-copy-start backup with a manifest, and the checks that the join really joined (T001: an empty token starts a second one-node cluster that looks healthy) | Spec 031 T015, RP-182 |
+| A Secret's access log (`GET /v1/secrets/{id}/accesslog`) and the audit switch (`SecretsSettingsReconciler`, the OpenBao provider's `audit.hcl`) | OpenBao's own file audit device writes the entries and the logs package keeps them (adopted); built: turning the device on and off (OpenBao 2.7 refuses its API for this), reading a Secret's entries back by SQL, and naming each workload's Deployment for a reader who may see it. Serendip's log search covers only Deployments, so a link to it had nothing to point at | Spec 036 plan decision 15, T011 (the user chose it, 2026-12-13); RP-225 to RP-228 |
 
 ## Adopted (other projects, integrated)
 
@@ -171,6 +172,7 @@ Last updated: 2026-12-13.
 | Azure Resource Manager compatibility (so `azurerm`, `az` and Bicep target Serendip) | Serendip's own Terraform/OpenTofu provider | A large Azure API that changes all the time, followed forever; floci needed a whole test suite just to keep `azurerm` working | `docs/roadmap-after-ga.md` (2026-12-13) |
 | Azure data-plane APIs (Blob, Key Vault, Service Bus) over mature engines | Standard drivers and open protocols (S3, PostgreSQL, Redis, AMQP or NATS) | Apps use standard clients, which also run on AWS, Azure and GCP (the user, 2026-12-13) | `docs/roadmap-after-ga.md` |
 | Knative Serving for scaling packages to zero on edge-1 | Start, stop and auto-stop first; KEDA's HTTP add-on or Sablier only if waking on request is needed | Too heavy for edge-1 | `docs/roadmap-after-ga.md`, item 2 |
+| Filtering the workload audit down to workloads' calls: OpenBao's audit filter, or the logs collector dropping Serendip's lines | Every caller audited, the access log reading only the value path | OpenBao has no audit filter (Vault's is Enterprise-only); dropping lines in the collector puts OpenBao's format into the logs package. Measured instead (RP-225) | Spec 036 T011 (the user chose it, 2026-12-13) |
 
 ## Open (decided later)
 

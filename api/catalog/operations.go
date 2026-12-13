@@ -504,6 +504,13 @@ var operations = func() []Operation {
 		Operation{Name: "secrets_status", CLI: []string{"secrets", "status"}, MCP: true,
 			Summary: "Whether the Secrets capability is ready, and whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason. Names no Secret or value",
 			Method:  "GET", Path: "/v1/secrets/status", Hints: Hints{ReadOnly: true}},
+		// Spec 036: a Secret's access log, from the secrets store's
+		// opt-in audit (q isn't taken: the entries are matched by the
+		// Secret).
+		Operation{Name: "secrets_access_log", CLI: []string{"secrets", "access-log"}, MCP: true,
+			Summary: "A Secret's access log, newest first: each audited read, write or delete of its value, when, whether it was allowed, denied or failed, and who (a workload, with its principal and, if you may read it, its Deployment; Serendip; or other). It never holds a value. Entries are recorded only while the workload audit is on: audit.state says whether it is now (on, with since; off; or unknown), so an empty list isn't read as nobody. They're kept as long as the observability package keeps logs. Logs need their own permission (Log Reader). One page per call: pass next as before for the next page; only an empty next ends it",
+			Method:  "GET", Path: "/v1/secrets/{id}/accesslog",
+			Params: append([]Param{id("Secret")}, searchParams[1:]...), Hints: Hints{ReadOnly: true}},
 		// Spec 036's secrets settings, a singleton at / like the AI
 		// settings.
 		Operation{Name: "secrets_settings_get", CLI: []string{"secrets", "settings", "get"}, MCP: true,

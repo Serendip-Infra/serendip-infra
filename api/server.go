@@ -533,6 +533,14 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// asked.
 	obsHandler := newObservabilityHandler(deployStore, envStore, compStore, appStore, opts.obs, providers, opts.packages)
 	obsHandler.facts = opts.networkFacts
+	// Spec 036: a Secret's access log, from the Secrets provider's audit.
+	if secretReconciler != nil {
+		obsHandler.secretAccess = secretReconciler.ReadAccessLog
+	}
+	obsHandler.workload = func(ctx context.Context, principalID string) (sqlite.WorkloadPrincipal, error) {
+		return sqlite.LookupWorkload(ctx, db, principalID)
+	}
+	obsHandler.auditState = auditStateFrom(sqlite.NewStore[resource.SecretsSettingsSpec, resource.SecretsSettingsStatus](db, resource.KindSecretsSettings))
 	obsHandler.Register(apiMux)
 	// Networking facts, flows, traffic and traces (spec 025).
 	(&NetworkingHandler{facts: opts.networkFacts}).Register(apiMux)

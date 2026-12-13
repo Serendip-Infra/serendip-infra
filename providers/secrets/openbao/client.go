@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -367,6 +368,29 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) (found bool,
 		return false, fmt.Errorf("openbao: decode GET %s response: %w", path, err)
 	}
 	return true, nil
+}
+
+// AuditDevices names the audit devices in effect, as their paths without
+// the trailing "/" (spec 036 plan decision 15). It lists declared devices
+// too, which is how a config reload is seen to have taken. Needs a token
+// with sudo on sys/audit (the root token).
+func (c *Client) AuditDevices(ctx context.Context) ([]string, error) {
+	var out struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	found, err := c.getJSON(ctx, "/v1/sys/audit", &out)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errors.New("openbao: GET /v1/sys/audit: not found")
+	}
+	names := make([]string, 0, len(out.Data))
+	for path := range out.Data {
+		names = append(names, strings.TrimSuffix(path, "/"))
+	}
+	sort.Strings(names)
+	return names, nil
 }
 
 // send makes a request whose answer carries nothing this package reads:

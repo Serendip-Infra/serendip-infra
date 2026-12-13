@@ -147,6 +147,9 @@ func (r *SecretReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef)
 		return r.setStatus(ctx, sec, next, resource.ConditionUnknown, "CheckFailed", err.Error())
 	}
 	written := r.noticeWrite(sec, &next, version)
+	if written {
+		r.attributeWrite(ctx, sec, &next, version)
+	}
 	status, reason := resource.ConditionFalse, "NoValueWritten"
 	if exists {
 		status, reason = resource.ConditionTrue, "ValueExists"
@@ -191,7 +194,8 @@ func (r *SecretReconciler) noticeWrite(sec resource.Secret, next *resource.Secre
 	next.LastSyncedAt = &now
 	next.LastWrittenBy = nil
 	if r.workloadMayWrite != nil && r.workloadMayWrite(sec.Metadata.ID) {
-		// Who exactly is known only from the provider's own audit.
+		// Who exactly is known only from the provider's own audit
+		// (attributeWrite).
 		next.LastWrittenBy = &resource.ValueWriter{Type: resource.WriterWorkload}
 	}
 	return true

@@ -118,6 +118,26 @@ type ObservabilityProvider interface {
 	EvaluateCondition(ctx context.Context, t LogTarget, c resource.AlertCondition, window time.Duration) (ConditionValue, error)
 }
 
+// PlatformLogSource is one of the platform's own workloads, whose log
+// another capability reads through the observability capability, such as
+// the Secrets provider's audit (spec 036 plan decision 15). Every field is
+// the reading capability's own, never a caller's text.
+type PlatformLogSource struct {
+	// Partition, Instance and Container name the log: a namespace, a pod
+	// and its container, for example.
+	Partition, Instance, Container string
+	// Phrases are plain phrases every line must contain.
+	Phrases []string
+}
+
+// PlatformLogSearcher is the part of an ObservabilityProvider that reads
+// a PlatformLogSource's stored lines, newest first, paged as SearchLogs
+// is (q.Text is one more phrase). Optional: a package that can't read the
+// platform's own logs lacks it.
+type PlatformLogSearcher interface {
+	SearchPlatformLogs(ctx context.Context, src PlatformLogSource, q LogQuery) (LogPage, error)
+}
+
 // ConditionValue is one evaluation. Value is what's compared with the
 // condition's threshold (for a metric, the lowest point in the window, so
 // it's above only when every point is); Current is the latest reading,

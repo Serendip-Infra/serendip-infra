@@ -711,6 +711,7 @@ tools.
 | `serendip smtp update <id>` | — | `PUT /v1/smtpservers/{id}` | Replace a SMTPServer's spec (send the version read, for a conflict check) |
 | — | `resources_get` | `GET /v1/{kind}/{id}` | Get one resource of one kind |
 | — | `resources_list` | `GET /v1/{kind}` | List resources of one kind (infrastructure, organisation, operations) |
+| `serendip secrets access-log <id>` | `secrets_access_log` | `GET /v1/secrets/{id}/accesslog` | A Secret's access log, newest first: each audited read, write or delete of its value, when, whether it was allowed, denied or failed, and who (a workload, with its principal and, if you may read it, its Deployment; Serendip; or other). Never a value. Recorded only while the workload audit is on (`audit.state` says whether it is now); needs Log Reader and the observability package |
 | `serendip secrets create` | `secrets_create` | `POST /v1/secrets` | Create a Secret |
 | `serendip secrets delete <id>` | `secrets_delete` | `DELETE /v1/secrets/{id}` | Delete a Secret. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip secrets get <id>` | `secrets_get` | `GET /v1/secrets/{id}` | Get one Secret |

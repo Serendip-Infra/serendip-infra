@@ -636,34 +636,75 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
 - **`PUT /v1/secrets/settings`** with `{workloadAudit: true}`, Owner at
   `/`, audited.
 - **The device is declared in OpenBao's config, not turned on through
-  its API** (amended by T001). OpenBao 2.7.1 refuses `sys/audit` writes:
-  "use declarative, config-based audit device management".
-  - The deployer adds `audit "file" "workload" { options { file_path =
-    "stdout" } }` to `server.hcl` in the ConfigMap.
-  - It waits until the mounted file shows the change (about 60 s on
-    kind), then sends `SIGHUP`. That's the same reload as decision 13.
-  - Turning the audit on or off needs no restart and no reseal (T001).
+  its API** (amended by T001, then by T011). OpenBao 2.7.1 refuses
+  `sys/audit` writes: "use declarative, config-based audit device
+  management".
+  - **T011:** the device is its own file, `audit.hcl`, in OpenBao's
+    ConfigMap: `audit "file" "workload" { options { file_path =
+    "stdout" } }`. It's applied under its own field manager
+    (`serendip-openbao-audit`), so the deployer's apply of `server.hcl`
+    never removes it, and turning the audit off removes only it. OpenBao
+    reads every file in its config directory.
+  - `SecretsSettingsReconciler` asks the provider for the setting each
+    pass. The provider applies the file, waits until the mounted file
+    shows it (53 s on kind, T011), sends `SIGHUP`, and checks that
+    `GET sys/audit` lists the device (or doesn't). That's the same reload
+    as decision 13. Once it's in effect, a pass costs one ConfigMap GET.
+  - The settings report `WorkloadAuditApplied`: `Applied`, `Pending`
+    (rechecked soon), `ProviderNotReady`, `Unsupported` or `Failed`.
+  - Turning the audit on or off needs no restart and no reseal (T001,
+    T011).
   - The entries go to OpenBao's container log.
   - When the logs package is installed, they're collected like every
     pod's logs, kept for its retention, and read by Log Reader. That's
     the Key Vault diagnostic-logs analogue: logs into Log Analytics.
-  - Without the package, they stay in the container log, and the
-    console says so.
-- **Values never appear (T001).**
-  - KV v2 response data, and the login JWT, are `hmac-sha256:…`. A
-    search for the values found nothing.
+  - Without the package, they stay in the container log, and the access
+    log answers 503 naming the package.
+- **Values never appear (T001, T011).**
+  - KV v2 request and response data, and the login JWT, are
+    `hmac-sha256:…`. Searches for a written value in OpenBao's log and
+    in OpenObserve found nothing (T011).
   - Each entry carries `auth.metadata.role` (`serendip-wl-<principalId>`,
     so the Deployment), plus `service_account_name` and
-    `service_account_namespace`.
+    `service_account_namespace`. Numbers, such as a write's version, are
+    in the clear.
   - Refused calls carry "permission denied".
   - The logs package's Fluent Bit tails every container log except
     kube-system's, so the entries reach OpenObserve.
+- **Every caller is audited** (T011; the user chose this, 2026-12-13).
+  OpenBao has no audit filter (Vault's is Enterprise-only), so
+  Serendip's own calls are logged too, its 30 s check of each Secret
+  included: 94% of the lines on kind (RP-225).
 - **Turning it off** disables the device.
 - **One risk:** OpenBao refuses requests when every audit device fails
-  to write. Stdout rarely fails, and it's a risk entry.
-- **The Secret's page** links to the logs filtered to OpenBao's audit
-  entries for that Secret's path, when the logs package is installed.
-- Its cost per read is measured on the L480 (criterion 16).
+  to write. Stdout rarely fails (RP-227).
+- **A Secret's access log** (T011, replacing "the Secret's page links to
+  the logs filter"; the user chose this, 2026-12-13). Serendip's log
+  search covers only Deployments and Applications, so a filter had
+  nothing to point at.
+  - `GET /v1/secrets/{id}/accesslog` (CLI `secrets access-log`, MCP
+    `secrets_access_log`) answers the Secret's entries, newest first,
+    paged like a log search. Each entry has a time, an operation (`read`,
+    `write`, `delete`, `other`), an outcome (`allowed`, `denied`,
+    `failed`), and who: `workload` with its principal and, for a caller
+    who may read it, its Deployment; `serendip`; or `other`. It never
+    holds a value. The answer's `audit.state` says whether the audit
+    records now (`on` with `since`, `off`, or `unknown`), so an empty
+    list isn't taken for "nobody read it" (`contract-guardian`, T011).
+  - It needs the logs action at the Secret (Log Reader; Reader is
+    refused), as Key Vault's diagnostic logs need Log Analytics Reader.
+  - The Secrets provider names where its entries are logged and reads
+    them (`SecretAuditReader`). The observability provider reads the
+    platform's own logs (`PlatformLogSearcher`, SQL on OpenObserve's
+    container stream). Only answers on the Secret's value path count, so
+    Serendip's metadata checks stay out.
+  - The console's Secret page shows it (T013).
+- **The writer in `lastWrittenBy`** (decision 14). With the audit on, a
+  noticed write's writer comes from OpenBao's own log of the last
+  10 minutes: the answer to the write that made the noticed version. A
+  workload's names its principal. Any other caller clears the inferred
+  `workload`. When it can't be found, the inference stands (RP-226).
+- Its cost per read is measured on the L480 (criterion 16, T014).
 
 ## What it costs
 

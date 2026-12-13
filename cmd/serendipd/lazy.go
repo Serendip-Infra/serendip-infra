@@ -249,6 +249,71 @@ func (l *lazySecrets) SignIn(ctx context.Context, a reconcile.WorkloadAccess) (r
 	return wa.SignIn(ctx, a)
 }
 
+var (
+	_ reconcile.WorkloadAuditor     = (*lazySecrets)(nil)
+	_ reconcile.SecretWriterAuditor = (*lazySecrets)(nil)
+	_ reconcile.SecretAuditReader   = (*lazySecrets)(nil)
+)
+
+// SetWorkloadAudit forwards to the provider's audit (spec 036), or
+// answers ErrWorkloadAuditUnsupported for a provider without one.
+func (l *lazySecrets) SetWorkloadAudit(ctx context.Context, on bool) error {
+	p, err := l.get()
+	if err != nil {
+		return err
+	}
+	a, ok := p.(reconcile.WorkloadAuditor)
+	if !ok {
+		return reconcile.ErrWorkloadAuditUnsupported
+	}
+	return a.SetWorkloadAudit(ctx, on)
+}
+
+// AuditedWriter forwards to the provider's audit (spec 036); a provider
+// without one finds nothing.
+func (l *lazySecrets) AuditedWriter(ctx context.Context, sec resource.Secret, version int64) (reconcile.AuditedWriter, error) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.AuditedWriter{}, err
+	}
+	a, ok := p.(reconcile.SecretWriterAuditor)
+	if !ok {
+		return reconcile.AuditedWriter{}, nil
+	}
+	return a.AuditedWriter(ctx, sec, version)
+}
+
+// errNoSecretsAudit answers a Secrets provider that keeps no audit.
+var errNoSecretsAudit = fmt.Errorf("%w: %w", reconcile.ErrNotCollected, reconcile.ErrWorkloadAuditUnsupported)
+
+// AuditLogSource forwards to the provider's audit (spec 036), or answers
+// ErrNotCollected.
+func (l *lazySecrets) AuditLogSource(sec resource.Secret) (reconcile.PlatformLogSource, error) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.PlatformLogSource{}, err
+	}
+	a, ok := p.(reconcile.SecretAuditReader)
+	if !ok {
+		return reconcile.PlatformLogSource{}, errNoSecretsAudit
+	}
+	return a.AuditLogSource(sec)
+}
+
+// AuditEntry forwards to the provider's audit (spec 036); without one, no
+// line is an entry.
+func (l *lazySecrets) AuditEntry(sec resource.Secret, line string) (reconcile.SecretAccessEntry, bool) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.SecretAccessEntry{}, false
+	}
+	a, ok := p.(reconcile.SecretAuditReader)
+	if !ok {
+		return reconcile.SecretAccessEntry{}, false
+	}
+	return a.AuditEntry(sec, line)
+}
+
 var _ reconcile.SecretFilesSourcer = (*lazySecrets)(nil)
 
 // SecretFilesSource forwards to the provider's secret-files source (spec
@@ -663,6 +728,24 @@ func (l *lazyObservability) Traffic(ctx context.Context, targets []reconcile.Log
 		return nil, errNoTraffic
 	}
 	return tr.Traffic(ctx, targets, from, to)
+}
+
+var _ reconcile.PlatformLogSearcher = (*lazyObservability)(nil)
+
+// errNoPlatformLogs answers an observability package that can't read the
+// platform's own logs.
+var errNoPlatformLogs = fmt.Errorf("%w: the observability package doesn't read the platform's own logs", reconcile.ErrNotCollected)
+
+func (l *lazyObservability) SearchPlatformLogs(ctx context.Context, src reconcile.PlatformLogSource, q reconcile.LogQuery) (reconcile.LogPage, error) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.LogPage{}, err
+	}
+	s, ok := p.(reconcile.PlatformLogSearcher)
+	if !ok {
+		return reconcile.LogPage{}, errNoPlatformLogs
+	}
+	return s.SearchPlatformLogs(ctx, src, q)
 }
 
 func (l *lazyObservability) UsageByWorkload(ctx context.Context, keys []reconcile.WorkloadKey, from, to time.Time) (map[reconcile.WorkloadKey]cost.Quantities, error) {

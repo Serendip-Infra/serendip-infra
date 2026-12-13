@@ -627,6 +627,10 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		reconcile.EnqueueSecretUsers(context.WithoutCancel(ctx), users, engine.Enqueue, id)
 	})
 	engine.Register(resource.KindSecret, secretReconciler, lister(secretStore, resource.KindSecret))
+	// Spec 036: the Secrets provider's opt-in audit follows the settings.
+	secretsSettings := sqlite.NewStore[resource.SecretsSettingsSpec, resource.SecretsSettingsStatus](db, resource.KindSecretsSettings).SetBus(bus)
+	engine.Register(resource.KindSecretsSettings, reconcile.NewSecretsSettingsReconciler(secretsSettings, secrets),
+		lister(secretsSettings, resource.KindSecretsSettings))
 
 	apps := sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication).SetBus(bus)
 	components := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).SetBus(bus)

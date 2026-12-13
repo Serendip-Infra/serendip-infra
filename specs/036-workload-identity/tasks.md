@@ -1054,7 +1054,7 @@ opt-in audit and the refresh settings).
     Evidence goes to `testdata/t010-*`.
   - `contract-guardian` is clean.
 
-## T011: The opt-in audit
+## T011: The opt-in audit ✅
 
 - **Do:**
   - The Secrets provider turns OpenBao's `stdout` audit device on and
@@ -1075,6 +1075,108 @@ opt-in audit and the refresh settings).
 
     Evidence goes to `testdata/t011-*`.
   - `contract-guardian` is clean.
+
+**Done as** (2026-12-13):
+- **Changed from the plan** (decision 15, amended; the user chose both,
+  2026-12-13):
+  - **A Secret's access log** replaces "the Secret page's link to the
+    logs filter". Serendip's log search covers only Deployments and
+    Applications, so a filter had nothing to point at.
+    `GET /v1/secrets/{id}/accesslog` (CLI `secrets access-log`, MCP
+    `secrets_access_log`) answers the entries, newest first, paged like a
+    log search. Each entry has a time, an operation, an outcome, and
+    who: a workload with its principal and, for a caller who may read
+    it, its Deployment; Serendip; or other. It needs the logs action at
+    the Secret (Log Reader), as Key Vault's diagnostic logs need Log
+    Analytics Reader. The console's half is T013.
+  - **Every caller is audited.** OpenBao 2.7 has no audit filter, so
+    Serendip's own calls are logged too (RP-225). The access log reads
+    only the value path, so its 30 s metadata checks stay out.
+- **The switch** (`core/reconcile/secretaudit.go`):
+  `SecretsSettingsReconciler` asks the provider each pass, sets
+  `WorkloadAuditApplied` (`Applied`, `Pending`, `ProviderNotReady`,
+  `Unsupported`, `Failed`), writes only on a change, and rechecks soon
+  while pending.
+- **OpenBao** (`providers/secrets/openbao/audit.go`):
+  - The device is its own `audit.hcl` in OpenBao's ConfigMap, under its
+    own field manager (`serendip-openbao-audit`). The deployer's
+    `server.hcl` apply never removes it, and turning it off removes
+    only it.
+  - The steps: apply, wait for the mounted file, `SIGHUP`, then check
+    `GET sys/audit` (`Client.AuditDevices`). Once confirmed, a pass costs
+    one ConfigMap GET.
+  - `AuditedWriter` finds a noticed version's write in OpenBao's log of
+    the last 10 minutes (RP-226). `AuditLogSource` and `AuditEntry`
+    name and read the access log's lines. Phrases use the Secret's ID,
+    and the full path is checked when read.
+- **Who wrote a value** (`SecretReconciler.attributeWrite`): with the
+  audit on, a noticed write's writer comes from the audit. A
+  workload's names its principal, and any other caller clears the
+  inferred `workload`. RP-223 is narrowed.
+- **The logs side** (`providers/observability/openchoreo/platformlogs.go`):
+  `SearchPlatformLogs` runs SQL on OpenObserve's container stream by
+  namespace, pod and container, with one `str_match` per phrase. Names
+  must be DNS names, and a phrase can't hold a quote, a backslash or a
+  control character.
+- **Core interfaces** (`identity.go`, `observability.go`):
+  `SecretWriterAuditor`, `SecretAuditReader`, `PlatformLogSearcher`, the
+  access entry types, and `ErrWorkloadAuditPending` and
+  `ErrWorkloadAuditUnsupported`. `lazySecrets` and `lazyObservability`
+  forward them.
+- **`contract-guardian`:** PASS, no blockers. Its findings, fixed:
+  - a `Failed` condition's message is fixed text, and the cause goes to
+    the log once per change, since it can name cluster internals;
+  - the access log's answer carries `audit.state` (`on` with `since`,
+    `off`, `unknown`), so an empty list isn't taken for "nobody";
+  - a cursor claiming more than 2,000 lines at one time is refused, so
+    it can't ask the store for them all;
+  - a root-token caller shows as `serendip`, noted in RP-228.
+
+  Left as is: after a restart, until the switch's first pass, a noticed
+  write reads OpenBao's log even if the audit is off. That's one read,
+  and it finds nothing.
+- **Risks:** RP-225 (every caller; 50 lines/min on kind, 94% Serendip's),
+  RP-226 (the writer found only in the recent log), RP-227 (OpenBao
+  blocks requests if it can't log), RP-228 (the access log is the value
+  path only, for the logs package's retention). `build-vs-adopt.md`:
+  the access log (built), and filtering the audit (rejected).
+- **Verified:**
+  - `go test ./core/... ./providers/... ./api/... ./cmd/...`, vet, gofmt
+    and `check-imports.sh` are clean.
+  - The new tests:
+    - `core/reconcile/secretaudit_test.go`: the switch's reasons, no
+      write without drift, the audit naming the writer (and not), and
+      the access log and its refusals;
+    - `providers/secrets/openbao/audit_test.go`: the switch's steps, off,
+      drift, a reload not taken, `AuditEntry` over crafted lines and
+      over three real 2.7.1 lines (`testdata/audit-2.7.1.jsonl`,
+      redacted), `AuditedWriter`, and `scanLines`;
+    - `platformlogs_test.go`: the SQL, refusals, paging with ties, and
+      the store's answers;
+    - `api/secret_accesslog_*_test.go`: the rule; Reader 403 and Log
+      Reader through the real authorizing mux; the answers; and
+      Deployments named only for a reader who may see them;
+    - the lazy handles' forwarding.
+  - **Live, criterion 16** (`testdata/t011-live.txt`, on
+    `serendip-t018`):
+    - Off by default: no audit line in 24 h, and no settings record.
+    - On: `Applied` after 53 s, and OpenBao added the device on `SIGHUP`.
+    - W wrote a known value, and V read it and was refused a write. Each
+      call gave one answer entry naming its role (so its Deployment). No
+      line in OpenBao's log, the access log or OpenObserve held the
+      value.
+    - A's `lastWrittenBy` named W's principal, from the audit.
+    - A Log Reader on the Project read the 4 entries from OpenObserve,
+      with each workload's Deployment named. Reader at `/`, and Log
+      Reader on another Project, got 403.
+    - A Contributor and a Reader got 403 on the settings, each with an
+      audit row (`deny: missing serendip/secretssettings/write at /`).
+    - Off: `Applied` in 5 s. A write and a read then gave no entry, and
+      `lastWrittenBy` went back to the inferred `workload`.
+    - The cost per read on the L480 is T014's.
+    - This run predates the review fixes (the fixed `Failed` text, the
+      `audit` field, the cursor bound), which unit tests cover. The
+      console (T013) shows `audit.state` against a rebuilt `serendipd`.
 
 ## T012: Who may reach OpenBao
 

@@ -322,6 +322,10 @@ func routeTable() map[string]rule {
 
 		"POST /v1/secrets/{id}/value": {action: policy.Action{Name: "serendip/secrets/value/write", Data: true}, target: targetResource, kind: resource.KindSecret},
 		"GET /v1/secrets/{id}/value":  {action: policy.Action{Name: "serendip/secrets/value/read", Data: true}, target: targetResource, kind: resource.KindSecret},
+		// A Secret's access log (spec 036): the audit's entries are logs,
+		// so they need the logs action (Log Reader), as Key Vault's
+		// diagnostic logs need Log Analytics Reader.
+		"GET /v1/secrets/{id}/accesslog": {action: policy.Action{Name: policy.ActionComponentLogsRead}, target: targetResource, kind: resource.KindSecret},
 		// Platform-wide: whether the cluster encrypts Secrets at rest
 		// (spec 026). It names no Secret and no value.
 		"GET /v1/secrets/status": {action: action(resource.KindSecret, "read"), target: targetRoot},

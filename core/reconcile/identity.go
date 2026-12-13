@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/policy"
@@ -190,9 +191,105 @@ type SecretLocator interface {
 }
 
 // WorkloadAuditor is the part of a SecretsProvider that turns its own
-// audit of workload access on or off (spec 036 item 13). Optional.
+// audit of access to values on or off (spec 036 item 13; Azure: Key
+// Vault's diagnostic logs). Optional.
 type WorkloadAuditor interface {
+	// SetWorkloadAudit makes the audit on or off. It's idempotent and
+	// quick: a change that takes a while to reach the provider answers
+	// ErrWorkloadAuditPending, and a later call finishes it.
+	// ErrWorkloadAuditUnsupported when the provider keeps no audit.
 	SetWorkloadAudit(ctx context.Context, on bool) error
+}
+
+var (
+	// ErrWorkloadAuditPending is an audit change on its way to the
+	// provider: call again shortly.
+	ErrWorkloadAuditPending = errors.New("secrets: the audit change hasn't reached the secrets store yet")
+	// ErrWorkloadAuditUnsupported is the answer of a provider handle whose
+	// provider keeps no audit of its own.
+	ErrWorkloadAuditUnsupported = errors.New("secrets: this provider keeps no audit of its own")
+)
+
+// SecretWriterAuditor is the part of a SecretsProvider whose audit says
+// who wrote a value (spec 036 plan decision 14). Optional: without it, a
+// write Serendip didn't make is only inferred to be a workload's.
+type SecretWriterAuditor interface {
+	// AuditedWriter reads the provider's audit for the write that made
+	// version of sec's value.
+	AuditedWriter(ctx context.Context, sec resource.Secret, version int64) (AuditedWriter, error)
+}
+
+// AuditedWriter is what an audit says about one write. Found false: the
+// audit is off, or no longer holds the write. Found with no PrincipalID:
+// it wasn't a workload's write.
+type AuditedWriter struct {
+	Found       bool
+	PrincipalID string
+}
+
+// SecretAuditReader is the part of a SecretsProvider that says where its
+// audit entries are logged and how to read them, so the observability
+// capability can find them (spec 036 plan decision 15). Optional.
+type SecretAuditReader interface {
+	// AuditLogSource is where the entries about access to sec's value
+	// are logged. ErrNotCollected when the provider keeps no audit.
+	AuditLogSource(sec resource.Secret) (PlatformLogSource, error)
+	// AuditEntry reads one logged line as an access to sec's value;
+	// false when it isn't one.
+	AuditEntry(sec resource.Secret, line string) (SecretAccessEntry, bool)
+}
+
+// SecretOperation is what an access did to a value.
+type SecretOperation string
+
+const (
+	SecretOperationRead   SecretOperation = "read"
+	SecretOperationWrite  SecretOperation = "write"
+	SecretOperationDelete SecretOperation = "delete"
+	// SecretOperationOther is anything else the provider was asked.
+	SecretOperationOther SecretOperation = "other"
+)
+
+// AccessOutcome is how an access ended.
+type AccessOutcome string
+
+const (
+	AccessAllowed AccessOutcome = "allowed"
+	// AccessDenied is a caller without the permission.
+	AccessDenied AccessOutcome = "denied"
+	// AccessFailed is an allowed call that failed (nothing there, say).
+	AccessFailed AccessOutcome = "failed"
+)
+
+// AccessorType is who made an access.
+type AccessorType string
+
+const (
+	// AccessorSerendip is Serendip's own credentials. The provider can't
+	// tell an operator using the same credentials from Serendip (RP-228).
+	AccessorSerendip AccessorType = "serendip"
+	AccessorWorkload AccessorType = "workload"
+	// AccessorOther is anyone else the provider let in, such as an
+	// operator with a token of their own.
+	AccessorOther AccessorType = "other"
+)
+
+// SecretAccessEntry is one audited access to a Secret's value. It never
+// holds a value.
+type SecretAccessEntry struct {
+	Time      time.Time       `json:"time"`
+	Operation SecretOperation `json:"operation"`
+	Outcome   AccessOutcome   `json:"outcome"`
+	By        Accessor        `json:"by"`
+}
+
+// Accessor is who made an access: PrincipalID is a workload's principal,
+// and Deployment its Deployment, filled in by the API for a caller who may
+// read it.
+type Accessor struct {
+	Type        AccessorType `json:"type"`
+	PrincipalID string       `json:"principalId,omitempty"`
+	Deployment  string       `json:"deployment,omitempty"`
 }
 
 // IdentityProvider is the part of a DeploymentProvider that gives a

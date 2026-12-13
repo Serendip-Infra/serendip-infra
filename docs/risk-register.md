@@ -245,6 +245,10 @@ purpose), **Closed** (fixed).
 | RP-222 | A changed file reference reaches running pods by refresh, not a roll | Behaviour | Accepted | Spec 036 T009, 2026-12-13 |
 | RP-223 | Who wrote a value outside Serendip is inferred: "workload" on a Secret some identity may write, unknown otherwise | Honesty of status | Accepted | Spec 036 T010, 2026-12-13 |
 | RP-224 | Every value version Serendip didn't record counts as a write and rolls the value's users; the upgrade records a baseline | Behaviour | Decided | Spec 036 T010, 2026-12-13 (confirmed by the user) |
+| RP-225 | The workload audit records every caller, Serendip's own 30 s checks included (94% of the lines on kind) | Performance, cost | Accepted | Spec 036 T011, 2026-12-13 (chosen by the user) |
+| RP-226 | The audit names a write's writer only while OpenBao's recent log holds it | Honesty of status | Accepted | Spec 036 T011, 2026-12-13 |
+| RP-227 | With the audit on, OpenBao refuses requests if it can't write its log | Availability | Accepted | Spec 036 T011, 2026-12-13 |
+| RP-228 | A Secret's access log holds only answers on its value path, for as long as the logs package keeps them | Completeness | Accepted | Spec 036 T011, 2026-12-13 |
 
 ---
 
@@ -5851,8 +5855,11 @@ The text below is the T013 record.
   Serendip, and a workload could have". `core/resource`'s
   `WriterWorkload` says so. The opt-in audit (T011) names the principal
   from OpenBao's own audit entries.
-- **Revisit:** with T011 (the audit's writer replaces the inference when
-  the audit is on).
+- **Narrowed by T011 (2026-12-13):** with the audit on, the writer comes
+  from OpenBao's audit entry for the write: a workload's names its
+  principal, and any other caller clears the label. While the audit is
+  off, or when the entry can't be found (RP-226), the inference stands.
+- **Revisit:** if the audit should be on by default.
 
 ## RP-224 — Every value version Serendip didn't record counts as a write
 
@@ -5883,3 +5890,90 @@ The text below is the T013 record.
     before the upgrade, which no release has.
 - **Revisit:** if an outside write should not roll the users (then roll
   only for Secrets an identity may write).
+
+## RP-225 — The workload audit records every caller
+
+- **Kind:** performance, cost. **Status:** Accepted, 2026-12-13 (spec 036
+  T011; the user chose to accept and measure).
+- **What:** OpenBao 2.7 has no audit filter: Vault's `filter` and
+  `exclude` are Enterprise-only, and no OpenBao option leaves out a path
+  or a caller. With the audit on, OpenBao logs a request line and a
+  response line for every call. That includes Serendip's own calls:
+  - the metadata read of each Secret every 30 s;
+  - the identity reconciler's reads;
+  - its reads of values to deliver them.
+  - **On kind** (4 Secrets, 2 identities, 2026-12-13): 171 lines in
+    206 s, so 50 lines/min, 74 KiB/min, about 100 MiB a day raw. 160 of
+    the 171 lines were Serendip's (root), 8 the workloads', and 3 had no
+    token (`specs/036-workload-identity/testdata/t011-live.txt`). The
+    lines reach the container log (rotated by the kubelet) and, with the
+    logs package, OpenObserve, which compresses them.
+- **Why accepted:** it's off by default and opt-in. Key Vault's
+  diagnostic logs also record every caller. A Secret's access log reads
+  only answers on its value path, so the 30 s metadata checks don't
+  crowd it.
+- **Revisit:** with T014's L480 measurement. If it's too heavy, options
+  are: the logs package's collector drops OpenBao lines that aren't a
+  workload's, or Serendip checks Secrets less often while the audit is
+  on.
+
+## RP-226 — The audit names a write's writer only while OpenBao's recent log holds it
+
+- **Kind:** honesty of status. **Status:** Accepted, 2026-12-13 (spec 036
+  T011).
+- **What:** when a pass notices a write Serendip didn't make and the
+  audit may be on, the Secrets provider reads OpenBao's container log
+  of the last 10 minutes (`pods/log` through the API server). It looks
+  for the answer to the write that made the noticed version. That's one
+  log read per noticed write, not one per pass. The writer isn't found
+  when:
+  - OpenBao restarted between the write and the pass;
+  - `serendipd` was down for more than 10 minutes;
+  - the line wasn't readable yet, in the moment between OpenBao storing
+    the write and logging its answer.
+
+  Then the inference of RP-223 stands. The version is recorded, so the
+  log isn't read again for that write.
+- **Why accepted:** rare, and the entry is still in OpenObserve, where
+  the Secret's access log reads it.
+- **Revisit:** if writes are often noticed late.
+
+## RP-227 — With the audit on, OpenBao refuses requests if it can't write its log
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-13 (spec 036
+  T011).
+- **What:** OpenBao refuses a request when every audit device fails to
+  log it. The workload audit is the only device, and it writes to stdout.
+  If the container runtime can't take the log (a full node disk, say),
+  every Secrets call fails while the audit is on: Serendip's own, and
+  every pod's.
+- **Why accepted:** stdout rarely fails, and a full disk breaks the node
+  anyway. Turning the audit off removes the device.
+- **Revisit:** if a second device (a `discard` fallback) becomes
+  possible without losing entries silently.
+
+## RP-228 — A Secret's access log holds only answers on its value path
+
+- **Kind:** completeness. **Status:** Accepted, 2026-12-13 (spec 036
+  T011).
+- **What:** `GET /v1/secrets/{id}/accesslog` matches OpenBao's answers on
+  the Secret's value path only (KV v2's `data/`). Two things are left
+  out:
+  - calls on its other KV paths: metadata, `destroy/`, and deleting
+    versions;
+  - OpenBao's request lines.
+
+  Both are in OpenBao's log and in OpenObserve. Entries last as long as
+  the logs package keeps logs (3 days by default), and go with it when
+  it's removed.
+  - **Who:** a call with OpenBao's root token shows as `serendip`, since
+    that's Serendip's credential. An operator using it directly looks
+    the same.
+  - **The answer says whether the audit records now** (`audit.state`:
+    `on` with `since`, `off` or `unknown`), so an empty list isn't
+    taken for "nobody read it".
+- **Why accepted:** workloads are granted only the value path. Refused
+  attempts on it are listed as `denied`. Serendip's metadata checks
+  would otherwise crowd the answer (RP-225).
+- **Revisit:** if Log Readers need workloads' refused attempts on other
+  paths.

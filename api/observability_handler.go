@@ -66,6 +66,13 @@ type ObservabilityHandler struct {
 	// facts is the network layer's cached facts (spec 025); nil when
 	// this server doesn't read them.
 	facts NetworkFactsFunc
+	// secretAccess reads a Secret's access log, and workload names a
+	// workload principal's Deployment (spec 036); secretAccess is nil
+	// when this server has no Secrets capability.
+	secretAccess secretAccessReader
+	workload     workloadLookup
+	// auditState says whether the secrets store's audit records now.
+	auditState func(ctx context.Context) (accessLogAudit, error)
 	// retention is the longest range a query may cover.
 	retention time.Duration
 	limit     *streamLimiter
@@ -88,6 +95,7 @@ func (h *ObservabilityHandler) Register(mux Mux) {
 	mux.HandleFunc("GET /v1/deployments/{id}/metrics", h.Metrics)
 	mux.HandleFunc("GET /v1/deployments/{id}/flows", h.Flows)
 	mux.HandleFunc("GET /v1/applications/{id}/traffic", h.Traffic)
+	mux.HandleFunc("GET /v1/secrets/{id}/accesslog", h.SecretAccessLog)
 }
 
 // packageNames names the catalogue's packages for capability, for

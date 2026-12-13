@@ -32,6 +32,8 @@ type Provider struct {
 	// pods by SignIn; unset until SetCACert. CertReloader may change it
 	// while SignIn reads it.
 	caCert atomic.Pointer[string]
+	// audit is the opt-in workload audit's state (audit.go).
+	audit auditState
 }
 
 // NewProvider builds a Provider around client. Every Secret this
