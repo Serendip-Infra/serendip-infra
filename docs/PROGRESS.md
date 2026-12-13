@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T011 done, T012 next)
+Last updated: 2026-12-13 (spec 036 T001–T012 done, T013 next)
 
 ## Current phase
 
@@ -118,12 +118,25 @@ file-refresh settings.
   - `contract-guardian` passed; its findings are fixed (the `audit`
     field in the answer among them). RP-225 to RP-228. Evidence:
     `testdata/t011-live.txt`.
-- **T012 (who may reach OpenBao: the CiliumNetworkPolicy) is next.** It
-  runs in a K3s and Cilium container (T001's item 4 recipe).
-  - The dev `serendipd` (PID 20924) runs T011's build before the review
-    fixes. Restart it with `!powershell -NoProfile -ExecutionPolicy
-    Bypass -File scripts/dev-up.ps1 -Restart`: a bare `!.\scripts\...`
-    runs in bash and fails.
+- **T012 is done** (`2f27c4f`, #544 closed): on Cilium the OpenBao
+  deployer applies `serendip-openbao-ingress` before the StatefulSet,
+  and deletes it elsewhere. `GET /v1/secrets/status` answers
+  `podAccessRestricted`: true only for the policy as applied, Valid, on
+  a network that enforces policies.
+  - Live on K3s 1.36 + Cilium 1.20.5, by serendipd's setup code in a
+    harness, now deleted with its container. On kind the answer is
+    `false`.
+  - Cilium in a K3s container needs a shared bpffs inside it (recipe:
+    `D:\t036\t012\k3s-up.sh`).
+  - RP-229, RP-230. Evidence: `testdata/t012-live.txt`.
+- **T013 (the console) is next**, in the browser against
+  `serendip-t018`.
+  - `podAccessRestricted` isn't in T013's list; showing it on the
+    Secrets screen is optional.
+  - The dev `serendipd` (PID 29772) runs T012's build. Restart it with
+    `!powershell -NoProfile -ExecutionPolicy Bypass -File
+    scripts/dev-up.ps1 -Restart`: a bare `!.\scripts\...` runs in bash
+    and fails.
   - **T010's bed is still up, kept for T013's console screenshots**
     (the Secret page's access log has entries). It's Project t036h,
     with IDs in `D:\t036\t010\ids.txt` and scripts in `D:\t036\t010`
