@@ -24,6 +24,15 @@ const (
 	ConfigMapName   = "openbao-config"
 	Image           = "quay.io/openbao/openbao:2.7.1"
 	ListenPort      = 8200
+
+	// ServiceAccountName is who OpenBao's pod runs as. Kubernetes auth
+	// reviews a workload's token with this account's own token (spec 036
+	// plan decision 4), so it holds TokenReviewBindingName.
+	ServiceAccountName = "openbao"
+	// TokenReviewBindingName binds ServiceAccountName to
+	// system:auth-delegator: TokenReview and SubjectAccessReview, nothing
+	// else.
+	TokenReviewBindingName = "serendip-openbao-tokenreview"
 )
 
 // serverConfigHCL is OpenBao's server config -- pebbledb storage
@@ -76,13 +85,15 @@ func NewDeployer(client *kubernetes.Client) *Deployer {
 }
 
 // Ensure server-side-applies (kubernetes.FieldManager) the namespace,
-// ConfigMap, PVC, Service, and StatefulSet, in that dependency order --
+// ConfigMap, PVC, Service, ServiceAccount, its token-review
+// ClusterRoleBinding and the StatefulSet, in that dependency order --
 // each later object references an earlier one by name (the
-// StatefulSet mounts the ConfigMap and the PVC; the Service selects
-// the StatefulSet's Pods), so creating them any other order would let
-// a reference dangle, even though Kubernetes itself doesn't enforce
-// creation ordering by reference. Finally waits for the StatefulSet's
-// Pod to actually be ready (not just created) -- callers (wireOpenBao)
+// StatefulSet mounts the ConfigMap and the PVC and runs as the
+// ServiceAccount; the Service selects the StatefulSet's Pods), so
+// creating them any other order would let a reference dangle, even
+// though Kubernetes itself doesn't enforce creation ordering by
+// reference. Finally waits for the StatefulSet's rollout to finish and
+// its Pod to be ready (not just created) -- callers (wireOpenBao)
 // talk to OpenBao through the Service proxy immediately after Ensure
 // returns, with no reconciler/resync loop yet (spec 009's job) to paper
 // over a Pod that's still pulling its image or replaying PebbleDB's
@@ -105,6 +116,12 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 	if err := d.ensureService(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure Service %s: %w", ServiceName, err)
 	}
+	if err := d.ensureServiceAccount(ctx); err != nil {
+		return fmt.Errorf("openbao: ensure ServiceAccount %s: %w", ServiceAccountName, err)
+	}
+	if err := d.ensureTokenReviewBinding(ctx); err != nil {
+		return fmt.Errorf("openbao: ensure ClusterRoleBinding %s: %w", TokenReviewBindingName, err)
+	}
 	if err := d.ensureStatefulSet(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure StatefulSet %s: %w", StatefulSetName, err)
 	}
@@ -116,10 +133,22 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 
 // statefulSetStatus is the subset of a StatefulSet's status this
 // package needs to tell "Pod exists but isn't ready yet" (the ordinary,
-// expected state right after ensureStatefulSet creates it) apart from
+// expected state right after ensureStatefulSet creates it), and "the old
+// Pod is still serving while a changed template rolls", apart from
 // "actually ready."
 type statefulSetStatus struct {
-	ReadyReplicas int `json:"readyReplicas"`
+	ObservedGeneration int64 `json:"observedGeneration"`
+	ReadyReplicas      int   `json:"readyReplicas"`
+	UpdatedReplicas    int   `json:"updatedReplicas"`
+}
+
+// rolledOut reports whether the StatefulSet's one Pod runs its current
+// template and is ready. A changed template (spec 036's ServiceAccount)
+// rolls OpenBao: until the controller has seen the new generation and
+// replaced the Pod, readyReplicas still counts the old one, which is
+// about to stop. The new Pod starts sealed, and Bootstrap unseals it.
+func (s statefulSetStatus) rolledOut(generation int64) bool {
+	return s.ObservedGeneration >= generation && s.UpdatedReplicas >= 1 && s.ReadyReplicas >= 1
 }
 
 // defaultWaitReadyPollInterval/defaultWaitReadyTimeout bound how long
@@ -133,8 +162,8 @@ const (
 	defaultWaitReadyTimeout      = 90 * time.Second
 )
 
-// waitStatefulSetReady polls the StatefulSet's status until
-// readyReplicas >= 1, respecting ctx cancellation and an overall
+// waitStatefulSetReady polls the StatefulSet's status until it has
+// rolled out (rolledOut), respecting ctx cancellation and an overall
 // timeout -- a fresh image pull or PebbleDB's WAL replay on first boot
 // both take real wall-clock time that a single GET-then-proceed check
 // would race.
@@ -157,7 +186,7 @@ func (d *Deployer) waitStatefulSetReady(ctx context.Context) error {
 				return fmt.Errorf("decode StatefulSet status: %w", err)
 			}
 		}
-		if status.ReadyReplicas >= 1 {
+		if status.rolledOut(obj.Metadata.Generation) {
 			return nil
 		}
 
@@ -254,6 +283,35 @@ func (d *Deployer) ensureService(ctx context.Context) error {
 	})
 }
 
+// ensureServiceAccount makes the account OpenBao's pod runs as. Its token
+// stays mounted (the default): OpenBao reads it to call TokenReview.
+func (d *Deployer) ensureServiceAccount(ctx context.Context) error {
+	return d.apply(ctx, namespacedPath("serviceaccounts", ServiceAccountName), kubernetes.Object{
+		APIVersion: "v1",
+		Kind:       "ServiceAccount",
+		Metadata:   kubernetes.ObjectMeta{Name: ServiceAccountName, Namespace: Namespace},
+	})
+}
+
+// ensureTokenReviewBinding lets OpenBao's ServiceAccount review the tokens
+// pods sign in with: system:auth-delegator, Kubernetes's built-in role for
+// exactly TokenReview and SubjectAccessReview.
+func (d *Deployer) ensureTokenReviewBinding(ctx context.Context) error {
+	return d.client.ApplyRaw(ctx, "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/"+TokenReviewBindingName, map[string]any{
+		"apiVersion": "rbac.authorization.k8s.io/v1",
+		"kind":       "ClusterRoleBinding",
+		"metadata":   map[string]any{"name": TokenReviewBindingName},
+		"roleRef": map[string]any{
+			"apiGroup": "rbac.authorization.k8s.io",
+			"kind":     "ClusterRole",
+			"name":     "system:auth-delegator",
+		},
+		"subjects": []map[string]any{
+			{"kind": "ServiceAccount", "name": ServiceAccountName, "namespace": Namespace},
+		},
+	}, kubernetes.FieldManager)
+}
+
 // ensureStatefulSet's container args pass ONLY "server" -- a real,
 // reproducible bug (found via T007 real-cluster verification, on both
 // a WSL2 K3s cluster and an independent kind/Docker cluster, ruling
@@ -282,6 +340,9 @@ func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
 		"template": map[string]any{
 			"metadata": map[string]any{"labels": labels},
 			"spec": map[string]any{
+				// Changing this rolled OpenBao once (spec 036); spec 026's
+				// re-unseal covers the new, sealed Pod.
+				"serviceAccountName":            ServiceAccountName,
 				"terminationGracePeriodSeconds": 30,
 				"containers": []map[string]any{
 					{

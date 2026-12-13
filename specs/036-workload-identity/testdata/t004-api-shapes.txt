@@ -1,0 +1,123 @@
+T004: OpenBao 2.7.1 API shapes (2026-12-13, serendip-t018's OpenBao, scratch auth mount t004probe and scratch policies, all removed afterwards)
+Run as root inside openbao-0 with the bao CLI. Raw output:
+
++ bao auth enable '-path=t004probe' kubernetes
+Success! Enabled kubernetes auth method at: t004probe/
++ bao write auth/t004probe/config 'kubernetes_host=https://kubernetes.default.svc'
+Success! Data written to: auth/t004probe/config
++ bao read '-format=json' auth/t004probe/config
++ sed -n '/"data"/,/}/p'
+  "data": {
+    "disable_iss_validation": true,
+    "disable_local_ca_jwt": false,
+    "issuer": "",
+    "kubernetes_ca_cert": "",
+    "kubernetes_host": "https://kubernetes.default.svc",
+    "pem_keys": [],
+    "token_reviewer_jwt_set": false
+  },
++ bao read '-format=json' sys/auth
++ grep -n '"t004probe/"\|"kubernetes/"'
++ head
+7:    "t004probe/": {
++ bao write auth/t004probe/role/r1 'bound_service_account_names=sa1' 'bound_service_account_namespaces=ns1' 'audience=serendip-secrets' 'token_policies=t004probe-p' 'token_ttl=900' 'token_max_ttl=3600' 'bound_service_account_namespace_selector=' 'token_bound_cidrs=' 'token_type=default'
+Success! Data written to: auth/t004probe/role/r1
++ bao read '-format=json' auth/t004probe/role/r1
++ sed -n '/"data"/,/^  }/p'
+  "data": {
++ bao read '-format=json' auth/t004probe/role/nope
+    "alias_name_source": "serviceaccount_uid",
+    "audience": "serendip-secrets",
+    "bound_service_account_names": [
+      "sa1"
+    ],
+    "bound_service_account_namespace_selector": "",
+    "bound_service_account_namespaces": [
+      "ns1"
+    ],
+    "token_bound_cidrs": [],
+    "token_explicit_max_ttl": 0,
+    "token_max_ttl": 3600,
+    "token_no_default_policy": false,
+    "token_num_uses": 0,
+    "token_period": 0,
+    "token_policies": [
+      "t004probe-p"
+    ],
+    "token_strictly_bind_ip": false,
+    "token_ttl": 900,
+    "token_type": "default"
+  },
+No value found at auth/t004probe/role/nope
+exit=2
++ echo 'exit=2'
++ bao delete auth/t004probe/role/nope
+Success! Data deleted (if it existed) at: auth/t004probe/role/nope
+exit=0
++ echo 'exit=0'
++ printf '%s' '{"path":{"secret/data/abc/x*y":{"capabilities":["read"]},"secret/data/abc/q\"z":{"capabilities":["read","create","update"]}}}'
++ bao policy write t004probe-p -
+Success! Uploaded policy: t004probe-p
++ + sedbao read -n '/"data"/,/^  }/p' '-format=json' sys/policies/acl/t004probe-p
+
+  "data": {
+    "allow_slashes_in_identity_templates": false,
+    "allow_wildcards_in_identity_templates": false,
+    "cas_required": false,
+    "modified": "2026-12-13T06:02:48.220706449Z",
+    "name": "t004probe-p",
+    "policy": "{\"path\":{\"secret/data/abc/x*y\":{\"capabilities\":[\"read\"]},\"secret/data/abc/q\\\"z\":{\"capabilities\":[\"read\",\"create\",\"update\"]}}}",
+    "version": 1
+  },
++ printf '%s' '{"path":{}}'
++ bao policy write t004probe-empty -
+Success! Uploaded policy: t004probe-empty
+exit=0
++ echo 'exit=0'
++ sed -n '/"data"/,/^  }/p'
++ bao read '-format=json' sys/policies/acl/t004probe-empty
+  "data": {
+    "allow_slashes_in_identity_templates": false,
+    "allow_wildcards_in_identity_templates": false,
+    "cas_required": false,
+    "modified": "2026-12-13T06:02:49.342744747Z",
+    "name": "t004probe-empty",
+    "policy": "{\"path\":{}}",
+    "version": 1
+  },
++ bao read '-format=json' sys/policies/acl/nope
+No value found at sys/policies/acl/nope
+exit=2
++ echo 'exit=2'
++ bao delete sys/policies/acl/nope
+Success! Data deleted (if it existed) at: sys/policies/acl/nope
+exit=0
++ echo 'exit=0'
++ bao policy delete t004probe-p
+Success! Deleted policy: t004probe-p
++ bao policy delete t004probe-empty
+Success! Deleted policy: t004probe-empty
++ bao delete auth/t004probe/role/r1
+Success! Data deleted (if it existed) at: auth/t004probe/role/r1
++ bao auth disable t004probe
+Success! Disabled the auth method (if it existed) at: t004probe/
++ bao auth list
+Path      Type     Accessor               Description                Version
+----      ----     --------               -----------                -------
+token/    token    auth_token_f3c97464    token based credentials    n/a
+
+--- Policy syntax in paths (scratch policy t004-tpl, a 5-minute token, revoked; values removed) ---
++ printf '%s' '{"path":{"secret/data/t004-tpl/a/{{identity.entity.id}}":{"capabilities":["read"]},"secret/data/t004-tpl/b/{{nonsense}}":{"capabilities":["read"]},"secret/data/t004-tpl/c/x*":{"capabilities":["read"]}}}'
++ bao policy write t004-tpl -
+Success! Uploaded policy: t004-tpl
++ bao kv put '-mount=secret' 't004-tpl/a/{{identity.entity.id}}' 'v=1'
++ bao kv put '-mount=secret' 't004-tpl/b/{{nonsense}}' 'v=1'
++ bao kv put '-mount=secret' 't004-tpl/c/x*' 'v=1'
++ bao token create '-policy=t004-tpl' '-ttl=5m' '-field=token'
++ T=<scratch token, revoked>
++ set +x
+read literal a/{{identity.entity.id}}: 
+read literal b/{{nonsense}}:           
+read literal c/x*:                     1
+cleaned
+(an empty answer is the read refused: the {{ }} paths never match the literal value; c/x* matched)

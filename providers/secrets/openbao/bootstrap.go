@@ -19,6 +19,7 @@ type bootstrapClient interface {
 	Unseal(ctx context.Context, key string) (sealed bool, err error)
 	SetToken(token string)
 	EnsureKVv2Mount(ctx context.Context, mount string) error
+	EnsureKubernetesAuth(ctx context.Context) error
 }
 
 var _ bootstrapClient = (*Client)(nil)
@@ -88,6 +89,11 @@ func Bootstrap(ctx context.Context, client bootstrapClient, credentialsPath stri
 	// "initialized" is permanent, OpenBao-side state.
 	if err := client.EnsureKVv2Mount(ctx, DefaultKVMount); err != nil {
 		return fmt.Errorf("openbao: ensure KV v2 mount %q: %w", DefaultKVMount, err)
+	}
+	// Pods sign in with Kubernetes auth (spec 036). Checked on every start
+	// for the same reason as the mount, and so a hand edit is undone.
+	if err := client.EnsureKubernetesAuth(ctx); err != nil {
+		return fmt.Errorf("openbao: ensure Kubernetes auth: %w", err)
 	}
 	return nil
 }

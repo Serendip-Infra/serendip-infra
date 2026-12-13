@@ -423,6 +423,46 @@ func TestClient_Apply_Errors(t *testing.T) {
 	}
 }
 
+// ApplyRaw sends top-level fields Object doesn't model, with Apply's
+// request shape and errors.
+func TestClient_ApplyRaw(t *testing.T) {
+	var gotPath, gotCT, gotQuery string
+	var gotBody map[string]any
+	client, _ := newTestServerClient(t, func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotCT, gotQuery = r.URL.Path, r.Header.Get("Content-Type"), r.URL.RawQuery
+		json.NewDecoder(r.Body).Decode(&gotBody)
+		switch r.URL.Path {
+		case "/missing":
+			http.NotFound(w, r)
+		case "/conflict":
+			w.WriteHeader(http.StatusConflict)
+		default:
+			w.WriteHeader(http.StatusCreated)
+			w.Write([]byte(`{"kind":"ClusterRoleBinding"}`))
+		}
+	})
+	crb := map[string]any{
+		"apiVersion": "rbac.authorization.k8s.io/v1", "kind": "ClusterRoleBinding",
+		"metadata": map[string]any{"name": "b"},
+		"roleRef":  map[string]any{"apiGroup": "rbac.authorization.k8s.io", "kind": "ClusterRole", "name": "r"},
+	}
+	if err := client.ApplyRaw(context.Background(), "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/b", crb, "serendip"); err != nil {
+		t.Fatalf("ApplyRaw() = %v", err)
+	}
+	if gotPath != "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/b" || gotCT != "application/apply-patch+yaml" || gotQuery != "fieldManager=serendip&force=true" {
+		t.Errorf("request = %s %q ?%s, want an apply to the item path", gotPath, gotCT, gotQuery)
+	}
+	if ref, _ := gotBody["roleRef"].(map[string]any); ref["name"] != "r" {
+		t.Errorf("body = %v, want roleRef kept", gotBody)
+	}
+	if err := client.ApplyRaw(context.Background(), "/missing", crb, "serendip"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("404: err = %v, want ErrNotFound", err)
+	}
+	if err := client.ApplyRaw(context.Background(), "/conflict", crb, "serendip"); err == nil || errors.Is(err, ErrNotFound) {
+		t.Errorf("409: err = %v, want an unexpected-status error", err)
+	}
+}
+
 func TestClient_PostRaw(t *testing.T) {
 	var gotAuth, gotType, gotPath, gotBody string
 	client, _ := newTestServerClient(t, func(w http.ResponseWriter, r *http.Request) {

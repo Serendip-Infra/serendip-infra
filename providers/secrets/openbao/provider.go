@@ -27,6 +27,9 @@ type Provider struct {
 	unseal *unsealer
 	// enc caches EncryptionAtRest's cluster answer (encryptionCacheFor).
 	enc encryptionCache
+	// caCert is the PEM CA OpenBao's TLS certificate chains to, given to
+	// pods by SignIn; "" until OpenBao serves TLS (spec 036 T005).
+	caCert string
 }
 
 // NewProvider builds a Provider around client. Every Secret this
@@ -88,6 +91,21 @@ func (p *Provider) ReadValue(ctx context.Context, sec resource.Secret) (map[stri
 
 func (p *Provider) Delete(ctx context.Context, sec resource.Secret) error {
 	return p.retried(ctx, func() error { return p.client.DeleteSecret(ctx, DefaultKVMount, storageKey(sec)) })
+}
+
+var _ reconcile.SecretLocator = (*Provider)(nil)
+
+// ProviderPath is where sec's value lives, as an application reading it
+// itself names it (spec 036 plan decision 4): a location, never a value.
+// It's the path a workload's policy grants (workloadPolicy).
+func (p *Provider) ProviderPath(sec resource.Secret) string {
+	return valuePath(sec)
+}
+
+// valuePath is sec's value's logical path in OpenBao: what policies name
+// and what a client reads. The client escapes it again for a URL.
+func valuePath(sec resource.Secret) string {
+	return DefaultKVMount + "/data/" + storageKey(sec)
 }
 
 // notReady reports OpenBao being unavailable as the capability not being

@@ -8,8 +8,9 @@
 // ADR 0009 rejects it on the same transitive-dependency-weight grounds
 // providers/kubernetes rejected client-go (ADR 0008's sibling
 // reasoning). Client is a minimal, hand-rolled REST client covering
-// only health, init, unseal, and KV v2 read/write/delete -- the exact
-// surface this spec and spec 009 need, nothing more.
+// only health, init, unseal, KV v2 read/write/delete and, since spec 036,
+// Kubernetes auth (its config and roles) and ACL policies -- the exact
+// surface the specs need, nothing more.
 //
 // serendipd runs outside Kubernetes (same model as providers/
 // kubernetes since spec 002), so it never talks to OpenBao's
@@ -23,4 +24,8 @@
 // real Secret resource kind, SecretsProvider core interface, and
 // reconciler are spec 009's job, built on top of what this package
 // provides.
+//
+// Spec 036 adds workload access (workload.go): each Deployment identity
+// gets an ACL policy and a Kubernetes auth role (kubeauth.go), so its
+// pods sign in with their own ServiceAccount token.
 package openbao

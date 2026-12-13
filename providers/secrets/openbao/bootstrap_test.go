@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -29,6 +30,14 @@ type fakeBootstrapClient struct {
 	ensureKVv2MountCalled bool
 	ensureKVv2MountMount  string
 	ensureKVv2MountErr    error
+
+	ensureKubeAuthCalled bool
+	ensureKubeAuthErr    error
+}
+
+func (f *fakeBootstrapClient) EnsureKubernetesAuth(ctx context.Context) error {
+	f.ensureKubeAuthCalled = true
+	return f.ensureKubeAuthErr
 }
 
 func (f *fakeBootstrapClient) Health(ctx context.Context) (HealthStatus, error) {
@@ -167,6 +176,38 @@ func TestBootstrap_AlreadyInitializedAndUnsealed_CallsNeitherInitNorUnseal(t *te
 	}
 	if !client.ensureKVv2MountCalled {
 		t.Error("EnsureKVv2Mount was not called on the already-initialized-and-unsealed path -- it must run unconditionally so a prior partial failure can self-heal")
+	}
+	if !client.ensureKubeAuthCalled {
+		t.Error("EnsureKubernetesAuth was not called on the already-initialized-and-unsealed path -- it must run on every start")
+	}
+}
+
+// Kubernetes auth (spec 036) is set up after the KV mount, and its failure
+// fails Bootstrap so setup retries.
+func TestBootstrap_EnsureKubernetesAuth(t *testing.T) {
+	credPath := filepath.Join(t.TempDir(), "openbao-init.json")
+	buf, _ := json.Marshal(credentials{RootToken: "root", UnsealKey: "key"})
+	if err := os.WriteFile(credPath, buf, 0o600); err != nil {
+		t.Fatalf("seed credentials file: %v", err)
+	}
+
+	fresh := &fakeBootstrapClient{health: HealthStatus{Initialized: false}, initKeys: []string{"k"}, initToken: "t"}
+	if err := Bootstrap(context.Background(), fresh, filepath.Join(t.TempDir(), "new.json")); err != nil {
+		t.Fatalf("Bootstrap(fresh) = %v", err)
+	}
+	if !fresh.ensureKubeAuthCalled {
+		t.Error("EnsureKubernetesAuth not called on a fresh instance")
+	}
+
+	mountFails := &fakeBootstrapClient{health: HealthStatus{Initialized: true}, ensureKVv2MountErr: errors.New("mount")}
+	if err := Bootstrap(context.Background(), mountFails, credPath); err == nil || mountFails.ensureKubeAuthCalled {
+		t.Errorf("mount failure: err = %v, auth called = %v; want the error and no auth step", err, mountFails.ensureKubeAuthCalled)
+	}
+
+	authFails := &fakeBootstrapClient{health: HealthStatus{Initialized: true}, ensureKubeAuthErr: errors.New("simulated auth failure")}
+	err := Bootstrap(context.Background(), authFails, credPath)
+	if err == nil || !strings.Contains(err.Error(), "Kubernetes auth") {
+		t.Errorf("auth failure: err = %v, want it to name Kubernetes auth", err)
 	}
 }
 

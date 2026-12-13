@@ -283,23 +283,50 @@ const FieldManager = "serendip"
 // body is JSON, which is valid YAML for the apply-patch content type.
 // Returns ErrNotFound on a 404 (e.g. the parent namespace doesn't exist).
 func (c *Client) Apply(ctx context.Context, path string, obj Object, fieldManager string) (Object, error) {
-	q := url.Values{"fieldManager": {fieldManager}, "force": {"true"}}
-	resp, err := c.doWithContentType(ctx, http.MethodPatch, path+"?"+q.Encode(), obj, "application/apply-patch+yaml")
+	resp, err := c.applyRequest(ctx, path, obj, fieldManager)
 	if err != nil {
 		return Object{}, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
-		return Object{}, ErrNotFound
-	}
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
-		return Object{}, unexpectedStatus(resp)
-	}
 	var applied Object
 	if err := json.NewDecoder(resp.Body).Decode(&applied); err != nil {
 		return Object{}, fmt.Errorf("kubernetes: decode apply %s response: %w", path, err)
 	}
 	return applied, nil
+}
+
+// ApplyRaw is Apply for a kind with top-level fields Object doesn't model
+// (a ClusterRoleBinding's roleRef and subjects, a ServiceAccount's
+// automountServiceAccountToken). obj is any JSON-encodable value with
+// apiVersion, kind and metadata, and the same rules as Apply's obj. The
+// answer isn't decoded.
+func (c *Client) ApplyRaw(ctx context.Context, path string, obj any, fieldManager string) error {
+	resp, err := c.applyRequest(ctx, path, obj, fieldManager)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxRawBody))
+	return nil
+}
+
+// applyRequest sends a server-side apply and returns the answer only when
+// it succeeded; the caller closes its body.
+func (c *Client) applyRequest(ctx context.Context, path string, obj any, fieldManager string) (*http.Response, error) {
+	q := url.Values{"fieldManager": {fieldManager}, "force": {"true"}}
+	resp, err := c.doWithContentType(ctx, http.MethodPatch, path+"?"+q.Encode(), obj, "application/apply-patch+yaml")
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode == http.StatusNotFound {
+		resp.Body.Close()
+		return nil, ErrNotFound
+	}
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
+		defer resp.Body.Close()
+		return nil, unexpectedStatus(resp)
+	}
+	return resp, nil
 }
 
 // List fetches every object at a collection path (e.g.

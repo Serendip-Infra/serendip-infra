@@ -27,7 +27,8 @@ var ErrUnavailable = errors.New("openbao: unavailable")
 const DefaultKVMount = "secret"
 
 // Client is a minimal net/http-based REST client for OpenBao's HTTP
-// API -- health, init, unseal, and KV v2 read/write/delete only (see
+// API -- health, init, unseal, KV v2 read/write/delete, Kubernetes auth
+// and ACL policies only (see
 // doc.go for why this isn't the official SDK). baseURL is expected to
 // be a providers/kubernetes.Client.ProxyURL result in real usage, but
 // this package has no import on providers/kubernetes -- it just needs
@@ -300,6 +301,69 @@ func (c *Client) DeleteSecret(ctx context.Context, mount, path string) error {
 		return unexpectedStatus(resp)
 	}
 	return nil
+}
+
+// getJSON GETs path and decodes the answer into out. found is false on a
+// 404, with out untouched.
+func (c *Client) getJSON(ctx context.Context, path string, out any) (found bool, err error) {
+	resp, err := c.do(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return false, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return false, unexpectedStatus(resp)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return false, fmt.Errorf("openbao: decode GET %s response: %w", path, err)
+	}
+	return true, nil
+}
+
+// send makes a request whose answer carries nothing this package reads:
+// 200 or 204 is success, and so is a 404 on a DELETE (already gone).
+func (c *Client) send(ctx context.Context, method, path string, body any) error {
+	resp, err := c.do(ctx, method, path, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound && method == http.MethodDelete {
+		return nil
+	}
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		return unexpectedStatus(resp)
+	}
+	return nil
+}
+
+func policyPath(name string) string {
+	return "/v1/sys/policies/acl/" + url.PathEscape(name)
+}
+
+// ReadPolicy reads an ACL policy's text as it was written (OpenBao keeps
+// it verbatim); found is false when there's none.
+func (c *Client) ReadPolicy(ctx context.Context, name string) (text string, found bool, err error) {
+	var got struct {
+		Data struct {
+			Policy string `json:"policy"`
+		} `json:"data"`
+	}
+	found, err = c.getJSON(ctx, policyPath(name), &got)
+	return got.Data.Policy, found, err
+}
+
+// WritePolicy creates or replaces an ACL policy.
+func (c *Client) WritePolicy(ctx context.Context, name, text string) error {
+	return c.send(ctx, http.MethodPut, policyPath(name), map[string]string{"policy": text})
+}
+
+// DeletePolicy removes an ACL policy. A missing one counts as done.
+func (c *Client) DeletePolicy(ctx context.Context, name string) error {
+	return c.send(ctx, http.MethodDelete, policyPath(name), nil)
 }
 
 // unexpectedStatus embeds the response body verbatim (up to 4096

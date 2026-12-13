@@ -277,7 +277,64 @@ opt-in audit and the refresh settings).
     - the settings write: 403 without Owner, audited.
   - `serendip deployment update --help` shows the new flags.
 
-## T004: OpenBao: Kubernetes auth and workload access
+## T004: OpenBao: Kubernetes auth and workload access ✅
+
+**Done as** (2026-12-13):
+- **The deployer** (`deploy.go`).
+  - It adds the `openbao` ServiceAccount, which the StatefulSet now runs
+    as, and the `serendip-openbao-tokenreview` ClusterRoleBinding to
+    `system:auth-delegator`.
+  - `providers/kubernetes` gained `ApplyRaw`, because a binding's
+    `roleRef` and `subjects` don't fit `Object`. T007's ServiceAccount
+    (`automountServiceAccountToken`) uses it too.
+  - **Beyond the plan:** the readiness wait now waits for the rollout
+    (`observedGeneration`, `updatedReplicas`, `readyReplicas`). Before
+    this, a changed template let setup talk to the old pod as it
+    stopped.
+- **Setup.** `Bootstrap` calls `EnsureKubernetesAuth` (`kubeauth.go`)
+  after the KV mount, on every start. It turns the method on if it's off,
+  and writes the config (only `kubernetes_host`) when the read-back
+  differs. The comparison includes the CA, the reviewer JWT and the PEM
+  keys, so a hand edit is undone.
+- **`WorkloadAccessProvider`** (`workload.go`).
+  - One JSON ACL policy and one role per identity, named
+    `serendip-wl-<principalId>`. Each is read back and written only on a
+    difference, policy first. Delete removes the role, then the policy,
+    and missing objects count as done.
+  - A read grant is `read`; a read-write grant is `read`, `create`,
+    `update`. A grant never gives `delete`, `destroy` or `metadata/`.
+  - The role binds one ServiceAccount in one namespace, with audience
+    `serendip-secrets`, its own policy only, and tokens of 15 m (1 h at
+    most). Every other role field is pinned, because a role write keeps
+    the fields it leaves out.
+  - The "version" of the task's Do line is core's
+    `WorkloadAccessVersion` (T002). The provider has no version method.
+- **Beyond the plan** (`contract-guardian` findings, fixed):
+  - `SignIn` answers `ErrProviderNotReady` until it has OpenBao's CA, so
+    no pod gets an `https:` address before T005 serves TLS.
+  - A grant whose Secret path holds `{{` is refused (RP-204). OpenBao
+    reads it as a policy template that never matches the literal value,
+    as checked live.
+- **`ProviderPath`** (`provider.go`, `SecretLocator`):
+  `secret/data/<storageKey>`, the same path the policy grants.
+- **Facts** are in `VERSIONS.md` and `testdata/t004-api-shapes.txt`.
+  RP-203 (the one-time roll on the upgrade) and RP-204 are registered.
+- **Verified:**
+  - `go test ./providers/secrets/... ./providers/kubernetes/` passes, as
+    do `./cmd/...` and `./core/...`.
+  - Live on `serendip-t018` (`testdata/t004-live.txt`):
+    - OpenBao rolled once, about 11 s from stop to unsealed, and setup
+      passed on its first attempt.
+    - `bao auth list` shows `kubernetes/`, and OpenBao is unsealed.
+    - The real Provider's second `EnsureWorkloadAccess` wrote nothing.
+    - Real ServiceAccount tokens: the bound account reads and writes
+      only as granted (no delete, destroy or metadata delete), and
+      another account, another audience and an ungranted path are
+      refused.
+    - After the delete, an issued token reaches nothing and a new
+      sign-in fails.
+  - `contract-guardian` passed (six low findings: four fixed, one by
+    design, one informational).
 
 - **Do:**
   - **The deployer.** Add the `openbao` ServiceAccount and the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -38,21 +39,31 @@ const statefulSetPath = "/apis/apps/v1/namespaces/serendip-system/statefulsets/o
 type appliedObject struct {
 	path, fieldManager, force string
 	body                      kubernetes.Object
+	// raw is the body as sent, with fields Object doesn't model.
+	raw []byte
+}
+
+// rolledOutStatefulSet is a StatefulSet whose one Pod runs its current
+// template and is ready.
+var rolledOutStatefulSet = kubernetes.Object{
+	Metadata: kubernetes.ObjectMeta{Generation: 2},
+	Status:   json.RawMessage(`{"observedGeneration":2,"readyReplicas":1,"updatedReplicas":1}`),
 }
 
 // applyRecorder answers every apply by echoing the body, and every GET of
-// the StatefulSet as ready.
+// the StatefulSet as rolled out.
 func applyRecorder(t *testing.T, got *[]appliedObject) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == statefulSetPath:
-			json.NewEncoder(w).Encode(kubernetes.Object{Status: json.RawMessage(`{"readyReplicas":1}`)})
+			json.NewEncoder(w).Encode(rolledOutStatefulSet)
 		case r.Method == http.MethodPatch && r.Header.Get("Content-Type") == "application/apply-patch+yaml":
+			raw, _ := io.ReadAll(r.Body)
 			var body kubernetes.Object
-			json.NewDecoder(r.Body).Decode(&body)
-			*got = append(*got, appliedObject{path: r.URL.Path, fieldManager: r.URL.Query().Get("fieldManager"), force: r.URL.Query().Get("force"), body: body})
-			json.NewEncoder(w).Encode(body)
+			json.Unmarshal(raw, &body)
+			*got = append(*got, appliedObject{path: r.URL.Path, fieldManager: r.URL.Query().Get("fieldManager"), force: r.URL.Query().Get("force"), body: body, raw: raw})
+			w.Write(raw)
 		default:
 			t.Errorf("unexpected request %s %s (want only applies and the readiness GET)", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusInternalServerError)
@@ -60,7 +71,7 @@ func applyRecorder(t *testing.T, got *[]appliedObject) http.HandlerFunc {
 	}
 }
 
-func TestDeployer_Ensure_AppliesAllFiveInDependencyOrder(t *testing.T) {
+func TestDeployer_Ensure_AppliesAllSevenInDependencyOrder(t *testing.T) {
 	var got []appliedObject
 	if err := NewDeployer(newTestKubeClient(t, applyRecorder(t, &got))).Ensure(context.Background()); err != nil {
 		t.Fatalf("Ensure() = %v", err)
@@ -71,6 +82,8 @@ func TestDeployer_Ensure_AppliesAllFiveInDependencyOrder(t *testing.T) {
 		{"/api/v1/namespaces/serendip-system/configmaps/openbao-config", "ConfigMap"},
 		{"/api/v1/namespaces/serendip-system/persistentvolumeclaims/openbao-data", "PersistentVolumeClaim"},
 		{"/api/v1/namespaces/serendip-system/services/openbao", "Service"},
+		{"/api/v1/namespaces/serendip-system/serviceaccounts/openbao", "ServiceAccount"},
+		{"/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/serendip-openbao-tokenreview", "ClusterRoleBinding"},
 		{statefulSetPath, "StatefulSet"},
 	}
 	if len(got) != len(want) {
@@ -79,7 +92,7 @@ func TestDeployer_Ensure_AppliesAllFiveInDependencyOrder(t *testing.T) {
 	for i, w := range want {
 		a := got[i]
 		if a.path != w.path || a.body.Kind != w.kind {
-			t.Errorf("apply[%d] = %s (%s), want %s (%s) -- dependency order: namespace, ConfigMap/PVC, Service, StatefulSet", i, a.path, a.body.Kind, w.path, w.kind)
+			t.Errorf("apply[%d] = %s (%s), want %s (%s) -- dependency order: namespace, ConfigMap/PVC, Service, ServiceAccount, its binding, StatefulSet", i, a.path, a.body.Kind, w.path, w.kind)
 		}
 		if a.fieldManager != "serendip" || a.force != "true" {
 			t.Errorf("apply[%d] fieldManager=%q force=%q, want serendip/true", i, a.fieldManager, a.force)
@@ -97,9 +110,26 @@ func TestDeployer_Ensure_AppliesAllFiveInDependencyOrder(t *testing.T) {
 	if len(svc.Ports) != 1 || svc.Ports[0]["protocol"] != "TCP" {
 		t.Errorf("Service ports = %v, want one TCP port with protocol set", svc.Ports)
 	}
-	if !strings.Contains(string(got[4].body.Spec), `"image":"`+Image+`"`) ||
-		!strings.Contains(string(got[4].body.Spec), `"containerPort":8200,"protocol":"TCP"`) {
-		t.Errorf("StatefulSet spec missing image or protocol-keyed containerPort: %s", got[4].body.Spec)
+	if !strings.Contains(string(got[6].body.Spec), `"image":"`+Image+`"`) ||
+		!strings.Contains(string(got[6].body.Spec), `"containerPort":8200,"protocol":"TCP"`) {
+		t.Errorf("StatefulSet spec missing image or protocol-keyed containerPort: %s", got[6].body.Spec)
+	}
+
+	// OpenBao runs as its own ServiceAccount, which may review tokens and
+	// nothing more (spec 036 plan decision 4).
+	if !strings.Contains(string(got[6].body.Spec), `"serviceAccountName":"openbao"`) {
+		t.Errorf("StatefulSet spec doesn't run as the openbao ServiceAccount: %s", got[6].body.Spec)
+	}
+	var crb struct {
+		RoleRef  map[string]string   `json:"roleRef"`
+		Subjects []map[string]string `json:"subjects"`
+	}
+	json.Unmarshal(got[5].raw, &crb)
+	if crb.RoleRef["kind"] != "ClusterRole" || crb.RoleRef["name"] != "system:auth-delegator" || crb.RoleRef["apiGroup"] != "rbac.authorization.k8s.io" {
+		t.Errorf("binding roleRef = %v, want ClusterRole system:auth-delegator", crb.RoleRef)
+	}
+	if len(crb.Subjects) != 1 || crb.Subjects[0]["kind"] != "ServiceAccount" || crb.Subjects[0]["name"] != "openbao" || crb.Subjects[0]["namespace"] != "serendip-system" {
+		t.Errorf("binding subjects = %v, want only ServiceAccount serendip-system/openbao", crb.Subjects)
 	}
 	var cmData map[string]string
 	json.Unmarshal(got[1].body.Data, &cmData)
@@ -118,12 +148,12 @@ func TestDeployer_Ensure_RepeatIsIdenticalApply(t *testing.T) {
 			t.Fatalf("Ensure() = %v", err)
 		}
 	}
-	if len(got) != 10 {
-		t.Fatalf("applies = %d, want 10", len(got))
+	if len(got) != 14 {
+		t.Fatalf("applies = %d, want 14", len(got))
 	}
-	for i := range 5 {
-		a, b := got[i], got[i+5]
-		if a.path != b.path || string(a.body.Spec) != string(b.body.Spec) || string(a.body.Data) != string(b.body.Data) {
+	for i := range 7 {
+		a, b := got[i], got[i+7]
+		if a.path != b.path || string(a.raw) != string(b.raw) {
 			t.Errorf("repeat apply %d differs: %+v vs %+v", i, a, b)
 		}
 	}
@@ -145,7 +175,7 @@ func TestDeployer_Ensure_WaitsAcrossMultipleNotYetReadyPolls(t *testing.T) {
 				json.NewEncoder(w).Encode(kubernetes.Object{Status: json.RawMessage(`{"readyReplicas":0}`)})
 				return
 			}
-			json.NewEncoder(w).Encode(kubernetes.Object{Status: json.RawMessage(`{"readyReplicas":1}`)})
+			json.NewEncoder(w).Encode(rolledOutStatefulSet)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -161,6 +191,40 @@ func TestDeployer_Ensure_WaitsAcrossMultipleNotYetReadyPolls(t *testing.T) {
 	}
 	if polls != readyAfterPolls {
 		t.Errorf("polls = %d, want exactly %d (stop polling as soon as ready)", polls, readyAfterPolls)
+	}
+}
+
+// While a changed template rolls, readyReplicas still counts the old Pod:
+// Ensure waits until the controller has seen the new generation and the
+// one Pod is the updated one.
+func TestDeployer_Ensure_WaitsForTheRollout(t *testing.T) {
+	steps := []kubernetes.Object{
+		// The controller hasn't seen the new template yet.
+		{Metadata: kubernetes.ObjectMeta{Generation: 2}, Status: json.RawMessage(`{"observedGeneration":1,"readyReplicas":1,"updatedReplicas":1}`)},
+		// It has, and the old Pod still serves.
+		{Metadata: kubernetes.ObjectMeta{Generation: 2}, Status: json.RawMessage(`{"observedGeneration":2,"readyReplicas":1,"updatedReplicas":0}`)},
+		// The new Pod exists but isn't ready.
+		{Metadata: kubernetes.ObjectMeta{Generation: 2}, Status: json.RawMessage(`{"observedGeneration":2,"readyReplicas":0,"updatedReplicas":1}`)},
+		rolledOutStatefulSet,
+	}
+	polls := 0
+	client := newTestKubeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && r.URL.Path == statefulSetPath {
+			json.NewEncoder(w).Encode(steps[min(polls, len(steps)-1)])
+			polls++
+			return
+		}
+		json.NewEncoder(w).Encode(kubernetes.Object{})
+	})
+	d := NewDeployer(client)
+	d.waitReadyPollInterval = time.Millisecond
+	d.waitReadyTimeout = time.Second
+	if err := d.Ensure(context.Background()); err != nil {
+		t.Fatalf("Ensure() = %v", err)
+	}
+	if polls != len(steps) {
+		t.Errorf("polls = %d, want %d (done only once rolled out)", polls, len(steps))
 	}
 }
 

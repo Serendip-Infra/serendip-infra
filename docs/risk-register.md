@@ -223,6 +223,8 @@ purpose), **Closed** (fixed).
 | RP-200 | A secret file's 422 tells a Component or Deployment writer whether a Secret ID exists and is in reach, with no Secrets role | Information disclosure | Accepted | Spec 036 T003, 2026-12-13 |
 | RP-201 | Turning an identity on again is 409 until the old principal's clean-up is done (about one resync) | Usability | Accepted | Spec 036 T003, 2026-12-13 |
 | RP-202 | A gone workload principal's role assignments are removed by the reconciler, with one Approval decided by policy | Safety | Accepted | Spec 036 T003, 2026-12-13 |
+| RP-203 | Upgrading to spec 036 rolls OpenBao once; Secrets answer "not ready" until the new pod is unsealed | Availability | Accepted | Spec 036 T004, 2026-12-13 |
+| RP-204 | OpenBao policy syntax in a Secret's path: `*` and `+` widen only within the Secret's own prefix; `{{` is refused for workloads | Correctness, safety | Accepted | Spec 036 T004, 2026-12-13 |
 
 ---
 
@@ -5362,3 +5364,48 @@ The text below is the T013 record.
 - **Revisit:** if a removed assignment ever needs a person's decision,
   for example if principal IDs could be reused (they can't: each is a
   new UUIDv7).
+
+## RP-203 — Upgrading to spec 036 rolls OpenBao once
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-13 (spec 036
+  plan decision 4; built in T004).
+- **What:** the OpenBao StatefulSet gains `serviceAccountName: openbao`,
+  so the first `serendipd` start after the upgrade replaces OpenBao's pod.
+  The new pod starts sealed. The Secrets setup waits for the rollout to
+  finish (not just for a ready pod, which would be the old one), then
+  `Bootstrap` unseals it with the stored key. Until then Secret reads and
+  writes answer "not ready" (503), and running pods keep their spec 026
+  variables, which are cluster Secrets.
+- **Measured:** on `serendip-t018` (T004), about 11 s from the old pod
+  stopping to the new one unsealed, with setup passing on its first
+  attempt (`specs/036-workload-identity/testdata/t004-live.txt`). The
+  L480 figure comes in T014.
+- **Why:** Kubernetes auth reviews tokens with OpenBao's own
+  ServiceAccount token. The `default` account can't be given
+  `system:auth-delegator` without granting it to every pod in
+  `serendip-system`.
+- **Revisit:** if a later change rolls OpenBao again; one roll per
+  upgrade is the same cost as an image change.
+
+## RP-204 — OpenBao policy syntax in a Secret's path
+
+- **Kind:** correctness and safety. **Status:** Accepted, 2026-12-13
+  (spec 036 T004).
+- **What:** a workload's policy names each granted Secret's value path,
+  `secret/data/<Secret ID>/<path>`, and a Secret's path may hold
+  characters OpenBao's policies treat as syntax.
+  - A trailing `*` (prefix match) or a `+` segment (any one segment)
+    widens the rule, but only under that Secret's own ID, where no other
+    value lives. A Secret path has no empty, `.` or `..` segment, so it
+    can't climb out. The literal value still matches.
+  - `{{` makes the path a template, which never matches the literal value
+    (checked live in T004: the policy is accepted and the read refused).
+    The provider refuses such a grant, so the identity reports
+    `IdentityReady` False with the Secret's ID instead of a pod being
+    refused without a reason.
+- **Why:** OpenBao has no escape for these characters in policy paths,
+  and refusing them in every Secret's path would put one provider's
+  syntax into core's validation.
+- **Revisit:** if a Secret with `{{` in its path needs a workload; the
+  path could then be refused at the Secret's create when the Secrets
+  provider is OpenBao.

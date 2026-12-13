@@ -26,3 +26,26 @@ Detail: `specs/036-workload-identity/testdata/t001-*`.
   period (~90 s) is a floor below any poll interval. Worked on K8s 1.34 (kind) and 1.36 (K3s).
 - **Re-check on an upgrade:** the declarative-only audit rule, SIGHUP certificate reload, the CSI
   parameter names (`baoAddress` since provider 2.0.0) and the charts' providers directories.
+
+## Spec 036, T004 (2026-12-13)
+
+Checked on `serendip-t018`'s OpenBao 2.7.1 with a scratch auth mount and policies (since removed).
+Detail: `specs/036-workload-identity/testdata/t004-*`.
+
+- **`GET auth/<mount>/config`** returns `kubernetes_host`, `kubernetes_ca_cert`, `pem_keys`, `issuer`,
+  `disable_iss_validation`, `disable_local_ca_jwt` and `token_reviewer_jwt_set`. A config write replaces
+  every field (Serendip sends only the host).
+- **`GET auth/<mount>/role/<name>`** returns `bound_service_account_names`,
+  `bound_service_account_namespaces`, `bound_service_account_namespace_selector`, `audience` (a
+  string), `alias_name_source` and the token fields (`token_ttl` and `token_max_ttl` as seconds,
+  `token_bound_cidrs` as `[]`, `token_type` `"default"`, and OpenBao's `token_strictly_bind_ip`). A
+  role write changes only the fields it names, so Serendip sends all of them.
+- **Missing objects:** a role or policy GET is 404, and a DELETE succeeds anyway.
+- **ACL policies** are accepted in JSON form, and the text is stored verbatim (`data.policy`), so a
+  read-back compares as text. A policy with no paths (`{"path":{}}`) is accepted.
+- **Policy syntax in paths:** a trailing `*` still matches the literal value. A path with `{{ }}` is
+  accepted as a template and never matches the literal value, even for unknown template names
+  (RP-204).
+- **`GET sys/auth`** lists methods by path at the top level (`"kubernetes/"`), like `sys/mounts`.
+- **Re-check on an upgrade:** the role fields compared (a new field that widens access would need
+  adding to `kubernetesRole`), and how policy text is stored.
