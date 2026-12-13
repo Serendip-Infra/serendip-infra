@@ -15,6 +15,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/delivery"
+	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/jsonschema"
 	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -135,10 +136,11 @@ func deliveryOpening(d resource.Deployment, via delivery.Via, appID, projectID s
 }
 
 // changesDelivery reports whether a write of next over current asks for a
-// new deploy: its release or overrides differ (plan decision 13). Compared
-// as JSON, so an empty and an absent map are the same.
+// new deploy: its release, overrides or identity differ (plan decision 13;
+// an identity changes what the pods run as, spec 036). Compared as JSON,
+// so an empty and an absent map are the same.
 func changesDelivery(current, next resource.DeploymentSpec) (bool, error) {
-	if current.Release != next.Release {
+	if current.Release != next.Release || current.IdentityOn() != next.IdentityOn() {
 		return true, nil
 	}
 	a, err := json.Marshal(current.Overrides)
@@ -273,8 +275,8 @@ func (h *DeploymentHandler) admit(ctx context.Context, v workloadView, d resourc
 	return h.coherent(ctx, v, d, envID, current)
 }
 
-// coherent checks d's Environment, Component, Project, secret variables
-// and pipeline, and returns the context with the secret variables' checks
+// coherent checks d's Environment, Component, Project, secret variables,
+// secret files and pipeline, and returns the context with the secret variables' checks
 // in its policy evidence.
 func (h *DeploymentHandler) coherent(ctx context.Context, v workloadView, d resource.Deployment, envID string, current *resource.Deployment) (context.Context, error) {
 	var selfID string
@@ -316,6 +318,14 @@ func (h *DeploymentHandler) coherent(ctx context.Context, v workloadView, d reso
 	}
 	ctx, err = h.secretEnv.check(ctx, v, "overrides.secretEnv", d.Spec.Overrides.SecretEnv, was, func(context.Context) (string, error) { return projectID, nil })
 	if err != nil {
+		return ctx, err
+	}
+	var wasFiles *resource.SecretFiles
+	if current != nil {
+		wasFiles = current.Spec.Overrides.SecretFiles
+	}
+	if err := (secretFilesChecker{}).check(ctx, v, "overrides.secretFiles", d.Spec.Overrides.SecretFiles, wasFiles,
+		func(context.Context) (string, error) { return projectID, nil }); err != nil {
 		return ctx, err
 	}
 	all, err := v.deployments(ctx)
@@ -464,6 +474,10 @@ func (h *DeploymentHandler) Create(w http.ResponseWriter, r *http.Request) {
 	d.Metadata.ID = ""
 	d.Metadata.Relationships = resource.DeploymentRelationships(d.Spec)
 	d.Status = resource.DeploymentStatus{}
+	if d.Status.Identity, err = identityStatus(nil, d.Spec); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	created, err := h.writeDeployment(ctx, d, true, delivery.ViaWrite)
 	if err != nil {
 		h.fail(w, r, err)
@@ -510,6 +524,10 @@ func (h *DeploymentHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Metadata.Relationships = resource.DeploymentRelationships(d.Spec)
 	d.Status = current.Status
+	if d.Status.Identity, err = identityStatus(&current, d.Spec); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	opens, err := changesDelivery(current.Spec, d.Spec)
 	if err != nil {
 		h.fail(w, r, err)
@@ -526,6 +544,32 @@ func (h *DeploymentHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// identityStatus is the identity status a write of next over current
+// (nil on create) stores (specs/036 plan decision 1). Turning the
+// identity on makes a new workload principal ID here, so it's in the
+// write's answer, as Azure answers with principalId. Turning it off keeps
+// the ID: the reconciler clears it once everything the identity had is
+// removed (plan decision 8). Turning it on again before then is 409: the
+// old principal's clean-up still needs its ID, and a new one would orphan
+// it.
+func identityStatus(current *resource.Deployment, next resource.DeploymentSpec) (*resource.DeploymentIdentityStatus, error) {
+	var was *resource.DeploymentIdentityStatus
+	wasOn := false
+	if current != nil {
+		was, wasOn = current.Status.Identity, current.Spec.IdentityOn()
+	}
+	held := was != nil && was.PrincipalID != ""
+	switch {
+	case !next.IdentityOn() || (wasOn && held):
+		return was, nil
+	case held:
+		return nil, deployRefuse(http.StatusConflict, "conflict",
+			"the identity turned off before (principal %s) is still being removed; turn it on again once status.identity is empty", was.PrincipalID)
+	default:
+		return &resource.DeploymentIdentityStatus{PrincipalID: id.New()}, nil
+	}
 }
 
 // promoteBody names the Environment to promote to.

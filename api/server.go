@@ -683,6 +683,10 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
 	secretsStatusHandler{reporter: opts.secretsStatus}.Register(apiMux)
+	(&secretsSettingsHandler{
+		settings: sqlite.NewStore[resource.SecretsSettingsSpec, resource.SecretsSettingsStatus](db, resource.KindSecretsSettings).SetBus(bus),
+		mu:       &sync.Mutex{},
+	}).Register(apiMux)
 
 	NewGraphHandler(graph.NewSQLiteGraph(db)).Register(apiMux)
 	(&ApprovalHandler{
@@ -709,6 +713,13 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		directory:    opts.directory,
 		recordDenied: recordDeniedIn(db),
 		exists:       resourceExistsIn(db),
+		workload: func(ctx context.Context, principalID string) (sqlite.WorkloadPrincipal, error) {
+			return sqlite.LookupWorkload(ctx, db, principalID)
+		},
+		workloads: func(ctx context.Context) ([]sqlite.WorkloadPrincipal, error) {
+			return sqlite.ListWorkloadPrincipals(ctx, db)
+		},
+		ancestors: graph.NewSQLiteGraph(db).Ancestors,
 	}).Register(apiMux)
 	apiMux.HandleFunc("GET /v1/session", console.sessionHandler)
 	// Catch-all for anything under /v1/ that doesn't match a registered

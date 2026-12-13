@@ -131,6 +131,14 @@ const (
 	// Contributor's NotActions and decided at "/", so only an Owner at "/"
 	// holds it: the settings price every Project's costs.
 	ActionInsightsSettingsWrite = "serendip/insightssettings/write"
+	// ActionSecretsSettingsRead reads the Secrets capability's settings
+	// (spec 036: whether workloads' access is audited).
+	ActionSecretsSettingsRead = "serendip/secretssettings/read"
+	// ActionSecretsSettingsWrite changes them. It's outside
+	// serendip/secrets/*, so Secrets Officer doesn't hold it, in
+	// Contributor's NotActions and decided at "/", so only an Owner at "/"
+	// holds it: the audit covers every Project's workloads.
+	ActionSecretsSettingsWrite = "serendip/secretssettings/write"
 	// ActionExpensesWrite and ActionExpensesDelete enter and remove
 	// expenses (spec 030). Like the insights settings they're in
 	// Contributor's NotActions and decided at "/": an expense is the
@@ -207,11 +215,11 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings or expenses, or change nodes or topology plans.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes or topology plans.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
-				ActionInsightsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete,
+				ActionInsightsSettingsWrite, ActionSecretsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete,
 				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions},
 		}},
 	},

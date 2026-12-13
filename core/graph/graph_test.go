@@ -444,3 +444,76 @@ func TestBuildOwnedByComponent(t *testing.T) {
 		t.Errorf("Descendants(component) = %v, %v; want the Build", got, err)
 	}
 }
+
+// Spec 036: "has-access-to" edges follow a workload's role assignments,
+// kept by SyncAccessEdges alone. A resource's own SyncEdges neither
+// clears nor writes them, and they never count as dependencies.
+func TestSyncAccessEdges(t *testing.T) {
+	ctx := context.Background()
+	db := newTestDB(t)
+	dep := ref(resource.KindDeployment, "dep-1")
+	comp := ref(resource.KindComponent, "comp-1")
+	secret := ref(resource.KindSecret, "secret-1")
+	project := ref(resource.KindProject, "project-1")
+
+	access := func() []graph.ResourceRef {
+		t.Helper()
+		rows, err := db.QueryContext(ctx, `SELECT to_kind, to_id FROM edges WHERE edge_type = ? AND from_id = ? ORDER BY to_kind, to_id`, string(resource.EdgeHasAccessTo), dep.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []graph.ResourceRef
+		for rows.Next() {
+			var r graph.ResourceRef
+			if err := rows.Scan(&r.Kind, &r.ID); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, r)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	deps := []resource.Relationship{{Type: resource.EdgeDependsOn, TargetKind: comp.Kind, TargetID: comp.ID}}
+
+	if err := graph.SyncEdges(ctx, db, dep, nil, deps); err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.SyncAccessEdges(ctx, db, dep, []graph.ResourceRef{project, secret}); err != nil {
+		t.Fatal(err)
+	}
+	// The resource's own sync, even one naming an access edge, leaves
+	// them as they are.
+	withAccess := append(slices.Clone(deps), resource.Relationship{Type: resource.EdgeHasAccessTo, TargetKind: comp.Kind, TargetID: comp.ID})
+	if err := graph.SyncEdges(ctx, db, dep, nil, withAccess); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := access(), []graph.ResourceRef{project, secret}; !slices.Equal(got, want) {
+		t.Fatalf("after SyncEdges: access edges %v, want %v", got, want)
+	}
+	if users, err := graph.Dependents(ctx, db, secret); err != nil || len(users) != 0 {
+		t.Fatalf("Dependents(secret) = %v, %v: an access edge isn't a dependency", users, err)
+	}
+	if radius, err := graph.BlastRadius(ctx, db, secret); err != nil || !slices.Contains(radius, dep) {
+		t.Fatalf("BlastRadius(secret) = %v, %v: want the Deployment with access", radius, err)
+	}
+
+	// A new set replaces the old one; an empty set removes them all.
+	if err := graph.SyncAccessEdges(ctx, db, dep, []graph.ResourceRef{secret}); err != nil {
+		t.Fatal(err)
+	}
+	if got := access(); !slices.Equal(got, []graph.ResourceRef{secret}) {
+		t.Fatalf("after replacing: %v", got)
+	}
+	if err := graph.SyncAccessEdges(ctx, db, dep, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := access(); len(got) != 0 {
+		t.Fatalf("after clearing: %v", got)
+	}
+	if got, err := graph.Dependencies(ctx, db, dep); err != nil || !slices.Equal(got, []graph.ResourceRef{comp}) {
+		t.Fatalf("Dependencies(dep) = %v, %v: the depends-on edge must stay", got, err)
+	}
+}

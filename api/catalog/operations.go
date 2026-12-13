@@ -131,7 +131,7 @@ var (
 		{Name: "prefix", In: InField, Description: "Put before each Component's name, such as shop-"},
 		{Name: "environment", In: InField, Description: "ID of an Environment to deploy the new Components to, with the latest release"},
 	}
-	principalTypes = []string{"person", "group", "agent", "apiKey"}
+	principalTypes = []string{"person", "group", "agent", "apiKey", "workload"}
 	scopeParam     = Param{Name: "scope", In: InQuery,
 		Description: `A scope: "/" or "Kind/id", such as "Project/0190…"`}
 )
@@ -177,9 +177,22 @@ func crud(k kind) []Operation {
 	if path, ok := secretEnvPath[k.Name]; ok {
 		for _, i := range []int{2, 3} {
 			ops[i].Params = append(ops[i].Params, secretEnvParams...)
-			ops[i].edit = secretEnvEdit(path)
+			ops[i].edit = workloadEdit(k.Name)
 			ops[i].Summary += ". Secret variables are spec." + strings.Join(path, ".") +
 				`: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value`
+		}
+	}
+	// Secret files and the identity (spec 036).
+	if path, ok := secretFilesPath[k.Name]; ok {
+		for _, i := range []int{2, 3} {
+			ops[i].Params = append(ops[i].Params, secretFilesParams...)
+			ops[i].edit = workloadEdit(k.Name)
+			ops[i].Summary += ". Secret files are spec." + strings.Join(path, ".") +
+				`: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret`
+			if k.Name == "Deployment" {
+				ops[i].Params = append(ops[i].Params, identityParam)
+				ops[i].Summary += `. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments`
+			}
 		}
 	}
 	return ops
@@ -483,6 +496,15 @@ var operations = func() []Operation {
 		Operation{Name: "secrets_status", CLI: []string{"secrets", "status"}, MCP: true,
 			Summary: "Whether the Secrets capability is ready, and whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason. Names no Secret or value",
 			Method:  "GET", Path: "/v1/secrets/status", Hints: Hints{ReadOnly: true}},
+		// Spec 036's secrets settings, a singleton at / like the AI
+		// settings.
+		Operation{Name: "secrets_settings_get", CLI: []string{"secrets", "settings", "get"}, MCP: true,
+			Summary: "The Secrets capability's settings: whether workloads' reads and writes of Secret values through their identities are audited (workloadAudit). Defaults while nobody has set them",
+			Method:  "GET", Path: "/v1/secrets/settings", Hints: Hints{ReadOnly: true}},
+		Operation{Name: "secrets_settings_update", CLI: []string{"secrets", "settings", "set"},
+			Summary: "Turn the audit of workloads' Secret access on or off (--workload-audit true or false), or set the settings from a document. A field left out is off. The entries go to the Secrets provider's log, and to the logs package when it's installed. Only an Owner at /",
+			Method:  "PUT", Path: "/v1/secrets/settings", Params: []Param{resourceBody, workloadAuditParam},
+			Hints: Hints{Idempotent: true}, edit: workloadAuditEdit},
 	)
 	ops = append(ops, alertingOperations()...)
 	for i := range ops {

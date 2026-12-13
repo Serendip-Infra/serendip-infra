@@ -181,7 +181,69 @@ opt-in audit and the refresh settings).
   - `bash .claude/scripts/check-imports.sh` and `contract-guardian` are
     clean.
 
-## T003: API: identity, secret files, workload assignments, settings
+## T003: API: identity, secret files, workload assignments, settings ✅
+
+**Done as** (2026-12-13):
+- **The identity.** `identityStatus` (`api/deployment_handler.go`) makes
+  a new principal ID when a create or update turns the identity on, so
+  it's in that write's answer. Turning it off keeps the ID for the
+  clean-up. **Beyond the plan:** turning it on again before the clean-up
+  has cleared `status.identity` is 409, naming the old principal
+  (RP-201); a new ID then would orphan the old one's objects. An
+  identity change opens a delivery record, like an overrides change.
+- **Secret files.** `secretFilesChecker` (`api/secretfiles_check.go`)
+  checks newly named Secrets for existence and reach (422), with no 403,
+  on Components (`admit`) and Deployments (`coherent`), so templates get
+  it too. RP-200 records what its 422 tells a writer.
+- **Workload assignments.** After `CheckAssign` (400 for another role,
+  403 audited without User Access Administrator), `workloadReach` gives
+  422 for a principal that isn't a Deployment's live identity and for a
+  scope out of reach (RP-199).
+- **The `has-access-to` edge.**
+  - The generic store keeps it in the assignment's own transaction
+    (`syncAccess` in `core/store/sqlite/store.go`, for role assignments
+    only).
+  - It redraws the Deployment's edges from the principal's
+    assignments, so two roles at one scope are one edge and deleting
+    one keeps it. "/" has no edge.
+  - `graph.SyncEdges` now leaves these edges alone, and
+    `graph.SyncAccessEdges` keeps them.
+- **The clean-up.** `sqlite.DeleteAssignmentsToPrincipal` removes a
+  principal's assignments in one transaction. It records one Approval
+  decided by policy, like Alert retention, and audits each removal
+  (RP-202). T006's reconciler calls it.
+- **The directory.** `GET /v1/authorization/principals?type=workload`
+  (and with no type) lists the Deployments whose identity is on, as
+  "<component> in <environment>" with `deployment`, filtered to those
+  the caller may read (`sqlite.ListWorkloadPrincipals`).
+- **The settings.**
+  - `GET` and `PUT /v1/secrets/settings` (`api/secrets_settings.go`):
+    a singleton at "/" like the insights settings, audited by the store.
+  - The new actions `serendip/secretssettings/read|write` sit outside
+    `serendip/secrets/*`, so Secrets Officer doesn't reach them. The
+    write is in Contributor's NotActions, so only an Owner at "/" holds
+    it.
+- **The catalog.**
+  - The `workload` principal type.
+  - `--secret-file`, `--remove-secret-file` and `--secret-files-path` on
+    components and deployments, and `--identity` on deployments. All
+    are CLI-only like `--secret-env`, through one `workloadEdit`.
+  - `secrets settings get|set` with `--workload-audit`. Its PUT isn't on
+    MCP (an Owner at "/" changes it).
+  - Two rows in `docs/cli-and-mcp.md`'s reference (the rest is T015).
+- **Tests:**
+  - `api/spec036_api_test.go`: the principal ID, off/409/on with a new
+    ID, 400/422/403 for assignments, edges written and removed,
+    secret files without a Secrets role, the directory, the settings.
+  - `core/graph` `TestSyncAccessEdges`.
+  - `core/store/sqlite` `TestWorkloadPrincipals`.
+  - `api/catalog/secretfiles_test.go`.
+  - The policy table test.
+- **Verified:** `go test ./api/... ./core/... ./cmd/...` passes. The
+  import check is clean. `serendip deployments update --help` shows
+  `--identity`, `--secret-file`, `--remove-secret-file` and
+  `--secret-files-path`. The `contract-guardian` review passed, with no
+  changes needed.
 
 - **Do:**
   - **Deployment create and update.** Make a new principal ID when the

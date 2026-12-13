@@ -321,6 +321,12 @@ func routeTable() map[string]rule {
 		// Platform-wide: whether the cluster encrypts Secrets at rest
 		// (spec 026). It names no Secret and no value.
 		"GET /v1/secrets/status": {action: action(resource.KindSecret, "read"), target: targetRoot},
+		// The Secrets capability's settings (spec 036): a singleton at "/",
+		// written only by an Owner there, as Contributor's NotActions hold
+		// the write back and Secrets Officer's serendip/secrets/* doesn't
+		// reach it.
+		"GET /v1/secrets/settings": {action: policy.Action{Name: policy.ActionSecretsSettingsRead}, target: targetRoot},
+		"PUT /v1/secrets/settings": {action: policy.Action{Name: policy.ActionSecretsSettingsWrite}, target: targetRoot},
 	}
 	maps.Copy(t, alertingRoutes())
 	maps.Copy(t, templateRoutes())

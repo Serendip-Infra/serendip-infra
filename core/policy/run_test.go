@@ -233,6 +233,12 @@ func TestAIDiagnosisActionsByRole(t *testing.T) {
 		{policy.OwnerRoleID, policy.ActionInsightsSettingsWrite, true},
 		{policy.OwnerRoleID, policy.ActionExpensesWrite, true},
 		{policy.OwnerRoleID, policy.ActionExpensesDelete, true},
+		// Spec 036: the secrets settings are Owner-only to write, and
+		// Secrets Officer's serendip/secrets/* doesn't reach them.
+		{policy.ReaderRoleID, policy.ActionSecretsSettingsRead, true},
+		{policy.ContributorRoleID, policy.ActionSecretsSettingsWrite, false},
+		{policy.SecretsOfficerRoleID, policy.ActionSecretsSettingsWrite, false},
+		{policy.OwnerRoleID, policy.ActionSecretsSettingsWrite, true},
 	} {
 		if got := policy.Allows(roles[tt.role].Permissions, policy.Action{Name: tt.action}); got != tt.want {
 			t.Errorf("%s: %s = %v, want %v", roles[tt.role].RoleName, tt.action, got, tt.want)

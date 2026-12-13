@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -305,6 +306,9 @@ func (s *Store[S, St]) createTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 	if err := graph.SyncEdges(ctx, tx, ref, r.Metadata.OwnerRefs, r.Metadata.Relationships); err != nil {
 		return fail(err)
 	}
+	if err := s.syncAccess(ctx, tx, r.Spec); err != nil {
+		return fail(err)
+	}
 
 	afterJSON, err := json.Marshal(r)
 	if err != nil {
@@ -448,6 +452,9 @@ func (s *Store[S, St]) updateTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 	if err := graph.SyncEdges(ctx, tx, ref, r.Metadata.OwnerRefs, r.Metadata.Relationships); err != nil {
 		return fail(err)
 	}
+	if err := s.syncAccess(ctx, tx, before.Spec, r.Spec); err != nil {
+		return fail(err)
+	}
 
 	after, err := scanResource[S, St](tx.QueryRowContext(ctx, `
 		SELECT id, name, labels, owner_refs, relationships, spec, status,
@@ -563,6 +570,9 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	if err := graph.DeleteEdgesFor(ctx, tx, ref); err != nil {
 		return err
 	}
+	if err := s.syncAccess(ctx, tx, before.Spec); err != nil {
+		return err
+	}
 
 	now := time.Now().UTC()
 	if err := writeAudit(ctx, tx, audit.Record{
@@ -604,6 +614,28 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	}
 	s.publish(event.EventDeleted, resourceID, actor, now)
 	s.publishKind(approvalEvent.Type, approvalEvent.Kind, approvalEvent.ID, approvalEvent.Actor, now)
+	return nil
+}
+
+// syncAccess keeps the "has-access-to" edges of each workload principal a
+// role assignment write names (spec 036 plan decision 9), in the write's
+// transaction: specs are the assignment before and after. Other kinds
+// have none.
+func (s *Store[S, St]) syncAccess(ctx context.Context, tx *sql.Tx, specs ...S) error {
+	if s.kind != resource.KindRoleAssignment {
+		return nil
+	}
+	var done []string
+	for _, sp := range specs {
+		a, ok := any(sp).(resource.RoleAssignmentSpec)
+		if !ok || a.Principal.Type != resource.PrincipalWorkload || slices.Contains(done, a.Principal.ID) {
+			continue
+		}
+		done = append(done, a.Principal.ID)
+		if err := syncWorkloadAccess(ctx, tx, a.Principal.ID); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

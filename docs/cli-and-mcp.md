@@ -713,6 +713,8 @@ tools.
 | `serendip secrets delete <id>` | `secrets_delete` | `DELETE /v1/secrets/{id}` | Delete a Secret. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip secrets get <id>` | `secrets_get` | `GET /v1/secrets/{id}` | Get one Secret |
 | `serendip secrets list` | `secrets_list` | `GET /v1/secrets` | List secrets the caller may read |
+| `serendip secrets settings get` | `secrets_settings_get` | `GET /v1/secrets/settings` | The Secrets capability's settings: whether workloads' reads and writes of Secret values through their identities are audited (workloadAudit). Defaults while nobody has set them |
+| `serendip secrets settings set` | — | `PUT /v1/secrets/settings` | Turn the audit of workloads' Secret access on or off (`--workload-audit true` or `false`), or set the settings from a document. Only an Owner at / |
 | `serendip secrets status` | `secrets_status` | `GET /v1/secrets/status` | Whether the Secrets capability is ready, and whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason. Names no Secret or value |
 | `serendip secrets value get <id>` | `secrets_read_value` (value) | `GET /v1/secrets/{id}/value` | Read a Secret's value. Needs the secrets value data permission |
 | `serendip secrets update <id>` | `secrets_update` | `PUT /v1/secrets/{id}` | Replace a Secret's spec (send the version read, for a conflict check) |

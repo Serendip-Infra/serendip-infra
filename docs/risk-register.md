@@ -219,6 +219,10 @@ purpose), **Closed** (fixed).
 | RP-196 | A plan's join that failed waits 5 more minutes for the cluster to show the machine before its step fails | Availability | Accepted | Spec 031 T028 (F10), 2026-12-12 |
 | RP-197 | `AddressChanged` compares the agent's reported addresses with the cluster's, so an address the agent doesn't report could read as a change | Correctness | Accepted | Spec 031 T028 (F9), 2026-12-12 |
 | RP-198 | No plan promotes workers that already joined: HA needs a worker removed and joined again | Operations | Accepted | Spec 031 T028 (F7), 2026-12-12 |
+| RP-199 | A workload's role assignments are cut to its Project's reach, narrower than Azure's management-group inheritance | Authorization | Accepted | Spec 036 T003, 2026-12-13 |
+| RP-200 | A secret file's 422 tells a Component or Deployment writer whether a Secret ID exists and is in reach, with no Secrets role | Information disclosure | Accepted | Spec 036 T003, 2026-12-13 |
+| RP-201 | Turning an identity on again is 409 until the old principal's clean-up is done (about one resync) | Usability | Accepted | Spec 036 T003, 2026-12-13 |
+| RP-202 | A gone workload principal's role assignments are removed by the reconciler, with one Approval decided by policy | Safety | Accepted | Spec 036 T003, 2026-12-13 |
 
 ---
 
@@ -5288,3 +5292,73 @@ The text below is the T013 record.
   asked for. The proposed Node pools spec (`PRD.md`) covers it.
 - **Revisit:** with the Node pools spec, or sooner if a real install
   needs it.
+
+## RP-199 — A workload's role assignments are cut to its Project's reach
+
+- **Kind:** authorization. **Status:** Accepted, 2026-12-13 (spec 036
+  plan decision 2, the user's choice; built in T003).
+- **What:** a `workload` principal may hold Secrets User or Secrets
+  Officer only at `/`, at its Deployment's Project, inside it, or at a
+  scope on the Project's path above it. Anywhere else is 422. What an
+  assignment above the Project covers is cut to Secrets at that scope
+  and in the Deployment's own Project, never another Project's.
+- **Why:** it's the reach rule of spec 026's secret variables, and
+  Microsoft's Key Vault guidance (a vault per application per
+  environment, roles at the vault). A Project is the nearest thing to a
+  vault.
+- **The cost:** it's narrower than an Azure assignment at a management
+  group, which covers every vault below it. The docs must say so.
+- **Revisit:** if shared Secrets across Projects are asked for; a
+  user-assigned identity (proposed spec) is the likelier answer.
+
+## RP-200 — A secret file's 422 tells a writer that a Secret ID exists
+
+- **Kind:** information disclosure. **Status:** Accepted, 2026-12-13
+  (spec 036 T003).
+- **What:** naming a Secret in a secret file needs no Secrets role from
+  the person (spec 036 item 8): the Deployment's identity reads the
+  value, and its role assignment decides. So a person who can write a
+  Component or a Deployment learns from the 422s whether a Secret ID
+  they name exists and whether it's in their Project's reach. Spec 026's
+  variables decide the value-read permission first, so they don't leak
+  this.
+- **Why accepted:** IDs are server-chosen UUIDv7s, so they're not
+  guessed; the answer names no Secret and no value; and the person must
+  already know the ID. Azure's SecretProviderClass is the same: naming a
+  vault secret needs nothing.
+- **Revisit:** if Secret IDs ever become guessable or are shown to
+  people who can't read the Secret.
+
+## RP-201 — Turning an identity on again waits for the old one's clean-up
+
+- **Kind:** usability. **Status:** Accepted, 2026-12-13 (spec 036
+  T003).
+- **What:** turning a Deployment's identity off keeps its principal ID
+  in `status.identity` until the reconciler has removed its role
+  assignments and its cluster and Secrets-provider objects (plan
+  decision 8). Turning it on again before then is 409, naming the old
+  principal; it works once `status.identity` is empty, normally within
+  one resync (30 s).
+- **Why:** the clean-up finds what to remove by the old principal's ID.
+  A new ID in its place would orphan the old OpenBao role and the old
+  assignments.
+- **Revisit:** if the wait is a problem in practice; the status could
+  then keep a list of principals pending removal.
+
+## RP-202 — Removing a gone principal's assignments is approved by policy
+
+- **Kind:** safety (constitution 5). **Status:** Accepted, 2026-12-13
+  (spec 036 plan decision 8; built in T003).
+- **What:** when a workload identity is turned off or its Deployment is
+  deleted, `sqlite.DeleteAssignmentsToPrincipal` removes every role
+  assignment made to it, in one transaction, as the reconciler. It
+  records one Approval decided by policy, Executed at once, naming the
+  removed assignments, like Alert retention (RP-071), and audits each
+  removal with that Approval in its decision.
+- **Why:** the principal no longer exists, so the assignments grant
+  nothing; leaving them would be debris ("Identity not found" in
+  Azure). The act a person took, turning the identity off or deleting
+  the Deployment, went through its own write or Approval.
+- **Revisit:** if a removed assignment ever needs a person's decision,
+  for example if principal IDs could be reused (they can't: each is a
+  new UUIDv7).
