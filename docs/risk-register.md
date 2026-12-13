@@ -244,7 +244,7 @@ purpose), **Closed** (fixed).
 | RP-221 | A brief mount failure can show as MountFailed | Status accuracy | Accepted | Spec 036 T009, 2026-12-13 |
 | RP-222 | A changed file reference reaches running pods by refresh, not a roll | Behaviour | Accepted | Spec 036 T009, 2026-12-13 |
 | RP-223 | Who wrote a value outside Serendip is inferred: "workload" on a Secret some identity may write, unknown otherwise | Honesty of status | Accepted | Spec 036 T010, 2026-12-13 |
-| RP-224 | Every value version Serendip didn't record counts as a write and rolls the value's users; the upgrade records a baseline | Behaviour | Decided | Spec 036 T010, 2026-12-13 |
+| RP-224 | Every value version Serendip didn't record counts as a write and rolls the value's users; the upgrade records a baseline | Behaviour | Decided | Spec 036 T010, 2026-12-13 (confirmed by the user) |
 
 ---
 
@@ -5857,7 +5857,7 @@ The text below is the T013 record.
 ## RP-224 — Every value version Serendip didn't record counts as a write
 
 - **Kind:** behaviour. **Status:** Decided, 2026-12-13 (spec 036 T010; a
-  change to plan decision 14).
+  change to plan decision 14, confirmed by the user the same day).
 - **What:** each pass reads a Secret's value version (OpenBao's KV
   metadata, no value) instead of checking that the value exists: one
   GET either way. Any version other than the one Serendip recorded is a

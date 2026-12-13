@@ -602,8 +602,8 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
   `data/` path (decision 4).
 - **Serendip notices the write.** `SecretReconciler` reads KV v2's
   `current_version` from the Secret's `metadata/` path each resync, for
-  every Secret (amended by T010: the plan said only those some workload
-  may write).
+  every Secret (amended by T010 and confirmed by the user, 2026-12-13:
+  the plan said only those some workload may write).
   - The read replaces the existence check, so it adds no GET, and no
     value reaches `serendipd`. Writability decides only the writer's
     label.
