@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T006 done, T007 next)
+Last updated: 2026-12-13 (spec 036 T001–T007 done, T008 next)
 
 ## Current phase
 
@@ -64,15 +64,26 @@ file-refresh settings.
     the new `ApprovalRef.principalId`.
   - `serendipd` shares one policy engine between the API and the
     reconciler (`api.WithPolicyEngine`).
-  - Until T007, OpenChoreo answers `ErrIdentityUnsupported`, so an
-    identity shows `Unsupported`.
   - RP-209 to RP-211 are registered.
-- **T007 (OpenChoreo: ServiceAccount, the component type, the pod
-  side) is next.** It's the first live task since T005. The dev
-  `serendipd` (PID 8636) still runs T005's build, so restart it on
-  T007's build first: the user types `!pwsh -File
-  scripts/dev-up.ps1 -Restart`, because a backslash path is lost in
-  bash.
+- **T007 is done** (#539): the pod side in the OpenChoreo provider.
+  - A `<component>-identity` ServiceAccount and the
+    `serendip-secrets-ca` CA in the data-plane namespace.
+  - The component type's reserved `serendipIdentity` property and the
+    pod fields.
+  - A SecretProviderClass, which T009 wires up.
+  - Clean-up by label, which also sweeps CAs.
+  - **Found live:** T001's `serviceAccountName: "default"` would have
+    rolled every existing Deployment. Both ServiceAccount fields are now
+    set together and omitted together (RP-212).
+  - **In core:** `SignIn` gains `CACertFileEnv` and `PodLabels`, and the
+    observation gains `ReleaseLacksOnlyIdentity`.
+  - Live on kind: criteria 1, 2, 3, 9 (the identity's part) and 11
+    pass, and the upgrade rolled nothing. RP-212 to RP-214. Evidence is
+    in `testdata/t007-*`, and the in-pod probe is `t007-probe.sh`.
+- **T008 (the `secretfiles` package and its settings) is next.** It's
+  live, so check first whether packages take settings yet (plan decision
+  6). The dev `serendipd` (PID 7668) runs T007's build. The CLI is
+  signed in, and `D:\t036\serendip.exe` is a current CLI.
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
   `userContentEdits`, with only T005's changes. The memory now says to
