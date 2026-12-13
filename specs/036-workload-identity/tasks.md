@@ -1,8 +1,7 @@
 # Tasks: Spec 036, Workload identity
 
-Status: Draft 2, 2026-12-13. Waiting for the user's approval with
-`plan.md`. It adds TLS, workload writes, the opt-in audit and the
-refresh settings.
+Status: Approved, 2026-12-13 (Draft 2: TLS, workload writes, the
+opt-in audit and the refresh settings).
 
 - **[P]** means the task can run in parallel with the task before it.
 - **[A]** means a subagent can do it.

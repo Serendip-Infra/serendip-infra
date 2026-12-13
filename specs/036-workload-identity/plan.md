@@ -1,6 +1,6 @@
 # Plan: Spec 036, Workload identity
 
-Status: Draft 2, 2026-12-13. Waiting for the user's approval.
+Status: Approved, 2026-12-13 (Draft 2).
 - Decisions 13–15 are new: TLS, workload writes and the opt-in
   audit.
 - Decision 6 gains the refresh settings.
