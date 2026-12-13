@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-12-11.
+Last updated: 2026-12-13.
 
 ## Built (Serendip's own code)
 
@@ -166,12 +166,19 @@ Last updated: 2026-12-11.
 | client-go's `drain` package or `kubectl drain` | The Compute provider's own eviction pass | A dependency or a host binary for a few REST calls (above) | Spec 031 T017 |
 | Keeping K3s's bundled Traefik (ADR 0011's original choice), or letting its `traefik-crd` chart own the Gateway API definitions | Traefik off; Serendip the definitions' only owner | Two owners: whichever went first won, so an install was down to timing (bug #515), and a K3s upgrade could move the definitions under kgateway. Traefik also served nothing here, at 20–24 MiB idle | Spec 037, ADR 0011 amendment |
 | A new migration mechanism (a one-off job or a dedicated reconciler) for removing it | A topology plan with a new goal | Spec 031's plans already give a person's approval, one checked step at a time, a safe stop and every interface | Spec 037 plan decision 1 |
+| Porting floci-az's emulated services (Blob, Queue, Table, Cosmos, Key Vault, Search, Service Bus) to Go | Mature open-source engines through their operators, reached over open protocols | They're home-made stores built for tests: a database engine of our own (constitution 10), young (2026), and about 70k lines to maintain | `docs/roadmap-after-ga.md` (2026-12-13) |
+| Azure Resource Manager compatibility (so `azurerm`, `az` and Bicep target Serendip) | Serendip's own Terraform/OpenTofu provider | A large Azure API that changes all the time, followed forever; floci needed a whole test suite just to keep `azurerm` working | `docs/roadmap-after-ga.md` (2026-12-13) |
+| Azure data-plane APIs (Blob, Key Vault, Service Bus) over mature engines | Standard drivers and open protocols (S3, PostgreSQL, Redis, AMQP or NATS) | Apps use standard clients, which also run on AWS, Azure and GCP (the user, 2026-12-13) | `docs/roadmap-after-ga.md` |
+| Knative Serving for scaling packages to zero on edge-1 | Start, stop and auto-stop first; KEDA's HTTP add-on or Sablier only if waking on request is needed | Too heavy for edge-1 | `docs/roadmap-after-ga.md`, item 2 |
 
 ## Open (decided later)
 
 | Question | Options | Where |
 |---|---|---|
 | Keeping secret values out of the cluster store (RP-096) | OpenBao's CSI provider as an opt-in file mount (a package, cost measured), and the application fetching with its own workload identity; the agent injector is unlikely (a sidecar per pod) | Spec 036 (workload identity, #382), ADR 0024 |
+| Azure Policy for Serendip's kinds (after GA) | Port floci-az's evaluator to Go, about 3k lines, MIT, with its notice kept; or OPA/Rego (heavier, and unfamiliar to Azure users) | `docs/roadmap-after-ga.md`, item 6 |
+| Engines for the after-GA capabilities | Object storage: Garage or SeaweedFS. Messaging: NATS JetStream or RabbitMQ. Cache: Valkey. Database: CloudNativePG, with OpenBao issuing short-lived users. All measured on the L480 in each spec | `docs/roadmap-after-ga.md`, items 3 to 5 |
+| floci-az as an optional dev/test package | In-process services only, one per non-production Environment, kept inside the cluster; kubedock for its container-backed services, after a POC | `docs/roadmap-after-ga.md`, item 7 |
 | HolmesGPT (CNCF sandbox, Apache-2.0) as an external runner | A proof of concept once a GPU can run it; it would fill in the Investigation through the API like any agent | Later (the user's call, 2026-11-29; ADR 0027) |
 | Hosted, billed endpoints (and the Anthropic API protocol) for the built-in runner | Any OpenAI-compatible endpoint can be connected by hand today, untested; tested when API billing is no longer deferred | Spec 029 "Out", ADR 0027 |
 | An external Ticketing provider, beside native Incidents | cs-tools' entity-service (WSO2's ServiceNow replacement, REST over PostgreSQL), Zammad, GLPI, Jira; Serendip correlates with it rather than replacing Incidents. Not in spec 028 | A later spec (capability-model.md's Ticketing row; spec 028 "Out") |

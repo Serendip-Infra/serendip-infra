@@ -161,6 +161,30 @@ section above):
 
 ### After v1 GA (planned epics)
 
+**The order after GA** (the user, 2026-12-13; each item's detail is in
+`docs/roadmap-after-ga.md`):
+
+1. A Terraform/OpenTofu provider for Serendip's API. From then on, each
+   new capability ships its Terraform resource in its own spec.
+2. On-demand packages: Stopped / Running and auto-stop, so an add-on uses
+   no memory while it isn't needed.
+3. Database: PostgreSQL, shaped like Azure's flexible server, on
+   CloudNativePG.
+4. Object storage: the S3 protocol, shaped like Azure's storage account.
+5. Cache (Valkey) and messaging (NATS or RabbitMQ, chosen in that spec).
+6. Azure Policy, with its evaluator ported to Go from floci-az (MIT).
+7. Optional: floci-az as a dev/test package, for apps written against the
+   Azure SDKs.
+
+**Behind that order** (the same review of floci-az):
+- Apps use standard drivers and open protocols, not the Azure SDKs.
+- Serendip doesn't emulate Azure's APIs, neither ARM nor the data planes.
+- Serendip takes Azure's resource and role shapes, runs mature
+  open-source engines, and gives workloads access through spec 036's
+  workload identity.
+
+The two epics below aren't placed in that order yet.
+
 - **Runbooks** (the autonomy matrix's SEV2 row, `ai-operations.md`):
   structured, referenceable procedures that recommendations point at,
   and pre-approved execution of them. It includes **read-only diagnostic
