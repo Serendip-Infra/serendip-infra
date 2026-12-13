@@ -36,10 +36,12 @@ const (
 )
 
 // serverConfigHCL is OpenBao's server config -- pebbledb storage
-// backend (standalone mode, single-node, non-HA, ADR 0009), a plain
-// tcp listener with TLS disabled (fine since this stays cluster-
-// internal, reached only via the Kubernetes API server's Service-proxy
-// subresource -- see doc.go). NOT "file": OpenBao 2.7.0 removed the
+// backend (standalone mode, single-node, non-HA, ADR 0009) and a tcp
+// listener on TLS only (spec 036 plan decision 13), with the certificate
+// cert-manager issues (tls.go) mounted at tlsMountPath. Plain HTTP gets a
+// 400 and no data. serendipd still reaches it through the Kubernetes API
+// server's Service-proxy subresource, now as https: (see doc.go). NOT
+// "file": OpenBao 2.7.0 removed the
 // file storage backend entirely (confirmed via oss-researcher against
 // OpenBao's own issue #4077/PR #4088 -- the project's own packaged
 // default config hit this exact "unknown storage type file" crash
@@ -49,13 +51,17 @@ const (
 // and any disable_mlock key (even "false") is now a fatal startup
 // error, not a no-op (confirmed via oss-researcher against OpenBao's
 // own current docs).
+//
+// OpenBao reads the certificate files at start and on SIGHUP only, so
+// CertReloader signals it after a renewal.
 const serverConfigHCL = `storage "pebbledb" {
   path = "/openbao/data"
 }
 
 listener "tcp" {
-  address     = "0.0.0.0:8200"
-  tls_disable = "true"
+  address       = "0.0.0.0:8200"
+  tls_cert_file = "` + tlsMountPath + `/tls.crt"
+  tls_key_file  = "` + tlsMountPath + `/tls.key"
 }
 `
 
@@ -72,24 +78,43 @@ type Deployer struct {
 	// timeout paths in milliseconds instead of real minutes.
 	waitReadyPollInterval time.Duration
 	waitReadyTimeout      time.Duration
+	// certManagerPollInterval and issueTimeout pace and bound the TLS
+	// waits (tls.go); overridable the same way.
+	certManagerPollInterval time.Duration
+	issueTimeout            time.Duration
+
+	// waiting, when set (WithWaiting), hears what Ensure waits for.
+	waiting func(message string)
 }
 
 // NewDeployer builds a Deployer. Call Ensure to actually create the
 // deployment -- construction alone performs no API calls.
 func NewDeployer(client *kubernetes.Client) *Deployer {
 	return &Deployer{
-		client:                client,
-		waitReadyPollInterval: defaultWaitReadyPollInterval,
-		waitReadyTimeout:      defaultWaitReadyTimeout,
+		client:                  client,
+		waitReadyPollInterval:   defaultWaitReadyPollInterval,
+		waitReadyTimeout:        defaultWaitReadyTimeout,
+		certManagerPollInterval: defaultCertManagerPollInterval,
+		issueTimeout:            defaultIssueTimeout,
 	}
 }
 
+// WithWaiting makes Ensure tell waiting what it's waiting for while
+// cert-manager isn't there yet, and "" once it goes on, so the
+// capability's readiness can say so.
+func (d *Deployer) WithWaiting(waiting func(message string)) *Deployer {
+	d.waiting = waiting
+	return d
+}
+
 // Ensure server-side-applies (kubernetes.FieldManager) the namespace,
-// ConfigMap, PVC, Service, ServiceAccount, its token-review
-// ClusterRoleBinding and the StatefulSet, in that dependency order --
+// the TLS objects (ensureTLS: it first waits for cert-manager, then for
+// the certificate's Secret), the ConfigMap, PVC, Service, ServiceAccount,
+// its token-review ClusterRoleBinding and the StatefulSet, in that
+// dependency order --
 // each later object references an earlier one by name (the
-// StatefulSet mounts the ConfigMap and the PVC and runs as the
-// ServiceAccount; the Service selects the StatefulSet's Pods), so
+// StatefulSet mounts the certificate's Secret, the ConfigMap and the PVC
+// and runs as the ServiceAccount; the Service selects the StatefulSet's Pods), so
 // creating them any other order would let a reference dangle, even
 // though Kubernetes itself doesn't enforce creation ordering by
 // reference. Finally waits for the StatefulSet's rollout to finish and
@@ -106,6 +131,9 @@ func NewDeployer(client *kubernetes.Client) *Deployer {
 func (d *Deployer) Ensure(ctx context.Context) error {
 	if err := d.ensureNamespace(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure namespace %s: %w", Namespace, err)
+	}
+	if err := d.ensureTLS(ctx); err != nil {
+		return fmt.Errorf("openbao: TLS: %w", err)
 	}
 	if err := d.ensureConfigMap(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure ConfigMap %s: %w", ConfigMapName, err)
@@ -340,8 +368,9 @@ func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
 		"template": map[string]any{
 			"metadata": map[string]any{"labels": labels},
 			"spec": map[string]any{
-				// Changing this rolled OpenBao once (spec 036); spec 026's
-				// re-unseal covers the new, sealed Pod.
+				// Changing this, and the TLS mount, rolled OpenBao once
+				// (spec 036); spec 026's re-unseal covers the new, sealed
+				// Pod.
 				"serviceAccountName":            ServiceAccountName,
 				"terminationGracePeriodSeconds": 30,
 				"containers": []map[string]any{
@@ -352,9 +381,16 @@ func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
 						"ports": []map[string]any{
 							{"containerPort": ListenPort, "protocol": "TCP"},
 						},
+						// For commands run in the pod (kubectl exec ... bao
+						// status): the server itself doesn't read these.
+						"env": []map[string]any{
+							{"name": "BAO_ADDR", "value": fmt.Sprintf("https://127.0.0.1:%d", ListenPort)},
+							{"name": "BAO_CACERT", "value": tlsMountPath + "/ca.crt"},
+						},
 						"volumeMounts": []map[string]any{
 							{"name": "config", "mountPath": "/openbao/config"},
 							{"name": "data", "mountPath": "/openbao/data"},
+							{"name": "tls", "mountPath": tlsMountPath, "readOnly": true},
 						},
 						"resources": map[string]any{
 							"requests": map[string]string{"cpu": "100m", "memory": "128Mi"},
@@ -389,6 +425,9 @@ func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
 				"volumes": []map[string]any{
 					{"name": "config", "configMap": map[string]any{"name": ConfigMapName}},
 					{"name": "data", "persistentVolumeClaim": map[string]any{"claimName": PVCName}},
+					// The kubelet updates the files when cert-manager renews
+					// the Secret; CertReloader then signals OpenBao.
+					{"name": "tls", "secret": map[string]any{"secretName": TLSSecretName}},
 				},
 			},
 		},

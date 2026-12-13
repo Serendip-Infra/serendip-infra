@@ -276,6 +276,11 @@ func TestClient_ProxyURL(t *testing.T) {
 	if got != want {
 		t.Errorf("ProxyURL() = %q, want %q", got, want)
 	}
+	got = client.HTTPSProxyURL("serendip-system", "openbao", 8200)
+	want = "https://127.0.0.1:6443/api/v1/namespaces/serendip-system/services/https:openbao:8200/proxy"
+	if got != want {
+		t.Errorf("HTTPSProxyURL() = %q, want %q", got, want)
+	}
 }
 
 func TestClient_HTTPClient_ReturnsConfiguredInstance(t *testing.T) {

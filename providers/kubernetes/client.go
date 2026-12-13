@@ -134,6 +134,14 @@ func (c *Client) ProxyURL(namespace, service string, port int) string {
 	return fmt.Sprintf("%s/api/v1/namespaces/%s/services/%s:%d/proxy", c.baseURL, namespace, service, port)
 }
 
+// HTTPSProxyURL is ProxyURL for a Service that serves TLS only: the API
+// server opens TLS to the backend. It doesn't check the backend's
+// certificate, so that hop is encrypted and trusted through the API server
+// (RP-205).
+func (c *Client) HTTPSProxyURL(namespace, service string, port int) string {
+	return fmt.Sprintf("%s/api/v1/namespaces/%s/services/https:%s:%d/proxy", c.baseURL, namespace, service, port)
+}
+
 func buildTLSConfig(cfg Config) (*tls.Config, error) {
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(cfg.CAData) {

@@ -49,3 +49,25 @@ Detail: `specs/036-workload-identity/testdata/t004-*`.
 - **`GET sys/auth`** lists methods by path at the top level (`"kubernetes/"`), like `sys/mounts`.
 - **Re-check on an upgrade:** the role fields compared (a new field that widens access would need
   adding to `kubernetesRole`), and how policy text is stored.
+
+## Spec 036, T005 (2026-12-13)
+
+Checked on `serendip-t018` (kind, K8s 1.34) with cert-manager 1.21.2. Detail:
+`specs/036-workload-identity/testdata/t005-live.txt`.
+
+- **cert-manager objects** (`cert-manager.io/v1`): a `selfSigned` Issuer, a CA Certificate (`isCA`,
+  ECDSA P-256, `rotationPolicy: Never`), a `ca` Issuer, and `openbao-tls` (`dnsNames`, `ipAddresses`,
+  `usages: [digital signature, server auth]`, `rotationPolicy: Always`). All issued within 1 s. The
+  CA issuer puts the CA in the leaf Secret's `ca.crt`; `tls.crt` holds the leaf only.
+- **A no-op apply of an Issuer goes through cert-manager's webhook**: with the webhook down it's a 500
+  ("failed calling webhook"), so the setup's wait sees it.
+- **Service proxy:** `/services/https:openbao:8200/proxy` works against the TLS-only listener.
+- **Renewal:** a forced renewal (an `Issuing` condition on the Certificate, as `cmctl renew`) was
+  issued at once; the kubelet updated the mounted file 41 s later; `SIGHUP` to PID 1 served it at
+  once, without sealing.
+- **`pods/exec` over WebSocket `v4.channel.k8s.io`** works on K8s 1.34 (kind): an empty first message
+  on stdout, then output, then a `metav1.Status` on channel 3 (`Success`, or `Failure` with
+  `NonZeroExitCode`).
+- **Re-check on an upgrade:** cert-manager's `rotationPolicy` default and the CA issuer's `ca.crt`, the
+  webhook's admission of no-op applies, the API server's `https:` proxy scheme, and OpenBao's SIGHUP
+  reload.

@@ -360,7 +360,82 @@ opt-in audit and the refresh settings).
     OpenBao comes back unsealed after its roll.
   - `contract-guardian` is clean.
 
-## T005: OpenBao on TLS only
+## T005: OpenBao on TLS only ✅
+
+**Done as** (2026-12-13):
+- **The certificate** (`providers/secrets/openbao/tls.go`). The deployer
+  applies, after the namespace:
+  - a self-signed Issuer;
+  - the CA Certificate `serendip-internal-ca` and its Issuer;
+  - `openbao-tls`, with the four DNS names and `127.0.0.1`.
+
+  It then waits for the issued Secret before the StatefulSet mounts it.
+  **Beyond the plan:** the CA keeps its key when it renews
+  (`rotationPolicy: Never`), so what it signed still chains.
+- **The listener** is TLS only. The StatefulSet mounts `openbao-tls`
+  read-only at `/openbao/tls` and sets `BAO_ADDR` and `BAO_CACERT` for
+  in-pod commands.
+- **The proxy URL.** `serendipd` uses the new
+  `kubernetes.HTTPSProxyURL` (`services/https:openbao:8200`). The
+  provider's CA is set from the Secret, so `SignIn` now answers.
+- **Waiting for cert-manager.** The self-signed Issuer's apply doubles as
+  the check: a 404 (no API yet) or a 5xx (webhook down) is reported as
+  "waiting for cert-manager: …", every 5 s, through
+  `Deployer.WithWaiting`. `serendipd` shows that as the capability's
+  `SettingUp` message (`setupPlan.secrets` takes the callback). Any
+  other answer is an error.
+- **Renewal** (`CertReloader`, run by the new `setupPlan.secretsWatch`
+  once setup succeeds). Once a minute it compares the issued certificate
+  with the one OpenBao serves, via a TLS handshake through a
+  port-forward. When they differ and the mounted file holds the new one,
+  it runs `kill -HUP 1` through the new `kubernetes.Client.Exec`
+  (`pods/exec` over WebSocket). It also hands a changed CA to the
+  provider.
+- **The CA ConfigMap for the CSI provider.** `Deployer.EnsureCAConfigMap`
+  applies `serendip-secrets-ca` in a namespace, checked live in a
+  scratch namespace. T008's installer calls it for its own namespace.
+- **Risks.** RP-205 (the proxy hop isn't checked), RP-206 (renewal by
+  `SIGHUP`), RP-207 (needs cert-manager) and RP-208 (the CA key is a
+  Secret). RP-203 notes the second roll.
+- **Docs.** `docs/architecture/secrets.md` (deployment and a TLS
+  section) and both `VERSIONS.md` files.
+- **Verified:**
+  - `go test ./providers/secrets/... ./providers/kubernetes/ ./cmd/...`
+    passes.
+  - Live on `serendip-t018` (`testdata/t005-live.txt`):
+    - OpenBao rolled once, and Secrets were back about 11 s after the old
+      pod stopped, with setup passing on its first attempt.
+    - From a pod, plain HTTP gets 400 with no data. HTTPS with the
+      Serendip CA works with the certificate checked. Another CA, or the
+      system CAs, fail (curl exit 60). `bao status` works inside
+      OpenBao's pod.
+    - `serendipd` wrote and read a value over TLS.
+    - `payments-api`'s spec 026 variable kept its version, and its pod
+      wasn't rolled.
+    - A forced renewal (an `Issuing` condition, as `cmctl renew`):
+      issued in 1 s, and the kubelet updated the file 41 s later.
+      `serendipd`'s check sent `SIGHUP` at the next minute, and pods saw
+      the new certificate a second after. In 72 probes, no request
+      failed and OpenBao stayed unsealed: no outage.
+    - With cert-manager's webhook scaled to 0, the real `Ensure`
+      reported waiting every 5 s and went on 3 s after the webhook was
+      back, without rolling OpenBao.
+  - **Not live:** cert-manager's API missing (404) on a fresh install is
+    a unit test only. No second full-platform cluster fits beside
+    `serendip-t018` (T001).
+  - `contract-guardian` passed. Its findings:
+    - **Fixed:** a failing certificate check showed only in the log. It
+      now keeps the `secrets` capability ready with reason
+      `CheckFailing` and the error (`tracker.checked`,
+      `CertReloader.WithReport`). `Exec`'s doc warns that standard error
+      is quoted in its error.
+    - **By design:**
+      - the ADR for the cert-manager dependency is T015's ADR 0030;
+      - the `SIGHUP` changes no Serendip resource, so it's logged like
+        the re-unseal, not audited (RP-206);
+      - readiness messages name products, as other providers' do.
+    - **For T008:** the CA ConfigMap follows a CA change only once T008
+      also calls `EnsureCAConfigMap` from the CA callback.
 
 - **Do:** following plan decision 13 as amended by T001:
   - the cert-manager CA `Issuer`, `Certificate` and CA chain;
@@ -444,7 +519,9 @@ opt-in audit and the refresh settings).
 - **Do:**
   - **The installer.** Helm, at T001's pinned versions, in
     `serendip-secretfiles`, with `syncSecret=false`, the CA ConfigMap
-    mounted, and rotation on at 2 m.
+    mounted, and rotation on at 2 m. Apply the ConfigMap with T005's
+    `Deployer.EnsureCAConfigMap`, and again when the CA changes (the
+    `CertReloader` callback, a `contract-guardian` finding in T005).
   - **The catalogue entry**, with first-cut `Requirements`.
   - **`platformPackages`.**
   - **Users** in `GET /v1/packages`, and removal refused (409) while
@@ -599,7 +676,9 @@ opt-in audit and the refresh settings).
 
 - **Do:**
   - Write ADR 0030 (workload identity, secret files, TLS to OpenBao;
-    it amends ADR 0024's revisit).
+    it amends ADR 0024's revisit). It names the Secrets capability's
+    dependency on cert-manager, the internal CA, and the TLS switch's
+    one roll on upgrade (`contract-guardian`, T005).
   - Update `identity.md` section 3, `secrets.md`, `authorization.md`,
     `application-platform.md`, `operations.md` and `cli-and-mcp.md`.
   - Update `docs/build-vs-adopt.md`.

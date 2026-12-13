@@ -27,5 +27,8 @@
 //
 // Spec 036 adds workload access (workload.go): each Deployment identity
 // gets an ACL policy and a Kubernetes auth role (kubeauth.go), so its
-// pods sign in with their own ServiceAccount token.
+// pods sign in with their own ServiceAccount token. It also puts OpenBao
+// on TLS only (tls.go): cert-manager issues the certificate from an
+// internal CA, the Service proxy URL names https:, and CertReloader makes
+// OpenBao load a renewed certificate.
 package openbao

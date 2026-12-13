@@ -243,6 +243,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	}
 	secretReconciler := registerKubernetesReconcilers(db, bus, engine, storage, secrets, platform, deployments, builds)
 
+	// baoProvider is the Secrets provider once its setup succeeded, for the
+	// certificate reload that follows it.
+	var baoProvider *openbao.Provider
 	plan := setupPlan{
 		storage: func(ctx context.Context) error {
 			p, err := localpath.NewProvider(ctx, client)
@@ -254,21 +257,39 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			log.Print("serendipd: kubernetes: storage provider (local-path) active")
 			return nil
 		},
-		secrets: func(ctx context.Context) error {
-			if err := openbao.NewDeployer(client).Ensure(ctx); err != nil {
+		secrets: func(ctx context.Context, waiting func(string)) error {
+			deployer := openbao.NewDeployer(client).WithWaiting(waiting)
+			if err := deployer.Ensure(ctx); err != nil {
 				return fmt.Errorf("deploy: %w", err)
 			}
-			baoClient := openbao.NewClient(client.ProxyURL(openbao.Namespace, openbao.ServiceName, openbao.ListenPort), client.HTTPClient())
+			ca, err := deployer.CACert(ctx)
+			if err != nil {
+				return err
+			}
+			// TLS only (spec 036): the API server opens TLS to OpenBao.
+			baoClient := openbao.NewClient(client.HTTPSProxyURL(openbao.Namespace, openbao.ServiceName, openbao.ListenPort), client.HTTPClient())
 			if err := openbao.Bootstrap(ctx, baoClient, credentialsPath); err != nil {
 				return fmt.Errorf("bootstrap: %w", err)
 			}
 			// WithUnseal: OpenBao comes back sealed after its pod restarts
 			// (spec 026 plan decision 13).
 			p := openbao.NewProvider(baoClient).WithCluster(client).WithUnseal(credentialsPath)
+			p.SetCACert(ca)
+			baoProvider = p
 			registry.Register(capSecrets, p)
 			secrets.set(p)
 			log.Print("serendipd: kubernetes: secrets provider (openbao) active")
 			return nil
+		},
+		// Runs after the secrets setup, in its goroutine, so baoProvider
+		// is set.
+		secretsWatch: func(ctx context.Context, report func(error)) {
+			openbao.NewCertReloader(client, baoProvider.SetCACert).WithReport(func(err error) {
+				if err != nil {
+					err = fmt.Errorf("OpenBao's TLS certificate check is failing; it keeps serving its current certificate until that ends: %w", err)
+				}
+				report(err)
+			}).Run(ctx, openbao.CertCheckInterval)
 		},
 		gateway: func(ctx context.Context) (reconcile.GatewayEndpoint, error) {
 			if err := gatewayDeployer.Ensure(ctx); err != nil {

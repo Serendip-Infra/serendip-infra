@@ -7,8 +7,9 @@ used by every Kubernetes-facing provider.
 |---|---|---|
 | Kubeconfig | client certificate or bearer token, one cluster, one user | `config.go` |
 | REST | core `v1` and any group/version a caller names by path; server-side apply (`application/apply-patch+yaml`, field manager `serendip`) | `client.go` |
-| Service proxy | `/api/v1/namespaces/{ns}/services/{name}:{port}/proxy` | `client.go` `ProxyURL` |
+| Service proxy | `/api/v1/namespaces/{ns}/services/{name}:{port}/proxy`, and `…/services/https:{name}:{port}/proxy` for a TLS-only backend (not verified by the API server) | `client.go` `ProxyURL`, `HTTPSProxyURL` |
 | Port-forward | the kubelet's WebSocket channel protocol, subprotocol `v4.channel.k8s.io` | `websocket.go`, `portforward.go` |
+| Exec | the same WebSocket channel protocol | `exec.go` |
 
 ## The Service proxy strips `Authorization`
 
@@ -50,3 +51,17 @@ proxy.
 - **Closing:** a close with unread incoming data can make the peer see a
   reset rather than the close frame (Windows). That's harmless:
   `http.Transport` drops the connection either way.
+
+## Exec (spec 036 T005)
+
+- **Endpoint:** `GET /api/v1/namespaces/{ns}/pods/{pod}/exec?container=…&command=…&stdout=true&stderr=true`,
+  upgraded to a WebSocket with subprotocol `v4.channel.k8s.io`. No stdin, no terminal.
+- **Channels:** 1 is stdout, 2 stderr, 3 the exit status, a JSON `metav1.Status` sent when the
+  command ends: `{"status":"Success"}`, or `Failure` with reason `NonZeroExitCode` and a message
+  naming the exit code. The kubelet first sends an empty message on stdout.
+- **Bounds:** stdout 1 MiB (`ErrExecOutputTooLarge`), stderr quoted up to 4 KiB.
+- **Verified on** kind (K8s 1.34): `cat`, `kill -HUP 1`, and a non-zero exit. With the v4
+  subprotocol the API server should pass the upgrade on to the kubelet rather than use its
+  stream translator, which takes `v5.channel.k8s.io` only (inferred from upstream, not checked).
+  K3s 1.36 is checked with T014.
+- **RBAC:** `create` on `pods/exec` in the target namespace.

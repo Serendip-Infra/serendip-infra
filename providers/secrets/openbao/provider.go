@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"sync/atomic"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -28,8 +29,9 @@ type Provider struct {
 	// enc caches EncryptionAtRest's cluster answer (encryptionCacheFor).
 	enc encryptionCache
 	// caCert is the PEM CA OpenBao's TLS certificate chains to, given to
-	// pods by SignIn; "" until OpenBao serves TLS (spec 036 T005).
-	caCert string
+	// pods by SignIn; unset until SetCACert. CertReloader may change it
+	// while SignIn reads it.
+	caCert atomic.Pointer[string]
 }
 
 // NewProvider builds a Provider around client. Every Secret this
@@ -41,6 +43,20 @@ func NewProvider(client *Client) *Provider {
 }
 
 var _ reconcile.SecretsProvider = (*Provider)(nil)
+
+// SetCACert sets the PEM CA OpenBao's certificate chains to (Deployer's
+// CACert), which SignIn gives pods. Safe to call while the Provider serves.
+func (p *Provider) SetCACert(caPEM string) {
+	p.caCert.Store(&caPEM)
+}
+
+// caCertPEM is the CA SetCACert last set, or "".
+func (p *Provider) caCertPEM() string {
+	if ca := p.caCert.Load(); ca != nil {
+		return *ca
+	}
+	return ""
+}
 
 // storageKey is where a Secret's value lives in the KV mount: under the
 // Secret's own ID, then its human path. Two Secret resources can never

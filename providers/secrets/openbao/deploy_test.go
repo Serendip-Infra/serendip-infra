@@ -33,7 +33,27 @@ func newTestKubeClient(t *testing.T, handler http.HandlerFunc) *kubernetes.Clien
 	return client
 }
 
-const statefulSetPath = "/apis/apps/v1/namespaces/serendip-system/statefulsets/openbao"
+const (
+	statefulSetPath = "/apis/apps/v1/namespaces/serendip-system/statefulsets/openbao"
+	tlsSecretPath   = "/api/v1/namespaces/serendip-system/secrets/openbao-tls"
+)
+
+// issuedTLSSecret is openbao-tls as cert-manager leaves it once issued.
+var issuedTLSSecret = kubernetes.Object{
+	APIVersion: "v1", Kind: "Secret",
+	Data: json.RawMessage(`{"tls.crt":"Y2VydA==","tls.key":"a2V5","ca.crt":"Y2E="}`),
+}
+
+// serveIssuedTLSSecret answers a GET of openbao-tls as issued, and reports
+// whether r was that GET.
+func serveIssuedTLSSecret(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodGet || r.URL.Path != tlsSecretPath {
+		return false
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(issuedTLSSecret)
+	return true
+}
 
 // appliedObject is one server-side apply request the fake API server got.
 type appliedObject struct {
@@ -50,10 +70,13 @@ var rolledOutStatefulSet = kubernetes.Object{
 	Status:   json.RawMessage(`{"observedGeneration":2,"readyReplicas":1,"updatedReplicas":1}`),
 }
 
-// applyRecorder answers every apply by echoing the body, and every GET of
-// the StatefulSet as rolled out.
+// applyRecorder answers every apply by echoing the body, every GET of
+// the StatefulSet as rolled out, and openbao-tls as issued.
 func applyRecorder(t *testing.T, got *[]appliedObject) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if serveIssuedTLSSecret(w, r) {
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == statefulSetPath:
@@ -65,13 +88,13 @@ func applyRecorder(t *testing.T, got *[]appliedObject) http.HandlerFunc {
 			*got = append(*got, appliedObject{path: r.URL.Path, fieldManager: r.URL.Query().Get("fieldManager"), force: r.URL.Query().Get("force"), body: body, raw: raw})
 			w.Write(raw)
 		default:
-			t.Errorf("unexpected request %s %s (want only applies and the readiness GET)", r.Method, r.URL.Path)
+			t.Errorf("unexpected request %s %s (want only applies and the readiness GETs)", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusInternalServerError)
 		}
 	}
 }
 
-func TestDeployer_Ensure_AppliesAllSevenInDependencyOrder(t *testing.T) {
+func TestDeployer_Ensure_AppliesAllInDependencyOrder(t *testing.T) {
 	var got []appliedObject
 	if err := NewDeployer(newTestKubeClient(t, applyRecorder(t, &got))).Ensure(context.Background()); err != nil {
 		t.Fatalf("Ensure() = %v", err)
@@ -79,6 +102,10 @@ func TestDeployer_Ensure_AppliesAllSevenInDependencyOrder(t *testing.T) {
 
 	want := []struct{ path, kind string }{
 		{"/api/v1/namespaces/serendip-system", "Namespace"},
+		{"/apis/cert-manager.io/v1/namespaces/serendip-system/issuers/serendip-selfsigned", "Issuer"},
+		{"/apis/cert-manager.io/v1/namespaces/serendip-system/certificates/serendip-internal-ca", "Certificate"},
+		{"/apis/cert-manager.io/v1/namespaces/serendip-system/issuers/serendip-internal-ca", "Issuer"},
+		{"/apis/cert-manager.io/v1/namespaces/serendip-system/certificates/openbao-tls", "Certificate"},
 		{"/api/v1/namespaces/serendip-system/configmaps/openbao-config", "ConfigMap"},
 		{"/api/v1/namespaces/serendip-system/persistentvolumeclaims/openbao-data", "PersistentVolumeClaim"},
 		{"/api/v1/namespaces/serendip-system/services/openbao", "Service"},
@@ -92,7 +119,7 @@ func TestDeployer_Ensure_AppliesAllSevenInDependencyOrder(t *testing.T) {
 	for i, w := range want {
 		a := got[i]
 		if a.path != w.path || a.body.Kind != w.kind {
-			t.Errorf("apply[%d] = %s (%s), want %s (%s) -- dependency order: namespace, ConfigMap/PVC, Service, ServiceAccount, its binding, StatefulSet", i, a.path, a.body.Kind, w.path, w.kind)
+			t.Errorf("apply[%d] = %s (%s), want %s (%s) -- dependency order: namespace, issuers and certificates, ConfigMap/PVC, Service, ServiceAccount, its binding, StatefulSet", i, a.path, a.body.Kind, w.path, w.kind)
 		}
 		if a.fieldManager != "serendip" || a.force != "true" {
 			t.Errorf("apply[%d] fieldManager=%q force=%q, want serendip/true", i, a.fieldManager, a.force)
@@ -106,25 +133,39 @@ func TestDeployer_Ensure_AppliesAllSevenInDependencyOrder(t *testing.T) {
 	var svc struct {
 		Ports []map[string]any `json:"ports"`
 	}
-	json.Unmarshal(got[3].body.Spec, &svc)
+	json.Unmarshal(got[7].body.Spec, &svc)
 	if len(svc.Ports) != 1 || svc.Ports[0]["protocol"] != "TCP" {
 		t.Errorf("Service ports = %v, want one TCP port with protocol set", svc.Ports)
 	}
-	if !strings.Contains(string(got[6].body.Spec), `"image":"`+Image+`"`) ||
-		!strings.Contains(string(got[6].body.Spec), `"containerPort":8200,"protocol":"TCP"`) {
-		t.Errorf("StatefulSet spec missing image or protocol-keyed containerPort: %s", got[6].body.Spec)
+	sts := string(got[10].body.Spec)
+	if !strings.Contains(sts, `"image":"`+Image+`"`) ||
+		!strings.Contains(sts, `"containerPort":8200,"protocol":"TCP"`) {
+		t.Errorf("StatefulSet spec missing image or protocol-keyed containerPort: %s", sts)
 	}
 
 	// OpenBao runs as its own ServiceAccount, which may review tokens and
 	// nothing more (spec 036 plan decision 4).
-	if !strings.Contains(string(got[6].body.Spec), `"serviceAccountName":"openbao"`) {
-		t.Errorf("StatefulSet spec doesn't run as the openbao ServiceAccount: %s", got[6].body.Spec)
+	if !strings.Contains(sts, `"serviceAccountName":"openbao"`) {
+		t.Errorf("StatefulSet spec doesn't run as the openbao ServiceAccount: %s", sts)
+	}
+	// TLS only (spec 036 plan decision 13): the issued Secret is mounted
+	// read-only where the listener reads it, and in-pod commands speak
+	// https to 127.0.0.1 with the CA.
+	for _, part := range []string{
+		`{"name":"tls","secret":{"secretName":"openbao-tls"}}`,
+		`{"mountPath":"/openbao/tls","name":"tls","readOnly":true}`,
+		`{"name":"BAO_ADDR","value":"https://127.0.0.1:8200"}`,
+		`{"name":"BAO_CACERT","value":"/openbao/tls/ca.crt"}`,
+	} {
+		if !strings.Contains(sts, part) {
+			t.Errorf("StatefulSet spec lacks %s: %s", part, sts)
+		}
 	}
 	var crb struct {
 		RoleRef  map[string]string   `json:"roleRef"`
 		Subjects []map[string]string `json:"subjects"`
 	}
-	json.Unmarshal(got[5].raw, &crb)
+	json.Unmarshal(got[9].raw, &crb)
 	if crb.RoleRef["kind"] != "ClusterRole" || crb.RoleRef["name"] != "system:auth-delegator" || crb.RoleRef["apiGroup"] != "rbac.authorization.k8s.io" {
 		t.Errorf("binding roleRef = %v, want ClusterRole system:auth-delegator", crb.RoleRef)
 	}
@@ -132,9 +173,17 @@ func TestDeployer_Ensure_AppliesAllSevenInDependencyOrder(t *testing.T) {
 		t.Errorf("binding subjects = %v, want only ServiceAccount serendip-system/openbao", crb.Subjects)
 	}
 	var cmData map[string]string
-	json.Unmarshal(got[1].body.Data, &cmData)
+	json.Unmarshal(got[5].body.Data, &cmData)
 	if cmData["server.hcl"] != serverConfigHCL {
 		t.Errorf("ConfigMap data = %v", cmData)
+	}
+	for _, part := range []string{`tls_cert_file = "/openbao/tls/tls.crt"`, `tls_key_file  = "/openbao/tls/tls.key"`} {
+		if !strings.Contains(serverConfigHCL, part) {
+			t.Errorf("server.hcl lacks %s:\n%s", part, serverConfigHCL)
+		}
+	}
+	if strings.Contains(serverConfigHCL, "tls_disable") {
+		t.Errorf("server.hcl still turns TLS off:\n%s", serverConfigHCL)
 	}
 }
 
@@ -148,11 +197,12 @@ func TestDeployer_Ensure_RepeatIsIdenticalApply(t *testing.T) {
 			t.Fatalf("Ensure() = %v", err)
 		}
 	}
-	if len(got) != 14 {
-		t.Fatalf("applies = %d, want 14", len(got))
+	const perEnsure = 11
+	if len(got) != 2*perEnsure {
+		t.Fatalf("applies = %d, want %d", len(got), 2*perEnsure)
 	}
-	for i := range 7 {
-		a, b := got[i], got[i+7]
+	for i := range perEnsure {
+		a, b := got[i], got[i+perEnsure]
 		if a.path != b.path || string(a.raw) != string(b.raw) {
 			t.Errorf("repeat apply %d differs: %+v vs %+v", i, a, b)
 		}
@@ -163,6 +213,9 @@ func TestDeployer_Ensure_WaitsAcrossMultipleNotYetReadyPolls(t *testing.T) {
 	readyAfterPolls := 3
 	polls := 0
 	client := newTestKubeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if serveIssuedTLSSecret(w, r) {
+			return
+		}
 		if r.Method == http.MethodGet {
 			if r.URL.Path != statefulSetPath {
 				w.Header().Set("Content-Type", "application/json")
@@ -209,6 +262,9 @@ func TestDeployer_Ensure_WaitsForTheRollout(t *testing.T) {
 	}
 	polls := 0
 	client := newTestKubeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if serveIssuedTLSSecret(w, r) {
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet && r.URL.Path == statefulSetPath {
 			json.NewEncoder(w).Encode(steps[min(polls, len(steps)-1)])
@@ -230,6 +286,9 @@ func TestDeployer_Ensure_WaitsForTheRollout(t *testing.T) {
 
 func TestDeployer_Ensure_TimesOutIfNeverReady(t *testing.T) {
 	client := newTestKubeClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if serveIssuedTLSSecret(w, r) {
+			return
+		}
 		if r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			if r.URL.Path == statefulSetPath {

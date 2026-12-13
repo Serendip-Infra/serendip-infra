@@ -455,7 +455,8 @@ func TestSignIn(t *testing.T) {
 		t.Errorf("SignIn without TLS: err = %v, want ErrProviderNotReady", err)
 	}
 
-	p.caCert = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+	ca := "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+	p.SetCACert(ca)
 	got, err := p.SignIn(context.Background(), testAccess())
 	if err != nil {
 		t.Fatalf("SignIn() = %v", err)
@@ -465,7 +466,7 @@ func TestSignIn(t *testing.T) {
 		AuthPath: "auth/kubernetes/login",
 		Role:     "serendip-wl-" + testPrincipal,
 		Audience: "serendip-secrets",
-		CACert:   p.caCert,
+		CACert:   ca,
 	}
 	if got.Address != want.Address || got.AuthPath != want.AuthPath || got.Role != want.Role || got.Audience != want.Audience || got.CACert != want.CACert {
 		t.Errorf("SignIn = %+v, want %+v", got, want)

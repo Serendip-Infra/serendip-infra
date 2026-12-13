@@ -225,6 +225,10 @@ purpose), **Closed** (fixed).
 | RP-202 | A gone workload principal's role assignments are removed by the reconciler, with one Approval decided by policy | Safety | Accepted | Spec 036 T003, 2026-12-13 |
 | RP-203 | Upgrading to spec 036 rolls OpenBao once; Secrets answer "not ready" until the new pod is unsealed | Availability | Accepted | Spec 036 T004, 2026-12-13 |
 | RP-204 | OpenBao policy syntax in a Secret's path: `*` and `+` widen only within the Secret's own prefix; `{{` is refused for workloads | Correctness, safety | Accepted | Spec 036 T004, 2026-12-13 |
+| RP-205 | `serendipd`'s hop to OpenBao goes through the API server's `https:` service proxy, which encrypts it but doesn't check OpenBao's certificate | Security | Accepted | Spec 036 plan decision 13, T005, 2026-12-13 |
+| RP-206 | OpenBao loads a renewed certificate only on `SIGHUP`, sent by `serendipd` through `pods/exec`; checked once a minute | Availability, operations | Accepted | Spec 036 T001, T005, 2026-12-13 |
+| RP-207 | The Secrets capability needs cert-manager, which the application platform installs; there's no plain-HTTP fallback | Availability | Accepted | Spec 036 T001, T005, 2026-12-13 |
+| RP-208 | The internal CA's private key is a Secret in `serendip-system` | Security | Accepted | Spec 036 T005, 2026-12-13 |
 
 ---
 
@@ -5384,6 +5388,11 @@ The text below is the T013 record.
   ServiceAccount token. The `default` account can't be given
   `system:auth-delegator` without granting it to every pod in
   `serendip-system`.
+- **T005 rolls it again** (the TLS listener and the certificate's
+  mount). An upgrade from before spec 036 gets both changes in one roll.
+  On `serendip-t018` the TLS switch took about 11 s from the old pod
+  stopping to Secrets ready, again on the first attempt
+  (`testdata/t005-live.txt`).
 - **Revisit:** if a later change rolls OpenBao again; one roll per
   upgrade is the same cost as an image change.
 
@@ -5409,3 +5418,89 @@ The text below is the T013 record.
 - **Revisit:** if a Secret with `{{` in its path needs a workload; the
   path could then be refused at the Secret's create when the Secrets
   provider is OpenBao.
+
+## RP-205 — `serendipd`'s hop to OpenBao doesn't check its certificate
+
+- **Kind:** security. **Status:** Accepted, 2026-12-13 (spec 036 plan
+  decision 13; built in T005).
+- **What:** OpenBao listens on TLS only. `serendipd` runs outside the
+  cluster and reaches it through the API server's service proxy
+  (`/services/https:openbao:8200/proxy`). The API server opens TLS to the
+  pod but doesn't check its certificate. So the hop is encrypted, and
+  it's trusted because only the API server, behind its own TLS and
+  `serendipd`'s credentials, can make it.
+  - Someone who can change the `openbao` Service or its endpoints in
+    `serendip-system` could receive `serendipd`'s requests, root token
+    included. That takes write access in `serendip-system`, which is
+    already as much as the cluster.
+  - Pods and the CSI provider do check the certificate, with the CA
+    (`serendip-secrets-ca`).
+- **Spec 036 criterion 14** asks for `serendipd`'s reads "with the
+  certificate checked". This entry is how the plan meets it.
+- **Revisit:** if Secrets must hold against a cluster operator. Then
+  `serendipd` could reach OpenBao through a port-forward
+  (`ServiceDialer`, as the agent manager does) and check the certificate
+  itself, with the CA and the name `openbao.serendip-system.svc`.
+
+## RP-206 — A renewed certificate reaches OpenBao by `SIGHUP`
+
+- **Kind:** availability and operations. **Status:** Accepted,
+  2026-12-13 (spec 036 T001, built in T005).
+- **What:** cert-manager renews OpenBao's certificate 30 days before it
+  ends, with a new key. OpenBao reads its certificate files at start and
+  on `SIGHUP` only (T001).
+  - `serendipd`'s `CertReloader` compares the issued certificate (the
+    `openbao-tls` Secret) with the one OpenBao serves (a TLS handshake
+    through a port-forward). When they differ and the mounted file
+    already holds the new one, it runs `kill -HUP 1` in OpenBao's pod
+    through `pods/exec`.
+  - There's no roll and no outage. The certificate being replaced stays
+    valid until it ends.
+- **Cost:** one Secret GET a minute. One handshake at each `serendipd`
+  start and after each renewal. Two execs per renewal.
+- **If it fails** (no `pods/exec`, the API server down, `serendipd`
+  stopped), OpenBao keeps serving the old certificate, which is still
+  valid for up to 30 days. Each minute's check tries again. The failure
+  is logged once per new error, and the Secrets capability's readiness
+  says so: still ready, with reason `CheckFailing` and the error, until a
+  check passes. A restart of OpenBao's pod also loads the new
+  certificate.
+- **Not in the audit log.** The signal changes no Serendip resource, only
+  which certificate OpenBao serves. It's logged, as OpenBao's re-unseal
+  after a restart is (spec 026).
+- **Revisit:** if OpenBao learns to reload certificates by itself, or
+  if `serendipd` may lose `pods/exec`.
+
+## RP-207 — The Secrets capability needs cert-manager
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-13 (spec 036
+  T001, built in T005).
+- **What:** OpenBao's certificate comes from cert-manager, which the
+  application platform's setup installs (with OpenChoreo).
+  - On a fresh install the Secrets setup starts at once. It reports
+    "waiting for cert-manager: …" (not ready, `SettingUp`) until
+    cert-manager's API is installed and its webhook answers, then goes
+    on. It doesn't fail and back off.
+  - Without cert-manager, Secrets never become ready. OpenBao doesn't
+    fall back to plain HTTP.
+- **Revisit:** if the Secrets capability must work without the
+  application platform. Serendip would then install cert-manager on its
+  own, or make the CA itself.
+
+## RP-208 — The internal CA's key is a Secret in `serendip-system`
+
+- **Kind:** security. **Status:** Accepted, 2026-12-13 (spec 036 T005).
+- **What:** cert-manager keeps the CA's private key in the Secret
+  `serendip-internal-ca`. Anyone who can read Secrets in
+  `serendip-system` can sign a certificate that pods with an identity
+  trust for OpenBao.
+  - To use it, they'd also have to redirect pods' traffic to OpenBao.
+    Then they'd receive pods' sign-in tokens (audience
+    `serendip-secrets`, valid minutes) and could sign in as those pods.
+  - Reading Secrets in `serendip-system` already reaches the identity
+    provider's admin password and OpenBao's own TLS key.
+- **The CA keeps its key when it renews** (`rotationPolicy: Never`,
+  10 years), so certificates it signed earlier still chain. Replacing
+  the key means re-issuing `openbao-tls` and pods getting the new CA.
+- **Revisit:** with spec 034's certificates (console and apps), or if
+  the CA should live outside the cluster.

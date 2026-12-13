@@ -31,15 +31,19 @@ is recreated on the next setup (until spec 014 these were create-if-missing
 only):
 
 1. **Namespace** `serendip-system`.
-2. **ConfigMap** `openbao-config` — one key, `server.hcl`:
+2. **TLS objects** (spec 036, below): cert-manager Issuers and
+   Certificates for the internal CA and OpenBao's certificate. `Ensure`
+   waits for cert-manager first, then for the `openbao-tls` Secret.
+3. **ConfigMap** `openbao-config` — one key, `server.hcl`:
    ```hcl
    storage "pebbledb" {
      path = "/openbao/data"
    }
 
    listener "tcp" {
-     address     = "0.0.0.0:8200"
-     tls_disable = "true"
+     address       = "0.0.0.0:8200"
+     tls_cert_file = "/openbao/tls/tls.crt"
+     tls_key_file  = "/openbao/tls/tls.key"
    }
    ```
    Storage backend is **`pebbledb`, not `file`** — OpenBao 2.7.0
@@ -47,22 +51,28 @@ only):
    a genuine fatal startup error, confirmed upstream via issue #4077/PR
    #4088). `pebbledb` is the documented non-HA, single-node durable
    replacement; nothing else about the deployment shape changes.
-   `tls_disable = "true"` is safe here because the Service stays
-   cluster-internal (below). **No `disable_mlock` directive at all** —
+   The listener is TLS only since spec 036: plain HTTP gets a 400 and
+   no data. **No `disable_mlock` directive at all** —
    OpenBao 2.7+ removed `mlock` entirely, and that directive is now a
    fatal startup error, not a no-op.
-3. **PVC** `openbao-data` — 1Gi, `ReadWriteOnce`, no
+4. **PVC** `openbao-data` — 1Gi, `ReadWriteOnce`, no
    `storageClassName` set (picks the cluster's default, K3s's bundled
    `local-path`, standard `WaitForFirstConsumer` dynamic provisioning —
    untouched). This works here, unlike `providers/storage/localpath`
    bypassing the provisioner entirely: the StatefulSet's Pod is a real
    consuming Pod that triggers scheduling-driven binding, so no
    workaround is needed.
-4. **Service** `openbao` — ClusterIP, port 8200. **Cluster-internal
+5. **Service** `openbao` — ClusterIP, port 8200. **Cluster-internal
    only** — no NodePort, no Ingress, nothing external in this spec.
-5. **StatefulSet** `openbao` — 1 replica, image
-   `quay.io/openbao/openbao:2.7.1`, mounts the ConfigMap at
-   `/openbao/config` and the PVC at `/openbao/data`. Container `args`
+6. **ServiceAccount** `openbao` and the ClusterRoleBinding
+   `serendip-openbao-tokenreview` (spec 036: Kubernetes auth reviews
+   pods' tokens with it).
+7. **StatefulSet** `openbao` — 1 replica, image
+   `quay.io/openbao/openbao:2.7.1`, runs as the `openbao`
+   ServiceAccount, mounts the ConfigMap at `/openbao/config`, the PVC at
+   `/openbao/data` and the `openbao-tls` Secret (read-only) at
+   `/openbao/tls`. `BAO_ADDR=https://127.0.0.1:8200` and
+   `BAO_CACERT=/openbao/tls/ca.crt` let `bao` commands run in the pod. Container `args`
    is just `["server"]` — relying entirely on the official image's
    entrypoint default (`bao server -config=/openbao/config "$@"`).
    This looks redundant but is load-bearing: an earlier version also
@@ -85,10 +95,50 @@ only):
    0006 applied to Thunder.
 
 `Ensure` does not return once the StatefulSet object exists — it polls
-`status.readyReplicas` (2s interval, 90s timeout) until the Pod is
-actually ready. Without this, the caller's subsequent bootstrap call
+the StatefulSet's status (2s interval, 90s timeout) until it has rolled
+out: the controller has seen the new generation, and the one Pod is the
+updated one and ready. Without this, the caller's subsequent bootstrap call
 always raced a Pod still pulling its image or replaying PebbleDB's WAL
 and crashed on a "no endpoints available" 503.
+
+## TLS (spec 036)
+
+OpenBao serves TLS only (spec 036 plan decision 13). cert-manager,
+installed by the application platform's setup, issues the certificate;
+`providers/secrets/openbao/tls.go` applies, in `serendip-system`:
+
+- Issuer `serendip-selfsigned`, which signs only the CA;
+- Certificate `serendip-internal-ca` (the CA: ECDSA P-256, 10 years,
+  `rotationPolicy: Never`, so what it signed still chains after it
+  renews) and the CA Issuer of the same name;
+- Certificate `openbao-tls`: the names `openbao`,
+  `openbao.serendip-system`, `….svc` and `….svc.cluster.local`, plus
+  `127.0.0.1` for in-pod commands; 1 year, renewed 30 days before it
+  ends, with a new key each time. Its Secret holds `tls.crt`, `tls.key`
+  and the CA as `ca.crt`.
+
+**Waiting for cert-manager.** The Secrets setup starts at once, before
+the application platform has installed cert-manager. While cert-manager's
+API is missing (404) or its webhook doesn't answer (5xx), the setup
+reports `SettingUp` with "waiting for cert-manager: …" and tries every
+5 s. There is no plain-HTTP fallback (RP-207).
+
+**Renewal.** OpenBao reads its certificate files only at start and on
+`SIGHUP`. `CertReloader`, started once the Secrets setup succeeds, reads
+the `openbao-tls` Secret once a minute. When it differs from the
+certificate OpenBao serves (a TLS handshake through a port-forward) and
+the mounted file already holds it, it runs `kill -HUP 1` in OpenBao's pod
+through `pods/exec`. There's no roll and no outage; checked by a forced
+renewal on `serendip-t018` (`specs/036-workload-identity/testdata/t005-live.txt`,
+RP-206). While a check fails, the `secrets` capability stays ready with
+reason `CheckFailing` and the error, in `GET /v1/readiness`.
+
+**The CA.** `Deployer.CACert` reads it from the `openbao-tls` Secret;
+the Provider gives it to pods through `SignIn`, and `CertReloader` hands
+on a changed one. `Deployer.EnsureCAConfigMap` applies it as the
+ConfigMap `serendip-secrets-ca` (`ca.crt`) in another namespace, for the
+secret-files package's CSI provider. Its private key is a Secret in
+`serendip-system` (RP-208).
 
 ## Init/unseal lifecycle
 
@@ -212,13 +262,18 @@ surface, since it rides the same authenticated connection
 ```go
 func (c *Client) HTTPClient() *http.Client
 func (c *Client) ProxyURL(namespace, service string, port int) string
+func (c *Client) HTTPSProxyURL(namespace, service string, port int) string
 ```
 
 The secrets setup step builds the OpenBao `Client` as
-`openbao.NewClient(client.ProxyURL(openbao.Namespace,
+`openbao.NewClient(client.HTTPSProxyURL(openbao.Namespace,
 openbao.ServiceName, openbao.ListenPort), client.HTTPClient())` —
 reusing the already-TLS-configured, already-authenticated transport
 instead of reconstructing kubeconfig-derived TLS config a second time.
+Since spec 036 the URL names the `https:` scheme
+(`/services/https:openbao:8200/proxy`), so the API server opens TLS to
+OpenBao. It doesn't check OpenBao's certificate: that hop is encrypted
+and trusted through the API server (RP-205).
 
 This mechanism was the single biggest unverified assumption going into
 spec 008 (nothing in this codebase had exercised a Service-proxy call

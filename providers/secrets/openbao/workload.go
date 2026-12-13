@@ -221,7 +221,8 @@ func (p *Provider) SignIn(_ context.Context, a reconcile.WorkloadAccess) (reconc
 	if err := checkPrincipalID(a.PrincipalID); err != nil {
 		return reconcile.SignIn{}, err
 	}
-	if p.caCert == "" {
+	ca := p.caCertPEM()
+	if ca == "" {
 		return reconcile.SignIn{}, errNoTLS
 	}
 	return reconcile.SignIn{
@@ -229,7 +230,7 @@ func (p *Provider) SignIn(_ context.Context, a reconcile.WorkloadAccess) (reconc
 		AuthPath: "auth/" + KubernetesAuthMount + "/login",
 		Role:     workloadName(a.PrincipalID),
 		Audience: workloadAudience,
-		CACert:   p.caCert,
+		CACert:   ca,
 		Env:      map[string]string{"BAO_ADDR": workloadAddress},
 	}, nil
 }
