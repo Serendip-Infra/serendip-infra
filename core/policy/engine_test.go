@@ -683,3 +683,47 @@ func TestNodeRoles(t *testing.T) {
 		}
 	}
 }
+
+// Workload roles (spec 036 plan decision 2; criterion 8): a workload holds
+// only the roles on WorkloadAssignableRoles, and they decide its data
+// actions like anyone else's.
+func TestWorkloadRoles(t *testing.T) {
+	w := newWorld(t)
+	w.grant(alice, policy.OwnerRoleID, resource.RootScope, nil)
+	wl := policy.Principal{Type: resource.PrincipalWorkload, ID: "0190d1c0-1111-7000-8000-000000000001"}
+	asWorkload := resource.PrincipalRef{Type: resource.PrincipalWorkload, ID: wl.ID}
+
+	for _, role := range []string{policy.SecretsUserRoleID, policy.SecretsOfficerRoleID} {
+		if err := w.engine.CheckAssign(w.ctx, alice, resource.RoleAssignmentSpec{Principal: asWorkload, RoleDefinitionID: role, Scope: secret}); err != nil {
+			t.Errorf("workload %s at a Secret: %v", role, err)
+		}
+	}
+	for _, role := range []string{policy.OwnerRoleID, policy.ContributorRoleID, policy.ReaderRoleID,
+		policy.UserAccessAdministratorRoleID, policy.RBACAdministratorRoleID, policy.LogReaderRoleID,
+		policy.IncidentResponderRoleID, policy.NodeAgentRoleID, policy.NodeOnboardingRoleID} {
+		if err := w.engine.CheckAssign(w.ctx, alice, resource.RoleAssignmentSpec{Principal: asWorkload, RoleDefinitionID: role, Scope: projA}); !errors.Is(err, policy.ErrNotAssignable) {
+			t.Errorf("workload %s: err = %v, want ErrNotAssignable", role, err)
+		}
+	}
+	// A custom role isn't on the list either, whatever it grants.
+	custom := w.customRole(resource.RoleDefinitionSpec{RoleName: "Secret Peeker", Permissions: []resource.Permission{{DataActions: []string{"serendip/secrets/value/read"}}}, AssignableScopes: []resource.Scope{projA}})
+	if err := w.engine.CheckAssign(w.ctx, alice, resource.RoleAssignmentSpec{Principal: asWorkload, RoleDefinitionID: custom, Scope: projA}); !errors.Is(err, policy.ErrNotAssignable) {
+		t.Errorf("workload custom role: err = %v, want ErrNotAssignable", err)
+	}
+	// Only the Owner may assign: the role list isn't a way around authority.
+	dave := policy.Principal{Type: resource.PrincipalPerson, ID: "sub-dave"}
+	if err := w.engine.CheckAssign(w.ctx, dave, resource.RoleAssignmentSpec{Principal: asWorkload, RoleDefinitionID: policy.SecretsUserRoleID, Scope: secret}); err == nil {
+		t.Error("an unprivileged caller assigned to a workload")
+	}
+
+	w.grant(wl, policy.SecretsUserRoleID, secret, nil)
+	if !w.allowed(wl, "serendip/secrets/value/read", true, secret) {
+		t.Error("Secrets User workload can't read the value")
+	}
+	if w.allowed(wl, "serendip/secrets/value/write", true, secret) {
+		t.Error("Secrets User workload may write the value")
+	}
+	if w.allowed(wl, "serendip/secrets/value/read", true, resource.Scope{Kind: resource.KindSecret, ID: "other"}) {
+		t.Error("the workload reads a Secret it holds no role on")
+	}
+}

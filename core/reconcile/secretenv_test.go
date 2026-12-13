@@ -27,9 +27,9 @@ type secretPlatform struct {
 	deployedAs []string // secretEnvVersion given to Deploy
 }
 
-func (p *secretPlatform) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, v string) (reconcile.DeploymentObservation, error) {
-	p.deployedAs = append(p.deployedAs, v)
-	return p.fakeDeployments.Deploy(ctx, app, comp, env, d, v)
+func (p *secretPlatform) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
+	p.deployedAs = append(p.deployedAs, extras.SecretEnvVersion)
+	return p.fakeDeployments.Deploy(ctx, app, comp, env, d, extras)
 }
 
 func (p *secretPlatform) SecretEnvVersion(context.Context, resource.Component, resource.Environment, resource.Deployment) (string, error) {

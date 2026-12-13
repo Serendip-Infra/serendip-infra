@@ -129,7 +129,7 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
 
 - `DeploymentSpec.Identity` is `{type: "SystemAssigned" | "None"}`. It
   is absent or `None` by default.
-- `DeploymentStatus.Identity` is `{principalId, serviceAccount}`.
+- `DeploymentStatus.Identity` is `{principalId, platformIdentity, accessVersion}`.
   - Azure analogue: `identity { type = "SystemAssigned" }` and
     `principal_id`.
 - **The principal ID is a new UUIDv7, made by the handler** when a

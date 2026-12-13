@@ -23,6 +23,12 @@ const (
 	NodeOnboardingRoleID          = "0190d1c0-0000-7000-8000-00000000000b"
 )
 
+// WorkloadAssignableRoles are the roles a workload principal may hold
+// (spec 036): one list, so a later capability adds its data roles here
+// rather than a new rule. Each must grant only data actions a workload
+// uses through its identity.
+var WorkloadAssignableRoles = []string{SecretsUserRoleID, SecretsOfficerRoleID}
+
 // Actions the policy itself relies on.
 const (
 	ActionRoleAssignmentsWrite  = "serendip/authorization/roleAssignments/write"

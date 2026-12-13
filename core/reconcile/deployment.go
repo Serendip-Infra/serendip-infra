@@ -140,7 +140,7 @@ func (r *DeploymentReconciler) observe(ctx context.Context, d resource.Deploymen
 		// platform, so the workload keeps what it last had.
 		return settle(DeploymentObservation{Reason: sec.cond.Reason, Message: sec.cond.Message}), nil
 	}
-	obs, err := r.provider.Deploy(ctx, app, run, env, d, sec.deployVersion)
+	obs, err := r.provider.Deploy(ctx, app, run, env, d, DeployExtras{SecretEnvVersion: sec.deployVersion})
 	if errors.Is(err, ErrProviderNotReady) {
 		return settle(DeploymentObservation{Reason: ReasonProviderNotReady, Message: providerNotReadyMessage(applicationPlatformCapability)}), nil
 	}

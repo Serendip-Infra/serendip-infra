@@ -82,10 +82,9 @@ type DeploymentProvider interface {
 	CreateRelease(ctx context.Context, comp resource.Component) (Release, error)
 	// Deploy makes d run: comp, of app, in env, with d's release and
 	// overrides. It's the same call for a first deploy, a promotion and a
-	// rollback. secretEnvVersion names the secret variables the workload
-	// is given (SecretEnvProvider), "" for none; a changed version makes
-	// the workload pick them up again (spec 026).
-	Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, secretEnvVersion string) (DeploymentObservation, error)
+	// rollback. extras carries the secret variables' version (spec 026)
+	// and the pods' identity (spec 036).
+	Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras DeployExtras) (DeploymentObservation, error)
 	// Undeploy stops d running. Only its ID and spec are needed, since the
 	// Serendip record, and its Environment's, may already be gone.
 	Undeploy(ctx context.Context, d resource.Deployment) error

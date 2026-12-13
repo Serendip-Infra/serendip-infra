@@ -1,0 +1,201 @@
+package reconcile
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/serendip-infra/serendip-infra/core/resource"
+)
+
+// Workload identity (spec 036): the types the Deployment reconciler, the
+// application platform and the Secrets capability exchange. Core works out
+// what an identity may reach (grants); the Secrets provider turns grants
+// into its own access rules and tells the platform how a pod signs in;
+// the platform gives pods that sign-in. Neither provider sees the other.
+
+// DeployExtras is what a Deploy carries besides the Deployment itself.
+type DeployExtras struct {
+	// SecretEnvVersion names the secret variables the workload is given
+	// (SecretEnvProvider), "" for none; a changed version makes the
+	// workload pick them up again (spec 026).
+	SecretEnvVersion string
+	// Identity is how the Deployment's pods sign in to the Secrets
+	// capability, and the files they mount; nil without an identity.
+	Identity *PodIdentity
+}
+
+// PodIdentity is what the platform puts in a Deployment's pods.
+type PodIdentity struct {
+	// Subject is the platform's name for who the pods run as, made by
+	// IdentityProvider.EnsureIdentity. Opaque to core.
+	Subject string
+	SignIn  SignIn
+	// Files is the merged secret files and where they come from; nil
+	// without files.
+	Files *PodSecretFiles
+}
+
+// SignIn is how a pod signs in to the Secrets capability with its
+// platform token: the provider's answer, opaque to the platform beyond
+// these fields.
+type SignIn struct {
+	// Address is the capability's URL, reachable from pods (TLS only).
+	Address string
+	// AuthPath is the login path under Address's API.
+	AuthPath string
+	// Role names the identity's access at the capability.
+	Role string
+	// Audience is the audience the pod's projected token must carry.
+	Audience string
+	// CACert is the PEM CA that Address's certificate chains to. Public.
+	CACert string
+	// Env is extra variables the provider's own clients read (for
+	// example its standard address variable), by name.
+	Env map[string]string
+}
+
+// PodSecretFiles is a Deployment's merged secret files with their source.
+type PodSecretFiles struct {
+	MountPath string
+	// Source is the mount driver's parameters, from
+	// SecretFilesSourcer.SecretFilesSource.
+	Source MountSource
+}
+
+// MountSource is how the platform's secret-mount driver fetches files: a
+// provider name and its parameters, opaque to core and the platform.
+type MountSource struct {
+	Provider   string
+	Parameters map[string]string
+}
+
+// GrantAccess is what a grant allows.
+type GrantAccess string
+
+const (
+	AccessRead      GrantAccess = "read"
+	AccessReadWrite GrantAccess = "readWrite"
+)
+
+// CapabilitySecrets is the capability a Secret grant belongs to. Later
+// capabilities add their own grant kinds (spec 036 "Fit" 3).
+const CapabilitySecrets = "secrets"
+
+// WorkloadGrant is one thing an identity may reach.
+type WorkloadGrant struct {
+	Capability string
+	// Resource is the Secret (for CapabilitySecrets); providers map it to
+	// their own location.
+	Resource resource.Secret
+	Access   GrantAccess
+}
+
+// WorkloadAccess is everything one identity may reach, and who it is on
+// the platform. Partition and Subject are opaque names the application
+// platform makes (PlatformIdentity) and the Secrets provider binds its
+// access to; core never interprets them.
+type WorkloadAccess struct {
+	PrincipalID string
+	Partition   string
+	Subject     string
+	Grants      []WorkloadGrant
+}
+
+// WorkloadAccessVersion is a hash of a's binding and grants: metadata
+// only. The grants must be sorted (SortGrants).
+func WorkloadAccessVersion(a WorkloadAccess) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s|%s|%s\n", a.PrincipalID, a.Partition, a.Subject)
+	for _, g := range a.Grants {
+		fmt.Fprintf(h, "%s|%s|%s\n", g.Capability, g.Resource.Metadata.ID, g.Access)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// SortGrants orders grants by capability then resource ID.
+func SortGrants(gs []WorkloadGrant) {
+	slices.SortFunc(gs, func(a, b WorkloadGrant) int {
+		if c := strings.Compare(a.Capability, b.Capability); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Resource.Metadata.ID, b.Resource.Metadata.ID)
+	})
+}
+
+// WorkloadAccessProvider is the part of a SecretsProvider that gives
+// identities access (spec 036). Optional: without it a Deployment with an
+// identity reports IdentityReady False, Unsupported.
+type WorkloadAccessProvider interface {
+	// EnsureWorkloadAccess makes the provider's access rules for a.
+	// It reads them back and writes only on a difference, so an unchanged
+	// call writes nothing and a hand edit is restored.
+	EnsureWorkloadAccess(ctx context.Context, a WorkloadAccess) error
+	// DeleteWorkloadAccess removes them. Not found counts as done.
+	DeleteWorkloadAccess(ctx context.Context, principalID string) error
+	// SignIn is how a pod of a signs in.
+	SignIn(ctx context.Context, a WorkloadAccess) (SignIn, error)
+}
+
+// SecretFilesSourcer is the part of a SecretsProvider that serves secret
+// files to the platform's mount driver. Optional.
+type SecretFilesSourcer interface {
+	SecretFilesSource(ctx context.Context, a WorkloadAccess, files []SecretFileRef) (MountSource, error)
+}
+
+// SecretFileRef is one file and the Secret it comes from.
+type SecretFileRef struct {
+	Name   string
+	Secret resource.Secret
+	Key    string
+}
+
+// SecretValueVersioner is the part of a SecretsProvider that reports a
+// value's current version, so a write by a workload is noticed (spec 036
+// plan decision 14). Optional.
+type SecretValueVersioner interface {
+	// ValueVersion is the current version of sec's value, 0 if none.
+	ValueVersion(ctx context.Context, sec resource.Secret) (int64, error)
+}
+
+// SecretLocator is the part of a SecretsProvider that names where a
+// value lives, for applications that read it themselves. Optional.
+type SecretLocator interface {
+	ProviderPath(sec resource.Secret) string
+}
+
+// WorkloadAuditor is the part of a SecretsProvider that turns its own
+// audit of workload access on or off (spec 036 item 13). Optional.
+type WorkloadAuditor interface {
+	SetWorkloadAudit(ctx context.Context, on bool) error
+}
+
+// IdentityProvider is the part of a DeploymentProvider that gives a
+// Deployment's pods an identity (spec 036). Optional: without it a
+// Deployment with an identity reports IdentityReady False, Unsupported.
+type IdentityProvider interface {
+	// EnsureIdentity makes d's platform identity (and the CA its pods
+	// trust) exist, and says what it is. ErrIdentityPending before d's
+	// Environment can hold it.
+	EnsureIdentity(ctx context.Context, comp resource.Component, env resource.Environment, d resource.Deployment, caCert string) (PlatformIdentity, error)
+	// DeleteIdentity removes it, and d's secret-files source. Not found
+	// counts as done. Only d's ID and spec are needed.
+	DeleteIdentity(ctx context.Context, comp resource.Component, d resource.Deployment) error
+	// EnsureSecretFiles makes d's secret-files source exist (nil removes
+	// it).
+	EnsureSecretFiles(ctx context.Context, comp resource.Component, env resource.Environment, d resource.Deployment, files *PodSecretFiles) error
+}
+
+// PlatformIdentity is who a Deployment's pods are on the platform: the
+// partition they run in and the subject they run as. Opaque to core.
+type PlatformIdentity struct {
+	Partition string
+	Subject   string
+}
+
+// ErrIdentityPending is an identity whose Environment can't hold it yet.
+var ErrIdentityPending = errors.New("identity: the Environment isn't ready for it yet")

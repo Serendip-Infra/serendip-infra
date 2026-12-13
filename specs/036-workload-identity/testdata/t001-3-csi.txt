@@ -35,3 +35,8 @@ serendip.dev/identity) mounted secret/data/secA/db -> file held the value. The p
 serendip-secretfiles got through the CiliumNetworkPolicy. (OpenBao there was a -dev server on plain
 HTTP: the provider takes an http baoAddress too; Serendip will only give it https, item 5.)
 K8s support: 1.34 (kind) and 1.36 (K3s) both worked; upstream publishes no matrix.
+
+Clean-up lesson: the CSI charts were uninstalled while pod t036-a/pf still had its volume; the pod
+then stuck in Terminating (the kubelet can't call the gone driver to unmount) and had to be
+force-deleted. -> confirms plan decision 6: removing the package is refused (409) while any
+Deployment uses secret files, and T008's removal path checks that no pod still mounts one.

@@ -273,12 +273,12 @@ func (l *lazyDeployments) CreateRelease(ctx context.Context, comp resource.Compo
 	return p.CreateRelease(ctx, comp)
 }
 
-func (l *lazyDeployments) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, secretEnvVersion string) (reconcile.DeploymentObservation, error) {
+func (l *lazyDeployments) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
 	p, err := l.get()
 	if err != nil {
 		return reconcile.DeploymentObservation{}, err
 	}
-	return p.Deploy(ctx, app, comp, env, d, secretEnvVersion)
+	return p.Deploy(ctx, app, comp, env, d, extras)
 }
 
 // SecretEnvVersion and WriteSecretEnv forward to the platform's secret

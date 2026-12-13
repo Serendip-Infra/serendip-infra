@@ -522,6 +522,13 @@ func (e *Engine) CheckAssign(ctx context.Context, caller Principal, spec resourc
 	if spec.Principal.Type == resource.PrincipalNode && spec.RoleDefinitionID != NodeAgentRoleID {
 		return fmt.Errorf("%w: a node holds only Node Agent, at its own Node", ErrNotAssignable)
 	}
+	// A workload holds only the data roles its capabilities read through
+	// its identity (spec 036 plan decision 2). Which Deployment it is, and
+	// whether the scope is in its Project's reach, need the store: the
+	// API checks them.
+	if spec.Principal.Type == resource.PrincipalWorkload && !slices.Contains(WorkloadAssignableRoles, spec.RoleDefinitionID) {
+		return fmt.Errorf("%w: a workload holds only Secrets User or Secrets Officer", ErrNotAssignable)
+	}
 	// Authority first: a caller who may not make this assignment learns
 	// nothing about the agent it names.
 	if err := e.checkDelegated(ctx, caller, Action{Name: ActionRoleAssignmentsWrite}, spec, &role); err != nil {

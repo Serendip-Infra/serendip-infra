@@ -102,12 +102,53 @@ opt-in audit and the refresh settings).
   Any decision T001 changed is amended in `plan.md`, and the user is
   told before T002. The scratch cluster and container are deleted.
 
-## T002: Core types and validation
+## T002: Core types and validation ✅
+
+**Done as** (2026-12-13):
+- **Identity and secret files.**
+  - `DeploymentSpec.Identity` (`SystemAssigned` or `None`, with
+    `IdentityOn`).
+  - `DeploymentStatus.Identity` `{principalId, platformIdentity,
+    accessVersion}` and `SecretFiles {valueChangedAt}`.
+  - `SecretFiles {mountPath, files[{name, secret, key}]}` on the
+    Component and the overrides, in a new `core/resource/secretfiles.go`:
+    validation, the merge by name, and depends-on edges through
+    `secretEdges`. `ValidateComponentSecretEnv` checks files too, so the
+    API and templates both cover them.
+- **Secrets.**
+  - `SecretStatus` gains `providerPath`, `valueVersion` and
+    `lastWrittenBy`. The structural guard test is now an exact list of
+    fields and types.
+  - The new `SecretsSettings` singleton holds `workloadAudit`.
+- **Authorization and the graph.**
+  - The `workload` principal type.
+  - `policy.WorkloadAssignableRoles` (Secrets User and Secrets
+    Officer), checked in `CheckAssign`.
+  - The edge type `has-access-to`.
+- **`core/reconcile/identity.go`.**
+  - The grant and access types and their version hash.
+  - The optional provider interfaces: `WorkloadAccessProvider`,
+    `SecretFilesSourcer`, `SecretValueVersioner`, `SecretLocator`,
+    `WorkloadAuditor` and `IdentityProvider`.
+  - The file mount's parameters pass from the Secrets provider to the
+    platform as an opaque `MountSource`, so neither provider sees the
+    other.
+- **Beyond the plan.**
+  - `Deploy` now takes `DeployExtras` (the secret variables' version
+    and the pod identity) instead of a bare version string. All six
+    implementations and every caller were updated.
+- **The `contract-guardian` review passed.** Its three findings were
+  fixed:
+  - Kubernetes-shaped names in core became `Partition`, `Subject` and
+    `platformIdentity`;
+  - a driver name left a behaviour comment;
+  - two test parameters were renamed.
+
 
 - **Do:**
   - **Identity and secret files on the Deployment.** Add
     `DeploymentSpec.Identity`, `DeploymentStatus.Identity`
-    `{principalId, serviceAccount, accessVersion}`,
+    `{principalId, platformIdentity, accessVersion}`,
     `DeploymentStatus.SecretFiles` `{valueChangedAt}`, and
     `DeploymentOverrides.SecretFiles`.
   - **Secret files on the Component.** Add `ComponentSpec.SecretFiles`,
