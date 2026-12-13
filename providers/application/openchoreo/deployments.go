@@ -333,6 +333,9 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		// Why the rollout is failing, for the delivery tracker only (spec
 		// 030 decision 14): it never changes Ready, Reason or Message.
 		obs.Failure = p.cachedFailure(ctx, d, env, binding, release, reason, stamp)
+		// A pod stuck on its secret files is also the files' condition's
+		// news (spec 036 plan decision 5).
+		obs.SecretFilesMountFailed = obs.Failure == failedMount
 		// Only a binding still on its way is explained as waiting: a real
 		// failure keeps its own reason.
 		if reason == reconcile.ReasonProgressing {

@@ -78,7 +78,13 @@ func (v *valueStore) ReadValue(_ context.Context, sec resource.Secret) (map[stri
 	if !ok {
 		return nil, errors.New("no value")
 	}
-	return val, nil
+	// A copy, as a real provider decodes a fresh one: callers clear what
+	// they read.
+	out := make(map[string]any, len(val))
+	for k, x := range val {
+		out[k] = x
+	}
+	return out, nil
 }
 func (v *valueStore) Delete(context.Context, resource.Secret) error { return nil }
 

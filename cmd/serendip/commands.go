@@ -113,7 +113,13 @@ func parseArgs(op catalog.Operation, rest []string, stdin io.Reader) (map[string
 			return nil, usageError{fmt.Sprintf("--%s is given twice", name)}
 		}
 		if p.Type == catalog.Boolean && !hasValue {
+			// Bare, it's true; "--flag true" and "--flag false" take the next
+			// word, as the help's "(true or false)" reads.
 			args[name] = true
+			if i+1 < len(rest) && (rest[i+1] == "true" || rest[i+1] == "false") {
+				i++
+				args[name] = rest[i] == "true"
+			}
 			continue
 		}
 		if !hasValue {
@@ -216,8 +222,10 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 		// edits on an empty document, without the removals it can't hold.
 		check := maps.Clone(args)
 		check["resource"] = map[string]any{}
-		if _, ok := check["remove-secret-env"]; ok {
-			check["remove-secret-env"] = nil
+		for _, remove := range []string{"remove-secret-env", "remove-secret-file"} {
+			if _, ok := check[remove]; ok {
+				check[remove] = nil
+			}
 		}
 		if _, err := op.Request(check); err != nil {
 			fmt.Fprintln(stderr, "serendip:", err)

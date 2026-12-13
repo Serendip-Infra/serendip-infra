@@ -1,9 +1,11 @@
 package openchoreo
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,8 +91,15 @@ func TestRolloutFailure_WaitsForThePlatform(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dp := &dataPlane{rendered: true, pods: []string{"crash-0"}, replicaSets: sets, applied: tc.applied, workload: tc.workload, renderedFrom: tc.from}
 			p, d, env := newRuntimeProvider(t, dp)
-			if got, _ := p.rolloutFailure(context.Background(), d, env, tc.binding, "r1", reconcile.ReasonProgressing); got != tc.want {
+			got, definitive := p.rolloutFailure(context.Background(), d, env, tc.binding, "r1", reconcile.ReasonProgressing)
+			if got != tc.want {
 				t.Errorf("rolloutFailure = %q, want %q", got, tc.want)
+			}
+			// The platform's DeployFailed is kept (definitive) only when
+			// the pods could be read, so a stuck mount isn't hidden for a
+			// cache's lifetime (spec 036 T009).
+			if dfGot, dfDefinitive := p.rolloutFailure(context.Background(), d, env, tc.binding, "r1", reconcile.ReasonDeployFailed); dfGot != "DeployFailed" || dfDefinitive != definitive {
+				t.Errorf("on DeployFailed = %q, %v; want DeployFailed, %v", dfGot, dfDefinitive, definitive)
 			}
 		})
 	}
@@ -300,5 +309,48 @@ func TestCachedFailure_NotCaughtUpIsntKept(t *testing.T) {
 	clock = clock.Add(5 * time.Second)
 	if got := p.cachedFailure(ctx, d, env, syncedBinding, "r1", reconcile.ReasonProgressing, "r1/7"); got != "CrashLoopBackOff" {
 		t.Errorf("caught up 5 s later: %q, want the failure (the not-caught-up answer was kept)", got)
+	}
+}
+
+// A pod stuck on its secret files (spec 036 plan decision 5): only a
+// FailedMount event of a pod of the newest ReplicaSet that's still being
+// created, and only for the secret-files volume, counts; its message is
+// never kept.
+func TestRolloutFailure_SecretFilesMount(t *testing.T) {
+	sets := replicaSet("rs-new", "abc", 2, "cmp-x-dep")
+	ev := func(pod, reason, msg string) string {
+		return fmt.Sprintf(`{"type":"Warning","reason":%q,"message":%q,"involvedObject":{"kind":"Pod","name":%q},"lastTimestamp":"2026-12-13T10:00:00Z"}`, reason, msg, pod)
+	}
+	filesMsg := `MountVolume.SetUp failed for volume "serendip-secret-files" : rpc error: permission denied at secret/data/x/db`
+	for _, tc := range []struct {
+		name   string
+		pods   []string
+		events []string
+		want   string
+		reason string // the binding's; default Progressing
+	}{
+		{"a pod stuck on the secret-files volume", []string{"web-mounting-1"}, []string{ev("web-mounting-1", "FailedMount", filesMsg)}, failedMount, ""},
+		// The platform calls such a workload degraded (T009, live): the
+		// mount still says why.
+		{"the platform's DeployFailed, with a pod stuck on its files", []string{"web-mounting-1"}, []string{ev("web-mounting-1", "FailedMount", filesMsg)}, failedMount, reconcile.ReasonDeployFailed},
+		{"the platform's DeployFailed, with a crash loop", []string{"crash-2"}, nil, "DeployFailed", reconcile.ReasonDeployFailed},
+		{"another volume's failure isn't the files'", []string{"web-mounting-1"},
+			[]string{ev("web-mounting-1", "FailedMount", `MountVolume.SetUp failed for volume "data" : not found`)}, "", ""},
+		{"another reason", []string{"web-mounting-1"}, []string{ev("web-mounting-1", "FailedScheduling", filesMsg)}, "", ""},
+		{"a pod that has started since", []string{"web-1"}, []string{ev("web-1", "FailedMount", filesMsg)}, "", ""},
+		{"another pod's event", []string{"web-mounting-1"}, []string{ev("web-mounting-2", "FailedMount", filesMsg)}, "", ""},
+		{"a crash loop wins, with no events read", []string{"web-mounting-1", "crash-2"}, []string{ev("web-mounting-1", "FailedMount", filesMsg)}, "CrashLoopBackOff", ""},
+		{"no event yet", []string{"web-mounting-1"}, nil, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dp := &dataPlane{rendered: true, pods: tc.pods, replicaSets: sets, applied: appliedNow, workload: observedNow,
+				events: `{"items":[` + strings.Join(tc.events, ",") + `]}`}
+			p, d, env := newRuntimeProvider(t, dp)
+			reason := cmp.Or(tc.reason, reconcile.ReasonProgressing)
+			got, definitive := p.rolloutFailure(context.Background(), d, env, syncedBinding, "r1", reason)
+			if got != tc.want || !definitive {
+				t.Errorf("rolloutFailure = %q, %v; want %q, true", got, definitive, tc.want)
+			}
+		})
 	}
 }

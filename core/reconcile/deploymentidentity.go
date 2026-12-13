@@ -53,6 +53,7 @@ var (
 //   - status: the identity status to record, nil for none;
 //   - pod: what Deploy gives the pods, nil for no identity;
 //   - deploy: whether Deploy may run (false keeps the pods as they are);
+//   - access: what the identity was given, when it was (pod set);
 //   - err: an unexpected failure, returned once the state is written so
 //     the engine logs and retries it.
 type identityResult struct {
@@ -61,6 +62,7 @@ type identityResult struct {
 	status   *resource.DeploymentIdentityStatus
 	pod      *PodIdentity
 	deploy   bool
+	access   WorkloadAccess
 	err      error
 }
 
@@ -180,6 +182,7 @@ func (r *DeploymentReconciler) resolveIdentity(ctx context.Context, comp resourc
 			PlatformIdentity: pi.Partition + "/" + pi.Subject, AccessVersion: WorkloadAccessVersion(access)},
 		pod:    &PodIdentity{Subject: pi.Subject, SignIn: sign},
 		deploy: true,
+		access: access,
 	}, nil
 }
 

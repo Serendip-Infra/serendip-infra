@@ -275,3 +275,42 @@ func TestSecretFilesPackage(t *testing.T) {
 		t.Fatalf("users = %+v, %v", users, err)
 	}
 }
+
+// The Deployment reconciler learns the secret-files package's state from
+// its record (spec 036 plan decision 5): absent, installed but not ready,
+// and ready with the refresh its settings give.
+func TestSecretFilesSupport(t *testing.T) {
+	db, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := sqlite.Migrate(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	insts := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
+	support := secretFilesSupport(insts)
+	if got, err := support(t.Context()); err != nil || got.Installed || got.Ready {
+		t.Fatalf("no package: %+v, %v", got, err)
+	}
+	if _, err := insts.Create(t.Context(), resource.ProviderInstance{Metadata: resource.Metadata{Name: "tracing"},
+		Spec: resource.ProviderInstanceSpec{CapabilityID: capTracing, ProviderID: "openchoreo-tracing"}}); err != nil {
+		t.Fatal(err)
+	}
+	inst, err := insts.Create(t.Context(), resource.ProviderInstance{Metadata: resource.Metadata{Name: capSecretFiles},
+		Spec: resource.ProviderInstanceSpec{CapabilityID: capSecretFiles, ProviderID: capSecretFiles,
+			Settings: []byte(`{"rotation":{"enabled":true,"pollInterval":"5m"}}`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := support(t.Context()); err != nil || !got.Installed || got.Ready || got.Refresh != "files refresh within about 5m of a change" {
+		t.Fatalf("installing: %+v, %v", got, err)
+	}
+	inst.Status.Conditions = []resource.Condition{{Type: "Ready", Status: resource.ConditionTrue, Reason: "Ready"}}
+	if _, err := insts.Update(t.Context(), inst); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := support(t.Context()); err != nil || !got.Installed || !got.Ready {
+		t.Fatalf("ready: %+v, %v", got, err)
+	}
+}

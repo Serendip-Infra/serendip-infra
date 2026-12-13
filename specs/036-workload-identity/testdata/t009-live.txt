@@ -1,0 +1,331 @@
+T009 live: secret files delivered, and their status, on serendip-t018 (kind, K8s 1.34, desktop), 2026-12-13
+serendipd: T009's build (PID 35628) for A to D2; the fixed build (PID 2212, MountFailed outranking DeployFailed)
+for C4b, C7, D3 and E. Values are random hex strings written through the CLI; only sha256 hashes are compared,
+inside the pod (infile.sh). No value or token is printed or recorded; the raw values were kept in a scratch
+file for the search (D2, D3) only, then deleted.
+
+Bed: Project t036g, Secret A (t036g/a), Secret B (t036g/b, no value at first), Component t036g-web (nginx)
+mounting A.password as db-password, Deployment t036g-web-dev with its identity on. Scripts in D:/t036/t009.
+
+Summary
+- Criterion 4 (the file holds the value): PASS (A5).
+- Criterion 6 (rotation): PASS. 2m: the new value in the same pod in 121 s (B1). Refresh off: the same pod kept
+  the old value for 245 s, a restart brought the new one (B2, B3). 1m: 54 s, bound stated "about 90s" (B4).
+- Criterion 7 (each cause, fixed with no other edit): PASS for PackageNotInstalled, the package not ready
+  (ProviderNotReady), NotAuthorized (a new role, a removed role, a second Secret), SecretHasNoValue, KeyNotFound,
+  the Secrets capability not ready (ProviderNotReady, OpenBao at 0 replicas), MountFailed (C4b) and IdentityOff.
+  Each held the pods as they were, except IdentityOff (they roll without the files, RP-220).
+  NotFound and NeedsNewRelease are unit tests only: the Secret delete guard keeps a named Secret, and a new
+  Component has no release from before identities.
+- Criterion 5 (the value search): PASS, 0 hits for 7 then 8 values in 28 and 26 dumps (D2, D3).
+- Criterion 11 for the mount objects: no change in 77 s (D1).
+- Found live and fixed in this task: MountFailed never showed, as the platform reports such a pod DeployFailed
+  (C4, C4b); the CLI refused every --remove-secret-file (C7); "--rotation false" was refused (B2).
+
+=== A1. Package removed first (no users), 2026-12-13T11:32:20Z ===
+Done.
+Recorded as approval 01a26f2c-dbb8-74b6-92a8-64bdfc00c3b8.
+=== A2. Bed: Project t036g, Secret A (value v1), Secret B (no value), Component t036g-web mounting A.password as db-password ===
+P=01a26f2d-1ea6-7a02-8ebe-06ecf21b0740
+E=01a26f2d-1f3f-771d-8146-69a9e46f5206
+A=01a26f2d-1fbe-7a3e-9300-2661e7d108ec
+SA=01a26f2d-2040-7e1d-a350-37c729f868e2
+SB=01a26f2d-20c6-73d3-9c11-9202f5fc8988
+C=01a26f2d-2145-7d77-a616-146b635f7e95
+A written (v1) at 2026-12-13T11:32:38Z
+D=01a26f2d-35f7-77cd-a7a4-dfb4a89caffc
+PR=01a26f2d-35f6-7ee8-a5e6-41c97787fe55
+=== A3. PackageNotInstalled (11:32:48Z) ===
+  Ready                 False   PackageNotInstalled  the secret-files package isn't installed: install it so pods can mount secret files
+  IdentityReady         True    Ready                no role assignment gives the identity a Secret yet
+  SecretFilesDelivered  False   PackageNotInstalled  the secret-files package isn't installed: install it so pods can mount secret files
+  secretFiles: {"valueChangedAt": "2026-12-13T11:32:38.8587433Z"}  rv 3
+  the bed's namespace (dp-openchoreo-co-app-f9dadd9e1-env-2e57194b-c589b1f4):
+    serviceaccount/cmp-167967711a-identity   0     17s
+    serviceaccount/default                   0     17s
+    configmap/kube-root-ca.crt      1     17s
+    configmap/serendip-secrets-ca   1     17s
+    pod/cmp-167967711a-env-2e57194b34-681960f6-5c8b8d767d-9h5hf   1/1   Running   0     16s
+    SecretProviderClasses in the cluster: none
+  The pod is from the first pass (the identity pending until Deploy made the namespace, RP-220): it runs as
+  "default" with no identity volume and no mount; PackageNotInstalled then held it as it was (workload generation 1).
+=== A4. Install the package (the fix), 2026-12-13T11:33:10Z ===
+ProviderInstance 01a26f2d-a04e-74fb-b978-04c75742e6fd
+  11:33:19Z, the package installing: Ready False / SecretFilesDelivered Unknown ProviderNotReady
+  "waiting for the secret-files package to be ready"
+=== A4 result: package Ready -> NotAuthorized at 11:33:33Z ===
+  Ready                 False   NotAuthorized        the identity has no role on Secret 01a26f2d-2040-7e1d-a350-37c729f868e2 (for file db-password, key "password"): assign it Secrets User there
+  IdentityReady         True    Ready                no role assignment gives the identity a Secret yet
+  SecretFilesDelivered  False   NotAuthorized        the identity has no role on Secret 01a26f2d-2040-7e1d-a350-37c729f868e2 (for file db-password, key "password"): assign it Secrets User there
+  secretFiles: {"valueChangedAt": "2026-12-13T11:32:38.8587433Z"}  rv 5
+=== A5. Secrets User on A for the identity, 2026-12-13T11:33:42Z ===
+assignment 01a26f2e-1d12-7c7e-84c9-d36e2b947b5f
+=== A5 result (criterion 4) ===
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  IdentityReady         True    Ready                the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True    Delivered            1 file(s) in /etc/serendip/secrets; files refresh within about 2m of a change
+  secretFiles: {"valueChangedAt": "2026-12-13T11:32:38.8587433Z"}  rv 9
+pod: dp-openchoreo-co-app-f9dadd9e1-env-2e57194b-c589b1f4/cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-gxntn 3ba4e95b-b508-4c1d-8204-f634f0b33f47 restarts=0
+db-password: the value matches hash-v1
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-gxntn sa=cmp-167967711a-identity identity-label=true vols=serendip-identity,serendip-secrets-ca,serendip-secret-files,
+  FailedMount events in the namespace: 0
+=== B1. Rotation on (2m): A written (v2) at 2026-12-13T11:34:09Z ===
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  IdentityReady         True    Ready                the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True    Delivered            1 file(s) in /etc/serendip/secrets; files refresh within about 2m of a change
+  secretFiles: {"valueChangedAt": "2026-12-13T11:34:09.0470597Z"}  rv 10
+B1 result: v2 in the file at 11:36:10Z, 121 s after the write (bound stated: about 2m)
+pod: dp-openchoreo-co-app-f9dadd9e1-env-2e57194b-c589b1f4/cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-gxntn 3ba4e95b-b508-4c1d-8204-f634f0b33f47 restarts=0
+db-password: the value matches hash-v2
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  IdentityReady         True    Ready                the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True    Delivered            1 file(s) in /etc/serendip/secrets; files refresh within about 2m of a change
+  secretFiles: {"valueChangedAt": "2026-12-13T11:34:09.0470597Z"}  rv 10
+=== B2. Refresh off: packages update secretfiles --rotation false, 2026-12-13T11:36:21Z ===
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import json,sys; d=json.load(sys.stdin); print('settings', json.dumps(d.get('settings')))
+                       ~~~~~~~~~^^^^^^^^^^^
+  File "C:\Users\malit\AppData\Local\Programs\Python\Python313\Lib\json\__init__.py", line 293, in load
+    return loads(fp.read(),
+        cls=cls, object_hook=object_hook,
+        parse_float=parse_float, parse_int=parse_int,
+        parse_constant=parse_constant, object_pairs_hook=object_pairs_hook, **kw)
+  File "C:\Users\malit\AppData\Local\Programs\Python\Python313\Lib\json\__init__.py", line 346, in loads
+    return _default_decoder.decode(s)
+           ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "C:\Users\malit\AppData\Local\Programs\Python\Python313\Lib\json\decoder.py", line 345, in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\malit\AppData\Local\Programs\Python\Python313\Lib\json\decoder.py", line 363, in raw_decode
+    raise JSONDecodeError("Expecting value", s, err.value) from None
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+  (CLI: '--rotation false' -> 'unexpected argument'; '--rotation=false' -> applied, 2026-12-13T11:36:34Z)
+  settings now {"rotation": {"enabled": false, "pollInterval": "2m"}}
+B2 condition at 11:36:50Z: Delivered, 'file refresh is off: a file keeps its value until its pod restarts' (driver pod restarted; workload pod untouched)
+A written (v3) at 2026-12-13T11:36:57Z, refresh off
+B2 result: refresh off, 245 s after v3's write the same pod (uid 3ba4e95b-..., restarts 0) still had v2; samples every 30 s from 11:37:31Z to 11:41:02Z all v2
+=== B3. The pod deleted (a restart), 2026-12-13T11:41:08Z ===
+pod "cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-gxntn" deleted
+B3 result: the new pod had v3 at 11:41:12Z (4 s after the delete)
+pod: dp-openchoreo-co-app-f9dadd9e1-env-2e57194b-c589b1f4/cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9 2cb3a950-bdf5-4ba0-b972-74b22ba7318a restarts=0
+db-password: the value matches hash-v3
+=== B4. Refresh on, 1m: --rotation=true --rotation-poll-interval 1m, 2026-12-13T11:41:18Z ===
+  settings {"rotation": {"enabled": true, "pollInterval": "1m"}}
+  -> 'about 90s of a change' after 0 s (11:41:22Z)
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  IdentityReady         True    Ready                the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True    Delivered            1 file(s) in /etc/serendip/secrets; files refresh within about 90s of a change
+  secretFiles: {"valueChangedAt": "2026-12-13T11:36:57.477486Z"}  rv 13
+  driver rolled with --rotation-poll-interval=1m by 11:41:37Z (workload pod untouched)
+A written (v4) at 2026-12-13T11:41:37Z, refresh on at 1m
+B4 result: v4 in the file at 11:42:31Z, 54 s after the write (bound stated: about 90s); same pod 2cb3a950-bdf5-4ba0-b972-74b22ba7318a
+=== C1. KeyNotFound: override file extra <- A.missing, 2026-12-13T11:42:38Z ===
+  spc cmp-167967711a-secret-files gen=1 rv=2703789 objects=[{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9 uid=2cb3a950-bdf5-4ba0-b972-74b22ba7318a phase=Running restarts=0 sa=cmp-167967711a-identity
+  updated
+  -> 'KeyNotFound' after 0 s (11:42:39Z)
+  Ready                 False   KeyNotFound          Secret 01a26f2d-2040-7e1d-a350-37c729f868e2 has no key "missing" (for file extra)
+  IdentityReady         True    Ready                the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  False   KeyNotFound          Secret 01a26f2d-2040-7e1d-a350-37c729f868e2 has no key "missing" (for file extra)
+  secretFiles: {"valueChangedAt": "2026-12-13T11:41:37.348852Z"}  rv 16
+  spc cmp-167967711a-secret-files gen=1 rv=2703789 objects=[{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9 uid=2cb3a950-bdf5-4ba0-b972-74b22ba7318a phase=Running restarts=0 sa=cmp-167967711a-identity
+  fix: A written with the key (v5, both keys the same value) at 2026-12-13T11:42:44Z
+  -> 'SecretFilesDelivered  True' after 0 s (11:42:45Z)
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  IdentityReady         True    Ready                the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True    Delivered            2 file(s) in /etc/serendip/secrets; files refresh within about 90s of a change
+  secretFiles: {"valueChangedAt": "2026-12-13T11:42:44.958283Z"}  rv 17
+  spc cmp-167967711a-secret-files gen=2 rv=2705588 objects=[{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9 uid=2cb3a950-bdf5-4ba0-b972-74b22ba7318a phase=Running restarts=0 sa=cmp-167967711a-identity
+C1 result: both files v5 at 11:43:37Z, 52 s after the write; same pod, no roll (the new file came by refresh, RP-222)
+extra: the value matches hash-v5
+=== C2. NotAuthorized then SecretHasNoValue: override file b <- B.k (B: no role, no value), 2026-12-13T11:43:45Z ===
+  updated
+  -> 'SecretFilesDelivered.*NotAuthorized' after 1 s (11:43:46Z)
+  Ready                 False   NotAuthorized        the identity has no role on Secret 01a26f2d-20c6-73d3-9c11-9202f5fc8988 (for file b, key "k"): assign it Secrets User there
+  IdentityReady         True    Ready                the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  False   NotAuthorized        the identity has no role on Secret 01a26f2d-20c6-73d3-9c11-9202f5fc8988 (for file b, key "k"): assign it Secrets User there
+  secretFiles: {"valueChangedAt": "2026-12-13T11:42:44.958283Z"}  rv 19
+  spc cmp-167967711a-secret-files gen=2 rv=2705588 objects=[{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9 uid=2cb3a950-bdf5-4ba0-b972-74b22ba7318a phase=Running restarts=0 sa=cmp-167967711a-identity
+  fix 1: Secrets User on B
+  assignment 01a26f37-542e-79f4-8f3f-5599e51c2aea
+  -> 'SecretFilesDelivered.*SecretHasNoValue' after 1 s (11:43:47Z)
+  Ready                 False   SecretHasNoValue     Secret 01a26f2d-20c6-73d3-9c11-9202f5fc8988 has no value yet (for file b, key "k")
+  IdentityReady         True    Ready                the identity reaches 2 Secret(s), 0 of them read-write
+  SecretFilesDelivered  False   SecretHasNoValue     Secret 01a26f2d-20c6-73d3-9c11-9202f5fc8988 has no value yet (for file b, key "k")
+  secretFiles: {"valueChangedAt": "2026-12-13T11:42:44.958283Z"}  rv 20
+  spc cmp-167967711a-secret-files gen=2 rv=2705588 objects=[{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9 uid=2cb3a950-bdf5-4ba0-b972-74b22ba7318a phase=Running restarts=0 sa=cmp-167967711a-identity
+  fix 2: B written (vb) at 2026-12-13T11:43:52Z
+  -> 'SecretFilesDelivered  True' after 0 s (11:43:52Z)
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  IdentityReady         True    Ready                the identity reaches 2 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True    Delivered            3 file(s) in /etc/serendip/secrets; files refresh within about 90s of a change
+  secretFiles: {"valueChangedAt": "2026-12-13T11:43:52.2767754Z"}  rv 21
+  spc cmp-167967711a-secret-files gen=3 rv=2705777 objects=[{"objectName":"b","secretPath":"secret/data/01a26f2d-20c6-73d3-9c11-9202f5fc8988/t036g/b","secretKey":"k"},{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9 uid=2cb3a950-bdf5-4ba0-b972-74b22ba7318a phase=Running restarts=0 sa=cmp-167967711a-identity
+=== C3. NotAuthorized by removing A's role (assignment 01a26f2e-1d12-...), 2026-12-13T11:43:59Z ===
+  Done.
+  Recorded as approval 01a26f37-87d3-7311-925a-302c0863f71b.
+  -> 'SecretFilesDelivered.*NotAuthorized' after 0 s (11:44:00Z)
+  Ready                 False   NotAuthorized        the identity has no role on Secret 01a26f2d-2040-7e1d-a350-37c729f868e2 (for file db-password, key "password"; file extra, key "missing"): assign it Secrets User there
+  IdentityReady         True    Ready                the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  False   NotAuthorized        the identity has no role on Secret 01a26f2d-2040-7e1d-a350-37c729f868e2 (for file db-password, key "password"; file extra, key "missing"): assign it Secrets User there
+  secretFiles: {"valueChangedAt": "2026-12-13T11:43:52.2767754Z"}  rv 22
+  spc cmp-167967711a-secret-files gen=3 rv=2705777 objects=[{"objectName":"b","secretPath":"secret/data/01a26f2d-20c6-73d3-9c11-9202f5fc8988/t036g/b","secretKey":"k"},{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9 uid=2cb3a950-bdf5-4ba0-b972-74b22ba7318a phase=Running restarts=0 sa=cmp-167967711a-identity
+  103 s on: same pod, db-password still v5, file b not there (the driver's refresh fails as a whole: 4 error lines in its log); the files keep their last values
+  fix: Secrets User on A again, 2026-12-13T11:45:51Z
+  assignment 01a26f39-3bb2-7245-a408-34e525e42c1f
+  -> 'SecretFilesDelivered  True' after 0 s (11:45:51Z)
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  IdentityReady         True    Ready                the identity reaches 2 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True    Delivered            3 file(s) in /etc/serendip/secrets; files refresh within about 90s of a change
+  secretFiles: {"valueChangedAt": "2026-12-13T11:43:52.2767754Z"}  rv 23
+  spc cmp-167967711a-secret-files gen=3 rv=2705777 objects=[{"objectName":"b","secretPath":"secret/data/01a26f2d-20c6-73d3-9c11-9202f5fc8988/t036g/b","secretKey":"k"},{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9 uid=2cb3a950-bdf5-4ba0-b972-74b22ba7318a phase=Running restarts=0 sa=cmp-167967711a-identity
+C3 result: Delivered at once on the new role; file b (vb) in the same pod 23 s later
+=== C4. MountFailed: A's value replaced in OpenBao directly (no password key), then the pod deleted, 2026-12-13T11:46:21Z ===
+  bao kv put (root, behind Serendip): keys now [user]
+pod "cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-w8rc9" deleted
+  11:49:50Z: Ready False DeployFailed (the platform's binding stayed Ready 3m27s after the workload's Available went False at 11:46:23Z); the pod Pending with 9 FailedMount events by 11:48:23Z
+  FOUND: SecretFilesDelivered stayed True Delivered: on the platform's DeployFailed, rolloutFailure returns 'DeployFailed' without reading the pods, so the mount check never ran. Fixed after this run (see C4b).
+  repair: A written through Serendip (v6) at 2026-12-13T11:50:21Z
+C4 repair result: the stuck pod mounted v6 at 11:52:17Z (116 s after the write, the kubelet's own retry); Ready True at 11:52:52Z; no other edit
+=== C5. Secrets capability not ready: OpenBao scaled to 0, 2026-12-13T11:53:13Z ===
+  spc cmp-167967711a-secret-files gen=3 rv=2705777 objects=[{"objectName":"b","secretPath":"secret/data/01a26f2d-20c6-73d3-9c11-9202f5fc8988/t036g/b","secretKey":"k"},{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-9pz7h uid=8d104f8e-3520-4b33-8ea1-2d04c2c8d763 phase=Running restarts=0 sa=cmp-167967711a-identity
+statefulset.apps/openbao scaled
+  -> 'SecretFilesDelivered.*ProviderNotReady' after 4 s (11:53:20Z)
+  Ready                 False   ProviderNotReady     the secrets capability isn't ready: still being set up, or unavailable
+  IdentityReady         Unknown ProviderNotReady     the secrets capability isn't ready: still being set up, or unavailable
+  SecretFilesDelivered  Unknown ProviderNotReady     the secrets capability isn't ready: still being set up, or unavailable
+  secretFiles: {"valueChangedAt": "2026-12-13T11:50:20.9784673Z"}  rv 27
+  spc cmp-167967711a-secret-files gen=3 rv=2705777 objects=[{"objectName":"b","secretPath":"secret/data/01a26f2d-20c6-73d3-9c11-9202f5fc8988/t036g/b","secretKey":"k"},{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-9pz7h uid=8d104f8e-3520-4b33-8ea1-2d04c2c8d763 phase=Running restarts=0 sa=cmp-167967711a-identity
+  46 s down:
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-9pz7h uid=8d104f8e-3520-4b33-8ea1-2d04c2c8d763 phase=Running restarts=0 sa=cmp-167967711a-identity
+db-password: the value matches hash-v6
+  fix: OpenBao scaled to 1, 2026-12-13T11:54:00Z
+statefulset.apps/openbao scaled
+  -> 'SecretFilesDelivered  True' after 19 s (11:54:20Z)
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  IdentityReady         True    Ready                the identity reaches 2 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True    Delivered            3 file(s) in /etc/serendip/secrets; files refresh within about 90s of a change
+  secretFiles: {"valueChangedAt": "2026-12-13T11:50:20.9784673Z"}  rv 28
+  spc cmp-167967711a-secret-files gen=3 rv=2705777 objects=[{"objectName":"b","secretPath":"secret/data/01a26f2d-20c6-73d3-9c11-9202f5fc8988/t036g/b","secretKey":"k"},{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-f44d96bc5-9pz7h uid=8d104f8e-3520-4b33-8ea1-2d04c2c8d763 phase=Running restarts=0 sa=cmp-167967711a-identity
+=== D1. Criterion 11: 75 s with nothing changed, 2026-12-13T11:54:28Z ===
+  spc rv=2705777 sa rv=2703500 ca rv=2703502 workload gen=2 serendip rv=28 policy=415c723984af
+  after 77 s:
+  spc rv=2705777 sa rv=2703500 ca rv=2703502 workload gen=2 serendip rv=28 policy=415c723984af
+D1 result: no change in 77 s (spc, sa, ca, workload generation, Serendip's record, OpenBao policy)
+=== C6. IdentityOff: --identity none, 2026-12-13T11:55:54Z ===
+  updated
+  -> 'SecretFilesDelivered.*IdentityOff' after 4 s (11:55:58Z)
+  Ready                 False   Progressing          ResourcesProgressing: Primary workload Deployment/cmp-167967711a-env-2e57194b34-681960f6 is progressing
+  SecretFilesDelivered  False   IdentityOff          the Deployment's identity is off: turn it on, and give it Secrets User on the Secrets, so its pods can mount secret files
+  secretFiles: {"valueChangedAt": "2026-12-13T11:50:20.9784673Z"}  rv 32
+  settled (11:56:13Z):
+  Ready                 False   IdentityOff          the Deployment's identity is off: turn it on, and give it Secrets User on the Secrets, so its pods can mount secret files
+  SecretFilesDelivered  False   IdentityOff          the Deployment's identity is off: turn it on, and give it Secrets User on the Secrets, so its pods can mount secret files
+  secretFiles: {"valueChangedAt": "2026-12-13T11:50:20.9784673Z"}  rv 33
+  pod cmp-167967711a-env-2e57194b34-681960f6-5c8b8d767d-z92bg uid=85de2fb7-ab20-431f-8153-a9390c981484 phase=Running restarts=0 sa=default
+  sa: default   ca: Error
+  openbao role: No value found at auth/kubernetes/role/serendip-wl-01a26f2d-
+  workload assignments to 01a26f2d-35f6-7ee8-a5e6-41c97787fe55: 0
+  fix: --identity system-assigned, 2026-12-13T11:56:20Z
+  new principal in the answer: 01a26f42-d6ca-7349-9a57-31e6ded2774a
+  -> 'SecretFilesDelivered.*NotAuthorized' after 0 s (11:56:21Z)
+  Ready                 False   NotAuthorized        the identity has no role on Secret 01a26f2d-20c6-73d3-9c11-9202f5fc8988 (for file b, key "k"): assign it Secrets User there
+  SecretFilesDelivered  False   NotAuthorized        the identity has no role on Secret 01a26f2d-20c6-73d3-9c11-9202f5fc8988 (for file b, key "k"): assign it Secrets User there
+  IdentityReady         True    Ready                no role assignment gives the identity a Secret yet
+  secretFiles: {"valueChangedAt": "2026-12-13T11:50:20.9784673Z"}  rv 35
+  fix: Secrets User at Project t036g for the new principal, 2026-12-13T11:56:27Z
+  assignment 01a26f42-f043-726e-93d4-c2a0446bffc6
+  -> '^  Ready  *True' after 17 s (11:56:44Z)
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  SecretFilesDelivered  True    Delivered            3 file(s) in /etc/serendip/secrets; files refresh within about 90s of a change
+  IdentityReady         True    Ready                the identity reaches 2 Secret(s), 0 of them read-write
+  secretFiles: {"valueChangedAt": "2026-12-13T11:50:20.9784673Z"}  rv 39
+  spc cmp-167967711a-secret-files gen=1 rv=2708000 objects=[{"objectName":"b","secretPath":"secret/data/01a26f2d-20c6-73d3-9c11-9202f5fc8988/t036g/b","secretKey":"k"},{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-7996ff8c6d-s7jl8 uid=35ab6a38-13ac-4181-8424-ec66fcbf5c24 phase=Running restarts=0 sa=cmp-167967711a-identity
+db-password: the value matches hash-v6
+b: the value matches hash-vb
+extra: the value matches hash-v6
+C6 result: identity off at 11:55:54Z -> IdentityOff in 4 s; the pods rolled to default with no files (Ready False IdentityOff); ServiceAccount, CA ConfigMap, SecretProviderClass, OpenBao role and both role assignments gone. On again 11:56:20Z: new principal 01a26f42-d6ca-... in the answer; NotAuthorized (B first, by file name); Secrets User at Project t036g -> Ready True in 17 s, all three files in a pod on the new identity (db-password v6, b vb, extra v6)
+=== D2. Criterion 5: the value search, 2026-12-13T12:13:16Z ===
+  7 values written in this run (v1-v6 on A, vb on B), searched raw and base64, and inside every cluster Secret's decoded data:
+  api-access_assignments_list.json: 7211 bytes, 0 hits
+  api-approvals_list.json: 79675 bytes, 0 hits
+  api-components_get_01a26f2d-2145-7d77-a616-1.json: 1141 bytes, 0 hits
+  api-components_list.json: 15528 bytes, 0 hits
+  api-deployments_events_01a26f2d-35f7-77cd-a7.json: 9722 bytes, 0 hits
+  api-deployments_get_01a26f2d-35f7-77cd-a7a4-.json: 2619 bytes, 0 hits
+  api-deployments_list.json: 14698 bytes, 0 hits
+  api-deployments_runtime_01a26f2d-35f7-77cd-a.json: 487 bytes, 0 hits
+  api-packages_get_secretfiles.json: 1620 bytes, 0 hits
+  api-packages_list.json: 7500 bytes, 0 hits
+  api-provider-instances_list.json: 3158 bytes, 0 hits
+  api-secrets_get_01a26f2d-2040-7e1d-a350-37c7.json: 676 bytes, 0 hits
+  api-secrets_get_01a26f2d-20c6-73d3-9c11-9202.json: 675 bytes, 0 hits
+  api-secrets_list.json: 2975 bytes, 0 hits
+  k8s-configmaps.json: 151097 bytes, 0 hits
+  k8s-events.json: 249573 bytes, 0 hits
+  k8s-secrets.json: 24756370 bytes, 0 hits
+  k8s-spc.json: 3733 bytes, 0 hits
+  k8s-workloads.json: 1375842 bytes, 0 hits
+  oc-componentreleases.json: 571891 bytes, 0 hits
+  oc-components.openchoreo.dev.json: 25967 bytes, 0 hits
+  oc-projectreleasebindings.json: 33076 bytes, 0 hits
+  oc-releasebindings.json: 84577 bytes, 0 hits
+  oc-renderedreleases.json: 260201 bytes, 0 hits
+  serendip.db: 24535040 bytes, 0 hits
+  serendip.db-wal: 4190072 bytes, 0 hits
+  serendipd.log: 2311 bytes, 0 hits
+  serendipd.out.log: 0 bytes, 0 hits
+7 values searched; 0 hits in all
+  positive control (a planted value, raw and inside a Secret's base64 data): found both (2 hits)
+=== C4b. MountFailed on the fixed build (serendipd PID 2212): A replaced in OpenBao directly (no password key), then the pod deleted, 2026-12-13T12:15:55Z ===
+  bao kv put (root, behind Serendip): keys now [user]
+pod "cmp-167967711a-env-2e57194b34-681960f6-7996ff8c6d-s7jl8" deleted
+  12:18:36Z (160 s after the delete): Ready False DeployFailed; SecretFilesDelivered False MountFailed 'a pod can't mount the secret files (FailedMount); its events say why'
+  repair: A written through Serendip (v7) at 2026-12-13T12:18:43Z
+db-password: the value matches hash-v7
+C4b result: Ready True, Delivered at 12:20:09Z, 86 s after the write; the kubelet's retry mounted it, no other edit
+=== C7. Every file removed (overrides extra and b, then the Component's db-password), 2026-12-13T12:20:17Z ===
+serendip: deployments_update: --remove-secret-file extra: no such secret file
+serendip: components_update: --remove-secret-file db-password: no such secret file
+  after 205 s (12:23:42Z):
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  SecretFilesDelivered  True    Delivered            3 file(s) in /etc/serendip/secrets; files refresh within about 90s of a change
+  IdentityReady         True    Ready                the identity reaches 2 Secret(s), 0 of them read-write
+  secretFiles: {"valueChangedAt": "2026-12-13T12:18:43.3462223Z"}  rv 46
+  spc cmp-167967711a-secret-files gen=1 rv=2708000 objects=[{"objectName":"b","secretPath":"secret/data/01a26f2d-20c6-73d3-9c11-9202f5fc8988/t036g/b","secretKey":"k"},{"objectName":"db-password","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"password"},{"objectName":"extra","secretPath":"secret/data/01a26f2d-2040-7e1d-a350-37c729f868e2/t036g/a","secretKey":"missing"}]
+  pod cmp-167967711a-env-2e57194b34-681960f6-7996ff8c6d-czg6v uid=425f75dd-f30b-4eb9-948c-1dfdd8978ca0 phase=Running restarts=0 sa=cmp-167967711a-identity
+  vols cmp-167967711a-env-2e57194b34-681960f6-7996ff8c6d-czg6v: serendip-identity,serendip-secrets-ca,serendip-secret-files,
+  FOUND: the CLI refused every --remove-secret-file ('no such secret file'): its pre-check runs the edits on an empty document and stripped only --remove-secret-env (T003). Fixed (cmd/serendip/commands.go); C7 rerun with that build:
+=== C7. Every file removed, 2026-12-13T12:25:11Z ===
+  Deployment updated
+  Component updated
+  after 18 s (12:25:30Z):
+  Ready                 True    Deployed             Ready: ReleaseBinding is ready
+  IdentityReady         True    Ready                the identity reaches 2 Secret(s), 0 of them read-write
+  secretFiles: null  rv 52
+  pod cmp-167967711a-env-2e57194b34-681960f6-7d4f6bc545-db85m uid=d2723e21-60be-484e-bf17-23721cc39ec6 phase=Running restarts=0 sa=cmp-167967711a-identity
+  vols cmp-167967711a-env-2e57194b34-681960f6-7d4f6bc545-db85m: serendip-identity,serendip-secrets-ca,
+=== D3. The value search again after C4b-C7 (serendipd PID 2212), 2026-12-13T12:35:29Z ===
+  8 values searched; 0 hits in all
+  (26 dumps: cluster Secrets decoded, ConfigMaps, events, workloads, the platform's objects, SecretProviderClasses and their pod statuses, Serendip's database and WAL, serendipd's logs, 12 API answers)
+=== E. Clean-up, 2026-12-13T12:35:37Z ===
+  Done.
+  Recorded as approval 01a26f66-cce6-737e-a630-11982f01e3fc.
+  package settings back to {"rotation": {"enabled": true, "pollInterval": "2m"}}
+  bed namespace gone at 12:35:51Z (14 s after the delete)
+  identity ServiceAccounts: 0 ("No resources found"); identity CAs: 0; SecretProviderClasses: 0
+  OpenBao roles named serendip-wl-*: 0; policies: 0
+  workload role assignments: 0
+  secretfiles users: []

@@ -28,6 +28,8 @@ type identityPlatform struct {
 	deleteErr error
 	gave      []*reconcile.PodIdentity // extras.Identity, per Deploy
 	ensured   int
+	filesErr  error
+	files     []*reconcile.PodSecretFiles // EnsureSecretFiles' files, per call
 }
 
 func (p *identityPlatform) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
@@ -52,7 +54,16 @@ func (p *identityPlatform) DeleteIdentity(_ context.Context, comp resource.Compo
 	return p.deleteErr
 }
 
-func (p *identityPlatform) EnsureSecretFiles(context.Context, resource.Component, resource.Environment, resource.Deployment, *reconcile.PodSecretFiles) error {
+func (p *identityPlatform) EnsureSecretFiles(_ context.Context, _ resource.Component, _ resource.Environment, _ resource.Deployment, files *reconcile.PodSecretFiles) error {
+	if files == nil {
+		*p.log = append(*p.log, "deleteFiles")
+	} else {
+		*p.log = append(*p.log, "ensureFiles")
+	}
+	if p.filesErr != nil {
+		return p.filesErr
+	}
+	p.files = append(p.files, files)
 	return nil
 }
 
@@ -68,6 +79,7 @@ type accessStore struct {
 	held      map[string]string
 	writes    int
 	last      reconcile.WorkloadAccess
+	sourceErr error
 }
 
 func (a *accessStore) EnsureWorkloadAccess(_ context.Context, w reconcile.WorkloadAccess) error {
@@ -89,6 +101,17 @@ func (a *accessStore) DeleteWorkloadAccess(_ context.Context, principalID string
 	}
 	delete(a.held, principalID)
 	return nil
+}
+
+func (a *accessStore) SecretFilesSource(_ context.Context, w reconcile.WorkloadAccess, files []reconcile.SecretFileRef) (reconcile.MountSource, error) {
+	if a.sourceErr != nil {
+		return reconcile.MountSource{}, a.sourceErr
+	}
+	params := map[string]string{"role": "wl-" + w.PrincipalID}
+	for _, f := range files {
+		params[f.Name] = f.Secret.Metadata.ID + "#" + f.Key
+	}
+	return reconcile.MountSource{Provider: "store", Parameters: params}, nil
 }
 
 func (a *accessStore) SignIn(_ context.Context, w reconcile.WorkloadAccess) (reconcile.SignIn, error) {

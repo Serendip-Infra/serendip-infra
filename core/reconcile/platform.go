@@ -58,6 +58,11 @@ type DeploymentObservation struct {
 	// release takes secret variables and predates only the identity (spec
 	// 036), so the secret variables' condition isn't held back by it.
 	ReleaseLacksOnlyIdentity bool
+	// SecretFilesMountFailed is set by the provider when a pod of the
+	// current rollout can't mount the Deployment's secret files (spec 036
+	// plan decision 5), only when not Ready. Core reports it on the
+	// SecretFilesDelivered condition, never with the platform's own words.
+	SecretFilesMountFailed bool
 
 	// Set by the reconciler, not the provider: whether secret variables
 	// were resolved on this pass at all (when not, status keeps what it
@@ -71,6 +76,8 @@ type DeploymentObservation struct {
 	// both set by the reconciler.
 	identity identityResult
 	deployed bool
+	// files is what the pass decided about the secret files (spec 036).
+	files filesResult
 }
 
 // DeploymentProvider runs Components in Environments.

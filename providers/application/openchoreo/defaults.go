@@ -359,10 +359,10 @@ const (
 
 	idTokenVolume = `{"name": "serendip-identity", "projected": {"sources": [{"serviceAccountToken": {"audience": ` + idConfig + `.audience, "expirationSeconds": ` + identityTokenExpiry + `, "path": "` + identityTokenPath + `"}}]}}`
 	idCAVolume    = `{"name": "serendip-secrets-ca", "configMap": {"name": ` + idConfig + `.caConfigMap}}`
-	idFilesVolume = `{"name": "serendip-secret-files", "csi": {"driver": "` + secretFilesDriver + `", "readOnly": true, "volumeAttributes": {"secretProviderClass": ` + idConfig + `.files.secretProviderClass}}}`
+	idFilesVolume = `{"name": "` + secretFilesVolume + `", "csi": {"driver": "` + secretFilesDriver + `", "readOnly": true, "volumeAttributes": {"secretProviderClass": ` + idConfig + `.files.secretProviderClass}}}`
 	idTokenMount  = `{"name": "serendip-identity", "mountPath": "` + identityTokenDir + `", "readOnly": true}`
 	idCAMount     = `{"name": "serendip-secrets-ca", "mountPath": "` + identityCADir + `", "readOnly": true}`
-	idFilesMount  = `{"name": "serendip-secret-files", "mountPath": ` + idConfig + `.files.mountPath, "readOnly": true}`
+	idFilesMount  = `{"name": "` + secretFilesVolume + `", "mountPath": ` + idConfig + `.files.mountPath, "readOnly": true}`
 
 	// The selector labels win, so a capability's label can't unmatch the
 	// pods from their Deployment.

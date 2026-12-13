@@ -40,6 +40,11 @@ type DeploymentReconciler struct {
 	authz      WorkloadAuthorizer
 	revoke     RevokeIdentityFunc
 	identities identityIndex
+	// filesSupport says whether pods can mount secret files
+	// (UseSecretFiles; spec 036), and fileChecks remembers each
+	// Deployment's last key check.
+	filesSupport SecretFilesSupport
+	fileChecks   fileCheckCache
 }
 
 func NewDeploymentReconciler(
@@ -58,6 +63,7 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	d, err := r.deployments.Get(ctx, ref.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		r.identities.note(ref.ID, false)
+		r.fileChecks.forget(ref.ID)
 		return nil // undeployed by the approval's clean-up
 	}
 	if err != nil {
@@ -84,10 +90,12 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	converging = converging || (obs.Ready && obs.RolloutPending)
 	err = r.setState(ctx, d, obs)
 	r.trackDelivery(ctx, d, obs)
-	if err == nil && obs.identity.err != nil {
+	if err == nil {
 		// Written first, so the condition says it failed; returned so the
 		// engine logs the cause and retries.
-		return obs.identity.err
+		if failed := errors.Join(obs.identity.err, obs.files.err); failed != nil {
+			return failed
+		}
 	}
 	return requeueWhen(err, converging)
 }
@@ -167,26 +175,47 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	if err != nil {
 		return DeploymentObservation{}, err
 	}
+	files, err := r.checkSecretFiles(ctx, run, d, *id)
+	if err != nil {
+		return DeploymentObservation{}, err
+	}
 	settle := func(obs DeploymentObservation) DeploymentObservation {
 		obs.secretEnvResolved, obs.secretEnv, obs.secretEnvVersion = true, sec.cond, sec.held
+		obs.files = files
 		return obs
 	}
 	if !sec.deploy {
 		// The secret variables can't be delivered: nothing changes on the
 		// platform, so the workload keeps what it last had.
+		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: sec.cond.Reason, Message: sec.cond.Message}), nil
 	}
 	if !id.deploy {
 		// Nor can the identity: the pods keep the identity they have.
+		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: id.cond.Reason, Message: id.cond.Message}), nil
 	}
-	obs, err := r.provider.Deploy(ctx, app, run, env, d, DeployExtras{SecretEnvVersion: sec.deployVersion, Identity: id.pod})
+	// The files' source is given to the platform only now, when Deploy
+	// runs: pods held back keep what they mount.
+	if files = r.applySecretFiles(ctx, run, env, d, files); !files.deploy {
+		return settle(DeploymentObservation{Reason: files.cond.Reason, Message: files.cond.Message}), nil
+	}
+	pod := id.pod
+	if pod != nil && files.pod != nil {
+		withFiles := *pod
+		withFiles.Files = files.pod
+		pod = &withFiles
+	}
+	obs, err := r.provider.Deploy(ctx, app, run, env, d, DeployExtras{SecretEnvVersion: sec.deployVersion, Identity: pod})
 	if errors.Is(err, ErrProviderNotReady) {
+		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: ReasonProviderNotReady, Message: providerNotReadyMessage(applicationPlatformCapability)}), nil
 	}
 	if err != nil {
+		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: ReasonEnsureFailed, Message: err.Error()}), nil
 	}
+	files = r.removeSecretFiles(ctx, run, env, d, files.afterDeploy(obs), true)
 	obs = settle(obs)
 	obs.deployed = true
 	if obs.Reason == ReasonNeedsNewRelease {
@@ -207,6 +236,10 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	} else if d.Spec.IdentityOn() && id.cond != nil && id.cond.Status != resource.ConditionTrue && obs.Ready {
 		// Running, but without its identity yet (plan decision 11).
 		obs.Ready, obs.Reason, obs.Message = false, id.cond.Reason, id.cond.Message
+	} else if c := files.cond; c != nil && c.Status != resource.ConditionTrue && obs.Ready && !files.remove {
+		// Running, but without its secret files (plan decision 5: not
+		// Ready unless they're delivered).
+		obs.Ready, obs.Reason, obs.Message = false, c.Reason, c.Message
 	}
 	return obs, nil
 }
@@ -244,17 +277,26 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	if obs.identity.resolved {
 		idCond, idStatus = obs.identity.cond, obs.identity.status
 	}
+	// And the secret files: a pass that didn't decide them, or whose last
+	// file's source isn't removed yet, leaves them as they were.
+	fileCond, fileStatus := findCondition(d.Status.Conditions, conditionSecretFilesDelivered), d.Status.SecretFiles
+	if obs.files.resolved {
+		fileCond, fileStatus = obs.files.cond, obs.files.status
+	}
 	if conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release &&
 		slices.Equal(history, d.Status.History) && endpointsEqual(endpoints, d.Status.Endpoints) &&
 		secretEnvUnchanged(d.Status.Conditions, secretCond) && secretVersion == d.Status.SecretEnvVersion &&
-		optionalCondUnchanged(d.Status.Conditions, conditionIdentityReady, idCond) && identityStatusEqual(idStatus, d.Status.Identity) {
+		optionalCondUnchanged(d.Status.Conditions, conditionIdentityReady, idCond) && identityStatusEqual(idStatus, d.Status.Identity) &&
+		optionalCondUnchanged(d.Status.Conditions, conditionSecretFilesDelivered, fileCond) && secretFilesStatusEqual(fileStatus, d.Status.SecretFiles) {
 		return nil
 	}
 	d.Status.Conditions = upsertCondition(d.Status.Conditions, keepTransitionTime(d.Status.Conditions, ready))
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretEnvDelivered, secretCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionIdentityReady, idCond)
+	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretFilesDelivered, fileCond)
 	d.Status.SecretEnvVersion = secretVersion
 	d.Status.Identity = idStatus
+	d.Status.SecretFiles = fileStatus
 	d.Status.Release, d.Status.History, d.Status.Endpoints = release, history, endpoints
 	_, err := r.deployments.Update(ctx, d)
 	if errors.Is(err, store.ErrConflict) {

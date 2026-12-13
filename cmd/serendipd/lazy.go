@@ -204,6 +204,22 @@ func (l *lazySecrets) SignIn(ctx context.Context, a reconcile.WorkloadAccess) (r
 	return wa.SignIn(ctx, a)
 }
 
+var _ reconcile.SecretFilesSourcer = (*lazySecrets)(nil)
+
+// SecretFilesSource forwards to the provider's secret-files source (spec
+// 036), or answers ErrIdentityUnsupported for a provider without one.
+func (l *lazySecrets) SecretFilesSource(ctx context.Context, a reconcile.WorkloadAccess, files []reconcile.SecretFileRef) (reconcile.MountSource, error) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.MountSource{}, err
+	}
+	fs, ok := p.(reconcile.SecretFilesSourcer)
+	if !ok {
+		return reconcile.MountSource{}, reconcile.ErrIdentityUnsupported
+	}
+	return fs.SecretFilesSource(ctx, a, files)
+}
+
 type lazyPlatform struct {
 	lazy[reconcile.ApplicationPlatformProvider]
 }

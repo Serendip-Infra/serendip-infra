@@ -85,6 +85,33 @@ func TestSecretEnvFlags(t *testing.T) {
 		t.Errorf("change and remove: %d %v %s", r.code, list(), r.stderr)
 	}
 
+	// Secret files the same way (spec 036): a removal alone is checked
+	// once the resource is read, never against the empty document (T009,
+	// live: every --remove-secret-file was refused).
+	files := func() *resource.SecretFiles {
+		t.Helper()
+		c, err := comps.Get(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.Spec.SecretFiles
+	}
+	if r := w.cli(ops, "", "components", "update", id, "--secret-file", "a.conf="+sid+":a", "--secret-file", "b.conf="+sid+":b"); r.code != exitOK || len(files().Files) != 2 {
+		t.Fatalf("add files: %d %+v %s", r.code, files(), r.stderr)
+	}
+	if r := w.cli(ops, "", "components", "update", id, "--remove-secret-file", "a.conf"); r.code != exitOK {
+		t.Fatalf("remove a file: %d %s", r.code, r.stderr)
+	}
+	if got := files(); got == nil || len(got.Files) != 1 || got.Files[0].Name != "b.conf" {
+		t.Errorf("after removing a.conf: %+v", got)
+	}
+	if r := w.cli(ops, "", "components", "update", id, "--remove-secret-file", "nope"); r.code != exitUsage || !strings.Contains(r.stderr, "no such secret file") {
+		t.Errorf("remove a missing file: %d %s", r.code, r.stderr)
+	}
+	if r := w.cli(ops, "", "components", "update", id, "--remove-secret-file", "b.conf"); r.code != exitOK || files() != nil {
+		t.Errorf("remove the last file: %d %+v %s", r.code, files(), r.stderr)
+	}
+
 	// Mistakes are usage errors, and nothing is written. A malformed flag
 	// is caught before the read; a missing name only once it's read.
 	before = len(w.sent())

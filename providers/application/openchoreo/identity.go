@@ -50,6 +50,9 @@ const (
 	identityTokenExpiry = "3600"
 	// secretFilesDriver is the Secrets Store CSI driver's name.
 	secretFilesDriver = "secrets-store.csi.k8s.io"
+	// secretFilesVolume names the secret-files volume in the pod; a
+	// failed mount's event names it (mountFailure).
+	secretFilesVolume = "serendip-secret-files"
 )
 
 // labelIdentityObject marks the objects an identity is made of, by what

@@ -146,6 +146,30 @@ func secretFileUsers(ctx context.Context, q graph.Queryer) ([]reconcile.PackageU
 	return out, nil
 }
 
+// secretFilesSupport is the secret-files package's state for the Deployment
+// reconciler (spec 036 plan decision 5): installed while its
+// ProviderInstance exists, ready with its Ready condition, and the refresh
+// its settings give.
+func secretFilesSupport(insts store.Store[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus]) reconcile.SecretFilesSupport {
+	return func(ctx context.Context) (reconcile.SecretFilesState, error) {
+		list, err := insts.List(ctx, store.ListOptions{})
+		if err != nil {
+			return reconcile.SecretFilesState{}, err
+		}
+		for _, i := range list {
+			if i.Spec.CapabilityID != capSecretFiles {
+				continue
+			}
+			ready := false
+			for _, c := range i.Status.Conditions {
+				ready = ready || (c.Type == "Ready" && c.Status == resource.ConditionTrue)
+			}
+			return reconcile.SecretFilesState{Installed: true, Ready: ready, Refresh: openbao.FileRefresh(i.Spec.Settings)}, nil
+		}
+		return reconcile.SecretFilesState{}, nil
+	}
+}
+
 // observabilityPackage is the observability package's installer, with
 // what cmd/serendipd adds around it (spec 025 T008):
 //   - an install or check waits for the network layer's flow source, so

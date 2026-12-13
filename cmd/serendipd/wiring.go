@@ -618,8 +618,9 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 
 	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
 	secretReconciler := reconcile.NewSecretReconciler(secretStore, secrets)
-	// A value written reaches the Deployments whose secret variables use
-	// it without waiting for resync (spec 026 plan decision 4).
+	// A value written reaches the Deployments whose secret variables or
+	// files use it without waiting for resync (spec 026 plan decision 4,
+	// spec 036 plan decision 5).
 	users := graph.NewSQLiteGraph(db)
 	secretReconciler.OnValueWritten(func(ctx context.Context, id string) {
 		// The write is done: the wake-up mustn't end with the request.
@@ -645,7 +646,9 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		reconcile.InsightsDeadline(sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings)), time.Now).
 		WithBuilds(sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](db, resource.KindBuild))
 	deploymentReconciler := reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).
-		UseSecrets(secretStore, secrets).TrackDeliveries(tracker)
+		UseSecrets(secretStore, secrets).TrackDeliveries(tracker).
+		// Spec 036: secret files need the secret-files package.
+		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)))
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
 		// Spec 036: a role assignment or a Secret coming or going changes

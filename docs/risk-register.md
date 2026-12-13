@@ -5741,3 +5741,76 @@ The text below is the T013 record.
 - **Revisit:** if the chart gains a value to leave it out (then set
   that instead), or on a chart upgrade (check the provider still
   mounts without it, and the binding still carries the release label).
+
+## RP-220 — Secret files that can't be mounted don't always hold the pods back
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-13 (spec 036 T009).
+- **What:** a Deployment whose secret files can't be delivered keeps
+  its pods as they are (spec 026's rule), with two exceptions where the
+  pods roll without the files and `Ready` is False:
+  - **The identity is off** (`IdentityOff`). Holding the pods would
+    also hold the removal of an identity just turned off, which waits for
+    a Deploy without it (plan decision 8).
+  - **A first deploy, before the Environment's namespace exists**
+    (`Pending`). Deploy makes the namespace, and the next pass mounts
+    the files: the pods roll twice, and the first ones run without the
+    files. The identity's own first deploy already works this way.
+- **Why accepted:** a turned-off identity should go, and an application
+  that can't start without its files can't start anyway. The status
+  says why it isn't Ready in both cases.
+- **Revisit:** if users expect the pods held while the identity is off
+  (then hold them only when the identity was never on).
+
+## RP-221 — A brief mount failure can show as MountFailed
+
+- **Kind:** status accuracy. **Status:** Accepted, 2026-12-13 (spec 036
+  T009).
+- **What:** `MountFailed` comes from a pod of the current rollout that's
+  still being created and has a kubelet `FailedMount` event naming the
+  secret-files volume. The kubelet also emits it for passing causes, such
+  as the CSI driver still registering on a new node. Until the kubelet's
+  retry mounts the volume, the condition can say `MountFailed`. It clears
+  on the next pass after the pod starts. Only the event's reason is kept,
+  never its message, which can name a Secret's path.
+- **Also:** the delivery record of that deploy counts the failure
+  (`FailedMount`), as it does a passing `ImagePullBackOff`.
+- **And it shows late.** It's read only while the platform reports the
+  Deployment not Ready. On kind (T009), a pod stuck on its mount left the
+  platform's binding Ready for 3m27s after the workload's `Available`
+  went False; the platform then said `DeployFailed`. A pod stuck on its
+  files outranks `DeployFailed`, so the condition still names the cause.
+- **And it depends on the kubelet's wording.** The event matches when
+  its message names `volume "serendip-secret-files"`. If a kubelet words
+  it otherwise, the failure goes unseen and the condition keeps the
+  platform's word. The tests pin the wording kind's kubelet used.
+- **Why accepted:** a mount that keeps failing is the case worth
+  showing, and the reason is never guessed. Reading events costs one
+  LIST per not-Ready Deployment whose pod is still being created, cached
+  with the other rollout checks. A `DeployFailed` Deployment is read too
+  (the chain, its pods, maybe events), while its deploy is failing:
+  every pass for the binding's first 30 s, then at most once per 30 s.
+- **Revisit:** if a brief `MountFailed` shows up in practice (then
+  require the event to repeat, or to be older than a minute).
+
+## RP-222 — A changed file reference reaches running pods by refresh, not a roll
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-13 (spec 036 T009).
+- **What:** a Deployment's SecretProviderClass is one object, named for
+  its Component. Changing which Secret or key a file comes from, or
+  adding or removing a file, changes the class but not the pod template.
+  The pods don't roll: the driver's file refresh picks the change up,
+  within the refresh bound. With the refresh off, running pods keep the
+  old files until they restart. The condition says `Delivered`, with
+  the refresh in its message ("file refresh is off: a file keeps its
+  value until its pod restarts"). A new mount path changes the template,
+  so the pods do roll.
+- **Also:** the key check reads values in memory only when the
+  references or a named Secret's last write change. After a restart of
+  `serendipd`, each Deployment's values are read once more.
+- **Why accepted:** it matches AKS, where the SecretProviderClass is
+  the user's object and a change reaches pods by rotation or a restart.
+  A roll on every reference change needs a class named per version,
+  plus a sweep of the old ones.
+- **Revisit:** if people expect a reference change to roll the pods (then
+  name the class by a hash of its parameters, and sweep the old ones
+  after a Deploy).

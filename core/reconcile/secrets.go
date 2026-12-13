@@ -79,7 +79,10 @@ type SecretReconciler struct {
 
 // OnValueWritten sets f to be called after each successful value write,
 // with the Secret's ID: how a rotation reaches the Deployments using the
-// value without waiting for resync (EnqueueSecretUsers). f must be quick.
+// value without waiting for resync (EnqueueSecretUsers). Their next pass
+// rolls the secret variables (spec 026) and moves the secret files'
+// valueChangedAt to the write (spec 036), from the Secret's lastSyncedAt.
+// f must be quick.
 // Set it once, at wiring time, before the reconciler is used.
 func (r *SecretReconciler) OnValueWritten(f func(ctx context.Context, id string)) *SecretReconciler {
 	r.written = f

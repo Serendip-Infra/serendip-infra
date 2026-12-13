@@ -342,6 +342,28 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
     it is dropped at once.
   - A Deployment with file references isn't Ready unless the condition
     is True.
+  - **Amended by T009:**
+    - **Beside the table:**
+      - `IdentityNotReady` mirrors an identity that's on but not ready.
+        A Secrets provider that isn't ready keeps its own reason.
+      - The package installed but not ready is `ProviderNotReady`.
+      - `SecretReadFailed` (spec 026's) covers a failed read.
+      - `Failed` covers a source that can't be made.
+      - `Pending` means Deploy hasn't run with the files yet.
+    - **Order:** a missing Secret is `NotFound`, never `NotAuthorized`.
+      The grant check skips Secrets it can't find.
+    - **Holds:** every reason holds the pods as they are, as spec 026
+      does. The exceptions are `IdentityOff` and a first deploy's
+      `Pending`, where the pods roll without the files (RP-220).
+    - **The source** goes to the platform only on a pass whose Deploy
+      runs. It's removed only after a Deploy ran without it.
+    - **`valueChangedAt`** is the newest `lastSyncedAt` of the named
+      Secrets. `OnValueWritten`'s existing wake-up gets it there.
+    - **`MountFailed` outranks the platform's `DeployFailed`.** On kind
+      the platform called a pod stuck on its mount degraded, after a
+      3.5 min lag (RP-221).
+    - **A changed reference reaches running pods by refresh, not a
+      roll** (RP-222).
 - **Rotation (spec item 6).** The package turns on the driver's
   rotation with a 2 m poll by default. The package's settings can turn
   it off or change the interval (decision 6).

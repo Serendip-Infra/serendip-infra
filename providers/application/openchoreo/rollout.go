@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -94,18 +95,35 @@ func (p *Provider) forgetRollout(id string) {
 
 // rolloutFailure is why the current rollout of d is failing, or "": the
 // platform's own DeployFailed, else the first reason in failureOrder that
-// one of the newest ReplicaSet's pods shows. Pods are read only once the
-// platform's chain has caught up with the binding and the workload has
-// observed its current spec (readChain): before that, the newest
-// ReplicaSet can still be the previous rollout's (seen on kind: a pass
-// 120 ms after a redeploy read the previous rollout's ImagePullBackOff).
-// definitive is false when it couldn't read that far: not caught up yet,
-// or a read failed. It only reads, and never guesses: a deploy whose
-// failure can't be read runs to its deadline.
+// one of the newest ReplicaSet's pods shows. A pod stuck on its secret
+// files (failedMount) says more than DeployFailed, so it's looked for
+// then too: the platform calls a workload whose pod can't mount degraded
+// (seen on kind, spec 036 T009), and the files' condition needs the cause.
+// definitive is false when it couldn't read that far. It only reads, and
+// never guesses: a deploy whose failure can't be read runs to its
+// deadline.
 func (p *Provider) rolloutFailure(ctx context.Context, d resource.Deployment, env resource.Environment, binding kubernetes.Object, release, reason string) (failure string, definitive bool) {
+	failure, definitive = p.podsFailure(ctx, d, env, binding, release)
 	if reason == reconcile.ReasonDeployFailed {
-		return "DeployFailed", true
+		if failure == failedMount {
+			return failedMount, true
+		}
+		// Not kept while the pods couldn't be read: a stuck mount read on
+		// the next pass mustn't wait out the cache.
+		return "DeployFailed", definitive
 	}
+	return failure, definitive
+}
+
+// podsFailure is the first reason in failureOrder that one of the newest
+// ReplicaSet's pods shows, else failedMount for a pod stuck on its secret
+// files, else "". Pods are read only once the platform's chain has caught
+// up with the binding and the workload has observed its current spec
+// (readChain): before that, the newest ReplicaSet can still be the
+// previous rollout's (seen on kind: a pass 120 ms after a redeploy read the
+// previous rollout's ImagePullBackOff). definitive is false when it
+// couldn't read that far: not caught up yet, or a read failed.
+func (p *Provider) podsFailure(ctx context.Context, d resource.Deployment, env resource.Environment, binding kubernetes.Object, release string) (failure string, definitive bool) {
 	state, w := p.readChain(ctx, d, env, binding, release)
 	if state == rolloutUnknown {
 		return "", true // its shape can't be told: it won't change by waiting
@@ -130,13 +148,58 @@ func (p *Provider) rolloutFailure(ctx context.Context, d resource.Deployment, en
 	if err != nil {
 		return "", false
 	}
-	var seen []string
+	var seen, creating []string
 	for _, pod := range pods {
 		if pod.Metadata.Labels["pod-template-hash"] == hash {
-			seen = append(seen, podFailures(pod)...)
+			fs := podFailures(pod)
+			seen = append(seen, fs...)
+			if slices.Contains(fs, containerCreating) {
+				creating = append(creating, pod.Metadata.Name)
+			}
 		}
 	}
-	return firstFailure(seen), true
+	if f := firstFailure(seen); f != "" || len(creating) == 0 {
+		return f, true
+	}
+	// A pod still being created may be stuck on its secret files.
+	failed, err := p.mountFailure(ctx, at.namespace, creating)
+	if err != nil {
+		return "", false
+	}
+	return failed, true
+}
+
+// containerCreating is a container's waiting reason while its pod's
+// volumes are set up.
+const containerCreating = "ContainerCreating"
+
+// failedMount is the kubelet's event reason for a volume it can't mount:
+// the failure of a pod stuck on its secret files (spec 036 plan decision
+// 5).
+const failedMount = "FailedMount"
+
+// mountFailure is failedMount when one of pods (still being created, in
+// namespace) has a FailedMount event for its secret-files volume, else "".
+// Only the event's reason is kept: its message can echo a Secret's path.
+func (p *Provider) mountFailure(ctx context.Context, namespace string, pods []string) (string, error) {
+	q := url.Values{"fieldSelector": {"involvedObject.kind=Pod,reason=" + failedMount}}
+	raw, err := p.client.GetRaw(ctx, "/api/v1/namespaces/"+url.PathEscape(namespace)+"/events?"+q.Encode())
+	if err != nil {
+		return "", err
+	}
+	var list struct {
+		Items []event `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return "", err
+	}
+	volume := `volume "` + secretFilesVolume + `"`
+	for _, e := range list.Items {
+		if e.Reason == failedMount && slices.Contains(pods, e.InvolvedObject.Name) && strings.Contains(e.Message, volume) {
+			return failedMount, nil
+		}
+	}
+	return "", nil
 }
 
 // firstFailure is the reason among seen that failureOrder puts first, or

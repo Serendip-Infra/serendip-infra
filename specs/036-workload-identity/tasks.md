@@ -815,7 +815,105 @@ opt-in audit and the refresh settings).
     millicores while starting.
 - **Risks:** RP-215 to RP-219.
 
-## T009: Secret files delivered, and their status
+## T009: Secret files delivered, and their status ✅
+
+**Done as** (2026-12-13):
+- **`SecretFilesDelivered`** (`core/reconcile/secretfiles.go`):
+  - It's checked in plan decision 5's order: the identity, the package,
+    the grants, the Secrets, their values and keys, then the source.
+    Plan decision 5 holds the amendments.
+  - **The key check** reads values in memory only when the references
+    or a named Secret's `lastSyncedAt` change. A cache per Deployment
+    remembers the last check, so after a restart each Deployment's
+    values are read once more.
+  - **Ready** needs the condition True while files are named.
+  - **`valueChangedAt`** is the newest `lastSyncedAt` of the named
+    Secrets. The wake-up `OnValueWritten` already runs gets it there,
+    through the files' `depends-on` edges.
+- **The source goes to the platform only when Deploy runs**
+  (`applySecretFiles`), so held pods keep what they mount. It's removed
+  only after a Deploy ran without the files.
+- **The OpenBao source** (`providers/secrets/openbao/files.go`):
+  - `SecretFilesSource` sets `roleName`, `baoAddress`, `baoCACertPath`,
+    `audience` and `objects`. `objects` is JSON, which the provider
+    reads as YAML; it was checked live.
+  - `FileRefresh` gives the condition's refresh text from the package's
+    settings.
+- **`MountFailed`** (`providers/application/openchoreo/rollout.go`):
+  - It's a `FailedMount` event naming the `serendip-secret-files` volume,
+    on a still-creating pod of the newest ReplicaSet. Only the reason is
+    kept, never the message.
+  - It outranks the platform's `DeployFailed`.
+  - It sets `DeploymentObservation.SecretFilesMountFailed`.
+- **Wiring:**
+  - `UseSecretFiles(secretFilesSupport)` reads the package's
+    ProviderInstance (`cmd/serendipd/packages.go`).
+  - `lazySecrets` forwards `SecretFilesSourcer`.
+- **Found live, fixed here:**
+  - **`MountFailed` never showed.** The platform reports a pod stuck on
+    its mount as `DeployFailed`, after a 3.5 min lag, and
+    `rolloutFailure` returned that without reading the pods.
+  - **Every `--remove-secret-file` was refused.** The CLI's
+    empty-document pre-check stripped only `--remove-secret-env` (a T003
+    gap).
+  - **`--rotation false` was refused.** A bare boolean flag meant true,
+    so the following `false` was read as a stray argument. Every
+    boolean flag now takes a following `true` or `false`, as their help
+    says.
+- **Risks:**
+  - RP-220: the pods roll without the files when the identity is off,
+    and on a first deploy.
+  - RP-221: a brief `FailedMount`, and the platform's lag.
+  - RP-222: a changed reference reaches pods by refresh, not a roll.
+- **Verified:**
+  - `go test ./core/... ./providers/... ./api/... ./cmd/...`, vet, gofmt
+    and `check-imports.sh` are clean. The new tests are in
+    `core/reconcile/secretfiles_test.go`:
+    - delivered, with overrides;
+    - each cause with its fix, in a table;
+    - `NotFound`, `IdentityOff`, held by secret variables;
+    - reads only on a change;
+    - removal after a Deploy, and its retry.
+
+    Also new: `TestRolloutFailure_SecretFilesMount`, with
+    `DeployFailed`; `TestSecretFilesSource`; `TestFileRefresh`;
+    `TestSecretFilesSupport`; `TestLazySecrets_SecretFilesSource`;
+    `TestParseArgs`; and `TestSecretEnvFlags` (files).
+  - **Mutation checks** fail the tests for each of these:
+    - no Ready override;
+    - no read cache;
+    - removing the source before a Deploy;
+    - applying it before the holds;
+    - the CLI pre-check.
+  - **Live on `serendip-t018`** (`testdata/t009-live.txt`):
+    - **Criterion 4:** the file held the value 15 s after the role.
+    - **Criterion 6:** the new value reached the same pod in 121 s at
+      2m. With refresh off, the old value stayed 245 s, until a
+      restart. At 1m it took 54 s.
+    - **Criterion 7:** each cause cleared with only its fix:
+      - package not installed, then not ready;
+      - `NotAuthorized` (added, removed, a second Secret);
+      - `SecretHasNoValue`, `KeyNotFound`;
+      - Secrets capability down (OpenBao at 0);
+      - `MountFailed`, after the fix;
+      - `IdentityOff`.
+
+      `NotFound` and `NeedsNewRelease` are unit tests only: the delete
+      guard keeps a named Secret, and a new Component has no older
+      release.
+    - **Criterion 5:** 0 hits for 8 values in 26 to 28 dumps, with a
+      positive control.
+    - **Criterion 11:** the mount objects didn't change in 77 s.
+    - **Clean-up:** deleting the Project with `--cascade` left no
+      debris.
+  - **`contract-guardian`:** two passes, no blockers.
+    - The first pass's findings are fixed or registered. The fix is the
+      removal-retry test. RP-220 and RP-221 are registered. Platform
+      errors in the log are left as is, like the identity's.
+    - The second pass covered the `DeployFailed` change. Its findings
+      are fixed:
+      - `DeployFailed` is kept only when the pods were read;
+      - RP-221 notes the extra reads and the kubelet wording.
 
 - **Do:**
   - **`SecretFilesDelivered`**, with plan decision 5's reasons and
