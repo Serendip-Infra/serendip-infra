@@ -1,6 +1,7 @@
 # Spec 036: Workload identity
 
-Status: Draft 2, 2026-12-13 (adds "Fit with the after-GA plan").
+Status: Approved, 2026-12-13 (Draft 2, which adds "Fit with the
+after-GA plan"; open question 4 decided).
 
 Epic #382. `identity.md` section 3 has described workload identity since
 the start, and it's still unbuilt: "platform and workload identity are
@@ -61,11 +62,11 @@ own.
    roles a `workload` principal may hold are kept as one list, not as a
    rule in the code. It holds only Secrets User here, and later
    capabilities add their data roles to it ("Fit with the after-GA
-   plan"). Making
-   or removing these assignments uses the existing authorization rules
-   (User Access Administrator or Owner at the scope), the same
-   role-assignment API, and the same audit trail. Azure analogue:
-   assigning *Key Vault Secrets User* to an app's managed identity.
+   plan"). Making or removing these assignments uses the existing
+   authorization rules (User Access Administrator or Owner at the
+   scope), the same role-assignment API, and the same audit trail.
+   Azure analogue: assigning *Key Vault Secrets User* to an app's
+   managed identity.
 3. **The identity works in the cluster.** An identity that is turned on
    gives the Deployment's pods credentials that the Secrets provider
    accepts. They are short-lived, bound to the pod and renewed by the
@@ -204,10 +205,11 @@ These run on a real cluster (kind, and the L480 for 4, 12 and 13)
 unless a unit test is named.
 
 1. **Identity on and off.** Turning on a Deployment's identity shows its
-   `workload` principal ID, in the answer to that write. The cluster and the Secrets provider then
-   hold its identity objects, and its pods are rolled once. Turning it
-   off removes those objects and the principal's role assignments,
-   leaving no debris (each one is searched for).
+   `workload` principal ID, in the answer to that write. The cluster
+   and the Secrets provider then hold its identity objects, and its
+   pods are rolled once. Turning it off removes those objects and the
+   principal's role assignments, leaving no debris (each one is
+   searched for).
 2. **Access follows role assignments.** A pod with an identity and
    Secrets User on Secret A reads A's value through the provider's API
    with its pod credentials, and is refused for Secret B. Assigning B
@@ -289,8 +291,9 @@ unless a unit test is named.
    `serendip-system`. The plan must cover what network policy (spec
    025) allows pods with an identity to reach it, and whether pods
    without an identity are kept out. Until spec 034, the token and the
-   values cross the cluster network in plain HTTP. Is that acceptable
-   for v1 with a risk entry, or does it block?
+   values cross the cluster network in plain HTTP. **Decided (the
+   user, 2026-12-13):** accepted for v1 with a risk-register entry;
+   spec 034 (HTTPS) closes it.
 5. **Where the identity lives in the model.** It could be a field on
    the Deployment (closest to a system-assigned identity) or a resource
    of its own. The principal ID could be the Deployment's ID or a new
