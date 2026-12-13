@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T003 done, T004 next)
+Last updated: 2026-12-13 (spec 036 T001–T004 done, T005 next)
 
 ## Current phase
 
@@ -44,11 +44,19 @@ file-refresh settings.
   `has-access-to` edges with each assignment.
   `sqlite.DeleteAssignmentsToPrincipal` is waiting for T006's reconciler.
   RP-199 to RP-202 are registered.
-- **T004 (OpenBao: Kubernetes auth and workload access) is next.** It
-  ends with a live check on `serendip-t018` (start it with `docker start
-  serendip-t018-control-plane`).
+- **T004 is done** (#536 closed): OpenBao runs as its own
+  `openbao` ServiceAccount (token review only), and Kubernetes auth is
+  on. `WorkloadAccessProvider` writes one policy and one role per
+  identity, only on a difference. `SignIn` is not ready until OpenBao has
+  a CA (T005). RP-203 (the one-time roll, about 11 s) and RP-204 (policy
+  syntax in paths).
+- **T005 (OpenBao on TLS only) is next.** It sets the provider's
+  `caCert`, which `SignIn` gives pods. The dev `serendipd` (PID 5112)
+  runs T004's build, started with `pwsh -File scripts/dev-up.ps1
+  -Restart`. The user types it with `!`, because a backslash path is
+  lost in bash.
 - The scratch test beds are deleted. `serendip-t018` is back to its
-  spec-029 state.
+  spec-029 state, plus T004's Kubernetes auth.
 
 **After GA** (the user, 2026-12-13, after a review of floci-az):
 `docs/roadmap-after-ga.md` and the PRD's "After v1 GA" section give the
