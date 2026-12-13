@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T005 done, T006 next)
+Last updated: 2026-12-13 (spec 036 T001–T006 done, T007 next)
 
 ## Current phase
 
@@ -57,11 +57,22 @@ file-refresh settings.
   - `Deployer.EnsureCAConfigMap` is for T008.
   - RP-205 to RP-208 are registered. Evidence:
     `testdata/t005-live.txt`.
-- **T006 (the reconciler) is next.** The dev `serendipd` (PID 8636)
-  runs T005's final build (`5de5d0e`). All capabilities are ready, and
-  OpenBao wasn't rolled again. To restart it, the user types `!pwsh
-  -File scripts/dev-up.ps1 -Restart`, because a backslash path is lost
-  in bash.
+- **T006 is done** (`e61c4eb`, #538 closed): the Deployment reconciler
+  works out grants, gives access and the pod sign-in, sets
+  `IdentityReady`, and removes a turned-off or deleted identity.
+  - A deleted Deployment's principal reaches `UndeployCleanup` through
+    the new `ApprovalRef.principalId`.
+  - `serendipd` shares one policy engine between the API and the
+    reconciler (`api.WithPolicyEngine`).
+  - Until T007, OpenChoreo answers `ErrIdentityUnsupported`, so an
+    identity shows `Unsupported`.
+  - RP-209 to RP-211 are registered.
+- **T007 (OpenChoreo: ServiceAccount, the component type, the pod
+  side) is next.** It's the first live task since T005. The dev
+  `serendipd` (PID 8636) still runs T005's build, so restart it on
+  T007's build first: the user types `!pwsh -File
+  scripts/dev-up.ps1 -Restart`, because a backslash path is lost in
+  bash.
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
   `userContentEdits`, with only T005's changes. The memory now says to
