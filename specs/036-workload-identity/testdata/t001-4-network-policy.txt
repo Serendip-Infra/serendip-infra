@@ -1,0 +1,17 @@
+T001 item 4: CiliumNetworkPolicy on OpenBao (2026-12-13, rancher/k3s:v1.36.4-k3s1 container `t036-k3s`,
+Cilium 1.20.5 from the agent's HelmChart (`serendip-agent bootstrap --dry-run --cni cilium`),
+K3s flags --secrets-encryption --flannel-backend=none --disable-network-policy; node Ready ~180 s)
+
+Policy serendip-openbao-ingress (ns serendip-system, endpointSelector the OpenBao pod), port 8200 only:
+  fromEntities [kube-apiserver, host, remote-node]
+  fromEndpoints {ns serendip-secretfiles} and {label serendip.dev/identity=true, any namespace}
+
+                                  before     after
+  API-server service proxy        ok         ok      (serendipd's path keeps working)
+  app1/with-identity (labelled)   200        200
+  app1/without-identity           200        timeout (curl exit 28)
+  serendip-secretfiles pod        200        200     (the CSI provider's namespace)
+  the node itself (host)          ok         ok
+
+Caveat (risk entry): the label can be set by anyone who can create a pod, so the policy keeps out
+ordinary pods but isn't a gate; the Kubernetes sign-in and the OpenBao role are the gate.

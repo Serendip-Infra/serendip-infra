@@ -1,0 +1,14 @@
+T001 item 6: workload writes (2026-12-13, scratch OpenBao 2.7.1 in t036 on serendip-t018)
+
+Policy serendip-wl-a: path "secret/data/secA/db" { capabilities = ["read","create","update"] }
+From pod pa (role serendip-wl-a):
+  write secA (POST data/)          200, new version 2
+  delete latest (DELETE data/)     403
+  destroy v1 (POST destroy/)       403
+  metadata delete (DELETE metadata/) 403
+  write secB                       403
+As serendipd (root): kv metadata current_version moved 1 -> 2; each version has created_time,
+deletion_time, destroyed. custom_metadata empty. Nothing in KV v2 says WHO wrote a version.
+-> plan decision 14 holds: notice by current_version; the writer is "a workload" unless the
+   opt-in audit is on (then read from the audit entry), else unknown. Serendip records the
+   versions its own writes make, so a version it didn't make is a workload's.

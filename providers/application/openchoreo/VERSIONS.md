@@ -127,3 +127,20 @@ Answers: `specs/026-secrets-into-components/testdata/t001-openchoreo.md`.
   - **Re-check on an upgrade:** that `status.namespace` is still where the
     project binding reports its namespace, and that the `dyn()` CEL form
     is still accepted.
+
+## Workload identity on the component type (spec 036, checked live in T001, 2026-12-13)
+
+On `serendip-t018` with a probe copy (`t036-service`) of `serendip-service`; detail in
+`specs/036-workload-identity/testdata/t001-2-component-type.txt`.
+- **`serendipIdentity`** in `environmentConfigs` is accepted. Pod fields guarded by
+  `${on ? x : oc_omit()}` (labels via `oc_merge`, `automountServiceAccountToken`, `volumes`,
+  `volumeMounts`) and `env` as `dyn(dependencies.toContainerEnvs()) + (on ? [...] : [])` pass admission.
+- **Unset renders byte-identically** to today's type, and a Deployment moved to such a release keeps
+  its generation (no roll).
+- **`serviceAccountName` must not be omitted:** server-side apply drops it, but the deprecated
+  `serviceAccount` keeps the old name, so the pods keep the identity's ServiceAccount. Rendered as
+  `${on ? sa : "default"}` it clears, and a Deployment already on `default` isn't touched.
+- **A pre-036 release** accepts the property in its binding and silently ignores it, as with
+  `serendipSecretEnv`: the provider checks the release's type snapshot.
+- **Re-check on an upgrade:** the deprecated `serviceAccount` behaviour, and the `oc_merge` and
+  `dyn()` forms.

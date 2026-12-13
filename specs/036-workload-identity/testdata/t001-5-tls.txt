@@ -1,0 +1,30 @@
+T001 item 5: TLS for OpenBao (2026-12-13, scratch OpenBao 2.7.1 in t036 on serendip-t018, cert-manager 1.21.2)
+
+cert-manager objects: self-signed Issuer -> CA Certificate (ECDSA P-256, 10 y) -> CA Issuer ->
+Certificate openbao-tls (1 y, renewBefore 30 d, rotationPolicy Always). All Ready within seconds.
+Listener: tls_cert_file / tls_key_file from the mounted Secret, no tls_disable. Starts fine.
+
+- Plain HTTP to :8200: 400 "Client sent an HTTP request to an HTTPS server." No data.
+- A client with only the public CA bundle: curl exit 60 (certificate not trusted).
+- Pods with the CA ConfigMap: login, read and write all over TLS (items 1, 6).
+- FINDING: the in-pod CLI at https://127.0.0.1:8200 failed without an IP SAN.
+  ipAddresses: [127.0.0.1] added -> `bao status` at 127.0.0.1 works.
+
+Renewal (forced by changing the Certificate's spec):
+  Secret reissued at once (serial 0C2D7852... -> 53DBEB35...).
+  Mounted file changed after ~40 s (kubelet sync).
+  OpenBao kept serving the OLD certificate 30 s after the file changed: no automatic reload.
+  SIGHUP to PID 1 -> new certificate served at once; sealed=false (no restart, no reseal).
+-> CHANGES PLAN DECISION 13: on a changed openbao-tls Secret the deployer waits until the
+   mounted file matches, then SIGHUPs OpenBao. No roll, no outage. The same reload serves the
+   audit device's on/off (item 7).
+
+Install order (read from code, cmd/serendipd/setup.go and wiring.go):
+  the Secrets setup starts at once, in parallel with storage; cert-manager is installed later by
+  the application platform's setup (after the gateway). A failed setup retries with backoff
+  (5 s doubling to 2 min, setupBackoff). So on a fresh install the Secrets setup would fail until
+  cert-manager's CRDs exist, then succeed: correct but noisy and up to 2 min late.
+-> plan decision 13: the Secrets setup reports "waiting for cert-manager" (a waiting state,
+   not a failure) until cert-manager's CRDs and webhook answer, then proceeds.
+   Checked live on a fresh install in T005 (not here: no second full-platform cluster fits in
+   Docker's 8 GB beside serendip-t018).

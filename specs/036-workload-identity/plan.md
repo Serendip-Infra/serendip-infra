@@ -74,6 +74,55 @@ policies is documented.
   server's service proxy.
 - Packages have no list of their users.
 
+## Checked live in T001 (2026-12-13)
+
+Run on `serendip-t018` (kind, K8s 1.34, OpenChoreo 1.3.1,
+cert-manager 1.21.2) with a scratch TLS-only OpenBao 2.7.1 in its own
+namespace and a probe copy of the component type. Also run in a
+`rancher/k3s:v1.36.4-k3s1` container with Cilium 1.20.5. The answers
+are in `testdata/t001-*`, and everything was deleted afterwards.
+
+**Held as planned:**
+- **Kubernetes auth needs only `kubernetes_host`.**
+  - The right pod reads A and is refused B.
+  - Logins with the wrong ServiceAccount, namespace or audience, and
+    with a deleted pod's token, are refused.
+- **The identity on the component type.**
+  - The ServiceAccount, token, CA, file mount, label and seven
+    variables all work.
+  - A pre-036 release silently ignores the property.
+  - Moving to the new type with the identity unset renders a
+    byte-identical Deployment and rolls nothing.
+- **Secret files over TLS.**
+  - They work on 1.34 and 1.36, with no value in any cluster Secret.
+  - Rotation takes 134 s at 2 m, and rotation off keeps the old file.
+  - The package takes about 29 MB per node.
+- **Workload writes.** `create` and `update` work, and delete, destroy
+  and metadata delete are refused.
+- **The Cilium policy.**
+  - It keeps `serendipd`'s proxy path, the node and the CSI namespace
+    working, and keeps unlabelled pods out.
+  - Plain HTTP to the TLS listener gets 400 and no data.
+
+**Changed** (decisions amended below):
+- **The certificate needs the IP address `127.0.0.1`** (decision 13).
+- **Renewal is a `SIGHUP`, not a roll** (decision 13). OpenBao doesn't
+  reload on its own.
+- **The audit device can't be turned on through the API**
+  (decision 15). It's declared in `server.hcl` and reloaded with
+  `SIGHUP`.
+- **`serviceAccountName` renders `"default"` when the identity is off**
+  (decision 3). Omitting it left the deprecated twin field pointing at
+  the old ServiceAccount.
+- **The file refresh bound is the longer of the interval and about
+  90 s** (decisions 5 and 6). The interval's minimum becomes 60 s.
+- **The CSI charts need the same providers directory.** The provider's
+  agent sidecar is off (decision 6).
+- **The Secrets setup waits for cert-manager** rather than failing and
+  retrying (decision 13).
+- **The network policy's label is self-asserted** (decision 7): a risk
+  entry.
+
 ## Decisions
 
 ### 1. The identity is a field on the Deployment (spec open question 5)
@@ -154,8 +203,19 @@ policies is documented.
     | `SERENDIP_SECRETS_ROLE` | the role name |
     | `BAO_ADDR` | the same address, so OpenBao's and Vault's standard clients work unchanged |
 
-  - When it's unset, every one of these is `oc_omit()`. T001 checks
-    that the rendered output is byte-identical to today's.
+  - When it's unset, every one of these is `oc_omit()`, **except
+    `serviceAccountName`, which renders `"default"`** (amended by T001).
+    - Omitting it isn't enough. Server-side apply drops the field, but
+      Kubernetes's deprecated twin `serviceAccount` keeps the old name,
+      so turning an identity off would leave pods pointing at a deleted
+      ServiceAccount.
+    - With `"default"`, T001 checked that the old name is cleared, and
+      that a Deployment already on `default` isn't touched (no new
+      generation).
+    - The rendered spec differs from today's, but the applied
+      Deployment doesn't, so nothing rolls.
+    - With the property unset and everything else omitted, T001's
+      render was byte-identical and the Deployment kept its generation.
 - **No pod gets a mounted API-server token that it didn't have
   before.** The projected token's audience is `serendip-secrets`, so it
   can't be used against the Kubernetes API.
@@ -273,26 +333,44 @@ policies is documented.
 - **Rotation (spec item 6).** The package turns on the driver's
   rotation with a 2 m poll by default. The package's settings can turn
   it off or change the interval (decision 6).
-  - A new value reaches the file within 2 m plus a kubelet sync, with
-    no roll.
+  - A new value reaches the file with no roll. The bound is the longer
+    of the poll interval and the kubelet's republish of the volume,
+    about 90 s (T001: 134 s at 2 m, 93 s at 30 s).
   - `status.secretFiles.valueChangedAt` records when a named Secret's
     value last changed (from `OnValueWritten`). The condition message
-    says "files refresh within 2 m of a change".
+    gives that bound ("files refresh within about 2 m of a change").
+  - With rotation off, the file keeps its value until the pod restarts
+    (T001).
   - This uses the driver's alpha feature (risk below). The fallback,
     rolling the pods like spec 026's annotation, stays one switch away.
 
 ### 6. The `secretfiles` package (spec item 4, "Fit" 5)
 
-- **What it installs:** the Secrets Store CSI driver and
-  `openbao-csi-provider`, at versions pinned in T001.
-  - They go into namespace `serendip-secretfiles`, with
-    `syncSecret=false`, `enableSecretRotation=true` and
-    `rotationPollInterval=2m`.
+- **What it installs** (pinned in T001):
+  - the Secrets Store CSI driver chart 1.6.2;
+  - the OpenBao chart 0.30.8 with only its CSI part on, giving
+    `openbao-csi-provider` 2.0.3.
+  - Both go into namespace `serendip-secretfiles`.
+  - **Driver values:** `syncSecret.enabled=false`,
+    `enableSecretRotation=true`, `rotationPollInterval=2m`, and
+    `tokenRequests: [{audience: serendip-secrets}]`.
+  - **Provider values:** `server.enabled=false`,
+    `injector.enabled=false`, `csi.agent.enabled=false` (no agent
+    sidecar), and `csi.daemonSet.providersDir` set to the driver's
+    `/var/run/secrets-store-csi-providers`. The two charts' defaults
+    differ, and no mount works until they match.
+  - **The CA:** the `serendip-secrets-ca` ConfigMap is mounted at
+    `/serendip/ca`, and SecretProviderClasses use `baoCACertPath:
+    /serendip/ca/ca.crt` and `audience: serendip-secrets`.
+  - T001 checked this on K8s 1.34 (kind) and 1.36 (K3s). It took
+    about 29 MB per node on kind.
 - **Refresh settings** (spec item 6). `PUT /v1/packages/secretfiles`
   takes `settings: {rotation: {enabled, pollInterval}}`.
-  - `pollInterval` is 30 s to 1 h.
-  - A change reapplies the driver's chart, which restarts its
-    DaemonSet; mounts already in place keep working.
+  - `pollInterval` is 60 s to 1 h. Below the kubelet's ~90 s republish,
+    a shorter interval buys little (T001).
+  - A change reapplies the driver's chart. That restarts its DaemonSet
+    but no workload pod, and mounts already in place keep working
+    (T001).
   - Owner at `/`, as for every package write.
   - AKS analogue: `--enable-secret-rotation` and
     `--rotation-poll-interval`. AKS ships rotation off, and Serendip
@@ -326,9 +404,14 @@ policies is documented.
   `podAccessRestricted: false`.
 - The policy is defence in depth on top of TLS (decision 13), not
   instead of it.
-- T001 checks that the policy keeps `serendipd`'s proxy working on
-  K3s with Cilium before anything ships. A mistake there would cut
-  Serendip off from every Secret.
+- **Checked on K3s 1.36 with Cilium 1.20.5 (T001):**
+  - the API server's service proxy, the node and the CSI provider's
+    namespace still reach OpenBao;
+  - a labelled pod reaches it;
+  - an unlabelled pod times out.
+- **The label is self-asserted.** Anyone who can create a pod can set
+  it. So the policy keeps out ordinary pods, while the Kubernetes
+  sign-in and the OpenBao role remain the gate (a risk entry).
 
 ### 8. Clean-up (spec item 1, criterion 9)
 
@@ -419,9 +502,11 @@ policies is documented.
 
 - **The component type changes, so new releases carry a new hash.**
   Existing ReleaseBindings keep their pinned release.
-- If T001 shows that the type change re-renders pinned releases or
-  rolls pods, the roll is measured on the L480 and recorded (as
-  RP-099). Otherwise nothing without an identity changes.
+- **T001:** moving a Deployment from a release of today's type to one
+  of the new type, with the identity unset, rendered a byte-identical
+  Deployment and didn't change its generation. Pinned releases aren't
+  re-rendered. So nothing without an identity rolls, and T014 confirms
+  it on the L480.
 - Spec 026's secret variables are untouched: no shape change and no
   new check.
 
@@ -436,22 +521,31 @@ policies is documented.
   - a CA `Issuer` from it;
   - the `openbao-tls` `Certificate`: DNS names `openbao`,
     `openbao.serendip-system`, `openbao.serendip-system.svc` and
-    `….svc.cluster.local`; 1 year, renewed 30 days before it ends.
+    `….svc.cluster.local`, **plus the IP address `127.0.0.1`**; 1 year,
+    renewed 30 days before it ends, with private-key rotation `Always`.
+    - The IP address was added after T001. Without it, in-pod commands
+      and probes at `https://127.0.0.1:8200` fail certificate checks.
 - **The OpenBao listener** gets `tls_cert_file` and `tls_key_file`
   from the mounted Secret, and `tls_disable` goes.
   - The switch-over rolls OpenBao once, and the existing re-unseal
     brings it back.
-- **Renewal.** T001 checks whether OpenBao 2.7 picks up a renewed
-  certificate on its own, or on `SIGHUP`.
-  - If neither, the deployer rolls the pod when the Secret's
-    certificate changes. That's once a year, a few seconds sealed, and
-    re-unsealed within 10 s. It is measured in criterion 14.
-- **Order.** The Secrets provider's setup waits for cert-manager's
-  CRDs.
-  - Today OpenChoreo's deployer runs first, and T001 checks the order
-    on a fresh install.
+- **Renewal (T001).** OpenBao 2.7 doesn't pick up a renewed
+  certificate on its own: it still served the old one 30 s after the
+  mounted file changed. On `SIGHUP` it served the new one at once, still
+  unsealed.
+  - So when the `openbao-tls` Secret changes, the deployer waits until
+    the mounted file matches (the kubelet took about 40 s), then sends
+    `SIGHUP` to OpenBao's PID 1 through `pods/exec`.
+  - There's no roll and no outage. Criterion 14 measures it.
+- **Order (T001, read from code).** The Secrets setup starts at once,
+  but cert-manager comes later with the application platform. Today a
+  failed setup retries with backoff (5 s to 2 min), which would work
+  but is noisy and late.
+  - So the Secrets setup reports "waiting for cert-manager" until its
+    CRDs and webhook answer, then goes on.
   - Without cert-manager, the Secrets capability reports not ready,
     with the reason, rather than falling back to HTTP.
+  - T005 checks this on a fresh install.
 - **Who checks the certificate:**
   - **`serendipd`** reaches OpenBao through the API server's service
     proxy (`https:openbao:8200`). The API server doesn't check a
@@ -479,10 +573,14 @@ policies is documented.
     `OnValueWritten`. Spec 026's variables then roll, and the secret
     files' `valueChangedAt` moves.
   - That's one OpenBao GET per such Secret per resync.
-  - `status.lastWrittenBy` says `workload` with the principal ID when
-    the write didn't come through Serendip's API (it is read from the
-    version's metadata when the audit is on, decision 15; otherwise
-    `unknown`).
+  - `status.lastWrittenBy` says `workload` when the version isn't one
+    Serendip's own write made. Serendip records the versions its writes
+    create.
+    - T001 found that KV v2's version metadata doesn't say who wrote
+      it.
+    - With the audit on, the writer's principal comes from the audit
+      entry's role (decision 15). Otherwise it reads `workload
+      (unknown)`.
 - **A workload's write isn't in Serendip's audit log**, because it
   didn't pass through Serendip. The opt-in audit (decision 15) records
   it. This is a risk entry.
@@ -492,16 +590,30 @@ policies is documented.
 ### 15. The opt-in audit (spec item 13)
 
 - **`PUT /v1/secrets/settings`** with `{workloadAudit: true}`, Owner at
-  `/`, audited. The Secrets provider turns on OpenBao's `file` audit
-  device with `file_path=stdout`, so the entries go to OpenBao's
-  container log.
+  `/`, audited.
+- **The device is declared in OpenBao's config, not turned on through
+  its API** (amended by T001). OpenBao 2.7.1 refuses `sys/audit` writes:
+  "use declarative, config-based audit device management".
+  - The deployer adds `audit "file" "workload" { options { file_path =
+    "stdout" } }` to `server.hcl` in the ConfigMap.
+  - It waits until the mounted file shows the change (about 60 s on
+    kind), then sends `SIGHUP`. That's the same reload as decision 13.
+  - Turning the audit on or off needs no restart and no reseal (T001).
+  - The entries go to OpenBao's container log.
   - When the logs package is installed, they're collected like every
     pod's logs, kept for its retention, and read by Log Reader. That's
     the Key Vault diagnostic-logs analogue: logs into Log Analytics.
   - Without the package, they stay in the container log, and the
     console says so.
-- **Values never appear.** OpenBao HMACs request and response data by
-  default, and T001 checks that it does for KV v2 reads.
+- **Values never appear (T001).**
+  - KV v2 response data, and the login JWT, are `hmac-sha256:…`. A
+    search for the values found nothing.
+  - Each entry carries `auth.metadata.role` (`serendip-wl-<principalId>`,
+    so the Deployment), plus `service_account_name` and
+    `service_account_namespace`.
+  - Refused calls carry "permission denied".
+  - The logs package's Fluent Bit tails every container log except
+    kube-system's, so the entries reach OpenObserve.
 - **Turning it off** disables the device.
 - **One risk:** OpenBao refuses requests when every audit device fails
   to write. Stdout rarely fails, and it's a risk entry.
@@ -533,8 +645,11 @@ policies is documented.
 - **The API server doesn't check OpenBao's certificate** on
   `serendipd`'s proxy hop. That hop is encrypted, and it's trusted
   through the API server.
-- **A renewal may roll OpenBao once a year,** for a few seconds sealed
-  (decision 13).
+- **Certificate renewal and audit changes reach OpenBao by `SIGHUP`
+  through `pods/exec`** (decisions 13 and 15). A missed signal leaves
+  the old certificate served until the next resync sends it again.
+- **The network policy's identity label is self-asserted** (decision
+  7). It's defence in depth, not a gate.
 - **Writes by workloads aren't in Serendip's audit log.** They are in
   OpenBao's when the opt-in audit is on.
 - **Noticing writes by workloads costs one OpenBao GET** per writable
@@ -551,8 +666,8 @@ policies is documented.
   is narrower than Azure's management-group inheritance.
 - **The OpenBao ServiceAccount change rolls OpenBao once** on upgrade.
   It comes back sealed and is re-unsealed within 10 s.
-- **The CSI driver's support for K8s 1.36 isn't published.** It is
-  pinned after T001.
+- **The CSI driver's support for K8s 1.36 isn't published.** It worked
+  on 1.34 and 1.36 in T001, and is pinned at 1.6.2.
 - **Each identity costs two OpenBao GETs per resync.**
 
 ## Build vs adopt

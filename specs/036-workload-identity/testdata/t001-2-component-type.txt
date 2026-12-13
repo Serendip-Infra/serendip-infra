@@ -1,0 +1,30 @@
+T001 item 2: the component type with serendipIdentity (2026-12-13, serendip-t018, OpenChoreo 1.3.1, K8s 1.34)
+
+Probe: ClusterComponentType t036-service = the live serendip-service + property serendipIdentity
+{serviceAccount, role, caConfigMap, secretsAddr, files{secretProviderClass, mountPath}} and pod fields
+under `${on ? ... : oc_omit()}` (labels via oc_merge, serviceAccountName, automountServiceAccountToken,
+volumes, volumeMounts; env = dyn(dependencies.toContainerEnvs()) + (on ? [...] : [])).
+Component/Workload t036-probe in app-5a9fba377b; releases t036-probe-base (live type snapshot) and
+t036-probe-new (t036-service snapshot); binding t036-probe-env-b7166194a9 in env-b7166194a9.
+The type was accepted at admission as written (no dyn() changes needed beyond those shown).
+
+1. Base release -> new release, property unset:
+   RenderedRelease Deployment spec BYTE-IDENTICAL (1249 bytes, cmp); Deployment generation stayed 1;
+   binding Ready. -> moving to a release of the new type rolls nothing without an identity.
+2. Property set (SA t036-probe-identity, role serendip-wl-probe, CA ConfigMap, SPC):
+   pod: label serendip.dev/identity=true, serviceAccountName t036-probe-identity,
+   automountServiceAccountToken false, volumes serendip-identity/serendip-secrets-ca/serendip-secret-files,
+   mounts at /var/run/secrets/serendip/{identity,ca} and /etc/serendip/secrets,
+   env SERENDIP_IDENTITY_TOKEN_FILE, SERENDIP_SECRETS_ADDR, BAO_ADDR, SERENDIP_SECRETS_CACERT, BAO_CACERT,
+   SERENDIP_SECRETS_AUTH_PATH, SERENDIP_SECRETS_ROLE. The mounted file held the Secret's value.
+3. Pre-036 release (base) with the property set: binding Ready, property silently ignored
+   (no volumes) -> releaseTakesIdentity / NeedsNewRelease needed, as planned (decision 3).
+4. FINDING (changes plan decision 3): turning the identity off (property removed, or a pre-036
+   release) left serviceAccountName AND the deprecated serviceAccount at t036-probe-identity:
+   the omitted field is dropped by server-side apply but the deprecated twin keeps the value.
+   Pods would then reference a ServiceAccount Serendip deletes.
+   Fix tested: render serviceAccountName `${on ? sa : "default"}` (never omitted):
+   stuck -> new2: serviceAccountName/serviceAccount back to "default" (generation 3 -> 4);
+   base -> new2 for a Deployment already on default: generation unchanged (4), no roll.
+   The rendered spec then differs from today's, but the applied Deployment doesn't, so nothing rolls.
+   Other fields (automount, volumes, label) cleared correctly when omitted.

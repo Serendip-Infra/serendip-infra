@@ -1,0 +1,37 @@
+T001 item 3: Secrets Store CSI driver + openbao-csi-provider (2026-12-13, serendip-t018, K8s 1.34)
+
+Pinned: secrets-store-csi-driver chart/app 1.6.2; openbao chart 0.30.8 (csi only) -> openbao-csi-provider 2.0.3.
+Install (ns t036-csi): driver with syncSecret.enabled=false, enableSecretRotation=true,
+rotationPollInterval=2m, tokenRequests=[{audience: serendip-secrets}] (CSIDriver shows it,
+requiresRepublish=true). Provider: server/injector off, csi.agent.enabled=false (no agent sidecar),
+csi.daemonSet.providersDir=/var/run/secrets-store-csi-providers.
+FINDING: the two charts' default providers dirs differ (/etc/kubernetes/... vs /var/run/...);
+the provider's must be set to the driver's, or no mount works.
+CA: ConfigMap serendip-secrets-ca mounted into the provider at /serendip/ca; SPC baoCACertPath
+/serendip/ca/ca.crt; baoAddress https://openbao.t036.svc:8200; audience serendip-secrets.
+
+- Mount over TLS: pod pf (SA wl-a) got /etc/serendip/secrets/db-password = the value.
+- The role requires aud=serendip-secrets, and the login succeeded, so the driver's token request
+  carries that audience.
+- No cluster Secret anywhere holds the value (searched all namespaces, plain and base64): 0.
+- Rotation: a value written at 10:18:45 reached the file after 134 s (2 m poll + kubelet), restartCount 0.
+- Memory on kind (crictl stats): secrets-store 12.9 MB, node-driver-registrar 3.8 MB,
+  liveness-probe 4.4 MB, openbao-csi-provider 8.2 MB: ~29 MB per node. (L480 figures in T014.)
+- Still to check: rotation off and a changed interval (below), and K3s 1.36's kubelet path (item 4).
+
+Refresh settings (helm upgrade --reuse-values):
+- rotationPollInterval=30s: chart upgrade restarted no workload pod (pf restartCount 0, mount kept);
+  a new value reached the file after 93 s, not 30 s: the kubelet's republish of the volume
+  (requiresRepublish, pod sync ~60-90 s) sets a floor.
+  -> plan decision 5/6: the documented bound is max(pollInterval, ~90 s kubelet sync); the console says
+     "within about N" accordingly; settings below 60 s buy little.
+- enableSecretRotation=false: a value written at 10:30:12 was NOT in the file ~150 s later;
+  after the pod was recreated, the file held the new value. As specified (criterion 6).
+
+On K3s (rancher/k3s:v1.36.4-k3s1 container t036-k3s, Cilium 1.20.5, the item-4 policy applied):
+driver 1.6.2 + provider 2.0.3 installed in serendip-secretfiles with the same values; both DaemonSets
+rolled out; kubelet root /var/lib/kubelet (chart default fits K3s). A pod (SA wl, ns app1, label
+serendip.dev/identity) mounted secret/data/secA/db -> file held the value. The provider in
+serendip-secretfiles got through the CiliumNetworkPolicy. (OpenBao there was a -dev server on plain
+HTTP: the provider takes an http baoAddress too; Serendip will only give it https, item 5.)
+K8s support: 1.34 (kind) and 1.36 (K3s) both worked; upstream publishes no matrix.

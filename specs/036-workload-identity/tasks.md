@@ -8,7 +8,37 @@ opt-in audit and the refresh settings).
 - Run `contract-guardian` before each commit that touches `core/` or
   `providers/`.
 
-## T001: Live checks of the research
+## T001: Live checks of the research ✅
+
+**Done as** (2026-12-13):
+- **Where it ran.** Docker's 8 GB couldn't hold a second
+  full-platform kind cluster beside `serendip-t018`. So it ran:
+  - on `serendip-t018` itself, with a scratch TLS-only OpenBao in
+    namespace `t036`;
+  - with a probe copy of the component type (`t036-service`), plus a
+    Component, two releases and a binding in `app-5a9fba377b`;
+  - in a `rancher/k3s:v1.36.4-k3s1` container with Cilium 1.20.5.
+
+  The dev OpenBao wasn't touched. Every item has a `testdata/t001-*`
+  file, and both test beds were cleaned up.
+- **Changed** (`plan.md`, "Checked live in T001"):
+  - the certificate's IP SAN;
+  - renewal and audit by `SIGHUP`;
+  - the audit declared in config (its API refuses);
+  - `serviceAccountName` rendered as `"default"` when the identity is
+    off;
+  - the file refresh bound (about 90 s floor, and a 60 s minimum);
+  - the CSI charts' providers directory;
+  - the Secrets setup waiting for cert-manager;
+  - the self-asserted label.
+- **Pinned:** CSI driver 1.6.2 and `openbao-csi-provider` 2.0.3 (OpenBao
+  chart 0.30.8). The facts are in
+  `providers/secrets/openbao/VERSIONS.md` (new) and
+  `providers/application/openchoreo/VERSIONS.md`.
+- **Left for later tasks:**
+  - the fresh-install order (T005);
+  - the end-to-end OpenObserve query of audit entries (T011);
+  - the L480 figures (T014).
 
 - **Do:** on a scratch kind cluster `t036` with Serendip's platform
   installed, and in a `rancher/k3s:v1.36.4-k3s1` container with
