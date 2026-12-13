@@ -30,7 +30,7 @@ func TestPackagesReportReadiness(t *testing.T) {
 	}
 	bus := event.NewInProcessBus()
 	registry := provider.NewRegistry()
-	clean := registerPackages(db, bus, reconcile.NewEngine(bus, time.Minute, time.Minute), registry, packageCatalogue(nil, nil, nil, nil, nil), nil)
+	clean := registerPackages(db, bus, reconcile.NewEngine(bus, time.Minute, time.Minute), registry, packageCatalogue(nil, nil, nil, nil, nil, nil), nil)
 	if clean == nil {
 		t.Fatal("no clean-up")
 	}
@@ -45,7 +45,7 @@ func TestPackagesReportReadiness(t *testing.T) {
 // The builds package carries its measured cost (T013), so it can be
 // installed, and the catalogue states the same numbers the package does.
 func TestBuildsPackageInstallableWithMeasuredCost(t *testing.T) {
-	c := packageCatalogue(installerStub{}, nil, nil, nil, nil)
+	c := packageCatalogue(installerStub{}, nil, nil, nil, nil, nil)
 	p := c["openchoreo-workflow-plane"]
 	if p.Installer == nil || p.Removal == "" || p.Capability != capBuild {
 		t.Fatalf("builds entry = %+v", p)
@@ -93,7 +93,7 @@ func TestBuildHandleFollowsReadiness(t *testing.T) {
 // its disk use, so it can be installed, and the catalogue states the same
 // numbers the package does.
 func TestObservabilityPackageInstallableWithMeasuredCost(t *testing.T) {
-	c := packageCatalogue(nil, installerStub{}, nil, nil, nil)
+	c := packageCatalogue(nil, installerStub{}, nil, nil, nil, nil)
 	p := c["openchoreo-observability-plane"]
 	if p.Installer == nil || p.Capability != capObservability || p.Removal != observabilityRemoval {
 		t.Fatalf("observability entry = %+v", p)
@@ -123,7 +123,7 @@ func TestObservabilityInstallReachesHandle(t *testing.T) {
 	bus := event.NewInProcessBus()
 	registry := provider.NewRegistry()
 	engine := reconcile.NewEngine(bus, time.Minute, time.Minute)
-	c := packageCatalogue(nil, readyInstaller{}, nil, nil, nil)
+	c := packageCatalogue(nil, readyInstaller{}, nil, nil, nil, nil)
 	obs := &lazyObservability{}
 	want := &observabilityStub{}
 	registerPackages(db, bus, engine, registry, c, onReadiness{capObservability: observabilityHandle(registry, obs, want)})
@@ -229,3 +229,49 @@ func (installerStub) Install(context.Context, resource.ProviderInstance) (reconc
 	return reconcile.PackageState{}, nil
 }
 func (installerStub) Uninstall(context.Context, string) error { return nil }
+
+// The secret-files package (spec 036): installable with its first-cut
+// cost, named "secretfiles" as plan decision 6 has it, its namespace
+// counted as the platform's, and its users the Deployments with secret
+// files, named as the principals directory names them.
+func TestSecretFilesPackage(t *testing.T) {
+	c := packageCatalogue(nil, nil, nil, nil, installerStub{}, nil)
+	p := c[capSecretFiles]
+	if p.Provider != "secretfiles" || p.Capability != "secretfiles" || p.Users == nil || p.Removal == "" {
+		t.Fatalf("secretfiles entry = %+v", p)
+	}
+	if err := c.Validate(resource.ProviderInstanceSpec{ProviderID: "secretfiles", CapabilityID: "secretfiles"}); err != nil {
+		t.Fatalf("Validate = %v", err)
+	}
+
+	ctx := t.Context()
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := sqlite.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	env, err := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).Create(ctx, resource.Environment{Metadata: resource.Metadata{Name: "dev"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	comp, err := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).Create(ctx, resource.Component{
+		Metadata: resource.Metadata{Name: "web"},
+		Spec:     resource.ComponentSpec{Image: "nginx", SecretFiles: &resource.SecretFiles{Files: []resource.SecretFile{{Name: "f", Secret: "s", Key: "k"}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
+	d, err := deps.Create(ctx, resource.Deployment{Metadata: resource.Metadata{Name: "web", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindEnvironment, ID: env.Metadata.ID}}},
+		Spec: resource.DeploymentSpec{Component: comp.Metadata.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	users, err := p.Users(ctx, db)
+	if err != nil || len(users) != 1 || users[0] != (reconcile.PackageUser{Kind: resource.KindDeployment, ID: d.Metadata.ID, Name: "web in dev"}) {
+		t.Fatalf("users = %+v, %v", users, err)
+	}
+}

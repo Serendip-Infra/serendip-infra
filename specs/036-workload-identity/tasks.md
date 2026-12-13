@@ -698,7 +698,7 @@ opt-in audit and the refresh settings).
     Evidence goes to `testdata/t007-*`.
   - `contract-guardian` is clean.
 
-## T008: The `secretfiles` package and its settings
+## T008: The `secretfiles` package and its settings ✅
 
 - **Do:**
   - **The installer.** Helm, at T001's pinned versions, in
@@ -728,6 +728,92 @@ opt-in audit and the refresh settings).
       working;
     - remove and install again.
   - `contract-guardian` is clean.
+
+**Done as** (2026-12-13):
+- **The installer** (`providers/secrets/openbao/csi.go`,
+  `FilesInstaller`).
+  - Two Helm releases in `serendip-secretfiles`: the Secrets Store CSI
+    driver 1.6.2 (`syncSecret` off, the `serendip-secrets` token
+    audience, rotation from the settings), then OpenBao's chart 0.30.8
+    with only its CSI provider on and the CA ConfigMap mounted at
+    `/serendip/ca`.
+  - Each pass reads OpenBao's certificate first (not issued yet is
+    `ErrProviderNotReady`), applies the namespace and the CA, and runs
+    the charts only when the settings' fingerprint changed or a
+    DaemonSet is missing. A release left locked mid-operation is
+    recovered first (`helm.RecoverPending`).
+  - Ready once both DaemonSets run their latest spec somewhere; fewer
+    nodes than desired is said in the message.
+  - The removal refuses while any pod still mounts a secret-files
+    volume, naming up to five (T001: one left behind sticks in
+    Terminating). Then both releases go, then the namespace.
+  - `CAChanged` re-applies the CA ConfigMap when `CertReloader` sees a
+    new CA, while the package is installed (T005's finding).
+- **The catalogue entry** `secretfiles` (provider and capability), with
+  `openbao.FilesRequirements`, its removal text and its users.
+  `platformPackages` counts `serendip-secretfiles` as the platform's.
+- **Users and the removal guard.**
+  - A package may name its users: here `sqlite.SecretFileUsers`, every
+    Deployment whose merged secret files hold a file, whether or not
+    its identity is on. `GET /v1/packages` and the new
+    `GET /v1/packages/{name}` show them.
+  - `Catalogue.RemovalGuard` refuses the delete with `ErrInUse` (409)
+    naming them. It runs inside the delete's own transaction through a
+    new `sqlite.Store.SetDeleteGuard`, set on the API's ProviderInstance
+    store and on the approval executor's raw store, so a person-approved
+    removal is held too. No Approval is recorded for a refused delete.
+    RP-218.
+- **Settings.** `ProviderInstanceSpec.Settings` (JSON), validated by the
+  installer's `Settings()` (the optional `reconcile.PackageSettings`);
+  a package that takes none refuses any.
+  - `PUT /v1/packages/{name}` `{settings}` (`{}` restores the
+    defaults): 400 for a bad one, 409 before install, written through
+    the store (audited) only when it changed. The CLI's
+    `packages update` has `--rotation` and `--rotation-poll-interval`;
+    not on MCP.
+  - `pollInterval` is 60 s to 1 h, as plan decision 6 says. This task's
+    "30 s" was a slip: below about 90 s the kubelet's republish bounds
+    the refresh anyway.
+- **Beyond the plan:**
+  - **Helm kept off the host's repositories** (`helm.RepoChart`). The
+    first live install failed: Helm, given `--repo`, loads the cached
+    index of every repository the host's user added, and this
+    desktop's had been cleaned. The other packages pull OCI charts and
+    never took that path. The empty list's path is in a private
+    per-process directory, so the fingerprint covers the charts and
+    their values, not the command.
+  - **The provider chart's cluster-wide token grant is deleted on every
+    pass,** found by the release's label, and after a failed apply too.
+    Its ClusterRole allows creating any ServiceAccount's token, and no
+    value leaves it out. Live, with the binding gone, a new pod mounted
+    and two pods' files refreshed: the driver passes each pod's own
+    token. RP-219.
+  - **Review findings fixed** (`contract-guardian`, second pass): the
+    grant found by label rather than name, dropped after a failed
+    apply, the private repository-list directory, and the driver's
+    requests (70 millicores, 140 MiB) named in the cost note. These
+    four ran in unit tests only; the live run used deletion by name.
+    The changed fingerprint makes the next `serendipd` start reapply
+    the charts once.
+  - `server.serviceAccount.create=false` and
+    `server.authDelegator.enabled=false`, or the chart renders an unused
+    ServiceAccount bound to `system:auth-delegator`.
+- **Live** (`testdata/t008-live.txt`, `serendip-t018`):
+  - Installed through the API, Ready in 19 s on the reinstall; `users`
+    named the test Deployment.
+  - A hand-made SecretProviderClass (T009 writes the real one) mounted
+    the value through the Deployment's own identity; no cluster Secret.
+  - Removal with a user: 409, no Approval, nothing touched.
+  - 2 m to 1 m: both charts reapplied, the driver's pod rolled in 13 s,
+    the mounts kept their files and refreshed in 27 s and 74 s.
+  - Removal with no user waited for the two mounting pods, then
+    finished 13 s after they went. The driver's two CRDs stay (Helm
+    never deletes CRDs).
+  - Cost on kind (`FilesRequirements`, a first cut until T014,
+    RP-215): 21 to 24 MiB and under 2 millicores idle; up to 31 MiB and
+    4 millicores with two pods refreshing every minute; about 30
+    millicores while starting.
+- **Risks:** RP-215 to RP-219.
 
 ## T009: Secret files delivered, and their status
 

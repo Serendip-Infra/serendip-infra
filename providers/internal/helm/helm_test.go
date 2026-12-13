@@ -2,6 +2,8 @@ package helm
 
 import (
 	"context"
+	"errors"
+	"os"
 	"strings"
 	"testing"
 )
@@ -71,5 +73,70 @@ func TestTruncateOutput_LongIsTruncated(t *testing.T) {
 	}
 	if !strings.HasSuffix(got, "... (truncated)") {
 		t.Errorf("truncateOutput(long) = %q, want it to end with a truncation marker", got)
+	}
+}
+
+// A --repo chart reads no repository the host's user added: their list
+// would make Helm load every one's cached index (spec 036 T008).
+func TestRepoChart_IgnoresTheHostsRepositories(t *testing.T) {
+	a := RepoChart("https://charts.example/x")
+	if len(a) != 4 || a[0] != "--repo" || a[1] != "https://charts.example/x" || a[2] != "--repository-config" {
+		t.Fatalf("RepoChart = %v", a)
+	}
+	if _, err := os.Stat(a[3]); !os.IsNotExist(err) {
+		t.Errorf("the repository list %s exists (%v): Helm would read it", a[3], err)
+	}
+}
+
+func TestIsBusy(t *testing.T) {
+	busy := []byte("Error: UPGRADE FAILED: another operation (install/upgrade/rollback) is in progress")
+	if !IsBusy(busy, errors.New("exit status 1")) {
+		t.Error("a locked release isn't busy")
+	}
+	if IsBusy(busy, nil) || IsBusy([]byte("Error: timed out"), errors.New("exit status 1")) {
+		t.Error("busy without a lock")
+	}
+}
+
+// A release a stopped install left pending is cleared the way its state
+// needs: a first install that never finished is uninstalled, an upgrade or
+// a rollback is rolled back. One that isn't pending is an error: Helm said
+// it was busy, so something else holds it.
+func TestRecoverPending(t *testing.T) {
+	for _, tc := range []struct {
+		status, want, cmd string
+	}{
+		{"pending-install", "uninstalled the unfinished install", "uninstall"},
+		{"pending-upgrade", "rolled the unfinished upgrade back", "rollback"},
+		{"pending-rollback", "rolled the unfinished rollback back", "rollback"},
+		{"deployed", "", ""},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			var ran []string
+			run := func(_ context.Context, args ...string) ([]byte, error) {
+				ran = append(ran, args[0])
+				if args[0] == "status" {
+					return []byte(`{"info":{"status":"` + tc.status + `"}}`), nil
+				}
+				return nil, nil
+			}
+			did, err := RecoverPending(context.Background(), run, "rel", "ns", "5m")
+			if tc.want == "" {
+				if err == nil || !strings.Contains(err.Error(), "not pending") || len(ran) != 1 {
+					t.Fatalf("a deployed release: %q, %v, ran %v", did, err, ran)
+				}
+				return
+			}
+			if err != nil || did != tc.want {
+				t.Fatalf("RecoverPending = %q, %v; want %q", did, err, tc.want)
+			}
+			if tc.cmd != "" && (len(ran) != 2 || ran[1] != tc.cmd) {
+				t.Errorf("ran %v, want status then %s", ran, tc.cmd)
+			}
+		})
+	}
+	failing := func(context.Context, ...string) ([]byte, error) { return nil, errors.New("exit status 1") }
+	if _, err := RecoverPending(context.Background(), failing, "rel", "ns", "5m"); err == nil {
+		t.Error("an unreadable status is no error")
 	}
 }

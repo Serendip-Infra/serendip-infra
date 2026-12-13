@@ -54,6 +54,24 @@ type Store[S, St any] struct {
 	uniqueKey func(resource.Resource[S, St]) string // nil is valid: rows have no key
 	// keyRequired refuses a row whose unique key is empty (SetKeyRequired).
 	keyRequired bool
+	// deleteGuard, when set, can refuse a delete (SetDeleteGuard).
+	deleteGuard DeleteGuard
+}
+
+// DeleteGuard can refuse deleting a resource that something still uses
+// where no edge shows it (spec 036: a package's users). It's given the
+// delete's own transaction, the resource's ID and its spec as stored; an
+// error wrapping store.ErrInUse answers 409. SQLite has one connection, so
+// it must read through q, never the *sql.DB.
+type DeleteGuard func(ctx context.Context, q graph.Queryer, id string, spec json.RawMessage) error
+
+// SetDeleteGuard makes Delete run g on its target, in its transaction,
+// before removing anything. Only the target: a guarded kind isn't removed
+// by a cascade from an owner (a ProviderInstance has none). Each store
+// that deletes the kind needs it, the approval executor's too.
+func (s *Store[S, St]) SetDeleteGuard(g DeleteGuard) *Store[S, St] {
+	s.deleteGuard = g
+	return s
 }
 
 // NewStore returns a Store scoped to one resource kind, e.g.
@@ -532,6 +550,15 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	if k, ok := any(before.Spec).(resource.OwnerKept); ok {
 		if why := k.KeptByOwner(); why != "" {
 			return fmt.Errorf("%w: %s %s: %s", store.ErrInUse, s.kind, before.Metadata.Name, why)
+		}
+	}
+	if s.deleteGuard != nil {
+		spec, err := json.Marshal(before.Spec)
+		if err != nil {
+			return fmt.Errorf("sqlite: delete %s %s: marshal spec: %w", s.kind, resourceID, err)
+		}
+		if err := s.deleteGuard(ctx, tx, resourceID, spec); err != nil {
+			return err
 		}
 	}
 	if err := checkReviewed(ctx, tx, intent, ref, before.Metadata.ResourceVersion); err != nil {

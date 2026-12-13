@@ -346,9 +346,13 @@ func readForEdit(ctx context.Context, c *apiClient, op catalog.Operation, args m
 		fmt.Fprintf(stderr, "serendip: %s: no get operation to read the resource from; give --file\n", strings.Join(op.CLI, " "))
 		return nil, exitUsage
 	}
+	// The update's path parameters name the resource for its get too: an
+	// ID, a package's name, or none for a singleton.
 	getArgs := map[string]any{}
-	if id := args["id"]; id != nil { // a singleton's get has none
-		getArgs["id"] = id
+	for _, p := range get.Params {
+		if v := args[p.Name]; p.In == catalog.InPath && v != nil {
+			getArgs[p.Name] = v
+		}
 	}
 	req, err := get.Request(getArgs)
 	if err != nil {

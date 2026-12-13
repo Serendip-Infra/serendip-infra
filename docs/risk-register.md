@@ -5650,3 +5650,94 @@ The text below is the T013 record.
 - **Revisit:** if a shorter OpenBao TTL is wanted (it costs a login per
   TTL per pod), or if pods must be revoked faster than access is.
 
+## RP-215 — The secret-files package's cost is a first cut from kind
+
+- **Kind:** honesty of cost. **Status:** Accepted until spec 036 T014,
+  2026-12-13 (spec 036 T008).
+- **What:** `openbao.FilesRequirements` is the package's own pods on
+  kind (the four containers' working set and CPU, idle and while a
+  mount refreshed every minute), not the node's use on the L480 as the
+  other packages' are. What the pods add to the API server and the
+  container runtime isn't in it, so it's a lower bound. Its `Results`
+  file is `specs/036-workload-identity/testdata/t008-live.txt`.
+- **Why:** the package must be installable to build and check T009 to
+  T013 on kind; the L480 run is T014.
+- **Revisit:** T014 replaces the numbers with the L480's node-level
+  measurement (spec 036's "Fit": the cost measured there before
+  install).
+
+## RP-216 — File refresh uses the CSI driver's alpha rotation
+
+- **Kind:** dependency. **Status:** Accepted, 2026-12-13 (spec 036
+  T008; plan decisions 5 and 6).
+- **What:** the secret-files package turns on the Secrets Store CSI
+  driver's secret rotation (`enableSecretRotation`), which upstream
+  still marks alpha, polling every 2 m by default. Each poll reads every
+  mounted pod's values from OpenBao once. A new value reaches the file
+  within the longer of the interval and the kubelet's republish of the
+  volume (about 90 s; T001: 134 s at 2 m, 93 s at 30 s).
+- **Why accepted:** spec 036 requires rotation with no restart, and it
+  worked on K8s 1.34 and 1.36 (T001). AKS's Key Vault add-on uses the
+  same feature. Settings can turn it off or set the interval (1 m to
+  1 h).
+- **Fallback:** roll the Deployment's pods on a value change, as spec
+  026's annotation does, one switch away.
+- **Revisit:** when the driver changes or drops the feature (re-check on
+  an upgrade, VERSIONS.md), or if each poll's OpenBao reads show up in
+  its load.
+
+## RP-217 — The CSI driver publishes no Kubernetes support matrix
+
+- **Kind:** dependency. **Status:** Accepted, 2026-12-13 (spec 036
+  T008).
+- **What:** the Secrets Store CSI driver (chart 1.6.2) and OpenBao's
+  provider (2.0.3) don't say which Kubernetes versions they support.
+  T001 ran them on K8s 1.34 (kind) and 1.36 (K3s, the L480's version).
+- **Why accepted:** both are pinned, and checked live on both versions
+  Serendip runs.
+- **Revisit:** on a K3s minor upgrade, mount a file on the new version
+  before moving the pins.
+
+## RP-218 — A package's removal guard lets through what it can't read
+
+- **Kind:** safety. **Status:** Accepted, 2026-12-13 (spec 036 T008).
+- **What:** `Catalogue.RemovalGuard` refuses removing a package while it
+  has users (409), in the delete's own transaction. It lets the delete
+  through when the ProviderInstance's stored spec can't be read, names
+  a package this build doesn't have, or the package has no user list.
+  - Each store that deletes ProviderInstances must carry the guard
+    (`SetDeleteGuard`). Two do: the API's, and the approval executor's
+    raw store (`main.go`'s `deleteGuards`). A third would lack it
+    silently.
+- **Why accepted:** the API validates every spec it stores, and a
+  damaged row shouldn't block removing something nothing can install.
+  The secret-files package's uninstall still waits until no pod mounts
+  a secret-files volume, so a pod is never left unable to unmount.
+- **Revisit:** if another path starts deleting ProviderInstances, or a
+  second package gets users.
+
+## RP-219 — OpenBao's CSI chart grants its pods any ServiceAccount's token
+
+- **Kind:** security. **Status:** Mitigated, 2026-12-13 (spec 036 T008).
+- **What:** OpenBao's chart (0.30.8) binds its CSI provider's
+  ServiceAccount to a ClusterRole allowing `serviceaccounts/token`
+  `create` in every namespace: a provider pod could mint a token for any
+  ServiceAccount, `kube-system`'s included. No chart value leaves it
+  out.
+- **Mitigation:** the provider doesn't need it. With the driver's
+  `tokenRequests`, the kubelet hands the provider each pod's own token
+  for the `serendip-secrets` audience. T008 deleted the binding, then
+  mounted a file in a new pod and saw two pods' files refresh after a
+  value change. So `FilesInstaller.Install` deletes, on every pass, each
+  ClusterRoleBinding labelled with the provider's release (one LIST; a
+  DELETE only when one is back). Found by label, a binding the chart
+  renames still goes; with the server off it's the only one the
+  release makes.
+- **What's left:** each chart apply (an install, or a settings change)
+  puts the binding back until the same pass deletes it, a few seconds
+  later. A failed apply deletes it too before returning; if that delete
+  fails as well, the binding stays until a pass gets through. The
+  ClusterRole itself stays, bound to nothing.
+- **Revisit:** if the chart gains a value to leave it out (then set
+  that instead), or on a chart upgrade (check the provider still
+  mounts without it, and the binding still carries the release label).

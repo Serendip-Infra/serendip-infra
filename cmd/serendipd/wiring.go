@@ -175,6 +175,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	if err != nil {
 		return nil, fmt.Errorf("tracing: %w", err)
 	}
+	filesInstaller, err := openbao.NewFilesInstaller(client, kubeconfigPath)
+	if err != nil {
+		return nil, fmt.Errorf("secret files: %w", err)
+	}
 	// Workloads are given the trace endpoint while the tracing package's
 	// ProviderInstance exists, known before the application provider's
 	// first pass (plan decision 11 as amended in T007).
@@ -290,7 +294,13 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		// Runs after the secrets setup, in its goroutine, so baoProvider
 		// is set.
 		secretsWatch: func(ctx context.Context, report func(error)) {
-			openbao.NewCertReloader(client, baoProvider.SetCACert).WithReport(func(err error) {
+			// A changed CA reaches new sign-ins, and the secret-files
+			// package's provider (spec 036 T008).
+			onCA := func(ca string) {
+				baoProvider.SetCACert(ca)
+				filesInstaller.CAChanged(ca)
+			}
+			openbao.NewCertReloader(client, onCA).WithReport(func(err error) {
 				if err != nil {
 					err = fmt.Errorf("OpenBao's TLS certificate check is failing; it keeps serving its current certificate until that ends: %w", err)
 				}
@@ -442,7 +452,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	warnTierOverride()
 	localModel := &localModelPackage{Installer: llamacpp.NewInstaller(client),
 		conns: sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus)}
-	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg, localModel, hardware.fits)
+	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg, localModel, filesInstaller, hardware.fits)
 	obsProvider := obsplane.NewProvider(client).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
 	workloads := graph.NewSQLiteGraph(db)
 	cleaners[resource.KindProviderInstance] = registerPackages(db, bus, engine, registry, packages, onReadiness{
@@ -493,6 +503,7 @@ func platformPackages() map[string][]string {
 		{capObservability, []string{obsplane.PlaneNamespace}}, // observability and tracing
 		{capBuild, []string{buildplane.PlaneNamespace, buildplane.BuildsNamespace, buildplane.RunNamespace}},
 		{"local-model", []string{llamacpp.Namespace}},
+		{capSecretFiles, []string{openbao.FilesNamespace}},
 	} {
 		// Two packages may share a namespace (secrets and storage do).
 		for _, ns := range p.nss {
@@ -672,12 +683,14 @@ func enqueueComponentDeployments(g reconcile.DependentsLister, enqueue func(grap
 // cluster; a Secret's clean-up then waits, honestly not ready, until one is
 // configured. Must run before engine.Run.
 func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secrets *reconcile.SecretReconciler, platformCleaners map[resource.Kind]reconcile.CleanupFunc,
-	nodes sqlite.NodeStores, volumes reconcile.LocalVolumesFunc) {
+	guards map[resource.Kind]sqlite.DeleteGuard, nodes sqlite.NodeStores, volumes reconcile.LocalVolumesFunc) {
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	// The store's delete is kind-agnostic below its type parameters, so one
-	// raw store per call serves every kind.
+	// raw store per call serves every kind. A kind's guard is the API's
+	// own (a package with users, spec 036), so a removal approved later is
+	// refused the same way.
 	del := func(ctx context.Context, kind resource.Kind, id string, cascade bool) error {
-		return sqlite.NewStore[json.RawMessage, json.RawMessage](db, kind).SetBus(bus).Delete(ctx, id, cascade)
+		return sqlite.NewStore[json.RawMessage, json.RawMessage](db, kind).SetBus(bus).SetDeleteGuard(guards[kind]).Delete(ctx, id, cascade)
 	}
 	eraseSecret := func(ctx context.Context, ref resource.ApprovalRef) error {
 		if secrets == nil {

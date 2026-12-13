@@ -306,11 +306,16 @@ func (d *Deployer) EnsureCAConfigMap(ctx context.Context, namespace string) erro
 	if err != nil {
 		return err
 	}
+	return applyCAConfigMap(ctx, d.client, namespace, ca)
+}
+
+// applyCAConfigMap applies CAConfigMapName in namespace, holding ca.
+func applyCAConfigMap(ctx context.Context, client *kubernetes.Client, namespace, ca string) error {
 	data, err := json.Marshal(map[string]string{"ca.crt": ca})
 	if err != nil {
 		return fmt.Errorf("openbao: marshal ConfigMap data: %w", err)
 	}
-	_, err = d.client.Apply(ctx, fmt.Sprintf("/api/v1/namespaces/%s/configmaps/%s", namespace, CAConfigMapName), kubernetes.Object{
+	_, err = client.Apply(ctx, fmt.Sprintf("/api/v1/namespaces/%s/configmaps/%s", namespace, CAConfigMapName), kubernetes.Object{
 		APIVersion: "v1",
 		Kind:       "ConfigMap",
 		Metadata:   kubernetes.ObjectMeta{Name: CAConfigMapName, Namespace: namespace},

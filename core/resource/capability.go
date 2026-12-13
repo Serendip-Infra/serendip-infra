@@ -1,5 +1,7 @@
 package resource
 
+import "encoding/json"
+
 const (
 	KindCapability       Kind = "Capability"
 	KindProvider         Kind = "Provider"
@@ -63,6 +65,11 @@ type ProviderInstanceSpec struct {
 	ProviderID    string            `json:"providerId,omitempty"`
 	EnvironmentID string            `json:"environmentId,omitempty"`
 	Config        map[string]string `json:"config,omitempty"`
+	// Settings are a package's own settings (spec 036 plan decision 6:
+	// the secret-files package's refresh), a JSON object whose shape the
+	// package defines and checks. Empty means its defaults. A package that
+	// takes none refuses any.
+	Settings json.RawMessage `json:"settings,omitempty"`
 }
 
 // ProviderInstanceKey is what makes a ProviderInstance unique: one per

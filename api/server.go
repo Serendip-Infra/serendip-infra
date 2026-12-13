@@ -552,9 +552,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		WithMetadataCheck(platformWide)
 	if opts.packages != nil {
 		instances.WithValidate(packageValidator(opts.packages, instStore))
+		// A package with users can't be removed (spec 036 plan decision
+		// 6); the approval executor's store has the same guard.
+		instStore.SetDeleteGuard(opts.packages.RemovalGuard())
 	}
 	instances.Register(apiMux)
-	(&PackageHandler{catalogue: opts.packages, instances: instStore}).Register(apiMux)
+	(&PackageHandler{catalogue: opts.packages, instances: instStore, db: db}).Register(apiMux)
 	// Alerting (spec 024). Alerts are written only by serendipd, so they
 	// get only reads and acknowledge; the heartbeat is a singleton with its
 	// own routes. Status is the server's on every alerting kind: a rule's

@@ -190,6 +190,7 @@ func investigationExclusions(e map[string]Exclusion) {
 	e["GET /v1/ai/work"] = Exclusion{CLI: work, MCP: work}
 	e["PUT /v1/insights/settings"] = Exclusion{MCP: "the insights settings price every Project's costs; an Owner at / changes them"}
 	e["PUT /v1/secrets/settings"] = Exclusion{MCP: "the workload audit covers every Project's workloads; an Owner at / turns it on or off"}
+	e["PUT /v1/packages/{name}"] = Exclusion{MCP: "a package's settings apply to the whole platform; whoever installs packages changes them"}
 
 	const (
 		chatMCP  = "chatting is the console's and the CLI's; an assistant already has its own chat (spec 029 item 9)"

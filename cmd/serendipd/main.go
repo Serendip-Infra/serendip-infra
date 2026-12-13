@@ -129,8 +129,11 @@ func run() error {
 		authn = kube.authn
 	}
 	var platformCleaners map[resource.Kind]reconcile.CleanupFunc
+	// deleteGuards are the API's delete guards, for deletes approved later.
+	deleteGuards := map[resource.Kind]sqlite.DeleteGuard{}
 	if kube != nil {
 		platformCleaners = kube.cleaners
+		deleteGuards[resource.KindProviderInstance] = kube.packages.RemovalGuard()
 	}
 	// Spec 031: the Node reconciler and the agent channel share the
 	// in-memory heartbeats (RP-178) and the join tokens' state.
@@ -146,7 +149,7 @@ func run() error {
 	}
 	nodeStores := sqlite.NewNodeStores(db, bus)
 	volumes := localVolumes(nodeStores.Nodes, compute)
-	registerApprovals(db, bus, engine, secretReconciler, platformCleaners, nodeStores, volumes)
+	registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes)
 	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, volumes, heartbeats, channel); err != nil {
 		return err
 	}

@@ -71,3 +71,27 @@ Checked on `serendip-t018` (kind, K8s 1.34) with cert-manager 1.21.2. Detail:
 - **Re-check on an upgrade:** cert-manager's `rotationPolicy` default and the CA issuer's `ca.crt`, the
   webhook's admission of no-op applies, the API server's `https:` proxy scheme, and OpenBao's SIGHUP
   reload.
+
+## Spec 036, T008 (2026-12-13)
+
+The `secretfiles` package on `serendip-t018` (kind, K8s 1.34), at T001's versions. Detail:
+`specs/036-workload-identity/testdata/t008-live.txt`.
+
+- **Install:** `helm upgrade --install` from each chart's repository (`--repo`), with
+  `--repository-config` set to a file that doesn't exist. Without it, Helm loads the cached index
+  of every repository the host's user added, and fails ("no cached repo found") when one's cache
+  was cleaned. Both DaemonSets rolled out in 16 s with images cached.
+- **Provider chart values:** `server.serviceAccount.create=false` and
+  `server.authDelegator.enabled=false` too, or the chart still renders an unused `openbao`
+  ServiceAccount bound to `system:auth-delegator` with the server off.
+- **The provider's ClusterRole** grants `serviceaccounts/token` `create` cluster-wide, with no value
+  to leave it out. Its binding (`<namespace>-openbao-csi-provider-clusterrolebinding`, labelled
+  `app.kubernetes.io/instance=<release>`) isn't needed: with the driver's `tokenRequests` the
+  provider gets each pod's own token. Deleted, a new pod still mounted and both pods' files
+  refreshed (RP-219).
+- **Removal** leaves the driver's two CRDs (`secretproviderclasses`,
+  `secretproviderclasspodstatuses`): Helm never deletes a chart's CRDs.
+- **Requests:** the driver pod requests 70m CPU and 140 MiB (the chart's defaults, three
+  containers); the provider sets none.
+- **Re-check on an upgrade:** the ClusterRoleBinding's release label and whether a value now drops
+  it, the provider still mounting without it, and Helm's `--repo` with an absent repository list.
