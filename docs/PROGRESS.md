@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 approved; T001 done, T002 next)
+Last updated: 2026-12-13 (spec 036 T001–T002 done, T003 next)
 
 ## Current phase
 
@@ -35,7 +35,12 @@ file-refresh settings.
 - Task issues #533–#548 are sub-issues of #382, and the epic body is
   current.
 - **T001 is done** (`b51bc7f`, #533 closed): `plan.md` "Checked live in
-  T001". **T002 (core types) is next.**
+  T001".
+- **T002 is done** (`6c0efb7`, #534 closed): the core types and the
+  provider interfaces in `core/reconcile/identity.go`. `Deploy` now takes
+  `DeployExtras`.
+- **T003 (API: identity, secret files, workload assignments, settings)
+  is next.**
 - The scratch test beds are deleted. `serendip-t018` is back to its
   spec-029 state.
 
