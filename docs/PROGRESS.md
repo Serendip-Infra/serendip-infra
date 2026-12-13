@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-13 (spec 036 T001–T009 done, T010 next)
+Last updated: 2026-12-13 (spec 036 T001–T010 done, T011 next)
 
 ## Current phase
 
@@ -94,14 +94,31 @@ file-refresh settings.
     - `--rotation false` was refused (every boolean flag now takes a
       following `true` or `false`).
   - RP-220 to RP-222. Evidence: `testdata/t009-live.txt`.
-- **T010 (writes by workloads are noticed) is next.**
-  - The dev `serendipd` (PID 2212) runs T009's build, except the last
-    review fix (`DeployFailed` kept only when the pods were read).
-  - The package is reinstalled as `01a26f2d-a04e-…`, with default
-    settings.
+- **T010 is done** (`79667a0`, #542 closed): writes by workloads are
+  noticed.
+  - Each pass reads a Secret's value version in place of the existence
+    check, so there's no extra GET. Every unrecorded version counts as a
+    write: this changes plan decision 14, which is amended (RP-224).
+  - `lastWrittenBy` is `workload` only on a Secret some identity may
+    write; it's inferred (RP-223).
+  - `status.providerPath` is set. RP-014 is fixed and closed.
+  - Criterion 15 passed live. Evidence: `testdata/t010-live.txt`.
+- **T011 (the opt-in audit) is next.**
+  - The dev `serendipd` (PID 23860) runs T010's build. Restart it with
+    `!powershell -NoProfile -ExecutionPolicy Bypass -File
+    scripts/dev-up.ps1 -Restart`: a bare `!.\scripts\...` runs in bash
+    and fails.
+  - **T010's bed is kept for T011** (Project t036h; IDs in
+    `D:\t036\t010\ids.txt`; scripts there):
+    - W holds Secrets Officer on A, and V holds Secrets User on A and
+      takes it as `APP_A`;
+    - Secret B has no grant;
+    - `run-in.sh <Deployment> write|read|delete…` signs in from the
+      pod and prints only codes and hashes.
+
+    Delete the bed with `--cascade` after T011.
+  - The package is installed (`01a26f2d-a04e-…`), with default settings.
   - The current CLI is `D:\t036\t009\serendip-new.exe`.
-    `D:\t036\serendip.exe` predates the CLI fixes.
-  - T009's bed (Project t036g) is deleted, with no debris.
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
   `userContentEdits`, with only T005's changes. The memory now says to
