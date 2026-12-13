@@ -164,13 +164,24 @@ type SecretFileRef struct {
 	Key    string
 }
 
-// SecretValueVersioner is the part of a SecretsProvider that reports a
-// value's current version, so a write by a workload is noticed (spec 036
-// plan decision 14). Optional.
+// SecretValueVersioner is the part of a SecretsProvider that numbers a
+// value's versions, so a write Serendip didn't make (a workload's) is
+// noticed (spec 036 plan decision 14). Optional: without it, Reconcile
+// uses Exists and notices no such write.
 type SecretValueVersioner interface {
-	// ValueVersion is the current version of sec's value, 0 if none.
+	// ValueVersion is the current version of sec's value, 0 when there's
+	// no value. It replaces Exists in Reconcile, so it reads no value.
+	// ErrValueVersionsUnsupported when the provider numbers none.
 	ValueVersion(ctx context.Context, sec resource.Secret) (int64, error)
+	// WriteValueVersioned is WriteValue, answering the version the write
+	// made (0 when unknown), so Serendip's own write isn't noticed as
+	// someone else's.
+	WriteValueVersioned(ctx context.Context, sec resource.Secret, value map[string]any) (int64, error)
 }
+
+// ErrValueVersionsUnsupported is the answer of a provider handle whose
+// provider doesn't number values: Reconcile falls back to Exists.
+var ErrValueVersionsUnsupported = errors.New("secrets: this provider doesn't number value versions")
 
 // SecretLocator is the part of a SecretsProvider that names where a
 // value lives, for applications that read it themselves. Optional.

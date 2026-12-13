@@ -149,6 +149,51 @@ func (l *lazySecrets) Delete(ctx context.Context, sec resource.Secret) error {
 	return p.Delete(ctx, sec)
 }
 
+var _ reconcile.SecretValueVersioner = (*lazySecrets)(nil)
+
+// ValueVersion forwards to the provider's value versions (spec 036), or
+// answers ErrValueVersionsUnsupported, so the reconciler checks with
+// Exists instead.
+func (l *lazySecrets) ValueVersion(ctx context.Context, sec resource.Secret) (int64, error) {
+	p, err := l.get()
+	if err != nil {
+		return 0, err
+	}
+	vv, ok := p.(reconcile.SecretValueVersioner)
+	if !ok {
+		return 0, reconcile.ErrValueVersionsUnsupported
+	}
+	return vv.ValueVersion(ctx, sec)
+}
+
+// WriteValueVersioned forwards to the provider's versioned write, or
+// writes plainly with the version unknown (0).
+func (l *lazySecrets) WriteValueVersioned(ctx context.Context, sec resource.Secret, value map[string]any) (int64, error) {
+	p, err := l.get()
+	if err != nil {
+		return 0, err
+	}
+	if vv, ok := p.(reconcile.SecretValueVersioner); ok {
+		return vv.WriteValueVersioned(ctx, sec, value)
+	}
+	return 0, p.WriteValue(ctx, sec, value)
+}
+
+var _ reconcile.SecretLocator = (*lazySecrets)(nil)
+
+// ProviderPath forwards to the provider's locator (spec 036), and is ""
+// while the provider isn't set up or has none.
+func (l *lazySecrets) ProviderPath(sec resource.Secret) string {
+	p, err := l.get()
+	if err != nil {
+		return ""
+	}
+	if loc, ok := p.(reconcile.SecretLocator); ok {
+		return loc.ProviderPath(sec)
+	}
+	return ""
+}
+
 var _ reconcile.EncryptionReporter = (*lazySecrets)(nil)
 
 // EncryptionAtRest forwards to the provider's optional report (spec 026),

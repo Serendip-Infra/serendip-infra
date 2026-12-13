@@ -602,11 +602,18 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
   `data/` path (decision 4).
 - **Serendip notices the write.** `SecretReconciler` reads KV v2's
   `current_version` from the Secret's `metadata/` path each resync, for
-  each Secret that some workload may write, and only those.
+  every Secret (amended by T010: the plan said only those some workload
+  may write).
+  - The read replaces the existence check, so it adds no GET, and no
+    value reaches `serendipd`. Writability decides only the writer's
+    label.
   - When the version moves, it sets `lastSyncedAt` and calls
     `OnValueWritten`. Spec 026's variables then roll, and the secret
-    files' `valueChangedAt` moves.
-  - That's one OpenBao GET per such Secret per resync.
+    files' `valueChangedAt` moves. An operator's direct write, or a
+    Serendip write whose status update was lost, now reaches the users
+    too (RP-224).
+  - On the upgrade, a value Serendip wrote before is the baseline: its
+    version is recorded, and nothing rolls.
   - `status.lastWrittenBy` says `workload` when the version isn't one
     Serendip's own write made. Serendip records the versions its writes
     create.
@@ -615,6 +622,9 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
     - With the audit on, the writer's principal comes from the audit
       entry's role (decision 15). Otherwise it reads `workload
       (unknown)`.
+    - It's `workload` only on a Secret some identity may write; it's
+      inferred, not observed. Any other unrecorded write has no writer
+      (RP-223).
 - **A workload's write isn't in Serendip's audit log**, because it
   didn't pass through Serendip. The opt-in audit (decision 15) records
   it. This is a risk entry.
@@ -686,8 +696,9 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
   7). It's defence in depth, not a gate.
 - **Writes by workloads aren't in Serendip's audit log.** They are in
   OpenBao's when the opt-in audit is on.
-- **Noticing writes by workloads costs one OpenBao GET** per writable
-  Secret per resync.
+- **Noticing writes by workloads costs no extra OpenBao GET** (amended by
+  T010): the version read replaces the existence check. Every
+  unrecorded version counts as a write (RP-224).
 - **OpenBao blocks requests if its audit device can't write** (stdout).
 - **Anyone who can change what a Deployment runs can read every Secret
   its identity holds**, as in Azure. Granting the role is the guard.

@@ -64,3 +64,45 @@ func TestLazySecrets_SecretFilesSource(t *testing.T) {
 		t.Errorf("without one: err = %v, want ErrIdentityUnsupported", err)
 	}
 }
+
+type versionedSecrets struct{ plainSecrets }
+
+func (versionedSecrets) ValueVersion(context.Context, resource.Secret) (int64, error) { return 5, nil }
+func (versionedSecrets) WriteValueVersioned(context.Context, resource.Secret, map[string]any) (int64, error) {
+	return 6, nil
+}
+func (versionedSecrets) ProviderPath(resource.Secret) string { return "kv/data/x" }
+
+// The lazy handle forwards value versions and the provider path (spec 036
+// T010): unsupported without versions, so the reconciler uses Exists; a
+// plain write with the version unknown; no path before a provider is set.
+func TestLazySecrets_VersionsAndPath(t *testing.T) {
+	ctx := context.Background()
+	var l lazySecrets
+	if _, err := l.ValueVersion(ctx, resource.Secret{}); !errors.Is(err, reconcile.ErrProviderNotReady) {
+		t.Errorf("before a provider: err = %v, want ErrProviderNotReady", err)
+	}
+	if got := l.ProviderPath(resource.Secret{}); got != "" {
+		t.Errorf("before a provider: path = %q, want none", got)
+	}
+	l.set(versionedSecrets{})
+	if v, err := l.ValueVersion(ctx, resource.Secret{}); err != nil || v != 5 {
+		t.Errorf("ValueVersion = %d, %v; want 5", v, err)
+	}
+	if v, err := l.WriteValueVersioned(ctx, resource.Secret{}, nil); err != nil || v != 6 {
+		t.Errorf("WriteValueVersioned = %d, %v; want 6", v, err)
+	}
+	if got := l.ProviderPath(resource.Secret{}); got != "kv/data/x" {
+		t.Errorf("path = %q", got)
+	}
+	l.set(plainSecrets{})
+	if _, err := l.ValueVersion(ctx, resource.Secret{}); !errors.Is(err, reconcile.ErrValueVersionsUnsupported) {
+		t.Errorf("without versions: err = %v, want ErrValueVersionsUnsupported", err)
+	}
+	if v, err := l.WriteValueVersioned(ctx, resource.Secret{}, nil); err != nil || v != 0 {
+		t.Errorf("without versions: write = %d, %v; want 0, nil", v, err)
+	}
+	if got := l.ProviderPath(resource.Secret{}); got != "" {
+		t.Errorf("without a locator: path = %q, want none", got)
+	}
+}

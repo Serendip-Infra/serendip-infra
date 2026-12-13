@@ -364,6 +364,74 @@ func (x *identityIndex) list() []string {
 	return out
 }
 
+// writerIndex is the Secrets each Deployment's identity was given write
+// access to, by Deployment ID: the Secrets a workload may write, whose
+// noticed writes are labelled a workload's (spec 036 plan decision 14).
+// Like identityIndex, it's kept by the reconciler's own passes, so after
+// a restart it fills within one resync; until then a workload's write is
+// still noticed, with its writer unknown.
+type writerIndex struct {
+	mu      sync.Mutex
+	secrets map[string][]string
+}
+
+// note records d's read-write Secrets, replacing what it had.
+func (x *writerIndex) note(deploymentID string, grants []WorkloadGrant) {
+	var ids []string
+	for _, g := range grants {
+		if g.Capability == CapabilitySecrets && g.Access == AccessReadWrite {
+			ids = append(ids, g.Resource.Metadata.ID)
+		}
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if len(ids) == 0 {
+		delete(x.secrets, deploymentID)
+		return
+	}
+	if x.secrets == nil {
+		x.secrets = map[string][]string{}
+	}
+	x.secrets[deploymentID] = ids
+}
+
+func (x *writerIndex) forget(deploymentID string) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	delete(x.secrets, deploymentID)
+}
+
+func (x *writerIndex) has(secretID string) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	for _, ids := range x.secrets {
+		if slices.Contains(ids, secretID) {
+			return true
+		}
+	}
+	return false
+}
+
+// noteWriters keeps writers current after a pass: the access just given
+// (id.access, set only when the Secrets capability took it), or none once
+// the identity is turned off (its access is revoked at once). A pass that
+// gave nothing leaves the last access recorded, as the capability does.
+func (r *DeploymentReconciler) noteWriters(d resource.Deployment, id identityResult) {
+	switch {
+	case !d.Spec.IdentityOn():
+		r.writers.forget(d.Metadata.ID)
+	case id.access.PrincipalID != "":
+		r.writers.note(d.Metadata.ID, id.access.Grants)
+	}
+}
+
+// WorkloadMayWrite says whether some Deployment's identity was given
+// write access to the Secret secretID (Secrets Officer), as this
+// reconciler's passes last gave it. For SecretReconciler.UseWorkloadWriters.
+func (r *DeploymentReconciler) WorkloadMayWrite(secretID string) bool {
+	return r.writers.has(secretID)
+}
+
 // WatchAccess wakes every Deployment with an identity when what an
 // identity may reach can change: a role assignment made, changed or
 // removed, or a Secret created or deleted (plan decision 4). An event

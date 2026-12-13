@@ -935,7 +935,100 @@ opt-in audit and the refresh settings).
     Evidence goes to `testdata/t009-*`.
   - `contract-guardian` is clean.
 
-## T010: Writes by workloads are noticed
+## T010: Writes by workloads are noticed ✅
+
+**Done as** (2026-12-13):
+- **Changed from the plan** (decision 14, amended): every Secret, not
+  only writable ones, is checked by its value's version.
+  - Each pass reads the version (KV v2 metadata, no value) **in place
+    of** the existence read: one GET either way, and no value reaches
+    `serendipd`.
+  - Any version Serendip didn't record is a write it didn't make. Then
+    `lastSyncedAt` moves and `OnValueWritten` wakes the users. That also
+    covers an operator writing straight to OpenBao, and a Serendip write
+    whose status update was lost.
+  - Writability only labels it: `lastWrittenBy` is `workload` on a
+    Secret some identity may write, and unknown otherwise (RP-223).
+- **Core** (`core/reconcile/secrets.go`, `identity.go`):
+  - `SecretValueVersioner` gains `WriteValueVersioned`, and
+    `ErrValueVersionsUnsupported` makes `Reconcile` fall back to
+    `Exists`.
+  - `WriteValue` records the version and `lastWrittenBy: serendip`. An
+    answer without a version reads it once.
+  - **The upgrade:** a value Serendip wrote before versions were
+    recorded is a baseline, recorded with no wake-up. Without a value,
+    the recorded version stays. The rest is in RP-224.
+  - `status.providerPath` is set here from `SecretLocator`. No task
+    named it, and it's kept when the provider answers "".
+- **Which Secrets a workload may write** is in memory
+  (`deploymentidentity.go`: `writerIndex`, `WorkloadMayWrite`):
+  - it holds the read-write grants the Secrets capability accepted, by
+    Deployment;
+  - an entry goes when the identity is turned off or the Deployment is
+    gone;
+  - after a restart it fills within one resync;
+  - `serendipd` wires it with `UseWorkloadWriters`.
+- **OpenBao** (`client.go`, `provider.go`):
+  - `WriteSecret` returns the version;
+  - `ReadSecretMetadata` with `LiveVersion`, where a deleted or
+    destroyed current version is no value;
+  - `Provider.ValueVersion` and `WriteValueVersioned`.
+
+  `lazySecrets` forwards both, and `ProviderPath`.
+- **RP-014 fixed** (closed): `WriteValue` retries a lost status update
+  from a fresh read, up to 3 times. After that, the 409 says the value
+  was written.
+- **Risks:** RP-223 (the writer is inferred), RP-224 (every unrecorded
+  version counts, and the upgrade's baseline). The table's missing rows
+  for RP-215 to RP-222 are added.
+- **Verified:**
+  - `go test ./core/... ./providers/... ./api/... ./cmd/...`, vet, gofmt
+    and `check-imports.sh` are clean.
+  - The new tests are in `core/reconcile/secretwrites_test.go`:
+    - the version replacing `Exists`, and the path;
+    - Serendip's own write, and an unchanged version, writing nothing;
+    - a moved version waking the users, labelled `workload` only when
+      writable;
+    - a first value by a workload;
+    - the upgrade baseline;
+    - no value;
+    - the fallback, a failed read, the retry, the lost recording, an
+      answer without a version;
+    - `WorkloadMayWrite` following the access.
+
+    Also new: `TestClient_ReadSecretMetadata`,
+    `TestProvider_ValueVersion`,
+    `TestProvider_WriteValueVersioned_AnswersTheVersion` and
+    `TestLazySecrets_VersionsAndPath`.
+  - **Mutation checks:** each of these fails the tests:
+    - no baseline;
+    - no label;
+    - a write on every pass;
+    - no wake-up;
+    - no retry;
+    - no version read;
+    - the index never noted, or never forgotten;
+    - a deleted version counted live.
+  - **Live on `serendip-t018`** (`testdata/t010-live.txt`):
+    - **The upgrade:** each Secret got one status write (version and
+      path), `lastSyncedAt` kept. Nothing rolled, `payments-api`'s
+      variables included.
+    - **Criterion 15:** W (Officer) wrote through OpenBao's API, and it
+      was noticed 7 s later (`workload`). The value route returns it.
+      V (a spec 026 variable) had it in a new pod 12 s after the write.
+      W's delete, metadata delete and destroy were each refused with
+      403. V (User) can't write (403). A's status then stayed unchanged
+      across a resync.
+    - **Beyond the criterion:** a write through Serendip afterwards
+      reads as `serendip`, and isn't noticed twice. A root-token write
+      on a Secret no identity may write is noticed, with its writer
+      unknown.
+  - **`contract-guardian`:** PASS, no blockers. Its four findings are
+    fixed:
+    - `WriterWorkload`'s doc says it's inferred;
+    - an answer without a version reads it;
+    - the baseline gap is in RP-224;
+    - the lost-recording 409 says the value was written.
 
 - **Do:**
   - `SecretReconciler` reads `current_version` each resync for each

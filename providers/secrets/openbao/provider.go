@@ -92,7 +92,39 @@ func (p *Provider) Exists(ctx context.Context, sec resource.Secret) (bool, error
 }
 
 func (p *Provider) WriteValue(ctx context.Context, sec resource.Secret, value map[string]any) error {
-	return p.retried(ctx, func() error { return p.client.WriteSecret(ctx, DefaultKVMount, storageKey(sec), value) })
+	_, err := p.WriteValueVersioned(ctx, sec, value)
+	return err
+}
+
+var _ reconcile.SecretValueVersioner = (*Provider)(nil)
+
+// WriteValueVersioned writes like WriteValue, answering the KV v2 version
+// the write made, so Serendip's own writes are told from a workload's
+// (spec 036 plan decision 14).
+func (p *Provider) WriteValueVersioned(ctx context.Context, sec resource.Secret, value map[string]any) (int64, error) {
+	var version int64
+	err := p.retried(ctx, func() error {
+		var err error
+		version, err = p.client.WriteSecret(ctx, DefaultKVMount, storageKey(sec), value)
+		return err
+	})
+	return version, err
+}
+
+// ValueVersion is the current KV v2 version of sec's value, from its
+// metadata, which holds no value: 0 when there's none (never written,
+// deleted or destroyed). One GET, in place of Exists' read.
+func (p *Provider) ValueVersion(ctx context.Context, sec resource.Secret) (int64, error) {
+	var meta SecretMetadata
+	err := p.retried(ctx, func() error {
+		var err error
+		meta, _, err = p.client.ReadSecretMetadata(ctx, DefaultKVMount, storageKey(sec))
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return meta.LiveVersion(), nil
 }
 
 func (p *Provider) ReadValue(ctx context.Context, sec resource.Secret) (map[string]any, error) {

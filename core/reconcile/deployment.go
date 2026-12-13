@@ -40,6 +40,9 @@ type DeploymentReconciler struct {
 	authz      WorkloadAuthorizer
 	revoke     RevokeIdentityFunc
 	identities identityIndex
+	// writers is the Secrets each identity was given write access to
+	// (WorkloadMayWrite).
+	writers writerIndex
 	// filesSupport says whether pods can mount secret files
 	// (UseSecretFiles; spec 036), and fileChecks remembers each
 	// Deployment's last key check.
@@ -63,6 +66,7 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	d, err := r.deployments.Get(ctx, ref.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		r.identities.note(ref.ID, false)
+		r.writers.forget(ref.ID)
 		r.fileChecks.forget(ref.ID)
 		return nil // undeployed by the approval's clean-up
 	}
@@ -77,6 +81,7 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	if !d.Spec.IdentityOn() && heldPrincipal(d) != "" {
 		obs.identity = r.removeIdentity(ctx, d, obs.deployed)
 	}
+	r.noteWriters(d, obs.identity)
 	converging := !obs.Ready && (obs.Reason == ReasonProgressing || obs.Reason == ReasonProviderNotReady || obs.Reason == ReasonWaitingForComponent ||
 		obs.Reason == ReasonSecretEnvPending || obs.Reason == ReasonSecretReadFailed || obs.Reason == ReasonIdentityPending)
 	// A turned-off identity still being removed is retried early too.

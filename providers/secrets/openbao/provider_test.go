@@ -76,6 +76,51 @@ func TestProvider_WriteValue_HitsExpectedPathWithSpecData(t *testing.T) {
 	}
 }
 
+// The version comes from the value's metadata, which holds no value: the
+// pass that checks a Secret never reads its value (spec 036 T010).
+func TestProvider_ValueVersion(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		body   string
+		want   int64
+	}{
+		{name: "live", status: 200, want: 3,
+			body: `{"data":{"current_version":3,"versions":{"3":{"deletion_time":"","destroyed":false}}}}`},
+		{name: "deleted", status: 200, want: 0,
+			body: `{"data":{"current_version":3,"versions":{"3":{"deletion_time":"2026-12-13T10:00:00Z","destroyed":false}}}}`},
+		{name: "never written", status: 404, want: 0, body: `{"errors":[]}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotPath string
+			client, _ := newTestServerClient(t, func(w http.ResponseWriter, r *http.Request) {
+				gotPath = r.Method + " " + r.URL.Path
+				w.WriteHeader(tt.status)
+				w.Write([]byte(tt.body))
+			})
+			got, err := NewProvider(client).ValueVersion(context.Background(), newTestSecret("myapp/db-password"))
+			if err != nil || got != tt.want {
+				t.Errorf("ValueVersion() = %d, %v, want %d", got, err, tt.want)
+			}
+			if want := "GET /v1/secret/metadata/sec-1/myapp/db-password"; gotPath != want {
+				t.Errorf("request = %q, want %q", gotPath, want)
+			}
+		})
+	}
+}
+
+func TestProvider_WriteValueVersioned_AnswersTheVersion(t *testing.T) {
+	client, _ := newTestServerClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"data":{"version":4,"deletion_time":"","destroyed":false}}`))
+	})
+	got, err := NewProvider(client).WriteValueVersioned(context.Background(), newTestSecret("p"), map[string]any{"k": "v"})
+	if err != nil || got != 4 {
+		t.Errorf("WriteValueVersioned() = %d, %v, want 4", got, err)
+	}
+}
+
 func TestProvider_ReadValue_ReturnsUnwrappedData(t *testing.T) {
 	client, _ := newTestServerClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -150,11 +195,15 @@ func TestProvider_Unavailable_IsProviderNotReady(t *testing.T) {
 	sec := newTestSecret("myapp/db-password")
 	_, readErr := p.ReadValue(context.Background(), sec)
 	_, existsErr := p.Exists(context.Background(), sec)
+	_, versionErr := p.ValueVersion(context.Background(), sec)
+	_, versionedErr := p.WriteValueVersioned(context.Background(), sec, map[string]any{"k": "v"})
 	for name, err := range map[string]error{
-		"read":   readErr,
-		"write":  p.WriteValue(context.Background(), sec, map[string]any{"k": "v"}),
-		"exists": existsErr,
-		"delete": p.Delete(context.Background(), sec),
+		"read":            readErr,
+		"write":           p.WriteValue(context.Background(), sec, map[string]any{"k": "v"}),
+		"exists":          existsErr,
+		"delete":          p.Delete(context.Background(), sec),
+		"version":         versionErr,
+		"versioned write": versionedErr,
 	} {
 		if !errors.Is(err, reconcile.ErrProviderNotReady) {
 			t.Errorf("%s: %v, want ErrProviderNotReady", name, err)

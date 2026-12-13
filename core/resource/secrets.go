@@ -92,8 +92,11 @@ type WriterType string
 const (
 	// WriterSerendip is a write through Serendip's API (audited there).
 	WriterSerendip WriterType = "serendip"
-	// WriterWorkload is a workload's own write with its identity. Its
-	// principal is known only when the workload audit is on.
+	// WriterWorkload is a write that didn't pass through Serendip, on a
+	// Secret some workload identity may write: inferred, not observed, as
+	// the provider's versions don't say who wrote them. Its principal is
+	// known only when the workload audit is on. A write outside Serendip
+	// on a Secret no identity may write has no writer (unknown).
 	WriterWorkload WriterType = "workload"
 )
 

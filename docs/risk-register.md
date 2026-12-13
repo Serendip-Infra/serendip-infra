@@ -34,7 +34,7 @@ purpose), **Closed** (fixed).
 | RP-011 | A delete path could skip its Approval | Correctness | Closed | Spec 019 planning |
 | RP-012 | An index over every kind taxed every write | Performance | Closed | Spec 019 T009 |
 | RP-013 | An applied migration was edited | Process | Closed | Spec 019 T009 |
-| RP-014 | Writing a new Secret's value can answer 409 after writing it | Correctness | Open | Spec 019 T011 |
+| RP-014 | Writing a new Secret's value can answer 409 after writing it | Correctness | Closed | Spec 019 T011; fixed in spec 036 T010 |
 | RP-015 | The console shows an agent's sponsor as a subject ID | Usability | Open | Spec 019 T011 |
 | RP-016 | Migration 0006 marks old approvals settled without an audit row | Audit | Decided | Spec 019 T012 |
 | RP-017 | The approvals paging cursor can reveal IDs the caller can't read | Data exposure (low) | Open | Spec 019 T012 |
@@ -235,6 +235,16 @@ purpose), **Closed** (fixed).
 | RP-212 | An identity's ServiceAccount is set in both pod fields, so that turning it off clears both and an upgrade rolls nothing | Availability, correctness | Decided | Spec 036 T007, 2026-12-13 |
 | RP-213 | Removing an identity lists ServiceAccounts, ConfigMaps and SecretProviderClasses cluster-wide by label, on every Undeploy | Performance, privilege | Accepted | Spec 036 T007, 2026-12-13 |
 | RP-214 | A token copied out of a pod works until the pod is gone (a few seconds' lag), and an OpenBao token got with it until its TTL | Security | Accepted | Spec 036 T007, 2026-12-13 |
+| RP-215 | The secret-files package's cost is a first cut from kind | Honesty of cost | Accepted | Spec 036 T008, 2026-12-13 |
+| RP-216 | File refresh uses the CSI driver's alpha rotation | Dependency | Accepted | Spec 036 T008, 2026-12-13 |
+| RP-217 | The CSI driver publishes no Kubernetes support matrix | Dependency | Accepted | Spec 036 T008, 2026-12-13 |
+| RP-218 | A package's removal guard lets through what it can't read | Safety | Accepted | Spec 036 T008, 2026-12-13 |
+| RP-219 | OpenBao's CSI chart grants its pods any ServiceAccount's token | Security | Mitigated | Spec 036 T008, 2026-12-13 |
+| RP-220 | Secret files that can't be mounted don't always hold the pods back | Behaviour | Accepted | Spec 036 T009, 2026-12-13 |
+| RP-221 | A brief mount failure can show as MountFailed | Status accuracy | Accepted | Spec 036 T009, 2026-12-13 |
+| RP-222 | A changed file reference reaches running pods by refresh, not a roll | Behaviour | Accepted | Spec 036 T009, 2026-12-13 |
+| RP-223 | Who wrote a value outside Serendip is inferred: "workload" on a Secret some identity may write, unknown otherwise | Honesty of status | Accepted | Spec 036 T010, 2026-12-13 |
+| RP-224 | Every value version Serendip didn't record counts as a write and rolls the value's users; the upgrade records a baseline | Behaviour | Decided | Spec 036 T010, 2026-12-13 |
 
 ---
 
@@ -430,8 +440,8 @@ purpose), **Closed** (fixed).
 
 ## RP-014 — Writing a new Secret's value can answer 409 after writing it
 
-- **Kind:** correctness. **Status:** Open. **Found:** spec 019 T011, live;
-  the code is from spec 009.
+- **Kind:** correctness. **Status:** Closed, 2026-12-13 (fixed in spec 036
+  T010). **Found:** spec 019 T011, live; the code is from spec 009.
 - **What:** `SecretReconciler.WriteValue` writes the value to the Secrets
   provider, then updates the Secret's status (`Reachable`). On a Secret
   created moments earlier, the reconciler's first status update can land
@@ -443,6 +453,12 @@ purpose), **Closed** (fixed).
 - **Fix when touched:** on `ErrConflict`, re-read the Secret and retry
   the status update (the value write itself is already done), or set the
   condition through the reconciler instead.
+- **Fixed** (spec 036 T010, which made the race likelier: every pass can
+  now record a new value version). `WriteValue` retries the status update
+  up to 3 times from a fresh read. If all 4 attempts lose, the 409 says
+  "the value was written, but recording the write kept losing to other
+  changes; the next check records it", and the next pass notices the
+  version as a write it didn't record (RP-224).
 
 ## RP-015 — The console shows an agent's sponsor as a subject ID
 
@@ -5814,3 +5830,56 @@ The text below is the T013 record.
 - **Revisit:** if people expect a reference change to roll the pods (then
   name the class by a hash of its parameters, and sweep the old ones
   after a Deploy).
+
+## RP-223 — Who wrote a value outside Serendip is inferred
+
+- **Kind:** honesty of status. **Status:** Accepted, 2026-12-13 (spec 036
+  T010).
+- **What:** the Secrets provider's versions don't say who wrote them
+  (T001). When a Secret's value moves without a write through Serendip,
+  `status.lastWrittenBy` is:
+  - `workload` when some identity was given write access to the
+    Secret (Secrets Officer), even if an operator wrote it with
+    OpenBao's root token;
+  - unknown (no writer) when no identity may write it.
+
+  Which Secrets an identity may write is kept in memory by the
+  Deployment reconciler's passes. After a restart of `serendipd`, until
+  each identity's first pass (at most one resync, 30 s), a workload's
+  write is still noticed, but its writer shows as unknown.
+- **Why accepted:** the label never claims more than "not through
+  Serendip, and a workload could have". `core/resource`'s
+  `WriterWorkload` says so. The opt-in audit (T011) names the principal
+  from OpenBao's own audit entries.
+- **Revisit:** with T011 (the audit's writer replaces the inference when
+  the audit is on).
+
+## RP-224 — Every value version Serendip didn't record counts as a write
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-13 (spec 036 T010; a
+  change to plan decision 14).
+- **What:** each pass reads a Secret's value version (OpenBao's KV
+  metadata, no value) instead of checking that the value exists: one
+  GET either way. Any version other than the one Serendip recorded is a
+  write it didn't make. Then `lastSyncedAt` moves and the value's users
+  are woken, so spec 026 variables roll and secret files report the
+  change. The plan polled only Secrets a workload may write, with an
+  extra GET.
+  - **Covered too:** an operator writing straight to OpenBao, and a
+    Serendip write whose status update was lost (RP-014). Each now
+    reaches the value's users; before, neither did.
+  - **No value** (deleted outside Serendip) keeps the recorded version,
+    so a value written again is still noticed.
+  - **A write whose answer has no version** reads the version once.
+- **The upgrade:** the first pass after the upgrade records each
+  Secret's version and provider path in one status write (one audit row
+  per Secret). A value Serendip wrote before (`lastSyncedAt` set, no
+  version) is the baseline: `lastSyncedAt` stays and nothing rolls.
+  - On kind, both Secrets got one write and nothing rolled,
+    `payments-api`'s secret variables included
+    (`specs/036-workload-identity/testdata/t010-live.txt`).
+  - A workload's write between the upgrade and that first pass would be
+    taken as the baseline. That needs a Secrets Officer grant from
+    before the upgrade, which no release has.
+- **Revisit:** if an outside write should not roll the users (then roll
+  only for Secrets an identity may write).

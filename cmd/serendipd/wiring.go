@@ -651,6 +651,9 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)))
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
+		// Spec 036: a value that moved without a write through Serendip,
+		// on a Secret some identity may write, is labelled a workload's.
+		secretReconciler.UseWorkloadWriters(deploymentReconciler.WorkloadMayWrite)
 		// Spec 036: a role assignment or a Secret coming or going changes
 		// what identities reach; their Deployments are reconciled now. For
 		// the life of the process, like the engine's own subscription.

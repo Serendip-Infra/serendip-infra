@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -268,17 +269,62 @@ func (c *Client) ReadSecret(ctx context.Context, mount, path string) (map[string
 	return result.Data.Data, nil
 }
 
-// WriteSecret PUTs data as the KV v2 secret at mount/path.
-func (c *Client) WriteSecret(ctx context.Context, mount, path string, data map[string]any) error {
+// WriteSecret PUTs data as the KV v2 secret at mount/path, and answers
+// the version the write made (KV v2 numbers each write from 1).
+func (c *Client) WriteSecret(ctx context.Context, mount, path string, data map[string]any) (version int64, err error) {
 	resp, err := c.do(ctx, http.MethodPut, fmt.Sprintf("/v1/%s/data/%s", mount, escapePath(path)), kvV2WriteRequest{Data: data})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return unexpectedStatus(resp)
+		return 0, unexpectedStatus(resp)
 	}
-	return nil
+	var result struct {
+		Data struct {
+			Version int64 `json:"version"`
+		} `json:"data"`
+	}
+	// An empty answer leaves the version unknown (0), not the write failed.
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil && !errors.Is(err, io.EOF) {
+		return 0, fmt.Errorf("openbao: decode write-secret response: %w", err)
+	}
+	return result.Data.Version, nil
+}
+
+// SecretVersion is one version in a KV v2 secret's metadata.
+type SecretVersion struct {
+	DeletionTime string `json:"deletion_time"`
+	Destroyed    bool   `json:"destroyed"`
+}
+
+// SecretMetadata is the part of a KV v2 secret's metadata this package
+// reads: no value, and nothing about who wrote a version (T001).
+type SecretMetadata struct {
+	CurrentVersion int64 `json:"current_version"`
+	// Versions is keyed by the version number in decimal.
+	Versions map[string]SecretVersion `json:"versions"`
+}
+
+// LiveVersion is the current version when it holds a value (not deleted
+// or destroyed), 0 otherwise.
+func (m SecretMetadata) LiveVersion() int64 {
+	v, ok := m.Versions[strconv.FormatInt(m.CurrentVersion, 10)]
+	if m.CurrentVersion == 0 || !ok || v.DeletionTime != "" || v.Destroyed {
+		return 0
+	}
+	return m.CurrentVersion
+}
+
+// ReadSecretMetadata GETs the KV v2 metadata of the secret at mount/path,
+// which carries no value. found is false on a 404 (never written, or
+// deleted with every version).
+func (c *Client) ReadSecretMetadata(ctx context.Context, mount, path string) (meta SecretMetadata, found bool, err error) {
+	var got struct {
+		Data SecretMetadata `json:"data"`
+	}
+	found, err = c.getJSON(ctx, fmt.Sprintf("/v1/%s/metadata/%s", mount, escapePath(path)), &got)
+	return got.Data, found, err
 }
 
 // DeleteSecret permanently removes every version of the KV v2 secret
