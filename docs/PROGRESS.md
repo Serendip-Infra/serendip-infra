@@ -148,7 +148,7 @@ file-refresh settings.
   - **Raised, not fixed:** a role assignment at a deleted scope stays
     (spec 017). T011's Log Reader assignment on the deleted t036h is
     still there and grants nothing. Filed as bug #549 (2026-12-14), not
-    part of spec 036.
+    part of spec 036; fixed next, right after spec 036 merges (below).
   - T010's bed (Project t036h) is deleted. The dev `serendipd` (PID
     22092) runs T013's build. The audit is off on `serendip-t018`, and
     the package's refresh is 2m.
@@ -238,6 +238,27 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.
+
+**Next after spec 036 merges** (the user, 2026-12-14): fix bug #549 on a
+`fix-*` branch from `upstream/main`, with a PR, before spec 032 starts.
+About a day.
+- **The fix:** `sqlite.Store.Delete` also removes the role assignments
+  scoped to anything the delete removes, cascades included, in the same
+  transaction. Each is audited, listed in the delete's Approval, and
+  sends its event. Share the loop with `DeleteAssignmentsToPrincipal`
+  (`core/store/sqlite/workload.go`).
+- **Design, as in Azure** (the user agreed, 2026-12-14):
+  - no extra permission check: the assignments go with their scope;
+  - they're not part of a waiting approval's pinned blast radius, so a
+    new assignment can't make the delete stale.
+- **Also:**
+  - a one-time startup sweep of assignments whose scope is already gone,
+    with one Approval: the one on `serendip-t018`, and any on the L480;
+  - store tests (direct, cascade, the Approval's list, audit, events);
+  - drop "Re-created resources" from `authorization.md`'s known limits,
+    and add a note to `approvals.md`;
+  - `contract-guardian`;
+  - a live check on kind.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
