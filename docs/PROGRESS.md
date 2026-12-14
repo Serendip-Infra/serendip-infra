@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-14 (spec 036 T001–T014 done, T015 next)
+Last updated: 2026-12-14 (spec 036 T001–T015 done, T016 next)
 
 ## Current phase
 
@@ -159,8 +159,18 @@ file-refresh settings.
     `profiles/edge-1/bench/results/2026-12-13-l480-secretfiles/`.
   - RP-215 is rewritten (the API server's share is lost in the node's
     drift) and RP-232 is new (the audit switch applies in 15–81 s).
-- **T015 (Docs) is next**, then T016 (close the spec; ask before the
-  PR). The current CLI is `D:\t036\t009\serendip-new.exe`.
+- **T015 is done** (#547 closed): ADR 0030, and the six docs, the
+  build-vs-adopt table and the register are updated. RP-096 is narrowed
+  to secret variables. RP-233 and RP-234 are new (two plan risks that
+  had no entry). The `docs-keeper` review's findings are fixed.
+- **T016 (close the spec) is next:**
+  - point criteria 1–16 to their evidence in `verification.md`;
+  - run `go test ./...` and the UI tests;
+  - rewrite epic #382's body (through a checked file on D:);
+  - **ask the user** before opening the PR (as Yasindu007) and before
+    merging it.
+
+  The current CLI is `D:\t036\t009\serendip-new.exe`.
 - **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
   pipe into `gh issue edit`. It was restored from GraphQL
   `userContentEdits`, with only T005's changes. The memory now says to
