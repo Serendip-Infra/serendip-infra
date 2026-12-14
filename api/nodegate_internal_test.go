@@ -155,7 +155,7 @@ func TestNodeToken_RevokedIsRefusedOnItsNextRequest(t *testing.T) {
 func TestNodeAgentAssignment_IsTheNodesOwnAtItsNode(t *testing.T) {
 	w := newNodeWorld(t, "worker-1", "worker-2")
 	db := w.db
-	engine, stop := newPolicyEngine(db, event.NewInProcessBus())
+	engine, stop := NewPolicyEngine(db, event.NewInProcessBus())
 	defer stop()
 	ctx := context.Background()
 	me := policy.Principal{Type: resource.PrincipalNode, ID: w.id["worker-1"]}

@@ -240,11 +240,7 @@ func (r *DeploymentReconciler) resolveSecretEnv(ctx context.Context, comp resour
 // no SecretEnvDelivered condition at all). Messages name Serendip's own
 // state, so a new one is news.
 func secretEnvUnchanged(conditions []resource.Condition, want *resource.Condition) bool {
-	existing := findCondition(conditions, conditionSecretEnvDelivered)
-	if want == nil {
-		return existing == nil
-	}
-	return existing != nil && existing.Status == want.Status && existing.Reason == want.Reason && existing.Message == want.Message
+	return optionalCondUnchanged(conditions, conditionSecretEnvDelivered, want)
 }
 
 // DependentsLister lists what a Secret's value reaches through secret
@@ -253,9 +249,10 @@ type DependentsLister interface {
 	Dependents(ctx context.Context, ref graph.ResourceRef) ([]graph.ResourceRef, error)
 }
 
-// EnqueueSecretUsers enqueues every Deployment whose secret variables use
-// secretID's value, directly or through its Component. Errors are
-// dropped: resync reaches them anyway.
+// EnqueueSecretUsers enqueues every Deployment whose secret variables or
+// secret files use secretID's value, directly or through its Component
+// (both are depends-on edges). Errors are dropped: resync reaches them
+// anyway.
 func EnqueueSecretUsers(ctx context.Context, g DependentsLister, enqueue func(graph.ResourceRef), secretID string) {
 	users, err := g.Dependents(ctx, graph.ResourceRef{Kind: resource.KindSecret, ID: secretID})
 	if err != nil {

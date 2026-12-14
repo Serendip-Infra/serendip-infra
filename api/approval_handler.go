@@ -56,11 +56,12 @@ func (h *ApprovalHandler) Register(mux Mux) {
 }
 
 // approvalView is an approval as the API shows it: the removed resources'
-// last specs are clean-up input, never returned (plan.md decision 9).
+// last specs and held principals are clean-up input, never returned
+// (plan.md decision 9; spec 036).
 func approvalView(a resource.Approval) resource.Approval {
 	radius := make([]resource.ApprovalRef, len(a.Status.BlastRadius))
 	for i, r := range a.Status.BlastRadius {
-		r.LastSpec = nil
+		r.LastSpec, r.PrincipalID = nil, ""
 		radius[i] = r
 	}
 	a.Status.BlastRadius = radius

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -170,6 +171,12 @@ func valueFreeError(err error) error {
 // snapshot has the secret-variables property. A release pins its type,
 // and one cut before the property existed silently ignores it (T001).
 func releaseTakesSecretEnv(release kubernetes.Object) bool {
+	return releaseHasProperty(release, secretEnvProperty)
+}
+
+// releaseHasProperty reports whether a release's component type snapshot
+// has the environment-config property.
+func releaseHasProperty(release kubernetes.Object, property string) bool {
 	var s struct {
 		ComponentType struct {
 			Spec struct {
@@ -184,23 +191,33 @@ func releaseTakesSecretEnv(release kubernetes.Object) bool {
 	if json.Unmarshal(release.Spec, &s) != nil {
 		return false
 	}
-	_, ok := s.ComponentType.Spec.EnvironmentConfigs.OpenAPIV3Schema.Properties[secretEnvProperty]
+	_, ok := s.ComponentType.Spec.EnvironmentConfigs.OpenAPIV3Schema.Properties[property]
 	return ok
 }
 
+// reservedProperties are the component type's environment-config
+// properties Serendip sets itself: the secret variables (spec 026) and the
+// pod identity (spec 036).
+var reservedProperties = []string{secretEnvProperty, identityProperty}
+
 // bindingConfig is the ReleaseBinding's componentTypeEnvironmentConfigs:
-// the user's config, with the reserved property Serendip's alone (the
-// schema ConfigSchemas reports leaves it out, so validation refuses it in a
-// user's config; any such value is dropped here too), nil when empty.
-func bindingConfig(config map[string]any, compID, secretEnvVersion string) map[string]any {
-	out := make(map[string]any, len(config)+1)
+// the user's config, with the reserved properties Serendip's alone (the
+// schema ConfigSchemas reports leaves them out, so validation refuses them
+// in a user's config; any such value is dropped here too), nil when empty.
+// Each reserved property is sent only when it's in use, so a Deployment
+// without it has the binding it had before.
+func bindingConfig(config map[string]any, compID, secretEnvVersion string, identity *reconcile.PodIdentity) map[string]any {
+	out := make(map[string]any, len(config)+2)
 	for k, v := range config {
-		if k != secretEnvProperty {
+		if !slices.Contains(reservedProperties, k) {
 			out[k] = v
 		}
 	}
 	if secretEnvVersion != "" {
 		out[secretEnvProperty] = map[string]string{"name": secretEnvName(compID), "version": secretEnvVersion}
+	}
+	if identity != nil {
+		out[identityProperty] = identityBindingConfig(compID, identity)
 	}
 	if len(out) == 0 {
 		return nil

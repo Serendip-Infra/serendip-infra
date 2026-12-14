@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -27,7 +29,8 @@ var ErrUnavailable = errors.New("openbao: unavailable")
 const DefaultKVMount = "secret"
 
 // Client is a minimal net/http-based REST client for OpenBao's HTTP
-// API -- health, init, unseal, and KV v2 read/write/delete only (see
+// API -- health, init, unseal, KV v2 read/write/delete, Kubernetes auth
+// and ACL policies only (see
 // doc.go for why this isn't the official SDK). baseURL is expected to
 // be a providers/kubernetes.Client.ProxyURL result in real usage, but
 // this package has no import on providers/kubernetes -- it just needs
@@ -267,17 +270,62 @@ func (c *Client) ReadSecret(ctx context.Context, mount, path string) (map[string
 	return result.Data.Data, nil
 }
 
-// WriteSecret PUTs data as the KV v2 secret at mount/path.
-func (c *Client) WriteSecret(ctx context.Context, mount, path string, data map[string]any) error {
+// WriteSecret PUTs data as the KV v2 secret at mount/path, and answers
+// the version the write made (KV v2 numbers each write from 1).
+func (c *Client) WriteSecret(ctx context.Context, mount, path string, data map[string]any) (version int64, err error) {
 	resp, err := c.do(ctx, http.MethodPut, fmt.Sprintf("/v1/%s/data/%s", mount, escapePath(path)), kvV2WriteRequest{Data: data})
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return unexpectedStatus(resp)
+		return 0, unexpectedStatus(resp)
 	}
-	return nil
+	var result struct {
+		Data struct {
+			Version int64 `json:"version"`
+		} `json:"data"`
+	}
+	// An empty answer leaves the version unknown (0), not the write failed.
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil && !errors.Is(err, io.EOF) {
+		return 0, fmt.Errorf("openbao: decode write-secret response: %w", err)
+	}
+	return result.Data.Version, nil
+}
+
+// SecretVersion is one version in a KV v2 secret's metadata.
+type SecretVersion struct {
+	DeletionTime string `json:"deletion_time"`
+	Destroyed    bool   `json:"destroyed"`
+}
+
+// SecretMetadata is the part of a KV v2 secret's metadata this package
+// reads: no value, and nothing about who wrote a version (T001).
+type SecretMetadata struct {
+	CurrentVersion int64 `json:"current_version"`
+	// Versions is keyed by the version number in decimal.
+	Versions map[string]SecretVersion `json:"versions"`
+}
+
+// LiveVersion is the current version when it holds a value (not deleted
+// or destroyed), 0 otherwise.
+func (m SecretMetadata) LiveVersion() int64 {
+	v, ok := m.Versions[strconv.FormatInt(m.CurrentVersion, 10)]
+	if m.CurrentVersion == 0 || !ok || v.DeletionTime != "" || v.Destroyed {
+		return 0
+	}
+	return m.CurrentVersion
+}
+
+// ReadSecretMetadata GETs the KV v2 metadata of the secret at mount/path,
+// which carries no value. found is false on a 404 (never written, or
+// deleted with every version).
+func (c *Client) ReadSecretMetadata(ctx context.Context, mount, path string) (meta SecretMetadata, found bool, err error) {
+	var got struct {
+		Data SecretMetadata `json:"data"`
+	}
+	found, err = c.getJSON(ctx, fmt.Sprintf("/v1/%s/metadata/%s", mount, escapePath(path)), &got)
+	return got.Data, found, err
 }
 
 // DeleteSecret permanently removes every version of the KV v2 secret
@@ -300,6 +348,92 @@ func (c *Client) DeleteSecret(ctx context.Context, mount, path string) error {
 		return unexpectedStatus(resp)
 	}
 	return nil
+}
+
+// getJSON GETs path and decodes the answer into out. found is false on a
+// 404, with out untouched.
+func (c *Client) getJSON(ctx context.Context, path string, out any) (found bool, err error) {
+	resp, err := c.do(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return false, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return false, unexpectedStatus(resp)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return false, fmt.Errorf("openbao: decode GET %s response: %w", path, err)
+	}
+	return true, nil
+}
+
+// AuditDevices names the audit devices in effect, as their paths without
+// the trailing "/" (spec 036 plan decision 15). It lists declared devices
+// too, which is how a config reload is seen to have taken. Needs a token
+// with sudo on sys/audit (the root token).
+func (c *Client) AuditDevices(ctx context.Context) ([]string, error) {
+	var out struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	found, err := c.getJSON(ctx, "/v1/sys/audit", &out)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errors.New("openbao: GET /v1/sys/audit: not found")
+	}
+	names := make([]string, 0, len(out.Data))
+	for path := range out.Data {
+		names = append(names, strings.TrimSuffix(path, "/"))
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// send makes a request whose answer carries nothing this package reads:
+// 200 or 204 is success, and so is a 404 on a DELETE (already gone).
+func (c *Client) send(ctx context.Context, method, path string, body any) error {
+	resp, err := c.do(ctx, method, path, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound && method == http.MethodDelete {
+		return nil
+	}
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
+		return unexpectedStatus(resp)
+	}
+	return nil
+}
+
+func policyPath(name string) string {
+	return "/v1/sys/policies/acl/" + url.PathEscape(name)
+}
+
+// ReadPolicy reads an ACL policy's text as it was written (OpenBao keeps
+// it verbatim); found is false when there's none.
+func (c *Client) ReadPolicy(ctx context.Context, name string) (text string, found bool, err error) {
+	var got struct {
+		Data struct {
+			Policy string `json:"policy"`
+		} `json:"data"`
+	}
+	found, err = c.getJSON(ctx, policyPath(name), &got)
+	return got.Data.Policy, found, err
+}
+
+// WritePolicy creates or replaces an ACL policy.
+func (c *Client) WritePolicy(ctx context.Context, name, text string) error {
+	return c.send(ctx, http.MethodPut, policyPath(name), map[string]string{"policy": text})
+}
+
+// DeletePolicy removes an ACL policy. A missing one counts as done.
+func (c *Client) DeletePolicy(ctx context.Context, name string) error {
+	return c.send(ctx, http.MethodDelete, policyPath(name), nil)
 }
 
 // unexpectedStatus embeds the response body verbatim (up to 4096

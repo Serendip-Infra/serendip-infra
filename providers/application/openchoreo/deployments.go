@@ -237,7 +237,8 @@ type workloadOverrides struct {
 // promotion and a rollback are the same call. When the Deployment is
 // Ready, the Component's legacy binding from before spec 020 is removed:
 // the Deployment has taken over what it ran.
-func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, secretEnvVersion string) (reconcile.DeploymentObservation, error) {
+func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
+	secretEnvVersion := extras.SecretEnvVersion
 	project := projectName(app.Metadata.ID)
 	name := componentName(comp.Metadata.ID)
 	// A pinned release must exist and be this Component's: checked before
@@ -283,14 +284,11 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		}
 		release, releaseObj = obj.Metadata.Name, obj
 	}
-	// A release cut before secret variables would accept them and ignore
-	// them; the binding keeps what it runs instead (spec 026 decision 12).
-	if secretEnvVersion != "" && !releaseTakesSecretEnv(releaseObj) {
-		msg := releaseNeedsNewMessage
-		if d.Spec.Release == "" {
-			msg = typeNeedsUpdateMessage
-		}
-		return reconcile.DeploymentObservation{Reason: reconcile.ReasonNeedsNewRelease, Message: msg}, nil
+	// A release cut before secret variables, or before identities, would
+	// accept them and ignore them; the binding keeps what it runs instead
+	// (spec 026 decision 12, spec 036 decision 3).
+	if obs, old := releaseTooOld(releaseObj, d, secretEnvVersion != "", extras.Identity != nil); old {
+		return obs, nil
 	}
 
 	spec := bindingSpec{
@@ -300,7 +298,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		State:       "Active",
 	}
 	o := d.Spec.Overrides
-	spec.ComponentTypeEnvironmentConfigs = bindingConfig(o.Config, comp.Metadata.ID, secretEnvVersion)
+	spec.ComponentTypeEnvironmentConfigs = bindingConfig(o.Config, comp.Metadata.ID, secretEnvVersion, extras.Identity)
 	if len(o.Traits) > 0 {
 		spec.TraitEnvironmentConfigs = o.Traits
 	}
@@ -335,6 +333,9 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		// Why the rollout is failing, for the delivery tracker only (spec
 		// 030 decision 14): it never changes Ready, Reason or Message.
 		obs.Failure = p.cachedFailure(ctx, d, env, binding, release, reason, stamp)
+		// A pod stuck on its secret files is also the files' condition's
+		// news (spec 036 plan decision 5).
+		obs.SecretFilesMountFailed = obs.Failure == failedMount
 		// Only a binding still on its way is explained as waiting: a real
 		// failure keeps its own reason.
 		if reason == reconcile.ReasonProgressing {
@@ -360,6 +361,31 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	// a running Deployment look failed.
 	_ = p.deleteIgnoringNotFound(ctx, namespacedPath("releasebindings")+"/"+releaseBindingName(comp.Metadata.ID))
 	return obs, nil
+}
+
+// releaseTooOld is the observation for a release that can't take what d
+// needs, and whether it can't: secret variables (spec 026), whose
+// property an identity's type has too, or an identity (spec 036). A
+// Deployment that follows the Component's current release waits for the
+// platform defaults to update the type; a pinned one needs a newer one.
+func releaseTooOld(release kubernetes.Object, d resource.Deployment, secretEnv, identity bool) (reconcile.DeploymentObservation, bool) {
+	pinned := d.Spec.Release != ""
+	if secretEnv && !releaseTakesSecretEnv(release) {
+		msg := typeNeedsUpdateMessage
+		if pinned {
+			msg = releaseNeedsNewMessage
+		}
+		return reconcile.DeploymentObservation{Reason: reconcile.ReasonNeedsNewRelease, Message: msg}, true
+	}
+	if identity && !releaseTakesIdentity(release) {
+		msg := typeNeedsUpdateIdentityMessage
+		if pinned {
+			msg = releaseNeedsNewIdentityMessage
+		}
+		return reconcile.DeploymentObservation{Reason: reconcile.ReasonNeedsNewRelease, Message: msg,
+			ReleaseLacksOnlyIdentity: releaseTakesSecretEnv(release)}, true
+	}
+	return reconcile.DeploymentObservation{}, false
 }
 
 // waitingForCalls explains a binding held back because the Components it
@@ -436,7 +462,9 @@ func (p *Provider) Undeploy(ctx context.Context, d resource.Deployment) error {
 		}
 	}
 	if !found {
-		return nil // never deployed, or already undeployed
+		// Never deployed, or already undeployed: what's left of its
+		// identity, if a retry got this far.
+		return p.deleteIdentityObjects(ctx, d.Metadata.ID)
 	}
 	// The secret variables go first, while the project binding still names
 	// their namespace (spec 026 decision 8).
@@ -465,7 +493,14 @@ func (p *Provider) Undeploy(ctx context.Context, d resource.Deployment) error {
 			return err
 		}
 	}
-	return p.deleteIgnoringNotFound(ctx, namespacedPath("releasebindings")+"/"+binding.Metadata.Name)
+	if err := p.deleteIgnoringNotFound(ctx, namespacedPath("releasebindings")+"/"+binding.Metadata.Name); err != nil {
+		return err
+	}
+	// Its identity's ServiceAccount and SecretProviderClass go once its pods
+	// are on their way out (spec 036 decision 8), so a failure above never
+	// leaves running pods without their identity. They're found by label,
+	// so the retry (with the binding gone) finds what's left.
+	return p.deleteIdentityObjects(ctx, d.Metadata.ID)
 }
 
 func sortedKeys(m map[string]string) []string {

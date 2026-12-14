@@ -19,6 +19,10 @@ const (
 	EdgeRunsOn     EdgeType = "runs-on"
 	EdgeDependsOn  EdgeType = "depends-on"
 	EdgeProvidedBy EdgeType = "provided-by"
+	// EdgeHasAccessTo runs from a Deployment with an identity to the scope
+	// one of its role assignments covers (spec 036). It's read by the
+	// graph endpoints only and never blocks a delete.
+	EdgeHasAccessTo EdgeType = "has-access-to"
 )
 
 // OwnerRef points at the resource that owns this one, driving an implicit

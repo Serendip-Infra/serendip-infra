@@ -95,8 +95,30 @@ export interface ComponentSpec {
   env?: Record<string, string>;
   /** Variables set from Secrets' values (spec 026): names only, never a value. */
   secretEnv?: ComponentSecretEnv[];
+  /** Secrets' keys mounted as files (spec 036): names only, never a value. */
+  secretFiles?: SecretFiles;
   dependencies?: ComponentDependency[];
   createdFrom?: TemplateOrigin;
+}
+
+/** One key of a Secret's value mounted as a file (spec 036, core/resource SecretFile). */
+export interface SecretFile {
+  /** The file's name in the mount directory. */
+  name: string;
+  /** The Secret's ID. */
+  secret: string;
+  key: string;
+}
+
+/**
+ * Secret files and their directory (core/resource SecretFiles). On a
+ * Component they apply in every Environment; a Deployment's overrides
+ * replace or add files by name and may move the directory.
+ */
+export interface SecretFiles {
+  /** Absolute; empty means the default (or, in overrides, the Component's). */
+  mountPath?: string;
+  files?: SecretFile[];
 }
 
 /** One variable set from one key of a Secret's value (spec 026). */
@@ -318,9 +340,10 @@ export interface RoleDefinitionSpec {
  * GET /v1/authorization/roleDefinitions: built-ins are marked, and the
  * server says which roles an agent may hold (spec 018).
  */
-export type RoleDefinition = Resource<RoleDefinitionSpec, BaseStatus> & { builtIn: boolean; assignableToAgents?: boolean };
+export type RoleDefinition = Resource<RoleDefinitionSpec, BaseStatus> & { builtIn: boolean; assignableToAgents?: boolean; assignableToWorkloads?: boolean };
 
-export type PrincipalType = "person" | "group" | "apiKey" | "agent";
+/** "workload" is a Deployment's own identity (spec 036); "node" a joined machine (spec 031). */
+export type PrincipalType = "person" | "group" | "apiKey" | "agent" | "workload" | "node";
 
 export interface PrincipalRef {
   type: PrincipalType;
@@ -349,10 +372,13 @@ export interface PermissionsView {
 export interface KnownPrincipal {
   type: PrincipalType;
   id: string;
+  /** A workload's is "<component> in <environment>". */
   displayName?: string;
   groups?: string[];
   firstSeen: string;
   lastSeen: string;
+  /** A workload's Deployment (spec 036). */
+  deployment?: string;
 }
 
 /** Where a directory answer came from: the identity provider now, or sign-ins. */
@@ -460,7 +486,43 @@ export interface GraphRef {
 }
 
 export type SecretSpec = { path: string };
-export type Secret = Resource<SecretSpec, BaseStatus>;
+
+/** Who wrote a Secret's current value (core/resource ValueWriter). "workload" without a principal is inferred. */
+export interface ValueWriter {
+  type: "serendip" | "workload";
+  principalId?: string;
+}
+
+export interface SecretStatus extends BaseStatus {
+  /** When a value was last written or noticed. */
+  lastSyncedAt?: string;
+  /** Where the secrets store keeps the value, for an application reading it itself (spec 036): a location, never a value. */
+  providerPath?: string;
+  valueVersion?: number;
+  lastWrittenBy?: ValueWriter;
+}
+
+export type Secret = Resource<SecretSpec, SecretStatus>;
+
+/** GET/PUT /v1/secrets/settings (spec 036): a singleton at "/", Owner-only writes. */
+export type SecretsSettings = Resource<{ workloadAudit: boolean }, BaseStatus>;
+
+/** One audited access to a Secret's value (core/reconcile SecretAccessEntry): never a value. */
+export interface SecretAccessEntry {
+  time: string;
+  operation: "read" | "write" | "delete" | "other";
+  outcome: "allowed" | "denied" | "failed";
+  /** deployment is named only to a caller who may read it. */
+  by: { type: "serendip" | "workload" | "other"; principalId?: string; deployment?: string };
+}
+
+/** GET /v1/secrets/{id}/accesslog: a page, newest first, and whether the audit records now. */
+export interface SecretAccessPage {
+  entries: SecretAccessEntry[] | null;
+  next?: string;
+  truncated?: boolean;
+  audit: { state: "on" | "off" | "unknown"; since?: string };
+}
 
 // Environments and deployments (spec 020): a Project is the subscription
 // and an Environment the resource group a Component is deployed into.
@@ -484,15 +546,22 @@ export interface DeploymentOverrides {
   env?: Record<string, string>;
   /** Sets or replaces the Component's secret variables in this Environment. */
   secretEnv?: ComponentSecretEnv[];
+  /** Replaces or adds the Component's secret files by name, and may move their directory (spec 036). */
+  secretFiles?: SecretFiles;
   config?: Record<string, unknown>;
   traits?: Record<string, Record<string, unknown>>;
 }
+
+/** A Deployment's identity setting (spec 036). Azure: a system-assigned managed identity. */
+export type IdentityType = "None" | "SystemAssigned";
 
 export interface DeploymentSpec {
   component: string;
   /** Empty means the Component's latest release. */
   release?: string;
   overrides?: DeploymentOverrides;
+  /** Absent or None: no identity. */
+  identity?: { type: IdentityType };
 }
 
 export interface DeploymentStatus extends BaseStatus {
@@ -502,6 +571,10 @@ export interface DeploymentStatus extends BaseStatus {
   history?: string[];
   /** The version of the secret variables last delivered: metadata only. */
   secretEnvVersion?: string;
+  /** The identity Serendip made (spec 036). The principal ID stays until a turned-off identity is cleaned up. */
+  identity?: { principalId?: string; platformIdentity?: string; accessVersion?: string };
+  /** When a value of a Secret the files name last changed. */
+  secretFiles?: { valueChangedAt?: string };
 }
 
 /** GET /v1/secrets/status (spec 026): never names a value. */
@@ -510,6 +583,8 @@ export interface SecretsStatus {
   encryptionAtRest: "on" | "off" | "unknown";
   reason: string;
   message: string;
+  /** Pods without a workload identity can't connect to the secrets store at all (spec 036). */
+  podAccessRestricted?: boolean;
 }
 
 export type Deployment = Resource<DeploymentSpec, DeploymentStatus>;
@@ -622,6 +697,17 @@ export interface Package {
   /** An installed package's current disk use (spec 023), or why it couldn't be read. */
   usage?: DiskUsage;
   usageError?: string;
+  /** What uses it now, for a package whose removal waits for them (spec 036); [] when nothing does. */
+  users?: PackageUser[];
+  /** For a package that takes settings, those in effect. PUT /v1/packages/{name} changes them. */
+  settings?: Record<string, unknown>;
+}
+
+/** One user of a package (core/reconcile PackageUser). */
+export interface PackageUser {
+  kind: string;
+  id: string;
+  name: string;
 }
 
 /** How much of its volumes an installed package uses now (core/reconcile.DiskUsage). capacityMiB 0: not known. */

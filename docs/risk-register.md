@@ -34,7 +34,7 @@ purpose), **Closed** (fixed).
 | RP-011 | A delete path could skip its Approval | Correctness | Closed | Spec 019 planning |
 | RP-012 | An index over every kind taxed every write | Performance | Closed | Spec 019 T009 |
 | RP-013 | An applied migration was edited | Process | Closed | Spec 019 T009 |
-| RP-014 | Writing a new Secret's value can answer 409 after writing it | Correctness | Open | Spec 019 T011 |
+| RP-014 | Writing a new Secret's value can answer 409 after writing it | Correctness | Closed | Spec 019 T011; fixed in spec 036 T010 |
 | RP-015 | The console shows an agent's sponsor as a subject ID | Usability | Open | Spec 019 T011 |
 | RP-016 | Migration 0006 marks old approvals settled without an audit row | Audit | Decided | Spec 019 T012 |
 | RP-017 | The approvals paging cursor can reveal IDs the caller can't read | Data exposure (low) | Open | Spec 019 T012 |
@@ -116,7 +116,7 @@ purpose), **Closed** (fixed).
 | RP-093 | Hubble's request metrics carry source and destination pods, so their series grow with pod pairs; not counted at the bench | Footprint (Prometheus memory, disk) | Watch | Spec 025 plan; T015 |
 | RP-094 | OpenBao stayed sealed after its pod restarts, until `serendipd` restarted; it's now unsealed again with the stored key | Availability (secrets, secret variables) | Closed | Spec 026 T009; fixed T012 |
 | RP-095 | Deleting a Component leaves its Deployments behind, waiting for it | Behaviour (clean-up) | Closed (bug #402) | Spec 026 T009 |
-| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug #403, fixed) | Security | Accepted | Spec 026 plan; T005 |
+| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug #403, fixed) | Security | Accepted; narrowed to secret variables by spec 036 | Spec 026 plan; T005 |
 | RP-097 | Secret references aren't part of a release, so a rollback keeps today's references | Behaviour | Decided | Spec 026 plan decision 5 |
 | RP-098 | A rotation rolls every Deployment using the Secret, and rotating any one of a Deployment's Secrets rolls it | Availability (single replicas) | Accepted | Spec 026 plan |
 | RP-099 | Every Deployment rolls once on the upgrade to spec 026; a downgrade drops secret variables from running pods | Availability (upgrade, downgrade) | Accepted | Spec 026 T001, T009, T010 |
@@ -184,7 +184,7 @@ purpose), **Closed** (fixed).
 | RP-161 | The delivery insights read every Incident, and a Project's tree, per request | Performance and behaviour | Accepted | Spec 030 T019 |
 | RP-162 | A cost answer is computed from the hourly rows on every request | Performance | Accepted | Spec 030 T021 |
 | RP-163 | The budget evaluator runs on the cost collector's goroutine | Performance | Accepted | Spec 030 T022 |
-| RP-164 | The console's JS budget goes from 160 to 176 KiB | Performance | Decided | Spec 030 T023 |
+| RP-164 | The console's JS budget goes from 160 to 176 KiB | Performance | Decided; split in spec 036 T013 | Spec 030 T023 |
 | RP-165 | A cost sample takes about 73 ms of CPU, over the 50 ms target | Performance | Decided, optimise later | Spec 030 T025 |
 | RP-166 | `serendipd` idles 4.9 MiB higher with spec 030 | Performance | Decided, optimise later | Spec 030 T025 |
 | RP-167 | Nodes have no host firewall: the router is the only layer for IPv6 | Security | Open, fix later | L480 check, 2026-12-06 |
@@ -209,7 +209,7 @@ purpose), **Closed** (fixed).
 | RP-186 | Topology plans: proposing, running and stopping | Correctness and performance | Accepted | Spec 031 T020 |
 | RP-187 | Leaving: drain, removal and demotion | Correctness and operations | Accepted | Spec 031 T021 |
 | RP-188 | Availability: the cluster's reads and Environments' answer | Correctness and performance | Accepted | Spec 031 T023 |
-| RP-189 | The console's Nodes screens leave 4.2 KiB of the JS budget | Performance | Accepted | Spec 031 T024 |
+| RP-189 | The console's Nodes screens leave 4.2 KiB of the JS budget | Performance | Fixed (spec 036 T013) | Spec 031 T024 |
 | RP-190 | A machine's memory minimum allows an eighth under its size | Correctness | Accepted | Spec 031 T026 |
 | RP-191 | Joins on cloud networks: the shared network isn't checked, and the primary is the agent channel's host | Correctness | Accepted | Spec 031 T026 |
 | RP-192 | The HA plan restarts every workload once, after the datastore conversion | Availability | Accepted | Spec 031 T030 (Amendment 2) |
@@ -219,6 +219,42 @@ purpose), **Closed** (fixed).
 | RP-196 | A plan's join that failed waits 5 more minutes for the cluster to show the machine before its step fails | Availability | Accepted | Spec 031 T028 (F10), 2026-12-12 |
 | RP-197 | `AddressChanged` compares the agent's reported addresses with the cluster's, so an address the agent doesn't report could read as a change | Correctness | Accepted | Spec 031 T028 (F9), 2026-12-12 |
 | RP-198 | No plan promotes workers that already joined: HA needs a worker removed and joined again | Operations | Accepted | Spec 031 T028 (F7), 2026-12-12 |
+| RP-199 | A workload's role assignments are cut to its Project's reach, narrower than Azure's management-group inheritance | Authorization | Accepted | Spec 036 T003, 2026-12-13 |
+| RP-200 | A secret file's 422 tells a Component or Deployment writer whether a Secret ID exists and is in reach, with no Secrets role | Information disclosure | Accepted | Spec 036 T003, 2026-12-13 |
+| RP-201 | Turning an identity on again is 409 until the old principal's clean-up is done (about one resync) | Usability | Accepted | Spec 036 T003, 2026-12-13 |
+| RP-202 | A gone workload principal's role assignments are removed by the reconciler, with one Approval decided by policy | Safety | Accepted | Spec 036 T003, 2026-12-13 |
+| RP-203 | Upgrading to spec 036 rolls OpenBao once; Secrets answer "not ready" until the new pod is unsealed | Availability | Accepted | Spec 036 T004, 2026-12-13 |
+| RP-204 | OpenBao policy syntax in a Secret's path: `*` and `+` widen only within the Secret's own prefix; `{{` is refused for workloads | Correctness, safety | Accepted | Spec 036 T004, 2026-12-13 |
+| RP-205 | `serendipd`'s hop to OpenBao goes through the API server's `https:` service proxy, which encrypts it but doesn't check OpenBao's certificate | Security | Accepted | Spec 036 plan decision 13, T005, 2026-12-13 |
+| RP-206 | OpenBao loads a renewed certificate only on `SIGHUP`, sent by `serendipd` through `pods/exec`; checked once a minute | Availability, operations | Accepted | Spec 036 T001, T005, 2026-12-13 |
+| RP-207 | The Secrets capability needs cert-manager, which the application platform installs; there's no plain-HTTP fallback | Availability | Accepted | Spec 036 T001, T005, 2026-12-13 |
+| RP-208 | The internal CA's private key is a Secret in `serendip-system` | Security | Accepted | Spec 036 T005, 2026-12-13 |
+| RP-209 | Any role assignment change, or a Secret created or deleted, wakes every identity | Performance | Decided | Spec 036 T006, 2026-12-13 |
+| RP-210 | Each pass of an identity with an assignment lists every Secret | Performance | Watch | Spec 036 T006, 2026-12-13 |
+| RP-211 | While an identity can't be set up, its Deployment isn't deployed | Availability | Decided | Spec 036 T006, 2026-12-13 |
+| RP-212 | An identity's ServiceAccount is set in both pod fields, so that turning it off clears both and an upgrade rolls nothing | Availability, correctness | Decided | Spec 036 T007, 2026-12-13 |
+| RP-213 | Removing an identity lists ServiceAccounts, ConfigMaps and SecretProviderClasses cluster-wide by label, on every Undeploy | Performance, privilege | Accepted | Spec 036 T007, 2026-12-13 |
+| RP-214 | A token copied out of a pod works until the pod is gone (a few seconds' lag), and an OpenBao token got with it until its TTL | Security | Accepted | Spec 036 T007, 2026-12-13 |
+| RP-215 | The secret-files package's stated cost leaves out the API server's share | Honesty of cost | Accepted | Spec 036 T008, 2026-12-13; measured in T014 |
+| RP-216 | File refresh uses the CSI driver's alpha rotation | Dependency | Accepted | Spec 036 T008, 2026-12-13 |
+| RP-217 | The CSI driver publishes no Kubernetes support matrix | Dependency | Accepted | Spec 036 T008, 2026-12-13 |
+| RP-218 | A package's removal guard lets through what it can't read | Safety | Accepted | Spec 036 T008, 2026-12-13 |
+| RP-219 | OpenBao's CSI chart grants its pods any ServiceAccount's token | Security | Mitigated | Spec 036 T008, 2026-12-13 |
+| RP-220 | Secret files that can't be mounted don't always hold the pods back | Behaviour | Accepted | Spec 036 T009, 2026-12-13 |
+| RP-221 | A brief mount failure can show as MountFailed | Status accuracy | Accepted | Spec 036 T009, 2026-12-13 |
+| RP-222 | A changed file reference reaches running pods by refresh, not a roll | Behaviour | Accepted | Spec 036 T009, 2026-12-13 |
+| RP-223 | Who wrote a value outside Serendip is inferred: "workload" on a Secret some identity may write, unknown otherwise | Honesty of status | Accepted | Spec 036 T010, 2026-12-13 |
+| RP-224 | Every value version Serendip didn't record counts as a write and rolls the value's users; the upgrade records a baseline | Behaviour | Decided | Spec 036 T010, 2026-12-13 (confirmed by the user) |
+| RP-225 | The workload audit records every caller, Serendip's own 30 s checks included (94% of the lines on kind) | Performance, cost | Accepted | Spec 036 T011, 2026-12-13 (chosen by the user) |
+| RP-226 | The audit names a write's writer only while OpenBao's recent log holds it | Honesty of status | Accepted | Spec 036 T011, 2026-12-13 |
+| RP-227 | With the audit on, OpenBao refuses requests if it can't write its log | Availability | Accepted | Spec 036 T011, 2026-12-13 |
+| RP-228 | A Secret's access log holds only answers on its value path, for as long as the logs package keeps them | Completeness | Accepted | Spec 036 T011, 2026-12-13 |
+| RP-229 | The network policy in front of the secrets store lets in any pod that carries the identity label, which anyone who may create a pod can set | Security (defence in depth) | Accepted | Spec 036 T012, 2026-12-13 |
+| RP-230 | The secrets store's network policy is applied when serendipd starts, not repaired in between | Drift | Accepted | Spec 036 T012, 2026-12-13 |
+| RP-231 | One resourceVersion covers spec and status, so a status write can refuse an edit as a conflict | Behaviour | Accepted; the console retries | Spec 036 T013, 2026-12-13 |
+| RP-232 | Turning the workload audit on or off takes effect up to about a minute and a half later | Behaviour | Accepted | Spec 036 T014, 2026-12-13 |
+| RP-233 | Anyone who can change what a Deployment runs can read every Secret its identity can read | Security | Accepted | Spec 036 plan ("Risks to register"), T015, 2026-12-14 |
+| RP-234 | Workloads' reads and writes of values aren't in Serendip's audit log; OpenBao records them only while an Owner keeps its audit on | Audit | Accepted | Spec 036 plan ("Risks to register"), T015, 2026-12-14 |
 
 ---
 
@@ -414,8 +450,8 @@ purpose), **Closed** (fixed).
 
 ## RP-014 — Writing a new Secret's value can answer 409 after writing it
 
-- **Kind:** correctness. **Status:** Open. **Found:** spec 019 T011, live;
-  the code is from spec 009.
+- **Kind:** correctness. **Status:** Closed, 2026-12-13 (fixed in spec 036
+  T010). **Found:** spec 019 T011, live; the code is from spec 009.
 - **What:** `SecretReconciler.WriteValue` writes the value to the Secrets
   provider, then updates the Secret's status (`Reachable`). On a Secret
   created moments earlier, the reconciler's first status update can land
@@ -427,6 +463,12 @@ purpose), **Closed** (fixed).
 - **Fix when touched:** on `ErrConflict`, re-read the Secret and retry
   the status update (the value write itself is already done), or set the
   condition through the reconciler instead.
+- **Fixed** (spec 036 T010, which made the race likelier: every pass can
+  now record a new value version). `WriteValue` retries the status update
+  up to 3 times from a fresh read. If all 4 attempts lose, the 409 says
+  "the value was written, but recording the write kept losing to other
+  changes; the next check records it", and the next pass notices the
+  version as a write it didn't record (RP-224).
 
 ## RP-015 — The console shows an agent's sponsor as a subject ID
 
@@ -2684,14 +2726,21 @@ The text below is the T013 record.
   answer (other than the value route), condition, log line or OpenChoreo
   object (T009 searched for it). Naming a Secret needs its value-read
   permission (ADR 0024 decision 2).
-- **Revisit:** in spec 036 (workload identity, #382, a v1 GA epic run after
-  small-3). It adds an opt-in file mount through OpenBao's CSI provider
-  and fetches by the application itself, both of which keep values out
-  of the cluster store, as AKS's Key Vault CSI driver and workload
-  identity do. Environment variables stay as built, because they can't
-  avoid a cluster Secret (AKS's CSI `secretObjects` sync makes one too).
-  The enable and disable steps and the annotation were checked on the
-  L480 (above).
+- **Narrowed by spec 036 (2026-12-14, ADR 0030):** a Deployment with a
+  workload identity can take a value as a secret file, read on its node
+  through OpenBao's CSI provider, or fetch it itself through OpenBao's
+  API. Neither puts the value in the cluster store: spec 036's criterion
+  5 searched every namespace's Secrets, Serendip's database, the API,
+  `serendipd`'s log and the platform's objects, on kind and the L480,
+  and found none. This entry now covers secret variables only, which
+  stay as built, because an environment variable can't avoid a cluster
+  Secret (AKS's CSI `secretObjects` sync makes one too, and Serendip
+  never turns `syncSecret` on). Nothing moves a variable to a file
+  automatically; a person does it by hand (`operations.md`).
+- **Revisit:** if variables should stop resting in the cluster too (a
+  file the application reads at start instead), or when a cluster
+  without secrets encryption becomes a common target. The enable and
+  disable steps and the annotation were checked on the L480 (above).
 
 ## RP-097 — Secret references aren't part of a release
 
@@ -2723,7 +2772,9 @@ The text below is the T013 record.
   standard answer.
 - **Revisit:** if a value should reach pods without a restart (a
   mounted file, which the application must re-read), or if rotations get
-  frequent enough to batch.
+  frequent enough to batch. **Since spec 036** a secret file is that
+  option: it refreshes in place, with no roll, within the package's
+  interval plus about 90 s. Secret variables still roll.
 
 ## RP-099 — The upgrade to spec 026 rolls every Deployment once; a downgrade drops secret variables
 
@@ -4247,6 +4298,19 @@ The text below is the T013 record.
 - **Revisit:** before the budget is raised again. Then move the screens
   people open rarely (costs, insights, the AI pages) into lazy chunks
   with Vite's dynamic `import()`; the CSP allows `'self'` scripts.
+- **Done in spec 036 T013** (2026-12-13), as this revisit says, rather
+  than raising the budget. T013's screens took the single bundle from
+  172.0 to 179.2 KiB.
+  - Costs, insights, the AI page, Nodes and Topology now load on
+    demand (`ui/src/lib/lazy.ts`).
+  - `check-size.mjs` holds the first load to 176 KiB: the module
+    script and the chunks `index.html` preloads. It lists the other
+    chunks and prints the total.
+  - After the split, the first load is 162.0 KiB and all JS together is
+    187.1 KiB. Splitting adds about 8 KiB in total, because each chunk
+    carries its own imports.
+  - **Keep in mind:** a lazy chunk isn't budgeted, so only screens
+    people open rarely belong in one.
 
 ## RP-165 — A cost sample takes about 73 ms of CPU, over the 50 ms target
 
@@ -5026,6 +5090,8 @@ The text below is the T013 record.
   screens into lazy chunks (RP-164's revisit: costs, insights, the AI
   pages, and now Nodes), and count the first load's chunk against the
   budget rather than every chunk together.
+- **Fixed in spec 036 T013** (2026-12-13), as above: the first load is
+  162.0 KiB of 176, which leaves 14 KiB for specs 033 and 035 (RP-164).
 
 ## RP-190 — A machine's memory minimum allows an eighth under its size
 
@@ -5288,3 +5354,817 @@ The text below is the T013 record.
   asked for. The proposed Node pools spec (`PRD.md`) covers it.
 - **Revisit:** with the Node pools spec, or sooner if a real install
   needs it.
+
+## RP-199 — A workload's role assignments are cut to its Project's reach
+
+- **Kind:** authorization. **Status:** Accepted, 2026-12-13 (spec 036
+  plan decision 2, the user's choice; built in T003).
+- **What:** a `workload` principal may hold Secrets User or Secrets
+  Officer only at `/`, at its Deployment's Project, inside it, or at a
+  scope on the Project's path above it. Anywhere else is 422. What an
+  assignment above the Project covers is cut to Secrets at that scope
+  and in the Deployment's own Project, never another Project's.
+- **Why:** it's the reach rule of spec 026's secret variables, and
+  Microsoft's Key Vault guidance (a vault per application per
+  environment, roles at the vault). A Project is the nearest thing to a
+  vault.
+- **The cost:** it's narrower than an Azure assignment at a management
+  group, which covers every vault below it. The docs must say so.
+- **Revisit:** if shared Secrets across Projects are asked for; a
+  user-assigned identity (proposed spec) is the likelier answer.
+
+## RP-200 — A secret file's 422 tells a writer that a Secret ID exists
+
+- **Kind:** information disclosure. **Status:** Accepted, 2026-12-13
+  (spec 036 T003).
+- **What:** naming a Secret in a secret file needs no Secrets role from
+  the person (spec 036 item 8): the Deployment's identity reads the
+  value, and its role assignment decides. So a person who can write a
+  Component or a Deployment learns from the 422s whether a Secret ID
+  they name exists and whether it's in their Project's reach. Spec 026's
+  variables decide the value-read permission first, so they don't leak
+  this.
+- **Why accepted:** IDs are server-chosen UUIDv7s, so they're not
+  guessed; the answer names no Secret and no value; and the person must
+  already know the ID. Azure's SecretProviderClass is the same: naming a
+  vault secret needs nothing.
+- **Revisit:** if Secret IDs ever become guessable or are shown to
+  people who can't read the Secret.
+
+## RP-201 — Turning an identity on again waits for the old one's clean-up
+
+- **Kind:** usability. **Status:** Accepted, 2026-12-13 (spec 036
+  T003).
+- **What:** turning a Deployment's identity off keeps its principal ID
+  in `status.identity` until the reconciler has removed its role
+  assignments and its cluster and Secrets-provider objects (plan
+  decision 8). Turning it on again before then is 409, naming the old
+  principal; it works once `status.identity` is empty, normally within
+  one resync (30 s).
+- **Why:** the clean-up finds what to remove by the old principal's ID.
+  A new ID in its place would orphan the old OpenBao role and the old
+  assignments.
+- **Revisit:** if the wait is a problem in practice; the status could
+  then keep a list of principals pending removal.
+
+## RP-202 — Removing a gone principal's assignments is approved by policy
+
+- **Kind:** safety (constitution 5). **Status:** Accepted, 2026-12-13
+  (spec 036 plan decision 8; built in T003).
+- **What:** when a workload identity is turned off or its Deployment is
+  deleted, `sqlite.DeleteAssignmentsToPrincipal` removes every role
+  assignment made to it, in one transaction, as the reconciler. It
+  records one Approval decided by policy, Executed at once, naming the
+  removed assignments, like Alert retention (RP-071), and audits each
+  removal with that Approval in its decision.
+- **Why:** the principal no longer exists, so the assignments grant
+  nothing; leaving them would be debris ("Identity not found" in
+  Azure). The act a person took, turning the identity off or deleting
+  the Deployment, went through its own write or Approval.
+- **Revisit:** if a removed assignment ever needs a person's decision,
+  for example if principal IDs could be reused (they can't: each is a
+  new UUIDv7).
+
+## RP-203 — Upgrading to spec 036 rolls OpenBao once
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-13 (spec 036
+  plan decision 4; built in T004).
+- **What:** the OpenBao StatefulSet gains `serviceAccountName: openbao`,
+  so the first `serendipd` start after the upgrade replaces OpenBao's pod.
+  The new pod starts sealed. The Secrets setup waits for the rollout to
+  finish (not just for a ready pod, which would be the old one), then
+  `Bootstrap` unseals it with the stored key. Until then Secret reads and
+  writes answer "not ready" (503), and running pods keep their spec 026
+  variables, which are cluster Secrets.
+- **Measured:** on `serendip-t018` (T004), about 11 s from the old pod
+  stopping to the new one unsealed, with setup passing on its first
+  attempt (`specs/036-workload-identity/testdata/t004-live.txt`). The
+  L480 figure comes in T014.
+- **Why:** Kubernetes auth reviews tokens with OpenBao's own
+  ServiceAccount token. The `default` account can't be given
+  `system:auth-delegator` without granting it to every pod in
+  `serendip-system`.
+- **T005 rolls it again** (the TLS listener and the certificate's
+  mount). An upgrade from before spec 036 gets both changes in one roll.
+  On `serendip-t018` the TLS switch took about 11 s from the old pod
+  stopping to Secrets ready, again on the first attempt
+  (`testdata/t005-live.txt`).
+- **Revisit:** if a later change rolls OpenBao again; one roll per
+  upgrade is the same cost as an image change.
+
+## RP-204 — OpenBao policy syntax in a Secret's path
+
+- **Kind:** correctness and safety. **Status:** Accepted, 2026-12-13
+  (spec 036 T004).
+- **What:** a workload's policy names each granted Secret's value path,
+  `secret/data/<Secret ID>/<path>`, and a Secret's path may hold
+  characters OpenBao's policies treat as syntax.
+  - A trailing `*` (prefix match) or a `+` segment (any one segment)
+    widens the rule, but only under that Secret's own ID, where no other
+    value lives. A Secret path has no empty, `.` or `..` segment, so it
+    can't climb out. The literal value still matches.
+  - `{{` makes the path a template, which never matches the literal value
+    (checked live in T004: the policy is accepted and the read refused).
+    The provider refuses such a grant, so the identity reports
+    `IdentityReady` False with the Secret's ID instead of a pod being
+    refused without a reason.
+- **Why:** OpenBao has no escape for these characters in policy paths,
+  and refusing them in every Secret's path would put one provider's
+  syntax into core's validation.
+- **Revisit:** if a Secret with `{{` in its path needs a workload; the
+  path could then be refused at the Secret's create when the Secrets
+  provider is OpenBao.
+
+## RP-205 — `serendipd`'s hop to OpenBao doesn't check its certificate
+
+- **Kind:** security. **Status:** Accepted, 2026-12-13 (spec 036 plan
+  decision 13; built in T005).
+- **What:** OpenBao listens on TLS only. `serendipd` runs outside the
+  cluster and reaches it through the API server's service proxy
+  (`/services/https:openbao:8200/proxy`). The API server opens TLS to the
+  pod but doesn't check its certificate. So the hop is encrypted, and
+  it's trusted because only the API server, behind its own TLS and
+  `serendipd`'s credentials, can make it.
+  - Someone who can change the `openbao` Service or its endpoints in
+    `serendip-system` could receive `serendipd`'s requests, root token
+    included. That takes write access in `serendip-system`, which is
+    already as much as the cluster.
+  - Pods and the CSI provider do check the certificate, with the CA
+    (`serendip-secrets-ca`).
+- **Spec 036 criterion 14** asks for `serendipd`'s reads "with the
+  certificate checked". This entry is how the plan meets it.
+- **Revisit:** if Secrets must hold against a cluster operator. Then
+  `serendipd` could reach OpenBao through a port-forward
+  (`ServiceDialer`, as the agent manager does) and check the certificate
+  itself, with the CA and the name `openbao.serendip-system.svc`.
+
+## RP-206 — A renewed certificate reaches OpenBao by `SIGHUP`
+
+- **Kind:** availability and operations. **Status:** Accepted,
+  2026-12-13 (spec 036 T001, built in T005).
+- **What:** cert-manager renews OpenBao's certificate 30 days before it
+  ends, with a new key. OpenBao reads its certificate files at start and
+  on `SIGHUP` only (T001).
+  - `serendipd`'s `CertReloader` compares the issued certificate (the
+    `openbao-tls` Secret) with the one OpenBao serves (a TLS handshake
+    through a port-forward). When they differ and the mounted file
+    already holds the new one, it runs `kill -HUP 1` in OpenBao's pod
+    through `pods/exec`.
+  - There's no roll and no outage. The certificate being replaced stays
+    valid until it ends.
+- **Cost:** one Secret GET a minute. One handshake at each `serendipd`
+  start and after each renewal. Two execs per renewal.
+- **If it fails** (no `pods/exec`, the API server down, `serendipd`
+  stopped), OpenBao keeps serving the old certificate, which is still
+  valid for up to 30 days. Each minute's check tries again. The failure
+  is logged once per new error, and the Secrets capability's readiness
+  says so: still ready, with reason `CheckFailing` and the error, until a
+  check passes. A restart of OpenBao's pod also loads the new
+  certificate.
+- **Not in the audit log.** The signal changes no Serendip resource, only
+  which certificate OpenBao serves. It's logged, as OpenBao's re-unseal
+  after a restart is (spec 026).
+- **Revisit:** if OpenBao learns to reload certificates by itself, or
+  if `serendipd` may lose `pods/exec`.
+
+## RP-207 — The Secrets capability needs cert-manager
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-13 (spec 036
+  T001, built in T005).
+- **What:** OpenBao's certificate comes from cert-manager, which the
+  application platform's setup installs (with OpenChoreo).
+  - On a fresh install the Secrets setup starts at once. It reports
+    "waiting for cert-manager: …" (not ready, `SettingUp`) until
+    cert-manager's API is installed and its webhook answers, then goes
+    on. It doesn't fail and back off.
+  - Without cert-manager, Secrets never become ready. OpenBao doesn't
+    fall back to plain HTTP.
+- **Revisit:** if the Secrets capability must work without the
+  application platform. Serendip would then install cert-manager on its
+  own, or make the CA itself.
+
+## RP-208 — The internal CA's key is a Secret in `serendip-system`
+
+- **Kind:** security. **Status:** Accepted, 2026-12-13 (spec 036 T005).
+- **What:** cert-manager keeps the CA's private key in the Secret
+  `serendip-internal-ca`. Anyone who can read Secrets in
+  `serendip-system` can sign a certificate that pods with an identity
+  trust for OpenBao.
+  - To use it, they'd also have to redirect pods' traffic to OpenBao.
+    Then they'd receive pods' sign-in tokens (audience
+    `serendip-secrets`, valid minutes) and could sign in as those pods.
+  - Reading Secrets in `serendip-system` already reaches the identity
+    provider's admin password and OpenBao's own TLS key.
+- **The CA keeps its key when it renews** (`rotationPolicy: Never`,
+  10 years), so certificates it signed earlier still chain. Replacing
+  the key means re-issuing `openbao-tls` and pods getting the new CA.
+- **Revisit:** with spec 034's certificates (console and apps), or if
+  the CA should live outside the cluster.
+
+## RP-209 — Any role assignment change, or a Secret created or deleted, wakes every identity
+
+- **Kind:** performance. **Status:** Decided, 2026-12-13 (spec 036
+  T006).
+- **What:** what a workload identity reaches changes when a role
+  assignment is made or removed, or a Secret comes or goes (plan
+  decision 4). `DeploymentReconciler.WatchAccess` then enqueues every
+  Deployment with an identity, not only the one the assignment names.
+  - A bus event carries only the resource's ID, and a removed
+    assignment can't be read any more, so the principal isn't known
+    without a store read in the handler, which bus handlers mustn't do.
+  - Each woken Deployment costs one pass: the grants (in memory), two
+    OpenBao reads, and the platform's apply. A pass with nothing changed
+    writes nothing.
+  - The Deployments are an in-memory list the reconciler keeps from its
+    own passes, so it's empty for up to one resync after a restart. The
+    30 s resync covers anything missed.
+- **Why accepted:** assignment changes and Secret creates or deletes are
+  people's actions, rare next to the resync, and there are few
+  identities at edge scale.
+- **Revisit:** with hundreds of identities, or assignment churn from
+  automation. A hook in the role-assignment writes that names the
+  principal would wake only its Deployment.
+
+## RP-210 — Each pass of an identity with an assignment lists every Secret
+
+- **Kind:** performance. **Status:** Watch, 2026-12-13 (spec 036 T006).
+- **What:** to work out an identity's grants, its Deployment's pass
+  lists every Secret (one SQLite read) and, for each one in its
+  Project's reach, asks the policy engine twice (value read and value
+  write, both in memory). That's every 30 s per identity, and on every
+  wake (RP-209).
+  - An identity with no role assignment skips it
+    (`HasAssignment`, from the engine's index).
+- **Why accepted:** at edge scale there are tens of Secrets and few
+  identities, so a pass costs well under a millisecond of decisions.
+- **Revisit:** at hundreds of Secrets times tens of identities, or if
+  T014's L480 measurement shows it. Then list only the Secrets in the
+  Project's reach, or keep the grants until the policy index or the
+  Secrets change.
+
+## RP-211 — While an identity can't be set up, its Deployment isn't deployed
+
+- **Kind:** availability. **Status:** Decided, 2026-12-13 (spec 036
+  T006; plan decision 11 and spec item 7).
+- **What:** when a Deployment's identity is on but the Secrets
+  capability or the platform isn't ready, can't give identities, or
+  fails to set it up, the pass doesn't call Deploy. The running pods
+  keep their identity and access, as spec 026's rule keeps secret
+  variables. A new release or override for that Deployment waits as
+  well, and Ready says why.
+  - A first deploy into an Environment that can't hold the identity yet
+    deploys without it (`Pending`). Its pods roll once more when the
+    identity is ready, and the Deployment isn't Ready until then.
+- **Also, removing a turned-off identity:**
+  - Its access and role assignments go on the first pass. Its platform
+    identity (the pods' service account and mount source) goes only on
+    a pass whose Deploy ran, so the pods are first moved off it. Until
+    then the status keeps the principal, and turning the identity on
+    again is 409 (RP-201).
+  - While the Deployment can't be deployed, each pass revokes again:
+    two deletes of objects that are already gone, and one read of the
+    assignments. They're idempotent.
+  - The platform identity goes right after Deploy is asked to run the
+    pods without it, not after the rollout ends. The old pods can't
+    renew their token while they're replaced, but their access was
+    revoked anyway.
+- **Why decided:** deploying without the identity would change pods'
+  access behind the person's back. Holding the release is the honest
+  answer, and it shows in the condition.
+- **Revisit:** if a release must go out while the Secrets capability is
+  down.
+
+## RP-212 — An identity's ServiceAccount is set in both pod fields
+
+- **Kind:** availability, correctness. **Status:** Decided, 2026-12-13
+  (spec 036 T007; plan decision 3).
+- **What:** with an identity on, the component type sets both
+  `serviceAccountName` and its deprecated twin `serviceAccount`; with it
+  off, it omits both.
+  - Kubernetes copies one field into the other. With only
+    `serviceAccountName` applied, omitting it later left the twin on the
+    deleted ServiceAccount, so the pods kept pointing at it (T001).
+  - T001's fix, rendering `"default"` when unset, would have changed
+    every existing Deployment's pod template (none sets the field) and
+    rolled it on upgrade. T007 caught it with a server-side-apply probe
+    before the type went live (`testdata/t007-upgrade.txt`).
+  - Applied together, both fields are owned by the platform's field
+    manager, and omitting both clears both. Checked live through
+    OpenChoreo: the pods went back to `default` and the template held
+    neither field.
+- **What it rests on:** OpenChoreo applying rendered objects with
+  server-side apply under one field manager. A platform version that
+  applies differently could leave the twin again.
+- **Revisit:** on an OpenChoreo upgrade (T014's check on the L480 and
+  T001's probe show how), or if Kubernetes drops the deprecated field.
+
+## RP-213 — Removing an identity lists three kinds cluster-wide
+
+- **Kind:** performance, privilege. **Status:** Accepted, 2026-12-13
+  (spec 036 T007).
+- **What:** `DeleteIdentity`, and every `Undeploy`, find what to remove
+  by label: ServiceAccounts and SecretProviderClasses carrying the
+  Deployment's ID, across all namespaces, then each identity CA
+  ConfigMap whose namespace has no identity ServiceAccount left.
+  - That's three or four label-selected lists per Undeploy, even for a
+    Deployment that never had an identity. Undeploys are rare, and the
+    server filters by label.
+  - It needs cluster-wide list and delete on those kinds. `serendipd`
+    already runs with cluster-admin (the K3s or kind admin kubeconfig),
+    so nothing new is granted.
+- **Why:** after a delete, neither the Deployment's Component nor its
+  binding (which names the namespace) may exist. Finding by label is
+  what makes a clean-up that failed half-way finish on its retry,
+  including a CA left behind.
+- **Revisit:** if `serendipd` moves to a least-privilege role (it would
+  need these verbs), or if Undeploys become frequent.
+
+## RP-214 — A copied pod token works until its pod is gone
+
+- **Kind:** security. **Status:** Accepted, 2026-12-13 (spec 036 T007;
+  criterion 3).
+- **What:** a workload's projected token, copied out of its pod, signs
+  in as that identity from anywhere that reaches OpenBao, until one of
+  these happens:
+  - the pod is deleted: the API server's token review refuses it. T007
+    saw it still accepted about 1 s after the delete, and refused from
+    5 s on;
+  - the token expires (1 h; the kubelet renews the pod's own copy).
+- An OpenBao token got with it lives until its TTL ends (15 min, at
+  most 1 h), even after the pod is gone. Removing access deletes the
+  policy, which ends what such a token may read at once.
+- **Why accepted:** it's how Kubernetes-bound credentials work (AKS
+  workload identity has the same shape). Copying the token needs exec
+  into the pod, or its node. The network policy (decision 7) keeps
+  ordinary pods from reaching OpenBao at all.
+- **Revisit:** if a shorter OpenBao TTL is wanted (it costs a login per
+  TTL per pod), or if pods must be revoked faster than access is.
+
+## RP-215 — The secret-files package's stated cost leaves out the API server's share
+
+- **Kind:** honesty of cost. **Status:** Accepted, 2026-12-13 (spec 036
+  T008; measured on the L480 in T014).
+- **What:** `openbao.FilesRequirements` is measured on the L480 (T014,
+  `profiles/edge-1/bench/results/2026-12-13-l480-secretfiles`):
+  - idle 35 MiB and 5m CPU;
+  - in use (two pods refreshing every minute) 40 MiB and 10m.
+
+  It's the package's four containers (metrics-server: 21–24 MiB idle,
+  28–30 in use) plus each pod's containerd shim (about 5 MiB of its own,
+  from `RssAnon`). What the two pods add to the API server and the
+  kubelet isn't in it:
+  - the node's whole working set drifted ±100 MiB over the hour;
+  - installing read +83 MiB, but removing read no drop.
+
+  So the drift hides a share that small. T008's kind first cut (25 MiB,
+  2m, from the pods alone) is replaced.
+- **Why accepted:** the share left out is below what the L480 can
+  resolve. The stated figures are what could be measured and
+  attributed.
+- **Revisit:** if a quieter node, or a run of several install and
+  removal cycles, can separate a share of more than ~10 MiB.
+
+## RP-216 — File refresh uses the CSI driver's alpha rotation
+
+- **Kind:** dependency. **Status:** Accepted, 2026-12-13 (spec 036
+  T008; plan decisions 5 and 6).
+- **What:** the secret-files package turns on the Secrets Store CSI
+  driver's secret rotation (`enableSecretRotation`), which upstream
+  still marks alpha, polling every 2 m by default. Each poll reads every
+  mounted pod's values from OpenBao once. A new value reaches the file
+  within the interval plus the kubelet's republish of the volume (about
+  90 s): the driver reads again only on a republish once the interval
+  has passed (T001: 134 s at 2 m, 93 s at 30 s; T016: 177 s at 2 m).
+  Plan and docs said "the longer of" the two until T016 measured past
+  it; the condition's message now gives the sum (3m30s at 2 m).
+- **Why accepted:** spec 036 requires rotation with no restart, and it
+  worked on K8s 1.34 and 1.36 (T001). AKS's Key Vault add-on uses the
+  same feature. Settings can turn it off or set the interval (1 m to
+  1 h).
+- **Fallback:** roll the Deployment's pods on a value change, as spec
+  026's annotation does, one switch away.
+- **Revisit:** when the driver changes or drops the feature (re-check on
+  an upgrade, VERSIONS.md), or if each poll's OpenBao reads show up in
+  its load.
+
+## RP-217 — The CSI driver publishes no Kubernetes support matrix
+
+- **Kind:** dependency. **Status:** Accepted, 2026-12-13 (spec 036
+  T008).
+- **What:** the Secrets Store CSI driver (chart 1.6.2) and OpenBao's
+  provider (2.0.3) don't say which Kubernetes versions they support.
+  T001 ran them on K8s 1.34 (kind) and 1.36 (K3s, the L480's version).
+- **Why accepted:** both are pinned, and checked live on both versions
+  Serendip runs.
+- **Revisit:** on a K3s minor upgrade, mount a file on the new version
+  before moving the pins.
+
+## RP-218 — A package's removal guard lets through what it can't read
+
+- **Kind:** safety. **Status:** Accepted, 2026-12-13 (spec 036 T008).
+- **What:** `Catalogue.RemovalGuard` refuses removing a package while it
+  has users (409), in the delete's own transaction. It lets the delete
+  through when the ProviderInstance's stored spec can't be read, names
+  a package this build doesn't have, or the package has no user list.
+  - Each store that deletes ProviderInstances must carry the guard
+    (`SetDeleteGuard`). Two do: the API's, and the approval executor's
+    raw store (`main.go`'s `deleteGuards`). A third would lack it
+    silently.
+- **Why accepted:** the API validates every spec it stores, and a
+  damaged row shouldn't block removing something nothing can install.
+  The secret-files package's uninstall still waits until no pod mounts
+  a secret-files volume, so a pod is never left unable to unmount.
+- **Revisit:** if another path starts deleting ProviderInstances, or a
+  second package gets users.
+
+## RP-219 — OpenBao's CSI chart grants its pods any ServiceAccount's token
+
+- **Kind:** security. **Status:** Mitigated, 2026-12-13 (spec 036 T008).
+- **What:** OpenBao's chart (0.30.8) binds its CSI provider's
+  ServiceAccount to a ClusterRole allowing `serviceaccounts/token`
+  `create` in every namespace: a provider pod could mint a token for any
+  ServiceAccount, `kube-system`'s included. No chart value leaves it
+  out.
+- **Mitigation:** the provider doesn't need it. With the driver's
+  `tokenRequests`, the kubelet hands the provider each pod's own token
+  for the `serendip-secrets` audience. T008 deleted the binding, then
+  mounted a file in a new pod and saw two pods' files refresh after a
+  value change. So `FilesInstaller.Install` deletes, on every pass, each
+  ClusterRoleBinding labelled with the provider's release (one LIST; a
+  DELETE only when one is back). Found by label, a binding the chart
+  renames still goes; with the server off it's the only one the
+  release makes.
+- **What's left:** each chart apply (an install, or a settings change)
+  puts the binding back until the same pass deletes it, a few seconds
+  later. A failed apply deletes it too before returning; if that delete
+  fails as well, the binding stays until a pass gets through. The
+  ClusterRole itself stays, bound to nothing.
+- **Revisit:** if the chart gains a value to leave it out (then set
+  that instead), or on a chart upgrade (check the provider still
+  mounts without it, and the binding still carries the release label).
+
+## RP-220 — Secret files that can't be mounted don't always hold the pods back
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-13 (spec 036 T009).
+- **What:** a Deployment whose secret files can't be delivered keeps
+  its pods as they are (spec 026's rule), with two exceptions where the
+  pods roll without the files and `Ready` is False:
+  - **The identity is off** (`IdentityOff`). Holding the pods would
+    also hold the removal of an identity just turned off, which waits for
+    a Deploy without it (plan decision 8).
+  - **A first deploy, before the Environment's namespace exists**
+    (`Pending`). Deploy makes the namespace, and the next pass mounts
+    the files: the pods roll twice, and the first ones run without the
+    files. The identity's own first deploy already works this way.
+- **Why accepted:** a turned-off identity should go, and an application
+  that can't start without its files can't start anyway. The status
+  says why it isn't Ready in both cases.
+- **Revisit:** if users expect the pods held while the identity is off
+  (then hold them only when the identity was never on).
+
+## RP-221 — A brief mount failure can show as MountFailed
+
+- **Kind:** status accuracy. **Status:** Accepted, 2026-12-13 (spec 036
+  T009).
+- **What:** `MountFailed` comes from a pod of the current rollout that's
+  still being created and has a kubelet `FailedMount` event naming the
+  secret-files volume. The kubelet also emits it for passing causes, such
+  as the CSI driver still registering on a new node. Until the kubelet's
+  retry mounts the volume, the condition can say `MountFailed`. It clears
+  on the next pass after the pod starts. Only the event's reason is kept,
+  never its message, which can name a Secret's path.
+- **Also:** the delivery record of that deploy counts the failure
+  (`FailedMount`), as it does a passing `ImagePullBackOff`.
+- **And it shows late.** It's read only while the platform reports the
+  Deployment not Ready. On kind (T009), a pod stuck on its mount left the
+  platform's binding Ready for 3m27s after the workload's `Available`
+  went False; the platform then said `DeployFailed`. A pod stuck on its
+  files outranks `DeployFailed`, so the condition still names the cause.
+- **And it depends on the kubelet's wording.** The event matches when
+  its message names `volume "serendip-secret-files"`. If a kubelet words
+  it otherwise, the failure goes unseen and the condition keeps the
+  platform's word. The tests pin the wording kind's kubelet used.
+- **Why accepted:** a mount that keeps failing is the case worth
+  showing, and the reason is never guessed. Reading events costs one
+  LIST per not-Ready Deployment whose pod is still being created, cached
+  with the other rollout checks. A `DeployFailed` Deployment is read too
+  (the chain, its pods, maybe events), while its deploy is failing:
+  every pass for the binding's first 30 s, then at most once per 30 s.
+- **Revisit:** if a brief `MountFailed` shows up in practice (then
+  require the event to repeat, or to be older than a minute).
+
+## RP-222 — A changed file reference reaches running pods by refresh, not a roll
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-13 (spec 036 T009).
+- **What:** a Deployment's SecretProviderClass is one object, named for
+  its Component. Changing which Secret or key a file comes from, or
+  adding or removing a file, changes the class but not the pod template.
+  The pods don't roll: the driver's file refresh picks the change up,
+  within the refresh bound. With the refresh off, running pods keep the
+  old files until they restart. The condition says `Delivered`, with
+  the refresh in its message ("file refresh is off: a file keeps its
+  value until its pod restarts"). A new mount path changes the template,
+  so the pods do roll.
+- **And on the first file** (seen in T013's console check): the
+  condition says `Delivered` as soon as the source is made and checked,
+  while the pods are still rolling to mount it. The Deployment's Ready
+  says the roll is in progress, and `MountFailed` names a pod that
+  can't mount it (RP-221).
+- **Also:** the key check reads values in memory only when the
+  references or a named Secret's last write change. After a restart of
+  `serendipd`, each Deployment's values are read once more.
+- **Why accepted:** it matches AKS, where the SecretProviderClass is
+  the user's object and a change reaches pods by rotation or a restart.
+  A roll on every reference change needs a class named per version,
+  plus a sweep of the old ones.
+- **Revisit:** if people expect a reference change to roll the pods (then
+  name the class by a hash of its parameters, and sweep the old ones
+  after a Deploy).
+
+## RP-223 — Who wrote a value outside Serendip is inferred
+
+- **Kind:** honesty of status. **Status:** Accepted, 2026-12-13 (spec 036
+  T010).
+- **What:** the Secrets provider's versions don't say who wrote them
+  (T001). When a Secret's value moves without a write through Serendip,
+  `status.lastWrittenBy` is:
+  - `workload` when some identity was given write access to the
+    Secret (Secrets Officer), even if an operator wrote it with
+    OpenBao's root token;
+  - unknown (no writer) when no identity may write it.
+
+  Which Secrets an identity may write is kept in memory by the
+  Deployment reconciler's passes. After a restart of `serendipd`, until
+  each identity's first pass (at most one resync, 30 s), a workload's
+  write is still noticed, but its writer shows as unknown.
+- **Why accepted:** the label never claims more than "not through
+  Serendip, and a workload could have". `core/resource`'s
+  `WriterWorkload` says so. The opt-in audit (T011) names the principal
+  from OpenBao's own audit entries.
+- **Narrowed by T011 (2026-12-13):** with the audit on, the writer comes
+  from OpenBao's audit entry for the write: a workload's names its
+  principal, and any other caller clears the label. While the audit is
+  off, or when the entry can't be found (RP-226), the inference stands.
+- **Revisit:** if the audit should be on by default.
+
+## RP-224 — Every value version Serendip didn't record counts as a write
+
+- **Kind:** behaviour. **Status:** Decided, 2026-12-13 (spec 036 T010; a
+  change to plan decision 14, confirmed by the user the same day).
+- **What:** each pass reads a Secret's value version (OpenBao's KV
+  metadata, no value) instead of checking that the value exists: one
+  GET either way. Any version other than the one Serendip recorded is a
+  write it didn't make. Then `lastSyncedAt` moves and the value's users
+  are woken, so spec 026 variables roll and secret files report the
+  change. The plan polled only Secrets a workload may write, with an
+  extra GET.
+  - **Covered too:** an operator writing straight to OpenBao, and a
+    Serendip write whose status update was lost (RP-014). Each now
+    reaches the value's users; before, neither did.
+  - **No value** (deleted outside Serendip) keeps the recorded version,
+    so a value written again is still noticed.
+  - **A write whose answer has no version** reads the version once.
+- **The upgrade:** the first pass after the upgrade records each
+  Secret's version and provider path in one status write (one audit row
+  per Secret). A value Serendip wrote before (`lastSyncedAt` set, no
+  version) is the baseline: `lastSyncedAt` stays and nothing rolls.
+  - On kind, both Secrets got one write and nothing rolled,
+    `payments-api`'s secret variables included
+    (`specs/036-workload-identity/testdata/t010-live.txt`).
+  - A workload's write between the upgrade and that first pass would be
+    taken as the baseline. That needs a Secrets Officer grant from
+    before the upgrade, which no release has.
+- **Revisit:** if an outside write should not roll the users (then roll
+  only for Secrets an identity may write).
+
+## RP-225 — The workload audit records every caller
+
+- **Kind:** performance, cost. **Status:** Accepted, 2026-12-13 (spec 036
+  T011; the user chose to accept and measure).
+- **What:** OpenBao 2.7 has no audit filter: Vault's `filter` and
+  `exclude` are Enterprise-only, and no OpenBao option leaves out a path
+  or a caller. With the audit on, OpenBao logs a request line and a
+  response line for every call. That includes Serendip's own calls:
+  - the metadata read of each Secret every 30 s;
+  - the identity reconciler's reads;
+  - its reads of values to deliver them.
+  - **On kind** (4 Secrets, 2 identities, 2026-12-13): 171 lines in
+    206 s, so 50 lines/min, 74 KiB/min, about 100 MiB a day raw. 160 of
+    the 171 lines were Serendip's (root), 8 the workloads', and 3 had no
+    token (`specs/036-workload-identity/testdata/t011-live.txt`). The
+    lines reach the container log (rotated by the kubelet) and, with the
+    logs package, OpenObserve, which compresses them.
+- **Why accepted:** it's off by default and opt-in. Key Vault's
+  diagnostic logs also record every caller. A Secret's access log reads
+  only answers on its value path, so the 30 s metadata checks don't
+  crowd it.
+- **Measured on the L480 (spec 036 T014,** 3 × 500 reads each way): a
+  read costs 3.9 KB of log (a request and a response line), +0.50 ms of
+  OpenBao CPU (5.29 to 5.79 ms) and about +2.2 ms of latency (21.6 to
+  23.8 ms). The rounds spread as much as the difference, so the log
+  volume is the sure cost: a file refreshing every 2 m is about 115 KB
+  an hour per mounted Secret, before Serendip's own checks
+  (`specs/036-workload-identity/testdata/t014-live.txt`).
+- **Revisit:** if the logs store fills or the audit is left on for long.
+  The options are: the logs package's collector drops OpenBao lines that
+  aren't a workload's, or Serendip checks Secrets less often while the
+  audit is on.
+
+## RP-226 — The audit names a write's writer only while OpenBao's recent log holds it
+
+- **Kind:** honesty of status. **Status:** Accepted, 2026-12-13 (spec 036
+  T011).
+- **What:** when a pass notices a write Serendip didn't make and the
+  audit may be on, the Secrets provider reads OpenBao's container log
+  of the last 10 minutes (`pods/log` through the API server). It looks
+  for the answer to the write that made the noticed version. That's one
+  log read per noticed write, not one per pass. The writer isn't found
+  when:
+  - OpenBao restarted between the write and the pass;
+  - `serendipd` was down for more than 10 minutes;
+  - the line wasn't readable yet, in the moment between OpenBao storing
+    the write and logging its answer.
+
+  Then the inference of RP-223 stands. The version is recorded, so the
+  log isn't read again for that write.
+- **Why accepted:** rare, and the entry is still in OpenObserve, where
+  the Secret's access log reads it.
+- **Revisit:** if writes are often noticed late.
+
+## RP-227 — With the audit on, OpenBao refuses requests if it can't write its log
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-13 (spec 036
+  T011).
+- **What:** OpenBao refuses a request when every audit device fails to
+  log it. The workload audit is the only device, and it writes to stdout.
+  If the container runtime can't take the log (a full node disk, say),
+  every Secrets call fails while the audit is on: Serendip's own, and
+  every pod's.
+- **Why accepted:** stdout rarely fails, and a full disk breaks the node
+  anyway. Turning the audit off removes the device.
+- **Revisit:** if a second device (a `discard` fallback) becomes
+  possible without losing entries silently.
+
+## RP-228 — A Secret's access log holds only answers on its value path
+
+- **Kind:** completeness. **Status:** Accepted, 2026-12-13 (spec 036
+  T011).
+- **What:** `GET /v1/secrets/{id}/accesslog` matches OpenBao's answers on
+  the Secret's value path only (KV v2's `data/`). Two things are left
+  out:
+  - calls on its other KV paths: metadata, `destroy/`, and deleting
+    versions;
+  - OpenBao's request lines.
+
+  Both are in OpenBao's log and in OpenObserve. Entries last as long as
+  the logs package keeps logs (3 days by default), and go with it when
+  it's removed.
+  - **Who:** a call with OpenBao's root token shows as `serendip`, since
+    that's Serendip's credential. An operator using it directly looks
+    the same.
+  - **The answer says whether the audit records now** (`audit.state`:
+    `on` with `since`, `off` or `unknown`), so an empty list isn't
+    taken for "nobody read it".
+- **Why accepted:** workloads are granted only the value path. Refused
+  attempts on it are listed as `denied`. Serendip's metadata checks
+  would otherwise crowd the answer (RP-225).
+- **Revisit:** if Log Readers need workloads' refused attempts on other
+  paths.
+
+## RP-229 — The network policy lets in any pod that carries the identity label
+
+- **Kind:** security (defence in depth). **Status:** Accepted,
+  2026-12-13 (spec 036 T012; plan decision 7).
+- **What:** on Cilium, a CiliumNetworkPolicy on OpenBao's pod lets in
+  port 8200 only from these sources:
+  - the API server, the host and other nodes (serendipd's proxy hop and
+    the kubelet);
+  - the secret-files package's namespace;
+  - pods labelled `serendip.dev/identity: "true"`, in any namespace.
+
+  The label is self-asserted. Anyone who may create a pod can set it and
+  reach OpenBao's port, though not sign in. A pod on the host network
+  counts as the host, so it's let in too.
+- **What holds it:** reaching the port grants nothing. A sign-in needs a
+  token of the exact ServiceAccount, namespace and audience an
+  identity's role binds, and the role grants only that identity's
+  Secrets. Everything is over TLS. Live on K3s 1.36 with Cilium 1.20.5
+  (T012): an unlabelled pod timed out. With the policy deleted, the same
+  pod, which ran as the bound ServiceAccount, signed in and read: the
+  role, not the label, is the gate.
+- **Revisit:** if Cilium can match a ServiceAccount the platform alone
+  controls, or if a Kubernetes admission rule should stop pods outside
+  an identity from setting the label.
+
+## RP-230 — The network policy is applied when serendipd starts, not repaired in between
+
+- **Kind:** drift. **Status:** Accepted, 2026-12-13 (spec 036 T012).
+- **What:** the OpenBao deployer applies the policy, like all its other
+  objects, when the Secrets setup runs: at serendipd's start, and again
+  only if that setup failed. A policy deleted by hand stays deleted until
+  the next start. Pods without an identity can then reach OpenBao's
+  port, though not sign in (RP-229). The network layer is also read only
+  then: a cluster that moves to Cilium gets the policy at the next
+  start.
+- **What holds it:** `GET /v1/secrets/status` reads the policy on every
+  call, so `podAccessRestricted` turns `false` as soon as it's gone.
+  Restarting serendipd applies it again (T012: back within 1 s).
+- **Revisit:** when the Secrets capability joins the foundations
+  re-ensure loop (spec 014 plan decision 2), the policy goes with it.
+
+## RP-231 — One resourceVersion covers spec and status, so a status write can refuse an edit as a conflict
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-13 (spec 036
+  T013); the console retries.
+- **What:** the store keeps one `resourceVersion` per resource, and a
+  reconciler's status write moves it as a spec write does. A client that
+  sends the version it read (as every console form and the CLI's update
+  do) gets 409 if a status write lands in between, though nobody changed
+  what it edits. Spec 036 makes this likelier: a rolling Deployment's
+  `IdentityReady` and `SecretFilesDelivered` change within seconds. In
+  T013's console check, saving a Deployment's form 3 s after its last
+  save answered 409 "Someone changed this since you opened it".
+- **What holds it:**
+  - The console's Deployment and Component forms write through `putSpec`
+    (`ui/src/lib/specWrite.ts`). On a 409 it reads the resource again,
+    and when the stored spec is still the one the form opened, it sends
+    the same change once more on the fresh version. A changed spec keeps
+    the 409.
+  - The CLI reads and writes within milliseconds, so it rarely meets
+    one. When it does, it prints the server's words and exits 6
+    (conflict). Running the command again reads afresh.
+- **Why accepted:** a version for the spec alone (Kubernetes'
+  `metadata.generation`, checked by `If-Match`) changes the store and
+  every handler's update. The console was where people met it.
+- **Revisit:** with the Terraform/OpenTofu provider (after GA), whose
+  applies read and write resources that reconcilers are busy with. Then
+  add a spec generation and let writes check it.
+
+## RP-232 — Turning the workload audit on or off takes effect up to about a minute and a half later
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-13 (spec 036 T014).
+- **What:** the switch (`PUT /v1/secrets/settings`) writes OpenBao's
+  `audit.hcl` into its ConfigMap. The provider sends `SIGHUP` only once
+  the kubelet has updated the mounted file. On the L480, on took 15 s
+  and off took 81 s, and entries kept being written until then. On kind
+  (T011) it took about 60 s.
+- **What holds it:** `WorkloadAuditApplied` stays Pending ("waiting
+  for the kubelet to update OpenBao's configuration file") until OpenBao
+  lists, or no longer lists, the device. A Secret's access log answers
+  `audit.state` from that condition, with `since` when it took effect,
+  so nobody reads the delay as the audit being on or off.
+- **Why accepted:** OpenBao 2.7 refuses `sys/audit` writes, so the
+  device must be declared in its config (plan decision 15). A restart
+  to load it at once would bring OpenBao back sealed.
+- **Revisit:** if people need the audit to stop at once, for example for
+  cost. A shorter kubelet `syncFrequency` would shorten it for every
+  ConfigMap on the node.
+
+## RP-233 — Anyone who can change what a Deployment runs can read every Secret its identity can read
+
+- **Kind:** security. **Status:** Accepted, 2026-12-14 (spec 036 plan,
+  "Risks to register"; spec item 8).
+- **What:** a workload identity's access belongs to whatever code its
+  pods run. Anyone who may write the Component (its image or source) or
+  the Deployment (its release, configuration or secret files) can make
+  it run code that prints a mounted file or fetches every Secret the
+  identity reaches. Naming a Secret in a secret file needs no Secrets
+  role from the person, so a Contributor can point a file at any Secret
+  in reach and see it delivered if the identity holds a role there.
+- **What holds it:**
+  - The identity reads only what its role assignments grant, and making
+    one needs User Access Administrator or Owner at the scope (403,
+    audited).
+  - It holds only Secrets User or Secrets Officer, and only in its own
+    Project's reach (RP-199).
+  - Secret variables keep spec 026's rule: naming one needs the
+    person's own value-read permission.
+- **Why accepted:** it's Azure's model. An App Service's managed
+  identity reads what it's granted, and anyone who can deploy to the app
+  can use it. `authorization.md` says so, and advises assigning at the
+  Secret.
+- **Revisit:** if people need a Deployment's writers kept apart from
+  its readers, for example a check that the writer could read the
+  Secrets a new file names.
+
+## RP-234 — Workloads' reads and writes of values aren't in Serendip's audit log
+
+- **Kind:** audit. **Status:** Accepted, 2026-12-14 (spec 036 plan,
+  "Risks to register"; spec Out).
+- **What:** a workload reads or writes a value straight through
+  OpenBao's API, past Serendip, so Serendip's audit log never sees it.
+  - OpenBao records it only while an Owner keeps the workload audit on.
+    It's off by default.
+  - The entries are kept only while the logs package keeps logs (3 days
+    by default), and go with it when it's removed (RP-228).
+  - A write is still noticed (RP-224): the Secret's status and the
+    Deployments using it change. But without the audit, who wrote it is
+    inferred (RP-223).
+- **Why accepted:** it's Azure's model. Key Vault's `SecretGet` and
+  `SecretSet` entries appear only once diagnostic logs are turned on,
+  and land in Log Analytics, not the activity log. Recording every
+  workload read in Serendip's own store would mean a read path through
+  Serendip, which the spec rules out.
+- **Revisit:** if a compliance need asks for workload access to be kept
+  as long as Serendip's own audit log, for example by copying the
+  audit's entries into it.

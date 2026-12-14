@@ -1,10 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../api/client";
 import { FormFailure } from "../components/RequestError";
 import type { Application, Component, Project } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
-import { CostView } from "./Costs";
-import { ApplicationInsights } from "./Insights";
 import { ConditionsTable, SafeLink } from "../components/Data";
 import { DeleteConfirm } from "../components/Delete";
 import { Guarded } from "../components/Guarded";
@@ -24,6 +22,11 @@ import { dnsLabelError, UpdatedLine } from "./common";
 import { provenance } from "../lib/template";
 import type { TemplateOrigin } from "../api/types";
 import { templatesPath } from "./Templates";
+import { lazyNamed } from "../lib/lazy";
+
+// The cost and delivery views load on demand (RP-164).
+const CostView = lazyNamed(() => import("./Costs").then((m) => m.CostView));
+const ApplicationInsights = lazyNamed(() => import("./Insights").then((m) => m.ApplicationInsights));
 
 export function ApplicationList() {
   const now = useNow();
@@ -269,9 +272,11 @@ export function ApplicationDetail({ id }: { id: string }) {
       <ApplicationLogSearch app={a} comps={comps.data} />
       <ApplicationAlerts app={a} comps={comps.data} />
 
-      <ApplicationInsights id={id} />
-
-      <CostView scope={`Application/${id}`} groupBy="deployment" id="app-cost" title="Cost this month, by Deployment" />
+      {/* Loaded on demand: only these wait for their chunk, not the page. */}
+      <Suspense fallback={<LoadingState what="delivery and cost" />}>
+        <ApplicationInsights id={id} />
+        <CostView scope={`Application/${id}`} groupBy="deployment" id="app-cost" title="Cost this month, by Deployment" />
+      </Suspense>
 
       <section className="section" aria-labelledby="app-conditions">
         <h2 id="app-conditions" className="section-title">

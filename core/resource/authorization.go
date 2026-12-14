@@ -88,6 +88,11 @@ const (
 	// credential is issued when the machine redeems an invitation. Azure:
 	// an Arc machine's system-assigned managed identity.
 	PrincipalNode PrincipalType = "node"
+	// PrincipalWorkload is a Deployment's own identity (spec 036), by the
+	// principal ID in its status. It never calls Serendip's API; it exists
+	// to be named in role assignments. Azure: a system-assigned managed
+	// identity.
+	PrincipalWorkload PrincipalType = "workload"
 )
 
 // PrincipalRef names a principal.
@@ -248,7 +253,7 @@ func ValidateRoleDefinition(spec RoleDefinitionSpec, custom bool) error {
 // ValidPrincipalType reports whether t is a known principal type.
 func ValidPrincipalType(t PrincipalType) bool {
 	switch t {
-	case PrincipalPerson, PrincipalGroup, PrincipalAPIKey, PrincipalAgent, PrincipalNode:
+	case PrincipalPerson, PrincipalGroup, PrincipalAPIKey, PrincipalAgent, PrincipalNode, PrincipalWorkload:
 		return true
 	}
 	return false
@@ -256,7 +261,7 @@ func ValidPrincipalType(t PrincipalType) bool {
 
 func validatePrincipal(p PrincipalRef) error {
 	if !ValidPrincipalType(p.Type) {
-		return fmt.Errorf("%w: principal.type %q: must be person, group, apiKey, agent or node", ErrValidation, p.Type)
+		return fmt.Errorf("%w: principal.type %q: must be person, group, apiKey, agent, node or workload", ErrValidation, p.Type)
 	}
 	if strings.TrimSpace(p.ID) == "" || !validText(p.ID, maxPrincipalIDLen) || strings.ContainsAny(p.ID, "\n\t") {
 		return fmt.Errorf("%w: principal.id: required, at most %d characters, no control characters", ErrValidation, maxPrincipalIDLen)

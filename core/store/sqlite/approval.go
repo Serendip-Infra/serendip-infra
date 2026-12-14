@@ -29,6 +29,26 @@ type removedRow struct {
 	ref  graph.ResourceRef
 	name string
 	spec json.RawMessage
+	// principal is the workload principal the resource's status held
+	// (heldPrincipal): its clean-up input, like spec.
+	principal string
+}
+
+// heldPrincipal is the workload principal a deleted resource's snapshot
+// (its audit "before") names in status.identity.principalId, as a
+// Deployment with an identity does (spec 036), or "".
+func heldPrincipal(snapshot json.RawMessage) string {
+	var s struct {
+		Status struct {
+			Identity *struct {
+				PrincipalID string `json:"principalId"`
+			} `json:"identity"`
+		} `json:"status"`
+	}
+	if json.Unmarshal(snapshot, &s) != nil || s.Status.Identity == nil {
+		return ""
+	}
+	return s.Status.Identity.PrincipalID
 }
 
 // checkIntent verifies the approval names exactly this delete. A
@@ -142,7 +162,7 @@ func recordApproval(ctx context.Context, tx *sql.Tx, in store.ApprovalIntent, ta
 	a.Status.ExecutedAt = now
 	a.Status.BlastRadius = make([]resource.ApprovalRef, 0, len(removed))
 	for _, r := range removed {
-		a.Status.BlastRadius = append(a.Status.BlastRadius, resource.ApprovalRef{Kind: r.ref.Kind, ID: r.ref.ID, Name: r.name, LastSpec: r.spec})
+		a.Status.BlastRadius = append(a.Status.BlastRadius, resource.ApprovalRef{Kind: r.ref.Kind, ID: r.ref.ID, Name: r.name, LastSpec: r.spec, PrincipalID: r.principal})
 	}
 	setCondition(&a.Status.Status, resource.Condition{
 		Type: resource.ApprovalConditionExecuted, Status: resource.ConditionTrue, Reason: "Deleted",

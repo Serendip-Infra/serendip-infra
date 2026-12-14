@@ -1,0 +1,4 @@
+# on: 500 reads x 3 rounds, from F's pod, at 2026-12-13T18:56:34Z
+round 0:   readloop: 500 reads on one connection, 500 answered 200, 12168 ms in all, 24336 us a read | openbao cpu 2977 ms in all, 5955 us a read | audit lines 1002, 1923000 bytes (3846 bytes a read)
+round 1:   readloop: 500 reads on one connection, 500 answered 200, 12487 ms in all, 24974 us a read | openbao cpu 3036 ms in all, 6073 us a read | audit lines 1012, 1939026 bytes (3878 bytes a read)
+round 2:   readloop: 500 reads on one connection, 500 answered 200, 10981 ms in all, 21963 us a read | openbao cpu 2664 ms in all, 5329 us a read | audit lines 1012, 1938436 bytes (3876 bytes a read)

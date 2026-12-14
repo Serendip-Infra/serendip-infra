@@ -131,7 +131,7 @@ var (
 		{Name: "prefix", In: InField, Description: "Put before each Component's name, such as shop-"},
 		{Name: "environment", In: InField, Description: "ID of an Environment to deploy the new Components to, with the latest release"},
 	}
-	principalTypes = []string{"person", "group", "agent", "apiKey"}
+	principalTypes = []string{"person", "group", "agent", "apiKey", "workload"}
 	scopeParam     = Param{Name: "scope", In: InQuery,
 		Description: `A scope: "/" or "Kind/id", such as "Project/0190…"`}
 )
@@ -177,9 +177,22 @@ func crud(k kind) []Operation {
 	if path, ok := secretEnvPath[k.Name]; ok {
 		for _, i := range []int{2, 3} {
 			ops[i].Params = append(ops[i].Params, secretEnvParams...)
-			ops[i].edit = secretEnvEdit(path)
+			ops[i].edit = workloadEdit(k.Name)
 			ops[i].Summary += ". Secret variables are spec." + strings.Join(path, ".") +
 				`: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value`
+		}
+	}
+	// Secret files and the identity (spec 036).
+	if path, ok := secretFilesPath[k.Name]; ok {
+		for _, i := range []int{2, 3} {
+			ops[i].Params = append(ops[i].Params, secretFilesParams...)
+			ops[i].edit = workloadEdit(k.Name)
+			ops[i].Summary += ". Secret files are spec." + strings.Join(path, ".") +
+				`: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret`
+			if k.Name == "Deployment" {
+				ops[i].Params = append(ops[i].Params, identityParam)
+				ops[i].Summary += `. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments`
+			}
 		}
 	}
 	return ops
@@ -319,8 +332,16 @@ var operations = func() []Operation {
 			Method:  "GET", Path: "/v1/applications/{id}/topology",
 			Params: []Param{id("Application")}, Hints: Hints{ReadOnly: true}},
 		Operation{Name: "packages_list", CLI: []string{"packages", "list"}, MCP: true,
-			Summary: "The optional packages this server offers (builds, observability): whether each is available and installable, its measured cost idle and in use (requirements; null means not measured), and what removing it loses. Install one by creating a ProviderInstance naming it",
+			Summary: "The optional packages this server offers (builds, observability, tracing, the local model, secret files): whether each is available and installable, its measured cost idle and in use (requirements; null means not measured), what removing it loses, and what uses it now (users). Install one by creating a ProviderInstance naming it",
 			Method:  "GET", Path: "/v1/packages", Hints: Hints{ReadOnly: true}},
+		Operation{Name: "packages_get", CLI: []string{"packages", "get"}, MCP: true,
+			Summary: "One optional package, as packages list shows it, with what uses it now (users: its removal waits for them) and its settings in effect",
+			Method:  "GET", Path: "/v1/packages/{name}", Params: []Param{packageName},
+			Hints: Hints{ReadOnly: true}},
+		Operation{Name: "packages_update", CLI: []string{"packages", "update"},
+			Summary: "Change an installed package's settings; the package is applied again. secretfiles: --rotation true or false, and --rotation-poll-interval (1m to 1h). Settings not given keep their values. Needs the same role as installing a package",
+			Method:  "PUT", Path: "/v1/packages/{name}", Params: []Param{packageName, packageBody, rotationParam, rotationIntervalParam},
+			Hints: Hints{Idempotent: true}, edit: packageSettingsEdit},
 		Operation{Name: "platform_get", CLI: []string{"platform"}, MCP: true,
 			Summary: "The application platform, read-only: where workloads run, and the component types and traits installed with what each allows",
 			Method:  "GET", Path: "/v1/platform", Hints: Hints{ReadOnly: true}},
@@ -481,8 +502,24 @@ var operations = func() []Operation {
 			Params: []Param{id("Secret"), {Name: "data", In: InField, Type: Object, Required: true, Description: "Key/value pairs"}},
 			Hints:  Hints{Destructive: true, Idempotent: true}},
 		Operation{Name: "secrets_status", CLI: []string{"secrets", "status"}, MCP: true,
-			Summary: "Whether the Secrets capability is ready, and whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason. Names no Secret or value",
+			Summary: "Whether the Secrets capability is ready, whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason, and whether pods without a workload identity are kept from reaching the secrets store (podAccessRestricted). Names no Secret or value",
 			Method:  "GET", Path: "/v1/secrets/status", Hints: Hints{ReadOnly: true}},
+		// Spec 036: a Secret's access log, from the secrets store's
+		// opt-in audit (q isn't taken: the entries are matched by the
+		// Secret).
+		Operation{Name: "secrets_access_log", CLI: []string{"secrets", "access-log"}, MCP: true,
+			Summary: "A Secret's access log, newest first: each audited read, write or delete of its value, when, whether it was allowed, denied or failed, and who (a workload, with its principal and, if you may read it, its Deployment; Serendip; or other). It never holds a value. Entries are recorded only while the workload audit is on: audit.state says whether it is now (on, with since; off; or unknown), so an empty list isn't read as nobody. They're kept as long as the observability package keeps logs. Logs need their own permission (Log Reader). One page per call: pass next as before for the next page; only an empty next ends it",
+			Method:  "GET", Path: "/v1/secrets/{id}/accesslog",
+			Params: append([]Param{id("Secret")}, searchParams[1:]...), Hints: Hints{ReadOnly: true}},
+		// Spec 036's secrets settings, a singleton at / like the AI
+		// settings.
+		Operation{Name: "secrets_settings_get", CLI: []string{"secrets", "settings", "get"}, MCP: true,
+			Summary: "The Secrets capability's settings: whether workloads' reads and writes of Secret values through their identities are audited (workloadAudit). Defaults while nobody has set them",
+			Method:  "GET", Path: "/v1/secrets/settings", Hints: Hints{ReadOnly: true}},
+		Operation{Name: "secrets_settings_update", CLI: []string{"secrets", "settings", "set"},
+			Summary: "Turn the audit of workloads' Secret access on or off (--workload-audit true or false), or set the settings from a document. A field left out is off. The entries go to the Secrets provider's log, and to the logs package when it's installed. Only an Owner at /",
+			Method:  "PUT", Path: "/v1/secrets/settings", Params: []Param{resourceBody, workloadAuditParam},
+			Hints: Hints{Idempotent: true}, edit: workloadAuditEdit},
 	)
 	ops = append(ops, alertingOperations()...)
 	for i := range ops {

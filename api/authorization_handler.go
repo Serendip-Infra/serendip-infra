@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -33,6 +34,13 @@ type AuthorizationHandler struct {
 	directory    identity.Directory
 	exists       func(ctx context.Context, kind resource.Kind, id string) (bool, error)
 	recordDenied dbForAudit
+	// workload finds the Deployment holding a workload principal ID
+	// (store.ErrNotFound when none), workloads lists those whose identity
+	// is on, and ancestors walks the ownership graph up: a workload's
+	// assignments are checked against its Project's reach (spec 036).
+	workload  func(ctx context.Context, principalID string) (sqlite.WorkloadPrincipal, error)
+	workloads func(ctx context.Context) ([]sqlite.WorkloadPrincipal, error)
+	ancestors func(ctx context.Context, ref graph.ResourceRef) ([]graph.ResourceRef, error)
 }
 
 func (h *AuthorizationHandler) Register(mux Mux) {
@@ -54,17 +62,22 @@ func (h *AuthorizationHandler) Register(mux Mux) {
 // roles are marked, and can't be changed or deleted. AssignableToAgents is
 // policy.AgentMayHold's answer, so clients offer agents only the roles the
 // server will accept, without restating the rule (spec 018).
+// AssignableToWorkloads is the same for workload principals: whether the
+// role is in policy.WorkloadAssignableRoles (spec 036). A custom role never
+// is.
 type roleDefinitionView struct {
 	resource.RoleDefinition
-	BuiltIn            bool `json:"builtIn"`
-	AssignableToAgents bool `json:"assignableToAgents"`
+	BuiltIn               bool `json:"builtIn"`
+	AssignableToAgents    bool `json:"assignableToAgents"`
+	AssignableToWorkloads bool `json:"assignableToWorkloads"`
 }
 
 func builtInView(id string, spec resource.RoleDefinitionSpec) roleDefinitionView {
 	return roleDefinitionView{
-		RoleDefinition:     resource.RoleDefinition{Metadata: resource.Metadata{ID: id, Name: spec.RoleName, Kind: resource.KindRoleDefinition}, Spec: spec},
-		BuiltIn:            true,
-		AssignableToAgents: policy.AgentMayHold(spec),
+		RoleDefinition:        resource.RoleDefinition{Metadata: resource.Metadata{ID: id, Name: spec.RoleName, Kind: resource.KindRoleDefinition}, Spec: spec},
+		BuiltIn:               true,
+		AssignableToAgents:    policy.AgentMayHold(spec),
+		AssignableToWorkloads: slices.Contains(policy.WorkloadAssignableRoles, id),
 	}
 }
 
@@ -294,6 +307,19 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 		h.refuse(w, r, "", err)
 		return
 	}
+	// Decided first (CheckAssign), so only a caller who may assign here
+	// learns whether the workload exists.
+	if a.Spec.Principal.Type == resource.PrincipalWorkload {
+		problem, err := h.workloadReach(ctx, a.Spec)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		if problem != "" {
+			WriteProblem(w, http.StatusUnprocessableEntity, "unprocessable", problem, audit.RequestIDFrom(ctx))
+			return
+		}
+	}
 	if a.Metadata.Name == "" {
 		a.Metadata.Name = string(a.Spec.Principal.Type) + "-" + a.Spec.Principal.ID
 	}
@@ -304,6 +330,52 @@ func (h *AuthorizationHandler) createAssignment(w http.ResponseWriter, r *http.R
 		return
 	}
 	writeJSON(w, http.StatusCreated, created)
+}
+
+// workloadReach checks an assignment to a workload principal (specs/036
+// plan decision 2): the principal is a Deployment's identity that's on,
+// and the scope is in its reach: "/", its Project, a scope inside it, or
+// one on the Project's path above it. It returns why not, or "". The
+// store draws the assignment's "has-access-to" edge in the create's
+// transaction.
+func (h *AuthorizationHandler) workloadReach(ctx context.Context, a resource.RoleAssignmentSpec) (string, error) {
+	if h.workload == nil || h.ancestors == nil {
+		return "", errors.New("api: workload principals aren't wired")
+	}
+	wp, err := h.workload(ctx, a.Principal.ID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && !wp.IdentityOn) {
+		return fmt.Sprintf("spec.principal.id: no Deployment has a workload identity %s that's turned on", a.Principal.ID), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if a.Scope.IsRoot() {
+		return "", nil
+	}
+	outOfReach := "spec.scope: a workload's roles are assigned in its Deployment's own Project, inside it, or at a scope above it"
+	if wp.ProjectID == "" {
+		return outOfReach, nil
+	}
+	project := graph.ResourceRef{Kind: resource.KindProject, ID: wp.ProjectID}
+	at := graph.ResourceRef{Kind: a.Scope.Kind, ID: a.Scope.ID}
+	if at == project {
+		return "", nil
+	}
+	up, err := h.ancestors(ctx, at)
+	if err != nil {
+		return "", err
+	}
+	if slices.Contains(up, project) {
+		return "", nil
+	}
+	path, err := h.ancestors(ctx, project)
+	if err != nil {
+		return "", err
+	}
+	if slices.Contains(path, at) {
+		return "", nil
+	}
+	return outOfReach, nil
 }
 
 func (h *AuthorizationHandler) deleteAssignment(w http.ResponseWriter, r *http.Request) {
@@ -372,15 +444,68 @@ func (h *AuthorizationHandler) listPrincipals(w http.ResponseWriter, r *http.Req
 		writeStoreErr(w, r, fmt.Errorf("%w: unknown principal type %q", resource.ErrValidation, t))
 		return
 	}
-	list, err := h.principals.List(r.Context(), t)
+	out := []principalView{}
+	if t != resource.PrincipalWorkload {
+		list, err := h.principals.List(r.Context(), t)
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		for _, p := range list {
+			out = append(out, principalView{KnownPrincipal: p})
+		}
+	}
+	if t == "" || t == resource.PrincipalWorkload {
+		wl, err := h.readableWorkloads(r.Context())
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		out = append(out, wl...)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// principalView is a principal as the directory lists it. A workload
+// (spec 036) names its Deployment, and is shown by its Component and
+// Environment; its first and last seen are the Deployment's created and
+// updated times, as a workload never signs in to Serendip.
+type principalView struct {
+	sqlite.KnownPrincipal
+	Deployment string `json:"deployment,omitempty"`
+}
+
+// readableWorkloads lists the workload principals whose Deployment the
+// caller may read: the directory names a Deployment, so it's filtered
+// like a list of them.
+func (h *AuthorizationHandler) readableWorkloads(ctx context.Context) ([]principalView, error) {
+	if h.workloads == nil {
+		return nil, nil
+	}
+	list, err := h.workloads(ctx)
 	if err != nil {
-		writeStoreErr(w, r, err)
-		return
+		return nil, err
 	}
-	if list == nil {
-		list = []sqlite.KnownPrincipal{}
+	read := action(resource.KindDeployment, "read")
+	var out []principalView
+	for _, wp := range list {
+		ok, err := allowedAt(ctx, read, resource.Scope{Kind: resource.KindDeployment, ID: wp.DeploymentID})
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		out = append(out, principalView{
+			KnownPrincipal: sqlite.KnownPrincipal{
+				Type: resource.PrincipalWorkload, ID: wp.PrincipalID,
+				DisplayName: cmpOr(wp.ComponentName, wp.DeploymentName) + " in " + cmpOr(wp.EnvironmentName, wp.EnvironmentID),
+				FirstSeen:   wp.CreatedAt, LastSeen: wp.UpdatedAt,
+			},
+			Deployment: wp.DeploymentID,
+		})
 	}
-	writeJSON(w, http.StatusOK, list)
+	return out, nil
 }
 
 // mayListPrincipals is the gate on directory data (people, groups, and

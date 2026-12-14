@@ -1,0 +1,41 @@
+T007 live, criterion 3: no borrowing (serendip-t018), 2026-12-13
+
+=== criterion 3: no borrowing (2026-12-13T09:08:50Z); A is granted to web@dev only ===
+-- other@dev (another Deployment, same namespace), its own sign-in:
+login as serendip-wl-01a26ea3-2170-7f1a-a9d2-f032013e0bb6: HTTP 200, token issued, ttl 900s
+  read secret/data/01a26ea2-fc71-7b53-993c-7d205994e668/t036/a: HTTP 403, no value "1 error occurred:\n\t* permission denied\n\n"
+   with its own token, as web@dev's role:
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 403, refused: "service account name not authorized"
+-- web@stage (the same Component in another Environment), its own sign-in:
+login as serendip-wl-01a26ea3-20c2-7069-8908-2e6bb9d076d9: HTTP 200, token issued, ttl 900s
+  read secret/data/01a26ea2-fc71-7b53-993c-7d205994e668/t036/a: HTTP 403, no value "1 error occurred:\n\t* permission denied\n\n"
+   with its own token, as web@dev's role:
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 403, refused: "namespace not authorized"
+-- other@stage (no identity): no Serendip token:
+login: no token at 
+   its Kubernetes ServiceAccount token, as web@dev's role (no CA here, so -k):
+login: no token at C:/Program Files/Git/var/run/secrets/kubernetes.io/serviceaccount/token
+   (re-run: Git Bash had rewritten the in-pod path)
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 403, refused: "invalid audience (aud) claim: audience claim does not match any expected audience"
+-- a token copied out of web@dev's pod (pod/cmp-d1d6f55081-env-41240da611-2fd5a9d6-74795d55f7-7f82l) into other@stage's pod, used as web@dev's role:
+   while web@dev's pod runs:
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 200, token issued, ttl 900s
+  read secret/data/01a26ea2-fc71-7b53-993c-7d205994e668/t036/a: HTTP 200, the value matches
+   web@dev's pod deleted (09:11:03); its Deployment starts a new one
+   after:
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 200, token issued, ttl 900s
+  read secret/data/01a26ea2-fc71-7b53-993c-7d205994e668/t036/a: HTTP 200, the value matches
+   (the copy is removed from the pod and the desktop)
+   An OpenBao token already issued lives until its TTL: 900 s, at most 3600 s (the role's token_ttl and token_max_ttl).
+-- web@dev's new pod:
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 200, token issued, ttl 900s
+  read secret/data/01a26ea2-fc71-7b53-993c-7d205994e668/t036/a: HTTP 200, the value matches
+=== the copied token again, more carefully (2026-12-13T09:13:15Z) ===
+   claims: aud ['serendip-secrets'] exp-iat 3600 s; pod cmp-d1d6f55081-env-41240da611-2fd5a9d6-74795d55f7-f6f6f ef0754ac-0f74-40dc-a882-e11ce2e311df ; sa cmp-d1d6f55081-identity
+   the pod's uid: ef0754ac-0f74-40dc-a882-e11ce2e311df
+   pod deleted (09:13:17); get: Error from server (NotFound): pods "cmp-d1d6f55081-env-41240da611-2fd5a9d6-74795d55f7-f6f6f" not found
+   +5s:
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 403, refused: "permission denied"
+   +30s:
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 403, refused: "permission denied"
+   (the copy is removed from the pod and the desktop; the first run's 'after' came within ~1 s of the delete, before the API server's token review saw the pod gone: refused from +5 s)

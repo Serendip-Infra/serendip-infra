@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
@@ -73,16 +74,34 @@ func TestSecretSpec_HasNoFieldCapableOfHoldingAValue(t *testing.T) {
 }
 
 // TestSecretStatus_OnlyKnownFieldsBesidesConditions guards the same
-// property on Status: only the embedded Status (Conditions) and
-// LastSyncedAt are allowed. LastSyncedAt is a timestamp, structurally
-// incapable of holding an arbitrary secret value.
+// property on Status: only the embedded Status (Conditions) and a fixed
+// list of metadata fields, each of a type and source that can't carry a
+// value. LastSyncedAt is a timestamp; ValueVersion a number; ProviderPath
+// is set by the server from the provider's location for the Secret's ID
+// and path (spec 036), never from a value; LastWrittenBy holds a writer
+// type and a principal ID. A new field here must be added to this list
+// with the same reasoning.
 func TestSecretStatus_OnlyKnownFieldsBesidesConditions(t *testing.T) {
 	typ := reflect.TypeFor[resource.SecretStatus]()
-	if typ.NumField() != 2 {
-		t.Fatalf("SecretStatus has %d fields, want exactly 2 (embedded Status, LastSyncedAt)", typ.NumField())
+	want := map[string]reflect.Type{
+		"Status":        reflect.TypeFor[resource.Status](),
+		"LastSyncedAt":  reflect.TypeFor[*time.Time](),
+		"ProviderPath":  reflect.TypeFor[string](),
+		"ValueVersion":  reflect.TypeFor[int64](),
+		"LastWrittenBy": reflect.TypeFor[*resource.ValueWriter](),
 	}
-	if typ.Field(1).Name != "LastSyncedAt" {
-		t.Errorf("SecretStatus's second field = %q, want %q", typ.Field(1).Name, "LastSyncedAt")
+	if typ.NumField() != len(want) {
+		t.Fatalf("SecretStatus has %d fields, want exactly %d (%v)", typ.NumField(), len(want), want)
+	}
+	for i := range typ.NumField() {
+		f := typ.Field(i)
+		if w, ok := want[f.Name]; !ok || f.Type != w {
+			t.Errorf("SecretStatus field %s %v isn't on the allowed list", f.Name, f.Type)
+		}
+	}
+	w := reflect.TypeFor[resource.ValueWriter]()
+	if w.NumField() != 2 || w.Field(0).Name != "Type" || w.Field(1).Name != "PrincipalID" {
+		t.Errorf("ValueWriter's fields changed: want exactly Type and PrincipalID")
 	}
 }
 

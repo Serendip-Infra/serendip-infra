@@ -13,13 +13,13 @@ import (
 )
 
 // The cost sampler's namespaces are unchanged by spec 031's move to
-// platformPackages, in a fixed order, and a namespace two packages share
-// is named for both.
+// platformPackages, plus spec 036's secret-files package, in a fixed
+// order, and a namespace two packages share is named for both.
 func TestPlatformPackages(t *testing.T) {
 	got := costPlatformNamespaces()
 	want := []string{"cert-manager", "kgateway-system", "kube-system", "openchoreo-control-plane", "openchoreo-data-plane",
 		"openchoreo-observability-plane", "openchoreo-workflow-plane", "serendip-builds", "serendip-identity", "serendip-llm",
-		"serendip-system", "workflows-serendip-builds"}
+		"serendip-secretfiles", "serendip-system", "workflows-serendip-builds"}
 	if !slices.Equal(got, want) {
 		t.Errorf("costPlatformNamespaces = %v\nwant %v", got, want)
 	}
@@ -33,6 +33,9 @@ func TestPlatformPackages(t *testing.T) {
 	}
 	if p := platformPackages()["kube-system"]; !slices.Equal(p, []string{"cluster"}) {
 		t.Errorf("kube-system's packages = %q", p)
+	}
+	if p := platformPackages()["serendip-secretfiles"]; !slices.Equal(p, []string{"secretfiles"}) {
+		t.Errorf("serendip-secretfiles's packages = %q", p)
 	}
 }
 

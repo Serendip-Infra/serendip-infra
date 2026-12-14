@@ -125,6 +125,10 @@ metrics: which transformer stored each Secret since it started
   Azure analogues are AKS's Key Vault CSI driver and workload identity
   with the Key Vault SDK. The agent injector stays rejected: a sidecar
   per pod, and AKS has no equivalent.
+  **Done in spec 036 (ADR 0030, 2026-12-14):** Deployments can have a
+  system-assigned identity, mount Secret keys as files through the
+  optional `secretfiles` package, and fetch values themselves. This
+  decision's variables are unchanged, and RP-096 now covers only them.
 - When OpenChoreo's secret path stops needing ESO.
 - When a cluster without secrets encryption becomes a common target
   (a managed cluster reports `unknown`).

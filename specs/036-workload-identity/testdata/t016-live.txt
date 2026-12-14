@@ -1,0 +1,219 @@
+T016 live: the criteria that had no live evidence yet (serendip-t018, 2026-12-14)
+The dev serendipd runs T013's build (only the package's cost figures changed in T014). The CLI is
+spec-036's (D:\t036\t009\serendip-new.exe); MCP is that CLI's `serendip mcp`, signed in as person:admin.
+Bed: Project t036z (Environment t036z-dev; Applications t036z-app1 with Components t036z-w and t036z-x,
+t036z-app2 with t036z-y; Secrets t036z-a, with a random value whose sha256 alone was kept, and t036z-b),
+and Project t036y (Secret t036y-c, out of reach). Deployments w@dev without an identity, x@dev and y@dev
+with one. Both Projects were deleted after the run. IDs:
+  P=01a27212-dbfc-7323-bdab-51ff5f855aab
+  E=01a27212-dc91-70e2-a7ea-c05ebe493583
+  A1=01a27212-dd1c-7c64-8a14-db51f3c5d904
+  A2=01a27212-ddb9-7a03-9c85-0a84a6f97721
+  SA=01a27212-de4f-7720-baee-3e4e22156516
+  SB=01a27212-dedd-7848-95ac-4ef7efe0846c
+  P2=01a27212-df65-7d10-b00d-62f21929645a
+  SC=01a27212-dffe-7822-a19a-ee0953b94e75
+  CW=01a27212-e08c-7335-8bb0-1172415b2584
+  CX=01a27212-e123-7d4d-8d6f-8923b9916056
+  CY=01a27212-e1bb-7bd2-b481-940fd54f166f
+  DW=01a27212-e46c-710b-bc8a-c6b5e764f4f1
+  DX=01a27212-e4f0-7d2e-8cea-7293fcfee6f1
+  PX=01a27212-e4f0-7d2d-b103-1aa89ae15f0d
+  DY=01a27212-e58e-780b-b3e3-079b070cc5e2
+  PY=01a27212-e58e-780a-acef-6698628afc8a
+  PW=01a27213-5e57-7050-bb3a-3e2bd49cda01 (w's principal, from the update's answer)
+  PX2=01a2721a-8f01-7637-986d-495e885cef26 (x's second principal, from MCP's answer)
+
+=== criterion 1: turning on an existing Deployment's identity rolls its pods once (2026-12-14T01:03:17Z) ===
+-- w@dev before (no identity):
+   Deployment cmp-99512b10d1-env-e317abd136-b025b5a7 gen=1 sa=
+   RS cmp-99512b10d1-env-e317abd136-b025b5a7-959656fdd replicas=1 created=2026-12-14T01:02:51Z
+   pod cmp-99512b10d1-env-e317abd136-b025b5a7-959656fdd-2x4mt Running sa=default
+-- deployments update w@dev --identity system-assigned (2026-12-14T01:03:21Z); the answer's status.identity:
+   {"type": "SystemAssigned"} {"principalId": "01a27213-5e57-7050-bb3a-3e2bd49cda01"}
+  -> 'IdentityReady *True' after 4 s (01:03:25Z)
+  -> 'Ready  *True' after 0 s (01:03:25Z)   [this pattern matched IdentityReady's line; the real Ready is at 01:03:34Z, below]
+  Ready                 False  Progressing        ResourcesProgressing: Primary workload Deployment/cmp-99512b10d1-env-e317abd136-b025b5a7 is progressing
+  IdentityReady         True   Ready              no role assignment gives the identity a Secret yet
+  identity: {"principalId": "01a27213-5e57-7050-bb3a-3e2bd49cda01", "platformIdentity": "dp-openchoreo-co-app-350bee004-env-e317abd1-9bf8b7d5/cmp-99512b10d1-identity", "accessVersion": "a3a3acffe4e40fed"} secretFiles: null
+-- after:
+   Deployment cmp-99512b10d1-env-e317abd136-b025b5a7 gen=2 sa=cmp-99512b10d1-identity
+   RS cmp-99512b10d1-env-e317abd136-b025b5a7-84dc75c5bd replicas=1 created=2026-12-14T01:03:20Z
+   RS cmp-99512b10d1-env-e317abd136-b025b5a7-959656fdd replicas=0 created=2026-12-14T01:02:51Z
+   pod cmp-99512b10d1-env-e317abd136-b025b5a7-84dc75c5bd-598gf Running sa=cmp-99512b10d1-identity
+-- 70 s after Ready (2026-12-14T01:04:44Z), two resyncs:
+  Ready                 True   Deployed           Ready: ReleaseBinding is ready
+  IdentityReady         True   Ready              no role assignment gives the identity a Secret yet
+  identity: {"principalId": "01a27213-5e57-7050-bb3a-3e2bd49cda01", "platformIdentity": "dp-openchoreo-co-app-350bee004-env-e317abd1-9bf8b7d5/cmp-99512b10d1-identity", "accessVersion": "a3a3acffe4e40fed"} secretFiles: null
+   Deployment cmp-99512b10d1-env-e317abd136-b025b5a7 gen=2 sa=cmp-99512b10d1-identity
+   RS cmp-99512b10d1-env-e317abd136-b025b5a7-84dc75c5bd replicas=1 created=2026-12-14T01:03:20Z
+   RS cmp-99512b10d1-env-e317abd136-b025b5a7-959656fdd replicas=0 created=2026-12-14T01:02:51Z
+   pod cmp-99512b10d1-env-e317abd136-b025b5a7-84dc75c5bd-598gf Running sa=cmp-99512b10d1-identity
+
+=== criterion 8, live (2026-12-14T01:04:57Z); W's principal 01a27213-5e57-7050-bb3a-3e2bd49cda01 ===
+-- Contributor at Project t036z (as admin, Owner at /):
+refused (exit 1): {"title":"validation failed","status":400,"detail":"resource: validation failed: the role can't be assigned at this scope: a workload holds only Secrets User or Secrets Officer","instance":"01a27214-d3c7-77e5-afab-afdbcee77100"}
+-- Secrets User at Secret C in Project t036y (out of reach):
+refused (exit 1): {"title":"unprocessable","status":422,"detail":"spec.scope: a workload's roles are assigned in its Deployment's own Project, inside it, or at a scope above it","instance":"01a27214-d44f-7e89-ae0d-a10ac9003e6a"}
+-- Secrets User at Project t036y (out of reach):
+refused (exit 1): {"title":"unprocessable","status":422,"detail":"spec.scope: a workload's roles are assigned in its Deployment's own Project, inside it, or at a scope above it","instance":"01a27214-d4d7-78c9-a908-d831551ba89a"}
+-- Secrets User to a principal ID no Deployment holds:
+refused (exit 1): {"title":"unprocessable","status":422,"detail":"spec.principal.id: no Deployment has a workload identity 01a27213-0000-7000-8000-000000000000 that's turned on","instance":"01a27214-d56a-7d5d-b16d-58f0c075a9e4"}
+-- Secrets User to a Deployment's own ID (not its principal):
+refused (exit 1): {"title":"unprocessable","status":422,"detail":"spec.principal.id: no Deployment has a workload identity 01a27212-e46c-710b-bc8a-c6b5e764f4f1 that's turned on","instance":"01a27214-d601-7318-9f4a-384d5ebc965d"}
+-- as t014-reader (Reader at /, no User Access Administrator): Secrets User on A
+403
+{"title":"forbidden","status":403,"detail":"missing serendip/authorization/roleAssignments/write at Secret/01a27212-de4f-7720-baee-3e4e22156516","instance":"01a27214-d793-74fe-be85-c2a486d03c8e"}
+
+-- as t014-contrib (Contributor on two other Projects): the same
+403
+{"title":"forbidden","status":403,"detail":"missing serendip/authorization/roleAssignments/write at Secret/01a27212-de4f-7720-baee-3e4e22156516","instance":"01a27214-d986-7680-9553-18a28d63df36"}
+
+-- allowed: Secrets User on A (as admin):
+created 01a27214-da50-7708-8b64-59a0731cf927
+-- audit_log rows of the two refused assignments (by request ID):
+   {'at': '2026-12-14T01:04:58.260378300Z', 'actor': 't014-reader', 'interface': 'http', 'kind': 'RoleAssignment', 'resource_id': '', 'request_id': '01a27214-d793-74fe-be85-c2a486d03c8e', 'policy_decision': 'deny: missing serendip/authorization/roleAssignments/write at Secret/01a27212-de4f-7720-baee-3e4e22156516'}
+   {'at': '2026-12-14T01:04:58.759464000Z', 'actor': 't014-contrib', 'interface': 'http', 'kind': 'RoleAssignment', 'resource_id': '', 'request_id': '01a27214-d986-7680-9553-18a28d63df36', 'policy_decision': 'deny: missing serendip/authorization/roleAssignments/write at Secret/01a27212-de4f-7720-baee-3e4e22156516'}
+
+=== criterion 10 on MCP (2026-12-14T01:05:32Z), through serendip mcp as person:admin ===
+-- MCP tools for access: access_assignments_get access_assignments_list access_permissions access_roles_get access_roles_list 
+-- add a file reference: components_update w, secretFiles db-password = A:password
+MCP components_update: ok, resourceVersion 4; spec.identity null; status.identity null; secretFiles {"files": [{"name": "db-password", "secret": "01a27212-de4f-7720-baee-3e4e22156516", "key": "password"}]}
+  -> 'SecretFilesDelivered +True' after 0 s (01:05:40Z)
+  -> '^  Ready +True' after 10 s (01:05:50Z)
+-- the status through MCP deployments_get w@dev:
+   Ready True Deployed - Ready: ReleaseBinding is ready
+   IdentityReady True Ready - the identity reaches 1 Secret(s), 0 of them read-write
+   SecretFilesDelivered True Delivered - 1 file(s) in /etc/serendip/secrets; files refresh within about 2m of a change
+   identity {"principalId": "01a27213-5e57-7050-bb3a-3e2bd49cda01", "platformIdentity": "dp-openchoreo-co-app-350bee004-env-e317abd1-9bf8b7d5/cmp-99512b10d1-identity", "accessVersion": "a41504c6e91089a8"} secretFiles {"valueChangedAt": "2026-12-14T01:02:50.3808769Z"}
+-- the file in w's pod:
+   cmp-99512b10d1-env-e317abd136-b025b5a7-5644c96b7f-hhtbx: db-password matches hash-a1
+-- change the file reference through MCP: db-password -> app-password (2026-12-14T01:06:10Z)
+MCP components_update: ok, resourceVersion 6; spec.identity null; status.identity null; secretFiles {"files": [{"name": "app-password", "secret": "01a27212-de4f-7720-baee-3e4e22156516", "key": "password"}]}
+  -> 'SecretFilesDelivered +True' after 0 s (01:06:10Z)
+  -> '^  Ready +True' after 0 s (01:06:10Z)
+   after 172 s more: cmp-99512b10d1-env-e317abd136-b025b5a7-5644c96b7f-hhtbx: app-password matches hash-a1; cmp-99512b10d1-env-e317abd136-b025b5a7-5644c96b7f-hhtbx: db-password: no file
+  Ready                 True   Deployed           Ready: ReleaseBinding is ready
+  IdentityReady         True   Ready              the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True   Delivered          1 file(s) in /etc/serendip/secrets; files refresh within about 2m of a change
+  identity: {"principalId": "01a27213-5e57-7050-bb3a-3e2bd49cda01", "platformIdentity": "dp-openchoreo-co-app-350bee004-env-e317abd1-9bf8b7d5/cmp-99512b10d1-identity", "accessVersion": "a41504c6e91089a8"} secretFiles: {"valueChangedAt": "2026-12-14T01:02:50.3808769Z"}
+   ReplicaSets: 3
+   NOTE: the reference changed at 01:06:10Z (MCP); the poll began ~5 s later, so the new file came ~177 s after the change, at a 2m interval, in the same pod (no roll).
+-- remove the file reference through MCP (2026-12-14T01:10:02Z)
+MCP components_update: ok, resourceVersion 8; spec.identity null; status.identity null; secretFiles null
+  -> '^  Ready +True' after 0 s (01:10:03Z)
+  Ready                 True   Deployed           Ready: ReleaseBinding is ready
+  IdentityReady         True   Ready              the identity reaches 1 Secret(s), 0 of them read-write
+  SecretFilesDelivered  True   Delivered          1 file(s) in /etc/serendip/secrets; files refresh within about 2m of a change
+  identity: {"principalId": "01a27213-5e57-7050-bb3a-3e2bd49cda01", "platformIdentity": "dp-openchoreo-co-app-350bee004-env-e317abd1-9bf8b7d5/cmp-99512b10d1-identity", "accessVersion": "a41504c6e91089a8"} secretFiles: {"valueChangedAt": "2026-12-14T01:02:50.3808769Z"}
+   condition gone after 0 s
+  -> '^  Ready +True' after 14 s (01:10:22Z)
+  Ready                 True   Deployed           Ready: ReleaseBinding is ready
+  IdentityReady         True   Ready              the identity reaches 1 Secret(s), 0 of them read-write
+  identity: {"principalId": "01a27213-5e57-7050-bb3a-3e2bd49cda01", "platformIdentity": "dp-openchoreo-co-app-350bee004-env-e317abd1-9bf8b7d5/cmp-99512b10d1-identity", "accessVersion": "a41504c6e91089a8"} secretFiles: null
+   cmp-99512b10d1-env-e317abd136-b025b5a7-84dc75c5bd-2xtnx: app-password: no file
+   SecretProviderClasses for w: 0
+-- x@dev: Secrets User on A (CLI), then identity off through MCP deployments_update (2026-12-14T01:10:49Z)
+created 01a2721a-35d9-7039-beeb-38dea624790e
+  -> 'reaches 1 Secret' after 3 s (01:10:53Z)
+MCP deployments_update: ok, resourceVersion 6; spec.identity {"type": "None"}; status.identity {"principalId": "01a27212-e4f0-7d2d-b103-1aa89ae15f0d", "platformIdentity": "dp-openchoreo-co-app-350bee004-env-e317abd1-9bf8b7d5/cmp-2a5d2d8eea-identity", "accessVersion": "4d5cc82231c74721"}; secretFiles null
+   status.identity cleared after 3 s
+  -> '^  Ready +True' after 13 s (01:11:09Z)
+  Ready                 True   Deployed           Ready: ReleaseBinding is ready
+  identity: null secretFiles: null
+   debris search for x@dev (01a27212-e4f0-7d2d-b103-1aa89ae15f0d):
+   identity objects labelled with 01a27212-e4f0-7d2e-8cea-7293fcfee6f1 (any namespace): 0
+   OpenBao role: No value found at auth/kubernetes/role/serendip-wl-01a27212-e4f0-7d2d-b103-1aa89ae15f0d
+   OpenBao policy: No policy named: serendip-wl-01a27212-e4f0-7d2d-b103-1aa89ae15f0d
+   role assignments to the principal: 0
+-- assigning to x's old principal now:
+refused (exit 1): {"title":"unprocessable","status":422,"detail":"spec.principal.id: no Deployment has a workload identity 01a27212-e4f0-7d2d-b103-1aa89ae15f0d that's turned on","instance":"01a2721a-8e3b-77fc-970e-86e4be925ba4"}
+-- identity on again through MCP (2026-12-14T01:11:12Z)
+MCP deployments_update: ok, resourceVersion 11; spec.identity {"type": "SystemAssigned"}; status.identity {"principalId": "01a2721a-8f01-7637-986d-495e885cef26"}; secretFiles null
+  -> 'IdentityReady +True' after 4 s (01:11:16Z)
+  -> '^  Ready +True' after 16 s (01:11:32Z)
+  Ready                 True   Deployed           Ready: ReleaseBinding is ready
+  IdentityReady         True   Ready              no role assignment gives the identity a Secret yet
+  identity: {"principalId": "01a2721a-8f01-7637-986d-495e885cef26", "platformIdentity": "dp-openchoreo-co-app-350bee004-env-e317abd1-9bf8b7d5/cmp-2a5d2d8eea-identity", "accessVersion": "0cbad13da75696ce"} secretFiles: null
+-- MCP access_assignments_list for w's principal:
+   01a27214-da50-7708-8b64-59a0731cf927 {'type': 'workload', 'id': '01a27213-5e57-7050-bb3a-3e2bd49cda01'} 0190d1c0-0000-7000-8000-000000000007 {'kind': 'Secret', 'id': '01a27212-de4f-7720-baee-3e4e22156516'}
+-- MCP: no access_assignments_create or _delete tool (role assignments are written by people only, spec 018); listed above: 0 such tools
+
+=== criterion 9: delete Secret A while w's file reference names it (2026-12-14T01:05:55Z) ===
+serendip: resource in use: store: resource is in use: Secret 01a27212-de4f-7720-baee-3e4e22156516 is used by Component t036z-w; remove that use first
+   exit 0
+   A still there: t036z-a
+   (the same delete with --json: exit 6, 409 resource in use)
+   approvals for A: 0
+=== criterion 9: single deletes (2026-12-14T01:11:41Z) ===
+-- assignments first: Secrets User on A for x (new principal) and y
+created 01a2721b-00d8-764a-a991-8b0e7d111756
+created 01a2721b-0168-7b9b-81e2-1bfac2602edb
+  -> 'reaches 1 Secret' after 0 s (01:11:42Z)
+  -> 'reaches 1 Secret' after 3 s (01:11:45Z)
+-- before (positive control):
+  x@dev:
+   identity objects labelled with 01a27212-e4f0-7d2e-8cea-7293fcfee6f1 (any namespace): 1
+   OpenBao role: {
+   OpenBao policy: {"path":{"secret/data/01a27212-de4f-7720-baee-3e4e22156516/t036z/a":{"capabilities":["read"]}}}
+   role assignments to the principal: 1
+  w@dev:
+   identity objects labelled with 01a27212-e46c-710b-bc8a-c6b5e764f4f1 (any namespace): 1
+   OpenBao role: {
+   OpenBao policy: {"path":{"secret/data/01a27212-de4f-7720-baee-3e4e22156516/t036z/a":{"capabilities":["read"]}}}
+   role assignments to the principal: 1
+  y@dev:
+   identity objects labelled with 01a27212-e58e-780b-b3e3-079b070cc5e2 (any namespace): 1
+   OpenBao role: {
+   OpenBao policy: {"path":{"secret/data/01a27212-de4f-7720-baee-3e4e22156516/t036z/a":{"capabilities":["read"]}}}
+   role assignments to the principal: 1
+-- delete the Deployment x@dev (2026-12-14T01:12:03Z):
+Done.
+Recorded as approval 01a2721b-54a2-7cc0-802f-605af402f80b.
+   approval conditions: [('Executed', 'True', 'Deleted', 'removed 1 resource(s)'), ('CleanedUp', 'True', 'Done', 'every clean-up for what it removed is done'), ('Verified', 'True', 'Gone', 'all 1 removed record(s) are gone from Serendip')]
+   blast radius: 1
+   after 15 s:
+   identity objects labelled with 01a27212-e4f0-7d2e-8cea-7293fcfee6f1 (any namespace): 0
+   OpenBao role: No value found at auth/kubernetes/role/serendip-wl-01a2721a-8f01-7637-986d-495e885cef26
+   OpenBao policy: No policy named: serendip-wl-01a2721a-8f01-7637-986d-495e885cef26
+   role assignments to the principal: 0
+-- delete the Component w (its Deployment w@dev has an identity) (2026-12-14T01:12:26Z):
+serendip: resource has children: Component t036z-w has Deployments: t036z-w-dev (01a27212-e46c-710b-bc8a-c6b5e764f4f1); delete with cascade=true to remove them too
+   (again with --cascade)
+Done.
+Recorded as approval 01a2721b-af82-7a23-992a-293cb7e91c0e.
+   approval conditions: [('Executed', 'True', 'Deleted', 'removed 2 resource(s)'), ('CleanedUp', 'True', 'Done', 'every clean-up for what it removed is done'), ('Verified', 'True', 'Gone', 'all 2 removed record(s) are gone from Serendip')]
+   blast radius: 2
+   after 15 s:
+   identity objects labelled with 01a27212-e46c-710b-bc8a-c6b5e764f4f1 (any namespace): 0
+   OpenBao role: No value found at auth/kubernetes/role/serendip-wl-01a27213-5e57-7050-bb3a-3e2bd49cda01
+   OpenBao policy: No policy named: serendip-wl-01a27213-5e57-7050-bb3a-3e2bd49cda01
+   role assignments to the principal: 0
+-- delete the Application app2 (Component y, Deployment y@dev with an identity) (2026-12-14T01:12:44Z):
+serendip: resource has children: store: resource has children; delete rejected without cascade
+   (again with --cascade)
+Done.
+Recorded as approval 01a2721b-f4dd-7ef4-9cfc-dd7f28d0c3cd.
+   approval conditions: [('Executed', 'True', 'Deleted', 'removed 3 resource(s)'), ('CleanedUp', 'True', 'Done', 'every clean-up for what it removed is done'), ('Verified', 'True', 'Gone', 'all 3 removed record(s) are gone from Serendip')]
+   blast radius: 3
+   after 15 s:
+   identity objects labelled with 01a27212-e58e-780b-b3e3-079b070cc5e2 (any namespace): 0
+   OpenBao role: No value found at auth/kubernetes/role/serendip-wl-01a27212-e58e-780a-acef-6698628afc8a
+   OpenBao policy: No policy named: serendip-wl-01a27212-e58e-780a-acef-6698628afc8a
+   role assignments to the principal: 0
+   y's data-plane namespace and pods: 0 labelled pods
+
+=== clean-up (2026-12-14T01:13:11Z) ===
+   CA ConfigMaps left in app1's namespace (w and x gone): 0
+Done.
+Recorded as approval 01a2721c-5dc8-7111-b2ff-17a0edaec09a.
+Done.
+Recorded as approval 01a2721c-5dfd-7c7c-b9f9-7ff2f9084c8f.
+   namespaces of t036z's apps: 0
+   OpenBao roles serendip-wl-01a2721*: 0
+   workload assignments left: 0
+   Serendip records named t036z/t036y: 0
+
+=== the test value, searched (2026-12-14T01:14Z) ===
+  0 hits in the store (t023.db and its WAL), serendipd.log, serendipd.out.log and every log above;
+  the positive control (the local copy) had 1. The local copy was then deleted.

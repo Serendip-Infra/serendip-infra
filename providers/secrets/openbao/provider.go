@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"sync/atomic"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -27,6 +28,12 @@ type Provider struct {
 	unseal *unsealer
 	// enc caches EncryptionAtRest's cluster answer (encryptionCacheFor).
 	enc encryptionCache
+	// caCert is the PEM CA OpenBao's TLS certificate chains to, given to
+	// pods by SignIn; unset until SetCACert. CertReloader may change it
+	// while SignIn reads it.
+	caCert atomic.Pointer[string]
+	// audit is the opt-in workload audit's state (audit.go).
+	audit auditState
 }
 
 // NewProvider builds a Provider around client. Every Secret this
@@ -38,6 +45,20 @@ func NewProvider(client *Client) *Provider {
 }
 
 var _ reconcile.SecretsProvider = (*Provider)(nil)
+
+// SetCACert sets the PEM CA OpenBao's certificate chains to (Deployer's
+// CACert), which SignIn gives pods. Safe to call while the Provider serves.
+func (p *Provider) SetCACert(caPEM string) {
+	p.caCert.Store(&caPEM)
+}
+
+// caCertPEM is the CA SetCACert last set, or "".
+func (p *Provider) caCertPEM() string {
+	if ca := p.caCert.Load(); ca != nil {
+		return *ca
+	}
+	return ""
+}
 
 // storageKey is where a Secret's value lives in the KV mount: under the
 // Secret's own ID, then its human path. Two Secret resources can never
@@ -73,7 +94,39 @@ func (p *Provider) Exists(ctx context.Context, sec resource.Secret) (bool, error
 }
 
 func (p *Provider) WriteValue(ctx context.Context, sec resource.Secret, value map[string]any) error {
-	return p.retried(ctx, func() error { return p.client.WriteSecret(ctx, DefaultKVMount, storageKey(sec), value) })
+	_, err := p.WriteValueVersioned(ctx, sec, value)
+	return err
+}
+
+var _ reconcile.SecretValueVersioner = (*Provider)(nil)
+
+// WriteValueVersioned writes like WriteValue, answering the KV v2 version
+// the write made, so Serendip's own writes are told from a workload's
+// (spec 036 plan decision 14).
+func (p *Provider) WriteValueVersioned(ctx context.Context, sec resource.Secret, value map[string]any) (int64, error) {
+	var version int64
+	err := p.retried(ctx, func() error {
+		var err error
+		version, err = p.client.WriteSecret(ctx, DefaultKVMount, storageKey(sec), value)
+		return err
+	})
+	return version, err
+}
+
+// ValueVersion is the current KV v2 version of sec's value, from its
+// metadata, which holds no value: 0 when there's none (never written,
+// deleted or destroyed). One GET, in place of Exists' read.
+func (p *Provider) ValueVersion(ctx context.Context, sec resource.Secret) (int64, error) {
+	var meta SecretMetadata
+	err := p.retried(ctx, func() error {
+		var err error
+		meta, _, err = p.client.ReadSecretMetadata(ctx, DefaultKVMount, storageKey(sec))
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return meta.LiveVersion(), nil
 }
 
 func (p *Provider) ReadValue(ctx context.Context, sec resource.Secret) (map[string]any, error) {
@@ -88,6 +141,21 @@ func (p *Provider) ReadValue(ctx context.Context, sec resource.Secret) (map[stri
 
 func (p *Provider) Delete(ctx context.Context, sec resource.Secret) error {
 	return p.retried(ctx, func() error { return p.client.DeleteSecret(ctx, DefaultKVMount, storageKey(sec)) })
+}
+
+var _ reconcile.SecretLocator = (*Provider)(nil)
+
+// ProviderPath is where sec's value lives, as an application reading it
+// itself names it (spec 036 plan decision 4): a location, never a value.
+// It's the path a workload's policy grants (workloadPolicy).
+func (p *Provider) ProviderPath(sec resource.Secret) string {
+	return valuePath(sec)
+}
+
+// valuePath is sec's value's logical path in OpenBao: what policies name
+// and what a client reads. The client escapes it again for a URL.
+func valuePath(sec resource.Secret) string {
+	return DefaultKVMount + "/data/" + storageKey(sec)
 }
 
 // notReady reports OpenBao being unavailable as the capability not being

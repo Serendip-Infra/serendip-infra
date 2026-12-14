@@ -10,7 +10,6 @@ import { RequestError } from "../components/RequestError";
 import { PageHeader } from "../components/Shell";
 import { LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
-import { Tabs } from "../components/Tabs";
 import { listPackages } from "../hooks/useOptional";
 import { usePermissions, type Access } from "../hooks/usePermissions";
 import { useNow, usePoll } from "../hooks/usePoll";
@@ -20,27 +19,13 @@ import { aiActions } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
 import { Failure, UpdatedLine, useWrite } from "./common";
+import { SettingsTabs } from "./SettingsTabs";
 
 // Spec 029 T015: the AI page in platform settings. The connection and the
 // masking classes are singletons at "/", written only by an Owner there
 // (Contributor's NotActions hold them back); everyone else reads them. The
 // tier and the watchers are the server's (GET /v1/ai), never worked out
 // here.
-
-/** The settings pages, as tabs across their own paths. */
-export function SettingsTabs({ current }: { current: "notifications" | "ai" }) {
-  return (
-    <Tabs
-      label="Settings"
-      base="/settings/notifications"
-      current={current}
-      tabs={[
-        { id: "notifications", label: "Notifications", to: "/settings/notifications" },
-        { id: "ai", label: "AI", to: "/settings/ai" },
-      ]}
-    />
-  );
-}
 
 const ownerOnly = "Only an Owner of the whole platform can change this.";
 

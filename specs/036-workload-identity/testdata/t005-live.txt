@@ -1,0 +1,187 @@
+T005 live check on serendip-t018 (kind, K8s 1.34, OpenBao 2.7.1, cert-manager 1.21.2), 2026-12-13
+
+=== before (serendipd at spec-036 T004, PID 5112) ===
+2026-12-13T06:47:56Z
+f2dd6d70-4908-42b4-8e6e-9526c9cb27c5 restarts=0 sa=openbao created=2026-12-13T06:18:38Z
+generation=14 updateRevision=openbao-868759854
+server.hcl:
+storage "pebbledb" {
+  path = "/openbao/data"
+}
+
+listener "tcp" {
+  address     = "0.0.0.0:8200"
+  tls_disable = "true"
+}
+cert-manager objects in serendip-system:
+No resources found in serendip-system namespace.
+payments-api: secretEnvVersion=6ba2fe93aaa78412 ['Ready=True since 2026-12-13T11:49:24.6884333+05:30', 'SecretEnvDelivered=True since 2026-12-13T11:49:24.6309398+05:30']
+plain HTTP from a pod (scratch namespace t005), before:
+HTTP 200
+
+=== the switch (serendipd rebuilt from spec-036 with T005, PID 38012, started 12:44:47 local = 07:14:47Z) ===
+serendipd log:
+  2026/12/13 12:45:00 serendipd: kubernetes: secrets provider (openbao) active
+events (serendip-system):
+  2026-12-13T07:14:47Z   openbao-tls              Generated
+  2026-12-13T07:14:47Z   openbao-tls              Issuing
+  2026-12-13T07:14:47Z   openbao-tls              Requested
+  2026-12-13T07:14:47Z   openbao-tls-1            cert-manager.io
+  2026-12-13T07:14:47Z   openbao-tls-1            IssuerNotReady
+  2026-12-13T07:14:47Z   openbao-tls-1            WaitingForApproval
+  2026-12-13T07:14:47Z   serendip-internal-ca     ErrGetKeyPair
+  2026-12-13T07:14:47Z   serendip-internal-ca     ErrInitIssuer
+  2026-12-13T07:14:47Z   serendip-internal-ca     Generated
+  2026-12-13T07:14:47Z   serendip-internal-ca     Issuing
+  2026-12-13T07:14:47Z   serendip-internal-ca     Requested
+  2026-12-13T07:14:47Z   serendip-internal-ca-1   CertificateIssued
+  2026-12-13T07:14:47Z   serendip-internal-ca-1   cert-manager.io
+  2026-12-13T07:14:47Z   serendip-internal-ca-1   WaitingForApproval
+  2026-12-13T07:14:48Z   openbao-tls              Issuing
+  2026-12-13T07:14:48Z   openbao-tls-1            CertificateIssued
+  2026-12-13T07:14:48Z   serendip-internal-ca     Issuing
+  2026-12-13T07:14:49Z   openbao                  SuccessfulDelete
+  2026-12-13T07:14:49Z   openbao-0                Killing
+  2026-12-13T07:14:52Z   serendip-internal-ca     KeyPairVerified
+  2026-12-13T07:14:55Z   openbao                  SuccessfulCreate
+  2026-12-13T07:14:55Z   openbao-0                Scheduled
+  2026-12-13T07:14:56Z   openbao-0                Created
+  2026-12-13T07:14:56Z   openbao-0                Pulled
+  2026-12-13T07:14:56Z   openbao-0                Started
+monitor (secrets readiness and OpenBao's pod, each change):
+  07:14:00 pod=f2dd6d70-4908-42b4-8e6e-9526c9cb27c5|Running|true secrets=Ready | 
+  07:14:44 pod=f2dd6d70-4908-42b4-8e6e-9526c9cb27c5|Running|true secrets=(serendipd restarting: its API isn't answering)
+  07:14:48 pod=f2dd6d70-4908-42b4-8e6e-9526c9cb27c5|Running|true secrets=SettingUp | setting up
+  07:14:56 pod=2a6b5364-dadc-4aa3-8a2d-30a96d2fb8e8|Running|false secrets=SettingUp | setting up
+  07:14:59 pod=2a6b5364-dadc-4aa3-8a2d-30a96d2fb8e8|Running|true secrets=SettingUp | setting up
+  07:15:01 pod=2a6b5364-dadc-4aa3-8a2d-30a96d2fb8e8|Running|true secrets=Ready | 
+-> Secrets not ready from the old pod's stop (07:14:49) to 07:15:00: about 11 s, setup passed on its first attempt.
+
+=== after ===
+2026-12-13T07:15:31Z
+2a6b5364-dadc-4aa3-8a2d-30a96d2fb8e8 restarts=0 sa=openbao created=2026-12-13T07:14:55Z
+generation=15 observed=15 ready=1 updateRevision=openbao-677c854cc5
+server.hcl:
+storage "pebbledb" {
+  path = "/openbao/data"
+}
+
+listener "tcp" {
+  address       = "0.0.0.0:8200"
+  tls_cert_file = "/openbao/tls/tls.crt"
+  tls_key_file  = "/openbao/tls/tls.key"
+}
+  NAME                                          READY   STATUS                AGE
+  issuer.cert-manager.io/serendip-internal-ca   True    Signing CA verified   45s
+  issuer.cert-manager.io/serendip-selfsigned    True                          45s
+  
+  NAME                                               READY   SECRET                 ISSUER                 STATUS                                          AGE
+  certificate.cert-manager.io/openbao-tls            True    openbao-tls            serendip-internal-ca   Certificate is up to date and has not expired   45s
+  certificate.cert-manager.io/serendip-internal-ca   True    serendip-internal-ca   serendip-selfsigned    Certificate is up to date and has not expired   45s
+openbao-tls certificate:
+  serial=2EB07F8B35E012EA9B4EDF90BB2476605E484A7C
+  issuer=CN=Serendip internal CA
+  notBefore=Dec 13 07:14:48 2026 GMT
+  notAfter=Dec 13 07:14:48 2027 GMT
+  X509v3 Extended Key Usage: 
+      TLS Web Server Authentication
+  X509v3 Subject Alternative Name: critical
+      DNS:openbao, DNS:openbao.serendip-system, DNS:openbao.serendip-system.svc, DNS:openbao.serendip-system.svc.cluster.local, IP Address:127.0.0.1
+
+=== from a pod (scratch namespace t005; CA from the ConfigMap serendip-secrets-ca, applied by Deployer.EnsureCAConfigMap) ===
+-- plain HTTP to openbao.serendip-system.svc:8200:
+   Client sent an HTTP request to an HTTPS server.
+   
+   HTTP 400
+-- HTTPS with the Serendip CA, certificate checked (no -k):
+   {"initialized":true,"sealed":false,"standby":false,"replication_performance_mode":"disabled","replication_dr_mode":"disabled","server_time_utc":1797146258,"version":"2.7.1","cluster_name":"vault-cluster-80c3ad08","cluster_id":"16918957-62b0-4cde-64bb-9f285acbef45"}
+   
+   HTTP 200
+-- HTTPS by the short name openbao.serendip-system:
+   HTTP 200
+-- HTTPS trusting a different CA (the cluster's kube-root-ca.crt):
+   curl: (60) SSL certificate problem: unable to get local issuer certificate
+   More details here: https://curl.se/docs/sslcerts.html
+   
+   curl failed to verify the legitimacy of the server and therefore could not
+   establish a secure connection to it. To learn more about this situation and
+   how to fix it, please visit the webpage mentioned above.
+   HTTP 000
+   command terminated with exit code 60
+-- HTTPS with the system CAs only:
+   curl: (60) SSL certificate problem: unable to get local issuer certificate
+   More details here: https://curl.se/docs/sslcerts.html
+   
+   curl failed to verify the legitimacy of the server and therefore could not
+   establish a secure connection to it. To learn more about this situation and
+   how to fix it, please visit the webpage mentioned above.
+   HTTP 000
+   command terminated with exit code 60
+-- inside OpenBao's pod, the CLI with its BAO_ADDR and BAO_CACERT (https://127.0.0.1:8200):
+   BAO_ADDR=https://127.0.0.1:8200 BAO_CACERT=/openbao/tls/ca.crt
+   Initialized     true
+   Sealed          false
+   Version         2.7.1
+
+=== serendipd over TLS (through the API server's https: service proxy), scratch Secret t005-tls-check ===
+(The key used is Owner at / and Secrets Officer on Project t029, so the scratch Secret is in t029.)
+created Secret 01a26e44-727a-7d72-82bb-f377b5672544 in t029
+write value: ok, lastSyncedAt=2026-12-13T12:48:29.4153165+05:30
+read value back: matches = True
+
+=== spec 026's secret variables, payments-api (its value is read by serendipd over TLS each resync) ===
+2026-12-13T07:18:35Z
+payments-api: secretEnvVersion=6ba2fe93aaa78412 ['Ready=True since 2026-12-13T12:45:40.5189384+05:30', 'SecretEnvDelivered=True since 2026-12-13T11:49:24.6309398+05:30']
+payments-api's pod (not rolled):
+  cmp-52243dd599-env-86d02a3399-c930a6a8-7698d87566-mfx88   2026-12-03T12:40:10Z   Running     8
+-> The variable's version is unchanged (6ba2fe93aaa78412), SecretEnvDelivered stayed True since before
+   the switch, and the pod wasn't rolled (created 2026-12-03). Ready was recomputed at 07:15:40Z, after
+   the application platform provider came back at 07:15:24Z, as on every serendipd restart (T004's
+   restart did the same).
+
+=== forced renewal (as cmctl renew does: an Issuing=True condition on the Certificate's status) ===
+serial before: serial=2EB07F8B35E012EA9B4EDF90BB2476605E484A7C
+triggered at 2026-12-13T07:19:15Z
+certificate.cert-manager.io/openbao-tls patched
+serial after: serial=5692FF62E9C31AE135801B6F2C59CF470A8ABDE5
+  2026-12-13T07:19:16Z   openbao-tls              Generated            Stored new private key in temporary Secret resource "openbao-tls-54qf6"
+  2026-12-13T07:19:16Z   openbao-tls              Issuing              The certificate has been successfully issued
+  2026-12-13T07:19:16Z   openbao-tls              Requested            Created new CertificateRequest resource "openbao-tls-2"
+  2026-12-13T07:19:16Z   openbao-tls-2            CertificateIssued    Certificate fetched from issuer successfully
+  2026-12-13T07:19:16Z   openbao-tls-2            cert-manager.io      Certificate request has been approved by cert-manager.io
+  2026-12-13T07:19:16Z   openbao-tls-2            WaitingForApproval   Not signing CertificateRequest until it is Approved
+serendipd log:
+  2026/12/13 12:50:00 openbao: OpenBao now serves its renewed TLS certificate (reloaded by SIGHUP)
+probe, in a loop about every 1.5 s (a pod's HTTPS request with the CA and the served certificate's start date; serendipd's value read; the mounted file's hash), each change:
+  07:19:09 pod: *  start date: Dec 13 07:14:48 2026 GMT HTTP 200 | serendipd read: 200 | mounted: 2bbc73785dab
+  07:19:56 pod: *  start date: Dec 13 07:14:48 2026 GMT HTTP 200 | serendipd read: 200 | mounted: b53ed8e4cc9e
+  07:20:01 pod: *  start date: Dec 13 07:19:16 2026 GMT HTTP 200 | serendipd read: 200 | mounted: b53ed8e4cc9e
+  probe lines (07:19:09 to 07:21:12, when it was stopped): 72; pod requests not 200: 0; serendipd reads not 200: 0
+OpenBao pod after: 2a6b5364-dadc-4aa3-8a2d-30a96d2fb8e8 restarts=0
+  Sealed          false
+-> Issued 1 s after the trigger; the kubelet updated the file 41 s later; serendipd's minute check sent SIGHUP
+   at 07:20:00 and pods saw the new certificate from 07:20:01. No request failed, OpenBao wasn't
+   restarted and stayed unsealed: no outage. (The worst case is the 41 s file update plus up to 60 s
+   to the next check, while the old, still valid certificate is served.)
+
+=== waiting for cert-manager (the real Deployer.Ensure, run by a throwaway program, with cert-manager's webhook scaled to 0) ===
+07:20:2x cert-manager-webhook scaled to 0; StatefulSet generation=15 before
+  07:20:34 waiting: waiting for cert-manager: its webhook isn't answering yet: Internal error occurred: failed calling webhook "webhook.cert-manager.io": failed to call webhook: Post "https://cert-manager-webhook.cert-manager.svc:443/validate?timeout=30s": dial tcp 10.96.197.84:...
+  07:20:39 waiting: waiting for cert-manager: its webhook isn't answering yet: Internal error occurred: failed calling webhook "webhook.cert-manager.io": failed to call webhook: Post "https://cert-manager-webhook.cert-manager.svc:443/validate?timeout=30s": dial tcp 10.96.197.84:...
+  07:20:44 waiting: waiting for cert-manager: its webhook isn't answering yet: Internal error occurred: failed calling webhook "webhook.cert-manager.io": failed to call webhook: Post "https://cert-manager-webhook.cert-manager.svc:443/validate?timeout=30s": dial tcp 10.96.197.84:...
+  07:20:49 waiting: waiting for cert-manager: its webhook isn't answering yet: Internal error occurred: failed calling webhook "webhook.cert-manager.io": failed to call webhook: Post "https://cert-manager-webhook.cert-manager.svc:443/validate?timeout=30s": dial tcp 10.96.197.84:...
+  07:20:54 waiting: waiting for cert-manager: its webhook isn't answering yet: Internal error occurred: failed calling webhook "webhook.cert-manager.io": failed to call webhook: Post "https://cert-manager-webhook.cert-manager.svc:443/validate?timeout=30s": dial tcp 10.96.197.84:...
+  07:20:59 waiting: "" (the wait is over)
+  07:20:59 Ensure: err=<nil> (25.2s)
+07:20:48 webhook scaled back to 1, available at 07:20:56
+  StatefulSet generation=15 after (unchanged: the repeated applies changed nothing)
+-> Each refusal (5xx from the webhook call) is reported as waiting, every 5 s, never as a failure;
+   the wait ends 3 s after the webhook answers. In serendipd the message is the secrets capability's
+   readiness (SettingUp), as TestSetupPlan_SecretsWaitingAndWatch checks. The other case, cert-manager's
+   API not installed yet (404), is a unit test (TestDeployer_Ensure_WaitsForCertManager): no second
+   full-platform cluster fits beside serendip-t018 for a fresh install (T001).
+
+=== clean-up ===
+scratch Secret t005-tls-check: 404 after its delete
+namespace "t005" deleted
+the throwaway program and its build were removed; cert-manager-webhook is back at 1/1.

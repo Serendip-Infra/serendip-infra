@@ -75,7 +75,10 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	for _, opt := range opts {
 		opt(&o)
 	}
-	engine, stopPolicy := newPolicyEngine(db, bus)
+	engine, stopPolicy := o.policy, func() {}
+	if engine == nil {
+		engine, stopPolicy = NewPolicyEngine(db, bus)
+	}
 	migrateAPIKeys(engine, db, bus, apiKeys)
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db), versionIDIn(templateVersionStore(db, nil)))}
@@ -147,10 +150,11 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 // Set it before NewServer; tests shorten it.
 var PolicyRebuildInterval = 30 * time.Second
 
-// newPolicyEngine returns the policy engine over db's role assignments and
+// NewPolicyEngine returns the policy engine over db's role assignments and
 // definitions, kept current by bus events and a periodic rebuild, and the
-// function that stops both.
-func newPolicyEngine(db *sql.DB, bus event.Bus) (*policy.Engine, func()) {
+// function that stops both. NewServer makes its own unless given one
+// (WithPolicyEngine).
+func NewPolicyEngine(db *sql.DB, bus event.Bus) (*policy.Engine, func()) {
 	assignments := sqlite.NewStore[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus](db, resource.KindRoleAssignment).SetBus(bus)
 	definitions := sqlite.NewStore[resource.RoleDefinitionSpec, resource.RoleDefinitionStatus](db, resource.KindRoleDefinition).SetBus(bus)
 	engine := policy.NewEngine(assignments, definitions, graph.NewSQLiteGraph(db).Owners)
@@ -257,6 +261,8 @@ func sponsorLookup(engine *policy.Engine) func(ctx context.Context, agentID stri
 type ServerOption func(*serverOptions)
 
 type serverOptions struct {
+	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
+	policy    *policy.Engine
 	directory identity.Directory
 	runtime   reconcile.RuntimeProvider
 	schemas   reconcile.ConfigSchemaProvider
@@ -341,7 +347,9 @@ func WithIncidentDelivery(f func(incidentID string)) ServerOption {
 
 // WithSecretsStatus lets GET /v1/secrets/status say whether the cluster
 // encrypts Secrets at rest (spec 026). Without it the route answers not
-// ready, unknown.
+// ready, unknown. When r is also a reconcile.PodAccessReporter, and
+// WithNetworking's facts say policies are enforced, the answer says
+// whether pods without a workload identity are kept out (spec 036).
 func WithSecretsStatus(r reconcile.EncryptionReporter) ServerOption {
 	return func(o *serverOptions) { o.secretsStatus = r }
 }
@@ -352,6 +360,13 @@ func WithSecretsStatus(r reconcile.EncryptionReporter) ServerOption {
 // be quick.
 func WithSecretEnvChanged(f func(ctx context.Context, componentID string)) ServerOption {
 	return func(o *serverOptions) { o.secretEnvChanged = f }
+}
+
+// WithPolicyEngine makes the server decide with e (from NewPolicyEngine),
+// shared with the reconcilers that work out workload identities' grants
+// (spec 036), instead of making its own. The caller stops it.
+func WithPolicyEngine(e *policy.Engine) ServerOption {
+	return func(o *serverOptions) { o.policy = e }
 }
 
 // WithDirectory lets the authorization routes read the identity provider's
@@ -520,6 +535,14 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	// asked.
 	obsHandler := newObservabilityHandler(deployStore, envStore, compStore, appStore, opts.obs, providers, opts.packages)
 	obsHandler.facts = opts.networkFacts
+	// Spec 036: a Secret's access log, from the Secrets provider's audit.
+	if secretReconciler != nil {
+		obsHandler.secretAccess = secretReconciler.ReadAccessLog
+	}
+	obsHandler.workload = func(ctx context.Context, principalID string) (sqlite.WorkloadPrincipal, error) {
+		return sqlite.LookupWorkload(ctx, db, principalID)
+	}
+	obsHandler.auditState = auditStateFrom(sqlite.NewStore[resource.SecretsSettingsSpec, resource.SecretsSettingsStatus](db, resource.KindSecretsSettings))
 	obsHandler.Register(apiMux)
 	// Networking facts, flows, traffic and traces (spec 025).
 	(&NetworkingHandler{facts: opts.networkFacts}).Register(apiMux)
@@ -539,9 +562,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		WithMetadataCheck(platformWide)
 	if opts.packages != nil {
 		instances.WithValidate(packageValidator(opts.packages, instStore))
+		// A package with users can't be removed (spec 036 plan decision
+		// 6); the approval executor's store has the same guard.
+		instStore.SetDeleteGuard(opts.packages.RemovalGuard())
 	}
 	instances.Register(apiMux)
-	(&PackageHandler{catalogue: opts.packages, instances: instStore}).Register(apiMux)
+	(&PackageHandler{catalogue: opts.packages, instances: instStore, db: db}).Register(apiMux)
 	// Alerting (spec 024). Alerts are written only by serendipd, so they
 	// get only reads and acknowledge; the heartbeat is a singleton with its
 	// own routes. Status is the server's on every alerting kind: a rule's
@@ -682,7 +708,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		now:       func() time.Time { return time.Now().UTC() },
 	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
-	secretsStatusHandler{reporter: opts.secretsStatus}.Register(apiMux)
+	secretsStatusHandler{reporter: opts.secretsStatus, facts: opts.networkFacts}.Register(apiMux)
+	(&secretsSettingsHandler{
+		settings: sqlite.NewStore[resource.SecretsSettingsSpec, resource.SecretsSettingsStatus](db, resource.KindSecretsSettings).SetBus(bus),
+		mu:       &sync.Mutex{},
+	}).Register(apiMux)
 
 	NewGraphHandler(graph.NewSQLiteGraph(db)).Register(apiMux)
 	(&ApprovalHandler{
@@ -709,6 +739,13 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		directory:    opts.directory,
 		recordDenied: recordDeniedIn(db),
 		exists:       resourceExistsIn(db),
+		workload: func(ctx context.Context, principalID string) (sqlite.WorkloadPrincipal, error) {
+			return sqlite.LookupWorkload(ctx, db, principalID)
+		},
+		workloads: func(ctx context.Context) ([]sqlite.WorkloadPrincipal, error) {
+			return sqlite.ListWorkloadPrincipals(ctx, db)
+		},
+		ancestors: graph.NewSQLiteGraph(db).Ancestors,
 	}).Register(apiMux)
 	apiMux.HandleFunc("GET /v1/session", console.sessionHandler)
 	// Catch-all for anything under /v1/ that doesn't match a registered

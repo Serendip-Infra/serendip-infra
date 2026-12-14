@@ -54,6 +54,15 @@ type DeploymentObservation struct {
 	// counts a Ready, and the reconciler records the release as running
 	// (status.release and status.history), only once it's this rollout's.
 	RolloutPending bool
+	// ReleaseLacksOnlyIdentity, with ReasonNeedsNewRelease, says the
+	// release takes secret variables and predates only the identity (spec
+	// 036), so the secret variables' condition isn't held back by it.
+	ReleaseLacksOnlyIdentity bool
+	// SecretFilesMountFailed is set by the provider when a pod of the
+	// current rollout can't mount the Deployment's secret files (spec 036
+	// plan decision 5), only when not Ready. Core reports it on the
+	// SecretFilesDelivered condition, never with the platform's own words.
+	SecretFilesMountFailed bool
 
 	// Set by the reconciler, not the provider: whether secret variables
 	// were resolved on this pass at all (when not, status keeps what it
@@ -62,6 +71,13 @@ type DeploymentObservation struct {
 	secretEnvResolved bool
 	secretEnv         *resource.Condition
 	secretEnvVersion  string
+	// identity is what the pass decided about the Deployment's identity
+	// (spec 036), and deployed whether Deploy ran without an error on it;
+	// both set by the reconciler.
+	identity identityResult
+	deployed bool
+	// files is what the pass decided about the secret files (spec 036).
+	files filesResult
 }
 
 // DeploymentProvider runs Components in Environments.
@@ -82,10 +98,9 @@ type DeploymentProvider interface {
 	CreateRelease(ctx context.Context, comp resource.Component) (Release, error)
 	// Deploy makes d run: comp, of app, in env, with d's release and
 	// overrides. It's the same call for a first deploy, a promotion and a
-	// rollback. secretEnvVersion names the secret variables the workload
-	// is given (SecretEnvProvider), "" for none; a changed version makes
-	// the workload pick them up again (spec 026).
-	Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, secretEnvVersion string) (DeploymentObservation, error)
+	// rollback. extras carries the secret variables' version (spec 026)
+	// and the pods' identity (spec 036).
+	Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras DeployExtras) (DeploymentObservation, error)
 	// Undeploy stops d running. Only its ID and spec are needed, since the
 	// Serendip record, and its Environment's, may already be gone.
 	Undeploy(ctx context.Context, d resource.Deployment) error

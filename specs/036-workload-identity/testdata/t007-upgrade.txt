@@ -1,0 +1,103 @@
+T007 live: upgrade and the ServiceAccount fields (serendip-t018, kind, K8s 1.34, OpenChoreo 1.3.1), 2026-12-13
+serendipd restarted from T005/T006's build (PID 8636) onto T007's (PID 7668) by dev-up.ps1 -Restart.
+
+1. Server-side-apply probe of the ServiceAccount fields, before the restart (scratch namespace t007-sa, replicas 0, deleted after):
+only-name apply none:
+  gen=1 sa=None deprecated=None
+only-name apply name:
+  gen=2 sa='x-identity' deprecated='x-identity'
+only-name apply none:
+  gen=2 sa='x-identity' deprecated='x-identity'
+both apply none:
+  gen=1 sa=None deprecated=None
+both apply both:
+  gen=2 sa='x-identity' deprecated='x-identity'
+both apply none:
+  gen=3 sa=None deprecated=None
+both apply none:
+  gen=3 sa=None deprecated=None
+fresh apply none:
+  gen=1 sa=None deprecated=None
+fresh apply none:
+  gen=1 sa=None deprecated=None
+dflt apply none:
+  gen=1 sa=None deprecated=None
+dflt apply default:
+  gen=2 sa='default' deprecated='default'
+   -> only-name: T001's finding (omitting serviceAccountName leaves its deprecated twin).
+   -> dflt: T001's fix, rendering "default" when unset, changes a Deployment that never had the field (gen 1 -> 2): it would
+      have rolled every existing Deployment on upgrade (no live template here sets serviceAccountName).
+   -> both: setting serviceAccountName and serviceAccount, then omitting both, clears both; T007's component type does this.
+
+2. The upgrade: every app Deployment's generation before and after the type update
+2026-12-13T08:53:25Z
+=== before T007 (serendipd PID 8636, T005/T006 build) ===
+6 1339751
+dp-openchoreo-co-app-5a9fba377-env-b7166194-ae9648e7/cmp-fe063aa1da-env-b7166194a9-5a726e25 gen=6 sa= rv=1608533
+dp-openchoreo-co-app-e93e774cd-env-1b9c02e8-89cf9c2b/cmp-2abd6ba0c4-env-1b9c02e83a-5acbc436 gen=3 sa= rv=2283053
+dp-openchoreo-co-app-e93e774cd-env-a1fc739c-ff8c7698/cmp-2abd6ba0c4-env-a1fc739c62-d875acf4 gen=10 sa= rv=2462295
+dp-openchoreo-co-app-e93e774cd-env-a1fc739c-ff8c7698/cmp-d6097b9dc0-env-a1fc739c62-3b50b4bb gen=6 sa= rv=1608509
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-52243dd599-env-86d02a3399-c930a6a8 gen=1 sa= rv=1811621
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-66c4eccf1f-env-86d02a3399-89eb67f4 gen=1 sa= rv=2648973
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-83f54ac9ac-env-86d02a3399-c662eec4 gen=1 sa= rv=2663662
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-9aadc27e23-env-86d02a3399-31ce82e2 gen=1 sa= rv=1813318
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-b1d71bab6b-env-86d02a3399-d54d5140 gen=5 sa= rv=1819862
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-da924a7c39-env-86d02a3399-2044bff0 gen=1 sa= rv=2672680
+releasebindings:
+cmp-00620e1f19-env-312daaeb07 release=cmp-00620e1f19-cd3807ab96
+cmp-00620e1f19-env-cd36280b8b release=cmp-00620e1f19-cd3807ab96
+cmp-00620e1f19-env-db69c5f1a9 release=cmp-00620e1f19-c9f441f6e9
+cmp-1b5f3f79bc-env-312daaeb07 release=cmp-1b5f3f79bc-a9d5d37780
+cmp-1b5f3f79bc-env-cd36280b8b release=cmp-1b5f3f79bc-a9d5d37780
+cmp-1b5f3f79bc-env-db69c5f1a9 release=cmp-1b5f3f79bc-a9d5d37780
+cmp-1e0111cbb4-env-cd36280b8b release=cmp-1e0111cbb4-df0996d62e
+cmp-2abd6ba0c4-env-1b9c02e83a release=cmp-2abd6ba0c4-f011981342
+cmp-2abd6ba0c4-env-a1fc739c62 release=cmp-2abd6ba0c4-191c26b6b6
+cmp-4d713131ff-env-cd36280b8b release=cmp-4d713131ff-4050a4047b
+cmp-52243dd599-env-86d02a3399 release=cmp-52243dd599-ec65b2395d
+cmp-66c4eccf1f-env-86d02a3399 release=cmp-66c4eccf1f-ce51cf872f
+cmp-6fe86e1258-env-cd36280b8b release=cmp-6fe86e1258-9d12959e1f
+cmp-83f54ac9ac-env-86d02a3399 release=cmp-83f54ac9ac-d6434f379b
+cmp-9aadc27e23-env-86d02a3399 release=cmp-9aadc27e23-52bc06f661
+cmp-b1d71bab6b-env-86d02a3399 release=cmp-b1d71bab6b-1c0c61faab
+cmp-d6097b9dc0-env-a1fc739c62 release=cmp-d6097b9dc0-4d6c066cb6
+cmp-da924a7c39-env-86d02a3399 release=cmp-da924a7c39-14db87a675
+cmp-fe063aa1da-env-b7166194a9 release=cmp-fe063aa1da-d8057d9852
+
+2026-12-13T09:00:44Z
+=== after the restart (serendipd PID 7668, T007 build) ===
+7 2674704
+dp-openchoreo-co-app-5a9fba377-env-b7166194-ae9648e7/cmp-fe063aa1da-env-b7166194a9-5a726e25 gen=6 sa= rv=1608533
+dp-openchoreo-co-app-e93e774cd-env-1b9c02e8-89cf9c2b/cmp-2abd6ba0c4-env-1b9c02e83a-5acbc436 gen=3 sa= rv=2283053
+dp-openchoreo-co-app-e93e774cd-env-a1fc739c-ff8c7698/cmp-2abd6ba0c4-env-a1fc739c62-d875acf4 gen=10 sa= rv=2462295
+dp-openchoreo-co-app-e93e774cd-env-a1fc739c-ff8c7698/cmp-d6097b9dc0-env-a1fc739c62-3b50b4bb gen=6 sa= rv=1608509
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-52243dd599-env-86d02a3399-c930a6a8 gen=1 sa= rv=1811621
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-66c4eccf1f-env-86d02a3399-89eb67f4 gen=1 sa= rv=2648973
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-83f54ac9ac-env-86d02a3399-c662eec4 gen=1 sa= rv=2663662
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-9aadc27e23-env-86d02a3399-31ce82e2 gen=1 sa= rv=1813318
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-b1d71bab6b-env-86d02a3399-d54d5140 gen=5 sa= rv=1819862
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd/cmp-da924a7c39-env-86d02a3399-2044bff0 gen=1 sa= rv=2674624
+releasebindings:
+cmp-00620e1f19-env-312daaeb07 release=cmp-00620e1f19-cd3807ab96
+cmp-00620e1f19-env-cd36280b8b release=cmp-00620e1f19-cd3807ab96
+cmp-00620e1f19-env-db69c5f1a9 release=cmp-00620e1f19-c9f441f6e9
+cmp-1b5f3f79bc-env-312daaeb07 release=cmp-1b5f3f79bc-a9d5d37780
+cmp-1b5f3f79bc-env-cd36280b8b release=cmp-1b5f3f79bc-a9d5d37780
+cmp-1b5f3f79bc-env-db69c5f1a9 release=cmp-1b5f3f79bc-a9d5d37780
+cmp-1e0111cbb4-env-cd36280b8b release=cmp-1e0111cbb4-df0996d62e
+cmp-2abd6ba0c4-env-1b9c02e83a release=cmp-2abd6ba0c4-f011981342
+cmp-2abd6ba0c4-env-a1fc739c62 release=cmp-2abd6ba0c4-a4ab500137
+cmp-4d713131ff-env-cd36280b8b release=cmp-4d713131ff-4050a4047b
+cmp-52243dd599-env-86d02a3399 release=cmp-52243dd599-4765e0a9f7
+cmp-66c4eccf1f-env-86d02a3399 release=cmp-66c4eccf1f-af2729be02
+cmp-6fe86e1258-env-cd36280b8b release=cmp-6fe86e1258-9d12959e1f
+cmp-83f54ac9ac-env-86d02a3399 release=cmp-83f54ac9ac-4a4fd3df71
+cmp-9aadc27e23-env-86d02a3399 release=cmp-9aadc27e23-e90273d552
+cmp-b1d71bab6b-env-86d02a3399 release=cmp-b1d71bab6b-1c0c61faab
+cmp-d6097b9dc0-env-a1fc739c62 release=cmp-d6097b9dc0-1e6b31df37
+cmp-da924a7c39-env-86d02a3399 release=cmp-da924a7c39-a53b7e3e8f
+cmp-fe063aa1da-env-b7166194a9 release=cmp-fe063aa1da-69cd63b1ad
+pre-existing Deployments: same generations as before the restart (09:17:41)
+   -> the type went from generation 6 to 7 and 9 bindings moved to a new release; no Deployment's generation changed (one
+      resourceVersion moved with the same generation: a status write). The 3 degraded bindings are spec 029's seeded
+      failures (crash loops, a misspelled image), their pods from 2026-12-03.

@@ -131,7 +131,7 @@ func TestDeploy_NamesTheSecretEnvInTheBinding(t *testing.T) {
 	// A user's own value for the reserved property is never sent.
 	d := testDeployment(resource.DeploymentSpec{Overrides: resource.DeploymentOverrides{
 		Config: map[string]any{"replicas": 2, secretEnvProperty: map[string]any{"name": "someone-elses", "version": "x"}}}})
-	if _, err := p.Deploy(context.Background(), testApp(), testComp(webSpec), testEnv(), d, "v1"); err != nil {
+	if _, err := p.Deploy(context.Background(), testApp(), testComp(webSpec), testEnv(), d, reconcile.DeployExtras{SecretEnvVersion: "v1"}); err != nil {
 		t.Fatal(err)
 	}
 	b := bindingOf(t, api)
@@ -167,7 +167,7 @@ func TestDeploy_OldReleaseNeedsANewOne(t *testing.T) {
 		Spec: mustJSON(map[string]any{"owner": ownerRef{ComponentName: componentName(testCompID)},
 			"componentType": map[string]any{"kind": "ClusterComponentType", "name": "x", "spec": old}})})
 	pinned := testDeployment(resource.DeploymentSpec{Release: "cmp-old-1"})
-	obs, err := p.Deploy(context.Background(), testApp(), testComp(webSpec), testEnv(), pinned, "v1")
+	obs, err := p.Deploy(context.Background(), testApp(), testComp(webSpec), testEnv(), pinned, reconcile.DeployExtras{SecretEnvVersion: "v1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestDeploy_OldReleaseNeedsANewOne(t *testing.T) {
 		t.Errorf("rollback bound %q", b.ReleaseName)
 	}
 	// The Component's current release has the property.
-	if obs, err := p.Deploy(context.Background(), testApp(), testComp(webSpec), testEnv(), testDeployment(resource.DeploymentSpec{}), "v1"); err != nil || obs.Reason == reconcile.ReasonNeedsNewRelease {
+	if obs, err := p.Deploy(context.Background(), testApp(), testComp(webSpec), testEnv(), testDeployment(resource.DeploymentSpec{}), reconcile.DeployExtras{SecretEnvVersion: "v1"}); err != nil || obs.Reason == reconcile.ReasonNeedsNewRelease {
 		t.Errorf("current release = %+v, %v", obs, err)
 	}
 }
@@ -192,7 +192,7 @@ func TestUndeploy_RemovesTheSecretEnv(t *testing.T) {
 	api := newFakeAPI().withComponentType().withDataPlaneNamespace()
 	p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 	ctx, comp, d := context.Background(), testComp(webSpec), testDeployment(resource.DeploymentSpec{})
-	if _, err := p.Deploy(ctx, testApp(), comp, testEnv(), d, "v1"); err != nil {
+	if _, err := p.Deploy(ctx, testApp(), comp, testEnv(), d, reconcile.DeployExtras{SecretEnvVersion: "v1"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.WriteSecretEnv(ctx, comp, testEnv(), d, map[string]string{"A": "x"}, "v1"); err != nil {
@@ -225,7 +225,7 @@ func TestDeleteComponent_RemovesTheSecretEnv(t *testing.T) {
 	api := newFakeAPI().withComponentType().withDataPlaneNamespace()
 	p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 	ctx, comp, d := context.Background(), testComp(webSpec), testDeployment(resource.DeploymentSpec{})
-	if _, err := p.Deploy(ctx, testApp(), comp, testEnv(), d, "v1"); err != nil {
+	if _, err := p.Deploy(ctx, testApp(), comp, testEnv(), d, reconcile.DeployExtras{SecretEnvVersion: "v1"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.WriteSecretEnv(ctx, comp, testEnv(), d, map[string]string{"A": "x"}, "v1"); err != nil {
@@ -330,7 +330,7 @@ func TestDeploy_StaleInstalledType(t *testing.T) {
 	delete(old["environmentConfigs"].(map[string]any)["openAPIV3Schema"].(map[string]any)["properties"].(map[string]any), secretEnvProperty)
 	api.put(clusterPath("clustercomponenttypes")+"/"+componentTypeName, kubernetes.Object{Metadata: kubernetes.ObjectMeta{Name: componentTypeName}, Spec: mustJSON(old)})
 	p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
-	obs, err := p.Deploy(context.Background(), testApp(), testComp(webSpec), testEnv(), testDeployment(resource.DeploymentSpec{}), "v1")
+	obs, err := p.Deploy(context.Background(), testApp(), testComp(webSpec), testEnv(), testDeployment(resource.DeploymentSpec{}), reconcile.DeployExtras{SecretEnvVersion: "v1"})
 	if err != nil || obs.Reason != reconcile.ReasonNeedsNewRelease || obs.Message != typeNeedsUpdateMessage {
 		t.Errorf("stale type = %+v, %v", obs, err)
 	}
@@ -387,7 +387,7 @@ func TestBindingConfig(t *testing.T) {
 		{"reserved without a version", map[string]any{secretEnvProperty: "x"}, "", nil},
 		{"reserved replaced", map[string]any{secretEnvProperty: "x", "replicas": 2}, "v1", map[string]any{secretEnvProperty: ref, "replicas": 2}},
 	} {
-		got := bindingConfig(tc.config, testCompID, tc.version)
+		got := bindingConfig(tc.config, testCompID, tc.version, nil)
 		if !jsonEqual(mustJSON(got), mustJSON(tc.want)) || (got == nil) != (tc.want == nil) {
 			t.Errorf("%s: bindingConfig = %v, want %v", tc.name, got, tc.want)
 		}

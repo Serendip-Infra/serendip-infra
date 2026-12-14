@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -34,6 +35,19 @@ type DeploymentReconciler struct {
 	// deliveries, when set, advances delivery records after each pass
 	// (TrackDeliveries; spec 030).
 	deliveries *DeliveryTracker
+	// authz and revoke give and take away workload identities' access
+	// (UseIdentity; spec 036); identities is who has one (WatchAccess).
+	authz      WorkloadAuthorizer
+	revoke     RevokeIdentityFunc
+	identities identityIndex
+	// writers is the Secrets each identity was given write access to
+	// (WorkloadMayWrite).
+	writers writerIndex
+	// filesSupport says whether pods can mount secret files
+	// (UseSecretFiles; spec 036), and fileChecks remembers each
+	// Deployment's last key check.
+	filesSupport SecretFilesSupport
+	fileChecks   fileCheckCache
 }
 
 func NewDeploymentReconciler(
@@ -51,17 +65,27 @@ var _ Reconciler = (*DeploymentReconciler)(nil)
 func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) error {
 	d, err := r.deployments.Get(ctx, ref.ID)
 	if errors.Is(err, store.ErrNotFound) {
+		r.identities.note(ref.ID, false)
+		r.writers.forget(ref.ID)
+		r.fileChecks.forget(ref.ID)
 		return nil // undeployed by the approval's clean-up
 	}
 	if err != nil {
 		return err
 	}
+	r.identities.note(d.Metadata.ID, d.Spec.IdentityOn() || heldPrincipal(d) != "")
 	obs, err := r.observe(ctx, d)
 	if err != nil {
 		return err
 	}
+	if !d.Spec.IdentityOn() && heldPrincipal(d) != "" {
+		obs.identity = r.removeIdentity(ctx, d, obs.deployed)
+	}
+	r.noteWriters(d, obs.identity)
 	converging := !obs.Ready && (obs.Reason == ReasonProgressing || obs.Reason == ReasonProviderNotReady || obs.Reason == ReasonWaitingForComponent ||
-		obs.Reason == ReasonSecretEnvPending || obs.Reason == ReasonSecretReadFailed)
+		obs.Reason == ReasonSecretEnvPending || obs.Reason == ReasonSecretReadFailed || obs.Reason == ReasonIdentityPending)
+	// A turned-off identity still being removed is retried early too.
+	converging = converging || (obs.identity.resolved && obs.identity.status != nil && !d.Spec.IdentityOn())
 	// A Ready whose rollout isn't confirmed yet is still converging: the
 	// pass that confirms it records the release and the deploy's readyAt.
 	// One that's never confirmed (a rollout stuck with a Pending surge pod)
@@ -71,6 +95,13 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	converging = converging || (obs.Ready && obs.RolloutPending)
 	err = r.setState(ctx, d, obs)
 	r.trackDelivery(ctx, d, obs)
+	if err == nil {
+		// Written first, so the condition says it failed; returned so the
+		// engine logs the cause and retries.
+		if failed := errors.Join(obs.identity.err, obs.files.err); failed != nil {
+			return failed
+		}
+	}
 	return requeueWhen(err, converging)
 }
 
@@ -96,16 +127,6 @@ func (r *DeploymentReconciler) observe(ctx context.Context, d resource.Deploymen
 	if err != nil {
 		return DeploymentObservation{}, err
 	}
-	if c := findCondition(comp.Status.Conditions, conditionReady); c == nil || c.Status != resource.ConditionTrue {
-		// Say why, in the Component's own words: right after a restart it's
-		// often only that the platform can't be read yet, not that there's
-		// no release.
-		why := "it has no release yet"
-		if c != nil && c.Reason != "" {
-			why = "it isn't ready (" + c.Reason + ")"
-		}
-		return DeploymentObservation{Reason: ReasonWaitingForComponent, Message: fmt.Sprintf("waiting for Component %s: %s", comp.Metadata.ID, why)}, nil
-	}
 	appID := ownerOf(comp.Metadata, resource.KindApplication)
 	app, err := r.apps.Get(ctx, appID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -120,6 +141,34 @@ func (r *DeploymentReconciler) observe(ctx context.Context, d resource.Deploymen
 		return DeploymentObservation{Reason: ReasonUnsupported,
 			Message: "the Component's Application and the Environment must belong to the same Project"}, nil
 	}
+	// The identity's access is made current before anything can make the
+	// pass wait (spec 036): a removed role assignment mustn't wait for a
+	// release.
+	id, err := r.resolveIdentity(ctx, comp, env, d)
+	if err != nil {
+		return DeploymentObservation{}, err
+	}
+	obs, err := r.run(ctx, app, comp, env, d, &id)
+	if err != nil {
+		return DeploymentObservation{}, err
+	}
+	obs.identity = id
+	return obs, nil
+}
+
+// run deploys d once its Component, secret variables and identity allow
+// it. It may change id's condition after Deploy.
+func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, id *identityResult) (DeploymentObservation, error) {
+	if c := findCondition(comp.Status.Conditions, conditionReady); c == nil || c.Status != resource.ConditionTrue {
+		// Say why, in the Component's own words: right after a restart it's
+		// often only that the platform can't be read yet, not that there's
+		// no release.
+		why := "it has no release yet"
+		if c != nil && c.Reason != "" {
+			why = "it isn't ready (" + c.Reason + ")"
+		}
+		return DeploymentObservation{Reason: ReasonWaitingForComponent, Message: fmt.Sprintf("waiting for Component %s: %s", comp.Metadata.ID, why)}, nil
+	}
 	// A source Component is released with the image its own reconciler
 	// resolved from its builds; it's Ready only once it has one.
 	run, ok := runnable(comp, comp.Status.Image)
@@ -131,29 +180,71 @@ func (r *DeploymentReconciler) observe(ctx context.Context, d resource.Deploymen
 	if err != nil {
 		return DeploymentObservation{}, err
 	}
+	files, err := r.checkSecretFiles(ctx, run, d, *id)
+	if err != nil {
+		return DeploymentObservation{}, err
+	}
 	settle := func(obs DeploymentObservation) DeploymentObservation {
 		obs.secretEnvResolved, obs.secretEnv, obs.secretEnvVersion = true, sec.cond, sec.held
+		obs.files = files
 		return obs
 	}
 	if !sec.deploy {
 		// The secret variables can't be delivered: nothing changes on the
 		// platform, so the workload keeps what it last had.
+		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: sec.cond.Reason, Message: sec.cond.Message}), nil
 	}
-	obs, err := r.provider.Deploy(ctx, app, run, env, d, sec.deployVersion)
+	if !id.deploy {
+		// Nor can the identity: the pods keep the identity they have.
+		files = files.notDeployed()
+		return settle(DeploymentObservation{Reason: id.cond.Reason, Message: id.cond.Message}), nil
+	}
+	// The files' source is given to the platform only now, when Deploy
+	// runs: pods held back keep what they mount.
+	if files = r.applySecretFiles(ctx, run, env, d, files); !files.deploy {
+		return settle(DeploymentObservation{Reason: files.cond.Reason, Message: files.cond.Message}), nil
+	}
+	pod := id.pod
+	if pod != nil && files.pod != nil {
+		withFiles := *pod
+		withFiles.Files = files.pod
+		pod = &withFiles
+	}
+	obs, err := r.provider.Deploy(ctx, app, run, env, d, DeployExtras{SecretEnvVersion: sec.deployVersion, Identity: pod})
 	if errors.Is(err, ErrProviderNotReady) {
+		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: ReasonProviderNotReady, Message: providerNotReadyMessage(applicationPlatformCapability)}), nil
 	}
 	if err != nil {
+		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: ReasonEnsureFailed, Message: err.Error()}), nil
 	}
+	files = r.removeSecretFiles(ctx, run, env, d, files.afterDeploy(obs), true)
 	obs = settle(obs)
+	obs.deployed = true
 	if obs.Reason == ReasonNeedsNewRelease {
-		obs.secretEnv = secretEnvCond(resource.ConditionFalse, ReasonNeedsNewRelease, obs.Message)
+		// Only secret variables this Deploy was giving are held back: an
+		// identity alone can make a release too old.
+		if sec.deployVersion != "" && !obs.ReleaseLacksOnlyIdentity {
+			obs.secretEnv = secretEnvCond(resource.ConditionFalse, ReasonNeedsNewRelease, obs.Message)
+		}
+		if id.pod != nil {
+			// The release predates identities, so the platform applied
+			// nothing that depends on one (plan decision 3).
+			id.cond = identityCond(resource.ConditionFalse, ReasonNeedsNewRelease, obs.Message)
+		}
 	} else if sec.cond != nil && sec.cond.Status != resource.ConditionTrue && obs.Ready {
 		// Running, but its secret variables aren't in place yet (spec 026
 		// item 5: not Ready without them).
 		obs.Ready, obs.Reason, obs.Message = false, sec.cond.Reason, sec.cond.Message
+	} else if d.Spec.IdentityOn() && id.cond != nil && id.cond.Status != resource.ConditionTrue && obs.Ready {
+		// Running, but without its identity yet (plan decision 11).
+		obs.Ready, obs.Reason, obs.Message = false, id.cond.Reason, id.cond.Message
+	} else if c := files.cond; c != nil && c.Status != resource.ConditionTrue && obs.Ready && !files.remove {
+		// Running, but without its secret files (plan decision 5: not
+		// Ready unless they're delivered).
+		obs.Ready, obs.Reason, obs.Message = false, c.Reason, c.Message
 	}
 	return obs, nil
 }
@@ -185,18 +276,32 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	if obs.secretEnvResolved {
 		secretCond, secretVersion = obs.secretEnv, obs.secretEnvVersion
 	}
+	// Likewise the identity (spec 036): its principal ID is the API's, and
+	// a pass that didn't get as far leaves it, and its condition, alone.
+	idCond, idStatus := findCondition(d.Status.Conditions, conditionIdentityReady), d.Status.Identity
+	if obs.identity.resolved {
+		idCond, idStatus = obs.identity.cond, obs.identity.status
+	}
+	// And the secret files: a pass that didn't decide them, or whose last
+	// file's source isn't removed yet, leaves them as they were.
+	fileCond, fileStatus := findCondition(d.Status.Conditions, conditionSecretFilesDelivered), d.Status.SecretFiles
+	if obs.files.resolved {
+		fileCond, fileStatus = obs.files.cond, obs.files.status
+	}
 	if conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release &&
 		slices.Equal(history, d.Status.History) && endpointsEqual(endpoints, d.Status.Endpoints) &&
-		secretEnvUnchanged(d.Status.Conditions, secretCond) && secretVersion == d.Status.SecretEnvVersion {
+		secretEnvUnchanged(d.Status.Conditions, secretCond) && secretVersion == d.Status.SecretEnvVersion &&
+		optionalCondUnchanged(d.Status.Conditions, conditionIdentityReady, idCond) && identityStatusEqual(idStatus, d.Status.Identity) &&
+		optionalCondUnchanged(d.Status.Conditions, conditionSecretFilesDelivered, fileCond) && secretFilesStatusEqual(fileStatus, d.Status.SecretFiles) {
 		return nil
 	}
 	d.Status.Conditions = upsertCondition(d.Status.Conditions, keepTransitionTime(d.Status.Conditions, ready))
-	if secretCond == nil {
-		d.Status.Conditions = removeCondition(d.Status.Conditions, conditionSecretEnvDelivered)
-	} else {
-		d.Status.Conditions = upsertCondition(d.Status.Conditions, keepTransitionTime(d.Status.Conditions, *secretCond))
-	}
+	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretEnvDelivered, secretCond)
+	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionIdentityReady, idCond)
+	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretFilesDelivered, fileCond)
 	d.Status.SecretEnvVersion = secretVersion
+	d.Status.Identity = idStatus
+	d.Status.SecretFiles = fileStatus
 	d.Status.Release, d.Status.History, d.Status.Endpoints = release, history, endpoints
 	_, err := r.deployments.Update(ctx, d)
 	if errors.Is(err, store.ErrConflict) {
@@ -256,12 +361,32 @@ func (r *ProjectReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef
 // Clean-up for the approval reconciler (spec 019), by kind: what each
 // removed record ran on the platform.
 
-// UndeployCleanup stops a removed Deployment running.
-func UndeployCleanup(provider DeploymentProvider) CleanupFunc {
+// UndeployCleanup stops a removed Deployment running and, when it had a
+// workload identity (ref.PrincipalID, spec 036), removes the identity's
+// access, role assignments and platform identity, as turning it off would
+// (plan decision 8). Each step runs even when another fails, and each
+// counts missing as done, so the clean-up is retried as a whole. revoke may
+// be nil where identities aren't wired.
+func UndeployCleanup(provider DeploymentProvider, revoke RevokeIdentityFunc) CleanupFunc {
 	return func(ctx context.Context, ref resource.ApprovalRef) error {
 		// The provider finds what to remove by the Deployment's ID alone, so
 		// a damaged LastSpec can't strand the clean-up.
-		return provider.Undeploy(ctx, resource.Deployment{Metadata: resource.Metadata{ID: ref.ID, Name: ref.Name}})
+		d := resource.Deployment{Metadata: resource.Metadata{ID: ref.ID, Name: ref.Name}}
+		err := provider.Undeploy(ctx, d)
+		if ref.PrincipalID == "" || revoke == nil {
+			return err
+		}
+		errs := []error{err, revoke(ctx, ref.PrincipalID, fmt.Sprintf("Deployment %s was deleted", ref.ID))}
+		if ip, ok := provider.(IdentityProvider); ok {
+			// Its Component may be gone with it: the identity is found by
+			// the Deployment's ID and last spec.
+			_ = json.Unmarshal(ref.LastSpec, &d.Spec)
+			comp := resource.Component{Metadata: resource.Metadata{ID: d.Spec.Component}}
+			if err := ip.DeleteIdentity(ctx, comp, d); err != nil && !errors.Is(err, ErrIdentityUnsupported) {
+				errs = append(errs, fmt.Errorf("remove Deployment %s's platform identity: %w", ref.ID, err))
+			}
+		}
+		return errors.Join(errs...)
 	}
 }
 

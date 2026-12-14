@@ -71,6 +71,7 @@ verification) before accepting:
 - **Auth methods**: Kubernetes auth method exists (validates a
   ServiceAccount JWT via TokenReview) — relevant for a future
   workload-identity story, not needed for spec 008's foundation scope.
+  (Turned on in spec 036: see the 2026-12-14 amendment below.)
 - **Safety-critical, version-specific**: `mlock` (prevents secret
   material from being swapped to disk) was **removed entirely in
   OpenBao 2.7** — any `disable_mlock` config directive is now a fatal
@@ -169,3 +170,13 @@ stayed sealed until `serendipd` restarted (RP-094). The custody itself
 is unchanged: the same root-only file, not held in memory between
 attempts. The trigger above for replacing it (auto-unseal, a TPM-backed
 key) still stands.
+
+**Amended 2026-12-14 (spec 036, ADR 0030):** OpenBao serves TLS only,
+with a certificate from a cert-manager internal CA, and `serendipd`
+reaches it through the `https:` service proxy. Its Kubernetes auth
+method is on: each Deployment with a workload identity signs in with its
+pod's projected token, through a role and policy of its own. OpenBao
+runs as its own ServiceAccount, `openbao`, bound to
+`system:auth-delegator`. An opt-in file audit device can be declared
+beside `server.hcl`. `serendipd` still uses the root token for its own
+calls.

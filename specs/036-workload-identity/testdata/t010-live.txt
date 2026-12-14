@@ -1,0 +1,152 @@
+T010 live: writes by workloads are noticed, on serendip-t018 (kind, K8s 1.34, desktop), 2026-12-13
+serendipd: T010's build (PID 23860, dev-up.ps1 -Restart, built from the working tree with the contract review's fixes).
+Values are random hex strings, made inside the pod (W's write) or by the scripts (setval.sh, the root write); only
+sha256 hashes are compared, inside the pods (inpod-write.sh, envhash.sh) and on the desktop (the value route). No
+value or token is printed or recorded. Scripts in D:/t036/t010.
+
+Bed: Project t036h, Secret A (t036h/a), Component W (nginx) and Component V (nginx, APP_A = A.password, a spec 026
+variable), each with a Deployment whose identity is on. W's identity holds Secrets Officer on A, V's holds Secrets
+User on A. Secret B (t036h/b) has no role for any identity.
+
+Summary
+- Upgrade (criterion 13 for T010): each existing Secret got one status write (valueVersion 1, providerPath), with
+  lastSyncedAt kept and no writer; payments-api's secret variables kept their version and every pod its UID (U).
+- Criterion 15: PASS.
+  - W's write through OpenBao's own API (HTTP 200, version 2) was noticed 7 s later: valueVersion 2, lastSyncedAt
+    moved, lastWrittenBy workload; GET /v1/secrets/A/value returns the new value (B2).
+  - V (A as a spec 026 variable) rolled: its new pod had the new value 12 s after the write, within one resync (B3).
+  - W can't delete A's value: data/ delete, metadata/ delete and destroy are 403 (C1).
+  - V (Secrets User) can't write: 403, and it still reads the new value (C2).
+  - Nothing more is written once noticed: A's resourceVersion stayed 4 across a resync (C3).
+- Beyond the criterion: a write through Serendip after the workload's reads as Serendip's and isn't noticed twice
+  (D1); a write with OpenBao's root token on B, which no identity may write, is noticed with the writer unknown (D2,
+  RP-223, RP-224).
+- serendipd's log: no error or failure line during the run.
+
+=== U. The upgrade: Secrets, Deployments and data-plane pods before and after the restart ===
+Before (T009's build):
+Secrets:
+  01a1bfad-1b34-72d1-a370-13e2cbf25a89 t014-git       rv=13 lastSyncedAt=2026-11-09T15:09:15.7365583+05:30 valueVersion=None writer=null path=None reachable=ValueExists
+  01a23bea-e596-7936-8c09-afa4a5b58c4f t029-payments  rv=11 lastSyncedAt=2026-12-03T18:10:07.3981002+05:30 valueVersion=None writer=null path=None reachable=ValueExists
+Deployments:
+  01a1bf9f-29c7-706f-9615-ba41c54b9213 t014-pub         rv=144 secretEnvVersion=None
+  01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 t014-pub         rv=142 secretEnvVersion=None
+  01a1bfaf-a078-7556-917c-0a8c2c4eb484 t014-priv        rv=130 secretEnvVersion=None
+  01a1da7e-3348-7bc4-81ea-ee7cb781a220 t023-echo        rv=127 secretEnvVersion=None
+  01a23beb-5201-7480-a714-76d17c0bed7b orders-api       rv=95 secretEnvVersion=None
+  01a23beb-520f-7b34-a1b3-42013fc33756 cart-api         rv=91 secretEnvVersion=None
+  01a23beb-5221-7eb7-8c50-7a1f5e60b120 catalog-api      rv=1399 secretEnvVersion=None
+  01a23beb-524d-7582-85f0-ac65079429ba web              rv=82 secretEnvVersion=None
+  01a23beb-5277-7755-bba6-ca23aee32cdf payments-api     rv=81 secretEnvVersion=6ba2fe93aaa78412
+  01a23c00-d7bb-7f0c-9c87-97294082b7e7 inventory-api    rv=88 secretEnvVersion=None
+After (T010's build, about 45 s after the Secrets provider was active):
+Secrets:
+  01a1bfad-1b34-72d1-a370-13e2cbf25a89 t014-git       rv=14 lastSyncedAt=2026-11-09T15:09:15.7365583+05:30 valueVersion=1 writer=null path=secret/data/01a1bfad-1b34-72d1-a370-13e2cbf25a89/git/t014-private reachable=ValueExists
+  01a23bea-e596-7936-8c09-afa4a5b58c4f t029-payments  rv=12 lastSyncedAt=2026-12-03T18:10:07.3981002+05:30 valueVersion=1 writer=null path=secret/data/01a23bea-e596-7936-8c09-afa4a5b58c4f/t029/payments reachable=ValueExists
+Deployments:
+  01a1bf9f-29c7-706f-9615-ba41c54b9213 t014-pub         rv=147 secretEnvVersion=None
+  01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 t014-pub         rv=145 secretEnvVersion=None
+  01a1bfaf-a078-7556-917c-0a8c2c4eb484 t014-priv        rv=133 secretEnvVersion=None
+  01a1da7e-3348-7bc4-81ea-ee7cb781a220 t023-echo        rv=129 secretEnvVersion=None
+  01a23beb-5201-7480-a714-76d17c0bed7b orders-api       rv=97 secretEnvVersion=None
+  01a23beb-520f-7b34-a1b3-42013fc33756 cart-api         rv=93 secretEnvVersion=None
+  01a23beb-5221-7eb7-8c50-7a1f5e60b120 catalog-api      rv=1404 secretEnvVersion=None
+  01a23beb-524d-7582-85f0-ac65079429ba web              rv=85 secretEnvVersion=None
+  01a23beb-5277-7755-bba6-ca23aee32cdf payments-api     rv=83 secretEnvVersion=6ba2fe93aaa78412
+  01a23c00-d7bb-7f0c-9c87-97294082b7e7 inventory-api    rv=91 secretEnvVersion=None
+Data-plane pods: the same 10 UIDs before and after (restart counts move on this bed's crash-looping test pods).
+Deployment resourceVersions move on every pass of those crash-looping pods' Ready (catalog-api was already at
+1399); the Secrets' stayed put a minute later (after-restart-2).
+
+=== A. Bed: 2026-12-13T13:33:30Z ===
+2026-12-13T13:33:32Z
+P=01a26f9b-cc6a-7eb7-a967-493fcfba340f
+E=01a26f9b-ccf8-7143-9b94-57f67946ef54
+A=01a26f9b-cd88-755f-8cb0-b27100c2d7fe
+SA=01a26f9b-ce30-7e4f-b9b3-8f51a86fc9e6
+CW=01a26f9b-d05d-76f1-a70e-3e45a6e9dfe4
+CV=01a26f9b-d0eb-7425-a771-158d536dc4e1
+DW=01a26f9b-d197-7507-a919-f9fba77b141f
+PW=01a26f9b-d197-7506-8ca1-783c6d5a5e75
+DV=01a26f9b-d239-772b-beac-69b246a090b2
+PV=01a26f9b-d239-772a-aa57-d7a1f70a92ee
+RW=01a26f9b-d2b2-7b61-a283-d7f5c8a392e9
+RV=01a26f9b-d340-7a76-9091-c3c63fe215ec
+=== A result: 2026-12-13T13:34:02Z ===
+W:
+  Ready               True    Deployed       Ready: ReleaseBinding is ready
+  IdentityReady       True    Ready          the identity reaches 1 Secret(s), 1 of them read-write
+  secretEnvVersion=None rv=5
+V:
+  Ready               True    Deployed       Ready: ReleaseBinding is ready
+  IdentityReady       True    Ready          the identity reaches 1 Secret(s), 0 of them read-write
+  SecretEnvDelivered  True    Delivered      
+  secretEnvVersion=8e2693e60adcd0c8 rv=4
+  A: rv=3 valueVersion=1 lastSyncedAt=2026-12-13T19:03:32.0110264+05:30 lastWrittenBy={"type": "serendip"} reachable=ValueExists
+  A: providerPath=secret/data/01a26f9b-ce30-7e4f-b9b3-8f51a86fc9e6/t036h/a
+  GET /v1/secrets/A/value: the value matches hash-v1
+  V pod cmp-e75b63f1c5-env-5dc6a9c0eb-222409ee-549795bfcf-tms9t uid a12ccd99-7487-48e1-9f2d-92f872666eaa: APP_A matches hash-v1
+=== B: 2026-12-13T13:34:12Z ===
+=== B1. W (Secrets Officer on A) writes A through the provider's own API ===
+pod dp-openchoreo-co-app-63a8fbacc-env-5dc6a9c0-90b73cbf/cmp-3ef43c2b56-env-5dc6a9c0eb-c6763f8f-64f878589-ktkcc (uid b8dd20f8-0e72-4893-90cf-8da734ca3b22)
+login as serendip-wl-01a26f9b-d197-7506-8ca1-783c6d5a5e75: HTTP 200
+  write: HTTP 200 version=2  at 2026-12-13T13:34:13Z
+  written value sha256=d87af239332d328185ff05deec2f3afd98329c3aaebeab9588a6d4a1b6735b38
+=== B2. Serendip notices the write (A's status) ===
+  noticed within 7 s of the write (resync 30 s)
+  A: rv=4 valueVersion=2 lastSyncedAt=2026-12-13T19:04:19.591125+05:30 lastWrittenBy={"type": "workload"} reachable=ValueExists
+  A: providerPath=secret/data/01a26f9b-ce30-7e4f-b9b3-8f51a86fc9e6/t036h/a
+  GET /v1/secrets/A/value: the value matches hash-w1
+=== B3. V (APP_A from A, spec 026) rolls to the new value ===
+  V's new pod has the new value 12 s after the write
+  V pod cmp-e75b63f1c5-env-5dc6a9c0eb-222409ee-7bf7696489-wp57d uid 3b8f7d2d-c062-4fc0-8969-d13e60653eb1: APP_A matches hash-w1
+  Ready               False   Progressing    ResourcesProgressing: Primary workload Deployment/cmp-e75b63f1c5-env-5dc6a9c0eb-222409ee is progressing
+  IdentityReady       True    Ready          the identity reaches 1 Secret(s), 0 of them read-write
+  SecretEnvDelivered  True    Delivered      
+  secretEnvVersion=aae8f41af3d512b3 rv=7
+=== C1. W (Officer) tries to delete A's value: 2026-12-13T13:34:32Z ===
+pod dp-openchoreo-co-app-63a8fbacc-env-5dc6a9c0-90b73cbf/cmp-3ef43c2b56-env-5dc6a9c0eb-c6763f8f-64f878589-ktkcc (uid b8dd20f8-0e72-4893-90cf-8da734ca3b22)
+login as serendip-wl-01a26f9b-d197-7506-8ca1-783c6d5a5e75: HTTP 200
+  delete (data/): HTTP 403
+  delete (metadata/): HTTP 403
+  destroy (destroy/): HTTP 403
+  read: HTTP 200 value sha256=d87af239332d328185ff05deec2f3afd98329c3aaebeab9588a6d4a1b6735b38
+  (hash-w1 = d87af239332d328185ff05deec2f3afd98329c3aaebeab9588a6d4a1b6735b38)
+=== C2. V (Secrets User on A) tries to write A, then reads it ===
+pod dp-openchoreo-co-app-63a8fbacc-env-5dc6a9c0-90b73cbf/cmp-e75b63f1c5-env-5dc6a9c0eb-222409ee-7bf7696489-wp57d (uid 3b8f7d2d-c062-4fc0-8969-d13e60653eb1)
+login as serendip-wl-01a26f9b-d239-772a-aa57-d7a1f70a92ee: HTTP 200
+  write: HTTP 403 version= "1 error occurred:
+	* permission denied
+
+" at 2026-12-13T13:34:36Z
+  read: HTTP 200 value sha256=d87af239332d328185ff05deec2f3afd98329c3aaebeab9588a6d4a1b6735b38
+=== C3. A afterwards: unchanged ===
+  A: rv=4 valueVersion=2 lastSyncedAt=2026-12-13T19:04:19.591125+05:30 lastWrittenBy={"type": "workload"} reachable=ValueExists
+  A: providerPath=secret/data/01a26f9b-ce30-7e4f-b9b3-8f51a86fc9e6/t036h/a
+  GET /v1/secrets/A/value: the value matches hash-w1
+  Ready               True    Deployed       Ready: ReleaseBinding is ready
+  IdentityReady       True    Ready          the identity reaches 1 Secret(s), 0 of them read-write
+  SecretEnvDelivered  True    Delivered      
+  secretEnvVersion=aae8f41af3d512b3 rv=8
+  V pod cmp-e75b63f1c5-env-5dc6a9c0eb-222409ee-7bf7696489-wp57d uid 3b8f7d2d-c062-4fc0-8969-d13e60653eb1: APP_A matches hash-w1
+  Ready               True    Deployed       Ready: ReleaseBinding is ready
+  IdentityReady       True    Ready          the identity reaches 1 Secret(s), 1 of them read-write
+  secretEnvVersion=None rv=5
+=== D1. A written through Serendip after the workload's write: 2026-12-13T13:35:34Z ===
+2026-12-13T13:35:35Z
+  A: rv=5 valueVersion=3 lastSyncedAt=2026-12-13T19:05:35.0378242+05:30 lastWrittenBy={"type": "serendip"} reachable=ValueExists
+  A: providerPath=secret/data/01a26f9b-ce30-7e4f-b9b3-8f51a86fc9e6/t036h/a
+  GET /v1/secrets/A/value: the value matches hash-s3
+  V's new pod has it 5 s after the write
+  V pod cmp-e75b63f1c5-env-5dc6a9c0eb-222409ee-7786cccb77-n4v6n uid d2220e22-fb63-4899-aa44-3431087615b5: APP_A matches hash-s3
+  after one more resync:
+  A: rv=5 valueVersion=3 lastSyncedAt=2026-12-13T19:05:35.0378242+05:30 lastWrittenBy={"type": "serendip"} reachable=ValueExists
+  A: providerPath=secret/data/01a26f9b-ce30-7e4f-b9b3-8f51a86fc9e6/t036h/a
+  secretEnvVersion=aa63916e174b45a3 rv=12
+=== D2. Secret B, which no identity may write, written outside Serendip (OpenBao's root token): 2026-12-13T13:36:16Z ===
+SB=01a26f9e-527d-7d48-9868-ea9e7c2ab9d1
+2026-12-13T13:36:17Z
+  B: rv=3 valueVersion=1 lastSyncedAt=2026-12-13T19:06:16.9557921+05:30 lastWrittenBy={"type": "serendip"}
+  root write: version 2 at 13:36:18Z
+  noticed within 3 s
+  B: rv=4 valueVersion=2 lastSyncedAt=2026-12-13T19:06:18.9527589+05:30 lastWrittenBy=null

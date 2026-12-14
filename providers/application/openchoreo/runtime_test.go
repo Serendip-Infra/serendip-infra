@@ -74,6 +74,9 @@ func (dp *dataPlane) handler(t *testing.T, binding string) http.HandlerFunc {
 				if strings.Contains(name, "crash") {
 					status = `{"phase":"Running","containerStatuses":[{"name":"main","ready":false,"restartCount":4,"state":{"waiting":{"reason":"CrashLoopBackOff","message":"back-off 40s"}}}]}`
 				}
+				if strings.Contains(name, "mounting") {
+					status = `{"phase":"Pending","containerStatuses":[{"name":"main","ready":false,"state":{"waiting":{"reason":"ContainerCreating"}}}]}`
+				}
 				hash := "abc"
 				if strings.HasPrefix(name, "old-") {
 					hash = "old"
@@ -85,14 +88,28 @@ func (dp *dataPlane) handler(t *testing.T, binding string) http.HandlerFunc {
 			fmt.Fprintf(w, `{"items":[%s]}`, dp.replicaSets)
 		case path == "/api/v1/namespaces/"+runtimeNS+"/events":
 			// Honour the field selector, as the API server does.
-			name := strings.TrimPrefix(r.URL.Query().Get("fieldSelector"), "involvedObject.name=")
 			var all struct {
 				Items []map[string]any `json:"items"`
 			}
 			json.Unmarshal([]byte(dp.events), &all)
 			var keep []map[string]any
 			for _, e := range all.Items {
-				if e["involvedObject"].(map[string]any)["name"] == name {
+				obj := e["involvedObject"].(map[string]any)
+				match := true
+				for _, term := range strings.Split(r.URL.Query().Get("fieldSelector"), ",") {
+					k, v, _ := strings.Cut(term, "=")
+					switch k {
+					case "involvedObject.name":
+						match = match && obj["name"] == v
+					case "involvedObject.kind":
+						match = match && obj["kind"] == v
+					case "reason":
+						match = match && e["reason"] == v
+					default:
+						t.Errorf("field selector term %q", term)
+					}
+				}
+				if match {
 					keep = append(keep, e)
 				}
 			}

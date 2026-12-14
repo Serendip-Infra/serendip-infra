@@ -1,0 +1,187 @@
+T008 live: the secretfiles package on serendip-t018 (kind, K8s 1.34, desktop), 2026-12-13
+Values are random test values: only sha256 hashes are compared, inside the pods; no value or token is
+printed or recorded.
+
+=== 1. First install through the API (serendipd on T008's first build, 10:09:28Z) ===
+POST /v1/provider-instances {capabilityId: secretfiles, providerId: secretfiles} -> 201, id 01a26ee0-fd60-760c-acf9-8bb7724ea79d
+Ready False, InstallFailed. The server log had Helm's cause on the line after:
+  Error: no cached repo found. (try 'helm repo update'): open %TEMP%\helm\repository\sealed-secrets-index.yaml
+Helm, given --repo, looks up the downloaded chart's URL in the cached index of every repository the
+host's user added (scanReposForURL), and this desktop's temp folder had lost those caches. The other
+packages pull OCI charts and never take that path. Fix: helm.RepoChart adds --repository-config with a
+file that doesn't exist, read as an empty list. Checked by hand: the same command then got the chart.
+The namespace and the CA ConfigMap (serendip-secrets-ca) were already applied before Helm ran.
+
+=== 2. The charts by hand, with the fixed arguments (before restarting serendipd on the fix) ===
+helm upgrade --install, both releases, exactly the installer's arguments (printed from filesReleases):
+10:18:06Z start; both DaemonSets rolled out by 10:18:22Z (16 s; images cached from T001).
+
+Test bed through the API (D:/t036/t008/setup.sh): Project t036f, Environment t036f-dev, Secret t036f-a
+(value {password: random}), Component t036f-web with secretFiles [db-password <- t036f-a.password],
+Deployment t036f-web-dev with identity SystemAssigned, then Secrets User on the Secret for the
+identity (principal 01a26ee8-353d-7dff-aad9-4c29093630f0, assignment 01a26ee8-5488-7c4c-bd3f-eb15654629a0).
+GET /v1/packages/secretfiles -> users: [{kind: Deployment, id: 01a26ee8-353e-76e4-b240-bf3cc4a48c2b, name: "t036f-web in t036f-dev"}]
+Deployment's IdentityReady True; its ServiceAccount dp-openchoreo-co-app-9a64b5200-env-23989ccd-c4da2ed2/cmp-57dcd83ddc-identity.
+
+A SecretProviderClass by hand (T009 writes the real one): provider openbao, roleName serendip-wl-01a26ee8-353d-7dff-aad9-4c29093630f0,
+baoAddress https://openbao.serendip-system.svc:8200, baoCACertPath /serendip/ca/ca.crt, audience
+serendip-secrets, db-password <- secret/data/01a26ee8-327e-7ad7-8cf1-8d0e93b9e430/t036f/a#password.
+Pod t008-mount (that ServiceAccount, the CSI volume): Ready 10:18:42Z.
+  db-password: the value matches
+  cluster Secrets labelled secrets-store.csi.k8s.io/managed=true: none (syncSecret off)
+
+=== 3. The provider chart's cluster-wide token grant ===
+ClusterRole openbao-csi-provider-clusterrole: [{apiGroups: [""], resources: ["serviceaccounts/token"], verbs: ["create"]}]
+bound by ClusterRoleBinding serendip-secretfiles-openbao-csi-provider-clusterrolebinding (all namespaces).
+Deleted the binding, then:
+  pod t008-mount2 (new pod, so a new sign-in): Ready 10:19:02Z; db-password: the value matches
+  provider log: Mount grpc.code=OK for both pods, no error
+New value written at 10:19:18Z (rotation on, 2m), still no binding:
+  t008-mount:  new value by 10:21:03Z (105 s)
+  t008-mount2: new value by 10:21:56Z (158 s)
+So the provider never needs the grant: the driver's tokenRequests hand it each pod's own token. The
+installer now deletes the binding on every pass (RP-219).
+
+=== 4. serendipd on the fixed build (PID 32344) takes over ===
+Both releases upgraded to revision 2 by serendipd (10:25:00Z, 10:25:10Z): the chart upgrade put the token
+binding back, and the same pass deleted it (NotFound afterwards).
+ProviderInstance Ready True 10:25:17Z: "pods can mount secret files; files refresh within about 2m of a change"
+  applied: secretfiles-1ff88f3d4fbacb09
+GET /v1/packages: secretfiles users [{Deployment 01a26ee8-353e-76e4-b240-bf3cc4a48c2b "t036f-web in t036f-dev"}],
+  settings {rotation: {enabled: true, pollInterval: 2m}}
+
+=== 5. Removal while a Deployment has secret files ===
+DELETE /v1/provider-instances/01a26ee0-... (10:25:48Z) -> 409 "resource in use":
+  "store: resource is in use: package secretfiles is used by Deployment t036f-web in t036f-dev
+   (01a26ee8-353e-76e4-b240-bf3cc4a48c2b); remove that use first"
+Approvals naming the package: 0. DaemonSets untouched (1/1 each).
+
+=== 6. Settings: 2m -> 1m ===
+PUT /v1/packages/secretfiles {settings: {rotation: {pollInterval: 1m}}} (CLI --rotation-poll-interval 1m), 10:26:08Z
+  -> 200, settings {rotation: {enabled: true, pollInterval: 1m}}
+--rotation-poll-interval 30s -> 400 "settings: rotation.pollInterval: 30s is outside 1m to 1h (below about
+  90s the kubelet's own refresh is the bound anyway)"
+The same 1m again -> 200, nothing written.
+Driver release -> revision 3 with --rotation-poll-interval=1m at 10:26:17Z; its pod rolled out 10:26:21Z
+(13 s after the PUT). The provider release -> revision 3 at 10:26:19Z; its values didn't change, so its pod
+was left running (started 10:18:15Z). Token binding: NotFound after the pass.
+Ready message 10:26:27Z: "files refresh within about 90s of a change"
+Mounts across the driver's restart: t008-mount and t008-mount2 still read the current value.
+Third value written 10:26:27Z (1m interval in force):
+  t008-mount:  new value by 10:26:54Z (27 s)
+  t008-mount2: new value by 10:27:41Z (74 s)
+  (each pod refreshes on its own republish cycle, so the time varies with where it is in it)
+
+=== 7. Cost, busy: 1m interval, two pods mounting and refreshing (python sample.py 240 10) ===
+crictl stats on the kind node, the package's four containers summed (secrets-store, node-driver-registrar,
+liveness-probe, openbao-csi-provider); CPU from usageCoreNanoSeconds over each 10 s window.
+10:26:45Z cpu   1.11m  mem   26.8 MiB
+10:26:55Z cpu   2.35m  mem   26.9 MiB
+10:27:05Z cpu   1.40m  mem   27.1 MiB
+10:27:15Z cpu   1.60m  mem   27.1 MiB
+10:27:26Z cpu   1.85m  mem   27.3 MiB
+10:27:36Z cpu   1.37m  mem   27.4 MiB
+10:27:46Z cpu   2.38m  mem   27.5 MiB
+10:27:56Z cpu   1.48m  mem   27.5 MiB
+10:28:06Z cpu   2.29m  mem   27.7 MiB
+10:28:16Z cpu   3.81m  mem   27.9 MiB
+10:28:27Z cpu   3.92m  mem   27.9 MiB
+10:28:37Z cpu   3.51m  mem   28.0 MiB
+10:28:47Z cpu   3.47m  mem   28.1 MiB
+10:28:57Z cpu   4.02m  mem   28.9 MiB
+10:29:08Z cpu   1.79m  mem   28.9 MiB
+10:29:18Z cpu   2.89m  mem   29.0 MiB
+10:29:28Z cpu   1.97m  mem   29.1 MiB
+10:29:38Z cpu   2.30m  mem   29.2 MiB
+10:29:48Z cpu   1.50m  mem   29.3 MiB
+10:29:59Z cpu   2.39m  mem   29.4 MiB
+10:30:09Z cpu   3.78m  mem   29.5 MiB
+10:30:19Z cpu   2.43m  mem   29.5 MiB
+10:30:29Z cpu   2.28m  mem   29.6 MiB
+10:30:39Z cpu   3.75m  mem   29.7 MiB
+cpu millicores min 1.11 avg 2.48 max 4.02; working set MiB min 26.8 avg 28.2 max 29.7; 24 samples of 10s
+Before the settings change (2m interval, two pods, 10:19Z): working set 31.0 MiB (secrets-store 14.8,
+openbao-csi-provider 8.9, liveness-probe 3.8, node-driver-registrar 3.5).
+Requests (the charts' defaults): the driver pod 70m CPU, 140 MiB; the provider pod none.
+
+=== 8. Removal with no user, while two pods still mount ===
+Component t036f-web: secret file db-password removed (10:27:47Z) -> users: [] (the directory alone isn't a use)
+DELETE /v1/provider-instances/01a26ee0-... (10:30:50Z) -> 204, approval 01a26ef4-8f46-7cbe-b191-1edc2cf3f28d
+  Executed True "removed 1 resource(s)"; CleanedUp False "1 left to clean up; retrying"
+  serendipd log, about twice per 30 s resync: "openbao secret files: 2 pods still mount secret files
+  (.../t008-mount, .../t008-mount2); the package is removed once they have stopped"
+  Both releases still installed meanwhile.
+Test pods deleted 10:35:17Z (gone 10:35:47Z).
+Clean-up finished 10:36:00Z (13 s after the pods were gone): CleanedUp True "every clean-up for what it
+removed is done"; Verified True. Both releases gone; namespace serendip-secretfiles gone by 10:36:10Z;
+CSIDriver, the provider's ClusterRole and the driver's cluster RBAC gone. Left: the driver's two CRDs
+(secretproviderclasses, secretproviderclasspodstatuses): Helm never deletes a chart's CRDs. They hold no
+values. The hand-made SecretProviderClass was deleted by hand.
+
+=== 9. Install again through the API ===
+POST /v1/provider-instances (10:36:17Z) -> 201, id 01a26ef9-8cd8-7aea-a1b4-65f075c70262 (settings: defaults)
+Pods started 10:36:24Z (driver) and 10:36:26Z (provider); Ready True 10:36:36Z (19 s):
+  "pods can mount secret files; files refresh within about 2m of a change"
+Token binding: NotFound after the pass.
+Start-up CPU: 0.458 CPU-seconds across the five containers (crds-upgrade hook included) by 10:36:40Z,
+about 15 s after the first started: roughly 30 millicores averaged over the start.
+
+=== 10. Cost: start-up and idle after the reinstall (2m interval, nothing mounted; python sample.py 240 5) ===
+10:36:38Z cpu   1.05m  mem   20.6 MiB
+10:36:44Z cpu   1.08m  mem   20.6 MiB
+10:36:49Z cpu   1.21m  mem   20.6 MiB
+10:36:54Z cpu   1.17m  mem   20.6 MiB
+10:36:59Z cpu   1.28m  mem   20.8 MiB
+10:37:04Z cpu   1.18m  mem   20.8 MiB
+10:37:10Z cpu   2.40m  mem   21.0 MiB
+10:37:15Z cpu   1.26m  mem   21.0 MiB
+10:37:20Z cpu   1.21m  mem   21.0 MiB
+10:37:25Z cpu   2.17m  mem   21.1 MiB
+10:37:30Z cpu   1.21m  mem   21.2 MiB
+10:37:36Z cpu   1.22m  mem   21.2 MiB
+10:37:41Z cpu   1.74m  mem   21.3 MiB
+10:37:46Z cpu   1.17m  mem   21.3 MiB
+10:37:51Z cpu   3.33m  mem   21.4 MiB
+10:37:56Z cpu   2.04m  mem   21.4 MiB
+10:38:02Z cpu   1.31m  mem   21.4 MiB
+10:38:07Z cpu   2.27m  mem   21.5 MiB
+10:38:12Z cpu   1.02m  mem   21.5 MiB
+10:38:17Z cpu   0.87m  mem   21.5 MiB
+10:38:22Z cpu   4.57m  mem   21.7 MiB
+10:38:28Z cpu   1.19m  mem   21.7 MiB
+10:38:33Z cpu   0.96m  mem   21.7 MiB
+10:38:38Z cpu   1.99m  mem   21.8 MiB
+10:38:43Z cpu   1.19m  mem   21.8 MiB
+10:38:48Z cpu   2.28m  mem   21.9 MiB
+10:38:54Z cpu   1.11m  mem   21.9 MiB
+10:38:59Z cpu   1.19m  mem   21.9 MiB
+10:39:04Z cpu   2.50m  mem   22.7 MiB
+10:39:09Z cpu   1.11m  mem   22.7 MiB
+10:39:14Z cpu   1.40m  mem   22.8 MiB
+10:39:20Z cpu   2.68m  mem   22.8 MiB
+10:39:25Z cpu   1.33m  mem   22.8 MiB
+10:39:30Z cpu   1.56m  mem   22.8 MiB
+10:39:35Z cpu   3.56m  mem   23.7 MiB
+10:39:40Z cpu   1.08m  mem   23.8 MiB
+10:39:45Z cpu   1.96m  mem   23.9 MiB
+10:39:51Z cpu   1.21m  mem   23.9 MiB
+10:39:56Z cpu   1.42m  mem   23.9 MiB
+10:40:01Z cpu   1.65m  mem   23.9 MiB
+10:40:06Z cpu   0.98m  mem   23.9 MiB
+10:40:11Z cpu   1.07m  mem   23.9 MiB
+10:40:16Z cpu   3.66m  mem   24.0 MiB
+10:40:22Z cpu   0.98m  mem   24.0 MiB
+10:40:27Z cpu   0.92m  mem   24.0 MiB
+10:40:32Z cpu   1.47m  mem   24.1 MiB
+10:40:37Z cpu   1.06m  mem   24.1 MiB
+cpu millicores min 0.87 avg 1.62 max 4.57; working set MiB min 20.6 avg 22.2 max 24.1; 47 samples of 5s
+
+FilesRequirements set from 7, 9 and 10 (kind, the pods only; a first cut until T014):
+  idle 25 MiB (seen 20.6-24.1), 2 millicores (avg 1.6); peak 32 MiB (seen 31.0 with two pods mounted),
+  30 millicores (the start).
+
+=== 11. Test bed removed ===
+DELETE /v1/projects/<t036f> --cascade (10:41:19Z) -> approval 01a26efe-28ad-7c6c-9e4e-7b4a8adc0e23:
+  Executed "removed 6 resource(s)", CleanedUp True, Verified True (10:41:23Z).
+Afterwards: role assignments naming the identity 0; its data-plane namespace gone; no object labelled with
+the Deployment's ID. The package stays installed (01a26ef9-8cd8-7aea-a1b4-65f075c70262, Ready).

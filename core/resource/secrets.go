@@ -74,6 +74,65 @@ func ValidateSecretSpec(s SecretSpec) error {
 type SecretStatus struct {
 	Status
 	LastSyncedAt *time.Time `json:"lastSyncedAt,omitempty"`
+	// ProviderPath is where the Secrets provider keeps the value, for an
+	// application that reads it itself with its identity (spec 036 item
+	// 5). It names a location, never a value.
+	ProviderPath string `json:"providerPath,omitempty"`
+	// ValueVersion is the provider's version of the value as Serendip
+	// last saw it, so a version Serendip didn't write is noticed as a
+	// workload's write (spec 036 plan decision 14). 0 when unknown.
+	ValueVersion int64 `json:"valueVersion,omitempty"`
+	// LastWrittenBy says who wrote the current value, when known.
+	LastWrittenBy *ValueWriter `json:"lastWrittenBy,omitempty"`
+}
+
+// WriterType is who wrote a Secret's value.
+type WriterType string
+
+const (
+	// WriterSerendip is a write through Serendip's API (audited there).
+	WriterSerendip WriterType = "serendip"
+	// WriterWorkload is a write that didn't pass through Serendip, on a
+	// Secret some workload identity may write: inferred, not observed, as
+	// the provider's versions don't say who wrote them. Its principal is
+	// known only when the workload audit is on. A write outside Serendip
+	// on a Secret no identity may write has no writer (unknown).
+	WriterWorkload WriterType = "workload"
+)
+
+// ValueWriter is who wrote a Secret's current value.
+type ValueWriter struct {
+	Type WriterType `json:"type"`
+	// PrincipalID is the workload principal, when known.
+	PrincipalID string `json:"principalId,omitempty"`
+}
+
+// KindSecretsSettings is the Secrets capability's install-wide settings
+// (spec 036): a singleton at "/", served at /v1/secrets/settings, Owner at
+// "/" to write. A missing record means the zero value.
+const KindSecretsSettings Kind = "SecretsSettings"
+
+// SecretsSettingsSpec is what an Owner at "/" sets.
+type SecretsSettingsSpec struct {
+	// WorkloadAudit turns on the Secrets provider's own audit log of
+	// workloads' reads and writes (spec 036 item 13). Azure: Key Vault's
+	// diagnostic logs, off until someone turns them on.
+	WorkloadAudit bool `json:"workloadAudit"`
+}
+
+type SecretsSettingsStatus struct {
+	Status
+}
+
+type SecretsSettings = Resource[SecretsSettingsSpec, SecretsSettingsStatus]
+
+// ValidateSecretsSettings checks the settings are at "/", owned by
+// nothing.
+func ValidateSecretsSettings(m Metadata) error {
+	if len(m.OwnerRefs) != 0 {
+		return fmt.Errorf("%w: metadata.ownerRefs: the secrets settings are at /, owned by nothing", ErrValidation)
+	}
+	return nil
 }
 
 type Secret = Resource[SecretSpec, SecretStatus]

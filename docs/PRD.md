@@ -158,8 +158,50 @@ section above):
   Machines on another network (a cloud) are out of its scope: they need
   a cluster network that reaches every node (Tailscale or a VPN), its own
   decision. Whether it lands before or after v1 GA is undecided.
+- **User-assigned identities and federated credentials** (the user,
+  2026-12-13, split out of spec 036). Builds on spec 036's
+  system-assigned workload identity:
+  - **`ManagedIdentity`**, a resource in a Project with its own
+    lifecycle (Azure's user-assigned managed identity). It can be
+    shared by several Deployments, and its role assignments can be made
+    before anything is deployed. A Deployment can hold `SystemAssigned`,
+    `UserAssigned` or both.
+  - **Federated identity credentials** on it (issuer, subject and
+    audience), so a token from GitHub Actions, another cluster or
+    another OIDC issuer can act as the identity.
+  - **Workloads calling Serendip's API** with their identity (a managed
+    identity calling ARM), under the agent guardrails.
+
+  Microsoft recommends user-assigned identities when access must exist
+  before deployment and for replicated resources. It comes before the
+  after-GA Terraform provider, which needs it. Whether it lands before
+  or after v1 GA is undecided.
 
 ### After v1 GA (planned epics)
+
+**The order after GA** (the user, 2026-12-13; each item's detail is in
+`docs/roadmap-after-ga.md`):
+
+1. A Terraform/OpenTofu provider for Serendip's API. From then on, each
+   new capability ships its Terraform resource in its own spec.
+2. On-demand packages: Stopped / Running and auto-stop, so an add-on uses
+   no memory while it isn't needed.
+3. Database: PostgreSQL, shaped like Azure's flexible server, on
+   CloudNativePG.
+4. Object storage: the S3 protocol, shaped like Azure's storage account.
+5. Cache (Valkey) and messaging (NATS or RabbitMQ, chosen in that spec).
+6. Azure Policy, with its evaluator ported to Go from floci-az (MIT).
+7. Optional: floci-az as a dev/test package, for apps written against the
+   Azure SDKs.
+
+**Behind that order** (the same review of floci-az):
+- Apps use standard drivers and open protocols, not the Azure SDKs.
+- Serendip doesn't emulate Azure's APIs, neither ARM nor the data planes.
+- Serendip takes Azure's resource and role shapes, runs mature
+  open-source engines, and gives workloads access through spec 036's
+  workload identity.
+
+The two epics below aren't placed in that order yet.
 
 - **Runbooks** (the autonomy matrix's SEV2 row, `ai-operations.md`):
   structured, referenceable procedures that recommendations point at,

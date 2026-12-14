@@ -131,7 +131,7 @@ func TestSetupPlan_OrderingAndFoundations(t *testing.T) {
 
 	plan := setupPlan{
 		storage: func(context.Context) error { return nil },
-		secrets: func(context.Context) error { return nil },
+		secrets: func(context.Context, func(string)) error { return nil },
 		gateway: func(context.Context) (reconcile.GatewayEndpoint, error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -259,7 +259,7 @@ func TestSetupPlan_GatewayRepairedWhilePlatformSetupRetries(t *testing.T) {
 	var gatewayPasses, platformPasses atomic.Int32
 	plan := setupPlan{
 		storage: func(context.Context) error { return nil },
-		secrets: func(context.Context) error { return nil },
+		secrets: func(context.Context, func(string)) error { return nil },
 		gateway: func(context.Context) (reconcile.GatewayEndpoint, error) {
 			return reconcile.GatewayEndpoint{Name: "gw"}, nil
 		},
@@ -285,6 +285,79 @@ func TestSetupPlan_GatewayRepairedWhilePlatformSetupRetries(t *testing.T) {
 	}
 	if rd := reg.Readiness()[capAppPlatform]; rd.Ready || rd.Reason != readinessSetupFailed {
 		t.Errorf("platform readiness = %+v, want SetupFailed", rd)
+	}
+}
+
+// While the secrets setup waits for cert-manager, its readiness says so
+// (SettingUp, not SetupFailed); once it goes on it's "setting up" again,
+// and the watch starts only after the setup succeeded (spec 036).
+func TestSetupPlan_SecretsWaitingAndWatch(t *testing.T) {
+	reg := provider.NewRegistry()
+	tr := newTracker(reg, backoff{initial: 5 * time.Millisecond, max: 5 * time.Millisecond}, capSecrets)
+	proceed, resumed, finish := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var setupDone, watchBeforeSetup atomic.Bool
+	watching, reportFailed := make(chan struct{}), make(chan struct{})
+	plan := setupPlan{
+		storage: func(context.Context) error { return nil },
+		secrets: func(_ context.Context, waiting func(string)) error {
+			waiting("waiting for cert-manager: its API isn't installed yet")
+			<-proceed
+			waiting("")
+			close(resumed)
+			<-finish
+			setupDone.Store(true)
+			return nil
+		},
+		gateway: func(ctx context.Context) (reconcile.GatewayEndpoint, error) {
+			<-ctx.Done()
+			return reconcile.GatewayEndpoint{}, ctx.Err()
+		},
+		secretsWatch: func(ctx context.Context, report func(error)) {
+			watchBeforeSetup.Store(!setupDone.Load())
+			report(errors.New("send SIGHUP to OpenBao: pods/exec forbidden"))
+			<-reportFailed
+			report(nil)
+			close(watching)
+			<-ctx.Done()
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	plan.start(ctx, tr)
+
+	waitFor(t, func() bool {
+		return reg.Readiness()[capSecrets].Message == "waiting for cert-manager: its API isn't installed yet"
+	})
+	if rd := reg.Readiness()[capSecrets]; rd.Ready || rd.Reason != readinessSettingUp {
+		t.Errorf("readiness while waiting = %+v, want SettingUp", rd)
+	}
+	close(proceed)
+	<-resumed
+	if rd := reg.Readiness()[capSecrets]; rd.Message != "setting up" {
+		t.Errorf("readiness after the wait = %+v, want \"setting up\"", rd)
+	}
+	select {
+	case <-watching:
+		t.Fatal("the watch started before the setup succeeded")
+	default:
+	}
+	close(finish)
+	// A failing check keeps the capability ready, and says what fails.
+	waitFor(t, func() bool { return reg.Readiness()[capSecrets].Reason == readinessCheckFailing })
+	if rd := reg.Readiness()[capSecrets]; !rd.Ready || rd.Message != "send SIGHUP to OpenBao: pods/exec forbidden" {
+		t.Errorf("readiness while the check fails = %+v, want Ready with the error", rd)
+	}
+	close(reportFailed)
+	select {
+	case <-watching:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the watch didn't run after the setup succeeded")
+	}
+	if watchBeforeSetup.Load() {
+		t.Error("the watch ran before the setup returned")
+	}
+	if rd := reg.Readiness()[capSecrets]; !rd.Ready || rd.Reason != readinessReady || rd.Message != "" {
+		t.Errorf("readiness after a passing check = %+v, want Ready with no message", rd)
 	}
 }
 
@@ -324,7 +397,7 @@ func TestSetupPlan_IdentityAfterGatewayAlongsidePlatform(t *testing.T) {
 
 	plan := setupPlan{
 		storage: func(context.Context) error { return nil },
-		secrets: func(context.Context) error { return nil },
+		secrets: func(context.Context, func(string)) error { return nil },
 		gateway: func(ctx context.Context) (reconcile.GatewayEndpoint, error) {
 			<-gatewayGate
 			return ep, nil

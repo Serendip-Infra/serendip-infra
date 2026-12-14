@@ -1,0 +1,322 @@
+T014 live: spec 036 on the L480, 2026-12-13 (all times UTC)
+
+The L480: ThinkPad L480 (i5-8250U, 8 GB), Ubuntu 24.04.5, K3s v1.36.4+k3s1 with Cilium 1.20.5,
+cert-manager 1.21.2, OpenBao 2.7.1, one node, the observability package installed (since
+2026-11-29). serendipd (the systemd service) upgraded from spec 037's build (4899e81) to spec-036 at
+16aac6b; the CLI at 16aac6b as the API key t030-verifier (Owner at /) unless another key is named.
+Scripts ran on the L480 from ~/t036 (copies of the samplers in
+profiles/edge-1/bench/results/2026-12-13-l480-secretfiles/). Values are random test values: only
+their sha256 hashes are compared, inside the pods or in scripts; no value or token is printed or
+recorded. Criteria covered here: 4, 12, 13, 14, 15, 16, and T012's checks again.
+
+== Criterion 13: the upgrade, on the L480 (spec 037's build 4899e81 -> spec 036's 16aac6b) ==
+
+Bed made on the old build first (the L480 had no Secret before), with the CLI as t030-verifier:
+  Project t036l (01a2708b-ba29-7f24-aa3b-5b0700cb83c9), Environment t036l-dev, Application t036l-app.
+  Secret A t036l-a (01a2708b-ba99-7c98-bf1a-c906a370a76b): a random value, only its sha256 kept (hash-v1).
+    The first value write was 403 "missing serendip/secrets/value/write": Owner at / has no data
+    actions (as in Azure). Secrets Officer on t036l was assigned to t030-verifier (01a2708b-e67e-...).
+  Component t036l-v: nginx:1.27 with A.password as the spec 026 variable APP_A; Deployment t036l-v-dev
+  (01a2708c-07a2-79fc-8f47-d69e76065735), no identity (the old build has none).
+  17:56:19Z V Ready; SecretEnvDelivered True; secretEnvVersion=8e2e2b3aae1d92ba;
+  its pod's APP_A matches hash-v1; GET /v1/secrets/A/value matches hash-v1.
+
+Before (17:57:19Z, snapshot.sh; metadata only):
+  dp-...-6738/cmp-0e7104395c-...-9c535727 gen=1 obs=1   (V)
+  dp-...-7c830ca1/cmp-be13c5a065-...-4bdf8db3 gen=2 obs=2 (nginx-dev, no secret, no identity)
+  pods: V 7214f4b3-0651-4d6f-b4c9-ac4d4aa7ed32 (17:55:55Z); nginx-dev 35fe415b-9178-48fe-91bc-52ced4660958 (2026-12-12T12:43:14Z)
+  OpenBao: StatefulSet gen=2, no serviceAccountName; pod 97c7ff65-... (2026-12-12T12:12:57Z)
+  ReleaseBindings: V -> cmp-0e7104395c-eaca6d8185; nginx-dev -> cmp-be13c5a065-5d0a1ccc34
+  all pods 31
+
+The upgrade (sudo bash ~/t036/update.sh, run by the user): serendipd stopped 18:04:53Z, the store
+and the old binary backed up to ~/old-serendip-2026-12-13-t036/, the new binary installed
+(sha256 33bc567c...), started 18:04:53Z.
+
+serendipd's journal and the cluster's events:
+  18:04:53 listening; networking (cilium) detected, network policies enforced
+  18:04:53 cert-manager: serendip-internal-ca issued; openbao-tls requested (issuer not ready yet)
+  18:04:54 openbao-tls issued
+  18:04:55 StatefulSet openbao: pod openbao-0 deleted (the ServiceAccount and TLS change, generation 2 -> 3)
+  18:05:01 openbao-0 created; 18:05:02 started (image already present)
+  18:05:06 "secrets provider (openbao) active" (unsealed by serendipd)
+  18:05:30 "application platform provider (openchoreo) active"; "all capabilities ready"
+  No error or warning line.
+  => One roll: OpenBao's, as plan decision 12 and the risk list say. Secrets were unreachable
+     about 11 s (18:04:55 to 18:05:06), during serendipd's own start.
+
+After (18:05:31Z, and again 18:07Z):
+  diff before/after: only OpenBao changed (gen=3 sa=openbao; pod 2bf6a031-... started 18:05:01Z, restarts 0).
+  Both data-plane Deployments: same generation (1 and 2); same pods (same uids and start times);
+  same ReplicaSets, no new one.
+  ReleaseBindings moved to new releases at about 18:06:20Z (V -> cmp-0e7104395c-51e8cd441c,
+  nginx-dev -> cmp-be13c5a065-fa50f62a84): the new component type gives new release hashes, as on
+  kind (T007); the rendered Deployments didn't change, so no pod rolled.
+  serendip-system: certificate openbao-tls and serendip-internal-ca Ready; issuers Ready;
+  ciliumnetworkpolicy serendip-openbao-ingress VALID True; serviceaccount openbao.
+
+  18:05:43Z V: Ready True; SecretEnvDelivered True Delivered; secretEnvVersion=8e2e2b3aae1d92ba (unchanged);
+           pod 7214f4b3-... (not rolled): APP_A matches hash-v1.
+  A: valueVersion=1 (the pre-upgrade value is the baseline), lastSyncedAt 17:55:54Z (unchanged),
+     lastWrittenBy null (not counted as a write); providerPath secret/data/<A's id>/t036l/a;
+     Reachable True ValueExists; GET /v1/secrets/A/value matches hash-v1 (serendipd reads over TLS).
+  nginx-dev: Ready True.
+  GET /v1/secrets/status: ready true, encryptionAtRest on, podAccessRestricted true.
+
+== Criterion 12 (part 1): serendipd's idle RSS, and no new pods without the package ==
+
+rss.sh: serendipd's RSS (ps) and the node's pod count every 30 s, nothing else calling serendipd's
+API in the window. The same resources both times (the t036l bed and nginx-dev, 31 pods).
+
+| build | window (UTC) | samples | RSS min / mean / max |
+|---|---|---|---|
+| spec 037 (4899e81), up 27 h | 17:57:34-18:04:37 | 15 | 40.2 / 40.8 / 41.6 MiB |
+| spec 036 (16aac6b), up 1-13 min | 18:06:06-18:17:41 | 24 | 37.9 / 38.4 / 39.0 MiB |
+
+(The sampler meant for 20 samples was overtaken by the upgrade at 18:04:53; its samples from
+18:05:07 on are the new build's and aren't counted. Raw: rss-before-037.txt, rss-after-036.txt.)
+=> -2.4 MiB: within the plan's 2 MiB target and lower, not higher. A process up 27 h and one up
+   minutes aren't strictly alike; spec 037's own run read 41-43 MiB in the 20 minutes after its
+   start (2026-12-12, profiles/edge-1/bench/results/2026-12-12-spec037-l480), so the new build is
+   no larger either way. A later reading, after this task's work, is in part 3.
+
+Pods without the package: 31 before the upgrade, 31 after (every sample). The feature adds none
+(OpenBao's pod was replaced, not added).
+
+== The secretfiles package installed through the API (criterion 12's package cost is in part 2) ==
+
+GET /v1/packages before the install showed the package's stated cost (then T008's kind first cut).
+18:23:54Z POST /v1/provider-instances {capabilityId: secretfiles, providerId: secretfiles}
+          -> ProviderInstance 01a270a5-a973-75d0-98d8-3da749e9e0f5
+18:24:15Z Installing: "starting the Secrets Store CSI driver"
+18:24:45Z Ready True: "pods can mount secret files; files refresh within about 2m of a change" (51 s)
+  Of the 51 s, about 41 s were image pulls over the L480's 100 Mb/s link: driver-crds 6.3 s,
+  node-driver-registrar 6.0 s, openbao-csi-provider 7.0 s, driver 17.1 s, livenessprobe 5.2 s.
+  Images on the node: driver 60.2, driver-crds 18.4, openbao-csi-provider 17.1, livenessprobe 13.6,
+  node-driver-registrar 13.5 = 122.8 MiB.
+  DaemonSets openbao-csi-provider and secrets-store-csi-driver, one pod each; requests: the driver's
+  pod 70m CPU, 140 MiB (registrar 10m/20Mi, secrets-store 50m/100Mi, liveness-probe 10m/20Mi), the
+  provider's none. CSIDriver secrets-store.csi.k8s.io: tokenRequests serendip-secrets, requiresRepublish.
+
+== Criterion 4 on the L480: secret files ==
+
+18:36:20Z setup036.sh (the new CLI as t030-verifier):
+  Component t036l-w and t036l-f: nginx:1.27, secretFiles {files: [{name: db-password, secret: A, key: password}]}
+  (the default directory, /etc/serendip/secrets).
+  Deployment t036l-w-dev (01a270b1-0d14-75d8-ab45-67735f0d5295), identity SystemAssigned, principal
+    01a270b1-0d14-71f9-8c74-8b8c433d28b7: Secrets Officer on A (assignment 01a270b1-0d61-...).
+  Deployment t036l-f-dev (01a270b1-0d3e-74a6-ae24-bae338ca70ca), identity SystemAssigned, principal
+    01a270b1-0d3e-70a3-86a6-14d754a8c950: Secrets User on A (assignment 01a270b1-0d86-...).
+18:36:31Z both: IdentityReady True, SecretFilesDelivered True, Ready False (rolling)
+18:36:41Z both Ready True (21 s after the create)
+18:36:49Z
+  F: IdentityReady True Ready "the identity reaches 1 Secret(s), 0 of them read-write"
+     SecretFilesDelivered True Delivered "1 file(s) in /etc/serendip/secrets; files refresh within about 2m of a change"
+     pod ...-8fc5fdd8d-258lg: /etc/serendip/secrets/db-password matches hash-v1
+  W: IdentityReady True Ready "the identity reaches 1 Secret(s), 1 of them read-write"
+     SecretFilesDelivered True Delivered
+     pod ...-df4fcd599-kdbzm: /etc/serendip/secrets/db-password matches hash-v1
+  In the data-plane namespace: ServiceAccounts cmp-5652f25389-identity and cmp-ef5bbf9fe6-identity
+  (labelled with their Deployment's ID and name), the pods running as them with serendip.dev/identity=true;
+  SecretProviderClasses cmp-5652f25389-secret-files and cmp-ef5bbf9fe6-secret-files; ConfigMap
+  serendip-secrets-ca. The namespace's only Secret is cmp-0e7104395c-secret-env, V's spec 026
+  variable (by design); no Secret holds the files' value.
+=> PASS on the L480 (kind: T009).
+
+== Criterion 14 on the L480: TLS only ==
+
+From W's pod (identity label, so the network policy lets it reach OpenBao; only TLS is tested), 18:39:31Z:
+  plain HTTP http://openbao.serendip-system.svc:8200/v1/sys/health: HTTP 400
+    "Client sent an HTTP request to an HTTPS server." (nothing served)
+  HTTPS trusting the system CAs, not Serendip's: curl exit 60, "SSL certificate problem: unable to
+    get local issuer certificate"
+  HTTPS with Serendip's CA ($SERENDIP_SECRETS_CACERT): "SSL certificate verify ok", HTTP 200;
+    the certificate issued at the upgrade (start date Dec 13 18:04:53 2026 GMT)
+  The pod's own sign-in and read over TLS with the certificate checked: login HTTP 200, read HTTP 200,
+    the value's sha256 = hash-v1.
+serendipd over TLS: GET /v1/secrets/A/value matches hash-v1 (criterion 13's checks, and every read below).
+A mount over TLS: criterion 4 above (OpenBao's CSI provider, baoCACertPath).
+The forced renewal is below.
+
+== T012's checks again, with the real serendipd on K3s 1.36.4 + Cilium 1.20.5 ==
+
+GET /v1/secrets/status: podAccessRestricted true (18:05:43Z, and after the package's install).
+ciliumnetworkpolicy serendip-openbao-ingress VALID True, applied before OpenBao's new pod (18:04:55Z).
+serendipd reads and writes through the API server's proxy under the policy: A's value read
+  (criterion 13) and written (setval.sh, criterion 15).
+A pod with an identity (W, serendip.dev/identity=true) signs in and reads: HTTP 200, 200.
+A pod without one (V, no identity label), any certificate accepted so only the network is tested:
+  https://openbao.serendip-system.svc:8200: curl exit 28 "Connection timed out after 10000 milliseconds".
+CSI mounts work: criterion 4 (OpenBao's CSI provider in serendip-secretfiles gets through the policy).
+=> T012's results hold on the L480 with serendipd itself (T012 ran its setup code in a harness).
+
+== Criterion 14 on the L480: the certificate renewed (forced), renew.sh ==
+
+The trigger is what `cmctl renew` does: an Issuing=True condition added to openbao-tls's status.
+A probe about every 1.5 s for 150 s: W's pod's HTTPS request with Serendip's CA (the served
+certificate's start date), serendipd's read of A (GET /v1/secrets/A/value, hash compared), and F's
+mounted file's hash prefix; one line per change.
+
+before: serial=177CCB3AE449C89C5E9EF25745B1CE7D4B8A43A2 notBefore=Dec 13 18:04:53 2026 GMT
+OpenBao pod before: 2bf6a031-e62a-4bec-af34-c9cc3f3ae2d6 restarts=0
+triggered at 2026-12-13T18:50:49Z
+  18:50:50 pod: HTTP 200 start date: Dec 13 18:04:53 2026 GMT | serendipd read: 200 | mounted: 1eefa5f8b1b1
+  18:51:08 pod: HTTP 200 start date: Dec 13 18:50:49 2026 GMT | serendipd read: 200 | mounted: 1eefa5f8b1b1
+probes: 76; pod requests not 200: 0; serendipd reads failed: 0; mounted file missing: 0
+after: serial=7151E2911682986CD8C9AB7FC567DBA1243F4DF2 notBefore=Dec 13 18:50:49 2026 GMT
+OpenBao pod after: 2bf6a031-e62a-4bec-af34-c9cc3f3ae2d6 restarts=0; Sealed false; Version 2.7.1
+cert-manager: openbao-tls-2 requested, approved and issued at 18:50:49Z (the trigger's second).
+serendipd log: 18:51:06 "openbao: OpenBao now serves its renewed TLS certificate (reloaded by SIGHUP)"
+=> Pods saw the new certificate 19 s after the trigger (kind, T005: 46 s, the kubelet's file update
+   taking 41 s there; here serendipd's check sent SIGHUP 17 s after the trigger). No request failed, OpenBao wasn't restarted and stayed unsealed:
+   no outage. The mount kept refreshing over TLS (criterion 15's file refresh came after it).
+=> Criterion 14 PASS on the L480 (kind: T005).
+
+== Criterion 15 on the L480: a workload writes a value, c15.sh ==
+
+before (18:53:30Z): A valueVersion=1, lastWrittenBy null; V secretEnvVersion=8e2e2b3aae1d92ba, its
+  pod h2rcp's APP_A matches hash-v1.
+W (Secrets Officer on A) writes a new random value from its pod, signed in with its own token over TLS:
+  login as serendip-wl-01a270b1-0d14-71f9-8c74-8b8c433d28b7: HTTP 200
+  write: HTTP 200 version=2 at 2026-12-13T18:53:33Z (its sha256 kept as hash-w1)
+  GET /v1/secrets/A/value: matches hash-w1 (at once: serendipd reads the provider)
+Watched every 5 s (V's running pods and their APP_A; A's status; F's file):
+  +1s  18:53:34 V pods: h2rcp:v1 | A: valueVersion=1 lastSyncedAt=17:55:54 lastWrittenBy=null | F file: the old value
+  +24s 18:53:57 V pods: tg7np:w1 | A: valueVersion=2 lastSyncedAt=18:53:54 lastWrittenBy={"type": "workload"} | F file: the old value
+  +36s 18:54:09 V pods: tg7np:w1 | A: (same) | F file: matches hash-w1
+  V: Ready True, SecretEnvDelivered True, secretEnvVersion=731a5fa312917499 (was 8e2e2b3aae1d92ba)
+=> Serendip noticed the write 21 s after it (within one 30 s resync) and set lastWrittenBy workload
+   (the audit was off, so no principal: RP-223); V rolled to the new value (a new pod, done by +24 s);
+   F's mounted file had it by +36 s (the refresh was 1 m then).
+W tries to delete A's value (login 200):
+  delete (data/): HTTP 403; delete (metadata/): HTTP 403; destroy (destroy/): HTTP 403
+F (Secrets User on A) tries to write (login 200): HTTP 403 "permission denied"
+after the refusals: A valueVersion=2; GET /v1/secrets/A/value matches hash-w1.
+=> Criterion 15 PASS on the L480 (kind: T010).
+
+== Criterion 16 on the L480: the opt-in audit, c16a/b/c.sh ==
+(The observability package, with its logs store, has been installed on the L480 since 2026-11-29.)
+
+-- 1. Off by default (18:54:24Z, no SecretsSettings record)
+settings: {"workloadAudit": false}; conditions: none
+ConfigMap openbao-config keys: ['server.hcl']
+OpenBao's log since its pod started (18:05:01Z): 55 lines, audit entries 0
+A's access log (as the Owner key): audit {"state": "off"}, entries 0
+
+-- 2. Turning it on or off without Owner at / (t030-reader: Reader on t029, Log Reader on t036l)
+PUT /v1/secrets/settings {"spec":{"workloadAudit":true}} -> 403 "missing serendip/secretssettings/write at /"
+  audit_log: {'at': '2026-12-13T18:55:52.196291167Z', 'actor': 't030-reader', 'interface': 'http',
+              'policy_decision': 'deny: missing serendip/secretssettings/write at /'}
+PUT {"spec":{"workloadAudit":false}} -> 403, the same; audit_log row at 18:55:53.295572357Z, deny
+settings after: {"workloadAudit": false}
+(The CLI's `secrets settings set` reads the settings first, so as this key it stopped at that GET's
+403, missing secretssettings/read at /, which isn't audited; the PUT was sent with curl.)
+
+-- 3. Turned on by the Owner (t030-verifier, Owner at /) at 18:55:59Z
+spec {"workloadAudit": true}; audit_log: t030-verifier, 'cli (declared)', 'allow: Owner (...) at /'
+18:56:14 WorkloadAuditApplied True/Applied "the secrets store's audit is on" (15 s)
+ConfigMap keys: ['audit.hcl', 'server.hcl']; OpenBao: 18:56:13 "adding new audit device: path=workload/",
+  "enabled audit backend: path=workload/ type=file" (a reload, no restart)
+
+-- 4. A pod's write and read of A, with the audit on (a known test value, kept in a file, never printed)
+W: write (known value): HTTP 200 version=3 at 18:56:17Z
+F: read: HTTP 200, its sha256 equals the known value's; write: HTTP 403 "permission denied"
+OpenBao's log from 18:56:14Z, audit lines on A's paths (audit-summary.py; values only as their
+first 12 characters): audit lines in window 10; lines holding the known value: 0
+  18:56:17.278 request  update data by=serendip-wl-01a270b1-0d14-71f9-... request.data={'password': 'hmac-sha256:...'}
+  18:56:17.291 response update data by=serendip-wl-01a270b1-0d14-71f9-... version=3
+  18:56:19.122 request  read   data by=serendip-wl-01a270b1-0d3e-70a3-...
+  18:56:19.123 response read   data by=serendip-wl-01a270b1-0d3e-70a3-...
+  18:56:20.024 request  update data by=serendip-wl-01a270b1-0d3e-70a3-... error='permission denied' request.data={'password': 'hmac-sha256:...'}
+  18:56:20.024 response update data by=serendip-wl-01a270b1-0d3e-70a3-... error='permission denied'
+  (the other 4 lines are the two sign-ins)
+=> each access is one request/response pair naming the role, so the Deployment; the value is an HMAC.
+
+-- 5. Found in the logs by a Log Reader: GET /v1/secrets/{id}/accesslog as t030-reader (Log Reader on
+   t036l only), read from the observability package's store (SearchPlatformLogs), about 15 s later
+audit: {"state": "on", "since": "2026-12-13T18:56:13.927523477Z"} | entries: 7 | holding the known value: 0
+  18:56:30.475 read  allowed {"type": "workload", "principalId": "01a270b1-0d14-71f9-...", "deployment": "01a270b1-0d14-75d8-..."}  (W's file refresh: the CSI provider signs in as W's role)
+  18:56:24.369 read  allowed {"type": "serendip"}  (x3: Serendip noticing the write and delivering it to V)
+  18:56:20.024 write denied  {"type": "workload", "principalId": "01a270b1-0d3e-70a3-...", "deployment": "01a270b1-0d3e-74a6-..."}  (F)
+  18:56:19.123 read  allowed {"type": "workload", "principalId": "01a270b1-0d3e-70a3-...", "deployment": "01a270b1-0d3e-74a6-..."}  (F)
+  18:56:17.291 write allowed {"type": "workload", "principalId": "01a270b1-0d14-71f9-...", "deployment": "01a270b1-0d14-75d8-..."}  (W)
+
+-- 6. The cost per read (auditcost.sh: 500 reads of A on one connection from F's pod, 3 rounds each;
+   OpenBao's container CPU from its cgroup's usage_usec; its log lines and bytes in the window)
+| | audit off (18:54:25Z) | audit on (18:56:34Z) | added by the audit |
+|---|---|---|---|
+| client time per read | 23.0, 20.7, 21.0 ms (mean 21.6) | 24.3, 25.0, 22.0 ms (mean 23.8) | +2.2 ms (+10%) |
+| OpenBao CPU per read | 5.57, 5.12, 5.17 ms (mean 5.29) | 5.96, 6.07, 5.33 ms (mean 5.79) | +0.50 ms (+9%) |
+| OpenBao log per read | 0 | 3846, 3878, 3876 bytes (2 lines: request and response) | +3.87 KB |
+(The rounds' spread, ±1.5 ms, is as large as the difference; the log volume is the sure cost: about
+3.9 KB a read to the logs store while the audit is on. A pod's file refresh every 2 m is 30 reads an
+hour, ~115 KB an hour per mounted Secret; Serendip's own 30 s checks add more, RP-225.)
+
+-- 7. Turned off by the Owner at 18:57:34Z
+spec {"workloadAudit": false}
+18:58:55 WorkloadAuditApplied True/Applied "the secrets store's audit is off" (81 s: the provider
+  waits for the kubelet to update OpenBao's mounted audit.hcl before the SIGHUP; RP-232)
+ConfigMap keys: ['server.hcl']; OpenBao 18:58:53 "disabling removed audit device: path=workload/"
+after off (18:58:57Z): W writes (HTTP 200, version 4), F reads (HTTP 200, the same sha256)
+OpenBao's log since 18:58:57Z, 35 s later (past a resync): 0 lines, audit entries 0
+A's access log as t030-reader: audit {"state": "off"}, entries since 18:58:57Z: 0
+=> Criterion 16 PASS on the L480 (kind: T011), with the cost per read measured.
+
+== The bed removed through Serendip (cleanup.sh), 19:00:56Z ==
+The two people's assignments on t036l deleted first (t030-verifier's Secrets Officer, t030-reader's
+Log Reader): a role assignment at a deleted scope stays otherwise (spec 017; raised in T013).
+DELETE /v1/projects/t036l --cascade -> approval 01a270c7-8eff-77d3-9c5d-2669a30f09b2:
+  Executed True 19:00:56 "removed 10 resource(s)"; CleanedUp True 19:00:57; Verified True 19:00:57
+  W's and F's workload role assignments: removed by their own approvals (01a270c7-9173-..., 01a270c7-926b-...),
+  Executed, CleanedUp, Verified at 19:00:56-57.
+Afterwards: role assignments naming W's or F's principal 0; the data-plane namespace NotFound;
+objects labelled with V's, W's or F's Deployment ID 0; Secrets: none.
+
+== Criterion 12 (part 2): the package's cost, measured on the L480 ==
+
+pkgsample.sh every 15 s: the package's four containers (metrics-server), the node's working set,
+`free` used, and the containerd shims; raw files and the method in
+profiles/edge-1/bench/results/2026-12-13-l480-secretfiles/.
+
+| Phase (UTC) | package pods | node working set mean | free used mean | shims | pods |
+|---|---|---|---|---|---|
+| before, 18:18-18:23 | - | 4770 MiB | 3139 MiB | 29 (511 MiB RSS) | 31 |
+| idle, nothing mounted, 2 m refresh, 18:25-18:35 | 21-24 MiB, 4-7m CPU (mean 5.0) | 4853 MiB | 3242 MiB | 31 (545) | 33 |
+| in use, W and F mounting, 1 m refresh, 18:40-18:50 | 28-30 MiB, 4-10m CPU (mean 5.8) | 4919 MiB | 3295 MiB | 33 (581) | 35 |
+| after removal (the bed's 3 pods gone too), 19:06-19:14 | - | 4892 MiB | 3228 MiB | 28 (494) | 30 |
+
+Each shim's own memory: RssAnon in /proc/<pid>/status, 140 MiB over 28 shims = 5 MiB each (the
+rest of its ~17 MiB RSS is the shared shim binary).
+The node's working set drifted ±100 MiB over the hour: +83 MiB on install, but no drop on
+removal (with three more pods gone). The API server's share can't be told from the drift.
+Install 51 s (41 s of image pulls, 123 MiB of images); removal 11 s; node CPU +320m in the 15 s
+window as the pods started.
+
+Stated cost, openbao.FilesRequirements (was T008's kind first cut: 25 MiB, 2m, 32 MiB, 30m):
+  idle 35 MiB, 5m CPU; in use 40 MiB, 10m CPU (the pods' own plus two shims' 10 MiB);
+  measuredOn "the L480 (ThinkPad L480, i5-8250U, 8 GB; K3s 1.36 with Cilium), 2026-12-13";
+  results profiles/edge-1/bench/results/2026-12-13-l480-secretfiles. GET /v1/packages shows them
+  before install (part 4).
+
+== Criterion 12 (part 3): serendipd later ==
+
+rss.sh 19:04:58-19:14:32 (up about 1 h, after the identities, mounts, writes, the audit and the bed's
+removal), 30 pods: 39.9 / 40.3 / 40.9 MiB (min / mean / max, 20 samples), 0.5 MiB under spec 037's
+mean before the upgrade. => Criterion 12 PASS: idle RSS within the plan's 2 MiB (lower), no pods
+without the package, the package's cost measured on the L480 and shown before install.
+
+== Criterion 12 (part 4): GET /v1/packages shows the measured figures ==
+
+update2.sh (the user, sudo) 22:23:46-22:24:01: serendipd restarted with a build of 16aac6b plus
+T014's requirements.go (sha256 c237ced32ebcd504...; built before the explaining comment was added
+to requirements.go, so a build of the commit differs in its hash only by line numbers; the figures
+and the Note are the same). No OpenBao roll: the StatefulSet wasn't changed. No error line in the
+journal since. RSS 38.0 MiB at 22:25:24Z.
+cli.sh packages get secretfiles --json (GET /v1/packages/secretfiles), 22:25Z:
+  "idleMemoryMiB": 35, "idleCPUMillicores": 5, "peakMemoryMiB": 40, "peakCPUMillicores": 10,
+  "measuredOn": "the L480 (ThinkPad L480, i5-8250U, 8 GB; K3s 1.36 with Cilium), 2026-12-13",
+  "results": "profiles/edge-1/bench/results/2026-12-13-l480-secretfiles", the Note as in
+  requirements.go; "installable": true, "users": [], rotation enabled, pollInterval 2m (the default).
+cli.sh packages list (GET /v1/packages):
+  secretfiles  secretfiles  yes  yes  35 MiB, 5m CPU  40 MiB, 10m CPU
+=> The measured figures are what an operator sees before installing the package.

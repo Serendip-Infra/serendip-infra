@@ -29,6 +29,9 @@ const (
 	readinessSetupFailed  = "SetupFailed"
 	readinessReady        = "Ready"
 	readinessRepairFailed = "RepairFailed"
+	// readinessCheckFailing is a capability that serves but whose background
+	// check fails (spec 036: OpenBao's certificate reload).
+	readinessCheckFailing = "CheckFailing"
 )
 
 // backoff is a retry schedule: initial, doubling, capped at max, forever.
@@ -87,10 +90,21 @@ func (t *tracker) run(ctx context.Context, name string, setup func(context.Conte
 	}
 }
 
-// waiting reports name as not started because it depends on another
-// capability.
+// waiting reports name as not started, or not finished, because it
+// depends on another capability.
 func (t *tracker) waiting(name, message string) {
 	t.registry.SetReadiness(name, provider.Readiness{Reason: readinessSettingUp, Message: message})
+}
+
+// checked records a ready capability's background check. A failing check
+// keeps it ready, since it still serves, but says what fails
+// (CheckFailing); a passing one clears that.
+func (t *tracker) checked(name string, err error) {
+	if err == nil {
+		t.ready(name)
+		return
+	}
+	t.registry.SetReadiness(name, provider.Readiness{Ready: true, Reason: readinessCheckFailing, Message: err.Error()})
 }
 
 // repaired records the outcome of a foundations re-ensure pass for name.
@@ -124,8 +138,11 @@ func (t *tracker) ready(name string) {
 // plan.md decision 12). identity and identityFoundations are optional (nil
 // skips them).
 type setupPlan struct {
-	storage  func(context.Context) error
-	secrets  func(context.Context) error
+	storage func(context.Context) error
+	// secrets may report what it waits for through waiting ("" when it
+	// goes on): OpenBao's TLS waits for cert-manager, which the
+	// application platform's setup installs (spec 036 plan decision 13).
+	secrets  func(ctx context.Context, waiting func(message string)) error
 	gateway  func(context.Context) (reconcile.GatewayEndpoint, error)
 	platform func(context.Context, reconcile.GatewayEndpoint) error
 	identity func(context.Context, reconcile.GatewayEndpoint) error
@@ -141,13 +158,29 @@ type setupPlan struct {
 	// networking runs the networking capability's loop until ctx ends
 	// (spec 025); nil skips it.
 	networking func(context.Context)
+	// secretsWatch runs once the secrets setup succeeded, until ctx ends:
+	// OpenBao's certificate reload (spec 036). It reports each check
+	// through report. nil skips it.
+	secretsWatch func(ctx context.Context, report func(err error))
 }
 
 // start launches the plan's goroutines and returns at once. They all stop
 // when ctx ends.
 func (p setupPlan) start(ctx context.Context, t *tracker) {
 	go t.run(ctx, capStorage, p.storage)
-	go t.run(ctx, capSecrets, p.secrets)
+	go func() {
+		ok := t.run(ctx, capSecrets, func(ctx context.Context) error {
+			return p.secrets(ctx, func(message string) {
+				if message == "" {
+					message = "setting up"
+				}
+				t.waiting(capSecrets, message)
+			})
+		})
+		if ok && p.secretsWatch != nil {
+			p.secretsWatch(ctx, func(err error) { t.checked(capSecrets, err) })
+		}
+	}()
 	if p.networking != nil {
 		go p.networking(ctx)
 	}

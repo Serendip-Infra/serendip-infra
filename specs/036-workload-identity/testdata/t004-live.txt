@@ -1,0 +1,98 @@
+T004 live check on serendip-t018 (kind, K8s 1.34, OpenBao 2.7.1), 2026-12-13
+
+serendipd was rebuilt from spec-036 with T004 and restarted (scripts/dev-up.ps1 -Restart).
+Its OpenBao deployer added the ServiceAccount and the ClusterRoleBinding, rolled the
+StatefulSet, waited for the rollout, and Bootstrap unsealed the new pod and turned on
+Kubernetes auth. Then a throwaway program drove the real Provider (EnsureWorkloadAccess,
+SignIn, ProviderPath, DeleteWorkloadAccess) against this OpenBao through the API server's
+service proxy, logging every request that isn't a GET. Sign-ins used real ServiceAccount
+tokens from `kubectl create token` in a scratch namespace t004 (deleted afterwards).
+No token or value is recorded here.
+
+=== before (serendipd at spec-036 T003) ===
+2026-12-13T06:14:10Z
+d7dace50-8d26-486f-8260-1b1b5fc795b8 restarts=15 sa=default
+generation=13 observed=13 updateRevision=openbao-6ddfd56687
+Error from server (NotFound): serviceaccounts "openbao" not found
+Error from server (NotFound): clusterrolebindings.rbac.authorization.k8s.io "serendip-openbao-tokenreview" not found
+Path      Type     Accessor               Description                Version
+----      ----     --------               -----------                -------
+token/    token    auth_token_f3c97464    token based credentials    n/a
+Sealed          false
+Version         2.7.1
+
+=== after (serendipd rebuilt from spec-036 with T004, started 2026-12-13 11:48:31 local) ===
+2026-12-13T06:19:05Z
+6:2026/12/13 11:48:42 serendipd: kubernetes: secrets provider (openbao) active
+f2dd6d70-4908-42b4-8e6e-9526c9cb27c5 Running restarts=0 sa=openbao created=2026-12-13T06:18:38Z
+generation=14 observed=14 ready=1 updated=1 currentRevision=openbao-868759854 updateRevision=openbao-868759854
+openbao   0     34s
+serendip-openbao-tokenreview: roleRef=ClusterRole/system:auth-delegator subjects=ServiceAccount/serendip-system/openbao
+
+can-i create tokenreviews (as openbao): yes
+can-i list secrets -A (as openbao): no
+Path           Type          Accessor                    Description                Version
+----           ----          --------                    -----------                -------
+kubernetes/    kubernetes    auth_kubernetes_b67a1267    n/a                        n/a
+token/         token         auth_token_f3c97464         token based credentials    n/a
+    "disable_local_ca_jwt": false,
+    "kubernetes_host": "https://kubernetes.default.svc",
+    "token_reviewer_jwt_set": false
+Sealed          false
+Version         2.7.1
+
+=== the roll (events) ===
+06:18:31Z openbao-0 Killing (old pod)          06:18:31Z SuccessfulDelete
+06:18:38Z openbao-0 Scheduled/Started (new pod, serviceAccountName openbao)
+06:18:41Z OpenBao log: "vault is unsealed" (Bootstrap); 06:18:41Z "enabled credential backend: path=kubernetes/"
+06:18:42Z serendipd: "secrets provider (openbao) active" (first attempt, no setup failure logged)
+-> Secrets unavailable for about 11 s on the upgrade (RP-203). Both Secrets stayed
+   Reachable=True (no condition transition since 2026-12-09).
+
+=== the Provider against this OpenBao (writes = requests that aren't GETs) ===
+Ensure #1: err=<nil> writes=[PUT /v1/sys/policies/acl/serendip-wl-00000000-0000-7000-8000-000000000004 POST /v1/auth/kubernetes/role/serendip-wl-00000000-0000-7000-8000-000000000004]
+Ensure #2 (unchanged): err=<nil> writes=[]
+policy (read back, err=<nil>): {"path":{"secret/data/t004-rw/api":{"capabilities":["read","create","update"]},"secret/data/t004-sec/app/db":{"capabilities":["read"]}}}
+SignIn: ErrProviderNotReady (no CA: OpenBao is not on TLS until T005), so nothing is given to pods
+ProviderPath(sec): secret/data/t004-sec/app/db
+DeleteWorkloadAccess: err=<nil> writes=[DELETE /v1/auth/kubernetes/role/serendip-wl-00000000-0000-7000-8000-000000000004 DELETE /v1/sys/policies/acl/serendip-wl-00000000-0000-7000-8000-000000000004]
+DeleteWorkloadAccess again (missing): err=<nil>
+
+=== sign-ins with real ServiceAccount tokens (role written by the Provider) ===
+grants: read on t004-sec/app/db, readWrite on t004-rw/api; role bound to t004/t004-sa, aud serendip-secrets
+root wrote t004-sec/app/db
+    "audience": "serendip-secrets",
+    "bound_service_account_names": [
+      "t004-sa"
+    "bound_service_account_namespaces": [
+      "t004"
+    "token_max_ttl": 3600,
+    "token_no_default_policy": false,
+    "token_policies": [
+      "serendip-wl-00000000-0000-7000-8000-000000000004"
+    "token_ttl": 900,
+    "token_type": "default"
+login t004-sa/aud serendip-secrets: OK
+read granted (t004-sec/app/db):    200
+write read-only (t004-sec/app/db): refused
+write read-write (t004-rw/api):    200
+delete read-write (t004-rw/api):   refused
+destroy read-write v1:             refused
+metadata delete read-write:        refused
+read ungranted (t004-other/x):     refused (403)
+login another SA (t004-other):     service account name not authorized
+login API-server audience:         invalid audience (aud) claim
+root removed the probe values
+
+=== after DeleteWorkloadAccess ===
+issued token reads granted path: refused (policy gone)
+new login:                       invalid role name 
+
+=== clean-up ===
+namespace t004 deleted
+policies: default root 
+roles: No value found at auth/kubernetes/role 
+kv top: 0 t004 keys
+
+Harness note: the first sign-in run failed because kubectl create token prints no
+trailing newline, so the three tokens fed on stdin ran together; rerun with one per line.

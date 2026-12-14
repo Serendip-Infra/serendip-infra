@@ -73,13 +73,28 @@ type SecretReconciler struct {
 	secrets  store.Store[resource.SecretSpec, resource.SecretStatus]
 	provider SecretsProvider
 	// written, when set, is told each Secret whose value was just written
-	// (OnValueWritten; spec 026).
+	// (OnValueWritten; spec 026), by Serendip or, noticed, by a workload.
 	written func(ctx context.Context, id string)
+	// workloadMayWrite, when set, says whether some workload identity may
+	// write a Secret's value (UseWorkloadWriters; spec 036).
+	workloadMayWrite func(secretID string) bool
+}
+
+// UseWorkloadWriters sets f to say whether some workload identity was
+// given write access to a Secret's value. A value that moved without a
+// write through Serendip is then labelled a workload's write; without f,
+// or when f says no, its writer is unknown. Set it once, at wiring time.
+func (r *SecretReconciler) UseWorkloadWriters(f func(secretID string) bool) *SecretReconciler {
+	r.workloadMayWrite = f
+	return r
 }
 
 // OnValueWritten sets f to be called after each successful value write,
 // with the Secret's ID: how a rotation reaches the Deployments using the
-// value without waiting for resync (EnqueueSecretUsers). f must be quick.
+// value without waiting for resync (EnqueueSecretUsers). Their next pass
+// rolls the secret variables (spec 026) and moves the secret files'
+// valueChangedAt to the write (spec 036), from the Secret's lastSyncedAt.
+// f must be quick.
 // Set it once, at wiring time, before the reconciler is used.
 func (r *SecretReconciler) OnValueWritten(f func(ctx context.Context, id string)) *SecretReconciler {
 	r.written = f
@@ -100,6 +115,13 @@ var _ Reconciler = (*SecretReconciler)(nil)
 // so this reconciler can't know what to erase. The delete's Approval
 // records the removed Secret's spec, and the approval reconciler erases
 // the value from that record (EraseValue, below; spec 019).
+//
+// With a provider that numbers values (SecretValueVersioner), the check is
+// the value's version, not the value: one read per pass, as Exists was,
+// and a version Serendip didn't record is a write it didn't make. That
+// write is handled as WriteValue's is: lastSyncedAt moves and the value's
+// users are woken, so secret variables roll and secret files report the
+// change (spec 036 plan decision 14).
 func (r *SecretReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) error {
 	sec, err := r.secrets.Get(ctx, ref.ID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -109,48 +131,107 @@ func (r *SecretReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef)
 		return err
 	}
 
-	exists, err := r.provider.Exists(ctx, sec)
+	next := sec.Status
+	if l, ok := r.provider.(SecretLocator); ok {
+		// "" is a provider not set up yet: the path recorded stays.
+		if path := l.ProviderPath(sec); path != "" {
+			next.ProviderPath = path
+		}
+	}
+	exists, version, err := r.observeValue(ctx, sec)
 	if errors.Is(err, ErrProviderNotReady) {
-		return requeueWhen(r.setCondition(ctx, sec, resource.ConditionUnknown, ReasonProviderNotReady,
+		return requeueWhen(r.setStatus(ctx, sec, next, resource.ConditionUnknown, ReasonProviderNotReady,
 			providerNotReadyMessage("secrets")), true)
 	}
 	if err != nil {
-		return r.setCondition(ctx, sec, resource.ConditionUnknown, "CheckFailed", err.Error())
+		return r.setStatus(ctx, sec, next, resource.ConditionUnknown, "CheckFailed", err.Error())
 	}
+	written := r.noticeWrite(sec, &next, version)
+	if written {
+		r.attributeWrite(ctx, sec, &next, version)
+	}
+	status, reason := resource.ConditionFalse, "NoValueWritten"
 	if exists {
-		return r.setCondition(ctx, sec, resource.ConditionTrue, "ValueExists", "")
+		status, reason = resource.ConditionTrue, "ValueExists"
 	}
-	return r.setCondition(ctx, sec, resource.ConditionFalse, "NoValueWritten", "")
-}
-
-// setCondition upserts the "Reachable" Condition on sec and writes it
-// back via Update -- but only if the computed {Status, Reason}
-// actually differs from what's already stored. Same idempotency
-// guarantee as ClusterReconciler/VolumeReconciler's setCondition
-// (constitution rule 3): a no-drift reconcile makes zero store calls,
-// zero audit rows, no ResourceVersion bump.
-func (r *SecretReconciler) setCondition(ctx context.Context, sec resource.Secret, status resource.ConditionStatus, reason, message string) error {
-	if existing := findCondition(sec.Status.Conditions, conditionReachable); existing != nil &&
-		existing.Status == status && existing.Reason == reason {
-		return nil
-	}
-
-	sec.Status.Conditions = upsertCondition(sec.Status.Conditions, resource.Condition{
-		Type:               conditionReachable,
-		Status:             status,
-		Reason:             reason,
-		Message:            message,
-		LastTransitionTime: time.Now(),
-	})
-
-	_, err := r.secrets.Update(ctx, sec)
-	if errors.Is(err, store.ErrConflict) {
-		// A concurrent human/API edit raced this reconcile pass. No
-		// retry here -- the next resync tick reconciles again from
-		// fresh state, same reasoning as ClusterReconciler/
-		// VolumeReconciler's setCondition.
+	if err := r.setStatus(ctx, sec, next, status, reason, ""); err != nil {
 		return err
 	}
+	if written && r.written != nil {
+		r.written(ctx, sec.Metadata.ID)
+	}
+	return nil
+}
+
+// observeValue says whether sec has a value and, from a provider that
+// numbers them, its version (0 otherwise).
+func (r *SecretReconciler) observeValue(ctx context.Context, sec resource.Secret) (exists bool, version int64, err error) {
+	if vv, ok := r.provider.(SecretValueVersioner); ok {
+		version, err := vv.ValueVersion(ctx, sec)
+		if !errors.Is(err, ErrValueVersionsUnsupported) {
+			return version > 0, version, err
+		}
+	}
+	exists, err = r.provider.Exists(ctx, sec)
+	return exists, 0, err
+}
+
+// noticeWrite records version in next and says whether it's a write
+// Serendip didn't make: a version other than the one recorded. With no
+// value (0) the recorded version stays, so a value written again after an
+// outside delete is still noticed. A value Serendip wrote before versions
+// were recorded (lastSyncedAt but no version) is the baseline, not a
+// write, so the upgrade rolls nothing (spec 036 criterion 13).
+func (r *SecretReconciler) noticeWrite(sec resource.Secret, next *resource.SecretStatus, version int64) bool {
+	if version == 0 || version == sec.Status.ValueVersion {
+		return false
+	}
+	next.ValueVersion = version
+	if sec.Status.ValueVersion == 0 && sec.Status.LastSyncedAt != nil {
+		return false
+	}
+	now := time.Now()
+	next.LastSyncedAt = &now
+	next.LastWrittenBy = nil
+	if r.workloadMayWrite != nil && r.workloadMayWrite(sec.Metadata.ID) {
+		// Who exactly is known only from the provider's own audit
+		// (attributeWrite).
+		next.LastWrittenBy = &resource.ValueWriter{Type: resource.WriterWorkload}
+	}
+	return true
+}
+
+// setStatus writes next, with the "Reachable" Condition set to {status,
+// reason, message}, back to sec -- but only if the Condition's {Status,
+// Reason} or what next records about the value differs from what's
+// stored. Same idempotency guarantee as ClusterReconciler/
+// VolumeReconciler's setCondition (constitution rule 3): a no-drift
+// reconcile makes zero store calls, zero audit rows, no ResourceVersion
+// bump. lastSyncedAt and lastWrittenBy change only with the version, so
+// comparing the version covers them.
+func (r *SecretReconciler) setStatus(ctx context.Context, sec resource.Secret, next resource.SecretStatus, status resource.ConditionStatus, reason, message string) error {
+	existing := findCondition(sec.Status.Conditions, conditionReachable)
+	condSame := existing != nil && existing.Status == status && existing.Reason == reason
+	if condSame && next.ProviderPath == sec.Status.ProviderPath && next.ValueVersion == sec.Status.ValueVersion {
+		return nil
+	}
+	if !condSame {
+		next.Conditions = upsertCondition(next.Conditions, resource.Condition{
+			Type:               conditionReachable,
+			Status:             status,
+			Reason:             reason,
+			Message:            message,
+			LastTransitionTime: time.Now(),
+		})
+	}
+	sec.Status = next
+
+	// A concurrent human/API edit can race this pass (store.ErrConflict).
+	// No retry here -- the next resync tick reconciles again from fresh
+	// state, same reasoning as ClusterReconciler/VolumeReconciler's
+	// setCondition. A noticed write is noticed again then, since its
+	// version wasn't recorded.
+	_, err := r.secrets.Update(ctx, sec)
 	return err
 }
 
@@ -164,30 +245,71 @@ func (r *SecretReconciler) setCondition(ctx context.Context, sec resource.Secret
 // a human/API-driven write is synchronous by nature (the caller wants
 // to know immediately whether it succeeded), not something to defer to
 // the next resync tick.
+//
+// The status records the version the write made, so Reconcile doesn't
+// take it for someone else's write (spec 036). Once the value is written,
+// a status update that loses a race (a reconcile pass, or another write)
+// is retried from a fresh read, so the caller isn't told a written value
+// failed (RP-014).
 func (r *SecretReconciler) WriteValue(ctx context.Context, id string, value map[string]any) (resource.Secret, error) {
 	sec, err := r.secrets.Get(ctx, id)
 	if err != nil {
 		return resource.Secret{}, err
 	}
 
-	if err := r.provider.WriteValue(ctx, sec, value); err != nil {
+	version, err := r.writeValue(ctx, sec, value)
+	if err != nil {
 		return resource.Secret{}, err
 	}
 
 	now := time.Now()
-	sec.Status.LastSyncedAt = &now
-	sec.Status.Conditions = upsertCondition(sec.Status.Conditions, resource.Condition{
-		Type:               conditionReachable,
-		Status:             resource.ConditionTrue,
-		Reason:             "ValueExists",
-		LastTransitionTime: now,
-	})
-
-	updated, err := r.secrets.Update(ctx, sec)
+	record := func(sec resource.Secret) resource.Secret {
+		sec.Status.LastSyncedAt = &now
+		if version > 0 {
+			sec.Status.ValueVersion = version
+		}
+		sec.Status.LastWrittenBy = &resource.ValueWriter{Type: resource.WriterSerendip}
+		sec.Status.Conditions = upsertCondition(sec.Status.Conditions, resource.Condition{
+			Type:               conditionReachable,
+			Status:             resource.ConditionTrue,
+			Reason:             "ValueExists",
+			LastTransitionTime: now,
+		})
+		return sec
+	}
+	updated, err := r.secrets.Update(ctx, record(sec))
+	for retries := 0; retries < 3 && errors.Is(err, store.ErrConflict); retries++ {
+		if sec, err = r.secrets.Get(ctx, id); err != nil {
+			break
+		}
+		updated, err = r.secrets.Update(ctx, record(sec))
+	}
+	if errors.Is(err, store.ErrConflict) {
+		return resource.Secret{}, fmt.Errorf("%w: the value was written, but recording the write kept losing to other changes; "+
+			"the next check records it", err)
+	}
 	if err == nil && r.written != nil {
 		r.written(ctx, id)
 	}
 	return updated, err
+}
+
+// writeValue writes through the provider, with the version the write made
+// when the provider numbers versions (0 otherwise).
+func (r *SecretReconciler) writeValue(ctx context.Context, sec resource.Secret, value map[string]any) (int64, error) {
+	vv, ok := r.provider.(SecretValueVersioner)
+	if !ok {
+		return 0, r.provider.WriteValue(ctx, sec, value)
+	}
+	version, err := vv.WriteValueVersioned(ctx, sec, value)
+	if err == nil && version == 0 {
+		// An answer without the version: it's read, so this write isn't
+		// taken for someone else's. A failed read leaves it unknown.
+		if current, verr := vv.ValueVersion(ctx, sec); verr == nil {
+			version = current
+		}
+	}
+	return version, err
 }
 
 // ReadValue reads the value currently at id's Path. No store write --

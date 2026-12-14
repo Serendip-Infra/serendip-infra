@@ -1,0 +1,39 @@
+T007 live, criterion 2: access follows role assignments, checked from inside web@dev's pod (serendip-t018), 2026-12-13
+probe.sh signs in with the pod's own projected token over HTTPS with the mounted CA, reads one path, and compares a
+sha256 of the value with the expected one inside the pod: no token or value is printed or recorded.
+
+=== criterion 2, before any assignment (2026-12-13T09:04:24Z) ===
+web@dev:
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 200, token issued, ttl 900s
+  read secret/data/01a26ea2-fc71-7b53-993c-7d205994e668/t036/a: HTTP 403, no value "1 error occurred:
+	* permission denied
+
+"
+login as serendip-wl-01a26ea3-2000-7402-965f-b9917082859b: HTTP 200, token issued, ttl 900s
+  read secret/data/01a26ea2-fd02-70a9-b3f6-17d2d0ecd51e/t036/b: HTTP 403, no value "1 error occurred:
+	* permission denied
+
+"
+=== assign Secrets User on A to web@dev's identity (2026-12-13T09:04:45Z) ===
+assignment 01a26ea5-bda7-7676-9902-4fd34558cc48
+  read secret/data/01a26ea2-fc71-7b53-993c-7d205994e668/t036/a: HTTP 200, the value matches  (after 1s)
+"
+=== assign B too ===
+assignment 01a26ea5-c6cb-7106-bc86-11a2fe0606e2
+  read secret/data/01a26ea2-fd02-70a9-b3f6-17d2d0ecd51e/t036/b: HTTP 200, the value matches  (after 2s)
+=== remove B ===
+Recorded as approval 01a26ea5-cbfc-7dff-9522-93a0e74133c6.
+deleted 01a26ea5-c6cb-7106-bc86-11a2fe0606e2
+TIMEOUT: "
+  read secret/data/01a26ea2-fc71-7b53-993c-7d205994e668/t036/a: HTTP 200, the value matches
+=== (re-run with the probe fixed: its echo split OpenBao's error over lines, so the first run's TIMEOUT was the probe's) ===
+  read secret/data/01a26ea2-fd02-70a9-b3f6-17d2d0ecd51e/t036/b: HTTP 403, no value "1 error occurred:\n\t* permission denied\n\n"
+=== assign B again (2026-12-13T09:08:30Z) ===
+assignment 01a26ea9-2d39-7554-b70d-8341d4ab7589
+  read secret/data/01a26ea2-fd02-70a9-b3f6-17d2d0ecd51e/t036/b: HTTP 200, the value matches  (after 2s)
+=== remove B (2026-12-13T09:08:32Z) ===
+Done.
+Recorded as approval 01a26ea9-32f0-74cd-8ada-1ec788896ef3.
+deleted 01a26ea9-2d39-7554-b70d-8341d4ab7589
+  read secret/data/01a26ea2-fd02-70a9-b3f6-17d2d0ecd51e/t036/b: HTTP 403, no value "1 error occurred:\n\t* permission denied\n\n"  (after 1s)
+  read secret/data/01a26ea2-fc71-7b53-993c-7d205994e668/t036/a: HTTP 200, the value matches

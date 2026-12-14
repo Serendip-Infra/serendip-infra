@@ -1,0 +1,19 @@
+T001 item 1: OpenBao 2.7.1 Kubernetes auth (2026-12-13, serendip-t018 kind, scratch OpenBao in ns t036, TLS-only listener)
+
+Config written: only kubernetes_host=https://kubernetes.default.svc
+Read back: disable_local_ca_jwt=false, disable_iss_validation=true, issuer=""
+OpenBao SA `openbao` bound to system:auth-delegator (ClusterRoleBinding).
+
+Role serendip-wl-a: SA wl-a, ns t036-a, audience serendip-secrets, policy read secret/data/secA/db, token_ttl 15m.
+Pods use a projected token (aud serendip-secrets, 3600 s), automountServiceAccountToken false.
+
+pa      (t036-a, wl-a,  aud serendip-secrets)  login OK ttl=900; read secA 200; read secB 403
+pother  (t036-a, other, aud serendip-secrets)  REFUSED "service account name not authorized"
+pns     (t036-b, wl-a,  aud serendip-secrets)  REFUSED "namespace not authorized"
+paud    (t036-a, wl-a,  aud api server)        REFUSED "invalid audience (aud) claim"
+pdel2's token: login OK before the pod was deleted; after delete REFUSED "permission denied" (TokenReview)
+
+TLS: plain HTTP to :8200 answers 400 "Client sent an HTTP request to an HTTPS server." (no data);
+     a client trusting only the public CA bundle fails (curl exit 60).
+Finding: the in-pod CLI at https://127.0.0.1:8200 fails ("doesn't contain any IP SANs").
+     -> the openbao-tls Certificate needs ipAddresses: [127.0.0.1] (plan decision 13 amended).

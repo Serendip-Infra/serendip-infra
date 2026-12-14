@@ -1,0 +1,96 @@
+T012 live: who may reach OpenBao (spec 036 plan decision 7), 2026-12-13.
+
+Bed: a `rancher/k3s:v1.36.4-k3s1` container `t036-k3s` (--secrets-encryption --flannel-backend=none
+--disable-network-policy --disable=traefik --disable=servicelb) with Cilium 1.20.5 from the agent's
+HelmChart (T001 item 4's recipe; Cilium needed a shared bpffs mounted inside the container), and
+cert-manager 1.21.2 installed as the platform setup installs it. A throwaway harness ran serendipd's
+own secrets-setup code against it (the same calls as cmd/serendipd/wiring.go: cilium.Detect,
+openbao.NewDeployer(...).WithCiliumPolicy(...).Ensure, CACert, Bootstrap through the API server's
+https: Service proxy, the Provider), then one identity's access (EnsureWorkloadAccess, SignIn,
+SecretFilesSource) and the secretfiles package (FilesInstaller.Install). A full serendipd platform
+didn't fit in Docker's 8 GiB beside serendip-t018; T014 repeats the checks with the real serendipd on
+the L480. Values are compared, never printed.
+
+## 1. serendipd's setup on K3s + Cilium
+
+cilium.Detect: true
+Deployer.Ensure: ok in 1m2s
+Bootstrap (through the API server's https: service proxy): ok
+serendipd write then read: value matches: true
+SignIn: address https://openbao.serendip-system.svc:8200, auth auth/kubernetes/login, role serendip-wl-t012-principal, audience serendip-secrets, pod labels map[serendip.dev/identity:true]
+PodAccessRestricted (policy in place): true; network facts: plugin cilium, policyEnforcement enforced (err <nil>)
+=> podAccessRestricted: true
+files install: ready true, "pods can mount secret files; files refresh within about 2m of a change"
+
+The policy is applied before the StatefulSet, so OpenBao's pod never ran without it; Ensure's wait
+for the rollout (the kubelet's tcpSocket probe from the host) and Bootstrap's calls through the
+API server's proxy (host / kube-apiserver entities) passed under it.
+
+$ kubectl -n serendip-system get ciliumnetworkpolicy
+NAME                       AGE     VALID
+serendip-openbao-ingress   2m52s   True
+
+## 2. Pods (namespace app1, ServiceAccount wl bound by the role; a projected token, audience serendip-secrets; the CA)
+
+== with-identity ({"serendip.dev/identity":"true"})
+  login: token issued
+  read secret/data/t012-sec-a/t012/db: value matches
+== without-identity ()
+  login: no token (exit 28): curl: (28) Connection timed out after 10000 milliseconds
+command terminated with exit code 28
+== with-files (CSI mount)
+  /var/run/secrets/serendip/files/db-password: value matches
+
+with-files mounted secret-files through a SecretProviderClass built from SecretFilesSource's
+parameters: the CSI provider in serendip-secretfiles got through the policy (namespace rule).
+
+## 3. Control: the policy is what keeps the unlabelled pod out
+
+without-identity runs as the bound ServiceAccount, so once it reaches OpenBao it signs in: the
+label is self-asserted and the role is the gate (RP-229).
+
+### control: the policy deleted by hand
+ciliumnetworkpolicy.cilium.io "serendip-openbao-ingress" deleted
+PodAccessRestricted (policy in place): false
+== without-identity ()
+  login: token issued
+  read secret/data/t012-sec-a/t012/db: value matches
+### Ensure again (serendipd's next setup)
+Deployer.Ensure: ok in 1s
+serendipd write then read: value matches: true
+=> podAccessRestricted: true
+NAME                       AGE   VALID
+serendip-openbao-ingress   1s    True
+== without-identity ()
+  login: no token (exit 28): curl: (28) Connection timed out after 10000 milliseconds
+command terminated with exit code 28
+
+## 4. The report checks the policy as applied
+
+### the report as applied
+PodAccessRestricted (policy in place): true
+### a rule added by hand (fromEntities: all)
+ciliumnetworkpolicy.cilium.io/serendip-openbao-ingress patched
+PodAccessRestricted (policy in place): false
+### Ensure again
+Deployer.Ensure: ok in 0s
+=> podAccessRestricted: true
+["kube-apiserver","host","remote-node"]  
+PodAccessRestricted (policy in place): true
+
+(The rule added by hand is gone after Ensure: server-side apply replaces `ingress` whole.)
+
+## 5. kind (serendip-t018, kindnet): the real serendipd, restarted with this build
+
+serendipd.log:
+  serendipd: kubernetes: networking provider (external) detected
+  serendipd: networking (external): kindnet v20250512-df8de77b; network policies enforced (kindnet's own policy controller); ...
+  serendipd: kubernetes: secrets provider (openbao) active
+(cilium.Detect false; Ensure's delete of the policy answered 404: Cilium's API isn't served; setup went on.)
+
+$ GET /v1/secrets/status   (as an Owner at /)
+200
+{"ready":true,"encryptionAtRest":"off","reason":"NoEncryptionConfig","message":"the cluster's API server has no encryption configuration, so Secrets rest unencrypted in its datastore","podAccessRestricted":false}
+
+kindnet enforces network policies, but there is no Cilium policy, so podAccessRestricted is false.
+The provider's own read on kind also answered false (harness, before the restart).

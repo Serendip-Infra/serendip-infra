@@ -46,6 +46,10 @@ type ComponentSpec struct {
 	// Secret becomes a depends-on edge. Unlike Env, it isn't part of a
 	// release: every Deployment uses the current list.
 	SecretEnv []ComponentSecretEnv `json:"secretEnv,omitempty"`
+	// SecretFiles mounts Secrets' keys as files (spec 036), read through
+	// each Deployment's own identity. Like SecretEnv it isn't part of a
+	// release, and each named Secret becomes a depends-on edge.
+	SecretFiles *SecretFiles `json:"secretFiles,omitempty"`
 	// CreatedFrom is set by the server when the Component was made from a
 	// template (spec 027); clients can't set or change it. The provider
 	// doesn't map it, so it never changes a release.
@@ -128,7 +132,7 @@ func ComponentRelationships(rels []Relationship, s ComponentSpec) []Relationship
 			out = append(out, Relationship{Type: EdgeDependsOn, TargetKind: KindComponent, TargetID: d.Component})
 		}
 	}
-	return secretEdges(out, s.SecretEnv)
+	return secretEdges(out, s.SecretEnv, s.SecretFiles)
 }
 
 // ComponentPort is one port the Component's container listens on. Name

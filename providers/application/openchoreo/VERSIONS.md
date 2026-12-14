@@ -127,3 +127,29 @@ Answers: `specs/026-secrets-into-components/testdata/t001-openchoreo.md`.
   - **Re-check on an upgrade:** that `status.namespace` is still where the
     project binding reports its namespace, and that the `dyn()` CEL form
     is still accepted.
+
+## Workload identity on the component type (spec 036, checked live in T001, 2026-12-13)
+
+On `serendip-t018` with a probe copy (`t036-service`) of `serendip-service`; detail in
+`specs/036-workload-identity/testdata/t001-2-component-type.txt`.
+- **`serendipIdentity`** in `environmentConfigs` is accepted. Pod fields guarded by
+  `${on ? x : oc_omit()}` (labels via `oc_merge`, `automountServiceAccountToken`, `volumes`,
+  `volumeMounts`) and `env` as `dyn(dependencies.toContainerEnvs()) + (on ? [...] : [])` pass admission.
+- **Unset renders byte-identically** to today's type, and a Deployment moved to such a release keeps
+  its generation (no roll).
+- **`serviceAccountName` alone must not be omitted:** server-side apply drops it, but the deprecated
+  `serviceAccount` keeps the old name, so the pods keep the identity's ServiceAccount. T001 rendered
+  `${on ? sa : "default"}`; **T007 replaced it** (RP-212): no live template sets the field, so
+  `"default"` gave every existing Deployment a new generation. The type sets both
+  `serviceAccountName` and `serviceAccount` while on, and omits both while off: applied together
+  they're owned by OpenChoreo's field manager, and omitting both cleared both, live
+  (`testdata/t007-upgrade.txt`, `t007-1-identity.txt`).
+- **A pre-036 release** accepts the property in its binding and silently ignores it, as with
+  `serendipSecretEnv`: the provider checks the release's type snapshot.
+- **T007, live with the real type:** the property's `env` as an array of `{name, value}` objects and
+  `labels` as a string map are accepted and render (`dyn([...]) + (cond ? [...] : [])` for the volumes
+  and mounts). The type update moved 9 bindings to new releases and rolled nothing.
+- **The secret-files class** is `secrets-store.csi.x-k8s.io/v1` `SecretProviderClass`, applied by
+  Serendip in the data-plane namespace (not rendered by OpenChoreo). Unit-tested in T007, live in T009.
+- **Re-check on an upgrade:** the deprecated `serviceAccount` behaviour (both fields cleared when
+  omitted), and the `oc_merge` and `dyn()` forms.

@@ -163,18 +163,73 @@ func TestClient_WriteSecret_SendsDataWrapper(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
 			t.Errorf("decode request body: %v", err)
 		}
-		w.WriteHeader(http.StatusOK)
+		w.Header().Set("Content-Type", "application/json")
+		// KV v2's answer to a write: the version it made, no value.
+		w.Write([]byte(`{"data":{"created_time":"2026-12-13T10:00:00Z","custom_metadata":null,"deletion_time":"","destroyed":false,"version":7}}`))
 	})
 
-	err := client.WriteSecret(context.Background(), "secret", "app/db", map[string]any{"password": "hunter2"})
+	version, err := client.WriteSecret(context.Background(), "secret", "app/db", map[string]any{"password": "hunter2"})
 	if err != nil {
 		t.Fatalf("WriteSecret() = %v", err)
+	}
+	if version != 7 {
+		t.Errorf("WriteSecret() version = %d, want 7", version)
 	}
 	if gotMethod != http.MethodPut || gotPath != "/v1/secret/data/app/db" {
 		t.Errorf("request = %s %s, want PUT /v1/secret/data/app/db", gotMethod, gotPath)
 	}
 	if gotBody.Data["password"] != "hunter2" {
 		t.Errorf("request body Data = %+v, want password=hunter2", gotBody.Data)
+	}
+}
+
+func TestClient_WriteSecret_EmptyAnswer_VersionUnknown(t *testing.T) {
+	client, _ := newTestServerClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	version, err := client.WriteSecret(context.Background(), "secret", "app/db", map[string]any{"k": "v"})
+	if err != nil || version != 0 {
+		t.Errorf("WriteSecret() = %d, %v, want 0, nil", version, err)
+	}
+}
+
+func TestClient_ReadSecretMetadata(t *testing.T) {
+	// The shape is OpenBao 2.7.1's, as read in T001
+	// (testdata/t001-6-workload-writes.txt).
+	tests := []struct {
+		name      string
+		status    int
+		body      string
+		wantFound bool
+		wantLive  int64
+	}{
+		{name: "current version live", status: 200, wantFound: true, wantLive: 2,
+			body: `{"data":{"current_version":2,"oldest_version":0,"custom_metadata":null,"versions":{"1":{"created_time":"t","deletion_time":"","destroyed":false},"2":{"created_time":"t","deletion_time":"","destroyed":false}}}}`},
+		{name: "current version deleted", status: 200, wantFound: true, wantLive: 0,
+			body: `{"data":{"current_version":2,"versions":{"1":{"deletion_time":"","destroyed":false},"2":{"deletion_time":"2026-12-13T10:00:00Z","destroyed":false}}}}`},
+		{name: "current version destroyed", status: 200, wantFound: true, wantLive: 0,
+			body: `{"data":{"current_version":1,"versions":{"1":{"deletion_time":"","destroyed":true}}}}`},
+		{name: "current version missing from the list", status: 200, wantFound: true, wantLive: 0,
+			body: `{"data":{"current_version":3,"versions":{"1":{"deletion_time":"","destroyed":false}}}}`},
+		{name: "never written", status: 404, wantFound: false, wantLive: 0, body: `{"errors":[]}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client, _ := newTestServerClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/v1/secret/metadata/app/db" {
+					t.Errorf("request = %s %s, want GET /v1/secret/metadata/app/db", r.Method, r.URL.Path)
+				}
+				w.WriteHeader(tt.status)
+				w.Write([]byte(tt.body))
+			})
+			meta, found, err := client.ReadSecretMetadata(context.Background(), "secret", "app/db")
+			if err != nil {
+				t.Fatalf("ReadSecretMetadata() = %v", err)
+			}
+			if found != tt.wantFound || meta.LiveVersion() != tt.wantLive {
+				t.Errorf("ReadSecretMetadata() found %v, live version %d; want %v, %d", found, meta.LiveVersion(), tt.wantFound, tt.wantLive)
+			}
+		})
 	}
 }
 

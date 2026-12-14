@@ -21,12 +21,20 @@ const secretsStatusTimeout = 10 * time.Second
 type secretsStatus struct {
 	Ready bool `json:"ready"`
 	reconcile.EncryptionReport
+	// PodAccessRestricted says that pods without a workload identity
+	// can't connect to the secrets store at all (spec 036 plan decision
+	// 7): the provider's network policy is in place and the network layer
+	// enforces policies. False when either isn't so or can't be read.
+	PodAccessRestricted bool `json:"podAccessRestricted"`
 }
 
 // secretsStatusHandler serves GET /v1/secrets/status. reporter is nil
-// without a Secrets capability.
+// without a Secrets capability; it may also be a
+// reconcile.PodAccessReporter. facts is the networking capability's
+// cached facts, nil without one.
 type secretsStatusHandler struct {
 	reporter reconcile.EncryptionReporter
+	facts    NetworkFactsFunc
 }
 
 func (h secretsStatusHandler) Register(mux Mux) {
@@ -58,10 +66,30 @@ func (h secretsStatusHandler) status(ctx context.Context) secretsStatus {
 		// ready stays true and the state is unknown. The cause can name
 		// cluster internals: it's logged, not answered.
 		log.Printf("api: read secrets encryption at rest (request %s): %v", audit.RequestIDFrom(ctx), err)
-		return secretsStatus{Ready: true, EncryptionReport: reconcile.EncryptionReport{
+		rep = reconcile.EncryptionReport{
 			State: reconcile.EncryptionAtRestUnknown, Reason: "CheckFailed",
 			Message: "the cluster couldn't be asked whether it encrypts Secrets at rest; retry later",
-		}}
+		}
 	}
-	return secretsStatus{Ready: true, EncryptionReport: rep}
+	return secretsStatus{Ready: true, EncryptionReport: rep, PodAccessRestricted: h.podAccessRestricted(ctx)}
+}
+
+// podAccessRestricted claims the restriction only when both halves are
+// known to hold: the provider's policy exists, and the network layer
+// enforces policies (constitution 6). A failed read is logged and
+// answers false.
+func (h secretsStatusHandler) podAccessRestricted(ctx context.Context) bool {
+	r, ok := h.reporter.(reconcile.PodAccessReporter)
+	if !ok || h.facts == nil {
+		return false
+	}
+	if f, read := h.facts(); !read || f.PolicyEnforcement != reconcile.PolicyEnforced {
+		return false
+	}
+	restricted, err := r.PodAccessRestricted(ctx)
+	if err != nil {
+		log.Printf("api: read secrets pod access (request %s): %v", audit.RequestIDFrom(ctx), err)
+		return false
+	}
+	return restricted
 }

@@ -21,6 +21,10 @@ const timeLayout = time.RFC3339Nano
 // same end state, and cheap at spec 001's scale. If edge-table writes
 // become a hot path at larger scale, a real diff would reduce write
 // volume, but that's not this spec's problem.
+//
+// "has-access-to" edges aren't declared by the resource: they follow its
+// role assignments (spec 036), kept by SyncAccessEdges, so they're left as
+// they are here.
 func SyncEdges(ctx context.Context, q Queryer, ref ResourceRef, ownerRefs []resource.OwnerRef, relationships []resource.Relationship) error {
 	if _, err := q.ExecContext(ctx,
 		`DELETE FROM edges WHERE edge_type = ? AND to_kind = ? AND to_id = ?`,
@@ -29,8 +33,8 @@ func SyncEdges(ctx context.Context, q Queryer, ref ResourceRef, ownerRefs []reso
 		return fmt.Errorf("graph: clear owns edges for %s %s: %w", ref.Kind, ref.ID, err)
 	}
 	if _, err := q.ExecContext(ctx,
-		`DELETE FROM edges WHERE edge_type != ? AND from_kind = ? AND from_id = ?`,
-		string(resource.EdgeOwns), string(ref.Kind), ref.ID,
+		`DELETE FROM edges WHERE edge_type NOT IN (?, ?) AND from_kind = ? AND from_id = ?`,
+		string(resource.EdgeOwns), string(resource.EdgeHasAccessTo), string(ref.Kind), ref.ID,
 	); err != nil {
 		return fmt.Errorf("graph: clear relationship edges for %s %s: %w", ref.Kind, ref.ID, err)
 	}
@@ -42,8 +46,31 @@ func SyncEdges(ctx context.Context, q Queryer, ref ResourceRef, ownerRefs []reso
 		}
 	}
 	for _, rel := range relationships {
+		if rel.Type == resource.EdgeHasAccessTo {
+			continue // kept by SyncAccessEdges only
+		}
 		target := ResourceRef{Kind: rel.TargetKind, ID: rel.TargetID}
 		if err := insertEdge(ctx, q, ref, target, rel.Type, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SyncAccessEdges makes from's "has-access-to" edges exactly one to each
+// of to (spec 036 plan decision 9): the scopes the role assignments of
+// from's workload identity cover. Called by core/store/sqlite in the
+// transaction that writes such an assignment.
+func SyncAccessEdges(ctx context.Context, q Queryer, from ResourceRef, to []ResourceRef) error {
+	if _, err := q.ExecContext(ctx,
+		`DELETE FROM edges WHERE edge_type = ? AND from_kind = ? AND from_id = ?`,
+		string(resource.EdgeHasAccessTo), string(from.Kind), from.ID,
+	); err != nil {
+		return fmt.Errorf("graph: clear access edges for %s %s: %w", from.Kind, from.ID, err)
+	}
+	now := time.Now().UTC().Format(timeLayout)
+	for _, t := range to {
+		if err := insertEdge(ctx, q, from, t, resource.EdgeHasAccessTo, now); err != nil {
 			return err
 		}
 	}

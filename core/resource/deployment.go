@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // KindDeployment is one Component, running in one Environment
@@ -26,6 +27,52 @@ type DeploymentSpec struct {
 	// Overrides are this Environment's own settings. Promoting a release
 	// into another Environment never carries them over.
 	Overrides DeploymentOverrides `json:"overrides,omitzero"`
+	// Identity gives the Deployment an identity of its own (spec 036): a
+	// workload principal that role assignments can name, and credentials
+	// its pods use with the Secrets capability. nil or None means none.
+	// Azure: a system-assigned managed identity, one per app and slot.
+	Identity *DeploymentIdentity `json:"identity,omitempty"`
+}
+
+// IdentityType is the kind of identity a Deployment has. Azure's values:
+// a user-assigned identity is a later spec (spec 036, Out).
+type IdentityType string
+
+const (
+	IdentityNone           IdentityType = "None"
+	IdentitySystemAssigned IdentityType = "SystemAssigned"
+)
+
+// DeploymentIdentity is the identity setting.
+type DeploymentIdentity struct {
+	Type IdentityType `json:"type"`
+}
+
+// IdentityOn reports whether s asks for an identity.
+func (s DeploymentSpec) IdentityOn() bool {
+	return s.Identity != nil && s.Identity.Type == IdentitySystemAssigned
+}
+
+// DeploymentIdentityStatus is the identity Serendip made. PrincipalID is
+// the workload principal's ID, set by the server in the same write that
+// turns the identity on, and kept after it's turned off until the
+// reconciler has removed everything the identity had (spec 036 plan
+// decisions 1 and 8). Turning it on again makes a new ID.
+type DeploymentIdentityStatus struct {
+	PrincipalID string `json:"principalId,omitempty"`
+	// PlatformIdentity is the platform's name for who the pods run as
+	// (for example a service account), shown for operators. Opaque.
+	PlatformIdentity string `json:"platformIdentity,omitempty"`
+	// AccessVersion is a hash of the grants the Secrets capability was
+	// last given: metadata only.
+	AccessVersion string `json:"accessVersion,omitempty"`
+}
+
+// SecretFilesStatus is about the Deployment's secret files.
+type SecretFilesStatus struct {
+	// ValueChangedAt is when a value of a Secret the files name last
+	// changed; files refresh within the secret-files package's bound.
+	ValueChangedAt *time.Time `json:"valueChangedAt,omitempty"`
 }
 
 // DeploymentOverrides is what differs in one Environment for the same
@@ -43,6 +90,9 @@ type DeploymentOverrides struct {
 	// SecretEnv sets or replaces secret variables for this Environment
 	// (spec 026), by variable name.
 	SecretEnv []ComponentSecretEnv `json:"secretEnv,omitempty"`
+	// SecretFiles replaces or adds secret files for this Environment, by
+	// name, and may move their directory (spec 036).
+	SecretFiles *SecretFiles `json:"secretFiles,omitempty"`
 }
 
 // DeploymentStatus is what the platform reports for the Deployment.
@@ -58,6 +108,9 @@ type DeploymentStatus struct {
 	// workload was last given (resource.SecretEnvVersion): metadata only,
 	// never a value. Empty without secret variables.
 	SecretEnvVersion string `json:"secretEnvVersion,omitempty"`
+	// Identity is the identity Serendip made (spec 036); nil without one.
+	Identity    *DeploymentIdentityStatus `json:"identity,omitempty"`
+	SecretFiles *SecretFilesStatus        `json:"secretFiles,omitempty"`
 }
 
 // MaxDeploymentHistory bounds DeploymentStatus.History.
@@ -126,7 +179,7 @@ type Deployment = Resource[DeploymentSpec, DeploymentStatus]
 // name (spec 026). They're derived from its spec so the graph's dependents
 // and blast radius include it.
 func DeploymentRelationships(spec DeploymentSpec) []Relationship {
-	return secretEdges([]Relationship{{Type: EdgeDependsOn, TargetKind: KindComponent, TargetID: spec.Component}}, spec.Overrides.SecretEnv)
+	return secretEdges([]Relationship{{Type: EdgeDependsOn, TargetKind: KindComponent, TargetID: spec.Component}}, spec.Overrides.SecretEnv, spec.Overrides.SecretFiles)
 }
 
 // GoesWithDependency lists the depends-on edges a delete follows as if
@@ -183,6 +236,12 @@ func ValidateDeploymentSpec(s DeploymentSpec) error {
 	}
 	if err := validateOverridesSecretEnv(o); err != nil {
 		return err
+	}
+	if err := ValidateSecretFiles("overrides.secretFiles", o.SecretFiles); err != nil {
+		return err
+	}
+	if id := s.Identity; id != nil && id.Type != IdentityNone && id.Type != IdentitySystemAssigned {
+		return fmt.Errorf("%w: identity.type %q: must be SystemAssigned or None", ErrValidation, id.Type)
 	}
 	for name := range o.Traits {
 		if len(name) > maxTraitInstanceLn || !dnsLabelRE.MatchString(name) {

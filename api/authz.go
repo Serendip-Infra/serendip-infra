@@ -276,7 +276,11 @@ func routeTable() map[string]rule {
 		"GET /v1/components/{id}/dependencies": {action: action(resource.KindComponent, "read"), target: targetResource, kind: resource.KindComponent},
 		"GET /v1/applications/{id}/topology":   {action: action(resource.KindApplication, "read"), target: targetResource, kind: resource.KindApplication},
 		"GET /v1/packages":                     {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
+		"GET /v1/packages/{name}":              {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
 		"GET /v1/platform":                     {action: policy.Action{Name: policy.ActionPlatformRead}, target: targetRoot},
+		// A package's settings (spec 036) are its ProviderInstance's: written
+		// as installing it is, at "/".
+		"PUT /v1/packages/{name}": {action: action(resource.KindProviderInstance, "write"), target: targetRoot, kind: resource.KindProviderInstance},
 		// What a Component can be configured with (spec 020).
 		"GET /v1/components/{id}/schemas": {action: action(resource.KindComponent, "read"), target: targetResource, kind: resource.KindComponent},
 		// What a Deployment runs as, and its logs, read live (spec 020);
@@ -318,9 +322,19 @@ func routeTable() map[string]rule {
 
 		"POST /v1/secrets/{id}/value": {action: policy.Action{Name: "serendip/secrets/value/write", Data: true}, target: targetResource, kind: resource.KindSecret},
 		"GET /v1/secrets/{id}/value":  {action: policy.Action{Name: "serendip/secrets/value/read", Data: true}, target: targetResource, kind: resource.KindSecret},
+		// A Secret's access log (spec 036): the audit's entries are logs,
+		// so they need the logs action (Log Reader), as Key Vault's
+		// diagnostic logs need Log Analytics Reader.
+		"GET /v1/secrets/{id}/accesslog": {action: policy.Action{Name: policy.ActionComponentLogsRead}, target: targetResource, kind: resource.KindSecret},
 		// Platform-wide: whether the cluster encrypts Secrets at rest
 		// (spec 026). It names no Secret and no value.
 		"GET /v1/secrets/status": {action: action(resource.KindSecret, "read"), target: targetRoot},
+		// The Secrets capability's settings (spec 036): a singleton at "/",
+		// written only by an Owner there, as Contributor's NotActions hold
+		// the write back and Secrets Officer's serendip/secrets/* doesn't
+		// reach it.
+		"GET /v1/secrets/settings": {action: policy.Action{Name: policy.ActionSecretsSettingsRead}, target: targetRoot},
+		"PUT /v1/secrets/settings": {action: policy.Action{Name: policy.ActionSecretsSettingsWrite}, target: targetRoot},
 	}
 	maps.Copy(t, alertingRoutes())
 	maps.Copy(t, templateRoutes())

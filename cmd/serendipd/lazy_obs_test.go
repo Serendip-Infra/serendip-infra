@@ -84,3 +84,29 @@ func TestLazyObservability_Usage(t *testing.T) {
 		t.Errorf("use: %v %v", u, err)
 	}
 }
+
+// obsPlatform reads the platform's own logs.
+type obsPlatform struct{ obsOnly }
+
+func (obsPlatform) SearchPlatformLogs(_ context.Context, src reconcile.PlatformLogSource, _ reconcile.LogQuery) (reconcile.LogPage, error) {
+	return reconcile.LogPage{Lines: []reconcile.StoredLogLine{{Instance: src.Instance}}}, nil
+}
+
+// The lazy handle forwards the platform's own logs (spec 036 T011): not
+// ready before it's set, not collected by a provider without them.
+func TestLazyObservability_PlatformLogs(t *testing.T) {
+	ctx := context.Background()
+	src := reconcile.PlatformLogSource{Instance: "pod-0"}
+	var l lazyObservability
+	if _, err := l.SearchPlatformLogs(ctx, src, reconcile.LogQuery{}); !errors.Is(err, reconcile.ErrProviderNotReady) {
+		t.Errorf("unset: %v", err)
+	}
+	l.set(obsOnly{})
+	if _, err := l.SearchPlatformLogs(ctx, src, reconcile.LogQuery{}); !errors.Is(err, reconcile.ErrNotCollected) {
+		t.Errorf("without a searcher: %v", err)
+	}
+	l.set(obsPlatform{})
+	if p, err := l.SearchPlatformLogs(ctx, src, reconcile.LogQuery{}); err != nil || len(p.Lines) != 1 || p.Lines[0].Instance != "pod-0" {
+		t.Errorf("forwarded: %+v %v", p, err)
+	}
+}

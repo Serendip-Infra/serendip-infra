@@ -68,6 +68,11 @@ func ValidateComponentSecretEnv(s ComponentSpec) error {
 	if err := ValidateSecretEnv("secretEnv", s.SecretEnv); err != nil {
 		return err
 	}
+	// Secret files (spec 036) are checked here too, so every caller of
+	// the Component's secret checks (the API, templates) covers them.
+	if err := ValidateSecretFiles("secretFiles", s.SecretFiles); err != nil {
+		return err
+	}
 	for i, e := range s.SecretEnv {
 		at := fmt.Sprintf("secretEnv[%d].env", i)
 		if _, clash := s.Env[e.Env]; clash {
@@ -170,15 +175,22 @@ func SecretEnvVersion(merged []ComponentSecretEnv, written map[string]time.Time)
 }
 
 // secretEdges replaces rels' depends-on edges to Secrets with one for each
-// Secret list names: the server owns those edges.
-func secretEdges(rels []Relationship, list []ComponentSecretEnv) []Relationship {
+// Secret that list's variables or files' files name (spec 036): the
+// server owns those edges.
+func secretEdges(rels []Relationship, list []ComponentSecretEnv, files *SecretFiles) []Relationship {
 	var out []Relationship
 	for _, r := range rels {
 		if r.Type != EdgeDependsOn || r.TargetKind != KindSecret {
 			out = append(out, r)
 		}
 	}
-	for _, id := range SecretEnvSecretIDs(list) {
+	ids := SecretEnvSecretIDs(list)
+	for _, id := range SecretFilesSecretIDs(files) {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	for _, id := range ids {
 		out = append(out, Relationship{Type: EdgeDependsOn, TargetKind: KindSecret, TargetID: id})
 	}
 	return out

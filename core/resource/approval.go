@@ -127,6 +127,11 @@ type ApprovalRef struct {
 	// lives at its path). Set by the store when it deletes; never returned
 	// by the API.
 	LastSpec json.RawMessage `json:"lastSpec,omitempty"`
+	// PrincipalID is the workload principal the resource held as it was
+	// deleted (a Deployment's identity, spec 036): its clean-up removes
+	// what the identity was given, and the ID lived in its status. Set by
+	// the store; never returned by the API.
+	PrincipalID string `json:"principalId,omitempty"`
 	// CleanedUp is set once the clean-up for this ref's kind succeeded.
 	// Kinds without a clean-up never set it.
 	CleanedUp bool `json:"cleanedUp,omitempty"`

@@ -73,6 +73,26 @@ type PackageUsage interface {
 	Usage(ctx context.Context) (DiskUsage, error)
 }
 
+// PackageSettings is optional on a PackageInstaller whose package takes
+// settings (specs/036 plan decision 6: the secret-files package's
+// refresh). Settings checks raw, a ProviderInstance's spec.settings (empty
+// means none set), and returns the settings in effect: raw with its
+// defaults filled in. An error says what's wrong, for a 422. Install reads
+// its settings from the instance it's given, and changing them changes
+// what it applies, so the next reconcile applies them again.
+type PackageSettings interface {
+	Settings(raw json.RawMessage) (json.RawMessage, error)
+}
+
+// PackageUser is a resource that uses a package, so the package can't be
+// removed while it exists (specs/036 plan decision 6: the Deployments
+// with secret files). Name is how a person knows it.
+type PackageUser struct {
+	Kind resource.Kind `json:"kind"`
+	ID   string        `json:"id"`
+	Name string        `json:"name"`
+}
+
 // Package is one installable package: the provider that offers an
 // optional capability.
 type Package struct {
@@ -97,6 +117,72 @@ type Package struct {
 	// isn't offered: it can't be installed, and the list says why. An
 	// installed package isn't removed when it stops fitting.
 	Fits func(ctx context.Context) error `json:"-"`
+	// Users, when set, lists what uses the package now, read through q.
+	// The package's removal is refused while any exist: RemovalGuard reads
+	// them in the delete's own transaction. The after-GA on-demand mode
+	// reads the same list. nil: nothing depends on the package.
+	Users func(ctx context.Context, q graph.Queryer) ([]PackageUser, error) `json:"-"`
+}
+
+// maxUsersNamed bounds how many users a refusal names.
+const maxUsersNamed = 5
+
+// RemovalGuard refuses deleting a ProviderInstance whose package has
+// users, naming them, with an error wrapping store.ErrInUse (409). The
+// store runs it in the delete's own transaction, given that transaction
+// and the instance's spec as stored, so a use written meanwhile can't slip
+// past it (specs/036 plan decision 6). A spec it can't read is let
+// through: which package it installed is unknown, and the uninstall still
+// waits for pods that mount what it serves.
+func (c Catalogue) RemovalGuard() func(ctx context.Context, q graph.Queryer, id string, spec json.RawMessage) error {
+	return func(ctx context.Context, q graph.Queryer, _ string, raw json.RawMessage) error {
+		var spec resource.ProviderInstanceSpec
+		if json.Unmarshal(raw, &spec) != nil {
+			return nil
+		}
+		p, ok := c[spec.ProviderID]
+		if !ok || p.Users == nil {
+			return nil
+		}
+		users, err := p.Users(ctx, q)
+		if err != nil {
+			return fmt.Errorf("list package %s's users: %w", p.Provider, err)
+		}
+		if len(users) == 0 {
+			return nil
+		}
+		return fmt.Errorf("%w: package %s is used by %s; remove that use first", store.ErrInUse, p.Provider, describeUsers(users))
+	}
+}
+
+// describeUsers names up to maxUsersNamed users, and counts the rest.
+func describeUsers(users []PackageUser) string {
+	names := make([]string, 0, maxUsersNamed)
+	for i, u := range users {
+		if i == maxUsersNamed {
+			break
+		}
+		names = append(names, fmt.Sprintf("%s %s (%s)", u.Kind, u.Name, u.ID))
+	}
+	out := strings.Join(names, ", ")
+	if more := len(users) - len(names); more > 0 {
+		out += fmt.Sprintf(" and %d more", more)
+	}
+	return out
+}
+
+// EffectiveSettings is the settings spec gives p, with p's defaults
+// filled in, or nil for a package that takes none. A package that takes
+// none refuses any.
+func (p Package) EffectiveSettings(raw json.RawMessage) (json.RawMessage, error) {
+	s, ok := p.Installer.(PackageSettings)
+	if !ok {
+		if len(raw) > 0 && string(raw) != "null" {
+			return nil, fmt.Errorf("package %s takes no settings", p.Provider)
+		}
+		return nil, nil
+	}
+	return s.Settings(raw)
 }
 
 // BuiltInAlertRule is a rule a package keeps: created, owned by its
@@ -172,6 +258,9 @@ func (c Catalogue) Validate(spec resource.ProviderInstanceSpec) error {
 	}
 	if err := p.Installable(); err != nil {
 		return fmt.Errorf("%w: providerId: %v", resource.ErrValidation, err)
+	}
+	if _, err := p.EffectiveSettings(spec.Settings); err != nil {
+		return fmt.Errorf("%w: settings: %v", resource.ErrValidation, err)
 	}
 	return nil
 }

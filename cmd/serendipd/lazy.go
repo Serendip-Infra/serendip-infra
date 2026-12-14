@@ -149,6 +149,51 @@ func (l *lazySecrets) Delete(ctx context.Context, sec resource.Secret) error {
 	return p.Delete(ctx, sec)
 }
 
+var _ reconcile.SecretValueVersioner = (*lazySecrets)(nil)
+
+// ValueVersion forwards to the provider's value versions (spec 036), or
+// answers ErrValueVersionsUnsupported, so the reconciler checks with
+// Exists instead.
+func (l *lazySecrets) ValueVersion(ctx context.Context, sec resource.Secret) (int64, error) {
+	p, err := l.get()
+	if err != nil {
+		return 0, err
+	}
+	vv, ok := p.(reconcile.SecretValueVersioner)
+	if !ok {
+		return 0, reconcile.ErrValueVersionsUnsupported
+	}
+	return vv.ValueVersion(ctx, sec)
+}
+
+// WriteValueVersioned forwards to the provider's versioned write, or
+// writes plainly with the version unknown (0).
+func (l *lazySecrets) WriteValueVersioned(ctx context.Context, sec resource.Secret, value map[string]any) (int64, error) {
+	p, err := l.get()
+	if err != nil {
+		return 0, err
+	}
+	if vv, ok := p.(reconcile.SecretValueVersioner); ok {
+		return vv.WriteValueVersioned(ctx, sec, value)
+	}
+	return 0, p.WriteValue(ctx, sec, value)
+}
+
+var _ reconcile.SecretLocator = (*lazySecrets)(nil)
+
+// ProviderPath forwards to the provider's locator (spec 036), and is ""
+// while the provider isn't set up or has none.
+func (l *lazySecrets) ProviderPath(sec resource.Secret) string {
+	p, err := l.get()
+	if err != nil {
+		return ""
+	}
+	if loc, ok := p.(reconcile.SecretLocator); ok {
+		return loc.ProviderPath(sec)
+	}
+	return ""
+}
+
 var _ reconcile.EncryptionReporter = (*lazySecrets)(nil)
 
 // EncryptionAtRest forwards to the provider's optional report (spec 026),
@@ -162,6 +207,142 @@ func (l *lazySecrets) EncryptionAtRest(ctx context.Context) (reconcile.Encryptio
 		return r.EncryptionAtRest(ctx)
 	}
 	return reconcile.EncryptionNotReported(), nil
+}
+
+var _ reconcile.PodAccessReporter = (*lazySecrets)(nil)
+
+// PodAccessRestricted forwards the optional report (spec 036 plan
+// decision 7), and answers false for a provider that has none.
+func (l *lazySecrets) PodAccessRestricted(ctx context.Context) (bool, error) {
+	p, err := l.get()
+	if err != nil {
+		return false, err
+	}
+	if r, ok := p.(reconcile.PodAccessReporter); ok {
+		return r.PodAccessRestricted(ctx)
+	}
+	return false, nil
+}
+
+var _ reconcile.WorkloadAccessProvider = (*lazySecrets)(nil)
+
+// workloadAccess is the provider's workload access (spec 036), or
+// ErrIdentityUnsupported for a provider without it.
+func (l *lazySecrets) workloadAccess() (reconcile.WorkloadAccessProvider, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	wa, ok := p.(reconcile.WorkloadAccessProvider)
+	if !ok {
+		return nil, reconcile.ErrIdentityUnsupported
+	}
+	return wa, nil
+}
+
+func (l *lazySecrets) EnsureWorkloadAccess(ctx context.Context, a reconcile.WorkloadAccess) error {
+	wa, err := l.workloadAccess()
+	if err != nil {
+		return err
+	}
+	return wa.EnsureWorkloadAccess(ctx, a)
+}
+
+func (l *lazySecrets) DeleteWorkloadAccess(ctx context.Context, principalID string) error {
+	wa, err := l.workloadAccess()
+	if err != nil {
+		return err
+	}
+	return wa.DeleteWorkloadAccess(ctx, principalID)
+}
+
+func (l *lazySecrets) SignIn(ctx context.Context, a reconcile.WorkloadAccess) (reconcile.SignIn, error) {
+	wa, err := l.workloadAccess()
+	if err != nil {
+		return reconcile.SignIn{}, err
+	}
+	return wa.SignIn(ctx, a)
+}
+
+var (
+	_ reconcile.WorkloadAuditor     = (*lazySecrets)(nil)
+	_ reconcile.SecretWriterAuditor = (*lazySecrets)(nil)
+	_ reconcile.SecretAuditReader   = (*lazySecrets)(nil)
+)
+
+// SetWorkloadAudit forwards to the provider's audit (spec 036), or
+// answers ErrWorkloadAuditUnsupported for a provider without one.
+func (l *lazySecrets) SetWorkloadAudit(ctx context.Context, on bool) error {
+	p, err := l.get()
+	if err != nil {
+		return err
+	}
+	a, ok := p.(reconcile.WorkloadAuditor)
+	if !ok {
+		return reconcile.ErrWorkloadAuditUnsupported
+	}
+	return a.SetWorkloadAudit(ctx, on)
+}
+
+// AuditedWriter forwards to the provider's audit (spec 036); a provider
+// without one finds nothing.
+func (l *lazySecrets) AuditedWriter(ctx context.Context, sec resource.Secret, version int64) (reconcile.AuditedWriter, error) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.AuditedWriter{}, err
+	}
+	a, ok := p.(reconcile.SecretWriterAuditor)
+	if !ok {
+		return reconcile.AuditedWriter{}, nil
+	}
+	return a.AuditedWriter(ctx, sec, version)
+}
+
+// errNoSecretsAudit answers a Secrets provider that keeps no audit.
+var errNoSecretsAudit = fmt.Errorf("%w: %w", reconcile.ErrNotCollected, reconcile.ErrWorkloadAuditUnsupported)
+
+// AuditLogSource forwards to the provider's audit (spec 036), or answers
+// ErrNotCollected.
+func (l *lazySecrets) AuditLogSource(sec resource.Secret) (reconcile.PlatformLogSource, error) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.PlatformLogSource{}, err
+	}
+	a, ok := p.(reconcile.SecretAuditReader)
+	if !ok {
+		return reconcile.PlatformLogSource{}, errNoSecretsAudit
+	}
+	return a.AuditLogSource(sec)
+}
+
+// AuditEntry forwards to the provider's audit (spec 036); without one, no
+// line is an entry.
+func (l *lazySecrets) AuditEntry(sec resource.Secret, line string) (reconcile.SecretAccessEntry, bool) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.SecretAccessEntry{}, false
+	}
+	a, ok := p.(reconcile.SecretAuditReader)
+	if !ok {
+		return reconcile.SecretAccessEntry{}, false
+	}
+	return a.AuditEntry(sec, line)
+}
+
+var _ reconcile.SecretFilesSourcer = (*lazySecrets)(nil)
+
+// SecretFilesSource forwards to the provider's secret-files source (spec
+// 036), or answers ErrIdentityUnsupported for a provider without one.
+func (l *lazySecrets) SecretFilesSource(ctx context.Context, a reconcile.WorkloadAccess, files []reconcile.SecretFileRef) (reconcile.MountSource, error) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.MountSource{}, err
+	}
+	fs, ok := p.(reconcile.SecretFilesSourcer)
+	if !ok {
+		return reconcile.MountSource{}, reconcile.ErrIdentityUnsupported
+	}
+	return fs.SecretFilesSource(ctx, a, files)
 }
 
 type lazyPlatform struct {
@@ -273,12 +454,12 @@ func (l *lazyDeployments) CreateRelease(ctx context.Context, comp resource.Compo
 	return p.CreateRelease(ctx, comp)
 }
 
-func (l *lazyDeployments) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, secretEnvVersion string) (reconcile.DeploymentObservation, error) {
+func (l *lazyDeployments) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
 	p, err := l.get()
 	if err != nil {
 		return reconcile.DeploymentObservation{}, err
 	}
-	return p.Deploy(ctx, app, comp, env, d, secretEnvVersion)
+	return p.Deploy(ctx, app, comp, env, d, extras)
 }
 
 // SecretEnvVersion and WriteSecretEnv forward to the platform's secret
@@ -313,6 +494,46 @@ func (l *lazyDeployments) Undeploy(ctx context.Context, d resource.Deployment) e
 		return err
 	}
 	return p.Undeploy(ctx, d)
+}
+
+var _ reconcile.IdentityProvider = (*lazyDeployments)(nil)
+
+// identity is the platform's pod identity (spec 036), or
+// ErrIdentityUnsupported for a platform without it.
+func (l *lazyDeployments) identity() (reconcile.IdentityProvider, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	ip, ok := p.(reconcile.IdentityProvider)
+	if !ok {
+		return nil, reconcile.ErrIdentityUnsupported
+	}
+	return ip, nil
+}
+
+func (l *lazyDeployments) EnsureIdentity(ctx context.Context, comp resource.Component, env resource.Environment, d resource.Deployment, caCert string) (reconcile.PlatformIdentity, error) {
+	ip, err := l.identity()
+	if err != nil {
+		return reconcile.PlatformIdentity{}, err
+	}
+	return ip.EnsureIdentity(ctx, comp, env, d, caCert)
+}
+
+func (l *lazyDeployments) DeleteIdentity(ctx context.Context, comp resource.Component, d resource.Deployment) error {
+	ip, err := l.identity()
+	if err != nil {
+		return err
+	}
+	return ip.DeleteIdentity(ctx, comp, d)
+}
+
+func (l *lazyDeployments) EnsureSecretFiles(ctx context.Context, comp resource.Component, env resource.Environment, d resource.Deployment, files *reconcile.PodSecretFiles) error {
+	ip, err := l.identity()
+	if err != nil {
+		return err
+	}
+	return ip.EnsureSecretFiles(ctx, comp, env, d, files)
 }
 
 // lazyRuntime is the platform's RuntimeProvider (spec 020), set with
@@ -522,6 +743,24 @@ func (l *lazyObservability) Traffic(ctx context.Context, targets []reconcile.Log
 		return nil, errNoTraffic
 	}
 	return tr.Traffic(ctx, targets, from, to)
+}
+
+var _ reconcile.PlatformLogSearcher = (*lazyObservability)(nil)
+
+// errNoPlatformLogs answers an observability package that can't read the
+// platform's own logs.
+var errNoPlatformLogs = fmt.Errorf("%w: the observability package doesn't read the platform's own logs", reconcile.ErrNotCollected)
+
+func (l *lazyObservability) SearchPlatformLogs(ctx context.Context, src reconcile.PlatformLogSource, q reconcile.LogQuery) (reconcile.LogPage, error) {
+	p, err := l.get()
+	if err != nil {
+		return reconcile.LogPage{}, err
+	}
+	s, ok := p.(reconcile.PlatformLogSearcher)
+	if !ok {
+		return reconcile.LogPage{}, errNoPlatformLogs
+	}
+	return s.SearchPlatformLogs(ctx, src, q)
 }
 
 func (l *lazyObservability) UsageByWorkload(ctx context.Context, keys []reconcile.WorkloadKey, from, to time.Time) (map[reconcile.WorkloadKey]cost.Quantities, error) {

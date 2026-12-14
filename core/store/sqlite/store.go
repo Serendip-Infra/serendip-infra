@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +54,24 @@ type Store[S, St any] struct {
 	uniqueKey func(resource.Resource[S, St]) string // nil is valid: rows have no key
 	// keyRequired refuses a row whose unique key is empty (SetKeyRequired).
 	keyRequired bool
+	// deleteGuard, when set, can refuse a delete (SetDeleteGuard).
+	deleteGuard DeleteGuard
+}
+
+// DeleteGuard can refuse deleting a resource that something still uses
+// where no edge shows it (spec 036: a package's users). It's given the
+// delete's own transaction, the resource's ID and its spec as stored; an
+// error wrapping store.ErrInUse answers 409. SQLite has one connection, so
+// it must read through q, never the *sql.DB.
+type DeleteGuard func(ctx context.Context, q graph.Queryer, id string, spec json.RawMessage) error
+
+// SetDeleteGuard makes Delete run g on its target, in its transaction,
+// before removing anything. Only the target: a guarded kind isn't removed
+// by a cascade from an owner (a ProviderInstance has none). Each store
+// that deletes the kind needs it, the approval executor's too.
+func (s *Store[S, St]) SetDeleteGuard(g DeleteGuard) *Store[S, St] {
+	s.deleteGuard = g
+	return s
 }
 
 // NewStore returns a Store scoped to one resource kind, e.g.
@@ -305,6 +324,9 @@ func (s *Store[S, St]) createTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 	if err := graph.SyncEdges(ctx, tx, ref, r.Metadata.OwnerRefs, r.Metadata.Relationships); err != nil {
 		return fail(err)
 	}
+	if err := s.syncAccess(ctx, tx, r.Spec); err != nil {
+		return fail(err)
+	}
 
 	afterJSON, err := json.Marshal(r)
 	if err != nil {
@@ -448,6 +470,9 @@ func (s *Store[S, St]) updateTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 	if err := graph.SyncEdges(ctx, tx, ref, r.Metadata.OwnerRefs, r.Metadata.Relationships); err != nil {
 		return fail(err)
 	}
+	if err := s.syncAccess(ctx, tx, before.Spec, r.Spec); err != nil {
+		return fail(err)
+	}
 
 	after, err := scanResource[S, St](tx.QueryRowContext(ctx, `
 		SELECT id, name, labels, owner_refs, relationships, spec, status,
@@ -527,6 +552,15 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 			return fmt.Errorf("%w: %s %s: %s", store.ErrInUse, s.kind, before.Metadata.Name, why)
 		}
 	}
+	if s.deleteGuard != nil {
+		spec, err := json.Marshal(before.Spec)
+		if err != nil {
+			return fmt.Errorf("sqlite: delete %s %s: marshal spec: %w", s.kind, resourceID, err)
+		}
+		if err := s.deleteGuard(ctx, tx, resourceID, spec); err != nil {
+			return err
+		}
+	}
 	if err := checkReviewed(ctx, tx, intent, ref, before.Metadata.ResourceVersion); err != nil {
 		return err
 	}
@@ -563,6 +597,9 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	if err := graph.DeleteEdgesFor(ctx, tx, ref); err != nil {
 		return err
 	}
+	if err := s.syncAccess(ctx, tx, before.Spec); err != nil {
+		return err
+	}
 
 	now := time.Now().UTC()
 	if err := writeAudit(ctx, tx, audit.Record{
@@ -587,7 +624,7 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	if err != nil {
 		return fmt.Errorf("sqlite: marshal deleted spec: %w", err)
 	}
-	removed := append([]removedRow{{ref: ref, name: before.Metadata.Name, spec: targetSpec}}, cascaded...)
+	removed := append([]removedRow{{ref: ref, name: before.Metadata.Name, spec: targetSpec, principal: heldPrincipal(beforeJSON)}}, cascaded...)
 	if err := supersedeUndeployed(ctx, tx, removed, now); err != nil {
 		return err
 	}
@@ -604,6 +641,28 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	}
 	s.publish(event.EventDeleted, resourceID, actor, now)
 	s.publishKind(approvalEvent.Type, approvalEvent.Kind, approvalEvent.ID, approvalEvent.Actor, now)
+	return nil
+}
+
+// syncAccess keeps the "has-access-to" edges of each workload principal a
+// role assignment write names (spec 036 plan decision 9), in the write's
+// transaction: specs are the assignment before and after. Other kinds
+// have none.
+func (s *Store[S, St]) syncAccess(ctx context.Context, tx *sql.Tx, specs ...S) error {
+	if s.kind != resource.KindRoleAssignment {
+		return nil
+	}
+	var done []string
+	for _, sp := range specs {
+		a, ok := any(sp).(resource.RoleAssignmentSpec)
+		if !ok || a.Principal.Type != resource.PrincipalWorkload || slices.Contains(done, a.Principal.ID) {
+			continue
+		}
+		done = append(done, a.Principal.ID)
+		if err := syncWorkloadAccess(ctx, tx, a.Principal.ID); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -711,7 +770,7 @@ func cascadeDeleteChild(ctx context.Context, tx *sql.Tx, ref graph.ResourceRef, 
 	if err := graph.DeleteEdgesFor(ctx, tx, ref); err != nil {
 		return err
 	}
-	*deleted = append(*deleted, removedRow{ref: ref, name: name, spec: spec})
+	*deleted = append(*deleted, removedRow{ref: ref, name: name, spec: spec, principal: heldPrincipal(beforeJSON)})
 	visited[ref] = true
 
 	return writeAudit(ctx, tx, audit.Record{

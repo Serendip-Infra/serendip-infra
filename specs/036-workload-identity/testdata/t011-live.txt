@@ -1,0 +1,118 @@
+T011 live, criterion 16 (2026-12-13, serendip-t018, OpenBao 2.7.1)
+
+== 1. Off by default (T010's build, no SecretsSettings record) ==
+checked at 2026-12-13T14:29:23Z
+ConfigMap keys: ['server.hcl']
+openbao log lines (24h): 59 | audit entries (lines starting {"time"): 0
+{
+  "metadata": {
+    "id": "",
+    "name": "",
+    "kind": "SecretsSettings",
+
+== 2. Turned on by the Owner (admin, Owner at /) ==
+at 2026-12-13T14:49:11Z
+spec: {'workloadAudit': True} rv: 1
+condition after ~53 s: True/Applied: the secrets store's audit is on
+OpenBao's log (non-audit lines):
+==> OpenBao reload triggered
+2026-12-13T14:50:04.280Z [INFO]  core: adding new audit device: path=workload/
+2026-12-13T14:50:04.368Z [INFO]  core: enabled audit backend: path=workload/ type=file
+2026-12-13T14:50:04.370Z [INFO]  audit: reloading file audit backend: path=workload/
+
+== 3. A pod's write and read of A, with the audit on ==
+start 2026-12-13T14:50:46Z
+W (Deployment 01a26f9b-d197-7507-a919-f9fba77b141f, principal 01a26f9b-d197-7506-8ca1-783c6d5a5e75, Secrets Officer on A): a write of a known test value (kept in a file, never printed)
+pod dp-openchoreo-co-app-63a8fbacc-env-5dc6a9c0-90b73cbf/cmp-3ef43c2b56-env-5dc6a9c0eb-c6763f8f-64f878589-ktkcc
+login as serendip-wl-01a26f9b-d197-7506-8ca1-783c6d5a5e75: HTTP 200
+  write (known value): HTTP 200 version=4 at 2026-12-13T14:50:48Z
+V (Deployment 01a26f9b-d239-772b-beac-69b246a090b2, principal 01a26f9b-d239-772a-aa57-d7a1f70a92ee, Secrets User on A): a read, then a refused write
+pod dp-openchoreo-co-app-63a8fbacc-env-5dc6a9c0-90b73cbf/cmp-e75b63f1c5-env-5dc6a9c0eb-222409ee-7786cccb77-n4v6n
+login as serendip-wl-01a26f9b-d239-772a-aa57-d7a1f70a92ee: HTTP 200
+  read: HTTP 200 value sha256=330a830a90f905d7f783812a35e7041c32724c3cd5275bf85eb32d38455044c9
+  write: HTTP 403 version= "1 error occurred:
+	* permission denied
+
+" at 2026-12-13T14:50:50Z
+
+OpenBao's log since the start, audit lines on A's paths (values shown only as their first 12 characters):
+audit lines in window: 58; lines holding the known value: 0 (of 58 log lines)
+2026-12-13T14:50:48.60143095Z request  update data     by=serendip-wl-01a26f9b-d197-7506-8ca1-783c6d5a5e75 version=- error='' request.data={'password': 'hmac-sha256:...'}
+2026-12-13T14:50:48.604386291Z response update data     by=serendip-wl-01a26f9b-d197-7506-8ca1-783c6d5a5e75 version=4 error='' request.data={'password': 'hmac-sha256:...'}
+2026-12-13T14:50:50.180018165Z request  read   data     by=serendip-wl-01a26f9b-d239-772a-aa57-d7a1f70a92ee version=- error='' request.data={}
+2026-12-13T14:50:50.180513398Z response read   data     by=serendip-wl-01a26f9b-d239-772a-aa57-d7a1f70a92ee version=- error='' request.data={}
+2026-12-13T14:50:50.581543683Z request  update data     by=serendip-wl-01a26f9b-d239-772a-aa57-d7a1f70a92ee version=- error='1 error occurred:\n\t* permission denied' request.data={'password': 'hmac-sha256:...'}
+2026-12-13T14:50:50.581645659Z response update data     by=serendip-wl-01a26f9b-d239-772a-aa57-d7a1f70a92ee version=- error='1 error occurred:\n\t* permission denied' request.data={'password': 'hmac-sha256:...'}
+2026-12-13T14:51:05.103106858Z request  read   metadata by=root version=- error='' request.data={}
+2026-12-13T14:51:05.103581537Z response read   metadata by=root version=- error='' request.data={}
+2026-12-13T14:51:05.216316555Z request  read   metadata by=root version=- error='' request.data={}
+2026-12-13T14:51:05.217002331Z response read   metadata by=root version=- error='' request.data={}
+2026-12-13T14:51:05.25032979Z request  read   data     by=root version=- error='' request.data={}
+2026-12-13T14:51:05.25090281Z response read   data     by=root version=- error='' request.data={}
+(the window's other audit lines are the two pods' sign-ins and Serendip's 30 s checks of other Secrets; the root reads of A at 14:51:05 are Serendip noticing W's write and delivering the new value to V's variable)
+V's read sha256 matches the known value's: True
+
+== 4. lastWrittenBy, read from the audit (plan decision 14) ==
+{'valueVersion': 4, 'lastSyncedAt': '2026-12-13T20:21:05.1143321+05:30', 'lastWrittenBy': {'type': 'workload', 'principalId': '01a26f9b-d197-7506-8ca1-783c6d5a5e75'}, 'providerPath': 'secret/data/01a26f9b-ce30-7e4f-b9b3-8f51a86fc9e6/t036h/a'}
+
+== 5. The access log (GET /v1/secrets/{id}/accesslog), read from OpenObserve ==
+-- t014-reader (Reader at /): no logs action
+403
+{"title":"forbidden","status":403,"detail":"missing serendip/components/logs/read at Secret/01a26f9b-ce30-7e4f-b9b3-8f51a86fc9e6","instance":"01a26fe3-9710-7693-acb1-fa174117ad04"}
+
+-- t023-logreader (Log Reader on another Project only)
+403
+{"title":"forbidden","status":403,"detail":"missing serendip/components/logs/read at Secret/01a26f9b-ce30-7e4f-b9b3-8f51a86fc9e6","instance":"01a26fe3-9902-752d-90c3-126b933e939b"}
+
+-- Log Reader on t036h given to t023-logreader (assignment 01a26fe3-bd62-7834-98e8-fe1ac2183383); the same call:
+200
+entries: 4 next: False truncated: False
+  2026-12-13T14:51:05.25090281Z read allowed {'type': 'serendip'}
+  2026-12-13T14:50:50.581645659Z write denied {'type': 'workload', 'principalId': '01a26f9b-d239-772a-aa57-d7a1f70a92ee', 'deployment': '01a26f9b-d239-772b-beac-69b246a090b2'}
+  2026-12-13T14:50:50.180513398Z read allowed {'type': 'workload', 'principalId': '01a26f9b-d239-772a-aa57-d7a1f70a92ee', 'deployment': '01a26f9b-d239-772b-beac-69b246a090b2'}
+  2026-12-13T14:50:48.604386291Z write allowed {'type': 'workload', 'principalId': '01a26f9b-d197-7506-8ca1-783c6d5a5e75', 'deployment': '01a26f9b-d197-7507-a919-f9fba77b141f'}
+holds the known value: 0
+-- OpenObserve directly (admin SQL), OpenBao's stored lines in the last 30 min:
+  answers on any of A's paths: [{'n': 9}]
+  lines holding the known value: [{'n': 0}]
+
+== 6. Changing the settings without Owner at / ==
+-- t014-contrib (Contributor on two Projects): PUT {workloadAudit:false}
+403
+{"title":"forbidden","status":403,"detail":"missing serendip/secretssettings/write at /","instance":"01a26fe4-374a-7da7-be8c-e60241ef8457"}
+
+-- t014-reader (Reader at /): PUT {workloadAudit:false}
+403
+{"title":"forbidden","status":403,"detail":"missing serendip/secretssettings/write at /","instance":"01a26fe4-391c-72d5-9e29-0e7bdf89b90b"}
+
+-- settings after: {'workloadAudit': True}
+-- audit_log rows for SecretsSettings since 14:40 UTC:
+  {'at': '2026-12-13T14:49:11.747721800Z', 'actor': 'person:admin', 'interface': 'cli (declared)', 'kind': 'SecretsSettings', 'resource_id': '01a26fe1-1543-7b03-aa77-eb9466e189b3', 'request_id': '01a26fe1-1543-72ec-a36a-546a2b6fa97f', 'policy_decision': 'allow: Owner (01a1bf8c-565c-7b31-b8d8-f371d7b23e58) at /'}
+  {'at': '2026-12-13T14:49:11.761267200Z', 'actor': 'system:reconciler', 'interface': 'reconcile', 'kind': 'SecretsSettings', 'resource_id': '01a26fe1-1543-7b03-aa77-eb9466e189b3', 'request_id': None, 'policy_decision': None}
+  {'at': '2026-12-13T14:49:11.847060500Z', 'actor': 'system:reconciler', 'interface': 'reconcile', 'kind': 'SecretsSettings', 'resource_id': '01a26fe1-1543-7b03-aa77-eb9466e189b3', 'request_id': None, 'policy_decision': None}
+  {'at': '2026-12-13T14:50:04.637918200Z', 'actor': 'system:reconciler', 'interface': 'reconcile', 'kind': 'SecretsSettings', 'resource_id': '01a26fe1-1543-7b03-aa77-eb9466e189b3', 'request_id': None, 'policy_decision': None}
+-- audit_log rows of the two refused PUTs (by request ID):
+  {'at': '2026-12-13T14:52:37.067929700Z', 'actor': 't014-contrib', 'interface': 'http', 'kind': '', 'resource_id': '', 'policy_decision': 'deny: missing serendip/secretssettings/write at /'}
+  {'at': '2026-12-13T14:52:37.532719800Z', 'actor': 't014-reader', 'interface': 'http', 'kind': '', 'resource_id': '', 'policy_decision': 'deny: missing serendip/secretssettings/write at /'}
+
+== 7. Turned off by the Owner ==
+at 2026-12-13T14:53:28Z
+spec: {'workloadAudit': False}
+condition: True/Applied: the secrets store's audit is off (at 14:53:33Z)
+ConfigMap keys: ['server.hcl']
+==> OpenBao reload triggered
+2026-12-13T14:53:30.215Z [INFO]  core: disabling removed audit device: path=workload/
+2026-12-13T14:53:30.223Z [INFO]  core: disabled audit backend: path=workload/
+-- after off: W writes, V reads (start 2026-12-13T14:53:45Z)
+pod dp-openchoreo-co-app-63a8fbacc-env-5dc6a9c0-90b73cbf/cmp-3ef43c2b56-env-5dc6a9c0eb-c6763f8f-64f878589-ktkcc
+login as serendip-wl-01a26f9b-d197-7506-8ca1-783c6d5a5e75: HTTP 200
+  write: HTTP 200 version=5  at 2026-12-13T14:53:47Z
+  written value sha256=38aeee3a6bd1cf8cfdf21f9a9d559f1dd3952653924e1e32b7515267fee02889
+pod dp-openchoreo-co-app-63a8fbacc-env-5dc6a9c0-90b73cbf/cmp-e75b63f1c5-env-5dc6a9c0eb-222409ee-85c5dd8fdb-6gj2p
+login as serendip-wl-01a26f9b-d239-772a-aa57-d7a1f70a92ee: HTTP 200
+  read: HTTP 200 value sha256=38aeee3a6bd1cf8cfdf21f9a9d559f1dd3952653924e1e32b7515267fee02889
+-- OpenBao's log since 2026-12-13T14:53:45Z (35 s later, past a resync):
+  log lines: 0 | audit entries: 0
+-- the access log as t023-logreader, since 2026-12-13T14:53:45Z:
+  entries: 0
+-- A's status: {'valueVersion': 5, 'lastWrittenBy': {'type': 'workload'}}

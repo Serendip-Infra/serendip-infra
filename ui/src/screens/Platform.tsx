@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { apiFetch, apiList } from "../api/client";
 import type { Environment, JSONSchema, NetworkFacts, Package, PlatformComponent, PlatformView, Project, ProviderInstance, Readiness, Requirements } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
+import { TextField } from "../components/Field";
 import { DeleteConfirm } from "../components/Delete";
 import { Guarded } from "../components/Guarded";
 import { RequestError } from "../components/RequestError";
@@ -18,9 +19,10 @@ import { action } from "../lib/permissions";
 import { orderEnvironments, promotionTargets } from "../lib/pipeline";
 import { navigate } from "../lib/router";
 import { schemaFields } from "../lib/schemaForm";
+import { fileRefresh, intervalShapeOK } from "../lib/secretFiles";
 import { formatAge } from "../lib/time";
 import { notAvailableReason, unavailableFor } from "../lib/networking";
-import { UpdatedLine } from "./common";
+import { Failure, UpdatedLine, useWrite } from "./common";
 import { NotAvailable } from "./Networking";
 import { splitUnavailable } from "./Observability";
 
@@ -260,8 +262,8 @@ export function PlatformPage() {
   );
 }
 
-/** Millicores as cores: "0.25 CPU cores". */
-const cores = (m: number) => `${Number((m / 1000).toFixed(2))} CPU cores`;
+/** Millicores as cores: "0.25 CPU cores", "0.002 CPU cores" (a small package's idle never reads 0). */
+const cores = (m: number) => `${Number((m / 1000).toFixed(3))} CPU cores`;
 
 /**
  * The package's measured cost in words (spec 022 plan decision 4). Only
@@ -302,7 +304,88 @@ export function diskWords(pkg: Package, now: Date): { stated?: string; inUse?: s
 
 const genericRemoval = "Removing it uninstalls it and deletes what it stored. Features that need it are greyed out again.";
 
-type Open = { kind: "install"; pkg: Package } | { kind: "remove"; pkg: Package; instance: ProviderInstance };
+type Open = { kind: "install"; pkg: Package } | { kind: "remove"; pkg: Package; instance: ProviderInstance } | { kind: "settings"; pkg: Package };
+
+/** What uses a package now (spec 036), for one whose removal waits for its users. */
+function usersWords(pkg: Package): string | undefined {
+  if (!pkg.users) return undefined;
+  if (pkg.users.length === 0) return "Nothing now";
+  return pkg.users.map((u) => `${u.name} (${u.kind})`).join(", ");
+}
+
+/** A package's settings in words: the file refresh (spec 036), or the settings as the API states them. */
+function settingsItems(pkg: Package, installed: boolean): Array<[string, React.ReactNode]> {
+  if (!pkg.settings) return [];
+  const note = installed ? "" : " (the defaults an install gets)";
+  const r = fileRefresh(pkg.settings);
+  if (r) {
+    return [
+      [
+        "File refresh",
+        r.enabled
+          ? `On: mounted files are read again every ${r.pollInterval}, so a changed value reaches them without a restart${note}.`
+          : `Off: a mounted file keeps its value until its pod restarts${note}.`,
+      ],
+    ];
+  }
+  return [["Settings", <span className="mono">{JSON.stringify(pkg.settings)}</span>]];
+}
+
+/**
+ * FileRefreshForm changes the secret-files package's refresh (spec 036
+ * plan decision 6; AKS: --enable-secret-rotation and
+ * --rotation-poll-interval). The server checks the interval's range.
+ */
+function FileRefreshForm({ pkg, onDone, onCancel }: { pkg: Package; onDone: () => void; onCancel: () => void }) {
+  const current = fileRefresh(pkg.settings) ?? { enabled: true, pollInterval: "2m" };
+  const [enabled, setEnabled] = useState(current.enabled);
+  const [interval, setInterval_] = useState(current.pollInterval);
+  const [submitted, setSubmitted] = useState(false);
+  const w = useWrite();
+  const path = `/v1/packages/${enc(pkg.provider)}`;
+  const body = { settings: { rotation: { enabled, pollInterval: interval.trim() } } };
+  const intervalError = submitted && !intervalShapeOK(interval) ? "A whole number of seconds, minutes or hours, such as 90s, 2m or 1h." : undefined;
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    setSubmitted(true);
+    if (!intervalShapeOK(interval)) return;
+    void w.run("PUT", path, body, onDone);
+  }
+  return (
+    <form className="panel form" onSubmit={submit} noValidate aria-label={`Settings of ${pkg.provider}`}>
+      <div className="field">
+        <label className="checkbox">
+          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} aria-describedby="refresh-hint" />
+          Refresh mounted files
+        </label>
+        <span id="refresh-hint" className="field-hint">
+          Off, a mounted file keeps its value until its pod restarts.
+        </span>
+      </div>
+      <TextField
+        id="refresh-interval"
+        label="Read values again every"
+        mono
+        hint="From 1m to 1h. A change reaches a file within the interval plus about 90s, the cluster's own refresh of the volume."
+        value={interval}
+        onChange={(e) => setInterval_(e.target.value)}
+        disabled={!enabled}
+        {...(intervalError ? { error: intervalError } : {})}
+      />
+      <p className="field-hint">Saving applies it again: the package's pods on each node restart, no workload does, and files already mounted stay.</p>
+      {w.failure && <Failure error={w.failure} what="The settings weren't saved." />}
+      <div className="form-actions">
+        <button type="submit" className="button button--primary" disabled={w.busy}>
+          {w.busy ? "Saving…" : "Save settings"}
+        </button>
+        <button type="button" className="button" onClick={onCancel} disabled={w.busy}>
+          Cancel
+        </button>
+      </div>
+      <ApiEquivalent request={{ method: "PUT", path, body }} />
+    </form>
+  );
+}
 
 /**
  * PackagesPage: the optional packages (spec 020), whether each is
@@ -375,6 +458,8 @@ export function PackagesPage() {
                   ...(disk.inUse ? [["Disk in use", disk.inUse] as [string, string]] : []),
                   ...(cost.source ? [["Measured", cost.source] as [string, string]] : []),
                   ...(pkg.requirements?.note ? [["How it fits", pkg.requirements.note] as [string, string]] : []),
+                  ...settingsItems(pkg, instance !== undefined),
+                  ...(usersWords(pkg) ? [["Used by", usersWords(pkg)!] as [string, string]] : []),
                   ["Removing it", pkg.removal ?? genericRemoval],
                   ...(readiness.data?.[pkg.capability]?.message ? [["Status", readiness.data[pkg.capability]!.message!] as [string, string]] : []),
                 ]}
@@ -406,8 +491,26 @@ export function PackagesPage() {
                 />
               )}
 
+              {open?.pkg.provider === pkg.provider && open.kind === "settings" && (
+                <FileRefreshForm
+                  pkg={pkg}
+                  onDone={() => {
+                    setOpen(undefined);
+                    packages.refresh();
+                  }}
+                  onCancel={() => setOpen(undefined)}
+                />
+              )}
+
               {!open && (
                 <div className="form-actions">
+                  {instance && fileRefresh(pkg.settings) && (
+                    <Guarded allowed={canInstall} label="Change settings" reason="Your roles don't allow changing packages.">
+                      <button type="button" className="button" onClick={() => setOpen({ kind: "settings", pkg })}>
+                        Change settings
+                      </button>
+                    </Guarded>
+                  )}
                   {instance ? (
                     <Guarded allowed={canRemove} label="Remove package" reason="Your roles don't allow removing packages.">
                       <button type="button" className="button" onClick={() => setOpen({ kind: "remove", pkg, instance })}>

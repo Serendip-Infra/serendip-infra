@@ -24,13 +24,24 @@ const (
 	ConfigMapName   = "openbao-config"
 	Image           = "quay.io/openbao/openbao:2.7.1"
 	ListenPort      = 8200
+
+	// ServiceAccountName is who OpenBao's pod runs as. Kubernetes auth
+	// reviews a workload's token with this account's own token (spec 036
+	// plan decision 4), so it holds TokenReviewBindingName.
+	ServiceAccountName = "openbao"
+	// TokenReviewBindingName binds ServiceAccountName to
+	// system:auth-delegator: TokenReview and SubjectAccessReview, nothing
+	// else.
+	TokenReviewBindingName = "serendip-openbao-tokenreview"
 )
 
 // serverConfigHCL is OpenBao's server config -- pebbledb storage
-// backend (standalone mode, single-node, non-HA, ADR 0009), a plain
-// tcp listener with TLS disabled (fine since this stays cluster-
-// internal, reached only via the Kubernetes API server's Service-proxy
-// subresource -- see doc.go). NOT "file": OpenBao 2.7.0 removed the
+// backend (standalone mode, single-node, non-HA, ADR 0009) and a tcp
+// listener on TLS only (spec 036 plan decision 13), with the certificate
+// cert-manager issues (tls.go) mounted at tlsMountPath. Plain HTTP gets a
+// 400 and no data. serendipd still reaches it through the Kubernetes API
+// server's Service-proxy subresource, now as https: (see doc.go). NOT
+// "file": OpenBao 2.7.0 removed the
 // file storage backend entirely (confirmed via oss-researcher against
 // OpenBao's own issue #4077/PR #4088 -- the project's own packaged
 // default config hit this exact "unknown storage type file" crash
@@ -40,13 +51,17 @@ const (
 // and any disable_mlock key (even "false") is now a fatal startup
 // error, not a no-op (confirmed via oss-researcher against OpenBao's
 // own current docs).
+//
+// OpenBao reads the certificate files at start and on SIGHUP only, so
+// CertReloader signals it after a renewal.
 const serverConfigHCL = `storage "pebbledb" {
   path = "/openbao/data"
 }
 
 listener "tcp" {
-  address     = "0.0.0.0:8200"
-  tls_disable = "true"
+  address       = "0.0.0.0:8200"
+  tls_cert_file = "` + tlsMountPath + `/tls.crt"
+  tls_key_file  = "` + tlsMountPath + `/tls.key"
 }
 `
 
@@ -63,26 +78,51 @@ type Deployer struct {
 	// timeout paths in milliseconds instead of real minutes.
 	waitReadyPollInterval time.Duration
 	waitReadyTimeout      time.Duration
+	// certManagerPollInterval and issueTimeout pace and bound the TLS
+	// waits (tls.go); overridable the same way.
+	certManagerPollInterval time.Duration
+	issueTimeout            time.Duration
+
+	// waiting, when set (WithWaiting), hears what Ensure waits for.
+	waiting func(message string)
+	// ciliumPolicy is WithCiliumPolicy's: the network layer is Cilium.
+	ciliumPolicy bool
 }
 
 // NewDeployer builds a Deployer. Call Ensure to actually create the
 // deployment -- construction alone performs no API calls.
 func NewDeployer(client *kubernetes.Client) *Deployer {
 	return &Deployer{
-		client:                client,
-		waitReadyPollInterval: defaultWaitReadyPollInterval,
-		waitReadyTimeout:      defaultWaitReadyTimeout,
+		client:                  client,
+		waitReadyPollInterval:   defaultWaitReadyPollInterval,
+		waitReadyTimeout:        defaultWaitReadyTimeout,
+		certManagerPollInterval: defaultCertManagerPollInterval,
+		issueTimeout:            defaultIssueTimeout,
 	}
 }
 
+// WithWaiting makes Ensure tell waiting what it's waiting for while
+// cert-manager isn't there yet, and "" once it goes on, so the
+// capability's readiness can say so.
+func (d *Deployer) WithWaiting(waiting func(message string)) *Deployer {
+	d.waiting = waiting
+	return d
+}
+
 // Ensure server-side-applies (kubernetes.FieldManager) the namespace,
-// ConfigMap, PVC, Service, and StatefulSet, in that dependency order --
+// the TLS objects (ensureTLS: it first waits for cert-manager, then for
+// the certificate's Secret), the ConfigMap, PVC, Service, ServiceAccount,
+// its token-review ClusterRoleBinding, the network policy in front of the
+// pod (netpol.go: applied on Cilium, removed elsewhere; before the pod
+// starts, so it's never reachable without it) and the StatefulSet, in
+// that dependency order --
 // each later object references an earlier one by name (the
-// StatefulSet mounts the ConfigMap and the PVC; the Service selects
-// the StatefulSet's Pods), so creating them any other order would let
-// a reference dangle, even though Kubernetes itself doesn't enforce
-// creation ordering by reference. Finally waits for the StatefulSet's
-// Pod to actually be ready (not just created) -- callers (wireOpenBao)
+// StatefulSet mounts the certificate's Secret, the ConfigMap and the PVC
+// and runs as the ServiceAccount; the Service selects the StatefulSet's Pods), so
+// creating them any other order would let a reference dangle, even
+// though Kubernetes itself doesn't enforce creation ordering by
+// reference. Finally waits for the StatefulSet's rollout to finish and
+// its Pod to be ready (not just created) -- callers (wireOpenBao)
 // talk to OpenBao through the Service proxy immediately after Ensure
 // returns, with no reconciler/resync loop yet (spec 009's job) to paper
 // over a Pod that's still pulling its image or replaying PebbleDB's
@@ -96,6 +136,9 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 	if err := d.ensureNamespace(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure namespace %s: %w", Namespace, err)
 	}
+	if err := d.ensureTLS(ctx); err != nil {
+		return fmt.Errorf("openbao: TLS: %w", err)
+	}
 	if err := d.ensureConfigMap(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure ConfigMap %s: %w", ConfigMapName, err)
 	}
@@ -104,6 +147,15 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 	}
 	if err := d.ensureService(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure Service %s: %w", ServiceName, err)
+	}
+	if err := d.ensureServiceAccount(ctx); err != nil {
+		return fmt.Errorf("openbao: ensure ServiceAccount %s: %w", ServiceAccountName, err)
+	}
+	if err := d.ensureTokenReviewBinding(ctx); err != nil {
+		return fmt.Errorf("openbao: ensure ClusterRoleBinding %s: %w", TokenReviewBindingName, err)
+	}
+	if err := d.ensureNetworkPolicy(ctx); err != nil {
+		return fmt.Errorf("openbao: ensure network policy %s: %w", NetworkPolicyName, err)
 	}
 	if err := d.ensureStatefulSet(ctx); err != nil {
 		return fmt.Errorf("openbao: ensure StatefulSet %s: %w", StatefulSetName, err)
@@ -116,10 +168,22 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 
 // statefulSetStatus is the subset of a StatefulSet's status this
 // package needs to tell "Pod exists but isn't ready yet" (the ordinary,
-// expected state right after ensureStatefulSet creates it) apart from
+// expected state right after ensureStatefulSet creates it), and "the old
+// Pod is still serving while a changed template rolls", apart from
 // "actually ready."
 type statefulSetStatus struct {
-	ReadyReplicas int `json:"readyReplicas"`
+	ObservedGeneration int64 `json:"observedGeneration"`
+	ReadyReplicas      int   `json:"readyReplicas"`
+	UpdatedReplicas    int   `json:"updatedReplicas"`
+}
+
+// rolledOut reports whether the StatefulSet's one Pod runs its current
+// template and is ready. A changed template (spec 036's ServiceAccount)
+// rolls OpenBao: until the controller has seen the new generation and
+// replaced the Pod, readyReplicas still counts the old one, which is
+// about to stop. The new Pod starts sealed, and Bootstrap unseals it.
+func (s statefulSetStatus) rolledOut(generation int64) bool {
+	return s.ObservedGeneration >= generation && s.UpdatedReplicas >= 1 && s.ReadyReplicas >= 1
 }
 
 // defaultWaitReadyPollInterval/defaultWaitReadyTimeout bound how long
@@ -133,8 +197,8 @@ const (
 	defaultWaitReadyTimeout      = 90 * time.Second
 )
 
-// waitStatefulSetReady polls the StatefulSet's status until
-// readyReplicas >= 1, respecting ctx cancellation and an overall
+// waitStatefulSetReady polls the StatefulSet's status until it has
+// rolled out (rolledOut), respecting ctx cancellation and an overall
 // timeout -- a fresh image pull or PebbleDB's WAL replay on first boot
 // both take real wall-clock time that a single GET-then-proceed check
 // would race.
@@ -157,7 +221,7 @@ func (d *Deployer) waitStatefulSetReady(ctx context.Context) error {
 				return fmt.Errorf("decode StatefulSet status: %w", err)
 			}
 		}
-		if status.ReadyReplicas >= 1 {
+		if status.rolledOut(obj.Metadata.Generation) {
 			return nil
 		}
 
@@ -177,6 +241,10 @@ func (d *Deployer) apply(ctx context.Context, path string, obj kubernetes.Object
 	_, err := d.client.Apply(ctx, path, obj, kubernetes.FieldManager)
 	return err
 }
+
+// openBaoPodLabels are the labels on OpenBao's pod: the Service and the
+// network policy select it by them.
+func openBaoPodLabels() map[string]string { return map[string]string{"app": "openbao"} }
 
 func namespacedPath(resource, name string) string {
 	return fmt.Sprintf("/api/v1/namespaces/%s/%s/%s", Namespace, resource, name)
@@ -238,7 +306,7 @@ func (d *Deployer) ensurePVC(ctx context.Context) error {
 // carry both keys.
 func (d *Deployer) ensureService(ctx context.Context) error {
 	specBytes, err := json.Marshal(map[string]any{
-		"selector": map[string]string{"app": "openbao"},
+		"selector": openBaoPodLabels(),
 		"ports": []map[string]any{
 			{"port": ListenPort, "targetPort": ListenPort, "protocol": "TCP"},
 		},
@@ -252,6 +320,35 @@ func (d *Deployer) ensureService(ctx context.Context) error {
 		Metadata:   kubernetes.ObjectMeta{Name: ServiceName, Namespace: Namespace},
 		Spec:       specBytes,
 	})
+}
+
+// ensureServiceAccount makes the account OpenBao's pod runs as. Its token
+// stays mounted (the default): OpenBao reads it to call TokenReview.
+func (d *Deployer) ensureServiceAccount(ctx context.Context) error {
+	return d.apply(ctx, namespacedPath("serviceaccounts", ServiceAccountName), kubernetes.Object{
+		APIVersion: "v1",
+		Kind:       "ServiceAccount",
+		Metadata:   kubernetes.ObjectMeta{Name: ServiceAccountName, Namespace: Namespace},
+	})
+}
+
+// ensureTokenReviewBinding lets OpenBao's ServiceAccount review the tokens
+// pods sign in with: system:auth-delegator, Kubernetes's built-in role for
+// exactly TokenReview and SubjectAccessReview.
+func (d *Deployer) ensureTokenReviewBinding(ctx context.Context) error {
+	return d.client.ApplyRaw(ctx, "/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/"+TokenReviewBindingName, map[string]any{
+		"apiVersion": "rbac.authorization.k8s.io/v1",
+		"kind":       "ClusterRoleBinding",
+		"metadata":   map[string]any{"name": TokenReviewBindingName},
+		"roleRef": map[string]any{
+			"apiGroup": "rbac.authorization.k8s.io",
+			"kind":     "ClusterRole",
+			"name":     "system:auth-delegator",
+		},
+		"subjects": []map[string]any{
+			{"kind": "ServiceAccount", "name": ServiceAccountName, "namespace": Namespace},
+		},
+	}, kubernetes.FieldManager)
 }
 
 // ensureStatefulSet's container args pass ONLY "server" -- a real,
@@ -274,7 +371,7 @@ func (d *Deployer) ensureService(ctx context.Context) error {
 // Passing just "server" relies entirely on the entrypoint's own
 // default, with no flag ever duplicated.
 func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
-	labels := map[string]string{"app": "openbao"}
+	labels := openBaoPodLabels()
 	specBytes, err := json.Marshal(map[string]any{
 		"serviceName": ServiceName,
 		"replicas":    1,
@@ -282,6 +379,10 @@ func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
 		"template": map[string]any{
 			"metadata": map[string]any{"labels": labels},
 			"spec": map[string]any{
+				// Changing this, and the TLS mount, rolled OpenBao once
+				// (spec 036); spec 026's re-unseal covers the new, sealed
+				// Pod.
+				"serviceAccountName":            ServiceAccountName,
 				"terminationGracePeriodSeconds": 30,
 				"containers": []map[string]any{
 					{
@@ -291,9 +392,16 @@ func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
 						"ports": []map[string]any{
 							{"containerPort": ListenPort, "protocol": "TCP"},
 						},
+						// For commands run in the pod (kubectl exec ... bao
+						// status): the server itself doesn't read these.
+						"env": []map[string]any{
+							{"name": "BAO_ADDR", "value": fmt.Sprintf("https://127.0.0.1:%d", ListenPort)},
+							{"name": "BAO_CACERT", "value": tlsMountPath + "/ca.crt"},
+						},
 						"volumeMounts": []map[string]any{
 							{"name": "config", "mountPath": "/openbao/config"},
 							{"name": "data", "mountPath": "/openbao/data"},
+							{"name": "tls", "mountPath": tlsMountPath, "readOnly": true},
 						},
 						"resources": map[string]any{
 							"requests": map[string]string{"cpu": "100m", "memory": "128Mi"},
@@ -328,6 +436,9 @@ func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
 				"volumes": []map[string]any{
 					{"name": "config", "configMap": map[string]any{"name": ConfigMapName}},
 					{"name": "data", "persistentVolumeClaim": map[string]any{"claimName": PVCName}},
+					// The kubelet updates the files when cert-manager renews
+					// the Secret; CertReloader then signals OpenBao.
+					{"name": "tls", "secret": map[string]any{"secretName": TLSSecretName}},
 				},
 			},
 		},

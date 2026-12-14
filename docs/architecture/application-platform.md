@@ -353,7 +353,11 @@ Read live through `serendipd`'s own Kubernetes client (ADR 0019):
 - **`GET /v1/platform`:** where workloads run (`DataPlane` readiness), and
   the component types and traits installed, with their schemas. Read-only.
 - **Packages** are `ProviderInstance`s naming an optional capability's
-  package (`build`, `observability`; `GET /v1/packages`).
+  package (`build`, `observability`, `tracing`, the local model,
+  `secretfiles`; `GET /v1/packages`).
+  - **Settings and users** (spec 036): a package may take settings
+    (`PUT /v1/packages/{name}`; only `secretfiles` does) and name what
+    uses it (`users`), and its removal then waits for them.
   - **Platform-wide:** writes are decided at `/`, and no owner is allowed.
   - **Readiness** is in `GET /v1/readiness`.
   - **Removal** goes through an Approval.
@@ -759,10 +763,209 @@ provider's `secretenv.go`.
   host (T010: −0.1 and +1.0 MiB), and no pods were added.
 - **Where the value rests:** a plain cluster Secret (RP-096), encrypted
   at rest on agent K3s installs (`secrets.md`, "Encryption at rest in
-  the cluster").
+  the cluster"). A secret file (spec 036, below) keeps the value out of
+  the cluster store; a person moves a variable to a file by hand.
 - **Verification:** `specs/026-secrets-into-components/verification.md`
   (live on `serendip-t018`; criterion 8 also on a `rancher/k3s`
   container with the agent's flags).
+
+## Workload identity and secret files (spec 036)
+
+A Deployment can have its own identity (`identity.md` section 3, ADR
+0030), and a Component or Deployment can mount Secret keys as files.
+Code: `core/resource/deployment.go`, `secretfiles.go`;
+`core/reconcile/deploymentidentity.go`, `secretfiles.go`;
+`api/deployment_handler.go`, `secretfiles_check.go`; the provider's
+`identity.go` and `rollout.go`; and `providers/secrets/openbao/csi.go`
+and `files.go`.
+
+### The identity
+
+- **The shape:** `spec.identity {type: "SystemAssigned" | "None"}` on a
+  Deployment; absent is `None`. `status.identity {principalId,
+  platformIdentity, accessVersion}`.
+  - **`principalId`** is a new UUIDv7, made by the handler on the write
+    that turns the identity on, so it's in that write's answer. Turning
+    it off keeps the ID until the clean-up is done; turning it on again
+    before then is 409 (RP-201). Each turn-on makes a new ID.
+  - **`platformIdentity`** is `<namespace>/<ServiceAccount>`.
+  - **`accessVersion`** is a hash of the grants and the binding.
+- **On each pass** (`DeploymentReconciler.UseIdentity`), once the
+  Component, Application and Environment are read and before anything
+  can make the pass wait, so a removed assignment reaches the secrets
+  store even while a release waits:
+  1. the Secrets provider's `SignIn`, for the CA and the sign-in facts;
+  2. the platform's `EnsureIdentity`: the ServiceAccount
+     `<component>-identity` (no API-server token mounted) and the
+     ConfigMap `serendip-secrets-ca` in the data-plane namespace;
+  3. the grants (`authorization.md`, "Workload identities");
+  4. the Secrets provider's `EnsureWorkloadAccess` (`secrets.md`);
+  5. Deploy, with the pod identity in `DeployExtras`.
+- **The pod side.** The component type's reserved `environmentConfigs`
+  property `serendipIdentity {serviceAccount, audience, caConfigMap,
+  labels, env, files}` is set in the ReleaseBinding. When
+  `serviceAccount` is set, the pod gets:
+  - `serviceAccountName` and its deprecated twin `serviceAccount`;
+  - the label `serendip.dev/identity: "true"`, merged under the selector
+    labels so it can't unmatch the pods;
+  - a projected token, audience `serendip-secrets`, 1 h, at
+    `/var/run/secrets/serendip/identity/token`;
+  - the CA at `/var/run/secrets/serendip/ca/ca.crt`;
+  - these variables:
+
+    | Variable | Value |
+    |---|---|
+    | `SERENDIP_IDENTITY_TOKEN_FILE` | the token's path |
+    | `SERENDIP_SECRETS_ADDR` | `https://openbao.serendip-system.svc:8200` |
+    | `SERENDIP_SECRETS_CACERT` | the CA file |
+    | `SERENDIP_SECRETS_AUTH_PATH` | `auth/kubernetes/login` |
+    | `SERENDIP_SECRETS_ROLE` | the Deployment's OpenBao role, `serendip-wl-<principalId>` |
+    | `BAO_ADDR`, `BAO_CACERT` | the same address and CA file, so OpenBao's and Vault's standard clients work unchanged |
+
+  The variables and labels come from the Secrets provider as values, so
+  the type names no secrets product. The property is reserved like
+  `serendipSecretEnv`: stripped from the reported schemas and
+  overwritten by Deploy.
+- **Unset, the type renders today's pod byte for byte**
+  (`TestComponentType_IdentityUnsetRendersTodaysPod`, against a golden
+  copy). Both ServiceAccount fields are set together and omitted
+  together, so turning an identity off clears both and an upgrade rolls
+  nothing (RP-212).
+- **The `IdentityReady` condition,** present while the identity is on.
+  A Deployment is Ready only when it's True.
+
+  | Status | Reason | When |
+  |---|---|---|
+  | True | `Ready` | the identity works; the message says how many Secrets it reaches, and how many read-write |
+  | Unknown | `Pending` | the data-plane namespace isn't there yet: the pods deploy without the identity, and the next pass gives it |
+  | False | `NeedsNewRelease` | the running release's type predates identities |
+  | Unknown | `ProviderNotReady` | the Secrets provider or the platform isn't ready |
+  | False | `Unsupported` | a provider can't give identities |
+  | False | `Failed` | a step failed; the message names the step only, and the error goes to the log |
+
+  While it isn't `Ready` (other than `Pending`), the Deployment isn't
+  deployed: the pods and the status stay as they were (RP-211).
+- **Turning it off** (`type: None`): the reconciler removes the OpenBao
+  role and policy and every role assignment to the principal on each
+  pass until that works, then the ServiceAccount, but only on a pass
+  whose Deploy ran, so pods never run on a deleted ServiceAccount. Then
+  it clears `status.identity`. The pods roll once.
+- **Deleting the Deployment** (or its Component, Application or Project)
+  does the same in `UndeployCleanup`. The principal reaches it through
+  the delete's Approval (`ApprovalRef.principalId`). `Undeploy` deletes
+  the identity's objects by the Deployment's ID label in any namespace,
+  after the binding goes, and sweeps each CA ConfigMap whose namespace
+  has no identity left (RP-213).
+
+### Secret files
+
+- **The shape:** `spec.secretFiles {mountPath, files[{name, secret,
+  key}]}` on a Component, and `spec.overrides.secretFiles` on a
+  Deployment, which replaces or adds files by `name`. Promotion copies
+  no overrides (spec 020).
+  - `mountPath` is absolute, defaults to `/etc/serendip/secrets`, and
+    can't be, or be under, `/var/run/secrets`, `/run/secrets`, `/proc`,
+    `/sys` or `/dev`.
+  - A `name` is a file name (`[A-Za-z0-9._-]`, no `..`), at most 32
+    files.
+- **Naming a Secret** needs no Secrets role from the person, unlike a
+  secret variable: the Deployment's own identity reads it, so its role
+  assignment decides. The Secret must exist and be in the Component's
+  Project or above it (422, `secretFilesChecker`, on Components and
+  Deployments, so templates get it too). Each named Secret is a
+  `depends-on` edge, so the Secret delete guard (409) covers it.
+- **Delivery needs the `secretfiles` package** (below). Serendip applies
+  one SecretProviderClass, `<component>-secret-files`, in the
+  data-plane namespace, from the Secrets provider's opaque
+  `MountSource`, never with `syncSecret`. `serendipIdentity.files` puts a
+  read-only CSI volume (`secrets-store.csi.k8s.io`) at `mountPath`. The
+  value never enters the cluster's store, Serendip's store, the audit
+  log or the platform's objects (spec 036 criterion 5, searched).
+- **The source goes to the platform only on a pass whose Deploy runs,**
+  so held pods keep what they mount. It's removed only after a Deploy
+  ran without it.
+- **The `SecretFilesDelivered` condition,** present while the merged
+  list isn't empty. A Deployment is Ready only when it's True. Causes
+  are checked in this order (`core/reconcile/secretfiles.go`):
+
+  | Status | Reason | When |
+  |---|---|---|
+  | False | `IdentityOff` | the identity isn't on: the pods roll without the files (RP-220) |
+  | Unknown or False | `IdentityNotReady` | the identity is on but wasn't given to the pods; the status is `IdentityReady`'s, and the message names its reason (`NeedsNewRelease` included). `ProviderNotReady` and `Unsupported` keep their own reason |
+  | False | `Unsupported` | the platform can't mount secret files (and, further down, the Secrets capability can't serve them) |
+  | False | `PackageNotInstalled` | the `secretfiles` package isn't installed |
+  | Unknown | `ProviderNotReady` | the package, the Secrets capability or the platform isn't ready |
+  | False | `NotAuthorized` | the workload has no grant on a named Secret; the message names it. A missing Secret is skipped here |
+  | False | `NotFound` | a named Secret is gone |
+  | False | `SecretHasNoValue` | a named Secret has never been written |
+  | False | `KeyNotFound` | the key isn't in the value |
+  | Unknown | `SecretReadFailed` | the Secrets capability answered a read with an error; retried |
+  | False | `Failed` | the source can't be made; retried |
+  | Unknown | `Pending` | Deploy hasn't run with the files yet |
+  | False | `NeedsNewRelease` | the running release's type predates identities |
+  | False | `MountFailed` | the newest ReplicaSet's still-creating pod has a `FailedMount` event on the files' volume; only the event's reason is kept (RP-221). It outranks the platform's `DeployFailed` |
+  | True | `Delivered` | the source is made and checked; Ready shows the roll |
+
+  Messages name the file, Secret and key, never a value. The key checks
+  read values in memory only when the references or a named Secret's
+  `lastSyncedAt` change. Every reason but `IdentityOff` and a first
+  deploy's `Pending` holds the pods as they are, as spec 026 does.
+- **Refresh, not a roll.** A new value reaches the file in place, with no
+  restart, by the CSI driver's rotation: within the poll interval (2 m
+  by default) plus the kubelet's republish (about 90 s), since the driver
+  reads again only on a republish once the interval has passed. Live:
+  121 s and 177 s at 2 m and 54 s at 1 m on kind, 36 s at 1 m on the
+  L480.
+  `status.secretFiles.valueChangedAt` is the newest `lastSyncedAt` of
+  the named Secrets, and the condition's message gives the bound. With
+  refresh off, the file keeps its value until the pod restarts. A
+  changed reference reaches running pods by refresh too (RP-222).
+
+### The `secretfiles` package
+
+- **What it installs** (`openbao.FilesInstaller`), by Helm in
+  `serendip-secretfiles`:
+  - the Secrets Store CSI driver, chart 1.6.2: `syncSecret` off,
+    `tokenRequests` for the `serendip-secrets` audience, rotation from
+    the settings;
+  - OpenBao's chart 0.30.8 with only its CSI provider on
+    (`openbao-csi-provider` 2.0.3), no agent sidecar, the providers
+    directory matched to the driver's, and the CA ConfigMap mounted at
+    `/serendip/ca`.
+  - The provider chart's cluster-wide token grant is deleted on every
+    pass: the driver passes each pod's own token (RP-219). Helm reads no
+    repository list of the host's (`helm.RepoChart`).
+- **Settings** (`ProviderInstanceSpec.Settings`, `PUT
+  /v1/packages/secretfiles`): `rotation {enabled, pollInterval}`, on at
+  2 m by default; the interval is 60 s to 1 h. A change reapplies the
+  driver's chart, which restarts its DaemonSet but no workload pod, and
+  mounts keep working. AKS analogue: `--enable-secret-rotation` and
+  `--rotation-poll-interval`, but AKS ships rotation off.
+- **Users:** `GET /v1/packages` and `GET /v1/packages/secretfiles` list
+  the Deployments with secret files (`users`). Removal is 409, naming
+  them, while any exist, checked inside the delete's own transaction
+  (`SetDeleteGuard`, RP-218). The removal also waits until no pod still
+  mounts a secret-files volume, naming up to five. The driver's two CRDs
+  stay after removal (Helm never deletes CRDs).
+- **Cost, measured on the L480:** 35 MiB and 5 millicores idle, 40 MiB
+  and 10 millicores in use (its pods plus their shims), shown before
+  install (RP-215). Without the package, spec 036 adds no pods.
+
+### Upgrade
+
+- The component type changed, so each Component gets a new release on
+  its next pass, but nothing without an identity rolls: the new type
+  renders the same pod. On `serendip-t018` 9 bindings moved and no
+  Deployment's generation changed; the L480's upgrade rolled only
+  OpenBao (T014).
+- Spec 026's secret variables are untouched.
+- A Deployment pinned to an older release reads `NeedsNewRelease` if it
+  turns an identity on or names files.
+
+### Verification
+
+`specs/036-workload-identity/verification.md`: live on `serendip-t018`
+(kind) and on the L480 (K3s 1.36 with Cilium).
 
 ## Deployment foundation (spec 010)
 
@@ -859,6 +1062,9 @@ interval.
   (multi-tenancy; one fixed org namespace today).
 - ~~Secret injection into Components~~: spec 026, "Secret variables"
   (above).
+- ~~Workload identity and secret files~~: spec 036 (above). Not done:
+  user-assigned identities, federated credentials, and moving variables
+  to files automatically.
 - ~~Multi-environment promotion~~: spec 020 (below).
 - **A rollout restart** of a Deployment (deferred in spec 020 T006; the
   console shows it "not available yet").

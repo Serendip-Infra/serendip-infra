@@ -1,0 +1,21 @@
+T001 item 7: OpenBao audit device (2026-12-13, scratch OpenBao 2.7.1 in t036 on serendip-t018)
+
+CHANGES PLAN DECISION 15:
+- `bao audit enable file file_path=stdout` is REFUSED by 2.7.1:
+  "cannot enable audit device via API; use declarative, config-based audit device management instead"
+- Declared in server.hcl instead:
+    audit "file" "workload" { options { file_path = "stdout" } }
+  then SIGHUP to PID 1: "core: adding new audit device: path=workload/" - no restart, no reseal.
+- Removing the stanza + SIGHUP: "No audit devices are enabled", and no further entries.
+- The ConfigMap change took ~60 s to reach the pod (kubelet sync) before the SIGHUP could take it.
+  -> the deployer writes the ConfigMap, waits until the mounted file shows the change, then SIGHUPs.
+
+Entries (JSON on stdout, one request + one response line per call; 23 lines for one login,
+2 reads, 1 write, 1 delete, 1 destroy, 1 metadata delete, 1 refused write):
+  auth.metadata.role = serendip-wl-a, service_account_name = wl-a,
+  service_account_namespace = t036-a, display_name = kubernetes-t036-a-wl-a
+  -> the role name (serendip-wl-<principalId>) identifies the Deployment.
+  refused calls carry error "permission denied".
+Values: response data is "hmac-sha256:..." for every key; the login JWT is HMAC'd too.
+  A search for the plaintext values over every entry: 0 hits.
+Log collection: the logs package's Fluent Bit tails /var/log/containers/*.log excluding only kube-system and fluent-bit, so OpenBao's stdout audit in serendip-system is collected (end-to-end query in T011).

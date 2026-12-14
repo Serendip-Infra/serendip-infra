@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/serendip-infra/serendip-infra/core/event"
+	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/provider"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -15,12 +16,16 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/ai/llamacpp"
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
 	obsplane "github.com/serendip-infra/serendip-infra/providers/observability/openchoreo"
+	"github.com/serendip-infra/serendip-infra/providers/secrets/openbao"
 )
 
 const (
 	capBuild         = "build"
 	capObservability = "observability"
 	capTracing       = "tracing"
+	// capSecretFiles is the secret-files package's capability, and the
+	// package's name (spec 036 plan decision 6).
+	capSecretFiles = "secretfiles"
 )
 
 // buildsRemoval is what removing the builds package loses (specs/022-builds
@@ -44,6 +49,12 @@ const observabilityRemoval = "All stored logs and metrics history are deleted. R
 const tracingRemoval = "All stored traces are deleted, which takes about a minute and a half. Logs and metrics stay. " +
 	"Each Component sending traces restarts once, without the trace settings."
 
+// secretFilesRemoval is what removing the secret-files package loses
+// (spec 036 plan decision 6).
+const secretFilesRemoval = "It can't be removed while any Deployment has secret files: remove those first. " +
+	"It keeps no data. Pods that still mount secret files must stop before its removal finishes, " +
+	"or they couldn't unmount them."
+
 // observabilityDiskRule is the observability package's built-in rule
 // (specs/024-alerts plan decision 4): stored data at 85% of its disk
 // budget, sent to the platform's default channels.
@@ -66,8 +77,20 @@ var observabilityDiskRule = reconcile.BuiltInAlertRule{
 //
 // The local-model package (spec 029) is offered only where fits says the
 // hardware takes it: a node with a GPU at the fitsUseful tier.
-func packageCatalogue(builds, observability, tracing, localModel reconcile.PackageInstaller, fits func(context.Context) error) reconcile.Catalogue {
+//
+// The secret-files package (spec 036) has users: the Deployments with
+// secret files, which hold off its removal.
+func packageCatalogue(builds, observability, tracing, localModel, secretFiles reconcile.PackageInstaller, fits func(context.Context) error) reconcile.Catalogue {
 	return reconcile.Catalogue{
+		capSecretFiles: {
+			Provider: capSecretFiles, Capability: capSecretFiles,
+			Description: "Mounts Secret values as files in a Deployment's pods, read by the pod's node through the Deployment's identity, " +
+				"and refreshes them when a value changes (the Secrets Store CSI driver and OpenBao's provider); no value is kept in the cluster",
+			Installer:    secretFiles,
+			Requirements: openbao.FilesRequirements,
+			Removal:      secretFilesRemoval,
+			Users:        secretFileUsers,
+		},
 		"llamacpp": {
 			Provider: "llamacpp", Capability: capInference,
 			Description:  "A local model (llama.cpp, Gemma 4 E4B) for the built-in AI runner; offered only on a node with a GPU",
@@ -98,6 +121,52 @@ func packageCatalogue(builds, observability, tracing, localModel reconcile.Packa
 			Requirements: obsplane.TracingRequirements,
 			Removal:      tracingRemoval,
 		},
+	}
+}
+
+// secretFileUsers are the secret-files package's users: the Deployments
+// with secret files, named "<component> in <environment>" as the
+// principals directory names them.
+func secretFileUsers(ctx context.Context, q graph.Queryer) ([]reconcile.PackageUser, error) {
+	users, err := sqlite.SecretFileUsers(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]reconcile.PackageUser, len(users))
+	for i, u := range users {
+		name := u.ComponentName
+		if u.EnvironmentName != "" {
+			name += " in " + u.EnvironmentName
+		}
+		if name == "" {
+			name = u.DeploymentID
+		}
+		out[i] = reconcile.PackageUser{Kind: resource.KindDeployment, ID: u.DeploymentID, Name: name}
+	}
+	return out, nil
+}
+
+// secretFilesSupport is the secret-files package's state for the Deployment
+// reconciler (spec 036 plan decision 5): installed while its
+// ProviderInstance exists, ready with its Ready condition, and the refresh
+// its settings give.
+func secretFilesSupport(insts store.Store[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus]) reconcile.SecretFilesSupport {
+	return func(ctx context.Context) (reconcile.SecretFilesState, error) {
+		list, err := insts.List(ctx, store.ListOptions{})
+		if err != nil {
+			return reconcile.SecretFilesState{}, err
+		}
+		for _, i := range list {
+			if i.Spec.CapabilityID != capSecretFiles {
+				continue
+			}
+			ready := false
+			for _, c := range i.Status.Conditions {
+				ready = ready || (c.Type == "Ready" && c.Status == resource.ConditionTrue)
+			}
+			return reconcile.SecretFilesState{Installed: true, Ready: ready, Refresh: openbao.FileRefresh(i.Spec.Settings)}, nil
+		}
+		return reconcile.SecretFilesState{}, nil
 	}
 }
 

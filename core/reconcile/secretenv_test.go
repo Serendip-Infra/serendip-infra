@@ -27,9 +27,9 @@ type secretPlatform struct {
 	deployedAs []string // secretEnvVersion given to Deploy
 }
 
-func (p *secretPlatform) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, v string) (reconcile.DeploymentObservation, error) {
-	p.deployedAs = append(p.deployedAs, v)
-	return p.fakeDeployments.Deploy(ctx, app, comp, env, d, v)
+func (p *secretPlatform) Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
+	p.deployedAs = append(p.deployedAs, extras.SecretEnvVersion)
+	return p.fakeDeployments.Deploy(ctx, app, comp, env, d, extras)
 }
 
 func (p *secretPlatform) SecretEnvVersion(context.Context, resource.Component, resource.Environment, resource.Deployment) (string, error) {
@@ -78,7 +78,13 @@ func (v *valueStore) ReadValue(_ context.Context, sec resource.Secret) (map[stri
 	if !ok {
 		return nil, errors.New("no value")
 	}
-	return val, nil
+	// A copy, as a real provider decodes a fresh one: callers clear what
+	// they read.
+	out := make(map[string]any, len(val))
+	for k, x := range val {
+		out[k] = x
+	}
+	return out, nil
 }
 func (v *valueStore) Delete(context.Context, resource.Secret) error { return nil }
 
@@ -365,6 +371,23 @@ func TestSecretEnv_NeedsNewRelease(t *testing.T) {
 	d := f.reconcile(t)
 	if c := cond(d, "SecretEnvDelivered"); c == nil || c.Status != resource.ConditionFalse || c.Reason != reconcile.ReasonNeedsNewRelease {
 		t.Fatalf("condition = %+v", c)
+	}
+}
+
+// A release that lacks only what an identity needs doesn't hold the
+// secret variables back (spec 036 T007).
+func TestSecretEnv_ReleaseLacksOnlyIdentity(t *testing.T) {
+	f := newSecretEnvFixture(t)
+	id := f.secret(t, "s", map[string]any{"k": "v"})
+	f.setComponentSecretEnv(t, sev("A", id, "k"))
+	f.reconcile(t)
+	f.platform.obs = reconcile.DeploymentObservation{Release: "old", Reason: reconcile.ReasonNeedsNewRelease, Message: "predates identities", ReleaseLacksOnlyIdentity: true}
+	d := f.reconcile(t)
+	if c := cond(d, "SecretEnvDelivered"); c == nil || c.Status != resource.ConditionTrue {
+		t.Fatalf("SecretEnvDelivered = %+v, want it still delivered", c)
+	}
+	if c := cond(d, "Ready"); c == nil || c.Status != resource.ConditionFalse || c.Reason != reconcile.ReasonNeedsNewRelease {
+		t.Fatalf("Ready = %+v", c)
 	}
 }
 
