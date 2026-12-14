@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-14 (spec 036 T001–T015 done, T016 next)
+Last updated: 2026-12-14 (spec 036 done, T016 closed; PR waits on the user)
 
 ## Current phase
 
@@ -26,159 +26,25 @@ its place in the order undecided.
 **Spec 037 merged** (PR #532, `6905506`, 2026-12-12; epic #516 and bug
 #515 closed).
 
-**Now:** spec 036 Workload identity (#382), branch `spec-036` (pushed to
-the fork). The spec, plan and 16 tasks are approved (2026-12-13), with
-TLS to OpenBao, workload writes (Secrets Officer), an opt-in audit and
-file-refresh settings.
-- User-assigned identities and federated credentials went to a proposed
-  spec in the PRD.
-- Task issues #533–#548 are sub-issues of #382, and the epic body is
-  current.
-- **T001 is done** (`b51bc7f`, #533 closed): `plan.md` "Checked live in
-  T001".
-- **T002 is done** (`6c0efb7`, #534 closed): the core types and the
-  provider interfaces in `core/reconcile/identity.go`. `Deploy` now takes
-  `DeployExtras`.
-- **T003 is done** (`e0f52b8`, #535 closed): the API's part. Turning an
-  identity on again before its clean-up is 409 (RP-201). The store keeps
-  `has-access-to` edges with each assignment.
-  `sqlite.DeleteAssignmentsToPrincipal` is waiting for T006's reconciler.
-  RP-199 to RP-202 are registered.
-- **T004 is done** (`7e389b2`, #536 closed): OpenBao's own
-  ServiceAccount, Kubernetes auth, one policy and one role per identity.
-  RP-203, RP-204.
-- **T005 is done** (`5de5d0e`, #537 closed): OpenBao serves TLS only.
-  - cert-manager issues an internal CA and `openbao-tls`.
-  - `serendipd` uses the `https:` service proxy.
-  - The Secrets setup waits for cert-manager.
-  - `CertReloader` sends `SIGHUP` through the new
-    `kubernetes.Client.Exec` after a renewal. A failing check shows as
-    reason `CheckFailing`.
-  - `Deployer.EnsureCAConfigMap` is for T008.
-  - RP-205 to RP-208 are registered. Evidence:
-    `testdata/t005-live.txt`.
-- **T006 is done** (`e61c4eb`, #538 closed): the Deployment reconciler
-  works out grants, gives access and the pod sign-in, sets
-  `IdentityReady`, and removes a turned-off or deleted identity.
-  - A deleted Deployment's principal reaches `UndeployCleanup` through
-    the new `ApprovalRef.principalId`.
-  - `serendipd` shares one policy engine between the API and the
-    reconciler (`api.WithPolicyEngine`).
-  - RP-209 to RP-211 are registered.
-- **T007 is done** (`d477234`, #539 closed): the pod side in the
-  OpenChoreo provider: the identity ServiceAccount, the CA, the component
-  type's `serendipIdentity`, the SecretProviderClass (wired in T009),
-  clean-up by label. Both ServiceAccount fields are set and omitted
-  together (RP-212). RP-212 to RP-214; `testdata/t007-*`.
-- **T008 is done** (`17cedf7`, #540 closed): the optional `secretfiles`
-  package (the CSI driver and OpenBao's CSI provider by Helm).
-  - Packages take settings (`ProviderInstanceSpec.Settings`,
-    `PUT /v1/packages/{name}`) and name users (`GET /v1/packages`).
-    Removal is 409 while users exist, through a delete guard in the
-    store's transaction (`SetDeleteGuard`), on both delete paths.
-  - Found live: Helm's `--repo` read the host's repository list
-    (`helm.RepoChart` keeps it off), and the provider chart's
-    cluster-wide token grant isn't needed, so every pass deletes it
-    (RP-219).
-  - RP-215 to RP-219; `testdata/t008-live.txt`. Requirements are a kind
-    first cut until T014.
-- **T009 is done** (#541 closed): `SecretFilesDelivered`.
-  - The causes are checked in plan decision 5's order, as amended by
-    T009. Ready needs the condition. `valueChangedAt` comes from the
-    named Secrets' `lastSyncedAt`.
-  - The source goes to the platform only when Deploy runs, and
-    `MountFailed` outranks the platform's `DeployFailed`.
-  - Found live and fixed:
-    - `MountFailed` was hidden by `DeployFailed`;
-    - every `--remove-secret-file` was refused (a T003 gap);
-    - `--rotation false` was refused (every boolean flag now takes a
-      following `true` or `false`).
-  - RP-220 to RP-222. Evidence: `testdata/t009-live.txt`.
-- **T010 is done** (`79667a0`, #542 closed): writes by workloads are
-  noticed.
-  - Each pass reads a Secret's value version in place of the existence
-    check, so there's no extra GET. Every unrecorded version counts as a
-    write: this changes plan decision 14, which is amended (RP-224).
-  - `lastWrittenBy` is `workload` only on a Secret some identity may
-    write; it's inferred (RP-223).
-  - `status.providerPath` is set. RP-014 is fixed and closed.
-  - Criterion 15 passed live. Evidence: `testdata/t010-live.txt`.
-- **T011 is done** (`9d2a419`, #543 closed): the opt-in audit.
-  - The switch is `PUT /v1/secrets/settings` (Owner at `/`).
-    `SecretsSettingsReconciler` reports `WorkloadAuditApplied`. The
-    device is its own `audit.hcl` in OpenBao's ConfigMap, under its own
-    field manager, reloaded by `SIGHUP`.
-  - With the audit on, a noticed write's writer comes from OpenBao's
-    recent log (RP-223 narrowed, RP-226).
-  - **Changed from plan decision 15** (the user chose both):
-    - a Secret's access log, `GET /v1/secrets/{id}/accesslog` (Log
-      Reader; CLI `secrets access-log`), replaces the logs-filter link;
-    - every caller is audited, since OpenBao has no filter (RP-225: 50
-      lines/min on kind, 94% Serendip's).
-  - `contract-guardian` passed; its findings are fixed (the `audit`
-    field in the answer among them). RP-225 to RP-228. Evidence:
-    `testdata/t011-live.txt`.
-- **T012 is done** (`2f27c4f`, #544 closed): on Cilium the OpenBao
-  deployer applies `serendip-openbao-ingress` before the StatefulSet,
-  and deletes it elsewhere. `GET /v1/secrets/status` answers
-  `podAccessRestricted`: true only for the policy as applied, Valid, on
-  a network that enforces policies.
-  - Live on K3s 1.36 + Cilium 1.20.5, by serendipd's setup code in a
-    harness, now deleted with its container. On kind the answer is
-    `false`.
-  - Cilium in a K3s container needs a shared bpffs inside it (recipe:
-    `D:\t036\t012\k3s-up.sh`).
-  - RP-229, RP-230. Evidence: `testdata/t012-live.txt`.
-- **T013 is done** (#545 closed): the console, walked through in
-  headless Chrome on `serendip-t018` (`testdata/t013-live.txt`,
-  `t013-01` to `t013-24`). No page or request held a marker value.
-  - The parts: identity on/off and the Access link, secret files (on
-    Components too), both conditions, the Workload type, the Secret
-    page's path, writer and access log, Settings › Secrets, and the
-    package's users and refresh.
-  - The API gained `assignableToWorkloads` on role definitions. T015
-    adds it to `authorization.md`.
-  - **JS budget:** rarely opened screens load on demand, and only the
-    first load is budgeted: 162.2 of 176 KiB (RP-164 updated, RP-189
-    fixed).
-  - **Found live and fixed:** a stale `WorkloadAuditApplied` right after
-    the switch (a changing PUT now marks it Pending), and a 409 on saving
-    a rolling Deployment's form (`putSpec` retries past a status-only
-    change; RP-231).
-  - **Raised, not fixed:** a role assignment at a deleted scope stays
-    (spec 017). T011's Log Reader assignment on the deleted t036h is
-    still there and grants nothing. Filed as bug #549 (2026-12-14), not
-    part of spec 036; fixed next, right after spec 036 merges (below).
-  - T010's bed (Project t036h) is deleted. The dev `serendipd` (PID
-    22092) runs T013's build. The audit is off on `serendip-t018`, and
-    the package's refresh is 2m.
-- **T014 is done** (`8594ea1`, #546 closed): spec 036 on the L480
-  (`testdata/t014-live.txt`). Criteria 4, 12–16 and T012's checks PASS.
-  - The upgrade from spec 037's build rolled only OpenBao (~11 s).
-  - The package's measured cost replaces T008's kind cut: 35 MiB/5m
-    idle, 40 MiB/10m in use. `GET /v1/packages` shows it. Samples:
-    `profiles/edge-1/bench/results/2026-12-13-l480-secretfiles/`.
-  - RP-215 is rewritten (the API server's share is lost in the node's
-    drift) and RP-232 is new (the audit switch applies in 15–81 s).
-- **T015 is done** (#547 closed): ADR 0030, and the six docs, the
-  build-vs-adopt table and the register are updated. RP-096 is narrowed
-  to secret variables. RP-233 and RP-234 are new (two plan risks that
-  had no entry). The `docs-keeper` review's findings are fixed.
-- **T016 (close the spec) is next:**
-  - point criteria 1–16 to their evidence in `verification.md`;
-  - run `go test ./...` and the UI tests;
-  - rewrite epic #382's body (through a checked file on D:);
-  - **ask the user** before opening the PR (as Yasindu007) and before
-    merging it.
-
-  The current CLI is `D:\t036\t009\serendip-new.exe`.
-- **Epic #382 was blanked for about 2 minutes** on 2026-12-13 by a
-  pipe into `gh issue edit`. It was restored from GraphQL
-  `userContentEdits`, with only T005's changes. The memory now says to
-  build and check the body in a file on D: first.
-- The scratch test beds are deleted (T008's Project `t036f` too).
-  `serendip-t018` is its spec-029 state, plus T004's Kubernetes auth,
-  T005's TLS, and T008's package with the driver's two CRDs.
+**Now:** spec 036 Workload identity (#382) is **done**: T001–T016,
+criteria 1–16 PASS (`specs/036-workload-identity/verification.md`).
+Branch `spec-036` is pushed to the fork (T016 is `0c05433`). Every task
+issue (#533–#548) is closed, and epic #382's body reads DONE.
+- **Waiting on the user:** the go-ahead to open the PR (as Yasindu007,
+  `Closes #382`), then to merge it (as `serendipinfra`, a merge commit).
+- **T016's live run** (`testdata/t016-live.txt`, Projects `t036z` and
+  `t036y`, deleted) filled criteria 1 (one roll), 8, 9 and 10's MCP
+  half.
+- **Found and fixed in T016:** the file refresh bound is the interval
+  plus the kubelet's republish (177 s seen at 2 m), not the longer of
+  the two. The condition's message, the console's hint, the docs,
+  RP-098, RP-216 and `plan.md` say so. `contract-guardian` passed.
+- The dev `serendipd` (PID 22092) still runs T013's build, so its
+  message says "about 2m" until it's rebuilt.
+- `serendip-t018` is its spec-029 state, plus spec 036's OpenBao
+  (Kubernetes auth, TLS) and the `secretfiles` package (refresh 2m).
+  The audit is off. No spec 036 bed is left. The CLI is
+  `D:\t036\t009\serendip-new.exe`; T016's helpers are in `D:\t036\t016`.
 
 **After GA** (the user, 2026-12-13, after a review of floci-az):
 `docs/roadmap-after-ga.md` and the PRD's "After v1 GA" section give the
