@@ -39,27 +39,60 @@ IAM roles. This is where Serendip's abstraction work matters most: a
 developer should not need to know the underlying IdP's object model to give
 their application an identity.
 
+### What's built (spec 036, ADR 0030)
+
+**A Deployment can have a system-assigned identity,** as each Azure App
+Service and deployment slot can. It's off by default and turned on per
+Deployment, so each Environment's copy of a Component has its own, and
+development and production never share access.
+
 ```
-Serendip
-  Create Application Identity
-    name: payments-workload
-    type: Workload Identity
-    permissions:
-      Key Vault: Secrets.Read
+PUT /v1/deployments/{id}   spec.identity: {"type": "SystemAssigned"}
+  → status.identity.principalId: 0193…        (in this write's answer)
+
+POST /v1/authorization/roleAssignments
+  principal: {"type": "workload", "id": "0193…"}
+  roleDefinitionId: Secrets User,  scope: Project/…
 ```
 
-Serendip resolves this to the actual provider-specific mechanism:
+- **The principal** is `workload`, with a new ID each time the identity
+  is turned on. It never signs in to Serendip; it exists to be named in
+  role assignments (`authorization.md`, "Workload identities").
+- **It holds Secrets User or Secrets Officer only,** in its own Project
+  or above it, so Serendip never has to read on its behalf.
+- **On the cluster** it resolves to a ServiceAccount per Deployment, a
+  projected token with the audience `serendip-secrets`, and an OpenBao
+  Kubernetes-auth role and policy that grant exactly the Secrets its
+  assignments cover (`secrets.md`, "Workload identity").
+- **What the pod can do with it:** mount Secret keys as files, through
+  the optional `secretfiles` package, or read and write values itself
+  through OpenBao's own API and clients (`application-platform.md`,
+  "Workload identity and secret files").
+- **Turning it off, or deleting the Deployment** (or its Component,
+  Application or Project), removes the identity, its role assignments
+  and everything it made in the cluster and in OpenBao.
+
+### The direction (partly built)
+
+The fuller picture below stays the direction. Spec 036 built only the
+Kubernetes row, for Secrets:
 
 | Environment | Resolves to |
 |---|---|
+| Kubernetes / on-prem | ServiceAccount → projected token → OpenBao Kubernetes auth (**built**, spec 036); OIDC / SPIFFE between services (not built) |
 | Entra ID / Azure | App/Federated Credential → Azure RBAC → Key Vault |
 | AWS | IAM Role → IAM Policy |
-| Kubernetes / on-prem | ServiceAccount → OIDC / SPIFFE |
 | Thunder | Native OIDC/OAuth2 client |
 
-Same Serendip-level concept (an Identity resource with Permissions), a
-different implementation per provider — the same pattern as every other
-capability in `capability-model.md`.
+- **User-assigned identities, federated identity credentials, and
+  workloads calling Serendip's API** with their identity are a proposed
+  spec of their own (PRD), placed before the Terraform provider.
+- **Roles beyond Secrets.** Later capabilities (a database, object
+  storage) add their data roles to the list a workload may hold
+  (`policy.WorkloadAssignableRoles`), with no new mechanism.
+
+Same Serendip-level concept, a different implementation per provider —
+the same pattern as every other capability in `capability-model.md`.
 
 ## Application authentication, end to end
 
@@ -87,7 +120,9 @@ at the Serendip Application level; Serendip translates that into the
 provider-specific object graph (Entra App Registration + federated
 credential + RBAC assignment, or an IAM role + policy, or a ServiceAccount +
 OIDC trust) rather than the developer configuring the cloud console
-directly.
+directly. Inside the cluster this is built for Serendip's own Secrets
+(spec 036): the "declaration" is a role assignment to the Deployment's
+`workload` principal. Federation to clouds is not built.
 
 ### AI-assisted configuration
 
@@ -116,8 +151,10 @@ Serendip
 
 ## What's built (spec 015)
 
-Human identity (section 1) is real; platform and workload identity are not
-built yet. Detail and evidence: `specs/015-identity-foundation/`.
+Human identity (section 1) is real. Workload identity (section 3) is
+built since spec 036, for Secrets. Platform identity is still each
+provider's own credential (a kubeconfig, OpenBao's root token), not a
+modelled identity. Detail and evidence: `specs/015-identity-foundation/`.
 
 ### Two ways into the API
 

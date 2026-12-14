@@ -42,6 +42,7 @@ scope            = "/" or one resource; applies to everything that resource owns
 | `apiKey` | the key's actor name | `SERENDIP_API_KEYS` |
 | `agent` | `<issuer alias>/<sub>` | a token from a trusted agent issuer (spec 018, `identity.md`); must carry a person sponsor |
 | `node` | the Node's ID (actor `node:<name>`) | an `snode_` credential issued when a machine redeems a join invitation (spec 031); only on the agent channel's routes |
+| `workload` | a Deployment's `status.identity.principalId` | turning on the Deployment's system-assigned identity (spec 036). It never calls Serendip's API, so it has no audit actor: it's only named in role assignments ("Workload identities" below) |
 
 A person acting through an AI assistant (spec 021) is not another type: it
 is a `person` principal with `Via` set to the assistant's client
@@ -60,12 +61,12 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Role | Actions | Data actions |
 |---|---|---|
 | Owner | `*` | none |
-| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031) | none |
+| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036) | none |
 | Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025) | none |
 | User Access Administrator | `*/read`, `serendip/authorization/*`; no logs or traces | none |
 | Role Based Access Control Administrator | `*/read`, role assignments write and delete; no logs or traces | none |
-| Secrets Officer | `serendip/secrets/*` | `serendip/secrets/value/*` |
-| Secrets User | `serendip/secrets/read` | `serendip/secrets/value/read` |
+| Secrets Officer | `serendip/secrets/*`; assignable to a `workload` (spec 036) | `serendip/secrets/value/*` |
+| Secrets User | `serendip/secrets/read`; assignable to a `workload` (spec 036) | `serendip/secrets/value/read` |
 | Log Reader | `*/read`, including logs and traces | none |
 | Node Agent (spec 031) | `serendip/nodes/agent/*`; assignable only to a `node` principal at its own Node, and the only role a node may hold | none |
 | Node Onboarding (spec 031) | `serendip/joininvitations/*`, `serendip/nodes/read` | none |
@@ -434,6 +435,61 @@ Administrator, which Contributor isn't (node actions Owner-only).
   Onboarding; its node verbs and an assistant's always wait for a
   person.
 
+## Workload identities (spec 036)
+
+A Deployment with its identity on is a `workload` principal
+(`identity.md` section 3, ADR 0030). Azure analogue: an App Service's
+system-assigned managed identity, given *Key Vault Secrets User* or
+*Secrets Officer*.
+
+- **The roles it may hold are a list,** `policy.WorkloadAssignableRoles`:
+  Secrets User and Secrets Officer. `Engine.CheckAssign` refuses any
+  other role, custom ones included, with 400 (`ErrNotAssignable`), as
+  for a `node`. Role definitions carry `assignableToWorkloads`, so the
+  console offers only these. A later capability adds its data roles to
+  the list.
+- **The usual check comes first:** User Access Administrator or Owner at
+  the scope (403, audited), and constrained delegation applies. Only a
+  caller who may assign there learns whether the workload exists.
+- **Then `workloadReach` (422):**
+  - the principal must be live: a Deployment whose identity is on and
+    whose `status.identity.principalId` is this ID;
+  - the scope must be in reach: the Deployment's Project, a resource
+    inside it, or a scope on the Project's path up to `/`.
+- **What an assignment covers is cut to reach.** One at `/` covers the
+  Secrets at `/` and in the Deployment's own Project, never another
+  Project's (RP-199). That's narrower than an Azure assignment at a
+  management group, and matches Microsoft's advice of a vault per
+  application per environment, with roles at the vault.
+- **Grants are worked out per Secret.** The Deployment reconciler asks
+  the engine for `serendip/secrets/value/read` and `/write` at each
+  Secret in reach, and gives OpenBao the answer (`secrets.md`, "Workload
+  identity"). Data actions only: the control-plane actions a role
+  carries mean nothing to a workload, since it never calls the API.
+- **A change reaches the pod within a pass.** A role-assignment event
+  drops the engine's cache (`Invalidate`) and wakes every Deployment
+  with an identity (RP-209); the 30 s resync is the backstop. Live on
+  kind, an assignment took 2 s and a removal 1 s.
+- **The graph:** each assignment adds `has-access-to` from the
+  Deployment to the assignment's scope (none for `/`), in the
+  assignment's own transaction. Two roles at one scope are one edge. It
+  never blocks a delete.
+- **The directory:** `GET /v1/authorization/principals?type=workload`
+  (and with no type) lists the Deployments whose identity is on, as
+  "<component> in <environment>", filtered to those the caller may read.
+- **When the identity goes** (turned off, or the Deployment deleted with
+  its Component, Application or Project), the reconciler removes every
+  assignment to it in one transaction
+  (`sqlite.DeleteAssignmentsToPrincipal`), audited as
+  `system:reconciler`, with one Approval decided by policy (RP-202).
+  Azure leaves such assignments as "Identity not found".
+- **Anyone who can change what a Deployment runs can read every Secret
+  its identity can read,** as in Azure (RP-233). Anyone who may write
+  the Component or the Deployment (a Contributor on the Project, say)
+  can make it run code that prints its files or fetches more. Granting
+  the role is the guard, so assign it as narrowly as the workload needs,
+  at the Secret where possible.
+
 ## The evaluation (`core/policy`)
 
 `Engine.Decide(principal, action, scope)`:
@@ -577,6 +633,10 @@ and a request that waits is `needsApproval: …`.
     like every delete it records an Approval, decided by policy. An
     inherited assignment is removed where it was made, not here.
   - **Roles** lists every role.
+  - **The principal picker** has a Workload type (spec 036), listing
+    Deployments as "<component> in <environment>" and offering only the
+    roles marked `assignableToWorkloads`. A Deployment's configure form
+    links here with the workload filled in.
 - **Controls follow `GET /v1/authorization/permissions`:**
   - create actions are hidden when not allowed;
   - edits are disabled with the reason (`Guarded`);
@@ -607,6 +667,25 @@ the Deployment's namespace for as long as the Deployment uses it
 (RP-096). The check is again made when a person names the Secret.
 `GET /v1/secrets/status`, the cluster's encryption at rest, is
 `serendip/secrets/read` at `/` (RP-103).
+
+**A secret file** (spec 036) is different: the person naming it needs
+no Secrets role. The Deployment's own identity reads the value on the
+pod's node, so its role assignment decides, as in Azure. The reach rule
+still applies (422), and that 422 tells a writer whether a Secret ID
+exists and is in reach (RP-200). Without the assignment the file isn't
+delivered (`NotAuthorized`). A workload's own fetches are decided the
+same way, by OpenBao's policy for its role.
+
+**Spec 036's routes:**
+- `GET /v1/secrets/settings` is `serendip/secretssettings/read` at `/`,
+  and `PUT` is `serendip/secretssettings/write` at `/`. That action is
+  outside `serendip/secrets/*`, so Secrets Officer doesn't hold it, and
+  Contributor's notActions leave it out: only an Owner at `/` turns the
+  workload audit on or off, since it covers every Project's workloads.
+- `GET /v1/secrets/{id}/accesslog` is the logs action
+  (`serendip/components/logs/read`) at the Secret: Log Reader, not
+  Reader, as Key Vault's diagnostic logs need Log Analytics Reader. A
+  workload's Deployment is named only for a caller who may read it.
 
 ## Known limits
 

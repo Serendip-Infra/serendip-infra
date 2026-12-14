@@ -143,6 +143,61 @@ the process list shows it:
   `SecretEnvDelivered` condition. `serendip secrets status` (MCP
   `secrets_status`) says whether the cluster encrypts Secrets at rest.
 
+## Workload identity and secret files (spec 036)
+
+- **A Deployment's identity** is turned on with `--identity
+  system-assigned` on `deployments create|update` (`none` turns it off).
+  The answer holds `status.identity.principalId`, the `workload`
+  principal to assign roles to:
+
+  ```
+  serendip deployments update <id> --identity system-assigned
+  serendip access principals list --type workload
+  serendip access assignments create --assignment '{"spec": {"principal": {"type": "workload", "id": "<principalId>"}, "roleDefinitionId": "<Secrets User or Secrets Officer>", "scope": {"kind": "Secret", "id": "<secret-id>"}}}'
+  ```
+
+  A workload holds only Secrets User or Secrets Officer, in its own
+  Project or above it (`authorization.md`, "Workload identities").
+  `serendip access roles list --json` marks them `assignableToWorkloads`.
+- **Secret files** mount Secret keys as files, read by the Deployment's
+  own identity. The flags work on `components create|update` (the
+  Component's `spec.secretFiles`) and `deployments create|update` (the
+  Deployment's `spec.overrides.secretFiles`). Both repeat:
+
+  ```
+  serendip components update <id> --secret-file db.conf=<secret-id>:password
+  serendip deployments update <id> --secret-file tls.key=<secret-id>:key --remove-secret-file old.key
+  serendip components update <id> --secret-files-path /etc/app/secrets
+  ```
+
+  - `--secret-file NAME=SECRET_ID:KEY` adds the file NAME, or replaces
+    it if it's set. `--remove-secret-file NAME` removes it; a name that
+    isn't set is a usage error (exit 2).
+  - `--secret-files-path` sets the directory (absolute; default
+    `/etc/serendip/secrets`).
+  - Naming a Secret in a file needs no Secrets role from you; the
+    Secret must be in the Component's Project or above it (422). It's
+    delivered only once the Deployment's identity holds a role on it.
+  - Updates without `--file` read, edit and send back with the version
+    read, as for `--secret-env`.
+- **On MCP** these flags don't exist: `components_update` and
+  `deployments_update` take the whole document, with `spec.identity`
+  and `secretFiles` in it. Each tool's description gives the shapes.
+- **Status:** a Deployment's `IdentityReady` and `SecretFilesDelivered`
+  conditions and `status.secretFiles.valueChangedAt`
+  (`serendip deployments get <id>`). A Secret's `providerPath` (where a
+  pod reads it) and `lastWrittenBy` are in `serendip secrets get <id>`.
+- **The package** is `secretfiles`. `serendip packages get secretfiles`
+  shows its users and settings, and `serendip packages update secretfiles
+  --rotation false` or `--rotation-poll-interval 5m` changes the file
+  refresh.
+- **The workload audit:** `serendip secrets settings set
+  --workload-audit true` (an Owner at `/`; not on MCP), and `serendip
+  secrets access-log <id>` (MCP `secrets_access_log`; Log Reader) reads
+  one Secret's entries. `serendip secrets status` says whether pods
+  without an identity are kept away from the secrets store
+  (`podAccessRestricted`).
+
 ## Logs
 
 - **Reading logs** needs the logs permission
@@ -516,7 +571,7 @@ tools.
 | `serendip access directory` | — | `GET /v1/authorization/directory` | Search the identity provider's directory |
 | `serendip access permissions` | `access_permissions` | `GET /v1/authorization/permissions` | What the caller may do at a scope (default "/") |
 | `serendip access principals groups <id>` | — | `GET /v1/authorization/principals/person/{id}/groups` | The groups a person belongs to |
-| `serendip access principals list` | — | `GET /v1/authorization/principals` | Principals known to Serendip |
+| `serendip access principals list` | — | `GET /v1/authorization/principals` | Principals known to Serendip; `--type workload` lists the Deployments whose identity is on, as "<component> in <environment>" |
 | `serendip access roles create` | — | `POST /v1/authorization/roleDefinitions` | Create a custom role definition |
 | `serendip access roles delete <id>` | — | `DELETE /v1/authorization/roleDefinitions/{id}` | Delete a custom role definition |
 | `serendip access roles get <id>` | `access_roles_get` | `GET /v1/authorization/roleDefinitions/{id}` | One role definition |
@@ -580,13 +635,13 @@ tools.
 | `serendip clusters get <id>` | — | `GET /v1/clusters/{id}` | Get one Cluster |
 | `serendip clusters list` | — | `GET /v1/clusters` | List clusters the caller may read |
 | `serendip clusters update <id>` | — | `PUT /v1/clusters/{id}` | Replace a Cluster's spec (send the version read, for a conflict check) |
-| `serendip components create` | `components_create` | `POST /v1/components` | Create a Component. Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value |
+| `serendip components create` | `components_create` | `POST /v1/components` | Create a Component. Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret |
 | `serendip components delete <id>` | `components_delete` | `DELETE /v1/components/{id}` | Delete a Component. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip components dependencies <id>` | `components_dependencies` | `GET /v1/components/{id}/dependencies` | A Component's declared dependencies: the Components it calls, and those of its Application that call it |
 | `serendip components get <id>` | `components_get` | `GET /v1/components/{id}` | Get one Component |
 | `serendip components list` | `components_list` | `GET /v1/components` | List components the caller may read |
 | `serendip components schemas <id>` | `components_schemas` | `GET /v1/components/{id}/schemas` | What can be configured on a Component, as JSON Schemas: its per-environment configuration (a Deployment's overrides.config) and each trait's |
-| `serendip components update <id>` | `components_update` | `PUT /v1/components/{id}` | Replace a Component's spec (send the version read, for a conflict check). Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value |
+| `serendip components update <id>` | `components_update` | `PUT /v1/components/{id}` | Replace a Component's spec (send the version read, for a conflict check). Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret |
 | `serendip cost nodes` | `cost_nodes` | `GET /v1/costs/nodes` | Each node's capacity, allocatable, overcommitment and reconciled lines over a period, and its cost: hardware, other, electricity by source (with the estimate for comparison), observed, unobserved and no-running-node. Read at / only |
 | `serendip cost expense create` | — | `POST /v1/expenses` | Create an Expense |
 | `serendip cost expense delete <id>` | — | `DELETE /v1/expenses/{id}` | Delete an Expense. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
@@ -597,7 +652,7 @@ tools.
 | `serendip cost settings set` | — | `PUT /v1/insights/settings` | Set the insights settings from a document. A field left out is its default. The currency can't change while any Expense or Budget exists. Only an Owner at / |
 | `serendip cost show` | `cost_analysis` | `GET /v1/costs` | Cost analysis for a scope and period: units (core-hours, GiB-hours) always, money where expenses price it, each figure labelled, with coverage, the CPU/memory allocation policy and daily points. At / it adds the platform, unattributed, idle, unobserved-hours, shared and no-running-node lines and the expense categories; below / only the scope's own Deployments |
 | `serendip deliveries --application <id>` | `delivery_records` | `GET /v1/deliveries` | One Application's delivery records requested in a period: kind, release, Build, outcome and its times, and whether each is counted (rollbacks, redeploys and deploys rebuilt from the audit log aren't) |
-| `serendip deployments create` | `deployments_create` | `POST /v1/deployments` | Create a Deployment. Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value |
+| `serendip deployments create` | `deployments_create` | `POST /v1/deployments` | Create a Deployment. Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments |
 | `serendip deployments delete <id>` | `deployments_delete` | `DELETE /v1/deployments/{id}` | Delete a Deployment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip deployments events <id>` | `deployments_events` | `GET /v1/deployments/{id}/events` | Recent platform events about what a Deployment runs as, newest first |
 | `serendip deployments get <id>` | `deployments_get` | `GET /v1/deployments/{id}` | Get one Deployment |
@@ -605,7 +660,7 @@ tools.
 | `serendip deployments logs <id>` | `deployments_logs` | `GET /v1/deployments/{id}/logs` | Recent log lines from a Deployment's running instances, oldest first. Logs can hold sensitive data, so they need their own permission |
 | `serendip deployments promote <id>` | `deployments_promote` | `POST /v1/deployments/{id}/promote` | Run the release a Deployment runs now in the next Environment of the Project's pipeline. The target keeps its own overrides |
 | `serendip deployments runtime <id>` | `deployments_runtime` | `GET /v1/deployments/{id}/runtime` | What a Deployment runs as on the platform: its objects with their health, then each running instance |
-| `serendip deployments update <id>` | `deployments_update` | `PUT /v1/deployments/{id}` | Replace a Deployment's spec (send the version read, for a conflict check). Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value |
+| `serendip deployments update <id>` | `deployments_update` | `PUT /v1/deployments/{id}` | Replace a Deployment's spec (send the version read, for a conflict check). Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments |
 | `serendip environments create` | — | `POST /v1/environments` | Create an Environment |
 | `serendip environments delete <id>` | — | `DELETE /v1/environments/{id}` | Delete an Environment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip environments get <id>` | — | `GET /v1/environments/{id}` | Get one Environment |
@@ -714,11 +769,11 @@ tools.
 | `serendip secrets access-log <id>` | `secrets_access_log` | `GET /v1/secrets/{id}/accesslog` | A Secret's access log, newest first: each audited read, write or delete of its value, when, whether it was allowed, denied or failed, and who (a workload, with its principal and, if you may read it, its Deployment; Serendip; or other). Never a value. Recorded only while the workload audit is on (`audit.state` says whether it is now); needs Log Reader and the observability package |
 | `serendip secrets create` | `secrets_create` | `POST /v1/secrets` | Create a Secret |
 | `serendip secrets delete <id>` | `secrets_delete` | `DELETE /v1/secrets/{id}` | Delete a Secret. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
-| `serendip secrets get <id>` | `secrets_get` | `GET /v1/secrets/{id}` | Get one Secret |
+| `serendip secrets get <id>` | `secrets_get` | `GET /v1/secrets/{id}` | Get one Secret: its status says where the provider keeps the value (providerPath, for a workload that reads it itself) and who last wrote it (lastWrittenBy), never the value |
 | `serendip secrets list` | `secrets_list` | `GET /v1/secrets` | List secrets the caller may read |
 | `serendip secrets settings get` | `secrets_settings_get` | `GET /v1/secrets/settings` | The Secrets capability's settings: whether workloads' reads and writes of Secret values through their identities are audited (workloadAudit). Defaults while nobody has set them |
 | `serendip secrets settings set` | — | `PUT /v1/secrets/settings` | Turn the audit of workloads' Secret access on or off (`--workload-audit true` or `false`), or set the settings from a document. Only an Owner at / |
-| `serendip secrets status` | `secrets_status` | `GET /v1/secrets/status` | Whether the Secrets capability is ready, and whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason. Names no Secret or value |
+| `serendip secrets status` | `secrets_status` | `GET /v1/secrets/status` | Whether the Secrets capability is ready, whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason, and whether pods without a workload identity are kept from reaching the secrets store (podAccessRestricted). Names no Secret or value |
 | `serendip secrets value get <id>` | `secrets_read_value` (value) | `GET /v1/secrets/{id}/value` | Read a Secret's value. Needs the secrets value data permission |
 | `serendip secrets update <id>` | `secrets_update` | `PUT /v1/secrets/{id}` | Replace a Secret's spec (send the version read, for a conflict check) |
 | `serendip secrets value set <id>` | `secrets_write_value` (value) | `POST /v1/secrets/{id}/value` | Write a Secret's value, replacing the old one. Needs the secrets value data permission |

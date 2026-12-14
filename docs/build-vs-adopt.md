@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-12-13.
+Last updated: 2026-12-14.
 
 ## Built (Serendip's own code)
 
@@ -65,6 +65,11 @@ Last updated: 2026-12-13.
 | Removing K3s's bundled Traefik from a running cluster (the `removeBundledIngress` plan, `ClaimGatewayDefinitions`, the agent's `disableBundledIngress`) | K3s's own `--disable` and its addon uninstall are adopted; built: the claim of the Gateway API definitions before the uninstall (Helm's `keep` policy, ownership marks removed), the per-member restart as plan steps, the checks | Spec 037, ADR 0011 amendment, RP-193 |
 | The agent's server join, datastore backup and conversion (`agent/ops`) | K3s's own installer and `cluster-init` restart are adopted; built: the stop-copy-start backup with a manifest, and the checks that the join really joined (T001: an empty token starts a second one-node cluster that looks healthy) | Spec 031 T015, RP-182 |
 | A Secret's access log (`GET /v1/secrets/{id}/accesslog`) and the audit switch (`SecretsSettingsReconciler`, the OpenBao provider's `audit.hcl`) | OpenBao's own file audit device writes the entries and the logs package keeps them (adopted); built: turning the device on and off (OpenBao 2.7 refuses its API for this), reading a Secret's entries back by SQL, and naming each workload's Deployment for a reader who may see it. Serendip's log search covers only Deployments, so a link to it had nothing to point at | Spec 036 plan decision 15, T011 (the user chose it, 2026-12-13); RP-225 to RP-228 |
+| Workload identity's control layer: the `workload` principal, `policy.WorkloadAssignableRoles` and the reach rule, the grant computation, the `has-access-to` edge, removing a gone principal's assignments | Serendip's own RBAC decides what a workload may read, on Azure's model (a system-assigned managed identity given Key Vault roles); nothing upstream knows Serendip's roles or scopes. Core works out grants, the provider works out paths | Spec 036 plan decisions 1, 2, 4, 8, ADR 0030; RP-199, RP-202, RP-209 |
+| The secrets store's per-identity access (`WorkloadAccessProvider`: one OpenBao role and one explicit policy per identity) | A thin, idempotent writer over OpenBao's own Kubernetes auth (adopted, below): read back each pass, write only on a difference, so a hand edit is undone | Spec 036 plan decision 4, T004; RP-204 |
+| An identity's pod side: the ServiceAccount, the `serendip-secrets-ca` ConfigMap, the SecretProviderClass, and the component type's reserved `serendipIdentity` | The application provider applies them outside the release, as it does `<component>-secret-env`: no RBAC change for OpenChoreo, no orphan risk, and Serendip owns the clean-up. Unset, the type renders today's pod byte for byte | Spec 036 plan decisions 3 and 5, T007; RP-212, RP-213 |
+| OpenBao's certificate reload (`CertReloader`) | OpenBao 2.7 reads its certificate only at start and on `SIGHUP`, and cert-manager can't signal it; a check once a minute and a `SIGHUP` through `pods/exec` over the stdlib WebSocket | Spec 036 T001, T005; RP-206 |
+| Noticing values written past Serendip (KV v2 value versions) | OpenBao has no notification for KV writes; the version read replaces the existence check, so it costs no extra GET | Spec 036 plan decision 14, T010; RP-223, RP-224 |
 
 ## Adopted (other projects, integrated)
 
@@ -80,7 +85,7 @@ Last updated: 2026-12-13.
 | OpenBao | Secrets and PKI | ADR 0009 | |
 | kgateway | Gateway | ADR 0011 | |
 | local-path provisioner | Storage (edge-1) | ADR 0002 | Longhorn at 3 nodes |
-| cert-manager | OpenChoreo dependency | Spec 010 | |
+| cert-manager | OpenChoreo dependency; since spec 036 also OpenBao's certificate, from an internal CA (`serendip-internal-ca`) | Spec 010; spec 036 plan decision 13, T005, ADR 0030 | Already installed by the application platform, so the Secrets capability now depends on it and waits for it (RP-207). Its CA key is a Secret in `serendip-system` (RP-208) |
 | WSO2 Agent Manager | AI agent identities (POC, beside Serendip) | Spec 018 | Not part of edge-1 |
 | OpenChoreo's workflow plane (chart `1.3.1`, with Argo Workflows) | Builds from source (the optional `build` package) | Spec 022, ADR 0020 | Argo is a cluster component the chart brings, not a Go dependency. Installed with the minimal Argo CRDs (RP-046); they outlive removal (RP-039) |
 | `registry:2` (CNCF `distribution`) | Storing built images | Spec 022 plan decision 2 | Hand-built Deployment with `hostNetwork`, pulled through `localhost`, so single-node (RP-041) |
@@ -102,6 +107,8 @@ Last updated: 2026-12-13.
 | K3s's embedded etcd, its SQLite → etcd conversion (`cluster-init`) and its bootstrap tokens (`k3s token create --ttl`) | Control-plane HA at three nodes; worker join tokens | ADR 0001, spec 031 T001 | T001: the conversion kept every object with the same UIDs; deleting a member's Kubernetes Node removes its etcd member; bootstrap tokens join workers only, so a server join reads the server token for an approved plan step (RP-182). Etcd's local metrics (`127.0.0.1:2381`) read for membership |
 | Secrets Store CSI driver (chart 1.6.2, Kubernetes SIG) and OpenBao's CSI provider (OpenBao chart 0.30.8, CSI part only: `openbao-csi-provider` 2.0.3) | The `secretfiles` package: a Deployment's secret files, read on its node with the Deployment's own identity, refreshed in place | Spec 036 plan decisions 5 and 6, T001, T008 | Reverses spec 026's "Revisit with workload identity" (Rejected, below) now that identity exists. Helm (ADR 0010) from each chart's repository. No value in a cluster Secret (`syncSecret` off). Rotation is the driver's alpha feature (RP-216). The provider chart's cluster-wide token grant is deleted on every pass: the driver passes each pod's own token (RP-219). Cost first cut from kind until T014 (RP-215) |
 | Cilium's `CiliumNetworkPolicy` (entities `kube-apiserver`, `host`, `remote-node`) | Who may reach OpenBao: serendipd's proxy hop, the `secretfiles` package's CSI provider and pods with a workload identity; every other pod is refused (`GET /v1/secrets/status` `podAccessRestricted`) | Spec 036 plan decision 7, T001, T012 | Applied by the OpenBao deployer only where Cilium runs; nothing on other network layers. Entities name the API server and nodes without their addresses. The identity label is self-asserted, so it's defence in depth on top of TLS and the sign-in (RP-229). Applied at serendipd's start (RP-230) |
+| OpenBao's Kubernetes auth method, with Kubernetes projected ServiceAccount tokens (audience `serendip-secrets`, 1 h) | A Deployment's own short-lived credential to the secrets store, bound to its pod (workload identity) | Spec 036 plan decisions 3 and 4, T001, T004, ADR 0030 | Configured with only `kubernetes_host`; OpenBao reviews tokens with its own ServiceAccount (`system:auth-delegator`). The token's audience isn't the API server's. A copied token works until its pod is gone, and an OpenBao token until its 15 m TTL (RP-214) |
+| OpenBao's file audit device (to stdout) | The opt-in audit of workloads' reads and writes | Spec 036 plan decision 15, T011 | Declared in its own `audit.hcl` and taken on `SIGHUP`; OpenBao 2.7 refuses its API for this. Values are HMACs. Records every caller (RP-225) |
 
 ## Rejected (considered and turned down)
 
@@ -148,7 +155,7 @@ Last updated: 2026-12-13.
 | The tracing module's tail sampling | No sampling; a memory limiter and the retention bound it | About 10 spans a second kept, nearly nothing on a real load, and it holds traces in memory | Spec 025 plan decision 10 |
 | External Secrets Operator and OpenChoreo's `SecretReference` for Component secrets | A Secret Serendip writes per Deployment | Its controller, webhook and cert controller are new pods, its `ClusterSecretStore` needs OpenBao's Kubernetes auth, and it ends in the same plain Secret (again, after ADR 0020) | Spec 026 plan decision 1, ADR 0024 |
 | Rendering the Secret from the component type | The provider applies it outside the release | The value would sit in plaintext in `RenderedRelease`, readable by anyone who reads releases | Spec 026 plan decision 1 |
-| OpenBao's agent injector or CSI provider | A cluster Secret with `envFrom` | New pods, and they need workload identity (not built yet). Revisit with workload identity | Spec 026 plan decision 1, ADR 0024 |
+| OpenBao's agent injector or CSI provider | A cluster Secret with `envFrom` | New pods, and they need workload identity (not built then). Revisit with workload identity. **Revisited in spec 036:** the CSI half is reversed (Adopted, above); the agent injector stays rejected (below) | Spec 026 plan decision 1, ADR 0024 |
 | Reloader (restart pods when a Secret changes) | A version annotation on the pod template | Another controller for what one annotation does | Spec 026 plan ("Build vs adopt") |
 | Backstage Software Templates and OpenChoreo's scaffolder actions | Serendip's own templates (spec 027) | Backstage is out (spec 020), and the actions call `openchoreo-api`, bypassing Serendip's RBAC, approvals and audit (ADR 0019) | Spec 027 plan ("Build vs adopt") |
 | A template language (Go `text/template`, CEL, Jsonnet) for templates | Whole-value and in-string placeholders on the decoded JSON tree | Text substitution invites injection, and conditionals and loops turn templates into programs | Spec 027 plan decision 3, ADR 0025 |
@@ -174,12 +181,19 @@ Last updated: 2026-12-13.
 | Azure data-plane APIs (Blob, Key Vault, Service Bus) over mature engines | Standard drivers and open protocols (S3, PostgreSQL, Redis, AMQP or NATS) | Apps use standard clients, which also run on AWS, Azure and GCP (the user, 2026-12-13) | `docs/roadmap-after-ga.md` |
 | Knative Serving for scaling packages to zero on edge-1 | Start, stop and auto-stop first; KEDA's HTTP add-on or Sablier only if waking on request is needed | Too heavy for edge-1 | `docs/roadmap-after-ga.md`, item 2 |
 | Filtering the workload audit down to workloads' calls: OpenBao's audit filter, or the logs collector dropping Serendip's lines | Every caller audited, the access log reading only the value path | OpenBao has no audit filter (Vault's is Enterprise-only); dropping lines in the collector puts OpenBao's format into the logs package. Measured instead (RP-225) | Spec 036 T011 (the user chose it, 2026-12-13) |
+| OpenBao's agent injector (looked at again in spec 036) | Secret files through the CSI provider, and fetches by the application | A container in every pod, and AKS has no equivalent. The CSI half of spec 026's row is reversed (Adopted, above); this half stands | Spec 036 (epic #382), ADR 0030 |
+| OpenChoreo's `files` with `secretKeyRef` for secret files | A SecretProviderClass Serendip applies | It needs External Secrets Operator (rejected twice, above) and ends in a cluster Secret | Spec 036 plan ("Research", "Build vs adopt") |
+| The CSI driver's `syncSecret` (`secretObjects`) | Files only | It copies the value into a cluster Secret, bringing RP-096 back | Spec 036 plan decision 6 |
+| Templated OpenBao policies (one policy for every identity) | One explicit policy per identity | They need entity metadata, and a mistake would widen every identity at once | Spec 036 plan ("Research") |
+| Rendering the identity's ServiceAccount and SecretProviderClass through the component type | The application provider applies them | OpenChoreo's agent may not write SecretProviderClasses, a kind it doesn't know can be orphaned, and it only moves the clean-up | Spec 036 plan decisions 3 and 5 |
+| An identity resource kind for a Deployment's identity | A field on the Deployment (`spec.identity`) | A resource would need its own lifecycle, delete approval and graph node for something that lives and dies with one Deployment; a user-assigned identity would be the kind, later | Spec 036 plan decision 1, ADR 0030 |
+| Serendip's own CA code, or plain HTTP kept beside TLS, for OpenBao | cert-manager's internal CA, TLS only | cert-manager is already installed and renews; a plain listener would stay a way round TLS | Spec 036 plan decision 13 |
 
 ## Open (decided later)
 
 | Question | Options | Where |
 |---|---|---|
-| Keeping secret values out of the cluster store (RP-096) | Decided in spec 036: OpenBao's CSI provider as the opt-in `secretfiles` package (Adopted, above), and the application fetching with its own workload identity; the agent injector is unlikely (a sidecar per pod) | Spec 036 (workload identity, #382), ADR 0024 |
+| Keeping secret values out of the cluster store (RP-096) | **Decided and built in spec 036:** OpenBao's CSI provider as the opt-in `secretfiles` package and the application fetching with its own workload identity (Adopted and Built, above); the agent injector stays rejected. Secret variables still rest in the cluster | Spec 036 (workload identity, #382), ADR 0030 |
 | Azure Policy for Serendip's kinds (after GA) | Port floci-az's evaluator to Go, about 3k lines, MIT, with its notice kept; or OPA/Rego (heavier, and unfamiliar to Azure users) | `docs/roadmap-after-ga.md`, item 6 |
 | Engines for the after-GA capabilities | Object storage: Garage or SeaweedFS. Messaging: NATS JetStream or RabbitMQ. Cache: Valkey. Database: CloudNativePG, with OpenBao issuing short-lived users. All measured on the L480 in each spec | `docs/roadmap-after-ga.md`, items 3 to 5 |
 | floci-az as an optional dev/test package | In-process services only, one per non-production Environment, kept inside the cluster; kubedock for its container-backed services, after a POC | `docs/roadmap-after-ga.md`, item 7 |

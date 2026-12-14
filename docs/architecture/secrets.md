@@ -6,7 +6,8 @@ OpenBao deployment foundation (init/unseal, credential custody, KV v2
 mount lifecycle, Service-proxy reachability) plus spec 009's real
 capability built on top of it (the `Secret` resource kind, the
 `SecretsProvider` interface, `SecretReconciler`, and the `api/`
-value-read/write surface). ADR 0009 remains the authoritative decision
+value-read/write surface), spec 026's secret variables, and spec 036's
+TLS and workload identity (ADR 0030). ADR 0009 remains the authoritative decision
 record for *why* OpenBao and *why* the foundation's implementation
 constraints — this doc adds the supporting detail ADR 0009
 intentionally kept out of scope (exact manifests, lifecycle mechanics,
@@ -66,7 +67,9 @@ only):
    only** — no NodePort, no Ingress, nothing external in this spec.
 6. **ServiceAccount** `openbao` and the ClusterRoleBinding
    `serendip-openbao-tokenreview` (spec 036: Kubernetes auth reviews
-   pods' tokens with it).
+   pods' tokens with it). On Cilium, also the CiliumNetworkPolicy
+   `serendip-openbao-ingress`, before the StatefulSet ("Workload
+   identity (spec 036)" below); elsewhere a leftover one is deleted.
 7. **StatefulSet** `openbao` — 1 replica, image
    `quay.io/openbao/openbao:2.7.1`, runs as the `openbao`
    ServiceAccount, mounts the ConfigMap at `/openbao/config`, the PVC at
@@ -329,6 +332,16 @@ choice.
 `SecretStatus` adds one field to the usual `Status`/`Conditions`:
 `LastSyncedAt *time.Time`, set only by a successful value write so
 that write has real `Status` content to audit (see "Audit" below).
+Spec 036 adds three, none of which can hold a value (the structural
+guard test lists every field and its type):
+- `providerPath`: where the provider keeps the value, for an
+  application that reads it itself;
+- `valueVersion`: the provider's version of the value as Serendip last
+  recorded it;
+- `lastWrittenBy`: `{type: serendip | workload, principalId}`, when known.
+
+Since spec 036 `LastSyncedAt` also moves when Serendip notices a write it
+didn't make ("Writes by workloads are noticed" below).
 
 ## `SecretsProvider` and `SecretReconciler`
 
@@ -350,6 +363,9 @@ rule 6). `Reconcile` is thin: `Exists` → one Condition, `"Reachable"`
 (`True`/`"ValueExists"`, `False`/`"NoValueWritten"`, or
 `Unknown`/`"CheckFailed"`) — named `"Reachable"`, not `"Synced"`,
 since there's no desired value in `Spec` to compare against.
+Since spec 036, a provider with value versions is asked for the version
+instead of `Exists`: one GET either way, and it notices writes made past
+Serendip ("Workload identity (spec 036)" below).
 
 **`WriteValue` and `ReadValue` are two separate,
 synchronous methods on `SecretReconciler` — called directly by `api/`,
@@ -544,7 +560,176 @@ ADR 0024). On the Secrets side:
 - **Not audited:** the reconciler's reads (RP-100), as with every value
   read (below).
 - **At rest:** the cluster Secret is plain (RP-096). See "Encryption at
-  rest in the cluster" above.
+  rest in the cluster" above. Since spec 036, a value that mustn't rest
+  in the cluster can be a secret file or a fetch by the application
+  instead ("Workload identity (spec 036)" below).
+
+## Workload identity (spec 036)
+
+ADR 0030. A Deployment with an identity (`identity.md` section 3) reaches
+OpenBao itself, with its pod's own credential. Serendip no longer has to
+read every value on a workload's behalf. On the Secrets side:
+
+### Kubernetes auth
+
+`Bootstrap` calls `EnsureKubernetesAuth` (`kubeauth.go`) after the KV
+mount, on every start. It turns `auth/kubernetes` on if it's off, and
+writes the config, only `kubernetes_host=https://kubernetes.default.svc`,
+when the read-back differs. The comparison covers the CA, the reviewer
+JWT and the PEM keys, so a hand edit is undone. OpenBao reviews pods'
+tokens with its own ServiceAccount (`openbao`, bound to
+`system:auth-delegator`).
+
+### One role and one policy per identity
+
+`WorkloadAccessProvider` (`workload.go`) is optional on a
+`SecretsProvider`. The Deployment reconciler calls it with
+`WorkloadAccess{name, namespace, serviceAccount, audience, grants}`.
+
+- **Names:** both are `serendip-wl-<principalId>`.
+- **The role** binds exactly one ServiceAccount (`<component>-identity`)
+  in one namespace, with the audience `serendip-secrets`, its own policy
+  only, and tokens of 15 minutes (1 hour at most). Every other role field
+  is pinned, because a role write keeps the fields it leaves out.
+- **The policy** is a JSON ACL policy. Each grant becomes the Secret's
+  `secret/data/<storage key>` path: `read` for a read grant; `read`,
+  `create` and `update` for a read-write grant. A grant never gives
+  `delete`, `destroy` or a `metadata/` path, so a workload can't delete
+  a value. A Secret path holding `{{` is refused for workloads, because
+  OpenBao would read it as a template (RP-204).
+- **Idempotent:** `EnsureWorkloadAccess` reads both back and writes only
+  on a difference, policy first. `DeleteWorkloadAccess` removes the role,
+  then the policy; missing counts as done.
+- **The grants come from core.** For each Secret in the Deployment's
+  Project's reach, the policy engine decides value read, then value
+  write, for the `workload` principal (`authorization.md`, "Workload
+  identities"). The provider knows paths; core knows roles.
+- **`SignIn`** answers what a pod needs: the address, the auth path, the
+  role, the audience, the CA, the CA's variable (`BAO_CACERT`) and the
+  pod labels the network policy asks for. It answers
+  `ErrProviderNotReady` until it has the CA, so no pod gets an `https:`
+  address before TLS is served.
+
+### Where an application finds a Secret
+
+`status.providerPath` (`SecretLocator`) is the path the policy grants,
+`secret/data/<storage key>`. It names a location, never a value. A pod
+with an identity reads it like this (the variables are set by the
+component type, `application-platform.md`):
+
+```sh
+JWT=$(cat "$SERENDIP_IDENTITY_TOKEN_FILE")
+curl --cacert "$SERENDIP_SECRETS_CACERT" -X POST \
+  "$SERENDIP_SECRETS_ADDR/v1/$SERENDIP_SECRETS_AUTH_PATH" \
+  -d "{\"role\":\"$SERENDIP_SECRETS_ROLE\",\"jwt\":\"$JWT\"}"   # → auth.client_token
+curl --cacert "$SERENDIP_SECRETS_CACERT" -H "X-Vault-Token: <client_token>" \
+  "$SERENDIP_SECRETS_ADDR/v1/<providerPath>"
+```
+
+`BAO_ADDR` and `BAO_CACERT` are set too, so OpenBao's and Vault's own
+clients work unchanged. Serendip ships no client library.
+
+### Writes by workloads are noticed
+
+A Secrets Officer workload writes through OpenBao's API, past Serendip.
+- **Each pass reads the value's version** (`SecretValueVersioner`: KV
+  v2's metadata, no value) **in place of `Exists`**, so it costs no
+  extra GET. A provider without versions answers
+  `ErrValueVersionsUnsupported`, and `Reconcile` falls back to `Exists`.
+- **A version Serendip didn't record is a write it didn't make.**
+  `lastSyncedAt` moves and `OnValueWritten` wakes the users: spec 026's
+  variables roll, and secret files' `valueChangedAt` moves. That also
+  covers an operator writing straight to OpenBao (RP-224).
+- **`WriteValue` records the version it made,** with `lastWrittenBy:
+  serendip`. A value Serendip wrote before spec 036 is recorded as a
+  baseline on the upgrade, with no wake-up. A lost status update is
+  retried from a fresh read, up to 3 times (RP-014, fixed).
+- **`lastWrittenBy`** is `workload` when the Secret is one some identity
+  may write (`WorkloadMayWrite`, from the grants OpenBao accepted).
+  That's inferred, not observed: KV v2's versions don't say who wrote
+  them (RP-223). With the audit on, the writer's principal comes from
+  OpenBao's recent log (RP-226). Any other unrecorded write has no
+  writer.
+
+### The opt-in workload audit
+
+- **The switch** is the `SecretsSettings` singleton's `workloadAudit`
+  (`GET`, `PUT /v1/secrets/settings`; Owner at `/`, audited). It's off
+  by default.
+- **The device** is OpenBao's file audit device to stdout, declared in
+  its own `audit.hcl` in `openbao-config`, under its own field manager
+  (`serendip-openbao-audit`), so the deployer's `server.hcl` apply never
+  removes it. OpenBao 2.7 refuses `sys/audit` writes ("use declarative,
+  config-based audit device management").
+- **`SecretsSettingsReconciler`** asks the provider each pass. The
+  provider applies the file, waits until the mounted file shows it, sends
+  `SIGHUP`, and checks `GET sys/audit`. The settings report
+  `WorkloadAuditApplied`: `Applied`, `Pending`, `ProviderNotReady`,
+  `Unsupported` or `Failed`. A `PUT` that changes the setting marks it
+  `Pending` in the same write. It applied in 15 s on, 81 s off on the
+  L480 (RP-232). Once applied, a pass costs one ConfigMap GET.
+- **Entries hold HMACs, never values.** Each carries the role
+  (`serendip-wl-<principalId>`, so the Deployment), the ServiceAccount
+  and its namespace. Searches for written values found nothing (spec
+  036 criterion 16).
+- **Every caller is audited,** Serendip's own 30 s checks included,
+  because OpenBao has no audit filter (RP-225). On the L480 a read costs
+  3.9 KB of log, +0.5 ms of OpenBao CPU and about +2 ms of latency.
+- **If OpenBao can't write its log,** it refuses requests (RP-227).
+  Stdout rarely fails.
+- **A Secret's access log,** `GET /v1/secrets/{id}/accesslog` (Log
+  Reader at the Secret; CLI `secrets access-log`, MCP
+  `secrets_access_log`), answers the Secret's entries newest first,
+  paged: the time, the operation (`read`, `write`, `delete`, `other`),
+  the outcome (`allowed`, `denied`, `failed`) and who (`workload` with
+  its principal and, for a caller who may read it, its Deployment;
+  `serendip`; or `other`). Only answers on the value path count, so the
+  metadata checks stay out (RP-228). `audit.state` says whether the audit
+  records now, so an empty list isn't read as "nobody". The provider
+  names where its entries are logged (`SecretAuditReader`), and the
+  observability provider reads them (`PlatformLogSearcher`, SQL on
+  OpenObserve). Without the logs package it answers 503, naming it.
+
+### Who may reach OpenBao
+
+- **On Cilium,** the deployer applies `serendip-openbao-ingress`
+  (`netpol.go`) before the StatefulSet. Port 8200 is let in only from
+  the `kube-apiserver`, `host` and `remote-node` entities (`serendipd`'s
+  service proxy), the `serendip-secretfiles` namespace (the CSI
+  provider), and pods labelled `serendip.dev/identity: "true"` in any
+  namespace. Every other pod is refused.
+- **The label is self-asserted:** anyone who may create a pod can set
+  it, so the sign-in and the role stay the gate (RP-229). The policy is
+  applied at `serendipd`'s start, not repaired in between (RP-230).
+- **Elsewhere** a leftover policy is deleted, so it exists only where
+  Cilium enforces it.
+- **`GET /v1/secrets/status`** adds `podAccessRestricted`: true only when
+  the stored policy has the applied spec, Cilium calls it `Valid`, and
+  the networking facts say policies are enforced. On kind it's `false`.
+
+### Secret files
+
+The optional `secretfiles` package (`csi.go`, `FilesInstaller`) installs
+the CSI driver and OpenBao's CSI provider. The provider reads each file's
+value on the pod's node, signed in as the pod. `SecretFilesSource`
+(`files.go`) gives the platform the SecretProviderClass's parameters
+(`roleName`, `baoAddress`, `baoCACertPath`, `audience`, `objects`) as an
+opaque `MountSource`, so neither provider knows the other. The package,
+its settings and the `SecretFilesDelivered` condition are in
+`application-platform.md`, "Workload identity and secret files".
+
+### What it costs (spec 036)
+
+- Per identity, each resync: two OpenBao GETs (the role and the policy
+  read back) and one cluster GET. A role-assignment change, or a Secret
+  created or deleted, wakes every identity (RP-209), and each pass lists
+  the Secrets (RP-210).
+- In OpenBao: one role and one policy per identity, a login every 15
+  minutes or less per pod that fetches, and one read per mounted pod per
+  refresh.
+- `serendipd`'s idle RSS on the L480: 38.4 MiB on spec 036, 40.8 MiB on
+  spec 037 (40.3 MiB an hour later). No pods are added without the
+  package.
 
 ## Audit: writes piggyback, reads don't
 
@@ -565,21 +750,32 @@ with no concrete consumer asking for it — building it speculatively
 would violate constitution rule 10. Recorded below as future work,
 not a silent gap.
 
+**Workloads' reads and writes** pass straight to OpenBao, so they're in
+neither Serendip's audit log nor its value routes. Since spec 036 an
+Owner can turn on OpenBao's own audit of them ("The opt-in workload
+audit" above), kept for as long as the logs package keeps logs
+(RP-234).
+
 ## Explicitly deferred
 
 Spec 008's foundation-level deferrals, now narrowed by spec 009, plus
 spec 009's own Scope-OUT:
 
-- **Auditing value reads** — needs a genuine `core/audit` extension
-  (see above); not built speculatively.
+- **Auditing value reads through Serendip** — needs a genuine
+  `core/audit` extension (see above); not built speculatively.
+  Workloads' own reads are audited by OpenBao when an Owner opts in
+  (spec 036).
 - **Secret rotation, versioning, leasing, or expiry** — KV v2 keeps
   multiple versions server-side regardless; this capability only ever
-  reads/writes the latest version.
+  reads/writes the latest version. Since spec 036 it records which
+  version that is (`valueVersion`), to notice writes, and never pins
+  one.
 - **Gating who may read or write which Secret** — done in spec 017, not
   deferred: role assignments decide it, and values need the
   `serendip/secrets/value/*` data actions (`authorization.md`).
-- **Kubernetes auth method / workload-identity integration** —
-  relevant to a future Identity/Thunder story.
+- ~~**Kubernetes auth method / workload-identity integration**~~ —
+  done in spec 036 ("Workload identity", above). User-assigned
+  identities and federated credentials are a proposed spec.
 - **PKI secrets engine, dynamic database credentials, or any OpenBao
   engine beyond KV v2.**
 - ~~**`Application`/`Component` wiring that injects a Secret's value
@@ -604,9 +800,9 @@ spec 009's own Scope-OUT:
 - **Mode-`0600` file permission is unverified on this Windows dev
   machine** (NTFS has no POSIX bits) — needs a real Linux run to close
   out `bootstrap_test.go`'s `runtime.GOOS`-gated assertion for real.
-- **A deleted Secret's value is erased after its record** (RP-005), and
-  writing a new Secret's value can answer 409 after writing it (RP-014).
-  Both are in `docs/risk-register.md`.
+- **A deleted Secret's value is erased after its record** (RP-005), in
+  `docs/risk-register.md`. Writing a new Secret's value could answer 409
+  after writing it (RP-014); spec 036 T010 fixed that with a retry.
 - **A concurrent edit racing `WriteValue`'s internal fetch-then-update**
   surfaces as an ordinary `ErrConflict`, same as any other optimistic-
   concurrency race in this codebase — not a new risk class, just a new

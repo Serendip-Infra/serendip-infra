@@ -116,7 +116,7 @@ purpose), **Closed** (fixed).
 | RP-093 | Hubble's request metrics carry source and destination pods, so their series grow with pod pairs; not counted at the bench | Footprint (Prometheus memory, disk) | Watch | Spec 025 plan; T015 |
 | RP-094 | OpenBao stayed sealed after its pod restarts, until `serendipd` restarted; it's now unsealed again with the stored key | Availability (secrets, secret variables) | Closed | Spec 026 T009; fixed T012 |
 | RP-095 | Deleting a Component leaves its Deployments behind, waiting for it | Behaviour (clean-up) | Closed (bug #402) | Spec 026 T009 |
-| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug #403, fixed) | Security | Accepted | Spec 026 plan; T005 |
+| RP-096 | Secret variables rest in the cluster as plain Secrets, encrypted at rest only on agent K3s installs, with the key on the same disk; the `on` report doesn't follow a disable (bug #403, fixed) | Security | Accepted; narrowed to secret variables by spec 036 | Spec 026 plan; T005 |
 | RP-097 | Secret references aren't part of a release, so a rollback keeps today's references | Behaviour | Decided | Spec 026 plan decision 5 |
 | RP-098 | A rotation rolls every Deployment using the Secret, and rotating any one of a Deployment's Secrets rolls it | Availability (single replicas) | Accepted | Spec 026 plan |
 | RP-099 | Every Deployment rolls once on the upgrade to spec 026; a downgrade drops secret variables from running pods | Availability (upgrade, downgrade) | Accepted | Spec 026 T001, T009, T010 |
@@ -253,6 +253,8 @@ purpose), **Closed** (fixed).
 | RP-230 | The secrets store's network policy is applied when serendipd starts, not repaired in between | Drift | Accepted | Spec 036 T012, 2026-12-13 |
 | RP-231 | One resourceVersion covers spec and status, so a status write can refuse an edit as a conflict | Behaviour | Accepted; the console retries | Spec 036 T013, 2026-12-13 |
 | RP-232 | Turning the workload audit on or off takes effect up to about a minute and a half later | Behaviour | Accepted | Spec 036 T014, 2026-12-13 |
+| RP-233 | Anyone who can change what a Deployment runs can read every Secret its identity can read | Security | Accepted | Spec 036 plan ("Risks to register"), T015, 2026-12-14 |
+| RP-234 | Workloads' reads and writes of values aren't in Serendip's audit log; OpenBao records them only while an Owner keeps its audit on | Audit | Accepted | Spec 036 plan ("Risks to register"), T015, 2026-12-14 |
 
 ---
 
@@ -2724,14 +2726,21 @@ The text below is the T013 record.
   answer (other than the value route), condition, log line or OpenChoreo
   object (T009 searched for it). Naming a Secret needs its value-read
   permission (ADR 0024 decision 2).
-- **Revisit:** in spec 036 (workload identity, #382, a v1 GA epic run after
-  small-3). It adds an opt-in file mount through OpenBao's CSI provider
-  and fetches by the application itself, both of which keep values out
-  of the cluster store, as AKS's Key Vault CSI driver and workload
-  identity do. Environment variables stay as built, because they can't
-  avoid a cluster Secret (AKS's CSI `secretObjects` sync makes one too).
-  The enable and disable steps and the annotation were checked on the
-  L480 (above).
+- **Narrowed by spec 036 (2026-12-14, ADR 0030):** a Deployment with a
+  workload identity can take a value as a secret file, read on its node
+  through OpenBao's CSI provider, or fetch it itself through OpenBao's
+  API. Neither puts the value in the cluster store: spec 036's criterion
+  5 searched every namespace's Secrets, Serendip's database, the API,
+  `serendipd`'s log and the platform's objects, on kind and the L480,
+  and found none. This entry now covers secret variables only, which
+  stay as built, because an environment variable can't avoid a cluster
+  Secret (AKS's CSI `secretObjects` sync makes one too, and Serendip
+  never turns `syncSecret` on). Nothing moves a variable to a file
+  automatically; a person does it by hand (`operations.md`).
+- **Revisit:** if variables should stop resting in the cluster too (a
+  file the application reads at start instead), or when a cluster
+  without secrets encryption becomes a common target. The enable and
+  disable steps and the annotation were checked on the L480 (above).
 
 ## RP-097 — Secret references aren't part of a release
 
@@ -2763,7 +2772,9 @@ The text below is the T013 record.
   standard answer.
 - **Revisit:** if a value should reach pods without a restart (a
   mounted file, which the application must re-read), or if rotations get
-  frequent enough to batch.
+  frequent enough to batch. **Since spec 036** a secret file is that
+  option: it refreshes in place, with no roll, within the longer of the
+  package's interval and about 90 s. Secret variables still roll.
 
 ## RP-099 — The upgrade to spec 026 rolls every Deployment once; a downgrade drops secret variables
 
@@ -5944,10 +5955,17 @@ The text below is the T013 record.
   diagnostic logs also record every caller. A Secret's access log reads
   only answers on its value path, so the 30 s metadata checks don't
   crowd it.
-- **Revisit:** with T014's L480 measurement. If it's too heavy, options
-  are: the logs package's collector drops OpenBao lines that aren't a
-  workload's, or Serendip checks Secrets less often while the audit is
-  on.
+- **Measured on the L480 (spec 036 T014,** 3 × 500 reads each way): a
+  read costs 3.9 KB of log (a request and a response line), +0.50 ms of
+  OpenBao CPU (5.29 to 5.79 ms) and about +2.2 ms of latency (21.6 to
+  23.8 ms). The rounds spread as much as the difference, so the log
+  volume is the sure cost: a file refreshing every 2 m is about 115 KB
+  an hour per mounted Secret, before Serendip's own checks
+  (`specs/036-workload-identity/testdata/t014-live.txt`).
+- **Revisit:** if the logs store fills or the audit is left on for long.
+  The options are: the logs package's collector drops OpenBao lines that
+  aren't a workload's, or Serendip checks Secrets less often while the
+  audit is on.
 
 ## RP-226 — The audit names a write's writer only while OpenBao's recent log holds it
 
@@ -6098,3 +6116,52 @@ The text below is the T013 record.
 - **Revisit:** if people need the audit to stop at once, for example for
   cost. A shorter kubelet `syncFrequency` would shorten it for every
   ConfigMap on the node.
+
+## RP-233 — Anyone who can change what a Deployment runs can read every Secret its identity can read
+
+- **Kind:** security. **Status:** Accepted, 2026-12-14 (spec 036 plan,
+  "Risks to register"; spec item 8).
+- **What:** a workload identity's access belongs to whatever code its
+  pods run. Anyone who may write the Component (its image or source) or
+  the Deployment (its release, configuration or secret files) can make
+  it run code that prints a mounted file or fetches every Secret the
+  identity reaches. Naming a Secret in a secret file needs no Secrets
+  role from the person, so a Contributor can point a file at any Secret
+  in reach and see it delivered if the identity holds a role there.
+- **What holds it:**
+  - The identity reads only what its role assignments grant, and making
+    one needs User Access Administrator or Owner at the scope (403,
+    audited).
+  - It holds only Secrets User or Secrets Officer, and only in its own
+    Project's reach (RP-199).
+  - Secret variables keep spec 026's rule: naming one needs the
+    person's own value-read permission.
+- **Why accepted:** it's Azure's model. An App Service's managed
+  identity reads what it's granted, and anyone who can deploy to the app
+  can use it. `authorization.md` says so, and advises assigning at the
+  Secret.
+- **Revisit:** if people need a Deployment's writers kept apart from
+  its readers, for example a check that the writer could read the
+  Secrets a new file names.
+
+## RP-234 — Workloads' reads and writes of values aren't in Serendip's audit log
+
+- **Kind:** audit. **Status:** Accepted, 2026-12-14 (spec 036 plan,
+  "Risks to register"; spec Out).
+- **What:** a workload reads or writes a value straight through
+  OpenBao's API, past Serendip, so Serendip's audit log never sees it.
+  - OpenBao records it only while an Owner keeps the workload audit on.
+    It's off by default.
+  - The entries are kept only while the logs package keeps logs (3 days
+    by default), and go with it when it's removed (RP-228).
+  - A write is still noticed (RP-224): the Secret's status and the
+    Deployments using it change. But without the audit, who wrote it is
+    inferred (RP-223).
+- **Why accepted:** it's Azure's model. Key Vault's `SecretGet` and
+  `SecretSet` entries appear only once diagnostic logs are turned on,
+  and land in Log Analytics, not the activity log. Recording every
+  workload read in Serendip's own store would mean a read path through
+  Serendip, which the spec rules out.
+- **Revisit:** if a compliance need asks for workload access to be kept
+  as long as Serendip's own audit log, for example by copying the
+  audit's entries into it.

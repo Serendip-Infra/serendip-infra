@@ -601,7 +601,116 @@ Design: `application-platform.md`, "Secret variables".
 - **Who can read the values in the cluster:** anyone with `get secrets`
   in the Environment's namespace, or a cluster-admin kubeconfig
   (RP-096). Keep the kubeconfig as guarded as OpenBao's credentials
-  file.
+  file. For a value that mustn't rest in the cluster, use a secret file
+  instead (spec 036, below): remove the variable and add the file.
+
+## Workload identity and secret files (spec 036)
+
+Design: `application-platform.md`, "Workload identity and secret files";
+`secrets.md`, "Workload identity"; ADR 0030.
+
+### Giving a Deployment access to a Secret
+
+1. **Turn its identity on:** `serendip deployments update <id> --identity
+   system-assigned`, or the Identity switch on the console's Deploy tab.
+   The answer's `status.identity.principalId` is the workload's principal.
+   The pods roll once.
+2. **Assign it a role,** as User Access Administrator or Owner at the
+   scope: Secrets User to read, Secrets Officer to read and write.
+   ```
+   serendip access assignments create --assignment '{"spec": {
+     "principal": {"type": "workload", "id": "<principalId>"},
+     "roleDefinitionId": "0190d1c0-0000-7000-8000-000000000007",
+     "scope": {"kind": "Secret", "id": "<secret-id>"}}}'
+   ```
+   (`…0006` is Secrets Officer.) The console's "Assign it a role in the
+   Project" link opens the form filled in. Assign at the Secret where you
+   can: anyone who can change what the Deployment runs can read whatever
+   its identity reads (RP-233).
+3. **Check it:** `IdentityReady` is `Ready`, and its message says how
+   many Secrets the identity reaches. An assignment reaches the pod within
+   seconds; the 30 s resync is the backstop.
+
+The application then reads the Secret itself (`secrets.md`, "Where an
+application finds a Secret": the Secret's `providerPath` and the pod's
+`SERENDIP_*` variables), or mounts it as a file (below).
+
+### Secret files
+
+- **Install the `secretfiles` package** first (Platform › Packages, or a
+  ProviderInstance naming it). It costs about 35 MiB idle per node, 40
+  MiB in use, measured on the L480.
+- **Name the files:** `serendip components update <id> --secret-file
+  db.conf=<secret-id>:password`, or on one Deployment with `serendip
+  deployments update <id> --secret-file …`. `--secret-files-path` sets
+  the directory (default `/etc/serendip/secrets`). The Deployment needs
+  its identity on and a Secrets role on each named Secret; the person
+  naming a file needs none.
+- **Check delivery:** `SecretFilesDelivered` on the Deployment. Each
+  reason names its fix: `IdentityOff` (turn the identity on),
+  `PackageNotInstalled`, `NotAuthorized` (assign a role on the Secret
+  named), `SecretHasNoValue` or `KeyNotFound` (write the value),
+  `MountFailed` (the pod's mount failed: read its events). Fixing the
+  cause clears it with no other edit.
+- **Rotate** by writing the new value, through Serendip or by a Secrets
+  Officer workload. The file changes in place, with no restart, within
+  the longer of the refresh interval and about 90 s.
+  `status.secretFiles.valueChangedAt` says when the value changed.
+- **The refresh:** `serendip packages update secretfiles --rotation
+  false`, or `--rotation-poll-interval 5m` (1 m to 1 h). The driver's
+  pods restart; workload pods don't, and their mounts keep working. With
+  refresh off, a file keeps its value until its pod restarts.
+- **Removing the package** is refused (409) while any Deployment names
+  secret files (`users` in `serendip packages get secretfiles`), and
+  waits for pods that still mount one. Its two CRDs stay.
+
+### TLS to OpenBao
+
+OpenBao serves TLS only, with a certificate from a cert-manager internal
+CA (`secrets.md`, "TLS").
+- **Renewal needs nothing.** `serendipd` sends OpenBao `SIGHUP` once the
+  renewed file is mounted, within about a minute. If that check fails,
+  the `secrets` capability stays ready with reason `CheckFailing` and
+  the error in `GET /v1/readiness`; look at cert-manager's Certificate
+  `openbao-tls` in `serendip-system`.
+- **The Secrets capability needs cert-manager.** While it's missing or
+  its webhook is down, the `secrets` capability reads `SettingUp` in
+  `GET /v1/readiness`, with the message "waiting for cert-manager: …".
+  There's no plain-HTTP fallback.
+- **To check by hand** from inside a pod with an identity:
+  `curl --cacert "$SERENDIP_SECRETS_CACERT" "$SERENDIP_SECRETS_ADDR/v1/sys/health"`.
+  Plain HTTP gets 400.
+
+### The workload audit
+
+- **Turn it on** as an Owner at `/`: `serendip secrets settings set
+  --workload-audit true`, or Settings › Secrets. `WorkloadAuditApplied`
+  says when OpenBao has it (15 s to about 1.5 min; RP-232).
+- **Read it** per Secret, as a Log Reader there: `serendip secrets
+  access-log <id>`, or the Secret page's access log. It needs the
+  observability package, which keeps the entries for its retention (3
+  days by default).
+- **Its cost:** every call to OpenBao is logged, Serendip's own
+  included, about 3.9 KB per read on the L480 (RP-225). Turn it off when
+  you don't need it.
+- **If OpenBao can't write its audit log** it refuses requests (RP-227):
+  turn the audit off.
+
+### Upgrading to spec 036
+
+- OpenBao rolls once, for its own ServiceAccount and TLS: Secrets answer
+  not ready for about 11 s, and `serendipd` unseals the new pod.
+- No Deployment without an identity rolls, and spec 026's variables keep
+  working. Bindings move to new releases of the changed component type.
+- Each Secret's existing value is recorded as a baseline, not a write.
+
+### Who may reach OpenBao
+
+On Cilium, a network policy keeps pods without an identity away from
+OpenBao: `serendip secrets status` says `podAccessRestricted: true`. On
+other networks it says `false`, and only the sign-in and its role keep a
+pod out. The policy is applied when `serendipd` starts, so restart it
+after a hand edit to restore it (RP-230).
 
 ## Cost and delivery insights (spec 030)
 

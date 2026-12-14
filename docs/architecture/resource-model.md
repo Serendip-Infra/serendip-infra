@@ -98,6 +98,11 @@ was owned by one Environment; migration 0008 moved existing ones up.
   Component delete with Deployments answers 409 naming them;
   `cascade=true` (and an Application's or Project's cascade) removes
   them, each checked for delete and listed in the Approval.
+  **Since spec 036** a Deployment can have its own identity
+  (`spec.identity`, a system-assigned `workload` principal whose ID is
+  `status.identity.principalId`), and a Component or Deployment can name
+  Secret keys as files (`secretFiles`): `application-platform.md`,
+  "Workload identity and secret files"; ADR 0030.
 
 ### Templates (spec 027)
 
@@ -296,7 +301,8 @@ Resources are connected by typed edges, not implicit foreign keys:
 |---|---|
 | `owns` | Project owns Environment and Application; Application owns Component; Component owns Build (spec 022); Environment owns Deployment; a Project (or none) owns a Template, and a Template its TemplateVersions (spec 027); a Component or Application owns its AlertRules, and an AlertRule its Alerts (spec 024) |
 | `runs-on` | Component runs-on Cluster; Cluster runs-on Node(s) |
-| `depends-on` | Deployment depends-on its Component; Component depends-on the Components it calls (spec 020); Component depends-on Database; AlertRule depends-on its channels, NotificationChannel on its Secrets and SMTP server, SMTPServer and Heartbeat on their Secrets (spec 024; deleting one still depended on is 409) |
+| `depends-on` | Deployment depends-on its Component; Component depends-on the Components it calls (spec 020); Component depends-on Database; AlertRule depends-on its channels, NotificationChannel on its Secrets and SMTP server, SMTPServer and Heartbeat on their Secrets (spec 024; deleting one still depended on is 409); Component and Deployment depend-on the Secrets their secret variables (spec 026) and secret files (spec 036) name |
+| `has-access-to` | Deployment has-access-to each scope its workload identity's role assignments name, other than `/` (spec 036). Read by the graph endpoints only; it never blocks a delete |
 | `provided-by` | Database provided-by a Provider instance (e.g. CloudNativePG) |
 
 The graph supports traversal in both directions (children, dependents) and

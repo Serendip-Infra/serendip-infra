@@ -1467,7 +1467,74 @@ samples in `profiles/edge-1/bench/results/2026-12-13-l480-secretfiles/`):
 - `go test ./...` passes. RP-215 is rewritten and RP-232 is new.
   `VERSIONS.md` has a T014 section.
 
-## T015 [A] [P]: Docs
+## T015 [A] [P]: Docs ✅
+
+**Done as** (2026-12-14):
+- **ADR 0030** (`docs/decisions/0030-workload-identity.md`): the
+  identity as a Deployment field, the `workload` principal and its role
+  list, the pod's projected token, OpenBao's Kubernetes auth with one
+  role and policy per identity, secret files from the optional package,
+  fetches by the application, noticed writes, the opt-in audit and the
+  Cilium policy. It names the Secrets capability's dependency on
+  cert-manager, the internal CA and the one OpenBao roll on upgrade
+  (about 11 s). ADR 0024's revisit says "done in spec 036", and ADR
+  0009 has an amendment (TLS, Kubernetes auth, its own ServiceAccount).
+- **The architecture docs:**
+  - `identity.md` section 3 describes what's built, and the rest of the
+    table is marked as the direction. "What's built (spec 015)" no
+    longer says workload identity isn't built.
+  - `secrets.md` has a "Workload identity (spec 036)" section:
+    Kubernetes auth, per-identity access, where an application finds a
+    Secret (with a tested `curl` sign-in), noticed writes, the audit and
+    access log, the network policy, secret files and the costs. The
+    status fields, the deferred list and RP-014 are updated.
+  - `authorization.md`: the `workload` principal, a "Workload identities
+    (spec 036)" section, Contributor's new notAction, the routes'
+    actions, secret files' rule, and the console's picker. It includes
+    T013's `assignableToWorkloads`.
+  - `application-platform.md`: "Workload identity and secret files
+    (spec 036)", with both conditions' tables checked against the code,
+    the `secretfiles` package, and the upgrade.
+  - `operations.md`: a runbook (giving access, files, TLS, the audit,
+    the upgrade, the network policy).
+  - `resource-model.md`: the new fields and the `has-access-to` edge.
+  - The architecture README's index is updated.
+- **`docs/cli-and-mcp.md`:** a section for the flags, and the reference
+  rows for components, deployments, principals and secrets now match the
+  catalog.
+- **`docs/build-vs-adopt.md`:**
+  - Built: 5 rows;
+  - Adopted: Kubernetes auth with projected tokens, the audit device, and
+    cert-manager's wider use;
+  - Rejected: 7 rows;
+  - the spec 026 row points to its revisit, and the Open row is marked
+    decided.
+- **`docs/risk-register.md`:**
+  - RP-096 is narrowed to secret variables (spec 036's criterion 5);
+  - RP-098 notes files refresh without a roll;
+  - RP-225 gets the L480's cost per read.
+  - **New:** RP-233 (anyone who can change what a Deployment runs reads
+    what its identity reads) and RP-234 (workloads' access isn't in
+    Serendip's audit log). The plan listed both risks, but neither had
+    an entry.
+- **Verified:**
+  - Each doc names what was built. A search of `docs/` for workload
+    identity, Kubernetes auth, secret files, TLS and the audit still
+    called unbuilt finds only historical rows, each of which now points
+    to spec 036.
+  - Index rows and sections exist for RP-199 to RP-234.
+  - `go test ./api/catalog/` passes (the doc lists every route).
+  - **`docs-keeper` review:** its findings are fixed:
+    - the `IdentityNotReady` status is copied from `IdentityReady`;
+    - `Unsupported`'s place in the order;
+    - all five reserved mount roots;
+    - the stale spec 026 row;
+    - the cited plan section;
+    - the cert-manager wording;
+    - two optional pointers.
+
+    The rest it checked is correct: the role IDs, variables, paths,
+    routes, actions, limits and RP numbers.
 
 - **Do:**
   - Write ADR 0030 (workload identity, secret files, TLS to OpenBao;
