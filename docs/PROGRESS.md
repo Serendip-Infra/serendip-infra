@@ -147,7 +147,8 @@ file-refresh settings.
     change; RP-231).
   - **Raised, not fixed:** a role assignment at a deleted scope stays
     (spec 017). T011's Log Reader assignment on the deleted t036h is
-    still there and grants nothing. Ask whether to file a `bug` issue.
+    still there and grants nothing. Filed as bug #549 (2026-12-14), not
+    part of spec 036.
   - T010's bed (Project t036h) is deleted. The dev `serendipd` (PID
     22092) runs T013's build. The audit is off on `serendip-t018`, and
     the package's refresh is 2m.
