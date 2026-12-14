@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-14 (spec 036 done, T016 closed; PR waits on the user)
+Last updated: 2026-12-14 (spec 036 done; PR #550 open, its merge waits on the user)
 
 ## Current phase
 
@@ -30,8 +30,8 @@ its place in the order undecided.
 criteria 1–16 PASS (`specs/036-workload-identity/verification.md`).
 Branch `spec-036` is pushed to the fork (T016 is `0c05433`). Every task
 issue (#533–#548) is closed, and epic #382's body reads DONE.
-- **Waiting on the user:** the go-ahead to open the PR (as Yasindu007,
-  `Closes #382`), then to merge it (as `serendipinfra`, a merge commit).
+- **PR #550** is open (by Yasindu007, `Closes #382`). **Waiting on the
+  user:** the go-ahead to merge it (as `serendipinfra`, a merge commit).
 - **T016's live run** (`testdata/t016-live.txt`, Projects `t036z` and
   `t036y`, deleted) filled criteria 1 (one roll), 8, 9 and 10's MCP
   half.
