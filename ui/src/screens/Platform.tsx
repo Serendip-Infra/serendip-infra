@@ -366,7 +366,7 @@ function FileRefreshForm({ pkg, onDone, onCancel }: { pkg: Package; onDone: () =
         id="refresh-interval"
         label="Read values again every"
         mono
-        hint="From 1m to 1h. Below about 90s the cluster's own refresh of the volume is the bound anyway."
+        hint="From 1m to 1h. A change reaches a file within the interval plus about 90s, the cluster's own refresh of the volume."
         value={interval}
         onChange={(e) => setInterval_(e.target.value)}
         disabled={!enabled}

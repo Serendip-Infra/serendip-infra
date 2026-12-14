@@ -911,9 +911,11 @@ and `files.go`.
   `lastSyncedAt` change. Every reason but `IdentityOff` and a first
   deploy's `Pending` holds the pods as they are, as spec 026 does.
 - **Refresh, not a roll.** A new value reaches the file in place, with no
-  restart, by the CSI driver's rotation: within the longer of the poll
-  interval (2 m by default) and the kubelet's republish (about 90 s).
-  Live: 121 s at 2 m and 54 s at 1 m on kind, 36 s at 1 m on the L480.
+  restart, by the CSI driver's rotation: within the poll interval (2 m
+  by default) plus the kubelet's republish (about 90 s), since the driver
+  reads again only on a republish once the interval has passed. Live:
+  121 s and 177 s at 2 m and 54 s at 1 m on kind, 36 s at 1 m on the
+  L480.
   `status.secretFiles.valueChangedAt` is the newest `lastSyncedAt` of
   the named Secrets, and the condition's message gives the bound. With
   refresh off, the file keeps its value until the pod restarts. A

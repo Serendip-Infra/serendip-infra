@@ -35,7 +35,7 @@ type filesFixture struct {
 func newFilesFixture(t *testing.T) *filesFixture {
 	t.Helper()
 	f := &filesFixture{identityFixture: newIdentityFixture(t),
-		pkg: reconcile.SecretFilesState{Installed: true, Ready: true, Refresh: "files refresh within about 2m of a change"}}
+		pkg: reconcile.SecretFilesState{Installed: true, Ready: true, Refresh: "files refresh within about 3m30s of a change"}}
 	f.r.UseSecretFiles(func(context.Context) (reconcile.SecretFilesState, error) { return f.pkg, nil })
 	f.a = f.secret(t, "a", &resource.OwnerRef{Kind: resource.KindProject, ID: f.proj})
 	f.write(t, f.a, map[string]any{"password": filesValue, "user": "app"})
@@ -107,7 +107,7 @@ func TestSecretFiles_Delivered(t *testing.T) {
 	noValue(t, d)
 	c := cond(d, "SecretFilesDelivered")
 	if c == nil || c.Status != resource.ConditionTrue || c.Reason != reconcile.ReasonSecretFilesDelivered ||
-		c.Message != "1 file(s) in /etc/serendip/secrets; files refresh within about 2m of a change" {
+		c.Message != "1 file(s) in /etc/serendip/secrets; files refresh within about 3m30s of a change" {
 		t.Fatalf("SecretFilesDelivered %+v", c)
 	}
 	if r := cond(d, "Ready"); r == nil || r.Status != resource.ConditionTrue {
@@ -140,7 +140,7 @@ func TestSecretFiles_Delivered(t *testing.T) {
 		t.Fatal(err)
 	}
 	d = f.reconcile(t, nil)
-	if c := cond(d, "SecretFilesDelivered"); c == nil || c.Message != "2 file(s) in /etc/app; files refresh within about 2m of a change" {
+	if c := cond(d, "SecretFilesDelivered"); c == nil || c.Message != "2 file(s) in /etc/app; files refresh within about 3m30s of a change" {
 		t.Errorf("with the override: %+v", c)
 	}
 	if got := f.platform.files[len(f.platform.files)-1]; got.MountPath != "/etc/app" || got.Source.Parameters["db-user"] != f.a+"#user" {

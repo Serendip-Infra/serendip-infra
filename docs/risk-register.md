@@ -2773,8 +2773,8 @@ The text below is the T013 record.
 - **Revisit:** if a value should reach pods without a restart (a
   mounted file, which the application must re-read), or if rotations get
   frequent enough to batch. **Since spec 036** a secret file is that
-  option: it refreshes in place, with no roll, within the longer of the
-  package's interval and about 90 s. Secret variables still roll.
+  option: it refreshes in place, with no roll, within the package's
+  interval plus about 90 s. Secret variables still roll.
 
 ## RP-099 — The upgrade to spec 026 rolls every Deployment once; a downgrade drops secret variables
 
@@ -5732,8 +5732,11 @@ The text below is the T013 record.
   driver's secret rotation (`enableSecretRotation`), which upstream
   still marks alpha, polling every 2 m by default. Each poll reads every
   mounted pod's values from OpenBao once. A new value reaches the file
-  within the longer of the interval and the kubelet's republish of the
-  volume (about 90 s; T001: 134 s at 2 m, 93 s at 30 s).
+  within the interval plus the kubelet's republish of the volume (about
+  90 s): the driver reads again only on a republish once the interval
+  has passed (T001: 134 s at 2 m, 93 s at 30 s; T016: 177 s at 2 m).
+  Plan and docs said "the longer of" the two until T016 measured past
+  it; the condition's message now gives the sum (3m30s at 2 m).
 - **Why accepted:** spec 036 requires rotation with no restart, and it
   worked on K8s 1.34 and 1.36 (T001). AKS's Key Vault add-on uses the
   same feature. Settings can turn it off or set the interval (1 m to

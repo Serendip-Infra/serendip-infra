@@ -22,8 +22,9 @@ Detail: `specs/036-workload-identity/testdata/t001-*`.
 - **CSI:** the driver's `providersDir` (`/var/run/secrets-store-csi-providers`) must be given to the
   provider chart (its default differs). `csi.agent.enabled=false` runs no agent sidecar.
   `tokenRequests: [{audience: serendip-secrets}]` on the driver; SPC `baoAddress`, `baoCACertPath`,
-  `audience`, `roleName`, `objects`. Rotation works (`requiresRepublish`); the kubelet's republish
-  period (~90 s) is a floor below any poll interval. Worked on K8s 1.34 (kind) and 1.36 (K3s).
+  `audience`, `roleName`, `objects`. Rotation works (`requiresRepublish`): the driver reads again on
+  a republish (~90 s) once the poll interval has passed, so the bound is the interval plus ~90 s
+  (T016: 177 s at 2 m). Worked on K8s 1.34 (kind) and 1.36 (K3s).
 - **Re-check on an upgrade:** the declarative-only audit rule, SIGHUP certificate reload, the CSI
   parameter names (`baoAddress` since provider 2.0.0) and the charts' providers directories.
 

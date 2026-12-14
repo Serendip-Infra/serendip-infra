@@ -85,11 +85,11 @@ func TestSecretFilesSource(t *testing.T) {
 // The refresh a condition names follows the package's settings.
 func TestFileRefresh(t *testing.T) {
 	for _, tc := range []struct{ settings, want string }{
-		{``, "files refresh within about 2m of a change"},
-		{`{"rotation":{"pollInterval":"5m"}}`, "files refresh within about 5m of a change"},
-		{`{"rotation":{"pollInterval":"1m"}}`, "files refresh within about 90s of a change"},
+		{``, "files refresh within about 3m30s of a change"},
+		{`{"rotation":{"pollInterval":"5m"}}`, "files refresh within about 6m30s of a change"},
+		{`{"rotation":{"pollInterval":"1m"}}`, "files refresh within about 2m30s of a change"},
 		{`{"rotation":{"enabled":false}}`, "file refresh is off: a file keeps its value until its pod restarts"},
-		{`not json`, "files refresh within about 2m of a change"},
+		{`not json`, "files refresh within about 3m30s of a change"},
 	} {
 		if got := FileRefresh(json.RawMessage(tc.settings)); got != tc.want {
 			t.Errorf("FileRefresh(%s) = %q, want %q", tc.settings, got, tc.want)

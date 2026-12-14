@@ -71,8 +71,8 @@ func (p *Provider) SecretFilesSource(_ context.Context, a reconcile.WorkloadAcce
 }
 
 // FileRefresh says how a changed value reaches a mounted file under the
-// secret-files package's settings: "files refresh within about 2m of a
-// change", or that refresh is off. Stored settings were checked when
+// secret-files package's settings: "files refresh within about 3m30s of
+// a change", or that refresh is off. Stored settings were checked when
 // written; ones that can't be read count as the defaults.
 func FileRefresh(settings json.RawMessage) string {
 	s, err := parseFileSettings(settings)

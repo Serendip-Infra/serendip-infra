@@ -654,7 +654,7 @@ application finds a Secret": the Secret's `providerPath` and the pod's
   cause clears it with no other edit.
 - **Rotate** by writing the new value, through Serendip or by a Secrets
   Officer workload. The file changes in place, with no restart, within
-  the longer of the refresh interval and about 90 s.
+  the refresh interval plus about 90 s (3m30s at the default 2 m).
   `status.secretFiles.valueChangedAt` says when the value changed.
 - **The refresh:** `serendip packages update secretfiles --rotation
   false`, or `--rotation-poll-interval 5m` (1 m to 1 h). The driver's

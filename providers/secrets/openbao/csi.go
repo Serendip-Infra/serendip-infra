@@ -85,10 +85,11 @@ var filesDaemonSets = []struct{ name, what string }{
 	{filesProviderFullname + "-csi-provider", "OpenBao's CSI provider"},
 }
 
-// The file refresh (plan decisions 5 and 6). The driver reads each
-// mount's values again every poll interval, and the kubelet republishes a
-// mounted volume about every 90 s, which is the floor under any interval
-// (T001: 134 s at 2 m, 93 s at 30 s).
+// The file refresh (plan decisions 5 and 6). The driver reads a mount's
+// values again only when the kubelet republishes the volume, about every
+// 90 s, and the poll interval has passed since its last read. So a
+// change reaches the file within the interval plus one republish (T001:
+// 134 s at 2 m, 93 s at 30 s; T016: 177 s at 2 m).
 const (
 	DefaultPollInterval = 2 * time.Minute
 	MinPollInterval     = time.Minute
@@ -146,7 +147,7 @@ func parseFileSettings(raw json.RawMessage) (fileSettings, error) {
 		case err != nil:
 			return out, fmt.Errorf("rotation.pollInterval: %q isn't a duration such as 2m or 90s", p)
 		case d < MinPollInterval || d > MaxPollInterval:
-			return out, fmt.Errorf("rotation.pollInterval: %s is outside 1m to 1h (below about 90s the kubelet's own refresh is the bound anyway)", formatInterval(d))
+			return out, fmt.Errorf("rotation.pollInterval: %s is outside 1m to 1h (a file changes within the interval plus about 90s, the kubelet's own refresh)", formatInterval(d))
 		case d%time.Second != 0:
 			return out, fmt.Errorf("rotation.pollInterval: %q: whole seconds only", p)
 		}
@@ -167,7 +168,23 @@ func (s fileSettings) refresh() string {
 	if !s.rotate {
 		return "file refresh is off: a file keeps its value until its pod restarts"
 	}
-	return "files refresh within about " + formatInterval(max(s.every, kubeletRepublish)) + " of a change"
+	return "files refresh within about " + formatBound(s.every+kubeletRepublish) + " of a change"
+}
+
+// formatBound writes d in hours, minutes and seconds, leaving out zero
+// parts: 3m30s, 4m or 1h1m30s.
+func formatBound(d time.Duration) string {
+	out := ""
+	if h := d / time.Hour; h > 0 {
+		out += strconv.FormatInt(int64(h), 10) + "h"
+	}
+	if m := d % time.Hour / time.Minute; m > 0 {
+		out += strconv.FormatInt(int64(m), 10) + "m"
+	}
+	if s := d % time.Minute / time.Second; s > 0 || out == "" {
+		out += strconv.FormatInt(int64(s), 10) + "s"
+	}
+	return out
 }
 
 // formatInterval writes d in its largest whole unit: 1h, 2m or 90s.

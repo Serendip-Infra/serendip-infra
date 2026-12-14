@@ -65,8 +65,11 @@ func TestParseFileSettings(t *testing.T) {
 
 func TestFileSettingsRefresh(t *testing.T) {
 	for s, want := range map[fileSettings]string{
-		{rotate: true, every: 2 * time.Minute}:  "files refresh within about 2m of a change",
-		{rotate: true, every: time.Minute}:      "files refresh within about 90s of a change", // the kubelet's floor
+		// The interval plus one kubelet republish (about 90 s).
+		{rotate: true, every: 2 * time.Minute}:  "files refresh within about 3m30s of a change",
+		{rotate: true, every: time.Minute}:      "files refresh within about 2m30s of a change",
+		{rotate: true, every: 90 * time.Second}: "files refresh within about 3m of a change",
+		{rotate: true, every: time.Hour}:        "files refresh within about 1h1m30s of a change",
 		{rotate: false, every: 2 * time.Minute}: "file refresh is off: a file keeps its value until its pod restarts",
 	} {
 		if got := s.refresh(); got != want {
@@ -290,7 +293,7 @@ func TestFilesInstaller_Install(t *testing.T) {
 	if err != nil || !st.Ready || st.Applied != filesFingerprint(fileSettings{rotate: true, every: DefaultPollInterval}) {
 		t.Fatalf("first install = %+v, %v", st, err)
 	}
-	if want := "pods can mount secret files; files refresh within about 2m of a change"; st.Message != want {
+	if want := "pods can mount secret files; files refresh within about 3m30s of a change"; st.Message != want {
 		t.Errorf("message = %q, want %q", st.Message, want)
 	}
 	if got := api.appliedPaths(); !slices.Equal(got, []string{filesNamespacePath, caConfigMapPath}) {
@@ -331,7 +334,7 @@ func TestFilesInstaller_Install(t *testing.T) {
 	if err != nil || !st3.Ready || st3.Applied == st.Applied || len(h.runs) != 2 || !slices.Contains(h.runs[0], "rotationPollInterval=5m") {
 		t.Fatalf("settings change = %+v, %v, helm %v", st3, err, h.runs)
 	}
-	if !strings.Contains(st3.Message, "within about 5m") {
+	if !strings.Contains(st3.Message, "within about 6m30s") {
 		t.Errorf("message = %q", st3.Message)
 	}
 	// A DaemonSet deleted by hand is installed again.

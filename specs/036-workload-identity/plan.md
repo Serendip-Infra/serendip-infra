@@ -118,6 +118,9 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
   omitted together (decision 3).
 - **The file refresh bound is the longer of the interval and about
   90 s** (decisions 5 and 6). The interval's minimum becomes 60 s.
+  **T016 corrected this:** it's the interval plus about 90 s (177 s at
+  2 m live), since the driver reads again only on a republish once the
+  interval has passed.
 - **The CSI charts need the same providers directory.** The provider's
   agent sidecar is off (decision 6).
 - **The Secrets setup waits for cert-manager** rather than failing and
@@ -367,12 +370,14 @@ are in `testdata/t001-*`, and everything was deleted afterwards.
 - **Rotation (spec item 6).** The package turns on the driver's
   rotation with a 2 m poll by default. The package's settings can turn
   it off or change the interval (decision 6).
-  - A new value reaches the file with no roll. The bound is the longer
-    of the poll interval and the kubelet's republish of the volume,
-    about 90 s (T001: 134 s at 2 m, 93 s at 30 s).
+  - A new value reaches the file with no roll. The bound is the poll
+    interval plus the kubelet's republish of the volume, about 90 s
+    (T001: 134 s at 2 m, 93 s at 30 s; T016: 177 s at 2 m). **Amended in
+    T016**, which measured past "the longer of" the two.
   - `status.secretFiles.valueChangedAt` records when a named Secret's
     value last changed (from `OnValueWritten`). The condition message
-    gives that bound ("files refresh within about 2 m of a change").
+    gives that bound ("files refresh within about 3m30s of a
+    change").
   - With rotation off, the file keeps its value until the pod restarts
     (T001).
   - This uses the driver's alpha feature (risk below). The fallback,

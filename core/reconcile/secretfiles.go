@@ -67,7 +67,7 @@ type SecretFilesState struct {
 	// Ready: pods can mount secret files.
 	Ready bool
 	// Refresh says how a changed value reaches a mounted file, for people
-	// ("files refresh within about 2m of a change").
+	// ("files refresh within about 3m30s of a change").
 	Refresh string
 }
 

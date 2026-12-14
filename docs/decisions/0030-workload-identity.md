@@ -154,8 +154,9 @@ The constraints:
 - **Files refresh in place.** The driver's rotation is on by default,
   polling every 2 minutes, and the package's settings turn it off or set
   the interval (60 s to 1 h), like AKS's `--enable-secret-rotation` and
-  `--rotation-poll-interval`. The bound is the longer of the interval
-  and the kubelet's republish, about 90 s. It's the driver's alpha
+  `--rotation-poll-interval`. The bound is the interval plus the
+  kubelet's republish, about 90 s (3m30s at the default; corrected in
+  T016, which measured 177 s at 2 m). It's the driver's alpha
   feature (RP-216). Rolling the pods, as spec 026 does, stays the
   fallback.
 - **The package names its users,** the Deployments with secret files,

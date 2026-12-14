@@ -303,7 +303,7 @@ func TestSecretFilesSupport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := support(t.Context()); err != nil || !got.Installed || got.Ready || got.Refresh != "files refresh within about 5m of a change" {
+	if got, err := support(t.Context()); err != nil || !got.Installed || got.Ready || got.Refresh != "files refresh within about 6m30s of a change" {
 		t.Fatalf("installing: %+v, %v", got, err)
 	}
 	inst.Status.Conditions = []resource.Condition{{Type: "Ready", Status: resource.ConditionTrue, Reason: "Ready"}}

@@ -1553,7 +1553,52 @@ samples in `profiles/edge-1/bench/results/2026-12-13-l480-secretfiles/`):
   - The risk entries are listed.
   - `docs-keeper` review is clean.
 
-## T016: Close the spec
+## T016: Close the spec ✅
+
+**Done as** (2026-12-14):
+- **`verification.md`** points criteria 1–16 to their evidence. All
+  PASS.
+- **A live run filled the gaps** (`testdata/t016-live.txt`, on
+  `serendip-t018`, Projects `t036z` and `t036y`, deleted after). These
+  criteria had no live evidence until now:
+  - **Criterion 1:** turning on an existing Deployment's identity rolled
+    its pods once (generation 1 to 2, one new ReplicaSet), and nothing
+    more across two resyncs.
+  - **Criterion 8:**
+    - 400 for Contributor;
+    - 422 for a Secret and a Project in another Project, an unknown
+      principal, a Deployment's own ID, and a turned-off identity;
+    - 403 for a Reader at `/` and a Contributor elsewhere, each with an
+      `audit_log` row.
+  - **Criterion 9:**
+    - deleting a Secret a file names was 409, naming the Component;
+    - deleting a Deployment, a Component and an Application, each with
+      an identity, left no identity object, OpenBao role or policy, or
+      assignment.
+  - **Criterion 10, MCP:**
+    - a file reference added, changed and removed (`components_update`);
+    - the identity turned off and on (`deployments_update`);
+    - the status and assignments read.
+
+    MCP writes no role assignment, for any principal (spec 018).
+  - The test value was in no store, WAL or log.
+- **Found and fixed: the file refresh bound.** A changed reference took
+  about 177 s at 2 m, past the documented "longer of the interval and
+  about 90 s". T001's 134 s at 2 m was already past it.
+  - The driver reads again only on a kubelet republish once the
+    interval has passed, so the bound is the sum: 3m30s at 2 m.
+  - The condition's message (`refresh()`, a new `formatBound`), the
+    interval's validation error and the console's hint now give the
+    sum.
+  - So do `application-platform.md`, `operations.md`, ADR 0030, RP-098,
+    RP-216, `VERSIONS.md` and `plan.md` (amended).
+  - `contract-guardian` passed. Its one finding, the validation error's
+    old wording, is fixed.
+- **The suite:**
+  - `go vet ./...` is clean, and `go test ./...` passes (53 packages);
+  - `check-imports.sh` is clean;
+  - the UI's typecheck, 373 tests and build pass, with a first load of
+    162.2 of 176 KiB.
 
 - **Do:**
   - Point every criterion (1–16) to its evidence in `verification.md`.
