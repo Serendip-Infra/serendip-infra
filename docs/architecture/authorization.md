@@ -694,9 +694,6 @@ Recorded in `specs/017-authorization/plan.md` Risks:
   up within 30 s.
 - **The audit log:** `EverAssigned` relies on role-assignment audit rows
   being kept.
-- **Re-created resources:** assignments at the scope of a deleted
-  resource remain, and a resource re-created with the same ID would
-  inherit them.
 - **Directory reads are for callers who can assign roles somewhere,**
   even at a single project. Such a caller can read the whole directory,
   including any person's groups, the same as with `/principals`. Spec 018

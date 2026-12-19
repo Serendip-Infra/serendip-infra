@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-14 (spec 036 merged, PR #550; bug #549 next)
+Last updated: 2026-12-19 (bug #549 fixed on its branch; PR next)
 
 ## Current phase
 
@@ -24,11 +24,15 @@ small-3 (PR #531) and 037 (PR #532) merged on 2026-12-12. F7 (promoting
 a joined worker) is left to the **Node pools** spec, a proposed spec in
 the PRD, its place in the order undecided.
 
-**Now:** bug #549 on branch `fix-assignments-at-deleted-scopes` (from
-`upstream/main` at `8aa3ef4`; not pushed yet). The plan is under "Bug
-#549" below. Spec 032 Longhorn (#73) comes after it.
-- The dev `serendipd` (PID 22092) still runs spec 036's T013 build. Its
-  file-refresh message says "about 2m" until it's rebuilt from `main`.
+**Now:** bug #549 is fixed and live-checked on branch
+`fix-assignments-at-deleted-scopes` (from `upstream/main` at `8aa3ef4`).
+Next: push it to the Yasindu007 fork and open its PR (`Closes #549`),
+then merge on the user's yes. Spec 032 Longhorn (#73) comes after it.
+- The dev `serendipd` runs this branch's build (started by
+  `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
+  the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
+  check (Project t549, cascade) is in `D:\t549`. The CLI in
+  `~\.serendip-t018\bin` is signed in again (`cli-login.mjs`).
 - `serendip-t018` is its spec-029 state, plus spec 036's OpenBao
   (Kubernetes auth, TLS) and the `secretfiles` package (refresh 2m).
   The workload audit is off. No spec 036 bed is left. The newest CLI is
@@ -96,26 +100,12 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.
 
-**Bug #549** (the user, 2026-12-14): fixed on
-`fix-assignments-at-deleted-scopes`, with a PR, before spec 032 starts.
-About a day.
-- **The fix:** `sqlite.Store.Delete` also removes the role assignments
-  scoped to anything the delete removes, cascades included, in the same
-  transaction. Each is audited, listed in the delete's Approval, and
-  sends its event. Share the loop with `DeleteAssignmentsToPrincipal`
-  (`core/store/sqlite/workload.go`).
-- **Design, as in Azure** (the user agreed, 2026-12-14):
-  - no extra permission check: the assignments go with their scope;
-  - they're not part of a waiting approval's pinned blast radius, so a
-    new assignment can't make the delete stale.
-- **Also:**
-  - a one-time startup sweep of assignments whose scope is already gone,
-    with one Approval: the one on `serendip-t018`, and any on the L480;
-  - store tests (direct, cascade, the Approval's list, audit, events);
-  - drop "Re-created resources" from `authorization.md`'s known limits,
-    and add a note to `approvals.md`;
-  - `contract-guardian`;
-  - a live check on kind.
+**Bug #549** (the user, 2026-12-14): done on its branch, 2026-12-19.
+`Store.Delete` removes the role assignments at anything it removes
+(audited, in its Approval, not in the reviewed radius, as in Azure);
+`SweepAssignmentsAtMissingScopes` runs at startup; RP-235/236 logged;
+`contract-guardian` passed (its findings fixed). Still to do: the L480
+gets the sweep when it next runs a build from `main`.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
