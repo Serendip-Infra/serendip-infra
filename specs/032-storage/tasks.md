@@ -44,7 +44,7 @@ Status: Approved, 2026-12-19.
 - **Verify:** every item has a testdata file with its commands and
   output, the backup tool is chosen, and the probe objects are gone.
 
-## T002: The Longhorn trial [P]
+## T002: The Longhorn trial [P] ✅
 
 **Trial run (2026-12-19), outcome: Longhorn doesn't pass.** One node of
 three was over both idle marks (+506 MiB, +4.5% CPU). Every other mark
@@ -52,7 +52,9 @@ passed, the uninstall only after a step by hand. Results, evidence and
 what the numbers don't settle: `profiles/small-3/bench/longhorn/`. The VMs
 are deleted. **The user's decision (2026-12-19): Longhorn stays**, as an
 optional package that's off until someone installs it (RP-241), so T015
-to T017 go ahead. Whether the L480 part runs is still open.
+to T017 go ahead. The L480 part is skipped, as the user agreed: the plan
+had it only after a full cloud pass, Secure Boot passed on a cloud VM,
+and one node can't run the package.
 
 - **Do:** plan decision 13. Three Google Cloud VMs first. If every mark
   that can be judged there passes, the idle cost and Secure Boot check on

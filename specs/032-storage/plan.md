@@ -236,7 +236,8 @@ On `serendip-t018`; evidence in `testdata/t001-*`.
   of the risk: a failure on the cheap bed ends the trial.
 - The pass marks are the spec's. They don't move.
 - **Outcome (2026-12-19):** it missed both idle marks on one node. The
-  user kept it anyway, as an optional package (decision 14, RP-241).
+  user kept it anyway, as an optional package (decision 14, RP-241), and
+  the L480 part was skipped.
 
 ### 14. The replicated storage package
 

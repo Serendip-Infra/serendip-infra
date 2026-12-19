@@ -42,8 +42,8 @@ on the L480.
 marks** on one node of three; everything else passed. The write-up is
 `profiles/small-3/bench/longhorn/README.md`. The VMs and their network are
 deleted. **The user kept Longhorn** as an optional package,
-off by default (RP-241): T015 to T017 go ahead. Still open: whether the
-L480 part runs; #553 stays open until then.
+off by default (RP-241): T015 to T017 go ahead. The L480 part is
+skipped and T002 is done (#553).
 
 The user agreed to app volumes and off-cluster backups first,
 then Longhorn. Bug #549 is merged (PR #551, 2026-12-19).
