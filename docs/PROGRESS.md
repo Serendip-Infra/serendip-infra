@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-19 (spec 032 T001 done; T002 and T003 next)
+Last updated: 2026-12-19 (spec 032 T001, T003, T004 and T005 done; T006 next; T002 blocked)
 
 ## Current phase
 
@@ -28,8 +28,24 @@ the PRD, its place in the order undecided.
 `5bf90d7`). `specs/032-storage/` spec, plan and tasks are approved
 (2026-12-19); task issues #552 to #571. **T001 is done:** backups use
 restic in our own Jobs (ADR 0031), and the provider must switch a
-running app to `Recreate` itself (plan decision 5). Next: T002 (the
-Longhorn trial, cloud part first) and T003. The L480
+running app to `Recreate` itself (plan decision 5). **T003, T004
+and T005 are done** (pushed, issues closed, epic ticked). **Next: T006,
+no code written yet.** Design worked out on 2026-12-19:
+- Keep the namespace while it holds a claim (the data-loss note in
+  `tasks.md` T006); a Volume's clean-up removes it once unused.
+- `DeployExtras` carries the volumes (name, claim, path) and whether any
+  is being detached. The provider patches the strategy to `Recreate`
+  before the binding changes, and back once the pod template has no
+  `vol-*` volume. It finds the live Deployment by the labels
+  `openchoreo.dev/component` and `openchoreo.dev/environment`.
+- The Deployment reconciler creates the Volume and sets `attachedTo`. It
+  clears that only once the pods no longer mount it, or the Deployment
+  is gone. Claim name: `status.claim`, else `ClaimName(id, 0)`.
+- The working CEL is in `testdata/t001-probe-objects.py` (variant n2).
+
+**T002 (the Longhorn trial) is blocked:** Google Cloud billing is off and
+both billing accounts are closed. The user decides the test bed. The user
+asked why it was skipped: start it as soon as there's a bed. The L480
 part of T002 needs a day agreed with the user. The user agreed to
 app volumes and off-cluster backups first, with Longhorn only if it
 passes a trial. Bug #549 is merged (PR #551, 2026-12-19).

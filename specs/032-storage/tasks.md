@@ -46,6 +46,11 @@ Status: Approved, 2026-12-19.
 
 ## T002: The Longhorn trial [P]
 
+**Not started, blocked (2026-12-19):** the Google Cloud project has
+billing off and both of the account's billing accounts are closed, so no
+VM can be made. The user decides the test bed. Only T015 to T017 depend
+on the trial.
+
 - **Do:** plan decision 13. Three Google Cloud VMs first. If every mark
   that can be judged there passes, the idle cost and Secure Boot check on
   the L480, on a day agreed with the user.
@@ -113,6 +118,12 @@ Space used comes from backups (plan decision 6).
 - **Do:** plan decision 5, and the Deployment's storage condition.
 - **Files:** `providers/application/openchoreo/`,
   `core/reconcile/deployment.go`.
+- **Found while starting (data loss):** undeploying the last app of an
+  Application in an Environment removes the platform's namespace, and
+  every claim in it. T001's undeploy test passed only because another app
+  shared the namespace. `Undeploy` must keep the namespace while it holds
+  a claim, and a Volume's clean-up removes it once it's unused. Verify it
+  live with an app that's alone in its namespace.
 - **Verify:** the golden test. On kind, criteria 1 to 4, with every
   existing Deployment's generation unchanged by the upgrade.
 
