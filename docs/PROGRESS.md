@@ -14,37 +14,32 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-14 (spec 036 done; PR #550 open, its merge waits on the user)
+Last updated: 2026-12-19 (bug #549: PR #551 open, waits on the user)
 
 ## Current phase
 
-**Spec 031 small-3 merged** (PR #531, `3e72b6f`, 2026-12-12; epic #72
-and bug #527 closed). F7 (promoting a joined worker) is left to the
-**Node pools** spec, a proposed spec in the PRD (the user, 2026-12-12),
-its place in the order undecided.
+**Spec 036 merged** (PR #550, `8aa3ef4`, 2026-12-14, by `serendipinfra`
+with a merge commit; epic #382 and all 16 task issues closed). Specs 031
+small-3 (PR #531) and 037 (PR #532) merged on 2026-12-12. F7 (promoting
+a joined worker) is left to the **Node pools** spec, a proposed spec in
+the PRD, its place in the order undecided.
 
-**Spec 037 merged** (PR #532, `6905506`, 2026-12-12; epic #516 and bug
-#515 closed).
-
-**Now:** spec 036 Workload identity (#382) is **done**: T001–T016,
-criteria 1–16 PASS (`specs/036-workload-identity/verification.md`).
-Branch `spec-036` is pushed to the fork (T016 is `0c05433`). Every task
-issue (#533–#548) is closed, and epic #382's body reads DONE.
-- **PR #550** is open (by Yasindu007, `Closes #382`). **Waiting on the
-  user:** the go-ahead to merge it (as `serendipinfra`, a merge commit).
-- **T016's live run** (`testdata/t016-live.txt`, Projects `t036z` and
-  `t036y`, deleted) filled criteria 1 (one roll), 8, 9 and 10's MCP
-  half.
-- **Found and fixed in T016:** the file refresh bound is the interval
-  plus the kubelet's republish (177 s seen at 2 m), not the longer of
-  the two. The condition's message, the console's hint, the docs,
-  RP-098, RP-216 and `plan.md` say so. `contract-guardian` passed.
-- The dev `serendipd` (PID 22092) still runs T013's build, so its
-  message says "about 2m" until it's rebuilt.
+**Now:** bug #549 is fixed and live-checked on branch
+`fix-assignments-at-deleted-scopes` (from `upstream/main` at `8aa3ef4`).
+PR #551 (`Closes #549`) is open from the Yasindu007 fork;
+merge it as serendipinfra on the user's yes. Spec 032 Longhorn (#73) comes after it.
+- The dev `serendipd` runs this branch's build (started by
+  `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
+  the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
+  check (Project t549, cascade) is in `D:\t549`. The CLI in
+  `~\.serendip-t018\bin` is signed in again (`cli-login.mjs`).
 - `serendip-t018` is its spec-029 state, plus spec 036's OpenBao
   (Kubernetes auth, TLS) and the `secretfiles` package (refresh 2m).
-  The audit is off. No spec 036 bed is left. The CLI is
-  `D:\t036\t009\serendip-new.exe`; T016's helpers are in `D:\t036\t016`.
+  The workload audit is off. No spec 036 bed is left. The newest CLI is
+  `D:\t036\t009\serendip-new.exe` (spec 036's).
+- **Epic bodies** are edited through a checked file on D:, never a pipe
+  into `gh issue edit` (epic #382 was blanked for 2 minutes on
+  2026-12-13 and restored from GraphQL `userContentEdits`).
 
 **After GA** (the user, 2026-12-13, after a review of floci-az):
 `docs/roadmap-after-ga.md` and the PRD's "After v1 GA" section give the
@@ -105,26 +100,12 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.
 
-**Next after spec 036 merges** (the user, 2026-12-14): fix bug #549 on a
-`fix-*` branch from `upstream/main`, with a PR, before spec 032 starts.
-About a day.
-- **The fix:** `sqlite.Store.Delete` also removes the role assignments
-  scoped to anything the delete removes, cascades included, in the same
-  transaction. Each is audited, listed in the delete's Approval, and
-  sends its event. Share the loop with `DeleteAssignmentsToPrincipal`
-  (`core/store/sqlite/workload.go`).
-- **Design, as in Azure** (the user agreed, 2026-12-14):
-  - no extra permission check: the assignments go with their scope;
-  - they're not part of a waiting approval's pinned blast radius, so a
-    new assignment can't make the delete stale.
-- **Also:**
-  - a one-time startup sweep of assignments whose scope is already gone,
-    with one Approval: the one on `serendip-t018`, and any on the L480;
-  - store tests (direct, cascade, the Approval's list, audit, events);
-  - drop "Re-created resources" from `authorization.md`'s known limits,
-    and add a note to `approvals.md`;
-  - `contract-guardian`;
-  - a live check on kind.
+**Bug #549** (the user, 2026-12-14): done on its branch, 2026-12-19.
+`Store.Delete` removes the role assignments at anything it removes
+(audited, in its Approval, not in the reviewed radius, as in Azure);
+`SweepAssignmentsAtMissingScopes` runs at startup; RP-235/236 logged;
+`contract-guardian` passed (its findings fixed). Still to do: the L480
+gets the sweep when it next runs a build from `main`.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
@@ -140,6 +121,12 @@ auth login`).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
+- **036 Workload identity** (#382): PR #550 merged 2026-12-14 by
+  `serendipinfra` (`8aa3ef4`, merge commit). Criteria 1–16 PASS (kind,
+  the L480 for 4 and 12–16, K3s + Cilium in a container for T012).
+  ADR 0030; RP-199 to RP-234. Beyond the plan: an access log per Secret,
+  every OpenBao caller audited when on, the file refresh bound is the
+  interval plus ~90 s (T016). The L480 runs its build.
 - **037 Disable the bundled Traefik** (#516): PR #532 merged
   2026-12-12 by `serendipinfra` (`6905506`, merge commit). Criteria 1–13 PASS (Google Cloud in both orders and on three
   members; the L480 migrated in 40 s). Amendment 1 (re-propose after a

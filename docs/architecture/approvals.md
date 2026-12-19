@@ -230,6 +230,20 @@ target already gone (`ErrNotFound`) or a target that now has children
 nothing deleted. Nobody deletes what nobody reviewed. Any other error is
 retried by the engine, and the approval says so once.
 
+**Role assignments go with their scope** (bug #549). As in Azure, where
+a role assignment is an extension resource of its scope, the store's
+delete also removes the role assignments scoped to anything it removes,
+the target or cascaded, in the same transaction. Each gets its audit row
+(the delete's actor and policy decision) and its `Deleted` event, and
+the Approval lists them after the resources. They need no permission of
+their own, and they're not in the reviewed blast radius: a new assignment
+at the target can't make a waiting delete stale. `serendipd` also sweeps,
+at startup, any assignment whose scope is already gone (left by a delete
+before the fix), under one Approval decided by policy
+(`sqlite.SweepAssignmentsAtMissingScopes`). The assignments to a workload
+principal that's gone are removed the same way (spec 036,
+`sqlite.DeleteAssignmentsToPrincipal`).
+
 **Clean-up from the record.** For each removed ref whose kind has a
 clean-up and that isn't `cleanedUp`, the reconciler runs it with the
 ref's last spec and marks the ref (one update per ref, so progress

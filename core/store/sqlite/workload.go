@@ -3,14 +3,11 @@ package sqlite
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	"time"
 
-	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
-	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 )
@@ -184,98 +181,19 @@ func DeleteAssignmentsToPrincipal(ctx context.Context, db *sql.DB, bus event.Bus
 	}
 	defer tx.Rollback() //nolint:errcheck // no-op after a successful Commit
 
-	rows, err := tx.QueryContext(ctx, `
-		SELECT id, name, resource_version, spec FROM resources
-		WHERE kind = ? AND json_extract(spec, '$.principal.type') = ? AND json_extract(spec, '$.principal.id') = ?
-		ORDER BY id`,
-		string(resource.KindRoleAssignment), string(t), principalID)
-	if err != nil {
-		return 0, fmt.Errorf("sqlite: delete assignments to %s %s: select: %w", t, principalID, err)
-	}
-	type row struct {
-		meta resource.Metadata
-		spec json.RawMessage
-	}
-	var found []row
-	for rows.Next() {
-		var r row
-		var spec string
-		if err := rows.Scan(&r.meta.ID, &r.meta.Name, &r.meta.ResourceVersion, &spec); err != nil {
-			rows.Close()
-			return 0, fmt.Errorf("sqlite: delete assignments to %s %s: %w", t, principalID, err)
-		}
-		r.meta.Kind, r.spec = resource.KindRoleAssignment, json.RawMessage(spec)
-		found = append(found, r)
-	}
-	err = rows.Err()
-	rows.Close()
+	found, err := selectAssignments(ctx, tx,
+		`json_extract(spec, '$.principal.type') = ? AND json_extract(spec, '$.principal.id') = ?`, string(t), principalID)
 	if err != nil {
 		return 0, fmt.Errorf("sqlite: delete assignments to %s %s: %w", t, principalID, err)
 	}
 	if len(found) == 0 {
 		return 0, nil
 	}
-
-	now := time.Now().UTC()
-	actor := audit.ActorFrom(ctx)
-	approvalID := id.New()
 	evidence := fmt.Sprintf("the %s principal %s no longer exists: %s", t, principalID, reason)
-	decision := fmt.Sprintf("approved: %s by policy (%s)", approvalID, evidence)
-	var events []event.Event
-	removed := make([]removedRow, 0, len(found))
-	for _, r := range found {
-		ref := graph.ResourceRef{Kind: resource.KindRoleAssignment, ID: r.meta.ID}
-		before, err := json.Marshal(map[string]any{"metadata": r.meta, "spec": r.spec})
-		if err != nil {
-			return 0, fmt.Errorf("sqlite: marshal audit before: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM resources WHERE id = ? AND kind = ?`, r.meta.ID, string(resource.KindRoleAssignment)); err != nil {
-			return 0, fmt.Errorf("sqlite: delete assignment %s: %w", r.meta.ID, err)
-		}
-		if err := graph.DeleteEdgesFor(ctx, tx, ref); err != nil {
-			return 0, err
-		}
-		if err := writeAudit(ctx, tx, audit.Record{
-			ID: id.New(), Actor: actor, Interface: audit.InterfaceFrom(ctx), Kind: string(resource.KindRoleAssignment),
-			ResourceID: r.meta.ID, Before: before, At: now, PolicyDecision: &decision, RequestID: audit.RequestIDFrom(ctx),
-			Cause: audit.CauseFrom(ctx),
-		}); err != nil {
-			return 0, err
-		}
-		removed = append(removed, removedRow{ref: ref, name: r.meta.Name, spec: r.spec})
-		events = append(events, event.Event{Type: event.EventDeleted, Kind: resource.KindRoleAssignment, ID: r.meta.ID, Actor: actor, At: now})
-	}
-	if t == resource.PrincipalWorkload {
-		if err := syncWorkloadAccess(ctx, tx, principalID); err != nil {
-			return 0, err
-		}
-	}
-	target := found[0].meta
-	intent := store.ApprovalIntent{Approval: resource.Approval{
-		Metadata: resource.Metadata{ID: approvalID, Name: fmt.Sprintf("remove %d role assignment(s) of %s %s", len(found), t, principalID)},
-		Spec: resource.ApprovalSpec{
-			Action: resource.ApprovalAction{Verb: resource.ApprovalVerbDelete, Target: resource.Scope{Kind: resource.KindRoleAssignment, ID: target.ID}},
-			Reason: "Clean-up: the principal the assignments name no longer exists",
-		},
-		Status: resource.ApprovalStatus{
-			Phase:           resource.ApprovalApproved,
-			RequestedBy:     resource.ApprovalActor{Actor: actor},
-			RequestDecision: evidence,
-			Decision:        &resource.ApprovalDecision{ByPolicy: true, Evidence: evidence},
-		},
-	}}
-	ev, err := recordApproval(ctx, tx, intent, target, nil, removed, now)
-	if err != nil {
+	if err := removeAssignmentsByPolicy(ctx, tx, bus, found,
+		fmt.Sprintf("remove %d role assignment(s) of %s %s", len(found), t, principalID),
+		"Clean-up: the principal the assignments name no longer exists", evidence); err != nil {
 		return 0, err
-	}
-	events = append(events, ev)
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("sqlite: delete assignments to %s %s: commit: %w", t, principalID, err)
-	}
-	if bus != nil {
-		for _, e := range events {
-			bus.Publish(e)
-		}
 	}
 	return len(found), nil
 }

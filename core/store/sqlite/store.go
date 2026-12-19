@@ -511,7 +511,8 @@ func (s *Store[S, St]) updateTx(ctx context.Context, tx *sql.Tx, r resource.Reso
 // (docs/architecture/resource-model.md "Relationships"), cascade=false
 // rejects with store.ErrHasChildren; cascade=true deletes every child
 // first (post-order, deepest first), each with its own audit record,
-// entirely within this one transaction.
+// entirely within this one transaction. The role assignments scoped to
+// anything it removes go too, each audited (bug #549).
 //
 // The context must carry an approval for exactly this delete
 // (store.WithApproval); without one Delete returns store.ErrNoApproval.
@@ -628,6 +629,23 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 	if err := supersedeUndeployed(ctx, tx, removed, now); err != nil {
 		return err
 	}
+	// The role assignments at anything removed go with it (bug #549), as
+	// in Azure: no permission of their own, and not in the reviewed blast
+	// radius (checkReviewed), so a new one can't make the delete stale.
+	// The Approval lists them after the resources.
+	scopes := make([]graph.ResourceRef, 0, len(removed))
+	for _, r := range removed {
+		scopes = append(scopes, r.ref)
+	}
+	atScope, err := assignmentsAt(ctx, tx, scopes)
+	if err != nil {
+		return err
+	}
+	unassigned, assignmentEvents, err := removeAssignments(ctx, tx, atScope, nil, now)
+	if err != nil {
+		return err
+	}
+	removed = append(removed, unassigned...)
 	approvalEvent, err := recordApproval(ctx, tx, intent, before.Metadata, owners, removed, now)
 	if err != nil {
 		return err
@@ -640,6 +658,9 @@ func (s *Store[S, St]) Delete(ctx context.Context, resourceID string, cascade bo
 		s.publishKind(event.EventDeleted, child.ref.Kind, child.ref.ID, actor, now)
 	}
 	s.publish(event.EventDeleted, resourceID, actor, now)
+	for _, e := range assignmentEvents {
+		s.publishKind(e.Type, e.Kind, e.ID, e.Actor, now)
+	}
 	s.publishKind(approvalEvent.Type, approvalEvent.Kind, approvalEvent.ID, approvalEvent.Actor, now)
 	return nil
 }

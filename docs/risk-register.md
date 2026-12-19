@@ -6168,3 +6168,39 @@ The text below is the T013 record.
 - **Revisit:** if a compliance need asks for workload access to be kept
   as long as Serendip's own audit log, for example by copying the
   audit's entries into it.
+
+## RP-235 — A delete removes the role assignments at its scope without their being reviewed
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (bug #549).
+- **What:** `Store.Delete` removes the role assignments scoped to
+  anything it removes, the target or cascaded, in the same transaction.
+  They're not in the blast radius a reviewer saw or that a waiting
+  Approval pins, and they need no permission of their own. Someone who
+  may delete a Project removes the access people had there, whoever
+  granted it.
+- **What holds it:**
+  - Each removal has its own audit row (the delete's actor and policy
+    decision) and `Deleted` event, and the executed Approval lists them
+    after the resources, with their last spec.
+  - An assignment at a scope that's gone grants nothing: resource IDs
+    are chosen by the server (UUIDv7), never re-used.
+- **Why accepted:** it's Azure's model. A role assignment is an
+  extension resource of its scope and goes with it, and deleting a
+  resource group doesn't ask for `roleAssignments/delete`. Pinning them
+  in the review would let any new assignment at the target make a
+  waiting delete stale.
+- **Revisit:** if people need to see the access a delete removes before
+  they approve it, for example as a count in the delete's preview.
+
+## RP-236 — The startup sweep removes assignments at missing scopes without a person's review
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (bug #549).
+- **What:** at every start `serendipd` removes the role assignments
+  whose scope no longer exists (left by deletes before bug #549's fix),
+  under one Approval decided by policy, as `serendipd` (interface
+  `startup`). With none it records nothing.
+- **Why accepted:** they grant nothing, and the clean-up follows spec
+  036's removal of assignments to a principal that's gone (RP-202): one
+  policy-decided Approval names them, and each has its audit row.
+- **Revisit:** if a scope can ever exist outside the `resources` table,
+  since the sweep would then remove live access.

@@ -214,8 +214,19 @@ func TestApprovalsAcceptance(t *testing.T) {
 		req := w.requestApproval("tok-agent", deleteRequest(w.scope("devapp"), true, "retire dev"), http.StatusCreated)
 		w.expect("tok-owner", http.MethodPost, "/v1/approvals/"+req.Metadata.ID+"/approve", nil, http.StatusOK)
 		a := awaitApproval(t, w, req.Metadata.ID, "verified", verified)
-		if w.exists("devapp") || len(a.Status.BlastRadius) != len(req.Status.BlastRadius) {
-			t.Errorf("devapp exists %v; removed %d, reviewed %d", w.exists("devapp"), len(a.Status.BlastRadius), len(req.Status.BlastRadius))
+		// The resources removed are those reviewed; the role assignments
+		// at them (tok-member's Reader at devapp) go too, listed after
+		// them but never part of the review (bug #549).
+		var resources, assignments int
+		for _, r := range a.Status.BlastRadius {
+			if r.Kind == resource.KindRoleAssignment {
+				assignments++
+			} else {
+				resources++
+			}
+		}
+		if w.exists("devapp") || resources != len(req.Status.BlastRadius) || assignments != 1 {
+			t.Errorf("devapp exists %v; removed %d resources and %d assignments, reviewed %d", w.exists("devapp"), resources, assignments, len(req.Status.BlastRadius))
 		}
 	})
 

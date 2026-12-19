@@ -91,6 +91,7 @@ func run() error {
 		return fmt.Errorf("migrate: %w", err)
 	}
 	backfillDeliveries(ctx, db)
+	sweepAssignmentsAtMissingScopes(ctx, db)
 
 	bus := event.NewInProcessBus()
 	engine := newReconcileEngine(db, bus)

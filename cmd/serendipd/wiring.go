@@ -16,6 +16,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/ai"
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/policy"
@@ -858,5 +859,20 @@ func backfillDeliveries(ctx context.Context, db *sql.DB) {
 		log.Printf("serendipd: delivery backfill: %v (tried again at the next start)", err)
 	case ran:
 		log.Printf("serendipd: delivery backfill: %d earlier deploys rebuilt from the audit log in %v", added, time.Since(start).Round(time.Millisecond))
+	}
+}
+
+// sweepAssignmentsAtMissingScopes removes the role assignments an earlier
+// delete left at a scope that's gone (bug #549), before the authorizer
+// first reads them. A failure is logged, not fatal: they grant nothing,
+// and the next start tries again.
+func sweepAssignmentsAtMissingScopes(ctx context.Context, db *sql.DB) {
+	ctx = audit.WithInterface(audit.WithActor(ctx, "serendipd"), "startup")
+	n, err := sqlite.SweepAssignmentsAtMissingScopes(ctx, db, nil)
+	switch {
+	case err != nil:
+		log.Printf("serendipd: assignments at deleted scopes: %v (tried again at the next start)", err)
+	case n > 0:
+		log.Printf("serendipd: removed %d role assignment(s) at deleted scopes", n)
 	}
 }
