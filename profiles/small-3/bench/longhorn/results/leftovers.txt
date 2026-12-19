@@ -1,0 +1,59 @@
+--- cluster objects
+0
+longhorn-system   Active   4h47m
+storageclass.storage.k8s.io/longhorn-static
+small3-1 labels and annotations: []
+small3-2 labels and annotations: []
+configmap/kube-root-ca.crt   1     4h47m
+serviceaccount/default   4h47m
+--- hosts
+== small3-1
+32K	/var/lib/longhorn
+0	/dev/longhorn
+4.0K	/var/lib/kubelet/plugins/driver.longhorn.io
+4.0K	/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io
+4.0K	/etc/iscsi/nodes
+8.0K	/etc/cni/net.d
+/var/lib/longhorn
+/var/lib/longhorn/replicas
+/var/lib/longhorn/metadata
+/var/lib/longhorn/unix-domain-socket
+/var/lib/longhorn/engine-binaries
+/var/lib/longhorn/engine-binaries/docker.io-longhornio-longhorn-engine-v1.13.1
+/var/lib/longhorn/logs
+/var/lib/longhorn/longhorn-disk.cfg
+iscsiadm: No active sessions.
+iscsi_tcp              24576  0
+== small3-2
+32K	/var/lib/longhorn
+0	/dev/longhorn
+4.0K	/var/lib/kubelet/plugins/driver.longhorn.io
+4.0K	/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io
+28K	/etc/iscsi/nodes
+8.0K	/etc/cni/net.d
+/var/lib/longhorn
+/var/lib/longhorn/replicas
+/var/lib/longhorn/metadata
+/var/lib/longhorn/unix-domain-socket
+/var/lib/longhorn/engine-binaries
+/var/lib/longhorn/engine-binaries/docker.io-longhornio-longhorn-engine-v1.13.1
+/var/lib/longhorn/logs
+/var/lib/longhorn/longhorn-disk.cfg
+iscsiadm: No active sessions.
+iscsi_tcp              24576  0
+== small3-3
+283M	/var/lib/longhorn
+0	/dev/longhorn
+4.0K	/etc/iscsi/nodes
+4.0K	/etc/cni/net.d
+/var/lib/longhorn
+/var/lib/longhorn/replicas
+/var/lib/longhorn/replicas/pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359-c3e66672
+/var/lib/longhorn/metadata
+/var/lib/longhorn/unix-domain-socket
+/var/lib/longhorn/engine-binaries
+/var/lib/longhorn/engine-binaries/docker.io-longhornio-longhorn-engine-v1.13.1
+/var/lib/longhorn/logs
+/var/lib/longhorn/longhorn-disk.cfg
+iscsiadm: No active sessions.
+iscsi_tcp              24576  0

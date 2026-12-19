@@ -1,0 +1,16 @@
+--- why it's refused
+time="2026-12-19T11:29:30.544481044Z" level=warning msg="Failed to uninstall" func="controller.(*UninstallController).handleErr" file="uninstall_controller.go:330" controller=longhorn-uninstall error="failed to delete nodes: failed to update node annotations to mark for deletion: admission webhook \"validator.longhorn.io\" denied the request: only disabling scheduling on node small3-3 is allowed after the Kubernetes node is deleted"
+--- the record
+allowScheduling True annotations None
+Ready False KubernetesNodeGone Kubernetes node missing: node small3-3 has been removed from the cluster
+Schedulable False KubernetesNodeCordoned Node small3-3 is cordoned
+RequiredPackages False PackagesNotInstalled Missing packages: [nfs-common]
+Multipathd False MultipathdIsRunning multipathd is running with a known issue that affects Longhorn. See description and solution at https://longhorn.io/kb/troubleshooting-volume-with-multipath
+NFSClientInstalled True
+KernelModulesLoaded False KernelModulesNotLoaded Kernel modules [dm_crypt] are not loaded
+MountPropagation True
+instance-manager-b0ac18a5fc1d90a2bb22b0cbc5f84e3e   small3-3   error
+The request is invalid: : could not delete node small3-3 with node ready condition is False, reason is KubernetesNodeGone, node schedulable true, and 0 replica, 0 engine running on it
+--- 2. scheduling off, then delete
+node.longhorn.io/small3-3 patched
+Error from server (NotFound): nodes.longhorn.io "small3-3" not found

@@ -6244,3 +6244,20 @@ The text below is the T013 record.
 - **Why accepted:** the other choice risks deleting data. An empty
   namespace runs nothing.
 - **Revisit:** if empty namespaces are ever found left behind.
+
+## RP-240 — Deleting an app's pod by hand can briefly run two on one volume
+
+- **Kind:** reliability. **Status:** Accepted, 2026-12-19 (spec 032 T002,
+  T006).
+- **What:** a Deployment with a volume stops its old pod before starting
+  a new one when it changes. When someone deletes the pod itself with
+  `kubectl`, Kubernetes starts the next one at once, on the same node,
+  while the old one uses its grace period. Both can write. The Longhorn
+  trial saw 4 s of it, and an app that rewrites its file at start undid
+  the old pod's last 38 records.
+- **Why accepted:** it's how Kubernetes replaces pods. Serendip never
+  deletes one: it only evicts from a cordoned node, where the next can't
+  start. The access mode that prevents it (`ReadWriteOncePod`) needs a
+  CSI driver, which the local-path volumes don't have.
+- **Revisit:** if Serendip ever offers a restart button, which must roll
+  the Deployment, not delete pods; or with a CSI storage provider.

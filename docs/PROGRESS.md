@@ -30,38 +30,23 @@ the PRD, its place in the order undecided.
 restic in our own Jobs (ADR 0031), and the provider must switch a
 running app to `Recreate` itself (plan decision 5). **T003, T004
 and T005 are done** (pushed, issues closed, epic ticked). **T006 is
-done** (2026-12-19, live on kind). **Next without T002: T007**, after a
-look at `tasks.md`.
+done** (2026-12-19, live on kind). **T007 is written, not committed:** unit
+tests, full suite and review pass. The first half of its live test ran on
+kind (state in `D:\t032\t007-state.json`): a Project's delete waits, held
+by the pod `t007-holder`. **Left:** the user restarts `serendipd`, then
+`t007-live.py after <CLI> D:/t032`, "Done as", commit, push, #558, epic.
+Node previews (criterion 7) need an enrolled Node, so their live check is
+on the L480.
 
-**T002 (the Longhorn trial) is running** (2026-12-19; billing is back on,
-whether still on the free trial is for the user to check). Harness:
-`profiles/small-3/bench/longhorn/` (uncommitted). Results: `D:\t032\trial`,
-and `~/t002/results` on node 1.
-- **Bed:** `small3-1..3` (e2-standard-2, zone `asia-southeast1-b`), HA
-  through Serendip, Longhorn 1.13.1. **They bill until deleted**; a
-  schedule stops them at 23:00. Source `/d/t032/env.sh` before any gcloud
-  call (IPv4 only: this network's IPv6 is dead and gcloud hangs).
-  Tunnels: `bash /d/t032/tunnels.sh` in the background, then `ssh -F
-  D:/t032/ssh_config n1`. The CLI on node 1 is `~/t002/s`.
-- **Idle, per node** (marks: 400 MiB, 3%): +294 MiB/2.9%, **+506/4.5%
-  (over; it ran both idle apps and every CSI sidecar)**, +362/2.8%.
-- **Rebuild of 10 GB: pass** (97 s, no leader change, API worst 23 ms).
-- **Node loss:** rounds 1 to 3 pass (427, 439, 454 s, nothing lost).
-  The first rounds 4 to 6 are void: the ledger hung on a dead node's
-  connection (fixed). Rounds 4 to 10 run again, into
-  `node-loss.jsonl`; log `D:\t032\node-loss.log`. To resume: start any
-  stopped VM, then `node-loss.sh 10 D:/t032/trial/node-loss.jsonl
-  <next round>`.
-- **Then:** `drain.sh results` on node 1 (written, never run); uninstall
-  (refused while in use, then what it leaves); idle again after it, to
-  rule out drift; Secure Boot (not tried); `teardown.sh` (set `ZONE`);
-  the write-up and commit. A partial pass is the user's decision, and so
-  is whether the L480 part still runs.
-- T003 to T014 don't depend on T002.
+**T002 (the Longhorn trial) ran on 2026-12-19: it doesn't pass.** One node
+of three was over the idle marks; everything else passed. The write-up is
+`profiles/small-3/bench/longhorn/README.md`. The VMs and their network are
+deleted. **The user decides** whether that ends Longhorn (dropping T015 to
+T017) and whether the L480 part runs; #553 stays open until then.
 
 The user agreed to app volumes and off-cluster backups first, with
 Longhorn only if it passes. Bug #549 is merged (PR #551, 2026-12-19).
-- The dev `serendipd` runs bug #549's build (started by
+- The dev `serendipd` runs T006's build (started by
   `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
   check (Project t549, cascade) is in `D:\t549`. The CLI in

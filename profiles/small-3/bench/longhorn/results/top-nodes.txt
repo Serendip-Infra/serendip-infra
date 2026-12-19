@@ -1,0 +1,4 @@
+NAME                                                         CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)
+small3-1   340m         17%      2139Mi          26%
+small3-2   274m         13%      1509Mi          19%
+small3-3   333m         16%      1962Mi          24%

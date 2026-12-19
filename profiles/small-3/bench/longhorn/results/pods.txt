@@ -1,0 +1,21 @@
+NAME                                                READY   STATUS    RESTARTS       AGE     IP            NODE                                                         NOMINATED NODE   READINESS GATES
+csi-attacher-7bf46bc8cc-z5jjt                       1/1     Running   0              65s     10.42.4.58    small3-2   <none>           <none>
+csi-provisioner-5d4f54d794-xltmz                    1/1     Running   0              65s     10.42.4.80    small3-2   <none>           <none>
+csi-resizer-7685956859-57zkr                        1/1     Running   0              65s     10.42.4.139   small3-2   <none>           <none>
+csi-snapshotter-6f6b8898f7-zzt7x                    1/1     Running   0              65s     10.42.4.84    small3-2   <none>           <none>
+engine-image-ei-4fd85ddc-bsl45                      1/1     Running   0              117s    10.42.0.39    small3-1   <none>           <none>
+engine-image-ei-4fd85ddc-hc6sx                      1/1     Running   0              117s    10.42.2.188   small3-3   <none>           <none>
+engine-image-ei-4fd85ddc-xzljz                      1/1     Running   0              117s    10.42.4.93    small3-2   <none>           <none>
+instance-manager-b0ac18a5fc1d90a2bb22b0cbc5f84e3e   1/1     Running   0              87s     10.42.2.217   small3-3   <none>           <none>
+instance-manager-ba6292413eef74d4d333b2e1173d49ff   1/1     Running   0              71s     10.42.0.4     small3-1   <none>           <none>
+instance-manager-f8d5733c07fe63e7abb1d2ae527ec405   1/1     Running   0              75s     10.42.4.8     small3-2   <none>           <none>
+longhorn-csi-plugin-9hltv                           3/3     Running   0              64s     10.42.2.65    small3-3   <none>           <none>
+longhorn-csi-plugin-hvmn8                           3/3     Running   0              64s     10.42.4.73    small3-2   <none>           <none>
+longhorn-csi-plugin-vd9xl                           3/3     Running   0              65s     10.42.0.179   small3-1   <none>           <none>
+longhorn-driver-deployer-74fc76bf86-6thkz           1/1     Running   0              2m29s   10.42.4.249   small3-2   <none>           <none>
+longhorn-global-manager-668dcc7d8b-b5lws            1/1     Running   0              2m29s   10.42.4.104   small3-2   <none>           <none>
+longhorn-global-manager-668dcc7d8b-c7vrj            1/1     Running   0              2m29s   10.42.2.105   small3-3   <none>           <none>
+longhorn-global-manager-668dcc7d8b-s2rc7            1/1     Running   0              2m29s   10.42.0.94    small3-1   <none>           <none>
+longhorn-manager-f8jnf                              2/2     Running   1 (113s ago)   2m29s   10.42.4.132   small3-2   <none>           <none>
+longhorn-manager-g2n7w                              2/2     Running   0              2m29s   10.42.2.198   small3-3   <none>           <none>
+longhorn-manager-vnxq4                              2/2     Running   1 (112s ago)   2m29s   10.42.0.198   small3-1   <none>           <none>

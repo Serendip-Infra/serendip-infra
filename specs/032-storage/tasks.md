@@ -46,10 +46,12 @@ Status: Approved, 2026-12-19.
 
 ## T002: The Longhorn trial [P]
 
-**Not started, blocked (2026-12-19):** the Google Cloud project has
-billing off and both of the account's billing accounts are closed, so no
-VM can be made. The user decides the test bed. Only T015 to T017 depend
-on the trial.
+**Trial run (2026-12-19), outcome: Longhorn doesn't pass.** One node of
+three was over both idle marks (+506 MiB, +4.5% CPU). Every other mark
+passed, the uninstall only after a step by hand. Results, evidence and
+what the numbers don't settle: `profiles/small-3/bench/longhorn/`. The VMs
+are deleted. The user decides whether that ends it (T015 to T017 are then
+dropped) and whether the L480 part runs.
 
 - **Do:** plan decision 13. Three Google Cloud VMs first. If every mark
   that can be judged there passes, the idle cost and Secure Boot check on
@@ -188,6 +190,7 @@ behind in rare cases (RP-239).
 
 - **Do:** volumes on the Component and Deployment pages, the volume list
   with unattached ones, vaults, policies, recovery points and restore.
+  The drain and remove previews show `appVolumes` (T007).
 - **Files:** `ui/`.
 - **Verify:** UI tests and typecheck, and a browser walk of each flow on
   kind with screenshots.
@@ -216,6 +219,14 @@ behind in rare cases (RP-239).
 ## T017: Drain and remove with replicated volumes (if the trial passes)
 
 - **Do:** move copies first, and block on a last copy.
+- **Found by the trial (T002):**
+  - A drain that stops for a volume's only copy names a Longhorn pod and
+    says "move or delete" it. It must say the data has no other copy.
+  - Longhorn keeps its record of a removed node, and its uninstall then
+    retries for ever. The remove must turn off scheduling on that record
+    and delete it.
+  - A removed node keeps its volume copies in `/var/lib/longhorn`. The
+    remove must say so, or delete them.
 - **Files:** `core/reconcile/nodeleave.go`,
   `providers/compute/kubernetes/`, `providers/storage/longhorn/`.
 - **Verify:** criterion 18 on three VMs, with the data checked after.

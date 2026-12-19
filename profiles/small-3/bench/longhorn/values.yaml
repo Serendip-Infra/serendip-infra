@@ -1,0 +1,20 @@
+# Longhorn 1.13.1 as the trial runs it (spec 032 plan decision 13): the
+# cheapest settings we'd ship, not the chart's defaults.
+persistence:
+  defaultClass: false # local-path stays the default
+  defaultClassReplicaCount: 2
+csi:
+  attacherReplicaCount: 1
+  provisionerReplicaCount: 1
+  resizerReplicaCount: 1
+  snapshotterReplicaCount: 1
+longhornUI:
+  replicas: 0
+defaultSettings:
+  defaultReplicaCount: '{"v1":"2","v2":"2"}'
+  guaranteedInstanceManagerCPU: '{"v1":"5","v2":"5"}' # 12 by default
+  concurrentReplicaRebuildPerNodeLimit: 1
+  # Without it, a dead node's pod keeps the volume and the app never moves.
+  nodeDownPodDeletionPolicy: delete-both-statefulset-and-deployment-pod
+  allowCollectingLonghornUsageMetrics: false
+  upgradeChecker: false
