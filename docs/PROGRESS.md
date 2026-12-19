@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-19 (bug #549 fixed on its branch; PR next)
+Last updated: 2026-12-19 (bug #549: PR #551 open, waits on the user)
 
 ## Current phase
 
@@ -26,8 +26,8 @@ the PRD, its place in the order undecided.
 
 **Now:** bug #549 is fixed and live-checked on branch
 `fix-assignments-at-deleted-scopes` (from `upstream/main` at `8aa3ef4`).
-Next: push it to the Yasindu007 fork and open its PR (`Closes #549`),
-then merge on the user's yes. Spec 032 Longhorn (#73) comes after it.
+PR #551 (`Closes #549`) is open from the Yasindu007 fork;
+merge it as serendipinfra on the user's yes. Spec 032 Longhorn (#73) comes after it.
 - The dev `serendipd` runs this branch's build (started by
   `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
