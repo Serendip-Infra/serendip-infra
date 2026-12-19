@@ -269,7 +269,7 @@ func (r *ApprovalReconciler) finish(ctx context.Context, a resource.Approval) er
 		}
 		return r.verifyNodeVerb(ctx, a)
 	}
-	for i := range a.Status.BlastRadius {
+	for _, i := range cleanupOrder(a.Status.BlastRadius) {
 		ref := a.Status.BlastRadius[i]
 		clean, ok := r.cleaners[ref.Kind]
 		if !ok || ref.CleanedUp {
@@ -329,6 +329,21 @@ func (r *ApprovalReconciler) finish(ctx context.Context, a resource.Approval) er
 	// Something removed is still there (it shouldn't be): look again soon
 	// rather than only at the next resync.
 	return requeueWhen(nil, len(left) > 0)
+}
+
+// cleanupOrder is the order to clean refs up in: as recorded, with Volumes
+// last. A Volume's storage is gone only once its Deployment's pod is (spec
+// 032), so cleaned before its Deployment it would wait for ever.
+func cleanupOrder(refs []resource.ApprovalRef) []int {
+	var order, volumes []int
+	for i, ref := range refs {
+		if ref.Kind == resource.KindVolume {
+			volumes = append(volumes, i)
+		} else {
+			order = append(order, i)
+		}
+	}
+	return append(order, volumes...)
 }
 
 // cleanupPending records why clean-up hasn't finished, once per distinct

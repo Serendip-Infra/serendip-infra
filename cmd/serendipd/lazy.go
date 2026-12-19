@@ -111,6 +111,36 @@ func (l *lazyStorage) Delete(ctx context.Context, vol resource.Volume) error {
 	return p.Delete(ctx, vol)
 }
 
+var _ reconcile.ClaimProvider = (*lazyStorage)(nil)
+
+func (l *lazyStorage) claims() (reconcile.ClaimProvider, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	c, ok := p.(reconcile.ClaimProvider)
+	if !ok {
+		return nil, reconcile.ErrClaimsUnsupported
+	}
+	return c, nil
+}
+
+func (l *lazyStorage) EnsureClaim(ctx context.Context, c reconcile.Claim, create bool) (reconcile.ClaimState, error) {
+	p, err := l.claims()
+	if err != nil {
+		return reconcile.ClaimState{}, err
+	}
+	return p.EnsureClaim(ctx, c, create)
+}
+
+func (l *lazyStorage) DeleteClaims(ctx context.Context, volumeID string) (bool, error) {
+	p, err := l.claims()
+	if err != nil {
+		return false, err
+	}
+	return p.DeleteClaims(ctx, volumeID)
+}
+
 type lazySecrets struct {
 	lazy[reconcile.SecretsProvider]
 }
@@ -405,6 +435,19 @@ type lazyDeployments struct {
 }
 
 var _ reconcile.DeploymentProvider = (*lazyDeployments)(nil)
+
+// VolumePlace forwards to a platform that mounts volumes (spec 032).
+func (l *lazyDeployments) VolumePlace(ctx context.Context, comp resource.Component, env resource.Environment) (string, error) {
+	p, err := l.get()
+	if err != nil {
+		return "", err
+	}
+	v, ok := p.(reconcile.VolumePlacer)
+	if !ok {
+		return "", reconcile.ErrClaimsUnsupported
+	}
+	return v.VolumePlace(ctx, comp, env)
+}
 
 func (l *lazyDeployments) EnsureEnvironment(ctx context.Context, env resource.Environment) error {
 	p, err := l.get()

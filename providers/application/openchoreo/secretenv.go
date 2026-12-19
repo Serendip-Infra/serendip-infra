@@ -83,6 +83,14 @@ func (p *Provider) secretEnvNamespace(ctx context.Context, comp resource.Compone
 	return p.dataPlaneNamespace(ctx, project, environmentObjectName(env.Metadata.ID))
 }
 
+// VolumePlace is where comp's volumes in env are made (spec 032): the
+// data-plane namespace its pods run in.
+func (p *Provider) VolumePlace(ctx context.Context, comp resource.Component, env resource.Environment) (string, error) {
+	return p.secretEnvNamespace(ctx, comp, env)
+}
+
+var _ reconcile.VolumePlacer = (*Provider)(nil)
+
 // SecretEnvVersion is the version annotation on d's cluster Secret, ""
 // when there's no Secret. ErrSecretEnvPending before the data-plane
 // namespace exists.

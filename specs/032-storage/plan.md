@@ -110,6 +110,8 @@ On `serendip-t018`; evidence in `testdata/t001-*`.
   namespace on the cluster's local-path class. The scheduler picks the
   node at first use. It finds the class by its provisioner, not its
   name.
+- **A claim is made once** (T005). If it goes missing later, the Volume
+  says `DataMissing` and nothing is made in its place.
 - The claim's name comes from the Volume's ID plus a number. A restore
   makes the next number (decision 9).
 
@@ -140,8 +142,11 @@ On `serendip-t018`; evidence in `testdata/t001-*`.
 
 - The kubelet doesn't report local volumes. A read happens only when
   asked for or with a backup, never on a timer, so an idle platform does
-  no extra work. T005 picks the method; with none that is safe, the field
-  stays empty and the status says "not measured".
+  no extra work.
+- **Settled by T005:** the backup's own count is the measure (T009).
+  Reading a live volume otherwise needs a pod of our own on its node, or
+  tools in the app's image. Until the first backup the field is left out,
+  and the surfaces say "not measured".
 
 ### 7. The backup tool (spec open question 4; settled by T001)
 

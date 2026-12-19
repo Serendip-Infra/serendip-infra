@@ -6218,3 +6218,17 @@ The text below is the T013 record.
   changing. The next deploy is refused until `overrides.volumes` gives
   the size it has, or the Volume is deleted.
 - **Revisit:** if a Volume's size ever becomes sensitive.
+
+## RP-238 — Deleting a Volume can wait on the cluster, and trusts the storage provider in use
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T005).
+- **What:** a deleted app Volume's Approval is Verified only when the
+  cluster no longer has its storage. That waits for as long as a pod uses
+  it, its node is away, or the storage class keeps volumes (`Retain`).
+  The log says which volume is kept; the Approval says only "left to
+  clean up". A provider that can't make apps' volumes has nothing to
+  remove, so storage made by an earlier provider would be missed.
+- **Why accepted:** waiting is the honest answer while the data exists.
+  Only one storage provider exists today.
+- **Revisit:** spec 032 T015, if a second provider is added: clean-up must
+  then ask the one that made the storage.

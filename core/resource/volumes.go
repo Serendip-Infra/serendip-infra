@@ -225,7 +225,8 @@ func NewComponentVolume(component Metadata, environment string, v ComponentVolum
 // VolumeProtection is how far a Volume's data survives losing a node.
 // It's never about backups, which are LastBackup (constitution 6).
 type VolumeProtection struct {
-	// Copies is how many nodes hold the data. 1 is no protection.
+	// Copies is how many nodes hold the data. 1 is no protection, and 0
+	// means the data is gone.
 	Copies int `json:"copies"`
 }
 

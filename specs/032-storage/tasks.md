@@ -90,7 +90,16 @@ Volumes included. The size rule's one disclosure is RP-237.
 - **Verify:** handler tests for each refusal (400, 403, 409, 422), and
   `go test ./api/...`.
 
-## T005: The local provider makes app volumes
+## T005: The local provider makes app volumes ✅
+
+**Done as** (2026-12-19): `core/reconcile/claims.go`,
+`localpath/claims.go`. Live on kind, 12 of 12
+(`testdata/t005-live.log`): the claim bound at first use, three more
+passes wrote nothing, a delete waited for the pod and then removed the
+directory, and a spec 007 Volume still binds and goes. An Approval
+cleans Volumes up last, since their storage waits for the pod (RP-238).
+Space used comes from backups (plan decision 6).
+
 
 - **Do:** plan decisions 4 and 6.
 - **Files:** `core/reconcile/storage.go`, `core/reconcile/volume.go`,
