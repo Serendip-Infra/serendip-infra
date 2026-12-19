@@ -116,6 +116,7 @@ Last updated: 2026-12-19.
 
 | What | Instead | Why | Where |
 |---|---|---|---|
+| An S3 client library (`minio-go`, the AWS SDK) to check a backup vault | Five signed requests in `providers/backup/restic/s3.go`, standard library only | The check writes, reads, lists and deletes one small object. A library would be a new dependency for about 60 lines of signing, which AWS's own published example tests (spec 032 T008) |
 | K8up, VolSync and Velero for volume backups | restic in Serendip's own Jobs | K8up ended `Complete` after skipping a folder it couldn't read, and keeps an operator (20.5 MiB). VolSync crash-loops without the snapshot CRDs, and is AGPL-3.0. Velero's file backup refuses `hostPath` volumes and shares one static key | Spec 032 T001, ADR 0031 |
 | Backstage (OpenChoreo's portal) | Our own console | Up to 2 GiB and hundreds of Node packages, and it would call OpenChoreo's API directly, bypassing Serendip's RBAC, approvals and audit | Spec 020 |
 | OpenChoreo's API (`openchoreo-api`) as Serendip's path | The Kubernetes API, directly | A new admin credential, a second authorization layer, and extra hops; it's closed to all pods (RP-018) | Spec 020 plan decision 3, ADR 0019 |

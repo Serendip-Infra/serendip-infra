@@ -61,7 +61,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Role | Actions | Data actions |
 |---|---|---|
 | Owner | `*` | none |
-| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036) | none |
+| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036); `serendip/backupvaults/write`, `/delete` and `serendip/backupvaults/*/action` (spec 032) | none |
 | Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025) | none |
 | User Access Administrator | `*/read`, `serendip/authorization/*`; no logs or traces | none |
 | Role Based Access Control Administrator | `*/read`, role assignments write and delete; no logs or traces | none |
@@ -434,6 +434,19 @@ Administrator, which Contributor isn't (node actions Owner-only).
   an MCP tool), plans and availability. An agent may hold Node
   Onboarding; its node verbs and an assistant's always wait for a
   person.
+
+### Backup vaults (spec 032)
+
+`api/backupvaults.go`; plan decisions 8 and 11. A vault says where every
+app's data is sent, so only an Owner at `/` changes one, as with the AI
+connection. (Azure lets Contributor create vaults: Serendip is stricter.)
+
+| Route | Action, scope |
+|---|---|
+| `GET /v1/backupvaults`, `…/{id}` | `serendip/backupvaults/read` (Reader). It shows Secrets' IDs, never a value |
+| `POST /v1/backupvaults`, `PUT …/{id}` | `serendip/backupvaults/write` at `/`: Owner only. Naming a Secret also needs `serendip/secrets/value/read` at it, and so does changing the endpoint its credentials are used with |
+| `DELETE /v1/backupvaults/{id}` | `serendip/backupvaults/delete`: Owner only, with an Approval |
+| `POST …/{id}/key`, `…/{id}/confirmkey` | `serendip/backupvaults/createKey/action`, `/confirmKey/action`: Owner only, and a person only (`personOnly`). The key is in the first one's answer, once |
 
 ## Workload identities (spec 036)
 

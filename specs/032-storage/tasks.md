@@ -163,7 +163,28 @@ whose data it is to a refused remove.
 - **Verify:** criteria 5 to 7, including the data gone from the node's
   disk, and a crash between the delete and the clean-up.
 
-## T008: Backup vaults and the key
+## T008: Backup vaults and the key ✅
+
+**Done as** (2026-12-19): `core/resource/backup.go`,
+`core/reconcile/backupvault.go`, `api/backupvaults.go` and
+`providers/backup/restic` (the check only). Criterion 8 holds live on kind
+against Garage (`testdata/t008-live.py`, `.log`). That run searched the
+log, the store with its audit rows, and the CLI's output for every
+credential and key it used.
+- **Only an Owner at `/` changes a vault,** since it says where every
+  app's data is sent. The key's steps are a person's, and never on MCP.
+- **The key** stays in a Secret of its own (RP-244). A confirmed one can't
+  change, and a new value in its Secret drops the confirmation. A new
+  install names the Secret holding its saved key.
+- **More reasons than planned:** `WrongRegion`, `MissingPermission`,
+  `BadCertificate`, `ClockSkew`, `LocationUnknown` and others.
+- **Checked when something changes,** every 5 minutes while failing, and
+  once a day while good (RP-243). It runs from `serendipd`, not a pod
+  (RP-242).
+- **For T009:** refuse a backup unless `keyConfirmed`, and make a lasting
+  vault change (endpoint, bucket, prefix) safe once it has backups.
+- **The CLI commands came with the routes,** as the parity test needs
+  them. T012 has the rest.
 
 - **Do:** the `BackupVault` half of plan decision 8.
 - **Files:** `core/resource/backup.go`, `core/reconcile/`, `api/`,

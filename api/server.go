@@ -712,6 +712,14 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		inner:     opts.inner,
 		now:       func() time.Time { return time.Now().UTC() },
 	}).Register(apiMux)
+	vaultStore := sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault).SetBus(bus)
+	(&backupVaultsHandler{
+		ResourceHandler: NewResourceHandler[resource.BackupVaultSpec, resource.BackupVaultStatus](vaultStore, "backupvaults").
+			WithServerStatus().
+			WithPrepare(prepareBackupVault).
+			WithAuthorize(resource.KindBackupVault, recordDeniedIn(db), backupVaultSecrets),
+		vaults: vaultStore, secrets: secretStore, values: secretReconciler, now: time.Now,
+	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
 	secretsStatusHandler{reporter: opts.secretsStatus, facts: opts.networkFacts}.Register(apiMux)
 	(&secretsSettingsHandler{

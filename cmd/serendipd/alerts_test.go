@@ -26,7 +26,7 @@ func TestOneSecretString(t *testing.T) {
 		{"not a string", map[string]any{"value": 3}, "", false},
 		{"empty", map[string]any{}, "", false},
 	} {
-		got, err := oneSecretString(tt.data)
+		got, err := reconcile.SecretString(tt.data)
 		if got != tt.want || (err == nil) != tt.ok {
 			t.Errorf("%s: %q, %v", tt.name, got, err)
 		}

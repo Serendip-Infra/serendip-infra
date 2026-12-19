@@ -205,6 +205,22 @@ const (
 	ActionTopologyPlanApply   = "serendip/topologyplans/apply/action"
 )
 
+// Backup vault actions (specs/032-storage plan decisions 8 and 11), under
+// serendip/backupvaults/* like the API's paths. Writes are decided at "/"
+// and all but reading is in Contributor's NotActions, so only an Owner at
+// "/" holds them: a vault says where every Project's data is sent.
+const (
+	ActionBackupVaultsWrite  = "serendip/backupvaults/write"
+	ActionBackupVaultsDelete = "serendip/backupvaults/delete"
+	// ActionBackupVaultActions covers the key's steps and any later verb.
+	ActionBackupVaultActions = "serendip/backupvaults/*/action"
+	// ActionBackupVaultCreateKey makes a vault's encryption key and shows
+	// it once; ActionBackupVaultConfirmKey records that it was saved. Both
+	// are person-only.
+	ActionBackupVaultCreateKey  = "serendip/backupvaults/createKey/action"
+	ActionBackupVaultConfirmKey = "serendip/backupvaults/confirmKey/action"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -215,12 +231,13 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes or topology plans.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes, topology plans or backup vaults.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
 				ActionInsightsSettingsWrite, ActionSecretsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete,
-				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions},
+				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions,
+				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions},
 		}},
 	},
 	ReaderRoleID: {

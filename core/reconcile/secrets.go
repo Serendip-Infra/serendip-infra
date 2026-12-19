@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -326,6 +328,27 @@ func (r *SecretReconciler) ReadValue(ctx context.Context, id string) (map[string
 		return nil, err
 	}
 	return r.provider.ReadValue(ctx, sec)
+}
+
+// SecretString is a Secret's value as one string: its "value" key, or its
+// only key. An error names keys, never a value.
+func SecretString(data map[string]any) (string, error) {
+	if v, ok := data["value"]; ok {
+		s, ok := v.(string)
+		if !ok {
+			return "", errors.New(`the Secret's "value" isn't a string`)
+		}
+		return s, nil
+	}
+	if len(data) != 1 {
+		return "", fmt.Errorf(`the Secret has keys %v: want one key, or "value"`, slices.Sorted(maps.Keys(data)))
+	}
+	for _, v := range data {
+		if s, ok := v.(string); ok {
+			return s, nil
+		}
+	}
+	return "", errors.New("the Secret's value isn't a string")
 }
 
 // EraseValue erases the value of a Secret whose record a delete removed,

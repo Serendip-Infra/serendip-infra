@@ -605,6 +605,13 @@ tools.
 | `serendip approvals reject <id>` | — | `POST /v1/approvals/{id}/reject` | Reject a request |
 | `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete, a Node's drain or remove, or a topology plan's apply, that needs a person's approval. A person decides it; the requester never can |
 | `serendip availability` | `availability_get` | `GET /v1/availability` | The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, and what that makes of every Environment; unknown names what couldn't be read |
+| `serendip backup vault confirm-key <id>` | — | `POST /v1/backupvaults/{id}/confirmkey` | Confirm that you saved a backup vault's encryption key, by repeating its last characters. No backup runs before that. Only an Owner at / |
+| `serendip backup vault create` | — | `POST /v1/backupvaults` | Create a BackupVault. Only an Owner at / |
+| `serendip backup vault create-key <id>` | — | `POST /v1/backupvaults/{id}/key` | Make a backup vault's encryption key and print it. It's shown only now: save it outside the cluster, then confirm it. Only an Owner at / |
+| `serendip backup vault delete <id>` | — | `DELETE /v1/backupvaults/{id}` | Delete a BackupVault. The backups in it, and its Secrets, stay. Recorded as an Approval |
+| `serendip backup vault get <id>` | — | `GET /v1/backupvaults/{id}` | Get one BackupVault |
+| `serendip backup vault list` | — | `GET /v1/backupvaults` | List backupvaults the caller may read |
+| `serendip backup vault update <id>` | — | `PUT /v1/backupvaults/{id}` | Replace a BackupVault's spec (send the version read, for a conflict check) |
 | `serendip budget create` | — | `POST /v1/budgets` | Create a Budget |
 | `serendip budget delete <id>` | — | `DELETE /v1/budgets/{id}` | Delete a Budget. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip budget get <id>` | — | `GET /v1/budgets/{id}` | Get one Budget |

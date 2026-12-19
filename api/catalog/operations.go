@@ -69,6 +69,8 @@ var kinds = []kind{
 	// An invitation's create is nodeOperations' joininvitations_create.
 	{"JoinInvitation", "joininvitations", false, "node invite", []string{"list", "get"}},
 	{"TopologyPlan", "topologyplans", false, "plan", []string{"list", "get"}},
+	// Spec 032: where backups go.
+	{"BackupVault", "backupvaults", false, "backup vault", nil},
 }
 
 // KindPaths maps each kind's name to its collection path, for the parity
@@ -501,6 +503,15 @@ var operations = func() []Operation {
 			Summary: "Write a Secret's value, replacing the old one. Needs the secrets value data permission", Method: "POST", Path: "/v1/secrets/{id}/value",
 			Params: []Param{id("Secret"), {Name: "data", In: InField, Type: Object, Required: true, Description: "Key/value pairs"}},
 			Hints:  Hints{Destructive: true, Idempotent: true}},
+		Operation{Name: "backupvaults_create_key", CLI: []string{"backup", "vault", "create-key"},
+			Summary: "Make a backup vault's encryption key and print it. It's shown only now: save it outside the cluster, then confirm it. Only an Owner at /",
+			Method:  "POST", Path: "/v1/backupvaults/{id}/key",
+			Params: []Param{id("BackupVault"), {Name: "replace", In: InField, Type: Boolean, Description: "Make another key when the vault has one that was never confirmed"}}},
+		Operation{Name: "backupvaults_confirm_key", CLI: []string{"backup", "vault", "confirm-key"},
+			Summary: "Confirm that you saved a backup vault's encryption key, by repeating its last characters. No backup runs before that. Only an Owner at /",
+			Method:  "POST", Path: "/v1/backupvaults/{id}/confirmkey",
+			Params: []Param{id("BackupVault"), {Name: "lastCharacters", In: InField, Required: true, Description: "At least the key's last 8 characters, hyphens included"}},
+			Hints:  Hints{Idempotent: true}},
 		Operation{Name: "secrets_status", CLI: []string{"secrets", "status"}, MCP: true,
 			Summary: "Whether the Secrets capability is ready, whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason, and whether pods without a workload identity are kept from reaching the secrets store (podAccessRestricted). Names no Secret or value",
 			Method:  "GET", Path: "/v1/secrets/status", Hints: Hints{ReadOnly: true}},
@@ -771,6 +782,7 @@ var excluded = func() map[string]Exclusion {
 		catchAll       = "the catch-all route only ever answers 404"
 		notifySettings = "notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get"
 		infraWrites    = "infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get"
+		vaultWrites    = "a backup vault is set up by people: it names Secrets and where every app's data is sent; read through resources_list and resources_get"
 		costWrites     = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
 	)
 	e := map[string]Exclusion{
@@ -791,6 +803,8 @@ var excluded = func() map[string]Exclusion {
 		"PUT /v1/heartbeat":                                   {MCP: platform},
 		"POST /v1/heartbeat/test":                             {MCP: platform},
 		"DELETE /v1/heartbeat":                                {MCP: platform},
+		"POST /v1/backupvaults/{id}/key":                      {MCP: "the answer is the key every backup is encrypted with, which no MCP tool returns"},
+		"POST /v1/backupvaults/{id}/confirmkey":               {MCP: "only a person can say they saved the key"},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers
@@ -827,6 +841,8 @@ var excluded = func() map[string]Exclusion {
 			reason = notifySettings
 		case "Expense", "Budget":
 			reason = costWrites
+		case "BackupVault":
+			reason = vaultWrites
 		}
 		for verb, r := range map[string]string{"create": "POST /v1/" + k.Path, "update": "PUT /v1/" + k.Path + "/{id}", "delete": "DELETE /v1/" + k.Path + "/{id}"} {
 			if k.has(verb) {

@@ -160,6 +160,8 @@ var resourcePaths = map[resource.Kind]string{
 	// neither has generic updates or deletes (node_handler.go).
 	resource.KindJoinInvitation: "joininvitations",
 	resource.KindTopologyPlan:   "topologyplans",
+	// Spec 032: where backups go, at "/".
+	resource.KindBackupVault: "backupvaults",
 }
 
 // nestedPaths are kinds served only beneath their owner's routes, with no
@@ -385,6 +387,7 @@ func routeTable() map[string]rule {
 		delete(t, route)
 	}
 	maps.Copy(t, nodeRoutes())
+	maps.Copy(t, backupVaultRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]

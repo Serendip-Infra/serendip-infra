@@ -33,7 +33,11 @@ var accessManagementActions = []string{
 // Revoking a Node's credential locks its machine out with no approval to
 // ask for (spec 031 T011 review): a person does it. So is turning a join
 // request down (T012): deciding a join, either way, is a person's.
-var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin}
+//
+// Making a backup vault's encryption key shows it once, and confirming it
+// is a person's word that they saved it (spec 032).
+var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
+	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {

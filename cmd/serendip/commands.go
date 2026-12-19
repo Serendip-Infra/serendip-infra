@@ -408,6 +408,8 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		printPackages(body, stdout)
 	case op.Name == "joininvitations_create":
 		printInvitation(body, stdout)
+	case op.Name == "backupvaults_create_key":
+		printBackupKey(body, stdout)
 	default:
 		printHuman(body, stdout)
 	}
@@ -451,6 +453,27 @@ func printInvitation(body []byte, out io.Writer) {
 		fmt.Fprintf(out, "Its code (shown only now): %s\nNo command: %s\n", clean(a.Code), clean(a.CommandNote))
 	}
 	fmt.Fprintln(out, "The machine then asks to join; approve it with: serendip node approve-join <node> --role ... --address ...")
+}
+
+// printBackupKey prints a vault's new encryption key, the only time it's
+// shown (spec 032).
+func printBackupKey(body []byte, out io.Writer) {
+	var a struct {
+		Vault struct {
+			Metadata struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"metadata"`
+		} `json:"vault"`
+		Key string `json:"key"`
+	}
+	if json.Unmarshal(body, &a) != nil || a.Key == "" {
+		printHuman(body, out)
+		return
+	}
+	fmt.Fprintf(out, "Encryption key of backup vault %s (shown only now):\n\n  %s\n\n", clean(a.Vault.Metadata.Name), clean(a.Key))
+	fmt.Fprintln(out, "Save it outside this cluster, hyphens included. Without it, no backup in this vault can be read.")
+	fmt.Fprintf(out, "Then confirm it: serendip backup vault confirm-key %s --lastCharacters <its last two groups>\n", clean(a.Vault.Metadata.ID))
 }
 
 // hideValues replaces a Secret value answer's values, keeping the keys.

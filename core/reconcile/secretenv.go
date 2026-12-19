@@ -249,7 +249,8 @@ type DependentsLister interface {
 	Dependents(ctx context.Context, ref graph.ResourceRef) ([]graph.ResourceRef, error)
 }
 
-// EnqueueSecretUsers enqueues every Deployment whose secret variables or
+// EnqueueSecretUsers enqueues every BackupVault that uses secretID, and
+// every Deployment whose secret variables or
 // secret files use secretID's value, directly or through its Component
 // (both are depends-on edges). Errors are dropped: resync reaches them
 // anyway.
@@ -267,7 +268,7 @@ func EnqueueSecretUsers(ctx context.Context, g DependentsLister, enqueue func(gr
 	}
 	for _, u := range users {
 		switch u.Kind {
-		case resource.KindDeployment:
+		case resource.KindDeployment, resource.KindBackupVault:
 			add(u)
 		case resource.KindComponent:
 			deps, err := g.Dependents(ctx, u)

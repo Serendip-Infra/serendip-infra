@@ -191,6 +191,14 @@ Site → Cluster → Node
   so it's deleted with either one (`resource.GoesWithDependency`). It has
   no edge to the Deployment: undeploying keeps the data, and deploying
   again finds it. A Volume made directly has none of these fields.
+- **BackupVault** (spec 032; Azure: a Recovery Services vault) — an
+  S3-compatible store outside the cluster that backups go to
+  (`core/resource/backup.go`). It's the platform's, owned by nothing, and
+  `depends-on` the Secrets it names: the store's two credentials and the
+  encryption key. `Ready` is True once Serendip has written, read, listed
+  and deleted a test object there. `keyConfirmed` is true once a person
+  has repeated the end of the key, and is dropped if the key's value
+  changes. Deleting a vault keeps its backups and its Secrets.
 
 ### Operational resources
 
@@ -309,7 +317,7 @@ Resources are connected by typed edges, not implicit foreign keys:
 |---|---|
 | `owns` | Project owns Environment and Application; Application owns Component; Component owns Build (spec 022); Environment owns Deployment; a Project (or none) owns a Template, and a Template its TemplateVersions (spec 027); a Component or Application owns its AlertRules, and an AlertRule its Alerts (spec 024) |
 | `runs-on` | Component runs-on Cluster; Cluster runs-on Node(s) |
-| `depends-on` | Deployment depends-on its Component; Component depends-on the Components it calls (spec 020); Component depends-on Database; AlertRule depends-on its channels, NotificationChannel on its Secrets and SMTP server, SMTPServer and Heartbeat on their Secrets (spec 024; deleting one still depended on is 409); Component and Deployment depend-on the Secrets their secret variables (spec 026) and secret files (spec 036) name |
+| `depends-on` | Deployment depends-on its Component; Component depends-on the Components it calls (spec 020); Component depends-on Database; AlertRule depends-on its channels, NotificationChannel on its Secrets and SMTP server, SMTPServer and Heartbeat on their Secrets (spec 024; deleting one still depended on is 409); BackupVault on its Secrets (spec 032); Component and Deployment depend-on the Secrets their secret variables (spec 026) and secret files (spec 036) name |
 | `has-access-to` | Deployment has-access-to each scope its workload identity's role assignments name, other than `/` (spec 036). Read by the graph endpoints only; it never blocks a delete |
 | `provided-by` | Database provided-by a Provider instance (e.g. CloudNativePG) |
 

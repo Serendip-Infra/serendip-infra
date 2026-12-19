@@ -6278,3 +6278,40 @@ The text below is the T013 record.
   local storage stays the default, and it can be uninstalled (T015, T017).
 - **Revisit:** when T015 runs on three real nodes, or on a new Longhorn
   version.
+
+## RP-242 — A vault is checked from serendipd, not from where backups run
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T008).
+- **What:** `serendipd` makes the check itself, from its own machine. A
+  backup runs in a pod, which can be on another node, behind a network
+  policy, or use another DNS server. So a vault can be `Ready` while a
+  backup can't reach it. The reverse is possible too.
+- **Also:** Serendip refuses the cluster's own node, pod and Service
+  addresses. It can't tell when an outside address leads back to the
+  cluster through a router or proxy, and the vault's status says so.
+- **Why accepted:** a check in a pod would start a container each time,
+  and every backup reports its own failure (T009).
+- **Revisit:** if backups fail against vaults that are `Ready`.
+
+## RP-243 — A vault's check can hold the reconcile engine for 8 seconds
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-19 (spec 032 T008).
+- **What:** the engine handles one resource at a time, and an address that
+  never answers uses the check's whole 8 s. A failing vault is checked
+  every 5 minutes, so one can take up to 3% of the engine's time. A good
+  one took 26 ms on the desktop and is checked once a day.
+- **Why accepted:** an install has one or two vaults. A goroutine for this
+  needs a measured reason (`core/reconcile/CLAUDE.md`).
+- **Revisit:** if an install has many vaults, or other resources are seen
+  waiting.
+
+## RP-244 — Anyone who may read Secret values at "/" can read a backup key
+
+- **Kind:** security. **Status:** Accepted, 2026-12-19 (spec 032 T008).
+- **What:** Serendip shows a vault's encryption key once, but backups need
+  it, so it stays in a Secret. Secrets User or Secrets Officer at `/` can
+  read that Secret's value again. The key alone isn't enough: the store's
+  credentials are needed too.
+- **Why accepted:** those roles already read every Secret. A key kept only
+  by its owner would mean no scheduled backups.
+- **Revisit:** if Secrets get per-Secret deny rules.

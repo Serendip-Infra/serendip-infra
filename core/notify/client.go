@@ -87,6 +87,22 @@ func NewClient(opts Options) *Client {
 	}
 }
 
+// CheckedTransport is an HTTP transport for another capability's own
+// requests (a backup vault's check, spec 032) that dials through c's
+// address check, with private addresses allowed: no proxy, TLS 1.2 or
+// later. roots nil uses the system's. Use one for one destination, and
+// close its idle connections after.
+func (c *Client) CheckedTransport(roots *x509.CertPool) *http.Transport {
+	return &http.Transport{
+		Proxy: nil,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			return c.dial.DialContext(withAllowPrivate(ctx, true), network, address)
+		},
+		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
+		TLSHandshakeTimeout: sendTimeout,
+	}
+}
+
 // SendError is a failed send, cleaned for storing on an Alert, an event
 // or a log: it names the host, never a URL path, a query or a token
 // (decision 8).

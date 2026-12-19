@@ -23,6 +23,10 @@ import (
 // ErrRefusedAddress is wrapped by every refusal of the address check.
 var ErrRefusedAddress = errors.New("notify: destination address refused")
 
+// ErrClusterAddress is wrapped, besides ErrRefusedAddress, when the address
+// is one of the cluster's own.
+var ErrClusterAddress = fmt.Errorf("%w: the cluster's own", ErrRefusedAddress)
+
 var (
 	// alwaysRefused stays refused even with allowPrivateDestination: an
 	// in-house receiver is reached by its own address, not through the
@@ -97,6 +101,22 @@ func (c *Checker) SetClusterRanges(ranges []netip.Prefix) {
 	c.mu.Unlock()
 }
 
+// Known says whether the cluster's own ranges have been read yet.
+func (c *Checker) Known() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.known
+}
+
+// clusterAddressError refuses one of the cluster's own addresses.
+type clusterAddressError struct{ ip netip.Addr }
+
+func (e clusterAddressError) Error() string {
+	return fmt.Sprintf("%v: %s is in the cluster's own ranges", ErrRefusedAddress, e.ip)
+}
+
+func (clusterAddressError) Unwrap() error { return ErrClusterAddress }
+
 // CheckAddr refuses ip if it's never reachable from here, or private
 // without allowPrivate. IPv4-mapped IPv6 is checked as the IPv4 address
 // it carries.
@@ -122,7 +142,7 @@ func (c *Checker) CheckAddr(ip netip.Addr, allowPrivate bool) error {
 	}
 	for _, p := range cluster {
 		if p.Contains(ip) {
-			return fmt.Errorf("%w: %s is in the cluster's own ranges", ErrRefusedAddress, ip)
+			return clusterAddressError{ip}
 		}
 	}
 	for _, p := range alwaysRefused {
