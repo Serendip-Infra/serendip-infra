@@ -54,7 +54,15 @@ Status: Approved, 2026-12-19.
   raw evidence. `gcloud compute instances list` shows no trial VM. The
   outcome is reported to the user.
 
-## T003: Core types, validation and the store
+## T003: Core types, validation and the store ✅
+
+**Done as** (2026-12-19): `core/resource/volumes.go`. The Environment
+owns the Volume and it `depends-on` its Component, so it goes with
+either one (`GoesWithDependency`); the Deployment has no edge to it.
+`go test ./core/...` passes, with a cascade test for each owner. The
+`BackedUp` condition and `WaitingForFirstUse` come with the code that
+sets them (T005, T006, T009).
+
 
 - **Do:** plan decisions 1 and 2: the volume declaration, overrides, the
   `Volume` fields, its unique key and its edges.
@@ -68,6 +76,10 @@ Status: Approved, 2026-12-19.
 - **Do:** admission on Components and Deployments, the replica rule, the
   Volume routes' new fields and their actions.
 - **Files:** `api/`, `core/policy/`.
+- **From T003's review:** a client can't set `component`, `environment`
+  or `name`, nor an app Volume's owners, edges or status. The refusal to
+  delete an attached Volume covers a direct delete only, so a cascade
+  that takes its Deployment too still works.
 - **Verify:** handler tests for each refusal (400, 403, 409, 422), and
   `go test ./api/...`.
 

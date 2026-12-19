@@ -183,6 +183,14 @@ Site → Cluster → Node
   fuller "primary or backup storage request" concept, including
   `storage.md`'s `storagePolicy`, remains aspirational until a second
   storage provider (Longhorn, ADR 0002) gives it a real reason to exist.
+  **An app's volume (spec 032)** is the same kind, made by the server
+  from a Component's `volumes` (`[{name, mountPath, sizeBytes}]`), with
+  `component`, `environment` and `name` in its spec. One exists per
+  Component, Environment and name (a unique key), so Environments never
+  share data. Its Environment owns it and it `depends-on` its Component,
+  so it's deleted with either one (`resource.GoesWithDependency`). It has
+  no edge to the Deployment: undeploying keeps the data, and deploying
+  again finds it. A Volume made directly has none of these fields.
 
 ### Operational resources
 

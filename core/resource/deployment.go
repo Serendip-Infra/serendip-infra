@@ -93,6 +93,9 @@ type DeploymentOverrides struct {
 	// SecretFiles replaces or adds secret files for this Environment, by
 	// name, and may move their directory (spec 036).
 	SecretFiles *SecretFiles `json:"secretFiles,omitempty"`
+	// Volumes sets this Environment's own size for volumes the Component
+	// declares, by name (spec 032).
+	Volumes []VolumeOverride `json:"volumes,omitempty"`
 }
 
 // DeploymentStatus is what the platform reports for the Deployment.
@@ -186,11 +189,12 @@ func DeploymentRelationships(spec DeploymentSpec) []Relationship {
 // they were owns edges: a Deployment is deleted with its Component (bug
 // #402, RP-095). Without it a Component's delete left its Deployments
 // behind, waiting for a Component that's gone, because they're owned by
-// their Environment. It returns the kinds that go with a resource of
-// kind target.
+// their Environment. A Component's Volumes go with it the same way
+// (spec 032). It returns the kinds that go with a resource of kind
+// target.
 func GoesWithDependency(target Kind) []Kind {
 	if target == KindComponent {
-		return []Kind{KindDeployment}
+		return []Kind{KindDeployment, KindVolume}
 	}
 	return nil
 }
@@ -238,6 +242,9 @@ func ValidateDeploymentSpec(s DeploymentSpec) error {
 		return err
 	}
 	if err := ValidateSecretFiles("overrides.secretFiles", o.SecretFiles); err != nil {
+		return err
+	}
+	if err := validateVolumeOverrides(o.Volumes); err != nil {
 		return err
 	}
 	if id := s.Identity; id != nil && id.Type != IdentityNone && id.Type != IdentitySystemAssigned {
