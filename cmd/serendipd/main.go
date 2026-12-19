@@ -472,14 +472,14 @@ func nodeClusterView(nodes store.Store[resource.NodeSpec, resource.NodeStatus], 
 	return v
 }
 
-// localVolumes names the bound volumes on a Node's own disk, by the
+// localVolumes answers the bound volumes on a Node's own disk, by the
 // cluster's name for the machine. A Node the cluster has no name for
 // holds none there. Nil without a cluster: every remove is then refused.
 func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster) reconcile.LocalVolumesFunc {
 	if compute == nil {
 		return nil
 	}
-	return func(ctx context.Context, nodeID string) ([]string, error) {
+	return func(ctx context.Context, nodeID string) ([]reconcile.VolumeRef, error) {
 		n, err := nodes.Get(ctx, nodeID)
 		if err != nil {
 			return nil, err
@@ -489,15 +489,7 @@ func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], com
 		}
 		// A machine the cluster no longer lists can still have volumes
 		// pinned to it: an error here refuses the remove, never hides them.
-		refs, err := compute.LocalVolumes(ctx, n.Status.ClusterName)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]string, 0, len(refs))
-		for _, v := range refs {
-			out = append(out, v.Volume)
-		}
-		return out, nil
+		return compute.LocalVolumes(ctx, n.Status.ClusterName)
 	}
 }
 

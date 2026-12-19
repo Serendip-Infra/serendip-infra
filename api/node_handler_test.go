@@ -315,8 +315,8 @@ func TestApprovals_DrainByOwnerAndByAgent(t *testing.T) {
 	if a.Status.Phase != resource.ApprovalApproved || a.Status.Decision == nil || !a.Status.Decision.ByPolicy {
 		t.Errorf("owner's drain: %+v, want approved by policy", a.Status)
 	}
-	if a.Metadata.Name != "drain Node/box-2" || a.Status.Preview == nil || !slices.Equal(a.Status.Preview.Unknown, []string{"pods"}) {
-		t.Errorf("owner's drain: name %q, preview %+v; want the pods named unknown without a cluster", a.Metadata.Name, a.Status.Preview)
+	if a.Metadata.Name != "drain Node/box-2" || a.Status.Preview == nil || !slices.Equal(a.Status.Preview.Unknown, []string{"pods", "volumes"}) {
+		t.Errorf("owner's drain: name %q, preview %+v; want the pods and volumes named unknown without a cluster", a.Metadata.Name, a.Status.Preview)
 	}
 	// The worker's node is unchanged: the executor writes, not the API.
 	if n := w.node(w.worker); n.Spec.Drain {
@@ -345,13 +345,13 @@ func TestApprovals_DrainByOwnerAndByAgent(t *testing.T) {
 // A request a target can't take is 409 with the reason; a remove follows
 // reconcile.CheckRemove (criterion 20) and previews the consequence.
 func TestApprovals_NodeVerbRefusalsAndPreviews(t *testing.T) {
-	volumes := map[string][]string{}
+	volumes := map[string][]reconcile.VolumeRef{}
 	cluster := api.NodeCluster{
-		LocalVolumes: func(_ context.Context, id string) ([]string, error) { return volumes[id], nil },
+		LocalVolumes: func(_ context.Context, id string) ([]reconcile.VolumeRef, error) { return volumes[id], nil },
 		Pods:         func(context.Context, string) ([]string, error) { return []string{"web/nginx-1"}, nil },
 	}
 	w := newNodeWorld(t, api.WithNodeCluster(cluster))
-	volumes[w.worker] = []string{"data-db-0"}
+	volumes[w.worker] = []reconcile.VolumeRef{{Volume: "data-db-0"}}
 
 	w.request("tok-owner", nodeVerb(resource.ApprovalVerbRemove, resource.KindNode, w.primary, ""), http.StatusConflict)
 	w.request("tok-owner", nodeVerb(resource.ApprovalVerbRemove, resource.KindNode, w.worker, ""), http.StatusConflict)
@@ -406,6 +406,83 @@ func TestApprovals_NodeVerbRefusalsAndPreviews(t *testing.T) {
 	// Without the cluster's view nobody can say what a remove loses.
 	bare := newNodeWorld(t)
 	bare.request("tok-owner", nodeVerb(resource.ApprovalVerbRemove, resource.KindNode, bare.worker, ""), http.StatusConflict)
+}
+
+// Spec 032 criterion 7: a drain or remove of a Node holding an app's volume
+// names the Component, the Environment and the last backup.
+func TestApprovals_NodePreviewsNameAppVolumes(t *testing.T) {
+	var volErr error
+	var bound []reconcile.VolumeRef
+	w := newNodeWorld(t, api.WithNodeCluster(api.NodeCluster{
+		LocalVolumes: func(context.Context, string) ([]reconcile.VolumeRef, error) { return bound, volErr },
+		Pods:         func(context.Context, string) ([]string, error) { return nil, nil },
+	}))
+	ctx := context.Background()
+	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](w.db, resource.KindEnvironment)
+	comps := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](w.db, resource.KindComponent)
+	vols := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](w.db, resource.KindVolume)
+	env, err := envs.Create(ctx, resource.Environment{Metadata: resource.Metadata{Name: "production"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	comp, err := comps.Create(ctx, resource.Component{Metadata: resource.Metadata{Name: "web"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := time.Date(2026, 12, 18, 3, 4, 0, 0, time.UTC)
+	for i, v := range []resource.ComponentVolume{{Name: "data", SizeBytes: 1}, {Name: "files", SizeBytes: 1}} {
+		vol := resource.NewComponentVolume(comp.Metadata, env.Metadata.ID, v)
+		vol.Status.Claim = "claim-" + v.Name
+		if i == 1 {
+			vol.Status.LastBackup = &backup
+		}
+		if _, err := vols.Create(ctx, vol); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bound = []reconcile.VolumeRef{{Volume: "pvc-2", Claim: "claim-files"}, {Volume: "pvc-3", Claim: "platform"}, {Volume: "pvc-1", Claim: "claim-data"}}
+	check := func(what string, pv *resource.ApprovalPreview) {
+		t.Helper()
+		if pv == nil || len(pv.AppVolumes) != 2 {
+			t.Fatalf("%s preview %+v, want the two apps' volumes", what, pv)
+		}
+		d, f := pv.AppVolumes[0], pv.AppVolumes[1]
+		if d.Volume != "pvc-1" || d.Name != "data" || d.Component.Name != "web" || d.Component.ID != comp.Metadata.ID || d.Environment.Name != "production" || d.LastBackup != nil {
+			t.Errorf("%s: %+v", what, d)
+		}
+		if f.Name != "files" || f.LastBackup == nil || !f.LastBackup.Equal(backup) {
+			t.Errorf("%s: %+v, want its last backup", what, f)
+		}
+	}
+
+	// Refused, saying whose data it is; only what isn't acknowledged.
+	body := w.do("tok-owner", http.MethodPost, "/v1/approvals", nodeVerb(resource.ApprovalVerbRemove, resource.KindNode, w.worker, "", "pvc-2")).Body.String()
+	if !strings.Contains(body, "pvc-1 is volume data of web in production, never backed up") || strings.Contains(body, "volume files") {
+		t.Errorf("refusal %s", body)
+	}
+	removal := w.request("tok-owner", nodeVerb(resource.ApprovalVerbRemove, resource.KindNode, w.worker, "", "pvc-1", "pvc-2", "pvc-3"), http.StatusCreated)
+	check("remove", removal.Status.Preview)
+	// The Node Onboarding role reads nodes, not apps: it sees the cluster's
+	// names alone, read one at a time or in the list.
+	for _, path := range []string{"/v1/approvals/" + removal.Metadata.ID, "/v1/approvals"} {
+		got := w.do("tok-mixed", http.MethodGet, path, nil)
+		if b := got.Body.String(); got.Code != http.StatusOK || !strings.Contains(b, `{"volume":"pvc-1"}`) ||
+			strings.Contains(b, "production") || strings.Contains(b, comp.Metadata.ID) || strings.Contains(b, "lastBackup") {
+			t.Errorf("%s for a reader of nodes alone: %d %s", path, got.Code, b)
+		}
+	}
+	var again resource.Approval
+	if err := json.Unmarshal(w.do("tok-reader", http.MethodGet, "/v1/approvals/"+removal.Metadata.ID, nil).Body.Bytes(), &again); err != nil {
+		t.Fatal(err)
+	}
+	check("a reader of everything's", again.Status.Preview)
+	check("drain", w.request("tok-agent", nodeVerb(resource.ApprovalVerbDrain, resource.KindNode, w.worker, "update"), http.StatusCreated).Status.Preview)
+
+	// Volumes that can't be read are named unknown, not left out.
+	volErr = errors.New("cluster unreachable")
+	if pv := w.request("tok-agent", nodeVerb(resource.ApprovalVerbDrain, resource.KindNode, w.primary, "update"), http.StatusCreated).Status.Preview; pv == nil || !slices.Contains(pv.Unknown, "volumes") {
+		t.Errorf("drain preview %+v, want volumes unknown", pv)
+	}
 }
 
 // Availability is per layer, from the joined Nodes; what the cluster's

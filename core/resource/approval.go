@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -204,10 +205,45 @@ type ApprovalPreview struct {
 	// Volumes are the bound volumes whose data lives only on the Node:
 	// a remove loses them.
 	Volumes []string `json:"volumes,omitempty"`
+	// AppVolumes are the apps' volumes whose data lives only on the Node,
+	// for a drain too: it leaves their pods where they are (spec 032). A
+	// reader who may not read one sees only its Volume.
+	AppVolumes []ApprovalVolume `json:"appVolumes,omitempty"`
 	// Steps is how many steps an applied plan runs.
 	Steps int `json:"steps,omitempty"`
 	// Unknown names what couldn't be read for the preview.
 	Unknown []string `json:"unknown,omitempty"`
+}
+
+// ApprovalVolume is an app's volume a drain or remove affects, as of the
+// request.
+type ApprovalVolume struct {
+	// ID is the Volume's, and Volume the cluster's name for its storage,
+	// which a remove's acknowledgeVolumes uses.
+	ID     string `json:"id,omitempty"`
+	Volume string `json:"volume"`
+	// Name is the volume's name on its Component.
+	Name        string         `json:"name,omitempty"`
+	Component   ApprovalVolRef `json:"component,omitzero"`
+	Environment ApprovalVolRef `json:"environment,omitzero"`
+	// LastBackup is when its last good backup was taken. nil: never.
+	LastBackup *time.Time `json:"lastBackup,omitempty"`
+}
+
+// ApprovalVolRef names a resource an ApprovalVolume belongs to. Name is
+// empty when the resource is gone, or the reader may not read it.
+type ApprovalVolRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+// String says whose volume it is and what backs it up.
+func (v ApprovalVolume) String() string {
+	backup := "never backed up"
+	if v.LastBackup != nil {
+		backup = "last backed up " + v.LastBackup.UTC().Format("2006-01-02 15:04 UTC")
+	}
+	return fmt.Sprintf("%s is volume %s of %s in %s, %s", v.Volume, v.Name, cmp.Or(v.Component.Name, v.Component.ID), cmp.Or(v.Environment.Name, v.Environment.ID), backup)
 }
 
 // approvalMoves are the legal phase transitions. Rejected, Expired,

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -248,5 +249,60 @@ func TestVolumeCleanup(t *testing.T) {
 	}
 	if len(f.deleted) != 3 {
 		t.Errorf("deleted %v, want three calls for v1", f.deleted)
+	}
+}
+
+// Spec 032 criterion 5: the server stops after a cascade removed an app's
+// Volume and before its data is gone. The next one finishes from what the
+// Approval kept, and Verified waits for the data.
+func TestVolumeCleanup_CrashBetweenDeleteAndCleanUp(t *testing.T) {
+	f := newApprovalFixture(t)
+	ctx := context.Background()
+	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](f.db, resource.KindVolume)
+	v := resource.NewComponentVolume(resource.Metadata{ID: f.project.Metadata.ID, Name: "web"}, f.project.Metadata.ID, resource.ComponentVolume{Name: "data", SizeBytes: 1})
+	v.Metadata.OwnerRefs = []resource.OwnerRef{{Kind: resource.KindProject, ID: f.project.Metadata.ID}}
+	v.Metadata.Relationships = nil
+	v, err := volumes.Create(ctx, v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := f.create(resource.ApprovalApproved, []resource.ApprovalRef{
+		{Kind: resource.KindOrganization, ID: f.org.Metadata.ID, Name: "acme"}, {Kind: resource.KindProject, ID: f.project.Metadata.ID, Name: "web"},
+		{Kind: resource.KindSecret, ID: f.s1.Metadata.ID, Name: "db"}, {Kind: resource.KindSecret, ID: f.s2.Metadata.ID, Name: "api"},
+		{Kind: resource.KindVolume, ID: v.Metadata.ID, Name: v.Metadata.Name},
+	}, time.Time{})
+	storage := &fakeClaims{}
+	// server is a new process: nothing in memory survives from the last.
+	server := func() *reconcile.ApprovalReconciler {
+		return reconcile.NewApprovalReconciler(f.approvals,
+			func(ctx context.Context, kind resource.Kind, id string, cascade bool) error {
+				return sqlite.NewStore[json.RawMessage, json.RawMessage](f.db, kind).Delete(ctx, id, cascade)
+			},
+			map[resource.Kind]reconcile.CleanupFunc{resource.KindVolume: reconcile.VolumeCleanup(storage, nil)},
+			func(ctx context.Context, kind resource.Kind, id string) (bool, error) {
+				return sqlite.ResourceExists(ctx, f.db, kind, id)
+			}, func() time.Time { return f.now })
+	}
+	run := func() { _ = server().Reconcile(ctx, graph.ResourceRef{Kind: resource.KindApproval, ID: a.Metadata.ID}) }
+
+	run() // deletes the records, and stops before any clean-up
+	if f.exists(resource.KindVolume, v.Metadata.ID) || len(storage.deleted) != 0 {
+		t.Fatalf("after the delete: exists %t, storage asked %v", f.exists(resource.KindVolume, v.Metadata.ID), storage.deleted)
+	}
+	run() // the next server asks for the data to go; a pod still has it
+	got := f.get(a)
+	if len(storage.deleted) != 1 {
+		t.Fatalf("storage asked %v, want once", storage.deleted)
+	}
+	named := slices.ContainsFunc(got.Status.BlastRadius, func(r resource.ApprovalRef) bool {
+		return r.Kind == resource.KindVolume && r.Name == "web-data" && !r.CleanedUp
+	})
+	if !named || got.Status.Settled || condition(got, resource.ApprovalConditionVerified).Status == resource.ConditionTrue {
+		t.Fatalf("with the data still there: %+v", got.Status)
+	}
+	storage.gone = true
+	run()
+	if got = f.get(a); !got.Status.Settled || condition(got, resource.ApprovalConditionVerified).Status != resource.ConditionTrue {
+		t.Errorf("once it's gone: %+v", got.Status)
 	}
 }

@@ -61,7 +61,9 @@ func newJoinFixture(t *testing.T) *joinFixture {
 	f := &joinFixture{t: t, ctx: audit.WithActor(ctx, reconcile.ActorName), db: db, ns: sqlite.NewNodeStores(db, nil),
 		cluster: &fakeNodeCluster{}, hb: reconcile.NewNodeHeartbeats(), now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC),
 		tokens: map[string]bool{}, volumes: map[string][]string{}}
-	localVolumes := func(_ context.Context, id string) ([]string, error) { return f.volumes[id], nil }
+	localVolumes := func(_ context.Context, id string) ([]reconcile.VolumeRef, error) {
+		return volumeRefs(f.volumes[id]...), nil
+	}
 	f.approvals = sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval)
 	clock := func() time.Time { return f.now }
 	exists := func(ctx context.Context, kind resource.Kind, id string) (bool, error) {

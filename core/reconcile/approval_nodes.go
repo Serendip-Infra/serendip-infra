@@ -20,11 +20,11 @@ type TxStore[S, St any] interface {
 	store.TxUpdater[S, St]
 }
 
-// LocalVolumesFunc names the bound volumes whose data lives only on the
-// Node's own disk (spec 031 plan decision 12), by VolumeRef.Volume:
-// removing the Node loses them. It reads the cluster through the Compute
+// LocalVolumesFunc answers the bound volumes whose data lives only on the
+// Node's own disk (spec 031 plan decision 12): removing the Node loses
+// them. A remove acknowledges them by VolumeRef.Volume. It reads the cluster through the Compute
 // provider.
-type LocalVolumesFunc func(ctx context.Context, nodeID string) ([]string, error)
+type LocalVolumesFunc func(ctx context.Context, nodeID string) ([]VolumeRef, error)
 
 // NodeVerbs is what the join, drain, remove and apply executors need
 // (spec 031 plan decision 5). Each executor writes only desired state (a
@@ -95,8 +95,8 @@ func CheckRemove(ctx context.Context, n resource.Node, acknowledged []string, vo
 	}
 	var missing []string
 	for _, v := range bound {
-		if !slices.Contains(acknowledged, v) {
-			missing = append(missing, v)
+		if !slices.Contains(acknowledged, v.Volume) {
+			missing = append(missing, v.Volume)
 		}
 	}
 	if len(missing) > 0 {

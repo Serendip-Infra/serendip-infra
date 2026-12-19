@@ -141,7 +141,21 @@ behind in rare cases (RP-239).
 - **Verify:** the golden test. On kind, criteria 1 to 4, with every
   existing Deployment's generation unchanged by the upgrade.
 
-## T007: Deletes, Approvals and node previews
+## T007: Deletes, Approvals and node previews ✅
+
+**Done as** (2026-12-19): deletes already had what they needed from T004
+and T005. This adds `appVolumes` to the drain and remove previews, and
+whose data it is to a refused remove.
+- **Criterion 5**, live on kind (`testdata/t007-live.py`, `.log`), holds
+  for a Project's delete. `serendipd` was stopped between the delete and
+  the clean-up, and the next process finished it. A Volume's own delete
+  is T005's run.
+- **Criterion 6:** the Volume says `copies: 1`, its node, and no
+  `lastBackup`. The words are the console's (T013).
+- **Criterion 7** has unit tests only. It needs an enrolled Node, so its
+  live check is T018's.
+- **Found by review:** the preview named apps to people who may only read
+  nodes. Each reader now sees only what they may read.
 
 - **Do:** plan decisions 3 and 12.
 - **Files:** `core/reconcile/approval.go`, `approval_nodes.go`, `api/`,
@@ -240,7 +254,8 @@ and 4.5% CPU on a node), and it can be uninstalled.
 ## T018: On the L480, and the measurements
 
 - **Do:** upgrade it to this build (the user runs the root steps), then
-  criteria 1, 9, 19 and 20 there.
+  criteria 1, 9, 19 and 20 there, and criterion 7's previews without
+  approving one (T007).
 - **Files:** `profiles/edge-1/bench/results/`.
 - **Verify:** figures recorded, the L480's existing Deployments not
   restarted, and the test bed removed.

@@ -960,7 +960,8 @@ soon:
 - **Drain** (`serendip node drain <id>`) and **remove** (`serendip node
   remove <id> [--acknowledgeVolumes NAME ...]`) are approval requests:
   an Owner's are decided at once, an AI agent's wait for a person. The
-  request's preview lists the pods, the volumes and what happens to the
+  request's preview lists the pods, the volumes (an app's with its
+  Component, Environment and last backup) and what happens to the
   control plane.
 - **Refused:** removing the primary; removing a node whose local
   volumes aren't all acknowledged by name (their data is lost).

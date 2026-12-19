@@ -46,7 +46,10 @@ through the API.
 - `preview` (the node verbs and `apply`, instead of a blast radius):
   the consequence for the control plane, the members after and how many
   failures they tolerate, the pods evicted, the local volumes a remove
-  loses, a plan's step count, and what couldn't be read. A remove whose
+  loses, the apps' volumes on the Node for a drain or remove
+  (`appVolumes`: Component, Environment, last backup; a reader who may not
+  read one sees only the cluster's name for it), a plan's step count, and
+  what couldn't be read. A remove whose
   volumes couldn't be read, or names one not acknowledged, is refused
   (409); so is the primary's.
 - `blastRadius`: every resource removed (the target first, then a

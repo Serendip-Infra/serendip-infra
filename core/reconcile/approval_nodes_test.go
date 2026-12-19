@@ -51,7 +51,9 @@ func newNodeVerbFixture(t *testing.T, withVerbs bool) *nodeVerbFixture {
 	if withVerbs {
 		f.r.WithNodeVerbs(reconcile.NodeVerbs{
 			Atomic: sqlite.NewDB(db), Approvals: f.approvals, Nodes: f.ns.Nodes, Plans: f.ns.Plans,
-			LocalVolumes: func(context.Context, string) ([]string, error) { return f.volumes, f.volErr },
+			LocalVolumes: func(context.Context, string) ([]reconcile.VolumeRef, error) {
+				return volumeRefs(f.volumes...), f.volErr
+			},
 		})
 	}
 	return f
@@ -346,7 +348,7 @@ func TestNodeVerbs_RemoveVolumeReadErrorIsRetried(t *testing.T) {
 func TestCheckRemove(t *testing.T) {
 	ctx := context.Background()
 	n := resource.Node{Metadata: resource.Metadata{ID: "n", Name: "poc-2"}}
-	none := func(context.Context, string) ([]string, error) { return nil, nil }
+	none := func(context.Context, string) ([]reconcile.VolumeRef, error) { return nil, nil }
 	if err := reconcile.CheckRemove(ctx, n, nil, none); err != nil {
 		t.Errorf("a worker with no local volumes: %v", err)
 	}
@@ -516,4 +518,13 @@ func TestNodeVerbs_JoinThatFailedSettles(t *testing.T) {
 	if c := condition(got, resource.ApprovalConditionVerified); c.Status != resource.ConditionFalse || c.Reason != reconcile.ReasonNotReached || !got.Status.Settled {
 		t.Errorf("Verified %+v settled %v; want False/NotReached, settled", c, got.Status.Settled)
 	}
+}
+
+// volumeRefs are volumes known by name alone.
+func volumeRefs(names ...string) []reconcile.VolumeRef {
+	var out []reconcile.VolumeRef
+	for _, n := range names {
+		out = append(out, reconcile.VolumeRef{Volume: n})
+	}
+	return out
 }
