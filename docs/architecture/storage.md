@@ -120,6 +120,43 @@ avoid — Longhorn's model spreads primary storage across the same nodes that
 run compute, rather than centralizing it. Backup targets don't have this
 problem: backups are, by design, not on the hot path.
 
+## Backing up an app's volume (spec 032)
+
+`core/reconcile/recoverypoint.go`, `deploymentstop.go` and
+`providers/backup/restic/job.go`. A backup is asked for on the Volume
+(`serendip backup run`), and the person picks what happens to the app:
+
+- **`stop`:** the app is stopped for the copy, so its files agree with
+  each other. It's an outage.
+- **`live`:** the app keeps running, and the backup is marked
+  `consistent: false`, as it may hold files caught half-written.
+
+The steps of a `stop` backup:
+
+1. Everything that can fail early is checked while the app still runs: the
+   volume, the vault (a fresh check) and the encryption key.
+2. The stop is written on the Deployment (`status.stop`), with its
+   Approval and the backup's phase, in one transaction.
+3. The app is scaled to zero. The copy starts only once no pod is left.
+   The platform still reports a stopped app as ready, so Serendip looks at
+   the pods itself, and shows the Deployment as `StoppedForBackup`.
+4. The copy runs in a Job next to the volume.
+5. The backup ends, well or not, and the Deployment's reconciler starts
+   the app. It shows as `StartingAfterBackup` until it serves, for at most
+   2 minutes; a problem that lasts longer is then shown as it is.
+
+**The app always starts again.** Only the Deployment's reconciler starts
+it, and it does so whenever the backup has ended, is gone, or is past its
+deadline of 30 minutes. It needs nothing from the backup for that, so a
+crash of `serendipd` at any step only delays it until `serendipd` runs
+again (RP-245). Until then a change to the Deployment waits.
+
+A copy that the cluster refuses, or doesn't get going in 5 minutes, has
+failed (`NotStarted`), so a stopped app doesn't wait out the 30 minutes.
+A backup whose Job has disappeared has failed (`Lost`). It's never run a
+second time by itself. A good one sets the Volume's `lastBackup` and its
+`usage`, the space its files took.
+
 ## Out of scope for core
 
 Ceph is explicitly out of scope for `core/` (ADR 0002) — it is

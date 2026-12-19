@@ -435,6 +435,7 @@ type lazyDeployments struct {
 }
 
 var _ reconcile.DeploymentProvider = (*lazyDeployments)(nil)
+var _ reconcile.AppStopper = (*lazyDeployments)(nil)
 
 // VolumePlace forwards to a platform that mounts volumes (spec 032).
 func (l *lazyDeployments) VolumePlace(ctx context.Context, comp resource.Component, env resource.Environment) (string, error) {
@@ -460,6 +461,43 @@ func (l *lazyDeployments) ReleaseVolumePlaces(ctx context.Context, environmentID
 		return reconcile.ErrClaimsUnsupported
 	}
 	return v.ReleaseVolumePlaces(ctx, environmentID)
+}
+
+// appStopper is a platform that stops apps for a backup (spec 032).
+func (l *lazyDeployments) appStopper() (reconcile.AppStopper, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	s, ok := p.(reconcile.AppStopper)
+	if !ok {
+		return nil, reconcile.ErrBackupsUnsupported
+	}
+	return s, nil
+}
+
+func (l *lazyDeployments) StopApp(ctx context.Context, comp resource.Component, env resource.Environment) error {
+	s, err := l.appStopper()
+	if err != nil {
+		return err
+	}
+	return s.StopApp(ctx, comp, env)
+}
+
+func (l *lazyDeployments) StartApp(ctx context.Context, comp resource.Component, env resource.Environment) error {
+	s, err := l.appStopper()
+	if err != nil {
+		return err
+	}
+	return s.StartApp(ctx, comp, env)
+}
+
+func (l *lazyDeployments) AppState(ctx context.Context, comp resource.Component, env resource.Environment) (reconcile.AppState, error) {
+	s, err := l.appStopper()
+	if err != nil {
+		return reconcile.AppState{}, err
+	}
+	return s.AppState(ctx, comp, env)
 }
 
 func (l *lazyDeployments) EnsureEnvironment(ctx context.Context, env resource.Environment) error {

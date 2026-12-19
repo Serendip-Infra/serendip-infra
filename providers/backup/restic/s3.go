@@ -22,6 +22,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/core/notify"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
+	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
 const (
@@ -43,6 +44,8 @@ type Provider struct {
 	// located says whether the cluster's own addresses are known yet.
 	located func() bool
 	now     func() time.Time
+	// cluster is where backups run; nil without one.
+	cluster *kubernetes.Client
 }
 
 var _ reconcile.BackupProvider = (*Provider)(nil)

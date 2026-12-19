@@ -72,8 +72,10 @@ type DeploymentObservation struct {
 	// had), the SecretEnvDelivered condition, and the version the platform
 	// holds after the pass.
 	secretEnvResolved bool
-	secretEnv         *resource.Condition
-	secretEnvVersion  string
+	// started: the app serves again after a backup, or took too long to.
+	started          bool
+	secretEnv        *resource.Condition
+	secretEnvVersion string
 	// identity is what the pass decided about the Deployment's identity
 	// (spec 036), and deployed whether Deploy ran without an error on it;
 	// both set by the reconciler.

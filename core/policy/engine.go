@@ -40,6 +40,9 @@ func (p Principal) guarded() bool {
 	return p.Type == resource.PrincipalAgent || p.Via != ""
 }
 
+// Guarded is guarded, for a handler's own check.
+func (p Principal) Guarded() bool { return p.guarded() }
+
 // Action is what the caller wants to do. Data marks a data-plane action
 // (a Secret's value), checked only against dataActions.
 type Action struct {

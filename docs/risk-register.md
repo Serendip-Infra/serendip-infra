@@ -6315,3 +6315,33 @@ The text below is the T013 record.
 - **Why accepted:** those roles already read every Secret. A key kept only
   by its owner would mean no scheduled backups.
 - **Revisit:** if Secrets get per-Secret deny rules.
+
+## RP-245 — An app stopped for a backup stays down while serendipd does
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T009).
+- **What:** only `serendipd` starts an app again after its backup. If it
+  stops during the copy, the app stays down until it's back, past the
+  30-minute deadline too.
+- **Why accepted:** nothing of Serendip's runs in the cluster that could
+  do it (constitution 4), and the first pass after a
+  restart starts the app. A person can also scale it by hand.
+- **Also:** whoever asks for the backup must be allowed to change the
+  Deployment when they ask. That isn't checked again when the app is
+  stopped, which can be later if another backup is running.
+- **Also:** an app a person had already scaled to 0 isn't held. It's looked
+  at every few seconds during the copy, so one started and stopped again in
+  between goes unseen, and the backup says `consistent: true`.
+- **Revisit:** when the control plane runs on several nodes.
+
+## RP-246 — Any pod in an app's namespace can read a running backup's Secret
+
+- **Kind:** security. **Status:** Accepted, 2026-12-19 (spec 032 T009).
+- **What:** a backup's Job has to run in the app's namespace, where the
+  claim is. The store's credentials and the vault's key are in a Secret
+  there for as long as the Job runs, and they reach every Project's
+  backups in that vault. Apps get no API token, so they can't read it
+  themselves, but someone with Kubernetes rights in that namespace can.
+- **Why accepted:** a claim can only be mounted in its own namespace. The
+  Secret is removed as soon as the backup ends.
+- **Revisit:** if Projects get their own Kubernetes access, or a vault per
+  Project is wanted.

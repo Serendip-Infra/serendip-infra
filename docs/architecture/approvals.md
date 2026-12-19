@@ -177,6 +177,14 @@ topology planner when it proposes the plan (`requestDecision`: "filed by
 the topology planner"), with the plan's version as its `targetVersion`:
 a plan superseded or changed before the decision fails as stale.
 
+### Recorded by a backup (spec 032)
+
+A backup that stops its app records an Approval with the verb `stop` on
+the Deployment, already `Executed` and decided by policy. Its requester is
+whoever asked for the backup, and its evidence is the decision that let
+them change the Deployment. It's written in one transaction with the stop
+itself, before the app is stopped. No client can request a `stop` (400).
+
 ## Deciding
 
 `POST /v1/approvals/{id}/approve` and `…/reject`, with an optional

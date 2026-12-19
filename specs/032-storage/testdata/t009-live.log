@@ -1,0 +1,43 @@
+20:22:53 restarting serendipd with this tree's build
+20:25:51 PASS no backup before the key is confirmed
+20:26:37 PASS the Deployment says it's stopped for a backup
+20:26:37 PASS undisturbed: one good, consistent backup  700 MB, down for 46 s
+20:26:39 PASS undisturbed: the copy has the app's very last write  last line 'end'
+20:26:48 PASS undisturbed: starting isn't shown as a failed deploy  ['StartingAfterBackup', 'Deployed']
+20:26:48 PASS undisturbed: the app runs, and nothing of the backup is left
+20:26:48 PASS the stop has its Approval, decided by policy  person
+20:26:48 PASS the Volume has its last backup and the space used
+20:26:49 killed while the app is being stopped; its pods: 1
+20:27:53 PASS killed while stopping: one good, consistent backup  700 MB, down for 63 s
+20:27:54 PASS killed while stopping: the copy has the app's very last write  last line 'end'
+20:28:06 PASS killed while stopping: starting isn't shown as a failed deploy  ['StartingAfterBackup', 'Deployed']
+20:28:06 PASS killed while stopping: the app runs, and nothing of the backup is left
+20:28:22 killed during the copy; the Job is running, the app's pods: 0
+20:29:23 PASS killed during the copy: one good, consistent backup  700 MB, down for 77 s
+20:29:25 PASS killed during the copy: the copy has the app's very last write  last line 'end'
+20:29:33 PASS killed during the copy: starting isn't shown as a failed deploy  ['WaitingForComponent', 'StartingAfterBackup', 'Deployed']
+20:29:34 PASS killed during the copy: the app runs, and nothing of the backup is left
+20:29:54 PASS killed after the copy: the app is still down without serendipd
+20:29:59 PASS and stays down until it's back (RP-245)
+20:31:04 PASS killed after the copy: one good, consistent backup  700 MB, down for 89 s
+20:31:05 PASS killed after the copy: the copy has the app's very last write  last line 'end'
+20:31:13 PASS killed after the copy: starting isn't shown as a failed deploy  ['StartingAfterBackup', 'Deployed']
+20:31:13 PASS killed after the copy: the app runs, and nothing of the backup is left
+20:31:35 PASS a copy that's lost is a failed backup  Lost
+20:31:44 PASS after a failed backup: starting isn't shown as a failed deploy  ['StartingAfterBackup', 'Deployed']
+20:31:45 PASS after a failed backup: the app runs, and nothing of the backup is left
+20:33:07 PASS failed while serendipd was down  Lost
+20:33:13 PASS failed while serendipd was down: starting isn't shown as a failed deploy  ['StartingAfterBackup', 'Deployed']
+20:33:13 PASS failed while serendipd was down: the app runs, and nothing of the backup is left
+20:33:22 PASS a live backup is marked as maybe inconsistent  the app could write during the copy, so the backup may be inconsistent
+20:33:22 PASS the app ran on
+20:33:24 PASS its copy ends mid-writing
+20:34:34 PASS no writes while nothing changes  ([4, 32, 17], [4, 32, 17])
+20:34:34 PASS the vault can't be deleted while it holds backups
+20:35:02 PASS a Project deleted during a backup leaves nothing
+20:35:02 vault deleted: exit 0
+20:35:02 PASS the search sees this run  ['serendipd.log', 'serendipd.out.log', 't023.db', 't023.db-shm', 't023.db-wal']
+20:35:02 PASS the access key is nowhere in the log, the store or the CLI's output
+20:35:02 PASS the secret key is nowhere in the log, the store or the CLI's output
+20:35:02 PASS the encryption key is nowhere in the log, the store or the CLI's output
+ALL PASSED

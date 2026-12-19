@@ -29,6 +29,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/ai/llamacpp"
 	"github.com/serendip-infra/serendip-infra/providers/ai/openaicompat"
 	"github.com/serendip-infra/serendip-infra/providers/application/openchoreo"
+	"github.com/serendip-infra/serendip-infra/providers/backup/restic"
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
 	computekube "github.com/serendip-infra/serendip-infra/providers/compute/kubernetes"
 	"github.com/serendip-infra/serendip-infra/providers/gateway/kgateway"
@@ -50,6 +51,9 @@ const defaultReensureInterval = 5 * time.Minute
 // to lazy provider handles, and the background plan that sets the real
 // providers up.
 type kubeWiring struct {
+	// client and deployments are what backups run on (spec 032).
+	client           *kubernetes.Client
+	deployments      reconcile.DeploymentProvider
 	secretReconciler *reconcile.SecretReconciler
 	// secrets is the Secrets capability's handle, for its encryption at
 	// rest report (spec 026).
@@ -452,6 +456,9 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	// is gone, or deleting a built Component would wait for ever.
 	buildProvider := buildplane.NewBuilds(client)
 	cleaners[resource.KindBuild] = reconcile.BuildCleanup(buildProvider)
+	// A backup's run goes with its record (spec 032). Removing one reaches
+	// the cluster only, so it needs no way to the vault.
+	cleaners[resource.KindRecoveryPoint] = reconcile.BackupCleanup(restic.NewRunner(client))
 	// The observability package's removal takes the trace collector with
 	// it, and holds tracing's installs off meanwhile.
 	obsRemoving := new(atomic.Bool)
@@ -471,7 +478,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capObservability: observabilityHandle(registry, observability, obsProvider),
 		capTracing:       tracingHandle(registry, tracing, obsplane.NewTracing(client)),
 	})
-	return &kubeWiring{secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
+	return &kubeWiring{client: client, deployments: deployments, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute}, nil
 }
@@ -660,6 +667,8 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		WithBuilds(sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](db, resource.KindBuild))
 	deploymentReconciler := reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).
 		UseSecrets(secretStore, secrets).TrackDeliveries(tracker).UseVolumes(volumes).
+		// Spec 032: it starts an app again after the backup that stopped it.
+		UseBackups(sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint), time.Now).
 		// Spec 036: secret files need the secret-files package.
 		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)))
 	if authz != nil {

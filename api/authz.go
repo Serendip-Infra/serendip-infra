@@ -184,6 +184,8 @@ var nestedPaths = map[resource.Kind]string{
 	resource.KindIncidentComment: "incidents/comments",
 	// An Incident's investigations (spec 029 plan decision 1).
 	resource.KindInvestigation: "incidents/investigations",
+	// A backup is asked for on its Volume and outlives it (spec 032).
+	resource.KindRecoveryPoint: "recoverypoints",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -388,6 +390,7 @@ func routeTable() map[string]rule {
 	}
 	maps.Copy(t, nodeRoutes())
 	maps.Copy(t, backupVaultRoutes())
+	maps.Copy(t, recoveryPointRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]

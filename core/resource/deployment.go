@@ -114,6 +114,11 @@ type DeploymentStatus struct {
 	// Identity is the identity Serendip made (spec 036); nil without one.
 	Identity    *DeploymentIdentityStatus `json:"identity,omitempty"`
 	SecretFiles *SecretFilesStatus        `json:"secretFiles,omitempty"`
+	// Stop is set while a backup has the app stopped (spec 032).
+	Stop *DeploymentStop `json:"stop,omitempty"`
+	// StartingSince is set from the app's start after a backup until it
+	// serves again, or has taken too long to.
+	StartingSince *time.Time `json:"startingSince,omitempty"`
 }
 
 // MaxDeploymentHistory bounds DeploymentStatus.History.

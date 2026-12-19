@@ -38,6 +38,11 @@ const (
 	ApprovalVerbRemove ApprovalVerb = "remove"
 	// ApprovalVerbApply runs a TopologyPlan.
 	ApprovalVerbApply ApprovalVerb = "apply"
+	// ApprovalVerbStop stops a Deployment's app for a backup (spec 032).
+	// Only the server writes one, decided by policy as the backup's own
+	// request was; it isn't in approvalVerbTargets, so nobody can ask for
+	// it on its own.
+	ApprovalVerbStop ApprovalVerb = "stop"
 )
 
 // approvalVerbTargets are the kinds each verb other than delete may

@@ -444,9 +444,21 @@ connection. (Azure lets Contributor create vaults: Serendip is stricter.)
 | Route | Action, scope |
 |---|---|
 | `GET /v1/backupvaults`, `…/{id}` | `serendip/backupvaults/read` (Reader). It shows Secrets' IDs, never a value |
-| `POST /v1/backupvaults`, `PUT …/{id}` | `serendip/backupvaults/write` at `/`: Owner only. Naming a Secret also needs `serendip/secrets/value/read` at it, and so does changing the endpoint its credentials are used with |
-| `DELETE /v1/backupvaults/{id}` | `serendip/backupvaults/delete`: Owner only, with an Approval |
+| `POST /v1/backupvaults`, `PUT …/{id}` | `serendip/backupvaults/write` at `/`: Owner only. Naming a Secret also needs `serendip/secrets/value/read` at it, and so does changing the endpoint its credentials are used with. Once the vault has backups, its endpoint, bucket and prefix can't change (409) |
+| `DELETE /v1/backupvaults/{id}` | `serendip/backupvaults/delete`: Owner only, with an Approval. 409 while Serendip has backups in it (failed ones don't count) |
 | `POST …/{id}/key`, `…/{id}/confirmkey` | `serendip/backupvaults/createKey/action`, `/confirmKey/action`: Owner only, and a person only (`personOnly`). The key is in the first one's answer, once |
+
+### Backups (spec 032)
+
+`api/recoverypoints.go`; plan decisions 10 and 11.
+
+| Route | Action, scope |
+|---|---|
+| `POST /v1/volumes/{id}/backups` | `serendip/recoverypoints/write` at the Volume, and `serendip/backupvaults/read` at the vault. A vault is at `/`, so a Project's Contributor needs Reader there, which can be given on that vault alone (Azure asks for a role on the vault too) |
+| the same, with `consistency: stop` | also `serendip/deployments/write` at the Deployment, since stopping the app is a scale to zero. An AI agent, or a person acting through one, is refused |
+| `GET /v1/recoverypoints`, `…/{id}` | `serendip/recoverypoints/read`. A list holds what the caller may read |
+
+A `RecoveryPoint` has no create, update or delete route of its own yet.
 
 ## Workload identities (spec 036)
 

@@ -192,7 +192,36 @@ credential and key it used.
 - **Verify:** criterion 8, with a search of the API, logs, audit log and
   CLI output for the credentials and the key.
 
-## T009: Backups on demand, and stopping the app
+## T009: Backups on demand, and stopping the app ✅
+
+**Done as** (2026-12-19): `core/resource/recoverypoint.go`,
+`core/reconcile/recoverypoint.go`, `deploymentstop.go` and
+`backuprunner.go`, `api/recoverypoints.go`,
+`providers/backup/restic/job.go` and
+`providers/application/openchoreo/stop.go`. `storage.md`, "Backing up an
+app's volume", has the steps. Criterion 10 holds live on kind
+(`testdata/t009-live.py`, `.log`): `serendipd` was killed while the app was
+stopping, during the copy, after it, and while a backup failed. The app ran
+again each time, and every good copy had its very last write. A unit test
+kills it before and after every single write and platform call.
+- **The platform says `Ready` for a stopped app,** so Serendip looks at
+  the pods itself.
+- **While the app is stopped,** changes to its Deployment wait. If
+  `serendipd` is down, so is the app (RP-245).
+- **A vault with backups** can't be deleted or pointed elsewhere. Failed
+  backups don't count.
+- **Only a person** can ask for `stop`. A backup also needs read on the
+  vault, which can be given on that vault alone.
+- **Found live:** a restarting app was shown as `DeployFailed`. It's now
+  `StartingAfterBackup`, for at most 2 minutes.
+- **For T010:** schedules use the same `RecoveryPoint`. There's no way to
+  delete one yet, so a vault with a good backup can't be deleted until its
+  Project is: retention needs it. The Backup Contributor role (plan
+  decision 11) isn't built either.
+- **For T015:** a backup's pod isn't placed with the app's, so a `live`
+  backup of a replicated volume in use on another node fails after 5
+  minutes (`NotStarted`).
+- **The CLI and MCP reads came with the routes.**
 
 - **Do:** `RecoveryPoint`, the provider's backup run, and plan decision
   10.

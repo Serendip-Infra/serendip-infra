@@ -50,6 +50,8 @@ type BackupAccess struct {
 	Endpoint, Bucket, Prefix, Region string
 	CACertificate                    string
 	AccessKey, SecretKey             string
+	// EncryptionKey is set only for a run, never for a check.
+	EncryptionKey string
 }
 
 // VaultError is why a vault can't be used: one of the reasons above, and a

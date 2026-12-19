@@ -712,12 +712,20 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		inner:     opts.inner,
 		now:       func() time.Time { return time.Now().UTC() },
 	}).Register(apiMux)
-	vaultStore := sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault).SetBus(bus)
+	vaultStore := sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault).SetBus(bus).SetDeleteGuard(sqlite.BackupVaultDeleteGuard)
+	recovery := &recoveryPointsHandler{
+		points:       sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus),
+		volumes:      sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
+		vaults:       vaultStore,
+		environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment),
+		recordDenied: recordDeniedIn(db), now: time.Now,
+	}
+	recovery.Register(apiMux)
 	(&backupVaultsHandler{
 		ResourceHandler: NewResourceHandler[resource.BackupVaultSpec, resource.BackupVaultStatus](vaultStore, "backupvaults").
 			WithServerStatus().
 			WithPrepare(prepareBackupVault).
-			WithAuthorize(resource.KindBackupVault, recordDeniedIn(db), backupVaultSecrets),
+			WithAuthorize(resource.KindBackupVault, recordDeniedIn(db), recovery.vaultAuthorize),
 		vaults: vaultStore, secrets: secretStore, values: secretReconciler, now: time.Now,
 	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.

@@ -198,7 +198,16 @@ Site → Cluster → Node
   encryption key. `Ready` is True once Serendip has written, read, listed
   and deleted a test object there. `keyConfirmed` is true once a person
   has repeated the end of the key, and is dropped if the key's value
-  changes. Deleting a vault keeps its backups and its Secrets.
+  changes. A vault can't be deleted, or pointed elsewhere, while Serendip
+  has backups in it. Deleting one keeps its Secrets.
+- **RecoveryPoint** (spec 032; Azure: a recovery point) — one backup of an
+  app's volume (`core/resource/recoverypoint.go`). Its Project owns it and
+  it `depends-on` the vault. It has no edge to the Volume, so it outlives
+  it, and keeps the Component, Environment and name it was a copy of.
+  `status.phase` goes `Queued`, `Stopping` (only when it stops the app),
+  `Running`, then `Succeeded` or `Failed`. `consistent` is true only when
+  nothing could write during the copy. `stoppedAt` and `startedAgainAt`
+  are the app's outage. See `storage.md`, "Backing up an app's volume".
 
 ### Operational resources
 

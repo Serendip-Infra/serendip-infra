@@ -50,6 +50,9 @@ type DeploymentReconciler struct {
 	fileChecks   fileCheckCache
 	// volumes are apps' Volumes (UseVolumes; spec 032).
 	volumes store.Store[resource.VolumeSpec, resource.VolumeStatus]
+	// points are the backups that may have an app stopped (UseBackups).
+	points store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
+	now    func() time.Time
 }
 
 func NewDeploymentReconciler(
@@ -78,6 +81,13 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 		return err
 	}
 	r.identities.note(d.Metadata.ID, d.Spec.IdentityOn() || heldPrincipal(d) != "")
+	d, held, err := r.settleStop(ctx, d)
+	if err != nil {
+		return err
+	}
+	if held {
+		return RequeueAfter{}
+	}
 	obs, err := r.observe(ctx, d)
 	if err != nil {
 		return err
@@ -86,7 +96,11 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 		obs.identity = r.removeIdentity(ctx, d, obs.deployed)
 	}
 	r.noteWriters(d, obs.identity)
-	converging := !obs.Ready && (obs.Reason == ReasonProgressing || obs.Reason == ReasonProviderNotReady || obs.Reason == ReasonWaitingForComponent ||
+	starting, err := r.starting(ctx, d, &obs)
+	if err != nil {
+		return err
+	}
+	converging := starting || !obs.Ready && (obs.Reason == ReasonProgressing || obs.Reason == ReasonProviderNotReady || obs.Reason == ReasonWaitingForComponent ||
 		obs.Reason == ReasonSecretEnvPending || obs.Reason == ReasonSecretReadFailed || obs.Reason == ReasonIdentityPending ||
 		obs.Reason == ReasonVolumesPending)
 	converging = converging || len(obs.volumes.detaching) > 0
@@ -312,7 +326,7 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	if obs.volumes.resolved {
 		volCond = obs.volumes.cond
 	}
-	if conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release &&
+	if !obs.started && conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release &&
 		optionalCondUnchanged(d.Status.Conditions, conditionVolumesReady, volCond) &&
 		slices.Equal(history, d.Status.History) && endpointsEqual(endpoints, d.Status.Endpoints) &&
 		secretEnvUnchanged(d.Status.Conditions, secretCond) && secretVersion == d.Status.SecretEnvVersion &&
@@ -326,6 +340,9 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretFilesDelivered, fileCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionVolumesReady, volCond)
 	d.Status.SecretEnvVersion = secretVersion
+	if obs.started {
+		d.Status.StartingSince = nil
+	}
 	d.Status.Identity = idStatus
 	d.Status.SecretFiles = fileStatus
 	d.Status.Release, d.Status.History, d.Status.Endpoints = release, history, endpoints
