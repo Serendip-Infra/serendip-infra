@@ -83,14 +83,6 @@ func (p *Provider) secretEnvNamespace(ctx context.Context, comp resource.Compone
 	return p.dataPlaneNamespace(ctx, project, environmentObjectName(env.Metadata.ID))
 }
 
-// VolumePlace is where comp's volumes in env are made (spec 032): the
-// data-plane namespace its pods run in.
-func (p *Provider) VolumePlace(ctx context.Context, comp resource.Component, env resource.Environment) (string, error) {
-	return p.secretEnvNamespace(ctx, comp, env)
-}
-
-var _ reconcile.VolumePlacer = (*Provider)(nil)
-
 // SecretEnvVersion is the version annotation on d's cluster Secret, ""
 // when there's no Secret. ErrSecretEnvPending before the data-plane
 // namespace exists.
@@ -205,8 +197,8 @@ func releaseHasProperty(release kubernetes.Object, property string) bool {
 
 // reservedProperties are the component type's environment-config
 // properties Serendip sets itself: the secret variables (spec 026) and the
-// pod identity (spec 036).
-var reservedProperties = []string{secretEnvProperty, identityProperty}
+// pod identity (spec 036) and the volumes (spec 032).
+var reservedProperties = []string{secretEnvProperty, identityProperty, volumesProperty}
 
 // bindingConfig is the ReleaseBinding's componentTypeEnvironmentConfigs:
 // the user's config, with the reserved properties Serendip's alone (the
@@ -214,8 +206,8 @@ var reservedProperties = []string{secretEnvProperty, identityProperty}
 // in a user's config; any such value is dropped here too), nil when empty.
 // Each reserved property is sent only when it's in use, so a Deployment
 // without it has the binding it had before.
-func bindingConfig(config map[string]any, compID, secretEnvVersion string, identity *reconcile.PodIdentity) map[string]any {
-	out := make(map[string]any, len(config)+2)
+func bindingConfig(config map[string]any, compID, secretEnvVersion string, identity *reconcile.PodIdentity, volumes []reconcile.PodVolume) map[string]any {
+	out := make(map[string]any, len(config)+3)
 	for k, v := range config {
 		if !slices.Contains(reservedProperties, k) {
 			out[k] = v
@@ -226,6 +218,9 @@ func bindingConfig(config map[string]any, compID, secretEnvVersion string, ident
 	}
 	if identity != nil {
 		out[identityProperty] = identityBindingConfig(compID, identity)
+	}
+	if len(volumes) > 0 {
+		out[volumesProperty] = volumesBindingConfig(volumes)
 	}
 	if len(out) == 0 {
 		return nil

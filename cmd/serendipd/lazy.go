@@ -449,6 +449,19 @@ func (l *lazyDeployments) VolumePlace(ctx context.Context, comp resource.Compone
 	return v.VolumePlace(ctx, comp, env)
 }
 
+// ReleaseVolumePlaces forwards like VolumePlace.
+func (l *lazyDeployments) ReleaseVolumePlaces(ctx context.Context, environmentID string) error {
+	p, err := l.get()
+	if err != nil {
+		return err
+	}
+	v, ok := p.(reconcile.VolumePlacer)
+	if !ok {
+		return reconcile.ErrClaimsUnsupported
+	}
+	return v.ReleaseVolumePlaces(ctx, environmentID)
+}
+
 func (l *lazyDeployments) EnsureEnvironment(ctx context.Context, env resource.Environment) error {
 	p, err := l.get()
 	if err != nil {

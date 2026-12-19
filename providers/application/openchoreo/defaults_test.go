@@ -127,7 +127,8 @@ var collectionPlurals = []string{"releasebindings", "componentreleases", "projec
 // collection returns the objects directly under path, when path names one
 // of collectionPlurals. The caller holds f.mu.
 func (f *fakeAPI) collection(path string) ([]kubernetes.Object, bool) {
-	known := false
+	// A namespace's claims list empty, never as a 404.
+	known := strings.HasSuffix(path, "/persistentvolumeclaims")
 	for _, plural := range collectionPlurals {
 		if path == namespacedPath(plural) {
 			known = true

@@ -6232,3 +6232,15 @@ The text below is the T013 record.
   Only one storage provider exists today.
 - **Revisit:** spec 032 T015, if a second provider is added: clean-up must
   then ask the one that made the storage.
+
+## RP-239 — An app's empty namespace can outlive its last volume
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T006).
+- **What:** undeploying keeps the namespace while it holds a claim, and
+  the last Volume's clean-up removes it. If the Approval's copy of that
+  Volume's spec can't be read, or someone else's claim is in the
+  namespace, the empty namespace stays until another Volume in that
+  Environment is deleted, or the Application is.
+- **Why accepted:** the other choice risks deleting data. An empty
+  namespace runs nothing.
+- **Revisit:** if empty namespaces are ever found left behind.

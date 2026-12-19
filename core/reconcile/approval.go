@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
@@ -332,18 +333,22 @@ func (r *ApprovalReconciler) finish(ctx context.Context, a resource.Approval) er
 }
 
 // cleanupOrder is the order to clean refs up in: as recorded, with Volumes
-// last. A Volume's storage is gone only once its Deployment's pod is (spec
+// and then Environments last, since a Volume's storage is in a place that
+// belongs to its Environment. A Volume's storage is gone only once its Deployment's pod is (spec
 // 032), so cleaned before its Deployment it would wait for ever.
 func cleanupOrder(refs []resource.ApprovalRef) []int {
-	var order, volumes []int
+	var order, volumes, envs []int
 	for i, ref := range refs {
-		if ref.Kind == resource.KindVolume {
+		switch ref.Kind {
+		case resource.KindVolume:
 			volumes = append(volumes, i)
-		} else {
+		case resource.KindEnvironment:
+			envs = append(envs, i)
+		default:
 			order = append(order, i)
 		}
 	}
-	return append(order, volumes...)
+	return slices.Concat(order, volumes, envs)
 }
 
 // cleanupPending records why clean-up hasn't finished, once per distinct

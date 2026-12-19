@@ -37,8 +37,14 @@ func (f *fakeClaims) DeleteClaims(_ context.Context, id string) (bool, error) {
 }
 
 type fakePlacer struct {
-	place string
-	err   error
+	place    string
+	err      error
+	released []string
+}
+
+func (f *fakePlacer) ReleaseVolumePlaces(_ context.Context, env string) error {
+	f.released = append(f.released, env)
+	return f.err
 }
 
 func (f *fakePlacer) VolumePlace(context.Context, resource.Component, resource.Environment) (string, error) {
@@ -227,7 +233,7 @@ func TestVolumeCleanup(t *testing.T) {
 	}
 	app := ref(`{"sizeBytes":1,"component":"c","environment":"e","name":"data"}`)
 	f := &fakeClaims{}
-	clean := reconcile.VolumeCleanup(f)
+	clean := reconcile.VolumeCleanup(f, nil)
 	if err := clean(context.Background(), ref(`{"sizeBytes":1}`)); err != nil || len(f.deleted) != 0 {
 		t.Errorf("a Volume made directly: %v, deleted %v; want its own reconciler to remove it", err, f.deleted)
 	}

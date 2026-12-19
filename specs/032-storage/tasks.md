@@ -113,7 +113,16 @@ Space used comes from backups (plan decision 6).
   claim binds at first use, a second pass writes nothing, and a spec 007
   Volume still works.
 
-## T006: Mounting through the application platform
+## T006: Mounting through the application platform ✅
+
+**Done as** (2026-12-19): `core/reconcile/deploymentvolumes.go`,
+`openchoreo/volumes.go`. The Deployment's condition is `VolumesReady`.
+Live on kind, criteria 1 to 4 pass, with apps alone in their namespaces
+(`testdata/t006-live.py`, `.log`), and so do attaching to and detaching
+from a running app. The upgrade changed none of the 34 Deployments'
+generations (`t006-generations.txt`). A running app isn't stopped for a
+volume whose storage isn't made yet. An empty namespace can be left
+behind in rare cases (RP-239).
 
 - **Do:** plan decision 5, and the Deployment's storage condition.
 - **Files:** `providers/application/openchoreo/`,

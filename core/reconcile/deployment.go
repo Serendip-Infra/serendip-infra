@@ -48,6 +48,8 @@ type DeploymentReconciler struct {
 	// Deployment's last key check.
 	filesSupport SecretFilesSupport
 	fileChecks   fileCheckCache
+	// volumes are apps' Volumes (UseVolumes; spec 032).
+	volumes store.Store[resource.VolumeSpec, resource.VolumeStatus]
 }
 
 func NewDeploymentReconciler(
@@ -68,7 +70,9 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 		r.identities.note(ref.ID, false)
 		r.writers.forget(ref.ID)
 		r.fileChecks.forget(ref.ID)
-		return nil // undeployed by the approval's clean-up
+		// Undeployed by the approval's clean-up; its Volumes keep their
+		// data, attached to nothing.
+		return r.releaseVolumes(ctx, ref.ID)
 	}
 	if err != nil {
 		return err
@@ -83,7 +87,9 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	}
 	r.noteWriters(d, obs.identity)
 	converging := !obs.Ready && (obs.Reason == ReasonProgressing || obs.Reason == ReasonProviderNotReady || obs.Reason == ReasonWaitingForComponent ||
-		obs.Reason == ReasonSecretEnvPending || obs.Reason == ReasonSecretReadFailed || obs.Reason == ReasonIdentityPending)
+		obs.Reason == ReasonSecretEnvPending || obs.Reason == ReasonSecretReadFailed || obs.Reason == ReasonIdentityPending ||
+		obs.Reason == ReasonVolumesPending)
+	converging = converging || len(obs.volumes.detaching) > 0
 	// A turned-off identity still being removed is retried early too.
 	converging = converging || (obs.identity.resolved && obs.identity.status != nil && !d.Spec.IdentityOn())
 	// A Ready whose rollout isn't confirmed yet is still converging: the
@@ -184,7 +190,9 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	if err != nil {
 		return DeploymentObservation{}, err
 	}
+	var vols volumesResult
 	settle := func(obs DeploymentObservation) DeploymentObservation {
+		obs.volumes = vols
 		obs.secretEnvResolved, obs.secretEnv, obs.secretEnvVersion = true, sec.cond, sec.held
 		obs.files = files
 		return obs
@@ -200,6 +208,13 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: id.cond.Reason, Message: id.cond.Message}), nil
 	}
+	if vols, err = r.resolveVolumes(ctx, comp, env, d); err != nil {
+		return DeploymentObservation{}, err
+	}
+	if !vols.deploy {
+		files = files.notDeployed()
+		return settle(DeploymentObservation{Reason: vols.cond.Reason, Message: vols.cond.Message}), nil
+	}
 	// The files' source is given to the platform only now, when Deploy
 	// runs: pods held back keep what they mount.
 	if files = r.applySecretFiles(ctx, run, env, d, files); !files.deploy {
@@ -211,7 +226,11 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 		withFiles.Files = files.pod
 		pod = &withFiles
 	}
-	obs, err := r.provider.Deploy(ctx, app, run, env, d, DeployExtras{SecretEnvVersion: sec.deployVersion, Identity: pod})
+	obs, err := r.provider.Deploy(ctx, app, run, env, d, DeployExtras{SecretEnvVersion: sec.deployVersion, Identity: pod,
+		Volumes: vols.mounts, DetachClaims: vols.claims()})
+	if err != nil {
+		vols.resolved = false // what the pods mount isn't known
+	}
 	if errors.Is(err, ErrProviderNotReady) {
 		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: ReasonProviderNotReady, Message: providerNotReadyMessage(applicationPlatformCapability)}), nil
@@ -221,6 +240,7 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 		return settle(DeploymentObservation{Reason: ReasonEnsureFailed, Message: err.Error()}), nil
 	}
 	files = r.removeSecretFiles(ctx, run, env, d, files.afterDeploy(obs), true)
+	vols = r.settleVolumes(ctx, d, vols, obs)
 	obs = settle(obs)
 	obs.deployed = true
 	if obs.Reason == ReasonNeedsNewRelease {
@@ -288,7 +308,12 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	if obs.files.resolved {
 		fileCond, fileStatus = obs.files.cond, obs.files.status
 	}
+	volCond := findCondition(d.Status.Conditions, conditionVolumesReady)
+	if obs.volumes.resolved {
+		volCond = obs.volumes.cond
+	}
 	if conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release &&
+		optionalCondUnchanged(d.Status.Conditions, conditionVolumesReady, volCond) &&
 		slices.Equal(history, d.Status.History) && endpointsEqual(endpoints, d.Status.Endpoints) &&
 		secretEnvUnchanged(d.Status.Conditions, secretCond) && secretVersion == d.Status.SecretEnvVersion &&
 		optionalCondUnchanged(d.Status.Conditions, conditionIdentityReady, idCond) && identityStatusEqual(idStatus, d.Status.Identity) &&
@@ -299,6 +324,7 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretEnvDelivered, secretCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionIdentityReady, idCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretFilesDelivered, fileCond)
+	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionVolumesReady, volCond)
 	d.Status.SecretEnvVersion = secretVersion
 	d.Status.Identity = idStatus
 	d.Status.SecretFiles = fileStatus

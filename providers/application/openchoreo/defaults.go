@@ -216,6 +216,8 @@ func componentTypeSpec() map[string]any {
 				},
 				// Reserved for Serendip too (identity.go): the pod identity.
 				identityProperty: identityPropertySchema(),
+				// And the app's volumes (volumes.go).
+				volumesProperty: volumesPropertySchema(),
 			},
 		}},
 		"resources": []any{
@@ -369,8 +371,8 @@ const (
 	idPodLabels      = "${" + idOn + " ? oc_merge(" + idConfig + ".labels, metadata.podSelectors) : metadata.podSelectors}"
 	idServiceAccount = "${" + idOn + " ? " + idConfig + ".serviceAccount : oc_omit()}"
 	idAutomount      = "${" + idOn + " ? false : oc_omit()}"
-	idVolumes        = "${" + idOn + " ? dyn([" + idTokenVolume + ", " + idCAVolume + "]) + (" + idFilesOn + " ? [" + idFilesVolume + "] : []) : oc_omit()}"
-	idVolumeMounts   = "${" + idOn + " ? dyn([" + idTokenMount + ", " + idCAMount + "]) + (" + idFilesOn + " ? [" + idFilesMount + "] : []) : oc_omit()}"
+	idVolumes        = "dyn([" + idTokenVolume + ", " + idCAVolume + "]) + (" + idFilesOn + " ? [" + idFilesVolume + "] : [])"
+	idVolumeMounts   = "dyn([" + idTokenMount + ", " + idCAMount + "]) + (" + idFilesOn + " ? [" + idFilesMount + "] : [])"
 	idContainerEnv   = "${dyn(dependencies.toContainerEnvs()) + (" + idOn + " ? " + idConfig + ".env : [])}"
 )
 
@@ -386,6 +388,7 @@ func deploymentTemplate() map[string]any {
 		"spec": map[string]any{
 			"replicas": "${environmentConfigs.replicas}",
 			"selector": map[string]any{"matchLabels": "${metadata.podSelectors}"},
+			"strategy": volStrategy,
 			"template": map[string]any{
 				"metadata": map[string]any{
 					"labels": idPodLabels,
@@ -396,7 +399,7 @@ func deploymentTemplate() map[string]any {
 					"serviceAccountName":           idServiceAccount,
 					"serviceAccount":               idServiceAccount,
 					"automountServiceAccountToken": idAutomount,
-					"volumes":                      idVolumes,
+					"volumes":                      podVolumes,
 					"containers": []any{map[string]any{
 						"name":            "main",
 						"image":           "${workload.container.image}",
@@ -412,7 +415,7 @@ func deploymentTemplate() map[string]any {
 							},
 						},
 						"env":          idContainerEnv,
-						"volumeMounts": idVolumeMounts,
+						"volumeMounts": podVolumeMounts,
 						// dyn() is needed to concatenate (T001: no '_+_'
 						// overload for list(EnvFromEntry) otherwise).
 						"envFrom": `${dyn(configurations.toContainerEnvFrom()) + (environmentConfigs.serendipSecretEnv.name != "" ? [{"secretRef": {"name": environmentConfigs.serendipSecretEnv.name}}] : [])}`,

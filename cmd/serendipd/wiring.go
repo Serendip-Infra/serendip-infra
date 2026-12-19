@@ -445,7 +445,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		resource.KindDeployment:  reconcile.UndeployCleanup(deployments, revoke),
 		resource.KindEnvironment: reconcile.EnvironmentCleanup(deployments),
 		resource.KindProject:     reconcile.PipelineCleanup(deployments),
-		resource.KindVolume:      reconcile.VolumeCleanup(storage),
+		resource.KindVolume:      reconcile.VolumeCleanup(storage, deployments),
 	}
 	// A Build's run is removed with the provider itself, not the lazy
 	// handle: removal is idempotent, and must still work once the package
@@ -659,7 +659,7 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		reconcile.InsightsDeadline(sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings)), time.Now).
 		WithBuilds(sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](db, resource.KindBuild))
 	deploymentReconciler := reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).
-		UseSecrets(secretStore, secrets).TrackDeliveries(tracker).
+		UseSecrets(secretStore, secrets).TrackDeliveries(tracker).UseVolumes(volumes).
 		// Spec 036: secret files need the secret-files package.
 		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)))
 	if authz != nil {

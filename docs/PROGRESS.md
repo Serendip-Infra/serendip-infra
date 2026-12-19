@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-19 (spec 032 T001, T003, T004 and T005 done; T006 next; T002 blocked)
+Last updated: 2026-12-19 (spec 032 T001 and T003 to T006 done; T007 next; T002 running)
 
 ## Current phase
 
@@ -29,26 +29,38 @@ the PRD, its place in the order undecided.
 (2026-12-19); task issues #552 to #571. **T001 is done:** backups use
 restic in our own Jobs (ADR 0031), and the provider must switch a
 running app to `Recreate` itself (plan decision 5). **T003, T004
-and T005 are done** (pushed, issues closed, epic ticked). **Next: T006,
-no code written yet.** Design worked out on 2026-12-19:
-- Keep the namespace while it holds a claim (the data-loss note in
-  `tasks.md` T006); a Volume's clean-up removes it once unused.
-- `DeployExtras` carries the volumes (name, claim, path) and whether any
-  is being detached. The provider patches the strategy to `Recreate`
-  before the binding changes, and back once the pod template has no
-  `vol-*` volume. It finds the live Deployment by the labels
-  `openchoreo.dev/component` and `openchoreo.dev/environment`.
-- The Deployment reconciler creates the Volume and sets `attachedTo`. It
-  clears that only once the pods no longer mount it, or the Deployment
-  is gone. Claim name: `status.claim`, else `ClaimName(id, 0)`.
-- The working CEL is in `testdata/t001-probe-objects.py` (variant n2).
+and T005 are done** (pushed, issues closed, epic ticked). **T006 is
+done** (2026-12-19, live on kind). **Next without T002: T007**, after a
+look at `tasks.md`.
 
-**T002 (the Longhorn trial) is blocked:** Google Cloud billing is off and
-both billing accounts are closed. The user decides the test bed. The user
-asked why it was skipped: start it as soon as there's a bed. The L480
-part of T002 needs a day agreed with the user. The user agreed to
-app volumes and off-cluster backups first, with Longhorn only if it
-passes a trial. Bug #549 is merged (PR #551, 2026-12-19).
+**T002 (the Longhorn trial) is running** (2026-12-19; billing is back on,
+whether still on the free trial is for the user to check). Harness:
+`profiles/small-3/bench/longhorn/` (uncommitted). Results: `D:\t032\trial`,
+and `~/t002/results` on node 1.
+- **Bed:** `small3-1..3` (e2-standard-2, zone `asia-southeast1-b`), HA
+  through Serendip, Longhorn 1.13.1. **They bill until deleted**; a
+  schedule stops them at 23:00. Source `/d/t032/env.sh` before any gcloud
+  call (IPv4 only: this network's IPv6 is dead and gcloud hangs).
+  Tunnels: `bash /d/t032/tunnels.sh` in the background, then `ssh -F
+  D:/t032/ssh_config n1`. The CLI on node 1 is `~/t002/s`.
+- **Idle, per node** (marks: 400 MiB, 3%): +294 MiB/2.9%, **+506/4.5%
+  (over; it ran both idle apps and every CSI sidecar)**, +362/2.8%.
+- **Rebuild of 10 GB: pass** (97 s, no leader change, API worst 23 ms).
+- **Node loss:** rounds 1 to 3 pass (427, 439, 454 s, nothing lost).
+  The first rounds 4 to 6 are void: the ledger hung on a dead node's
+  connection (fixed). Rounds 4 to 10 run again, into
+  `node-loss.jsonl`; log `D:\t032\node-loss.log`. To resume: start any
+  stopped VM, then `node-loss.sh 10 D:/t032/trial/node-loss.jsonl
+  <next round>`.
+- **Then:** `drain.sh results` on node 1 (written, never run); uninstall
+  (refused while in use, then what it leaves); idle again after it, to
+  rule out drift; Secure Boot (not tried); `teardown.sh` (set `ZONE`);
+  the write-up and commit. A partial pass is the user's decision, and so
+  is whether the L480 part still runs.
+- T003 to T014 don't depend on T002.
+
+The user agreed to app volumes and off-cluster backups first, with
+Longhorn only if it passes. Bug #549 is merged (PR #551, 2026-12-19).
 - The dev `serendipd` runs bug #549's build (started by
   `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live

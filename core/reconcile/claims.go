@@ -68,6 +68,10 @@ type ClaimProvider interface {
 // yet.
 type VolumePlacer interface {
 	VolumePlace(ctx context.Context, comp resource.Component, env resource.Environment) (string, error)
+	// ReleaseVolumePlaces removes the places in an Environment that nothing
+	// runs in and no storage is left in: undeploying keeps a place while it
+	// holds any. The Environment's record may be gone.
+	ReleaseVolumePlaces(ctx context.Context, environmentID string) error
 }
 
 // ClaimName names a Volume's nth storage: 0 is the first, and a restore
@@ -190,9 +194,10 @@ func (r *VolumeReconciler) setClaim(ctx context.Context, vol resource.Volume, st
 }
 
 // VolumeCleanup removes a deleted app Volume's storage, and is done once
-// it's gone. Spec 007's Volumes have none of it: their reconciler removes
+// it's gone, along with the place kept for it (placer may be nil). Spec
+// 007's Volumes have none of it: their reconciler removes
 // theirs.
-func VolumeCleanup(provider StorageProvider) CleanupFunc {
+func VolumeCleanup(provider StorageProvider, placer VolumePlacer) CleanupFunc {
 	return func(ctx context.Context, ref resource.ApprovalRef) error {
 		var spec resource.VolumeSpec
 		// One whose spec can't be read is looked up all the same.
@@ -210,6 +215,12 @@ func VolumeCleanup(provider StorageProvider) CleanupFunc {
 		if err == nil && !gone {
 			return fmt.Errorf("volume %s's storage is still being removed", ref.ID)
 		}
-		return err
+		if err != nil || placer == nil || spec.Environment == "" {
+			return err
+		}
+		if err := placer.ReleaseVolumePlaces(ctx, spec.Environment); err != nil && !errors.Is(err, ErrClaimsUnsupported) {
+			return fmt.Errorf("remove the place volume %s was in: %w", ref.ID, err)
+		}
+		return nil
 	}
 }
