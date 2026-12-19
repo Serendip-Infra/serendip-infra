@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/api/catalog"
 )
@@ -651,6 +652,12 @@ func describe(item map[string]any) (id, name, status string) {
 		}
 		return id, clean(str(item, "status", "author")) + ": " + text, ""
 	}
+	switch str(item, "metadata", "kind") {
+	case "Volume":
+		return id, name, volumeStatus(item)
+	case "RecoveryPoint":
+		return id, name, backupStatus(item)
+	}
 	// An Alert's status is its state: firing or resolved.
 	status = cmpOr(str(item, "status", "phase"), str(item, "status", "state"))
 	if st, _ := item["status"].(map[string]any); status == "" && st != nil {
@@ -658,6 +665,9 @@ func describe(item map[string]any) (id, name, status string) {
 			for _, c := range conds {
 				if m, ok := c.(map[string]any); ok && m["type"] == "Ready" {
 					status = "Ready=" + fmt.Sprint(m["status"])
+					if reason := str(m, "reason"); m["status"] != "True" && reason != "" {
+						status += " (" + clean(reason) + ")"
+					}
 				}
 			}
 			// Without Ready (an AlertRule's is Evaluating, a heartbeat's
@@ -668,6 +678,59 @@ func describe(item map[string]any) (id, name, status string) {
 		}
 	}
 	return id, name, status
+}
+
+// volumeStatus says whether a Volume's storage is there and, for an app's,
+// whether a Deployment uses it and when it was last backed up (spec 032).
+func volumeStatus(item map[string]any) string {
+	spec, _ := item["spec"].(map[string]any)
+	st, _ := item["status"].(map[string]any)
+	var parts []string
+	conds, _ := st["conditions"].([]any)
+	for _, c := range conds {
+		if m, ok := c.(map[string]any); ok && m["type"] == "Bound" {
+			bound := fmt.Sprintf("Bound=%v", m["status"])
+			if m["status"] != "True" {
+				bound += fmt.Sprintf(" (%v)", m["reason"])
+			}
+			parts = append(parts, bound)
+		}
+	}
+	if app, _ := spec["component"].(string); app != "" {
+		if d, _ := st["attachedTo"].(string); d != "" {
+			parts = append(parts, "in use")
+		} else {
+			parts = append(parts, "unattached")
+		}
+		if at, _ := st["lastBackup"].(string); at != "" {
+			if t, err := time.Parse(time.RFC3339, at); err == nil {
+				at = t.UTC().Format(time.RFC3339)
+			}
+			parts = append(parts, "last backup "+at)
+		} else {
+			parts = append(parts, "never backed up")
+		}
+	}
+	return clean(strings.Join(parts, ", "))
+}
+
+// backupStatus is a backup's phase and, once it's good, its size and
+// whether it may hold files caught half-written.
+func backupStatus(item map[string]any) string {
+	st, _ := item["status"].(map[string]any)
+	phase, _ := st["phase"].(string)
+	if phase != "Succeeded" {
+		return clean(phase)
+	}
+	if n, _ := st["sizeBytes"].(float64); n < 1<<20 {
+		phase += fmt.Sprintf(", %.0f bytes", n)
+	} else {
+		phase += fmt.Sprintf(", %.1f MiB", n/(1<<20))
+	}
+	if st["consistent"] == true {
+		return phase + ", consistent"
+	}
+	return phase + ", may be inconsistent"
 }
 
 func firstCondition(conds []any) (map[string]any, bool) {
@@ -791,6 +854,11 @@ func kindOf(op catalog.Operation) string {
 		if p == path {
 			return kind
 		}
+	}
+	// A backup isn't a generic kind, but its delete waits for a person the
+	// same way (spec 032).
+	if path == "recoverypoints" {
+		return "RecoveryPoint"
 	}
 	return ""
 }

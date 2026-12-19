@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-19 (spec 032 T001 to T011 done; T012 next)
+Last updated: 2026-12-20 (spec 032 T001 to T012 done; T013 next)
 
 ## Current phase
 
@@ -37,8 +37,9 @@ kind, a crash between delete and clean-up included). Its node previews
 (2026-12-19, live on kind, `serendipd` killed at each step).
 **T010 is done** (2026-12-19, live on kind, the overdue hour included).
 **T011 is done** (2026-12-19, live on kind, the copy and `serendipd`
-killed halfway). **Next: T012**; T011's notes have what T012, T013, T014
-and T018 need. T014 must also build finding a vault's existing backups
+killed halfway). **T012 is done** (2026-12-20, all 23 storage commands
+live on kind). **Next: T013**, the console; the notes of T006 to T012 have
+what it, T014 and T018 need. T014 must also build finding a vault's existing backups
 (plan decision 8), which no task had.
 
 **T002 (the Longhorn trial) ran on 2026-12-19: it missed its idle
@@ -50,11 +51,13 @@ skipped and T002 is done (#553).
 
 The user agreed to app volumes and off-cluster backups first,
 then Longhorn. Bug #549 is merged (PR #551, 2026-12-19).
-- The dev `serendipd` runs T011's build (started by
+- The dev `serendipd` runs T011's build (T012 changed only the CLI and the
+  catalogue, which its `/mcp` uses; started by
   `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
   check (Project t549, cascade) is in `D:\t549`. The CLI in
-  `~\.serendip-t018\bin` is signed in again (`cli-login.mjs`).
+  `~\.serendip-t018\bin` is old; T012's, signed in, is
+  `D:\t012\serendip3.exe`.
 - `serendip-t018` is its spec-029 state, plus spec 036's OpenBao
   (Kubernetes auth, TLS) and the `secretfiles` package (refresh 2m).
   The workload audit is off. No spec 036 bed is left. The newest CLI is

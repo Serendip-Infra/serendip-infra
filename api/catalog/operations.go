@@ -201,10 +201,38 @@ func crud(k kind) []Operation {
 	return ops
 }
 
+// storageNotes end the summaries of the generic operations that declare an
+// app's storage or where and when it's backed up (spec 032): the document's
+// shape, for someone who has only the command's help or the tool's schema.
+var storageNotes = func() map[string]string {
+	const (
+		volumes = `. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824}]. Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica`
+		sizes   = `. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here`
+		vault   = `. spec is {"endpoint": an S3 server's URL, "bucket", "prefix", "region", "accessKeySecretId", "secretKeySecretId"}, where the last two are Secret IDs, never values. Only an Owner at /`
+		policy  = `. Its one owner is the Volume. spec is {"vault": a BackupVault ID, "keep": 7, "consistency": "stop" (an outage during the copy) or "live", "schedule": {"frequency": "daily" or "weekly", "weekday": "sunday" (weekly only), "at": "02:30", "timeZone": "Europe/Amsterdam"}}`
+	)
+	return map[string]string{
+		"components_create": volumes, "components_update": volumes,
+		"deployments_create": sizes, "deployments_update": sizes,
+		"volumes_list":          ": an app's say which Deployment uses them, the node that holds the data and the last backup. One no Deployment uses keeps its data until it's deleted",
+		"volumes_create":        ". An app's volume isn't made here: declare it on the Component",
+		"volumes_delete":        ". Its data goes with it; its backups stay. Refused while a Deployment uses it",
+		"backupvaults_create":   vault,
+		"backupvaults_update":   vault,
+		"backupvaults_delete":   ". Refused while it has backups or a policy uses it; its Secrets stay. Only an Owner at /",
+		"backuppolicies_create": policy,
+		"backuppolicies_update": policy + ". Keeping fewer deletes the oldest scheduled backups",
+		"backuppolicies_delete": ". The backups it made stay",
+	}
+}()
+
 var operations = func() []Operation {
 	var ops []Operation
 	for _, k := range kinds {
 		ops = append(ops, crud(k)...)
+	}
+	for i := range ops {
+		ops[i].Summary += storageNotes[ops[i].Name]
 	}
 	others := otherPaths()
 	ops = append(ops,
@@ -531,7 +559,7 @@ var operations = func() []Operation {
 			Summary: "Delete a backup that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval",
 			Method:  "DELETE", Path: "/v1/recoverypoints/{id}", Params: []Param{id("RecoveryPoint")}, Hints: Hints{Destructive: true, Idempotent: true}},
 		Operation{Name: "backups_restore", CLI: []string{"backup", "restore"},
-			Summary: "Restore a backup into a new volume of an app. The app must declare the volume and not have it yet in that environment: it's made, filled, and only then used. To replace a volume that exists, use volumes restore",
+			Summary: "Restore a backup into a new volume of an app. The app must declare the volume and not have it yet in that environment: it's made, filled, and only then used. The copy starts once the app is deployed there. To replace a volume that exists, use volumes restore",
 			Method:  "POST", Path: "/v1/recoverypoints/{id}/restore",
 			Params: []Param{id("RecoveryPoint"), {Name: "component", In: InField, Description: "The Component whose volume it fills, by ID; the backup's own when omitted"},
 				{Name: "environment", In: InField, Description: "The Environment it goes to, by ID; the backup's own when omitted"},

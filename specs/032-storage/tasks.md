@@ -306,10 +306,27 @@ after every step, and live on kind (`testdata/t011-live.py`, `.log`).
 - **Verify:** criteria 9 and 11, killing the restore halfway. The old
   data is intact.
 
-## T012: CLI and MCP [P]
+## T012: CLI and MCP [P] ✅
+
+**Done as** (2026-12-20): the commands and tools came with their routes
+(T004 to T011), so this closed the gaps. `docs/cli-and-mcp.md` has "Storage
+and backups". The parity test passes, and all 23 storage commands ran live on
+kind (`testdata/t012-live.py`, `.log`). The script compares what it ran with
+`serendip help`, so a command nobody ran fails it.
+- **`backup delete --reason`** didn't file its approval request, nor say how
+  to ask for one. It does now.
+- **The lists** show whether a volume is in use and when it was last backed
+  up, and whether a backup may be inconsistent. For every kind, a `Ready`
+  that isn't True now has its reason.
+- **The help and the tools** give the document for volumes, vaults and
+  policies.
+- **Live through `serendip mcp`:** an assistant's restore over a volume
+  waited, and ran once a person approved it. T011 had that in a test only.
+- **For T013:** a restore into a new volume waits until the app is deployed
+  in that Environment. The console should say so when it's asked for.
 
 - **Do:** every action of T004 to T011.
-- **Files:** the CLI, the MCP catalogue, `docs/architecture/cli-and-mcp.md`.
+- **Files:** the CLI, the MCP catalogue, `docs/cli-and-mcp.md`.
 - **Verify:** the parity test covers each new route, plus one live run of
   each command.
 
