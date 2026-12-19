@@ -722,6 +722,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		recordDenied: recordDeniedIn(db), now: time.Now,
 	}
 	recovery.Register(apiMux)
+	(&restoreHandler{recoveryPointsHandler: recovery,
+		newVolumes:   sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey),
+		components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
+		applications: sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication),
+	}).Register(apiMux)
 	policyStore := sqlite.NewStore[resource.BackupPolicySpec, resource.BackupPolicyStatus](db, resource.KindBackupPolicy).SetBus(bus).SetResourceUniqueKey(resource.BackupPolicyVolume)
 	(&backupPoliciesHandler{
 		ResourceHandler: NewResourceHandler(policyStore, "backuppolicies").WithAuthorize(resource.KindBackupPolicy, recordDeniedIn(db), nil),
@@ -753,6 +758,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		},
 		now: time.Now,
 		nodes: &approvalNodes{nodes: nodeStores.Nodes, plans: nodeStores.Plans, cluster: opts.nodeCluster,
+			points:       sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint),
 			volumes:      sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
 			components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
 			environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)},

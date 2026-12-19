@@ -66,6 +66,11 @@ func approvalView(ctx context.Context, a resource.Approval) resource.Approval {
 		radius[i] = r
 	}
 	a.Status.BlastRadius = radius
+	if p := a.Status.Preview; p != nil && p.Restore != nil {
+		shown := *p
+		shown.Restore = visibleRestore(ctx, *p.Restore)
+		a.Status.Preview = &shown
+	}
 	if p := a.Status.Preview; p != nil && len(p.AppVolumes) > 0 {
 		shown := *p
 		shown.AppVolumes = visibleVolumes(ctx, p.AppVolumes)

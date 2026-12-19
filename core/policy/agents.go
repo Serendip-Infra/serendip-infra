@@ -94,8 +94,9 @@ func isDelete(a Action) bool {
 // approvalVerbActions are the node and plan actions that, like a delete,
 // an agent's roles allow only through a person's approval (spec 031 plan
 // decision 5): a drain or remove asked by an agent, or through an AI
-// assistant, waits for a person.
-var approvalVerbActions = []string{ActionNodeJoin, ActionNodeDrain, ActionNodeRemove, ActionTopologyPlanApply}
+// assistant, waits for a person. So does a restore over a Volume's data
+// (spec 032).
+var approvalVerbActions = []string{ActionNodeJoin, ActionNodeDrain, ActionNodeRemove, ActionTopologyPlanApply, ActionVolumesRestore}
 
 // needsPersonForAgent reports whether an agent allowed a still needs a
 // person's approval for it.

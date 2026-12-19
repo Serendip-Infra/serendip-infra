@@ -175,6 +175,9 @@ func (b *backup) queued(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if vol.Status.Restore.Active() {
+		return b.waiting(ctx, ReasonWaitingForBackup, "waiting for a restore into this volume to end")
+	}
 	if run.Claim == "" {
 		return r.fail(ctx, p, ReasonNothingToBackUp, "the volume has no storage yet, or its data is missing")
 	}

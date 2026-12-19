@@ -57,7 +57,8 @@ func countVault(ctx context.Context, q graph.Queryer, id, query string) (n int, 
 }
 
 // RecoveryPointDeleteGuard refuses deleting a backup that's being made
-// (spec 032): its app may be stopped for it. It's a DeleteGuard; a cascade
+// (spec 032): its app may be stopped for it. Nor one that's being restored,
+// into any Volume. It's a DeleteGuard; a cascade
 // from the Project takes the app too.
 func RecoveryPointDeleteGuard(ctx context.Context, q graph.Queryer, id string, _ json.RawMessage) error {
 	var settled bool
@@ -66,6 +67,14 @@ func RecoveryPointDeleteGuard(ctx context.Context, q graph.Queryer, id string, _
 	}
 	if !settled {
 		return fmt.Errorf("%w: the backup hasn't ended; delete it once it has", store.ErrInUse)
+	}
+	var restoring int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM resources WHERE kind = 'Volume' AND json_extract(status, '$.restore.recoveryPoint') = ?
+		AND json_extract(status, '$.restore.phase') IN ('Queued', 'Filling')`, id).Scan(&restoring); err != nil {
+		return fmt.Errorf("sqlite: find restores of RecoveryPoint %s: %w", id, err)
+	}
+	if restoring > 0 {
+		return fmt.Errorf("%w: the backup is being restored; delete it once that's done", store.ErrInUse)
 	}
 	return nil
 }

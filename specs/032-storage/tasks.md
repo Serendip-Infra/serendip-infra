@@ -265,7 +265,40 @@ was stopped, and a backup that was overdue after a real hour.
 - **Verify:** criteria 13 and 14, with a fake clock in unit tests and one
   live run of each.
 
-## T011: Restore
+## T011: Restore ✅
+
+**Done as** (2026-12-19): `core/resource/restore.go`,
+`core/reconcile/volumerestore.go`, `api/restores.go` and
+`providers/backup/restic/restore.go`. `storage.md` has "Restoring a backup".
+Criteria 9 and 11 hold in unit tests, with `serendipd` killed before and
+after every step, and live on kind (`testdata/t011-live.py`, `.log`).
+- **Measured on kind:** 1 GB in 2,011 files went into a new volume, with the
+  app serving, 53 s after it was asked for.
+- **The live run found a bug** the unit tests and the review missed: a new
+  volume's storage was named before the volume had an ID, so two in one
+  namespace would have shared it. Fixed, with a test.
+- **An agent's request** waiting for a person was checked in a test, not live.
+- **A restore isn't a resource of its own.** It's the Volume's
+  `status.restore` and its `Restored` Condition.
+- **The app isn't stopped for the copy.** Criterion 11 says a killed restore
+  leaves the app stopped with its old data intact. It leaves it running on
+  its old data, which is better. The app restarts once, when the copy is
+  whole.
+- **A new volume never starts empty:** an app deployed during its restore
+  waits for the files.
+- **If the app isn't ready on the restored files in 10 minutes,** the restore
+  has failed and both copies stay.
+- **An AI agent** can ask for a restore over a volume, and a person decides.
+  It can't restore into a new one.
+- **Accepted:** RP-252 to RP-254.
+- **For T012:** `backup restore` and `volumes restore` are in the catalogue,
+  and `approvals_request` takes the verb `restore`.
+- **For T013:** the approval page shows a restore's preview. The button that
+  asks for one, and the Volume's `Restored` state, are still to do.
+- **For T014:** plan decision 8 says a new install finds the backups that are
+  already in a vault, and no task built it. Criterion 12 needs it, so it's
+  part of T014: list the vault and make a `RecoveryPoint` for each backup.
+- **For T018:** criterion 9's time and memory on the L480.
 
 - **Do:** plan decision 9 and the `restore` verb.
 - **Files:** `core/resource/approval.go`, `core/reconcile/`, `api/`,

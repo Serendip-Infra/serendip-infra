@@ -70,7 +70,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Log Reader | `*/read`, including logs and traces | none |
 | Node Agent (spec 031) | `serendip/nodes/agent/*`; assignable only to a `node` principal at its own Node, and the only role a node may hold | none |
 | Node Onboarding (spec 031) | `serendip/joininvitations/*`, `serendip/nodes/read` | none |
-| Backup Contributor (spec 032) | `*/read` except logs and traces, `serendip/backuppolicies/*`, `serendip/recoverypoints/write`. No deleting backups and no vault changes; using a vault also needs Reader there, and `stop` needs `serendip/deployments/write` | none |
+| Backup Contributor (spec 032) | `*/read` except logs and traces, `serendip/backuppolicies/*`, `serendip/recoverypoints/write`, `serendip/recoverypoints/restore/action`. It restores into a new volume only. No deleting backups and no vault changes; using a vault also needs Reader there, and `stop` needs `serendip/deployments/write` | none |
 | Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write`; since spec 029 `serendip/incidents/investigations/write`, `/run` and `/access/action` | none |
 
 **Logs are their own action** (`serendip/components/logs/read`, spec 020):
@@ -460,6 +460,8 @@ connection. (Azure lets Contributor create vaults: Serendip is stricter.)
 | `GET /v1/recoverypoints`, `…/{id}` | `serendip/recoverypoints/read`. A list holds what the caller may read |
 
 | `DELETE /v1/recoverypoints/{id}` | `serendip/recoverypoints/delete`, with an Approval. It deletes the backup from the vault too. 409 until the backup has ended. An AI agent asks for an approval |
+| `POST /v1/recoverypoints/{id}/restore` | `serendip/recoverypoints/restore/action` at the backup and at the Environment it goes to, and `serendip/components/read` at the Component. Into a new volume only (409 for one that exists). An AI agent, or a person acting through one, is refused |
+| `POST /v1/approvals` with the verb `restore` | `serendip/volumes/restore/action` at the Volume and `serendip/recoverypoints/restore/action` at the backup (`approvals.md`) |
 | `GET /v1/backuppolicies`, `…/{id}` | `serendip/backuppolicies/read` |
 | `POST /v1/backuppolicies`, `PUT …/{id}` | `serendip/backuppolicies/write` at the Volume. A person only (`personOnly`): a lower `keep` deletes backups with no one asked. Choosing a vault needs what `POST …/backups` needs there, and saving an enabled policy with `stop` needs `serendip/deployments/write` every time. Keeping fewer than the Volume has needs `serendip/recoverypoints/delete` |
 | `DELETE /v1/backuppolicies/{id}` | `serendip/backuppolicies/delete`, with an Approval. Its backups stay |

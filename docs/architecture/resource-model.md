@@ -208,7 +208,8 @@ Site → Cluster → Node
   `Running`, then `Succeeded` or `Failed`. `consistent` is true only when
   nothing could write during the copy. `stoppedAt` and `startedAgainAt`
   are the app's outage. `spec.policy` names the BackupPolicy that made it.
-  See `storage.md`, "Backing up an app's volume".
+  See `storage.md`, "Backing up an app's volume". A restore has no kind of
+  its own: it's the Volume's `status.restore` and its `Restored` Condition.
 - **BackupPolicy** (spec 032; Azure: a backup policy) — when a Volume is
   backed up, to which vault, how, and how many backups are kept
   (`core/resource/backuppolicy.go`). Its Volume owns it, with at most one

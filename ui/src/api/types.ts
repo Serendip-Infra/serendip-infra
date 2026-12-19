@@ -408,7 +408,7 @@ export interface GroupsView {
 
 export type ApprovalPhase = "Pending" | "Approved" | "Rejected" | "Expired" | "Executed" | "Failed";
 
-export type ApprovalVerb = "delete" | "join" | "drain" | "remove" | "apply";
+export type ApprovalVerb = "delete" | "join" | "drain" | "remove" | "apply" | "restore";
 
 export interface ApprovalAction {
   verb: ApprovalVerb;
@@ -419,6 +419,8 @@ export interface ApprovalAction {
   address?: string;
   /** A remove's: the local volumes whose data the requester accepts losing. */
   acknowledgeVolumes?: string[];
+  /** A restore's: the backup whose files replace the volume's. */
+  recoveryPoint?: string;
 }
 
 /** A node verb's or plan apply's effect, as of the request (spec 031). */
@@ -428,6 +430,17 @@ export interface ApprovalPreview {
   faultTolerance?: number;
   pods?: string[];
   volumes?: string[];
+  /** The backup a restore uses, and what it does to the volume (spec 032). */
+  restore?: {
+    recoveryPoint: { id: string; name?: string };
+    takenAt?: string;
+    sizeBytes?: number;
+    files?: number;
+    consistent?: boolean;
+    otherVolume?: boolean;
+    restartsApp?: boolean;
+    lastBackup?: string;
+  };
   steps?: number;
   unknown?: string[];
 }

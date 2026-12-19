@@ -201,6 +201,9 @@ func (r *BackupPolicyReconciler) expire(ctx context.Context, p resource.BackupPo
 		}
 		dctx := audit.WithPolicyDecision(ctx, fmt.Sprintf("approved: %s by policy (%s)", a.Metadata.ID, evidence))
 		err := r.Points.Delete(store.WithApproval(dctx, store.ApprovalIntent{Approval: a}), o.Metadata.ID, false)
+		if errors.Is(err, store.ErrInUse) {
+			continue // it's being restored; a later pass deletes it
+		}
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return fmt.Errorf("delete backup %s, past its policy's %d: %w", o.Metadata.ID, p.Spec.Keep, err)
 		}

@@ -230,6 +230,13 @@ const (
 	ActionBackupPoliciesWrite = "serendip/backuppolicies/write"
 	// ActionRecoveryPointsWrite asks for a backup.
 	ActionRecoveryPointsWrite = "serendip/recoverypoints/write"
+	// ActionRecoveryPointsRestore takes a backup's files out of its vault.
+	// It's needed at the backup, and for a new Volume at the Environment it
+	// goes to.
+	ActionRecoveryPointsRestore = "serendip/recoverypoints/restore/action"
+	// ActionVolumesRestore replaces a Volume's data with a backup's, through
+	// a restore Approval. It needs ActionRecoveryPointsRestore too.
+	ActionVolumesRestore = "serendip/volumes/restore/action"
 )
 
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
@@ -306,10 +313,10 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	BackupContributorRoleID: {
 		RoleName:    "Backup Contributor",
-		Description: "Read resources at the scope, back up volumes and manage their backup policies. Can't delete a backup, or keep fewer than there are, or change a backup vault. Using a vault also needs reading it, and stopping an app for a backup needs changing its deployment.",
+		Description: "Read resources at the scope, back up volumes, manage their backup policies and restore a backup to a new volume. Can't restore over a volume that exists, delete a backup, or keep fewer than there are, or change a backup vault. Using a vault also needs reading it, and stopping an app for a backup needs changing its deployment.",
 		// Azure: Backup Contributor, which also can't delete a vault.
 		Permissions: []resource.Permission{{
-			Actions:    []string{"*/read", ActionBackupPolicies, ActionRecoveryPointsWrite},
+			Actions:    []string{"*/read", ActionBackupPolicies, ActionRecoveryPointsWrite, ActionRecoveryPointsRestore},
 			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
 		}},
 	},

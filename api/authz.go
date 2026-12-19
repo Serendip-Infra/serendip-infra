@@ -1045,15 +1045,21 @@ func (a *authorizer) actionChecks(ctx context.Context, act resource.ApprovalActi
 	if !ok {
 		return nil, &badBody{fmt.Errorf("%w: action.verb: %q", resource.ErrValidation, act.Verb)}
 	}
+	if act.Verb == resource.ApprovalVerbRestore {
+		// Replacing the Volume's data, and reading the backup's.
+		return []check{{policy.Action{Name: name}, act.Target},
+			{policy.Action{Name: policy.ActionRecoveryPointsRestore}, resource.Scope{Kind: resource.KindRecoveryPoint, ID: act.RecoveryPoint}}}, nil
+	}
 	return []check{{policy.Action{Name: name}, act.Target}}, nil
 }
 
 // verbActions are the actions an approval's verbs other than delete need.
 var verbActions = map[resource.ApprovalVerb]string{
-	resource.ApprovalVerbJoin:   policy.ActionNodeJoin,
-	resource.ApprovalVerbDrain:  policy.ActionNodeDrain,
-	resource.ApprovalVerbRemove: policy.ActionNodeRemove,
-	resource.ApprovalVerbApply:  policy.ActionTopologyPlanApply,
+	resource.ApprovalVerbJoin:    policy.ActionNodeJoin,
+	resource.ApprovalVerbDrain:   policy.ActionNodeDrain,
+	resource.ApprovalVerbRemove:  policy.ActionNodeRemove,
+	resource.ApprovalVerbApply:   policy.ActionTopologyPlanApply,
+	resource.ApprovalVerbRestore: policy.ActionVolumesRestore,
 }
 
 // deleteChecks is what deleting target needs: delete on it, and with

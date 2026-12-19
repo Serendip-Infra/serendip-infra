@@ -11,7 +11,8 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/backup/restic"
 )
 
-// registerBackups wires the backup vaults, the backups and their policies
+// registerBackups wires the backup vaults, the backups, their policies and
+// restores
 // (spec 032). The vaults' checks share the notifications' address check,
 // which keeps the cluster's own ranges current, and their Secret reader.
 // It returns the clean-up that deletes a backup from its vault. Must run
@@ -25,7 +26,7 @@ func registerBackups(db *sql.DB, bus event.Bus, engine *reconcile.Engine, alerts
 		reconcile.NewBackupVaultReconciler(vaults, secrets, read, provider, time.Now),
 		lister(vaults, resource.KindBackupVault))
 
-	points := sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus)
+	points := sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus).SetDeleteGuard(sqlite.RecoveryPointDeleteGuard)
 	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey)
 	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)
 	engine.Register(resource.KindRecoveryPoint, reconcile.NewRecoveryPointReconciler(reconcile.RecoveryPointStores{
@@ -44,5 +45,7 @@ func registerBackups(db *sql.DB, bus event.Bus, engine *reconcile.Engine, alerts
 	engine.Register(resource.KindBackupPolicy, reconcile.NewBackupPolicyReconciler(reconcile.BackupPolicyStores{
 		Policies: policies, Points: points, NewPoints: points, Atomic: sqlite.NewDB(db), Volumes: volumes, Environments: envs,
 	}, time.Now), lister(policies, resource.KindBackupPolicy))
-	return reconcile.BackupForget(reconcile.VaultAccess{Vaults: vaults, Secrets: secrets, Read: read}, points, provider)
+	access := reconcile.VaultAccess{Vaults: vaults, Secrets: secrets, Read: read}
+	kube.volumes.UseRestores(access, provider, engine.Enqueue)
+	return reconcile.BackupForget(access, points, provider)
 }

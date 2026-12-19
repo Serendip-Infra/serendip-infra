@@ -308,14 +308,15 @@ var operations = func() []Operation {
 			Summary: "One approval, with its decision and what it removed", Method: "GET", Path: "/v1/approvals/{id}",
 			Params: []Param{approvalID}, Hints: Hints{ReadOnly: true}},
 		Operation{Name: "approvals_request", CLI: []string{"approvals", "request"}, MCP: true,
-			Summary: "Ask for a delete, a Node's drain or remove, or a topology plan's apply, that needs a person's approval. A person decides it; the requester never can",
+			Summary: "Ask for a delete, a Node's drain or remove, a topology plan's apply, or a restore over a volume, that needs a person's approval. A person decides it; the requester never can",
 			Method:  "POST", Path: "/v1/approvals",
 			Params: []Param{
-				{Name: "verb", In: InField, Enum: requestVerbs, Description: "What to do; delete when omitted. drain and remove name a Node, apply a TopologyPlan"},
+				{Name: "verb", In: InField, Enum: requestVerbs, Description: "What to do; delete when omitted. drain and remove name a Node, apply a TopologyPlan, restore a Volume"},
 				{Name: "kind", In: InField, Required: true, Enum: approvableKinds(), Description: "Kind of the resource"},
 				{Name: "id", In: InField, Required: true, Description: "ID of the resource"},
 				{Name: "cascade", In: InField, Type: Boolean, Description: "A delete's: also delete everything it owns"},
 				acknowledgeVolumes,
+				{Name: "recoveryPoint", In: InField, Description: "A restore's: the backup that replaces the Volume's data, by its RecoveryPoint's ID"},
 				{Name: "reason", In: InField, Description: "Why; required when a person must decide"},
 			},
 			body: approvalRequestBody},
@@ -529,6 +530,18 @@ var operations = func() []Operation {
 		Operation{Name: "recoverypoints_delete", CLI: []string{"backup", "delete"},
 			Summary: "Delete a backup that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval",
 			Method:  "DELETE", Path: "/v1/recoverypoints/{id}", Params: []Param{id("RecoveryPoint")}, Hints: Hints{Destructive: true, Idempotent: true}},
+		Operation{Name: "backups_restore", CLI: []string{"backup", "restore"},
+			Summary: "Restore a backup into a new volume of an app. The app must declare the volume and not have it yet in that environment: it's made, filled, and only then used. To replace a volume that exists, use volumes restore",
+			Method:  "POST", Path: "/v1/recoverypoints/{id}/restore",
+			Params: []Param{id("RecoveryPoint"), {Name: "component", In: InField, Description: "The Component whose volume it fills, by ID; the backup's own when omitted"},
+				{Name: "environment", In: InField, Description: "The Environment it goes to, by ID; the backup's own when omitted"},
+				{Name: "name", In: InField, Description: "The volume's name in the Component; the backup's own when omitted"}}},
+		Operation{Name: "volumes_restore", CLI: []string{"volumes", "restore"},
+			Summary: "Replace a volume's data with a backup's. The app keeps running on its old data until the whole backup is copied and checked; then it restarts with the backup's files, and what was written since the backup is lost. Recorded as an Approval; decided at once when your role allows it, otherwise a person decides",
+			Method:  "POST", Path: "/v1/approvals",
+			Params: []Param{{Name: "id", In: InField, Required: true, Positional: true, Description: "Volume ID"}, {Name: "recoveryPoint", In: InField, Required: true, Description: "The backup to restore, by its RecoveryPoint's ID"},
+				{Name: "reason", In: InField, Description: "Why; required when a person must decide"}},
+			body: approvalShortcut("restore", "Volume"), Hints: Hints{Destructive: true}},
 		Operation{Name: "secrets_status", CLI: []string{"secrets", "status"}, MCP: true,
 			Summary: "Whether the Secrets capability is ready, whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason, and whether pods without a workload identity are kept from reaching the secrets store (podAccessRestricted). Names no Secret or value",
 			Method:  "GET", Path: "/v1/secrets/status", Hints: Hints{ReadOnly: true}},
@@ -733,7 +746,7 @@ func approvalRequestBody(args map[string]any) (any, error) {
 // requestVerbs are the verbs approvals_request asks for. A join isn't
 // one: an assistant doesn't choose a machine's role (node approve-join
 // on the CLI, a person's).
-var requestVerbs = []string{"delete", "drain", "remove", "apply"}
+var requestVerbs = []string{"delete", "drain", "remove", "apply", "restore"}
 
 var acknowledgeVolumes = Param{Name: "acknowledgeVolumes", In: InField, Repeat: true,
 	Description: "A remove's: each volume whose data lives only on the Node's disk and is lost with it, by the volume's name, unique in the cluster (the remove is refused until all are named)"}
@@ -745,7 +758,7 @@ func approvalBody(verb string, kind any, args map[string]any) (any, error) {
 	if c, _ := args["cascade"].(bool); c {
 		action["cascade"] = true
 	}
-	for _, f := range []string{"role", "address", "acknowledgeVolumes"} {
+	for _, f := range []string{"role", "address", "acknowledgeVolumes", "recoveryPoint"} {
 		if v, ok := args[f]; ok {
 			action[f] = v
 		}
@@ -823,6 +836,7 @@ var excluded = func() map[string]Exclusion {
 		"DELETE /v1/heartbeat":                                {MCP: platform},
 		"POST /v1/volumes/{id}/backups":                       {MCP: "an assistant has no tool that can stop an app; a person runs it, or a schedule does"},
 		"DELETE /v1/recoverypoints/{id}":                      {MCP: "a deleted backup can't be restored; an assistant asks for it with approvals_request"},
+		"POST /v1/recoverypoints/{id}/restore":                {MCP: "restoring copies an app's files somewhere new, which a person asks for; an assistant asks for a restore over a volume with approvals_request"},
 		"POST /v1/backupvaults/{id}/key":                      {MCP: "the answer is the key every backup is encrypted with, which no MCP tool returns"},
 		"POST /v1/backupvaults/{id}/confirmkey":               {MCP: "only a person can say they saved the key"},
 	}

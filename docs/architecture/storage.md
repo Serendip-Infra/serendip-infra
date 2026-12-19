@@ -182,6 +182,42 @@ a time zone (`core/reconcile/backuppolicy.go`):
 - **Failed backups' records** are kept to the same number, and only go once
   a newer backup is good.
 
+### Restoring a backup
+
+`core/reconcile/volumerestore.go` and `providers/backup/restic/restore.go`.
+There are two ways:
+
+- **Into a new volume** (`serendip backup restore`): the app declares the
+  volume and doesn't have it yet in that Environment. It can be another
+  Environment or Component of the same Project.
+- **Over a volume that exists** (`serendip volumes restore`): this replaces
+  data, so it's an Approval (`approvals.md`).
+
+Both fill new storage first, and the app never sees it half-filled:
+
+1. New storage is made next to the old.
+2. A Job copies the backup into it, then reads every file back and compares
+   it with the backup. **The app keeps running on its old data.** What it
+   writes from here on isn't in the backup and is lost (RP-253).
+3. Once the copy is whole, the Volume changes to the new storage in one
+   write. The app's ordinary rollout stops the old pod and starts a new one,
+   which is the only outage.
+4. The old storage is deleted once the app is ready on the new.
+
+| When it goes wrong | What happens |
+|---|---|
+| The copy fails, or its Job is killed | The half-filled storage is deleted. The app never stopped and has its old data |
+| `serendipd` is killed at any step | It carries on from there when it's back |
+| The app isn't ready within 10 minutes of the change | The restore is `Failed` (`AppNotReady`) and both copies are kept (RP-254). It becomes `Succeeded` if the app gets ready later |
+| A restore into a new volume fails | The app gets no empty volume in its place; it waits, and the Volume says `RestoreFailed`. Restore again, or delete the Volume to start empty |
+
+The Volume's `Restored` Condition says how it goes. Backups of the volume
+wait for a restore and a restore waits for them. The backup being restored
+can't be deleted until the copy is done. A copy may take 6 hours.
+
+The new storage goes on the node of the app's other volumes, since one pod
+mounts them all (RP-252).
+
 ### Deleting a backup
 
 `serendip backup delete`, or retention, deletes the record first. Its

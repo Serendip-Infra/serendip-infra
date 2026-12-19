@@ -61,6 +61,8 @@ export function actionText(a: Approval): string {
       return `Remove node ${name}`;
     case "apply":
       return `Apply topology plan ${name}`;
+    case "restore":
+      return `Restore a backup over volume ${name}`;
     default:
       return `Delete ${(t.kind ?? "").toLowerCase()} ${name}${act.cascade ? " and everything it owns" : ""}`;
   }
@@ -76,6 +78,8 @@ export function decideAction(a: Approval): string {
       return nodeActions[act.verb];
     case "apply":
       return nodeActions.planApply;
+    case "restore":
+      return "serendip/volumes/restore/action";
     default:
       return action(act.target.kind ?? "", "delete");
   }
@@ -92,6 +96,8 @@ function approveWords(a: Approval): string {
       return `${actionText(a)}? It's checked again first; if anything changed that makes it unsafe, it fails and nothing is removed.`;
     case "apply":
       return `${actionText(a)}? Its steps run one at a time, each checked before the next.`;
+    case "restore":
+      return `${actionText(a)}? The backup is copied first, and only a complete copy replaces the volume's data. Anything written since the backup is lost.`;
     default:
       return `${actionText(a)}? Serendip carries it out at once if nothing changed since the request; if anything did, it fails and nothing is deleted.`;
   }
@@ -365,6 +371,7 @@ function PreviewView({ a }: { a: Approval }) {
   const p = a.status.preview;
   const act = a.spec.action;
   const target = act.target;
+  if (act.verb === "restore") return <RestorePreview a={a} />;
   const link = target.kind === "TopologyPlan" ? `/nodes/plans/${encodeURIComponent(target.id ?? "")}` : `/nodes/${encodeURIComponent(target.id ?? "")}`;
   const items: Array<[string, React.ReactNode]> = [[target.kind === "TopologyPlan" ? "Plan" : "Node", <Link to={link}>{st(a)}</Link>]];
   if (act.role) items.push(["Role", roleText(act.role)]);
@@ -379,6 +386,20 @@ function PreviewView({ a }: { a: Approval }) {
   }
   const unknown = (p?.unknown ?? []).filter((u) => u !== "pods");
   if (unknown.length > 0) items.push(["Couldn't be read", unknown.join(", ")]);
+  return <KeyValueList items={items} />;
+}
+
+/** RestorePreview: the backup a restore uses, and what's lost with the data it replaces (spec 032). */
+function RestorePreview({ a }: { a: Approval }) {
+  const r = a.status.preview?.restore;
+  const items: Array<[string, React.ReactNode]> = [["Volume", st(a)], ["Backup", r?.recoveryPoint.name ?? a.spec.action.recoveryPoint ?? ""]];
+  if (r?.takenAt) items.push(["Taken", `${r.takenAt}. Anything written since is lost`]);
+  if (r?.consistent === false) items.push(["Consistency", "The app ran during the backup, so it may hold files caught half-written"]);
+  if (r?.otherVolume) items.push(["From", "Another volume"]);
+  if (r) {
+    items.push(["App", r.restartsApp ? "Restarts with the backup's files" : "None uses the volume now"]);
+    items.push(["Data being replaced", r.lastBackup ? `Last backed up ${r.lastBackup}` : "Never backed up"]);
+  }
   return <KeyValueList items={items} />;
 }
 

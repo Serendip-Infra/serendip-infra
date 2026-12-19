@@ -60,6 +60,32 @@ type BackupObservation struct {
 	AddedBytes      int64
 }
 
+// RestoreRun is one restore's run on the platform: ID is the restore's, and
+// Snapshot the backup in SourceVolume's backups that fills Claim, storage
+// of the Volume VolumeID that nothing else uses.
+type RestoreRun struct {
+	ID, VolumeID, SourceVolume, Snapshot string
+	Place, Claim                         string
+	Limit                                time.Duration
+	// Nodes are where the storage should be made: the machine of the run
+	// becomes the storage's. OnlyNodes means nowhere else.
+	Nodes     []string
+	OnlyNodes bool
+}
+
+// RestoreRunner is the part of a BackupProvider that restores backups
+// (spec 032 plan decision 9).
+type RestoreRunner interface {
+	// StartRestore starts run, and behaves like StartBackup. The result is
+	// checked against the backup before the run ends well.
+	StartRestore(ctx context.Context, a BackupAccess, run RestoreRun) error
+	ObserveRestore(ctx context.Context, run RestoreRun) (BackupObservation, error)
+	// RemoveRestores removes what any restore into a Volume left on the
+	// platform, stopping one that's still going. gone is false while
+	// something of it may still write.
+	RemoveRestores(ctx context.Context, volumeID string) (gone bool, err error)
+}
+
 // BackupRunner is the part of a BackupProvider that runs backups (spec 032
 // plan decision 7).
 type BackupRunner interface {

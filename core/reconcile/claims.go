@@ -62,6 +62,9 @@ type ClaimProvider interface {
 	// and reports whether it's gone: storage still in use goes when its
 	// user does.
 	DeleteClaims(ctx context.Context, volumeID string) (gone bool, err error)
+	// DeleteClaim removes one of a Volume's storages by name, and reports
+	// whether the platform has let go of it.
+	DeleteClaim(ctx context.Context, volumeID, name string) (gone bool, err error)
 }
 
 // VolumePlacer is the optional part of the application platform that says
@@ -99,6 +102,14 @@ func (r *VolumeReconciler) UseApps(
 // status.claim records it, storage that goes missing is reported and never
 // made again, since an empty one in its place would look like the data.
 func (r *VolumeReconciler) reconcileApp(ctx context.Context, vol resource.Volume) error {
+	vol, again, err := r.restoreStep(ctx, vol)
+	if err != nil {
+		return err
+	}
+	return requeueWhen(r.claimPass(ctx, vol), again)
+}
+
+func (r *VolumeReconciler) claimPass(ctx context.Context, vol resource.Volume) error {
 	// setClaim writes it. The storage itself doesn't wait for it.
 	if err := r.noteBackups(ctx, &vol); err != nil {
 		log.Printf("reconcile: volume %s: how its backups are doing: %v", vol.Metadata.ID, err)
@@ -106,6 +117,10 @@ func (r *VolumeReconciler) reconcileApp(ctx context.Context, vol resource.Volume
 	claims, ok := r.provider.(ClaimProvider)
 	if !ok || r.placer == nil {
 		return r.setClaim(ctx, vol, ClaimState{Reason: ReasonVolumesUnsupported, Message: ErrClaimsUnsupported.Error()})
+	}
+	if vol.Status.Claim == "" && vol.Status.Restore != nil {
+		// Empty storage made now would look like the data.
+		return r.setClaim(ctx, vol, unrestored(vol.Status.Restore))
 	}
 	place, err := r.place(ctx, vol)
 	if err != nil {

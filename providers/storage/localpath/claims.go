@@ -185,6 +185,29 @@ func volumeNodes(pv kubernetes.Object) ([]string, error) {
 	return slices.Compact(nodes), nil
 }
 
+// DeleteClaim deletes one claim of a Volume. Once it's gone the provisioner
+// removes its directory by itself, when its node can be reached.
+func (p *Provider) DeleteClaim(ctx context.Context, volumeID, name string) (bool, error) {
+	claims, err := p.client.List(ctx, "/api/v1/persistentvolumeclaims?labelSelector="+url.QueryEscape(claimLabel+"="+volumeID))
+	if err != nil {
+		return false, fmt.Errorf("localpath: list volume %s's claims: %w", volumeID, err)
+	}
+	gone := true
+	for _, c := range claims {
+		if c.Metadata.Name != name {
+			continue
+		}
+		gone = false
+		if c.Metadata.DeletionTimestamp != "" {
+			continue
+		}
+		if err := p.client.Delete(ctx, claimsPath(c.Metadata.Namespace)+"/"+name); err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
+			return false, fmt.Errorf("localpath: delete claim %s: %w", name, err)
+		}
+	}
+	return gone, nil
+}
+
 // DeleteClaims deletes every claim labelled with the Volume's ID, in any
 // namespace, and reports whether they and the volumes behind them are
 // gone. The cluster keeps a claim until no pod uses it, and the provisioner

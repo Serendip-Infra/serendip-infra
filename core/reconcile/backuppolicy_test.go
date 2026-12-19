@@ -64,6 +64,9 @@ func (claimStorage) EnsureClaim(context.Context, reconcile.Claim, bool) (reconci
 }
 func (claimStorage) Delete(context.Context, resource.Volume) error      { return nil }
 func (claimStorage) DeleteClaims(context.Context, string) (bool, error) { return true, nil }
+func (claimStorage) DeleteClaim(context.Context, string, string) (bool, error) {
+	return true, nil
+}
 
 func (w *policyWorld) all() []resource.RecoveryPoint {
 	w.t.Helper()

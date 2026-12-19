@@ -32,6 +32,8 @@ type VolumeReconciler struct {
 	points   store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
 	policies store.Store[resource.BackupPolicySpec, resource.BackupPolicyStatus]
 	now      func() time.Time
+	// For restores into them (UseRestores).
+	restores *restoring
 }
 
 func NewVolumeReconciler(

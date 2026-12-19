@@ -141,6 +141,14 @@ func (l *lazyStorage) DeleteClaims(ctx context.Context, volumeID string) (bool, 
 	return p.DeleteClaims(ctx, volumeID)
 }
 
+func (l *lazyStorage) DeleteClaim(ctx context.Context, volumeID, name string) (bool, error) {
+	p, err := l.claims()
+	if err != nil {
+		return false, err
+	}
+	return p.DeleteClaim(ctx, volumeID, name)
+}
+
 type lazySecrets struct {
 	lazy[reconcile.SecretsProvider]
 }

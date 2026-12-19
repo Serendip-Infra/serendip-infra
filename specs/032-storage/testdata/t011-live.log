@@ -1,0 +1,33 @@
+23:26:03 restarting serendipd with this tree's build
+23:31:45 PASS a good backup of 1 GB  1020 MB
+23:31:57 PASS into a volume that exists: refused, and it names the other way
+23:32:51 PASS the restore is Succeeded  {'type': 'Restored', 'status': 'True', 'reason': 'Restored', 'message': 'the app runs with the restored files', 'lastTransitionTime': '2026-12-19T18:02:50.7352848Z'}
+23:32:51 a new volume, from asking to an app that serves: 53 s
+23:32:59 PASS the app never saw part of its files  [['WHOLE']]
+23:33:22 PASS every file's checksum matches
+23:33:22 PASS its storage is named after it  ['vol-01a28f77-b97a-70d7-8799-40de4effed38-1']
+23:33:23 PASS its files are the backup's own
+23:33:23 PASS one claim, nothing left over  (['vol-01a28f77-b97a-70d7-8799-40de4effed38-1'], [])
+23:34:12 PASS the restore is Failed  {'type': 'Restored', 'status': 'False', 'reason': 'Lost', 'message': "the restore's run is gone from the cluster, so how it ended isn't known; the volume keeps the data it had", 'lastTransitionTime': '2026-12-19T18:03:30.6834805Z'}
+23:34:38 PASS the Job killed: the app ran on, on its old data
+23:34:39 PASS the Job killed: no half-filled storage is left  (['vol-01a28f73-0054-7856-a172-9c7d6e1e6c85-0'], [])
+23:34:39 PASS it has its Approval  Executed
+23:34:46 PASS serendipd down: the app has its old data
+23:35:22 PASS the restore is Failed  {'type': 'Restored', 'status': 'False', 'reason': 'Lost', 'message': "the restore's run is gone from the cluster, so how it ended isn't known; the volume keeps the data it had", 'lastTransitionTime': '2026-12-19T18:05:19.8361161Z'}
+23:35:50 PASS both killed: the old data is intact
+23:37:12 PASS the restore is Succeeded  {'type': 'Restored', 'status': 'True', 'reason': 'Restored', 'message': 'the app runs with the restored files', 'lastTransitionTime': '2026-12-19T18:07:09.7092012Z'}
+23:37:43 PASS killed during the copy: it has the backup's files, all of them
+23:37:43 PASS the old storage is gone  ['vol-01a28f73-0054-7856-a172-9c7d6e1e6c85-3']
+23:37:43 PASS its Approval is settled  Executed
+23:38:32 killed with the claims ['vol-01a28f73-0054-7856-a172-9c7d6e1e6c85-3', 'vol-01a28f73-0054-7856-a172-9c7d6e1e6c85-4']
+23:39:36 PASS the restore is Succeeded  {'type': 'Restored', 'status': 'True', 'reason': 'Restored', 'message': 'the app runs with the restored files', 'lastTransitionTime': '2026-12-19T18:09:35.4432711Z'}
+23:40:09 PASS killed after the change: it has the backup's files, all of them
+23:41:20 PASS no writes while nothing changes  ([5, 18, 33, 16], [5, 18, 33, 16])
+23:41:28 PASS a backup after the restores is good  the app could write during the copy, so the backup may be inconsistent
+23:42:20 PASS a Project deleted during a restore leaves nothing
+23:42:20 vault deleted: exit 0
+23:42:20 PASS the search sees this run  ['serendipd.log', 'serendipd.out.log', 't023.db', 't023.db-shm', 't023.db-wal']
+23:42:20 PASS the access key is nowhere in the log, the store or the CLI's output
+23:42:20 PASS the secret key is nowhere in the log, the store or the CLI's output
+23:42:20 PASS the encryption key is nowhere in the log, the store or the CLI's output
+ALL PASSED

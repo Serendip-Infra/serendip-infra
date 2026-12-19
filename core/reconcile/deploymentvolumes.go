@@ -52,6 +52,9 @@ type volumesResult struct {
 	mounts    []PodVolume
 	detaching []resource.Volume
 	deploy    bool
+	// restored are attached Volumes whose app hasn't been seen serving with
+	// what was restored into them.
+	restored []resource.Volume
 	// problem is the first Volume's that can't work, as a condition.
 	problem *resource.Condition
 }
@@ -65,11 +68,15 @@ func (v volumesResult) hold(reason, msg string) volumesResult {
 	return v
 }
 
-// claims are the detaching Volumes' claims, for DeployExtras.
+// claims are the detaching Volumes' claims, and those a restore replaced,
+// for DeployExtras.
 func (v volumesResult) claims() []string {
 	var out []string
 	for _, vol := range v.detaching {
 		out = append(out, claimOf(vol))
+	}
+	for _, vol := range v.restored {
+		out = append(out, claimsBefore(vol)...)
 	}
 	return out
 }
@@ -155,8 +162,11 @@ func (r *DeploymentReconciler) resolveVolumes(ctx context.Context, comp resource
 			}
 		}
 		if c := findCondition(v.Status.Conditions, conditionBound); c != nil && c.Status != resource.ConditionTrue && res.problem == nil &&
-			(c.Reason == ReasonDataMissing || c.Reason == ReasonVolumesUnsupported) {
+			(c.Reason == ReasonDataMissing || c.Reason == ReasonVolumesUnsupported || c.Reason == ReasonRestoreFailed) {
 			res.problem = volumesCond(resource.ConditionFalse, c.Reason, fmt.Sprintf("volume %s: %s", w.Name, c.Message))
+		}
+		if s := v.Status.Restore; s != nil && s.AppReadyAt == nil && (s.SwitchedAt != nil || (s.Phase.Done() && len(s.Replaced) > 0)) {
+			res.restored = append(res.restored, v)
 		}
 		res.mounts = append(res.mounts, PodVolume{Name: w.Name, Claim: claimOf(v), MountPath: w.MountPath})
 	}
@@ -203,6 +213,7 @@ func (r *DeploymentReconciler) settleVolumes(ctx context.Context, d resource.Dep
 		left = append(left, vol)
 	}
 	v.detaching = left
+	r.noteRestored(ctx, v.restored, obs)
 	prev := findCondition(d.Status.Conditions, conditionVolumesReady)
 	switch {
 	case len(v.mounts) > 0 && obs.Reason == ReasonNeedsNewRelease:

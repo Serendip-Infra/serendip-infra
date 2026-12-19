@@ -43,6 +43,8 @@ func recoveryPointRoutes() map[string]rule {
 		"GET /v1/recoverypoints":         {list: true, action: action(k, "read"), kind: k},
 		"GET /v1/recoverypoints/{id}":    {action: action(k, "read"), target: targetResource, kind: k},
 		"DELETE /v1/recoverypoints/{id}": {action: action(k, "delete"), target: targetResource, kind: k},
+		// The Environment it goes to is checked too, by the handler.
+		"POST /v1/recoverypoints/{id}/restore": {action: action(k, restoreVerb), target: targetResource, kind: k},
 	}
 }
 

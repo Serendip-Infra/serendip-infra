@@ -29,6 +29,8 @@ type approvalNodes struct {
 	volumes      store.Store[resource.VolumeSpec, resource.VolumeStatus]
 	components   store.Store[resource.ComponentSpec, resource.ComponentStatus]
 	environments store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]
+	// points are the backups a restore names (spec 032 plan decision 9).
+	points store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
 }
 
 // What a preview's unknown names.
@@ -46,6 +48,9 @@ func refuseVerb(format string, args ...any) error {
 // that can't take it: a Node in another phase, a plan no longer
 // proposed, a remove the rules refuse (reconcile.CheckRemove).
 func (a *approvalNodes) preview(ctx context.Context, act resource.ApprovalAction) (*resource.ApprovalPreview, error) {
+	if act.Verb == resource.ApprovalVerbRestore {
+		return a.restorePreview(ctx, act)
+	}
 	if act.Verb == resource.ApprovalVerbApply {
 		p, err := a.plans.Get(ctx, act.Target.ID)
 		if err != nil {

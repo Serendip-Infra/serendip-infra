@@ -50,6 +50,8 @@ type VolumeStatus struct {
 	Usage      *VolumeUsage `json:"usage,omitempty"`
 	// LastBackup is when the last good backup was taken. nil: never.
 	LastBackup *time.Time `json:"lastBackup,omitempty"`
+	// Restore is the last restore into the Volume. nil: never.
+	Restore *VolumeRestore `json:"restore,omitempty"`
 }
 
 type Volume = Resource[VolumeSpec, VolumeStatus]

@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-19 (spec 032 T001 to T010 done; T011 next)
+Last updated: 2026-12-19 (spec 032 T001 to T011 done; T012 next)
 
 ## Current phase
 
@@ -36,7 +36,10 @@ kind, a crash between delete and clean-up included). Its node previews
 (2026-12-19, live on kind against Garage). **T009 is done**
 (2026-12-19, live on kind, `serendipd` killed at each step).
 **T010 is done** (2026-12-19, live on kind, the overdue hour included).
-**Next: T011** (see "For T011" in T010's notes).
+**T011 is done** (2026-12-19, live on kind, the copy and `serendipd`
+killed halfway). **Next: T012**; T011's notes have what T012, T013, T014
+and T018 need. T014 must also build finding a vault's existing backups
+(plan decision 8), which no task had.
 
 **T002 (the Longhorn trial) ran on 2026-12-19: it missed its idle
 marks** on one node of three; everything else passed. The write-up is
@@ -47,7 +50,7 @@ skipped and T002 is done (#553).
 
 The user agreed to app volumes and off-cluster backups first,
 then Longhorn. Bug #549 is merged (PR #551, 2026-12-19).
-- The dev `serendipd` runs T010's build (started by
+- The dev `serendipd` runs T011's build (started by
   `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
   check (Project t549, cascade) is in `D:\t549`. The CLI in

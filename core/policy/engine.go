@@ -104,7 +104,7 @@ func (d Decision) describe(action string, target resource.Scope) string {
 const (
 	reasonAgentManagesAccess = "an agent can't change role assignments or role definitions"
 	reasonAgentDelete        = "an agent's delete needs an approval"
-	reasonAgentNodeVerb      = "an agent's join, drain, remove or plan apply needs a person's approval"
+	reasonAgentNodeVerb      = "an agent's join, drain, remove, plan apply or restore needs a person's approval"
 	reasonPersonOnly         = "only a person acting directly, not an agent or an assistant, can raise what an AI run may read"
 )
 

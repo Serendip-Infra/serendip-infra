@@ -37,6 +37,11 @@ func (f *fakeClaims) DeleteClaims(_ context.Context, id string) (bool, error) {
 	return f.gone, f.err
 }
 
+func (f *fakeClaims) DeleteClaim(_ context.Context, _, name string) (bool, error) {
+	f.deleted = append(f.deleted, name)
+	return f.gone, f.err
+}
+
 type fakePlacer struct {
 	place    string
 	err      error

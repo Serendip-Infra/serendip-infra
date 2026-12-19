@@ -221,16 +221,22 @@ func (p *Provider) ObserveBackup(ctx context.Context, run reconcile.BackupRun) (
 	if p.cluster == nil {
 		return reconcile.BackupObservation{}, reconcile.ErrBackupsUnsupported
 	}
-	job, err := p.cluster.Get(ctx, jobsPath(run.Place)+"/"+runName(run.ID))
+	return p.observe(ctx, run.Place, runName(run.ID), selector(run.ID), outcome)
+}
+
+// observe reads how the Job name in place is doing. outcome reads how its
+// container ended.
+func (p *Provider) observe(ctx context.Context, place, name, pod string, outcome func(terminated) reconcile.BackupObservation) (reconcile.BackupObservation, error) {
+	job, err := p.cluster.Get(ctx, jobsPath(place)+"/"+name)
 	if errors.Is(err, kubernetes.ErrNotFound) {
 		return reconcile.BackupObservation{}, nil
 	}
 	if err != nil {
-		return reconcile.BackupObservation{}, fmt.Errorf("restic: read the backup's Job: %w", err)
+		return reconcile.BackupObservation{}, fmt.Errorf("restic: read the Job %s: %w", name, err)
 	}
-	pods, err := p.cluster.List(ctx, "/api/v1/namespaces/"+run.Place+"/pods"+selector(run.ID))
+	pods, err := p.cluster.List(ctx, "/api/v1/namespaces/"+place+"/pods"+pod)
 	if err != nil {
-		return reconcile.BackupObservation{}, fmt.Errorf("restic: list the backup's pods: %w", err)
+		return reconcile.BackupObservation{}, fmt.Errorf("restic: list the pods of %s: %w", name, err)
 	}
 	begun := false
 	for _, pod := range pods {
@@ -244,7 +250,7 @@ func (p *Provider) ObserveBackup(ctx context.Context, run reconcile.BackupRun) (
 		}
 		if len(pod.Status) > 0 {
 			if err := json.Unmarshal(pod.Status, &st); err != nil {
-				return reconcile.BackupObservation{}, fmt.Errorf("restic: decode the backup's pod: %w", err)
+				return reconcile.BackupObservation{}, fmt.Errorf("restic: decode the pod of %s: %w", name, err)
 			}
 		}
 		for _, c := range st.ContainerStatuses {
@@ -264,7 +270,7 @@ func (p *Provider) ObserveBackup(ctx context.Context, run reconcile.BackupRun) (
 	}
 	if len(job.Status) > 0 {
 		if err := json.Unmarshal(job.Status, &st); err != nil {
-			return reconcile.BackupObservation{}, fmt.Errorf("restic: decode the backup's Job: %w", err)
+			return reconcile.BackupObservation{}, fmt.Errorf("restic: decode the Job %s: %w", name, err)
 		}
 	}
 	obs := reconcile.BackupObservation{Found: true, Begun: begun}
@@ -274,9 +280,9 @@ func (p *Provider) ObserveBackup(ctx context.Context, run reconcile.BackupRun) (
 		}
 		obs.Done = true
 		if c.Reason == "DeadlineExceeded" {
-			obs.Reason, obs.Message = reconcile.ReasonBackupTimedOut, "the backup took longer than it may and was ended"
+			obs.Reason, obs.Message = reconcile.ReasonBackupTimedOut, "it took longer than it may and was ended"
 		} else {
-			obs.Reason, obs.Message = reconcile.ReasonBackupLost, "the backup's pod is gone, so how it ended isn't known"
+			obs.Reason, obs.Message = reconcile.ReasonBackupLost, "its pod is gone, so how it ended isn't known"
 		}
 	}
 	return obs, nil
@@ -350,6 +356,12 @@ func unread(lines []string) string {
 // RemoveBackup finds the run by its label, in any namespace: the Volume it
 // was of may be gone.
 func (p *Provider) RemoveBackup(ctx context.Context, id string) (bool, error) {
+	return p.remove(ctx, runLabel, id)
+}
+
+// remove deletes the Jobs and Secrets whose label key has value, and
+// reports whether they and their pods are gone.
+func (p *Provider) remove(ctx context.Context, key, value string) (bool, error) {
 	if p.cluster == nil {
 		return false, reconcile.ErrBackupsUnsupported
 	}
@@ -358,22 +370,22 @@ func (p *Provider) RemoveBackup(ctx context.Context, id string) (bool, error) {
 		all string
 		in  func(ns string) string
 	}{{"/apis/batch/v1/jobs", jobsPath}, {"/api/v1/secrets", secretsPath}} {
-		objs, err := p.cluster.List(ctx, of.all+selector(id))
+		objs, err := p.cluster.List(ctx, of.all+labelled(key, value))
 		if err != nil {
-			return false, fmt.Errorf("restic: list what backup %s left: %w", id, err)
+			return false, fmt.Errorf("restic: list what %s=%s left: %w", key, value, err)
 		}
 		for _, o := range objs {
 			gone = false
 			// Without the policy, a Job's pod would be left running.
 			path := of.in(o.Metadata.Namespace) + "/" + o.Metadata.Name + "?propagationPolicy=Background"
 			if err := p.cluster.Delete(ctx, path); err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
-				return false, fmt.Errorf("restic: remove backup %s's %s: %w", id, o.Metadata.Name, err)
+				return false, fmt.Errorf("restic: remove %s: %w", o.Metadata.Name, err)
 			}
 		}
 	}
-	pods, err := p.cluster.List(ctx, "/api/v1/pods"+selector(id))
+	pods, err := p.cluster.List(ctx, "/api/v1/pods"+labelled(key, value))
 	if err != nil {
-		return false, fmt.Errorf("restic: list backup %s's pods: %w", id, err)
+		return false, fmt.Errorf("restic: list the pods of %s=%s: %w", key, value, err)
 	}
 	return gone && len(pods) == 0, nil
 }

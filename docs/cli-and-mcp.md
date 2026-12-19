@@ -603,7 +603,7 @@ tools.
 | `serendip approvals get <id>` | `approvals_get` | `GET /v1/approvals/{id}` | One approval, with its decision and what it removed |
 | `serendip approvals list` | `approvals_list` | `GET /v1/approvals` | Approvals the caller may read, newest first, a page at a time |
 | `serendip approvals reject <id>` | — | `POST /v1/approvals/{id}/reject` | Reject a request |
-| `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete, a Node's drain or remove, or a topology plan's apply, that needs a person's approval. A person decides it; the requester never can |
+| `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete, a Node's drain or remove, a topology plan's apply, or a restore over a volume, that needs a person's approval. A person decides it; the requester never can |
 | `serendip availability` | `availability_get` | `GET /v1/availability` | The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, and what that makes of every Environment; unknown names what couldn't be read |
 | `serendip backup delete <id>` | — | `DELETE /v1/recoverypoints/{id}` | Delete a backup that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval |
 | `serendip backup get <id>` | `recoverypoints_get` | `GET /v1/recoverypoints/{id}` | One backup: its phase, size, times, whether it's consistent, and why it failed |
@@ -613,6 +613,7 @@ tools.
 | `serendip backup policy get <id>` | — | `GET /v1/backuppolicies/{id}` | Get one BackupPolicy |
 | `serendip backup policy list` | — | `GET /v1/backuppolicies` | List backuppolicies the caller may read |
 | `serendip backup policy update <id>` | — | `PUT /v1/backuppolicies/{id}` | Replace a BackupPolicy's spec (send the version read, for a conflict check) |
+| `serendip backup restore <id>` | — | `POST /v1/recoverypoints/{id}/restore` | Restore a backup into a new volume of an app. The app must declare the volume and not have it yet in that environment: it's made, filled, and only then used. To replace a volume that exists, use volumes restore |
 | `serendip backup run <id>` | — | `POST /v1/volumes/{id}/backups` | Back up an app's volume now. --consistency stop stops the app for the copy and starts it again by itself, at the latest after 30 minutes; live copies while it runs, and may catch a file half-written. The vault must be ready and its key confirmed |
 | `serendip backup vault confirm-key <id>` | — | `POST /v1/backupvaults/{id}/confirmkey` | Confirm that you saved a backup vault's encryption key, by repeating its last characters. No backup runs before that. Only an Owner at / |
 | `serendip backup vault create` | — | `POST /v1/backupvaults` | Create a BackupVault. Only an Owner at / |
@@ -819,6 +820,7 @@ tools.
 | `serendip volumes delete <id>` | — | `DELETE /v1/volumes/{id}` | Delete a Volume. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip volumes get <id>` | — | `GET /v1/volumes/{id}` | Get one Volume |
 | `serendip volumes list` | — | `GET /v1/volumes` | List volumes the caller may read |
+| `serendip volumes restore <id>` | — | `POST /v1/approvals` | Replace a volume's data with a backup's (`--recoveryPoint`). The app keeps running on its old data until the whole backup is copied and checked; then it restarts with the backup's files, and what was written since the backup is lost. Recorded as an Approval; decided at once when your role allows it, otherwise a person decides. An assistant asks with approvals_request |
 | `serendip volumes update <id>` | — | `PUT /v1/volumes/{id}` | Replace a Volume's spec (send the version read, for a conflict check) |
 
 | Route | Not on | Why |

@@ -39,6 +39,9 @@ type NodeVerbs struct {
 	// LocalVolumes is checked again when a remove executes. Nil refuses
 	// every remove: without it nobody can say what would be lost.
 	LocalVolumes LocalVolumesFunc
+	// Volumes and Points are a restore's (spec 032).
+	Volumes TxStore[resource.VolumeSpec, resource.VolumeStatus]
+	Points  store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
 }
 
 // WithNodeVerbs lets r execute the node verbs. Without it only deletes
@@ -140,6 +143,8 @@ func (r *ApprovalReconciler) executeNodeVerb(ctx context.Context, a resource.App
 		write, message, err = r.nodeWrite(ctx, a)
 	case resource.ApprovalVerbApply:
 		write, message, err = r.planWrite(ctx, a)
+	case resource.ApprovalVerbRestore:
+		write, message, err = r.restoreWrite(ctx, a)
 	default:
 		err = notNow(ReasonNotExecuted, "%q can't be executed", act.Verb)
 	}
@@ -339,6 +344,9 @@ func (r *ApprovalReconciler) nodeVerbOutcome(ctx context.Context, a resource.App
 		return resource.ConditionFalse, ReasonWaiting, msg, nil
 	}
 
+	if act.Verb == resource.ApprovalVerbRestore {
+		return r.restoreOutcome(ctx, a)
+	}
 	if act.Verb == resource.ApprovalVerbApply {
 		p, err := r.nodes.Plans.Get(ctx, act.Target.ID)
 		if errors.Is(err, store.ErrNotFound) {

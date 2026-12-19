@@ -6405,3 +6405,32 @@ The text below is the T013 record.
   list in Go.
 - **Revisit:** in T018's numbers on the L480, or above about 1,000 backups:
   an index on the volume's ID, as Approvals have on their target.
+
+## RP-252 — An app with several volumes can't restore one while its node is down
+
+- **Kind:** limitation. **Status:** Accepted, 2026-12-19 (spec 032 T011).
+- **What:** local storage ties an app's volumes to one node, so a restored
+  one must go where the others are. If that node is gone, the restore waits
+  and then fails as `NotStarted`.
+- **Way out:** undeploy, delete the app's Volumes, and restore each into a
+  new one.
+- **Revisit:** with replicated storage (T015), or if someone meets it.
+
+## RP-253 — What an app writes during a restore is lost
+
+- **Kind:** trade-off. **Status:** Accepted, 2026-12-19 (spec 032 T011).
+- **What:** the app runs on its old data while the new storage fills, so it
+  can accept writes that the restore then replaces.
+- **Why accepted:** the alternative stops the app for the whole copy. Those
+  writes would be replaced anyway: everything since the backup is. The
+  approval says so.
+
+## RP-254 — A restore needs room for both copies
+
+- **Kind:** cost. **Status:** Accepted, 2026-12-19 (spec 032 T011).
+- **What:** the old storage stays until the app is ready on the new one. If
+  the app never gets ready, both stay, and each further try adds one.
+- **Why accepted:** until the app runs, the old data may be the only good
+  copy. Once the app is ready, all of it is deleted; so it is when the Volume
+  is deleted.
+- **Revisit:** if disks fill up from it: a command that drops the old copy.
