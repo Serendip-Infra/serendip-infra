@@ -16,7 +16,7 @@ import (
 
 // Backups on demand (spec 032 plan decisions 8 and 10). A RecoveryPoint is
 // asked for on its Volume and written only by serendipd afterwards, so it
-// has no generic create, update or delete.
+// has no generic create or update.
 
 type recoveryPointsHandler struct {
 	points       store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
@@ -25,20 +25,24 @@ type recoveryPointsHandler struct {
 	environments store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]
 	recordDenied dbForAudit
 	now          func() time.Time
+	// vaultInUse answers store.ErrInUse while a vault has backups.
+	vaultInUse func(ctx context.Context, vaultID string) error
 }
 
 func (h *recoveryPointsHandler) Register(mux Mux) {
 	mux.HandleFunc("POST /v1/volumes/{id}/backups", h.backUp)
 	mux.HandleFunc("GET /v1/recoverypoints", h.list)
 	mux.HandleFunc("GET /v1/recoverypoints/{id}", h.get)
+	mux.HandleFunc("DELETE /v1/recoverypoints/{id}", h.delete)
 }
 
 func recoveryPointRoutes() map[string]rule {
 	k := resource.KindRecoveryPoint
 	return map[string]rule{
-		"POST /v1/volumes/{id}/backups": {action: action(k, "write"), target: targetResource, kind: resource.KindVolume},
-		"GET /v1/recoverypoints":        {list: true, action: action(k, "read"), kind: k},
-		"GET /v1/recoverypoints/{id}":   {action: action(k, "read"), target: targetResource, kind: k},
+		"POST /v1/volumes/{id}/backups":  {action: action(k, "write"), target: targetResource, kind: resource.KindVolume},
+		"GET /v1/recoverypoints":         {list: true, action: action(k, "read"), kind: k},
+		"GET /v1/recoverypoints/{id}":    {action: action(k, "read"), target: targetResource, kind: k},
+		"DELETE /v1/recoverypoints/{id}": {action: action(k, "delete"), target: targetResource, kind: k},
 	}
 }
 
@@ -216,18 +220,24 @@ func (h *recoveryPointsHandler) get(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, p)
 }
 
+// delete removes a backup that has ended. Its Approval's clean-up then
+// deletes it from the vault.
+func (h *recoveryPointsHandler) delete(w http.ResponseWriter, r *http.Request) {
+	if err := h.points.Delete(r.Context(), r.PathValue("id"), false); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // vaultAuthorize is backupVaultSecrets, and keeps a vault where its backups
 // are: pointed elsewhere, it would no longer find them.
 func (h *recoveryPointsHandler) vaultAuthorize(ctx context.Context, v resource.BackupVault, current *resource.BackupVault) (context.Context, error) {
 	if current != nil && (v.Spec.Endpoint != current.Spec.Endpoint || v.Spec.Bucket != current.Spec.Bucket || v.Spec.Prefix != current.Spec.Prefix) {
-		points, err := h.points.List(ctx, store.ListOptions{})
-		if err != nil {
-			return ctx, err
-		}
-		if slices.ContainsFunc(points, func(p resource.RecoveryPoint) bool {
-			return p.Spec.Vault == current.Metadata.ID && p.Status.Phase != resource.RecoveryPointFailed
-		}) {
+		if err := h.vaultInUse(ctx, current.Metadata.ID); errors.Is(err, store.ErrInUse) {
 			return ctx, deployRefuse(http.StatusConflict, "conflict", "the vault has backups, so its endpoint, bucket and prefix can't change, or they couldn't be found; create another vault instead")
+		} else if err != nil {
+			return ctx, err
 		}
 	}
 	return backupVaultSecrets(ctx, v, current)

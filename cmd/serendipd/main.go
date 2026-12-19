@@ -16,6 +16,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	// Backup schedules name time zones, which Windows and slim images
+	// don't carry.
+	_ "time/tzdata"
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/cmd/serendipd/console"
@@ -131,7 +134,8 @@ func run() error {
 	}
 	var platformCleaners map[resource.Kind]reconcile.CleanupFunc
 	// deleteGuards are the API's delete guards, for deletes approved later.
-	deleteGuards := map[resource.Kind]sqlite.DeleteGuard{resource.KindVolume: sqlite.VolumeDeleteGuard, resource.KindBackupVault: sqlite.BackupVaultDeleteGuard}
+	deleteGuards := map[resource.Kind]sqlite.DeleteGuard{resource.KindVolume: sqlite.VolumeDeleteGuard, resource.KindBackupVault: sqlite.BackupVaultDeleteGuard,
+		resource.KindRecoveryPoint: sqlite.RecoveryPointDeleteGuard}
 	if kube != nil {
 		platformCleaners = kube.cleaners
 		deleteGuards[resource.KindProviderInstance] = kube.packages.RemovalGuard()
@@ -150,7 +154,7 @@ func run() error {
 	}
 	nodeStores := sqlite.NewNodeStores(db, bus)
 	volumes := localVolumes(nodeStores.Nodes, compute)
-	registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes)
+	approvals := registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes)
 	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, volumes, heartbeats, channel); err != nil {
 		return err
 	}
@@ -182,7 +186,8 @@ func run() error {
 	var alerts *alerting
 	if kube != nil {
 		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
-		registerBackups(db, bus, engine, alerts, kube)
+		// A backup deleted by name is deleted from its vault too.
+		approvals.UseTargetCleanup(resource.KindRecoveryPoint, registerBackups(db, bus, engine, alerts, kube))
 		// Budgets (spec 030) notify through the alerts' delivery loop.
 		wireBudgets(db, bus, kube.costs, alerts.delivery)
 		serverOpts = append(serverOpts, api.WithNotifier(alerts.client, alerts.secrets), api.WithRuleEvaluated(alerts.evaluator.LastEvaluated),

@@ -28,6 +28,10 @@ type VolumeReconciler struct {
 	comps  store.Store[resource.ComponentSpec, resource.ComponentStatus]
 	envs   store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]
 	placer VolumePlacer
+	// For their backups (UseBackups).
+	points   store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
+	policies store.Store[resource.BackupPolicySpec, resource.BackupPolicyStatus]
+	now      func() time.Time
 }
 
 func NewVolumeReconciler(

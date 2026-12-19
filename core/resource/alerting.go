@@ -100,6 +100,9 @@ const (
 	// nodeHealth rule watches the platform: it has no owner and no
 	// Environment.
 	ConditionTypeNodeHealth = "nodeHealth"
+	// ConditionTypeBackupHealth (spec 032) fires while an app's volume has
+	// a failed or overdue backup. It reads Serendip's own records too.
+	ConditionTypeBackupHealth = "backupHealth"
 )
 
 // MaxLatencyAboveMs bounds a latency threshold: ten minutes.
@@ -128,6 +131,14 @@ type AlertCondition struct {
 	RequestLatency   *RequestLatencyCondition   `json:"requestLatency,omitempty"`
 	TraceErrors      *TraceErrorsCondition      `json:"traceErrors,omitempty"`
 	NodeHealth       *NodeHealthCondition       `json:"nodeHealth,omitempty"`
+	BackupHealth     *BackupHealthCondition     `json:"backupHealth,omitempty"`
+}
+
+// BackupHealthCondition fires when the last backup of a volume failed, or
+// one is overdue: of the volume named Volume, or of any of the app's when
+// it's empty. When a volume is "BackedUp" is decided once, on the Volume.
+type BackupHealthCondition struct {
+	Volume string `json:"volume,omitempty"`
 }
 
 // NodeHealthCondition fires when a Node (NodeID), or any joined Node when
@@ -647,13 +658,13 @@ func ValidateHost(field, h string) error {
 func ValidateCondition(c AlertCondition, builtIn bool) error {
 	set := 0
 	for _, p := range []bool{c.Metric != nil, c.Restarts != nil, c.LogMatch != nil, c.PackageDisk != nil,
-		c.RequestErrorRate != nil, c.RequestLatency != nil, c.TraceErrors != nil, c.NodeHealth != nil} {
+		c.RequestErrorRate != nil, c.RequestLatency != nil, c.TraceErrors != nil, c.NodeHealth != nil, c.BackupHealth != nil} {
 		if p {
 			set++
 		}
 	}
 	if set != 1 {
-		return invalid("condition: set exactly one of metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth or packageDisk, matching condition.type")
+		return invalid("condition: set exactly one of metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth, backupHealth or packageDisk, matching condition.type")
 	}
 	switch c.Type {
 	case ConditionTypeMetric:
@@ -756,8 +767,17 @@ func ValidateCondition(c AlertCondition, builtIn bool) error {
 			return err
 		}
 		return minutesIn("condition.nodeHealth.forMinutes", n.ForMinutes, MinIntervalMinutes, MaxIntervalMinutes, false)
+	case ConditionTypeBackupHealth:
+		b := c.BackupHealth
+		if b == nil {
+			return invalid("condition.backupHealth is required for type backupHealth")
+		}
+		if b.Volume != "" && (len(b.Volume) > 63 || !dnsLabelRE.MatchString(b.Volume)) {
+			return invalid("condition.backupHealth.volume: a volume's name, as its Component declares it")
+		}
+		return nil
 	}
-	return invalid("condition.type: metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors or nodeHealth")
+	return invalid("condition.type: metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth or backupHealth")
 }
 
 // ValidateAlertRule checks a rule's owner and spec. A rule is owned by

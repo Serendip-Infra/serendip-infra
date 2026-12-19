@@ -21,6 +21,7 @@ const (
 	IncidentResponderRoleID       = "0190d1c0-0000-7000-8000-000000000009"
 	NodeAgentRoleID               = "0190d1c0-0000-7000-8000-00000000000a"
 	NodeOnboardingRoleID          = "0190d1c0-0000-7000-8000-00000000000b"
+	BackupContributorRoleID       = "0190d1c0-0000-7000-8000-00000000000c"
 )
 
 // WorkloadAssignableRoles are the roles a workload principal may hold
@@ -221,6 +222,16 @@ const (
 	ActionBackupVaultConfirmKey = "serendip/backupvaults/confirmKey/action"
 )
 
+// Backup actions (specs/032-storage plan decision 11).
+const (
+	// ActionBackupPolicies covers everything on policies.
+	ActionBackupPolicies = "serendip/backuppolicies/*"
+	// ActionBackupPoliciesWrite is person-only.
+	ActionBackupPoliciesWrite = "serendip/backuppolicies/write"
+	// ActionRecoveryPointsWrite asks for a backup.
+	ActionRecoveryPointsWrite = "serendip/recoverypoints/write"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -292,6 +303,15 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 		Description: "Create, read and revoke join invitations, and read nodes. Can't approve a join or change a node.",
 		// Azure: Azure Connected Machine Onboarding.
 		Permissions: []resource.Permission{{Actions: []string{ActionJoinInvitations, ActionNodesRead}}},
+	},
+	BackupContributorRoleID: {
+		RoleName:    "Backup Contributor",
+		Description: "Read resources at the scope, back up volumes and manage their backup policies. Can't delete a backup, or keep fewer than there are, or change a backup vault. Using a vault also needs reading it, and stopping an app for a backup needs changing its deployment.",
+		// Azure: Backup Contributor, which also can't delete a vault.
+		Permissions: []resource.Permission{{
+			Actions:    []string{"*/read", ActionBackupPolicies, ActionRecoveryPointsWrite},
+			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
+		}},
 	},
 	SecretsUserRoleID: {
 		RoleName:    "Secrets User",

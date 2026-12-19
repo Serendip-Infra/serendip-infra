@@ -106,6 +106,24 @@ type fakeRunner struct {
 	refuse   bool
 	stuck    bool // the run never gets going
 	wrote    bool // the app ran at a moment the copy did
+	busy     bool // an old backup is being deleted
+	forgot   []string
+	forget   func() (bool, error)
+}
+
+func (r *fakeRunner) VolumeBusy(context.Context, string) (bool, error) { return r.busy, nil }
+
+func (r *fakeRunner) ForgetBackup(_ context.Context, a reconcile.BackupAccess, volumeID, id string) (bool, error) {
+	if a.EncryptionKey == "" || volumeID == "" {
+		return false, errors.New("a delete that can't work")
+	}
+	if r.forget != nil {
+		if done, err := r.forget(); err != nil || !done {
+			return done, err
+		}
+	}
+	r.forgot = append(r.forgot, id)
+	return true, nil
 }
 
 func (r *fakeRunner) StartBackup(_ context.Context, a reconcile.BackupAccess, run reconcile.BackupRun) error {

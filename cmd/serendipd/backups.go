@@ -11,11 +11,12 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/backup/restic"
 )
 
-// registerBackups wires the backup vaults and the backups (spec 032). The
-// vaults' checks share the notifications' address check, which keeps the
-// cluster's own ranges current, and their Secret reader. Must run before
-// engine.Run.
-func registerBackups(db *sql.DB, bus event.Bus, engine *reconcile.Engine, alerts *alerting, kube *kubeWiring) {
+// registerBackups wires the backup vaults, the backups and their policies
+// (spec 032). The vaults' checks share the notifications' address check,
+// which keeps the cluster's own ranges current, and their Secret reader.
+// It returns the clean-up that deletes a backup from its vault. Must run
+// before engine.Run.
+func registerBackups(db *sql.DB, bus event.Bus, engine *reconcile.Engine, alerts *alerting, kube *kubeWiring) reconcile.CleanupFunc {
 	provider := restic.NewProvider(alerts.client).WithCluster(kube.client)
 	read := reconcile.SecretStrings(alerts.secrets)
 	vaults := sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault).SetBus(bus)
@@ -25,15 +26,23 @@ func registerBackups(db *sql.DB, bus event.Bus, engine *reconcile.Engine, alerts
 		lister(vaults, resource.KindBackupVault))
 
 	points := sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus)
+	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey)
+	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)
 	engine.Register(resource.KindRecoveryPoint, reconcile.NewRecoveryPointReconciler(reconcile.RecoveryPointStores{
 		Points:       points,
 		Deployments:  sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment).SetBus(bus),
 		Approvals:    sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus),
 		Atomic:       sqlite.NewDB(db),
-		Volumes:      sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey),
+		Volumes:      volumes,
 		Vaults:       vaults,
 		Components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
-		Environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment),
+		Environments: envs,
 		Secrets:      secrets,
 	}, read, provider, kube.deployments, engine.Enqueue, time.Now), lister(points, resource.KindRecoveryPoint))
+
+	policies := sqlite.NewStore[resource.BackupPolicySpec, resource.BackupPolicyStatus](db, resource.KindBackupPolicy).SetBus(bus)
+	engine.Register(resource.KindBackupPolicy, reconcile.NewBackupPolicyReconciler(reconcile.BackupPolicyStores{
+		Policies: policies, Points: points, NewPoints: points, Atomic: sqlite.NewDB(db), Volumes: volumes, Environments: envs,
+	}, time.Now), lister(policies, resource.KindBackupPolicy))
+	return reconcile.BackupForget(reconcile.VaultAccess{Vaults: vaults, Secrets: secrets, Read: read}, points, provider)
 }

@@ -162,6 +162,8 @@ var resourcePaths = map[resource.Kind]string{
 	resource.KindTopologyPlan:   "topologyplans",
 	// Spec 032: where backups go, at "/".
 	resource.KindBackupVault: "backupvaults",
+	// Spec 032: a schedule, owned by the Volume it backs up.
+	resource.KindBackupPolicy: "backuppolicies",
 }
 
 // nestedPaths are kinds served only beneath their owner's routes, with no
@@ -193,6 +195,7 @@ var nestedPaths = map[resource.Kind]string{
 var approvableNested = map[resource.Kind]bool{
 	resource.KindTemplateVersion: true,
 	resource.KindIncidentComment: true,
+	resource.KindRecoveryPoint:   true,
 }
 
 // singletonKinds are the kinds with one resource per install, served by

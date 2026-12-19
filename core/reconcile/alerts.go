@@ -78,6 +78,9 @@ type AlertStores struct {
 	// Nodes is read by nodeHealth rules (spec 031 plan decision 13), with
 	// or without the observability package. Nil refuses them.
 	Nodes store.Store[resource.NodeSpec, resource.NodeStatus]
+	// Volumes is read by backupHealth rules (spec 032), with or without
+	// the observability package. Nil refuses them.
+	Volumes store.Store[resource.VolumeSpec, resource.VolumeStatus]
 }
 
 // alertWriter serialises the evaluator's and delivery loop's writes to
@@ -334,7 +337,8 @@ func (e *AlertEvaluator) Run(ctx context.Context) {
 }
 
 // evalJob is one query: one rule for one target. A nodeHealth job
-// names its Node instead, and has its answer before the queries run.
+// names its Node instead. It has its answer before the queries run, and so
+// has a backupHealth job.
 type evalJob struct {
 	rule   resource.AlertRule
 	target LogTarget
@@ -366,10 +370,10 @@ func (e *AlertEvaluator) Tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// nodeHealth rules read Serendip's own Node records, not the
-	// observability package: they're evaluated without it too.
+	// nodeHealth and backupHealth rules read Serendip's own records, not
+	// the observability package: they're evaluated without it too.
 	if !installed {
-		e.packageRemoved(ctx, slices.DeleteFunc(slices.Clone(rules), isNodeRule), now)
+		e.packageRemoved(ctx, slices.DeleteFunc(slices.Clone(rules), readsOwnRecords), now)
 	} else {
 		e.removedDone = false
 	}
@@ -378,7 +382,7 @@ func (e *AlertEvaluator) Tick(ctx context.Context) error {
 	var jobs, local []*evalJob
 	var late time.Duration
 	for _, r := range rules {
-		if !installed && !isNodeRule(r) {
+		if !installed && !readsOwnRecords(r) {
 			continue
 		}
 		mem := e.memory(r, now)
@@ -418,6 +422,23 @@ func (e *AlertEvaluator) Tick(ctx context.Context) error {
 			}
 			// A Node that left (or no longer exists): its Alert resolves.
 			e.resolveRule(ctx, r, keep, resource.ResolvedNodeGone, now)
+			local = append(local, js...)
+			continue
+		}
+		if r.Spec.Condition.BackupHealth != nil {
+			js, reason, msg, err := e.backupJobs(ctx, r)
+			if err != nil {
+				log.Printf("reconcile: alerts: rule %s: volumes: %v", r.Metadata.ID, err)
+				continue
+			}
+			if reason != "" {
+				e.setRule(ctx, r, true, "", resource.ConditionFalse, reason, msg, now)
+			}
+			keep := map[string]bool{}
+			for _, j := range js {
+				keep[j.comp] = true
+			}
+			e.resolveRule(ctx, r, keep, resource.ResolvedComponentGone, now)
 			local = append(local, js...)
 			continue
 		}
@@ -600,38 +621,9 @@ func (e *AlertEvaluator) targets(ctx context.Context, r resource.AlertRule) (out
 	if r.Spec.BuiltIn {
 		return []LogTarget{{}}, "", "", nil
 	}
-	if len(r.Metadata.OwnerRefs) != 1 {
-		return nil, resource.ReasonComponentGone, "the rule has no Component or Application", nil
-	}
-	owner := r.Metadata.OwnerRefs[0]
-	env, err := e.s.Environments.Get(ctx, r.Spec.EnvironmentID)
-	if errors.Is(err, store.ErrNotFound) {
-		return nil, resource.ReasonComponentGone, "its Environment no longer exists", nil
-	}
-	if err != nil {
-		return nil, "", "", err
-	}
-	comps := map[string]resource.Component{}
-	switch owner.Kind {
-	case resource.KindComponent:
-		c, err := e.s.Components.Get(ctx, owner.ID)
-		if errors.Is(err, store.ErrNotFound) {
-			return nil, resource.ReasonComponentGone, "its Component no longer exists", nil
-		}
-		if err != nil {
-			return nil, "", "", err
-		}
-		comps[c.Metadata.ID] = c
-	case resource.KindApplication:
-		list, err := e.s.Components.List(ctx, store.ListOptions{OwnerID: owner.ID})
-		if err != nil {
-			return nil, "", "", err
-		}
-		for _, c := range list {
-			comps[c.Metadata.ID] = c
-		}
-	default:
-		return nil, resource.ReasonComponentGone, "the rule has no Component or Application", nil
+	env, comps, reason, msg, err := e.watched(ctx, r)
+	if err != nil || reason != "" {
+		return nil, reason, msg, err
 	}
 	deps, err := e.s.Deployments.List(ctx, store.ListOptions{OwnerID: env.Metadata.ID})
 	if err != nil {
@@ -646,6 +638,96 @@ func (e *AlertEvaluator) targets(ctx context.Context, r resource.AlertRule) (out
 		return nil, resource.ReasonNotDeployed, "nothing it watches runs in Environment " + env.Metadata.Name, nil
 	}
 	return out, "", "", nil
+}
+
+// watched is the Environment r watches, and its Component or its
+// Application's Components by ID. reason is set when one is gone.
+func (e *AlertEvaluator) watched(ctx context.Context, r resource.AlertRule) (env resource.Environment, comps map[string]resource.Component, reason, msg string, err error) {
+	gone := func(msg string) (resource.Environment, map[string]resource.Component, string, string, error) {
+		return env, nil, resource.ReasonComponentGone, msg, nil
+	}
+	if len(r.Metadata.OwnerRefs) != 1 {
+		return gone("the rule has no Component or Application")
+	}
+	owner := r.Metadata.OwnerRefs[0]
+	env, err = e.s.Environments.Get(ctx, r.Spec.EnvironmentID)
+	if errors.Is(err, store.ErrNotFound) {
+		return gone("its Environment no longer exists")
+	}
+	if err != nil {
+		return env, nil, "", "", err
+	}
+	comps = map[string]resource.Component{}
+	switch owner.Kind {
+	case resource.KindComponent:
+		c, err := e.s.Components.Get(ctx, owner.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return gone("its Component no longer exists")
+		}
+		if err != nil {
+			return env, nil, "", "", err
+		}
+		comps[c.Metadata.ID] = c
+	case resource.KindApplication:
+		list, err := e.s.Components.List(ctx, store.ListOptions{OwnerID: owner.ID})
+		if err != nil {
+			return env, nil, "", "", err
+		}
+		for _, c := range list {
+			comps[c.Metadata.ID] = c
+		}
+	default:
+		return gone("the rule has no Component or Application")
+	}
+	return env, comps, "", "", nil
+}
+
+// backupJobs is what a backupHealth rule watches, each answer already in:
+// for each Component with a backed-up volume, how many have a failed or
+// overdue backup. It goes by the Volumes, not the Deployments, since an app
+// that's undeployed keeps its data. reason is set when there's nothing to
+// watch.
+func (e *AlertEvaluator) backupJobs(ctx context.Context, r resource.AlertRule) (out []*evalJob, reason, msg string, err error) {
+	if e.s.Volumes == nil {
+		return nil, resource.ReasonConditionRefused, "this server makes no backups", nil
+	}
+	env, comps, reason, msg, err := e.watched(ctx, r)
+	if err != nil || reason != "" {
+		return nil, reason, msg, err
+	}
+	vols, err := e.s.Volumes.List(ctx, store.ListOptions{OwnerID: env.Metadata.ID})
+	if err != nil {
+		return nil, "", "", err
+	}
+	jobs := map[string]*evalJob{}
+	for _, v := range vols {
+		comp, ok := comps[v.Spec.Component]
+		named := r.Spec.Condition.BackupHealth.Volume
+		c := findCondition(v.Status.Conditions, conditionBackedUp)
+		if !ok || c == nil || (named != "" && v.Spec.Name != named) {
+			continue
+		}
+		j := jobs[comp.Metadata.ID]
+		if j == nil {
+			j = &evalJob{rule: r, comp: comp.Metadata.ID, target: LogTarget{Component: comp, Environment: env},
+				fp: resource.AlertFingerprint(r.Metadata.ID, comp.Metadata.ID, env.Metadata.ID)}
+			jobs[comp.Metadata.ID] = j
+			out = append(out, j)
+		}
+		if c.Status == resource.ConditionFalse {
+			j.value.Value++
+			j.value.Current++
+		}
+	}
+	if len(out) == 0 {
+		return nil, resource.ReasonNoData, "no volume it watches has a backup or a backup policy", nil
+	}
+	return out, "", "", nil
+}
+
+// readsOwnRecords reports whether r needs nothing but Serendip's records.
+func readsOwnRecords(r resource.AlertRule) bool {
+	return isNodeRule(r) || r.Spec.Condition.BackupHealth != nil
 }
 
 func isNodeRule(r resource.AlertRule) bool { return r.Spec.Condition.NodeHealth != nil }
@@ -818,6 +900,8 @@ func Threshold(c resource.AlertCondition) float64 {
 		return float64(c.TraceErrors.Above)
 	case c.NodeHealth != nil:
 		return float64(c.NodeHealth.ForMinutes)
+	case c.BackupHealth != nil:
+		return 0
 	}
 	return math.Inf(1)
 }
@@ -1329,6 +1413,12 @@ func conditionDetail(c resource.AlertCondition, event string, current, threshold
 			return "Healthy again after " + lastedWords(lasted)
 		}
 		return fmt.Sprintf("Unhealthy for %s min (alerts after %d min)", num(current), c.NodeHealth.ForMinutes)
+	}
+	if c.BackupHealth != nil {
+		if event == resource.DeliveryEventResolved {
+			return "Backups good again after " + lastedWords(lasted)
+		}
+		return fmt.Sprintf("Volumes whose last backup failed or is overdue: %s", num(current))
 	}
 	if event == resource.DeliveryEventResolved {
 		return fmt.Sprintf("%s back under %s%s (now %s) after %s", what, num(threshold), unit, num(current), lastedWords(lasted))

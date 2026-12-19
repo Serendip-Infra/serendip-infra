@@ -93,6 +93,8 @@ export function conditionText(c: AlertCondition, nodeNames?: Map<string, string>
       const which = n.nodeId ? `Node ${nodeNames?.get(n.nodeId) ?? n.nodeId}` : "Any joined node";
       return `${which} unhealthy for ${minutes(n.forMinutes)}`;
     }
+    case "backupHealth":
+      return `${c.backupHealth?.volume ? `The backup of volume ${c.backupHealth.volume}` : "A volume's backup"} failed or is overdue`;
     default:
       return String((c as { type: string }).type);
   }

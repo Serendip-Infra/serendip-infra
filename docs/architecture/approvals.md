@@ -258,9 +258,11 @@ principal that's gone are removed the same way (spec 036,
 **Clean-up from the record.** For each removed ref whose kind has a
 clean-up and that isn't `cleanedUp`, the reconciler runs it with the
 ref's last spec and marks the ref (one update per ref, so progress
-survives a crash). Today the only clean-up is a Secret's: erase its value
-through the Secrets capability (`secrets.md`). It must be idempotent,
-since a crash between the erase and the mark repeats it. A failure leaves
+survives a crash). One example is a Secret's: erase its value through the
+Secrets capability (`secrets.md`). It must be idempotent, since a crash
+between the erase and the mark repeats it. A kind can have another clean-up
+for the resource the delete named (`UseTargetCleanup`): a backup deleted by
+name is deleted from its vault, and one that went with its Project isn't. A failure leaves
 `CleanedUp` False and is retried; with the capability not ready, it waits.
 
 **Verification.** Once every clean-up is done, the reconciler checks that

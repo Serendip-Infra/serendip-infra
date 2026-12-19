@@ -157,6 +157,60 @@ A backup whose Job has disappeared has failed (`Lost`). It's never run a
 second time by itself. A good one sets the Volume's `lastBackup` and its
 `usage`, the space its files took.
 
+### Schedules and retention
+
+A **BackupPolicy** backs one Volume up every day or every week, at a time in
+a time zone (`core/reconcile/backuppolicy.go`):
+
+```json
+{"metadata": {"name": "nightly", "ownerRefs": [{"kind": "Volume", "id": "…"}]},
+ "spec": {"vault": "…", "keep": 7, "consistency": "stop",
+          "schedule": {"frequency": "weekly", "weekday": "sunday", "at": "02:30", "timeZone": "Europe/Amsterdam"}}}
+```
+
+- **Each scheduled time makes one RecoveryPoint,** within 30 seconds, in the
+  name of whoever saved the policy. It then runs like any other. One that
+  fails isn't tried again before the next time.
+- **If `serendipd` was off,** the latest missed backup is made when it's
+  back, and only that one. A `stop` backup more than an hour late is left
+  out, so an outage planned for the night never comes in the morning.
+- **`keep`** counts the Volume's good backups that a policy made. Once a new
+  one is good, the oldest beyond `keep` are deleted, each with an Approval
+  decided by policy. Backups asked for by hand don't count and stay until
+  someone deletes them. Those of an earlier policy on the same Volume do
+  count, or they'd stay for ever. A policy that's off deletes nothing.
+- **Failed backups' records** are kept to the same number, and only go once
+  a newer backup is good.
+
+### Deleting a backup
+
+`serendip backup delete`, or retention, deletes the record first. Its
+Approval's clean-up then runs a Job in the namespace `serendip-backups` that
+deletes the backup from the vault and frees the space only it used. The
+Approval stays unsettled until that's done, and a failed try is made again
+after 15 minutes.
+
+- **Only one Job at a time works on a volume's backups,** and a delete waits
+  while a backup is under way, so no app stays stopped for one. That's why the
+  Jobs may remove any lock they find: it can only be a killed Job's.
+- **Deleting a Project** removes its backups' records and leaves the files
+  in the vault, so a Project deleted by mistake can still be recovered.
+- **A vault** can't be deleted while it has backups or a policy uses it, nor
+  for a day while backups are still being deleted from it.
+
+### When backups go wrong
+
+An app's Volume with a policy or a backup has a `BackedUp` Condition:
+
+| Status | Reason | Meaning |
+|---|---|---|
+| True | `BackedUp` | the last backup was good, and none is overdue |
+| False | `LastBackupFailed` | the last one failed; the message says why |
+| False | `BackupOverdue` | no good backup began within an hour of its time |
+| Unknown | `NeverBackedUp` | none has been made yet |
+
+A `backupHealth` alert rule fires while it's False (`operations.md`).
+
 ## Out of scope for core
 
 Ceph is explicitly out of scope for `core/` (ADR 0002) — it is

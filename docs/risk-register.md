@@ -6345,3 +6345,63 @@ The text below is the T013 record.
   Secret is removed as soon as the backup ends.
 - **Revisit:** if Projects get their own Kubernetes access, or a vault per
   Project is wanted.
+
+## RP-247 — A backup policy keeps the rights of whoever saved it
+
+- **Kind:** security. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** saving a policy checks that the person may use the vault and
+  stop the app. Its backups then run for as long as the policy does, also
+  after that person loses those rights or leaves.
+- **Why accepted:** a schedule that stops when someone leaves is how data
+  is lost. Azure's backup policies work the same way. The policy names who
+  saved it, and each stop has its own Approval naming the policy.
+- **Revisit:** with access reviews.
+
+## RP-248 — Lowering `keep` deletes backups without asking again
+
+- **Kind:** data loss. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** a policy changed from 30 to 1 deletes 29 backups in the next
+  minutes. Nobody is asked, and they can't be got back.
+- **Why accepted:** it's what `keep` means, and Azure does the same. Only a
+  person who may delete backups can save such a policy, every delete has its Approval and audit row, and
+  the newest good backup always stays.
+- **Revisit:** a soft delete (Azure keeps deleted backups for 14 days), or
+  a warning in the console with the number (T013).
+
+## RP-249 — Deleting a backup takes away every lock in its repository
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** before a Job works on a volume's backups it removes all locks,
+  since Serendip runs one Job at a time there. Someone using restic by hand
+  on the same repository, or a second Serendip with the same store, isn't
+  seen. A restore by hand can fail halfway if a delete runs then.
+- **Why accepted:** without it, one killed Job would block every later
+  backup. The repository's path has the volume's ID, so two installs don't
+  share one.
+- **Revisit:** if reading the vault by hand becomes a documented step for a
+  platform that's still running. Turning the policy off first avoids it.
+
+## RP-250 — A vault that's gone for good waits a day to be deleted
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** deleting a backup needs its vault. If the store never comes
+  back, the deletes keep failing, and the vault can't be deleted until they
+  are a day old. After that it can, and the files, if there are any, stay
+  in the store with nothing said but a line in the log.
+  The tries have no limit: one Job every 15 minutes, with the reason on the
+  Approval and in the log, but no alert.
+- **Why accepted:** deleting the vault at once would usually leave the files
+  behind, and never would keep a dead vault for ever.
+- **Revisit:** if the console shows deletes that are waiting.
+
+## RP-251 — Every policy and volume reads the list of all backups
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** each resync (30 s) reads all RecoveryPoints once per policy and
+  once per app volume. Reading 1,000 took 15 ms on the dev machine. Ten
+  volumes that keep 30 backups cost about 0.3% of one core, and ten that
+  keep 365 about 4%. The T470 is slower and wasn't measured.
+- **Why accepted:** the usual case is small, and the store filters every
+  list in Go.
+- **Revisit:** in T018's numbers on the L480, or above about 1,000 backups:
+  an index on the volume's ID, as Approvals have on their target.

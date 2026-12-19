@@ -34,12 +34,15 @@ const (
 // never the tool's own error text, which can quote the store's answer.
 //
 // The first contact gets 60 s: the tool itself retries for many minutes,
-// and the app may be stopped meanwhile.
+// and the app may be stopped meanwhile. Locks left by a killed Job are
+// removed (forgetScript says why that's safe).
 const script = `set -u
 m=/dev/termination-log
 echo step=open >$m
-timeout 60 restic cat config >/dev/null 2>&1; rc=$?
+timeout 60 restic --no-lock cat config >/dev/null 2>&1; rc=$?
 if [ "$rc" = 10 ]; then echo step=init >$m; timeout 60 restic init >/dev/null 2>&1; rc=$?; fi
+if [ "$rc" != 0 ]; then exit "$rc"; fi
+timeout 60 restic unlock --remove-all >/dev/null 2>&1; rc=$?
 if [ "$rc" != 0 ]; then exit "$rc"; fi
 echo step=backup >$m
 restic backup --json --quiet --host serendip --tag "$SERENDIP_BACKUP" /data >/tmp/out 2>/tmp/err; rc=$?
@@ -65,7 +68,10 @@ func runName(id string) string { return "backup-" + id }
 
 func jobsPath(ns string) string    { return "/apis/batch/v1/namespaces/" + ns + "/jobs" }
 func secretsPath(ns string) string { return "/api/v1/namespaces/" + ns + "/secrets" }
-func selector(id string) string    { return "?labelSelector=" + url.QueryEscape(runLabel+"="+id) }
+func selector(id string) string    { return labelled(runLabel, id) }
+func labelled(key, value string) string {
+	return "?labelSelector=" + url.QueryEscape(key+"="+value)
+}
 
 // repository is a volume's own, so clean-up of one never blocks another.
 func repository(a reconcile.BackupAccess, volumeID string) string {
@@ -85,25 +91,15 @@ func (p *Provider) StartBackup(ctx context.Context, a reconcile.BackupAccess, ru
 	if !errors.Is(err, kubernetes.ErrNotFound) {
 		return fmt.Errorf("restic: read the backup's Job: %w", err)
 	}
+	if busy, err := p.busy(ctx, run.VolumeID, runLabel, run.ID); err != nil {
+		return err
+	} else if busy {
+		return reconcile.ErrVolumeBusy
+	}
 	meta := kubernetes.ObjectMeta{Name: name, Namespace: run.Place,
-		Labels: map[string]string{"app.kubernetes.io/managed-by": "serendip", runLabel: run.ID}}
-	values := map[string][]byte{
-		"AWS_ACCESS_KEY_ID":     []byte(a.AccessKey),
-		"AWS_SECRET_ACCESS_KEY": []byte(a.SecretKey),
-		"AWS_DEFAULT_REGION":    []byte(regionOf(a)),
-		"RESTIC_PASSWORD":       []byte(a.EncryptionKey),
-		"RESTIC_REPOSITORY":     []byte(repository(a, run.VolumeID)),
-	}
-	if a.CACertificate != "" {
-		values["ca.crt"] = []byte(a.CACertificate)
-	}
-	data, err := json.Marshal(values)
-	if err != nil {
-		return fmt.Errorf("restic: encode the backup's Secret: %w", err)
-	}
-	if _, err := p.cluster.Apply(ctx, secretsPath(run.Place)+"/"+name, kubernetes.Object{
-		APIVersion: "v1", Kind: "Secret", Metadata: meta, Data: data}, kubernetes.FieldManager); err != nil {
-		return fmt.Errorf("restic: write the backup's Secret: %w", refused(err))
+		Labels: map[string]string{"app.kubernetes.io/managed-by": "serendip", runLabel: run.ID, volumeLabel: run.VolumeID}}
+	if err := p.applyAccess(ctx, a, meta, run.VolumeID); err != nil {
+		return err
 	}
 	spec, err := json.Marshal(jobSpec(a, run, meta.Labels))
 	if err != nil {
@@ -112,6 +108,30 @@ func (p *Provider) StartBackup(ctx context.Context, a reconcile.BackupAccess, ru
 	if _, err := p.cluster.Create(ctx, jobsPath(run.Place), kubernetes.Object{
 		APIVersion: "batch/v1", Kind: "Job", Metadata: meta, Spec: spec}); err != nil {
 		return fmt.Errorf("restic: start the backup's Job: %w", refused(err))
+	}
+	return nil
+}
+
+// applyAccess writes the Secret a Job reaches volumeID's repository with.
+// It has the Job's name and labels.
+func (p *Provider) applyAccess(ctx context.Context, a reconcile.BackupAccess, meta kubernetes.ObjectMeta, volumeID string) error {
+	values := map[string][]byte{
+		"AWS_ACCESS_KEY_ID":     []byte(a.AccessKey),
+		"AWS_SECRET_ACCESS_KEY": []byte(a.SecretKey),
+		"AWS_DEFAULT_REGION":    []byte(regionOf(a)),
+		"RESTIC_PASSWORD":       []byte(a.EncryptionKey),
+		"RESTIC_REPOSITORY":     []byte(repository(a, volumeID)),
+	}
+	if a.CACertificate != "" {
+		values["ca.crt"] = []byte(a.CACertificate)
+	}
+	data, err := json.Marshal(values)
+	if err != nil {
+		return fmt.Errorf("restic: encode the backup's Secret: %w", err)
+	}
+	if _, err := p.cluster.Apply(ctx, secretsPath(meta.Namespace)+"/"+meta.Name, kubernetes.Object{
+		APIVersion: "v1", Kind: "Secret", Metadata: meta, Data: data}, kubernetes.FieldManager); err != nil {
+		return fmt.Errorf("restic: write the backup's Secret: %w", refused(err))
 	}
 	return nil
 }
@@ -128,27 +148,40 @@ func refused(err error) error {
 
 type object = map[string]any
 
-func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, labels map[string]string) object {
-	name := runName(run.ID)
+// containerResources are every Job's.
+var containerResources = object{
+	"requests": object{"cpu": "50m", "memory": "64Mi"},
+	"limits":   object{"memory": "512Mi"},
+}
+
+// podAccess is what a container needs to use the repository.
+type podAccess struct{ env, mounts, volumes []object }
+
+// accessOf reads applyAccess's Secret name, for the backup id.
+func accessOf(a reconcile.BackupAccess, name, id string) podAccess {
 	env := []object{
-		{"name": "SERENDIP_BACKUP", "value": "rp-" + run.ID},
+		{"name": "SERENDIP_BACKUP", "value": "rp-" + id},
 		{"name": "RESTIC_CACHE_DIR", "value": "/tmp/cache"},
 		{"name": "GOMEMLIMIT", "value": "200MiB"},
 	}
 	for _, k := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_DEFAULT_REGION", "RESTIC_PASSWORD", "RESTIC_REPOSITORY"} {
 		env = append(env, object{"name": k, "valueFrom": object{"secretKeyRef": object{"name": name, "key": k}}})
 	}
-	mounts := []object{{"name": "data", "mountPath": "/data", "readOnly": true}, {"name": "tmp", "mountPath": "/tmp"}}
-	volumes := []object{
-		{"name": "data", "persistentVolumeClaim": object{"claimName": run.Claim, "readOnly": true}},
-		{"name": "tmp", "emptyDir": object{}},
-	}
+	mounts := []object{{"name": "tmp", "mountPath": "/tmp"}}
+	volumes := []object{{"name": "tmp", "emptyDir": object{}}}
 	if a.CACertificate != "" {
 		env = append(env, object{"name": "RESTIC_CACERT", "value": caFile})
 		mounts = append(mounts, object{"name": "ca", "mountPath": "/etc/serendip-backup", "readOnly": true})
 		volumes = append(volumes, object{"name": "ca", "secret": object{"secretName": name,
 			"items": []object{{"key": "ca.crt", "path": "ca.crt"}}}})
 	}
+	return podAccess{env: env, mounts: mounts, volumes: volumes}
+}
+
+func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, labels map[string]string) object {
+	access := accessOf(a, runName(run.ID), run.ID)
+	mounts := append(access.mounts, object{"name": "data", "mountPath": "/data", "readOnly": true})
+	volumes := append(access.volumes, object{"name": "data", "persistentVolumeClaim": object{"claimName": run.Claim, "readOnly": true}})
 	return object{
 		// Never tried again by the cluster: Serendip decides that.
 		"backoffLimit":            0,
@@ -165,16 +198,13 @@ func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, labels map[strin
 				"containers": []object{{
 					"name": "backup", "image": image,
 					"command": []string{"sh", "-c", script},
-					"env":     env, "volumeMounts": mounts,
+					"env":     access.env, "volumeMounts": mounts,
 					// Root without its powers, but for reading every file.
 					"securityContext": object{
 						"runAsUser": 0, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
 						"capabilities": object{"drop": []string{"ALL"}, "add": []string{"DAC_READ_SEARCH"}},
 					},
-					"resources": object{
-						"requests": object{"cpu": "50m", "memory": "64Mi"},
-						"limits":   object{"memory": "512Mi"},
-					},
+					"resources": containerResources,
 				}},
 			},
 		},

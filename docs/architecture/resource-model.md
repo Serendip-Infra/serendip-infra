@@ -207,7 +207,14 @@ Site → Cluster → Node
   `status.phase` goes `Queued`, `Stopping` (only when it stops the app),
   `Running`, then `Succeeded` or `Failed`. `consistent` is true only when
   nothing could write during the copy. `stoppedAt` and `startedAgainAt`
-  are the app's outage. See `storage.md`, "Backing up an app's volume".
+  are the app's outage. `spec.policy` names the BackupPolicy that made it.
+  See `storage.md`, "Backing up an app's volume".
+- **BackupPolicy** (spec 032; Azure: a backup policy) — when a Volume is
+  backed up, to which vault, how, and how many backups are kept
+  (`core/resource/backuppolicy.go`). Its Volume owns it, with at most one
+  each, and it `depends-on` the vault. The backups it made outlive it.
+  `status` has the next run, the last backup and who saved it. See
+  `storage.md`, "Schedules and retention".
 
 ### Operational resources
 

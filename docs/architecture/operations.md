@@ -135,6 +135,11 @@ no generic write or delete route.
   The rule reads `NodeGone` or `NotJoined` when there's nothing to
   watch. The delay adds up: 90 s of missed heartbeats (or the cluster's NotReady), the Node
   reconciler's 30 s requeue, then `forMinutes`, then the rule's interval.
+- **`backupHealth` (spec 032):** reads the `BackedUp` Condition of an app's
+  Volumes (`storage.md`), so it needs no package and works for an app that
+  isn't deployed. `{"volume": "data"}` watches one, `{}` all of them. The
+  value is how many have a failed or overdue backup, and it fires above 0.
+  With nothing backed up, the rule reads `NoData`.
 - **Retention:** resolved Alerts older than 30 days are removed hourly,
   at most 500 a pass, through one policy-decided Approval per rule
   (RP-071).

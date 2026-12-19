@@ -230,7 +230,34 @@ kills it before and after every single write and platform call.
 - **Verify:** criterion 10, killing `serendipd` at each step. The app is
   always running afterwards.
 
-## T010: Schedules, retention and alerts
+## T010: Schedules, retention and alerts ✅
+
+**Done as** (2026-12-19): `core/resource/backuppolicy.go`,
+`core/reconcile/backuppolicy.go`, `api/backuppolicies.go` and
+`providers/backup/restic/forget.go`. `storage.md` has "Schedules and
+retention", "Deleting a backup" and "When backups go wrong". Criteria 13 and
+14 hold in unit tests with a fake clock and live on kind
+(`testdata/t010-live.py`, `.log`): schedules on the real clock, a store that
+was stopped, and a backup that was overdue after a real hour.
+- **A policy is owned by its Volume,** one each. Its backups outlive both.
+- **Each removed backup has its own Approval,** where the plan said one for
+  all. Each also has its own clean-up, which deletes it from the vault.
+- **A backup can be deleted by hand** (`serendip backup delete`), from its
+  vault too. Deleting a Project leaves the files in the vault.
+- **If `serendipd` was off,** one missed backup is made up for. A `stop` one
+  more than an hour late isn't, and shows as overdue.
+- **Only a person saves a policy.** Keeping fewer backups than there are
+  needs the right to delete them (found in review).
+- **The alert is a condition type, `backupHealth`,** not a rule that's there
+  from the start: someone adds the rule. It works with the observability
+  package removed.
+- **Backup Contributor** is built. T011 adds restoring to it.
+- **Accepted:** RP-247 to RP-251.
+- **For T011:** a restore must count as work on the volume's repository: give
+  its Job the label `serendip.dev/backup-volume`, or a delete could run
+  beside it. Retention must not delete the backup that's being restored.
+- **For T013:** show the next run, `BackedUp`, and how many backups a lower
+  `keep` deletes.
 
 - **Do:** `BackupPolicy`, retention, the overdue check and the alert
   signal.

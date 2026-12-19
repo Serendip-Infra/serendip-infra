@@ -681,7 +681,9 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		// the life of the process, like the engine's own subscription.
 		deploymentReconciler.WatchAccess(bus, engine.Enqueue, authz.Invalidate)
 	}
-	volumeReconciler := reconcile.NewVolumeReconciler(volumes, storage)
+	volumeReconciler := reconcile.NewVolumeReconciler(volumes, storage).
+		UseBackups(sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint),
+			sqlite.NewStore[resource.BackupPolicySpec, resource.BackupPolicyStatus](db, resource.KindBackupPolicy), time.Now)
 	if placer, ok := deployments.(reconcile.VolumePlacer); ok {
 		volumeReconciler.UseApps(components, envs, placer)
 	}
@@ -716,7 +718,7 @@ func enqueueComponentDeployments(g reconcile.DependentsLister, enqueue func(grap
 // cluster; a Secret's clean-up then waits, honestly not ready, until one is
 // configured. Must run before engine.Run.
 func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secrets *reconcile.SecretReconciler, platformCleaners map[resource.Kind]reconcile.CleanupFunc,
-	guards map[resource.Kind]sqlite.DeleteGuard, nodes sqlite.NodeStores, volumes reconcile.LocalVolumesFunc) {
+	guards map[resource.Kind]sqlite.DeleteGuard, nodes sqlite.NodeStores, volumes reconcile.LocalVolumesFunc) *reconcile.ApprovalReconciler {
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	// The store's delete is kind-agnostic below its type parameters, so one
 	// raw store per call serves every kind. A kind's guard is the API's
@@ -757,6 +759,7 @@ func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secr
 		}
 		return refs, nil
 	})
+	return r
 }
 
 // lister returns the engine's resync lister for one kind's store.

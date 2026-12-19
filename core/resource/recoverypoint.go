@@ -34,6 +34,9 @@ type RecoveryPointSpec struct {
 	Component   string `json:"component,omitempty"`
 	Environment string `json:"environment,omitempty"`
 	VolumeName  string `json:"volumeName,omitempty"`
+	// Policy is the BackupPolicy that made it; empty for one a person asked
+	// for. Retention only deletes those a policy made.
+	Policy string `json:"policy,omitempty"`
 }
 
 // RecoveryPointPhase is where a backup is.

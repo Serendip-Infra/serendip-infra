@@ -714,13 +714,19 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	}).Register(apiMux)
 	vaultStore := sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault).SetBus(bus).SetDeleteGuard(sqlite.BackupVaultDeleteGuard)
 	recovery := &recoveryPointsHandler{
-		points:       sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus),
+		points:       sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus).SetDeleteGuard(sqlite.RecoveryPointDeleteGuard),
+		vaultInUse:   func(ctx context.Context, id string) error { return sqlite.VaultHoldsBackups(ctx, db, id) },
 		volumes:      sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
 		vaults:       vaultStore,
 		environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment),
 		recordDenied: recordDeniedIn(db), now: time.Now,
 	}
 	recovery.Register(apiMux)
+	policyStore := sqlite.NewStore[resource.BackupPolicySpec, resource.BackupPolicyStatus](db, resource.KindBackupPolicy).SetBus(bus).SetResourceUniqueKey(resource.BackupPolicyVolume)
+	(&backupPoliciesHandler{
+		ResourceHandler: NewResourceHandler(policyStore, "backuppolicies").WithAuthorize(resource.KindBackupPolicy, recordDeniedIn(db), nil),
+		policies:        policyStore, backups: recovery, now: time.Now,
+	}).Register(apiMux)
 	(&backupVaultsHandler{
 		ResourceHandler: NewResourceHandler[resource.BackupVaultSpec, resource.BackupVaultStatus](vaultStore, "backupvaults").
 			WithServerStatus().

@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
@@ -138,6 +139,10 @@ func (r *RecoveryPointReconciler) end(ctx context.Context, p resource.RecoveryPo
 	if p.Status.StoppedDeployment != "" {
 		r.enqueue(graph.ResourceRef{Kind: resource.KindDeployment, ID: p.Status.StoppedDeployment})
 	}
+	r.enqueue(graph.ResourceRef{Kind: resource.KindVolume, ID: p.Spec.Volume}) // its BackedUp Condition
+	if p.Spec.Policy != "" {
+		r.enqueue(graph.ResourceRef{Kind: resource.KindBackupPolicy, ID: p.Spec.Policy})
+	}
 	return RequeueAfter{}
 }
 
@@ -159,6 +164,13 @@ func (b *backup) queued(ctx context.Context) error {
 			return b.waiting(ctx, ReasonWaitingForBackup, "waiting for another backup of this volume to end")
 		}
 	}
+	// Asked before the app is stopped, so it isn't down while an old backup
+	// is deleted.
+	if busy, err := b.runner.VolumeBusy(ctx, p.Spec.Volume); err != nil {
+		return err
+	} else if busy {
+		return b.waiting(ctx, ReasonWaitingForBackup, "waiting for other work on this volume's backups to end")
+	}
 	run, vol, err := b.run(ctx)
 	if err != nil {
 		return err
@@ -166,7 +178,7 @@ func (b *backup) queued(ctx context.Context) error {
 	if run.Claim == "" {
 		return r.fail(ctx, p, ReasonNothingToBackUp, "the volume has no storage yet, or its data is missing")
 	}
-	access, reason, message, err := b.access(ctx)
+	access, reason, message, err := b.r.access().read(ctx, p.Spec.Vault)
 	if err != nil {
 		return err
 	}
@@ -241,7 +253,7 @@ func stopApproval(p resource.RecoveryPoint, d resource.Deployment, env resource.
 		Metadata: resource.Metadata{ID: id.New(), Kind: resource.KindApproval, Name: "stop Deployment/" + d.Metadata.Name + " for a backup"},
 		Spec: resource.ApprovalSpec{
 			Action: resource.ApprovalAction{Verb: resource.ApprovalVerbStop, Target: resource.Scope{Kind: resource.KindDeployment, ID: d.Metadata.ID}},
-			Reason: "backup " + p.Metadata.Name + " stops the app while its files are copied",
+			Reason: stopReason(p),
 		},
 		Status: resource.ApprovalStatus{
 			Phase: resource.ApprovalExecuted, RequestedBy: by, RequestedAt: now, RequestDecision: p.Status.StopDecision,
@@ -262,6 +274,14 @@ func stopApproval(p resource.RecoveryPoint, d resource.Deployment, env resource.
 		a.Status.Conditions = append(a.Status.Conditions, c)
 	}
 	return a
+}
+
+func stopReason(p resource.RecoveryPoint) string {
+	s := "backup " + p.Metadata.Name + " stops the app while its files are copied"
+	if p.Spec.Policy != "" {
+		s += "; BackupPolicy " + p.Spec.Policy + " made it"
+	}
+	return s
 }
 
 // owners are the backup's Component and Environment; IDs alone when they're
@@ -310,10 +330,20 @@ func (b *backup) run(ctx context.Context) (BackupRun, resource.Volume, error) {
 	return run, vol, nil
 }
 
-// access reads what reaching the vault takes. reason says why it can't be
-// used.
-func (b *backup) access(ctx context.Context) (a BackupAccess, reason, message string, err error) {
-	v, err := b.r.Vaults.Get(ctx, b.p.Spec.Vault)
+// VaultAccess reads what reaching a vault takes.
+type VaultAccess struct {
+	Vaults  store.Store[resource.BackupVaultSpec, resource.BackupVaultStatus]
+	Secrets store.Store[resource.SecretSpec, resource.SecretStatus]
+	Read    SecretStrings
+}
+
+func (r *RecoveryPointReconciler) access() VaultAccess {
+	return VaultAccess{Vaults: r.Vaults, Secrets: r.Secrets, Read: r.read}
+}
+
+// read answers the access to one vault. reason says why it can't be used.
+func (r VaultAccess) read(ctx context.Context, vaultID string) (a BackupAccess, reason, message string, err error) {
+	v, err := r.Vaults.Get(ctx, vaultID)
 	if errors.Is(err, store.ErrNotFound) {
 		return a, ReasonVaultNotReady, "the backup vault is gone", nil
 	}
@@ -329,18 +359,18 @@ func (b *backup) access(ctx context.Context) (a BackupAccess, reason, message st
 		field, id string
 		to        *string
 	}{{"accessKeySecretId", s.AccessKeySecretID, &a.AccessKey}, {"secretKeySecretId", s.SecretKeySecretID, &a.SecretKey}, {"encryptionKeySecretId", s.EncryptionKeySecretID, &a.EncryptionKey}} {
-		value, rerr := b.r.read(ctx, f.id)
+		value, rerr := r.Read(ctx, f.id)
 		if errors.Is(rerr, ErrProviderNotReady) {
 			return a, "", "", rerr
 		}
 		if rerr != nil || value == "" {
-			log.Printf("reconcile: backup %s: read the vault's %s: %v", b.p.Metadata.ID, f.field, rerr)
+			log.Printf("reconcile: backup vault %s: read its %s: %v", vaultID, f.field, rerr)
 			return a, ReasonSecretUnreadable, "the vault's " + f.field + ": the Secret has no value that can be read", nil
 		}
 		*f.to = value
 	}
 	// A value changed moments ago, before the vault's own reconcile noticed.
-	key, err := b.r.keyWritten(ctx, s.EncryptionKeySecretID)
+	key, err := r.keyWritten(ctx, s.EncryptionKeySecretID)
 	if err != nil {
 		return a, "", "", err
 	}
@@ -354,7 +384,7 @@ func (b *backup) access(ctx context.Context) (a BackupAccess, reason, message st
 // backup's ID, so a pass that's cut short before the write starts no second
 // one.
 func (b *backup) start(ctx context.Context, p resource.RecoveryPoint, run BackupRun, limit time.Duration) error {
-	access, reason, message, err := b.access(ctx)
+	access, reason, message, err := b.r.access().read(ctx, p.Spec.Vault)
 	if err != nil {
 		return err
 	}
@@ -362,7 +392,9 @@ func (b *backup) start(ctx context.Context, p resource.RecoveryPoint, run Backup
 		return b.r.fail(ctx, p, reason, message)
 	}
 	run.Limit = limit
-	if err := b.runner.StartBackup(ctx, access, run); errors.Is(err, ErrBackupRefused) {
+	if err := b.runner.StartBackup(ctx, access, run); errors.Is(err, ErrVolumeBusy) {
+		return RequeueAfter{}
+	} else if errors.Is(err, ErrBackupRefused) {
 		log.Printf("reconcile: backup %s: %v", p.Metadata.ID, err)
 		return b.r.fail(ctx, p, ReasonBackupNotStarted, "the platform refused to run the backup")
 	} else if err != nil {
@@ -574,8 +606,55 @@ func BackupCleanup(provider BackupProvider) CleanupFunc {
 	}
 }
 
+// BackupForget deletes a backup from its vault once its record was deleted
+// on purpose: by a person, or by retention. A record that went with its
+// Project is BackupCleanup's, and leaves the backup in the vault (spec 032
+// item 12).
+func BackupForget(access VaultAccess, points store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus], provider BackupProvider) CleanupFunc {
+	stop := BackupCleanup(provider)
+	return func(ctx context.Context, ref resource.ApprovalRef) error {
+		runner, ok := provider.(BackupRunner)
+		if !ok {
+			return nil // it never made one
+		}
+		if err := stop(ctx, ref); err != nil {
+			return err
+		}
+		var spec resource.RecoveryPointSpec
+		if err := json.Unmarshal(ref.LastSpec, &spec); err != nil {
+			return fmt.Errorf("read where backup %s is: %w", ref.ID, err)
+		}
+		// One that's under way may have stopped its app already, and would
+		// wait for this with the app down.
+		others, err := volumePoints(ctx, points, spec.Volume)
+		if err != nil {
+			return err
+		}
+		if slices.ContainsFunc(others, underWay) {
+			return RequeueAfter{}
+		}
+		if _, err := access.Vaults.Get(ctx, spec.Vault); errors.Is(err, store.ErrNotFound) {
+			// The vault's delete waits a day for this one.
+			log.Printf("reconcile: backup %s: its vault is gone, so nothing was deleted there", ref.ID)
+			return nil
+		}
+		a, reason, message, err := access.read(ctx, spec.Vault)
+		if err != nil {
+			return err
+		}
+		if reason != "" {
+			return fmt.Errorf("delete backup %s from its vault: %s: %s", ref.ID, reason, message)
+		}
+		done, err := runner.ForgetBackup(ctx, a, spec.Volume, ref.ID)
+		if err == nil && !done {
+			return RequeueAfter{}
+		}
+		return err
+	}
+}
+
 // keyWritten is when the encryption key's Secret was last written.
-func (r *RecoveryPointReconciler) keyWritten(ctx context.Context, secretID string) (string, error) {
+func (r VaultAccess) keyWritten(ctx context.Context, secretID string) (string, error) {
 	sec, err := r.Secrets.Get(ctx, secretID)
 	if errors.Is(err, store.ErrNotFound) {
 		return "", nil

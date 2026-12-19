@@ -1,0 +1,28 @@
+21:37:04 PASS a scheduled backup begins within a resync of its time  3 s after 16:07 UTC
+21:37:13 PASS scheduled backup 1 is good  BackedUp
+21:38:05 PASS a scheduled backup begins within a resync of its time  4 s after 16:08 UTC
+21:38:14 PASS scheduled backup 2 is good  BackedUp
+21:39:05 PASS a scheduled backup begins within a resync of its time  4 s after 16:09 UTC
+21:39:14 PASS scheduled backup 3 is good  BackedUp
+21:39:15 PASS three scheduled, one by hand, all in the vault
+21:40:13 PASS keep 3 removed the oldest scheduled one, and only that
+21:40:28 PASS the delete has an Approval, decided by the policy  backup retention: BackupPolicy t010-3d2809-files keeps 3 backups, as last saved by person:admin
+21:40:29 PASS it's gone from the vault too, and the others aren't
+21:40:29 PASS nothing of the delete is left on the cluster
+21:42:05 PASS a scheduled backup begins within a resync of its time  5 s after 16:12 UTC
+21:42:08 PASS a backup to a store that's down fails  Unreachable
+21:42:08 PASS the Volume says so  the last backup failed (Unreachable): can't connect to 192.168.1.19:3900
+21:42:48 PASS the alert fires
+21:44:05 PASS a scheduled backup begins within a resync of its time  5 s after 16:14 UTC
+21:44:14 PASS the next one is good  BackedUp
+21:44:49 PASS and the Volume and the alert recover
+21:45:59 PASS no writes while nothing changes  ([20, 14, 3, 5], [20, 14, 3, 5])
+21:46:07 PASS a backup deleted by hand is deleted from the vault
+21:47:12 PASS backups of a deleted Volume stay  4 left
+21:47:14 PASS in the vault too
+21:47:14 PASS under an hour late isn't overdue  NeverBackedUp
+22:37:04 PASS an hour after its time, the backup is overdue  3604 s late: a backup was due at 2026-12-19T16:07:00Z, and no good one was made since
+22:37:48 PASS the alert fires for that too
+22:38:50 PASS once it's made, the Volume and the alert recover
+22:38:55 vault deleted: exit 0
+22:38:55 ALL PASSED

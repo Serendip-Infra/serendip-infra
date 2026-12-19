@@ -71,6 +71,7 @@ var kinds = []kind{
 	{"TopologyPlan", "topologyplans", false, "plan", []string{"list", "get"}},
 	// Spec 032: where backups go.
 	{"BackupVault", "backupvaults", false, "backup vault", nil},
+	{"BackupPolicy", "backuppolicies", false, "backup policy", nil},
 }
 
 // KindPaths maps each kind's name to its collection path, for the parity
@@ -95,7 +96,7 @@ func kindNames() []string {
 // generic kind, plus the singleton and nested kinds whose DELETE leaves an
 // Approval (the api package's singletonKinds and approvableNested).
 func approvableKinds() []string {
-	return append(kindNames(), "Heartbeat", "TemplateVersion", "IncidentComment")
+	return append(kindNames(), "Heartbeat", "TemplateVersion", "IncidentComment", "RecoveryPoint")
 }
 
 // ApprovableKinds is approvals_request's kind list, for the parity test.
@@ -525,6 +526,9 @@ var operations = func() []Operation {
 		Operation{Name: "recoverypoints_get", CLI: []string{"backup", "get"}, MCP: true,
 			Summary: "One backup: its phase, size, times, whether it's consistent, and why it failed",
 			Method:  "GET", Path: "/v1/recoverypoints/{id}", Params: []Param{id("RecoveryPoint")}, Hints: Hints{ReadOnly: true}},
+		Operation{Name: "recoverypoints_delete", CLI: []string{"backup", "delete"},
+			Summary: "Delete a backup that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval",
+			Method:  "DELETE", Path: "/v1/recoverypoints/{id}", Params: []Param{id("RecoveryPoint")}, Hints: Hints{Destructive: true, Idempotent: true}},
 		Operation{Name: "secrets_status", CLI: []string{"secrets", "status"}, MCP: true,
 			Summary: "Whether the Secrets capability is ready, whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason, and whether pods without a workload identity are kept from reaching the secrets store (podAccessRestricted). Names no Secret or value",
 			Method:  "GET", Path: "/v1/secrets/status", Hints: Hints{ReadOnly: true}},
@@ -796,6 +800,7 @@ var excluded = func() map[string]Exclusion {
 		notifySettings = "notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get"
 		infraWrites    = "infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get"
 		vaultWrites    = "a backup vault is set up by people: it names Secrets and where every app's data is sent; read through resources_list and resources_get"
+		policyWrites   = "a backup policy is saved by people: keeping fewer deletes backups, and its schedule may stop the app; read through resources_list and resources_get"
 		costWrites     = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
 	)
 	e := map[string]Exclusion{
@@ -817,6 +822,7 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/heartbeat/test":                             {MCP: platform},
 		"DELETE /v1/heartbeat":                                {MCP: platform},
 		"POST /v1/volumes/{id}/backups":                       {MCP: "an assistant has no tool that can stop an app; a person runs it, or a schedule does"},
+		"DELETE /v1/recoverypoints/{id}":                      {MCP: "a deleted backup can't be restored; an assistant asks for it with approvals_request"},
 		"POST /v1/backupvaults/{id}/key":                      {MCP: "the answer is the key every backup is encrypted with, which no MCP tool returns"},
 		"POST /v1/backupvaults/{id}/confirmkey":               {MCP: "only a person can say they saved the key"},
 	}
@@ -857,6 +863,8 @@ var excluded = func() map[string]Exclusion {
 			reason = costWrites
 		case "BackupVault":
 			reason = vaultWrites
+		case "BackupPolicy":
+			reason = policyWrites
 		}
 		for verb, r := range map[string]string{"create": "POST /v1/" + k.Path, "update": "PUT /v1/" + k.Path + "/{id}", "delete": "DELETE /v1/" + k.Path + "/{id}"} {
 			if k.has(verb) {

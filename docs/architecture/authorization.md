@@ -70,6 +70,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Log Reader | `*/read`, including logs and traces | none |
 | Node Agent (spec 031) | `serendip/nodes/agent/*`; assignable only to a `node` principal at its own Node, and the only role a node may hold | none |
 | Node Onboarding (spec 031) | `serendip/joininvitations/*`, `serendip/nodes/read` | none |
+| Backup Contributor (spec 032) | `*/read` except logs and traces, `serendip/backuppolicies/*`, `serendip/recoverypoints/write`. No deleting backups and no vault changes; using a vault also needs Reader there, and `stop` needs `serendip/deployments/write` | none |
 | Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write`; since spec 029 `serendip/incidents/investigations/write`, `/run` and `/access/action` | none |
 
 **Logs are their own action** (`serendip/components/logs/read`, spec 020):
@@ -458,7 +459,13 @@ connection. (Azure lets Contributor create vaults: Serendip is stricter.)
 | the same, with `consistency: stop` | also `serendip/deployments/write` at the Deployment, since stopping the app is a scale to zero. An AI agent, or a person acting through one, is refused |
 | `GET /v1/recoverypoints`, `…/{id}` | `serendip/recoverypoints/read`. A list holds what the caller may read |
 
-A `RecoveryPoint` has no create, update or delete route of its own yet.
+| `DELETE /v1/recoverypoints/{id}` | `serendip/recoverypoints/delete`, with an Approval. It deletes the backup from the vault too. 409 until the backup has ended. An AI agent asks for an approval |
+| `GET /v1/backuppolicies`, `…/{id}` | `serendip/backuppolicies/read` |
+| `POST /v1/backuppolicies`, `PUT …/{id}` | `serendip/backuppolicies/write` at the Volume. A person only (`personOnly`): a lower `keep` deletes backups with no one asked. Choosing a vault needs what `POST …/backups` needs there, and saving an enabled policy with `stop` needs `serendip/deployments/write` every time. Keeping fewer than the Volume has needs `serendip/recoverypoints/delete` |
+| `DELETE /v1/backuppolicies/{id}` | `serendip/backuppolicies/delete`, with an Approval. Its backups stay |
+
+A `RecoveryPoint` has no create or update route of its own. What a policy
+may do is checked when it's saved, not at each run (RP-247).
 
 ## Workload identities (spec 036)
 

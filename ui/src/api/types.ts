@@ -942,7 +942,7 @@ export interface CountCondition {
   windowMinutes: number;
 }
 export interface AlertCondition {
-  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors" | "nodeHealth";
+  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors" | "nodeHealth" | "backupHealth";
   metric?: MetricCondition;
   restarts?: CountCondition;
   logMatch?: CountCondition & { text: string };
@@ -954,6 +954,8 @@ export interface AlertCondition {
   traceErrors?: CountCondition;
   /** Spec 031: a Node (or, with no nodeId, every joined Node) unhealthy for forMinutes. */
   nodeHealth?: { nodeId?: string; forMinutes: number };
+  /** Spec 032: a volume's last backup failed or is overdue; with no volume, any of the app's. */
+  backupHealth?: { volume?: string };
 }
 
 export interface AlertRuleSpec {

@@ -205,7 +205,7 @@ func TestRemoveBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := testRun
-	other.ID = "r2"
+	other.ID, other.VolumeID = "r2", "v2"
 	if err := p.StartBackup(ctx, testTo, other); err != nil {
 		t.Fatal(err)
 	}
