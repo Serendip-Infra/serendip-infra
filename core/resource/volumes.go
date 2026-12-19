@@ -96,20 +96,22 @@ func validateVolumeOverrides(list []VolumeOverride) error {
 }
 
 // ValidateDeploymentVolumes checks a Deployment's overrides against its
-// Component's volumes: each overridden volume is declared, the secret
-// files' directory is clear of them, and a Deployment with volumes asks
-// for at most one replica, since one pod at a time may write to them.
+// Component's volumes: each overridden volume is declared, and the secret
+// files' directory is clear of them.
 func ValidateDeploymentVolumes(o DeploymentOverrides, comp ComponentSpec) error {
 	for i, v := range o.Volumes {
 		if !slices.ContainsFunc(comp.Volumes, func(c ComponentVolume) bool { return c.Name == v.Name }) {
 			return fmt.Errorf("%w: overrides.volumes[%d].name: the Component declares no volume %q", ErrValidation, i, v.Name)
 		}
 	}
+	return checkVolumesBesideSecretFiles(comp.Volumes, MergeSecretFiles(comp.SecretFiles, o.SecretFiles))
+}
+
+// ValidateVolumeReplicas refuses more than one replica for a Deployment
+// whose Component has volumes, since one pod at a time may write to them.
+func ValidateVolumeReplicas(o DeploymentOverrides, comp ComponentSpec) error {
 	if len(comp.Volumes) == 0 {
 		return nil
-	}
-	if err := checkVolumesBesideSecretFiles(comp.Volumes, MergeSecretFiles(comp.SecretFiles, o.SecretFiles)); err != nil {
-		return err
 	}
 	if n, ok := replicasOf(o.Config); ok && n > 1 {
 		return fmt.Errorf("%w: overrides.config.replicas: the Component has a volume, which one pod at a time may use, so it runs at most 1 replica", ErrValidation)

@@ -2,7 +2,10 @@ package sqlite_test
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -14,6 +17,7 @@ import (
 // volumeDeleteWorld: Project → Environment dev and Application →
 // Component web, deployed to dev with its volume "data" (spec 032).
 type volumeDeleteWorld struct {
+	db                              *sql.DB
 	projects                        *sqlite.Store[resource.ProjectSpec, resource.ProjectStatus]
 	envs                            *sqlite.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]
 	apps                            *sqlite.Store[resource.ApplicationSpec, resource.ApplicationStatus]
@@ -29,6 +33,7 @@ func newVolumeDeleteWorld(t *testing.T) *volumeDeleteWorld {
 	ctx := context.Background()
 	_, db := newTestStoreAndDB(t)
 	w := &volumeDeleteWorld{
+		db:       db,
 		projects: sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
 		envs:     sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment),
 		apps:     sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication),
@@ -138,5 +143,31 @@ func TestDelete_DeploymentKeepsItsVolume(t *testing.T) {
 		if _, err := w.volumes.Create(ctx, resource.Volume{Metadata: resource.Metadata{Name: "own"}, Spec: resource.VolumeSpec{SizeBytes: 1}}); err != nil {
 			t.Errorf("a Volume made on its own = %v", err)
 		}
+	}
+}
+
+// The guard refuses an approved delete executed later too, which runs
+// through a raw store (cmd/serendipd's registerApprovals), and its text
+// names no Deployment.
+func TestVolumeDeleteGuard_ApprovedLater(t *testing.T) {
+	ctx := context.Background()
+	w := newVolumeDeleteWorld(t)
+	del := func() error {
+		return sqlite.NewStore[json.RawMessage, json.RawMessage](w.db, resource.KindVolume).SetDeleteGuard(sqlite.VolumeDeleteGuard).
+			Delete(storetest.Approved(ctx, resource.KindVolume, w.volumeID, false), w.volumeID, false)
+	}
+	err := del()
+	used, ok := errors.AsType[*sqlite.VolumeInUseError](err)
+	if !ok || !errors.Is(err, store.ErrInUse) || used.DeploymentID != w.dp {
+		t.Fatalf("Delete of a Volume in use = %v, want a VolumeInUseError naming %s", err, w.dp)
+	}
+	if strings.Contains(err.Error(), w.dp) {
+		t.Errorf("the error's text names the Deployment: %v", err)
+	}
+	if err := w.deps.Delete(storetest.Approved(ctx, resource.KindDeployment, w.dp, false), w.dp, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := del(); err != nil {
+		t.Fatalf("Delete of an unattached Volume = %v", err)
 	}
 }

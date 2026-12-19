@@ -71,7 +71,14 @@ sets them (T005, T006, T009).
   Component, Environment, Project and Deployment, where the last keeps
   the Volume. `go test ./core/...`.
 
-## T004: API: declarations, volumes and permissions
+## T004: API: declarations, volumes and permissions ✅
+
+**Done as** (2026-12-19): `api/volumes.go` and
+`sqlite.VolumeDeleteGuard`. Tests in `api/spec032_volumes_test.go` cover
+each refusal. A refused delete names the Deployment only to a caller who
+may read it. A client's `status` on a Volume is now ignored, spec 007's
+Volumes included. The size rule's one disclosure is RP-237.
+
 
 - **Do:** admission on Components and Deployments, the replica rule, the
   Volume routes' new fields and their actions.

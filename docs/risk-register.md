@@ -6204,3 +6204,17 @@ The text below is the T013 record.
   policy-decided Approval names them, and each has its audit row.
 - **Revisit:** if a scope can ever exist outside the `resources` table,
   since the sweep would then remove live access.
+
+## RP-237 — A Component writer learns a Volume's size in an Environment they can't read
+
+- **Kind:** security. **Status:** Accepted, 2026-12-19 (spec 032 T004).
+- **What:** changing a declared volume's size is refused (422) once an
+  Environment has that Volume, and the refusal gives its current size.
+  Someone who may write the Component but not read that Deployment sees
+  the size. The Deployment itself isn't named to them.
+- **Why accepted:** the volume's name is the writer's own, and without
+  the size they can't tell what to set back.
+- **Related:** a Volume kept after an undeploy doesn't stop the Component
+  changing. The next deploy is refused until `overrides.volumes` gives
+  the size it has, or the Volume is deleted.
+- **Revisit:** if a Volume's size ever becomes sensitive.

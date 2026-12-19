@@ -466,7 +466,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	deployStore := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment).SetBus(bus)
 	// What Component and Deployment admission reads (spec 027 plan
 	// decision 7); a template's create layers its pending batch on it.
-	workloads := storedView{comps: compStore, apps: appStore, deploys: deployStore,
+	volumeStore := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).
+		SetUniqueKey(resource.VolumeKey).SetDeleteGuard(sqlite.VolumeDeleteGuard)
+	workloads := storedView{comps: compStore, apps: appStore, deploys: deployStore, vols: volumeStore,
 		existsIn: resourceExistsIn(db), ancestorsOf: workloadGraph.Ancestors}
 	comps := &ComponentHandler{
 		ResourceHandler:  NewResourceHandler[resource.ComponentSpec, resource.ComponentStatus](compStore, "components"),
@@ -635,7 +637,10 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		// The rule actions' answers show the live time too (RP-080).
 		evaluated: opts.evaluated,
 	}).register(apiMux)
-	mountResource[resource.VolumeSpec, resource.VolumeStatus](apiMux, db, bus, resource.KindVolume, "volumes")
+	// An app's Volume is made by the server (spec 032); one made here is
+	// spec 007's.
+	(&VolumeHandler{NewResourceHandler[resource.VolumeSpec, resource.VolumeStatus](volumeStore, "volumes").
+		WithServerStatus().WithServerFields(volumeServerFields)}).Register(apiMux)
 	// Not mountResource -- SecretHandler isn't the generic
 	// ResourceHandler[S,St] (its Delete and value routes need
 	// secretReconciler, not just a store.Store), and is skipped

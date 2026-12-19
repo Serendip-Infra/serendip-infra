@@ -276,8 +276,8 @@ func (h *DeploymentHandler) admit(ctx context.Context, v workloadView, d resourc
 }
 
 // coherent checks d's Environment, Component, Project, secret variables,
-// secret files and pipeline, and returns the context with the secret variables' checks
-// in its policy evidence.
+// secret files, volumes and pipeline, and returns the context with the
+// secret variables' checks in its policy evidence.
 func (h *DeploymentHandler) coherent(ctx context.Context, v workloadView, d resource.Deployment, envID string, current *resource.Deployment) (context.Context, error) {
 	var selfID string
 	var history []string
@@ -326,6 +326,9 @@ func (h *DeploymentHandler) coherent(ctx context.Context, v workloadView, d reso
 	}
 	if err := (secretFilesChecker{}).check(ctx, v, "overrides.secretFiles", d.Spec.Overrides.SecretFiles, wasFiles,
 		func(context.Context) (string, error) { return projectID, nil }); err != nil {
+		return ctx, err
+	}
+	if err := checkDeploymentVolumes(ctx, v, d, comp, envID, current); err != nil {
 		return ctx, err
 	}
 	all, err := v.deployments(ctx)

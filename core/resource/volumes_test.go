@@ -136,7 +136,11 @@ func TestValidateDeploymentVolumes(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			checkValidation(t, resource.ValidateDeploymentVolumes(tc.o, tc.comp), tc.bad)
+			err := resource.ValidateDeploymentVolumes(tc.o, tc.comp)
+			if err == nil {
+				err = resource.ValidateVolumeReplicas(tc.o, tc.comp)
+			}
+			checkValidation(t, err, tc.bad)
 		})
 	}
 }

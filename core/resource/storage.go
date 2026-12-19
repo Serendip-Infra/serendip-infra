@@ -43,8 +43,11 @@ type VolumeStatus struct {
 	Protection *VolumeProtection `json:"protection,omitempty"`
 	// SizeEnforced is false when the storage lets files grow past the
 	// size, as local storage does.
-	SizeEnforced *bool        `json:"sizeEnforced,omitempty"`
-	Usage        *VolumeUsage `json:"usage,omitempty"`
+	SizeEnforced *bool `json:"sizeEnforced,omitempty"`
+	// Expandable is true when the storage can grow the Volume in place.
+	// Nothing shrinks one.
+	Expandable bool         `json:"expandable,omitempty"`
+	Usage      *VolumeUsage `json:"usage,omitempty"`
 	// LastBackup is when the last good backup was taken. nil: never.
 	LastBackup *time.Time `json:"lastBackup,omitempty"`
 }
