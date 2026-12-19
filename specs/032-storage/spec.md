@@ -1,6 +1,8 @@
 # Spec 032: Storage for apps: volumes, backups, and a Longhorn trial
 
-Status: Draft 1, 2026-12-19. Human review required before plan.md.
+Status: Approved, 2026-12-19, with the user's three answers: Serendip's
+own backup is a separate spec straight after this one, an app's data
+stays after an undeploy, and S3 destinations come first.
 
 Epic #73, which is titled "Longhorn storage". A suitability check on
 2026-12-19 changed the order of the work, and the user agreed:
@@ -260,16 +262,13 @@ the trial passes.
 
 ## Open questions
 
-For you:
+Answered by the user on 2026-12-19:
 
-1. **Serendip's own backup.** I recommend a separate spec straight after
-   this one, before v1 GA. Including it here would make this spec much
-   larger.
-2. **Data after an undeploy** (item 4). I recommend keeping it, as Azure
-   keeps a managed disk. The catch is that unattached volumes use space
-   until someone deletes them.
-3. **NFS destinations.** Many home NAS boxes offer only NFS, and ADR 0002
-   names it. I recommend S3 first, adding NFS here only if the chosen
+1. **Serendip's own backup** gets a separate spec straight after this
+   one, before v1 GA.
+2. **Data after an undeploy** stays (item 4). Unattached volumes use
+   space until someone deletes them.
+3. **NFS destinations:** S3 first. NFS is added here only if the chosen
    tool supports it without extra host setup.
 
 For the plan:

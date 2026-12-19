@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-19 (spec 032 Draft 1 waits for review)
+Last updated: 2026-12-19 (spec 032 approved; T001 next)
 
 ## Current phase
 
@@ -25,8 +25,9 @@ a joined worker) is left to the **Node pools** spec, a proposed spec in
 the PRD, its place in the order undecided.
 
 **Now:** spec 032 (#73) on branch `spec-032` (from `upstream/main` at
-`5bf90d7`). `specs/032-storage/spec.md` is Draft 1 and waits for the
-user's review; plan.md comes after it. The user agreed on 2026-12-19 to
+`5bf90d7`). `specs/032-storage/` spec, plan and tasks are approved
+(2026-12-19): T001 next, T002 (the Longhorn trial) beside it. The L480
+part of T002 needs a day agreed with the user. The user agreed to
 app volumes and off-cluster backups first, with Longhorn only if it
 passes a trial. Bug #549 is merged (PR #551, 2026-12-19).
 - The dev `serendipd` runs bug #549's build (started by

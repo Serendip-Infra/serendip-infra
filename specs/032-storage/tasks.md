@@ -1,0 +1,181 @@
+# Tasks: Spec 032, Storage for apps
+
+Status: Approved, 2026-12-19.
+
+- **[P]** means the task can run in parallel with the task before it.
+- **[A]** means a subagent can do it.
+- Run `contract-guardian` before each commit that touches `core/` or
+  `providers/`.
+- T015 to T017 run only if the trial (T002) passes.
+
+## T001: Live checks: volumes through the platform, and the backup tool
+
+- **Do:** on `serendip-t018`, with a probe copy of the component type:
+  1. A claim on the cluster's local-path class, mounted through
+     `serendipVolumes`. The file survives a pod restart and a new
+     release.
+  2. With the property empty, the rendered Deployment is byte-identical,
+     and no live Deployment changes generation.
+  3. A running Deployment moves from `RollingUpdate` to `Recreate` and
+     back without an API refusal.
+  4. Deleting the release binding leaves the claim and its data. A new
+     binding gets them back.
+  5. The backup comparison of plan decision 7: the same 1 GB volume and a
+     throwaway S3 store outside the cluster. Record version, licence,
+     idle and peak memory, both volume types, encryption, and a restore
+     with only the bucket and key.
+- **Files:** `specs/032-storage/testdata/t001-*`, `plan.md`,
+  `docs/decisions/0031-*.md`, `docs/build-vs-adopt.md`.
+- **Verify:** every item has a testdata file with its commands and
+  output, the backup tool is chosen, and the probe objects are gone.
+
+## T002: The Longhorn trial [P]
+
+- **Do:** plan decision 13. Three Google Cloud VMs first. If every mark
+  that can be judged there passes, the idle cost and Secure Boot check on
+  the L480, on a day agreed with the user.
+- **Files:** `profiles/small-3/bench/longhorn/`.
+- **Verify:** each pass mark in the spec has a recorded result and its
+  raw evidence. `gcloud compute instances list` shows no trial VM. The
+  outcome is reported to the user.
+
+## T003: Core types, validation and the store
+
+- **Do:** plan decisions 1 and 2: the volume declaration, overrides, the
+  `Volume` fields, its unique key and its edges.
+- **Files:** `core/resource/`, `core/graph/`, `core/store/sqlite/`.
+- **Verify:** table tests for every rule. Cascade tests from the
+  Component, Environment, Project and Deployment, where the last keeps
+  the Volume. `go test ./core/...`.
+
+## T004: API: declarations, volumes and permissions
+
+- **Do:** admission on Components and Deployments, the replica rule, the
+  Volume routes' new fields and their actions.
+- **Files:** `api/`, `core/policy/`.
+- **Verify:** handler tests for each refusal (400, 403, 409, 422), and
+  `go test ./api/...`.
+
+## T005: The local provider makes app volumes
+
+- **Do:** plan decisions 4 and 6.
+- **Files:** `core/reconcile/storage.go`, `core/reconcile/volume.go`,
+  `providers/storage/localpath/`.
+- **Verify:** provider tests against the fake API server. On kind, a
+  claim binds at first use, a second pass writes nothing, and a spec 007
+  Volume still works.
+
+## T006: Mounting through the application platform
+
+- **Do:** plan decision 5, and the Deployment's storage condition.
+- **Files:** `providers/application/openchoreo/`,
+  `core/reconcile/deployment.go`.
+- **Verify:** the golden test. On kind, criteria 1 to 4, with every
+  existing Deployment's generation unchanged by the upgrade.
+
+## T007: Deletes, Approvals and node previews
+
+- **Do:** plan decisions 3 and 12.
+- **Files:** `core/reconcile/approval.go`, `approval_nodes.go`, `api/`,
+  `providers/compute/kubernetes/`.
+- **Verify:** criteria 5 to 7, including the data gone from the node's
+  disk, and a crash between the delete and the clean-up.
+
+## T008: Backup vaults and the key
+
+- **Do:** the `BackupVault` half of plan decision 8.
+- **Files:** `core/resource/backup.go`, `core/reconcile/`, `api/`,
+  `providers/backup/`.
+- **Verify:** criterion 8, with a search of the API, logs, audit log and
+  CLI output for the credentials and the key.
+
+## T009: Backups on demand, and stopping the app
+
+- **Do:** `RecoveryPoint`, the provider's backup run, and plan decision
+  10.
+- **Files:** `core/reconcile/`, `providers/backup/`,
+  `providers/application/openchoreo/`.
+- **Verify:** criterion 10, killing `serendipd` at each step. The app is
+  always running afterwards.
+
+## T010: Schedules, retention and alerts
+
+- **Do:** `BackupPolicy`, retention, the overdue check and the alert
+  signal.
+- **Files:** `core/reconcile/`, `core/resource/`, `api/`.
+- **Verify:** criteria 13 and 14, with a fake clock in unit tests and one
+  live run of each.
+
+## T011: Restore
+
+- **Do:** plan decision 9 and the `restore` verb.
+- **Files:** `core/resource/approval.go`, `core/reconcile/`, `api/`,
+  `providers/backup/`.
+- **Verify:** criteria 9 and 11, killing the restore halfway. The old
+  data is intact.
+
+## T012: CLI and MCP [P]
+
+- **Do:** every action of T004 to T011.
+- **Files:** the CLI, the MCP catalogue, `docs/architecture/cli-and-mcp.md`.
+- **Verify:** the parity test covers each new route, plus one live run of
+  each command.
+
+## T013: Console
+
+- **Do:** volumes on the Component and Deployment pages, the volume list
+  with unattached ones, vaults, policies, recovery points and restore.
+- **Files:** `ui/`.
+- **Verify:** UI tests and typecheck, and a browser walk of each flow on
+  kind with screenshots.
+
+## T014: The disaster test on kind
+
+- **Do:** criterion 12 from start to finish on a second, throwaway
+  cluster. The dev cluster isn't deleted.
+- **Files:** `specs/032-storage/testdata/t014-*`, `operations.md`.
+- **Verify:** every file's checksum matches. The wrong key reads nothing.
+
+## T015: The replicated storage package (if the trial passes)
+
+- **Do:** plan decision 14: the package, its preview, `storage:
+  replicated`, and usable space.
+- **Files:** `providers/storage/longhorn/`, `core/`, `api/`.
+- **Verify:** criteria 16 and 17 on three VMs.
+
+## T016: Host preparation by the agent (if the trial passes)
+
+- **Do:** `iscsid` and the `multipathd` exception, as an agent operation.
+- **Files:** `agent/`, `core/reconcile/`.
+- **Verify:** on a fresh Ubuntu VM, run twice: the second run changes
+  nothing.
+
+## T017: Drain and remove with replicated volumes (if the trial passes)
+
+- **Do:** move copies first, and block on a last copy.
+- **Files:** `core/reconcile/nodeleave.go`,
+  `providers/compute/kubernetes/`, `providers/storage/longhorn/`.
+- **Verify:** criterion 18 on three VMs, with the data checked after.
+
+## T018: On the L480, and the measurements
+
+- **Do:** upgrade it to this build (the user runs the root steps), then
+  criteria 1, 9, 19 and 20 there.
+- **Files:** `profiles/edge-1/bench/results/`.
+- **Verify:** figures recorded, the L480's existing Deployments not
+  restarted, and the test bed removed.
+
+## T019: Docs [A] [P]
+
+- **Do:** the docs in spec item 19, and the risk entries.
+- **Files:** `docs/`.
+- **Verify:** each doc matches the built behaviour, links resolve, and
+  `storage.md` no longer promises what isn't built.
+
+## T020: Close the spec
+
+- **Do:** `verification.md` with every criterion, the full gate, the
+  epic, `PROGRESS.md` and the PR.
+- **Files:** `specs/032-storage/`, `docs/PROGRESS.md`.
+- **Verify:** every criterion has evidence or an agreed reason, CI is
+  green, and the PR waits for the user.
