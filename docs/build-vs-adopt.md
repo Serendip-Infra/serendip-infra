@@ -85,6 +85,7 @@ Last updated: 2026-12-19.
 | OpenBao | Secrets and PKI | ADR 0009 | |
 | kgateway | Gateway | ADR 0011 | |
 | local-path provisioner | Storage (edge-1) | ADR 0002 | Longhorn at 3 nodes |
+| Longhorn | Replicated storage, optional and off by default | Spec 032 T002: missed its idle marks, kept by the user (RP-241) | A lighter replicated store, if the cost matters on real nodes |
 | restic 0.20.0 (the unmodified image, in a Job per run) | Storage (backup): app volumes to S3-compatible stores | Spec 032 T001, ADR 0031 | BSD-2-Clause. Nothing runs between backups. Serendip owns scheduling, retention, deadlines and stale locks. Files can be recovered with the standard program |
 | cert-manager | OpenChoreo dependency; since spec 036 also OpenBao's certificate, from an internal CA (`serendip-internal-ca`) | Spec 010; spec 036 plan decision 13, T005, ADR 0030 | Already installed by the application platform, so the Secrets capability now depends on it and waits for it (RP-207). Its CA key is a Secret in `serendip-system` (RP-208) |
 | WSO2 Agent Manager | AI agent identities (POC, beside Serendip) | Spec 018 | Not part of edge-1 |

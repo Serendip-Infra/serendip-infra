@@ -6261,3 +6261,20 @@ The text below is the T013 record.
   CSI driver, which the local-path volumes don't have.
 - **Revisit:** if Serendip ever offers a restart button, which must roll
   the Deployment, not delete pods; or with a CSI storage provider.
+
+## RP-241 — Longhorn is kept although it missed its idle marks
+
+- **Kind:** performance. **Status:** Accepted by the user, 2026-12-19
+  (spec 032 T002).
+- **What:** in the trial, one node of three used 506 MiB and 4.5% CPU
+  more with Longhorn installed and idle. The marks were 400 MiB and 3%.
+  Some of the memory may be the cluster's own growth
+  (`profiles/small-3/bench/longhorn/README.md`).
+- **Why accepted:** it's optional and off by default, so only a cluster
+  that installs it pays. It needs 3 nodes, so a single laptop never does.
+  In return, apps came back by themselves from 10 node losses of 10, with
+  no saved data lost.
+- **What keeps it honest:** the install preview shows the measured cost,
+  local storage stays the default, and it can be uninstalled (T015, T017).
+- **Revisit:** when T015 runs on three real nodes, or on a new Longhorn
+  version.

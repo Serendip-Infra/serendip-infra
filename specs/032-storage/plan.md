@@ -235,8 +235,10 @@ On `serendip-t018`; evidence in `testdata/t001-*`.
   passes, so a failure there saves touching it. The order is the opposite
   of the risk: a failure on the cheap bed ends the trial.
 - The pass marks are the spec's. They don't move.
+- **Outcome (2026-12-19):** it missed both idle marks on one node. The
+  user kept it anyway, as an optional package (decision 14, RP-241).
 
-### 14. If the trial passes
+### 14. The replicated storage package
 
 - Longhorn is an optional package, `replicatedstorage`, with the same
   checks as other packages, plus 3 ready nodes.
@@ -256,7 +258,7 @@ On `serendip-t018`; evidence in `testdata/t001-*`.
 - **api/**, **cmd/serendipd**, the CLI, the MCP catalogue, `ui/`.
 - **providers/storage/localpath**, **providers/application/openchoreo**,
   **providers/compute/kubernetes**, a new `providers/backup/restic`.
-- **Only if the trial passes:** `providers/storage/longhorn`, `agent/`.
+- **For replicated storage:** `providers/storage/longhorn`, `agent/`.
 
 ## Risks
 

@@ -33,19 +33,20 @@ and T005 are done** (pushed, issues closed, epic ticked). **T006 is
 done** (2026-12-19, live on kind). **T007 is written, not committed:** unit
 tests, full suite and review pass. The first half of its live test ran on
 kind (state in `D:\t032\t007-state.json`): a Project's delete waits, held
-by the pod `t007-holder`. **Left:** the user restarts `serendipd`, then
+by a finalizer on its claim. **Left:** the user restarts `serendipd`, then
 `t007-live.py after <CLI> D:/t032`, "Done as", commit, push, #558, epic.
 Node previews (criterion 7) need an enrolled Node, so their live check is
 on the L480.
 
-**T002 (the Longhorn trial) ran on 2026-12-19: it doesn't pass.** One node
-of three was over the idle marks; everything else passed. The write-up is
+**T002 (the Longhorn trial) ran on 2026-12-19: it missed its idle
+marks** on one node of three; everything else passed. The write-up is
 `profiles/small-3/bench/longhorn/README.md`. The VMs and their network are
-deleted. **The user decides** whether that ends Longhorn (dropping T015 to
-T017) and whether the L480 part runs; #553 stays open until then.
+deleted. **The user kept Longhorn** as an optional package,
+off by default (RP-241): T015 to T017 go ahead. Still open: whether the
+L480 part runs; #553 stays open until then.
 
-The user agreed to app volumes and off-cluster backups first, with
-Longhorn only if it passes. Bug #549 is merged (PR #551, 2026-12-19).
+The user agreed to app volumes and off-cluster backups first,
+then Longhorn. Bug #549 is merged (PR #551, 2026-12-19).
 - The dev `serendipd` runs T006's build (started by
   `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live

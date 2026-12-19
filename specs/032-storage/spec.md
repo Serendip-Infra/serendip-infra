@@ -203,8 +203,9 @@ storage offered at 3 or more nodes, 2 replicas, backups separate.
 
 ## Acceptance criteria
 
-Live on kind and the L480 unless stated. Criteria 16 to 18 apply only if
-the trial passes.
+Live on kind and the L480 unless stated. Criteria 16 to 18 were to
+apply only if the trial passed. It missed its idle marks, and the user
+kept Longhorn as an optional package, so they apply (2026-12-19, RP-241).
 
 1. **Files survive.** An app writes a file to its volume. The file is
    there after a pod restart, a new release and a node reboot.

@@ -8,7 +8,8 @@ laptop ones, so no speed here predicts the L480's.
 
 **Outcome: it doesn't pass.** One node was over both idle marks, and the
 marks don't move (plan decision 13). Everything else passed, two of them
-with a fix Serendip would need.
+with a fix Serendip would need. The user kept Longhorn all the same, as an
+optional package that's off by default (RP-241).
 
 | Question | Mark | Result | Evidence |
 |---|---|---|---|

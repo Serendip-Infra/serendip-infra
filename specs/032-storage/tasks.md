@@ -50,8 +50,9 @@ Status: Approved, 2026-12-19.
 three was over both idle marks (+506 MiB, +4.5% CPU). Every other mark
 passed, the uninstall only after a step by hand. Results, evidence and
 what the numbers don't settle: `profiles/small-3/bench/longhorn/`. The VMs
-are deleted. The user decides whether that ends it (T015 to T017 are then
-dropped) and whether the L480 part runs.
+are deleted. **The user's decision (2026-12-19): Longhorn stays**, as an
+optional package that's off until someone installs it (RP-241), so T015
+to T017 go ahead. Whether the L480 part runs is still open.
 
 - **Do:** plan decision 13. Three Google Cloud VMs first. If every mark
   that can be judged there passes, the idle cost and Secure Boot check on
@@ -202,21 +203,24 @@ behind in rare cases (RP-239).
 - **Files:** `specs/032-storage/testdata/t014-*`, `operations.md`.
 - **Verify:** every file's checksum matches. The wrong key reads nothing.
 
-## T015: The replicated storage package (if the trial passes)
+## T015: The replicated storage package
+
+Off by default. The preview shows the trial's highest idle cost (506 MiB
+and 4.5% CPU on a node), and it can be uninstalled.
 
 - **Do:** plan decision 14: the package, its preview, `storage:
   replicated`, and usable space.
 - **Files:** `providers/storage/longhorn/`, `core/`, `api/`.
 - **Verify:** criteria 16 and 17 on three VMs.
 
-## T016: Host preparation by the agent (if the trial passes)
+## T016: Host preparation by the agent
 
 - **Do:** `iscsid` and the `multipathd` exception, as an agent operation.
 - **Files:** `agent/`, `core/reconcile/`.
 - **Verify:** on a fresh Ubuntu VM, run twice: the second run changes
   nothing.
 
-## T017: Drain and remove with replicated volumes (if the trial passes)
+## T017: Drain and remove with replicated volumes
 
 - **Do:** move copies first, and block on a last copy.
 - **Found by the trial (T002):**
