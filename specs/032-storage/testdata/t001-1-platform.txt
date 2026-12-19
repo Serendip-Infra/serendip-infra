@@ -1,0 +1,310 @@
+T001 items 1-4: volumes through the platform. serendip-t018 (kind, K8s 1.34, OpenChoreo 1.3.1), 2026-12-19
+
+== A-C, first try: Recreate on a running app is refused (c-refused)
+  clustercomponenttype.openchoreo.dev/t032-service unchanged
+  component.openchoreo.dev/t032-probe configured
+  workload.openchoreo.dev/t032-probe configured
+  componentrelease.openchoreo.dev/t032-base created
+  componentrelease.openchoreo.dev/t032-new created
+  componentrelease.openchoreo.dev/t032-new2 created
+persistentvolumeclaim/t032-claim unchanged
+[04:11:32] A: today's type
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 created
+[04:11:32] reached: deployment exists
+[04:11:35] reached: ready on base
+  gen 1 strategy {'rollingUpdate': {'maxSurge': '25%', 'maxUnavailable': '25%'}, 'type': 'RollingUpdate'} volumes None
+[04:11:36] B: new type, no volume
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:11:37] reached: binding observed
+[04:11:38] reached: still ready
+[04:11:39] rendered Deployment BYTE-IDENTICAL (1247 bytes)
+  gen 1 strategy {'rollingUpdate': {'maxSurge': '25%', 'maxUnavailable': '25%'}, 'type': 'RollingUpdate'} volumes None
+[04:11:39] C: volume on a running RollingUpdate Deployment
+t032-claim   Pending                     standard   <unset>   4m24s
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:13:10] NOT REACHED in 90s: strategy Recreate
+  rendered: ResourcesApplied False ApplyFailed Failed to apply resources to target plane: failed to apply resource deployment-t032-probe-env-b7166194a9-2f95577d: Deployment.apps "t032-probe-env-b7166194a9-2f95577d" is invalid: spec.strategy.rollingUpdate: Forbidden: may not be specified when strategy `type` is 'Recreate'
+  binding: ConnectionsResolved True NoConnections No connections to resolve
+  binding: ResourceDependenciesReady True NoResourceDependencies No resource dependencies to resolve
+  binding: ReleaseSynced True ReleaseSynced Dataplane Release "t032-probe-env-b7166194a9" is up to date (observability release skipped: no observability resources to deploy)
+  binding: Ready False ResourceApplyFailed Failed to apply resources to target plane: failed to apply resource deployment-t032-probe-env-b7166194a9-2f95577d: Deployment.apps "t032-probe-env-b7166194a9-2f95577d" is invalid: spec.strategy.rollingUpdate: Forbidden: may not be specified when strategy `type` is 'Recreate'
+  binding: ResourcesReady False ResourceApplyFailed Failed to apply resources to target plane: failed to apply resource deployment-t032-probe-env-b7166194a9-2f95577d: Deployment.apps "t032-probe-env-b7166194a9-2f95577d" is invalid: spec.strategy.rollingUpdate: Forbidden: may not be specified when strategy `type` is 'Recreate'
+  gen 1 strategy {'rollingUpdate': {'maxSurge': '25%', 'maxUnavailable': '25%'}, 'type': 'RollingUpdate'} volumes None
+[04:13:12] reached: ready with volume
+  gen 1 strategy {'rollingUpdate': {'maxSurge': '25%', 'maxUnavailable': '25%'}, 'type': 'RollingUpdate'} volumes None
+t032-claim   Pending                     standard   <unset>   6m1s
+sh: can't create /data/f: nonexistent directory
+command terminated with exit code 1
+[04:13:13] done
+
+== C, a null inside the template is refused (c-null-refused)
+releasebinding.openchoreo.dev "t032-probe-env-b7166194a9" deleted
+[04:13:37] reached: old deployment gone
+componentrelease.openchoreo.dev "t032-base" deleted
+componentrelease.openchoreo.dev "t032-new" deleted
+componentrelease.openchoreo.dev "t032-new2" deleted
+  clustercomponenttype.openchoreo.dev/t032-service configured
+  componentrelease.openchoreo.dev/t032-base created
+  componentrelease.openchoreo.dev/t032-new created
+  componentrelease.openchoreo.dev/t032-new2 created
+[04:13:38] A/B: new type, no volume
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 created
+[04:13:38] reached: deployment exists
+[04:13:43] reached: ready
+  gen 1 strategy {'rollingUpdate': {'maxSurge': '25%', 'maxUnavailable': '25%'}, 'type': 'RollingUpdate'} volumes None
+[04:13:44] C: attach a volume to the running app
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:14:45] NOT REACHED in 60s: strategy Recreate
+  rendered: ResourcesApplied False ApplyFailed Failed to apply resources to target plane: failed to apply resource deployment-t032-probe-env-b7166194a9-2f95577d: failed to create typed patch object (dp-openchoreo-co-app-5a9fba377-env-b7166194-ae9648e7/t032-probe-env-b7166194a9-2f95577d; apps/v1, Kind=Deployment): .spec.strategy.rollingUpdate: expected map, got &{0}
+  binding: ConnectionsResolved True NoConnections No connections to resolve
+  binding: ResourceDependenciesReady True NoResourceDependencies No resource dependencies to resolve
+  binding: ReleaseSynced True ReleaseSynced Dataplane Release "t032-probe-env-b7166194a9" is up to date (observability release skipped: no observability resources to deploy)
+  binding: Ready False ResourceApplyFailed Failed to apply resources to target plane: failed to apply resource deployment-t032-probe-env-b7166194a9-2f95577d: failed to create typed patch object (dp-openchoreo-co-app-5a9fba377-env-b7166194-ae9648e7/t032-probe-env-b7166194a9-2f95577d; apps/v1, Kind=Deployment): .spec.strategy.rollingUpdate: ex
+  binding: ResourcesReady False ResourceApplyFailed Failed to apply resources to target plane: failed to apply resource deployment-t032-probe-env-b7166194a9-2f95577d: failed to create typed patch object (dp-openchoreo-co-app-5a9fba377-env-b7166194-ae9648e7/t032-probe-env-b7166194a9-2f95577d; apps/v1, Kind=Deployment): .spec.strategy.rollingUpdate: ex
+
+== Variants: field-level null (n1), provider patches the strategy first (n2)
+  componentrelease.openchoreo.dev/t032-n1 created
+  componentrelease.openchoreo.dev/t032-n1-2 created
+  componentrelease.openchoreo.dev/t032-n2 created
+  componentrelease.openchoreo.dev/t032-n2-2 created
+[04:15:11] API check: server-side apply with a JSON null, on a scratch Deployment
+deployment.apps/t032-scratch serverside-applied
+The Deployment "t032-scratch" is invalid: spec.strategy.rollingUpdate: Forbidden: may not be specified when strategy `type` is 'Recreate'
+{"rollingUpdate":{"maxSurge":"25%","maxUnavailable":"25%"},"type":"RollingUpdate"}
+deployment.apps "t032-scratch" deleted
+[04:15:12] n1: field-level null
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:15:14] reached: ready
+  gen 1 strategy {'rollingUpdate': {'maxSurge': '25%', 'maxUnavailable': '25%'}, 'type': 'RollingUpdate'} volumes None
+r-base.json r-n1.json differ: byte 455, line 1
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:15:17] REFUSED: ResourceApplyFailed|Failed to apply resources to target plane: failed to apply resource deployment-t032-probe-env-b7166194a9-2f95577d: failed to create typed patch object (dp-openchoreo-co-app-5a9fba377-env-b7166194-ae9648e7/t032-probe-env-b7166194a9-2f95577d; apps/v1, Kind=Deployment): .spec.strategy.rollingUpdate: expected map, got &{0}
+[04:15:17] n2: the provider patches the strategy first
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:15:18] strategy RollingUpdate
+[04:15:19] reached: ready
+[04:15:19] n2 byte-identical without volumes
+  gen 1 strategy {'rollingUpdate': {'maxSurge': '25%', 'maxUnavailable': '25%'}, 'type': 'RollingUpdate'} volumes None
+deployment.apps/t032-probe-env-b7166194a9-2f95577d patched
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:15:21] reached: volume in the template
+[04:15:30] reached: ready
+ResourcesProgressing|Primary workload Deployment/t032-probe-env-b7166194a9-2f95577d is progressing
+  gen 3 strategy {'type': 'Recreate'} volumes [{'name': 'vol-data', 'persistentVolumeClaim': {'claimName': 't032-claim'}}]
+[04:15:31] done
+
+== The rest of the life cycle with n2
+t032-claim   Bound   pvc-7c67647c-8b7b-4b0e-8f9a-05753df53c5c   64Mi   RWO   standard   <unset>   8m37s
+[04:15:50] reached: file written
+[04:15:50] D1: pod restart
+pod "t032-probe-env-b7166194a9-2f95577d-669bc8695f-kczvk" deleted
+[04:15:53] reached: a new pod is ready
+[04:15:54] reached: file kept
+[04:15:54] D2: new release, watching for two pods at once
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:15:58] reached: new env in the pod
+[04:15:58] reached: file kept
+  running-pod counts seen:
+       19 0 []
+      135 1 ['htcrh']
+        7 1 ['m5t8h']
+[04:16:19] E: remove the volume from the running app
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:16:20] reached: volume gone from the template
+[04:16:22] reached: ready
+  gen 5 strategy {'type': 'Recreate'} volumes None
+deployment.apps/t032-probe-env-b7166194a9-2f95577d patched
+[04:16:24] reached: ready
+  gen 6 strategy {'rollingUpdate': {'maxSurge': '25%', 'maxUnavailable': '25%'}, 'type': 'RollingUpdate'} volumes None
+t032-claim   Bound   pvc-7c67647c-8b7b-4b0e-8f9a-05753df53c5c   64Mi   RWO   standard   <unset>   9m8s
+[04:16:25] F: attach again, undeploy, deploy from nothing with the volume
+deployment.apps/t032-probe-env-b7166194a9-2f95577d patched
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 configured
+[04:16:27] reached: volume in the template
+[04:16:29] reached: ready
+[04:16:30] reached: file kept
+releasebinding.openchoreo.dev "t032-probe-env-b7166194a9" deleted
+[04:16:36] reached: deployment gone
+t032-claim   Bound   pvc-7c67647c-8b7b-4b0e-8f9a-05753df53c5c   64Mi   RWO   standard   <unset>   9m25s
+releasebinding.openchoreo.dev/t032-probe-env-b7166194a9 created
+[04:16:37] reached: deployment exists
+[04:16:40] reached: ready
+  gen 1 strategy {'type': 'Recreate'} volumes [{'name': 'vol-data', 'persistentVolumeClaim': {'claimName': 't032-claim'}}]
+[04:16:41] reached: file kept after the undeploy
+  pv pvc-7c67647c-8b7b-4b0e-8f9a-05753df53c5c hostPath Delete {"nodeSelectorTerms": [{"matchExpressions": [{"key": "kubernetes.io/hostname", "operator": "In", "values": ["serendip-t018-control-plane"]}]}]}
+[04:16:41] done
+
+== Running pods seen during the update, one line per check (count, pod)
+1 ['m5t8h']
+1 ['m5t8h']
+1 ['m5t8h']
+1 ['m5t8h']
+1 ['m5t8h']
+1 ['m5t8h']
+1 ['m5t8h']
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+0 []
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+1 ['htcrh']
+
+== Existing Deployments before and after (namespace name uid generation): identical
+dp-openchoreo-co-app-5a9fba377-env-b7166194-ae9648e7 cmp-fe063aa1da-env-b7166194a9-5a726e25 122cadd8-9115-4e15-9900-44eaa0fe6c88 6
+dp-openchoreo-co-app-e93e774cd-env-1b9c02e8-89cf9c2b cmp-2abd6ba0c4-env-1b9c02e83a-5acbc436 44da1161-ca54-4929-abbf-e26641e6080d 3
+dp-openchoreo-co-app-e93e774cd-env-a1fc739c-ff8c7698 cmp-2abd6ba0c4-env-a1fc739c62-d875acf4 6f4b42a1-0d67-4527-b8fe-84d952901401 10
+dp-openchoreo-co-app-e93e774cd-env-a1fc739c-ff8c7698 cmp-d6097b9dc0-env-a1fc739c62-3b50b4bb 3431dc61-1489-456a-adc0-b443e1226fd6 6
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd cmp-52243dd599-env-86d02a3399-c930a6a8 9cf430d6-8549-4393-acbe-343bd434ef5a 1
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd cmp-66c4eccf1f-env-86d02a3399-89eb67f4 b7c54676-302e-459f-b428-95b9d94d4664 1
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd cmp-83f54ac9ac-env-86d02a3399-c662eec4 32323bbb-b170-4080-88c4-3ae1d0d9dfa7 1
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd cmp-9aadc27e23-env-86d02a3399-31ce82e2 7dad7db1-f647-4380-9eb0-2a115e954a30 1
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd cmp-b1d71bab6b-env-86d02a3399-d54d5140 95489aeb-1b73-43d5-899d-ec006281b2d4 5
+dp-openchoreo-co-app-f833c685a-env-86d02a33-7c693ccd cmp-da924a7c39-env-86d02a3399-2044bff0 0d2a9452-e272-4573-bf7a-5067d7c69796 1

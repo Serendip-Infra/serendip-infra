@@ -1,0 +1,63 @@
+T001 item 5: the backup tools. serendip-t018 (kind, K8s 1.34, OpenChoreo 1.3.1), 2026-12-19. S3 server: Garage v2.6.0 in a container outside the cluster.
+Fixture: 998 MB, 5,008 files; other owners, a 0400 key in a 0700 folder, symlink, hard link, 200 MB sparse file, old mtime.
+
+== restic 0.20.0 in a Job (memory limit 512Mi, GOMEMLIMIT 200MiB, live app)
+  backup   exit 0, 16.4 s, peak RSS 230,164 KB, capability DAC_READ_SEARCH only, read-only mount
+  restore  exit 0,  6.1 s, peak RSS 222,348 KB, capabilities CHOWN, DAC_OVERRIDE, FOWNER
+  manifest (type, owner, mode, mtime, SHA-256, links) of the source and the restored claim:
+10020
+e001280e2fd073451d384c75da136a901669741537bd93e9e6a06633a919116b  -
+sparse blocks: 0
+[04:32:31] reached: job check ended
+  10020
+  e001280e2fd073451d384c75da136a901669741537bd93e9e6a06633a919116b  -
+  sparse blocks: 0
+  succeeded=1 seconds 22
+
+== Failure modes (60 s cut-off)
+good                   exit 0    7s  [{"time":"2026-12-19T04:31:32.152552162Z","tree":"1b07e7a4bc7a29fbd1e9d8b4469c6eec6bf749d8dcfdd39896020567b842e1f5","paths":["/data"],"hostname":"serendip","username":"root","tags":["vol-x"],"program_version":"restic 0.20.0","summary":{"backup_start":"2026-12-19T04:31:32.152552162Z","backup_e
+wrong-password         exit 12   6s  {"message_type":"exit_error","code":12,"message":"Fatal: wrong password or no key found"}
+no-repository          exit 10   4s  {"message_type":"exit_error","code":10,"message":"Fatal: repository does not exist: unable to open config file: Stat: The specified key does not exist.\nIs there a repository at the following location?\ns3:http://172.22.0.3:3900/t032/none"}
+no-bucket              exit 10   3s  {"message_type":"exit_error","code":10,"message":"Fatal: repository does not exist: unable to open config file: Stat: The specified key does not exist.\nIs there a repository at the following location?\ns3:http://172.22.0.3:3900/nobucket/x"}
+bad-secret             exit 1    4s  {"message_type":"exit_error","code":1,"message":"Fatal: unable to open config file: Stat: Access Denied.\ns3:http://172.22.0.3:3900/t032/plain"}
+bad-key-id             exit 1    4s  {"message_type":"exit_error","code":1,"message":"Fatal: unable to open config file: Stat: Access Denied.\ns3:http://172.22.0.3:3900/t032/plain"}
+unreachable            exit 124 61s  Stat(<config/>) returned error, retrying after 20.814171828s: Stat: Head "http://172.22.0.3:3999/t032/plain/config": dial tcp 172.22.0.3:3999: connect: connection refused
+
+== Without the read privilege
+[05:08:42] reached: job unpriv ended
+  exit 3
+  {"message_type":"error","error":{"message":"openfile for readdirnames failed: open /data/private: permission denied"},"during":"scan","item":"/data/private"}
+  {"message_type":"error","error":{"message":"openfile for readdirnames failed: open /data/private: permission denied"},"during":"archival","item":"/data/private"}
+  succeeded=1 seconds 4
+
+== A backup killed midway
+da0a1c98e295: Download complete
+[04:36:12] reached: the backup holds a lock
+t032-crash
+locks left: 1
+backup /s -> exit 0 : snapshot 9fe4d443 saved
+forget --keep-last 1 --prune -> exit 11 : the `unlock` command can be used to remove stale locks
+unlock -> exit 0 :
+unlock --remove-all -> exit 0 : successfully removed 1 locks
+forget --keep-last 1 --prune -> exit 0 : 1 snapshots
+check --read-data -> exit 0 : no errors were found
+
+== Restore with no cluster: the bucket, its credentials and the password
+Summary: Restored 5012 files/dirs (1.170 GiB) in 0:33
+restore exit 0
+10020
+e001280e2fd073451d384c75da136a901669741537bd93e9e6a06633a919116b  -
+sparse blocks: 409608
+
+== K8up 2.16.1 (chart 4.10.1), defaults
+t032-k8up/k8up-operator: working set 20.5 MiB, rss 17.5 MiB, cpu 2.1m
+  9 CRDs, 3 ClusterRoles. One backup of the same volume, 24 s:
+  ERROR /data/data/private during scan, ERROR /data/data/private during archival
+  "backup finished", new files 5007 (of 5008), errors 2; the Job ended Complete
+
+== VolSync 0.17.0, copyMethod Direct
+  2 CRDs, 3 ClusterRoles, AGPL-3.0. Never started a backup: the operator restarted 7 times in 29 minutes with
+  "if kind is a CRD, it should be installed before calling Start" kind VolumeSnapshot.snapshot.storage.k8s.io
+
+== Velero 1.19.0: not run
+  Its docs: hostPath volumes aren't supported (kind's are), and file-system backups use one static common key for every repository.

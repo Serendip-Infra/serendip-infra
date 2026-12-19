@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-19.
 
 ## Built (Serendip's own code)
 
@@ -85,6 +85,7 @@ Last updated: 2026-12-14.
 | OpenBao | Secrets and PKI | ADR 0009 | |
 | kgateway | Gateway | ADR 0011 | |
 | local-path provisioner | Storage (edge-1) | ADR 0002 | Longhorn at 3 nodes |
+| restic 0.20.0 (the unmodified image, in a Job per run) | Storage (backup): app volumes to S3-compatible stores | Spec 032 T001, ADR 0031 | BSD-2-Clause. Nothing runs between backups. Serendip owns scheduling, retention, deadlines and stale locks. Files can be recovered with the standard program |
 | cert-manager | OpenChoreo dependency; since spec 036 also OpenBao's certificate, from an internal CA (`serendip-internal-ca`) | Spec 010; spec 036 plan decision 13, T005, ADR 0030 | Already installed by the application platform, so the Secrets capability now depends on it and waits for it (RP-207). Its CA key is a Secret in `serendip-system` (RP-208) |
 | WSO2 Agent Manager | AI agent identities (POC, beside Serendip) | Spec 018 | Not part of edge-1 |
 | OpenChoreo's workflow plane (chart `1.3.1`, with Argo Workflows) | Builds from source (the optional `build` package) | Spec 022, ADR 0020 | Argo is a cluster component the chart brings, not a Go dependency. Installed with the minimal Argo CRDs (RP-046); they outlive removal (RP-039) |
@@ -114,6 +115,7 @@ Last updated: 2026-12-14.
 
 | What | Instead | Why | Where |
 |---|---|---|---|
+| K8up, VolSync and Velero for volume backups | restic in Serendip's own Jobs | K8up ended `Complete` after skipping a folder it couldn't read, and keeps an operator (20.5 MiB). VolSync crash-loops without the snapshot CRDs, and is AGPL-3.0. Velero's file backup refuses `hostPath` volumes and shares one static key | Spec 032 T001, ADR 0031 |
 | Backstage (OpenChoreo's portal) | Our own console | Up to 2 GiB and hundreds of Node packages, and it would call OpenChoreo's API directly, bypassing Serendip's RBAC, approvals and audit | Spec 020 |
 | OpenChoreo's API (`openchoreo-api`) as Serendip's path | The Kubernetes API, directly | A new admin credential, a second authorization layer, and extra hops; it's closed to all pods (RP-018) | Spec 020 plan decision 3, ADR 0019 |
 | OpenChoreo's `occ` CLI and MCP | Serendip's CLI and MCP | They bypass Serendip's RBAC, approvals and audit; an admin-only escape hatch is deferred | Spec 021 |

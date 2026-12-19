@@ -8,7 +8,22 @@ Status: Approved, 2026-12-19.
   `providers/`.
 - T015 to T017 run only if the trial (T002) passes.
 
-## T001: Live checks: volumes through the platform, and the backup tool
+## T001: Live checks: volumes through the platform, and the backup tool ✅
+
+**Done as** (2026-12-19, on `serendip-t018`; evidence in
+`testdata/t001-*`):
+- **Items 1, 2 and 4 hold as planned.**
+- **Item 3 failed as written:** a running app can't be switched to
+  `Recreate` by the platform. The provider patches the Deployment first,
+  and back afterwards (plan decision 5).
+- **Item 5:** restic in our own Jobs (ADR 0031). K8up reported `Complete`
+  for a backup that had skipped a folder, VolSync crash-looped without
+  the snapshot CRDs, and Velero was ruled out from its docs, not run.
+- **Not covered:** a `local` volume, since kind makes only `hostPath`
+  ones. T018 covers it on the L480. Moving between nodes is T002's.
+- **Cleaned up:** nothing is left in the cluster or on the node's disk,
+  and all 10 existing Deployments kept their generation.
+
 
 - **Do:** on `serendip-t018`, with a probe copy of the component type:
   1. A claim on the cluster's local-path class, mounted through

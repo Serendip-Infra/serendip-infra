@@ -1,7 +1,7 @@
 # Plan: Spec 032, Storage for apps
 
 Status: Approved, 2026-12-19 (the user approved the short form of this
-plan; T001 and T002 may amend decisions, marked "amended by").
+plan; amended by T001, and T002 may amend it again).
 
 Spec: `spec.md` (approved 2026-12-19). Epic #73.
 
@@ -33,6 +33,23 @@ idle costs weren't verified: T001 does that.
   kind's doesn't allow expansion.
 - The L480: `open-iscsi` installed, `iscsid` inactive, `multipathd`
   active, Secure Boot on, one disk with 83 GB free, a 1 Gb/s link.
+
+## Checked live in T001 (2026-12-19)
+
+On `serendip-t018`; evidence in `testdata/t001-*`.
+
+**Held as planned:**
+- With no volume, the new component type renders a byte-identical
+  Deployment (1,247 bytes), and no existing Deployment changed.
+- Files survive a pod restart, a new release, removing and re-adding the
+  volume, and an undeploy.
+- With `Recreate`, 161 checks during an update never saw two pods.
+
+**Changed** (decisions amended below):
+- **A running app can't be switched to `Recreate` by the platform**
+  (decision 5). Kubernetes refuses it, and no template can avoid that.
+- **The backup tool is restic, in our own Jobs** (decision 7, ADR 0031).
+- **Our own destination check, deadline and lock handling** (decision 8).
 
 ## Decisions
 
@@ -106,9 +123,18 @@ idle costs weren't verified: T001 does that.
   byte-identical to today's, proved by the golden test.
 - A release from before this spec ignores the property. The provider
   checks `releaseTakesVolumes` and reports `NeedsNewRelease`.
-- **To prove in T001:** changing a running Deployment from
-  `RollingUpdate` to `Recreate` through server-side apply. Kubernetes
-  fills in `rollingUpdate` itself and refuses it beside `Recreate`.
+- **Switching the strategy (amended by T001).** Server-side apply can't
+  move a running Deployment to `Recreate`: Kubernetes had filled in
+  `rollingUpdate`, refuses it beside `Recreate`, and treats an applied
+  `null` as absent.
+  - Before the binding gets its first volume, the provider switches the
+    live Deployment itself with a merge patch (`type: Recreate`,
+    `rollingUpdate: null`). The pods don't change until the binding does.
+  - After the last volume is removed, it patches back to `RollingUpdate`,
+    because the patch made Serendip a co-owner of the field.
+  - A new Deployment needs neither. Both steps are repeated safely.
+- The component type needs at least one endpoint, so an app with a
+  volume needs one too, as every Component does today.
 
 ### 6. Space used (spec open question 7)
 
@@ -117,18 +143,13 @@ idle costs weren't verified: T001 does that.
   no extra work. T005 picks the method; with none that is safe, the field
   stays empty and the status says "not measured".
 
-### 7. The backup tool (spec open question 4)
+### 7. The backup tool (spec open question 4; settled by T001)
 
-- T001 compares VolSync, K8up and Velero on one 1 GB volume. It's also
-  compared with running restic itself in a Job that Serendip creates, as
-  the simplest option.
-- **Must have:** works on both `local` and `hostPath` volumes; encrypts
-  before data leaves the node; restores on a new cluster from the bucket
-  and key alone; a licence we can ship; no resident pod, or one measured
-  as small.
-- **Preferred:** restic's format, so files can be recovered without
-  Serendip.
-- The choice goes in ADR 0031 and `docs/build-vs-adopt.md`.
+- restic 0.20.0, unmodified, in a Job that Serendip creates for each run
+  (ADR 0031). Nothing runs in between.
+- One repository per volume. Backups get only `DAC_READ_SEARCH`.
+- Any exit code but 0 is a failure. Code 3, files that couldn't be read,
+  is never reported as a good backup.
 - `core/` sees only a `BackupProvider` interface: `CheckVault`, `Start`,
   `Observe`, `List`, `Restore` and `DeletePoint`.
 
@@ -139,7 +160,12 @@ idle costs weren't verified: T001 does that.
   encryption key as Secret references.
   - `Ready` needs a write, read and delete of a probe object. The reasons
     are `BadCredentials`, `NoSuchBucket`, `Unreachable` and
-    `OnThisCluster`.
+    `OnThisCluster`. Serendip makes this check itself: restic can't tell a
+    missing bucket from a missing repository (T001).
+  - Every Job has a deadline, because restic retries an unreachable
+    server for minutes.
+  - A lock left by a killed Job is removed only when no Job of that
+    volume is running.
   - **The key** is made by Serendip and shown once. `keyConfirmed` is
     false until a person says it's saved, by repeating its last
     characters. No backup starts before that.
@@ -224,7 +250,7 @@ idle costs weren't verified: T001 does that.
 - **core/store/sqlite:** a migration for the Volume's unique key.
 - **api/**, **cmd/serendipd**, the CLI, the MCP catalogue, `ui/`.
 - **providers/storage/localpath**, **providers/application/openchoreo**,
-  **providers/compute/kubernetes**, a new `providers/backup/<tool>`.
+  **providers/compute/kubernetes**, a new `providers/backup/restic`.
 - **Only if the trial passes:** `providers/storage/longhorn`, `agent/`.
 
 ## Risks
