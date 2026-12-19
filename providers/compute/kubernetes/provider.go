@@ -55,11 +55,6 @@ type Config struct {
 type Provider struct {
 	client *kube.Client
 	cfg    Config
-	// evictTries bounds the eviction rounds in one pass for the pods
-	// whose disruption budget answered 429, evictWait apart: a pass waits
-	// (evictTries-1)*evictWait at most, however many pods are blocked.
-	evictTries int
-	evictWait  time.Duration
 	// The DNS check (RefreshWatchers): asked dnsTries times, dnsWait
 	// apart, as the cluster's DNS takes a moment to see a new Service;
 	// few, as the pass runs on the engine's goroutine and the runner
@@ -74,7 +69,7 @@ var _ reconcile.NodeCluster = (*Provider)(nil)
 
 // NewProvider returns a Provider over client.
 func NewProvider(client *kube.Client, cfg Config) *Provider {
-	return &Provider{client: client, cfg: cfg, evictTries: 3, evictWait: 5 * time.Second,
+	return &Provider{client: client, cfg: cfg,
 		dnsTries: 3, dnsWait: time.Second, lookup: lookupDNS, now: time.Now}
 }
 
@@ -318,7 +313,9 @@ func (p *Provider) PodsOn(ctx context.Context, name string) ([]string, error) {
 	return out, nil
 }
 
-// Evict makes one eviction pass over the machine's pods.
+// Evict makes one eviction pass over the machine's pods, asking each once:
+// a pod its disruption budget holds is asked again on the caller's next
+// pass. Waiting here would hold up every other reconcile.
 func (p *Provider) Evict(ctx context.Context, name string, acknowledged []string) ([]reconcile.PodRef, error) {
 	local, err := p.LocalVolumes(ctx, name)
 	if err != nil {
@@ -332,7 +329,7 @@ func (p *Provider) Evict(ctx context.Context, name string, acknowledged []string
 	if err != nil {
 		return nil, fmt.Errorf("list pods on %s: %w", name, err)
 	}
-	var remaining, blocked []reconcile.PodRef
+	var remaining, asked []reconcile.PodRef
 	for _, pod := range pods {
 		var spec podSpec
 		var st podStatus
@@ -354,45 +351,27 @@ func (p *Provider) Evict(ctx context.Context, name string, acknowledged []string
 		case vol != "":
 			ref.Reason, ref.Message = reconcile.PodLocalVolume, "uses volume "+vol+" on this machine's disk"
 		default:
-			blocked = append(blocked, ref)
+			asked = append(asked, ref)
 			continue
 		}
 		remaining = append(remaining, ref)
 	}
-	// Ask each to leave; those its disruption budget holds are asked
-	// again together, after one wait per round.
-	for round := 1; len(blocked) > 0; round++ {
-		if round > 1 {
-			t := time.NewTimer(p.evictWait)
-			select {
-			case <-ctx.Done():
-				t.Stop()
-				return sortPods(append(remaining, blocked...)), ctx.Err()
-			case <-t.C:
-			}
+	for i, ref := range asked {
+		out, msg, err := p.evict(ctx, ref)
+		if err != nil {
+			return sortPods(append(remaining, asked[i:]...)), err
 		}
-		var again []reconcile.PodRef
-		for i, ref := range blocked {
-			out, msg, err := p.evict(ctx, ref)
-			if err != nil {
-				return sortPods(append(remaining, blocked[i:]...)), err
-			}
-			switch {
-			case out == evictGone:
-			case out == evictLeaving:
-				ref.Reason, ref.Message = reconcile.PodTerminating, "asked to leave"
-				remaining = append(remaining, ref)
-			case out == evictBudget && round < p.evictTries:
-				again = append(again, ref)
-			case out == evictBudget:
-				ref.Reason, ref.Message = reconcile.PodDisruptionBudget, msg
-				remaining = append(remaining, ref)
-			default:
-				ref.Reason, ref.Message = reconcile.PodEvictionRefused, msg
-				remaining = append(remaining, ref)
-			}
+		switch out {
+		case evictGone:
+			continue
+		case evictLeaving:
+			ref.Reason, ref.Message = reconcile.PodTerminating, "asked to leave"
+		case evictBudget:
+			ref.Reason, ref.Message = reconcile.PodDisruptionBudget, msg
+		default:
+			ref.Reason, ref.Message = reconcile.PodEvictionRefused, msg
 		}
-		blocked = again
+		remaining = append(remaining, ref)
 	}
 	return sortPods(remaining), nil
 }

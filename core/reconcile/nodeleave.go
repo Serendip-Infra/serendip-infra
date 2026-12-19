@@ -52,6 +52,19 @@ const (
 	leaveRecheck = 10 * time.Second
 )
 
+// writeReserve is the part of a pass kept back from a long call to the
+// cluster to write its result: without it a slow cluster would leave a
+// drain that never ends.
+const writeReserve = 3 * time.Second
+
+// reserveWrite is ctx, ending writeReserve sooner.
+func reserveWrite(ctx context.Context) (context.Context, context.CancelFunc) {
+	if d, ok := ctx.Deadline(); ok {
+		return context.WithDeadline(ctx, d.Add(-writeReserve))
+	}
+	return context.WithCancel(ctx)
+}
+
 // Reasons for the Drained and Removed conditions.
 const (
 	ReasonLeaveInProgress = "InProgress"
@@ -156,7 +169,9 @@ func (r *NodeReconciler) evictPass(ctx context.Context, n resource.Node, acknowl
 		return nil, true, false, nil
 	}
 	if !pass.evicted {
-		pass.remaining, pass.evictErr = r.cluster.Evict(ctx, m.Name, acknowledged)
+		ectx, cancel := reserveWrite(ctx)
+		pass.remaining, pass.evictErr = r.cluster.Evict(ectx, m.Name, acknowledged)
+		cancel()
 		pass.evicted = true
 	}
 	if err := pass.evictErr; err != nil {
@@ -545,7 +560,9 @@ func (r *TopologyReconciler) planDrain(ctx context.Context, w resource.Node, res
 	if c := findCondition(w.Status.Conditions, resource.NodeConditionSchedulable); c == nil || c.Status != resource.ConditionFalse {
 		return r.waitFor(res.StartedAt, "the cluster hasn't cordoned %s yet", w.Metadata.Name), false, nil
 	}
-	remaining, err := r.c.Cluster.Evict(ctx, w.Status.ClusterName, nil)
+	ectx, cancel := reserveWrite(ctx)
+	defer cancel()
+	remaining, err := r.c.Cluster.Evict(ectx, w.Status.ClusterName, nil)
 	if err != nil {
 		return stepOutcome{}, false, clusterErr(err)
 	}

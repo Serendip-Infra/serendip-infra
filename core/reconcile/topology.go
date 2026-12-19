@@ -1083,7 +1083,9 @@ func (r *TopologyReconciler) refresh(ctx context.Context, p *resource.TopologyPl
 		}
 		machines++
 	}
-	rf, err := r.c.Cluster.RefreshWatchers(ctx, since)
+	rctx, cancel := reserveWrite(ctx)
+	defer cancel()
+	rf, err := r.c.Cluster.RefreshWatchers(rctx, since)
 	if err != nil {
 		return stepOutcome{}, clusterErr(err)
 	}

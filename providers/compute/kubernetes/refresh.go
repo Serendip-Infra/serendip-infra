@@ -301,6 +301,9 @@ func (p *Provider) dnsCheck(ctx context.Context) (reconcile.DNSCheck, string) {
 	// be reached from here (skipped) or it answers wrongly (not resolved).
 	known := "kubernetes.default.svc." + clusterDomain
 	if found, err := p.lookup(ctx, spec.ClusterIP, known); !found {
+		if ctx.Err() != nil { // this pass ran out of time, which says nothing about the DNS
+			return reconcile.DNSNotResolved, "the DNS check was cut short: " + ctx.Err().Error()
+		}
 		if unreachable(err) {
 			return reconcile.DNSUnreachable, "the DNS check was skipped: the cluster's DNS can't be asked from this server (" + errText(err) + ")"
 		}
@@ -315,7 +318,12 @@ func (p *Provider) dnsCheck(ctx context.Context) (reconcile.DNSCheck, string) {
 		Spec:     canary}); err != nil {
 		return reconcile.DNSNotResolved, "a Service made now couldn't be made: " + err.Error()
 	}
-	defer p.removeCanaries(context.WithoutCancel(ctx), services)
+	defer func() {
+		// Even when ctx has ended, but not for long.
+		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		p.removeCanaries(rctx, services)
+	}()
 	host := name + "." + systemNamespace + ".svc." + clusterDomain
 	var last error
 	for try := range p.dnsTries {
