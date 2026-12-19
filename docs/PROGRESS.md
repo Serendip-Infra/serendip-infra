@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-19 (bug #549: PR #551 open, waits on the user)
+Last updated: 2026-12-19 (spec 032 Draft 1 waits for review)
 
 ## Current phase
 
@@ -24,11 +24,12 @@ small-3 (PR #531) and 037 (PR #532) merged on 2026-12-12. F7 (promoting
 a joined worker) is left to the **Node pools** spec, a proposed spec in
 the PRD, its place in the order undecided.
 
-**Now:** bug #549 is fixed and live-checked on branch
-`fix-assignments-at-deleted-scopes` (from `upstream/main` at `8aa3ef4`).
-PR #551 (`Closes #549`) is open from the Yasindu007 fork;
-merge it as serendipinfra on the user's yes. Spec 032 Longhorn (#73) comes after it.
-- The dev `serendipd` runs this branch's build (started by
+**Now:** spec 032 (#73) on branch `spec-032` (from `upstream/main` at
+`5bf90d7`). `specs/032-storage/spec.md` is Draft 1 and waits for the
+user's review; plan.md comes after it. The user agreed on 2026-12-19 to
+app volumes and off-cluster backups first, with Longhorn only if it
+passes a trial. Bug #549 is merged (PR #551, 2026-12-19).
+- The dev `serendipd` runs bug #549's build (started by
   `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
   check (Project t549, cascade) is in `D:\t549`. The CLI in
@@ -100,12 +101,8 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.
 
-**Bug #549** (the user, 2026-12-14): done on its branch, 2026-12-19.
-`Store.Delete` removes the role assignments at anything it removes
-(audited, in its Approval, not in the reviewed radius, as in Azure);
-`SweepAssignmentsAtMissingScopes` runs at startup; RP-235/236 logged;
-`contract-guardian` passed (its findings fixed). Still to do: the L480
-gets the sweep when it next runs a build from `main`.
+**Bug #549:** merged 2026-12-19 (PR #551, `5bf90d7`); RP-235, RP-236.
+The L480 gets the startup sweep when it next runs a build from `main`.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
