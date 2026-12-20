@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 032 T001 to T019 done; T020 next)
+Last updated: 2026-12-20 (spec 032 done; its PR merges once CI is green)
 
 ## Current phase
 
@@ -24,36 +24,16 @@ small-3 (PR #531) and 037 (PR #532) merged on 2026-12-12. F7 (promoting
 a joined worker) is left to the **Node pools** spec, a proposed spec in
 the PRD, its place in the order undecided.
 
-**Now:** spec 032 (#73) on branch `spec-032` (from `upstream/main` at
-`5bf90d7`). `specs/032-storage/` spec, plan and tasks are approved
-(2026-12-19); task issues #552 to #571. **T001 is done:** backups use
-restic in our own Jobs (ADR 0031), and the provider must switch a
-running app to `Recreate` itself (plan decision 5). **T003, T004
-and T005 are done** (pushed, issues closed, epic ticked). **T006 is
-done** (2026-12-19, live on kind). **T007 is done** (2026-12-19, live on
-kind, a crash between delete and clean-up included). Its node previews
-(criterion 7) are checked live in T018, on the L480. **T008 is done**
-(2026-12-19, live on kind against Garage). **T009 is done**
-(2026-12-19, live on kind, `serendipd` killed at each step).
-**T010 is done** (2026-12-19, live on kind, the overdue hour included).
-**T011 is done** (2026-12-19, live on kind, the copy and `serendipd`
-killed halfway). **T012 is done** (2026-12-20, all 23 storage commands
-live on kind). **T013 is done** (2026-12-20, the console's Volumes pages,
-every flow walked on kind; its node previews are left to T018). **T014 is done**
-(2026-12-20, criterion 12 live on kind: a new install got every file back
-from the vault; `serendip backup vault search` was built for it). **T015 is
-done** (2026-12-20, the replicated storage package, criteria 16 and 17 live on
-three cloud VMs, which are deleted). **T016 is done** (2026-12-20, the agent
-prepares a node for replicated storage, through a topology plan a person
-applies; live on one fresh VM, since deleted). **T017 is done** (2026-12-20, drain and remove
-move volumes' copies first; criterion 18 live on three cloud VMs, which are
-deleted; T016's plan ran from start to finish there). **T018 is done** (2026-12-20, on the L480: upgrade,
-idle cost, 1 GB backup and restore, reboot, drain preview). **T019 is done**
-(2026-12-20, the docs; it also fixed cost insights for apps' volumes, with unit
-tests only: the dev build and the L480 don't have the fix, RP-152). **Next:
-T020** (close the spec; README's "Status" still stops at spec 030). RP-269 (an app reads `DeployFailed` for
-up to 17 minutes after a reboot, OpenChoreo's retry delay) is bug #573.
-The cloud bed's scripts are in `D:\t017`
+**Now:** spec 032 (#73) is done on branch `spec-032`: T001 to T020, criteria
+1 to 21 PASS (`specs/032-storage/verification.md`, which also lists what has
+unit tests only). **The user said to merge its PR once CI is green**
+(2026-12-20): as `serendipinfra`, with a merge commit, then check #73 closed. **Next after the
+merge:** bugs #572 and #573 are open, and Serendip's own backup is to be a
+separate spec straight after this one (the user, 2026-12-19). It has no number
+or epic yet, so ask where it goes against 033.
+
+The dev build and the L480 don't have T019's fix to cost insights (RP-152),
+which has unit tests only. The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
 
@@ -62,15 +42,6 @@ The cloud bed's scripts are in `D:\t017`
 retry fails until someone uninstalls it. Optional packages recover by
 themselves (RP-045). Bug #572, to be fixed outside this spec.
 
-**T002 (the Longhorn trial) ran on 2026-12-19: it missed its idle
-marks** on one node of three; everything else passed. The write-up is
-`profiles/small-3/bench/longhorn/README.md`. The VMs and their network are
-deleted. **The user kept Longhorn** as an optional package,
-off by default (RP-241): T015 to T017 go ahead. The L480 part is
-skipped and T002 is done (#553).
-
-The user agreed to app volumes and off-cluster backups first,
-then Longhorn. Bug #549 is merged (PR #551, 2026-12-19).
 - The dev `serendipd` runs T018's build (`a4b3398`), console included
   (2026-12-20). If `scripts/dev-up.ps1` fails right after the kind container
   started, run it again: it stops if the API server doesn't answer yet.
@@ -165,6 +136,10 @@ auth login`).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
+- **032 Storage for apps** (#73): the PR from `spec-032`. Criteria 1–21 PASS
+  (kind, the L480, Google Cloud). ADR 0031 (restic in our own Jobs); RP-237
+  to RP-270. Longhorn missed its idle marks and stays as an optional package,
+  off by default (the user's decision, RP-241).
 - **036 Workload identity** (#382): PR #550 merged 2026-12-14 by
   `serendipinfra` (`8aa3ef4`, merge commit). Criteria 1–16 PASS (kind,
   the L480 for 4 and 12–16, K3s + Cilium in a container for T012).

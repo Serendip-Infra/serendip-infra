@@ -24,10 +24,11 @@ application platform, builds, observability) on hardware you own.
 
 ## Status
 
-Pre-v1. Specs 001–029 are done: the proof of concept (001–022), then the
-optional observability package, alerts, networking, secrets reaching
-workloads, templates, Incidents and AI diagnosis. Spec 030, cost and
-delivery insights, is in progress. What's left for v1 is on the
+Pre-v1. Specs 001–032, 036 and 037 are done: the proof of concept
+(001–022), then the optional observability package, alerts, networking,
+secrets reaching workloads, templates, Incidents, AI diagnosis, cost and
+delivery insights, clusters of several nodes, workload identity, and
+volumes with backups for apps. What's left for v1 is on the
 [roadmap board](https://github.com/orgs/Serendip-Infra/projects/2) under
 the **v1 GA** milestone. Footprint numbers come from a simulated T470
 and, since 2026-11-28, from real hardware: a ThinkPad L480

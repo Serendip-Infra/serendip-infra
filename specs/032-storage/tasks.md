@@ -563,7 +563,13 @@ of them against the code and closed the gaps.
 - **Verify:** each doc matches the built behaviour, links resolve, and
   `storage.md` no longer promises what isn't built.
 
-## T020: Close the spec
+## T020: Close the spec ✅
+
+**Done as** (2026-12-20): `verification.md` points each of the 21 criteria to
+its evidence, and lists what has unit tests only. All 21 pass; criterion 15
+asks for the trial's results, not for a pass. The full gate passes. The README's
+"Status" had stopped at spec 030. The user said to
+merge the PR once CI is green.
 
 - **Do:** `verification.md` with every criterion, the full gate, the
   epic, `PROGRESS.md` and the PR.
