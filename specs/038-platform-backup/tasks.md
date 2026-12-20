@@ -131,6 +131,25 @@ makes SQLite answer that code with a full database, not a really full disk.
 - **Verify:** tests for each exit code and a Job killed at each step. On kind,
   a backup without its `host` part is never listed.
 
+**Done as** (2026-12-20, on `serendip-t018` with services and an S3 store of
+its own): `PlatformBackupRunner`, `PlatformRestorer` and `VaultMarker` in
+`core/reconcile/platformrunner.go`. The live check is `platform_live_test.go`.
+- **A whole backup:** ready in 5 to 8 s with nothing stopped, the copy took
+  0.3 s, and it came back with every checksum, owner and mode. What had been
+  added to the volumes since was gone.
+- **Never listed:** one whose `host` part wasn't written, and ones with a Job
+  killed while waiting and while uploading. The next backup worked after each.
+- **The `host` part's Job starts first,** since it makes the repository. Two
+  that make it at once could leave one that neither opens.
+- **Reading back** is one waiting Job that commands run in, so listing takes
+  6 s. It writes nothing to the vault, not even a lock.
+- **Found in review and fixed:** a slow node could make an upload look
+  started when it wasn't. A host part sent twice could be uploaded half
+  written. A `host` upload that missed files left a backup that was listed.
+- **For T007:** give `PlatformRun.Limit` time for the image pull, the copy and
+  the uploads together. Compare the files `FillPlatformPart` answers with the
+  manifest (T012).
+
 ## T007: The backup reconciler
 
 - **Do:** plan decisions 1, 2 and 4, with the Approval and the outage

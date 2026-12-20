@@ -65,7 +65,7 @@ func (p *Provider) StartRestore(ctx context.Context, a reconcile.BackupAccess, r
 	}
 	meta := kubernetes.ObjectMeta{Name: name, Namespace: run.Place, Labels: map[string]string{
 		"app.kubernetes.io/managed-by": "serendip", restoreLabel: run.ID, intoLabel: run.VolumeID, volumeLabel: run.SourceVolume}}
-	if err := p.applyAccess(ctx, a, meta, run.SourceVolume); err != nil {
+	if err := p.applyAccess(ctx, a, meta, volumeFolder(run.SourceVolume)); err != nil {
 		return err
 	}
 	spec, err := json.Marshal(restoreSpec(a, run, meta.Labels))

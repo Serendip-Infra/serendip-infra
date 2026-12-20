@@ -136,7 +136,7 @@ func (p *Provider) StartSearch(ctx context.Context, a reconcile.BackupAccess, id
 		return 0, fmt.Errorf("restic: read the search's Job: %w", err)
 	}
 	// With no volume the Secret's repository is the folder of them all.
-	return skipped, p.startOwn(ctx, a, name, "", "search", searchScript, id,
+	return skipped, p.startOwn(ctx, a, name, volumeFolder(""), "search", searchScript, id,
 		[]object{{"name": "SERENDIP_VOLUMES", "value": strings.Join(volumes, " ")}}, map[string]string{searchLabel: id})
 }
 

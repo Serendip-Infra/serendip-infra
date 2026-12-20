@@ -292,6 +292,8 @@ purpose), **Closed** (fixed).
 | RP-269 | After a reboot, a running app can read as DeployFailed for 17 minutes | Correctness (upstream, OpenChoreo 1.3.1) | Open, bug #573 | Spec 032 T018, 2026-12-20 |
 | RP-270 | The availability report calls storage local even with replicated volumes | Honesty of status | Accepted | Spec 032 T019, 2026-12-20 |
 | RP-271 | The store's write-ahead log grows while a platform backup copies the store | Performance | Accepted | Spec 038 T003, 2026-12-20 |
+| RP-272 | Two new installs can both take the same vault's owner mark | Correctness | Accepted | Spec 038 T006, 2026-12-20 |
+| RP-273 | A platform backup's Jobs hold the services' volumes until the upload ends | Availability | Accepted | Spec 038 T006, 2026-12-20 |
 
 ---
 
@@ -6707,3 +6709,26 @@ The text below is the T013 record.
 - **Why accepted:** writes aren't held up (the slowest took 8 ms), and a
   97 MB store is copied in about 0.45 s. The log is used again afterwards.
 - **Revisit:** if a store takes many seconds to copy.
+
+## RP-272 — Two new installs can both take the same vault's owner mark
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-20 (spec 038 T006).
+- **What:** the mark is read, then written. Two installs that make their
+  first platform backup in the same vault within the same moment can both
+  find it free.
+- **Why accepted:** the mark is read back after it's written, and before each
+  later backup, so the one that lost stops at its next backup. Each install
+  has its own repository in the vault, so neither damages the other's.
+- **Revisit:** if a conditional write (`If-None-Match`) can be relied on in
+  every store that Serendip supports.
+
+## RP-273 — A platform backup's Jobs hold the services' volumes until the upload ends
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-20 (spec 038 T006).
+- **What:** each Job keeps its service's volumes mounted until its part is
+  uploaded. If the service started again on another machine, it would wait
+  for the volume until then.
+- **Why accepted:** the platform's own volumes are local to one machine
+  (RP-270), so the service always comes back there. A part whose volumes are
+  used on two machines is refused before anything is stopped.
+- **Revisit:** when platform services can use replicated storage.

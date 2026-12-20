@@ -62,11 +62,18 @@ func (f *fakeCluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(map[string]any{"items": items})
 			return
 		}
-		key, value, _ := strings.Cut(r.URL.Query().Get("labelSelector"), "=")
+		matches := func(o kubernetes.Object) bool {
+			for want := range strings.SplitSeq(r.URL.Query().Get("labelSelector"), ",") {
+				if key, value, _ := strings.Cut(want, "="); o.Metadata.Labels[key] != value {
+					return false
+				}
+			}
+			return true
+		}
 		kind := path[strings.LastIndex(path, "/")+1:]
 		items := []kubernetes.Object{}
 		for p, o := range f.objects {
-			if strings.Contains(p, "/"+kind+"/") && o.Metadata.Labels[key] == value {
+			if strings.Contains(p, "/"+kind+"/") && matches(o) {
 				items = append(items, o)
 			}
 		}
