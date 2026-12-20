@@ -509,7 +509,27 @@ deleted:
   `providers/compute/kubernetes/`, `providers/storage/longhorn/`.
 - **Verify:** criterion 18 on three VMs, with the data checked after.
 
-## T018: On the L480, and the measurements
+## T018: On the L480, and the measurements ✅
+
+**Done as** (2026-12-20): the L480 runs this build (`e2db813`), agent
+included. `testdata/t018-live.py`, `.log`; the figures are in
+`profiles/edge-1/bench/results/2026-12-20-spec032-l480/`.
+- **Criterion 1** holds over a pod restart, a new release and a reboot.
+- **Criterion 7:** an AI assistant's drain request waited, and its preview
+  named the Component, both Environments and the last backup. It was rejected.
+  A remove of the L480 is refused because it's the primary; one that names an
+  app's volume ran on T017's workers.
+- **Criterion 9:** 1 GB in 2,011 files backed up in 156 s and restored in 149 s,
+  every checksum matching. The Job's own memory was at most 210 MiB.
+- **Criterion 19:** `serendipd` idles 1.2 MiB above `main`. With no schedule,
+  nothing new runs.
+- **Criterion 20:** the upgrade changed no workload, pod or claim. No app had a
+  volume before it.
+- **Found:** after a reboot a running app can say `DeployFailed` for 17 minutes.
+  It's OpenChoreo's retry delay, not storage (RP-269).
+- **Accepted:** RP-268. RP-251 now has the L480's figure.
+- **For T020:** the raw idle samples were deleted by mistake before they were
+  copied. The printed figures were kept.
 
 - **Do:** upgrade it to this build (the user runs the root steps), then
   criteria 1, 9, 19 and 20 there, and criterion 7's previews without

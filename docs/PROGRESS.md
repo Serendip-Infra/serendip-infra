@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 032 T001 to T017 done; T018 next)
+Last updated: 2026-12-20 (spec 032 T001 to T018 done; T019 next)
 
 ## Current phase
 
@@ -47,9 +47,11 @@ three cloud VMs, which are deleted). **T016 is done** (2026-12-20, the agent
 prepares a node for replicated storage, through a topology plan a person
 applies; live on one fresh VM, since deleted). **T017 is done** (2026-12-20, drain and remove
 move volumes' copies first; criterion 18 live on three cloud VMs, which are
-deleted; T016's plan ran from start to finish there). **Next: T018**, on the
-L480: the user runs the root steps, so agree a time first. The notes of T006
-to T017 have what it needs. The cloud bed's scripts are in `D:\t017`
+deleted; T016's plan ran from start to finish there). **T018 is done** (2026-12-20, on the L480: upgrade,
+idle cost, 1 GB backup and restore, reboot, drain preview). **Next: T019**
+(docs), then T020 (close the spec). RP-269 (an app reads `DeployFailed` for
+up to 17 minutes after a reboot, OpenChoreo's retry delay) is open.
+The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
 
@@ -103,8 +105,8 @@ D:/t028/hook/recv.py D:/t028/evidence/webhook.log`, port 8765) for the
 on the L480 runs the CLI with an API key; `D:\t028\mcp_call.py` calls
 MCP tools; `D:\t028\update*.sh` are the sudo scripts used. The two
 VirtualBox VMs (`serendip-vm1-amd` `.12`, `serendip-vm2-intel` `.31`,
-DHCP reservations) froze twice (Hyper-V underneath). The L480 now runs
-spec 036's build, which has T028's F7–F11 fixes; its cluster-init drop-in stays 0600 until `sudo chmod
+DHCP reservations) froze twice (Hyper-V underneath). The L480's build
+has T028's F7–F11 fixes; its cluster-init drop-in stays 0600 until `sudo chmod
 644 /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`.
 
 `gh`'s active account is serendipinfra: switch to Yasindu007 only to
@@ -121,9 +123,12 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-14):** runs `spec-036`'s build (16aac6b plus
-  T014's figures, sha256 `c237ced3…`, since 2026-12-13 22:23 UTC), alone
-  on a one-member etcd. OpenBao serves TLS; the workload audit is off;
+- **L480 state (2026-12-20):** runs `spec-032`'s build (`e2db813`, sha256
+  `fae85e10…`, agent `50fc7493…`), alone on a one-member etcd. The store,
+  `serendipd` and agent from before are in
+  `~/old-serendip-2026-12-20-t018/`. T018's bed is gone, but for the image
+  `t011-writer:1` in K3s and `/root/t018-root.sh` (both need `sudo`).
+  OpenBao serves TLS; the workload audit is off;
   the `secretfiles` package is removed (its two CRDs stay); T014's bed
   (Project t036l) is deleted. Backups: spec 037's binary and the store in
   `~/old-serendip-2026-12-13-t036/`, earlier ones in
@@ -143,7 +148,7 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   at once and copy work to C:. Consider checking the drive's health.
 
 **Bug #549:** merged 2026-12-19 (PR #551, `5bf90d7`); RP-235, RP-236.
-The L480 gets the startup sweep when it next runs a build from `main`.
+The L480 has the startup sweep since T018.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup

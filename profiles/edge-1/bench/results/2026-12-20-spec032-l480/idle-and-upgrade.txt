@@ -1,0 +1,45 @@
+# As printed on the L480 at the end of the run. The samples and snapshots behind it weren't kept.
+serendip-agent: OK
+serendipd.main: OK
+serendipd.spec032: OK
+writer.tar: OK
+2026-12-20T07:48:12Z 1. image
+docker.io/library/t011 writer:1         	saved
+application/vnd.oci.image.index.v1+json sha256:57a2f068b148c3434158d7a660146423bd12c7b2088879c650da2d34ba248c48
+Importing	elapsed: 0.5 s	total:   0.0 B	(0.0 B/s)
+2026-12-20T07:48:12Z 2. what must not change
+2026-12-20T07:48:13Z 3. stopping serendipd, backup to /home/serendip/old-serendip-2026-12-20-t018
+2026-12-20T07:48:13Z idle run main-1
+2026-12-20T08:03:14Z idle run spec032-1
+2026-12-20T08:18:16Z idle run main-2
+2026-12-20T08:33:17Z idle run spec032-2
+2026-12-20T08:48:18Z 4. the new serendipd
+2026-12-20T08:48:38Z serendipd is active, agent active
+2026-12-20T08:48:38Z 5. waiting for reboot-please
+2026-12-20T07:48:13Z started main-1 pid 232479
+2026-12-20T08:03:14Z sampled main-1, pods 30
+2026-12-20T08:03:15Z started spec032-1 pid 233354
+2026-12-20T08:18:15Z sampled spec032-1, pods 30
+2026-12-20T08:18:16Z started main-2 pid 233999
+2026-12-20T08:33:16Z sampled main-2, pods 30
+2026-12-20T08:33:17Z started spec032-2 pid 234812
+2026-12-20T08:48:18Z sampled spec032-2, pods 30
+
+== main-1 min 38.2 med 38.7 max 39.3 MiB n=20 cpu 337 509 172
+Rss:               39464 kB Pss_File:          26012 kB Anonymous:         13448 kB
+== spec032-1 min 39.2 med 39.9 max 40.2 MiB n=20 cpu 408 619 211
+Rss:               40756 kB Pss_File:          26584 kB Anonymous:         14168 kB
+== main-2 min 38.2 med 38.6 max 39.2 MiB n=20 cpu 406 602 196
+Rss:               39344 kB Pss_File:          26004 kB Anonymous:         13336 kB
+== spec032-2 min 39.5 med 39.8 max 40.7 MiB n=20 cpu 348 525 177
+Rss:               40656 kB Pss_File:          26636 kB Anonymous:         14016 kB
+--- before vs main-1
+same
+--- before vs spec032-1
+same
+--- before vs main-2
+same
+--- before vs spec032-2
+same
+--- before vs after
+same

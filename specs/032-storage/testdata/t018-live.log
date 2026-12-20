@@ -1,0 +1,40 @@
+(first try: NOT REACHED in 600 s: the app found its files whole. The app had the default 0.1 core to hash 1 GB; it got 2)
+09:08:53 PASS an app with 1 GB in 2,011 files serves
+09:08:53 DONE bed
+09:09:02 PASS criterion 1: the files survive a pod restart
+09:09:34 PASS criterion 1: the files survive a new release
+09:09:34 DONE files
+09:09:34 PASS a remove is refused  serendip: conflict: remove refused: serendip-l480 runs Serendip's control plane (the primary); it can't be removed
+09:09:34 PASS the node is still Joined
+09:09:34 DONE refused
+09:14:39 PASS the vault is Ready and its key confirmed
+09:14:39 DONE vault
+09:17:22 PASS the backup's cost was sampled  {'serendipd_rss_mib': 42.4, 'peak_mib': 512, 'anon_mib': 210, 'cpu_s': 153.8, 'samples': 275}
+09:17:22 PASS criterion 9: a good backup of 1 GB  1020 MB, 156 s from asking
+09:17:34 the app was back 168 s after the backup was asked for
+09:17:35 DONE backup
+09:20:05 PASS the restore's cost was sampled  {'serendipd_rss_mib': 42.9, 'peak_mib': 520, 'anon_mib': 185, 'cpu_s': 65.2, 'samples': 225}
+09:20:05 PASS the restore Succeeded  the app runs with the restored files
+09:20:05 a new volume, from asking to an app that serves: 149 s
+09:20:12 PASS criterion 9: every file's checksum matches  2011
+09:20:12 PASS the list of checksums is the original's
+09:20:12 DONE restore
+09:20:08 PASS the assistant's request is recorded and Pending  agent:serendip-mcp/01900000-0000-7000-8000-000000000030
+09:20:08 DONE drain
+09:20:15 PASS the drain waits for a person
+09:20:15 [{"id": "01a292bd-ffde-792e-acc2-d68bdc49162a", "volume": "pvc-17241911-9c59-45e9-87e1-7d9574431bc5", "name": "data", "component": {"id": "01a292b5-89da-7d25-ad77-00453ded87ad", "name": "writer"}, "environment": {"id": "01a292b5-89af-7250-8c90-8b6e2e72fb2c", "name": "copy"}}, {"id": "01a292b5-8a73-78b0-81d9-262f4fe68edc", "volume": "pvc-577bcf8c-6282-4950-afc4-a4546494dd66", "name": "data", "component": {"id": "01a292b5-89da-7d25-ad77-00453ded87ad", "name": "writer"}, "environment": {"id": "01a292b5-8999-75a3-91d2-8ac9625d0c38", "name": "live"}, "lastBackup": "2026-12-20T09:14:48.253977635Z"}]
+09:20:15 PASS its preview names the Component, both Environments and the last backup
+09:20:15 PASS rejected: the node was never cordoned or drained  Rejected
+09:20:15 DONE preview
+09:20:30 DONE ready-to-reboot
+09:21:25 PASS the machine rebooted
+NOT REACHED in 600 s: the app is Ready  (RP-269; run again once the platform had retried)
+09:39:09 PASS the machine rebooted
+09:39:10 PASS criterion 1: the files survive a node reboot
+09:39:10 DONE rebooted
+09:39:26 PASS no volume is left
+09:39:26 PASS no claim's storage is left
+09:39:26 PASS the app and its storage are gone
+09:39:26 DONE end
+09:39:27 PASS the vault and its Secrets are gone
+09:39:27 DONE unvault

@@ -6401,10 +6401,13 @@ The text below is the T013 record.
 - **What:** each resync (30 s) reads all RecoveryPoints once per policy and
   once per app volume. Reading 1,000 took 15 ms on the dev machine. Ten
   volumes that keep 30 backups cost about 0.3% of one core, and ten that
-  keep 365 about 4%. The T470 is slower and wasn't measured.
+  keep 365 about 4%.
+- **Measured on the L480** (2026-12-20, T018, `BenchmarkRecoveryPoints`):
+  13.8 ms for 1,000 and 1.3 ms for 100, with 4.3 MB allocated for 1,000.
+  The T470 wasn't measured.
 - **Why accepted:** the usual case is small, and the store filters every
   list in Go.
-- **Revisit:** in T018's numbers on the L480, or above about 1,000 backups:
+- **Revisit:** above about 1,000 backups:
   an index on the volume's ID, as Approvals have on their target.
 
 ## RP-252 — An app with several volumes can't restore one while its node is down
@@ -6589,3 +6592,41 @@ The text below is the T013 record.
   with that copy still moves it or stops. Longhorn's offline rebuilding
   setting would attach such volumes by itself, which wasn't tried.
 - **Revisit:** if unattached volumes are kept for long: try that setting.
+
+## RP-268 — A backup keeps a core busy while it runs
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-20 (spec 032 T018).
+- **What:** on the L480 a first backup of 1 GB used 154 s of CPU in 156 s:
+  about one of its 8 threads. The Job asks for 50m and has no CPU limit, so
+  it takes what's free. With `stop`, the app was away for up to 168 s. A
+  restore of the same files used 65 s of CPU. Only random data was measured,
+  and only a first backup: later ones copy just what changed.
+  - **A first `stop` backup must fit in 30 minutes,** after which it's
+    abandoned and the app starts again. At the L480's pace that's about
+    11 GB (an estimate from that one run). A `live` one has 6 hours.
+- **Why accepted:** its small request gives apps the CPU first when they
+  compete, and a limit would only make the outage of a `stop` backup longer.
+  For a larger volume, a first `live` backup copies most of it, and the
+  `stop` ones after it only what changed.
+- **Revisit:** if someone's `stop` backup runs out of time, if a T470 (4 threads) slows down noticeably during its
+  backups, or several volumes share one schedule.
+
+## RP-269 — After a reboot, a running app can read as DeployFailed for 17 minutes
+
+- **Kind:** correctness (upstream, OpenChoreo 1.3.1). **Status:** Open,
+  2026-12-20 (spec 032 T018).
+- **What:** on the L480, OpenChoreo's controller started 7 s before its
+  data-plane agent had connected. Three of six releases failed about 95 times
+  each in those seconds ("no agents found for plane"), and each failure
+  doubles the wait for the next try, up to 1,000 s. So they weren't tried
+  again until 09:38:55, though the agent was there from 09:22:17. The other
+  three, which had failed 9 times, recovered at once.
+  - Until then both apps said `DeployFailed` while they ran and served. A
+    rule on an app's readiness could fire, and a deploy to them would wait.
+  - It isn't about volumes: any app can be hit, by chance.
+- **Mitigation:** none yet; it ends by itself. Restarting OpenChoreo's
+  `controller-manager` should end it at once, as the waits are in its
+  memory (not tried).
+- **Revisit:** on an OpenChoreo upgrade, and before v1 GA: report it
+  upstream, or have Serendip make such a release be tried again once the
+  agent is connected.

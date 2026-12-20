@@ -1,0 +1,17 @@
+# The platform's releases after the reboot (09:21 UTC), as printed.
+p-app-a0fc049dfc-env-5bf33d42a4-a90bb39e 98 failures 2026-12-20T09:22:10Z to 2026-12-20T09:22:15Z
+cmp-0281c9bfee-env-424efbc240 97 failures 2026-12-20T09:22:10Z to 2026-12-20T09:22:15Z
+cmp-0281c9bfee-env-5bf33d42a4 93 failures 2026-12-20T09:22:10Z to 2026-12-20T09:22:15Z
+cmp-be13c5a065-env-5741cec4b2 9 failures 2026-12-20T09:22:15Z to 2026-12-20T09:22:16Z
+p-app-6795d29620-env-5741cec4b2-f6503fd9 9 failures 2026-12-20T09:22:15Z to 2026-12-20T09:22:16Z
+p-app-a0fc049dfc-env-424efbc240-edc4fad0 9 failures 2026-12-20T09:22:15Z to 2026-12-20T09:22:16Z
+09:20:30 DONE ready-to-reboot
+09:21:25 PASS the machine rebooted
+09:32:03 releases not applied: 3
+09:38:58 releases not applied: 0
+cmp-0281c9bfee-env-424efbc240 [('True', '2026-12-20T09:38:56Z')]
+cmp-0281c9bfee-env-5bf33d42a4 [('True', '2026-12-20T09:38:55Z')]
+cmp-be13c5a065-env-5741cec4b2 [('True', '2026-12-20T09:22:17Z')]
+p-app-6795d29620-env-5741cec4b2-f6503fd9 [('True', '2026-12-20T09:22:17Z')]
+p-app-a0fc049dfc-env-424efbc240-edc4fad0 [('True', '2026-12-20T09:22:18Z')]
+p-app-a0fc049dfc-env-5bf33d42a4-a90bb39e [('True', '2026-12-20T09:38:55Z')]

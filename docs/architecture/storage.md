@@ -205,6 +205,12 @@ deadline of 30 minutes. It needs nothing from the backup for that, so a
 crash of `serendipd` at any step only delays it until `serendipd` runs
 again (RP-245). Until then a change to the Deployment waits.
 
+**How long it takes:** on the L480, over a 100 Mb/s link, a first `stop`
+backup of 1 GB took 156 s, and the app was away for up to 168 s. At that
+pace about 11 GB fits in the 30 minutes (an estimate). For a larger volume,
+make the first backup `live`, which has 6 hours: later ones copy only what
+changed (RP-268).
+
 A copy that the cluster refuses, or doesn't get going in 5 minutes, has
 failed (`NotStarted`), so a stopped app doesn't wait out the 30 minutes.
 A backup whose Job has disappeared has failed (`Lost`). It's never run a
