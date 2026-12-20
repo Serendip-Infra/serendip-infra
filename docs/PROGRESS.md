@@ -50,7 +50,7 @@ move volumes' copies first; criterion 18 live on three cloud VMs, which are
 deleted; T016's plan ran from start to finish there). **T018 is done** (2026-12-20, on the L480: upgrade,
 idle cost, 1 GB backup and restore, reboot, drain preview). **Next: T019**
 (docs), then T020 (close the spec). RP-269 (an app reads `DeployFailed` for
-up to 17 minutes after a reboot, OpenChoreo's retry delay) is open.
+up to 17 minutes after a reboot, OpenChoreo's retry delay) is bug #573.
 The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
@@ -69,10 +69,10 @@ skipped and T002 is done (#553).
 
 The user agreed to app volumes and off-cluster backups first,
 then Longhorn. Bug #549 is merged (PR #551, 2026-12-19).
-- The dev `serendipd` runs T011's build, so its console is old until
-  `scripts/dev-up.ps1 -Restart -BuildUI` (T012 changed only the CLI and the
-  catalogue, which its `/mcp` uses; started by
-  `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
+- The dev `serendipd` runs T018's build (`a4b3398`), console included
+  (2026-12-20). If `scripts/dev-up.ps1` fails right after the kind container
+  started, run it again: it stops if the API server doesn't answer yet.
+  Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
   check (Project t549, cascade) is in `D:\t549`. The CLI in
   `~\.serendip-t018\bin` is old; T012's, signed in, is

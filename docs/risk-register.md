@@ -6614,7 +6614,7 @@ The text below is the T013 record.
 ## RP-269 — After a reboot, a running app can read as DeployFailed for 17 minutes
 
 - **Kind:** correctness (upstream, OpenChoreo 1.3.1). **Status:** Open,
-  2026-12-20 (spec 032 T018).
+  bug #573, 2026-12-20 (spec 032 T018).
 - **What:** on the L480, OpenChoreo's controller started 7 s before its
   data-plane agent had connected. Three of six releases failed about 95 times
   each in those seconds ("no agents found for plane"), and each failure
