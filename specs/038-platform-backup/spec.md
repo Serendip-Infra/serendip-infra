@@ -1,8 +1,9 @@
 # Spec 038: Backing up Serendip itself
 
-Status: Draft, 2026-12-20. Waiting for the user's review.
+Status: Approved, 2026-12-20, with the recommendation taken on each of open
+questions 1 to 5.
 
-Epic: none yet (opened when this spec is approved). The user asked for it on
+Epic: opened with the tasks, once the plan is approved. The user asked for it on
 2026-12-19 as a separate spec straight after spec 032, so it comes before 033
 (Setup wizard).
 
@@ -173,7 +174,8 @@ Live on kind unless stated.
 
 ## Open questions
 
-For the user, each with a recommendation:
+Decided by the user on 2026-12-20: the recommendation on all five, including
+question 5's departure from constitution 7 until spec 033 is built.
 
 1. **The cluster's own datastore: leave it out?** Recommended: yes. Making the
    cluster again from Serendip's store also works on different hardware, and a

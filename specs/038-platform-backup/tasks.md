@@ -1,0 +1,183 @@
+# Tasks: Spec 038, Backing up Serendip itself
+
+Status: Approved, 2026-12-20, with `plan.md`.
+
+- **[P]** means the task can run in parallel with the task before it.
+- **[A]** means a subagent can do it.
+- Run `contract-guardian` before each commit that touches `core/` or
+  `providers/`.
+- Destructive live checks use a throwaway kind cluster, never `serendip-t018`
+  or the L480.
+
+## T001: Live checks: does it come back, and how long is the stop
+
+- **Do:** on a throwaway kind cluster, by hand:
+  1. An app with a volume, one with a Secret, and one built from source. Delete
+     the cluster, keep only the store file and OpenBao's and ThunderID's
+     files, and start Serendip on a new cluster. List what comes back by
+     itself and what doesn't.
+  2. OpenBao's folder copied after a stop, and after a seal, during constant
+     writes, 20 times each. Every copy opens elsewhere with the old key, and
+     every value matches.
+  3. ThunderID's three volumes put under a new install. The old password, the
+     IDs and a token signed before all work.
+  4. The time from stop to serving again, for each service and both together.
+  5. Whether a built image's release can be used again after a rebuild.
+- **Files:** `specs/038-platform-backup/testdata/t001-*`, `plan.md`,
+  `docs/decisions/0032-*.md`, `docs/build-vs-adopt.md`.
+- **Verify:** each item has a testdata file with commands and output. The plan
+  states the stop method, its limit and the image rule. If item 1 fails in a
+  way the plan doesn't cover, stop and report to the user.
+
+## T002: Core types, validation and the store
+
+- **Do:** plan decision 5's resources and migration 0016: the singleton
+  policy, the recovery point, the paused state, the kit's versions and the
+  vault mark held. The vault's delete guard.
+- **Files:** `core/resource/`, `core/store/sqlite/`.
+- **Verify:** table tests for every rule, a migration test from 0015, and
+  `go test ./core/...`.
+
+## T003: Copying the store [P]
+
+- **Do:** `sqlite.Snapshot` with `VACUUM INTO` on its own connection, an
+  integrity check and a checksum. A clear error when the disk is full.
+- **Files:** `core/store/sqlite/snapshot.go`.
+- **Verify:** a test copies during constant paired writes, and each copy is
+  consistent. A failed copy leaves no file.
+
+## T004: Streaming exec [P]
+
+- **Do:** plan decision 3: input of a known length, and output to a writer
+  with no 1 MiB limit.
+- **Files:** `providers/kubernetes/`.
+- **Verify:** tests against the fake server, with a cut connection and a short
+  input. On kind, 200 MB goes in and comes out with the same checksum.
+
+## T005: Secrets and Identity hand over their state
+
+- **Do:** `StateKeeper` in core, and both providers' stop, start and volume
+  list. Automatic unsealing pauses. Setup undoes a stop left over.
+- **Files:** `core/reconcile/`, `providers/secrets/openbao/state.go`,
+  `providers/identity/thunderid/state.go`.
+- **Verify:** provider tests. On kind, stop and start each 10 times. A
+  `serendipd` killed while they're stopped starts them when it's back.
+
+## T006: The platform runs in the backup provider
+
+- **Do:** plan decisions 1 to 3: the waiting copy Jobs, the upload, the
+  manifest last, reading a manifest, fetching, forgetting, and the owner mark.
+- **Files:** `providers/backup/restic/`, `core/reconcile/backuprunner.go`.
+- **Verify:** tests for each exit code and a Job killed at each step. On kind,
+  a backup without its `host` part is never listed.
+
+## T007: The backup reconciler
+
+- **Do:** plan decisions 1, 2 and 4, with the Approval and the outage
+  recorded.
+- **Files:** `core/reconcile/platformbackup.go`, `cmd/serendipd/`,
+  `core/reconcile/CLAUDE.md`.
+- **Verify:** criteria 1 and 2 live (20 backups under constant writes), and
+  criterion 3's apps keep answering. `serendipd` killed at each step leaves
+  both services up and no good-looking partial backup.
+
+## T008: Schedule, retention, status and alerts
+
+- **Do:** plan decision 12 but for the permissions, reusing spec 032's
+  schedule and retention code.
+- **Files:** `core/reconcile/`, `core/resource/alerting.go`, `core/topology/`,
+  `api/availability_handler.go`.
+- **Verify:** criterion 12 live, with "never backed up" shown on a new install.
+
+## T009: API, the recovery kit and permissions
+
+- **Do:** the routes, plan decision 6, and the new actions.
+- **Files:** `api/`, `core/policy/`.
+- **Verify:** tests for each refusal (401, 403, 409, 422). Criterion 14: a
+  Contributor at `/` and an AI assistant are refused and audited. A changed
+  store key makes the kit out of date.
+
+## T010: CLI and MCP [P] [A]
+
+- **Do:** `serendip platform-backup …`, and the status for MCP.
+- **Files:** `cmd/serendip/`, `api/catalog/`, `docs/cli-and-mcp.md`.
+- **Verify:** the catalogue parity test, and each command run on kind.
+
+## T011: Preparing a restored store
+
+- **Do:** plan decision 10, the new install ID and the paused mark, in one
+  transaction. Version checks.
+- **Files:** `core/store/sqlite/restoreprep.go`.
+- **Verify:** a table test per row of decision 10. A newer schema is refused
+  with the file unchanged. Running it twice changes nothing more.
+
+## T012: The restore command
+
+- **Do:** plan decision 8, with the journal and the running check.
+- **Files:** `cmd/serendipd/restore.go`, `main.go`, `providers/`.
+- **Verify:** criteria 5, 6, 9 and 10 live on kind, cut short after each of
+  the 8 steps and run again.
+
+## T013: Paused, the review and the resume
+
+- **Do:** plan decisions 9 and 11.
+- **Files:** `cmd/serendipd/main.go`, `api/`, `core/reconcile/`.
+- **Verify:** criteria 7 and 8 live. A test goes through every write route and
+  finds each one refused while paused. Over 30 minutes paused, nothing
+  changes but the platform services.
+
+## T014: Apps after a resume
+
+- **Do:** the volumes' choices, and images built again (T001's rule).
+- **Files:** `core/reconcile/`, `api/`.
+- **Verify:** on kind, an app with a restored volume, one set to start empty,
+  one left for later and one built from source each end as chosen. A source
+  that's gone is named.
+
+## T015: The old install steps back
+
+- **Do:** plan decision 7 for platform and apps' backups and deletes.
+- **Files:** `core/reconcile/`, `providers/backup/restic/`.
+- **Verify:** criterion 11 live: the vault's object list is the same before
+  and after the old install runs for an hour with schedules due.
+
+## T016: Console
+
+- **Do:** the platform backup page (status, schedule, kit, backups), the
+  paused banner and the review. The outage is shown before the schedule is
+  turned on.
+- **Files:** `ui/`.
+- **Verify:** `pnpm -C ui test` and the build pass. Each page is checked in a
+  browser on kind, in light and dark.
+
+## T017: Docs [P] [A]
+
+- **Do:** spec item 15. One recovery procedure replaces "Restoring onto a new
+  cluster". Risk entries from RP-271 on, including the plan's risks.
+- **Files:** `docs/`.
+- **Verify:** T018 follows the procedure as written, with no other help.
+
+## T018: The disaster test
+
+- **Do:** criterion 4 in full on kind, then criterion 16: a backup from kind
+  restored onto K3s on a throwaway Google Cloud VM, test data only.
+- **Files:** `specs/038-platform-backup/testdata/t018-*`.
+- **Verify:** criteria 4, 13 and 16 pass, with the logs, audit log and API
+  answers searched for every test secret. The VM is deleted.
+
+## T019: The L480 and the idle cost
+
+- **Do:** criterion 15 on a day agreed with the user, who runs the `sudo`
+  steps and picks the vault. Criterion 17 against `main`.
+- **Files:** `specs/038-platform-backup/testdata/t019-*`,
+  `profiles/edge-1/bench/results/`.
+- **Verify:** time, memory, size and outage are recorded, and the idle memory
+  is within a few MiB of `main`'s. Nothing from it is restored.
+
+## T020: Close the spec
+
+- **Do:** review of the whole diff (`contract-guardian`, `go-reviewer`),
+  `verification.md`, `docs/PROGRESS.md`, the epic's body and the PR.
+- **Files:** `specs/038-platform-backup/`, `docs/`.
+- **Verify:** criteria 1 to 18 each have evidence. CI is green. The merge
+  waits for the user's permission.
