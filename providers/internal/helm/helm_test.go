@@ -93,6 +93,9 @@ func TestIsBusy(t *testing.T) {
 	if !IsBusy(busy, errors.New("exit status 1")) {
 		t.Error("a locked release isn't busy")
 	}
+	if !IsBusy([]byte(`Error: UPGRADE FAILED: "rel" has no deployed releases`), errors.New("exit status 1")) {
+		t.Error("a release whose uninstall was cut short isn't busy")
+	}
 	if IsBusy(busy, nil) || IsBusy([]byte("Error: timed out"), errors.New("exit status 1")) {
 		t.Error("busy without a lock")
 	}
@@ -107,6 +110,7 @@ func TestRecoverPending(t *testing.T) {
 		status, want, cmd string
 	}{
 		{"pending-install", "uninstalled the unfinished install", "uninstall"},
+		{"uninstalling", Uninstalled, "uninstall"},
 		{"pending-upgrade", "rolled the unfinished upgrade back", "rollback"},
 		{"pending-rollback", "rolled the unfinished rollback back", "rollback"},
 		{"deployed", "", ""},
@@ -138,5 +142,51 @@ func TestRecoverPending(t *testing.T) {
 	failing := func(context.Context, ...string) ([]byte, error) { return nil, errors.New("exit status 1") }
 	if _, err := RecoverPending(context.Background(), failing, "rel", "ns", "5m"); err == nil {
 		t.Error("an unreadable status is no error")
+	}
+}
+
+// Install recovers a locked release once and installs it again; any other
+// failure is returned as it is.
+func TestInstall(t *testing.T) {
+	busy := errors.New("exit status 1: " + Busy)
+	other := errors.New("exit status 1: timed out")
+	for _, tc := range []struct {
+		name     string
+		installs []error // each install's answer, in order
+		status   string
+		recover  error // the uninstall's or rollback's answer
+		ran      string
+		err      string
+	}{
+		{"installs", []error{nil}, "", nil, "upgrade", ""},
+		{"another failure", []error{other}, "", nil, "upgrade", "timed out"},
+		{"a locked first install", []error{busy, nil}, "pending-install", nil, "upgrade status uninstall upgrade", ""},
+		{"a locked upgrade", []error{busy, nil}, "pending-upgrade", nil, "upgrade status rollback upgrade", ""},
+		{"the recovery fails", []error{busy}, "pending-install", errors.New("uninstall broke"), "upgrade status uninstall", "uninstall broke"},
+		{"locked again", []error{busy, busy}, "pending-install", nil, "upgrade status uninstall upgrade", Busy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran []string
+			installs := tc.installs
+			run := func(_ context.Context, args ...string) ([]byte, error) {
+				ran = append(ran, args[0])
+				switch args[0] {
+				case "upgrade":
+					err := installs[0]
+					installs = installs[1:]
+					return nil, err
+				case "status":
+					return []byte(`{"info":{"status":"` + tc.status + `"}}`), nil
+				}
+				return nil, tc.recover
+			}
+			err := Install(context.Background(), run, "rel", "ns", "5m", "upgrade", "--install", "rel")
+			if got := strings.Join(ran, " "); got != tc.ran {
+				t.Errorf("ran %q, want %q", got, tc.ran)
+			}
+			if tc.err == "" && err != nil || tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)) {
+				t.Errorf("Install = %v, want %q", err, tc.err)
+			}
+		})
 	}
 }

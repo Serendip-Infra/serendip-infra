@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,8 +14,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
+	"github.com/serendip-infra/serendip-infra/providers/internal/helm"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
@@ -25,6 +29,8 @@ type fakeAPI struct {
 	creates   int
 	applies   map[string][]kubernetes.Object
 	readiness int // status the proxied /health/readiness answers
+	pods      int // pods listed; each list shows one fewer next time
+	log       []string
 }
 
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -35,7 +41,20 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.Method {
+	case http.MethodDelete:
+		f.log = append(f.log, "delete "+r.URL.String())
+		if _, ok := f.objects[r.URL.Path]; !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		delete(f.objects, r.URL.Path)
 	case http.MethodGet:
+		if r.URL.Path == podsPath {
+			f.log = append(f.log, fmt.Sprintf("pods %d", f.pods))
+			json.NewEncoder(w).Encode(map[string]any{"items": make([]kubernetes.Object, f.pods)})
+			f.pods = max(0, f.pods-1)
+			return
+		}
 		obj, ok := f.objects[r.URL.Path]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
@@ -220,6 +239,93 @@ func TestDeployerEnsure(t *testing.T) {
 	}
 	if _, ok := f.objects[adminSecretPath]; !ok {
 		t.Error("admin secret not created before install")
+	}
+}
+
+// A first install that a stopped serendipd left locked starts over: the
+// setup job goes before the uninstall, and the pods are gone before the new
+// install, which makes their volumes again. An unfinished upgrade is rolled
+// back and waits for no pod (bug #572).
+func TestDeployerEnsure_RecoversALockedRelease(t *testing.T) {
+	defer func(p, d time.Duration) { podsGonePoll, podsGoneTimeout = p, d }(podsGonePoll, podsGoneTimeout)
+	podsGonePoll, podsGoneTimeout = time.Millisecond, 5*time.Second
+	del := "delete " + setupJobPath + "?propagationPolicy=Background"
+	for _, tc := range []struct {
+		status string
+		want   []string
+	}{
+		{"pending-install", []string{"pods 2", "status", "upgrade", del, "status", "uninstall", "pods 1", "pods 0", "upgrade"}},
+		{"uninstalling", []string{"pods 2", "status", "upgrade", del, "status", "uninstall", "pods 1", "pods 0", "upgrade"}},
+		{"pending-upgrade", []string{"pods 2", "status", "upgrade", del, "status", "rollback", "upgrade"}},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			f, client := newFake(t)
+			f.pods = 2
+			if tc.status == "pending-install" {
+				f.objects[setupJobPath] = kubernetes.Object{Kind: "Job"}
+			}
+			held := true
+			d := &Deployer{client: client, run: func(_ context.Context, args ...string) ([]byte, error) {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				f.log = append(f.log, args[0])
+				switch args[0] {
+				case "status":
+					return []byte(`{"info":{"status":"` + tc.status + `"}}`), nil
+				case "uninstall", "rollback":
+					held = false
+				case "upgrade":
+					if held {
+						return nil, errors.New("exit status 1: " + helm.Busy)
+					}
+				}
+				return nil, nil
+			}}
+			if err := d.Ensure(t.Context(), "http://identity.localhost:30080"); err != nil {
+				t.Fatalf("Ensure: %v", err)
+			}
+			if !slices.Equal(f.log, tc.want) {
+				t.Errorf("did %q, want %q", f.log, tc.want)
+			}
+		})
+	}
+
+	// Stopped right after the uninstall: no release, and a pod still leaving.
+	f, client := newFake(t)
+	f.pods = 1
+	d := &Deployer{client: client, run: func(_ context.Context, args ...string) ([]byte, error) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.log = append(f.log, args[0])
+		if args[0] == "status" {
+			return []byte("Error: release: not found"), errors.New("exit status 1")
+		}
+		return nil, nil
+	}}
+	if err := d.Ensure(t.Context(), "http://identity.localhost:30080"); err != nil {
+		t.Fatalf("Ensure: %v", err)
+	}
+	if want := []string{"pods 1", "status", "pods 0", "upgrade"}; !slices.Equal(f.log, want) {
+		t.Errorf("after a lost release: did %q, want %q", f.log, want)
+	}
+
+	// Pods that stay stop the install, or it would never be seeded.
+	f, client = newFake(t)
+	f.pods = 1000
+	podsGoneTimeout = 20 * time.Millisecond
+	installs := 0
+	d = &Deployer{client: client, run: func(_ context.Context, args ...string) ([]byte, error) {
+		switch args[0] {
+		case "upgrade":
+			installs++
+			return nil, errors.New("exit status 1: " + helm.Busy)
+		case "status":
+			return []byte(`{"info":{"status":"pending-install"}}`), nil
+		}
+		return nil, nil
+	}}
+	if err := d.Ensure(t.Context(), "http://identity.localhost:30080"); err == nil || !strings.Contains(err.Error(), "pods are still there") || installs != 1 {
+		t.Errorf("Ensure with pods that stay = %v after %d installs", err, installs)
 	}
 }
 

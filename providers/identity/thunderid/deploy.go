@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/providers/internal/helm"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
@@ -65,16 +66,102 @@ func (d *Deployer) Ensure(ctx context.Context, issuer string) error {
 	if err := f.Close(); err != nil {
 		return fmt.Errorf("thunderid: values file: %w", err)
 	}
-	if _, err := d.run(ctx,
+	if err := d.install(ctx,
 		"upgrade", "--install", Release, Chart,
 		"--version", ChartVersion,
 		"--namespace", Namespace,
 		"-f", f.Name(),
-		"--wait", "--timeout", "5m",
+		"--wait", "--timeout", helmTimeout,
 	); err != nil {
 		return fmt.Errorf("thunderid: install: %w", err)
 	}
 	return nil
+}
+
+const (
+	helmTimeout = "5m"
+	// setupJobPath is the chart's one-time seeding job, a pre-install hook
+	// that Helm deletes only once it has succeeded.
+	setupJobPath = "/apis/batch/v1/namespaces/" + Namespace + "/jobs/" + Release + "-setup"
+	podsPath     = "/api/v1/namespaces/" + Namespace + "/pods"
+)
+
+// podsGonePoll and podsGoneTimeout bound the wait after an uninstall.
+// Variables for the tests.
+var (
+	podsGonePoll    = time.Second
+	podsGoneTimeout = 2 * time.Minute
+)
+
+// install runs the chart's install. A release left locked mid-operation (a
+// process stopped half-way) is recovered once, then installed again.
+//
+// A first install starts over from nothing, and two leftovers would break
+// that: the setup job, which Helm can't create twice, and a pod still
+// holding the volumes, which the new install deletes and makes again. An
+// install that fails there is never seeded, as Helm's next run is an
+// upgrade, which runs no pre-install hook. So both go first.
+func (d *Deployer) install(ctx context.Context, args ...string) error {
+	if err := d.settle(ctx); err != nil {
+		return err
+	}
+	out, err := d.run(ctx, args...)
+	if !helm.IsBusy(out, err) {
+		return err
+	}
+	// Before the uninstall: if this process stops in between, the release is
+	// still locked, so the next try comes here again.
+	if derr := d.client.Delete(ctx, setupJobPath+"?propagationPolicy=Background"); derr != nil && !errors.Is(derr, kubernetes.ErrNotFound) {
+		return fmt.Errorf("%w; removing the setup job left mid-operation: %v", err, derr)
+	}
+	did, rerr := helm.RecoverPending(ctx, d.run, Release, Namespace, helmTimeout)
+	if rerr != nil {
+		return fmt.Errorf("%w; recovering the release left mid-operation: %v", err, rerr)
+	}
+	log.Printf("thunderid: the release was left mid-operation: %s", did)
+	if did == helm.Uninstalled {
+		if err := d.waitPodsGone(ctx); err != nil {
+			return err
+		}
+	}
+	_, err = d.run(ctx, args...)
+	return err
+}
+
+// settle covers a process that stopped right after the uninstall below: with
+// no release, pods still leaving would hold the volumes of a new install. An
+// installed release never waits here, even for a pod stuck on a dead node.
+func (d *Deployer) settle(ctx context.Context) error {
+	pods, err := d.client.List(ctx, podsPath)
+	if err != nil {
+		return fmt.Errorf("list pods: %w", err)
+	}
+	if len(pods) == 0 {
+		return nil
+	}
+	missing, err := helm.Missing(ctx, d.run, Release, Namespace)
+	if err != nil || !missing {
+		return err
+	}
+	return d.waitPodsGone(ctx)
+}
+
+// waitPodsGone waits until no pod is left in ThunderID's namespace, which
+// holds nothing else.
+func (d *Deployer) waitPodsGone(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, podsGoneTimeout)
+	defer cancel()
+	for {
+		pods, err := d.client.List(ctx, podsPath)
+		if err == nil && len(pods) == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("the unfinished install's pods are still there (%d seen): %w", len(pods), errors.Join(ctx.Err(), err))
+		case <-time.After(podsGonePoll):
+		}
+	}
 }
 
 func ensureNamespace(ctx context.Context, client *kubernetes.Client) error {
