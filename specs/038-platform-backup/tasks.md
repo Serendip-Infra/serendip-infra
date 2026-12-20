@@ -75,6 +75,11 @@ Status: Approved, 2026-12-20, with `plan.md`.
 - **Verify:** a test copies during constant paired writes, and each copy is
   consistent. A failed copy leaves no file.
 
+**Done as** (2026-12-20): 10 copies during constant paired writes, all
+consistent, and no write failed. A copy never overwrites a file, and looking
+for a missing store doesn't create one. A full disk is `ErrDiskFull`; the test
+makes SQLite answer that code with a full database, not a really full disk.
+
 ## T004: Streaming exec [P]
 
 - **Do:** plan decision 3: input of a known length, and output to a writer

@@ -291,6 +291,7 @@ purpose), **Closed** (fixed).
 | RP-268 | A backup keeps a core busy while it runs | Performance | Accepted | Spec 032 T018, 2026-12-20 |
 | RP-269 | After a reboot, a running app can read as DeployFailed for 17 minutes | Correctness (upstream, OpenChoreo 1.3.1) | Open, bug #573 | Spec 032 T018, 2026-12-20 |
 | RP-270 | The availability report calls storage local even with replicated volumes | Honesty of status | Accepted | Spec 032 T019, 2026-12-20 |
+| RP-271 | The store's write-ahead log grows while a platform backup copies the store | Performance | Accepted | Spec 038 T003, 2026-12-20 |
 
 ---
 
@@ -6696,3 +6697,13 @@ The text below is the T013 record.
   anyway while `serendipd` is one instance (RP-171).
 - **Revisit:** when platform services can use replicated storage, or if
   someone reads it as their app's volume being local.
+
+## RP-271 — The store's write-ahead log grows while a platform backup copies the store
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-20 (spec 038 T003).
+- **What:** `sqlite.Snapshot` reads the store as it was at one moment. Until
+  it's done, SQLite can't fold the write-ahead log back into the main file,
+  so the log grows by everything written meanwhile.
+- **Why accepted:** writes aren't held up (the slowest took 8 ms), and a
+  97 MB store is copied in about 0.45 s. The log is used again afterwards.
+- **Revisit:** if a store takes many seconds to copy.
