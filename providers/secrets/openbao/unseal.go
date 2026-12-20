@@ -49,7 +49,10 @@ func (p *Provider) WithUnseal(credentialsPath string) *Provider {
 // one. It never initializes an uninitialized OpenBao: that means its
 // storage was lost, and a silent Init would hide that every value is
 // gone.
-func (p *Provider) recovered(ctx context.Context) bool {
+func (p *Provider) recovered(ctx context.Context) bool { return p.unsealed(ctx, unsealEvery) }
+
+// unsealed is recovered with at most one attempt per every.
+func (p *Provider) unsealed(ctx context.Context, every time.Duration) bool {
 	u := p.unseal
 	if u == nil {
 		return false
@@ -67,7 +70,7 @@ func (p *Provider) recovered(ctx context.Context) bool {
 		return true // unsealed by another call meanwhile
 	}
 	now := u.now()
-	if !u.lastTry.IsZero() && now.Sub(u.lastTry) < unsealEvery {
+	if !u.lastTry.IsZero() && now.Sub(u.lastTry) < every {
 		return false
 	}
 	u.lastTry = now

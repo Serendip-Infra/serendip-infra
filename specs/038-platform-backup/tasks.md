@@ -107,6 +107,22 @@ makes SQLite answer that code with a full database, not a really full disk.
 - **Verify:** provider tests. On kind, stop and start each 10 times. A
   `serendipd` killed while they're stopped starts them when it's back.
 
+**Done as** (2026-12-20, on `serendip-t018`): `reconcile.StateKeeper`, with
+`openbao.Provider` and `thunderid.State`. The live check is
+`cmd/serendipd/statekeeper_live_test.go`.
+- **10 of 10 rounds:** both stopped in 6 to 8 s and served again about 4.2 s
+  later.
+- **"Stopped" uses the workload's own pod selector,** found in review: with
+  labels written in the code, a renamed one would match no pod, and a running
+  service would look stopped.
+- **Left stopped,** as by a killed `serendipd`: its next start had Secrets back
+  after 16 s and sign-in after 33 s.
+- **Unsealing isn't paused,** since OpenBao is stopped and not sealed (plan
+  decision 4).
+- **For T007:** a `serendipd` that starts during a copy starts the services, so
+  a backup found in `Copying` at a start must fail. Setup that runs again
+  during a copy starts them too, so the state is checked again after each copy.
+
 ## T006: The platform runs in the backup provider
 
 - **Do:** plan decisions 1 to 3: the waiting copy Jobs, the upload, the

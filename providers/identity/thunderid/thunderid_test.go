@@ -69,6 +69,10 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(obj)
 	case http.MethodPatch:
+		if _, ok := f.objects[r.URL.Path]; !ok && r.Header.Get("Content-Type") == "application/merge-patch+json" {
+			w.WriteHeader(http.StatusNotFound) // unlike an apply, it makes nothing
+			return
+		}
 		var obj kubernetes.Object
 		json.NewDecoder(r.Body).Decode(&obj)
 		f.objects[r.URL.Path] = obj

@@ -105,7 +105,10 @@ passed the same test, so the test can't prove a sealed one safe.
 - The stop runs in one goroutine, not the 10 s reconcile, since a wait for
   the next pass would lengthen the outage. `core/reconcile/CLAUDE.md` gets
   it as an exception, beside package jobs.
-- Automatic unsealing pauses for the window.
+- Automatic unsealing isn't paused: OpenBao is stopped, not sealed, so there's
+  nothing to unseal during the copy. After the start it's tried every second.
+- A `serendipd` that starts while the services are stopped starts them, even
+  with a copy under way. That backup then fails.
 
 ### 5. Resources and interfaces
 

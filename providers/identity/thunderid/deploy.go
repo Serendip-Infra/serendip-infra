@@ -50,6 +50,11 @@ func (d *Deployer) Ensure(ctx context.Context, issuer string) error {
 	if err := EnsureAdminSecret(ctx, d.client); err != nil {
 		return fmt.Errorf("thunderid: %w", err)
 	}
+	// A platform backup that was cut short may have left it stopped
+	// (state.go), and people locked out.
+	if err := NewState(d.client).StartState(ctx); err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
+		return err
+	}
 	vals, err := values(issuer, d.console)
 	if err != nil {
 		return fmt.Errorf("thunderid: %w", err)
