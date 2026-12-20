@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 032 done; its PR merges once CI is green)
+Last updated: 2026-12-20 (spec 032 merged; bug #572 fixed; spec 038 drafted)
 
 ## Current phase
 
@@ -24,23 +24,18 @@ small-3 (PR #531) and 037 (PR #532) merged on 2026-12-12. F7 (promoting
 a joined worker) is left to the **Node pools** spec, a proposed spec in
 the PRD, its place in the order undecided.
 
-**Now:** spec 032 (#73) is done on branch `spec-032`: T001 to T020, criteria
-1 to 21 PASS (`specs/032-storage/verification.md`, which also lists what has
-unit tests only). **The user said to merge its PR once CI is green**
-(2026-12-20): as `serendipinfra`, with a merge commit, then check #73 closed. **Next after the
-merge:** bugs #572 and #573 are open, and Serendip's own backup is to be a
-separate spec straight after this one (the user, 2026-12-19). It has no number
-or epic yet, so ask where it goes against 033.
+**Spec 032 merged** (PR #574, `868a210`, 2026-12-20, by `serendipinfra` with a
+merge commit; epic #73 and all 20 task issues closed).
+
+**Now** (the user, 2026-12-20): bug #572 is fixed on branch
+`fix-base-chart-recovery`, then the spec for **Serendip's own backup** (038)
+is drafted on `spec-038` and waits for the user's review, before plan.md. Bug
+#573 stays open.
 
 The dev build and the L480 don't have T019's fix to cost insights (RP-152),
 which has unit tests only. The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
-
-**Found, not fixed:** if `serendipd` stops while it installs a base chart
-(cert-manager, ThunderID, kgateway), the Helm release stays locked and every
-retry fails until someone uninstalls it. Optional packages recover by
-themselves (RP-045). Bug #572, to be fixed outside this spec.
 
 - The dev `serendipd` runs T018's build (`a4b3398`), console included
   (2026-12-20). If `scripts/dev-up.ps1` fails right after the kind container
@@ -123,8 +118,8 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
 The L480 has the startup sweep since T018.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
-(#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
-wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
+(#72), 036 Workload identity (#382), 032 Storage (#73), **038 Serendip's own
+backup** (no epic yet), 033 Setup wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.
 
@@ -136,8 +131,8 @@ auth login`).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
-- **032 Storage for apps** (#73): the PR from `spec-032`. Criteria 1–21 PASS
-  (kind, the L480, Google Cloud). ADR 0031 (restic in our own Jobs); RP-237
+- **032 Storage for apps** (#73): PR #574 merged 2026-12-20 by `serendipinfra`
+  (`868a210`, merge commit). Criteria 1–21 PASS (kind, the L480, Google Cloud). ADR 0031 (restic in our own Jobs); RP-237
   to RP-270. Longhorn missed its idle marks and stays as an optional package,
   off by default (the user's decision, RP-241).
 - **036 Workload identity** (#382): PR #550 merged 2026-12-14 by

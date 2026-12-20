@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/providers/internal/helm"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
@@ -70,6 +71,43 @@ func TestDeployer_Ensure_FailuresStopEarly(t *testing.T) {
 	}
 	if len(h.calls) != 1 {
 		t.Errorf("helm calls = %d, want 1 (controller install must not run after a crds failure)", len(h.calls))
+	}
+}
+
+// Each release that a stopped serendipd left locked is recovered, and the
+// install goes on (bug #572).
+func TestDeployer_Ensure_RecoversALockedRelease(t *testing.T) {
+	for _, locked := range []string{"kgateway-crds", "kgateway"} {
+		t.Run(locked, func(t *testing.T) {
+			var ran []string
+			held := true
+			d := &Deployer{run: func(_ context.Context, args ...string) ([]byte, error) {
+				name := args[1]
+				if args[0] == "upgrade" {
+					name = args[2]
+				}
+				ran = append(ran, args[0]+" "+name)
+				switch {
+				case args[0] == "upgrade" && name == locked && held:
+					return nil, errors.New("exit status 1: " + helm.Busy)
+				case args[0] == "status":
+					return []byte(`{"info":{"status":"pending-install"}}`), nil
+				case args[0] == "uninstall":
+					held = false
+				}
+				return nil, nil
+			}, ensureCRDs: func(context.Context, *kubernetes.Client) error { return nil }}
+			if err := d.Ensure(context.Background()); err != nil {
+				t.Fatalf("Ensure() = %v", err)
+			}
+			got := strings.Join(ran, ", ")
+			if want := "upgrade " + locked + ", status " + locked + ", uninstall " + locked + ", upgrade " + locked; !strings.Contains(got, want) {
+				t.Errorf("ran %s, want %s in it", got, want)
+			}
+			if ran[len(ran)-1] != "upgrade kgateway" {
+				t.Errorf("ran %s, want it to end with the controller's install", got)
+			}
+		})
 	}
 }
 

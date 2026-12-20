@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,15 +96,46 @@ func truncateOutput(out []byte) string {
 // hasn't finished, such as one a restarted process left half-way.
 const Busy = "another operation (install/upgrade/rollback) is in progress"
 
-// IsBusy reports whether a failed run's output or error is Busy.
+// noDeployed is Helm's answer to an upgrade of a release whose uninstall was
+// cut short. (It installs over a first install that failed.)
+const noDeployed = "has no deployed releases"
+
+// IsBusy reports whether a run failed because an operation on the release
+// hasn't finished: an install, upgrade or rollback (Busy), or an uninstall.
 func IsBusy(out []byte, err error) bool {
-	return err != nil && strings.Contains(string(out)+err.Error(), Busy)
+	if err == nil {
+		return false
+	}
+	s := string(out) + err.Error()
+	return strings.Contains(s, Busy) || strings.Contains(s, noDeployed)
+}
+
+// Uninstalled is what RecoverPending says it did to a first install or an
+// uninstall that never finished.
+const Uninstalled = "uninstalled the unfinished install"
+
+// Install runs args, an `upgrade --install` of release name in namespace.
+// A release that a stopped process left mid-operation is recovered once
+// (RecoverPending, with timeout), then installed again. The lock is taken
+// to be a dead one, so a release must have one installer at a time.
+func Install(ctx context.Context, run Runner, name, namespace, timeout string, args ...string) error {
+	out, err := run(ctx, args...)
+	if !IsBusy(out, err) {
+		return err
+	}
+	did, rerr := RecoverPending(ctx, run, name, namespace, timeout)
+	if rerr != nil {
+		return fmt.Errorf("%w; recovering the release left mid-operation: %v", err, rerr)
+	}
+	log.Printf("helm: release %s was left mid-operation: %s", name, did)
+	_, err = run(ctx, args...)
+	return err
 }
 
 // RecoverPending unlocks release name in namespace that an unfinished
 // operation left pending: a first install that never finished is
 // uninstalled, and an upgrade or rollback is rolled back to the last
-// release. timeout bounds each, as Helm's --timeout. It reports which it
+// release. An uninstall that never finished is run again. timeout bounds each, as Helm's --timeout. It reports which it
 // did, for the caller's log.
 func RecoverPending(ctx context.Context, run Runner, name, namespace, timeout string) (string, error) {
 	out, err := run(ctx, "status", name, "--namespace", namespace, "-o", "json")
@@ -119,13 +151,22 @@ func RecoverPending(ctx context.Context, run Runner, name, namespace, timeout st
 		return "", fmt.Errorf("read release %s's status: %.200s", name, out)
 	}
 	switch st.Info.Status {
-	case "pending-install":
+	case "pending-install", "uninstalling":
 		_, err = run(ctx, "uninstall", name, "--namespace", namespace, "--wait", "--timeout", timeout)
-		return "uninstalled the unfinished install", err
+		return Uninstalled, err
 	case "pending-upgrade", "pending-rollback":
 		_, err = run(ctx, "rollback", name, "--namespace", namespace, "--wait", "--timeout", timeout)
 		return "rolled the unfinished " + strings.TrimPrefix(st.Info.Status, "pending-") + " back", err
 	default:
 		return "", fmt.Errorf("release %s is %q, not pending", name, st.Info.Status)
 	}
+}
+
+// Missing reports whether the cluster has no release name in namespace.
+func Missing(ctx context.Context, run Runner, name, namespace string) (bool, error) {
+	out, err := run(ctx, "status", name, "--namespace", namespace, "-o", "json")
+	if err != nil && strings.Contains(string(out)+err.Error(), "release: not found") {
+		return true, nil
+	}
+	return false, err
 }

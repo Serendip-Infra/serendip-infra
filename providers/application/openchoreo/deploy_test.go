@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/serendip-infra/serendip-infra/providers/internal/helm"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
@@ -197,4 +198,33 @@ func containsFlag(args []string, flag, value string) bool {
 		}
 	}
 	return false
+}
+
+// Each release that a stopped serendipd left locked is recovered by its own
+// name and namespace, and the install goes on (bug #572).
+func TestDeployer_Ensure_RecoversALockedRelease(t *testing.T) {
+	for i, rel := range [][2]string{
+		{"cert-manager", CertManagerNamespace},
+		{"openchoreo-control-plane", ControlPlaneNamespace},
+		{"openchoreo-data-plane", DataPlaneNamespace},
+	} {
+		t.Run(rel[0], func(t *testing.T) {
+			fake := &fakeHelmRunner{errs: make([]error, i+1), outputs: make([][]byte, i+2)}
+			fake.errs[i] = errors.New("exit status 1: " + helm.Busy)
+			fake.outputs[i+1] = []byte(`{"info":{"status":"pending-install"}}`)
+			d := &Deployer{run: fake.run, client: newFakeTrustBootstrapClient(t)}
+			if err := d.Ensure(context.Background()); err != nil {
+				t.Fatalf("Ensure() = %v", err)
+			}
+			if len(fake.calls) != 6 {
+				t.Fatalf("helm ran %d times, want 3 installs, a status, an uninstall and an install again: %v", len(fake.calls), fake.calls)
+			}
+			for j, verb := range []string{"status", "uninstall"} {
+				c := fake.calls[i+1+j]
+				if c[0] != verb || c[1] != rel[0] || !containsFlag(c, "--namespace", rel[1]) {
+					t.Errorf("call %d = %v, want %s %s in %s", i+1+j, c, verb, rel[0], rel[1])
+				}
+			}
+		})
+	}
 }
