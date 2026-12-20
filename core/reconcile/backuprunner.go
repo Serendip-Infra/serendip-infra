@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
 // ErrBackupsUnsupported is the answer of a backup provider that can only
@@ -40,6 +42,8 @@ const (
 // the Volume's storage is (Claim), and ID is the RecoveryPoint's.
 type BackupRun struct {
 	ID, VolumeID, Place, Claim string
+	// About is kept with the backup in the vault.
+	About resource.BackupAbout
 	// Limit ends a run that takes longer.
 	Limit time.Duration
 }

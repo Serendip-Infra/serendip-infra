@@ -36,6 +36,10 @@ const (
 // The first contact gets 60 s: the tool itself retries for many minutes,
 // and the app may be stopped meanwhile. Locks left by a killed Job are
 // removed (forgetScript says why that's safe).
+//
+// The tool keeps a backup that missed files, and nothing in it says so. It's
+// deleted again, or a search of the vault would take it for a good one. If
+// that fails three times, the backup's message says it's still there.
 const script = `set -u
 m=/dev/termination-log
 echo step=open >$m
@@ -45,10 +49,17 @@ if [ "$rc" != 0 ]; then exit "$rc"; fi
 timeout 60 restic unlock --remove-all >/dev/null 2>&1; rc=$?
 if [ "$rc" != 0 ]; then exit "$rc"; fi
 echo step=backup >$m
-restic backup --json --quiet --host serendip --tag "$SERENDIP_BACKUP" /data >/tmp/out 2>/tmp/err; rc=$?
+restic backup --json --quiet --host serendip --tag "$SERENDIP_BACKUP" --tag "$SERENDIP_ABOUT" /data >/tmp/out 2>/tmp/err; rc=$?
 grep '"message_type":"summary"' /tmp/out | tail -n 1 | head -c 2000 >>$m
 echo >>$m
-if [ "$rc" = 3 ]; then grep -o '"item":"[^"]*"' /tmp/err | sort -u | head -n 5 | head -c 1500 >>$m; fi
+if [ "$rc" = 3 ]; then grep -o '"item":"[^"]*"' /tmp/err | sort -u | head -n 5 | head -c 1500 >>$m
+  for i in 1 2 3; do
+    timeout 60 restic forget --quiet --tag "$SERENDIP_BACKUP" --unsafe-allow-remove-all >/dev/null 2>&1; left=$?
+    if [ "$left" = 0 ]; then break; fi
+    timeout 60 restic unlock --remove-all >/dev/null 2>&1
+  done
+  if [ "$left" != 0 ]; then echo >>$m; echo left=yes >>$m; fi
+fi
 exit "$rc"
 `
 
@@ -101,7 +112,11 @@ func (p *Provider) StartBackup(ctx context.Context, a reconcile.BackupAccess, ru
 	if err := p.applyAccess(ctx, a, meta, run.VolumeID); err != nil {
 		return err
 	}
-	spec, err := json.Marshal(jobSpec(a, run, meta.Labels))
+	about, err := aboutTag(run.About)
+	if err != nil {
+		return err
+	}
+	spec, err := json.Marshal(jobSpec(a, run, about, meta.Labels))
 	if err != nil {
 		return fmt.Errorf("restic: encode the backup's Job: %w", err)
 	}
@@ -178,7 +193,7 @@ func accessOf(a reconcile.BackupAccess, name, id string) podAccess {
 	return podAccess{env: env, mounts: mounts, volumes: volumes}
 }
 
-func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, labels map[string]string) object {
+func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, about string, labels map[string]string) object {
 	access := accessOf(a, runName(run.ID), run.ID)
 	mounts := append(access.mounts, object{"name": "data", "mountPath": "/data", "readOnly": true})
 	volumes := append(access.volumes, object{"name": "data", "persistentVolumeClaim": object{"claimName": run.Claim, "readOnly": true}})
@@ -198,7 +213,7 @@ func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, labels map[strin
 				"containers": []object{{
 					"name": "backup", "image": image,
 					"command": []string{"sh", "-c", script},
-					"env":     access.env, "volumeMounts": mounts,
+					"env":     append(access.env, object{"name": "SERENDIP_ABOUT", "value": about}), "volumeMounts": mounts,
 					// Root without its powers, but for reading every file.
 					"securityContext": object{
 						"runAsUser": 0, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
@@ -296,6 +311,10 @@ func outcome(t terminated) reconcile.BackupObservation {
 		return obs
 	}
 	lines := strings.Split(t.Message, "\n")
+	left := ""
+	if slices.Contains(lines, "left=yes") {
+		left = ". What was saved couldn't be deleted from the vault again: don't restore it if a search of the vault finds it"
+	}
 	opening := slices.Contains(lines, "step=open") || slices.Contains(lines, "step=init")
 	switch {
 	case t.Reason == "OOMKilled":
@@ -303,7 +322,7 @@ func outcome(t terminated) reconcile.BackupObservation {
 	case t.ExitCode == 12:
 		return failed(reconcile.ReasonWrongKey, "the vault holds backups of this volume made with another encryption key")
 	case t.ExitCode == 3:
-		return failed(reconcile.ReasonFilesUnreadable, "some files couldn't be read, so the backup isn't complete"+unread(lines))
+		return failed(reconcile.ReasonFilesUnreadable, "some files couldn't be read, so the backup isn't complete"+unread(lines)+left)
 	case t.ExitCode != 0 && opening:
 		return failed(reconcile.ReasonUnreachable, fmt.Sprintf("the backup couldn't open the vault from the node it ran on (exit code %d)", t.ExitCode))
 	case t.ExitCode != 0:

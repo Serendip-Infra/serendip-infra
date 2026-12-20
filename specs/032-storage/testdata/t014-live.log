@@ -1,0 +1,29 @@
+09:07:18 one: an install that an earlier try of this script left
+09:07:43 PASS the app has its files  425 lines of checksums, owners and modes
+09:08:08 PASS a good backup (live)  52 MB in 212 files
+09:08:23 PASS a good backup (stop)  52 MB in 212 files
+09:08:28 PASS the cluster and Serendip's state are gone
+09:13:34 two: a new cluster and a new Serendip, ready 251 s after serendipd started
+09:13:34 PASS it knows of no backup
+09:13:50 the search took 15 s
+09:13:50 PASS the wrong key reads nothing  every backup in the vault was made with another encryption key than the vault has now, so none can be read
+09:13:56 the search took 5 s
+09:13:56 PASS the search finds the volume  {'volume': '01a29186-87e7-72e2-887b-3fe8602a1743', 'source': {'project': 'shop', 'application': 'storefront', 'component': 'uploads', 'environment': 'production', 'volume': 'data', 'mountPath': '/data', 'volumeSizeBytes': 1073741824}, 'backups': 2, 'recorded': 0, 'oldest': '2026-12-20T03:37:59.809495096Z', 'newest': '2026-12-20T03:38:12.75329932Z'}
+09:13:56 PASS by the names it had
+09:13:56 PASS looking records nothing
+09:14:01 the search took 5 s
+09:14:01 PASS both are recorded, under their own IDs
+09:14:01 PASS neither is called consistent
+09:14:10 the search took 8 s
+09:14:10 PASS searching again adds nothing
+09:14:10 PASS a search leaves nothing on the cluster  []
+09:14:40 PASS the restore succeeded  the app runs with the restored files
+09:14:41 from asking to an app that serves: 30 s
+09:14:42 PASS every file's checksum, owner and mode matches  211 files
+09:14:42 PASS the app never started on part of them  ['WHOLE']
+09:15:02 PASS a good backup (stop)  52 MB in 212 files
+09:15:18 the search took 8 s
+09:15:18 PASS a found backup can be deleted, and new ones are beside it  {'01a29186-87e7-72e2-887b-3fe8602a1743': (1, 1), '01a2918c-c1a9-728b-9d2d-5b9a3797ebdc': (1, 1)}
+09:15:18 PASS no credential or key in the log or the store
+09:15:18 left for a look: serendip-t014 and D:\t014\two
+ALL PASSED

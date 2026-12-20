@@ -357,6 +357,18 @@ the process list shows it:
   --recoveryPoint <backup>`. What was written since the backup is lost, so
   it's an approval. Follow it with `serendip volumes get <volume>`
   (`status.restore`).
+- **Backups of a lost cluster:** point a new vault at the same place, with the
+  key you saved (`operations.md`, "Restoring onto a new cluster"):
+
+  ```
+  serendip backup vault search <vault>
+  serendip backup vault get <vault>
+  serendip backup vault search <vault> --project <project> [--volumes ID]
+  ```
+
+  The first search only looks. `status.search` lists each volume's app and
+  how many backups it has. With `--project`, they're recorded there and can be
+  restored. It's a person's command, for an Owner at `/`.
 - **An AI assistant** reads all of it: `recoverypoints_list` and
   `recoverypoints_get` for backups, `resources_list` and `resources_get` for
   volumes, vaults and policies. It declares volumes with `components_create`
@@ -667,6 +679,7 @@ tools.
 | `serendip backup vault delete <id>` | — | `DELETE /v1/backupvaults/{id}` | Delete a BackupVault. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request. Refused while it has backups or a policy uses it; its Secrets stay. Only an Owner at / |
 | `serendip backup vault get <id>` | — | `GET /v1/backupvaults/{id}` | Get one BackupVault |
 | `serendip backup vault list` | — | `GET /v1/backupvaults` | List backupvaults the caller may read |
+| `serendip backup vault search <id>` | — | `POST /v1/backupvaults/{id}/search` | Find the backups that are already in a vault, such as those of a cluster that was lost. It runs for a minute or so: backup vault get shows status.search, with each volume's app, how many backups it has and how many of them Serendip has a record of. With --project, the missing records are made there, and those backups can then be restored. Nothing in the vault changes. Only an Owner at / |
 | `serendip backup vault update <id>` | — | `PUT /v1/backupvaults/{id}` | Replace a BackupVault's spec (send the version read, for a conflict check). spec is {"endpoint": an S3 server's URL, "bucket", "prefix", "region", "accessKeySecretId", "secretKeySecretId"}, where the last two are Secret IDs, never values. Only an Owner at / |
 | `serendip budget create` | — | `POST /v1/budgets` | Create a Budget |
 | `serendip budget delete <id>` | — | `DELETE /v1/budgets/{id}` | Delete a Budget. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |

@@ -64,26 +64,11 @@ func fail(reason, format string, args ...any) error {
 // vault's prefix. Its name is the vault's own, so a check that was cut
 // short leaves one object at most, and the next check removes it.
 func (p *Provider) CheckVault(ctx context.Context, a reconcile.BackupAccess) error {
-	if !p.located() {
-		return fail(reconcile.ReasonLocationUnknown, "the cluster's own addresses aren't known yet, so Serendip can't tell whether the store is on this cluster")
+	c, done, err := p.client(a)
+	if err != nil {
+		return err
 	}
-	var roots *x509.CertPool
-	if a.CACertificate != "" {
-		roots = x509.NewCertPool()
-		if !roots.AppendCertsFromPEM([]byte(a.CACertificate)) {
-			return fail(reconcile.ReasonBadCertificate, "caCertificate holds no certificate that can be read")
-		}
-	}
-	base, err := url.Parse(a.Endpoint)
-	if err != nil || base.Host == "" {
-		return fail(reconcile.ReasonUnreachable, "the endpoint isn't a URL")
-	}
-	tr := p.transport(roots)
-	defer tr.CloseIdleConnections()
-	c := &s3Client{base: base, access: a, now: p.now, http: &http.Client{
-		Transport:     tr,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	defer done()
 
 	body := make([]byte, 32)
 	_, _ = rand.Read(body) // never fails (crypto/rand)
@@ -106,6 +91,29 @@ func (p *Provider) CheckVault(ctx context.Context, a reconcile.BackupAccess) err
 		return err
 	}
 	return derr
+}
+
+// client connects to a's store. done closes its connections.
+func (p *Provider) client(a reconcile.BackupAccess) (c *s3Client, done func(), err error) {
+	if !p.located() {
+		return nil, nil, fail(reconcile.ReasonLocationUnknown, "the cluster's own addresses aren't known yet, so Serendip can't tell whether the store is on this cluster")
+	}
+	var roots *x509.CertPool
+	if a.CACertificate != "" {
+		roots = x509.NewCertPool()
+		if !roots.AppendCertsFromPEM([]byte(a.CACertificate)) {
+			return nil, nil, fail(reconcile.ReasonBadCertificate, "caCertificate holds no certificate that can be read")
+		}
+	}
+	base, err := url.Parse(a.Endpoint)
+	if err != nil || base.Host == "" {
+		return nil, nil, fail(reconcile.ReasonUnreachable, "the endpoint isn't a URL")
+	}
+	tr := p.transport(roots)
+	return &s3Client{base: base, access: a, now: p.now, http: &http.Client{
+		Transport:     tr,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}, tr.CloseIdleConnections, nil
 }
 
 // readBack reads the object and lists the prefix: a backup needs both.

@@ -42,6 +42,8 @@ type RecoveryPointStores struct {
 	Vaults       store.Store[resource.BackupVaultSpec, resource.BackupVaultStatus]
 	Components   store.Store[resource.ComponentSpec, resource.ComponentStatus]
 	Environments store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]
+	Applications store.Store[resource.ApplicationSpec, resource.ApplicationStatus]
+	Projects     store.Store[resource.ProjectSpec, resource.ProjectStatus]
 	Secrets      store.Store[resource.SecretSpec, resource.SecretStatus]
 }
 
@@ -394,6 +396,9 @@ func (b *backup) start(ctx context.Context, p resource.RecoveryPoint, run Backup
 	if reason != "" {
 		return b.r.fail(ctx, p, reason, message)
 	}
+	if run.About, err = b.about(ctx); err != nil {
+		return err
+	}
 	run.Limit = limit
 	if err := b.runner.StartBackup(ctx, access, run); errors.Is(err, ErrVolumeBusy) {
 		return RequeueAfter{}
@@ -405,8 +410,43 @@ func (b *backup) start(ctx context.Context, p resource.RecoveryPoint, run Backup
 	}
 	now := b.r.now().UTC()
 	p.Status.Phase, p.Status.Place, p.Status.StartedAt = resource.RecoveryPointRunning, run.Place, &now
+	p.Status.Source = &run.About.BackupSource
 	_, err = b.r.Points.Update(ctx, p)
 	return err
+}
+
+// about is what the vault keeps with the backup, so it still says what it's
+// of when this Serendip is gone. A name that can't be found is left out.
+func (b *backup) about(ctx context.Context) (resource.BackupAbout, error) {
+	s := b.p.Spec
+	a := resource.BackupAbout{Name: b.p.Metadata.Name, Consistency: s.Consistency, ComponentID: s.Component, EnvironmentID: s.Environment,
+		BackupSource: resource.BackupSource{Volume: s.VolumeName}}
+	comp, env, err := b.owners(ctx)
+	if err != nil {
+		return a, err
+	}
+	a.Component, a.Environment = comp.Metadata.Name, env.Metadata.Name
+	for _, v := range comp.Spec.Volumes {
+		if v.Name == s.VolumeName {
+			a.MountPath = v.MountPath
+		}
+	}
+	app, err := b.r.Applications.Get(ctx, ownerOf(comp.Metadata, resource.KindApplication))
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return a, err
+	}
+	a.Application = app.Metadata.Name
+	project, err := b.r.Projects.Get(ctx, ownerOf(b.p.Metadata, resource.KindProject))
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return a, err
+	}
+	a.Project = project.Metadata.Name
+	vol, err := b.r.Volumes.Get(ctx, s.Volume)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return a, err
+	}
+	a.VolumeSizeBytes = vol.Spec.SizeBytes
+	return a, nil
 }
 
 // stopped is the Deployment this backup may keep stopped, if it still may.

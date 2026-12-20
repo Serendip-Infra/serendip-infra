@@ -232,7 +232,34 @@ after 15 minutes.
 - **Deleting a Project** removes its backups' records and leaves the files
   in the vault, so a Project deleted by mistake can still be recovered.
 - **A vault** can't be deleted while it has backups or a policy uses it, nor
-  for a day while backups are still being deleted from it.
+  for a day while backups are still being deleted from it or it's being
+  searched.
+
+### Finding the backups in a vault
+
+`core/reconcile/vaultsearch.go` and `providers/backup/restic/search.go`.
+After a lost cluster, a new Serendip has no record of the backups in its
+vault. `serendip backup vault search` finds them (`operations.md`,
+"Restoring onto a new cluster").
+
+- **Each backup says what it's of.** The names of its Project, app,
+  Component, Environment and volume are kept with it, encrypted like the
+  files. That's all a new install knows about the app: its settings aren't in
+  the backup.
+- **A search only reads the vault.** It lists the volumes' folders, then
+  runs one Job in `serendip-backups` that opens each with the vault's key.
+- **With a Project,** it makes a `RecoveryPoint` there for each backup that
+  has none, under the backup's original ID. So searching twice adds nothing,
+  and deleting one later deletes it from the vault.
+- **What isn't known isn't claimed.** Whether a stopped app stayed stopped
+  isn't in the vault, so `consistent` is left out. A found backup belongs to
+  no policy: retention never deletes it.
+- **The wrong key** finds nothing: the search fails with `WrongKey`. If only
+  some volumes have another key, they're listed as unreadable.
+- **One search reads 500 volumes,** the newest, and says how many it left
+  out. Name volumes to read those (100 at a time).
+- **A backup that missed files** is deleted from the vault again, so a search
+  doesn't take it for a good one (RP-255).
 
 ### When backups go wrong
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"time"
 
@@ -22,22 +23,28 @@ func registerBackups(db *sql.DB, bus event.Bus, engine *reconcile.Engine, alerts
 	read := reconcile.SecretStrings(alerts.secrets)
 	vaults := sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault).SetBus(bus)
 	secrets := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret)
-	engine.Register(resource.KindBackupVault,
-		reconcile.NewBackupVaultReconciler(vaults, secrets, read, provider, time.Now),
-		lister(vaults, resource.KindBackupVault))
-
+	projects := sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject)
+	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	points := sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus).SetDeleteGuard(sqlite.RecoveryPointDeleteGuard)
+	engine.Register(resource.KindBackupVault,
+		reconcile.NewBackupVaultReconciler(vaults, secrets, read, provider, time.Now).
+			UseSearch(reconcile.SearchStores{Points: points, Projects: projects, Unsettled: func(ctx context.Context) ([]resource.Approval, error) {
+				return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{Unsettled: true})
+			}}),
+		lister(vaults, resource.KindBackupVault))
 	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey)
 	envs := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)
 	engine.Register(resource.KindRecoveryPoint, reconcile.NewRecoveryPointReconciler(reconcile.RecoveryPointStores{
 		Points:       points,
 		Deployments:  sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment).SetBus(bus),
-		Approvals:    sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus),
+		Approvals:    approvals,
 		Atomic:       sqlite.NewDB(db),
 		Volumes:      volumes,
 		Vaults:       vaults,
 		Components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
 		Environments: envs,
+		Applications: sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication),
+		Projects:     projects,
 		Secrets:      secrets,
 	}, read, provider, kube.deployments, engine.Enqueue, time.Now), lister(points, resource.KindRecoveryPoint))
 

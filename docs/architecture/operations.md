@@ -1153,6 +1153,48 @@ The primary runs `serendipd`, its store and the platform services
   invitations, plans), a Node's and a plan's pages, and the node verbs
   on Approvals.
 
+## Restoring onto a new cluster (spec 032)
+
+For when the cluster is lost, with Serendip's own data. You need three
+things, so keep them somewhere else than on the cluster:
+
+- where the vault is: its endpoint, bucket, prefix and region
+- the store's access key and secret key
+- the vault's encryption key, which was shown once. **Without it the backups
+  can't be read, by anyone**
+
+A backup holds an app's files and the names of what they belonged to. It
+doesn't hold the app's settings, its image or its Secrets' values.
+
+1. Install Serendip on the new cluster.
+2. Make three Secrets, with the two store keys and the encryption key as
+   their values. Writing a value takes the role Secrets Officer.
+3. Make a vault with the same endpoint, bucket, prefix and region, that
+   names them (`encryptionKeySecretId` is the encryption key's). Then confirm
+   the key: `serendip backup vault confirm-key <vault> --lastCharacters …`
+4. Look: `serendip backup vault search <vault>`, then `serendip backup vault
+   get <vault>`. `status.search` lists each volume by the names it had, with
+   its backups. `WrongKey` means the key isn't the one they were made with.
+5. Make the Project, Environment, app and Component, with the same volume
+   name and path. The other names may differ. **Don't deploy it yet:** a
+   deployed app gets a new, empty volume.
+6. Record the backups in the Project: `serendip backup vault search <vault>
+   --project <project>`. Leave out other apps' with `--volumes`, since
+   everyone who may read the Project sees what's recorded there.
+7. Restore: `serendip backup restore <backup> --component <component>
+   --environment <environment>`. The volume is filled, then the app deployed
+   there starts on it. You can deploy at once: the app waits for its files.
+8. Make the backup policies again. They aren't in the vault.
+
+In the console, steps 4 and 6 are on the vault's page, under "What's in the
+vault".
+
+**Only one Serendip may use a vault's prefix at a time.** Before you use it
+from a new install, be sure the old one is gone for good. If it may come
+back, give the new one another prefix for its own backups (RP-256).
+
+Checked on kind (`specs/032-storage/testdata/t014-live.py`).
+
 ## SLOs and error budgets
 
 SLO/SLI/error-budget/burn-rate are first-class Serendip concepts, not just a

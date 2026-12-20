@@ -32,8 +32,9 @@ type backupVaultsHandler struct {
 	vaults  store.Store[resource.BackupVaultSpec, resource.BackupVaultStatus]
 	secrets store.Store[resource.SecretSpec, resource.SecretStatus]
 	// values is nil without a Secrets capability: the key routes answer 503.
-	values *reconcile.SecretReconciler
-	now    func() time.Time
+	values   *reconcile.SecretReconciler
+	projects store.Store[resource.ProjectSpec, resource.ProjectStatus]
+	now      func() time.Time
 	// keys is held through each key step: two at once could store one key
 	// and show another.
 	keys sync.Mutex
@@ -43,6 +44,7 @@ func (h *backupVaultsHandler) Register(mux Mux) {
 	h.ResourceHandler.Register(mux)
 	mux.HandleFunc("POST /v1/backupvaults/{id}/key", h.createKey)
 	mux.HandleFunc("POST /v1/backupvaults/{id}/confirmkey", h.confirmKey)
+	mux.HandleFunc("POST /v1/backupvaults/{id}/search", h.search)
 }
 
 // backupVaultRoutes are the vaults' routes. A vault says where every
@@ -57,6 +59,7 @@ func backupVaultRoutes() map[string]rule {
 		"PUT /v1/backupvaults/{id}":             {action: action(k, "write"), target: targetRoot, kind: k},
 		"POST /v1/backupvaults/{id}/key":        {action: policy.Action{Name: policy.ActionBackupVaultCreateKey}, target: targetResource, kind: k},
 		"POST /v1/backupvaults/{id}/confirmkey": {action: policy.Action{Name: policy.ActionBackupVaultConfirmKey}, target: targetResource, kind: k},
+		"POST /v1/backupvaults/{id}/search":     {action: policy.Action{Name: policy.ActionBackupVaultSearch}, target: targetResource, kind: k},
 	}
 }
 

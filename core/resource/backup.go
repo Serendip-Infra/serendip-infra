@@ -60,6 +60,9 @@ type BackupVaultStatus struct {
 	// key. No backup starts before that.
 	KeyConfirmed    bool             `json:"keyConfirmed"`
 	KeyConfirmation *KeyConfirmation `json:"keyConfirmation,omitempty"`
+	// Search is the last search for backups in it. It names apps of any
+	// Project, so the API shows it only to who may search.
+	Search *VaultSearch `json:"search,omitempty"`
 }
 
 // KeyConfirmation is who confirmed the encryption key, and when the value

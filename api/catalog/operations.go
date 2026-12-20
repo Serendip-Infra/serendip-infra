@@ -542,6 +542,11 @@ var operations = func() []Operation {
 			Method:  "POST", Path: "/v1/backupvaults/{id}/confirmkey",
 			Params: []Param{id("BackupVault"), {Name: "lastCharacters", In: InField, Required: true, Description: "At least the key's last 8 characters, hyphens included"}},
 			Hints:  Hints{Idempotent: true}},
+		Operation{Name: "backupvaults_search", CLI: []string{"backup", "vault", "search"},
+			Summary: "Find the backups that are already in a vault, such as those of a cluster that was lost. It runs for a minute or so: backup vault get shows status.search, with each volume's app, how many backups it has and how many of them Serendip has a record of. With --project, the missing records are made there, and those backups can then be restored. Nothing in the vault changes. Only an Owner at /",
+			Method:  "POST", Path: "/v1/backupvaults/{id}/search",
+			Params: []Param{id("BackupVault"), {Name: "project", In: InField, Description: "The Project that gets the backups, by ID; without it, the search only looks"},
+				{Name: "volumes", In: InField, Repeat: true, Description: "Only this volume's backups, by the ID a search shows; may be repeated"}}},
 		Operation{Name: "backups_run", CLI: []string{"backup", "run"},
 			Summary: "Back up an app's volume now. --consistency stop stops the app for the copy and starts it again by itself, at the latest after 30 minutes; live copies while it runs, and may catch a file half-written. The vault must be ready and its key confirmed",
 			Method:  "POST", Path: "/v1/volumes/{id}/backups",
@@ -867,6 +872,7 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/recoverypoints/{id}/restore":                {MCP: "restoring copies an app's files somewhere new, which a person asks for; an assistant asks for a restore over a volume with approvals_request"},
 		"POST /v1/backupvaults/{id}/key":                      {MCP: "the answer is the key every backup is encrypted with, which no MCP tool returns"},
 		"POST /v1/backupvaults/{id}/confirmkey":               {MCP: "only a person can say they saved the key"},
+		"POST /v1/backupvaults/{id}/search":                   {MCP: "a person decides which Project gets the backups found, since its people can then restore them"},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

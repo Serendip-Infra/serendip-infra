@@ -181,7 +181,9 @@ On `serendip-t018`; evidence in `testdata/t001-*`.
 - **`RecoveryPoint`** (Azure: recovery point): made by the reconciler,
   with the vault, volume, time, size, `consistent` and any error.
   - It isn't owned by the Volume, so it outlives it.
-  - A new install finds existing ones by listing the vault.
+  - A new install finds existing ones by listing the vault. (T014: a person
+    asks for it, `POST /v1/backupvaults/{id}/search`, since the caller must
+    choose the Project they go to.)
 - **Retention** deletes the oldest points beyond `keep` under one
   Approval decided by policy, as spec 024 does for old Alerts. A
   successful new backup must exist first.

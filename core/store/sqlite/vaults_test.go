@@ -52,6 +52,22 @@ func TestBackupVaultDeleteGuard_ApprovedLater(t *testing.T) {
 	if _, err = points.Update(ctx, p); err != nil {
 		t.Fatal(err)
 	}
+	// A search's run has the vault's credentials on the cluster. A day later
+	// it no longer counts.
+	for _, tc := range []struct {
+		asked time.Time
+		want  error
+	}{{time.Now(), store.ErrInUse}, {time.Now().Add(-25 * time.Hour), nil}} {
+		v.Status.Search = &resource.VaultSearch{ID: "s", Phase: resource.VaultSearchRunning, RequestedAt: tc.asked}
+		if v, err = vaults.Update(ctx, v); err != nil {
+			t.Fatal(err)
+		}
+		if tc.want != nil {
+			if err := del(); !errors.Is(err, tc.want) {
+				t.Fatalf("delete of a vault being searched = %v, want ErrInUse", err)
+			}
+		}
+	}
 	if err := del(); err != nil {
 		t.Fatalf("delete of an empty vault = %v", err)
 	}

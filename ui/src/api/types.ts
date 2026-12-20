@@ -691,6 +691,41 @@ export interface BackupVaultStatus extends BaseStatus {
   /** No backup starts until a person shows they saved the key. */
   keyConfirmed: boolean;
   keyConfirmation?: { at: string; by: string };
+  /** The last search of the vault; only for who may search. */
+  search?: VaultSearch;
+}
+export interface VaultSearch {
+  project?: string;
+  requestedAt: string;
+  phase: "Queued" | "Running" | "Succeeded" | "Failed";
+  finishedAt?: string;
+  reason?: string;
+  message?: string;
+  found?: FoundVolume[];
+  skipped?: number;
+  settled?: boolean;
+}
+export interface FoundVolume {
+  /** The ID its backups are under in the vault. */
+  volume: string;
+  source?: BackupSource;
+  backups: number;
+  /** How many of them this Serendip has a record of. */
+  recorded: number;
+  oldest?: string;
+  newest?: string;
+  reason?: string;
+  message?: string;
+}
+/** Where a backup came from, by the names things had then. */
+export interface BackupSource {
+  project?: string;
+  application?: string;
+  component?: string;
+  environment?: string;
+  volume?: string;
+  mountPath?: string;
+  volumeSizeBytes?: number;
 }
 export type BackupVault = Resource<BackupVaultSpec, BackupVaultStatus>;
 
@@ -748,6 +783,9 @@ export interface RecoveryPointStatus extends BaseStatus {
   startedAgainAt?: string;
   stopApproval?: string;
   requestedBy?: ApprovalActor;
+  source?: BackupSource;
+  /** When a search found it in its vault; absent for one made here. */
+  foundAt?: string;
 }
 export type RecoveryPoint = Resource<RecoveryPointSpec, RecoveryPointStatus>;
 

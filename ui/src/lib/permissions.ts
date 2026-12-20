@@ -86,6 +86,8 @@ export const accessPath = (s: Scope) => `/access?scope=${encodeURIComponent(scop
 export const backupActions = {
   createKey: "serendip/backupvaults/createKey/action",
   confirmKey: "serendip/backupvaults/confirmKey/action",
+  /** Finds the backups in a vault, of every Project. */
+  search: "serendip/backupvaults/search/action",
   /** Takes a backup's files out of its vault: needed for every restore. */
   restore: "serendip/recoverypoints/restore/action",
   /** Replaces a volume's data, through an Approval. */

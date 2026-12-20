@@ -83,6 +83,8 @@ type BackupVaultReconciler struct {
 	// checked is each vault's last check in this process. A restart
 	// checks once more.
 	checked map[string]vaultCheck
+
+	search *SearchStores
 }
 
 type vaultCheck struct {
@@ -100,7 +102,19 @@ func NewBackupVaultReconciler(
 
 var _ Reconciler = (*BackupVaultReconciler)(nil)
 
+// Reconcile checks the vault, then takes a search of it one step on.
 func (r *BackupVaultReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef) error {
+	err := r.reconcileCheck(ctx, ref)
+	if _, again := errors.AsType[RequeueAfter](err); err != nil && !again {
+		return err
+	}
+	if serr := r.searchStep(ctx, ref.ID); serr != nil {
+		return serr
+	}
+	return err
+}
+
+func (r *BackupVaultReconciler) reconcileCheck(ctx context.Context, ref graph.ResourceRef) error {
 	v, err := r.vaults.Get(ctx, ref.ID)
 	if errors.Is(err, store.ErrNotFound) {
 		r.mu.Lock()

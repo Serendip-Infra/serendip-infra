@@ -6434,3 +6434,38 @@ The text below is the T013 record.
   copy. Once the app is ready, all of it is deleted; so it is when the Volume
   is deleted.
 - **Revisit:** if disks fill up from it: a command that drops the old copy.
+
+## RP-255 — An incomplete backup can stay in the vault
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014).
+- **What:** the backup tool keeps a backup that missed files, and nothing in
+  the vault marks it. Serendip deletes it again at once. If that fails three
+  times, or the Job is killed in between, it stays. Its record is `Failed`,
+  but a search from a new install would list it as a good one.
+- **Why accepted:** it needs unreadable files and a failing vault within the
+  same minutes. The failed record says so when the delete failed.
+- **Revisit:** if the tool can mark a finished backup without rewriting it.
+
+## RP-256 — Two installs on one vault prefix
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014).
+- **What:** a backup's Job removes any lock it finds, since Serendip runs one
+  at a time per volume. A second live install on the same prefix breaks that
+  for volumes both work on: one deleting a found backup while the other
+  backs the same volume up could damage it.
+- **Why accepted:** new backups go under the new install's own volume IDs, so
+  only deleting found backups touches the old ones. A search removes no lock.
+  `operations.md` says the old install must be gone.
+- **Revisit:** if people ask to share a vault: an install's mark in it.
+
+## RP-257 — What a search shows
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014).
+- **What:** without `--volumes`, a search records every Project's backups in
+  the one chosen, and its readers see the names the others had. The names are
+  also in the Job's log on the cluster, encoded but not encrypted, until the
+  search ends (a minute or so).
+- **Why accepted:** only an Owner of the platform or the vault can search, and
+  the console makes them tick the volumes. Reading that log takes access to
+  the cluster itself.
+- **Revisit:** with spec 035's review of what's kept in the cluster.

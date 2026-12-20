@@ -446,8 +446,9 @@ connection. (Azure lets Contributor create vaults: Serendip is stricter.)
 |---|---|
 | `GET /v1/backupvaults`, `…/{id}` | `serendip/backupvaults/read` (Reader). It shows Secrets' IDs, never a value |
 | `POST /v1/backupvaults`, `PUT …/{id}` | `serendip/backupvaults/write` at `/`: Owner only. Naming a Secret also needs `serendip/secrets/value/read` at it, and so does changing the endpoint its credentials are used with. Once the vault has backups, its endpoint, bucket and prefix can't change (409) |
-| `DELETE /v1/backupvaults/{id}` | `serendip/backupvaults/delete`: Owner only, with an Approval. 409 while Serendip has backups in it (failed ones don't count) |
+| `DELETE /v1/backupvaults/{id}` | `serendip/backupvaults/delete`: Owner only, with an Approval. 409 while Serendip has backups in it (failed ones don't count), or while it's being searched |
 | `POST …/{id}/key`, `…/{id}/confirmkey` | `serendip/backupvaults/createKey/action`, `/confirmKey/action`: Owner only, and a person only (`personOnly`). The key is in the first one's answer, once |
+| `POST …/{id}/search` | `serendip/backupvaults/search/action`: an Owner at `/` or at the vault, and a person only. What it finds names every Project's apps, so `status.search` is left out for anyone without this action. With a `project`, also `serendip/recoverypoints/write` there (RP-257) |
 
 ### Backups (spec 032)
 

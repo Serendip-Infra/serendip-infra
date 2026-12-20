@@ -86,6 +86,11 @@ type RecoveryPointStatus struct {
 	// decision that let them stop the app.
 	RequestedBy  *ApprovalActor `json:"requestedBy,omitempty"`
 	StopDecision string         `json:"stopDecision,omitempty"`
+	// Source is where it came from by name, which outlives what it names.
+	Source *BackupSource `json:"source,omitempty"`
+	// FoundAt is when a search found it in its vault; nil for one this
+	// Serendip made itself. RequestedBy is then who searched.
+	FoundAt *time.Time `json:"foundAt,omitempty"`
 	// Place is where on the platform it ran. Opaque.
 	Place string `json:"place,omitempty"`
 	// Settled is set once nothing of the backup is left on the platform.
@@ -136,6 +141,33 @@ func NewRecoveryPoint(vol Volume, project, vault string, c BackupConsistency, at
 			Component: vol.Spec.Component, Environment: vol.Spec.Environment, VolumeName: vol.Spec.Name},
 		Status: RecoveryPointStatus{Phase: RecoveryPointQueued},
 	}
+}
+
+// NewFoundPoint is the record of a backup that a search found in vault, for
+// project. It has the ID the backup was made under, so it's never recorded
+// twice and can be deleted from the vault like any other.
+func NewFoundPoint(id, project, vault, volume string, about BackupAbout) RecoveryPoint {
+	c := about.Consistency
+	if ValidateBackupConsistency(c) != nil {
+		c = BackupLive // the weaker claim, for one that doesn't say
+	}
+	p := RecoveryPoint{
+		Metadata: Metadata{
+			ID: id, Name: about.Name, Kind: KindRecoveryPoint,
+			OwnerRefs:     []OwnerRef{{Kind: KindProject, ID: project}},
+			Relationships: []Relationship{{Type: EdgeDependsOn, TargetKind: KindBackupVault, TargetID: vault}},
+		},
+		Spec: RecoveryPointSpec{Volume: volume, Vault: vault, Consistency: c,
+			Component: about.ComponentID, Environment: about.EnvironmentID, VolumeName: about.Volume},
+	}
+	if p.Metadata.Name == "" {
+		p.Metadata.Name = "backup-" + id
+	}
+	if about.BackupSource != (BackupSource{}) {
+		source := about.BackupSource
+		p.Status.Source = &source
+	}
+	return p
 }
 
 // MaxBackupStop is the longest a backup keeps an app stopped. After it the

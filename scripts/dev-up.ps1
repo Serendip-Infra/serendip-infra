@@ -165,8 +165,12 @@ if ($ready -ne 'ok') { Fail "API server in $node not ready after 180 s" }
 
 # Sign-in needs ThunderID. Don't block on it: serendipd waits for providers
 # itself, and the console reports "not ready" meanwhile.
+# On a new cluster there's none yet, and kubectl says so on stderr, which
+# 'Stop' would turn into the end of this script.
+$ErrorActionPreference = 'Continue'
 docker exec $node kubectl --kubeconfig=/etc/kubernetes/admin.conf -n serendip-identity `
     wait --for=condition=Available deployment --all --timeout=120s 2>$null | Out-Null
+$ErrorActionPreference = 'Stop'
 if ($LASTEXITCODE -ne 0) { Write-Warning 'Identity (ThunderID) not available yet; sign-in will work once it is.' }
 
 # --- 2. Build -----------------------------------------------------------------

@@ -19,7 +19,7 @@ import { ownerOf } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
 import { putSpec } from "../lib/specWrite";
 import { formatAge } from "../lib/time";
-import {
+import { sourceText,
   awaitingRestore,
   backupPath,
   backupWords,
@@ -812,18 +812,22 @@ export function BackupDetail({ id }: { id: string }) {
           <KeyValueList
             items={[
               ["Volume", source ? <Link to={volumePath(source.metadata.id)}>{source.metadata.name}</Link> : `${p.spec.volumeName ?? p.spec.volume}${volumes.data ? ". It's gone, or you can't see it" : ""}`],
-              ["Component", names.compLink(p.spec.component)],
-              ["Environment", names.envName(p.spec.environment)],
+              ...(p.status.foundAt
+                ? ([["Came from", sourceText(p.status.source)]] as Array<[string, React.ReactNode]>)
+                : ([
+                    ["Component", names.compLink(p.spec.component)],
+                    ["Environment", names.envName(p.spec.environment)],
+                  ] as Array<[string, React.ReactNode]>)),
               ["Backup vault", <Link to={vaultPath(p.spec.vault)}>{vaults.data?.find((v) => v.metadata.id === p.spec.vault)?.metadata.name ?? p.spec.vault}</Link>],
               ["Copy began", p.status.startedAt ? <time dateTime={p.status.startedAt}>{new Date(p.status.startedAt).toLocaleString()}</time> : "Not yet"],
               ...(good
                 ? ([
-                    ["Size", `${bytesText(p.status.sizeBytes ?? 0)} in ${(p.status.files ?? 0).toLocaleString()} file${p.status.files === 1 ? "" : "s"}; the vault grew by ${bytesText(p.status.addedBytes ?? 0)}`],
-                    ["Consistency", p.status.consistent ? "Nothing could write during the copy" : "The app ran during the copy, so files may have been caught half-written"],
+                    ["Size", `${bytesText(p.status.sizeBytes ?? 0)} in ${(p.status.files ?? 0).toLocaleString()} file${p.status.files === 1 ? "" : "s"}${p.status.foundAt ? "" : `; the vault grew by ${bytesText(p.status.addedBytes ?? 0)}`}`],
+                    ["Consistency", p.status.consistent ? "Nothing could write during the copy" : p.status.consistent === undefined ? "Not known: the vault doesn't record whether the app stayed stopped" : "The app ran during the copy, so files may have been caught half-written"],
                   ] as Array<[string, React.ReactNode]>)
                 : []),
-              ["App stopped for", outageText(p) ?? "Not stopped"],
-              ["Made by", p.spec.policy ? "The volume's backup policy" : (p.status.requestedBy?.actor.replace(/^person:/, "") ?? "A person")],
+              ["App stopped for", p.status.foundAt ? "Not recorded in the vault" : (outageText(p) ?? "Not stopped")],
+              [p.status.foundAt ? "Found by" : "Made by", p.spec.policy ? "The volume's backup policy" : (p.status.requestedBy?.actor.replace(/^person:/, "") ?? "A person")],
             ]}
           />
           {source && good && (

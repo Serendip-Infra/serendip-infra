@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -146,16 +147,26 @@ func (p *Provider) ForgetBackup(ctx context.Context, a reconcile.BackupAccess, v
 	if busy, err := p.busy(ctx, volumeID, forgetLabel, id); err != nil || busy {
 		return false, err
 	}
+	labels := map[string]string{forgetLabel: id, volumeLabel: volumeID}
+	if err := p.startOwn(ctx, a, name, volumeID, "forget", forgetScript, id, nil, labels); err != nil {
+		return false, err
+	}
+	return false, nil
+}
+
+// startOwn starts a Job that touches no volume, in Serendip's own
+// namespace. Its Secret opens volumeID's repository.
+func (p *Provider) startOwn(ctx context.Context, a reconcile.BackupAccess, name, volumeID, container, script, id string, env []object, labels map[string]string) error {
 	managed := map[string]string{"app.kubernetes.io/managed-by": "serendip"}
 	if _, err := p.cluster.Apply(ctx, "/api/v1/namespaces/"+forgetNamespace, kubernetes.Object{APIVersion: "v1", Kind: "Namespace",
 		Metadata: kubernetes.ObjectMeta{Name: forgetNamespace, Labels: map[string]string{
 			"app.kubernetes.io/managed-by": "serendip", "pod-security.kubernetes.io/enforce": "restricted"}}}, kubernetes.FieldManager); err != nil {
-		return false, fmt.Errorf("restic: make the namespace %s: %w", forgetNamespace, err)
+		return fmt.Errorf("restic: make the namespace %s: %w", forgetNamespace, err)
 	}
-	managed[forgetLabel], managed[volumeLabel] = id, volumeID
+	maps.Copy(managed, labels)
 	meta := kubernetes.ObjectMeta{Name: name, Namespace: forgetNamespace, Labels: managed}
 	if err := p.applyAccess(ctx, a, meta, volumeID); err != nil {
-		return false, err
+		return err
 	}
 	access := accessOf(a, name, id)
 	spec, err := json.Marshal(object{
@@ -171,8 +182,8 @@ func (p *Provider) ForgetBackup(ctx context.Context, a reconcile.BackupAccess, v
 				"securityContext":              object{"seccompProfile": object{"type": "RuntimeDefault"}, "runAsNonRoot": true, "runAsUser": 65534, "runAsGroup": 65534, "fsGroup": 65534},
 				"volumes":                      access.volumes,
 				"containers": []object{{
-					"name": "forget", "image": image, "command": []string{"sh", "-c", forgetScript},
-					"env": access.env, "volumeMounts": access.mounts,
+					"name": container, "image": image, "command": []string{"sh", "-c", script},
+					"env": append(access.env, env...), "volumeMounts": access.mounts,
 					"securityContext": object{"allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true, "capabilities": object{"drop": []string{"ALL"}}},
 					"resources":       containerResources,
 				}},
@@ -180,11 +191,11 @@ func (p *Provider) ForgetBackup(ctx context.Context, a reconcile.BackupAccess, v
 		},
 	})
 	if err != nil {
-		return false, fmt.Errorf("restic: encode %s: %w", name, err)
+		return fmt.Errorf("restic: encode %s: %w", name, err)
 	}
 	if _, err := p.cluster.Create(ctx, jobsPath(forgetNamespace), kubernetes.Object{
 		APIVersion: "batch/v1", Kind: "Job", Metadata: meta, Spec: spec}); err != nil {
-		return false, fmt.Errorf("restic: start %s: %w", name, err)
+		return fmt.Errorf("restic: start %s: %w", name, refused(err))
 	}
-	return false, nil
+	return nil
 }

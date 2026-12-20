@@ -109,6 +109,7 @@ type fakeRunner struct {
 	busy     bool // an old backup is being deleted
 	forgot   []string
 	forget   func() (bool, error)
+	about    resource.BackupAbout
 }
 
 func (r *fakeRunner) VolumeBusy(context.Context, string) (bool, error) { return r.busy, nil }
@@ -137,6 +138,7 @@ func (r *fakeRunner) StartBackup(_ context.Context, a reconcile.BackupAccess, ru
 		if _, ok := r.runs[run.ID]; !ok {
 			r.runs[run.ID] = r.lasts
 			r.started++
+			r.about = run.About
 		}
 		r.wrote = r.wrote || r.appAlive()
 		return nil
@@ -228,7 +230,7 @@ func (w *backupWorld) process(f *fuse) {
 	w.pr = reconcile.NewRecoveryPointReconciler(reconcile.RecoveryPointStores{
 		Points: points, Deployments: deploys, Approvals: w.approvals, Atomic: fusedAtomic{sqlite.NewDB(w.db), f},
 		Volumes: fusedStore[resource.VolumeSpec, resource.VolumeStatus]{w.volumes, f},
-		Vaults:  w.vaults, Components: w.components, Environments: w.envs, Secrets: w.secrets,
+		Vaults:  w.vaults, Components: w.components, Environments: w.envs, Applications: w.apps, Projects: w.projects, Secrets: w.secrets,
 	}, func(context.Context, string) (string, error) { return "value", nil }, w.runner, w.platform, func(graph.ResourceRef) {}, clock)
 	w.dr = reconcile.NewDeploymentReconciler(deploys, w.envs, w.components, w.apps, w.platform).UseBackups(points, clock)
 }

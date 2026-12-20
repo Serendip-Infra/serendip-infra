@@ -220,6 +220,9 @@ const (
 	// are person-only.
 	ActionBackupVaultCreateKey  = "serendip/backupvaults/createKey/action"
 	ActionBackupVaultConfirmKey = "serendip/backupvaults/confirmKey/action"
+	// ActionBackupVaultSearch finds the backups in a vault and records them
+	// in a Project. It shows names from every Project, and is person-only.
+	ActionBackupVaultSearch = "serendip/backupvaults/search/action"
 )
 
 // Backup actions (specs/032-storage plan decision 11).

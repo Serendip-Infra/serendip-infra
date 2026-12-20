@@ -35,11 +35,12 @@ var accessManagementActions = []string{
 // request down (T012): deciding a join, either way, is a person's.
 //
 // Making a backup vault's encryption key shows it once, and confirming it
-// is a person's word that they saved it (spec 032). A backup policy is
+// is a person's word that they saved it (spec 032). Searching a vault gives a
+// Project's people backups that may come from another. A backup policy is
 // saved by a person too: keeping fewer deletes backups with no one asked,
 // and its schedule may stop the app.
 var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
-	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupPoliciesWrite}
+	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {

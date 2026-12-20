@@ -67,14 +67,20 @@ func (f *fakeCluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func newCluster(t *testing.T) (*fakeCluster, *Provider) {
 	t.Helper()
 	f := &fakeCluster{objects: map[string]kubernetes.Object{}}
-	srv := httptest.NewTLSServer(f)
+	return f, clusterOf(t, f)
+}
+
+// clusterOf is a Provider on the API server h.
+func clusterOf(t *testing.T, h http.Handler) *Provider {
+	t.Helper()
+	srv := httptest.NewTLSServer(h)
 	t.Cleanup(srv.Close)
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
 	c, err := kubernetes.NewClient(kubernetes.Config{Host: srv.URL, CAData: ca, BearerToken: "t"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return f, (&Provider{}).WithCluster(c)
+	return (&Provider{}).WithCluster(c)
 }
 
 const testKey = "test-encryption-key-value"

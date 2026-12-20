@@ -3,7 +3,7 @@
 // so a form doesn't send what the server would refuse for its shape.
 // Protection from losing a machine and backups are always two separate facts
 // (constitution 6).
-import type { BackupPolicy, BackupSchedule, BackupVault, ComponentVolume, Condition, RecoveryPoint, Volume, VolumeOverride } from "../api/types";
+import type { BackupSource, BackupPolicy, BackupSchedule, BackupVault, ComponentVolume, Condition, RecoveryPoint, Volume, VolumeOverride } from "../api/types";
 import { defaultSecretFilesPath, mountPathError } from "./secretFiles";
 import type { StatusKind } from "../components/Status";
 import { formatAge } from "./time";
@@ -175,6 +175,14 @@ export function pointWords(p: RecoveryPoint): Words {
     default:
       return { kind: "progress", word: "Waiting to start" };
   }
+}
+
+/** Where a backup came from, as "shop / storefront / web, development, volume data at /data". */
+export function sourceText(s: BackupSource | undefined): string {
+  if (!s) return "The backup doesn't say";
+  const app = [s.project, s.application, s.component].filter(Boolean).join(" / ");
+  const volume = s.volume ? `volume ${s.volume}${s.mountPath ? ` at ${s.mountPath}` : ""}` : "";
+  return [app, s.environment, volume].filter(Boolean).join(", ");
 }
 
 export const pointTime = (p: RecoveryPoint) => p.status.startedAt ?? p.metadata.createdAt;

@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 032 T001 to T013 done; T014 next)
+Last updated: 2026-12-20 (spec 032 T001 to T014 done; T015 next)
 
 ## Current phase
 
@@ -39,10 +39,11 @@ kind, a crash between delete and clean-up included). Its node previews
 **T011 is done** (2026-12-19, live on kind, the copy and `serendipd`
 killed halfway). **T012 is done** (2026-12-20, all 23 storage commands
 live on kind). **T013 is done** (2026-12-20, the console's Volumes pages,
-every flow walked on kind; its node previews are left to T018). **Next:
-T014**, the disaster test; the notes of T006 to T013 have what it and T018
-need. T014 must also build finding a vault's existing backups
-(plan decision 8), which no task had.
+every flow walked on kind; its node previews are left to T018). **T014 is done**
+(2026-12-20, criterion 12 live on kind: a new install got every file back
+from the vault; `serendip backup vault search` was built for it). **Next:
+T015**, the replicated storage package (Longhorn, off by default); the notes
+of T006 to T014 have what T018 needs.
 
 **T002 (the Longhorn trial) ran on 2026-12-19: it missed its idle
 marks** on one node of three; everything else passed. The write-up is

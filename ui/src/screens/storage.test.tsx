@@ -316,6 +316,47 @@ describe("one backup", () => {
 });
 
 describe("backup vaults", () => {
+  it("finds a lost cluster's backups and adds the chosen ones to a Project", async () => {
+    const source = { project: "shop", application: "storefront", component: "web", environment: "development", volume: "data", mountPath: "/data" };
+    const found = [
+      { volume: "old1", source, backups: 3, recorded: 0, oldest: at, newest: at },
+      { volume: "old2", backups: 0, recorded: 0, reason: "WrongKey", message: "its backups were made with another encryption key" },
+      { volume: "v1", source: { ...source, environment: "staging" }, backups: 2, recorded: 2, oldest: at, newest: at },
+    ];
+    const live: Record<string, unknown> = { ...routes, "/v1/projects": [project] };
+    mockFetch(live, () => {
+      const v = { ...vault, status: { ...vault.status, search: { requestedAt: at, phase: "Succeeded", found, settled: true } } };
+      live["/v1/backupvaults/b1"] = v;
+      return json(202, v);
+    });
+    open("/volumes/vaults/b1");
+    fireEvent.click(await enabled("Look for backups"));
+    expect(await screen.findByText("shop / storefront / web, development, volume data at /data")).toBeTruthy();
+    expect(sent("POST")).toEqual({ url: "/v1/backupvaults/b1/search", body: {} });
+    expect(screen.getByText("its backups were made with another encryption key")).toBeTruthy();
+    expect(screen.getByText("0 of 3")).toBeTruthy();
+    expect(screen.getByText("All of them")).toBeTruthy();
+
+    fireEvent.click(await enabled("Add to a Project"));
+    expect((screen.getByRole("button", { name: "Add to the Project" }) as HTMLButtonElement).disabled).toBe(true);
+    const boxes = screen.getAllByRole("checkbox");
+    expect(boxes.length).toBe(1); // not the unreadable one, nor the one that's all here
+    fireEvent.click(boxes[0] as HTMLElement);
+    await screen.findByRole("option", { name: "shop" });
+    choose("Project", "p1");
+    fireEvent.click(await enabled("Add to the Project"));
+    await waitFor(() => expect(sent("POST")).toEqual({ url: "/v1/backupvaults/b1/search", body: { project: "p1", volumes: ["old1"] } }));
+  });
+
+  it("says where a backup found in a vault came from, and claims nothing it can't know", async () => {
+    const p = point("r9", { volume: "old1", component: "gone", environment: "gone" }, { consistent: undefined, foundAt: at, source: { project: "lost", component: "web", environment: "prod", volume: "data" } });
+    mockFetch({ ...routes, "/v1/recoverypoints/r9": p });
+    open("/volumes/backups/r9");
+    expect(await screen.findByText("lost / web, prod, volume data")).toBeTruthy();
+    expect(screen.getByText("Not known: the vault doesn't record whether the app stayed stopped")).toBeTruthy();
+    expect(screen.getByText("Not recorded in the vault")).toBeTruthy();
+  });
+
   const key = "ABCD-EFGH-IJKL";
 
   it("creates one from Secrets' names, once its fields are right", async () => {

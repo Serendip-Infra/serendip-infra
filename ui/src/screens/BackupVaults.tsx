@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { apiFetch, apiList } from "../api/client";
-import type { BackupKeyCreated, BackupVault, BackupVaultSpec, RecoveryPoint, Secret } from "../api/types";
+import type { BackupKeyCreated, BackupVault, BackupVaultSpec, Project, RecoveryPoint, Secret } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList } from "../components/Data";
@@ -17,7 +17,7 @@ import { accessPath, action, backupActions } from "../lib/permissions";
 import { Link, navigate } from "../lib/router";
 import { putSpec } from "../lib/specWrite";
 import { formatAge } from "../lib/time";
-import { vaultPath, vaultWords } from "../lib/volumes";
+import { sourceText, vaultPath, vaultWords } from "../lib/volumes";
 import { dnsLabelError, UpdatedLine } from "./common";
 
 // Backup vaults (spec 032; Azure: a Recovery Services vault): an S3 store
@@ -252,6 +252,8 @@ export function VaultDetail({ id }: { id: string }) {
 
       <VaultKey vault={v} canCreate={here.can(backupActions.createKey)} canConfirm={here.can(backupActions.confirmKey)} onChanged={vault.refresh} />
 
+      {v.status.keyConfirmed && <VaultContents vault={v} canSearch={here.can(backupActions.search)} onChanged={vault.refresh} />}
+
       <div className="section-row">
         <section className="section" aria-labelledby="vault-config">
           <h2 id="vault-config" className="section-title">
@@ -308,6 +310,138 @@ function EditVault({ vault, onDone, onCancel }: { vault: BackupVault; onDone: ()
       <p className="field-hint">Once the vault has backups, its endpoint, bucket and folder can't change, or they couldn't be found.</p>
       <VaultFields f={f} set={(p) => setF({ ...f, ...p })} errors={errors} keyFixed={opened.status.keyConfirmed} />
     </ActionConfirm>
+  );
+}
+
+/** VaultContents finds the backups in the vault that this Serendip has no record of, such as a lost cluster's, and adds them to a Project. */
+function VaultContents({ vault, canSearch, onChanged }: { vault: BackupVault; canSearch: boolean | undefined; onChanged: () => void }) {
+  const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 60_000, "vault-projects");
+  const [adding, setAdding] = useState(false);
+  const [project, setProject] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const s = vault.status.search;
+  const busy = s !== undefined && !s.settled;
+  const found = s?.found ?? [];
+  const missing = found.filter((f) => f.recorded < f.backups);
+  const chosen = picked.filter((id) => missing.some((f) => f.volume === id));
+  const path = `/v1/backupvaults/${vault.metadata.id}/search`;
+  return (
+    <section className="section" aria-labelledby="vault-contents">
+      <h2 id="vault-contents" className="section-title">
+        What's in the vault
+      </h2>
+      <p className="state-body">
+        If a cluster was lost, or a Project was deleted by mistake, its backups are still here. Look for them, then add them to a Project to restore from them. Nothing in the vault changes.
+      </p>
+      <div role="status">
+        {busy && <StatusText kind="progress">Looking through the vault. It takes a minute or so</StatusText>}
+        {!busy && s?.phase === "Failed" && <StatusText kind="error">{`The search failed${s.message ? `: ${s.message}` : ""}`}</StatusText>}
+        {!busy && s?.phase === "Succeeded" && found.length === 0 && <p>The vault holds no backups.</p>}
+      </div>
+      {!busy && found.length > 0 && (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                {adding && <th scope="col">Add</th>}
+                <th scope="col">Came from</th>
+                <th scope="col">Backups</th>
+                <th scope="col">Newest</th>
+                <th scope="col">In Serendip</th>
+              </tr>
+            </thead>
+            <tbody>
+              {found.map((f) => {
+                const from = f.source ? sourceText(f.source) : `Volume ${f.volume}`;
+                return (
+                  <tr key={f.volume}>
+                    {adding && (
+                      <td>
+                        {missing.includes(f) && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Add the backups of ${from}`}
+                            checked={chosen.includes(f.volume)}
+                            onChange={(e) => setPicked(e.target.checked ? [...chosen, f.volume] : chosen.filter((id) => id !== f.volume))}
+                          />
+                        )}
+                      </td>
+                    )}
+                    <td>{from}</td>
+                    <td>{f.message ? <StatusText kind="error">{f.message}</StatusText> : f.backups}</td>
+                    <td>{f.newest ? <time dateTime={f.newest}>{new Date(f.newest).toLocaleString()}</time> : "Not known"}</td>
+                    <td>{f.message ? "Not known" : f.recorded === f.backups ? "All of them" : `${f.recorded} of ${f.backups}`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!busy && (s?.skipped ?? 0) > 0 && <p className="field-hint">{s?.skipped} older volumes weren't looked at: one search has a limit. The API can search for them by ID.</p>}
+      {adding && !busy ? (
+        <ActionConfirm<BackupVault>
+          label="Add backups to a Project"
+          request={{ method: "POST", path, body: { project, volumes: chosen } }}
+          confirm="Add to the Project"
+          busyLabel="Asking…"
+          refusals
+          disabled={!project || chosen.length === 0 || chosen.length > 100}
+          onDone={() => {
+            setAdding(false);
+            setPicked([]);
+            onChanged();
+          }}
+          onCancel={() => setAdding(false)}
+        >
+          <p>Tick the volumes above. Everyone who may restore backups in the Project you choose can then restore these.</p>
+          <SelectField
+            id="vault-project"
+            label="Project"
+            value={project}
+            onChange={(e) => setProject(e.target.value)}
+            options={[{ value: "", label: "Choose a Project" }, ...(projects.data ?? []).map((p) => ({ value: p.metadata.id, label: p.metadata.name }))]}
+          />
+        </ActionConfirm>
+      ) : (
+        !busy && <SearchButtons path={path} allowed={canSearch} again={s !== undefined} canAdd={missing.length > 0} onAdd={() => setAdding(true)} onAsked={onChanged} />
+      )}
+    </section>
+  );
+}
+
+function SearchButtons({ path, allowed, again, canAdd, onAdd, onAsked }: { path: string; allowed: boolean | undefined; again: boolean; canAdd: boolean; onAdd: () => void; onAsked: () => void }) {
+  const [error, setError] = useState<Error>();
+  const [sending, setSending] = useState(false);
+  const label = again ? "Look again" : "Look for backups";
+  async function look() {
+    setSending(true);
+    setError(undefined);
+    try {
+      await apiFetch<BackupVault>("POST", path, {});
+      onAsked();
+    } catch (e) {
+      setError(e as Error);
+    } finally {
+      setSending(false);
+    }
+  }
+  return (
+    <>
+      <div className="form-actions">
+        <Guarded allowed={allowed} label={label} reason="Your roles don't allow this: what's found names every Project's apps.">
+          <button type="button" className="button" onClick={look} disabled={sending}>
+            {label}
+          </button>
+        </Guarded>
+        {canAdd && (
+          <button type="button" className="button button--primary" onClick={onAdd}>
+            Add to a Project
+          </button>
+        )}
+      </div>
+      {error && <RequestError error={error} what="the vault's backups" />}
+    </>
   );
 }
 

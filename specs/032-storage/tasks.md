@@ -367,7 +367,37 @@ the new pages load on demand. Every flow ran in a browser on kind
 - **Verify:** UI tests and typecheck, and a browser walk of each flow on
   kind with screenshots.
 
-## T014: The disaster test on kind
+## T014: The disaster test on kind ✅
+
+**Done as** (2026-12-20): `core/reconcile/vaultsearch.go`,
+`api/vaultsearch.go`, `providers/backup/restic/search.go` and the vault
+page's "What's in the vault". `operations.md` has "Restoring onto a new
+cluster". **Criterion 12 holds live on kind** (`testdata/t014-live.py`,
+`.log`): the cluster and Serendip's whole state were deleted, and a new
+install with only the store, its credentials and the saved key got all 211
+files back, with the same checksums, owners and modes. With another key the
+search said `WrongKey` and recorded nothing.
+- **Built here, as no task had:** finding a vault's existing backups (plan
+  decision 8), `serendip backup vault search`. Without a Project it only
+  looks. With one it records the backups there, under their own IDs.
+- **Each backup now keeps the names of what it's of,** encrypted in the vault.
+  A backup made before this task is found too, but says only its volume's ID.
+- **A backup that missed files is deleted from the vault again** (RP-255), or
+  a search would take it for a good one.
+- **Measured on kind:** a new install was ready 251 and 256 s after `serendipd`
+  started. A search took 5 to 15 s. From asking for the restore to an app that
+  serves took 30 s, for 52 MB.
+- **Found by the live run:** `scripts/dev-up.ps1` stopped on a new cluster.
+  Fixed.
+- **Found by review, fixed:** a vault deleted during a search left its
+  credentials on the cluster; a search that can't run was tried for ever; one
+  unreadable list failed the whole search.
+- **The console card** was walked on the second install
+  (`testdata/t014-walk.mjs`, `t014-*.png`), with a Project deleted as if by
+  mistake.
+- **Accepted:** RP-255, RP-256 (two installs on one vault), RP-257.
+- **Not checked live:** the search of a vault with more than 2 volumes, and
+  its limits (500 volumes, 9 MiB).
 
 - **Do:** criterion 12 from start to finish on a second, throwaway
   cluster. The dev cluster isn't deleted.
