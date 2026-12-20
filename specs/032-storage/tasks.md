@@ -538,7 +538,25 @@ included. `testdata/t018-live.py`, `.log`; the figures are in
 - **Verify:** figures recorded, the L480's existing Deployments not
   restarted, and the test bed removed.
 
-## T019: Docs [A] [P]
+## T019: Docs [A] [P] ✅
+
+**Done as** (2026-12-20): most docs came with their tasks, so this checked all
+of them against the code and closed the gaps.
+- **`storage.md`** starts from what's built. Tiers, storage policies, placement
+  by disk type, storage nodes and NFS are under "Not built". New: "Volumes for
+  apps" and "Backup vaults".
+- **`application-platform.md`** had nothing on volumes. It has "Volumes (spec
+  032)" now, with the `VolumesReady` reasons.
+- **Also corrected:** the capability, provider, profile, resource and overview
+  docs, the PRD, and ADR 0002, which says how the trial ended.
+- **The risk register's index** stopped at RP-234. It has RP-235 to RP-270.
+- **Found and fixed:** cost insights would have shown every app's volume as
+  unattributed, as its claim has none of the platform's labels. It now counts
+  under the Deployment whose pods mount it (RP-152). Unit tests only, not
+  checked live.
+- **Accepted:** RP-270 (the availability report always calls storage local).
+- **Checked by a script:** links, file paths, section names and risk numbers in
+  every doc this spec changed.
 
 - **Do:** the docs in spec item 19, and the risk entries.
 - **Files:** `docs/`.

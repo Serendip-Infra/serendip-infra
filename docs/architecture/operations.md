@@ -736,7 +736,8 @@ DORA's metric definitions.
   from the API server's watch cache (`resourceVersion=0`): K3s answered
   the same list through its datastore in 6–850 ms, the cache in 5 ms.
   The cache may trail by a moment, which a 5-minute sample doesn't
-  notice.
+  notice. An app's volume counts under the Deployment whose pods mount it
+  (spec 032); one that no app uses is unattributed.
 - **Measured on the L480** (T025,
   `profiles/edge-1/bench/results/2026-12-06-spec030-cost/`): one sample
   with 50 Deployments takes 73 ms CPU and 90 ms wall (median; RP-165);

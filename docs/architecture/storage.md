@@ -1,40 +1,41 @@
 # Storage
 
-This document elaborates the storage architecture around ADR 0002
-(local-first, Longhorn at 3+ nodes, replicas=2), which remains the
-authoritative decision record. This doc does not re-decide anything ADR
-0002 already settled — it adds the supporting detail (classes, policies,
-placement, capacity reporting) that the ADR intentionally kept out of scope.
+How Serendip keeps apps' files and backs them up, as built in specs 007 and
+032. ADR 0002 (local first, replicated storage from 3 nodes, 2 copies) and
+ADR 0031 (backups with restic) have the decisions. What isn't built is in one
+place, "Not built" below.
+
+| Question | Section |
+|---|---|
+| How does an app keep files? | "Volumes for apps" |
+| What if the node is lost? | "Replicated volumes" |
+| What if the data is lost? | "Backup vaults" and the sections after it |
+| What if the whole cluster is lost? | `operations.md`, "Restoring onto a new cluster" |
 
 ## Two separate capabilities
 
-Serendip treats primary storage and backup storage as **separate
-capabilities, never conflated** (constitution 6):
+Primary storage and backup storage are **separate capabilities, never
+conflated** (constitution 6):
 
-```
-Storage
-├── Primary Storage   — for live workloads (local-path / Longhorn / external CSI)
-└── Backup Storage    — for recovery (S3-compatible / NFS / object storage)
-```
+| | Primary storage | Backup storage |
+|---|---|---|
+| For | the files of running apps | recovery |
+| Providers | `providers/storage/localpath`, the default; `providers/storage/longhorn`, an optional package | `providers/backup/restic`, to any S3-compatible store |
+| Shown on a Volume as | `status.protection`: how many nodes hold the data | `status.lastBackup` and the `BackedUp` Condition |
 
-Replication is not backup. A Longhorn volume with 2 replicas happily
-replicates a `DROP DATABASE`. Availability (replicated) and recovery (backed
-up) are reported as distinct, separately-visible status.
+Replication is not backup. A volume with 2 copies happily replicates a
+`DROP DATABASE`.
 
 ## Progression (ADR 0002)
 
 | Nodes | Primary | Backup |
 |---|---|---|
-| 1 (edge-1) | Local storage (local-path CSI) | External (disk/NFS/S3) |
-| 2 | Local storage — distributed storage still not offered | External |
-| 3 (small-3) | Local storage, or Longhorn (optional, replicas=2) | S3/NFS |
-| 5 (standard-5) | Longhorn (replicas=2) | Dedicated backup target (S3/NFS) |
-| 6-8+ (private-cloud, design-stage) | Longhorn / external CSI | Dedicated object storage node(s) |
+| 1 or 2 | Local | An S3-compatible store outside the cluster |
+| 3 or more | Local, or replicated with 2 copies for each volume that asks for it | The same |
 
-Below 3 nodes, Longhorn provides no real node-failure protection and only
-adds CPU/RAM/management overhead — so it is not offered, and the UI reports
-"distributed storage unavailable" rather than a degraded approximation of it
-(constitution 6).
+Local stays the default at every size. Below 3 nodes the replicated storage
+package is refused with the reason, since losing one node would leave nowhere
+to make the second copy again.
 
 ## Why replicas=2, not 3
 
@@ -48,71 +49,67 @@ codified in ADR 0002; do not change it here.
 Database engines that already replicate at the application layer (e.g.
 CloudNativePG running primary + replicas) should not automatically also get
 3x infrastructure-level replication underneath — that compounds redundancy
-without a proportional benefit. Storage policy selection (below) is how a
-workload's own replication model is taken into account.
+without a proportional benefit. Each volume chooses its storage, so such a
+database can stay on local storage.
 
-## Storage classes / tiers
+## Volumes for apps (spec 032)
 
-Exposed to users as tiers, not raw CSI implementation names:
+`core/resource/volumes.go`, `core/reconcile/claims.go` and
+`providers/storage/localpath/claims.go`. Azure: a storage mount on a Container
+App, backed by a managed disk. How the pods mount one is in
+`application-platform.md`, "Volumes".
 
-| Tier | Backing | Best for |
+- **Declaring one:** a Component's `spec.volumes` has up to 8, each with a
+  `name`, a `mountPath` in the container, `sizeBytes` (1 MiB to 16 TiB) and
+  `storage` (`local` when left out, or `replicated`). A Deployment's
+  `overrides.volumes` sets another size or storage for its Environment.
+- **One Volume per Component, Environment and name,** made by Serendip.
+  Development and production never share data, and promoting a release never
+  carries any.
+- **One writer.** A Deployment with a volume runs at most 1 replica; asking
+  for more is refused (422). An update stops the old pod before it starts the
+  new one, so it has a short outage.
+- **Undeploying keeps the data** (Azure: a disk stays when its VM is deleted).
+  So does removing the volume from the Component. The Volume is then
+  unattached (`attachedTo` is empty), still listed and still using the disk.
+  Deploying the Component to that Environment again attaches it.
+- **Deleting erases it:** the Volume itself, refused while a Deployment uses
+  it, or the Component, Application, Environment or Project it's in. The
+  Approval names each Volume, and is verified once the storage is gone
+  (RP-238).
+- **A size can't change once the Volume is made** (422). To get a larger one,
+  back it up, delete it, change the size, and restore the backup into the new
+  one.
+- **Storage is made once.** If it disappears from the cluster, the Volume says
+  `DataMissing` and nothing empty is put in its place.
+
+**What the status says:**
+
+| Field | Local storage | Replicated storage |
 |---|---|---|
-| Fast SSD/NVMe | local-path on fastest local disk | Databases, latency-sensitive apps |
-| Distributed | Longhorn | HA workloads, workloads that must survive node loss |
-| Object | S3-compatible / MinIO | Backups, artifacts, archives |
-| Archive | HDD / NFS | Cold data |
+| `nodes` | the one node with the data, which is the only one the app can run on | the nodes with a copy |
+| `protection` | `copies: 1`: none, the data is on one node | `copies` whole now, of `wanted` |
+| `sizeEnforced` | `false`: an app can write past its size and fill the node's disk | `true`: a full volume stops the app's writes (RP-261) |
+| `usage` | the space its files took at the last good backup; left out before that | the same |
+| `lastBackup` | the last good backup; left out when there's none | the same |
 
-## Storage policies
+The kubelet doesn't measure local volumes, so a backup's own count is the only
+measure. Nothing measures them on a timer.
 
-A named policy resolves to a concrete provider configuration, so
-applications request outcomes, not CSI details:
+**Cost insights** count an app's volume under the Deployment whose pods mount
+it. An unattached one is unattributed (RP-152).
 
-```yaml
-storagePolicy:
-  name: production-database
-  performance: high
-  replication: 2
-  backup: daily
-  retention: 14d
-  encryption: required
-```
-
-`storagePolicy: production-database` resolves (today) to: Longhorn,
-replicas=2, scheduled onto NVMe-tagged nodes, backup target = S3.
-
-## Hardware-aware placement
-
-Nodes are not treated as interchangeable disks. The bootstrap agent reports
-each node's storage type (NVMe / SATA SSD / HDD) and Serendip uses that for
-placement:
-
-```
-PostgreSQL → NVMe-tagged nodes
-Application → SSD-tagged nodes
-Backup/archive → HDD-tagged nodes
-```
-
-Production guidance (carried from Longhorn's own recommendations): use a
-dedicated disk for distributed storage rather than the OS/root disk where
-hardware allows it (e.g. a 500GB NVMe for OS+K3s, a separate 1TB disk for
-Longhorn), rather than one large disk serving both roles.
+**A Volume made directly** (`POST /v1/volumes`, spec 007) belongs to no app:
+no Component can mount it, and it has none of the fields above.
 
 ## Capacity reporting
 
-Capacity is always reported usable-after-replication, never raw
-(constitution 6):
-
-```
-Raw capacity:        3 TB
-Replica policy:       2
-Approx. usable:       1.5 TB
-Reserved/system:      ...
-Available:            ...
-```
-
-For the replicated package (below), that's: each node's disk less the 30% it
-leaves to others, then the smaller of half the sum and everything but the
-largest disk, since a volume's two copies are never on one node.
+Space on replicated storage is always shown usable after replication, never
+raw (constitution 6). `GET /v1/packages/replicatedstorage` has it, before the
+install too. It's each node's disk less the 30% left to others, then the
+smaller of half the sum and everything but the largest disk, since a volume's
+two copies are never on one node. Three cloud VMs with 142 GiB of disk had
+49.8 GiB usable.
 
 ## Replicated volumes (spec 032)
 
@@ -164,15 +161,28 @@ stays the default with it installed: each volume chooses.
   `/var/lib/longhorn`.
 - **A Longhorn that's already there** is neither taken over nor removed.
 
-## Dedicated storage nodes
+## Backup vaults (spec 032)
 
-A node dedicated to storage (NFS/S3/backup/archive) is supported, but is
-introduced for **backup storage first**, not primary. Making a single node
-the primary storage dependency for every workload reintroduces the single
-point of failure that distributed primary storage (Longhorn) exists to
-avoid — Longhorn's model spreads primary storage across the same nodes that
-run compute, rather than centralizing it. Backup targets don't have this
-problem: backups are, by design, not on the hot path.
+`core/reconcile/backupvault.go`, `providers/backup/restic/s3.go`. A
+`BackupVault` (Azure: a Recovery Services vault) is a folder in a bucket of an
+S3-compatible store outside the cluster. Its access key, secret key and
+encryption key are Serendip Secrets, named by ID. Only an Owner at `/` changes
+one (`authorization.md`, "Backup vaults").
+
+- **`Ready` is proved, not assumed:** Serendip writes, reads, lists and deletes
+  a test object. It checks again when the vault or its Secrets change, every 5
+  minutes while failing, and once a day while good (RP-243). Each failure has
+  its own reason, such as `BadCredentials`, `NoSuchBucket`, `Unreachable`,
+  `WrongRegion`, `MissingPermission`, `BadCertificate` or `ClockSkew`.
+- **A store on this cluster** is refused when Serendip can tell
+  (`OnThisCluster`), since it would be lost with the cluster.
+- **The encryption key** is made by Serendip and shown once. No backup runs
+  until a person confirms they saved it, by repeating its end. **Without the
+  key nobody can read the backups,** so keep it outside the cluster.
+- **One repository per volume,** encrypted on the node before anything leaves
+  it. The standard `restic` program can read it too (ADR 0031).
+- **Nothing runs between backups.** Each backup, restore and clean-up is a Job
+  of its own.
 
 ## Backing up an app's volume (spec 032)
 
@@ -334,22 +344,42 @@ An app's Volume with a policy or a backup has a `BackedUp` Condition:
 
 A `backupHealth` alert rule fires while it's False (`operations.md`).
 
-## Out of scope for core
+## Not built
 
-Ceph is explicitly out of scope for `core/` (ADR 0002) — it is
-significantly more operationally involved than a lightweight self-hosted
-default needs. It remains a possible future marketplace/provider option, not
-a default.
+Ideas from the first design, with no spec yet. Nothing in the API accepts
+them today:
 
-## Networking note
+- **Tiers** (fast, distributed, object, archive) and **named storage
+  policies** that pick a provider, copies, backups and retention together. A
+  volume chooses `local` or `replicated`, and its BackupPolicy is separate.
+- **Placing volumes by disk type.** Agents report each node's disk type, and
+  the topology planner reads it, but no volume is placed by it. The scheduler
+  picks a local volume's node when the app first starts.
+- **Dedicated storage nodes.** If they come, they come for backups first: one
+  node holding every app's primary storage would be a single point of failure.
+- **NFS as a backup destination,** and any store that isn't S3-compatible.
+- **An external CSI provider** for primary storage (ADR 0002).
+- **Volumes shared by several pods or Components,** growing a volume, and
+  moving a live volume between local and replicated storage.
+- **Encrypting volumes at rest on the node.** Backups are encrypted.
+- **Database-aware backups** and point-in-time recovery. A `stop` backup is
+  consistent because nothing writes during it.
+- **Backing up Serendip itself:** its store, OpenBao, the identity service and
+  the cluster's datastore. A vault holds apps' volumes only. It's a proposed
+  spec of its own before v1 GA (spec 032, open question 1).
 
-Longhorn replication traffic and workload traffic share the network by
-default (1GbE is workable for a small deployment). A dedicated storage
-network/VLAN is supported when the underlying infrastructure has it, but is
-not required.
+Ceph is out of scope for `core/` (ADR 0002). It could be an optional provider
+later.
+
+## Networking and disks
+
+Copies travel over the same network as the apps. 1 Gb/s is workable for a
+small cluster; the package's preview names each node whose link is slower or
+unknown. Copies also share the node's system disk unless one is mounted at
+`/var/lib/longhorn` (RP-260).
 
 ## Open questions
 
-- None beyond what ADR 0002 already lists as future work (benchmarking
-  Longhorn on T470-class hardware before it becomes a profile default is a
-  stated ADR 0002 consequence, not yet recorded as done).
+- **The replicated package's cost on real laptops.** The trial ran on cloud
+  VMs, where it missed its idle marks on one node of three (RP-241,
+  `profiles/small-3/bench/longhorn/README.md`).

@@ -181,6 +181,18 @@ includes a `Delete`/teardown method must have its Reconciler's
 `ClusterReconciler`'s no-op pattern by default; check whether this
 capability's provider has state to clean up first.
 
+**Optional parts (spec 032).** `StorageProvider` kept its shape when apps got
+volumes. What only some providers can do is an interface of its own, found by
+a type assertion, so a provider without it answers `Unsupported` instead of
+breaking:
+
+| Interface (`core/reconcile`) | What for | Implemented by |
+|---|---|---|
+| `ClaimProvider` (`claims.go`) | make and delete apps' volumes | local-path; Longhorn for replicated ones |
+| `VolumePlacer` (`claims.go`) | where an app's volumes are made | the application platform |
+| `VolumeCopies` (`nodecopies.go`) | move copies before a node leaves | Longhorn |
+| `BackupProvider` (`backupvault.go`), with `BackupRunner`, `RestoreRunner` and `BackupSearcher` | check a vault; run backups, restores and searches | restic |
+
 ## A capability's interface shape need not mirror `StorageProvider`'s (spec 009)
 
 `SecretsProvider` (`core/reconcile/secrets.go`) confirms each

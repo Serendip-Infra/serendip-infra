@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 032 T001 to T018 done; T019 next)
+Last updated: 2026-12-20 (spec 032 T001 to T019 done; T020 next)
 
 ## Current phase
 
@@ -48,8 +48,10 @@ prepares a node for replicated storage, through a topology plan a person
 applies; live on one fresh VM, since deleted). **T017 is done** (2026-12-20, drain and remove
 move volumes' copies first; criterion 18 live on three cloud VMs, which are
 deleted; T016's plan ran from start to finish there). **T018 is done** (2026-12-20, on the L480: upgrade,
-idle cost, 1 GB backup and restore, reboot, drain preview). **Next: T019**
-(docs), then T020 (close the spec). RP-269 (an app reads `DeployFailed` for
+idle cost, 1 GB backup and restore, reboot, drain preview). **T019 is done**
+(2026-12-20, the docs; it also fixed cost insights for apps' volumes, with unit
+tests only: the dev build and the L480 don't have the fix, RP-152). **Next:
+T020** (close the spec; README's "Status" still stops at spec 030). RP-269 (an app reads `DeployFailed` for
 up to 17 minutes after a reboot, OpenChoreo's retry delay) is bug #573.
 The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,

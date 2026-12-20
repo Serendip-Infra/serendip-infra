@@ -181,12 +181,11 @@ Site → Cluster → Node
   A resource kind and the capability it belongs to sharing one
   identifier would be confusing in API paths (`/v1/volumes`), logs, and
   error messages. Spec 007's `Volume` is deliberately minimal (one
-  size, no tier/policy/replication/backup/encryption) — this doc's
-  fuller "primary or backup storage request" concept, including
-  `storage.md`'s `storagePolicy`, remains aspirational until a second
-  storage provider (Longhorn, ADR 0002) gives it a real reason to exist.
+  size). Spec 032 added apps' volumes (below), their storage (`local` or
+  `replicated`) and backups as kinds of their own; tiers and storage
+  policies aren't built (`storage.md`, "Not built").
   **An app's volume (spec 032)** is the same kind, made by the server
-  from a Component's `volumes` (`[{name, mountPath, sizeBytes}]`), with
+  from a Component's `volumes` (`[{name, mountPath, sizeBytes, storage}]`), with
   `component`, `environment` and `name` in its spec. One exists per
   Component, Environment and name (a unique key), so Environments never
   share data. Its Environment owns it and it `depends-on` its Component,

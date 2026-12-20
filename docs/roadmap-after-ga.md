@@ -7,7 +7,7 @@ and goes through the usual spec → plan → tasks approval. Nothing here is
 approved for implementation yet.
 
 The road to GA, for context (`docs/PROGRESS.md`): specs 036 Workload
-identity, 032 Longhorn, 033 Setup wizard, 034 HTTPS and 035 Hardening and
+identity, 032 Storage for apps (volumes, backups, optional Longhorn), 033 Setup wizard, 034 HTTPS and 035 Hardening and
 console gaps; then a code clean-up and a security tightening; then v1 GA.
 
 ## Decisions (the user, 2026-12-13)

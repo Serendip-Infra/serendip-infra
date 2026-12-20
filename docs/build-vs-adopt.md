@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-12-19.
+Last updated: 2026-12-20.
 
 ## Built (Serendip's own code)
 

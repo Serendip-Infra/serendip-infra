@@ -255,6 +255,42 @@ purpose), **Closed** (fixed).
 | RP-232 | Turning the workload audit on or off takes effect up to about a minute and a half later | Behaviour | Accepted | Spec 036 T014, 2026-12-13 |
 | RP-233 | Anyone who can change what a Deployment runs can read every Secret its identity can read | Security | Accepted | Spec 036 plan ("Risks to register"), T015, 2026-12-14 |
 | RP-234 | Workloads' reads and writes of values aren't in Serendip's audit log; OpenBao records them only while an Owner keeps its audit on | Audit | Accepted | Spec 036 plan ("Risks to register"), T015, 2026-12-14 |
+| RP-235 | A delete removes the role assignments at its scope without their being reviewed | Behaviour | Accepted | Bug #549, 2026-12-19 |
+| RP-236 | The startup sweep removes assignments at missing scopes without a person's review | Behaviour | Accepted | Bug #549, 2026-12-19 |
+| RP-237 | A Component writer learns a Volume's size in an Environment they can't read | Security | Accepted | Spec 032 T004, 2026-12-19 |
+| RP-238 | Deleting a Volume can wait on the cluster, and trusts the storage provider in use | Behaviour | Accepted | Spec 032 T005, 2026-12-19 |
+| RP-239 | An app's empty namespace can outlive its last volume | Behaviour | Accepted | Spec 032 T006, 2026-12-19 |
+| RP-240 | Deleting an app's pod by hand can briefly run two on one volume | Reliability | Accepted | Spec 032 T002, T006, 2026-12-19 |
+| RP-241 | Longhorn is kept although it missed its idle marks | Performance | Accepted by the user | Spec 032 T002, 2026-12-19 |
+| RP-242 | A vault is checked from serendipd, not from where backups run | Behaviour | Accepted | Spec 032 T008, 2026-12-19 |
+| RP-243 | A vault's check can hold the reconcile engine for 8 seconds | Performance | Accepted | Spec 032 T008, 2026-12-19 |
+| RP-244 | Anyone who may read Secret values at "/" can read a backup key | Security | Accepted | Spec 032 T008, 2026-12-19 |
+| RP-245 | An app stopped for a backup stays down while serendipd does | Behaviour | Accepted | Spec 032 T009, 2026-12-19 |
+| RP-246 | Any pod in an app's namespace can read a running backup's Secret | Security | Accepted | Spec 032 T009, 2026-12-19 |
+| RP-247 | A backup policy keeps the rights of whoever saved it | Security | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-248 | Lowering `keep` deletes backups without asking again | Data loss | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-249 | Deleting a backup takes away every lock in its repository | Correctness | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-250 | A vault that's gone for good waits a day to be deleted | Behaviour | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-251 | Every policy and volume reads the list of all backups | Performance | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-252 | An app with several volumes can't restore one while its node is down | Limitation | Accepted | Spec 032 T011, 2026-12-19 |
+| RP-253 | What an app writes during a restore is lost | Trade-off | Accepted | Spec 032 T011, 2026-12-19 |
+| RP-254 | A restore needs room for both copies | Cost | Accepted | Spec 032 T011, 2026-12-19 |
+| RP-255 | An incomplete backup can stay in the vault | Risk | Accepted | Spec 032 T014, 2026-12-20 |
+| RP-256 | Two installs on one vault prefix | Risk | Accepted | Spec 032 T014, 2026-12-20 |
+| RP-257 | What a search shows | Risk | Accepted | Spec 032 T014, 2026-12-20 |
+| RP-258 | A replicated volume isn't an empty directory | Behaviour | Accepted | Spec 032 T015, 2026-12-20 |
+| RP-259 | The app's group gets a replicated volume's files | Behaviour | Accepted | Spec 032 T015, 2026-12-20 |
+| RP-260 | Copies share the node's system disk | Performance | Accepted | Spec 032 T015, 2026-12-20 |
+| RP-261 | Replicated volumes can't grow | Limit | Accepted | Spec 032 T015, 2026-12-20 |
+| RP-262 | Nodes keep their replicated storage setup | Behaviour | Accepted | Spec 032 T016, 2026-12-20 |
+| RP-263 | A rejected storage plan can be asked again | Behaviour | Accepted | Spec 032 T016, 2026-12-20 |
+| RP-264 | A drain waits for volumes' copies, for hours if it must | Performance | Accepted | Spec 032 T017, 2026-12-20 |
+| RP-265 | A removed machine keeps its copies' files | Behaviour | Accepted | Spec 032 T017, 2026-12-20 |
+| RP-266 | A drain restarts two of the storage package's pods past their budgets | Behaviour | Accepted | Spec 032 T017, 2026-12-20 |
+| RP-267 | An unattached volume stays at one copy after a node is lost | Limit | Accepted | Spec 032 T017, 2026-12-20 |
+| RP-268 | A backup keeps a core busy while it runs | Performance | Accepted | Spec 032 T018, 2026-12-20 |
+| RP-269 | After a reboot, a running app can read as DeployFailed for 17 minutes | Correctness (upstream, OpenChoreo 1.3.1) | Open, bug #573 | Spec 032 T018, 2026-12-20 |
+| RP-270 | The availability report calls storage local even with replicated volumes | Honesty of status | Accepted | Spec 032 T019, 2026-12-20 |
 
 ---
 
@@ -3893,8 +3929,12 @@ The text below is the T013 record.
 - **Why accepted:** attribution is honest when it can't tell (it never
   guesses), and edge-1 to small-3 clusters hold hundreds of pods at
   most.
-- **Revisit:** when a Component can declare a volume, verify its claim's
-  labels live; at medium scale (thousands of pods), page the lists
+- **Update 2026-12-20 (spec 032 T019):** Components can declare volumes now,
+  and their claims don't carry the platform's labels, so they'd have shown as
+  unattributed. The sampler gives such a claim to the Deployment whose pods
+  mount it. One that no app uses, or that two Deployments mount, stays
+  unattributed. Unit tests only, not checked live.
+- **Revisit:** at medium scale (thousands of pods), page the lists
   (`limit` and `continue`) or move to a watch.
 
 ## RP-153 — The platform namespaces are a fixed list in serendipd
@@ -6230,8 +6270,11 @@ The text below is the T013 record.
   remove, so storage made by an earlier provider would be missed.
 - **Why accepted:** waiting is the honest answer while the data exists.
   Only one storage provider exists today.
-- **Revisit:** spec 032 T015, if a second provider is added: clean-up must
-  then ask the one that made the storage.
+- **Update 2026-12-20:** the replicated storage package (T015) is a second
+  one. Both make ordinary claims in the cluster, found by the Volume's ID, so
+  one clean-up removes either's.
+- **Revisit:** if a provider's storage isn't a claim in the cluster: clean-up
+  must then ask the one that made it.
 
 ## RP-239 — An app's empty namespace can outlive its last volume
 
@@ -6630,3 +6673,17 @@ The text below is the T013 record.
 - **Revisit:** on an OpenChoreo upgrade, and before v1 GA: report it
   upstream, or have Serendip make such a release be tried again once the
   agent is connected.
+
+## RP-270 — The availability report calls storage local even with replicated volumes
+
+- **Kind:** honesty of status. **Status:** Accepted, 2026-12-20 (spec 032
+  T019).
+- **What:** `GET /v1/availability` always answers "local, tied to one node"
+  for storage. Nothing tells it about replicated volumes
+  (`topology.AvailabilityInput.StorageCopies` is never set).
+- **Why accepted:** it never claims more than there is. The platform's own
+  volumes are local, so the layer as a whole is. Each app volume's
+  `status.protection` has its own copies, and no Environment could be `ha`
+  anyway while `serendipd` is one instance (RP-171).
+- **Revisit:** when platform services can use replicated storage, or if
+  someone reads it as their app's volume being local.

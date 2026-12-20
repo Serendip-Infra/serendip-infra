@@ -92,7 +92,8 @@ each backed by an ADR. They are **defaults, not the only option** — see
 | Capability | Default | ADR |
 |---|---|---|
 | Kubernetes | K3s | 0001 |
-| Storage progression | local-path → Longhorn | 0002 |
+| Storage | local-path; Longhorn optional, per volume, from 3 nodes | 0002 |
+| Volume backups | restic, to an S3-compatible store | 0031 |
 | Control-plane stack | Go + embedded SQLite | 0003 |
 | Application Platform | OpenChoreo | 0005 |
 | Identity | Thunder (ThunderID, `asgardeo/thunder`) | 0006 |

@@ -49,8 +49,10 @@ What it doesn't add yet (spec 031's Out):
 - **Platform services** (OpenBao, ThunderID, observability, OpenChoreo's
   control plane) keep one instance each on the primary, where their
   volumes are. New nodes run applications.
-- **Volumes are local**, tied to one node: a Component with one can't
-  move. Longhorn (ADR 0002) is spec 032; PostgreSQL HA comes after it.
+- **Volumes are local by default**, tied to one node: a Component with one
+  can't move. Since spec 032 a volume can ask for replicated storage instead,
+  with the optional `replicatedstorage` package, and its app then starts again
+  on another node (`storage.md`). PostgreSQL HA comes later.
 - So **no Environment is `ha`**: availability is reported per layer
   (below) and every Environment says `single-instance` with the reason.
 
@@ -210,7 +212,7 @@ the MCP tool `availability_get`) answers each layer on its own:
 | Serendip control plane | single instance on the primary |
 | Platform services | per workload: the nodes its ready replicas are on |
 | Workloads | how many schedulable nodes can run them; Components tied to one node by a local volume, and those with one replica |
-| Storage | local, tied to one node |
+| Storage | always "local, tied to one node": the platform's own volumes are, even with the replicated storage package (RP-270). One app volume's copies are in its own `status.protection` |
 
 A layer that couldn't be read is `unknown`, never guessed. Each
 Environment's `availability` is `single-instance`, with the reason in its
