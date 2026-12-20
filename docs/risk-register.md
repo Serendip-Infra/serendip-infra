@@ -1283,6 +1283,15 @@ purpose), **Closed** (fixed).
   - **The builds installer recovers a locked release:** a pending first
     install is uninstalled, and a pending upgrade or rollback is rolled
     back. Then it installs again.
+  - **The base charts do the same** since bug #572 (2026-12-20): cert-manager,
+    the application platform, the gateway and identity (`helm.Install`).
+    Identity's first install also loses its leftover setup job and pods, or
+    the next install would fail and never be seeded.
+    - **A recovery that's itself cut short** is picked up too: an uninstall
+      left half-way ("has no deployed releases") is run again.
+    - **Checked live** on a throwaway kind cluster, with Helm killed during
+      each chart's first install, an upgrade and an uninstall. kgateway's
+      controller chart installed too fast to be cut; it has a unit test.
 - **What's accepted:**
   - **The lock it recovers is assumed not to be live.** Serendip runs one
     job per package, so a lock it finds was left by a `serendipd` that
@@ -1297,7 +1306,7 @@ purpose), **Closed** (fixed).
     spec edit, so during a multi-minute reinstall Ready=True and
     `Applied` are the previous install's until the job finishes.
   - **A locked release is recognised by Helm's English error text**
-    ("another operation ... is in progress"). If a Helm version rewords
+    ("another operation ... is in progress", "has no deployed releases"). If a Helm version rewords
     it, the error is returned as-is and the package stays failed until
     someone recovers the release by hand. Check the text when bumping
     Helm.

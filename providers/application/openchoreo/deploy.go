@@ -91,7 +91,7 @@ func NewDeployer(client *kubernetes.Client, kubeconfigPath string) (*Deployer, e
 // gateway.tls.hostname ("*.openchoreoapis.invalid") tripping the
 // check.
 func (d *Deployer) Ensure(ctx context.Context) error {
-	if _, err := d.run(ctx,
+	if err := helm.Install(ctx, d.run, "cert-manager", CertManagerNamespace, "5m",
 		"upgrade", "--install", "cert-manager", certManagerChart,
 		"--version", certManagerVersion,
 		"--namespace", CertManagerNamespace, "--create-namespace",
@@ -101,7 +101,7 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 		return fmt.Errorf("openchoreo: install cert-manager: %w", err)
 	}
 
-	if _, err := d.run(ctx,
+	if err := helm.Install(ctx, d.run, "openchoreo-control-plane", ControlPlaneNamespace, "10m",
 		"upgrade", "--install", "openchoreo-control-plane", controlPlaneChart,
 		"--version", openChoreoVersion,
 		"--namespace", ControlPlaneNamespace, "--create-namespace",
@@ -117,7 +117,7 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 		return fmt.Errorf("openchoreo: %w", err)
 	}
 
-	if _, err := d.run(ctx,
+	if err := helm.Install(ctx, d.run, "openchoreo-data-plane", DataPlaneNamespace, "10m",
 		"upgrade", "--install", "openchoreo-data-plane", dataPlaneChart,
 		"--version", openChoreoVersion,
 		"--namespace", DataPlaneNamespace, "--create-namespace",

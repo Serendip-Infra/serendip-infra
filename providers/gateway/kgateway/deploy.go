@@ -46,7 +46,7 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 	if err := d.ensureCRDs(ctx, d.client); err != nil {
 		return fmt.Errorf("kgateway: %w", err)
 	}
-	if _, err := d.run(ctx,
+	if err := helm.Install(ctx, d.run, "kgateway-crds", Namespace, "5m",
 		"upgrade", "--install", "kgateway-crds", crdsChart,
 		"--version", Version,
 		"--namespace", Namespace, "--create-namespace",
@@ -54,7 +54,7 @@ func (d *Deployer) Ensure(ctx context.Context) error {
 	); err != nil {
 		return fmt.Errorf("kgateway: install crds: %w", err)
 	}
-	if _, err := d.run(ctx,
+	if err := helm.Install(ctx, d.run, "kgateway", Namespace, "5m",
 		"upgrade", "--install", "kgateway", chart,
 		"--version", Version,
 		"--namespace", Namespace, "--create-namespace",
