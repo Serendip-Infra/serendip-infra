@@ -16,6 +16,10 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
   own confirmation; the server records an Approval for it too.
 - Secrets: metadata only. The console never calls `/v1/secrets/{id}/value`
   (a separate data permission and its own spec).
+- One-time values (a join invitation's code, a backup vault's encryption
+  key) are shown once, from the answer that made them, and live only in
+  that component's state until the person is done. They never go into a
+  poll's cache, a URL or the "Same request through the API" box.
 - Never render API data as HTML (`dangerouslySetInnerHTML`, `innerHTML`):
   text only. Links from API data only for `http:`/`https:` URLs.
 - No token, session ID or secret value in JS, storage, URLs or logs. The

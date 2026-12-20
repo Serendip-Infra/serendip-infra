@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, apiList, isShown, type ApiError, type NetworkError } from "../api/client";
-import type { Application, Component, ConfigSchemas, Deployment, DeploymentOverrides, Environment, Project } from "../api/types";
+import type { Application, Component, ConfigSchemas, Deployment, DeploymentOverrides, Environment, Project, Volume } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { KeyValueList, SafeLink } from "../components/Data";
@@ -13,7 +13,7 @@ import { FormFailure, RequestError } from "../components/RequestError";
 import { SchemaForm } from "../components/SchemaForm";
 import { PageHeader } from "../components/Shell";
 import { EmptyState, LoadingState, Notice } from "../components/States";
-import { ReadyStatus, StatusText } from "../components/Status";
+import { conditionKind, ReadyStatus, StatusText } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
 import { useNow, usePoll } from "../hooks/usePoll";
 import { action } from "../lib/permissions";
@@ -24,8 +24,10 @@ import { fromRows, listErrors, toRows, type SecretEnvRow } from "../lib/secretEn
 import { defaultSecretFilesPath, fromFileRows, identityOn, mergeSecretFiles, mountPathError, toFileRows, type SecretFileRow } from "../lib/secretFiles";
 import { putSpec } from "../lib/specWrite";
 import { formatAge } from "../lib/time";
+import { awaitingRestore, capital, fromSizeOverrides, sizeOverrideErrors, toSizeOverrides, type SizeOverrides } from "../lib/volumes";
 import { SecretEnvDelivery, SecretEnvEditor } from "./SecretEnv";
 import { IdentityState, SecretFilesDelivery, SecretFilesEditor } from "./SecretFiles";
+import { VolumeSizesEditor, VolumeSummary } from "./VolumeFields";
 
 const enc = encodeURIComponent;
 export const compPath = (appId: string, id: string) => `/applications/${enc(appId)}/components/${enc(id)}`;
@@ -83,6 +85,8 @@ type Open =
 export function DeployTab({ app, comp }: { app: Application; comp: Component }) {
   const projectId = ownerOf(app.metadata, "Project");
   const data = useDeployData(projectId, comp.metadata.id);
+  // An undeployed app's volumes stay, so they're shown without a Deployment too.
+  const volumes = usePoll((s) => apiList<Volume>("/v1/volumes", s), 10_000, "deploy-volumes");
   const [open, setOpen] = useState<Open>();
 
   if (!projectId) {
@@ -121,6 +125,7 @@ export function DeployTab({ app, comp }: { app: Application; comp: Component }) 
           d={d}
           envs={envs}
           project={project}
+          volumes={(volumes.data ?? []).filter((v) => v.spec.component === comp.metadata.id && v.spec.environment === id)}
           open={open?.env === id ? open : undefined}
           setOpen={setOpen}
           onDone={done}
@@ -148,6 +153,7 @@ function EnvironmentStage({
   d,
   envs,
   project,
+  volumes,
   open,
   setOpen,
   onDone,
@@ -158,6 +164,7 @@ function EnvironmentStage({
   d: Deployment | undefined;
   envs: Environment[];
   project: Project;
+  volumes: Volume[];
   open: Open | undefined;
   setOpen: (o: Open | undefined) => void;
   onDone: () => void;
@@ -170,11 +177,25 @@ function EnvironmentStage({
   const pipeline = project.spec.pipeline;
   const [rollTo, setRollTo] = useState("");
 
+  const volumeItems = volumes.map((v): [string, React.ReactNode] => [`Volume ${v.spec.name ?? v.metadata.name}`, <VolumeSummary v={v} now={now} />]);
+
   if (!d) {
+    // Data an earlier deployment left is attached again by the next one.
+    const kept = volumeItems.length > 0 && (
+      <>
+        <KeyValueList items={volumeItems} />
+        <p className="field-hint">{volumes.some(awaitingRestore) ? "A backup is restored into it once you deploy here." : "Its files are kept, unattached. Deploying here attaches them again."}</p>
+      </>
+    );
     const sources = (pipeline?.paths ?? []).filter((p) => p.to.includes(id)).map((p) => envs.find((e) => e.metadata.id === p.from)?.metadata.name ?? p.from);
-    if (!acceptsNewRelease(pipeline, id)) return <p className="field-hint">Nothing runs here yet. Promote a release from {sources.join(" or ")}.</p>;
+    if (!acceptsNewRelease(pipeline, id)) return (
+        <>
+          {kept}
+          <p className="field-hint">Nothing runs here yet. Promote a release from {sources.join(" or ")}.</p>
+        </>
+      );
     const body = { metadata: { name: comp.metadata.name, ownerRefs: [{ kind: "Environment", id }] }, spec: { component: comp.metadata.id } };
-    return open?.kind === "deploy" ? (
+    const deploy = open?.kind === "deploy" ? (
       <ActionConfirm<Deployment>
         label={`Deploy to ${env.metadata.name}`}
         request={{ method: "POST", path: "/v1/deployments", body }}
@@ -198,6 +219,12 @@ function EnvironmentStage({
     ) : (
       <p className="field-hint">Nothing runs here yet.</p>
     );
+    return (
+      <>
+        {kept}
+        {deploy}
+      </>
+    );
   }
 
   const running = runningRelease(d);
@@ -207,6 +234,7 @@ function EnvironmentStage({
     Object.keys(o.env ?? {}).length > 0 ? plural(Object.keys(o.env ?? {}).length, "variable") : "",
     (o.secretEnv?.length ?? 0) > 0 ? plural(o.secretEnv?.length ?? 0, "secret variable") : "",
     (o.secretFiles?.files?.length ?? 0) > 0 ? plural(o.secretFiles?.files?.length ?? 0, "secret file") : "",
+    (o.volumes?.length ?? 0) > 0 ? plural(o.volumes?.length ?? 0, "volume size") : "",
     Object.keys(o.config ?? {}).length > 0 ? plural(Object.keys(o.config ?? {}).length, "setting") : "",
     Object.keys(o.traits ?? {}).length > 0 ? plural(Object.keys(o.traits ?? {}).length, "trait") : "",
   ].filter(Boolean);
@@ -216,6 +244,7 @@ function EnvironmentStage({
   const secretVars = new Set([...(comp.spec.secretEnv ?? []), ...(o.secretEnv ?? [])].map((e) => e.env)).size;
   // ...and its secret files, merged the same way (MergeSecretFiles).
   const secretFiles = mergeSecretFiles(comp.spec.secretFiles, o.secretFiles).files.length;
+  const volumesNotReady = d.status.conditions?.find((c) => c.type === "VolumesReady" && c.status !== "True");
   const changedAt = d.status.secretFiles?.valueChangedAt;
 
   return (
@@ -261,6 +290,8 @@ function EnvironmentStage({
                 ] as [string, React.ReactNode],
               ]
             : []),
+          ...volumeItems,
+          ...(volumesNotReady ? [["Volumes", <StatusText kind={conditionKind(volumesNotReady)}>{capital(volumesNotReady.message || volumesNotReady.reason || "Not ready")}</StatusText>] as [string, React.ReactNode]] : []),
           ...(d.status.endpoints ?? []).map((e): [string, React.ReactNode] => [`Endpoint ${e.name}`, <SafeLink href={e.url} />]),
         ]}
       />
@@ -298,7 +329,7 @@ function EnvironmentStage({
           target={{ kind: "Deployment", id: d.metadata.id, name: `${comp.metadata.name} in ${env.metadata.name}` }}
           cascade={false}
           noun="deployment"
-          note={`${comp.metadata.name} stops running in ${env.metadata.name}. The component itself stays.`}
+          note={`${comp.metadata.name} stops running in ${env.metadata.name}. The component itself stays${volumes.length > 0 ? ", and so do its volumes there, with their files" : ""}.`}
           onDeleted={(approval) => (approval ? navigate(`/approvals/${enc(approval)}`) : onDone())}
           onCancel={() => setOpen(undefined)}
         />
@@ -424,6 +455,7 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
   const [identity, setIdentity] = useState(false);
   const [files, setFiles] = useState<SecretFileRow[]>([]);
   const [filesPath, setFilesPath] = useState("");
+  const [sizes, setSizes] = useState<SizeOverrides>({});
   const [compSpec, setCompSpec] = useState<Component["spec"]>();
   const [projectId, setProjectId] = useState<string>();
   const [config, setConfig] = useState<SchemaFormState>({});
@@ -457,6 +489,7 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
       setIdentity(identityOn(dep.spec));
       setFiles(toFileRows(o.secretFiles));
       setFilesPath(o.secretFiles?.mountPath ?? "");
+      setSizes(toSizeOverrides(o.volumes));
       setCompSpec(comp?.spec);
       setProjectId(app ? ownerOf(app.metadata, "Project") : undefined);
       setConfig(toFormState(s?.environment, o.config));
@@ -491,8 +524,10 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
   });
   const secretErrors = listErrors(secretEnv, taken);
   const pathError = mountPathError(filesPath.trim());
+  const sizeErrors = sizeOverrideErrors(sizes);
   const errors: Record<string, string> = {};
   if (submitted) {
+    for (const [k, v] of Object.entries(sizeErrors)) errors[`volume-${k}`] = v;
     Object.assign(errors, envErrors);
     if (pathError) errors["secretFiles-path"] = pathError;
     for (const [k, v] of Object.entries(secretErrors)) errors[`secretEnv-${k}`] = v;
@@ -507,6 +542,8 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
   if (secretEnv.length > 0) overrides.secretEnv = fromRows(secretEnv);
   const secretFiles = fromFileRows(files, filesPath);
   if (secretFiles) overrides.secretFiles = secretFiles;
+  const volumes = fromSizeOverrides(sizes);
+  if (volumes.length > 0) overrides.volumes = volumes;
   const config_ = schemas ? keepUndescribed(o.config, schemas.environment, cfg.values) : o.config;
   if (config_ && Object.keys(config_).length > 0) overrides.config = config_;
   const traits_ = schemas
@@ -533,6 +570,7 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
       Object.keys(envErrors).length > 0 ||
       pathError !== undefined ||
       Object.keys(secretErrors).length > 0 ||
+      Object.keys(sizeErrors).length > 0 ||
       Object.keys(cfg.errors).length > 0 ||
       Object.values(traitResults).some((r) => Object.keys(r.errors).length > 0);
     if (invalid) {
@@ -679,6 +717,8 @@ export function DeploymentConfigure({ appId, compId, id }: { appId: string; comp
           mountError={errors["secretFiles-path"]}
           projectId={projectId}
         />
+
+        <VolumeSizesEditor where={where} volumes={compSpec?.volumes ?? []} sizes={sizes} onChange={setSizes} errors={submitted ? sizeErrors : {}} />
 
         {schemaError ? (
           <Notice>

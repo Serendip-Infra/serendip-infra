@@ -26,6 +26,7 @@ import { ownerOf } from "../lib/pipeline";
 import { ComponentIncidents } from "./Incidents";
 import { SecretEnvEditor, SecretEnvTable } from "./SecretEnv";
 import { SecretFilesEditor, SecretFilesTable } from "./SecretFiles";
+import { ComponentVolumes, VolumesEditor } from "./VolumeFields";
 import { putSpec } from "../lib/specWrite";
 import { defaultSecretFilesPath } from "../lib/secretFiles";
 import { Link, navigate } from "../lib/router";
@@ -178,6 +179,8 @@ export function ComponentDetail({ appId, id, tab = "overview" }: { appId: string
             </section>
           )}
 
+          <ComponentVolumes comp={c} now={now} />
+
           {(c.metadata.relationships?.length ?? 0) > 0 && (
             <section className="section" aria-labelledby="comp-rel">
               <h2 id="comp-rel" className="section-title">
@@ -266,7 +269,7 @@ const nextKey = () => rowKey++;
 
 export function ComponentForm({ appId, id }: { appId: string; id?: string }) {
   const creating = id === undefined;
-  const [state, setState] = useState<ComponentFormState>({ name: "", from: "image", image: "", source: emptySource, ports: [{ key: nextKey(), name: "http", port: "80", expose: true }], env: [], secretEnv: [], secretFiles: [], secretFilesPath: "" });
+  const [state, setState] = useState<ComponentFormState>({ name: "", from: "image", image: "", source: emptySource, ports: [{ key: nextKey(), name: "http", port: "80", expose: true }], env: [], secretEnv: [], secretFiles: [], secretFilesPath: "", volumes: [] });
   const [existing, setExisting] = useState<Component>();
   const [loadError, setLoadError] = useState<ApiError | NetworkError>();
   const [submitted, setSubmitted] = useState(false);
@@ -469,6 +472,13 @@ export function ComponentForm({ appId, id }: { appId: string; id?: string }) {
           mountError={errors["secretFiles-path"]}
           projectId={app.data ? ownerOf(app.data.metadata, "Project") : undefined}
         />
+
+        <VolumesEditor
+          rows={state.volumes}
+          onChange={(volumes) => update({ volumes })}
+          errors={Object.fromEntries(Object.entries(errors).flatMap(([k, v]) => (k.startsWith("volume-") && v ? [[k.slice(7), v]] : [])))}
+        />
+        {errors["volume-ports"] && <p className="field-error">{errors["volume-ports"]}</p>}
 
         {failure && <FormFailure error={failure} />}
         <div className="form-actions">

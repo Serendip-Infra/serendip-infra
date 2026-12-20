@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { apiFetch, apiPage, ApiError, isShown, type NetworkError } from "../api/client";
-import type { Approval, ApprovalActor, SessionInfo } from "../api/types";
+import type { Approval, ApprovalActor, ApprovalVolume, SessionInfo } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList } from "../components/Data";
 import { BlastRadius } from "../components/Delete";
@@ -13,9 +13,10 @@ import { findCondition, StatusText, type StatusKind } from "../components/Status
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
 import { nodeActions, roleText } from "../lib/nodes";
-import { action } from "../lib/permissions";
+import { action, permissionScope } from "../lib/permissions";
 import { Link } from "../lib/router";
 import { formatAge } from "../lib/time";
+import { backupPath, volumePath } from "../lib/volumes";
 import { FormFailure } from "../components/RequestError";
 import { UpdatedLine } from "./common";
 
@@ -223,8 +224,8 @@ export function ApprovalDetail({ id }: { id: string }) {
   const session = usePoll((s) => apiFetch<SessionInfo>("GET", "/v1/session", undefined, s), 300_000, "approval-session");
   const target = approval.data?.spec.action.target ?? {};
   const nodeVerb = approval.data !== undefined && approval.data.spec.action.verb !== "delete";
-  // Node verbs are decided at the platform; a delete at its target.
-  const canDelete = usePermissions(nodeVerb ? {} : target).can(approval.data ? decideAction(approval.data) : action(target.kind ?? "", "delete"));
+  // Node verbs are decided at the platform; a delete or a restore at its target.
+  const canDelete = usePermissions(nodeVerb && approval.data?.spec.action.verb !== "restore" ? {} : permissionScope(target, approval.data?.status.ownerChain)).can(approval.data ? decideAction(approval.data) : action(target.kind ?? "", "delete"));
   const [deciding, setDeciding] = useState<"approve" | "reject">();
 
   if (approval.error) return <RequestError error={approval.error} what="approval" action={<Link to="/approvals">Back to approvals</Link>} />;
@@ -380,6 +381,18 @@ function PreviewView({ a }: { a: Approval }) {
   if (p?.controlPlaneMembers !== undefined) items.push(["Control-plane members after", `${p.controlPlaneMembers}${p.faultTolerance !== undefined ? `, surviving the loss of ${p.faultTolerance}` : ""}`]);
   if (p?.steps) items.push(["Steps", String(p.steps)]);
   if (act.verb === "drain" || act.verb === "remove") items.push(["Pods it moves", p?.unknown?.includes("pods") ? "Couldn't be read" : (p?.pods?.length ?? 0) === 0 ? "None" : p!.pods!.join(", ")]);
+  if ((p?.appVolumes?.length ?? 0) > 0) {
+    items.push([
+      act.verb === "remove" ? "Apps' data on this node only" : "Apps it can't move: their data is on this node only",
+      <ul className="plain-list">
+        {p!.appVolumes!.map((v) => (
+          <li key={v.volume}>
+            <AppVolume v={v} />
+          </li>
+        ))}
+      </ul>,
+    ]);
+  }
   if (act.verb === "remove") {
     items.push(["Volumes whose data is lost", (p?.volumes?.length ?? 0) === 0 ? "None" : p!.volumes!.join(", ")]);
     if ((act.acknowledgeVolumes?.length ?? 0) > 0) items.push(["Acknowledged by the requester", act.acknowledgeVolumes!.join(", ")]);
@@ -389,16 +402,42 @@ function PreviewView({ a }: { a: Approval }) {
   return <KeyValueList items={items} />;
 }
 
+/** AppVolume says whose data a node's volume holds, and when it was last backed up. */
+function AppVolume({ v }: { v: ApprovalVolume }) {
+  const cluster = (
+    <span className="mono" translate="no">
+      {v.volume}
+    </span>
+  );
+  if (!v.id) return <>An app's volume you may not read ({cluster})</>;
+  return (
+    <>
+      <Link to={volumePath(v.id)}>{v.name ?? v.id}</Link> of {v.component?.name ?? v.component?.id ?? "a component"} in {v.environment?.name ?? v.environment?.id ?? "an environment"},{" "}
+      {v.lastBackup ? (
+        <>
+          last backed up <time dateTime={v.lastBackup}>{new Date(v.lastBackup).toLocaleString()}</time>
+        </>
+      ) : (
+        "never backed up"
+      )}{" "}
+      ({cluster})
+    </>
+  );
+}
+
 /** RestorePreview: the backup a restore uses, and what's lost with the data it replaces (spec 032). */
 function RestorePreview({ a }: { a: Approval }) {
   const r = a.status.preview?.restore;
-  const items: Array<[string, React.ReactNode]> = [["Volume", st(a)], ["Backup", r?.recoveryPoint.name ?? a.spec.action.recoveryPoint ?? ""]];
-  if (r?.takenAt) items.push(["Taken", `${r.takenAt}. Anything written since is lost`]);
+  const items: Array<[string, React.ReactNode]> = [
+    ["Volume", <Link to={volumePath(a.spec.action.target.id ?? "")}>{st(a)}</Link>],
+    ["Backup", <Link to={backupPath(a.spec.action.recoveryPoint ?? "")}>{r?.recoveryPoint.name ?? a.spec.action.recoveryPoint ?? ""}</Link>],
+  ];
+  if (r?.takenAt) items.push(["Taken", `${new Date(r.takenAt).toLocaleString()}. Anything written since is lost`]);
   if (r?.consistent === false) items.push(["Consistency", "The app ran during the backup, so it may hold files caught half-written"]);
   if (r?.otherVolume) items.push(["From", "Another volume"]);
   if (r) {
     items.push(["App", r.restartsApp ? "Restarts with the backup's files" : "None uses the volume now"]);
-    items.push(["Data being replaced", r.lastBackup ? `Last backed up ${r.lastBackup}` : "Never backed up"]);
+    items.push(["Data being replaced", r.lastBackup ? `Last backed up ${new Date(r.lastBackup).toLocaleString()}` : "Never backed up"]);
   }
   return <KeyValueList items={items} />;
 }

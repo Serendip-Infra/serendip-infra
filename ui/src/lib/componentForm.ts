@@ -6,6 +6,7 @@
 import type { ComponentSource, ComponentSpec } from "../api/types";
 import { fromRows, listErrors, toRows, type SecretEnvRow } from "./secretEnv";
 import { fromFileRows, mountPathError, toFileRows, type SecretFileRow } from "./secretFiles";
+import { fromVolumeRows, secretsDirectory, toVolumeRows, volumeErrors, type VolumeRow } from "./volumes";
 import { dnsLabel, dnsLabelError } from "../screens/common";
 
 export interface PortRow {
@@ -47,6 +48,7 @@ export interface ComponentFormState {
   /** Secret files (spec 036) and their directory ("" for the default): names only. */
   secretFiles: SecretFileRow[];
   secretFilesPath: string;
+  volumes: VolumeRow[];
 }
 
 export type FormErrors = Partial<Record<string, string>>;
@@ -76,6 +78,7 @@ export function toSpec(s: ComponentFormState): ComponentSpec {
   if (s.secretEnv.length > 0) spec.secretEnv = fromRows(s.secretEnv);
   const files = fromFileRows(s.secretFiles, s.secretFilesPath);
   if (files) spec.secretFiles = files;
+  if (s.volumes.length > 0) spec.volumes = fromVolumeRows(s.volumes);
   return spec;
 }
 
@@ -100,6 +103,7 @@ export function fromSpec(name: string, spec: ComponentSpec): ComponentFormState 
     secretEnv: toRows(spec.secretEnv),
     secretFiles: toFileRows(spec.secretFiles),
     secretFilesPath: spec.secretFiles?.mountPath ?? "",
+    volumes: toVolumeRows(spec.volumes),
   };
 }
 
@@ -183,5 +187,7 @@ export function validate(s: ComponentFormState, { creating, dependencyEnvs = [] 
   for (const [env, msg] of Object.entries(listErrors(s.secretEnv, takenBySpec(s, dependencyEnvs)))) errors[`secretEnv-${env}`] = msg;
   const pathError = mountPathError(s.secretFilesPath.trim());
   if (pathError) errors["secretFiles-path"] = pathError;
+  for (const [k, msg] of Object.entries(volumeErrors(s.volumes, secretsDirectory(s.secretFiles.length, s.secretFilesPath)))) errors[`volume-${k}`] = msg;
+  if (s.volumes.length > 0 && s.ports.length === 0) errors["volume-ports"] = "An app with a volume needs at least one port.";
   return errors;
 }

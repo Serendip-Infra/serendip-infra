@@ -330,7 +330,35 @@ kind (`testdata/t012-live.py`, `.log`). The script compares what it ran with
 - **Verify:** the parity test covers each new route, plus one live run of
   each command.
 
-## T013: Console
+## T013: Console ✅
+
+**Done as** (2026-12-20): a **Volumes** page in the rail (volumes in use and
+unattached, backups, backup vaults), with a page for each volume, backup and
+vault. 431 UI tests pass. The first load is 167.2 KiB of the 176 KiB budget:
+the new pages load on demand. Every flow ran in a browser on kind
+(`testdata/t013-walk.mjs`, `.log`, 28 screenshots).
+- **On the Component and Deployment:** declare volumes, give one another size
+  in an Environment, and see each Environment's volume with its protection
+  and its backups as two separate facts (criterion 6).
+- **Nothing is picked for the person** where it matters: stopping the app or
+  not has no default, and the recommended schedule (daily at 02:30, keep 7)
+  is labelled and applies only once saved.
+- **The vault's key** is shown once and confirmed by typing its end. What's
+  typed isn't shown in the "Same request" box.
+- **Fixed, found on the way:**
+  - Saving a Component or a Deployment in the console dropped the volumes or
+    sizes it had.
+  - A refusal (409) was shown as "someone changed this". It shows the
+    server's reason now.
+  - A Component's delete didn't list its volumes.
+  - A restore approval was checked against roles at `/`, not at the volume.
+  - Nobody could approve an assistant's request to delete a backup: the
+    permissions route doesn't take a kind that holds no role assignments. The
+    console asks at its owner now, also for template versions and Incident
+    comments.
+- **Not walked live:** what a node's drain and remove say about apps'
+  volumes, and their approvals. The kind cluster has no joined Node, so the
+  UI tests cover them, and T018 checks them on the L480.
 
 - **Do:** volumes on the Component and Deployment pages, the volume list
   with unattached ones, vaults, policies, recovery points and restore.

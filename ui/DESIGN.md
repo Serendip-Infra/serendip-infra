@@ -61,7 +61,8 @@ plus a word in the state colour:
 
 The reasons come from `core/reconcile/application.go` and
 `deployment.go`. A new reason is shown as `warn` with its real text until
-it's added here; it's never guessed at.
+it's added here; it's never guessed at. A status longer than a few words
+(a reason's own sentence) wraps; a short one stays on one line.
 
 Two other vocabularies map onto the same five (`src/lib/health.ts`):
 
@@ -76,11 +77,18 @@ Two other vocabularies map onto the same five (`src/lib/health.ts`):
   the server doesn't report (`unknown`). Installed but not ready never
   reads "not available".
 
+**Volumes and backups** (spec 032, `src/lib/volumes.ts`) have their own
+words on the same five. Two facts are never merged or worded as each other:
+a volume's **protection from node loss** (how many nodes hold its data) and
+its **backups**. One node reads "None: the data is on one node", never
+"degraded". A backup made while the app ran reads "Good, but may be
+inconsistent" (`warn`), never plain "Good".
+
 ## Components (`src/components/`)
 
 | Component | Purpose |
 |---|---|
-| `Shell` | The rail (Overview, Projects, Applications, Secrets, Incidents, Approvals with how many wait for a decision, Costs, Platform, Packages, Settings; Volumes labelled "not available yet"), skip link, signed-in person, sign-out, the top bar with the alerts bell (firing counts by severity in words, linking to the Alerts page; spec 024), and the banner slot. |
+| `Shell` | The rail (Overview, Projects, Applications, Secrets, Volumes, Incidents, Approvals with how many wait for a decision, Costs, Platform, Packages, Settings), skip link, signed-in person, sign-out, the top bar with the alerts bell (firing counts by severity in words, linking to the Alerts page; spec 024), and the banner slot. |
 | `Tabs` | Sections of one page as links (`?tab=`), the current one marked `aria-current="page"`, so a tab can be bookmarked and opened in a new tab. A tab with its own `to` is a sibling page instead (the settings pages: Notifications, AI). |
 | `PageHeader` | Breadcrumb, title, status, actions, and a meta line ("Updated 12 seconds ago"). |
 | `StatusText`, `ReadyStatus` | The status vocabulary above. |
@@ -93,7 +101,7 @@ Two other vocabularies map onto the same five (`src/lib/health.ts`):
 | `SelectField` | `TextField` for a fixed set of choices. |
 | `TextAreaField` | `TextField` for multi-line text: monospace (a JSON value) by default, or `prose` for what people write (comments, a postmortem). Show that text back in a `.text-block`, which keeps its line breaks; never as HTML. |
 | `SchemaForm` | Fields generated from a platform JSON Schema (spec 020): text, numbers, booleans and enums as fields, nested objects as fieldsets, anything else as JSON. Optional fields say so, and "Not set" leaves the platform's default. The server checks the values again. |
-| `ActionConfirm` | Asks before a change that isn't a delete (deploy, promote, roll back, install): what it does, the exact request, and the failure inline. |
+| `ActionConfirm` | Asks before a change that isn't a delete (deploy, promote, roll back, install): what it does, the exact request, and the failure inline. `send` replaces how it's sent, for an edit that retries past a status change, or a body that mustn't be shown whole (a backup key's characters). |
 | `EnvironmentPipeline` | A Project's Environments in the order releases move through them, each a panel with its state, what runs there and its actions, and where it promotes to in words. |
 | `LogView` | Workload log lines as plain text in a scrolling box (`role="log"`), time and instance muted. While following it keeps the newest line in view unless the person scrolled up. |
 | `MetricChart` | One measured series over a time range (spec 023): a 2 px `--chart-series` line with a 10% wash, hairline grid, gaps in the samples left as gaps, the latest sample dotted. Request and limit are neutral reference lines on the same axis (the request dashed), named at the plot's right end. A line above states the latest, highest, request and limit. A crosshair tooltip follows the pointer, and the arrow keys, Home and End when it has focus; every sample is also in "Show as a table". No samples is said in words, never drawn. Never two y-axes: CPU and memory are two charts. |

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { apiFetch, apiList, apiPage } from "../api/client";
-import type { Approval, AvailabilityAnswer, InvitationCreated, JoinInvitation, NodeResource, TopologyPlan } from "../api/types";
+import type { Approval, AvailabilityAnswer, InvitationCreated, JoinInvitation, NodeResource, TopologyPlan, Volume } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { LayerAvailability } from "../components/Availability";
@@ -38,6 +38,7 @@ import {
 } from "../lib/nodes";
 import { Link, navigate } from "../lib/router";
 import { formatAge } from "../lib/time";
+import { volumePath } from "../lib/volumes";
 import { UpdatedLine } from "./common";
 
 // Spec 031 plan decision 16: the machines of the cluster. Joins, drains,
@@ -671,6 +672,27 @@ export function PlanDetail({ id }: { id: string }) {
 
 // ---- One Node ----
 
+/** NodeAppVolumes names the apps whose only copy of their files is on the node, before a drain or remove is asked for (spec 032). */
+function NodeAppVolumes({ node, verb }: { node: string | undefined; verb: "drain" | "remove" }) {
+  const volumes = usePoll((s) => apiList<Volume>("/v1/volumes", s), 30_000, "node-volumes");
+  if (volumes.error) return <Notice>Which apps keep files on this machine couldn't be read: {volumes.error.message}</Notice>;
+  if (!volumes.data) return <p className="field-hint">Looking for apps that keep files on this machine…</p>;
+  const here = node ? volumes.data.filter((v) => v.spec.component && v.status.nodes?.includes(node) && (v.status.protection?.copies ?? 1) <= 1) : [];
+  if (here.length === 0) return null;
+  return (
+    <Notice>
+      <p>{verb === "remove" ? "These apps' files are on this machine only, and removing it loses them:" : "These apps' files are on this machine only, so they can't move off it:"}</p>
+      <ul>
+        {here.map((v) => (
+          <li key={v.metadata.id}>
+            <Link to={volumePath(v.metadata.id)}>{v.metadata.name}</Link>, {v.status.lastBackup ? `last backed up ${new Date(v.status.lastBackup).toLocaleString()}` : "never backed up"}
+          </li>
+        ))}
+      </ul>
+    </Notice>
+  );
+}
+
 type NodeOpen = "cordon" | "uncordon" | "drain" | "remove";
 
 /** NodeDetail: one machine, its report and conditions, with cordon, drain and remove. */
@@ -776,6 +798,7 @@ export function NodeDetail({ id }: { id: string }) {
           onDone={toApproval}
           onCancel={() => setOpen(undefined)}
         >
+          <NodeAppVolumes node={s.clusterName} verb="drain" />
           <p>Move every pod off {n.metadata.name} and keep it cordoned? It's recorded as an approval, with the pods it moves; your roles may approve it at once.</p>
           <TextField id="node-drain-reason" label="Reason" hint="Optional. Recorded with the approval." value={reason} maxLength={1024} onChange={(e) => setReason(e.target.value)} />
         </ActionConfirm>
@@ -793,6 +816,7 @@ export function NodeDetail({ id }: { id: string }) {
           <p>
             Take {n.metadata.name} out of the cluster and uninstall the cluster from it? Its pods move first. It's refused while it would lose the control plane's quorum, or data on a volume only this machine holds that you haven't named.
           </p>
+          <NodeAppVolumes node={s.clusterName} verb="remove" />
           <TextField
             id="node-remove-volumes"
             label="Volumes whose data you accept losing"

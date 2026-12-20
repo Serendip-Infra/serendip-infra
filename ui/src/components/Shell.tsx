@@ -4,11 +4,12 @@ import { bellCounts, bellLabel, severityWord } from "../lib/alerts";
 import { Link } from "../lib/router";
 import { Icon } from "./Icon";
 
-const nav: Array<{ label: string; to?: string }> = [
+const nav: Array<{ label: string; to: string }> = [
   { label: "Overview", to: "/" },
   { label: "Projects", to: "/projects" },
   { label: "Applications", to: "/applications" },
   { label: "Secrets", to: "/secrets" },
+  { label: "Volumes", to: "/volumes" },
   { label: "Incidents", to: "/incidents" },
   { label: "Approvals", to: "/approvals" },
   { label: "Costs", to: "/costs" },
@@ -16,9 +17,6 @@ const nav: Array<{ label: string; to?: string }> = [
   { label: "Nodes", to: "/nodes" },
   { label: "Packages", to: "/packages" },
   { label: "Settings", to: "/settings/notifications" },
-  // Shown so the shape of the product is honest, never as a working link
-  // (constitution 6, spec 016 "labelled, not mocked").
-  { label: "Volumes" },
 ];
 
 /**
@@ -54,18 +52,12 @@ export function Shell({
           <Icon name="layers" size={18} />
           <span>Serendip</span>
         </div>
-        {nav.map((item) =>
-          item.to ? (
-            <Link key={item.label} to={item.to} aria-current={section === (item.to === "/" ? "/" : "/" + (item.to.split("/")[1] ?? "")) ? "page" : undefined}>
-              {item.label}
-              {item.to === "/approvals" && waiting && ` (${waiting} waiting)`}
-            </Link>
-          ) : (
-            <span key={item.label} className="rail-item rail-item--unavailable">
-              {item.label} (not available yet)
-            </span>
-          ),
-        )}
+        {nav.map((item) => (
+          <Link key={item.label} to={item.to} aria-current={section === (item.to === "/" ? "/" : "/" + (item.to.split("/")[1] ?? "")) ? "page" : undefined}>
+            {item.label}
+            {item.to === "/approvals" && waiting && ` (${waiting} waiting)`}
+          </Link>
+        ))}
         {actor && (
           <div className="rail-foot">
             <span>Signed in as {actor.replace(/^person:/, "")}</span>

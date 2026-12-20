@@ -26,11 +26,14 @@ export function RequestError({ error, what, action }: { error: ApiError | Networ
   }
 }
 
+/** The title of a stale write (api/problem.go). Any other 409 is a refusal with its own reason. */
+export const versionConflict = "resource version conflict";
+
 /** Why a form or an action failed, inside the form: nothing was saved. */
 export function FormFailure({ error }: { error: ApiError | NetworkError }) {
   if (error instanceof NetworkError) return <Notice tone="danger">{error.message} Nothing was saved; try again.</Notice>;
   const detail =
-    error.status === 409
+    error.status === 409 && error.title === versionConflict
       ? "Someone changed this since you opened it. Reload the page to see their change, then edit again."
       : error.status === 413
         ? "That's more data than Serendip accepts in one request (1 MiB)."
