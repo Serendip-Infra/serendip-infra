@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -37,15 +38,24 @@ const (
 	ApprovalVerbRemove ApprovalVerb = "remove"
 	// ApprovalVerbApply runs a TopologyPlan.
 	ApprovalVerbApply ApprovalVerb = "apply"
+	// ApprovalVerbStop stops a Deployment's app for a backup (spec 032).
+	// Only the server writes one, decided by policy as the backup's own
+	// request was; it isn't in approvalVerbTargets, so nobody can ask for
+	// it on its own.
+	ApprovalVerbStop ApprovalVerb = "stop"
+	// ApprovalVerbRestore replaces a Volume's data with a backup's
+	// (spec 032).
+	ApprovalVerbRestore ApprovalVerb = "restore"
 )
 
 // approvalVerbTargets are the kinds each verb other than delete may
 // target. Delete targets any deletable kind.
 var approvalVerbTargets = map[ApprovalVerb]Kind{
-	ApprovalVerbJoin:   KindNode,
-	ApprovalVerbDrain:  KindNode,
-	ApprovalVerbRemove: KindNode,
-	ApprovalVerbApply:  KindTopologyPlan,
+	ApprovalVerbJoin:    KindNode,
+	ApprovalVerbDrain:   KindNode,
+	ApprovalVerbRemove:  KindNode,
+	ApprovalVerbApply:   KindTopologyPlan,
+	ApprovalVerbRestore: KindVolume,
 }
 
 // MaxAcknowledgedVolumes bounds a remove's acknowledged volumes.
@@ -86,13 +96,16 @@ type ApprovalAction struct {
 	// data the requester accepts losing, by the volume's name (unique in
 	// the cluster, unlike a claim's).
 	AcknowledgeVolumes []string `json:"acknowledgeVolumes,omitempty"`
+	// RecoveryPoint is a restore's: the backup whose files replace the
+	// Volume's.
+	RecoveryPoint string `json:"recoveryPoint,omitempty"`
 }
 
 // Equal reports whether a and b ask for the same action: one open
 // approval per action.
 func (a ApprovalAction) Equal(b ApprovalAction) bool {
 	return a.Verb == b.Verb && a.Target == b.Target && a.Cascade == b.Cascade &&
-		a.Role == b.Role && a.Address == b.Address && slices.Equal(a.AcknowledgeVolumes, b.AcknowledgeVolumes)
+		a.Role == b.Role && a.Address == b.Address && a.RecoveryPoint == b.RecoveryPoint && slices.Equal(a.AcknowledgeVolumes, b.AcknowledgeVolumes)
 }
 
 // ApprovalSpec is everything a client says about an approval. The rest is
@@ -204,10 +217,70 @@ type ApprovalPreview struct {
 	// Volumes are the bound volumes whose data lives only on the Node:
 	// a remove loses them.
 	Volumes []string `json:"volumes,omitempty"`
+	// AppVolumes are the apps' volumes whose data lives only on the Node,
+	// for a drain too: it leaves their pods where they are (spec 032). A
+	// reader who may not read one sees only its Volume.
+	AppVolumes []ApprovalVolume `json:"appVolumes,omitempty"`
+	// Restore is what a restore puts in the Volume's place.
+	Restore *ApprovalRestore `json:"restore,omitempty"`
 	// Steps is how many steps an applied plan runs.
 	Steps int `json:"steps,omitempty"`
 	// Unknown names what couldn't be read for the preview.
 	Unknown []string `json:"unknown,omitempty"`
+}
+
+// ApprovalRestore is the backup a restore uses and what it does to the
+// Volume, as of the request. A reader who may not read the backup sees only
+// its ID.
+type ApprovalRestore struct {
+	RecoveryPoint ApprovalVolRef `json:"recoveryPoint"`
+	// TakenAt is when the backup's copy began: anything written since is
+	// lost.
+	TakenAt   *time.Time `json:"takenAt,omitempty"`
+	SizeBytes int64      `json:"sizeBytes,omitempty"`
+	Files     int64      `json:"files,omitempty"`
+	// Consistent is false for a backup that may hold files caught
+	// half-written.
+	Consistent *bool `json:"consistent,omitempty"`
+	// OtherVolume is true when the backup is another Volume's.
+	OtherVolume bool `json:"otherVolume,omitempty"`
+	// RestartsApp is true when an app uses the Volume: it stops, and starts
+	// with the restored files.
+	RestartsApp bool `json:"restartsApp,omitempty"`
+	// LastBackup is when the data being replaced was last backed up. nil:
+	// never.
+	LastBackup *time.Time `json:"lastBackup,omitempty"`
+}
+
+// ApprovalVolume is an app's volume a drain or remove affects, as of the
+// request.
+type ApprovalVolume struct {
+	// ID is the Volume's, and Volume the cluster's name for its storage,
+	// which a remove's acknowledgeVolumes uses.
+	ID     string `json:"id,omitempty"`
+	Volume string `json:"volume"`
+	// Name is the volume's name on its Component.
+	Name        string         `json:"name,omitempty"`
+	Component   ApprovalVolRef `json:"component,omitzero"`
+	Environment ApprovalVolRef `json:"environment,omitzero"`
+	// LastBackup is when its last good backup was taken. nil: never.
+	LastBackup *time.Time `json:"lastBackup,omitempty"`
+}
+
+// ApprovalVolRef names a resource an ApprovalVolume belongs to. Name is
+// empty when the resource is gone, or the reader may not read it.
+type ApprovalVolRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+}
+
+// String says whose volume it is and what backs it up.
+func (v ApprovalVolume) String() string {
+	backup := "never backed up"
+	if v.LastBackup != nil {
+		backup = "last backed up " + v.LastBackup.UTC().Format("2006-01-02 15:04 UTC")
+	}
+	return fmt.Sprintf("%s is volume %s of %s in %s, %s", v.Volume, v.Name, cmp.Or(v.Component.Name, v.Component.ID), cmp.Or(v.Environment.Name, v.Environment.ID), backup)
 }
 
 // approvalMoves are the legal phase transitions. Rejected, Expired,
@@ -247,7 +320,7 @@ func ValidateApprovalSpec(s ApprovalSpec) error {
 	a := s.Action
 	if a.Verb != ApprovalVerbDelete {
 		if _, ok := approvalVerbTargets[a.Verb]; !ok {
-			return fmt.Errorf("%w: action.verb: %q is not supported (delete, join, drain, remove or apply)", ErrValidation, a.Verb)
+			return fmt.Errorf("%w: action.verb: %q is not supported (delete, join, drain, remove, apply or restore)", ErrValidation, a.Verb)
 		}
 	}
 	t := a.Target
@@ -284,6 +357,13 @@ func validateVerbFields(a ApprovalAction) error {
 		}
 	} else if a.Role != "" || a.Address != "" {
 		return fmt.Errorf("%w: action.role and action.address: only a join has them", ErrValidation)
+	}
+	if a.Verb == ApprovalVerbRestore {
+		if !validRefID(a.RecoveryPoint) {
+			return fmt.Errorf("%w: action.recoveryPoint: a restore names the backup to restore, by its RecoveryPoint's ID", ErrValidation)
+		}
+	} else if a.RecoveryPoint != "" {
+		return fmt.Errorf("%w: action.recoveryPoint: only a restore has one", ErrValidation)
 	}
 	if a.Verb != ApprovalVerbRemove && len(a.AcknowledgeVolumes) > 0 {
 		return fmt.Errorf("%w: action.acknowledgeVolumes: only a remove has them", ErrValidation)

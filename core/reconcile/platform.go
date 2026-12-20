@@ -63,14 +63,19 @@ type DeploymentObservation struct {
 	// plan decision 5), only when not Ready. Core reports it on the
 	// SecretFilesDelivered condition, never with the platform's own words.
 	SecretFilesMountFailed bool
+	// DetachedClaims are those of DeployExtras.DetachClaims no pod mounts
+	// any more (spec 032).
+	DetachedClaims []string
 
 	// Set by the reconciler, not the provider: whether secret variables
 	// were resolved on this pass at all (when not, status keeps what it
 	// had), the SecretEnvDelivered condition, and the version the platform
 	// holds after the pass.
 	secretEnvResolved bool
-	secretEnv         *resource.Condition
-	secretEnvVersion  string
+	// started: the app serves again after a backup, or took too long to.
+	started          bool
+	secretEnv        *resource.Condition
+	secretEnvVersion string
 	// identity is what the pass decided about the Deployment's identity
 	// (spec 036), and deployed whether Deploy ran without an error on it;
 	// both set by the reconciler.
@@ -78,6 +83,8 @@ type DeploymentObservation struct {
 	deployed bool
 	// files is what the pass decided about the secret files (spec 036).
 	files filesResult
+	// volumes is what the pass decided about the volumes (spec 032).
+	volumes volumesResult
 }
 
 // DeploymentProvider runs Components in Environments.
@@ -99,10 +106,11 @@ type DeploymentProvider interface {
 	// Deploy makes d run: comp, of app, in env, with d's release and
 	// overrides. It's the same call for a first deploy, a promotion and a
 	// rollback. extras carries the secret variables' version (spec 026)
-	// and the pods' identity (spec 036).
+	// the pods' identity (spec 036) and their volumes (spec 032).
 	Deploy(ctx context.Context, app resource.Application, comp resource.Component, env resource.Environment, d resource.Deployment, extras DeployExtras) (DeploymentObservation, error)
 	// Undeploy stops d running. Only its ID and spec are needed, since the
-	// Serendip record, and its Environment's, may already be gone.
+	// Serendip record, and its Environment's, may already be gone. What its
+	// volumes hold stays.
 	Undeploy(ctx context.Context, d resource.Deployment) error
 }
 

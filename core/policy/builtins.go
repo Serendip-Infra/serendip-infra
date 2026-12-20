@@ -21,6 +21,7 @@ const (
 	IncidentResponderRoleID       = "0190d1c0-0000-7000-8000-000000000009"
 	NodeAgentRoleID               = "0190d1c0-0000-7000-8000-00000000000a"
 	NodeOnboardingRoleID          = "0190d1c0-0000-7000-8000-00000000000b"
+	BackupContributorRoleID       = "0190d1c0-0000-7000-8000-00000000000c"
 )
 
 // WorkloadAssignableRoles are the roles a workload principal may hold
@@ -205,6 +206,42 @@ const (
 	ActionTopologyPlanApply   = "serendip/topologyplans/apply/action"
 )
 
+// Backup vault actions (specs/032-storage plan decisions 8 and 11), under
+// serendip/backupvaults/* like the API's paths. Writes are decided at "/"
+// and all but reading is in Contributor's NotActions, so only an Owner at
+// "/" holds them: a vault says where every Project's data is sent.
+const (
+	ActionBackupVaultsWrite  = "serendip/backupvaults/write"
+	ActionBackupVaultsDelete = "serendip/backupvaults/delete"
+	// ActionBackupVaultActions covers the key's steps and any later verb.
+	ActionBackupVaultActions = "serendip/backupvaults/*/action"
+	// ActionBackupVaultCreateKey makes a vault's encryption key and shows
+	// it once; ActionBackupVaultConfirmKey records that it was saved. Both
+	// are person-only.
+	ActionBackupVaultCreateKey  = "serendip/backupvaults/createKey/action"
+	ActionBackupVaultConfirmKey = "serendip/backupvaults/confirmKey/action"
+	// ActionBackupVaultSearch finds the backups in a vault and records them
+	// in a Project. It shows names from every Project, and is person-only.
+	ActionBackupVaultSearch = "serendip/backupvaults/search/action"
+)
+
+// Backup actions (specs/032-storage plan decision 11).
+const (
+	// ActionBackupPolicies covers everything on policies.
+	ActionBackupPolicies = "serendip/backuppolicies/*"
+	// ActionBackupPoliciesWrite is person-only.
+	ActionBackupPoliciesWrite = "serendip/backuppolicies/write"
+	// ActionRecoveryPointsWrite asks for a backup.
+	ActionRecoveryPointsWrite = "serendip/recoverypoints/write"
+	// ActionRecoveryPointsRestore takes a backup's files out of its vault.
+	// It's needed at the backup, and for a new Volume at the Environment it
+	// goes to.
+	ActionRecoveryPointsRestore = "serendip/recoverypoints/restore/action"
+	// ActionVolumesRestore replaces a Volume's data with a backup's, through
+	// a restore Approval. It needs ActionRecoveryPointsRestore too.
+	ActionVolumesRestore = "serendip/volumes/restore/action"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -215,12 +252,13 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes or topology plans.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes, topology plans or backup vaults.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
 				ActionInsightsSettingsWrite, ActionSecretsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete,
-				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions},
+				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions,
+				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions},
 		}},
 	},
 	ReaderRoleID: {
@@ -275,6 +313,15 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 		Description: "Create, read and revoke join invitations, and read nodes. Can't approve a join or change a node.",
 		// Azure: Azure Connected Machine Onboarding.
 		Permissions: []resource.Permission{{Actions: []string{ActionJoinInvitations, ActionNodesRead}}},
+	},
+	BackupContributorRoleID: {
+		RoleName:    "Backup Contributor",
+		Description: "Read resources at the scope, back up volumes, manage their backup policies and restore a backup to a new volume. Can't restore over a volume that exists, delete a backup, or keep fewer than there are, or change a backup vault. Using a vault also needs reading it, and stopping an app for a backup needs changing its deployment.",
+		// Azure: Backup Contributor, which also can't delete a vault.
+		Permissions: []resource.Permission{{
+			Actions:    []string{"*/read", ActionBackupPolicies, ActionRecoveryPointsWrite, ActionRecoveryPointsRestore},
+			NotActions: []string{ActionComponentLogsRead, ActionComponentTracesRead},
+		}},
 	},
 	SecretsUserRoleID: {
 		RoleName:    "Secrets User",

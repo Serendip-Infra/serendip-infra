@@ -50,6 +50,10 @@ type ComponentSpec struct {
 	// each Deployment's own identity. Like SecretEnv it isn't part of a
 	// release, and each named Secret becomes a depends-on edge.
 	SecretFiles *SecretFiles `json:"secretFiles,omitempty"`
+	// Volumes is the storage the Component keeps files in (spec 032), one
+	// Volume for each Environment it's deployed to. Like SecretFiles it
+	// isn't part of a release. With one, it runs a single replica.
+	Volumes []ComponentVolume `json:"volumes,omitempty"`
 	// CreatedFrom is set by the server when the Component was made from a
 	// template (spec 027); clients can't set or change it. The provider
 	// doesn't map it, so it never changes a release.

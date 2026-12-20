@@ -32,6 +32,11 @@ const ApplicationTopology = lazyNamed(() => import("./screens/Topology").then((m
 const NodesPage = lazyNamed(() => import("./screens/Nodes").then((m) => m.NodesPage));
 const NodeDetail = lazyNamed(() => import("./screens/Nodes").then((m) => m.NodeDetail));
 const PlanDetail = lazyNamed(() => import("./screens/Nodes").then((m) => m.PlanDetail));
+const VolumesPage = lazyNamed(() => import("./screens/Storage").then((m) => m.VolumesPage));
+const VolumeDetail = lazyNamed(() => import("./screens/Storage").then((m) => m.VolumeDetail));
+const BackupDetail = lazyNamed(() => import("./screens/Storage").then((m) => m.BackupDetail));
+const NewVault = lazyNamed(() => import("./screens/BackupVaults").then((m) => m.NewVault));
+const VaultDetail = lazyNamed(() => import("./screens/BackupVaults").then((m) => m.VaultDetail));
 const CostsPage = lazyNamed(() => import("./screens/Costs").then((m) => m.CostsPage));
 
 type SessionState = { kind: "checking" } | { kind: "signedIn"; info: SessionInfo } | { kind: "signedOut"; ended: boolean } | { kind: "error"; error: ApiError | NetworkError };
@@ -130,6 +135,11 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if ((p = match("/applications/:id", path))) return <ApplicationDetail id={p.id!} />;
   if (path === "/secrets") return <SecretList ownerId={query.get("owner") ?? undefined} />;
   if ((p = match("/secrets/:id", path))) return <SecretDetail id={p.id!} />;
+  if (path === "/volumes") return <VolumesPage tab={query.get("tab") ?? "volumes"} />;
+  if (path === "/volumes/vaults/new") return <NewVault />;
+  if ((p = match("/volumes/vaults/:id", path))) return <VaultDetail id={p.id!} />;
+  if ((p = match("/volumes/backups/:id", path))) return <BackupDetail id={p.id!} />;
+  if ((p = match("/volumes/:id", path))) return <VolumeDetail id={p.id!} />;
   if (path === "/costs") return <CostsPage tab={query.get("tab") ?? "overview"} />;
   if (path === "/platform") return <PlatformPage />;
   if (path === "/nodes") return <NodesPage />;

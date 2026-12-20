@@ -501,6 +501,26 @@ func TestNodeLeave_DrainEndsWhenEvictionsKeepFailing(t *testing.T) {
 	f.wantVerified(a, resource.ConditionFalse, reconcile.ReasonNotReached)
 }
 
+// Evictions that use all the time they're given leave enough of the pass to
+// write the drain's end (spec 032 T002: it never ended).
+func TestNodeLeave_DrainEndsWhenEvictionsUseTheWholePass(t *testing.T) {
+	f := newPlanFixture(t)
+	f.ask(f.w2, resource.ApprovalVerbDrain)
+	n := f.reconcile(f.w2)
+	f.cluster.evictHang = true
+	f.now = f.now.Add(reconcile.NodeDrainTimeout + time.Second)
+	f.hb.Seen(n.Metadata.ID, f.now)
+	ctx, cancel := context.WithTimeout(f.ctx, 3500*time.Millisecond)
+	defer cancel()
+	if err := f.nr.Reconcile(ctx, graph.ResourceRef{Kind: resource.KindNode, ID: n.Metadata.ID}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	n = f.node(n)
+	if c := condition2(n.Status.Conditions, resource.NodeConditionDrained); n.Status.Phase != resource.NodeJoined || c.Reason != reconcile.ReasonPodsRemain {
+		t.Errorf("phase %s, Drained %+v", n.Status.Phase, c)
+	}
+}
+
 // A second drain asked while one runs fails at once (finding 6): its end
 // couldn't be told from the first's.
 func TestNodeLeave_SecondDrainWhileDraining(t *testing.T) {

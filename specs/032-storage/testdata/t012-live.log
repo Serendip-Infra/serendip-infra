@@ -1,0 +1,31 @@
+03:13:57 PASS vault: create, create-key, confirm-key, get, update
+03:13:57 PASS vault: list  01a29042-f700-7312-a7a2-f1ce7af9f859  t012-75f9cd  Ready=True
+03:14:07 PASS a volume declared on the Component, sized by the Deployment
+03:14:07 PASS volumes list: in use, never backed up  01a29043-0189-74c0-9d4c-1bd9edc8bdd9  files-data  Bound=True, in use, never backed up
+03:14:07 PASS volumes delete: refused while it's in use  serendip: conflict: volume data is used by Deployment files (01a29042-f92c-7787-9251-3ccd2a7e892c); undeploy it or remove the volume from its Component first
+03:14:47 PASS backup run and list: live may be inconsistent, stop is consistent  ['01a29043-3f97-7b6f-a6ea-92ee0517929f  files-data-20261219-214416  Succeeded, 29 bytes, may be inconsistent', '01a29043-8008-7da0-ab9f-4d5a8edfebcc  files-data-20261219-214432  Succeeded, 29 bytes, consistent']
+03:14:47 PASS backup list --vault: the same two
+03:14:47 PASS volumes list: the last backup  01a29043-0189-74c0-9d4c-1bd9edc8bdd9  files-data  Bound=True, in use, last backup 2026-12-19T21:44:36Z
+03:14:47 PASS policy: create, get, update, list  01a29043-b8fb-7d40-ae99-77366987d6d2  t012-75f9cd  Ready=False (Disabled)
+03:15:15 PASS backup restore: a new volume  Restored
+03:15:15 PASS volumes list: unattached  01a29043-b9e1-7bb1-8284-89d1a0c0884e  files-data  Bound=True, unattached, never backed up
+03:15:15 PASS MCP: the tool says how to declare a volume
+03:15:15 PASS MCP: no tool changes a vault or policy, or runs, deletes or restores a backup
+03:15:15 PASS MCP: reads volumes
+03:15:15 PASS MCP: reads backupvaults
+03:15:15 PASS MCP: reads backuppolicies
+03:15:15 PASS MCP: reads backups
+03:15:15 PASS MCP: declares a volume
+03:15:15 PASS MCP: a backup's delete waits for a person
+03:15:15 PASS rejected: the backup stays
+03:15:16 PASS MCP: a restore over a volume waits for a person
+03:15:50 PASS approved by the person: it's restored
+03:16:25 PASS volumes restore: restored, under an Approval
+03:16:25 PASS policy: delete, recorded as an Approval
+03:16:25 PASS volumes delete: an unattached one, recorded as an Approval
+03:16:25 PASS backup delete: recorded as an Approval
+03:16:26 PASS volumes create and update
+03:16:40 PASS vault: delete
+03:16:40 PASS every storage command ran  23 commands
+03:16:40 PASS no credential or key in any other output
+03:16:40 ALL PASSED

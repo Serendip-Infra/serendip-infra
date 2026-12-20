@@ -57,15 +57,51 @@ func (h *ApprovalHandler) Register(mux Mux) {
 
 // approvalView is an approval as the API shows it: the removed resources'
 // last specs and held principals are clean-up input, never returned
-// (plan.md decision 9; spec 036).
-func approvalView(a resource.Approval) resource.Approval {
+// (plan.md decision 9; spec 036), and an app's volume in a node preview is
+// named only to a caller who may read it.
+func approvalView(ctx context.Context, a resource.Approval) resource.Approval {
 	radius := make([]resource.ApprovalRef, len(a.Status.BlastRadius))
 	for i, r := range a.Status.BlastRadius {
 		r.LastSpec, r.PrincipalID = nil, ""
 		radius[i] = r
 	}
 	a.Status.BlastRadius = radius
+	if p := a.Status.Preview; p != nil && p.Restore != nil {
+		shown := *p
+		shown.Restore = visibleRestore(ctx, *p.Restore)
+		a.Status.Preview = &shown
+	}
+	if p := a.Status.Preview; p != nil && len(p.AppVolumes) > 0 {
+		shown := *p
+		shown.AppVolumes = visibleVolumes(ctx, p.AppVolumes)
+		a.Status.Preview = &shown
+	}
 	return a
+}
+
+// visibleVolumes are vs as the caller may see them: of a volume they may
+// not read, only the cluster's name for it, which Preview.Volumes has
+// too; and a Component or Environment they may not read by ID alone.
+func visibleVolumes(ctx context.Context, vs []resource.ApprovalVolume) []resource.ApprovalVolume {
+	may := func(kind resource.Kind, id string) bool {
+		ok, err := allowedAt(ctx, action(kind, "read"), resource.Scope{Kind: kind, ID: id})
+		return err == nil && ok // one that's gone is hidden, not guessed
+	}
+	out := make([]resource.ApprovalVolume, len(vs))
+	for i, v := range vs {
+		if !may(resource.KindVolume, v.ID) {
+			out[i] = resource.ApprovalVolume{Volume: v.Volume}
+			continue
+		}
+		if !may(resource.KindComponent, v.Component.ID) {
+			v.Component.Name = ""
+		}
+		if !may(resource.KindEnvironment, v.Environment.ID) {
+			v.Environment.Name = ""
+		}
+		out[i] = v
+	}
+	return out
 }
 
 // request records a request for a destructive action. With every check
@@ -130,7 +166,7 @@ func (h *ApprovalHandler) request(w http.ResponseWriter, r *http.Request) {
 			// one open approval per action. A person who could approve an
 			// agent's pending request is answered with it, and can approve
 			// it rather than racing it with a second request.
-			writeJSON(w, http.StatusOK, approvalView(a))
+			writeJSON(w, http.StatusOK, approvalView(ctx, a))
 			return
 		}
 	}
@@ -196,7 +232,7 @@ func (h *ApprovalHandler) request(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, approvalView(created))
+	writeJSON(w, http.StatusCreated, approvalView(ctx, created))
 }
 
 func (h *ApprovalHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +241,7 @@ func (h *ApprovalHandler) get(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, approvalView(a))
+	writeJSON(w, http.StatusOK, approvalView(r.Context(), a))
 }
 
 // Paging for GET /v1/approvals.
@@ -256,7 +292,7 @@ func (h *ApprovalHandler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]resource.Approval, len(readable))
 	for i, a := range readable {
-		out[i] = approvalView(a)
+		out[i] = approvalView(ctx, a)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -331,7 +367,7 @@ func (h *ApprovalHandler) decide(w http.ResponseWriter, r *http.Request, to reso
 		writeStoreErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, approvalView(updated))
+	writeJSON(w, http.StatusOK, approvalView(ctx, updated))
 }
 
 // setApprovalCondition replaces the condition of typ, or appends it.

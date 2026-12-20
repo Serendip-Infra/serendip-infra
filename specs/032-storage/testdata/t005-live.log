@@ -1,0 +1,12 @@
+05:32:58 PASS made, waits for first use {true false WaitingForFirstUse the storage is made on the node where the app first runs [] 1 false false} <nil>
+05:33:01 PASS bound at first use, node and copies known {true true   [serendip-t018-control-plane] 1 false false} <nil>
+05:33:01 PASS three more passes write nothing 2883700
+05:33:04 PASS the pod wrote a file
+05:33:04 PASS deleting while in use: not gone <nil>
+05:33:04 PASS state says it's being removed {true false Terminating the storage is being removed from the cluster [serendip-t018-control-plane] 1 false false} <nil>
+05:33:04 PASS the pod still reads its file hello
+05:33:12 PASS gone once the pod is <nil>
+05:33:12 PASS its directory is gone from the node when DeleteClaims says so none
+05:33:12 PASS missing and create false: nothing made {false false   [] 0 false false} <nil>
+05:33:13 PASS a spec 007 Volume binds <nil>
+05:33:13 PASS and is removed

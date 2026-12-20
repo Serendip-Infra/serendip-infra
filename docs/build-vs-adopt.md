@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-12-14.
+Last updated: 2026-12-20.
 
 ## Built (Serendip's own code)
 
@@ -63,6 +63,7 @@ Last updated: 2026-12-14.
 | Node enrolment and the resident agent (`JoinInvitation`, the node credential and Node Agent role, `NodeOperation`, the agent channel, `serendip-agent join`/`run`) | Azure Arc's model (an onboarding script, a role to onboard, a pulling agent with a per-machine identity) on Serendip's own RBAC, approvals and audit; no off-the-shelf agent knows them. Standard library only | Spec 031, ADR 0029 |
 | The topology planner and plan runner (`core/topology`, `TopologyPlan`) | Recommendations, the HA and `PlanDown` plans and availability per layer as pure functions; a plan runs one checked step at a time through the agents. Nothing upstream plans K3s's control-plane membership | Spec 031 plan decisions 11 and 14, RP-186 |
 | Removing K3s's bundled Traefik from a running cluster (the `removeBundledIngress` plan, `ClaimGatewayDefinitions`, the agent's `disableBundledIngress`) | K3s's own `--disable` and its addon uninstall are adopted; built: the claim of the Gateway API definitions before the uninstall (Helm's `keep` policy, ownership marks removed), the per-member restart as plan steps, the checks | Spec 037, ADR 0011 amendment, RP-193 |
+| The agent's host setup for replicated storage (`prepareReplicatedStorage`) | The distribution's own `open-iscsi` and `multipath-tools` are adopted, not installed. Longhorn's `longhornctl install preflight` does a similar job, but as a privileged pod with its own image, outside Serendip's approvals, and its advice hides every `sd*` disk from multipath; built: a few commands, changed only where needed, with a narrower exception | Spec 032 T016, RP-262 |
 | The agent's server join, datastore backup and conversion (`agent/ops`) | K3s's own installer and `cluster-init` restart are adopted; built: the stop-copy-start backup with a manifest, and the checks that the join really joined (T001: an empty token starts a second one-node cluster that looks healthy) | Spec 031 T015, RP-182 |
 | A Secret's access log (`GET /v1/secrets/{id}/accesslog`) and the audit switch (`SecretsSettingsReconciler`, the OpenBao provider's `audit.hcl`) | OpenBao's own file audit device writes the entries and the logs package keeps them (adopted); built: turning the device on and off (OpenBao 2.7 refuses its API for this), reading a Secret's entries back by SQL, and naming each workload's Deployment for a reader who may see it. Serendip's log search covers only Deployments, so a link to it had nothing to point at | Spec 036 plan decision 15, T011 (the user chose it, 2026-12-13); RP-225 to RP-228 |
 | Workload identity's control layer: the `workload` principal, `policy.WorkloadAssignableRoles` and the reach rule, the grant computation, the `has-access-to` edge, removing a gone principal's assignments | Serendip's own RBAC decides what a workload may read, on Azure's model (a system-assigned managed identity given Key Vault roles); nothing upstream knows Serendip's roles or scopes. Core works out grants, the provider works out paths | Spec 036 plan decisions 1, 2, 4, 8, ADR 0030; RP-199, RP-202, RP-209 |
@@ -85,6 +86,8 @@ Last updated: 2026-12-14.
 | OpenBao | Secrets and PKI | ADR 0009 | |
 | kgateway | Gateway | ADR 0011 | |
 | local-path provisioner | Storage (edge-1) | ADR 0002 | Longhorn at 3 nodes |
+| Longhorn 1.13.1 (its own chart) | Replicated storage, optional and off by default | Spec 032 T002: missed its idle marks, kept by the user (RP-241). T015: Serendip owns the choice per volume, the checks, the space figures and a safe removal | A lighter replicated store, if the cost matters on real nodes |
+| restic 0.20.0 (the unmodified image, in a Job per run) | Storage (backup): app volumes to S3-compatible stores | Spec 032 T001, ADR 0031 | BSD-2-Clause. Nothing runs between backups. Serendip owns scheduling, retention, deadlines and stale locks. Files can be recovered with the standard program |
 | cert-manager | OpenChoreo dependency; since spec 036 also OpenBao's certificate, from an internal CA (`serendip-internal-ca`) | Spec 010; spec 036 plan decision 13, T005, ADR 0030 | Already installed by the application platform, so the Secrets capability now depends on it and waits for it (RP-207). Its CA key is a Secret in `serendip-system` (RP-208) |
 | WSO2 Agent Manager | AI agent identities (POC, beside Serendip) | Spec 018 | Not part of edge-1 |
 | OpenChoreo's workflow plane (chart `1.3.1`, with Argo Workflows) | Builds from source (the optional `build` package) | Spec 022, ADR 0020 | Argo is a cluster component the chart brings, not a Go dependency. Installed with the minimal Argo CRDs (RP-046); they outlive removal (RP-039) |
@@ -114,6 +117,8 @@ Last updated: 2026-12-14.
 
 | What | Instead | Why | Where |
 |---|---|---|---|
+| An S3 client library (`minio-go`, the AWS SDK) to check a backup vault | Five signed requests in `providers/backup/restic/s3.go`, standard library only | The check writes, reads, lists and deletes one small object. A library would be a new dependency for about 60 lines of signing, which AWS's own published example tests (spec 032 T008) |
+| K8up, VolSync and Velero for volume backups | restic in Serendip's own Jobs | K8up ended `Complete` after skipping a folder it couldn't read, and keeps an operator (20.5 MiB). VolSync crash-loops without the snapshot CRDs, and is AGPL-3.0. Velero's file backup refuses `hostPath` volumes and shares one static key | Spec 032 T001, ADR 0031 |
 | Backstage (OpenChoreo's portal) | Our own console | Up to 2 GiB and hundreds of Node packages, and it would call OpenChoreo's API directly, bypassing Serendip's RBAC, approvals and audit | Spec 020 |
 | OpenChoreo's API (`openchoreo-api`) as Serendip's path | The Kubernetes API, directly | A new admin credential, a second authorization layer, and extra hops; it's closed to all pods (RP-018) | Spec 020 plan decision 3, ADR 0019 |
 | OpenChoreo's `occ` CLI and MCP | Serendip's CLI and MCP | They bypass Serendip's RBAC, approvals and audit; an admin-only escape hatch is deferred | Spec 021 |

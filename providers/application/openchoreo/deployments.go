@@ -287,8 +287,15 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	// A release cut before secret variables, or before identities, would
 	// accept them and ignore them; the binding keeps what it runs instead
 	// (spec 026 decision 12, spec 036 decision 3).
-	if obs, old := releaseTooOld(releaseObj, d, secretEnvVersion != "", extras.Identity != nil); old {
+	if obs, old := releaseTooOld(releaseObj, d, secretEnvVersion != "", extras.Identity != nil, extras.Volumes); old {
 		return obs, nil
+	}
+	if len(extras.Volumes) > 0 {
+		// Before the binding: the platform can't switch a running workload
+		// itself (spec 032 plan decision 5).
+		if err := p.stopBeforeStart(ctx, project, envName, name); err != nil {
+			return reconcile.DeploymentObservation{}, err
+		}
 	}
 
 	spec := bindingSpec{
@@ -298,7 +305,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		State:       "Active",
 	}
 	o := d.Spec.Overrides
-	spec.ComponentTypeEnvironmentConfigs = bindingConfig(o.Config, comp.Metadata.ID, secretEnvVersion, extras.Identity)
+	spec.ComponentTypeEnvironmentConfigs = bindingConfig(o.Config, comp.Metadata.ID, secretEnvVersion, extras.Identity, extras.Volumes)
 	if len(o.Traits) > 0 {
 		spec.TraitEnvironmentConfigs = o.Traits
 	}
@@ -323,6 +330,11 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	// generations over.
 	stamp := fmt.Sprintf("%s/%s/%d", release, binding.Metadata.UID, binding.Metadata.Generation)
 	obs := reconcile.DeploymentObservation{Release: release, Image: releaseOf(releaseObj).Image, Ready: ready, Reason: reason, Message: message}
+	if len(extras.DetachClaims) > 0 {
+		if obs.DetachedClaims, err = p.detached(ctx, project, envName, name, extras.DetachClaims, len(extras.Volumes) == 0); err != nil {
+			return reconcile.DeploymentObservation{}, err
+		}
+	}
 	if ready {
 		p.forgetFailure(d.Metadata.ID)
 		// Whether this Ready is the current rollout's, for the delivery
@@ -365,10 +377,11 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 
 // releaseTooOld is the observation for a release that can't take what d
 // needs, and whether it can't: secret variables (spec 026), whose
-// property an identity's type has too, or an identity (spec 036). A
+// property an identity's type has too, an identity (spec 036), or volumes
+// (spec 032). A
 // Deployment that follows the Component's current release waits for the
 // platform defaults to update the type; a pinned one needs a newer one.
-func releaseTooOld(release kubernetes.Object, d resource.Deployment, secretEnv, identity bool) (reconcile.DeploymentObservation, bool) {
+func releaseTooOld(release kubernetes.Object, d resource.Deployment, secretEnv, identity bool, volumes []reconcile.PodVolume) (reconcile.DeploymentObservation, bool) {
 	pinned := d.Spec.Release != ""
 	if secretEnv && !releaseTakesSecretEnv(release) {
 		msg := typeNeedsUpdateMessage
@@ -381,6 +394,14 @@ func releaseTooOld(release kubernetes.Object, d resource.Deployment, secretEnv, 
 		msg := typeNeedsUpdateIdentityMessage
 		if pinned {
 			msg = releaseNeedsNewIdentityMessage
+		}
+		return reconcile.DeploymentObservation{Reason: reconcile.ReasonNeedsNewRelease, Message: msg,
+			ReleaseLacksOnlyIdentity: releaseTakesSecretEnv(release)}, true
+	}
+	if len(volumes) > 0 && !releaseTakesVolumes(release, volumes) {
+		msg := typeNeedsUpdateVolumesMessage
+		if pinned {
+			msg = releaseNeedsNewVolumesMessage
 		}
 		return reconcile.DeploymentObservation{Reason: reconcile.ReasonNeedsNewRelease, Message: msg,
 			ReleaseLacksOnlyIdentity: releaseTakesSecretEnv(release)}, true
@@ -437,7 +458,8 @@ func (p *Provider) DeletePipeline(ctx context.Context, projectID string) error {
 // label (Deploy sets it), so neither the Serendip record nor its
 // Environment's is needed. When it was the last of its Application's
 // deployments in that Environment, the Application's binding to the
-// Environment goes too, removing the data-plane namespace. That's decided,
+// Environment goes too, removing the data-plane namespace, unless that still
+// holds volumes (ReleaseVolumePlaces removes it later). That's decided,
 // and done, before the Deployment's own binding is deleted, so a retry
 // after a failure still finds the binding it needs. Reconciles and
 // clean-ups run one at a time (core/reconcile's engine), so a Deploy into
@@ -477,18 +499,17 @@ func (p *Provider) Undeploy(ctx context.Context, d resource.Deployment) error {
 			return err
 		}
 	}
-	last := true
-	for _, b := range all {
-		var s bindingSpec
-		if b.Metadata.Name == binding.Metadata.Name || b.Metadata.DeletionTimestamp != "" || json.Unmarshal(b.Spec, &s) != nil {
-			continue // itself, or a sibling already going
-		}
-		if s.Owner.ProjectName == spec.Owner.ProjectName && s.Environment == spec.Environment {
-			last = false
-			break
+	shared, err := boundIn(all, spec.Owner.ProjectName, spec.Environment, binding.Metadata.Name)
+	if err != nil {
+		return err
+	}
+	kept := shared
+	if !kept {
+		if kept, err = p.holdsClaims(ctx, ns); err != nil {
+			return err
 		}
 	}
-	if last {
+	if !kept {
 		if err := p.deleteIgnoringNotFound(ctx, namespacedPath("projectreleasebindings")+"/"+spec.Owner.ProjectName+"-"+spec.Environment); err != nil {
 			return err
 		}

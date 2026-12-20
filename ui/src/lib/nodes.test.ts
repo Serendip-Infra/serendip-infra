@@ -70,8 +70,14 @@ describe("nodes", () => {
     expect(planGoalWord.removeBundledIngress).toMatch(/bundled ingress/);
     expect(planActionWord.claimDefinitions).toMatch(/gateway definitions/);
     expect(planActionWord.disableBundledIngress).toMatch(/off/);
+    expect(planGoalWord.prepareReplicatedStorage).toMatch(/replicated storage/);
+    expect(planActionWord.prepareReplicatedStorage).toMatch(/replicated storage/);
   });
 
+  it("words a backupHealth condition", () => {
+    expect(conditionText({ type: "backupHealth", backupHealth: {} })).toBe("A volume's backup failed or is overdue");
+    expect(conditionText({ type: "backupHealth", backupHealth: { volume: "data" } })).toBe("The backup of volume data failed or is overdue");
+  });
   it("words a nodeHealth condition", () => {
     expect(conditionText({ type: "nodeHealth", nodeHealth: { forMinutes: 1 } })).toBe("Any joined node unhealthy for 1 minute");
     expect(conditionText({ type: "nodeHealth", nodeHealth: { nodeId: "n2", forMinutes: 3 } }, new Map([["n2", "t470"]]))).toBe("Node t470 unhealthy for 3 minutes");

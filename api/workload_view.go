@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -20,6 +21,9 @@ type workloadView interface {
 	application(ctx context.Context, id string) (resource.Application, error)
 	// deployments lists every Deployment.
 	deployments(ctx context.Context) ([]resource.Deployment, error)
+	// volumes lists the stored Volumes of a Component, in every
+	// Environment (spec 032).
+	volumes(ctx context.Context, componentID string) ([]resource.Volume, error)
 	exists(ctx context.Context, kind resource.Kind, id string) (bool, error)
 	// ancestors is graph.Ancestors: ref's owners at any depth, nearest
 	// first.
@@ -35,6 +39,7 @@ type storedView struct {
 	comps       store.Store[resource.ComponentSpec, resource.ComponentStatus]
 	apps        store.Store[resource.ApplicationSpec, resource.ApplicationStatus]
 	deploys     store.Store[resource.DeploymentSpec, resource.DeploymentStatus]
+	vols        store.Store[resource.VolumeSpec, resource.VolumeStatus]
 	existsIn    func(ctx context.Context, kind resource.Kind, id string) (bool, error)
 	ancestorsOf func(ctx context.Context, ref graph.ResourceRef) ([]graph.ResourceRef, error)
 }
@@ -49,6 +54,11 @@ func (v storedView) application(ctx context.Context, id string) (resource.Applic
 
 func (v storedView) deployments(ctx context.Context) ([]resource.Deployment, error) {
 	return v.deploys.List(ctx, store.ListOptions{})
+}
+
+func (v storedView) volumes(ctx context.Context, componentID string) ([]resource.Volume, error) {
+	all, err := v.vols.List(ctx, store.ListOptions{})
+	return slices.DeleteFunc(all, func(x resource.Volume) bool { return x.Spec.Component != componentID }), err
 }
 
 func (v storedView) exists(ctx context.Context, kind resource.Kind, id string) (bool, error) {
@@ -100,6 +110,11 @@ func (v *pendingView) deployments(ctx context.Context) ([]resource.Deployment, e
 		return nil, err
 	}
 	return append(stored[:len(stored):len(stored)], v.deploys...), nil
+}
+
+// A Volume is made by a reconciler, so none is ever pending.
+func (v *pendingView) volumes(ctx context.Context, componentID string) ([]resource.Volume, error) {
+	return v.base.volumes(ctx, componentID)
 }
 
 // owners is a pending resource's owner refs, and whether it's pending.

@@ -49,8 +49,10 @@ What it doesn't add yet (spec 031's Out):
 - **Platform services** (OpenBao, ThunderID, observability, OpenChoreo's
   control plane) keep one instance each on the primary, where their
   volumes are. New nodes run applications.
-- **Volumes are local**, tied to one node: a Component with one can't
-  move. Longhorn (ADR 0002) is spec 032; PostgreSQL HA comes after it.
+- **Volumes are local by default**, tied to one node: a Component with one
+  can't move. Since spec 032 a volume can ask for replicated storage instead,
+  with the optional `replicatedstorage` package, and its app then starts again
+  on another node (`storage.md`). PostgreSQL HA comes later.
 - So **no Environment is `ha`**: availability is reported per layer
   (below) and every Environment says `single-instance` with the reason.
 
@@ -188,6 +190,13 @@ Concrete behavior:
   member with the primary last, compare, final check (the uninstall
   finished, the definitions Serendip's alone, every member's settings
   the primary's). `operations.md`, "The bundled ingress controller".
+- **Setting machines up for replicated storage** (spec 032, goal
+  `prepareReplicatedStorage`): proposed while the `replicatedstorage` package
+  is installed and a healthy joined node's agent reports it isn't prepared.
+  One step per node, beside the other plans. A node that joins later, or loses
+  its setup, gets a new plan; so does a failed one. Nodes never asked before
+  go first, then the least recently asked, so one that keeps failing can't
+  block the others.
 - **Settings a server join copies** are the primary's latest reported
   ones (its adoption, or this plan's step on it), so a member that joins
   after the removal gets `--disable=traefik` too.
@@ -203,7 +212,7 @@ the MCP tool `availability_get`) answers each layer on its own:
 | Serendip control plane | single instance on the primary |
 | Platform services | per workload: the nodes its ready replicas are on |
 | Workloads | how many schedulable nodes can run them; Components tied to one node by a local volume, and those with one replica |
-| Storage | local, tied to one node |
+| Storage | always "local, tied to one node": the platform's own volumes are, even with the replicated storage package (RP-270). One app volume's copies are in its own `status.protection` |
 
 A layer that couldn't be read is `unknown`, never guessed. Each
 Environment's `availability` is `single-instance`, with the reason in its

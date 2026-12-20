@@ -325,3 +325,19 @@ func TestRefreshWatchers_DNSOutcomes(t *testing.T) {
 		})
 	}
 }
+
+// A pass that runs out of time during the first question says nothing about
+// the DNS: the check isn't skipped as unreachable, it's made again.
+func TestRefreshWatchers_OutOfTimeIsNotUnreachable(t *testing.T) {
+	p := newRefreshFake(t, &refreshAPI{lists: map[string]string{}})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	p.lookup = func(context.Context, string, string) (bool, error) {
+		cancel()
+		return false, &net.DNSError{Err: "i/o timeout", IsTimeout: true}
+	}
+	got, err := p.RefreshWatchers(ctx, conversion)
+	if err != nil || got.DNS != reconcile.DNSNotResolved || !strings.Contains(got.DNSMessage, "cut short") {
+		t.Errorf("RefreshWatchers = %+v, %v", got, err)
+	}
+}

@@ -79,8 +79,8 @@ func (h *ComponentHandler) fail(w http.ResponseWriter, r *http.Request, err erro
 }
 
 // admit runs every check a Component write passes, reading v: its
-// image, dependencies, source, secret variables and secret files. On update, current is
-// c as stored. It returns the context with the checks' policy evidence.
+// image, dependencies, source, secret variables, secret files and
+// volumes. On update, current is c as stored. It returns the context with the checks' policy evidence.
 func (h *ComponentHandler) admit(ctx context.Context, v workloadView, c resource.Component, current *resource.Component) (context.Context, error) {
 	if err := resource.ValidateComponentImage(c.Spec); err != nil {
 		return ctx, err
@@ -101,6 +101,9 @@ func (h *ComponentHandler) admit(ctx context.Context, v workloadView, c resource
 	}
 	if err := (secretFilesChecker{}).check(ctx, v, "secretFiles", c.Spec.SecretFiles, wasFiles,
 		func(ctx context.Context) (string, error) { return projectOf(ctx, v, c) }); err != nil {
+		return ctx, err
+	}
+	if err := checkComponentVolumes(ctx, v, c, current); err != nil {
 		return ctx, err
 	}
 	return ctx, h.checkUniqueName(ctx, c)
@@ -223,15 +226,18 @@ func (h *ComponentHandler) checkSecretEnv(ctx context.Context, v workloadView, c
 			return ctx, err
 		}
 		if err := resource.ValidateDeploymentSecretEnv(d.Spec.Overrides, c.Spec); err != nil {
-			// Named only to a caller who may read it.
-			name := "of this Component"
-			if ok, aerr := allowedAt(ctx, action(resource.KindDeployment, "read"), resource.Scope{Kind: resource.KindDeployment, ID: d.Metadata.ID}); aerr == nil && ok {
-				name = d.Metadata.Name
-			}
-			return ctx, deployRefuse(http.StatusConflict, "conflict", "Deployment %s: %v; change its overrides first", name, err)
+			return ctx, deployRefuse(http.StatusConflict, "conflict", "Deployment %s: %v; change its overrides first", readableName(ctx, d), err)
 		}
 	}
 	return ctx, nil
+}
+
+// readableName names d only to a caller who may read it.
+func readableName(ctx context.Context, d resource.Deployment) string {
+	if ok, err := allowedAt(ctx, action(resource.KindDeployment, "read"), resource.Scope{Kind: resource.KindDeployment, ID: d.Metadata.ID}); err == nil && ok {
+		return d.Metadata.Name
+	}
+	return "of this Component"
 }
 
 // projectOf is the Project c's Application belongs to, read from v.

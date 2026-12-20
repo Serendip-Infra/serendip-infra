@@ -30,6 +30,12 @@ type DeployExtras struct {
 	// Identity is how the Deployment's pods sign in to the Secrets
 	// capability, and the files they mount; nil without an identity.
 	Identity *PodIdentity
+	// Volumes are what the pods mount (spec 032). With any, the platform
+	// stops the old pod before it starts the new one.
+	Volumes []PodVolume
+	// DetachClaims are claims the pods mounted and no longer should; the
+	// observation says which of them are free (DetachedClaims).
+	DetachClaims []string
 }
 
 // PodIdentity is what the platform puts in a Deployment's pods.

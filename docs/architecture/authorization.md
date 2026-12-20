@@ -61,7 +61,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Role | Actions | Data actions |
 |---|---|---|
 | Owner | `*` | none |
-| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036) | none |
+| Contributor | `*` except `serendip/authorization/*/write`, `serendip/authorization/*/delete`, `serendip/notificationchannels/allowPrivateDestination/action` (spec 024), `serendip/ai/connection/write` and `serendip/ai/settings/write` (spec 029), `serendip/insightssettings/write`, `serendip/expenses/write` and `serendip/expenses/delete` (spec 030); `serendip/nodes/write`, `/delete`, `serendip/nodes/*/action`, `serendip/nodes/agent/*`, `serendip/topologyplans/write`, `/delete` and `serendip/topologyplans/*/action` (spec 031); `serendip/secretssettings/write` (spec 036); `serendip/backupvaults/write`, `/delete` and `serendip/backupvaults/*/action` (spec 032) | none |
 | Reader | `*/read` except `serendip/components/logs/read` and `serendip/components/traces/read` (spec 025) | none |
 | User Access Administrator | `*/read`, `serendip/authorization/*`; no logs or traces | none |
 | Role Based Access Control Administrator | `*/read`, role assignments write and delete; no logs or traces | none |
@@ -70,6 +70,7 @@ Fixed IDs, the same on every install (`core/policy/builtins.go`):
 | Log Reader | `*/read`, including logs and traces | none |
 | Node Agent (spec 031) | `serendip/nodes/agent/*`; assignable only to a `node` principal at its own Node, and the only role a node may hold | none |
 | Node Onboarding (spec 031) | `serendip/joininvitations/*`, `serendip/nodes/read` | none |
+| Backup Contributor (spec 032) | `*/read` except logs and traces, `serendip/backuppolicies/*`, `serendip/recoverypoints/write`, `serendip/recoverypoints/restore/action`. It restores into a new volume only. No deleting backups and no vault changes; using a vault also needs Reader there, and `stop` needs `serendip/deployments/write` | none |
 | Incident Responder (spec 028) | `*/read` except logs and traces, `serendip/incidents/write`, `serendip/incidents/comments/write`; since spec 029 `serendip/incidents/investigations/write`, `/run` and `/access/action` | none |
 
 **Logs are their own action** (`serendip/components/logs/read`, spec 020):
@@ -434,6 +435,40 @@ Administrator, which Contributor isn't (node actions Owner-only).
   an MCP tool), plans and availability. An agent may hold Node
   Onboarding; its node verbs and an assistant's always wait for a
   person.
+
+### Backup vaults (spec 032)
+
+`api/backupvaults.go`; plan decisions 8 and 11. A vault says where every
+app's data is sent, so only an Owner at `/` changes one, as with the AI
+connection. (Azure lets Contributor create vaults: Serendip is stricter.)
+
+| Route | Action, scope |
+|---|---|
+| `GET /v1/backupvaults`, `…/{id}` | `serendip/backupvaults/read` (Reader). It shows Secrets' IDs, never a value |
+| `POST /v1/backupvaults`, `PUT …/{id}` | `serendip/backupvaults/write` at `/`: Owner only. Naming a Secret also needs `serendip/secrets/value/read` at it, and so does changing the endpoint its credentials are used with. Once the vault has backups, its endpoint, bucket and prefix can't change (409) |
+| `DELETE /v1/backupvaults/{id}` | `serendip/backupvaults/delete`: Owner only, with an Approval. 409 while Serendip has backups in it (failed ones don't count), or while it's being searched |
+| `POST …/{id}/key`, `…/{id}/confirmkey` | `serendip/backupvaults/createKey/action`, `/confirmKey/action`: Owner only, and a person only (`personOnly`). The key is in the first one's answer, once |
+| `POST …/{id}/search` | `serendip/backupvaults/search/action`: an Owner at `/` or at the vault, and a person only. What it finds names every Project's apps, so `status.search` is left out for anyone without this action. With a `project`, also `serendip/recoverypoints/write` there (RP-257) |
+
+### Backups (spec 032)
+
+`api/recoverypoints.go`; plan decisions 10 and 11.
+
+| Route | Action, scope |
+|---|---|
+| `POST /v1/volumes/{id}/backups` | `serendip/recoverypoints/write` at the Volume, and `serendip/backupvaults/read` at the vault. A vault is at `/`, so a Project's Contributor needs Reader there, which can be given on that vault alone (Azure asks for a role on the vault too) |
+| the same, with `consistency: stop` | also `serendip/deployments/write` at the Deployment, since stopping the app is a scale to zero. An AI agent, or a person acting through one, is refused |
+| `GET /v1/recoverypoints`, `…/{id}` | `serendip/recoverypoints/read`. A list holds what the caller may read |
+
+| `DELETE /v1/recoverypoints/{id}` | `serendip/recoverypoints/delete`, with an Approval. It deletes the backup from the vault too. 409 until the backup has ended. An AI agent asks for an approval |
+| `POST /v1/recoverypoints/{id}/restore` | `serendip/recoverypoints/restore/action` at the backup and at the Environment it goes to, and `serendip/components/read` at the Component. Into a new volume only (409 for one that exists). An AI agent, or a person acting through one, is refused |
+| `POST /v1/approvals` with the verb `restore` | `serendip/volumes/restore/action` at the Volume and `serendip/recoverypoints/restore/action` at the backup (`approvals.md`) |
+| `GET /v1/backuppolicies`, `…/{id}` | `serendip/backuppolicies/read` |
+| `POST /v1/backuppolicies`, `PUT …/{id}` | `serendip/backuppolicies/write` at the Volume. A person only (`personOnly`): a lower `keep` deletes backups with no one asked. Choosing a vault needs what `POST …/backups` needs there, and saving an enabled policy with `stop` needs `serendip/deployments/write` every time. Keeping fewer than the Volume has needs `serendip/recoverypoints/delete` |
+| `DELETE /v1/backuppolicies/{id}` | `serendip/backuppolicies/delete`, with an Approval. Its backups stay |
+
+A `RecoveryPoint` has no create or update route of its own. What a policy
+may do is checked when it's saved, not at each run (RP-247).
 
 ## Workload identities (spec 036)
 

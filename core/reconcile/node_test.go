@@ -32,6 +32,7 @@ type fakeNodeCluster struct {
 	objectErr error
 	evictLeft []reconcile.PodRef
 	evictErr  error
+	evictHang bool // an eviction pass lasts as long as it's let
 	evicted   []string
 	deleted   []string
 	// RefreshWatchers: the passes it answers Waiting first, its DNS
@@ -87,6 +88,10 @@ func (c *fakeNodeCluster) ManagedObjects(context.Context) (reconcile.Snapshot, e
 
 func (c *fakeNodeCluster) Evict(ctx context.Context, name string, _ []string) ([]reconcile.PodRef, error) {
 	c.evicted = append(c.evicted, name+" by "+audit.ActorFrom(ctx))
+	if c.evictHang {
+		<-ctx.Done()
+		return c.evictLeft, ctx.Err()
+	}
 	return c.evictLeft, c.evictErr
 }
 

@@ -1,0 +1,2 @@
+release "longhorn" uninstalled
+uninstalled in 10 s

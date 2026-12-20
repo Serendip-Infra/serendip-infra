@@ -31,7 +31,9 @@ through the API.
   The verbs: `delete` (any kind the generic API serves); since spec 031
   `join` (a Node, with `role` and `address`), `drain` and `remove` (a
   Node; a remove may carry `acknowledgeVolumes`, the local volumes whose
-  loss it accepts by name) and `apply` (a TopologyPlan). A verb on the
+  loss it accepts by name) and `apply` (a TopologyPlan); since spec 032
+  `restore` (a Volume, with the `recoveryPoint` whose files replace its
+  own). A verb on the
   wrong kind, or a field another verb's, is 400.
 - `reason`: free text, at most 2 KiB. Required when the request waits for a
   person; optional when policy approves it.
@@ -45,8 +47,11 @@ through the API.
 - `targetName`, `targetVersion` and `ownerChain` as of the request.
 - `preview` (the node verbs and `apply`, instead of a blast radius):
   the consequence for the control plane, the members after and how many
-  failures they tolerate, the pods evicted, the local volumes a remove
-  loses, a plan's step count, and what couldn't be read. A remove whose
+  failures they tolerate, the pods evicted, the volumes whose only
+  copy a remove loses, the apps' volumes on the Node for a drain or remove
+  (`appVolumes`: Component, Environment, last backup; a reader who may not
+  read one sees only the cluster's name for it), a plan's step count, and
+  what couldn't be read. A remove whose
   volumes couldn't be read, or names one not acknowledged, is refused
   (409); so is the primary's.
 - `blastRadius`: every resource removed (the target first, then a
@@ -174,6 +179,28 @@ topology planner when it proposes the plan (`requestDecision`: "filed by
 the topology planner"), with the plan's version as its `targetVersion`:
 a plan superseded or changed before the decision fails as stale.
 
+### Recorded by a backup (spec 032)
+
+A backup that stops its app records an Approval with the verb `stop` on
+the Deployment, already `Executed` and decided by policy. Its requester is
+whoever asked for the backup, and its evidence is the decision that let
+them change the Deployment. It's written in one transaction with the stop
+itself, before the app is stopped. No client can request a `stop` (400).
+
+### Restoring over a volume (spec 032)
+
+A `restore` replaces a Volume's data, so it's an Approval. It needs
+`serendip/volumes/restore/action` at the Volume and
+`serendip/recoverypoints/restore/action` at the backup. A person whose role
+has both gets it decided by policy; an AI agent's request waits for a
+person. The `preview` (`restore`) names the backup, its age and size,
+whether it's consistent, whether the app restarts, and the Volume's own last
+backup. A reader who may not read the backup sees only its ID.
+
+Executing it checks everything again and records the restore on the Volume,
+in one transaction. The Volume's reconciler does the work, and the Approval
+settles with its outcome (`storage.md`, "Restoring a backup").
+
 ## Deciding
 
 `POST /v1/approvals/{id}/approve` and `…/reject`, with an optional
@@ -247,9 +274,11 @@ principal that's gone are removed the same way (spec 036,
 **Clean-up from the record.** For each removed ref whose kind has a
 clean-up and that isn't `cleanedUp`, the reconciler runs it with the
 ref's last spec and marks the ref (one update per ref, so progress
-survives a crash). Today the only clean-up is a Secret's: erase its value
-through the Secrets capability (`secrets.md`). It must be idempotent,
-since a crash between the erase and the mark repeats it. A failure leaves
+survives a crash). One example is a Secret's: erase its value through the
+Secrets capability (`secrets.md`). It must be idempotent, since a crash
+between the erase and the mark repeats it. A kind can have another clean-up
+for the resource the delete named (`UseTargetCleanup`): a backup deleted by
+name is deleted from its vault, and one that went with its Project isn't. A failure leaves
 `CleanedUp` False and is retried; with the capability not ready, it waits.
 
 **Verification.** Once every clean-up is done, the reconciler checks that
@@ -262,8 +291,8 @@ write desired state; the Node reconciler or the plan runner carries it
 out, and the approval checks the target every 30 s until it ends.
 `Verified` True when it reached the verb's end (joined, drained,
 removed, the plan succeeded); False and settled (`NotReached`) when it
-ended elsewhere: a drain whose pods wouldn't leave (`Drained`
-`PodsRemain`), a removal refused when it started or stopped on the way
+ended elsewhere: a drain whose pods wouldn't leave, or that stopped on a
+volume's copies (`Drained` `PodsRemain` or `CopiesRemain`), a removal refused when it started or stopped on the way
 (`Removed` `RemoveRefused` or `RemoveFailed`), a failed or superseded
 plan. Only an end recorded since the approval executed counts. A drain
 asked while one runs fails as stale.

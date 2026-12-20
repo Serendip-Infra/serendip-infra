@@ -27,8 +27,7 @@
   font-weight: 600;
 }
 
-.rail a,
-.rail-item {
+.rail a {
   display: block;
   padding: 7px var(--space-2);
   border-radius: var(--radius-sm);
@@ -45,10 +44,6 @@
   color: var(--rail-text-strong);
   background: var(--rail-active);
   font-weight: 500;
-}
-
-.rail-item--unavailable {
-  color: var(--rail-muted);
 }
 
 .rail-foot {
@@ -115,9 +110,6 @@
   }
   .rail-brand {
     padding-bottom: var(--space-1);
-  }
-  .rail-item--unavailable {
-    display: none;
   }
   .rail-foot {
     margin-top: 0;
@@ -212,6 +204,10 @@
   gap: 6px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+.status--long {
+  white-space: normal;
 }
 
 .status--ok {

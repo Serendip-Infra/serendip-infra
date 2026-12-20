@@ -29,6 +29,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/ai/llamacpp"
 	"github.com/serendip-infra/serendip-infra/providers/ai/openaicompat"
 	"github.com/serendip-infra/serendip-infra/providers/application/openchoreo"
+	"github.com/serendip-infra/serendip-infra/providers/backup/restic"
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
 	computekube "github.com/serendip-infra/serendip-infra/providers/compute/kubernetes"
 	"github.com/serendip-infra/serendip-infra/providers/gateway/kgateway"
@@ -39,6 +40,7 @@ import (
 	obsplane "github.com/serendip-infra/serendip-infra/providers/observability/openchoreo"
 	"github.com/serendip-infra/serendip-infra/providers/secrets/openbao"
 	"github.com/serendip-infra/serendip-infra/providers/storage/localpath"
+	"github.com/serendip-infra/serendip-infra/providers/storage/longhorn"
 )
 
 // defaultReensureInterval is how often the gateway and application
@@ -50,6 +52,10 @@ const defaultReensureInterval = 5 * time.Minute
 // to lazy provider handles, and the background plan that sets the real
 // providers up.
 type kubeWiring struct {
+	// client and deployments are what backups run on (spec 032).
+	client           *kubernetes.Client
+	deployments      reconcile.DeploymentProvider
+	volumes          *reconcile.VolumeReconciler
 	secretReconciler *reconcile.SecretReconciler
 	// secrets is the Secrets capability's handle, for its encryption at
 	// rest report (spec 026).
@@ -81,7 +87,9 @@ type kubeWiring struct {
 	authn         *lazyAuthenticator
 	// compute is the Compute capability (spec 031): the node reconcilers
 	// and the node routes read and drain machines through it (T018-T021).
-	compute   reconcile.NodeCluster
+	compute reconcile.NodeCluster
+	// copies is the replicated storage package's, for drains and removals.
+	copies    reconcile.VolumeCopies
 	login     *lazyLogin
 	directory *lazyDirectory
 	// issuer is the human issuer once identity is set up, or "".
@@ -181,6 +189,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	if err != nil {
 		return nil, fmt.Errorf("secret files: %w", err)
 	}
+	replicatedInstaller, err := longhorn.NewInstaller(client, kubeconfigPath, linkSpeeds(sqlite.NewStore[resource.NodeSpec, resource.NodeStatus](db, resource.KindNode)))
+	if err != nil {
+		return nil, fmt.Errorf("replicated storage: %w", err)
+	}
 	// Workloads are given the trace endpoint while the tracing package's
 	// ProviderInstance exists, known before the application provider's
 	// first pass (plan decision 11 as amended in T007).
@@ -253,7 +265,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	revoke := reconcile.IdentityRevoker(secrets, func(ctx context.Context, principalID, reason string) (int, error) {
 		return sqlite.DeleteAssignmentsToPrincipal(ctx, db, bus, resource.PrincipalWorkload, principalID, reason)
 	})
-	secretReconciler := registerKubernetesReconcilers(db, bus, engine, storage, secrets, platform, deployments, builds, authz, revoke)
+	secretReconciler, volumeReconciler := registerKubernetesReconcilers(db, bus, engine, storage, secrets, platform, deployments, builds, authz, revoke)
 
 	// baoProvider is the Secrets provider once its setup succeeded, for the
 	// certificate reload that follows it.
@@ -445,12 +457,17 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		resource.KindDeployment:  reconcile.UndeployCleanup(deployments, revoke),
 		resource.KindEnvironment: reconcile.EnvironmentCleanup(deployments),
 		resource.KindProject:     reconcile.PipelineCleanup(deployments),
+		// A restore into it stops first (spec 032).
+		resource.KindVolume: reconcile.RestoreCleanup(restic.NewRunner(client), reconcile.VolumeCleanup(storage, deployments)),
 	}
 	// A Build's run is removed with the provider itself, not the lazy
 	// handle: removal is idempotent, and must still work once the package
 	// is gone, or deleting a built Component would wait for ever.
 	buildProvider := buildplane.NewBuilds(client)
 	cleaners[resource.KindBuild] = reconcile.BuildCleanup(buildProvider)
+	// A backup's run goes with its record (spec 032). Removing one reaches
+	// the cluster only, so it needs no way to the vault.
+	cleaners[resource.KindRecoveryPoint] = reconcile.BackupCleanup(restic.NewRunner(client))
 	// The observability package's removal takes the trace collector with
 	// it, and holds tracing's installs off meanwhile.
 	obsRemoving := new(atomic.Bool)
@@ -463,16 +480,19 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	localModel := &localModelPackage{Installer: llamacpp.NewInstaller(client),
 		conns: sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus)}
 	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg, localModel, filesInstaller, hardware.fits)
+	replicatedClaims := longhorn.NewClaims(client)
+	packages[capReplicatedStorage] = replicatedStoragePackage(replicatedInstaller, replicatedInstaller.Fits)
 	obsProvider := obsplane.NewProvider(client).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
 	workloads := graph.NewSQLiteGraph(db)
 	cleaners[resource.KindProviderInstance] = registerPackages(db, bus, engine, registry, packages, onReadiness{
-		capBuild:         buildHandle(registry, builds, buildProvider),
-		capObservability: observabilityHandle(registry, observability, obsProvider),
-		capTracing:       tracingHandle(registry, tracing, obsplane.NewTracing(client)),
+		capBuild:             buildHandle(registry, builds, buildProvider),
+		capObservability:     observabilityHandle(registry, observability, obsProvider),
+		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
+		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
+	return &kubeWiring{client: client, deployments: deployments, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }
 
 // wireBudgets adds the budget evaluator (spec 030 T022) to the cost
@@ -514,6 +534,7 @@ func platformPackages() map[string][]string {
 		{capBuild, []string{buildplane.PlaneNamespace, buildplane.BuildsNamespace, buildplane.RunNamespace}},
 		{"local-model", []string{llamacpp.Namespace}},
 		{capSecretFiles, []string{openbao.FilesNamespace}},
+		{capReplicatedStorage, []string{longhorn.Namespace}},
 	} {
 		// Two packages may share a namespace (secrets and storage do).
 		for _, ns := range p.nss {
@@ -618,14 +639,13 @@ func ensurePlatformFoundations(ctx context.Context, client *kubernetes.Client, e
 
 // registerKubernetesReconcilers wires every Kubernetes-backed kind into
 // engine against the given (lazy) providers, and returns the
-// SecretReconciler api.SecretHandler needs. Must run before engine.Run.
+// SecretReconciler api.SecretHandler needs and the VolumeReconciler that
+// registerBackups gives its restores. Must run before engine.Run.
 func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.Engine,
 	storage reconcile.StorageProvider, secrets reconcile.SecretsProvider, platform reconcile.ApplicationPlatformProvider, deployments reconcile.DeploymentProvider,
 	builds reconcile.BuildProvider, authz *policy.Engine, revoke reconcile.RevokeIdentityFunc,
-) *reconcile.SecretReconciler {
-	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus)
-	engine.Register(resource.KindVolume, reconcile.NewVolumeReconciler(volumes, storage), lister(volumes, resource.KindVolume))
-
+) (*reconcile.SecretReconciler, *reconcile.VolumeReconciler) {
+	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey)
 	secretStore := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
 	secretReconciler := reconcile.NewSecretReconciler(secretStore, secrets)
 	// A value written reaches the Deployments whose secret variables or
@@ -660,7 +680,9 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		reconcile.InsightsDeadline(sqlite.NewStore[resource.InsightsSettingsSpec, resource.InsightsSettingsStatus](db, resource.KindInsightsSettings)), time.Now).
 		WithBuilds(sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](db, resource.KindBuild))
 	deploymentReconciler := reconcile.NewDeploymentReconciler(deploymentStore, envs, components, apps, deployments).
-		UseSecrets(secretStore, secrets).TrackDeliveries(tracker).
+		UseSecrets(secretStore, secrets).TrackDeliveries(tracker).UseVolumes(volumes).
+		// Spec 032: it starts an app again after the backup that stopped it.
+		UseBackups(sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint), time.Now).
 		// Spec 036: secret files need the secret-files package.
 		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)))
 	if authz != nil {
@@ -673,10 +695,17 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		// the life of the process, like the engine's own subscription.
 		deploymentReconciler.WatchAccess(bus, engine.Enqueue, authz.Invalidate)
 	}
+	volumeReconciler := reconcile.NewVolumeReconciler(volumes, storage).
+		UseBackups(sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint),
+			sqlite.NewStore[resource.BackupPolicySpec, resource.BackupPolicyStatus](db, resource.KindBackupPolicy), time.Now)
+	if placer, ok := deployments.(reconcile.VolumePlacer); ok {
+		volumeReconciler.UseApps(components, envs, placer)
+	}
+	engine.Register(resource.KindVolume, volumeReconciler, lister(volumes, resource.KindVolume))
 	engine.Register(resource.KindDeployment, deploymentReconciler, lister(deploymentStore, resource.KindDeployment))
 	engine.Register(resource.KindProject, reconcile.NewProjectReconciler(projects, deployments), lister(projects, resource.KindProject))
 
-	return secretReconciler
+	return secretReconciler, volumeReconciler
 }
 
 // enqueueComponentDeployments is the API's hook for a Component whose
@@ -703,7 +732,7 @@ func enqueueComponentDeployments(g reconcile.DependentsLister, enqueue func(grap
 // cluster; a Secret's clean-up then waits, honestly not ready, until one is
 // configured. Must run before engine.Run.
 func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secrets *reconcile.SecretReconciler, platformCleaners map[resource.Kind]reconcile.CleanupFunc,
-	guards map[resource.Kind]sqlite.DeleteGuard, nodes sqlite.NodeStores, volumes reconcile.LocalVolumesFunc) {
+	guards map[resource.Kind]sqlite.DeleteGuard, nodes sqlite.NodeStores, volumes reconcile.LocalVolumesFunc) *reconcile.ApprovalReconciler {
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	// The store's delete is kind-agnostic below its type parameters, so one
 	// raw store per call serves every kind. A kind's guard is the API's
@@ -730,7 +759,9 @@ func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secr
 	r := reconcile.NewApprovalReconciler(approvals, del, cleaners, exists, time.Now)
 	// The node verbs (spec 031) write desired state; the Node reconciler
 	// carries it out.
-	r.WithNodeVerbs(reconcile.NodeVerbs{Atomic: sqlite.NewDB(db), Approvals: approvals, Nodes: nodes.Nodes, Plans: nodes.Plans, LocalVolumes: volumes})
+	r.WithNodeVerbs(reconcile.NodeVerbs{Atomic: sqlite.NewDB(db), Approvals: approvals, Nodes: nodes.Nodes, Plans: nodes.Plans, LocalVolumes: volumes,
+		Volumes: sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey),
+		Points:  sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint)})
 	// Resync revisits only unsettled approvals, by their index: approvals
 	// only grow, so listing them all every resync would too.
 	engine.Register(resource.KindApproval, r, func(ctx context.Context) ([]graph.ResourceRef, error) {
@@ -744,6 +775,7 @@ func registerApprovals(db *sql.DB, bus event.Bus, engine *reconcile.Engine, secr
 		}
 		return refs, nil
 	})
+	return r
 }
 
 // lister returns the engine's resync lister for one kind's store.

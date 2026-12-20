@@ -1,0 +1,13 @@
+phase Joined
+AgentConnected True HeartbeatRecent | the agent sent a heartbeat in the last 1m30s
+Joined True Joined | the cluster shows small3-2 Ready as a control-plane member (plan ha for small3-3)
+Healthy True Healthy | the cluster reports it Ready and its agent is connected
+Schedulable False Cordoned | cordoned: no new pods are placed on it
+SettingsDrift False Matching | same cluster version and settings as the primary
+Drained False PodsRemain | after 10m0s, 3 pods wouldn't leave: longhorn-system/csi-attacher-7bf46bc8cc-hrz6c (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.), longhorn-system/csi-provisioner-5d4f54d794-ptlqv (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.), longhorn-system/instance-manager-f8d5733c07fe63e7abb1d2ae527ec405 (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.). It stays cordoned; move or delete them, then drain again
+NAME                                                MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+csi-attacher                                        1               N/A               0                     3h40m
+csi-provisioner                                     1               N/A               0                     3h40m
+instance-manager-b0ac18a5fc1d90a2bb22b0cbc5f84e3e   1               N/A               0                     4h8m
+instance-manager-ba6292413eef74d4d333b2e1173d49ff   1               N/A               0                     4h8m
+instance-manager-f8d5733c07fe63e7abb1d2ae527ec405   1               N/A               0                     4h8m

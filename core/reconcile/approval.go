@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"slices"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
@@ -35,8 +36,11 @@ type ApprovalReconciler struct {
 	// cleaners are the kinds that need clean-up after a delete. A kind
 	// listed here is never verified until its clean-up has succeeded.
 	cleaners map[resource.Kind]CleanupFunc
-	exists   func(ctx context.Context, kind resource.Kind, id string) (bool, error)
-	now      func() time.Time
+	// targetCleaners replace a kind's clean-up for the resource the delete
+	// named, where that differs from one a cascade took along.
+	targetCleaners map[resource.Kind]CleanupFunc
+	exists         func(ctx context.Context, kind resource.Kind, id string) (bool, error)
+	now            func() time.Time
 	// nodes executes the node verbs (spec 031); nil fails them.
 	nodes *NodeVerbs
 }
@@ -49,6 +53,16 @@ func NewApprovalReconciler(
 	now func() time.Time,
 ) *ApprovalReconciler {
 	return &ApprovalReconciler{approvals: approvals, delete: del, cleaners: cleaners, exists: exists, now: now}
+}
+
+// UseTargetCleanup sets kind's clean-up for a resource deleted by name. kind
+// needs its ordinary clean-up too.
+func (r *ApprovalReconciler) UseTargetCleanup(kind resource.Kind, clean CleanupFunc) *ApprovalReconciler {
+	if r.targetCleaners == nil {
+		r.targetCleaners = map[resource.Kind]CleanupFunc{}
+	}
+	r.targetCleaners[kind] = clean
+	return r
 }
 
 var _ Reconciler = (*ApprovalReconciler)(nil)
@@ -269,11 +283,14 @@ func (r *ApprovalReconciler) finish(ctx context.Context, a resource.Approval) er
 		}
 		return r.verifyNodeVerb(ctx, a)
 	}
-	for i := range a.Status.BlastRadius {
+	for _, i := range cleanupOrder(a.Status.BlastRadius) {
 		ref := a.Status.BlastRadius[i]
 		clean, ok := r.cleaners[ref.Kind]
 		if !ok || ref.CleanedUp {
 			continue
+		}
+		if target, ok := r.targetCleaners[ref.Kind]; ok && ref.Scope() == a.Spec.Action.Target {
+			clean = target
 		}
 		if err := clean(ctx, ref); err != nil {
 			return r.cleanupPending(ctx, a, err)
@@ -331,6 +348,26 @@ func (r *ApprovalReconciler) finish(ctx context.Context, a resource.Approval) er
 	return requeueWhen(nil, len(left) > 0)
 }
 
+// cleanupOrder is the order to clean refs up in: as recorded, with Volumes
+// and then Environments last, since a Volume's storage is in a place that
+// belongs to its Environment. A Volume's storage is gone only once its
+// Deployment's pod is (spec 032), so cleaned before its Deployment it
+// would wait for ever.
+func cleanupOrder(refs []resource.ApprovalRef) []int {
+	var order, volumes, envs []int
+	for i, ref := range refs {
+		switch ref.Kind {
+		case resource.KindVolume:
+			volumes = append(volumes, i)
+		case resource.KindEnvironment:
+			envs = append(envs, i)
+		default:
+			order = append(order, i)
+		}
+	}
+	return slices.Concat(order, volumes, envs)
+}
+
 // cleanupPending records why clean-up hasn't finished, once per distinct
 // reason, and asks to be retried: the erase is retried until it succeeds.
 func (r *ApprovalReconciler) cleanupPending(ctx context.Context, a resource.Approval, cause error) error {
@@ -344,7 +381,10 @@ func (r *ApprovalReconciler) cleanupPending(ctx context.Context, a resource.Appr
 	// belong in what the API returns.
 	reason, message := ReasonCleanupPending, fmt.Sprintf("%d left to clean up; retrying", left)
 	notReady := errors.Is(cause, ErrProviderNotReady)
-	if notReady {
+	_, underWay := errors.AsType[RequeueAfter](cause)
+	if underWay {
+		message = fmt.Sprintf("%d left to clean up; under way", left)
+	} else if notReady {
 		reason, message = ReasonProviderNotReady, fmt.Sprintf("%d left to clean up; waiting for its capability to be ready", left)
 	} else {
 		log.Printf("reconcile: approval %s: clean-up failed, will retry: %v", a.Metadata.ID, cause)
@@ -358,7 +398,7 @@ func (r *ApprovalReconciler) cleanupPending(ctx context.Context, a resource.Appr
 			return err
 		}
 	}
-	if notReady {
+	if notReady || underWay {
 		return RequeueAfter{}
 	}
 	return cause

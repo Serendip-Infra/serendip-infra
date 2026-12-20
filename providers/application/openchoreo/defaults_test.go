@@ -127,7 +127,8 @@ var collectionPlurals = []string{"releasebindings", "componentreleases", "projec
 // collection returns the objects directly under path, when path names one
 // of collectionPlurals. The caller holds f.mu.
 func (f *fakeAPI) collection(path string) ([]kubernetes.Object, bool) {
-	known := false
+	// A namespace's claims list empty, never as a 404.
+	known := strings.HasSuffix(path, "/persistentvolumeclaims")
 	for _, plural := range collectionPlurals {
 		if path == namespacedPath(plural) {
 			known = true
@@ -299,15 +300,21 @@ func (f *fakeAPI) selected(r *http.Request) ([]kubernetes.Object, bool) {
 	return items, true
 }
 
-// mergeJSON is a one-level-deep merge of patch's top-level keys into base,
-// enough to model the merge patches this package sends.
+// mergeJSON is a JSON merge patch (RFC 7386) of patch into base.
 func mergeJSON(base, patch json.RawMessage) json.RawMessage {
 	b := map[string]json.RawMessage{}
 	json.Unmarshal(base, &b)
 	p := map[string]json.RawMessage{}
 	json.Unmarshal(patch, &p)
 	for k, v := range p {
-		b[k] = v
+		switch {
+		case string(v) == "null":
+			delete(b, k)
+		case v[0] == '{':
+			b[k] = mergeJSON(b[k], v)
+		default:
+			b[k] = v
+		}
 	}
 	out, _ := json.Marshal(b)
 	return out

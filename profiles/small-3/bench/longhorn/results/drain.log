@@ -1,0 +1,64 @@
+10:44:11 every volume healthy (after 1 s)
+== 1. a last copy
+taking up the drain of small3-2 already running
+10:53:54 the drain ended (after 582 s)
+phase Joined
+AgentConnected True HeartbeatRecent | the agent sent a heartbeat in the last 1m30s
+Joined True Joined | the cluster shows small3-2 Ready as a control-plane member (plan ha for small3-3)
+Healthy True Healthy | the cluster reports it Ready and its agent is connected
+Schedulable False Cordoned | cordoned: no new pods are placed on it
+SettingsDrift False Matching | same cluster version and settings as the primary
+Drained False PodsRemain | after 10m0s, 3 pods wouldn't leave: longhorn-system/csi-attacher-7bf46bc8cc-hrz6c (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.), longhorn-system/csi-provisioner-5d4f54d794-ptlqv (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.), longhorn-system/instance-manager-f8d5733c07fe63e7abb1d2ae527ec405 (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.). It stays cordoned; move or delete them, then drain again
+NAME                                                MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+csi-attacher                                        1               N/A               0                     3h40m
+csi-provisioner                                     1               N/A               0                     3h40m
+instance-manager-b0ac18a5fc1d90a2bb22b0cbc5f84e3e   1               N/A               0                     4h8m
+instance-manager-ba6292413eef74d4d333b2e1173d49ff   1               N/A               0                     4h8m
+instance-manager-f8d5733c07fe63e7abb1d2ae527ec405   1               N/A               0                     4h8m
+}
+volume.longhorn.io/pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359 patched
+10:54:30 every volume healthy again (after 35 s)
+== 2. drain and remove the writer's node
+the writer is on small3-3
+pvc-64ed11d7-063a-4970-a80f-676b492ca5ae   attached   healthy   small3-1
+pvc-9306a636-435a-4439-b045-37c3401bc322   attached   healthy   small3-3
+pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359   attached   healthy   small3-1
+    }
+  }
+}
+10:54:31 the drain started (after 0 s)
+10:54:56 the drain ended (after 25 s)
+phase Joined
+AgentConnected True HeartbeatRecent | the agent sent a heartbeat in the last 1m30s
+Joined True Joined | the cluster shows small3-3 Ready as a control-plane member (plan ha for small3-3)
+Healthy True Healthy | the cluster reports it Ready and its agent is connected
+Schedulable False Cordoned | cordoned: no new pods are placed on it
+SettingsDrift False Matching | same cluster version and settings as the primary
+Drained True Drained | every pod that could leave has left; it stays cordoned until uncordoned
+NAME                                                MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+csi-attacher                                        1               N/A               0                     3h41m
+csi-provisioner                                     1               N/A               0                     3h41m
+instance-manager-ba6292413eef74d4d333b2e1173d49ff   1               N/A               0                     4h9m
+instance-manager-f8d5733c07fe63e7abb1d2ae527ec405   1               N/A               0                     4h9m
+pvc-64ed11d7-063a-4970-a80f-676b492ca5ae   attached   healthy    small3-1
+pvc-9306a636-435a-4439-b045-37c3401bc322   attached   healthy    small3-2
+pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359   attached   degraded   small3-1
+    }
+  }
+}
+10:55:22 the removal ended (after 25 s)
+phase Removed
+Joined True Joined | the cluster shows small3-3 Ready as a control-plane member (plan ha for small3-3)
+Removed True Removed | it left the cluster; its credential is revoked
+Drained True Drained | every pod that could leave has left
+NAME                                                         STATUS   ROLES                AGE     VERSION
+small3-1   Ready    control-plane,etcd   4h43m   v1.36.4+k3s1
+small3-2   Ready    control-plane,etcd   4h23m   v1.36.4+k3s1
+11:05:20 every volume healthy on two nodes (after 598 s)
+pvc-64ed11d7-063a-4970-a80f-676b492ca5ae   attached   healthy   small3-1
+pvc-9306a636-435a-4439-b045-37c3401bc322   attached   healthy   small3-2
+pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359   attached   healthy   small3-1
+{"event": "start", "last": 62856, "bad": [], "node": "small3-3", "t": 1797676069.31, "acked": 62856, "verdict": "ok"}
+{"event": "start", "last": 88693, "bad": [], "node": "small3-2", "t": 1797677733.98, "acked": 88693, "verdict": "ok"}
+DRAIN-DONE
+DRAIN-RC 0

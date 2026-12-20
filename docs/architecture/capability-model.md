@@ -47,8 +47,8 @@ escape hatch").
 | Infrastructure provisioning | No | Crossplane | Terraform/OpenTofu |
 | GitOps delivery | Yes | Argo CD / Argo Workflows | — |
 | Builds from source (`build`, optional package) | No | OpenChoreo's workflow plane (Argo Workflows) with `registry:2` (spec 022, ADR 0020) | — (buildpacks, external registries later) |
-| Storage (primary) | Yes | local-path → Longhorn | External CSI (ADR 0002) |
-| Storage (backup) | No | S3-compatible / NFS | — (never counted as primary redundancy) |
+| Storage (primary) | Yes | local-path. Longhorn is the optional `replicatedstorage` package for 3 or more nodes, chosen per volume (spec 032; `storage.md`) | External CSI (ADR 0002, not built) |
+| Storage (backup) | No | restic, in a Job per run, to an S3-compatible store outside the cluster (spec 032, ADR 0031; `storage.md`) | — (NFS not built; never counted as primary redundancy) |
 | Database | No | CloudNativePG (PostgreSQL) | Embedded, managed/external PostgreSQL |
 | Observability (telemetry collection) | Yes | OpenTelemetry | — |
 | Tracing (`tracing`, optional package) | No | OpenChoreo's tracing module (its OTel Collector, on Serendip's config) into the logs package's OpenObserve (spec 025, `networking.md`) | — |

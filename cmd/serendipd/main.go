@@ -16,6 +16,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	// Backup schedules name time zones, which Windows and slim images
+	// don't carry.
+	_ "time/tzdata"
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/cmd/serendipd/console"
@@ -131,7 +134,8 @@ func run() error {
 	}
 	var platformCleaners map[resource.Kind]reconcile.CleanupFunc
 	// deleteGuards are the API's delete guards, for deletes approved later.
-	deleteGuards := map[resource.Kind]sqlite.DeleteGuard{}
+	deleteGuards := map[resource.Kind]sqlite.DeleteGuard{resource.KindVolume: sqlite.VolumeDeleteGuard, resource.KindBackupVault: sqlite.BackupVaultDeleteGuard,
+		resource.KindRecoveryPoint: sqlite.RecoveryPointDeleteGuard}
 	if kube != nil {
 		platformCleaners = kube.cleaners
 		deleteGuards[resource.KindProviderInstance] = kube.packages.RemovalGuard()
@@ -149,9 +153,13 @@ func run() error {
 		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: heartbeats}
 	}
 	nodeStores := sqlite.NewNodeStores(db, bus)
-	volumes := localVolumes(nodeStores.Nodes, compute)
-	registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes)
-	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, volumes, heartbeats, channel); err != nil {
+	var copies reconcile.VolumeCopies
+	if kube != nil {
+		copies = kube.copies
+	}
+	volumes := localVolumes(nodeStores.Nodes, compute, copies)
+	approvals := registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes)
+	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, copies, volumes, heartbeats, channel); err != nil {
 		return err
 	}
 	if len(agentIssuers) > 0 {
@@ -182,6 +190,8 @@ func run() error {
 	var alerts *alerting
 	if kube != nil {
 		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
+		// A backup deleted by name is deleted from its vault too.
+		approvals.UseTargetCleanup(resource.KindRecoveryPoint, registerBackups(db, bus, engine, alerts, kube))
 		// Budgets (spec 030) notify through the alerts' delivery loop.
 		wireBudgets(db, bus, kube.costs, alerts.delivery)
 		serverOpts = append(serverOpts, api.WithNotifier(alerts.client, alerts.secrets), api.WithRuleEvaluated(alerts.evaluator.LastEvaluated),
@@ -382,7 +392,7 @@ func newReconcileEngine(db *sql.DB, bus event.Bus) *reconcile.Engine {
 // read through the Compute capability (compute nil: no cluster, so what
 // the cluster says stays Unknown, and volumes nil refuses every removal).
 func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *reconcile.Engine, nodes sqlite.NodeStores, compute reconcile.NodeCluster,
-	volumes reconcile.LocalVolumesFunc, heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
+	copies reconcile.VolumeCopies, volumes reconcile.LocalVolumesFunc, heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
 	opsFor := func(ctx context.Context, nodeID string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return sqlite.NodeOperationsFor(ctx, db, nodeID, phases...)
 	}
@@ -402,6 +412,7 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 		Requirements:   joinRequirements,
 		ClusterAPIPort: clusterAPIPort,
 		LocalVolumes:   volumes,
+		Copies:         copies,
 	}
 	if channel != nil {
 		join.TokenHeld = channel.JoinTokenHeld
@@ -412,7 +423,8 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 	engine.Register(resource.KindTopologyPlan, reconcile.NewTopologyReconciler(reconcile.TopologyConfig{
 		Plans: nodes.Plans, Nodes: nodes.Nodes, Operations: nodes.Operations, OpsFor: opsFor,
 		Approvals: join.Approvals, ApprovalsFor: join.ApprovalsFor, Cluster: compute,
-		TokenHeld: join.TokenHeld, ClusterAPIPort: clusterAPIPort,
+		TokenHeld: join.TokenHeld, ClusterAPIPort: clusterAPIPort, Copies: copies,
+		ReplicatedStorage: packageInstalled(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance), capReplicatedStorage),
 	}), reconcile.TopologyLister(nodes.Plans))
 	// Every Environment's availability, from the Nodes (spec 031 T023):
 	// single-instance with its reason, rechecked on the engine's resync.
@@ -472,14 +484,15 @@ func nodeClusterView(nodes store.Store[resource.NodeSpec, resource.NodeStatus], 
 	return v
 }
 
-// localVolumes names the bound volumes on a Node's own disk, by the
-// cluster's name for the machine. A Node the cluster has no name for
+// localVolumes answers the bound volumes whose only copy is on a Node, by
+// the cluster's name for the machine: those on its own disk, and the
+// replicated ones with no other usable copy now (copies may be nil). A Node the cluster has no name for
 // holds none there. Nil without a cluster: every remove is then refused.
-func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster) reconcile.LocalVolumesFunc {
+func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster, copies reconcile.VolumeCopies) reconcile.LocalVolumesFunc {
 	if compute == nil {
 		return nil
 	}
-	return func(ctx context.Context, nodeID string) ([]string, error) {
+	return func(ctx context.Context, nodeID string) ([]reconcile.VolumeRef, error) {
 		n, err := nodes.Get(ctx, nodeID)
 		if err != nil {
 			return nil, err
@@ -489,15 +502,15 @@ func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], com
 		}
 		// A machine the cluster no longer lists can still have volumes
 		// pinned to it: an error here refuses the remove, never hides them.
-		refs, err := compute.LocalVolumes(ctx, n.Status.ClusterName)
+		local, err := compute.LocalVolumes(ctx, n.Status.ClusterName)
+		if err != nil || copies == nil {
+			return local, err
+		}
+		last, err := copies.LastCopies(ctx, n.Status.ClusterName)
 		if err != nil {
 			return nil, err
 		}
-		out := make([]string, 0, len(refs))
-		for _, v := range refs {
-			out = append(out, v.Volume)
-		}
-		return out, nil
+		return append(local, last...), nil
 	}
 }
 

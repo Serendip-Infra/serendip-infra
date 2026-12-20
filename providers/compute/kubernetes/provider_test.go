@@ -92,7 +92,6 @@ func newFake(t *testing.T, f *fakeAPI, cfg Config) *Provider {
 		t.Fatalf("NewClient: %v", err)
 	}
 	p := NewProvider(client, cfg)
-	p.evictWait = 0
 	return p
 }
 
@@ -260,7 +259,7 @@ func TestEvict(t *testing.T) {
 			},
 			nodes: map[string]string{"node-2": nodeWorker},
 			evictions: map[string][]int{
-				"app/guarded":  {429, 429},      // the budget frees up in the third round
+				"app/guarded":  {429},           // the budget frees up by the second pass
 				"app/stubborn": {429, 429, 429}, // it never does
 				"app/gone":     {404},
 			},
@@ -284,7 +283,7 @@ func TestEvict(t *testing.T) {
 			{Namespace: "app", Name: "bare", Reason: reconcile.PodUnmanaged, Message: "no controller would start it again elsewhere"},
 			localVol("app", "db", "pv-a"),
 			localVol("app", "eph", "pv-g"),
-			leaving("app", "guarded"),
+			{Namespace: "app", Name: "guarded", Reason: reconcile.PodDisruptionBudget, Message: budget},
 			{Namespace: "app", Name: "leaving", Reason: reconcile.PodTerminating, Message: "stopping"},
 			{Namespace: "app", Name: "stubborn", Reason: reconcile.PodDisruptionBudget, Message: budget},
 			leaving("app", "web"),
@@ -304,9 +303,9 @@ func TestEvict(t *testing.T) {
 				}
 			}
 		}
-		// Round 1: web, guarded, stubborn, gone; 2 and 3: guarded, stubborn.
-		if evictions != 8 {
-			t.Errorf("eviction calls = %d, want 8: %v", evictions, f.writes)
+		// Each once: web, guarded, stubborn, gone.
+		if evictions != 4 {
+			t.Errorf("eviction calls = %d, want 4: %v", evictions, f.writes)
 		}
 		if !strings.Contains(f.bodies[0], `"kind":"Eviction"`) || !strings.Contains(f.bodies[0], `"apiVersion":"policy/v1"`) {
 			t.Errorf("eviction body = %s", f.bodies[0])
@@ -341,12 +340,22 @@ func TestEvict(t *testing.T) {
 		}
 	})
 
-	t.Run("context cancelled while waiting", func(t *testing.T) {
+	t.Run("a held pod is asked again on the next pass", func(t *testing.T) {
+		p := newFake(t, newF(), Config{})
+		if _, err := p.Evict(context.Background(), "node-2", nil); err != nil {
+			t.Fatal(err)
+		}
+		got, err := p.Evict(context.Background(), "node-2", nil)
+		if err != nil || !slices.Contains(got, leaving("app", "guarded")) {
+			t.Errorf("second pass = %+v, %v, want app/guarded leaving", got, err)
+		}
+	})
+
+	t.Run("context cancelled between pods", func(t *testing.T) {
 		f := newF()
 		p := newFake(t, f, Config{})
-		p.evictWait = 1 << 40
 		ctx, cancel := context.WithCancel(context.Background())
-		f.onEvict = cancel // cancelled once the first round has begun
+		f.onEvict = cancel // cancelled by the first eviction
 		got, err := p.Evict(ctx, "node-2", nil)
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("Evict = %v, want context.Canceled", err)

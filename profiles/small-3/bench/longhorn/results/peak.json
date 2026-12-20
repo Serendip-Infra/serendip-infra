@@ -1,0 +1,23 @@
+{
+ "small3-1.asia-southeast1-b.c.serendip-test-517008.internal": {
+  "idle_mib": 130,
+  "idle_millicores": 41,
+  "peak_mib": 136,
+  "peak_millicores": 84,
+  "samples": 138
+ },
+ "small3-2.asia-southeast1-b.c.serendip-test-517008.internal": {
+  "idle_mib": 217,
+  "idle_millicores": 130,
+  "peak_mib": 289,
+  "peak_millicores": 1352,
+  "samples": 138
+ },
+ "small3-3.asia-southeast1-b.c.serendip-test-517008.internal": {
+  "idle_mib": 139,
+  "idle_millicores": 66,
+  "peak_mib": 167,
+  "peak_millicores": 775,
+  "samples": 138
+ }
+}

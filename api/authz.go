@@ -160,6 +160,10 @@ var resourcePaths = map[resource.Kind]string{
 	// neither has generic updates or deletes (node_handler.go).
 	resource.KindJoinInvitation: "joininvitations",
 	resource.KindTopologyPlan:   "topologyplans",
+	// Spec 032: where backups go, at "/".
+	resource.KindBackupVault: "backupvaults",
+	// Spec 032: a schedule, owned by the Volume it backs up.
+	resource.KindBackupPolicy: "backuppolicies",
 }
 
 // nestedPaths are kinds served only beneath their owner's routes, with no
@@ -182,6 +186,8 @@ var nestedPaths = map[resource.Kind]string{
 	resource.KindIncidentComment: "incidents/comments",
 	// An Incident's investigations (spec 029 plan decision 1).
 	resource.KindInvestigation: "incidents/investigations",
+	// A backup is asked for on its Volume and outlives it (spec 032).
+	resource.KindRecoveryPoint: "recoverypoints",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -189,6 +195,7 @@ var nestedPaths = map[resource.Kind]string{
 var approvableNested = map[resource.Kind]bool{
 	resource.KindTemplateVersion: true,
 	resource.KindIncidentComment: true,
+	resource.KindRecoveryPoint:   true,
 }
 
 // singletonKinds are the kinds with one resource per install, served by
@@ -385,6 +392,8 @@ func routeTable() map[string]rule {
 		delete(t, route)
 	}
 	maps.Copy(t, nodeRoutes())
+	maps.Copy(t, backupVaultRoutes())
+	maps.Copy(t, recoveryPointRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]
@@ -1036,15 +1045,21 @@ func (a *authorizer) actionChecks(ctx context.Context, act resource.ApprovalActi
 	if !ok {
 		return nil, &badBody{fmt.Errorf("%w: action.verb: %q", resource.ErrValidation, act.Verb)}
 	}
+	if act.Verb == resource.ApprovalVerbRestore {
+		// Replacing the Volume's data, and reading the backup's.
+		return []check{{policy.Action{Name: name}, act.Target},
+			{policy.Action{Name: policy.ActionRecoveryPointsRestore}, resource.Scope{Kind: resource.KindRecoveryPoint, ID: act.RecoveryPoint}}}, nil
+	}
 	return []check{{policy.Action{Name: name}, act.Target}}, nil
 }
 
 // verbActions are the actions an approval's verbs other than delete need.
 var verbActions = map[resource.ApprovalVerb]string{
-	resource.ApprovalVerbJoin:   policy.ActionNodeJoin,
-	resource.ApprovalVerbDrain:  policy.ActionNodeDrain,
-	resource.ApprovalVerbRemove: policy.ActionNodeRemove,
-	resource.ApprovalVerbApply:  policy.ActionTopologyPlanApply,
+	resource.ApprovalVerbJoin:    policy.ActionNodeJoin,
+	resource.ApprovalVerbDrain:   policy.ActionNodeDrain,
+	resource.ApprovalVerbRemove:  policy.ActionNodeRemove,
+	resource.ApprovalVerbApply:   policy.ActionTopologyPlanApply,
+	resource.ApprovalVerbRestore: policy.ActionVolumesRestore,
 }
 
 // deleteChecks is what deleting target needs: delete on it, and with

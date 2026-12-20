@@ -255,6 +255,42 @@ purpose), **Closed** (fixed).
 | RP-232 | Turning the workload audit on or off takes effect up to about a minute and a half later | Behaviour | Accepted | Spec 036 T014, 2026-12-13 |
 | RP-233 | Anyone who can change what a Deployment runs can read every Secret its identity can read | Security | Accepted | Spec 036 plan ("Risks to register"), T015, 2026-12-14 |
 | RP-234 | Workloads' reads and writes of values aren't in Serendip's audit log; OpenBao records them only while an Owner keeps its audit on | Audit | Accepted | Spec 036 plan ("Risks to register"), T015, 2026-12-14 |
+| RP-235 | A delete removes the role assignments at its scope without their being reviewed | Behaviour | Accepted | Bug #549, 2026-12-19 |
+| RP-236 | The startup sweep removes assignments at missing scopes without a person's review | Behaviour | Accepted | Bug #549, 2026-12-19 |
+| RP-237 | A Component writer learns a Volume's size in an Environment they can't read | Security | Accepted | Spec 032 T004, 2026-12-19 |
+| RP-238 | Deleting a Volume can wait on the cluster, and trusts the storage provider in use | Behaviour | Accepted | Spec 032 T005, 2026-12-19 |
+| RP-239 | An app's empty namespace can outlive its last volume | Behaviour | Accepted | Spec 032 T006, 2026-12-19 |
+| RP-240 | Deleting an app's pod by hand can briefly run two on one volume | Reliability | Accepted | Spec 032 T002, T006, 2026-12-19 |
+| RP-241 | Longhorn is kept although it missed its idle marks | Performance | Accepted by the user | Spec 032 T002, 2026-12-19 |
+| RP-242 | A vault is checked from serendipd, not from where backups run | Behaviour | Accepted | Spec 032 T008, 2026-12-19 |
+| RP-243 | A vault's check can hold the reconcile engine for 8 seconds | Performance | Accepted | Spec 032 T008, 2026-12-19 |
+| RP-244 | Anyone who may read Secret values at "/" can read a backup key | Security | Accepted | Spec 032 T008, 2026-12-19 |
+| RP-245 | An app stopped for a backup stays down while serendipd does | Behaviour | Accepted | Spec 032 T009, 2026-12-19 |
+| RP-246 | Any pod in an app's namespace can read a running backup's Secret | Security | Accepted | Spec 032 T009, 2026-12-19 |
+| RP-247 | A backup policy keeps the rights of whoever saved it | Security | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-248 | Lowering `keep` deletes backups without asking again | Data loss | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-249 | Deleting a backup takes away every lock in its repository | Correctness | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-250 | A vault that's gone for good waits a day to be deleted | Behaviour | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-251 | Every policy and volume reads the list of all backups | Performance | Accepted | Spec 032 T010, 2026-12-19 |
+| RP-252 | An app with several volumes can't restore one while its node is down | Limitation | Accepted | Spec 032 T011, 2026-12-19 |
+| RP-253 | What an app writes during a restore is lost | Trade-off | Accepted | Spec 032 T011, 2026-12-19 |
+| RP-254 | A restore needs room for both copies | Cost | Accepted | Spec 032 T011, 2026-12-19 |
+| RP-255 | An incomplete backup can stay in the vault | Risk | Accepted | Spec 032 T014, 2026-12-20 |
+| RP-256 | Two installs on one vault prefix | Risk | Accepted | Spec 032 T014, 2026-12-20 |
+| RP-257 | What a search shows | Risk | Accepted | Spec 032 T014, 2026-12-20 |
+| RP-258 | A replicated volume isn't an empty directory | Behaviour | Accepted | Spec 032 T015, 2026-12-20 |
+| RP-259 | The app's group gets a replicated volume's files | Behaviour | Accepted | Spec 032 T015, 2026-12-20 |
+| RP-260 | Copies share the node's system disk | Performance | Accepted | Spec 032 T015, 2026-12-20 |
+| RP-261 | Replicated volumes can't grow | Limit | Accepted | Spec 032 T015, 2026-12-20 |
+| RP-262 | Nodes keep their replicated storage setup | Behaviour | Accepted | Spec 032 T016, 2026-12-20 |
+| RP-263 | A rejected storage plan can be asked again | Behaviour | Accepted | Spec 032 T016, 2026-12-20 |
+| RP-264 | A drain waits for volumes' copies, for hours if it must | Performance | Accepted | Spec 032 T017, 2026-12-20 |
+| RP-265 | A removed machine keeps its copies' files | Behaviour | Accepted | Spec 032 T017, 2026-12-20 |
+| RP-266 | A drain restarts two of the storage package's pods past their budgets | Behaviour | Accepted | Spec 032 T017, 2026-12-20 |
+| RP-267 | An unattached volume stays at one copy after a node is lost | Limit | Accepted | Spec 032 T017, 2026-12-20 |
+| RP-268 | A backup keeps a core busy while it runs | Performance | Accepted | Spec 032 T018, 2026-12-20 |
+| RP-269 | After a reboot, a running app can read as DeployFailed for 17 minutes | Correctness (upstream, OpenChoreo 1.3.1) | Open, bug #573 | Spec 032 T018, 2026-12-20 |
+| RP-270 | The availability report calls storage local even with replicated volumes | Honesty of status | Accepted | Spec 032 T019, 2026-12-20 |
 
 ---
 
@@ -3893,8 +3929,12 @@ The text below is the T013 record.
 - **Why accepted:** attribution is honest when it can't tell (it never
   guesses), and edge-1 to small-3 clusters hold hundreds of pods at
   most.
-- **Revisit:** when a Component can declare a volume, verify its claim's
-  labels live; at medium scale (thousands of pods), page the lists
+- **Update 2026-12-20 (spec 032 T019):** Components can declare volumes now,
+  and their claims don't carry the platform's labels, so they'd have shown as
+  unattributed. The sampler gives such a claim to the Deployment whose pods
+  mount it. One that no app uses, or that two Deployments mount, stays
+  unattributed. Unit tests only, not checked live.
+- **Revisit:** at medium scale (thousands of pods), page the lists
   (`limit` and `continue`) or move to a watch.
 
 ## RP-153 — The platform namespaces are a fixed list in serendipd
@@ -6204,3 +6244,446 @@ The text below is the T013 record.
   policy-decided Approval names them, and each has its audit row.
 - **Revisit:** if a scope can ever exist outside the `resources` table,
   since the sweep would then remove live access.
+
+## RP-237 — A Component writer learns a Volume's size in an Environment they can't read
+
+- **Kind:** security. **Status:** Accepted, 2026-12-19 (spec 032 T004).
+- **What:** changing a declared volume's size is refused (422) once an
+  Environment has that Volume, and the refusal gives its current size.
+  Someone who may write the Component but not read that Deployment sees
+  the size. The Deployment itself isn't named to them.
+- **Why accepted:** the volume's name is the writer's own, and without
+  the size they can't tell what to set back.
+- **Related:** a Volume kept after an undeploy doesn't stop the Component
+  changing. The next deploy is refused until `overrides.volumes` gives
+  the size it has, or the Volume is deleted.
+- **Revisit:** if a Volume's size ever becomes sensitive.
+
+## RP-238 — Deleting a Volume can wait on the cluster, and trusts the storage provider in use
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T005).
+- **What:** a deleted app Volume's Approval is Verified only when the
+  cluster no longer has its storage. That waits for as long as a pod uses
+  it, its node is away, or the storage class keeps volumes (`Retain`).
+  The log says which volume is kept; the Approval says only "left to
+  clean up". A provider that can't make apps' volumes has nothing to
+  remove, so storage made by an earlier provider would be missed.
+- **Why accepted:** waiting is the honest answer while the data exists.
+  Only one storage provider exists today.
+- **Update 2026-12-20:** the replicated storage package (T015) is a second
+  one. Both make ordinary claims in the cluster, found by the Volume's ID, so
+  one clean-up removes either's.
+- **Revisit:** if a provider's storage isn't a claim in the cluster: clean-up
+  must then ask the one that made it.
+
+## RP-239 — An app's empty namespace can outlive its last volume
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T006).
+- **What:** undeploying keeps the namespace while it holds a claim, and
+  the last Volume's clean-up removes it. If the Approval's copy of that
+  Volume's spec can't be read, or someone else's claim is in the
+  namespace, the empty namespace stays until another Volume in that
+  Environment is deleted, or the Application is.
+- **Why accepted:** the other choice risks deleting data. An empty
+  namespace runs nothing.
+- **Revisit:** if empty namespaces are ever found left behind.
+
+## RP-240 — Deleting an app's pod by hand can briefly run two on one volume
+
+- **Kind:** reliability. **Status:** Accepted, 2026-12-19 (spec 032 T002,
+  T006).
+- **What:** a Deployment with a volume stops its old pod before starting
+  a new one when it changes. When someone deletes the pod itself with
+  `kubectl`, Kubernetes starts the next one at once, on the same node,
+  while the old one uses its grace period. Both can write. The Longhorn
+  trial saw 4 s of it, and an app that rewrites its file at start undid
+  the old pod's last 38 records.
+- **Why accepted:** it's how Kubernetes replaces pods. Serendip never
+  deletes one: it only evicts from a cordoned node, where the next can't
+  start. The access mode that prevents it (`ReadWriteOncePod`) needs a
+  CSI driver, which the local-path volumes don't have.
+- **Revisit:** if Serendip ever offers a restart button, which must roll
+  the Deployment, not delete pods; or with a CSI storage provider.
+
+## RP-241 — Longhorn is kept although it missed its idle marks
+
+- **Kind:** performance. **Status:** Accepted by the user, 2026-12-19
+  (spec 032 T002).
+- **What:** in the trial, one node of three used 506 MiB and 4.5% CPU
+  more with Longhorn installed and idle. The marks were 400 MiB and 3%.
+  Some of the memory may be the cluster's own growth
+  (`profiles/small-3/bench/longhorn/README.md`).
+- **Why accepted:** it's optional and off by default, so only a cluster
+  that installs it pays. It needs 3 nodes, so a single laptop never does.
+  In return, apps came back by themselves from 10 node losses of 10, with
+  no saved data lost.
+- **What keeps it honest:** the install preview shows the measured cost,
+  local storage stays the default, and it can be uninstalled (T015, T017).
+- **T015** (2026-12-20) ran on cloud VMs again and measured the peak: 578
+  MiB and 1402 millicores on the worst node, while a copy is made again.
+- **Revisit:** on three real nodes, or on a new Longhorn version.
+
+## RP-242 — A vault is checked from serendipd, not from where backups run
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T008).
+- **What:** `serendipd` makes the check itself, from its own machine. A
+  backup runs in a pod, which can be on another node, behind a network
+  policy, or use another DNS server. So a vault can be `Ready` while a
+  backup can't reach it. The reverse is possible too.
+- **Also:** Serendip refuses the cluster's own node, pod and Service
+  addresses. It can't tell when an outside address leads back to the
+  cluster through a router or proxy, and the vault's status says so.
+- **Why accepted:** a check in a pod would start a container each time,
+  and every backup reports its own failure (T009).
+- **Revisit:** if backups fail against vaults that are `Ready`.
+
+## RP-243 — A vault's check can hold the reconcile engine for 8 seconds
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-19 (spec 032 T008).
+- **What:** the engine handles one resource at a time, and an address that
+  never answers uses the check's whole 8 s. A failing vault is checked
+  every 5 minutes, so one can take up to 3% of the engine's time. A good
+  one took 26 ms on the desktop and is checked once a day.
+- **Why accepted:** an install has one or two vaults. A goroutine for this
+  needs a measured reason (`core/reconcile/CLAUDE.md`).
+- **Revisit:** if an install has many vaults, or other resources are seen
+  waiting.
+
+## RP-244 — Anyone who may read Secret values at "/" can read a backup key
+
+- **Kind:** security. **Status:** Accepted, 2026-12-19 (spec 032 T008).
+- **What:** Serendip shows a vault's encryption key once, but backups need
+  it, so it stays in a Secret. Secrets User or Secrets Officer at `/` can
+  read that Secret's value again. The key alone isn't enough: the store's
+  credentials are needed too.
+- **Why accepted:** those roles already read every Secret. A key kept only
+  by its owner would mean no scheduled backups.
+- **Revisit:** if Secrets get per-Secret deny rules.
+
+## RP-245 — An app stopped for a backup stays down while serendipd does
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T009).
+- **What:** only `serendipd` starts an app again after its backup. If it
+  stops during the copy, the app stays down until it's back, past the
+  30-minute deadline too.
+- **Why accepted:** nothing of Serendip's runs in the cluster that could
+  do it (constitution 4), and the first pass after a
+  restart starts the app. A person can also scale it by hand.
+- **Also:** whoever asks for the backup must be allowed to change the
+  Deployment when they ask. That isn't checked again when the app is
+  stopped, which can be later if another backup is running.
+- **Also:** an app a person had already scaled to 0 isn't held. It's looked
+  at every few seconds during the copy, so one started and stopped again in
+  between goes unseen, and the backup says `consistent: true`.
+- **Revisit:** when the control plane runs on several nodes.
+
+## RP-246 — Any pod in an app's namespace can read a running backup's Secret
+
+- **Kind:** security. **Status:** Accepted, 2026-12-19 (spec 032 T009).
+- **What:** a backup's Job has to run in the app's namespace, where the
+  claim is. The store's credentials and the vault's key are in a Secret
+  there for as long as the Job runs, and they reach every Project's
+  backups in that vault. Apps get no API token, so they can't read it
+  themselves, but someone with Kubernetes rights in that namespace can.
+- **Why accepted:** a claim can only be mounted in its own namespace. The
+  Secret is removed as soon as the backup ends.
+- **Revisit:** if Projects get their own Kubernetes access, or a vault per
+  Project is wanted.
+
+## RP-247 — A backup policy keeps the rights of whoever saved it
+
+- **Kind:** security. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** saving a policy checks that the person may use the vault and
+  stop the app. Its backups then run for as long as the policy does, also
+  after that person loses those rights or leaves.
+- **Why accepted:** a schedule that stops when someone leaves is how data
+  is lost. Azure's backup policies work the same way. The policy names who
+  saved it, and each stop has its own Approval naming the policy.
+- **Revisit:** with access reviews.
+
+## RP-248 — Lowering `keep` deletes backups without asking again
+
+- **Kind:** data loss. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** a policy changed from 30 to 1 deletes 29 backups in the next
+  minutes. Nobody is asked, and they can't be got back.
+- **Why accepted:** it's what `keep` means, and Azure does the same. Only a
+  person who may delete backups can save such a policy, every delete has its Approval and audit row, and
+  the newest good backup always stays.
+- **Revisit:** a soft delete (Azure keeps deleted backups for 14 days), or
+  a warning in the console with the number (T013).
+
+## RP-249 — Deleting a backup takes away every lock in its repository
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** before a Job works on a volume's backups it removes all locks,
+  since Serendip runs one Job at a time there. Someone using restic by hand
+  on the same repository, or a second Serendip with the same store, isn't
+  seen. A restore by hand can fail halfway if a delete runs then.
+- **Why accepted:** without it, one killed Job would block every later
+  backup. The repository's path has the volume's ID, so two installs don't
+  share one.
+- **Revisit:** if reading the vault by hand becomes a documented step for a
+  platform that's still running. Turning the policy off first avoids it.
+
+## RP-250 — A vault that's gone for good waits a day to be deleted
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** deleting a backup needs its vault. If the store never comes
+  back, the deletes keep failing, and the vault can't be deleted until they
+  are a day old. After that it can, and the files, if there are any, stay
+  in the store with nothing said but a line in the log.
+  The tries have no limit: one Job every 15 minutes, with the reason on the
+  Approval and in the log, but no alert.
+- **Why accepted:** deleting the vault at once would usually leave the files
+  behind, and never would keep a dead vault for ever.
+- **Revisit:** if the console shows deletes that are waiting.
+
+## RP-251 — Every policy and volume reads the list of all backups
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-19 (spec 032 T010).
+- **What:** each resync (30 s) reads all RecoveryPoints once per policy and
+  once per app volume. Reading 1,000 took 15 ms on the dev machine. Ten
+  volumes that keep 30 backups cost about 0.3% of one core, and ten that
+  keep 365 about 4%.
+- **Measured on the L480** (2026-12-20, T018, `BenchmarkRecoveryPoints`):
+  13.8 ms for 1,000 and 1.3 ms for 100, with 4.3 MB allocated for 1,000.
+  The T470 wasn't measured.
+- **Why accepted:** the usual case is small, and the store filters every
+  list in Go.
+- **Revisit:** above about 1,000 backups:
+  an index on the volume's ID, as Approvals have on their target.
+
+## RP-252 — An app with several volumes can't restore one while its node is down
+
+- **Kind:** limitation. **Status:** Accepted, 2026-12-19 (spec 032 T011).
+- **What:** local storage ties an app's volumes to one node, so a restored
+  one must go where the others are. If that node is gone, the restore waits
+  and then fails as `NotStarted`.
+- **Way out:** undeploy, delete the app's Volumes, and restore each into a
+  new one.
+- **Revisit:** with replicated storage (T015), or if someone meets it.
+
+## RP-253 — What an app writes during a restore is lost
+
+- **Kind:** trade-off. **Status:** Accepted, 2026-12-19 (spec 032 T011).
+- **What:** the app runs on its old data while the new storage fills, so it
+  can accept writes that the restore then replaces.
+- **Why accepted:** the alternative stops the app for the whole copy. Those
+  writes would be replaced anyway: everything since the backup is. The
+  approval says so.
+
+## RP-254 — A restore needs room for both copies
+
+- **Kind:** cost. **Status:** Accepted, 2026-12-19 (spec 032 T011).
+- **What:** the old storage stays until the app is ready on the new one. If
+  the app never gets ready, both stay, and each further try adds one.
+- **Why accepted:** until the app runs, the old data may be the only good
+  copy. Once the app is ready, all of it is deleted; so it is when the Volume
+  is deleted.
+- **Revisit:** if disks fill up from it: a command that drops the old copy.
+
+## RP-255 — An incomplete backup can stay in the vault
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014).
+- **What:** the backup tool keeps a backup that missed files, and nothing in
+  the vault marks it. Serendip deletes it again at once. If that fails three
+  times, or the Job is killed in between, it stays. Its record is `Failed`,
+  but a search from a new install would list it as a good one.
+- **Why accepted:** it needs unreadable files and a failing vault within the
+  same minutes. The failed record says so when the delete failed.
+- **Revisit:** if the tool can mark a finished backup without rewriting it.
+
+## RP-256 — Two installs on one vault prefix
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014).
+- **What:** a backup's Job removes any lock it finds, since Serendip runs one
+  at a time per volume. A second live install on the same prefix breaks that
+  for volumes both work on: one deleting a found backup while the other
+  backs the same volume up could damage it.
+- **Why accepted:** new backups go under the new install's own volume IDs, so
+  only deleting found backups touches the old ones. A search removes no lock.
+  `operations.md` says the old install must be gone.
+- **Revisit:** if people ask to share a vault: an install's mark in it.
+
+## RP-257 — What a search shows
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-20 (spec 032 T014).
+- **What:** without `--volumes`, a search records every Project's backups in
+  the one chosen, and its readers see the names the others had. The names are
+  also in the Job's log on the cluster, encoded but not encrypted, until the
+  search ends (a minute or so).
+- **Why accepted:** only an Owner of the platform or the vault can search, and
+  the console makes them tick the volumes. Reading that log takes access to
+  the cluster itself.
+- **Revisit:** with spec 035's review of what's kept in the cluster.
+
+## RP-258 — A replicated volume isn't an empty directory
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T015).
+- **What:** it's a filesystem of its own, so its top directory has
+  `lost+found`. A database that insists on an empty directory refuses to start
+  there, where a local volume would do.
+- **Why accepted:** mounting a folder inside it would hide it, but a backup
+  then holds paths a restore to local storage wouldn't match, and the app sees
+  the same thing on most clouds' disks. The docs and the command's help say
+  to use a folder inside it.
+- **Revisit:** when the PostgreSQL package is built.
+
+## RP-259 — The app's group gets a replicated volume's files
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T015).
+- **What:** an app that isn't root can write only through a group the cluster
+  gives the volume (`fsGroup` 64032). When the top directory isn't that
+  group's, such as after a restore, the cluster gives it every file, and adds
+  group read and write to their modes. A program that checks for private
+  files (an SSH key, Postgres's data directory) can refuse them.
+- **Why accepted:** Longhorn can't make a filesystem open to everyone
+  (tried), and running a root step before each app is worse. It happens only
+  when the top directory's group is wrong, not at every start.
+- **Revisit:** if an app fails on it: let a volume name its own group.
+
+## RP-260 — Copies share the node's system disk
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-20 (spec 032 T015).
+- **What:** the package keeps copies in `/var/lib/longhorn`. Unless someone
+  mounted a disk there, they share the system disk with etcd, and a busy
+  volume or a rebuild slows the cluster.
+- **Why accepted:** small nodes often have one disk. The preview says so, 30%
+  of the disk is left to others, and one copy is rebuilt at a time per node.
+  The trial's 10 GB rebuild didn't change etcd's leader.
+- **Revisit:** on the real nodes, whose disks are slower than a cloud's.
+
+## RP-261 — Replicated volumes can't grow
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-20 (spec 032 T015).
+- **What:** Longhorn can grow a volume. Serendip doesn't offer it, so a larger
+  one takes a backup and a restore, as with local storage. Unlike local
+  storage, a full one stops the app's writes.
+- **Why accepted:** the spec doesn't ask for it, and the size is a real limit
+  the app was given.
+- **Revisit:** when someone's volume fills up.
+
+## RP-262 — Nodes keep their replicated storage setup
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T016).
+- **What:** removing the replicated storage package leaves `iscsid` running on
+  each node, with its kernel module and two small settings files. The agent
+  also doesn't install `open-iscsi`: a node without it fails its step, with
+  the command to run.
+- **Why accepted:** something else on the machine may use `iscsid` by then,
+  and stopping it would cut that off. Installing packages would need the
+  network and the distribution's own lock, for a package Ubuntu Server has.
+- **Revisit:** when a node that isn't Ubuntu Server joins.
+
+## RP-263 — A rejected storage plan can be asked again
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T016).
+- **What:** the plan that prepares nodes names the healthy ones only. If a
+  node's health changes, the plan is superseded and a new one asks again, even
+  after a person rejected the first. An approved plan that hasn't started is
+  replaced too.
+- **Why accepted:** with a lost node in it, the plan would stop there. Nothing
+  runs without a new approval, and a person who doesn't want it can remove the
+  package.
+- **Revisit:** if someone is asked again and again.
+
+## RP-264 — A drain waits for volumes' copies, for hours if it must
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-20 (spec 032 T017).
+- **What:** draining a node with replicated volumes copies their data to other
+  nodes first, even for a short reboot. At 100 Mb/s, 100 GB takes over 2 hours.
+  It goes on while a copy is being made, up to 12 hours, and stops after 10
+  minutes without one. A copy that's scheduled but never starts counts as being
+  made, so only the 12 hours end that.
+- **Why accepted:** the spec asks for copies to move first, and a volume down to
+  one copy during a reboot is what the package is there to prevent. For a quick
+  reboot, cordon the node instead.
+- **Revisit:** on the real nodes' slower links; a "leave the copies" drain could
+  be offered for maintenance.
+
+## RP-265 — A removed machine keeps its copies' files
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T017).
+- **What:** the removal leaves `/var/lib/longhorn` on the machine's disk: empty
+  after a drain, with data on a dead machine or one whose last copy was
+  acknowledged. The `Removed` condition says so, and nothing deletes it.
+- **Why accepted:** a dead machine can't be reached, and for an acknowledged
+  last copy that folder is the only way back from a mistake.
+- **Revisit:** if machines are often reused: offer the clean-up as an agent
+  operation with its own Approval.
+
+## RP-266 — A drain restarts two of the storage package's pods past their budgets
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T017).
+- **What:** the package runs one `csi-attacher` and one `csi-provisioner`, each
+  with a disruption budget that always wants one running. No eviction can move
+  them, so a node with either never finished draining (found live). A drain or
+  removal now deletes them, and their Deployments start them elsewhere within
+  seconds. Meanwhile attaching or making a volume waits.
+- **Why accepted:** they hold no data. Two of each would raise the idle cost of
+  a package that already misses its marks (RP-241). The pods that do hold data,
+  the instance managers, are never deleted.
+- **Revisit:** with a new Longhorn version: its budgets or pod names may change.
+
+## RP-267 — An unattached volume stays at one copy after a node is lost
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-20 (spec 032 T017).
+- **What:** when a node dies, Longhorn makes the lost copies again only for
+  volumes in use. One that no app uses stays at "1 of 2" until an app starts
+  with it, or its remaining node is drained. The volume's status says so.
+- **Why accepted:** the status is honest, and a drain or removal of the node
+  with that copy still moves it or stops. Longhorn's offline rebuilding
+  setting would attach such volumes by itself, which wasn't tried.
+- **Revisit:** if unattached volumes are kept for long: try that setting.
+
+## RP-268 — A backup keeps a core busy while it runs
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-20 (spec 032 T018).
+- **What:** on the L480 a first backup of 1 GB used 154 s of CPU in 156 s:
+  about one of its 8 threads. The Job asks for 50m and has no CPU limit, so
+  it takes what's free. With `stop`, the app was away for up to 168 s. A
+  restore of the same files used 65 s of CPU. Only random data was measured,
+  and only a first backup: later ones copy just what changed.
+  - **A first `stop` backup must fit in 30 minutes,** after which it's
+    abandoned and the app starts again. At the L480's pace that's about
+    11 GB (an estimate from that one run). A `live` one has 6 hours.
+- **Why accepted:** its small request gives apps the CPU first when they
+  compete, and a limit would only make the outage of a `stop` backup longer.
+  For a larger volume, a first `live` backup copies most of it, and the
+  `stop` ones after it only what changed.
+- **Revisit:** if someone's `stop` backup runs out of time, if a T470 (4 threads) slows down noticeably during its
+  backups, or several volumes share one schedule.
+
+## RP-269 — After a reboot, a running app can read as DeployFailed for 17 minutes
+
+- **Kind:** correctness (upstream, OpenChoreo 1.3.1). **Status:** Open,
+  bug #573, 2026-12-20 (spec 032 T018).
+- **What:** on the L480, OpenChoreo's controller started 7 s before its
+  data-plane agent had connected. Three of six releases failed about 95 times
+  each in those seconds ("no agents found for plane"), and each failure
+  doubles the wait for the next try, up to 1,000 s. So they weren't tried
+  again until 09:38:55, though the agent was there from 09:22:17. The other
+  three, which had failed 9 times, recovered at once.
+  - Until then both apps said `DeployFailed` while they ran and served. A
+    rule on an app's readiness could fire, and a deploy to them would wait.
+  - It isn't about volumes: any app can be hit, by chance.
+- **Mitigation:** none yet; it ends by itself. Restarting OpenChoreo's
+  `controller-manager` should end it at once, as the waits are in its
+  memory (not tried).
+- **Revisit:** on an OpenChoreo upgrade, and before v1 GA: report it
+  upstream, or have Serendip make such a release be tried again once the
+  agent is connected.
+
+## RP-270 — The availability report calls storage local even with replicated volumes
+
+- **Kind:** honesty of status. **Status:** Accepted, 2026-12-20 (spec 032
+  T019).
+- **What:** `GET /v1/availability` always answers "local, tied to one node"
+  for storage. Nothing tells it about replicated volumes
+  (`topology.AvailabilityInput.StorageCopies` is never set).
+- **Why accepted:** it never claims more than there is. The platform's own
+  volumes are local, so the layer as a whole is. Each app volume's
+  `status.protection` has its own copies, and no Environment could be `ha`
+  anyway while `serendipd` is one instance (RP-171).
+- **Revisit:** when platform services can use replicated storage, or if
+  someone reads it as their app's volume being local.

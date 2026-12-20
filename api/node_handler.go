@@ -33,7 +33,7 @@ import (
 // Compute provider (plan decision 15). Each func is optional: one that's
 // nil is named in the answer as unknown, never guessed.
 type NodeCluster struct {
-	// LocalVolumes names the bound claims whose data lives only on a
+	// LocalVolumes answers the bound volumes whose data lives only on a
 	// Node's disk. Nil refuses every remove (reconcile.CheckRemove).
 	LocalVolumes reconcile.LocalVolumesFunc
 	// Pods names the pods a drain of the Node would evict, as

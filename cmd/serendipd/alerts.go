@@ -3,12 +3,9 @@ package main
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"fmt"
 	"log"
 	"net/netip"
 	"slices"
-	"sort"
 	"sync"
 	"time"
 
@@ -68,6 +65,8 @@ func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider
 		Investigations: sqlite.NewStore[resource.InvestigationSpec, resource.InvestigationStatus](db, resource.KindInvestigation).SetBus(bus),
 		// Nodes (spec 031): nodeHealth rules read the Node records.
 		Nodes: nodes,
+		// Volumes (spec 032): backupHealth rules read their Conditions.
+		Volumes: sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
 	}
 	instances := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
 	client := notify.NewClient(notify.Options{})
@@ -239,30 +238,6 @@ func secretValue(secrets *reconcile.SecretReconciler) notify.SecretReader {
 		if err != nil {
 			return "", err
 		}
-		return oneSecretString(data)
+		return reconcile.SecretString(data)
 	}
-}
-
-func oneSecretString(data map[string]any) (string, error) {
-	if v, ok := data["value"]; ok {
-		s, ok := v.(string)
-		if !ok {
-			return "", errors.New(`the Secret's "value" isn't a string`)
-		}
-		return s, nil
-	}
-	if len(data) != 1 {
-		keys := make([]string, 0, len(data))
-		for k := range data {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		return "", fmt.Errorf(`the Secret has keys %v: want one key, or "value"`, keys)
-	}
-	for _, v := range data {
-		if s, ok := v.(string); ok {
-			return s, nil
-		}
-	}
-	return "", errors.New("the Secret's value isn't a string")
 }

@@ -348,6 +348,8 @@ interface RuleState {
   text: string;
   /** A nodeHealth rule's Node; "" watches every joined Node. */
   nodeId: string;
+  /** A backupHealth rule's volume; "" watches all of the app's. */
+  volume: string;
   intervalMinutes: string;
   enabled: boolean;
   channelIds: string[];
@@ -376,6 +378,7 @@ function initialState(rule: AlertRule | undefined, envs: Environment[], platform
     minutes: mins !== undefined ? String(mins) : "5",
     text: c?.logMatch?.text ?? "",
     nodeId: c?.nodeHealth?.nodeId ?? "",
+    volume: c?.backupHealth?.volume ?? "",
     intervalMinutes: String(rule?.spec.intervalMinutes ?? 1),
     enabled: rule?.spec.enabled !== false,
     channelIds: rule?.spec.channelIds ?? [],
@@ -405,6 +408,8 @@ function toCondition(s: RuleState): AlertCondition {
       return { type: "traceErrors", traceErrors: { above, windowMinutes: mins } };
     case "nodeHealth":
       return { type: "nodeHealth", nodeHealth: { ...(s.nodeId ? { nodeId: s.nodeId } : {}), forMinutes: mins } };
+    case "backupHealth":
+      return { type: "backupHealth", backupHealth: s.volume.trim() ? { volume: s.volume.trim() } : {} };
   }
 }
 
@@ -426,16 +431,20 @@ export function validateRule(s: RuleState, creating: boolean): Record<string, st
   if (s.summary.trim() === "") e.summary = "Enter a summary: it's the notification's headline.";
   else if (s.summary.length > 200) e.summary = "At most 200 characters.";
   const above = Number(s.above);
-  if (s.type === "nodeHealth") {
-    // No threshold: it fires on how long the Node has been unhealthy.
+  if (s.type === "nodeHealth" || s.type === "backupHealth") {
+    // No threshold: the server decides what unhealthy and overdue mean.
   } else if (s.above.trim() === "" || !Number.isFinite(above) || above < 0) e.above = "Enter a number, 0 or more.";
   else if ((s.type === "restarts" || s.type === "logMatch" || s.type === "traceErrors") && (!Number.isInteger(above) || above > 999)) e.above = "A whole number up to 999.";
   else if (s.type === "requestErrorRate" && above >= 100) e.above = "A percentage of requests, under 100.";
   else if (s.type === "requestLatency" && (above <= 0 || above > 600_000)) e.above = "Milliseconds, above 0 and at most 600000 (ten minutes).";
   else if (s.type === "packageDisk" && (above <= 0 || above > 100)) e.above = "A percentage, above 0 and at most 100.";
+  if (s.type === "backupHealth" && s.volume.trim() !== "") {
+    const v = dnsLabelError(s.volume.trim(), "volume");
+    if (v) e.volume = v;
+  }
   if (s.type !== "packageDisk") {
     const m = Number(s.minutes);
-    if (!Number.isInteger(m) || m < 1 || m > 60) e.minutes = "Whole minutes, 1 to 60.";
+    if (s.type !== "backupHealth" && (!Number.isInteger(m) || m < 1 || m > 60)) e.minutes = "Whole minutes, 1 to 60.";
     if (s.environmentId === "" && s.type !== "nodeHealth") e.environmentId = "Choose an Environment.";
   }
   if (s.type === "logMatch" && s.text.trim() === "") e.text = "Enter the text to count.";
@@ -518,6 +527,7 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
     requestLatency: "Above, milliseconds",
     traceErrors: "More than, traces with an error",
     nodeHealth: "",
+    backupHealth: "",
   };
   return (
     <form className="panel form" onSubmit={submit} noValidate aria-label={creating ? "New alert rule" : `Edit ${rule.metadata.name}`}>
@@ -563,6 +573,7 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
             { value: "requestErrorRate", label: "Request error rate" },
             { value: "requestLatency", label: "Request latency" },
             { value: "traceErrors", label: "Traces with errors" },
+            { value: "backupHealth", label: "Failed or overdue backups" },
           ]}
         />
       )}
@@ -596,9 +607,10 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
         </div>
       )}
       {s.type === "logMatch" && <TextField id={id("text")} label="Containing" hint="Plain text, matched as a phrase. Alerts record the count, never the lines." value={s.text} maxLength={200} onChange={(e) => update({ text: e.target.value })} {...err("text")} />}
+      {s.type === "backupHealth" && <TextField id={id("volume")} label="Volume" hint="Its name in the component. Empty: any of them." value={s.volume} maxLength={63} onChange={(e) => update({ volume: e.target.value })} {...err("volume")} />}
       <div className="form-row">
-        {s.type !== "nodeHealth" && <TextField id={id("above")} label={aboveLabel[s.type]} inputMode="decimal" value={s.above} onChange={(e) => update({ above: e.target.value })} {...err("above")} />}
-        {s.type !== "packageDisk" && (
+        {s.type !== "nodeHealth" && s.type !== "backupHealth" && <TextField id={id("above")} label={aboveLabel[s.type]} inputMode="decimal" value={s.above} onChange={(e) => update({ above: e.target.value })} {...err("above")} />}
+        {s.type !== "packageDisk" && s.type !== "backupHealth" && (
           <TextField id={id("minutes")} label={s.type === "nodeHealth" ? "Unhealthy for, minutes" : s.type === "metric" ? "For, minutes" : "Within, minutes"} inputMode="numeric" value={s.minutes} onChange={(e) => update({ minutes: e.target.value })} {...err("minutes")} />
         )}
         {s.type === "requestErrorRate" && (

@@ -151,12 +151,14 @@ Site → Cluster → Node
 - **NodeOperation** (spec 031) — owned by its Node: one typed host action
   for its agent (`adopt`, `issueJoinToken`, `readServerToken`,
   `joinWorker`, `joinServer`, `backupDatastore`, `convertDatastore`,
-  `restartCluster`, `leave`), with the Approval or plan step behind it;
+  `restartCluster`, `disableBundledIngress`, `prepareReplicatedStorage`,
+  `leave`), with the Approval or plan step behind it;
   phase `Pending` → `Claimed` → `Succeeded`/`Failed`, progress lines and
   a result. Params never hold a secret. Written only by the server and
   the agent. *Azure:* an Arc machine's run command.
 - **TopologyPlan** (spec 031) — the planner's recommended change of
-  roles: a goal (`ha` or `oddMembers`), ordered steps (action,
+  roles: a goal (`ha`, `oddMembers`, `removeBundledIngress` or
+  `prepareReplicatedStorage`), ordered steps (action,
   node, why, risk, check), the digest of the inventory it was made from;
   phase `Proposed` → `Approved` → `Running` → `Succeeded`/`Failed`, or
   `Superseded`. Written only by the planner and runner; applied through
@@ -179,10 +181,42 @@ Site → Cluster → Node
   A resource kind and the capability it belongs to sharing one
   identifier would be confusing in API paths (`/v1/volumes`), logs, and
   error messages. Spec 007's `Volume` is deliberately minimal (one
-  size, no tier/policy/replication/backup/encryption) — this doc's
-  fuller "primary or backup storage request" concept, including
-  `storage.md`'s `storagePolicy`, remains aspirational until a second
-  storage provider (Longhorn, ADR 0002) gives it a real reason to exist.
+  size). Spec 032 added apps' volumes (below), their storage (`local` or
+  `replicated`) and backups as kinds of their own; tiers and storage
+  policies aren't built (`storage.md`, "Not built").
+  **An app's volume (spec 032)** is the same kind, made by the server
+  from a Component's `volumes` (`[{name, mountPath, sizeBytes, storage}]`), with
+  `component`, `environment` and `name` in its spec. One exists per
+  Component, Environment and name (a unique key), so Environments never
+  share data. Its Environment owns it and it `depends-on` its Component,
+  so it's deleted with either one (`resource.GoesWithDependency`). It has
+  no edge to the Deployment: undeploying keeps the data, and deploying
+  again finds it. A Volume made directly has none of these fields.
+- **BackupVault** (spec 032; Azure: a Recovery Services vault) — an
+  S3-compatible store outside the cluster that backups go to
+  (`core/resource/backup.go`). It's the platform's, owned by nothing, and
+  `depends-on` the Secrets it names: the store's two credentials and the
+  encryption key. `Ready` is True once Serendip has written, read, listed
+  and deleted a test object there. `keyConfirmed` is true once a person
+  has repeated the end of the key, and is dropped if the key's value
+  changes. A vault can't be deleted, or pointed elsewhere, while Serendip
+  has backups in it. Deleting one keeps its Secrets.
+- **RecoveryPoint** (spec 032; Azure: a recovery point) — one backup of an
+  app's volume (`core/resource/recoverypoint.go`). Its Project owns it and
+  it `depends-on` the vault. It has no edge to the Volume, so it outlives
+  it, and keeps the Component, Environment and name it was a copy of.
+  `status.phase` goes `Queued`, `Stopping` (only when it stops the app),
+  `Running`, then `Succeeded` or `Failed`. `consistent` is true only when
+  nothing could write during the copy. `stoppedAt` and `startedAgainAt`
+  are the app's outage. `spec.policy` names the BackupPolicy that made it.
+  See `storage.md`, "Backing up an app's volume". A restore has no kind of
+  its own: it's the Volume's `status.restore` and its `Restored` Condition.
+- **BackupPolicy** (spec 032; Azure: a backup policy) — when a Volume is
+  backed up, to which vault, how, and how many backups are kept
+  (`core/resource/backuppolicy.go`). Its Volume owns it, with at most one
+  each, and it `depends-on` the vault. The backups it made outlive it.
+  `status` has the next run, the last backup and who saved it. See
+  `storage.md`, "Schedules and retention".
 
 ### Operational resources
 
@@ -301,7 +335,7 @@ Resources are connected by typed edges, not implicit foreign keys:
 |---|---|
 | `owns` | Project owns Environment and Application; Application owns Component; Component owns Build (spec 022); Environment owns Deployment; a Project (or none) owns a Template, and a Template its TemplateVersions (spec 027); a Component or Application owns its AlertRules, and an AlertRule its Alerts (spec 024) |
 | `runs-on` | Component runs-on Cluster; Cluster runs-on Node(s) |
-| `depends-on` | Deployment depends-on its Component; Component depends-on the Components it calls (spec 020); Component depends-on Database; AlertRule depends-on its channels, NotificationChannel on its Secrets and SMTP server, SMTPServer and Heartbeat on their Secrets (spec 024; deleting one still depended on is 409); Component and Deployment depend-on the Secrets their secret variables (spec 026) and secret files (spec 036) name |
+| `depends-on` | Deployment depends-on its Component; Component depends-on the Components it calls (spec 020); Component depends-on Database; AlertRule depends-on its channels, NotificationChannel on its Secrets and SMTP server, SMTPServer and Heartbeat on their Secrets (spec 024; deleting one still depended on is 409); BackupVault on its Secrets (spec 032); Component and Deployment depend-on the Secrets their secret variables (spec 026) and secret files (spec 036) name |
 | `has-access-to` | Deployment has-access-to each scope its workload identity's role assignments name, other than `/` (spec 036). Read by the graph endpoints only; it never blocks a delete |
 | `provided-by` | Database provided-by a Provider instance (e.g. CloudNativePG) |
 

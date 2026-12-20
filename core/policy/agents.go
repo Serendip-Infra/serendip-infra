@@ -33,7 +33,14 @@ var accessManagementActions = []string{
 // Revoking a Node's credential locks its machine out with no approval to
 // ask for (spec 031 T011 review): a person does it. So is turning a join
 // request down (T012): deciding a join, either way, is a person's.
-var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin}
+//
+// Making a backup vault's encryption key shows it once, and confirming it
+// is a person's word that they saved it (spec 032). Searching a vault gives a
+// Project's people backups that may come from another. A backup policy is
+// saved by a person too: keeping fewer deletes backups with no one asked,
+// and its schedule may stop the app.
+var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
+	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {
@@ -88,8 +95,9 @@ func isDelete(a Action) bool {
 // approvalVerbActions are the node and plan actions that, like a delete,
 // an agent's roles allow only through a person's approval (spec 031 plan
 // decision 5): a drain or remove asked by an agent, or through an AI
-// assistant, waits for a person.
-var approvalVerbActions = []string{ActionNodeJoin, ActionNodeDrain, ActionNodeRemove, ActionTopologyPlanApply}
+// assistant, waits for a person. So does a restore over a Volume's data
+// (spec 032).
+var approvalVerbActions = []string{ActionNodeJoin, ActionNodeDrain, ActionNodeRemove, ActionTopologyPlanApply, ActionVolumesRestore}
 
 // needsPersonForAgent reports whether an agent allowed a still needs a
 // person's approval for it.

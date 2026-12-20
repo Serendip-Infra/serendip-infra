@@ -318,6 +318,69 @@ the process list shows it:
 - **Who can:** the Incident Responder role works Incidents without any
   delete (`docs/architecture/authorization.md` "Incidents").
 
+## Storage and backups (spec 032)
+
+- **Declaring a volume:** it's part of the Component's document, as
+  `spec.volumes`. Each Deployment gets its own, and `spec.overrides.volumes`
+  sets another size for one Environment:
+
+  ```
+  "volumes": [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824}]
+  ```
+
+- **Two copies of a volume:** add `"storage": "replicated"`, with the
+  `replicatedstorage` package installed (3 nodes or more; `serendip packages
+  get replicatedstorage` shows its cost and the space it gives). `volumes list`
+  then says how many copies are whole: `2 of 2 copies`. It can't be changed
+  once the volume is made (`storage.md`, "Replicated volumes").
+- **Volumes:** `serendip volumes list` says whether each one is in use or
+  unattached, and when it was last backed up. `volumes get` adds the node
+  that holds the data. `volumes delete` deletes the data too, and is refused
+  while a Deployment uses the volume.
+- **A vault** is where backups go, an S3-compatible store outside the
+  cluster. Its credentials are Secrets, named by ID:
+
+  ```
+  serendip backup vault create --file vault.json
+  serendip backup vault create-key <vault>
+  serendip backup vault confirm-key <vault> --lastCharacters <its last two groups>
+  ```
+
+  `create-key` prints the encryption key once. Save it outside the cluster:
+  without it no backup can be read. No backup runs until it's confirmed.
+- **Back up now:** `serendip backup run <volume> --vault <vault>
+  --consistency stop|live`. `stop` is an outage for the app during the copy;
+  `live` isn't, but files may be caught half-written.
+- **On a schedule:** `serendip backup policy create --file policy.json`, one
+  for each volume. `serendip backup policy create --help` has the document.
+- **Backups:** `serendip backup list [--volume ID] [--vault ID]`, `backup
+  get` and `backup delete`, which deletes it from the vault too.
+- **Restore into a new volume:** `serendip backup restore <backup>
+  [--environment ID] [--component ID] [--name NAME]`. The copy starts once
+  the app is deployed in that Environment.
+- **Restore over a volume:** `serendip volumes restore <volume>
+  --recoveryPoint <backup>`. What was written since the backup is lost, so
+  it's an approval. Follow it with `serendip volumes get <volume>`
+  (`status.restore`).
+- **Backups of a lost cluster:** point a new vault at the same place, with the
+  key you saved (`operations.md`, "Restoring onto a new cluster"):
+
+  ```
+  serendip backup vault search <vault>
+  serendip backup vault get <vault>
+  serendip backup vault search <vault> --project <project> [--volumes ID]
+  ```
+
+  The first search only looks. `status.search` lists each volume's app and
+  how many backups it has. With `--project`, they're recorded there and can be
+  restored. It's a person's command, for an Owner at `/`.
+- **An AI assistant** reads all of it: `recoverypoints_list` and
+  `recoverypoints_get` for backups, `resources_list` and `resources_get` for
+  volumes, vaults and policies. It declares volumes with `components_create`
+  and `components_update`. It asks for a delete, or a restore over a volume,
+  with `approvals_request`, and a person decides. It can't run a backup,
+  restore into a new volume, or set up a vault or policy.
+
 ## Packages and builds
 
 - **`serendip packages list`** shows each optional package's measured
@@ -603,8 +666,26 @@ tools.
 | `serendip approvals get <id>` | `approvals_get` | `GET /v1/approvals/{id}` | One approval, with its decision and what it removed |
 | `serendip approvals list` | `approvals_list` | `GET /v1/approvals` | Approvals the caller may read, newest first, a page at a time |
 | `serendip approvals reject <id>` | — | `POST /v1/approvals/{id}/reject` | Reject a request |
-| `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete, a Node's drain or remove, or a topology plan's apply, that needs a person's approval. A person decides it; the requester never can |
+| `serendip approvals request` | `approvals_request` | `POST /v1/approvals` | Ask for a delete, a Node's drain or remove, a topology plan's apply, or a restore over a volume, that needs a person's approval. A person decides it; the requester never can |
 | `serendip availability` | `availability_get` | `GET /v1/availability` | The platform's availability per layer (cluster control plane, Serendip control plane, platform services, workloads, storage), each with its fault tolerance, and what that makes of every Environment; unknown names what couldn't be read |
+| `serendip backup delete <id>` | — | `DELETE /v1/recoverypoints/{id}` | Delete a backup that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval |
+| `serendip backup get <id>` | `recoverypoints_get` | `GET /v1/recoverypoints/{id}` | One backup: its phase, size, times, whether it's consistent, and why it failed |
+| `serendip backup list` | `recoverypoints_list` | `GET /v1/recoverypoints` | Backups the caller may read, newest first: each one's phase, size, whether it's consistent (false: it may have caught files half-written), and when the app was stopped for it |
+| `serendip backup policy create` | — | `POST /v1/backuppolicies` | Create a BackupPolicy. Its one owner is the Volume. spec is {"vault": a BackupVault ID, "keep": 7, "consistency": "stop" (an outage during the copy) or "live", "schedule": {"frequency": "daily" or "weekly", "weekday": "sunday" (weekly only), "at": "02:30", "timeZone": "Europe/Amsterdam"}} |
+| `serendip backup policy delete <id>` | — | `DELETE /v1/backuppolicies/{id}` | Delete a BackupPolicy. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request. The backups it made stay |
+| `serendip backup policy get <id>` | — | `GET /v1/backuppolicies/{id}` | Get one BackupPolicy |
+| `serendip backup policy list` | — | `GET /v1/backuppolicies` | List backuppolicies the caller may read |
+| `serendip backup policy update <id>` | — | `PUT /v1/backuppolicies/{id}` | Replace a BackupPolicy's spec (send the version read, for a conflict check). Its one owner is the Volume. spec is {"vault": a BackupVault ID, "keep": 7, "consistency": "stop" (an outage during the copy) or "live", "schedule": {"frequency": "daily" or "weekly", "weekday": "sunday" (weekly only), "at": "02:30", "timeZone": "Europe/Amsterdam"}}. Keeping fewer deletes the oldest scheduled backups |
+| `serendip backup restore <id>` | — | `POST /v1/recoverypoints/{id}/restore` | Restore a backup into a new volume of an app. The app must declare the volume and not have it yet in that environment: it's made, filled, and only then used. The copy starts once the app is deployed there. To replace a volume that exists, use volumes restore |
+| `serendip backup run <id>` | — | `POST /v1/volumes/{id}/backups` | Back up an app's volume now. --consistency stop stops the app for the copy and starts it again by itself, at the latest after 30 minutes; live copies while it runs, and may catch a file half-written. The vault must be ready and its key confirmed |
+| `serendip backup vault confirm-key <id>` | — | `POST /v1/backupvaults/{id}/confirmkey` | Confirm that you saved a backup vault's encryption key, by repeating its last characters. No backup runs before that. Only an Owner at / |
+| `serendip backup vault create` | — | `POST /v1/backupvaults` | Create a BackupVault. spec is {"endpoint": an S3 server's URL, "bucket", "prefix", "region", "accessKeySecretId", "secretKeySecretId"}, where the last two are Secret IDs, never values. Only an Owner at / |
+| `serendip backup vault create-key <id>` | — | `POST /v1/backupvaults/{id}/key` | Make a backup vault's encryption key and print it. It's shown only now: save it outside the cluster, then confirm it. Only an Owner at / |
+| `serendip backup vault delete <id>` | — | `DELETE /v1/backupvaults/{id}` | Delete a BackupVault. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request. Refused while it has backups or a policy uses it; its Secrets stay. Only an Owner at / |
+| `serendip backup vault get <id>` | — | `GET /v1/backupvaults/{id}` | Get one BackupVault |
+| `serendip backup vault list` | — | `GET /v1/backupvaults` | List backupvaults the caller may read |
+| `serendip backup vault search <id>` | — | `POST /v1/backupvaults/{id}/search` | Find the backups that are already in a vault, such as those of a cluster that was lost. It runs for a minute or so: backup vault get shows status.search, with each volume's app, how many backups it has and how many of them Serendip has a record of. With --project, the missing records are made there, and those backups can then be restored. Nothing in the vault changes. Only an Owner at / |
+| `serendip backup vault update <id>` | — | `PUT /v1/backupvaults/{id}` | Replace a BackupVault's spec (send the version read, for a conflict check). spec is {"endpoint": an S3 server's URL, "bucket", "prefix", "region", "accessKeySecretId", "secretKeySecretId"}, where the last two are Secret IDs, never values. Only an Owner at / |
 | `serendip budget create` | — | `POST /v1/budgets` | Create a Budget |
 | `serendip budget delete <id>` | — | `DELETE /v1/budgets/{id}` | Delete a Budget. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip budget get <id>` | — | `GET /v1/budgets/{id}` | Get one Budget |
@@ -635,13 +716,13 @@ tools.
 | `serendip clusters get <id>` | — | `GET /v1/clusters/{id}` | Get one Cluster |
 | `serendip clusters list` | — | `GET /v1/clusters` | List clusters the caller may read |
 | `serendip clusters update <id>` | — | `PUT /v1/clusters/{id}` | Replace a Cluster's spec (send the version read, for a conflict check) |
-| `serendip components create` | `components_create` | `POST /v1/components` | Create a Component. Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret |
+| `serendip components create` | `components_create` | `POST /v1/components` | Create a Component. Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824}]. Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica |
 | `serendip components delete <id>` | `components_delete` | `DELETE /v1/components/{id}` | Delete a Component. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip components dependencies <id>` | `components_dependencies` | `GET /v1/components/{id}/dependencies` | A Component's declared dependencies: the Components it calls, and those of its Application that call it |
 | `serendip components get <id>` | `components_get` | `GET /v1/components/{id}` | Get one Component |
 | `serendip components list` | `components_list` | `GET /v1/components` | List components the caller may read |
 | `serendip components schemas <id>` | `components_schemas` | `GET /v1/components/{id}/schemas` | What can be configured on a Component, as JSON Schemas: its per-environment configuration (a Deployment's overrides.config) and each trait's |
-| `serendip components update <id>` | `components_update` | `PUT /v1/components/{id}` | Replace a Component's spec (send the version read, for a conflict check). Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret |
+| `serendip components update <id>` | `components_update` | `PUT /v1/components/{id}` | Replace a Component's spec (send the version read, for a conflict check). Secret variables are spec.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824}]. Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica |
 | `serendip cost nodes` | `cost_nodes` | `GET /v1/costs/nodes` | Each node's capacity, allocatable, overcommitment and reconciled lines over a period, and its cost: hardware, other, electricity by source (with the estimate for comparison), observed, unobserved and no-running-node. Read at / only |
 | `serendip cost expense create` | — | `POST /v1/expenses` | Create an Expense |
 | `serendip cost expense delete <id>` | — | `DELETE /v1/expenses/{id}` | Delete an Expense. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
@@ -652,7 +733,7 @@ tools.
 | `serendip cost settings set` | — | `PUT /v1/insights/settings` | Set the insights settings from a document. A field left out is its default. The currency can't change while any Expense or Budget exists. Only an Owner at / |
 | `serendip cost show` | `cost_analysis` | `GET /v1/costs` | Cost analysis for a scope and period: units (core-hours, GiB-hours) always, money where expenses price it, each figure labelled, with coverage, the CPU/memory allocation policy and daily points. At / it adds the platform, unattributed, idle, unobserved-hours, shared and no-running-node lines and the expense categories; below / only the scope's own Deployments |
 | `serendip deliveries --application <id>` | `delivery_records` | `GET /v1/deliveries` | One Application's delivery records requested in a period: kind, release, Build, outcome and its times, and whether each is counted (rollbacks, redeploys and deploys rebuilt from the audit log aren't) |
-| `serendip deployments create` | `deployments_create` | `POST /v1/deployments` | Create a Deployment. Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments |
+| `serendip deployments create` | `deployments_create` | `POST /v1/deployments` | Create a Deployment. Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here |
 | `serendip deployments delete <id>` | `deployments_delete` | `DELETE /v1/deployments/{id}` | Delete a Deployment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip deployments events <id>` | `deployments_events` | `GET /v1/deployments/{id}/events` | Recent platform events about what a Deployment runs as, newest first |
 | `serendip deployments get <id>` | `deployments_get` | `GET /v1/deployments/{id}` | Get one Deployment |
@@ -660,7 +741,7 @@ tools.
 | `serendip deployments logs <id>` | `deployments_logs` | `GET /v1/deployments/{id}/logs` | Recent log lines from a Deployment's running instances, oldest first. Logs can hold sensitive data, so they need their own permission |
 | `serendip deployments promote <id>` | `deployments_promote` | `POST /v1/deployments/{id}/promote` | Run the release a Deployment runs now in the next Environment of the Project's pipeline. The target keeps its own overrides |
 | `serendip deployments runtime <id>` | `deployments_runtime` | `GET /v1/deployments/{id}/runtime` | What a Deployment runs as on the platform: its objects with their health, then each running instance |
-| `serendip deployments update <id>` | `deployments_update` | `PUT /v1/deployments/{id}` | Replace a Deployment's spec (send the version read, for a conflict check). Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments |
+| `serendip deployments update <id>` | `deployments_update` | `PUT /v1/deployments/{id}` | Replace a Deployment's spec (send the version read, for a conflict check). Secret variables are spec.overrides.secretEnv: [{"env": NAME, "secret": a Secret ID, "key": a key of its value}]; naming a Secret needs reading its value. Secret files are spec.overrides.secretFiles: {"mountPath": a directory, "files": [{"name": a file name, "secret": a Secret ID, "key": a key of its value}]}, read by each Deployment's own identity, which needs Secrets User on the Secret. spec.identity {"type": "SystemAssigned" or "None"} gives the Deployment its own workload identity; status.identity.principalId names it in role assignments. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here |
 | `serendip environments create` | — | `POST /v1/environments` | Create an Environment |
 | `serendip environments delete <id>` | — | `DELETE /v1/environments/{id}` | Delete an Environment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip environments get <id>` | — | `GET /v1/environments/{id}` | Get one Environment |
@@ -724,7 +805,7 @@ tools.
 | `serendip node get <id>` | — | `GET /v1/nodes/{id}` | Get one Node |
 | `serendip node list` | — | `GET /v1/nodes` | List nodes the caller may read |
 | `serendip node reject-join <id>` | — | `POST /v1/nodes/{id}/rejectJoin` | Turn down a machine's join request: nothing is installed on it, its agent's credential is refused, and a pending join approval is rejected with it. Only an Owner at / |
-| `serendip node remove <id>` | — | `POST /v1/approvals` | Take a Node out of the cluster and uninstall the cluster from its machine. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides |
+| `serendip node remove <id>` | — | `POST /v1/approvals` | Take a Node out of the cluster and uninstall the cluster from its machine. Copies of replicated volumes are made on other Nodes first. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides |
 | `serendip node revoke-credential <id>` | — | `POST /v1/nodes/{id}/revokeCredential` | Revoke a Node's agent credential: its agent's next call is refused. Only an Owner at / |
 | `serendip node uncordon <id>` | — | `POST /v1/nodes/{id}/uncordon` | Uncordon a joined Node: pods may land on it again. Only an Owner at / |
 | `serendip node update <id>` | — | `PUT /v1/nodes/{id}` | Replace a Node's spec (send the version read, for a conflict check) |
@@ -799,10 +880,11 @@ tools.
 | `serendip templates list` | `templates_list` | `GET /v1/templates` | List templates the caller may read |
 | `serendip templates preview <id>` | `template_preview` | `POST /v1/templates/{id}/preview` | What creating from a template would make, without making it, or every problem with the request at once. IDs it would assign show as new:<Kind>/<name> |
 | `serendip templates update <id>` | `templates_update` | `PUT /v1/templates/{id}` | Replace a Template's spec (send the version read, for a conflict check) |
-| `serendip volumes create` | — | `POST /v1/volumes` | Create a Volume |
-| `serendip volumes delete <id>` | — | `DELETE /v1/volumes/{id}` | Delete a Volume. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
+| `serendip volumes create` | — | `POST /v1/volumes` | Create a Volume. An app's volume isn't made here: declare it on the Component |
+| `serendip volumes delete <id>` | — | `DELETE /v1/volumes/{id}` | Delete a Volume. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request. Its data goes with it; its backups stay. Refused while a Deployment uses it |
 | `serendip volumes get <id>` | — | `GET /v1/volumes/{id}` | Get one Volume |
-| `serendip volumes list` | — | `GET /v1/volumes` | List volumes the caller may read |
+| `serendip volumes list` | — | `GET /v1/volumes` | List volumes the caller may read: an app's say which Deployment uses them, the node that holds the data and the last backup. One no Deployment uses keeps its data until it's deleted |
+| `serendip volumes restore <id>` | — | `POST /v1/approvals` | Replace a volume's data with a backup's (`--recoveryPoint`). The app keeps running on its old data until the whole backup is copied and checked; then it restarts with the backup's files, and what was written since the backup is lost. Recorded as an Approval; decided at once when your role allows it, otherwise a person decides. An assistant asks with approvals_request |
 | `serendip volumes update <id>` | — | `PUT /v1/volumes/{id}` | Replace a Volume's spec (send the version read, for a conflict check) |
 
 | Route | Not on | Why |

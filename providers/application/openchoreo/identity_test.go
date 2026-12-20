@@ -72,8 +72,24 @@ func TestComponentType_IdentityUnsetRendersTodaysPod(t *testing.T) {
 		omitted(pod, k)
 	}
 	omitted(pod, "automountServiceAccountToken")
-	omitted(pod, "volumes")
-	omitted(container, "volumeMounts")
+	// Spec 032 wraps these two and adds the strategy: with neither an
+	// identity nor a volume they render nothing too.
+	for where, key := range map[*map[string]any]string{&pod: "volumes", &container: "volumeMounts"} {
+		v, _ := (*where)[key].(string)
+		if !strings.HasPrefix(v, "${("+idOn+" || "+volOn+") ? ("+idOn+" ? (") || !strings.HasSuffix(v, " : oc_omit()}") {
+			t.Errorf("%s = %q, want it omitted without an identity or a volume", key, v)
+		}
+		delete(*where, key)
+	}
+	depl := tpl["spec"].(map[string]any)
+	if want := `${size(environmentConfigs.serendipVolumes) > 0 ? dyn({"type": "Recreate"}) : oc_omit()}`; depl["strategy"] != want {
+		t.Errorf("strategy = %q, want %q", depl["strategy"], want)
+	}
+	delete(depl, "strategy")
+	if want := `${environmentConfigs.serendipVolumeGroup > 0 ? dyn({"fsGroup": environmentConfigs.serendipVolumeGroup, "fsGroupChangePolicy": "OnRootMismatch"}) : oc_omit()}`; pod["securityContext"] != want {
+		t.Errorf("securityContext = %q, want %q", pod["securityContext"], want)
+	}
+	delete(pod, "securityContext")
 	replaced(container, "env", "${dyn(dependencies.toContainerEnvs()) + ("+idOn+" ? "+idConfig+".env : [])}", "${dependencies.toContainerEnvs()}")
 	// The selector labels win over the capability's.
 	replaced(podTpl["metadata"].(map[string]any), "labels", "${"+idOn+" ? oc_merge("+idConfig+".labels, metadata.podSelectors) : metadata.podSelectors}", "${metadata.podSelectors}")

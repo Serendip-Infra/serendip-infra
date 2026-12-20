@@ -349,3 +349,58 @@ func TestSample_SkipsUnreadableObjects(t *testing.T) {
 		t.Errorf("Claims = %+v, want %+v", got.Claims, wantClaims)
 	}
 }
+
+// An app's volume has a claim without the platform's labels (spec 032), so
+// it's the Deployment's whose pods mount it.
+func TestSample_AppVolumeIsItsMountersDeployment(t *testing.T) {
+	const dp = "dp-app-env"
+	mounting := func(name, node, phase string, labels map[string]string, claim string) kubernetes.Object {
+		return obj(kubernetes.ObjectMeta{Name: name, Namespace: dp, Labels: labels},
+			map[string]any{"nodeName": node, "containers": []sampledContainer{ctr("100m", "64Mi")},
+				"volumes": []any{map[string]any{"name": "cfg"},
+					map[string]any{"name": "vol-data", "persistentVolumeClaim": map[string]any{"claimName": claim}}}},
+			map[string]any{"phase": phase})
+	}
+	web, api := platformLabels("comp-web", "env-dev"), platformLabels("comp-api", "env-dev")
+	volume := map[string]string{"serendip.dev/volume-id": "v"}
+	lists := map[string][]kubernetes.Object{
+		"/api/v1/nodes": {node("n1", "uid-n1", "4", "8Gi")},
+		"/api/v1/pods": {
+			mounting("web-1", "n1", "Running", web, "data"),
+			mounting("backup-1", "n1", "Running", nil, "data"), // a backup's Job
+			mounting("web-2", "", "Pending", web, "waiting"),
+			mounting("web-old", "n1", "Succeeded", web, "finished"),
+			mounting("web-3", "n1", "Running", web, "both"),
+			mounting("api-1", "n1", "Running", api, "both"),
+			mounting("web-4", "n1", "Running", web, "both"),
+		},
+		"/api/v1/persistentvolumeclaims": {
+			claim(dp, "data", "uid-1-mounted", "", "1Gi", volume),
+			claim("dp-other", "data", "uid-2-same-name", "", "1Gi", volume),
+			claim(dp, "waiting", "uid-3-pending", "", "1Gi", volume),
+			claim(dp, "finished", "uid-4-finished", "", "1Gi", volume),
+			claim(dp, "both", "uid-5-both", "", "1Gi", volume),
+			claim(dp, "kept", "uid-6-unattached", "", "1Gi", volume),
+		},
+		"/api/v1/persistentvolumes": {},
+	}
+	deps := []resource.Deployment{deployment("dep-web", "comp-web", "env-dev"), deployment("dep-api", "comp-api", "env-dev")}
+	s := NewSampler(newTestKubeClient(t, listHandler(t, lists)),
+		func(context.Context) ([]resource.Deployment, error) { return deps, nil }, nil)
+
+	got, err := s.Sample(context.Background())
+	if err != nil {
+		t.Fatalf("Sample() = %v", err)
+	}
+	want := map[string]string{
+		"uid-1-mounted": "dep-web", "uid-2-same-name": cost.HolderUnattributed, "uid-3-pending": "dep-web",
+		"uid-4-finished": cost.HolderUnattributed, "uid-5-both": cost.HolderUnattributed, "uid-6-unattached": cost.HolderUnattributed,
+	}
+	holders := map[string]string{}
+	for _, c := range got.Claims {
+		holders[c.UID] = c.Holder
+	}
+	if !reflect.DeepEqual(holders, want) {
+		t.Errorf("holders = %v, want %v", holders, want)
+	}
+}

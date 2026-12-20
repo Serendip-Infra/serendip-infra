@@ -97,8 +97,29 @@ export interface ComponentSpec {
   secretEnv?: ComponentSecretEnv[];
   /** Secrets' keys mounted as files (spec 036): names only, never a value. */
   secretFiles?: SecretFiles;
+  /** Storage its files are kept in (spec 032): each Environment gets its own Volume. */
+  volumes?: ComponentVolume[];
   dependencies?: ComponentDependency[];
   createdFrom?: TemplateOrigin;
+}
+
+/** Where a volume's data is kept: on one node, or 2 copies on different nodes (the replicatedstorage package). */
+export type VolumeStorage = "local" | "replicated";
+
+/** Storage a Component keeps its files in (spec 032, core/resource ComponentVolume). */
+export interface ComponentVolume {
+  name: string;
+  mountPath: string;
+  sizeBytes: number;
+  /** Absent: local. */
+  storage?: VolumeStorage;
+}
+
+/** One Environment's own size or storage for a declared volume. */
+export interface VolumeOverride {
+  name: string;
+  sizeBytes?: number;
+  storage?: VolumeStorage;
 }
 
 /** One key of a Secret's value mounted as a file (spec 036, core/resource SecretFile). */
@@ -171,6 +192,8 @@ export interface NodeReport {
   clusterInstalled?: boolean;
   controlPlaneInstance?: string;
   reachesPrimary?: Record<string, boolean>;
+  /** Set up for the replicated storage package; absent from an older agent. */
+  replicatedStorage?: "prepared" | "notPrepared";
   agentVersion?: string;
 }
 export interface CompatibilityFinding {
@@ -233,7 +256,7 @@ export interface InvitationCreated {
   commandNote?: string;
 }
 
-export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck" | "claimDefinitions" | "disableBundledIngress";
+export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck" | "claimDefinitions" | "disableBundledIngress" | "prepareReplicatedStorage";
 export type PlanPhase = "Proposed" | "Approved" | "Running" | "Succeeded" | "Failed" | "Superseded";
 export interface PlanStep {
   n: number;
@@ -244,7 +267,7 @@ export interface PlanStep {
   check: string;
 }
 export interface TopologyPlanSpec {
-  goal: "ha" | "oddMembers" | "removeBundledIngress";
+  goal: "ha" | "oddMembers" | "removeBundledIngress" | "prepareReplicatedStorage";
   steps: PlanStep[];
   inventoryVersion: string;
 }
@@ -408,7 +431,7 @@ export interface GroupsView {
 
 export type ApprovalPhase = "Pending" | "Approved" | "Rejected" | "Expired" | "Executed" | "Failed";
 
-export type ApprovalVerb = "delete" | "join" | "drain" | "remove" | "apply";
+export type ApprovalVerb = "delete" | "join" | "drain" | "remove" | "apply" | "restore";
 
 export interface ApprovalAction {
   verb: ApprovalVerb;
@@ -419,6 +442,8 @@ export interface ApprovalAction {
   address?: string;
   /** A remove's: the local volumes whose data the requester accepts losing. */
   acknowledgeVolumes?: string[];
+  /** A restore's: the backup whose files replace the volume's. */
+  recoveryPoint?: string;
 }
 
 /** A node verb's or plan apply's effect, as of the request (spec 031). */
@@ -428,8 +453,31 @@ export interface ApprovalPreview {
   faultTolerance?: number;
   pods?: string[];
   volumes?: string[];
+  /** The apps' volumes whose data is only on the Node (spec 032). One the caller may not read has only its volume. */
+  appVolumes?: ApprovalVolume[];
+  /** The backup a restore uses, and what it does to the volume (spec 032). */
+  restore?: {
+    recoveryPoint: { id: string; name?: string };
+    takenAt?: string;
+    sizeBytes?: number;
+    files?: number;
+    consistent?: boolean;
+    otherVolume?: boolean;
+    restartsApp?: boolean;
+    lastBackup?: string;
+  };
   steps?: number;
   unknown?: string[];
+}
+
+/** An app's volume a drain or remove affects: volume is the cluster's name for its storage. */
+export interface ApprovalVolume {
+  id?: string;
+  volume: string;
+  name?: string;
+  component?: { id: string; name?: string };
+  environment?: { id: string; name?: string };
+  lastBackup?: string;
 }
 
 export interface ApprovalSpec {
@@ -548,6 +596,8 @@ export interface DeploymentOverrides {
   secretEnv?: ComponentSecretEnv[];
   /** Replaces or adds the Component's secret files by name, and may move their directory (spec 036). */
   secretFiles?: SecretFiles;
+  /** Other sizes for the Component's volumes in this Environment (spec 032). */
+  volumes?: VolumeOverride[];
   config?: Record<string, unknown>;
   traits?: Record<string, Record<string, unknown>>;
 }
@@ -588,6 +638,166 @@ export interface SecretsStatus {
 }
 
 export type Deployment = Resource<DeploymentSpec, DeploymentStatus>;
+
+// Volumes and their backups (spec 032): core/resource storage.go,
+// backup.go, backuppolicy.go, recoverypoint.go and restore.go.
+
+export interface VolumeSpec {
+  sizeBytes: number;
+  /** The three are the server's, together; absent on a Volume made on its own (spec 007). */
+  component?: string;
+  environment?: string;
+  name?: string;
+  /** Absent: local. */
+  storage?: VolumeStorage;
+}
+
+export type RestorePhase = "Queued" | "Filling" | "Starting" | "Succeeded" | "Failed";
+
+/** The last restore into a Volume. Until switchedAt the Volume has the data it had. */
+export interface VolumeRestore {
+  id: string;
+  recoveryPoint: string;
+  approval?: string;
+  requestedBy?: ApprovalActor;
+  requestedAt: string;
+  phase: RestorePhase;
+  startedAt?: string;
+  switchedAt?: string;
+  appReadyAt?: string;
+  finishedAt?: string;
+  settled?: boolean;
+}
+
+export interface VolumeStatus extends BaseStatus {
+  claim?: string;
+  /** The Deployment using it; absent means unattached. */
+  attachedTo?: string;
+  nodes?: string[];
+  /** How many machines hold the data. Never about backups. */
+  protection?: { copies: number; wanted?: number };
+  /** false: files can grow past the size. */
+  sizeEnforced?: boolean;
+  expandable?: boolean;
+  usage?: { bytes: number; measuredAt: string };
+  lastBackup?: string;
+  restore?: VolumeRestore;
+}
+export type Volume = Resource<VolumeSpec, VolumeStatus>;
+
+export interface BackupVaultSpec {
+  endpoint: string;
+  bucket: string;
+  prefix?: string;
+  region?: string;
+  caCertificate?: string;
+  /** IDs of Secrets, never values. */
+  accessKeySecretId: string;
+  secretKeySecretId: string;
+  encryptionKeySecretId?: string;
+}
+export interface BackupVaultStatus extends BaseStatus {
+  lastVerified?: string;
+  /** No backup starts until a person shows they saved the key. */
+  keyConfirmed: boolean;
+  keyConfirmation?: { at: string; by: string };
+  /** The last search of the vault; only for who may search. */
+  search?: VaultSearch;
+}
+export interface VaultSearch {
+  project?: string;
+  requestedAt: string;
+  phase: "Queued" | "Running" | "Succeeded" | "Failed";
+  finishedAt?: string;
+  reason?: string;
+  message?: string;
+  found?: FoundVolume[];
+  skipped?: number;
+  settled?: boolean;
+}
+export interface FoundVolume {
+  /** The ID its backups are under in the vault. */
+  volume: string;
+  source?: BackupSource;
+  backups: number;
+  /** How many of them this Serendip has a record of. */
+  recorded: number;
+  oldest?: string;
+  newest?: string;
+  reason?: string;
+  message?: string;
+}
+/** Where a backup came from, by the names things had then. */
+export interface BackupSource {
+  project?: string;
+  application?: string;
+  component?: string;
+  environment?: string;
+  volume?: string;
+  mountPath?: string;
+  volumeSizeBytes?: number;
+}
+export type BackupVault = Resource<BackupVaultSpec, BackupVaultStatus>;
+
+/** POST /v1/backupvaults/{id}/key: the only answer that holds the key. */
+export interface BackupKeyCreated {
+  vault: BackupVault;
+  key: string;
+}
+
+export type BackupConsistency = "stop" | "live";
+
+export interface BackupSchedule {
+  frequency: "daily" | "weekly";
+  weekday?: string;
+  /** Local time, "02:30". */
+  at: string;
+  timeZone: string;
+}
+export interface BackupPolicySpec {
+  vault: string;
+  schedule: BackupSchedule;
+  keep: number;
+  consistency: BackupConsistency;
+  /** Absent: true. */
+  enabled?: boolean;
+}
+export interface BackupPolicyStatus extends BaseStatus {
+  savedBy?: ApprovalActor;
+  lastDue?: string;
+  missedAt?: string;
+  nextRun?: string;
+}
+export type BackupPolicy = Resource<BackupPolicySpec, BackupPolicyStatus>;
+
+export interface RecoveryPointSpec {
+  volume: string;
+  vault: string;
+  consistency: BackupConsistency;
+  component?: string;
+  environment?: string;
+  volumeName?: string;
+  /** The policy that made it; absent for one a person asked for. */
+  policy?: string;
+}
+export interface RecoveryPointStatus extends BaseStatus {
+  phase?: "Queued" | "Stopping" | "Running" | "Succeeded" | "Failed";
+  startedAt?: string;
+  finishedAt?: string;
+  sizeBytes?: number;
+  files?: number;
+  addedBytes?: number;
+  consistent?: boolean;
+  /** The app's outage, for a backup that stopped it. */
+  stoppedAt?: string;
+  startedAgainAt?: string;
+  stopApproval?: string;
+  requestedBy?: ApprovalActor;
+  source?: BackupSource;
+  /** When a search found it in its vault; absent for one made here. */
+  foundAt?: string;
+}
+export type RecoveryPoint = Resource<RecoveryPointSpec, RecoveryPointStatus>;
 
 /** GET /v1/deployments/{id}/runtime */
 export interface RuntimeObject {
@@ -697,10 +907,26 @@ export interface Package {
   /** An installed package's current disk use (spec 023), or why it couldn't be read. */
   usage?: DiskUsage;
   usageError?: string;
+  /** What a storage package can hold (spec 032), installed or not, or why it couldn't be read. */
+  storage?: StorageSpace;
+  storageError?: string;
   /** What uses it now, for a package whose removal waits for them (spec 036); [] when nothing does. */
   users?: PackageUser[];
   /** For a package that takes settings, those in effect. PUT /v1/packages/{name} changes them. */
   settings?: Record<string, unknown>;
+}
+
+/** What a storage package can hold, always after replication (core/reconcile StorageSpace). */
+export interface StorageSpace {
+  copies: number;
+  usableBytes: number;
+  freeBytes: number;
+  largestVolumeBytes: number;
+  /** The package isn't installed: this is what it would get. */
+  estimate?: boolean;
+  /** What about the nodes is below the recommended hardware. */
+  warnings?: string[];
+  readAt: string;
 }
 
 /** One user of a package (core/reconcile PackageUser). */
@@ -942,7 +1168,7 @@ export interface CountCondition {
   windowMinutes: number;
 }
 export interface AlertCondition {
-  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors" | "nodeHealth";
+  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors" | "nodeHealth" | "backupHealth";
   metric?: MetricCondition;
   restarts?: CountCondition;
   logMatch?: CountCondition & { text: string };
@@ -954,6 +1180,8 @@ export interface AlertCondition {
   traceErrors?: CountCondition;
   /** Spec 031: a Node (or, with no nodeId, every joined Node) unhealthy for forMinutes. */
   nodeHealth?: { nodeId?: string; forMinutes: number };
+  /** Spec 032: a volume's last backup failed or is overdue; with no volume, any of the app's. */
+  backupHealth?: { volume?: string };
 }
 
 export interface AlertRuleSpec {

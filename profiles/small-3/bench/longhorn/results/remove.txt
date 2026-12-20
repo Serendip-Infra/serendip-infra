@@ -1,0 +1,12 @@
+phase Removed
+Joined True Joined | the cluster shows small3-3 Ready as a control-plane member (plan ha for small3-3)
+Removed True Removed | it left the cluster; its credential is revoked
+Drained True Drained | every pod that could leave has left
+NAME                                                         STATUS   ROLES                AGE     VERSION
+small3-1   Ready    control-plane,etcd   4h43m   v1.36.4+k3s1
+small3-2   Ready    control-plane,etcd   4h23m   v1.36.4+k3s1
+pvc-64ed11d7-063a-4970-a80f-676b492ca5ae   attached   healthy   small3-1
+pvc-9306a636-435a-4439-b045-37c3401bc322   attached   healthy   small3-2
+pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359   attached   healthy   small3-1
+{"event": "start", "last": 62856, "bad": [], "node": "small3-3", "t": 1797676069.31, "acked": 62856, "verdict": "ok"}
+{"event": "start", "last": 88693, "bad": [], "node": "small3-2", "t": 1797677733.98, "acked": 88693, "verdict": "ok"}

@@ -387,7 +387,7 @@ func TestBindingConfig(t *testing.T) {
 		{"reserved without a version", map[string]any{secretEnvProperty: "x"}, "", nil},
 		{"reserved replaced", map[string]any{secretEnvProperty: "x", "replicas": 2}, "v1", map[string]any{secretEnvProperty: ref, "replicas": 2}},
 	} {
-		got := bindingConfig(tc.config, testCompID, tc.version, nil)
+		got := bindingConfig(tc.config, testCompID, tc.version, nil, nil)
 		if !jsonEqual(mustJSON(got), mustJSON(tc.want)) || (got == nil) != (tc.want == nil) {
 			t.Errorf("%s: bindingConfig = %v, want %v", tc.name, got, tc.want)
 		}

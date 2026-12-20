@@ -132,7 +132,8 @@ Subcommands: `discover`, `register`, `bootstrap` (specs 004, 005, 025,
 - **Operations** (`agent/ops/`, a fixed set): `adopt`, `issueJoinToken`,
   `readServerToken`, `joinWorker`, `joinServer`, `backupDatastore`,
   `convertDatastore`, `restartCluster`, `leave`, and since spec 037
-  `disableBundledIngress`. Each is idempotent where it can be; one
+  `disableBundledIngress`, and since spec 032 `prepareReplicatedStorage`.
+  Each is idempotent where it can be; one
   claimed before a crash is verified on the next start, never run again
   blindly. Both joins carry the primary's reported settings
   (`settings`): a server join takes them as flags; either join on a
@@ -149,6 +150,17 @@ Subcommands: `discover`, `register`, `bootstrap` (specs 004, 005, 025,
   Node's reported settings follow the latest `adopt` or
   `disableBundledIngress` result, so drift checks and a later server
   join see `disable=traefik`.
+- **`prepareReplicatedStorage`** (spec 032, a step of the plan with the
+  same name): sets any node up for the replicated storage package. It loads
+  `iscsi_tcp` (now and through `/etc/modules-load.d/60-serendip-storage.conf`),
+  starts `iscsid` now and at every boot, and gives `multipathd` an exception in
+  `/etc/multipath/conf.d/60-serendip-storage.conf`. The exception names only
+  the storage's own devices (vendor `IET`, product `VIRTUAL-DISK`), so a
+  machine's real multipath disks keep working. Each part is changed only where
+  it isn't as needed: a second run changes nothing, and the result says so. It
+  doesn't install packages: without `open-iscsi` it fails before touching
+  anything, and names the command. The agent's report says whether the machine
+  is prepared (`replicatedStorage`), from a few small files on each heartbeat.
 - **Consent.** In `run` the consent for a host change is the executed
   Approval (or approved plan step) that created the operation; the agent
   never invents one and runs no free-form command (RP-175). The manual

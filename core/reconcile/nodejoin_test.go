@@ -45,6 +45,7 @@ type joinFixture struct {
 	logs    []string
 	// volumes are the bound local volumes on each Node, by Node ID.
 	volumes map[string][]string
+	join    reconcile.NodeJoin
 }
 
 func newJoinFixture(t *testing.T) *joinFixture {
@@ -61,7 +62,9 @@ func newJoinFixture(t *testing.T) *joinFixture {
 	f := &joinFixture{t: t, ctx: audit.WithActor(ctx, reconcile.ActorName), db: db, ns: sqlite.NewNodeStores(db, nil),
 		cluster: &fakeNodeCluster{}, hb: reconcile.NewNodeHeartbeats(), now: time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC),
 		tokens: map[string]bool{}, volumes: map[string][]string{}}
-	localVolumes := func(_ context.Context, id string) ([]string, error) { return f.volumes[id], nil }
+	localVolumes := func(_ context.Context, id string) ([]reconcile.VolumeRef, error) {
+		return volumeRefs(f.volumes[id]...), nil
+	}
 	f.approvals = sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval)
 	clock := func() time.Time { return f.now }
 	exists := func(ctx context.Context, kind resource.Kind, id string) (bool, error) {
@@ -76,28 +79,35 @@ func newJoinFixture(t *testing.T) *joinFixture {
 	opsFor := func(ctx context.Context, id string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return sqlite.NodeOperationsFor(ctx, db, id, phases...)
 	}
+	f.join = reconcile.NodeJoin{
+		Approvals: f.approvals,
+		ApprovalsFor: func(ctx context.Context, id string) ([]resource.Approval, error) {
+			return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{TargetID: id})
+		},
+		RevokeCredential: func(_ context.Context, id string) (bool, error) {
+			if slices.Contains(f.revoked, id) {
+				return false, nil
+			}
+			f.revoked = append(f.revoked, id)
+			return true, nil
+		},
+		InstanceID:     joinInstance,
+		Requirements:   topology.Requirements{MinKernel: "5.10"},
+		TokenHeld:      func(forNode string, _ resource.NodeOperationType) bool { return f.tokens[forNode] },
+		ClusterAPIPort: "6443",
+		LocalVolumes:   localVolumes,
+	}
 	f.nr = reconcile.NewNodeReconciler(f.ns.Nodes, f.ns.Operations, opsFor, f.cluster, f.hb).
 		WithClock(clock, f.now.Add(-time.Hour)).
 		WithLogf(func(format string, args ...any) { f.logs = append(f.logs, fmt.Sprintf(format, args...)) }).
-		WithJoin(reconcile.NodeJoin{
-			Approvals: f.approvals,
-			ApprovalsFor: func(ctx context.Context, id string) ([]resource.Approval, error) {
-				return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{TargetID: id})
-			},
-			RevokeCredential: func(_ context.Context, id string) (bool, error) {
-				if slices.Contains(f.revoked, id) {
-					return false, nil
-				}
-				f.revoked = append(f.revoked, id)
-				return true, nil
-			},
-			InstanceID:     joinInstance,
-			Requirements:   topology.Requirements{MinKernel: "5.10"},
-			TokenHeld:      func(forNode string, _ resource.NodeOperationType) bool { return f.tokens[forNode] },
-			ClusterAPIPort: "6443",
-			LocalVolumes:   localVolumes,
-		})
+		WithJoin(f.join)
 	return f
+}
+
+// withCopies gives the fixture a storage package that keeps copies.
+func (f *joinFixture) withCopies(c reconcile.VolumeCopies) {
+	f.join.Copies = c
+	f.nr.WithJoin(f.join)
 }
 
 // machineReport is a fresh Ubuntu machine on 10.0.0.0/24 that reaches the

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/agent/bootstrap"
 	"github.com/serendip-infra/serendip-infra/agent/client"
 	"github.com/serendip-infra/serendip-infra/agent/discover"
 )
@@ -25,6 +26,13 @@ const (
 	maxAddresses = 32
 	maxDNS       = 16
 	maxText      = 256
+)
+
+// Whether the machine is set up for replicated storage, as core/resource's
+// NodeReport names it.
+const (
+	storagePrepared    = "prepared"
+	storageNotPrepared = "notPrepared"
 )
 
 // freeDiskStep is the free disk's rounding: a report that changes with
@@ -78,6 +86,10 @@ func (m Machine) Report(ctx context.Context) client.Report {
 		free = func() int64 { return freeBytes(root) }
 	}
 	rep.FreeDiskBytes = free() / freeDiskStep * freeDiskStep
+	rep.ReplicatedStorage = storageNotPrepared
+	if len(bootstrap.StorageHostMissing(root)) == 0 {
+		rep.ReplicatedStorage = storagePrepared
+	}
 	if m.Instance != nil {
 		rep.ControlPlaneInstance = m.Instance(ctx)
 	}

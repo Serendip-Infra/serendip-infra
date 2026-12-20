@@ -135,6 +135,11 @@ no generic write or delete route.
   The rule reads `NodeGone` or `NotJoined` when there's nothing to
   watch. The delay adds up: 90 s of missed heartbeats (or the cluster's NotReady), the Node
   reconciler's 30 s requeue, then `forMinutes`, then the rule's interval.
+- **`backupHealth` (spec 032):** reads the `BackedUp` Condition of an app's
+  Volumes (`storage.md`), so it needs no package and works for an app that
+  isn't deployed. `{"volume": "data"}` watches one, `{}` all of them. The
+  value is how many have a failed or overdue backup, and it fires above 0.
+  With nothing backed up, the rule reads `NoData`.
 - **Retention:** resolved Alerts older than 30 days are removed hourly,
   at most 500 a pass, through one policy-decided Approval per rule
   (RP-071).
@@ -731,7 +736,8 @@ DORA's metric definitions.
   from the API server's watch cache (`resourceVersion=0`): K3s answered
   the same list through its datastore in 6–850 ms, the cache in 5 ms.
   The cache may trail by a moment, which a 5-minute sample doesn't
-  notice.
+  notice. An app's volume counts under the Deployment whose pods mount it
+  (spec 032); one that no app uses is unattributed.
 - **Measured on the L480** (T025,
   `profiles/edge-1/bench/results/2026-12-06-spec030-cost/`): one sample
   with 50 Deployments takes 73 ms CPU and 90 ms wall (median; RP-165);
@@ -960,16 +966,34 @@ soon:
 - **Drain** (`serendip node drain <id>`) and **remove** (`serendip node
   remove <id> [--acknowledgeVolumes NAME ...]`) are approval requests:
   an Owner's are decided at once, an AI agent's wait for a person. The
-  request's preview lists the pods, the volumes and what happens to the
+  request's preview lists the pods, the volumes (an app's with its
+  Component, Environment and last backup) and what happens to the
   control plane.
-- **Refused:** removing the primary; removing a node whose local
-  volumes aren't all acknowledged by name (their data is lost).
+- **Refused:** removing the primary; removing a node that has a volume's
+  only copy, until each is acknowledged by name (its data is lost). That's
+  every local volume, and a replicated one with no other usable copy now.
+- **Copies move first** (spec 032): with the replicated storage package, a
+  drain or removal makes the node's copies on other nodes before it asks any
+  pod to leave. `Drained` is `MovingCopies` meanwhile, with the volumes. It
+  takes as long as copies keep being made, up to 12 hours, and stops after 10
+  minutes without one.
+  - **`CopiesRemain`:** it stopped. The message says which volume has no
+    other copy, or what couldn't be moved. Bring back or add a node with
+    room, then ask again. Don't delete the storage package's pods.
+  - **The package's own helpers** (`csi-attacher`, `csi-provisioner`) are
+    restarted on another node by the drain, as their budgets allow no eviction
+    (RP-266).
+  - **With nowhere to go,** a copy stays if the volume has another whole one.
+    The volume then says "1 of 2" until a node can take the second.
 - **A drain** evicts for up to 10 minutes and ends with the node still
   cordoned; `Drained` False names the pods that wouldn't leave.
 - **A removal** drains, takes the node out of the cluster (a member
   leaves etcd with it), uninstalls K3s through its agent (and Cilium's
   leftovers), revokes its credential and ends `Removed`. The record stays
   for history; delete it afterwards like any resource.
+- **What stays on its disk:** `/var/lib/longhorn`, with any copies that
+  weren't moved (a dead machine's, or those acknowledged). Delete it by hand
+  before the machine is used for something else.
 - **Going down to one member:** a removal that leaves an even count of
   members makes the planner propose `PlanDown`. Remove members while
   both are up; the cluster stays on etcd at one member.
@@ -1135,8 +1159,8 @@ The primary runs `serendipd`, its store and the platform services
 
 - **API:** `/v1/nodes` (with `/cordon`, `/uncordon`, `/rejectJoin`,
   `/revokeCredential`), `/v1/joininvitations` (and `/revoke`),
-  `/v1/topologyplans` (the HA, `PlanDown` and `removeBundledIngress`
-  plans), `GET /v1/availability`, and `POST /v1/approvals`
+  `/v1/topologyplans` (the HA, `PlanDown`, `removeBundledIngress` and
+  `prepareReplicatedStorage` plans), `GET /v1/availability`, and `POST /v1/approvals`
   with the verbs `join`, `drain`, `remove`, `apply`. Authorization:
   `authorization.md` (spec 031 rows).
 - **CLI and MCP:** `docs/cli-and-mcp.md` (`serendip node …`, `serendip
@@ -1146,6 +1170,48 @@ The primary runs `serendipd`, its store and the platform services
 - **Console:** Platform › Nodes (join requests, machines, availability,
   invitations, plans), a Node's and a plan's pages, and the node verbs
   on Approvals.
+
+## Restoring onto a new cluster (spec 032)
+
+For when the cluster is lost, with Serendip's own data. You need three
+things, so keep them somewhere else than on the cluster:
+
+- where the vault is: its endpoint, bucket, prefix and region
+- the store's access key and secret key
+- the vault's encryption key, which was shown once. **Without it the backups
+  can't be read, by anyone**
+
+A backup holds an app's files and the names of what they belonged to. It
+doesn't hold the app's settings, its image or its Secrets' values.
+
+1. Install Serendip on the new cluster.
+2. Make three Secrets, with the two store keys and the encryption key as
+   their values. Writing a value takes the role Secrets Officer.
+3. Make a vault with the same endpoint, bucket, prefix and region, that
+   names them (`encryptionKeySecretId` is the encryption key's). Then confirm
+   the key: `serendip backup vault confirm-key <vault> --lastCharacters …`
+4. Look: `serendip backup vault search <vault>`, then `serendip backup vault
+   get <vault>`. `status.search` lists each volume by the names it had, with
+   its backups. `WrongKey` means the key isn't the one they were made with.
+5. Make the Project, Environment, app and Component, with the same volume
+   name and path. The other names may differ. **Don't deploy it yet:** a
+   deployed app gets a new, empty volume.
+6. Record the backups in the Project: `serendip backup vault search <vault>
+   --project <project>`. Leave out other apps' with `--volumes`, since
+   everyone who may read the Project sees what's recorded there.
+7. Restore: `serendip backup restore <backup> --component <component>
+   --environment <environment>`. The volume is filled, then the app deployed
+   there starts on it. You can deploy at once: the app waits for its files.
+8. Make the backup policies again. They aren't in the vault.
+
+In the console, steps 4 and 6 are on the vault's page, under "What's in the
+vault".
+
+**Only one Serendip may use a vault's prefix at a time.** Before you use it
+from a new install, be sure the old one is gone for good. If it may come
+back, give the new one another prefix for its own backups (RP-256).
+
+Checked on kind (`specs/032-storage/testdata/t014-live.py`).
 
 ## SLOs and error budgets
 

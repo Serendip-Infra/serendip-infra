@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -83,6 +84,9 @@ func newApprovalFixture(t *testing.T) *approvalFixture {
 		if json.Unmarshal(ref.LastSpec, &spec) != nil || spec.Path == "" {
 			t.Errorf("cleaner got %s without its recorded path", ref.ID)
 		}
+		f.cleaned = append(f.cleaned, ref.ID)
+		return nil
+	}, resource.KindVolume: func(_ context.Context, ref resource.ApprovalRef) error {
 		f.cleaned = append(f.cleaned, ref.ID)
 		return nil
 	}}
@@ -429,5 +433,26 @@ func TestApprovalReconciler_InUseFails(t *testing.T) {
 	}
 	if !f.exists(resource.KindSecret, f.s1.Metadata.ID) || !f.exists(resource.KindOrganization, f.org.Metadata.ID) {
 		t.Error("an in-use delete removed something")
+	}
+}
+
+// Volumes are cleaned up last, wherever the delete recorded them: their
+// storage waits for their Deployments' pods.
+func TestApprovalReconciler_CleansVolumesLast(t *testing.T) {
+	f := newApprovalFixture(t)
+	secret := func(id string) resource.ApprovalRef {
+		return resource.ApprovalRef{Kind: resource.KindSecret, ID: id, LastSpec: json.RawMessage(`{"path":"web/x"}`)}
+	}
+	a := f.create(resource.ApprovalExecuted, []resource.ApprovalRef{
+		{Kind: resource.KindVolume, ID: "v1"}, secret("gone1"), {Kind: resource.KindVolume, ID: "v2"}, secret("gone2"),
+	}, time.Time{})
+	if err := f.reconcile(a); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"gone1", "gone2", "v1", "v2"}; !slices.Equal(f.cleaned, want) {
+		t.Errorf("cleaned %v, want %v", f.cleaned, want)
+	}
+	if c := condition(f.get(a), resource.ApprovalConditionVerified); c.Status != resource.ConditionTrue {
+		t.Errorf("Verified = %+v", c)
 	}
 }

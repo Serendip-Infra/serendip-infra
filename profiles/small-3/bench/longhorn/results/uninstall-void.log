@@ -1,0 +1,38 @@
+== 1. asked while in use
+false
+Error: 1 error occurred:
+	* job longhorn-uninstall failed: BackoffLimitExceeded
+
+
+job.batch/longhorn-uninstall   Failed   0/1   20s   20s
+pod/csi-attacher-7bf46bc8cc-hrz6c                       1/1   Running   0               69m
+pod/csi-provisioner-5d4f54d794-ptlqv                    1/1   Running   0               69m
+pod/csi-resizer-7685956859-k4x4f                        1/1   Running   0               4h3m
+pod/csi-snapshotter-6f6b8898f7-zqvlv                    1/1   Running   0               4h3m
+pod/engine-image-ei-4fd85ddc-bsl45                      1/1   Running   0               4h31m
+pod/engine-image-ei-4fd85ddc-xzljz                      1/1   Running   7 (78m ago)     4h31m
+pod/instance-manager-ba6292413eef74d4d333b2e1173d49ff   1/1   Running   0               4h31m
+pod/instance-manager-f8d5733c07fe63e7abb1d2ae527ec405   1/1   Running   0               77m
+pod/longhorn-csi-plugin-hvmn8                           3/3   Running   21 (78m ago)    4h31m
+pod/longhorn-csi-plugin-vd9xl                           3/3   Running   0               4h31m
+pod/longhorn-driver-deployer-74fc76bf86-pf2hj           1/1   Running   0               4h3m
+pod/longhorn-global-manager-668dcc7d8b-bgwfm            1/1   Running   0               4h3m
+pod/longhorn-global-manager-668dcc7d8b-grk2l            1/1   Running   0               21m
+pod/longhorn-global-manager-668dcc7d8b-s2rc7            1/1   Running   0               4h32m
+pod/longhorn-manager-f8jnf                              2/2   Running   15 (78m ago)    4h32m
+pod/longhorn-manager-vnxq4                              2/2   Running   1 (4h31m ago)   4h32m
+pod/longhorn-uninstall-9jc74                            0/1   Error     0               20s
+pod/longhorn-uninstall-k2ctl                            0/1   Error     0               6s
+Found 2 pods, using pod/longhorn-uninstall-9jc74
+W1219 11:15:54.379677       1 client_config.go:683] Neither --kubeconfig nor --master was specified.  Using the inClusterConfig.  This might not work.
+I1219 11:15:56.602289       1 shared_informer.go:381] "Waiting for caches to sync" controller="longhorn uninstall"
+I1219 11:15:56.677573       1 warnings.go:107] "Warning: v1 Endpoints is deprecated in v1.33+; use discovery.k8s.io/v1 EndpointSlice"
+I1219 11:15:56.803695       1 shared_informer.go:388] "Caches are synced" controller="longhorn uninstall"
+time="2026-12-19T11:15:56.804087408Z" level=fatal msg="cannot uninstall Longhorn because deleting-confirmation-flag is set to `false`. Please set it to `true` using Longhorn UI or kubectl -n longhorn-system edit settings.longhorn.io deleting-confirmation-flag " func=app.UninstallCmd.func1 file="uninstall.go:49"
+STATUS: uninstalling
+11:16:13 the writer still saves (after 0 s)
+pod "writer-7f4fb65cc5-g97k6" deleted from t002 namespace
+11:16:50 the writer read its data back (after 37 s)
+{"event": "start", "last": 108872, "bad": [], "node": "small3-2", "t": 1797679009.04, "acked": 108910, "verdict": "LOSS"}
+LOSS after a refused uninstall
+UNINSTALL-RC 1

@@ -73,6 +73,29 @@ type PackageUsage interface {
 	Usage(ctx context.Context) (DiskUsage, error)
 }
 
+// StorageSpace is what a package that keeps apps' volumes can hold, always
+// after replication and never raw (constitution 6).
+type StorageSpace struct {
+	// Copies of each volume, on different nodes.
+	Copies int `json:"copies"`
+	// UsableBytes is how much data fits in all, and FreeBytes how much more
+	// fits now. LargestVolumeBytes is the largest volume that can be made.
+	UsableBytes        int64 `json:"usableBytes"`
+	FreeBytes          int64 `json:"freeBytes"`
+	LargestVolumeBytes int64 `json:"largestVolumeBytes"`
+	// Estimate: the package isn't installed, so this is what it would get.
+	Estimate bool `json:"estimate,omitempty"`
+	// Warnings say what about the nodes is below the recommended hardware.
+	Warnings []string  `json:"warnings,omitempty"`
+	ReadAt   time.Time `json:"readAt"`
+}
+
+// PackageSpace is optional on a PackageInstaller whose package keeps apps'
+// volumes (spec 032): its space, installed or not.
+type PackageSpace interface {
+	Space(ctx context.Context) (StorageSpace, error)
+}
+
 // PackageSettings is optional on a PackageInstaller whose package takes
 // settings (specs/036 plan decision 6: the secret-files package's
 // refresh). Settings checks raw, a ProviderInstance's spec.settings (empty

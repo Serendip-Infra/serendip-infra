@@ -21,7 +21,9 @@ import (
 // Sampler reads what each node holds, for the cost collector (specs/030
 // plan decision 7). It maps pods and claims to Serendip Deployments by the
 // platform's component and environment labels (checked on 1.3.1, spec 030
-// T009), which carry the object names Serendip derives from its IDs.
+// T009), which carry the object names Serendip derives from its IDs. An
+// app's volume (spec 032) has no such labels on its claim: the pods that
+// mount it say whose it is.
 type Sampler struct {
 	client      *kubernetes.Client
 	deployments func(ctx context.Context) ([]resource.Deployment, error)
@@ -58,6 +60,7 @@ type (
 	}
 
 	sampledPodSpec struct {
+		podClaims
 		NodeName       string               `json:"nodeName"`
 		InitContainers []sampledContainer   `json:"initContainers"`
 		Containers     []sampledContainer   `json:"containers"`
@@ -181,6 +184,7 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 	}
 
 	sums := make([]map[string]cost.Quantities, len(out.Nodes))
+	mounted := map[string]string{} // a claim's namespace/name to its Deployment
 	for _, p := range pods {
 		var spec sampledPodSpec
 		if err := json.Unmarshal(orEmpty(p.Spec), &spec); err != nil {
@@ -194,8 +198,22 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 			skip(fmt.Errorf("decode pod %s/%s: %w", p.Metadata.Namespace, p.Metadata.Name, err))
 			continue
 		}
+		if st.Phase != "Pending" && st.Phase != "Running" {
+			continue
+		}
+		h := s.holder(holders, p.Metadata)
+		if h != cost.HolderPlatform && h != cost.HolderUnattributed {
+			for _, name := range spec.names() {
+				key := p.Metadata.Namespace + "/" + name
+				if other, ok := mounted[key]; ok && other != h {
+					mounted[key] = cost.HolderUnattributed // two Deployments': never guessed
+					continue
+				}
+				mounted[key] = h
+			}
+		}
 		i, ok := byName[spec.NodeName]
-		if spec.NodeName == "" || !ok || (st.Phase != "Pending" && st.Phase != "Running") {
+		if spec.NodeName == "" || !ok {
 			continue
 		}
 		req, err := effectiveRequest(spec)
@@ -206,7 +224,6 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 		if sums[i] == nil {
 			sums[i] = map[string]cost.Quantities{}
 		}
-		h := s.holder(holders, p.Metadata)
 		sums[i][h] = sums[i][h].Add(req)
 	}
 	for i, m := range sums {
@@ -244,8 +261,11 @@ func (s *Sampler) Sample(ctx context.Context) (reconcile.ClusterSample, error) {
 		if node == "" {
 			node = nodeUIDByHost[c.Metadata.Annotations[annotationSelectedNode]]
 		}
-		out.Claims = append(out.Claims, reconcile.ClaimSample{UID: c.Metadata.UID, NodeUID: node,
-			Holder: s.holder(holders, c.Metadata), Bytes: bytes})
+		h := s.holder(holders, c.Metadata)
+		if by, ok := mounted[c.Metadata.Namespace+"/"+c.Metadata.Name]; ok && h == cost.HolderUnattributed {
+			h = by
+		}
+		out.Claims = append(out.Claims, reconcile.ClaimSample{UID: c.Metadata.UID, NodeUID: node, Holder: h, Bytes: bytes})
 	}
 	slices.SortFunc(out.Claims, func(a, b reconcile.ClaimSample) int { return strings.Compare(a.UID, b.UID) })
 	return out, nil

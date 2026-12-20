@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -34,6 +35,49 @@ func TestLazy_NotReadyUntilSetThenDelegates(t *testing.T) {
 	l.set(f)
 	if bound, _, _, err := l.Ensure(context.Background(), resource.Volume{}); err != nil || !bound || f.ensured != 1 {
 		t.Errorf("Ensure after set = (%v, %v), calls %d; want delegated", bound, err, f.ensured)
+	}
+}
+
+// claimStorage is storage that makes and deletes apps' volumes.
+type claimStorage struct {
+	fakeStorage
+	asked, deleted []string
+}
+
+func (s *claimStorage) EnsureClaim(_ context.Context, c reconcile.Claim, _ bool) (reconcile.ClaimState, error) {
+	s.asked = append(s.asked, c.Name)
+	return reconcile.ClaimState{Exists: true}, nil
+}
+func (s *claimStorage) DeleteClaims(_ context.Context, id string) (bool, error) {
+	s.deleted = append(s.deleted, id)
+	return true, nil
+}
+func (s *claimStorage) DeleteClaim(_ context.Context, _, name string) (bool, error) {
+	s.deleted = append(s.deleted, name)
+	return true, nil
+}
+
+// A volume goes to the storage it's declared on, never to another because
+// that one isn't there. Deleting works without the package.
+func TestLazyStorage_RoutesClaims(t *testing.T) {
+	ctx := t.Context()
+	l, local, replicated := &lazyStorage{}, &claimStorage{}, &claimStorage{}
+	l.set(local)
+	on := reconcile.Claim{Name: "r", Storage: resource.StorageReplicated}
+	if _, err := l.EnsureClaim(ctx, on, true); !errors.Is(err, reconcile.ErrReplicatedNotReady) || len(local.asked) != 0 {
+		t.Fatalf("no package: %v, local asked %v", err, local.asked)
+	}
+	l.replicated.set(replicated)
+	for _, c := range []reconcile.Claim{on, {Name: "l", Storage: resource.StorageLocal}} {
+		if _, err := l.EnsureClaim(ctx, c, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(replicated.asked, []string{"r"}) || !slices.Equal(local.asked, []string{"l"}) {
+		t.Errorf("replicated asked %v, local %v", replicated.asked, local.asked)
+	}
+	if gone, err := l.DeleteClaims(ctx, "v"); err != nil || !gone || !slices.Equal(local.deleted, []string{"v"}) {
+		t.Errorf("DeleteClaims = %v, %v, %v", gone, err, local.deleted)
 	}
 }
 

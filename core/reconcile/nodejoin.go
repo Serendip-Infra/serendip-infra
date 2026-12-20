@@ -66,6 +66,9 @@ type NodeJoin struct {
 	// LocalVolumes is checked again when a removal starts (nodeleave.go).
 	// Nil refuses every removal, as in NodeVerbs.
 	LocalVolumes LocalVolumesFunc
+	// Copies is the storage package that keeps volumes' copies on several
+	// machines; nil: none.
+	Copies VolumeCopies
 }
 
 // WithJoin turns the join and leave flows on.

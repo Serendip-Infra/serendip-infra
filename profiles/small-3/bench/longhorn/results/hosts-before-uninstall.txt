@@ -1,0 +1,59 @@
+== small3-1
+12G	/var/lib/longhorn
+0	/dev/longhorn
+4.0K	/var/lib/kubelet/plugins/driver.longhorn.io
+9.0G	/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io
+0	/var/lib/kubelet/plugins_registry/driver.longhorn.io-reg.sock
+28K	/etc/iscsi/nodes
+8.0K	/etc/cni/net.d
+/var/lib/longhorn
+/var/lib/longhorn/replicas
+/var/lib/longhorn/replicas/pvc-64ed11d7-063a-4970-a80f-676b492ca5ae-91b045b0
+/var/lib/longhorn/replicas/pvc-9306a636-435a-4439-b045-37c3401bc322-12ed67a3
+/var/lib/longhorn/replicas/pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359-727fb4c4
+/var/lib/longhorn/metadata
+/var/lib/longhorn/unix-domain-socket
+/var/lib/longhorn/engine-binaries
+/var/lib/longhorn/engine-binaries/docker.io-longhornio-longhorn-engine-v1.13.1
+/var/lib/longhorn/logs
+/var/lib/longhorn/longhorn-disk.cfg
+tcp: [1] 10.42.0.4:3260,1 iqn.2019-10.io.longhorn:pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359 (non-flash)
+tcp: [2] 10.42.0.4:3260,1 iqn.2019-10.io.longhorn:pvc-64ed11d7-063a-4970-a80f-676b492ca5ae (non-flash)
+iscsi_tcp              24576  4
+== small3-2
+12G	/var/lib/longhorn
+0	/dev/longhorn
+4.0K	/var/lib/kubelet/plugins/driver.longhorn.io
+2.2G	/var/lib/kubelet/plugins/kubernetes.io/csi/driver.longhorn.io
+0	/var/lib/kubelet/plugins_registry/driver.longhorn.io-reg.sock
+40K	/etc/iscsi/nodes
+8.0K	/etc/cni/net.d
+/var/lib/longhorn
+/var/lib/longhorn/replicas
+/var/lib/longhorn/replicas/pvc-9306a636-435a-4439-b045-37c3401bc322-c0b08154
+/var/lib/longhorn/replicas/pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359-c459de91
+/var/lib/longhorn/replicas/pvc-64ed11d7-063a-4970-a80f-676b492ca5ae-26b7b99d
+/var/lib/longhorn/metadata
+/var/lib/longhorn/unix-domain-socket
+/var/lib/longhorn/engine-binaries
+/var/lib/longhorn/engine-binaries/docker.io-longhornio-longhorn-engine-v1.13.1
+/var/lib/longhorn/logs
+/var/lib/longhorn/longhorn-disk.cfg
+tcp: [2] 10.42.4.173:3260,1 iqn.2019-10.io.longhorn:pvc-9306a636-435a-4439-b045-37c3401bc322 (non-flash)
+iscsi_tcp              24576  2
+== small3-3
+283M	/var/lib/longhorn
+0	/dev/longhorn
+4.0K	/etc/iscsi/nodes
+4.0K	/etc/cni/net.d
+/var/lib/longhorn
+/var/lib/longhorn/replicas
+/var/lib/longhorn/replicas/pvc-d8c7faf3-46ac-4b83-9bd5-8be1f6e0a359-c3e66672
+/var/lib/longhorn/metadata
+/var/lib/longhorn/unix-domain-socket
+/var/lib/longhorn/engine-binaries
+/var/lib/longhorn/engine-binaries/docker.io-longhornio-longhorn-engine-v1.13.1
+/var/lib/longhorn/logs
+/var/lib/longhorn/longhorn-disk.cfg
+iscsiadm: No active sessions.
+iscsi_tcp              24576  0

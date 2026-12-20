@@ -1,0 +1,84 @@
+06:42:24 PASS three nodes are ready
+06:42:30 plan proposed after 6 s: [('prepareReplicatedStorage', '01a2922c'), ('prepareReplicatedStorage', '01a2922c'), ('prepareReplicatedStorage', '01a2922c')]
+06:44:55 PASS T016's plan prepared every node, by its resident agent  144 s; ['small3-1 is prepared; changed: wrote /etc/modules-load.d/60-serendip-storage.conf; wrote /etc/multipath/conf.d/60-serendip-storage.conf; loaded the kernel module iscsi_tcp; started iscsid, now and at every boot; reloaded multipathd', 'small3-2 is prepared; changed: wrote /etc/modules-load.d/60-serendip-storage.conf; wrote /etc/multipath/conf.d/60-serendip-storage.conf; loaded the kernel module iscsi_tcp; started iscsid, now and at every boot; reloaded multipathd', 'small3-3 is prepared; changed: wrote /etc/modules-load.d/60-serendip-storage.conf; wrote /etc/multipath/conf.d/60-serendip-storage.conf; loaded the kernel module iscsi_tcp; started iscsid, now and at every boot; reloaded multipathd']
+06:44:55 the package is ready after 151 s: volumes can be kept on several nodes, 2 copies of each
+06:46:25 PASS no second plan to prepare them is proposed
+06:46:25 DONE install
+06:47:55 orders: 706 records, copies on ['small3-2', 'small3-3']; archive, unattached: 589 records, copies on ['small3-1', 'small3-2']
+06:47:55 DONE apps
+06:47:56 PASS small3-2 has copies to move  ['pvc-6bfcc6de-49b4-453c-9297-04908c93b3a8-r-fdd4337e', 'pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe-r-1b5fce33']
+06:47:58     0 s Draining | MovingCopies | draining: 2 volumes' copies are being made on other machines: pvc-6bfcc6de-49b4-453c-9297-04908c93b3a8 (claim …/vol-01a29233-a80c-7650-aa27-4dd5bc7f3516-0), pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe (claim …/vol-01a29233-a56b-7e03-9327-09e61ebf8559-0)
+06:48:53    54 s Draining | InProgress | draining: 1 pods still on it: longhorn-system/csi-attacher-7bf46bc8cc-65wtl (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.)
+06:59:03   664 s Joined | PodsRemain | after 10m0s, 1 pods wouldn't leave: longhorn-system/csi-attacher-7bf46bc8cc-65wtl (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.). It stays cordoned; move or delete them, then drain again
+06:59:03 FAIL the drain of small3-2 completes  664 s: after 10m0s, 1 pods wouldn't leave: longhorn-system/csi-attacher-7bf46bc8cc-65wtl (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.). It stays cordoned; move or delete them, then drain again
+07:01:42     0 s Draining | MovingCopies | draining: its volumes' copies are made on other machines first
+07:01:46     3 s Joined | Drained | every pod that could leave has left; it stays cordoned until uncordoned
+07:01:46 PASS small3-2, which has the only csi-attacher, drains now  3 s: every pod that could leave has left; it stays cordoned until uncordoned
+07:01:51 PASS the attacher runs elsewhere
+07:02:00 PASS small3-3 has copies to move  ['pvc-6bfcc6de-49b4-453c-9297-04908c93b3a8-r-3bcc1c77', 'pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe-r-1cd6979b']
+07:02:03     0 s Draining | MovingCopies | draining: its volumes' copies are made on other machines first
+07:02:06     3 s Draining | MovingCopies | draining: 2 volumes' copies are being made on other machines: pvc-6bfcc6de-49b4-453c-9297-04908c93b3a8 (claim …/vol-01a29233-a80c-7650-aa27-4dd5bc7f3516-0), pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe (claim …/vol-01a29233-a56b-7e03-9327-09e61ebf8559-0)
+07:03:10    67 s Draining | MovingCopies | draining: 1 volumes' copies are being made on other machines: pvc-6bfcc6de-49b4-453c-9297-04908c93b3a8 (claim …/vol-01a29233-a80c-7650-aa27-4dd5bc7f3516-0)
+07:03:16    73 s Draining | InProgress | draining: 2 pods still on it: longhorn-system/csi-provisioner-5d4f54d794-v6zc8 (Terminating: stopping), longhorn-system/instance-manager-b0ac18a5fc1d90a2bb22b0cbc5f84e3e (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.)
+07:03:20    76 s Draining | InProgress | draining: 1 pods still on it: longhorn-system/instance-manager-b0ac18a5fc1d90a2bb22b0cbc5f84e3e (DisruptionBudget: Cannot evict pod as it would violate the pod's disruption budget.)
+07:03:44   100 s Joined | Drained | every pod that could leave has left; it stays cordoned until uncordoned
+07:03:44 PASS the drain of small3-3 completes  100 s: every pod that could leave has left; it stays cordoned until uncordoned
+07:03:44 PASS no copy is left on it
+07:03:45 PASS orders has 2 whole copies, on other nodes  (2, 2, ['small3-1', 'small3-2'])
+07:03:45 PASS archive has 2 whole copies, on other nodes  (2, 2, ['small3-1', 'small3-2'])
+07:03:45 PASS with every record it was told was saved  15175 records, 0 restarts
+07:03:46 PASS the package may put nothing on it
+07:03:50 PASS uncordoned, it may hold copies again
+07:03:50 DONE drain
+07:04:23 PASS small3-2 has copies  ['pvc-6bfcc6de-49b4-453c-9297-04908c93b3a8-r-f88b8ee6', 'pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe-r-bfb00573']
+07:04:28     3 s Removing | removing: its pods are moved off first
+07:04:31     6 s Removing | removing: 2 volumes' copies are being made on other machines: pvc-6bfcc6de-49b4-453c-9297-04908c93b3a8 (claim …/vol-01a29233-a80c-7650-aa27-4dd5bc7f3516-0), pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe (claim …/vol-01a29233-a56b-7e03-9327-09e61ebf8559-0)
+07:05:11    45 s Removing | removing: 1 volumes' copies are being made on other machines: pvc-6bfcc6de-49b4-453c-9297-04908c93b3a8 (claim …/vol-01a29233-a80c-7650-aa27-4dd5bc7f3516-0)
+07:05:47    82 s Removing | removing: draining: 1 pods still on it: longhorn-system/instance-manager-f8d5733c07fe63e7abb1d2ae527ec405 (Terminating: stopping)
+07:05:50    85 s Removing | removing: its agent uninstalls the cluster's software: pending
+07:05:57    91 s Removing | removing: its agent uninstalls the cluster's software: uninstalling K3s (/usr/local/bin/k3s-agent-uninstall.sh)
+07:06:09   103 s Removing | removing: the cluster's record of small3-2 is deleted
+07:06:12   106 s Removed | it left the cluster; its credential is revoked. What its disk still has of volumes' copies is in /var/lib/longhorn: delete that folder before the machine is used for something else
+07:06:12 PASS the removal of small3-2 completes  106 s
+07:06:12 PASS it says what's left on the disk  it left the cluster; its credential is revoked. What its disk still has of volumes' copies is in /var/lib/longhorn: delete that folder before the machine is used for something else
+07:06:13 PASS the package has no record of it, nor of copies there
+07:06:13 PASS orders has 2 whole copies on the nodes left  (2, 2, ['small3-1', 'small3-3'])
+07:06:13 PASS archive has 2 whole copies on the nodes left  (2, 2, ['small3-1', 'small3-3'])
+07:08:23 PASS orders has every record it was told was saved  16019 records, 3 starts, the last found 15964 of 15964
+07:08:23 DONE remove
+07:10:37 PASS the package takes it back under its old name
+07:10:37 DONE rejoined
+07:10:38 PASS small3-3 has copies  ['pvc-6bfcc6de-49b4-453c-9297-04908c93b3a8-r-d23e2882', 'pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe-r-371080e8']
+07:10:39 powering off small3-3, where orders runs
+07:12:15     3 s Removing | removing: the cluster's record of small3-3 is deleted
+07:12:18     6 s Removing | removing: the storage package is forgetting its copies
+07:14:11   119 s Removed | it left the cluster; its credential is revoked. Its agent didn't answer, so the cluster's software may still be installed on the machine: uninstall it by hand before it's used again (operations.md). What its disk still has of volumes' copies is in /var/lib/longhorn: delete that folder before the machine is used for something else
+07:14:11 PASS a dead machine is removed  119 s: it left the cluster; its credential is revoked. Its agent didn't answer, so the cluster's software may still be installed on the machine: uninstall it by hand before it's used again (operations.md). What its disk still has of volumes' copies is in /var/lib/longhorn: delete that folder before the machine is used for something else
+07:14:13 PASS the package has no record of it, nor of copies there
+07:15:52 PASS orders has every record it was told was saved  18353 records, 4 starts, the last found 18248 of 18248
+07:15:52 archive, unattached: (1, 2, ['small3-1'])
+07:15:52 DONE dead
+07:15:53 PASS two nodes are left
+07:16:14     0 s Draining | MovingCopies | draining: its volumes' copies are made on other machines first
+07:16:17     3 s Draining | MovingCopies | draining: no other machine can take a copy now: pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe (claim …/vol-01a29233-a56b-7e03-9327-09e61ebf8559-0)
+07:17:42    88 s Joined | CopiesRemain | it has the only usable copy of pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe (claim …/vol-01a29233-a56b-7e03-9327-09e61ebf8559-0): that data has no other copy, and no other machine can take one now. Add or bring back a machine, or back the volume up. No pod was moved. It stays cordoned; drain again once that's settled
+07:17:42 PASS a drain stops, and says the data has no other copy  88 s: it has the only usable copy of pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe (claim …/vol-01a29233-a56b-7e03-9327-09e61ebf8559-0): that data has no other copy, and no other machine can take one now. Add or bring back a machine, or back the volume up. No pod was moved. It stays cordoned; drain again once that's settled
+07:17:42 PASS it names no pod to delete
+07:17:44 PASS a removal is refused, naming the volume and the app  serendip: conflict: remove refused: small3-2 has the only usable copy of replicated volumes, whose data would be lost (pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe): wait until another machine has a copy, or drain it, which makes one; name each in acknowledgeVolumes to remove it anyway; pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe is volume data of orders in live, never backed up
+07:17:47 acknowledging the loss of pvc-b9d1a1eb-61cb-4bd6-af2f-b9bb2bf5cefe
+07:17:52     3 s Removing | removing: its pods are moved off first
+07:18:01    12 s Removing | removing: draining: 1 pods still on it: longhorn-system/csi-attacher-7bf46bc8cc-p28nh (Terminating: stopping)
+07:18:04    15 s Removing | removing: its agent uninstalls the cluster's software: pending
+07:18:35    46 s Removing | removing: its agent uninstalls the cluster's software: uninstalling K3s (/usr/local/bin/k3s-agent-uninstall.sh)
+07:18:41    52 s Removing | removing: the storage package is forgetting its copies
+07:18:56    67 s Removed | it left the cluster; its credential is revoked. What its disk still has of volumes' copies is in /var/lib/longhorn: delete that folder before the machine is used for something else
+07:18:56 PASS acknowledged, the removal completes  67 s
+07:18:58 PASS the package has no record of it
+07:18:58 the volume says: the copies are made when the app first starts
+07:18:58 DONE last
+07:19:38 FAIL archive, moved while unattached, has every record  {'event': 'start', 'last': 590, 'bad': [], 'node': 'cmp-6e507aefef-env-2b3d1d7171-82a57649-78f7b4b45f-lxlg5', 't': 1797751178.06, 'acked': 589, 'verdict': 'ok'}
+07:22:30 PASS the volume says its data is gone: no copy of the data is left in the cluster; restore a backup, or delete the Volume to start empty
+07:22:30 DONE gone
+07:22:31 PASS archive, moved while unattached, has every record  {'event': 'start', 'last': 590, 'bad': [], 'node': 'cmp-6e507aefef-env-2b3d1d7171-82a57649-78f7b4b45f-lxlg5', 't': 1797751178.06, 'acked': 589, 'verdict': 'ok'}
+07:24:33 PASS the package is removed in 100 s, after three machines left
+07:24:33 DONE end

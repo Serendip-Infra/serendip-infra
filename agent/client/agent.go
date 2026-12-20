@@ -58,6 +58,7 @@ type Report struct {
 	ClusterInstalled     bool            `json:"clusterInstalled,omitempty"`
 	ControlPlaneInstance string          `json:"controlPlaneInstance,omitempty"`
 	ReachesPrimary       map[string]bool `json:"reachesPrimary,omitempty"`
+	ReplicatedStorage    string          `json:"replicatedStorage,omitempty"`
 	AgentVersion         string          `json:"agentVersion,omitempty"`
 }
 

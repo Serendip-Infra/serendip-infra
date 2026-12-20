@@ -1,0 +1,63 @@
+1797663691 10.20.0.3=401/0.011808 10.20.0.4=401/0.009701 10.20.0.5=401/0.007563 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy
+1797663693 10.20.0.3=401/0.007279 10.20.0.4=401/0.009286 10.20.0.5=401/0.008230 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy
+1797663695 10.20.0.3=401/0.007732 10.20.0.4=401/0.008789 10.20.0.5=401/0.008882 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy
+1797663696 10.20.0.3=401/0.007890 10.20.0.4=401/0.008528 10.20.0.5=401/0.007530 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy
+1797663698 10.20.0.3=401/0.007303 10.20.0.4=401/0.007619 10.20.0.5=401/0.008310 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy
+1797663700 10.20.0.3=401/0.007973 10.20.0.4=401/0.008237 10.20.0.5=401/0.012383 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy
+1797663702 10.20.0.3=401/0.010749 10.20.0.4=401/0.007754 10.20.0.5=401/0.008885 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy
+1797663704 10.20.0.3=401/0.007789 10.20.0.4=401/0.014093 10.20.0.5=401/0.008848 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy
+1797663705 10.20.0.3=401/0.008659 10.20.0.4=401/0.010264 10.20.0.5=401/0.008209 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy
+1797663707 10.20.0.3=401/0.007307 10.20.0.4=401/0.010119 10.20.0.5=401/0.008040 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663709 10.20.0.3=401/0.007271 10.20.0.4=401/0.011457 10.20.0.5=401/0.008453 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663711 10.20.0.3=401/0.006979 10.20.0.4=401/0.010470 10.20.0.5=401/0.009078 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663713 10.20.0.3=401/0.008079 10.20.0.4=401/0.008267 10.20.0.5=401/0.008105 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663715 10.20.0.3=401/0.007681 10.20.0.4=401/0.010606 10.20.0.5=401/0.009494 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663717 10.20.0.3=401/0.007751 10.20.0.4=401/0.008254 10.20.0.5=401/0.007555 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663718 10.20.0.3=401/0.008679 10.20.0.4=401/0.017420 10.20.0.5=401/0.009314 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663720 10.20.0.3=401/0.008511 10.20.0.4=401/0.007937 10.20.0.5=401/0.009178 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663722 10.20.0.3=401/0.008539 10.20.0.4=401/0.008376 10.20.0.5=401/0.007622 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663724 10.20.0.3=401/0.007772 10.20.0.4=401/0.009070 10.20.0.5=401/0.008147 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663726 10.20.0.3=401/0.007316 10.20.0.4=401/0.012346 10.20.0.5=401/0.008039 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663728 10.20.0.3=401/0.008470 10.20.0.4=401/0.008654 10.20.0.5=401/0.009755 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded
+1797663730 10.20.0.3=401/0.007190 10.20.0.4=401/0.011853 10.20.0.5=401/0.015456 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 0% in_progress
+1797663732 10.20.0.3=401/0.009945 10.20.0.4=401/0.013463 10.20.0.5=401/0.009447 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 0% in_progress
+1797663733 10.20.0.3=401/0.007872 10.20.0.4=401/0.008316 10.20.0.5=401/0.008604 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 0% in_progress
+1797663735 10.20.0.3=401/0.007409 10.20.0.4=401/0.008998 10.20.0.5=401/0.013698 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 8% in_progress
+1797663737 10.20.0.3=401/0.008257 10.20.0.4=401/0.010468 10.20.0.5=401/0.008852 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 8% in_progress
+1797663739 10.20.0.3=401/0.008379 10.20.0.4=401/0.010784 10.20.0.5=401/0.007799 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 8% in_progress
+1797663741 10.20.0.3=401/0.007891 10.20.0.4=401/0.013438 10.20.0.5=401/0.011088 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 15% in_progress
+1797663742 10.20.0.3=401/0.009565 10.20.0.4=401/0.009570 10.20.0.5=401/0.011450 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 15% in_progress
+1797663744 10.20.0.3=401/0.007651 10.20.0.4=401/0.009656 10.20.0.5=401/0.007627 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 23% in_progress
+1797663746 10.20.0.3=401/0.007877 10.20.0.4=401/0.007981 10.20.0.5=401/0.009216 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 23% in_progress
+1797663748 10.20.0.3=401/0.008146 10.20.0.4=401/0.013055 10.20.0.5=401/0.009272 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 23% in_progress
+1797663750 10.20.0.3=401/0.010786 10.20.0.4=401/0.015792 10.20.0.5=401/0.012079 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 31% in_progress
+1797663752 10.20.0.3=401/0.007690 10.20.0.4=401/0.014411 10.20.0.5=401/0.009445 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 31% in_progress
+1797663753 10.20.0.3=401/0.008534 10.20.0.4=401/0.010354 10.20.0.5=401/0.010109 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 31% in_progress
+1797663755 10.20.0.3=401/0.007053 10.20.0.4=401/0.011937 10.20.0.5=401/0.007427 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 38% in_progress
+1797663757 10.20.0.3=401/0.008709 10.20.0.4=401/0.010523 10.20.0.5=401/0.008840 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 38% in_progress
+1797663759 10.20.0.3=401/0.007073 10.20.0.4=401/0.008980 10.20.0.5=401/0.008681 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 38% in_progress
+1797663761 10.20.0.3=401/0.019078 10.20.0.4=401/0.009361 10.20.0.5=401/0.008574 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 45% in_progress
+1797663763 10.20.0.3=401/0.008177 10.20.0.4=401/0.009457 10.20.0.5=401/0.021633 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 45% in_progress
+1797663765 10.20.0.3=401/0.015958 10.20.0.4=401/0.015176 10.20.0.5=401/0.014441 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 53% in_progress
+1797663767 10.20.0.3=401/0.008889 10.20.0.4=401/0.008137 10.20.0.5=401/0.011433 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 53% in_progress
+1797663768 10.20.0.3=401/0.009175 10.20.0.4=401/0.008305 10.20.0.5=401/0.010515 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 53% in_progress
+1797663770 10.20.0.3=401/0.008935 10.20.0.4=401/0.008755 10.20.0.5=401/0.009059 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 60% in_progress
+1797663772 10.20.0.3=401/0.009269 10.20.0.4=401/0.008356 10.20.0.5=401/0.008747 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 60% in_progress
+1797663774 10.20.0.3=401/0.007394 10.20.0.4=401/0.008652 10.20.0.5=401/0.010781 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 60% in_progress
+1797663776 10.20.0.3=401/0.015478 10.20.0.4=401/0.022588 10.20.0.5=401/0.009940 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 68% in_progress
+1797663777 10.20.0.3=401/0.006995 10.20.0.4=401/0.008564 10.20.0.5=401/0.008380 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 68% in_progress
+1797663779 10.20.0.3=401/0.009255 10.20.0.4=401/0.008840 10.20.0.5=401/0.008778 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 76% in_progress
+1797663781 10.20.0.3=401/0.008703 10.20.0.4=401/0.011156 10.20.0.5=401/0.014713 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 76% in_progress
+1797663783 10.20.0.3=401/0.007251 10.20.0.4=401/0.008202 10.20.0.5=401/0.009441 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 76% in_progress
+1797663785 10.20.0.3=401/0.013318 10.20.0.4=401/0.011944 10.20.0.5=401/0.010758 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 84% in_progress
+1797663787 10.20.0.3=401/0.015817 10.20.0.4=401/0.023063 10.20.0.5=401/0.014341 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 84% in_progress
+1797663789 10.20.0.3=401/0.011432 10.20.0.4=401/0.009396 10.20.0.5=401/0.014538 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 84% in_progress
+1797663790 10.20.0.3=401/0.008846 10.20.0.4=401/0.009743 10.20.0.5=401/0.008775 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 90% in_progress
+1797663792 10.20.0.3=401/0.007181 10.20.0.4=401/0.011456 10.20.0.5=401/0.009499 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 90% in_progress
+1797663794 10.20.0.3=401/0.007205 10.20.0.4=401/0.009489 10.20.0.5=401/0.008022 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 94% in_progress
+1797663796 10.20.0.3=401/0.007724 10.20.0.4=401/0.014533 10.20.0.5=401/0.010617 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 94% in_progress
+1797663798 10.20.0.3=401/0.008853 10.20.0.4=401/0.008453 10.20.0.5=401/0.013217 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 94% in_progress
+1797663800 10.20.0.3=401/0.007233 10.20.0.4=401/0.016021 10.20.0.5=401/0.008659 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 98% in_progress
+1797663802 10.20.0.3=401/0.011609 10.20.0.4=401/0.007241 10.20.0.5=401/0.007969 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 98% in_progress
+1797663804 10.20.0.3=401/0.010324 10.20.0.4=401/0.009087 10.20.0.5=401/0.009608 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 degraded 98% in_progress
+1797663805 10.20.0.3=401/0.007938 10.20.0.4=401/0.007664 10.20.0.5=401/0.012873 isLeader=1 leaderChanges=1 hasLeader=1 slowApply=117 healthy

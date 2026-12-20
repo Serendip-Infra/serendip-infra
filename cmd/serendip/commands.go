@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/api/catalog"
 )
@@ -408,6 +409,8 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		printPackages(body, stdout)
 	case op.Name == "joininvitations_create":
 		printInvitation(body, stdout)
+	case op.Name == "backupvaults_create_key":
+		printBackupKey(body, stdout)
 	default:
 		printHuman(body, stdout)
 	}
@@ -451,6 +454,27 @@ func printInvitation(body []byte, out io.Writer) {
 		fmt.Fprintf(out, "Its code (shown only now): %s\nNo command: %s\n", clean(a.Code), clean(a.CommandNote))
 	}
 	fmt.Fprintln(out, "The machine then asks to join; approve it with: serendip node approve-join <node> --role ... --address ...")
+}
+
+// printBackupKey prints a vault's new encryption key, the only time it's
+// shown (spec 032).
+func printBackupKey(body []byte, out io.Writer) {
+	var a struct {
+		Vault struct {
+			Metadata struct {
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"metadata"`
+		} `json:"vault"`
+		Key string `json:"key"`
+	}
+	if json.Unmarshal(body, &a) != nil || a.Key == "" {
+		printHuman(body, out)
+		return
+	}
+	fmt.Fprintf(out, "Encryption key of backup vault %s (shown only now):\n\n  %s\n\n", clean(a.Vault.Metadata.Name), clean(a.Key))
+	fmt.Fprintln(out, "Save it outside this cluster, hyphens included. Without it, no backup in this vault can be read.")
+	fmt.Fprintf(out, "Then confirm it: serendip backup vault confirm-key %s --lastCharacters <its last two groups>\n", clean(a.Vault.Metadata.ID))
 }
 
 // hideValues replaces a Secret value answer's values, keeping the keys.
@@ -520,7 +544,29 @@ type packageRow struct {
 		UsedMiB     int `json:"usedMiB"`
 		CapacityMiB int `json:"capacityMiB"`
 	} `json:"usage"`
-	UsageError string `json:"usageError"`
+	UsageError   string        `json:"usageError"`
+	Storage      *packageSpace `json:"storage"`
+	StorageError string        `json:"storageError"`
+}
+
+// packageSpace is what a storage package can hold, after replication.
+type packageSpace struct {
+	Copies             int      `json:"copies"`
+	UsableBytes        int64    `json:"usableBytes"`
+	FreeBytes          int64    `json:"freeBytes"`
+	LargestVolumeBytes int64    `json:"largestVolumeBytes"`
+	Estimate           bool     `json:"estimate"`
+	Warnings           []string `json:"warnings"`
+}
+
+func (s packageSpace) words() string {
+	gib := func(n int64) string { return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30)) }
+	about := ""
+	if s.Estimate {
+		about = ", if it were installed (an estimate)"
+	}
+	return fmt.Sprintf("Space for apps' data, with %d copies of each volume: %s in all, %s free, %s for the largest volume%s.",
+		s.Copies, gib(s.UsableBytes), gib(s.FreeBytes), gib(s.LargestVolumeBytes), about)
 }
 
 // printPackages prints the packages with their measured cost, idle and
@@ -576,6 +622,15 @@ func printPackages(body []byte, out io.Writer) {
 		if p.UsageError != "" {
 			notes = append(notes, "Disk in use: "+safe(p.UsageError)+".")
 		}
+		if s := p.Storage; s != nil {
+			notes = append(notes, s.words())
+			for _, w := range s.Warnings {
+				notes = append(notes, safe(w)+".")
+			}
+		}
+		if p.StorageError != "" {
+			notes = append(notes, "Space: "+safe(p.StorageError)+".")
+		}
 		if p.NotInstallable != "" {
 			notes = append(notes, "Not installable: "+safe(p.NotInstallable)+".")
 		}
@@ -628,6 +683,12 @@ func describe(item map[string]any) (id, name, status string) {
 		}
 		return id, clean(str(item, "status", "author")) + ": " + text, ""
 	}
+	switch str(item, "metadata", "kind") {
+	case "Volume":
+		return id, name, volumeStatus(item)
+	case "RecoveryPoint":
+		return id, name, backupStatus(item)
+	}
 	// An Alert's status is its state: firing or resolved.
 	status = cmpOr(str(item, "status", "phase"), str(item, "status", "state"))
 	if st, _ := item["status"].(map[string]any); status == "" && st != nil {
@@ -635,6 +696,9 @@ func describe(item map[string]any) (id, name, status string) {
 			for _, c := range conds {
 				if m, ok := c.(map[string]any); ok && m["type"] == "Ready" {
 					status = "Ready=" + fmt.Sprint(m["status"])
+					if reason := str(m, "reason"); m["status"] != "True" && reason != "" {
+						status += " (" + clean(reason) + ")"
+					}
 				}
 			}
 			// Without Ready (an AlertRule's is Evaluating, a heartbeat's
@@ -645,6 +709,68 @@ func describe(item map[string]any) (id, name, status string) {
 		}
 	}
 	return id, name, status
+}
+
+// volumeStatus says whether a Volume's storage is there and, for an app's,
+// whether a Deployment uses it and when it was last backed up (spec 032).
+func volumeStatus(item map[string]any) string {
+	spec, _ := item["spec"].(map[string]any)
+	st, _ := item["status"].(map[string]any)
+	var parts []string
+	conds, _ := st["conditions"].([]any)
+	for _, c := range conds {
+		if m, ok := c.(map[string]any); ok && m["type"] == "Bound" {
+			bound := fmt.Sprintf("Bound=%v", m["status"])
+			if m["status"] != "True" {
+				bound += fmt.Sprintf(" (%v)", m["reason"])
+			}
+			parts = append(parts, bound)
+		}
+	}
+	if app, _ := spec["component"].(string); app != "" {
+		if d, _ := st["attachedTo"].(string); d != "" {
+			parts = append(parts, "in use")
+		} else {
+			parts = append(parts, "unattached")
+		}
+		if s, _ := spec["storage"].(string); s == "replicated" {
+			copies := "replicated"
+			if p, ok := st["protection"].(map[string]any); ok {
+				have, _ := p["copies"].(float64)
+				wanted, _ := p["wanted"].(float64)
+				copies = fmt.Sprintf("%.0f of %.0f copies", have, wanted)
+			}
+			parts = append(parts, copies)
+		}
+		if at, _ := st["lastBackup"].(string); at != "" {
+			if t, err := time.Parse(time.RFC3339, at); err == nil {
+				at = t.UTC().Format(time.RFC3339)
+			}
+			parts = append(parts, "last backup "+at)
+		} else {
+			parts = append(parts, "never backed up")
+		}
+	}
+	return clean(strings.Join(parts, ", "))
+}
+
+// backupStatus is a backup's phase and, once it's good, its size and
+// whether it may hold files caught half-written.
+func backupStatus(item map[string]any) string {
+	st, _ := item["status"].(map[string]any)
+	phase, _ := st["phase"].(string)
+	if phase != "Succeeded" {
+		return clean(phase)
+	}
+	if n, _ := st["sizeBytes"].(float64); n < 1<<20 {
+		phase += fmt.Sprintf(", %.0f bytes", n)
+	} else {
+		phase += fmt.Sprintf(", %.1f MiB", n/(1<<20))
+	}
+	if st["consistent"] == true {
+		return phase + ", consistent"
+	}
+	return phase + ", may be inconsistent"
 }
 
 func firstCondition(conds []any) (map[string]any, bool) {
@@ -768,6 +894,11 @@ func kindOf(op catalog.Operation) string {
 		if p == path {
 			return kind
 		}
+	}
+	// A backup isn't a generic kind, but its delete waits for a person the
+	// same way (spec 032).
+	if path == "recoverypoints" {
+		return "RecoveryPoint"
 	}
 	return ""
 }

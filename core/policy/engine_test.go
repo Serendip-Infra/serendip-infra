@@ -435,8 +435,8 @@ func TestBuiltInRolesAreValid(t *testing.T) {
 			t.Errorf("built-in %s (%s): %v", r.RoleName, id, err)
 		}
 	}
-	if len(policy.BuiltInRoles()) != 11 {
-		t.Errorf("%d built-in roles, want 11", len(policy.BuiltInRoles()))
+	if len(policy.BuiltInRoles()) != 12 {
+		t.Errorf("%d built-in roles, want 12", len(policy.BuiltInRoles()))
 	}
 }
 
@@ -474,6 +474,14 @@ func TestIncidentResponder(t *testing.T) {
 		action string
 		want   bool
 	}{
+		{policy.BackupContributorRoleID, "serendip/recoverypoints/read", true},
+		{policy.BackupContributorRoleID, "serendip/recoverypoints/write", true},
+		{policy.BackupContributorRoleID, "serendip/recoverypoints/delete", false},
+		{policy.BackupContributorRoleID, "serendip/backuppolicies/write", true},
+		{policy.BackupContributorRoleID, "serendip/backuppolicies/delete", true},
+		{policy.BackupContributorRoleID, "serendip/backupvaults/write", false},
+		{policy.BackupContributorRoleID, "serendip/deployments/write", false},
+		{policy.BackupContributorRoleID, policy.ActionComponentLogsRead, false},
 		{policy.IncidentResponderRoleID, "serendip/incidents/read", true},
 		{policy.IncidentResponderRoleID, policy.ActionIncidentsWrite, true},
 		{policy.IncidentResponderRoleID, policy.ActionIncidentCommentsWrite, true},
@@ -700,7 +708,7 @@ func TestWorkloadRoles(t *testing.T) {
 	}
 	for _, role := range []string{policy.OwnerRoleID, policy.ContributorRoleID, policy.ReaderRoleID,
 		policy.UserAccessAdministratorRoleID, policy.RBACAdministratorRoleID, policy.LogReaderRoleID,
-		policy.IncidentResponderRoleID, policy.NodeAgentRoleID, policy.NodeOnboardingRoleID} {
+		policy.IncidentResponderRoleID, policy.NodeAgentRoleID, policy.NodeOnboardingRoleID, policy.BackupContributorRoleID} {
 		if err := w.engine.CheckAssign(w.ctx, alice, resource.RoleAssignmentSpec{Principal: asWorkload, RoleDefinitionID: role, Scope: projA}); !errors.Is(err, policy.ErrNotAssignable) {
 			t.Errorf("workload %s: err = %v, want ErrNotAssignable", role, err)
 		}

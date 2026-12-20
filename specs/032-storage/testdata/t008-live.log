@@ -1,0 +1,27 @@
+18:34:06 PASS a good store is Ready  1 s: a test object was written, read, listed and deleted. The address isn't one of this cluster's own; Serendip can't tell whether it leads back here another way, such as through a proxy
+18:34:06 PASS a wrong key  0 s: the store refused the credentials: the access key or secret key is wrong, or they may not write to bucket "t008" (HTTP 403, AccessDenied)
+18:34:06 PASS a missing bucket  0 s: the store has no bucket "t008-none"
+18:34:08 PASS an unreachable address  2 s: can't connect to 192.168.56.1:3999
+18:34:08 PASS a wrong region  0 s: the store doesn't serve bucket "t008" in region "elsewhere" (HTTP 400, AuthorizationHeaderMalformed); set the region it expects
+18:34:08 PASS the cluster's node address  0 s: 172.22.0.2:3900 is an address of this cluster; a backup there is lost together with the cluster
+18:34:08 PASS a Service's address  0 s: 10.96.0.1:3900 is an address of this cluster; a backup there is lost together with the cluster
+18:34:08 PASS a credential that stopped working  0 s: the store refused the credentials: the access key or secret key is wrong, or they may not write to bucket "t008" (HTTP 403, AccessDenied)
+18:34:11 PASS and works again  2 s: a test object was written, read, listed and deleted. The address isn't one of this cluster's own; Serendip can't tell whether it leads back here another way, such as through a proxy
+18:34:11 PASS create-key prints the key  Encryption key of backup vault t008-37ba2f-good (shown only now):
+18:34:11 PASS a second one is refused
+18:34:11 PASS not confirmed yet
+18:34:11 PASS wrong last characters are refused
+18:34:11 PASS confirmed
+18:34:11 PASS a confirmed key can't be replaced
+18:34:11 PASS its Secret can't be deleted
+18:34:13 PASS a changed key needs confirming again  2 s: a test object was written, read, listed and deleted. The address isn't one of this cluster's own; Serendip can't tell whether it leads back here another way, such as through a proxy
+18:35:23 PASS no writes while nothing changes  version 7
+18:35:23 PASS the vaults are deleted
+18:35:23 PASS and their Secrets
+18:35:23 PASS there's a log and a store to search  ['serendipd.log', 'serendipd.out.log', 't023.db', 't023.db-shm', 't023.db-wal']
+18:35:24 PASS the search sees this run
+18:35:24 PASS the access key is nowhere in the log, the store with its audit rows, or the CLI's output
+18:35:24 PASS the secret key is nowhere in the log, the store with its audit rows, or the CLI's output
+18:35:24 PASS the wrong key is nowhere in the log, the store with its audit rows, or the CLI's output
+18:35:24 PASS the encryption key is nowhere in the log, the store with its audit rows, or the CLI's output
+ALL PASSED

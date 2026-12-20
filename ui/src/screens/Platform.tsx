@@ -21,6 +21,7 @@ import { navigate } from "../lib/router";
 import { schemaFields } from "../lib/schemaForm";
 import { fileRefresh, intervalShapeOK } from "../lib/secretFiles";
 import { formatAge } from "../lib/time";
+import { spaceText } from "../lib/volumes";
 import { notAvailableReason, unavailableFor } from "../lib/networking";
 import { Failure, UpdatedLine, useWrite } from "./common";
 import { NotAvailable } from "./Networking";
@@ -456,6 +457,20 @@ export function PackagesPage() {
                   ],
                   ...(disk.stated ? [["Disk", disk.stated] as [string, string]] : []),
                   ...(disk.inUse ? [["Disk in use", disk.inUse] as [string, string]] : []),
+                  ...(pkg.storage ? [["Space", spaceText(pkg.storage)] as [string, string]] : []),
+                  ...(pkg.storageError ? [["Space", `Couldn't be read: ${pkg.storageError}`] as [string, string]] : []),
+                  ...(pkg.storage?.warnings?.length
+                    ? [
+                        [
+                          "About your nodes",
+                          <ul>
+                            {pkg.storage.warnings.map((w) => (
+                              <li key={w}>{w}</li>
+                            ))}
+                          </ul>,
+                        ] as [string, React.ReactNode],
+                      ]
+                    : []),
                   ...(cost.source ? [["Measured", cost.source] as [string, string]] : []),
                   ...(pkg.requirements?.note ? [["How it fits", pkg.requirements.note] as [string, string]] : []),
                   ...settingsItems(pkg, instance !== undefined),
@@ -478,6 +493,8 @@ export function PackagesPage() {
                   <p>{cost.idle}</p>
                   {cost.peak && <p>{cost.peak}</p>}
                   {disk.stated && <p>Disk: {disk.stated}</p>}
+                  {pkg.storage && <p>Space: {spaceText(pkg.storage)}</p>}
+                  {pkg.storage?.warnings?.map((w) => <p key={w}>{w}</p>)}
                 </ActionConfirm>
               )}
               {open?.pkg.provider === pkg.provider && open.kind === "remove" && (

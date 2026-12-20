@@ -73,7 +73,8 @@ CLI · MCP · unified API.
 | Certificates | cert-manager | |
 | Telemetry collection | OpenTelemetry | Common pipe regardless of backend |
 | Observability backend | OpenObserve (logs), plain Prometheus (metrics) | Through OpenChoreo's adapters; chosen by measurement (ADR 0021) |
-| Primary/distributed storage | local-path → Longhorn | ADR 0002 |
+| Primary storage | local-path; Longhorn as an optional package | Local by default at every size, replicated per volume from 3 nodes. ADR 0002, spec 032 |
+| Volume backups | restic, to an S3-compatible store | Runs only during a backup or restore. ADR 0031 |
 | Database (user workloads) | CloudNativePG (PostgreSQL) | Distinct from the control plane's own SQLite store (ADR 0003) |
 | VM/compute (later) | Harvester (KubeVirt) | Not v1 — see `deployment-profiles.md` |
 | AI inference (optional package) | None bundled; llama.cpp's `llama-server` offered on a GPU with ≥ 6 GiB free | Any OpenAI-compatible endpoint, or a person's own Claude Code. ADR 0027 |

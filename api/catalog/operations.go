@@ -69,6 +69,9 @@ var kinds = []kind{
 	// An invitation's create is nodeOperations' joininvitations_create.
 	{"JoinInvitation", "joininvitations", false, "node invite", []string{"list", "get"}},
 	{"TopologyPlan", "topologyplans", false, "plan", []string{"list", "get"}},
+	// Spec 032: where backups go.
+	{"BackupVault", "backupvaults", false, "backup vault", nil},
+	{"BackupPolicy", "backuppolicies", false, "backup policy", nil},
 }
 
 // KindPaths maps each kind's name to its collection path, for the parity
@@ -93,7 +96,7 @@ func kindNames() []string {
 // generic kind, plus the singleton and nested kinds whose DELETE leaves an
 // Approval (the api package's singletonKinds and approvableNested).
 func approvableKinds() []string {
-	return append(kindNames(), "Heartbeat", "TemplateVersion", "IncidentComment")
+	return append(kindNames(), "Heartbeat", "TemplateVersion", "IncidentComment", "RecoveryPoint")
 }
 
 // ApprovableKinds is approvals_request's kind list, for the parity test.
@@ -198,10 +201,38 @@ func crud(k kind) []Operation {
 	return ops
 }
 
+// storageNotes end the summaries of the generic operations that declare an
+// app's storage or where and when it's backed up (spec 032): the document's
+// shape, for someone who has only the command's help or the tool's schema.
+var storageNotes = func() map[string]string {
+	const (
+		volumes = `. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824, "storage": "local"}]. storage is "local" (one node, the default) or "replicated" (2 copies on different nodes, with the replicatedstorage package installed; its top directory has a lost+found folder, so a database that wants an empty one needs a folder inside it). Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica`
+		sizes   = `. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here, and "storage" another kind, until the volume is made`
+		vault   = `. spec is {"endpoint": an S3 server's URL, "bucket", "prefix", "region", "accessKeySecretId", "secretKeySecretId"}, where the last two are Secret IDs, never values. Only an Owner at /`
+		policy  = `. Its one owner is the Volume. spec is {"vault": a BackupVault ID, "keep": 7, "consistency": "stop" (an outage during the copy) or "live", "schedule": {"frequency": "daily" or "weekly", "weekday": "sunday" (weekly only), "at": "02:30", "timeZone": "Europe/Amsterdam"}}`
+	)
+	return map[string]string{
+		"components_create": volumes, "components_update": volumes,
+		"deployments_create": sizes, "deployments_update": sizes,
+		"volumes_list":          ": an app's say which Deployment uses them, the node that holds the data and the last backup. One no Deployment uses keeps its data until it's deleted",
+		"volumes_create":        ". An app's volume isn't made here: declare it on the Component",
+		"volumes_delete":        ". Its data goes with it; its backups stay. Refused while a Deployment uses it",
+		"backupvaults_create":   vault,
+		"backupvaults_update":   vault,
+		"backupvaults_delete":   ". Refused while it has backups or a policy uses it; its Secrets stay. Only an Owner at /",
+		"backuppolicies_create": policy,
+		"backuppolicies_update": policy + ". Keeping fewer deletes the oldest scheduled backups",
+		"backuppolicies_delete": ". The backups it made stay",
+	}
+}()
+
 var operations = func() []Operation {
 	var ops []Operation
 	for _, k := range kinds {
 		ops = append(ops, crud(k)...)
+	}
+	for i := range ops {
+		ops[i].Summary += storageNotes[ops[i].Name]
 	}
 	others := otherPaths()
 	ops = append(ops,
@@ -305,14 +336,15 @@ var operations = func() []Operation {
 			Summary: "One approval, with its decision and what it removed", Method: "GET", Path: "/v1/approvals/{id}",
 			Params: []Param{approvalID}, Hints: Hints{ReadOnly: true}},
 		Operation{Name: "approvals_request", CLI: []string{"approvals", "request"}, MCP: true,
-			Summary: "Ask for a delete, a Node's drain or remove, or a topology plan's apply, that needs a person's approval. A person decides it; the requester never can",
+			Summary: "Ask for a delete, a Node's drain or remove, a topology plan's apply, or a restore over a volume, that needs a person's approval. A person decides it; the requester never can",
 			Method:  "POST", Path: "/v1/approvals",
 			Params: []Param{
-				{Name: "verb", In: InField, Enum: requestVerbs, Description: "What to do; delete when omitted. drain and remove name a Node, apply a TopologyPlan"},
+				{Name: "verb", In: InField, Enum: requestVerbs, Description: "What to do; delete when omitted. drain and remove name a Node, apply a TopologyPlan, restore a Volume"},
 				{Name: "kind", In: InField, Required: true, Enum: approvableKinds(), Description: "Kind of the resource"},
 				{Name: "id", In: InField, Required: true, Description: "ID of the resource"},
 				{Name: "cascade", In: InField, Type: Boolean, Description: "A delete's: also delete everything it owns"},
 				acknowledgeVolumes,
+				{Name: "recoveryPoint", In: InField, Description: "A restore's: the backup that replaces the Volume's data, by its RecoveryPoint's ID"},
 				{Name: "reason", In: InField, Description: "Why; required when a person must decide"},
 			},
 			body: approvalRequestBody},
@@ -332,7 +364,7 @@ var operations = func() []Operation {
 			Method:  "GET", Path: "/v1/applications/{id}/topology",
 			Params: []Param{id("Application")}, Hints: Hints{ReadOnly: true}},
 		Operation{Name: "packages_list", CLI: []string{"packages", "list"}, MCP: true,
-			Summary: "The optional packages this server offers (builds, observability, tracing, the local model, secret files): whether each is available and installable, its measured cost idle and in use (requirements; null means not measured), what removing it loses, and what uses it now (users). Install one by creating a ProviderInstance naming it",
+			Summary: "The optional packages this server offers (builds, observability, tracing, the local model, secret files, replicated storage): whether each is available and installable, its measured cost idle and in use (requirements; null means not measured), what removing it loses, what uses it now (users), and for storage how much data fits after replication and what about the nodes is below what's recommended. Install one by creating a ProviderInstance naming it",
 			Method:  "GET", Path: "/v1/packages", Hints: Hints{ReadOnly: true}},
 		Operation{Name: "packages_get", CLI: []string{"packages", "get"}, MCP: true,
 			Summary: "One optional package, as packages list shows it, with what uses it now (users: its removal waits for them) and its settings in effect",
@@ -501,6 +533,48 @@ var operations = func() []Operation {
 			Summary: "Write a Secret's value, replacing the old one. Needs the secrets value data permission", Method: "POST", Path: "/v1/secrets/{id}/value",
 			Params: []Param{id("Secret"), {Name: "data", In: InField, Type: Object, Required: true, Description: "Key/value pairs"}},
 			Hints:  Hints{Destructive: true, Idempotent: true}},
+		Operation{Name: "backupvaults_create_key", CLI: []string{"backup", "vault", "create-key"},
+			Summary: "Make a backup vault's encryption key and print it. It's shown only now: save it outside the cluster, then confirm it. Only an Owner at /",
+			Method:  "POST", Path: "/v1/backupvaults/{id}/key",
+			Params: []Param{id("BackupVault"), {Name: "replace", In: InField, Type: Boolean, Description: "Make another key when the vault has one that was never confirmed"}}},
+		Operation{Name: "backupvaults_confirm_key", CLI: []string{"backup", "vault", "confirm-key"},
+			Summary: "Confirm that you saved a backup vault's encryption key, by repeating its last characters. No backup runs before that. Only an Owner at /",
+			Method:  "POST", Path: "/v1/backupvaults/{id}/confirmkey",
+			Params: []Param{id("BackupVault"), {Name: "lastCharacters", In: InField, Required: true, Description: "At least the key's last 8 characters, hyphens included"}},
+			Hints:  Hints{Idempotent: true}},
+		Operation{Name: "backupvaults_search", CLI: []string{"backup", "vault", "search"},
+			Summary: "Find the backups that are already in a vault, such as those of a cluster that was lost. It runs for a minute or so: backup vault get shows status.search, with each volume's app, how many backups it has and how many of them Serendip has a record of. With --project, the missing records are made there, and those backups can then be restored. Nothing in the vault changes. Only an Owner at /",
+			Method:  "POST", Path: "/v1/backupvaults/{id}/search",
+			Params: []Param{id("BackupVault"), {Name: "project", In: InField, Description: "The Project that gets the backups, by ID; without it, the search only looks"},
+				{Name: "volumes", In: InField, Repeat: true, Description: "Only this volume's backups, by the ID a search shows; may be repeated"}}},
+		Operation{Name: "backups_run", CLI: []string{"backup", "run"},
+			Summary: "Back up an app's volume now. --consistency stop stops the app for the copy and starts it again by itself, at the latest after 30 minutes; live copies while it runs, and may catch a file half-written. The vault must be ready and its key confirmed",
+			Method:  "POST", Path: "/v1/volumes/{id}/backups",
+			Params: []Param{id("Volume"), {Name: "vault", In: InField, Required: true, Description: "The BackupVault's ID"},
+				{Name: "consistency", In: InField, Required: true, Enum: []string{"stop", "live"}, Description: "stop (an outage, but files that agree) or live"}}},
+		Operation{Name: "recoverypoints_list", CLI: []string{"backup", "list"}, MCP: true,
+			Summary: "Backups the caller may read, newest first: each one's phase, size, whether it's consistent (false: it may have caught files half-written), and when the app was stopped for it",
+			Method:  "GET", Path: "/v1/recoverypoints",
+			Params: []Param{{Name: "volume", In: InQuery, Description: "Only this Volume's, by ID"}, {Name: "vault", In: InQuery, Description: "Only those in this BackupVault, by ID"}},
+			Hints:  Hints{ReadOnly: true}},
+		Operation{Name: "recoverypoints_get", CLI: []string{"backup", "get"}, MCP: true,
+			Summary: "One backup: its phase, size, times, whether it's consistent, and why it failed",
+			Method:  "GET", Path: "/v1/recoverypoints/{id}", Params: []Param{id("RecoveryPoint")}, Hints: Hints{ReadOnly: true}},
+		Operation{Name: "recoverypoints_delete", CLI: []string{"backup", "delete"},
+			Summary: "Delete a backup that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval",
+			Method:  "DELETE", Path: "/v1/recoverypoints/{id}", Params: []Param{id("RecoveryPoint")}, Hints: Hints{Destructive: true, Idempotent: true}},
+		Operation{Name: "backups_restore", CLI: []string{"backup", "restore"},
+			Summary: "Restore a backup into a new volume of an app. The app must declare the volume and not have it yet in that environment: it's made, filled, and only then used. The copy starts once the app is deployed there. To replace a volume that exists, use volumes restore",
+			Method:  "POST", Path: "/v1/recoverypoints/{id}/restore",
+			Params: []Param{id("RecoveryPoint"), {Name: "component", In: InField, Description: "The Component whose volume it fills, by ID; the backup's own when omitted"},
+				{Name: "environment", In: InField, Description: "The Environment it goes to, by ID; the backup's own when omitted"},
+				{Name: "name", In: InField, Description: "The volume's name in the Component; the backup's own when omitted"}}},
+		Operation{Name: "volumes_restore", CLI: []string{"volumes", "restore"},
+			Summary: "Replace a volume's data with a backup's. The app keeps running on its old data until the whole backup is copied and checked; then it restarts with the backup's files, and what was written since the backup is lost. Recorded as an Approval; decided at once when your role allows it, otherwise a person decides",
+			Method:  "POST", Path: "/v1/approvals",
+			Params: []Param{{Name: "id", In: InField, Required: true, Positional: true, Description: "Volume ID"}, {Name: "recoveryPoint", In: InField, Required: true, Description: "The backup to restore, by its RecoveryPoint's ID"},
+				{Name: "reason", In: InField, Description: "Why; required when a person must decide"}},
+			body: approvalShortcut("restore", "Volume"), Hints: Hints{Destructive: true}},
 		Operation{Name: "secrets_status", CLI: []string{"secrets", "status"}, MCP: true,
 			Summary: "Whether the Secrets capability is ready, whether the cluster encrypts Secrets at rest (on, off or unknown), with the reason, and whether pods without a workload identity are kept from reaching the secrets store (podAccessRestricted). Names no Secret or value",
 			Method:  "GET", Path: "/v1/secrets/status", Hints: Hints{ReadOnly: true}},
@@ -705,10 +779,10 @@ func approvalRequestBody(args map[string]any) (any, error) {
 // requestVerbs are the verbs approvals_request asks for. A join isn't
 // one: an assistant doesn't choose a machine's role (node approve-join
 // on the CLI, a person's).
-var requestVerbs = []string{"delete", "drain", "remove", "apply"}
+var requestVerbs = []string{"delete", "drain", "remove", "apply", "restore"}
 
 var acknowledgeVolumes = Param{Name: "acknowledgeVolumes", In: InField, Repeat: true,
-	Description: "A remove's: each volume whose data lives only on the Node's disk and is lost with it, by the volume's name, unique in the cluster (the remove is refused until all are named)"}
+	Description: "A remove's: each volume whose only usable copy is on the Node and is lost with it, by the volume's name, unique in the cluster (the remove is refused until all are named)"}
 
 // approvalBody nests an approval request's flat arguments into the API's
 // ApprovalSpec, for verb on a resource of kind.
@@ -717,7 +791,7 @@ func approvalBody(verb string, kind any, args map[string]any) (any, error) {
 	if c, _ := args["cascade"].(bool); c {
 		action["cascade"] = true
 	}
-	for _, f := range []string{"role", "address", "acknowledgeVolumes"} {
+	for _, f := range []string{"role", "address", "acknowledgeVolumes", "recoveryPoint"} {
 		if v, ok := args[f]; ok {
 			action[f] = v
 		}
@@ -771,6 +845,8 @@ var excluded = func() map[string]Exclusion {
 		catchAll       = "the catch-all route only ever answers 404"
 		notifySettings = "notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get"
 		infraWrites    = "infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get"
+		vaultWrites    = "a backup vault is set up by people: it names Secrets and where every app's data is sent; read through resources_list and resources_get"
+		policyWrites   = "a backup policy is saved by people: keeping fewer deletes backups, and its schedule may stop the app; read through resources_list and resources_get"
 		costWrites     = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
 	)
 	e := map[string]Exclusion{
@@ -791,6 +867,12 @@ var excluded = func() map[string]Exclusion {
 		"PUT /v1/heartbeat":                                   {MCP: platform},
 		"POST /v1/heartbeat/test":                             {MCP: platform},
 		"DELETE /v1/heartbeat":                                {MCP: platform},
+		"POST /v1/volumes/{id}/backups":                       {MCP: "an assistant has no tool that can stop an app; a person runs it, or a schedule does"},
+		"DELETE /v1/recoverypoints/{id}":                      {MCP: "a deleted backup can't be restored; an assistant asks for it with approvals_request"},
+		"POST /v1/recoverypoints/{id}/restore":                {MCP: "restoring copies an app's files somewhere new, which a person asks for; an assistant asks for a restore over a volume with approvals_request"},
+		"POST /v1/backupvaults/{id}/key":                      {MCP: "the answer is the key every backup is encrypted with, which no MCP tool returns"},
+		"POST /v1/backupvaults/{id}/confirmkey":               {MCP: "only a person can say they saved the key"},
+		"POST /v1/backupvaults/{id}/search":                   {MCP: "a person decides which Project gets the backups found, since its people can then restore them"},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers
@@ -827,6 +909,10 @@ var excluded = func() map[string]Exclusion {
 			reason = notifySettings
 		case "Expense", "Budget":
 			reason = costWrites
+		case "BackupVault":
+			reason = vaultWrites
+		case "BackupPolicy":
+			reason = policyWrites
 		}
 		for verb, r := range map[string]string{"create": "POST /v1/" + k.Path, "update": "PUT /v1/" + k.Path + "/{id}", "delete": "DELETE /v1/" + k.Path + "/{id}"} {
 			if k.has(verb) {
@@ -876,7 +962,7 @@ func nodeOperations() []Operation {
 			Method:  "POST", Path: "/v1/approvals", Params: []Param{byPosition("Node"), reason},
 			body: approvalShortcut("drain", "Node"), Hints: Hints{Destructive: true}},
 		{Name: "nodes_remove", CLI: []string{"node", "remove"},
-			Summary: "Take a Node out of the cluster and uninstall the cluster from its machine. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides",
+			Summary: "Take a Node out of the cluster and uninstall the cluster from its machine. Copies of replicated volumes are made on other Nodes first. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides",
 			Method:  "POST", Path: "/v1/approvals", Params: []Param{byPosition("Node"), acknowledgeVolumes, reason},
 			body: approvalShortcut("remove", "Node"), Hints: Hints{Destructive: true}},
 		{Name: "topologyplans_apply", CLI: []string{"plan", "apply"},

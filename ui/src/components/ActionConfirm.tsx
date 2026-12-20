@@ -21,6 +21,7 @@ export function ActionConfirm<T>({
   onCancel,
   refusals = false,
   disabled = false,
+  send,
 }: {
   label: string;
   request: ApiRequest;
@@ -32,6 +33,8 @@ export function ActionConfirm<T>({
   refusals?: boolean;
   /** Holds the confirm back while the form's own fields are invalid. */
   disabled?: boolean;
+  /** Sends it instead of the request as shown: for a retry past a status change (putSpec), or a body that mustn't be shown whole. */
+  send?: () => Promise<T>;
 }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
@@ -40,7 +43,7 @@ export function ActionConfirm<T>({
     setBusy(true);
     setFailure(undefined);
     try {
-      onDone(await apiFetch<T>(request.method, request.path, request.body));
+      onDone(await (send ? send() : apiFetch<T>(request.method, request.path, request.body)));
     } catch (err) {
       if (isShown(err)) setFailure(err);
       setBusy(false);

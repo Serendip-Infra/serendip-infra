@@ -15,6 +15,8 @@ This document describes the Application Platform capability
 - spec 027's templates, which make an Application's Components (and
   Deployments) in one request. They're Serendip's own kinds and reach
   this capability only as the Components they make: `templates.md`.
+- spec 032's volumes, mounted into an app's pods ("Volumes (spec 032)"
+  below). The storage itself and its backups are in `storage.md`.
 
 ADR 0005 is the authoritative record for *why* OpenChoreo;
 ADR 0010 for *why the foundation shells out to `helm`* (a per-capability
@@ -967,6 +969,73 @@ and `files.go`.
 `specs/036-workload-identity/verification.md`: live on `serendip-t018`
 (kind) and on the L480 (K3s 1.36 with Cilium).
 
+## Volumes (spec 032)
+
+How a Component's `volumes` reach its pods. `storage.md`, "Volumes for apps",
+has what a volume is, what keeps its data and what deletes it. Code:
+`core/reconcile/deploymentvolumes.go`, `deploymentstop.go`; the provider's
+`volumes.go` and `stop.go`; `api/volumes.go`.
+
+### Declaring them
+
+- **The shape:** `spec.volumes [{name, mountPath, sizeBytes, storage}]` on a
+  Component, and `spec.overrides.volumes [{name, sizeBytes, storage}]` on a
+  Deployment, which may only name a declared volume.
+- **`mountPath`** is absolute. It can't be a system directory, nor overlap
+  another volume's or the secret files'.
+- **Not part of a release,** like secret files: a change reaches every
+  Deployment of the Component, and promotion copies no overrides.
+- **Refused:** `config.replicas` above 1 (422), and a size or storage other
+  than the one an existing Volume has (422).
+
+### Mounting
+
+- **Order:** the Deployment's reconciler makes each missing Volume and
+  attaches it (`status.attachedTo`) before it tells the platform, so none can
+  be deleted from under a pod.
+- **The platform gets** `serendipVolumes [{name, claimName, mountPath}]` in the
+  `ReleaseBinding`'s environment configuration. The claims are in the app's
+  data-plane namespace. A replicated volume also sets `serendipVolumeGroup`,
+  so an app that isn't root can write to it (RP-259).
+- **With no volume nothing changes:** the component type renders the same pod
+  as before, byte for byte, so the upgrade rolled no Deployment (kind and the
+  L480).
+- **Stop before start:** with a volume the workload's strategy is `Recreate`.
+  Kubernetes refuses that change through the platform's own apply on a running
+  app, so the provider patches the live workload first, and back to
+  `RollingUpdate` once its last volume is gone (plan decision 5).
+- **Undeploy** keeps the data-plane namespace while it holds any claim, since
+  deleting the namespace would delete the data. The last Volume's clean-up
+  removes it (RP-239).
+
+### The `VolumesReady` condition
+
+Present while the Component declares a volume, or one is being detached. A
+reason that holds the Deployment leaves its running pods as they are.
+
+| Status | Reason | When |
+|---|---|---|
+| True | `Mounted` | the app runs with every volume |
+| False | `VolumesPending` | the storage isn't made yet, another Deployment still uses it, or the app is starting |
+| False | `Detaching` | a removed volume is still in a running pod |
+| False | `NeedsNewRelease` | the release's component type predates volumes: deploy a newer one |
+| False | `DataMissing` | the storage is gone from the cluster |
+| False | `RestoreFailed` | a restore into a new volume failed, so the app isn't started on an empty one |
+| False | `Unsupported`, `ProviderNotReady` | the storage or the platform can't do it, or isn't ready |
+
+### Stopping an app for a backup
+
+A `stop` backup scales the workload to zero and the Deployment's reconciler
+starts it again. The platform reports a stopped app as ready, so Serendip
+looks at the pods itself, and `Ready` says `StoppedForBackup`, then
+`StartingAfterBackup`. Changes to the Deployment wait meanwhile. `storage.md`,
+"Backing up an app's volume", has the steps.
+
+### Verification
+
+`specs/032-storage/tasks.md`, T006 and T009 (kind) and T018 (the L480: files
+survived a pod restart, a new release and a reboot).
+
 ## Deployment foundation (spec 010)
 
 ### Deployment model
@@ -1065,6 +1134,8 @@ interval.
 - ~~Workload identity and secret files~~: spec 036 (above). Not done:
   user-assigned identities, federated credentials, and moving variables
   to files automatically.
+- ~~Volumes~~: spec 032 (above). Not done: more than one replica with a
+  volume, and volumes shared between Components.
 - ~~Multi-environment promotion~~: spec 020 (below).
 - **A rollout restart** of a Deployment (deferred in spec 020 T006; the
   console shows it "not available yet").

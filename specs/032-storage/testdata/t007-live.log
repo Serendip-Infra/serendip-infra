@@ -1,0 +1,18 @@
+17:35:08   reached: ready with its volume (18 s)
+17:35:09 PASS the file is on the node's disk
+17:35:09 PASS an attached Volume's delete is refused, naming the Deployment
+17:35:09 PASS an AI assistant's request waits for a person Pending by agent:serendip-mcp/01900000-0000-7000-8000-000000000030
+17:35:09 PASS it names the volume [('Project', 't007'), ('Application', 'shop'), ('Environment', 'dev'), ('Component', 'web'), ('Deployment', 'web'), ('Volume', 'web-data')]
+17:35:09 PASS rejected, nothing changed
+17:35:11   reached: the claim is being deleted (1 s)
+17:36:11 PASS the delete names the volume
+17:36:11 PASS executed, and 60 s later not Verified while the data is there 2 left to clean up; retrying
+before: ALL PASS
+18:06:02 PASS another server process runs now 420, then 4696
+18:06:02 PASS after the restart it's still not Verified, and the data is there
+18:06:28   reached: the Approval is Verified (26 s)
+18:06:28 PASS the data is gone from the node's disk
+18:06:28 PASS the claim and its volume are gone
+18:06:28 PASS the Volume's clean-up is recorded
+18:06:28   reached: the namespace is gone (0 s)
+after: ALL PASS

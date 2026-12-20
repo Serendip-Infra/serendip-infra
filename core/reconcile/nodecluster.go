@@ -204,6 +204,9 @@ type VolumeRef struct {
 	Volume         string
 	ClaimNamespace string
 	Claim          string
+	// Replicated: its storage keeps copies on several machines. Otherwise
+	// it only ever lives on one machine's disk.
+	Replicated bool
 }
 
 // ObjectRef names one cluster object, with the UID that tells a

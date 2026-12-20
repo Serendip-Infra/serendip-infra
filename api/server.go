@@ -466,7 +466,9 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	deployStore := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment).SetBus(bus)
 	// What Component and Deployment admission reads (spec 027 plan
 	// decision 7); a template's create layers its pending batch on it.
-	workloads := storedView{comps: compStore, apps: appStore, deploys: deployStore,
+	volumeStore := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).
+		SetUniqueKey(resource.VolumeKey).SetDeleteGuard(sqlite.VolumeDeleteGuard)
+	workloads := storedView{comps: compStore, apps: appStore, deploys: deployStore, vols: volumeStore,
 		existsIn: resourceExistsIn(db), ancestorsOf: workloadGraph.Ancestors}
 	comps := &ComponentHandler{
 		ResourceHandler:  NewResourceHandler[resource.ComponentSpec, resource.ComponentStatus](compStore, "components"),
@@ -635,7 +637,10 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		// The rule actions' answers show the live time too (RP-080).
 		evaluated: opts.evaluated,
 	}).register(apiMux)
-	mountResource[resource.VolumeSpec, resource.VolumeStatus](apiMux, db, bus, resource.KindVolume, "volumes")
+	// An app's Volume is made by the server (spec 032); one made here is
+	// spec 007's.
+	(&VolumeHandler{NewResourceHandler[resource.VolumeSpec, resource.VolumeStatus](volumeStore, "volumes").
+		WithServerStatus().WithServerFields(volumeServerFields)}).Register(apiMux)
 	// Not mountResource -- SecretHandler isn't the generic
 	// ResourceHandler[S,St] (its Delete and value routes need
 	// secretReconciler, not just a store.Store), and is skipped
@@ -707,6 +712,35 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		inner:     opts.inner,
 		now:       func() time.Time { return time.Now().UTC() },
 	}).Register(apiMux)
+	vaultStore := sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault).SetBus(bus).SetDeleteGuard(sqlite.BackupVaultDeleteGuard)
+	recovery := &recoveryPointsHandler{
+		points:       sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus).SetDeleteGuard(sqlite.RecoveryPointDeleteGuard),
+		vaultInUse:   func(ctx context.Context, id string) error { return sqlite.VaultHoldsBackups(ctx, db, id) },
+		volumes:      sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
+		vaults:       vaultStore,
+		environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment),
+		recordDenied: recordDeniedIn(db), now: time.Now,
+	}
+	recovery.Register(apiMux)
+	(&restoreHandler{recoveryPointsHandler: recovery,
+		newVolumes:   sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus).SetUniqueKey(resource.VolumeKey),
+		components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
+		applications: sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication),
+	}).Register(apiMux)
+	policyStore := sqlite.NewStore[resource.BackupPolicySpec, resource.BackupPolicyStatus](db, resource.KindBackupPolicy).SetBus(bus).SetResourceUniqueKey(resource.BackupPolicyVolume)
+	(&backupPoliciesHandler{
+		ResourceHandler: NewResourceHandler(policyStore, "backuppolicies").WithAuthorize(resource.KindBackupPolicy, recordDeniedIn(db), nil),
+		policies:        policyStore, backups: recovery, now: time.Now,
+	}).Register(apiMux)
+	(&backupVaultsHandler{
+		ResourceHandler: NewResourceHandler[resource.BackupVaultSpec, resource.BackupVaultStatus](vaultStore, "backupvaults").
+			WithServerStatus().
+			WithPrepare(prepareBackupVault).
+			WithView(vaultView).
+			WithAuthorize(resource.KindBackupVault, recordDeniedIn(db), recovery.vaultAuthorize),
+		vaults: vaultStore, secrets: secretStore, values: secretReconciler, now: time.Now,
+		projects: sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
+	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
 	secretsStatusHandler{reporter: opts.secretsStatus, facts: opts.networkFacts}.Register(apiMux)
 	(&secretsSettingsHandler{
@@ -724,8 +758,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		head: func(ctx context.Context, kind resource.Kind, id string) (string, int64, error) {
 			return sqlite.ResourceHead(ctx, db, kind, id)
 		},
-		now:   time.Now,
-		nodes: &approvalNodes{nodes: nodeStores.Nodes, plans: nodeStores.Plans, cluster: opts.nodeCluster},
+		now: time.Now,
+		nodes: &approvalNodes{nodes: nodeStores.Nodes, plans: nodeStores.Plans, cluster: opts.nodeCluster,
+			points:       sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint),
+			volumes:      sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
+			components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
+			environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)},
 	}).Register(apiMux)
 	NewRegistryHandler(registry.NewCapabilityRegistry(capStore)).Register(apiMux)
 	readiness := NewReadinessHandler(providers)

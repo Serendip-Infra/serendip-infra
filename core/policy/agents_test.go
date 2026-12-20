@@ -49,6 +49,8 @@ func TestAgentMayHold(t *testing.T) {
 		// person (spec 031 decision 2).
 		policy.NodeAgentRoleID:      true,
 		policy.NodeOnboardingRoleID: true,
+		// Saving a policy is person-only whatever the role.
+		policy.BackupContributorRoleID: true,
 	}
 	roles := policy.BuiltInRoles()
 	if len(roles) != len(want) {

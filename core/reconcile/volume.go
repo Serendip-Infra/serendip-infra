@@ -24,6 +24,16 @@ const conditionBound = "Bound"
 type VolumeReconciler struct {
 	volumes  store.Store[resource.VolumeSpec, resource.VolumeStatus]
 	provider StorageProvider
+	// For apps' Volumes (UseApps, spec 032).
+	comps  store.Store[resource.ComponentSpec, resource.ComponentStatus]
+	envs   store.Store[resource.EnvironmentSpec, resource.EnvironmentStatus]
+	placer VolumePlacer
+	// For their backups (UseBackups).
+	points   store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
+	policies store.Store[resource.BackupPolicySpec, resource.BackupPolicyStatus]
+	now      func() time.Time
+	// For restores into them (UseRestores).
+	restores *restoring
 }
 
 func NewVolumeReconciler(
@@ -45,11 +55,16 @@ func (r *VolumeReconciler) Reconcile(ctx context.Context, ref graph.ResourceRef)
 		// backing PV/PVC. pvcName/pvName only ever read Metadata.ID, so a
 		// minimal Volume carrying just the ref's ID is sufficient --
 		// nothing else about the deleted Volume's Spec/Status is needed
-		// or available anymore.
+		// or available anymore. An app's storage (spec 032) is removed by
+		// its Approval's clean-up instead (VolumeCleanup).
 		return r.provider.Delete(ctx, resource.Volume{Metadata: resource.Metadata{ID: ref.ID}})
 	}
 	if err != nil {
 		return err
+	}
+
+	if vol.Spec.ForComponent() {
+		return r.reconcileApp(ctx, vol)
 	}
 
 	bound, reason, message, err := r.provider.Ensure(ctx, vol)

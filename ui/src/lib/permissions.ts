@@ -40,6 +40,10 @@ const paths: Record<string, string> = {
   Build: "builds",
   Expense: "expenses",
   Budget: "budgets",
+  Volume: "volumes",
+  BackupVault: "backupvaults",
+  BackupPolicy: "backuppolicies",
+  RecoveryPoint: "recoverypoints",
 };
 
 export function action(kind: string, verb: "read" | "write" | "delete"): string {
@@ -65,10 +69,30 @@ export function parseScopeParam(v: string | null): Scope | undefined {
   return { kind: v.slice(0, i), id: v.slice(i + 1) };
 }
 
+/** Kinds no role is ever assigned at: the API answers for their owner instead, whose roles they inherit. */
+const heldByOwner = new Set(["RecoveryPoint", "TemplateVersion", "IncidentComment"]);
+
+/** The scope to ask for the caller's permissions on a resource. owners is its owner chain, nearest first. */
+export function permissionScope(target: Scope, owners: Scope[] | undefined): Scope {
+  return target.kind && heldByOwner.has(target.kind) ? (owners?.find((o) => !heldByOwner.has(o.kind ?? "")) ?? {}) : target;
+}
+
 export const sameScope = (a: Scope, b: Scope) => (a.kind ?? "") === (b.kind ?? "") && (a.id ?? "") === (b.id ?? "");
 
 /** The console's Access control page for a scope. */
 export const accessPath = (s: Scope) => `/access?scope=${encodeURIComponent(scopeParam(s))}`;
+
+/** Spec 032's actions beyond read, write and delete. The key's steps are a person's alone. */
+export const backupActions = {
+  createKey: "serendip/backupvaults/createKey/action",
+  confirmKey: "serendip/backupvaults/confirmKey/action",
+  /** Finds the backups in a vault, of every Project. */
+  search: "serendip/backupvaults/search/action",
+  /** Takes a backup's files out of its vault: needed for every restore. */
+  restore: "serendip/recoverypoints/restore/action",
+  /** Replaces a volume's data, through an Approval. */
+  restoreOver: "serendip/volumes/restore/action",
+};
 
 /** Spec 029's actions. Raising a run's access is a person's alone (core/policy personOnly). */
 export const investigationActions = {

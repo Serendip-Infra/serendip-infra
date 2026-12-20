@@ -1,0 +1,44 @@
+# The node-loss trial's app: one replica, Recreate, like an app with a
+# volume in Serendip (spec 032 plan decision 5). It never runs on the
+# primary, which holds the ledger and isn't killed. LEDGER_IP and PRIMARY_NODE are replaced.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: writer, namespace: t002}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: longhorn
+  resources: {requests: {storage: 10Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: writer, namespace: t002}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: writer}}
+  template:
+    metadata: {labels: {app: writer}}
+    spec:
+      terminationGracePeriodSeconds: 5
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - {key: kubernetes.io/hostname, operator: NotIn, values: [PRIMARY_NODE]}
+      containers:
+        - name: writer
+          image: python:3.13-alpine
+          command: [python, -u, /app/writer.py]
+          env:
+            - {name: LEDGER, value: "http://LEDGER_IP:9099/"}
+            - name: NODE
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: app, mountPath: /app}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: writer}
+        - name: app
+          configMap: {name: writer}

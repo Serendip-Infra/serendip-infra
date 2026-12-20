@@ -155,6 +155,7 @@ func TestValidateNodeOperation(t *testing.T) {
 			Params: map[string]string{"backup": "/var/lib/serendip-agent/backups/1"}}},
 		{name: "adopt", m: node, spec: resource.NodeOperationSpec{Type: resource.OpAdopt, ApprovalID: "a-1"}},
 		{name: "disable the bundled ingress", m: node, spec: resource.NodeOperationSpec{Type: resource.OpDisableBundledIngress, PlanID: "p-1", PlanStep: 3}},
+		{name: "prepare replicated storage", m: node, spec: resource.NodeOperationSpec{Type: resource.OpPrepareReplicatedStorage, PlanID: "p-1", PlanStep: 1}},
 		{name: "disable the bundled ingress with a param", m: node, spec: resource.NodeOperationSpec{Type: resource.OpDisableBundledIngress, PlanID: "p-1", PlanStep: 3,
 			Params: map[string]string{"settings": "disable=x"}}, want: "params"},
 		{name: "no owner", spec: resource.NodeOperationSpec{Type: resource.OpAdopt, ApprovalID: "a-1"}, want: "ownerRefs"},
@@ -256,6 +257,7 @@ func TestNodeOperationTransitionAndResult(t *testing.T) {
 	wantErr(t, report("runShell", nil, "", ""), "type")
 	// Spec 037: the member's settings read afresh, as adopt reports them.
 	wantErr(t, report(resource.OpDisableBundledIngress, map[string]string{"settings": "disable=x secrets-encryption=true"}, "", ""), "")
+	wantErr(t, report(resource.OpPrepareReplicatedStorage, map[string]string{"changed": "nothing"}, "", ""), "")
 	wantErr(t, report(resource.OpDisableBundledIngress, map[string]string{"datastore": "replicated"}, "", ""), "not a result")
 }
 
@@ -448,6 +450,11 @@ func TestValidateNodeReport(t *testing.T) {
 		Addresses: []string{"10.10.0.4/24", "fd00::4/64"}, DNSServers: []string{"10.10.0.1"}, FreeDiskBytes: 40 << 30,
 		ReachesPrimary: map[string]bool{"10.10.0.4": true}}
 	wantErr(t, resource.ValidateNodeReport(good), "")
+	storage := good
+	storage.ReplicatedStorage = resource.ReplicatedStorageNotPrepared
+	wantErr(t, resource.ValidateNodeReport(storage), "")
+	storage.ReplicatedStorage = "maybe"
+	wantErr(t, resource.ValidateNodeReport(storage), "replicatedStorage")
 	for name, tc := range map[string]struct {
 		mod  func(*resource.NodeReport)
 		want string

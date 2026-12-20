@@ -28,9 +28,9 @@ func (c *volumeCluster) LocalVolumes(_ context.Context, name string) ([]reconcil
 }
 
 // localVolumes reads the cluster by the Node's cluster name and answers
-// the volumes' names, which a remove's acknowledgement uses (T019, T017).
-func TestLocalVolumes_ByClusterNameAnsweringVolumeNames(t *testing.T) {
-	if localVolumes(nil, nil) != nil {
+// the volumes with their claims (T019, T017; spec 032 T007).
+func TestLocalVolumes_ByClusterName(t *testing.T) {
+	if localVolumes(nil, nil, nil) != nil {
 		t.Fatal("without a cluster, localVolumes must be nil (every remove refused)")
 	}
 	db, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "nodes.db"))
@@ -51,11 +51,11 @@ func TestLocalVolumes_ByClusterNameAnsweringVolumeNames(t *testing.T) {
 		return n.Metadata.ID
 	}
 	cluster := &volumeCluster{}
-	f := localVolumes(nodes, cluster)
+	f := localVolumes(nodes, cluster, nil)
 
 	got, err := f(t.Context(), mk("box-2", "machine-2"))
-	if err != nil || !slices.Equal(got, []string{"pvc-a1", "pvc-b2"}) {
-		t.Errorf("box-2: %v %v, want the volume names", got, err)
+	if err != nil || len(got) != 2 || got[0] != (reconcile.VolumeRef{Volume: "pvc-a1", ClaimNamespace: "shop", Claim: "data-db-0"}) {
+		t.Errorf("box-2: %v %v, want both volumes with their claims", got, err)
 	}
 	if got, err := f(t.Context(), mk("box-3", "")); err != nil || len(got) != 0 {
 		t.Errorf("a Node the cluster has no name for: %v %v, want none", got, err)

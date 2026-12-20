@@ -1,0 +1,45 @@
+22:25:09 signed in
+22:25:12 shot t013-01-vaults-empty
+22:25:14 shot t013-02-vault-create
+22:25:15 PASS the key is shown once, 13 groups of four 
+22:25:15 PASS wrong characters are refused 
+22:25:17 PASS after a reload the key is nowhere on the page 
+22:25:18 shot t013-03-vault-key-unconfirmed
+22:25:18 PASS what's typed isn't repeated on the page 
+22:25:19 shot t013-04-vault-ready
+22:25:22 shot t013-05-component-edit
+22:25:22 PASS the Component declares it 
+22:25:23 shot t013-06-component-declared
+22:25:42 shot t013-07-deploy-tab
+22:25:45 shot t013-08-deploy-resize-answer
+22:25:45 PASS a resize this storage can't do is refused in words 
+22:25:48 shot t013-09-volumes-list
+22:25:52 shot t013-10-backup-now
+22:26:06 PASS stopped: consistent, with its outage 
+22:26:18 shot t013-11-volume-backed-up
+22:26:18 PASS nothing is scheduled before Save 
+22:26:19 shot t013-12-policy-form
+22:26:19 PASS the recommended schedule Asia/Colombo
+22:26:20 shot t013-13-policy-saved
+22:26:20 PASS changed: keep 3 
+22:26:23 shot t013-14-restore-over
+22:26:25 shot t013-15-restore-approval
+22:26:54 PASS restored over it 
+22:26:57 shot t013-16-volume-restored
+22:27:01 shot t013-17-backup-detail
+22:27:03 shot t013-18-restore-new
+22:27:05 shot t013-19-new-volume-waiting
+22:27:09 shot t013-20-deploy-tab-restore-waiting
+22:27:36 PASS restored into the new volume 
+22:27:39 shot t013-21-component-volumes
+22:27:42 shot t013-22-undeploy
+22:27:45 shot t013-23-volumes-unattached
+22:27:48 shot t013-24-deploy-tab-kept
+22:27:52 shot t013-25-volume-delete
+22:27:55 shot t013-26-backups-list
+22:27:58 shot t013-27-component-delete
+22:28:01 shot t013-28-volume-narrow
+22:28:01 PASS a narrow page doesn't scroll sideways 
+22:28:01 PASS the console never read a Secret's value 
+22:28:01 PASS no page threw 
+22:28:01 ALL PASSED

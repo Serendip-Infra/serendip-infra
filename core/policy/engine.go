@@ -40,6 +40,9 @@ func (p Principal) guarded() bool {
 	return p.Type == resource.PrincipalAgent || p.Via != ""
 }
 
+// Guarded is guarded, for a handler's own check.
+func (p Principal) Guarded() bool { return p.guarded() }
+
 // Action is what the caller wants to do. Data marks a data-plane action
 // (a Secret's value), checked only against dataActions.
 type Action struct {
@@ -101,7 +104,7 @@ func (d Decision) describe(action string, target resource.Scope) string {
 const (
 	reasonAgentManagesAccess = "an agent can't change role assignments or role definitions"
 	reasonAgentDelete        = "an agent's delete needs an approval"
-	reasonAgentNodeVerb      = "an agent's join, drain, remove or plan apply needs a person's approval"
+	reasonAgentNodeVerb      = "an agent's join, drain, remove, plan apply or restore needs a person's approval"
 	reasonPersonOnly         = "only a person acting directly, not an agent or an assistant, can raise what an AI run may read"
 )
 

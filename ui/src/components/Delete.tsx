@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { apiDelete, apiFetch, ApiError, isShown, type NetworkError } from "../api/client";
 import type { ApprovalRef, GraphRef, Metadata } from "../api/types";
 import { ApiEquivalent } from "./ApiEquivalent";
+import { versionConflict } from "./RequestError";
 import { Notice } from "./States";
 
 // Deleting goes through Approvals (constitution 5, spec 019): every delete
@@ -22,6 +23,9 @@ const kindPaths: Record<string, string> = {
   NotificationChannel: "notificationchannels",
   SMTPServer: "smtpservers",
   Incident: "incidents",
+  BackupVault: "backupvaults",
+  BackupPolicy: "backuppolicies",
+  RecoveryPoint: "recoverypoints",
 };
 
 export const resourcePath = (kind: string, id: string) => `/v1/${kindPaths[kind] ?? kind.toLowerCase()}/${encodeURIComponent(id)}`;
@@ -57,7 +61,7 @@ export function BlastRadius({ refs, caption }: { refs: ApprovalRef[]; caption: s
 
 /**
  * useRemoved walks what deleting target would remove: the target, and with
- * cascade everything it owns (and a Component's Deployments), by the graph
+ * cascade everything it owns (and a Component's Deployments and Volumes), by the graph
  * API. Resources the caller can't
  * read aren't listed (the server hides them), and deleting them needs
  * delete there anyway, which the server checks.
@@ -73,11 +77,11 @@ function useRemoved(target: ApprovalRef, cascade: boolean): { refs?: ApprovalRef
       for (let i = 0; i < out.length; i++) {
         const node = out[i]!;
         const children = (await apiFetch<GraphRef[] | null>("GET", `/v1/graph/${encodeURIComponent(node.kind)}/${encodeURIComponent(node.id)}/children`, undefined, ctl.signal)) ?? [];
-        // A Component's Deployments go with it (the server's
+        // A Component's Deployments and Volumes go with it (the server's
         // resource.GoesWithDependency), though its Environment owns them.
         if (node.kind === "Component") {
           const deps = (await apiFetch<GraphRef[] | null>("GET", `/v1/graph/Component/${encodeURIComponent(node.id)}/dependents`, undefined, ctl.signal)) ?? [];
-          children.push(...deps.filter((d) => d.Kind === "Deployment"));
+          children.push(...deps.filter((d) => d.Kind === "Deployment" || d.Kind === "Volume"));
         }
         for (const c of children) {
           const key = `${c.Kind}/${c.ID}`;
@@ -131,6 +135,7 @@ export function DeleteConfirm({
   const [failure, setFailure] = useState<ApiError | NetworkError>();
   const path = fixedPath ?? resourcePath(target.kind, target.id) + (cascade ? "?cascade=true" : "");
   const secrets = (removed.refs ?? []).filter((r) => r.kind === "Secret").length;
+  const volumes = (removed.refs ?? []).filter((r) => r.kind === "Volume").length;
 
   async function remove() {
     setBusy(true);
@@ -167,6 +172,14 @@ export function DeleteConfirm({
           The approval shows when that's done.
         </p>
       )}
+      {volumes > 0 && (
+        <Notice>
+          <p>
+            {volumes === 1 ? "The volume's files are" : `The files of all ${volumes} volumes are`} erased from the machine's disk. Backups already in a vault stay there, but
+            {target.kind === "Project" ? " Serendip forgets them with the project." : " files written since the last one are lost."}
+          </p>
+        </Notice>
+      )}
       {note && <p className="field-hint">{note}</p>}
       {failure && <DeleteFailure error={failure} />}
       <div className="form-actions">
@@ -188,7 +201,9 @@ function DeleteFailure({ error }: { error: ApiError | NetworkError }) {
     error.status === 409
       ? error.title === "resource has children"
         ? "It still owns other resources. Delete those first."
-        : "It changed since you opened it. Reload the page and try again."
+        : error.title === "stale target" || error.title === versionConflict
+          ? "It changed since you opened it. Reload the page and try again."
+          : (error.detail ?? "Something else still uses it.")
       : error.status === 403
         ? (error.detail ?? "Your roles don't allow deleting it.")
         : (error.detail ?? error.title);

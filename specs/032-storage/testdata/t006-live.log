@@ -1,0 +1,31 @@
+15:31:12   reached: both Deployments ready with their volumes (22 s)
+15:31:12 PASS two Environments, two Volumes
+15:31:12 PASS each attached to its Deployment
+15:31:12   reached: a dev pod (0 s)
+15:31:13 PASS criterion 2: a file in dev isn't in staging
+15:31:16   reached: a new pod (1 s)
+15:31:16 PASS criterion 1: the file survives a pod restart
+15:31:16 PASS criterion 3: two replicas are refused {"title":"unprocessable","status":422,"detail":"overrides.config.replicas: the Component has a volume, which one pod at a time may use, so it runs at most 1 replica","instance":"01a28dbf-a54d-7989-897
+15:31:39   reached: the new release runs (22 s)
+15:31:39 PASS criterion 3: never two pods during an update most at once: 1
+15:31:39 PASS criterion 1: the file survives a new release
+15:31:39 PASS an attached Volume can't be deleted
+15:31:41   reached: undeployed (1 s)
+15:31:41   reached: the Volume is unattached (0 s)
+15:31:41 PASS the namespace and its claim stay
+15:32:04   reached: deployed again (23 s)
+15:32:05 PASS criterion 4: the file is back
+15:32:05 PASS criterion 4: the same Volume
+15:32:46   reached: no volume left on either (42 s)
+15:32:47 PASS detached, rolling again
+15:32:47 PASS the Volume is kept, unattached
+15:33:25   reached: mounted on the running app (39 s)
+15:33:26 PASS attached to a running app, with its file
+15:33:27   reached: staging undeployed (1 s)
+15:33:27   reached: staging's Volume is unattached (0 s)
+15:34:01   reached: staging's namespace is gone (33 s)
+15:34:01 PASS deleting the last Volume removes the empty namespace
+15:34:01 PASS the Project's delete is accepted Recorded as approval 01a28dc2-26b7-729d-ad68-f533d6de6e0b.
+15:34:08   reached: dev's namespace is gone with the Project (7 s)
+15:34:08 PASS nothing left
+ALL PASS

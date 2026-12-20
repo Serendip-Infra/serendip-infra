@@ -14,11 +14,11 @@ const icons: Record<StatusKind, IconName> = {
 
 /**
  * StatusText always shows an icon AND a word, in the status colour: colour
- * is never the only signal.
+ * is never the only signal. Short words stay on one line; a sentence wraps.
  */
 export function StatusText({ kind, children }: { kind: StatusKind; children: string }) {
   return (
-    <span className={`status status--${kind}`}>
+    <span className={`status status--${kind}${(children?.length ?? 0) > 20 ? " status--long" : ""}`}>
       <Icon name={icons[kind]} className={kind === "progress" ? "spin" : undefined} />
       {children}
     </span>
@@ -27,7 +27,7 @@ export function StatusText({ kind, children }: { kind: StatusKind; children: str
 
 // Reasons the reconcilers set (core/reconcile/application.go). Anything else
 // is shown as-is with an "unknown" treatment rather than guessed at.
-const progressReasons = new Set(["Progressing", "Pending", "WaitingForApplication", "WaitingForComponent", "ProviderNotReady"]);
+const progressReasons = new Set(["Progressing", "Pending", "WaitingForApplication", "WaitingForComponent", "ProviderNotReady", "VolumesPending", "StoppedForBackup", "StartingAfterBackup"]);
 const errorReasons = new Set(["DeployFailed", "Unsupported", "InvalidSpec", "EnsureFailed", "RouteRejected"]);
 
 export function conditionKind(c: Condition | undefined): StatusKind {
@@ -50,6 +50,8 @@ export function ReadyStatus({ conditions }: { conditions: Condition[] | undefine
     ? "Not reconciled yet"
     : kind === "ok"
       ? "Ready"
+      : ready.reason === "StoppedForBackup"
+        ? "Stopped for a backup"
       : kind === "progress"
         ? "In progress"
         : kind === "error"

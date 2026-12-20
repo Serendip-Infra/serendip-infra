@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-19 (bug #549: PR #551 open, waits on the user)
+Last updated: 2026-12-20 (spec 032 done; its PR merges once CI is green)
 
 ## Current phase
 
@@ -24,15 +24,32 @@ small-3 (PR #531) and 037 (PR #532) merged on 2026-12-12. F7 (promoting
 a joined worker) is left to the **Node pools** spec, a proposed spec in
 the PRD, its place in the order undecided.
 
-**Now:** bug #549 is fixed and live-checked on branch
-`fix-assignments-at-deleted-scopes` (from `upstream/main` at `8aa3ef4`).
-PR #551 (`Closes #549`) is open from the Yasindu007 fork;
-merge it as serendipinfra on the user's yes. Spec 032 Longhorn (#73) comes after it.
-- The dev `serendipd` runs this branch's build (started by
-  `scripts/dev-up.ps1 -Restart`, 2026-12-19). Its startup sweep removed
+**Now:** spec 032 (#73) is done on branch `spec-032`: T001 to T020, criteria
+1 to 21 PASS (`specs/032-storage/verification.md`, which also lists what has
+unit tests only). **The user said to merge its PR once CI is green**
+(2026-12-20): as `serendipinfra`, with a merge commit, then check #73 closed. **Next after the
+merge:** bugs #572 and #573 are open, and Serendip's own backup is to be a
+separate spec straight after this one (the user, 2026-12-19). It has no number
+or epic yet, so ask where it goes against 033.
+
+The dev build and the L480 don't have T019's fix to cost insights (RP-152),
+which has unit tests only. The cloud bed's scripts are in `D:\t017`
+(`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
+`live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
+
+**Found, not fixed:** if `serendipd` stops while it installs a base chart
+(cert-manager, ThunderID, kgateway), the Helm release stays locked and every
+retry fails until someone uninstalls it. Optional packages recover by
+themselves (RP-045). Bug #572, to be fixed outside this spec.
+
+- The dev `serendipd` runs T018's build (`a4b3398`), console included
+  (2026-12-20). If `scripts/dev-up.ps1` fails right after the kind container
+  started, run it again: it stops if the API server doesn't answer yet.
+  Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
   check (Project t549, cascade) is in `D:\t549`. The CLI in
-  `~\.serendip-t018\bin` is signed in again (`cli-login.mjs`).
+  `~\.serendip-t018\bin` is old; T012's, signed in, is
+  `D:\t012\serendip3.exe`.
 - `serendip-t018` is its spec-029 state, plus spec 036's OpenBao
   (Kubernetes auth, TLS) and the `secretfiles` package (refresh 2m).
   The workload audit is off. No spec 036 bed is left. The newest CLI is
@@ -61,8 +78,8 @@ D:/t028/hook/recv.py D:/t028/evidence/webhook.log`, port 8765) for the
 on the L480 runs the CLI with an API key; `D:\t028\mcp_call.py` calls
 MCP tools; `D:\t028\update*.sh` are the sudo scripts used. The two
 VirtualBox VMs (`serendip-vm1-amd` `.12`, `serendip-vm2-intel` `.31`,
-DHCP reservations) froze twice (Hyper-V underneath). The L480 now runs
-spec 036's build, which has T028's F7–F11 fixes; its cluster-init drop-in stays 0600 until `sudo chmod
+DHCP reservations) froze twice (Hyper-V underneath). The L480's build
+has T028's F7–F11 fixes; its cluster-init drop-in stays 0600 until `sudo chmod
 644 /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`.
 
 `gh`'s active account is serendipinfra: switch to Yasindu007 only to
@@ -79,9 +96,11 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-14):** runs `spec-036`'s build (16aac6b plus
-  T014's figures, sha256 `c237ced3…`, since 2026-12-13 22:23 UTC), alone
-  on a one-member etcd. OpenBao serves TLS; the workload audit is off;
+- **L480 state (2026-12-20):** runs `spec-032`'s build (`e2db813`, sha256
+  `fae85e10…`, agent `50fc7493…`), alone on a one-member etcd. The store,
+  `serendipd` and agent from before are in
+  `~/old-serendip-2026-12-20-t018/`. T018's bed is gone.
+  OpenBao serves TLS; the workload audit is off;
   the `secretfiles` package is removed (its two CRDs stay); T014's bed
   (Project t036l) is deleted. Backups: spec 037's binary and the store in
   `~/old-serendip-2026-12-13-t036/`, earlier ones in
@@ -100,12 +119,8 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.
 
-**Bug #549** (the user, 2026-12-14): done on its branch, 2026-12-19.
-`Store.Delete` removes the role assignments at anything it removes
-(audited, in its Approval, not in the reviewed radius, as in Azure);
-`SweepAssignmentsAtMissingScopes` runs at startup; RP-235/236 logged;
-`contract-guardian` passed (its findings fixed). Still to do: the L480
-gets the sweep when it next runs a build from `main`.
+**Bug #549:** merged 2026-12-19 (PR #551, `5bf90d7`); RP-235, RP-236.
+The L480 has the startup sweep since T018.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Longhorn (#73), 033 Setup
@@ -121,6 +136,10 @@ auth login`).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
+- **032 Storage for apps** (#73): the PR from `spec-032`. Criteria 1–21 PASS
+  (kind, the L480, Google Cloud). ADR 0031 (restic in our own Jobs); RP-237
+  to RP-270. Longhorn missed its idle marks and stays as an optional package,
+  off by default (the user's decision, RP-241).
 - **036 Workload identity** (#382): PR #550 merged 2026-12-14 by
   `serendipinfra` (`8aa3ef4`, merge commit). Criteria 1–16 PASS (kind,
   the L480 for 4 and 12–16, K3s + Cilium in a container for T012).

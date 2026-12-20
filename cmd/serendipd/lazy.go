@@ -91,6 +91,14 @@ func (l *lazyDirectory) GroupsOf(ctx context.Context, subject string) ([]string,
 
 type lazyStorage struct {
 	lazy[reconcile.StorageProvider]
+	// replicated is set while the replicated storage package is ready.
+	replicated lazy[claimMaker]
+}
+
+// claimMaker makes apps' volumes on one kind of storage. Deleting them is
+// the same for every kind.
+type claimMaker interface {
+	EnsureClaim(ctx context.Context, c reconcile.Claim, create bool) (reconcile.ClaimState, error)
 }
 
 var _ reconcile.StorageProvider = (*lazyStorage)(nil)
@@ -109,6 +117,51 @@ func (l *lazyStorage) Delete(ctx context.Context, vol resource.Volume) error {
 		return err
 	}
 	return p.Delete(ctx, vol)
+}
+
+var _ reconcile.ClaimProvider = (*lazyStorage)(nil)
+
+func (l *lazyStorage) claims() (reconcile.ClaimProvider, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	c, ok := p.(reconcile.ClaimProvider)
+	if !ok {
+		return nil, reconcile.ErrClaimsUnsupported
+	}
+	return c, nil
+}
+
+func (l *lazyStorage) EnsureClaim(ctx context.Context, c reconcile.Claim, create bool) (reconcile.ClaimState, error) {
+	if c.Storage.Replicated() {
+		p, err := l.replicated.get()
+		if err != nil {
+			return reconcile.ClaimState{}, reconcile.ErrReplicatedNotReady
+		}
+		return p.EnsureClaim(ctx, c, create)
+	}
+	p, err := l.claims()
+	if err != nil {
+		return reconcile.ClaimState{}, err
+	}
+	return p.EnsureClaim(ctx, c, create)
+}
+
+func (l *lazyStorage) DeleteClaims(ctx context.Context, volumeID string) (bool, error) {
+	p, err := l.claims()
+	if err != nil {
+		return false, err
+	}
+	return p.DeleteClaims(ctx, volumeID)
+}
+
+func (l *lazyStorage) DeleteClaim(ctx context.Context, volumeID, name string) (bool, error) {
+	p, err := l.claims()
+	if err != nil {
+		return false, err
+	}
+	return p.DeleteClaim(ctx, volumeID, name)
 }
 
 type lazySecrets struct {
@@ -405,6 +458,70 @@ type lazyDeployments struct {
 }
 
 var _ reconcile.DeploymentProvider = (*lazyDeployments)(nil)
+var _ reconcile.AppStopper = (*lazyDeployments)(nil)
+
+// VolumePlace forwards to a platform that mounts volumes (spec 032).
+func (l *lazyDeployments) VolumePlace(ctx context.Context, comp resource.Component, env resource.Environment) (string, error) {
+	p, err := l.get()
+	if err != nil {
+		return "", err
+	}
+	v, ok := p.(reconcile.VolumePlacer)
+	if !ok {
+		return "", reconcile.ErrClaimsUnsupported
+	}
+	return v.VolumePlace(ctx, comp, env)
+}
+
+// ReleaseVolumePlaces forwards like VolumePlace.
+func (l *lazyDeployments) ReleaseVolumePlaces(ctx context.Context, environmentID string) error {
+	p, err := l.get()
+	if err != nil {
+		return err
+	}
+	v, ok := p.(reconcile.VolumePlacer)
+	if !ok {
+		return reconcile.ErrClaimsUnsupported
+	}
+	return v.ReleaseVolumePlaces(ctx, environmentID)
+}
+
+// appStopper is a platform that stops apps for a backup (spec 032).
+func (l *lazyDeployments) appStopper() (reconcile.AppStopper, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	s, ok := p.(reconcile.AppStopper)
+	if !ok {
+		return nil, reconcile.ErrBackupsUnsupported
+	}
+	return s, nil
+}
+
+func (l *lazyDeployments) StopApp(ctx context.Context, comp resource.Component, env resource.Environment) error {
+	s, err := l.appStopper()
+	if err != nil {
+		return err
+	}
+	return s.StopApp(ctx, comp, env)
+}
+
+func (l *lazyDeployments) StartApp(ctx context.Context, comp resource.Component, env resource.Environment) error {
+	s, err := l.appStopper()
+	if err != nil {
+		return err
+	}
+	return s.StartApp(ctx, comp, env)
+}
+
+func (l *lazyDeployments) AppState(ctx context.Context, comp resource.Component, env resource.Environment) (reconcile.AppState, error) {
+	s, err := l.appStopper()
+	if err != nil {
+		return reconcile.AppState{}, err
+	}
+	return s.AppState(ctx, comp, env)
+}
 
 func (l *lazyDeployments) EnsureEnvironment(ctx context.Context, env resource.Environment) error {
 	p, err := l.get()

@@ -57,6 +57,11 @@ type packageView struct {
 	// backend's own words.
 	Usage      *reconcile.DiskUsage `json:"usage,omitempty"`
 	UsageError string               `json:"usageError,omitempty"`
+	// Storage is what a package that keeps apps' volumes can hold, after
+	// replication, or would if it were installed (spec 032 plan decision
+	// 14). StorageError says it couldn't be read.
+	Storage      *reconcile.StorageSpace `json:"storage,omitempty"`
+	StorageError string                  `json:"storageError,omitempty"`
 	// Users is what uses the package now, for a package whose removal
 	// waits for its users (spec 036 plan decision 6: the secret-files
 	// package's Deployments with secret files); [] when there are none.
@@ -117,6 +122,9 @@ func (h *PackageHandler) view(r *http.Request, p reconcile.Package, installed ma
 	inst, isInstalled := installed[p.Provider]
 	if u, ok := p.Installer.(reconcile.PackageUsage); ok && isInstalled {
 		v.Usage, v.UsageError = readUsage(r, p.Provider, u)
+	}
+	if s, ok := p.Installer.(reconcile.PackageSpace); ok {
+		v.Storage, v.StorageError = readSpace(r, p.Provider, s)
 	}
 	if p.Users != nil && h.db != nil {
 		users, err := p.Users(ctx, h.db)
@@ -284,6 +292,18 @@ func (h *PackageHandler) installed(ctx context.Context) (map[string]resource.Pro
 		}
 	}
 	return out, nil
+}
+
+// readSpace reads what a storage package can hold, like readUsage.
+func readSpace(r *http.Request, name string, p reconcile.PackageSpace) (*reconcile.StorageSpace, string) {
+	ctx, cancel := context.WithTimeout(r.Context(), usageTimeout)
+	defer cancel()
+	s, err := p.Space(ctx)
+	if err != nil {
+		log.Printf("api: %s %s: %s's space (request %s): %v", r.Method, r.URL.Path, name, audit.RequestIDFrom(r.Context()), err)
+		return nil, "its space couldn't be read now"
+	}
+	return &s, ""
 }
 
 // readUsage reads one package's disk use. A failure is logged and said in
