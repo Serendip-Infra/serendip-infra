@@ -1,8 +1,8 @@
 # Plan: Spec 038, Backing up Serendip itself
 
-Status: Approved, 2026-12-20. T001 may amend it.
+Status: Approved, 2026-12-20. Amended by T001 the same day.
 
-Spec: `spec.md` (approved 2026-12-20). Epic: opened with the tasks.
+Spec: `spec.md` (approved 2026-12-20). Epic: #576.
 
 ## Research (2026-12-20)
 
@@ -34,8 +34,21 @@ Spec: `spec.md` (approved 2026-12-20). Epic: opened with the tasks.
   incomplete one, which spec 032 already handles.
 - ThunderID has no backup guidance.
 
-**Not verified, so T001 tests them:** OpenBao's and ThunderID's data opening
-on another machine, and whether sealing is enough.
+**T001, on kind** (`testdata/t001-*`): a cluster was deleted, and Serendip
+started on a new one from the saved files alone.
+
+- **Back by itself:** the Project and its resources, the audit log, the
+  Secret's value, both people with their IDs, passwords and access, a token
+  signed before, the builds package, and the app that uses the Secret.
+- **Not back by itself:** the app with a volume (`DataMissing`, nothing empty
+  made) and the app built from source (its image was in the old cluster).
+  Decision 11 covers both.
+- **OpenBao:** 20 copies after a stop, 20 after a seal and 20 while running
+  all opened elsewhere with every value right.
+- **The stop:** both services serve again 11.3 to 12.5 s after it, without
+  the copy.
+- **A rebuild of the same commit** gave the same image tag, and the old
+  release ran again unchanged.
 
 ## Decisions
 
@@ -57,11 +70,11 @@ on another machine, and whether sealing is enough.
 
 Neither service can change while the store is copied, so the parts agree.
 The outage is two pod restarts and a copy of about 17 MB. The upload isn't in
-it. T001 measures it and sets the limit (proposed: 2 minutes, then the backup
-fails and both start again).
+it. T001 measured about 12 s for the restarts. **The limit is 2 minutes,**
+then the backup fails and both start again.
 
-T001 also tries sealing OpenBao instead of stopping it. It's used only if the
-copies prove sound.
+**OpenBao is stopped, not sealed** (ADR 0032). Copies of a running OpenBao
+passed the same test, so the test can't prove a sealed one safe.
 
 ### 2. One recovery point (spec item 1)
 
@@ -190,8 +203,16 @@ stopped. Like `break-glass`, access to the machine is the permission. ADR
   on an old list. It's audited, then everything starts. The volumes' restores
   use spec 032's path.
 - **Images:** a Build at the same commit for each Deployment's release whose
-  image was in the cluster. T001 finds out whether the release can be reused
-  or a new one is needed.
+  image was in the cluster. The tag is made from the commit, so the release
+  is used again and no new one is made. The restored Component still says
+  `Built`, so the resume decides by asking the registry, not by that
+  condition.
+- **The Build comes before the app.** In T001 the image was back after 177 s
+  but the app only after 417 s, because the cluster waits longer between
+  pulls after each failure. So such a Deployment is applied once its image is
+  there.
+- A rebuilt image isn't byte for byte the old one: its base image may have
+  moved. The review says so.
 
 ### 12. Status, alerts and permissions
 
@@ -220,8 +241,8 @@ No new Go dependency.
 
 ## Risks
 
-- **Apps may not come back from the store alone.** Nobody has tried it. It's
-  T001's first check, and the plan changes if it fails.
+- **A commit that can't be built again** (the repository or its base image is
+  gone) leaves that app down. The review lists each app that needs a Build.
 - **One key opens everything.** Accepted with question 3; the docs and
   console say so.
 - **A stop that doesn't end** locks people out. The limit, the recorded stop

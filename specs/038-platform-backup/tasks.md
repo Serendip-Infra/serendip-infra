@@ -29,6 +29,23 @@ Status: Approved, 2026-12-20, with `plan.md`.
   states the stop method, its limit and the image rule. If item 1 fails in a
   way the plan doesn't cover, stop and report to the user.
 
+**Done as** (2026-12-20, on the throwaway cluster `serendip-t038`; evidence in
+`testdata/t001-*`):
+- **Item 1 holds as planned.** Everything came back except the app with a
+  volume and the app built from source, which decision 11 covers.
+- **Item 2:** 20 of 20 copies were good after a stop and after a seal. So were
+  20 from a running OpenBao, so the test can't prove sealing safe. The plan
+  uses the stop (ADR 0032).
+- **Item 3:** both passwords, both IDs and a token signed before all worked.
+- **Item 4:** both services serve again in 11.3 to 12.5 s, without the copy.
+  The limit is 2 minutes.
+- **Item 5:** the same commit gives the same tag, and the old release runs
+  again. The Build must come before the app (decision 11).
+- **Not covered:** a service's own `local` volumes on K3s, and an app whose
+  commit can't be built again. T019 backs up `local` volumes on the L480, and
+  T014 covers the failed Build.
+- **Cleaned up:** the cluster, its saved files and test passwords are gone.
+
 ## T002: Core types, validation and the store
 
 - **Do:** plan decision 5's resources and migration 0016: the singleton

@@ -1,0 +1,4 @@
+stop: 20 rounds, 0 bad, 4800 values compared, closed for 2.22 s median, 2.65 s worst (with this script's own container starts)
+seal: 20 rounds, 0 bad, 4800 values compared, closed for 1.24 s median, 3.03 s worst (with this script's own container starts)
+live: 20 rounds, 0 bad, 4800 values compared
+writes acknowledged: 77880

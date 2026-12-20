@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 032 merged; bug #572 fixed; spec 038 drafted)
+Last updated: 2026-12-20 (spec 038 approved; its T001 is done)
 
 ## Current phase
 
@@ -27,10 +27,15 @@ the PRD, its place in the order undecided.
 **Spec 032 merged** (PR #574, `868a210`, 2026-12-20, by `serendipinfra` with a
 merge commit; epic #73 and all 20 task issues closed).
 
-**Now** (the user, 2026-12-20): bug #572 is fixed on branch
-`fix-base-chart-recovery`, then the spec for **Serendip's own backup** (038)
-is drafted on `spec-038` and waits for the user's review, before plan.md. Bug
-#573 stays open.
+**Now: spec 038, Serendip's own backup,** on branch `spec-038` (epic #576,
+tasks #577 to #596). The spec, plan and tasks are approved (2026-12-20), with
+ADR 0032's exceptions for the restore command. **T001 is done:** a new cluster
+came back from the saved files alone. **Next: T002** (core types, validation,
+migration 0016). Destructive checks use a throwaway cluster; T001's script is
+`specs/038-platform-backup/testdata/t001-1-comeback.py`. It needs the memory
+of `serendip-t018`, so that one is stopped meanwhile (ask first).
+
+Bug #572 is merged (PR #575). Bug #573 stays open.
 
 The dev build and the L480 don't have T019's fix to cost insights (RP-152),
 which has unit tests only. The cloud bed's scripts are in `D:\t017`
@@ -119,7 +124,7 @@ The L480 has the startup sweep since T018.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Storage (#73), **038 Serendip's own
-backup** (no epic yet), 033 Setup wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
+backup** (#576), 033 Setup wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.
 

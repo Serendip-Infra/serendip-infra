@@ -71,6 +71,7 @@ Last updated: 2026-12-20.
 | An identity's pod side: the ServiceAccount, the `serendip-secrets-ca` ConfigMap, the SecretProviderClass, and the component type's reserved `serendipIdentity` | The application provider applies them outside the release, as it does `<component>-secret-env`: no RBAC change for OpenChoreo, no orphan risk, and Serendip owns the clean-up. Unset, the type renders today's pod byte for byte | Spec 036 plan decisions 3 and 5, T007; RP-212, RP-213 |
 | OpenBao's certificate reload (`CertReloader`) | OpenBao 2.7 reads its certificate only at start and on `SIGHUP`, and cert-manager can't signal it; a check once a minute and a `SIGHUP` through `pods/exec` over the stdlib WebSocket | Spec 036 T001, T005; RP-206 |
 | Noticing values written past Serendip (KV v2 value versions) | OpenBao has no notification for KV writes; the version read replaces the existence check, so it costs no extra GET | Spec 036 plan decision 14, T010; RP-223, RP-224 |
+| Platform backup and `serendipd restore` (spec 038) | restic and its Jobs are adopted (ADR 0031); built: stopping and starting the Secrets and Identity services around the copy, the manifest, the recovery kit, the restore with its journal, and the review before anything runs. No tool knows which of our parts must agree with each other | Spec 038, ADR 0032 |
 
 ## Adopted (other projects, integrated)
 
@@ -118,6 +119,7 @@ Last updated: 2026-12-20.
 | What | Instead | Why | Where |
 |---|---|---|---|
 | An S3 client library (`minio-go`, the AWS SDK) to check a backup vault | Five signed requests in `providers/backup/restic/s3.go`, standard library only | The check writes, reads, lists and deletes one small object. A library would be a new dependency for about 60 lines of signing, which AWS's own published example tests (spec 032 T008) |
+| Copying OpenBao's files while it's sealed, or while it runs | Stopping it for the copy | Both passed 20 of 20 copies, so the test can't tell a safe copy from a lucky one. Sealed, it keeps its files open, and upstream doesn't call that safe. The stop costs about 12 s | Spec 038 T001, ADR 0032 |
 | K8up, VolSync and Velero for volume backups | restic in Serendip's own Jobs | K8up ended `Complete` after skipping a folder it couldn't read, and keeps an operator (20.5 MiB). VolSync crash-loops without the snapshot CRDs, and is AGPL-3.0. Velero's file backup refuses `hostPath` volumes and shares one static key | Spec 032 T001, ADR 0031 |
 | Backstage (OpenChoreo's portal) | Our own console | Up to 2 GiB and hundreds of Node packages, and it would call OpenChoreo's API directly, bypassing Serendip's RBAC, approvals and audit | Spec 020 |
 | OpenChoreo's API (`openchoreo-api`) as Serendip's path | The Kubernetes API, directly | A new admin credential, a second authorization layer, and extra hops; it's closed to all pods (RP-018) | Spec 020 plan decision 3, ADR 0019 |
