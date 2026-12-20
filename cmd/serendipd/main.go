@@ -419,6 +419,7 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 		Plans: nodes.Plans, Nodes: nodes.Nodes, Operations: nodes.Operations, OpsFor: opsFor,
 		Approvals: join.Approvals, ApprovalsFor: join.ApprovalsFor, Cluster: compute,
 		TokenHeld: join.TokenHeld, ClusterAPIPort: clusterAPIPort,
+		ReplicatedStorage: packageInstalled(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance), capReplicatedStorage),
 	}), reconcile.TopologyLister(nodes.Plans))
 	// Every Environment's availability, from the Nodes (spec 031 T023):
 	// single-instance with its reason, rechecked on the engine's resync.

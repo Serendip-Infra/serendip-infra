@@ -440,7 +440,27 @@ and 4.5% CPU on a node), and it can be uninstalled.
 - **Files:** `providers/storage/longhorn/`, `core/`, `api/`.
 - **Verify:** criteria 16 and 17 on three VMs.
 
-## T016: Host preparation by the agent
+## T016: Host preparation by the agent ✅
+
+**Done as** (2026-12-20): the agent's operation `prepareReplicatedStorage`
+(`agent/ops/storagehost.go`, `agent/bootstrap/storagehost.go`), asked for by a
+topology plan with the same name (`core/reconcile/replicatedstorage.go`),
+which a person applies. **The Verify holds** on a fresh Ubuntu 24.04 VM
+(`testdata/t016-prepare`, `t016-live.log`), since deleted: the second run
+changed no file in `/etc`, restarted nothing and reloaded nothing.
+- **When it's proposed:** while the package is installed and a healthy node's
+  agent reports it isn't prepared. So it covers a node that joins later or
+  loses its setup.
+- **Also live:** a real disk of the kind the package makes. `multipathd`
+  tracked it without the exception and ignored it with it. After a reboot the
+  machine was still prepared, and a third run changed nothing.
+- **Found by review, fixed:** a machine that can't be prepared would have
+  stopped the plan for those after it, every time. Those never tried now go
+  first, then the least recently tried.
+- **Accepted:** RP-262, RP-263.
+- **Not covered live:** the plan from start to finish (proposed, applied, run
+  by the resident agents, the package then Ready) has unit tests only. **T017's
+  three VMs must prepare their nodes with it**, not by hand.
 
 - **Do:** `iscsid` and the `multipathd` exception, as an agent operation.
 - **Files:** `agent/`, `core/reconcile/`.

@@ -126,7 +126,13 @@ stays the default with it installed: each volume chooses.
   the declaration, deploy, and restore the backup over the new one.
 - **Installing it** needs 3 ready nodes that take workloads, and is refused
   with the reason otherwise. With two, losing one leaves nowhere to make the
-  second copy again. Each node needs `iscsid` (the package `open-iscsi`).
+  second copy again.
+- **Each node is set up by its agent,** once a person allows it: after the
+  install, the planner proposes the topology plan `prepareReplicatedStorage`
+  (`serendip plan list`, `serendip plan apply <id>`, or the Nodes screen). The
+  package stays "starting" until it has run. No app restarts. A node needs the
+  package `open-iscsi`, which Ubuntu Server has; the plan's step says so when
+  it's missing. Removing the package leaves this setup on the nodes (RP-262).
 - **The preview** has its measured cost, its space after replication, the
   largest volume that fits, and what about each node is below the recommended
   hardware: 8 GB of memory or less, under 4 CPU threads, a link under 1 Gb/s or

@@ -34,6 +34,9 @@ type planFixture struct {
 	// controller off lose an object; ingressStays keeps the controller
 	// after the primary's turn (its uninstall never finishes).
 	dropOnDisable, ingressStays bool
+	// Spec 032 T016: replicated is whether that package is installed;
+	// reportsLate keeps a prepared machine's report as it was.
+	replicated, reportsLate bool
 	// tick moves the clock on each of drive's rounds (a failed join's
 	// grace only runs out as time passes).
 	tick time.Duration
@@ -58,6 +61,7 @@ func newPlanFixture(t *testing.T) *planFixture {
 			return f.listApprovals(ctx, id)
 		},
 		Cluster: f.cluster, TokenHeld: func(n string, _ resource.NodeOperationType) bool { return f.tokens[n] }, ClusterAPIPort: "6443",
+		ReplicatedStorage: func(context.Context) (bool, error) { return f.replicated, nil },
 	}).WithClock(func() time.Time { return f.now }, f.now.Add(-time.Hour)).
 		WithLogf(func(format string, args ...any) { f.logs = append(f.logs, format) })
 
@@ -165,6 +169,11 @@ func (f *planFixture) outcome(op resource.NodeOperation) agentOutcome {
 		f.cluster.machines = append(f.cluster.machines, reconcile.ClusterNode{Name: owner.Metadata.Name, UID: "u-" + owner.Metadata.Name,
 			Ready: true, Version: joinVersion, Addresses: []string{op.Spec.Params["address"]}})
 		return agentOutcome{result: map[string]string{"clusterVersion": joinVersion, "clusterName": owner.Metadata.Name}}
+	case resource.OpPrepareReplicatedStorage:
+		if !f.reportsLate {
+			f.storageReport(owner, resource.ReplicatedStoragePrepared)
+		}
+		return agentOutcome{result: map[string]string{"changed": "started it"}}
 	case resource.OpLeave:
 		return agentOutcome{result: map[string]string{"leftovers": "none"}}
 	case resource.OpDisableBundledIngress:

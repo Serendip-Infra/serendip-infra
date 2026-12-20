@@ -183,12 +183,14 @@ export const planActionWord: Record<PlanAction, string> = {
   finalCheck: "Final check",
   claimDefinitions: "Keep the gateway definitions as Serendip's own",
   disableBundledIngress: "Turn the bundled ingress controller off",
+  prepareReplicatedStorage: "Set the machine up for replicated storage",
 };
 
 export const planGoalWord: Record<string, string> = {
   ha: "High availability: three control-plane members",
   oddMembers: "An odd number of control-plane members",
   removeBundledIngress: "Remove the cluster's bundled ingress controller",
+  prepareReplicatedStorage: "Set every machine up for replicated storage",
 };
 
 /**

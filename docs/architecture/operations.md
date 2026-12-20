@@ -1141,8 +1141,8 @@ The primary runs `serendipd`, its store and the platform services
 
 - **API:** `/v1/nodes` (with `/cordon`, `/uncordon`, `/rejectJoin`,
   `/revokeCredential`), `/v1/joininvitations` (and `/revoke`),
-  `/v1/topologyplans` (the HA, `PlanDown` and `removeBundledIngress`
-  plans), `GET /v1/availability`, and `POST /v1/approvals`
+  `/v1/topologyplans` (the HA, `PlanDown`, `removeBundledIngress` and
+  `prepareReplicatedStorage` plans), `GET /v1/availability`, and `POST /v1/approvals`
   with the verbs `join`, `drain`, `remove`, `apply`. Authorization:
   `authorization.md` (spec 031 rows).
 - **CLI and MCP:** `docs/cli-and-mcp.md` (`serendip node …`, `serendip

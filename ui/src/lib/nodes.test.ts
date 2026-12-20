@@ -70,6 +70,8 @@ describe("nodes", () => {
     expect(planGoalWord.removeBundledIngress).toMatch(/bundled ingress/);
     expect(planActionWord.claimDefinitions).toMatch(/gateway definitions/);
     expect(planActionWord.disableBundledIngress).toMatch(/off/);
+    expect(planGoalWord.prepareReplicatedStorage).toMatch(/replicated storage/);
+    expect(planActionWord.prepareReplicatedStorage).toMatch(/replicated storage/);
   });
 
   it("words a backupHealth condition", () => {

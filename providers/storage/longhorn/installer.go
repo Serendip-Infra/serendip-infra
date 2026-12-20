@@ -247,7 +247,8 @@ func (i *Installer) state(ctx context.Context) (msg string, ready, missing bool,
 	return fmt.Sprintf("volumes can be kept on several nodes, %d copies of each", Copies), true, false, nil
 }
 
-const hostHint = ". If it stays here, a node may lack iscsid (the package open-iscsi), which it needs on every node"
+const hostHint = ". Every node needs iscsid: apply the topology plan prepareReplicatedStorage, which waits for a person under Topology plans. " +
+	"A node with no such plan may need a newer agent, or the package open-iscsi"
 
 // Uninstall removes the package. Core refuses it while a Volume is on
 // replicated storage; this also refuses while the cluster has any volume

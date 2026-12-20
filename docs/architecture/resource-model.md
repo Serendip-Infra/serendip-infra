@@ -151,12 +151,14 @@ Site → Cluster → Node
 - **NodeOperation** (spec 031) — owned by its Node: one typed host action
   for its agent (`adopt`, `issueJoinToken`, `readServerToken`,
   `joinWorker`, `joinServer`, `backupDatastore`, `convertDatastore`,
-  `restartCluster`, `leave`), with the Approval or plan step behind it;
+  `restartCluster`, `disableBundledIngress`, `prepareReplicatedStorage`,
+  `leave`), with the Approval or plan step behind it;
   phase `Pending` → `Claimed` → `Succeeded`/`Failed`, progress lines and
   a result. Params never hold a secret. Written only by the server and
   the agent. *Azure:* an Arc machine's run command.
 - **TopologyPlan** (spec 031) — the planner's recommended change of
-  roles: a goal (`ha` or `oddMembers`), ordered steps (action,
+  roles: a goal (`ha`, `oddMembers`, `removeBundledIngress` or
+  `prepareReplicatedStorage`), ordered steps (action,
   node, why, risk, check), the digest of the inventory it was made from;
   phase `Proposed` → `Approved` → `Running` → `Succeeded`/`Failed`, or
   `Superseded`. Written only by the planner and runner; applied through

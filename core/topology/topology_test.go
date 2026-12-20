@@ -2,6 +2,7 @@ package topology_test
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -557,5 +558,39 @@ func TestPlanRemoveBundledIngressRefusals(t *testing.T) {
 	inv = topology.Inventory{Nodes: []topology.NodeView{node("n2", resource.NodeRoleControlPlane, "10.10.0.3/24", 8, "ssd")}, BundledIngress: true}
 	if _, err := topology.PlanRemoveBundledIngress(inv); !errors.Is(err, topology.ErrRefused) {
 		t.Errorf("no primary: %v", err)
+	}
+}
+
+// Spec 032 T016: one step per healthy machine that isn't prepared, in the
+// order given.
+func TestPlanReplicatedStorage(t *testing.T) {
+	inv := threeMembers()
+	if _, err := topology.PlanReplicatedStorage(inv); !errors.Is(err, topology.ErrNothingToPlan) {
+		t.Errorf("every machine prepared: %v", err)
+	}
+	inv.UnpreparedStorage = []string{"n3", "l480"}
+	spec, err := topology.PlanReplicatedStorage(inv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := stepList(spec), "prepareReplicatedStorage n3, prepareReplicatedStorage l480"; got != want {
+		t.Errorf("steps\n got %s\nwant %s", got, want)
+	}
+	if err := resource.ValidateTopologyPlan(resource.Metadata{Name: "p"}, spec); err != nil {
+		t.Errorf("invalid: %v", err)
+	}
+	// A lost machine would stop the plan for the others: it waits.
+	inv.Nodes[2].Healthy = false
+	if spec, err = topology.PlanReplicatedStorage(inv); err != nil || stepList(spec) != "prepareReplicatedStorage l480" {
+		t.Errorf("with n3 unhealthy: %s, %v", stepList(spec), err)
+	}
+	// More machines than a plan has steps: the next plan has the rest.
+	inv = topology.Inventory{Version: "v"}
+	for i := range resource.MaxPlanSteps + 5 {
+		n := node(fmt.Sprintf("w%02d", i), resource.NodeRoleWorker, "10.10.0.9/24", 8, "ssd")
+		inv.Nodes, inv.UnpreparedStorage = append(inv.Nodes, n), append(inv.UnpreparedStorage, n.ID)
+	}
+	if spec, err = topology.PlanReplicatedStorage(inv); err != nil || len(spec.Steps) != resource.MaxPlanSteps {
+		t.Errorf("%d steps, %v", len(spec.Steps), err)
 	}
 }

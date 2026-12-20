@@ -347,3 +347,25 @@ func PlanRemoveBundledIngress(inv Inventory) (resource.TopologyPlanSpec, error) 
 		"no part of the bundled controller left, the gateway definitions Serendip's alone, every member's settings alike, every machine Ready")
 	return resource.TopologyPlanSpec{Goal: resource.PlanGoalRemoveBundledIngress, Steps: s, InventoryVersion: inv.Version}, nil
 }
+
+// PlanReplicatedStorage plans each machine that isn't set up for the
+// installed replicated storage package (spec 032 T016): one step each, in
+// UnpreparedStorage's order, the healthy ones only, since a lost machine
+// would stop the plan for the others. ErrNothingToPlan when there's none. A cluster with more than
+// a plan's steps gets the rest in the next plan.
+func PlanReplicatedStorage(inv Inventory) (resource.TopologyPlanSpec, error) {
+	ids := slices.DeleteFunc(slices.Clone(inv.UnpreparedStorage), func(id string) bool {
+		return !slices.ContainsFunc(inv.Nodes, func(n NodeView) bool { return n.ID == id && n.Healthy })
+	})
+	if len(ids) == 0 {
+		return resource.TopologyPlanSpec{}, ErrNothingToPlan
+	}
+	var s steps
+	for _, id := range ids[:min(len(ids), resource.MaxPlanSteps)] {
+		s.add(resource.PlanPrepareReplicatedStorage, id,
+			"replicated storage is installed, and can't serve volumes on a machine that isn't set up for it",
+			"none to workloads: it starts a storage service, loads its kernel module, writes two settings files, and has the machine's multi-path disk service, where it runs, read its settings again",
+			"the machine's agent reports it prepared")
+	}
+	return resource.TopologyPlanSpec{Goal: resource.PlanGoalReplicatedStorage, Steps: s, InventoryVersion: inv.Version}, nil
+}

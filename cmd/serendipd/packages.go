@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log"
+	"slices"
 	"sync/atomic"
 
 	"github.com/serendip-infra/serendip-infra/core/event"
@@ -63,6 +64,18 @@ func replicatedVolumes(ctx context.Context, q graph.Queryer) ([]reconcile.Packag
 		out[i] = reconcile.PackageUser{Kind: resource.KindVolume, ID: u.ID, Name: u.Name + " of " + u.ComponentName + " in " + u.EnvironmentName}
 	}
 	return out, nil
+}
+
+// packageInstalled reports whether a package for capability is installed,
+// or being installed.
+func packageInstalled(insts store.Store[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus], capability string) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		list, err := insts.List(ctx, store.ListOptions{})
+		if err != nil {
+			return false, err
+		}
+		return slices.ContainsFunc(list, func(i resource.ProviderInstance) bool { return i.Spec.CapabilityID == capability }), nil
+	}
 }
 
 // linkSpeeds gives the package each machine's network speed, as its agent

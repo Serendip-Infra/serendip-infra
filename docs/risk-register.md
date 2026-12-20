@@ -6516,3 +6516,27 @@ The text below is the T013 record.
 - **Why accepted:** the spec doesn't ask for it, and the size is a real limit
   the app was given.
 - **Revisit:** when someone's volume fills up.
+
+## RP-262 — Nodes keep their replicated storage setup
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T016).
+- **What:** removing the replicated storage package leaves `iscsid` running on
+  each node, with its kernel module and two small settings files. The agent
+  also doesn't install `open-iscsi`: a node without it fails its step, with
+  the command to run.
+- **Why accepted:** something else on the machine may use `iscsid` by then,
+  and stopping it would cut that off. Installing packages would need the
+  network and the distribution's own lock, for a package Ubuntu Server has.
+- **Revisit:** when a node that isn't Ubuntu Server joins.
+
+## RP-263 — A rejected storage plan can be asked again
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T016).
+- **What:** the plan that prepares nodes names the healthy ones only. If a
+  node's health changes, the plan is superseded and a new one asks again, even
+  after a person rejected the first. An approved plan that hasn't started is
+  replaced too.
+- **Why accepted:** with a lost node in it, the plan would stop there. Nothing
+  runs without a new approval, and a person who doesn't want it can remove the
+  package.
+- **Revisit:** if someone is asked again and again.

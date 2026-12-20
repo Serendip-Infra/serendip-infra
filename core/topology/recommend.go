@@ -61,6 +61,10 @@ type Inventory struct {
 	// which Serendip doesn't use, is present (spec 037). It isn't part of
 	// Version: its removal shouldn't supersede the other plans.
 	BundledIngress bool
+	// UnpreparedStorage are the joined machines that aren't set up for the
+	// replicated storage package, while it's installed (spec 032 T016), in
+	// the order to prepare them. Not part of Version, as above.
+	UnpreparedStorage []string
 }
 
 // Recommendation is the planner's answer for one machine asking to join.

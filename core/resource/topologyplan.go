@@ -25,7 +25,12 @@ const (
 	// controller, which Serendip doesn't use, removed from every
 	// control-plane member, the gateway definitions kept (spec 037).
 	PlanGoalRemoveBundledIngress PlanGoal = "removeBundledIngress"
+	// PlanGoalReplicatedStorage: every machine set up for the installed
+	// replicated storage package (spec 032 T016).
+	PlanGoalReplicatedStorage PlanGoal = "prepareReplicatedStorage"
 )
+
+var planGoals = []PlanGoal{PlanGoalHA, PlanGoalOddMembers, PlanGoalRemoveBundledIngress, PlanGoalReplicatedStorage}
 
 // PlanAction is what one step does.
 type PlanAction string
@@ -50,11 +55,14 @@ const (
 	// PlanDisableBundledIngress turns the bundled ingress controller off
 	// on one control-plane member (spec 037).
 	PlanDisableBundledIngress PlanAction = "disableBundledIngress"
+	// PlanPrepareReplicatedStorage sets one machine up for the replicated
+	// storage package (spec 032 T016).
+	PlanPrepareReplicatedStorage PlanAction = "prepareReplicatedStorage"
 )
 
 var planActions = []PlanAction{PlanSnapshotObjects, PlanBackupDatastore, PlanConvertDatastore,
 	PlanCompareObjects, PlanRefreshWatchers, PlanJoinControlPlane, PlanPromote, PlanDemote, PlanRemove, PlanFinalCheck,
-	PlanClaimDefinitions, PlanDisableBundledIngress}
+	PlanClaimDefinitions, PlanDisableBundledIngress, PlanPrepareReplicatedStorage}
 
 // clusterWide are the actions that read the whole cluster and act on no
 // one Node; every other action names its Node.
@@ -165,8 +173,8 @@ func ValidateTopologyPlan(m Metadata, s TopologyPlanSpec) error {
 	if len(m.OwnerRefs) != 0 {
 		return invalid("metadata.ownerRefs: a plan belongs to the platform (no owner)")
 	}
-	if s.Goal != PlanGoalHA && s.Goal != PlanGoalOddMembers && s.Goal != PlanGoalRemoveBundledIngress {
-		return invalid("goal: ha, oddMembers or removeBundledIngress")
+	if !slices.Contains(planGoals, s.Goal) {
+		return invalid("goal: ha, oddMembers, removeBundledIngress or prepareReplicatedStorage")
 	}
 	if len(s.Steps) == 0 || len(s.Steps) > MaxPlanSteps {
 		return invalid("steps: 1 to %d", MaxPlanSteps)

@@ -71,6 +71,9 @@ type TopologyConfig struct {
 	// TokenHeld and ClusterAPIPort are as in NodeJoin.
 	TokenHeld      func(forNode string, use resource.NodeOperationType) bool
 	ClusterAPIPort string
+	// ReplicatedStorage reports whether the replicated storage package is
+	// installed, so its machines need preparing; nil: never.
+	ReplicatedStorage func(ctx context.Context) (bool, error)
 }
 
 // TopologyReconciler is the planner (PlannerRef) and the runner (every
@@ -316,16 +319,20 @@ func (r *TopologyReconciler) propose(ctx context.Context) error {
 			return err
 		}
 	}
+	if err := r.wantReplicatedStorage(ctx, all, plans, pi, desired); err != nil {
+		return err
+	}
 	have := map[string]resource.TopologyPlan{}
 	var errs []error
 	for _, p := range plans {
 		// The same plan isn't proposed again after it failed: a person
 		// looks first; a changed cluster makes a new one. The bundled
-		// ingress controller's removal is the exception (spec 037 plan
-		// Amendment 1): its steps are safe to repeat, and its failure
-		// says to apply a new plan; that plan still waits for a person.
+		// ingress controller's removal is an exception (spec 037 plan
+		// Amendment 1), and so is preparing for replicated storage: their
+		// steps are safe to repeat, and their failure says to apply a new
+		// plan; that plan still waits for a person.
 		if want, ok := desired[planKey(p.Spec)]; ok && p.Status.Phase == resource.PlanFailed && want.InventoryVersion == p.Spec.InventoryVersion &&
-			p.Spec.Goal != resource.PlanGoalRemoveBundledIngress {
+			p.Spec.Goal != resource.PlanGoalRemoveBundledIngress && p.Spec.Goal != resource.PlanGoalReplicatedStorage {
 			delete(desired, planKey(p.Spec))
 		}
 	}
@@ -510,6 +517,9 @@ func (r *TopologyReconciler) askApply(ctx context.Context, p resource.TopologyPl
 // kept (criterion 4), as read when the approval is filed; a Node or a
 // count that can't be read is left unnamed or uncounted, not guessed.
 func (r *TopologyReconciler) planConsequence(ctx context.Context, spec resource.TopologyPlanSpec) string {
+	if spec.Goal == resource.PlanGoalReplicatedStorage {
+		return replicatedStorageConsequence
+	}
 	if spec.Goal != resource.PlanGoalRemoveBundledIngress {
 		return ""
 	}
@@ -585,7 +595,9 @@ func (r *TopologyReconciler) start(ctx context.Context, p resource.TopologyPlan)
 			return RequeueAfter{Delay: joinRecheck}
 		}
 	}
-	if !slices.ContainsFunc(p.Spec.Steps, func(s resource.PlanStep) bool { return s.Action == resource.PlanSnapshotObjects }) {
+	// Preparing machines touches nothing in the cluster: no check uses one.
+	if p.Spec.Goal != resource.PlanGoalReplicatedStorage &&
+		!slices.ContainsFunc(p.Spec.Steps, func(s resource.PlanStep) bool { return s.Action == resource.PlanSnapshotObjects }) {
 		snap, err := r.c.Cluster.ManagedObjects(ctx)
 		if err != nil {
 			return clusterErr(err)
@@ -776,6 +788,8 @@ func (r *TopologyReconciler) step(ctx context.Context, p *resource.TopologyPlan,
 		return stepDone("%d gateway definitions changed: each is marked to be kept, and only Serendip claims it", changed), nil
 	case resource.PlanDisableBundledIngress:
 		return r.disableBundled(ctx, p, s)
+	case resource.PlanPrepareReplicatedStorage:
+		return r.prepareReplicatedStorage(ctx, p, s)
 	case resource.PlanRefreshWatchers:
 		return r.refresh(ctx, p, s, res)
 	case resource.PlanJoinControlPlane:
@@ -817,6 +831,9 @@ func clusterState(s resource.PlanStep, p resource.TopologyPlan) string {
 		return "the machines in the steps before have the bundled ingress controller turned off; this one may have it off, its cluster service " +
 			"restarting: check that it's Ready, then apply a new plan, which turns it off where it's still on " +
 			"(operations.md, \"The bundled ingress controller\")"
+	case resource.PlanPrepareReplicatedStorage:
+		return "the machines in the steps before are prepared; this one may be in part, which harms nothing. " +
+			"Fix what the step says, then apply a new plan, which skips the prepared ones"
 	case resource.PlanRefreshWatchers:
 		return "the datastore is converted and every object kept; what the step names as waiting may still watch from before the conversion " +
 			"and miss changes: restart it by hand, and each other machine's cluster service (operations.md, \"After a datastore conversion\"), " +

@@ -111,6 +111,12 @@ const (
 	DatastoreReplicated = "replicated"
 )
 
+// What an agent reports about its machine and replicated storage.
+const (
+	ReplicatedStoragePrepared    = "prepared"
+	ReplicatedStorageNotPrepared = "notPrepared"
+)
+
 // NodeReport is what the machine's agent reported about itself.
 type NodeReport struct {
 	// OS is the platform the machine runs, as Go names it ("linux").
@@ -139,7 +145,12 @@ type NodeReport struct {
 	// ReachesPrimary is the agent's check that the primary's cluster API
 	// answers from this machine, on each address it tried.
 	ReachesPrimary map[string]bool `json:"reachesPrimary,omitempty"`
-	AgentVersion   string          `json:"agentVersion,omitempty"`
+	// ReplicatedStorage is whether the machine is set up for the replicated
+	// storage package, now and after a restart: ReplicatedStoragePrepared or
+	// ReplicatedStorageNotPrepared. Empty from
+	// an agent too old to say, or to prepare it.
+	ReplicatedStorage string `json:"replicatedStorage,omitempty"`
+	AgentVersion      string `json:"agentVersion,omitempty"`
 }
 
 // CompatibilityFinding is one compatibility check's result (spec 031 plan decision 9).
@@ -279,6 +290,9 @@ func ValidateNodeReport(r NodeReport) error {
 		if !validText(f.v, maxReportText) || strings.ContainsAny(f.v, "\n\t") {
 			return invalid("report.%s: at most %d characters, one line", f.name, maxReportText)
 		}
+	}
+	if r.ReplicatedStorage != "" && r.ReplicatedStorage != ReplicatedStoragePrepared && r.ReplicatedStorage != ReplicatedStorageNotPrepared {
+		return invalid("report.replicatedStorage: prepared or notPrepared")
 	}
 	if r.FreeDiskBytes < 0 {
 		return invalid("report.freeDiskBytes: not negative")

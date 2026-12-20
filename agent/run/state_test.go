@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"github.com/serendip-infra/serendip-infra/agent/bootstrap"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -80,6 +81,26 @@ func TestMachine_Report(t *testing.T) {
 	}
 	if rep.FreeDiskBytes != 5<<30 {
 		t.Errorf("free disk = %d, want it rounded down to 5 GiB", rep.FreeDiskBytes)
+	}
+	if rep.ReplicatedStorage != "notPrepared" {
+		t.Errorf("replicated storage = %q on a machine nobody set up", rep.ReplicatedStorage)
+	}
+	// Set up: the files, the module, and an iscsid that runs.
+	if _, err := bootstrap.WriteStorageHostFiles(root); err != nil {
+		t.Fatal(err)
+	}
+	write("sys/module/iscsi_tcp/refcnt", "0\n")
+	write("run/iscsid.pid", "812\n")
+	if got := m.Report(context.Background()).ReplicatedStorage; got != "notPrepared" {
+		t.Errorf("replicated storage = %q with iscsid's PID file but no process", got)
+	}
+	write("proc/812/comm", "iscsid\n")
+	if got := m.Report(context.Background()).ReplicatedStorage; got != "notPrepared" {
+		t.Errorf("replicated storage = %q with iscsid not started at boot", got)
+	}
+	write("etc/systemd/system/sysinit.target.wants/iscsid.service", "")
+	if got := m.Report(context.Background()).ReplicatedStorage; got != "prepared" {
+		t.Errorf("replicated storage = %q once set up", got)
 	}
 	// A small change on the disk doesn't change the report (RP-178).
 	free += 1 << 20

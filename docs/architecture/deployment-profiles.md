@@ -188,6 +188,13 @@ Concrete behavior:
   member with the primary last, compare, final check (the uninstall
   finished, the definitions Serendip's alone, every member's settings
   the primary's). `operations.md`, "The bundled ingress controller".
+- **Setting machines up for replicated storage** (spec 032, goal
+  `prepareReplicatedStorage`): proposed while the `replicatedstorage` package
+  is installed and a healthy joined node's agent reports it isn't prepared.
+  One step per node, beside the other plans. A node that joins later, or loses
+  its setup, gets a new plan; so does a failed one. Nodes never asked before
+  go first, then the least recently asked, so one that keeps failing can't
+  block the others.
 - **Settings a server join copies** are the primary's latest reported
   ones (its adoption, or this plan's step on it), so a member that joins
   after the removal gets `--disable=traefik` too.

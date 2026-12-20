@@ -1,0 +1,69 @@
+== verify on the fresh machine
+report before: notPrepared
+result: map[]
+error: run: the operation was interrupted before it finished: it lacks the file /etc/modules-load.d/60-serendip-storage.conf, the file /etc/multipath/conf.d/60-serendip-storage.conf, the kernel module iscsi_tcp, a running iscsid
+report after: notPrepared
+== run 1
+report before: notPrepared
+progress: wrote /etc/modules-load.d/60-serendip-storage.conf
+progress: wrote /etc/multipath/conf.d/60-serendip-storage.conf
+progress: loaded the kernel module iscsi_tcp
+progress: started iscsid, now and at every boot
+progress: reloaded multipathd
+result: map[changed:wrote /etc/modules-load.d/60-serendip-storage.conf; wrote /etc/multipath/conf.d/60-serendip-storage.conf; loaded the kernel module iscsi_tcp; started iscsid, now and at every boot; reloaded multipathd]
+error: <nil>
+report after: prepared
+7e5719e506350e5ef1908627f81abd8fd402dfc46ccc444be7c2ef9a1144fde2  -
+1666 50719906 188 2826080 3
+== run 2
+report before: prepared
+result: map[changed:nothing]
+error: <nil>
+report after: prepared
+7e5719e506350e5ef1908627f81abd8fd402dfc46ccc444be7c2ef9a1144fde2  -
+1666 50719906 188 2826080 3
+SAME: /etc, the services' runs and multipathd's reloads
+== verify
+report before: prepared
+result: map[changed:not known: the agent restarted while it ran; everything is in place]
+error: <nil>
+report after: prepared
+23:        (config file rule) IET:VIRTUAL-DISK
+enabled
+active
+active
+
+#### The build after review, with a real iSCSI disk and a reboot
+/usr/sbin/tgtadm
+== undo the setup
+== without the exception
+disk sdb: IET      VIRTUAL-DISK
+152.068696 | sdb: udev property ID_WWN whitelisted
+152.079932 | sdb: udev property ID_WWN whitelisted
+sdb IET,VIRTUAL-DISK      undef 
+== run 1
+Stopping 'iscsid.service', but its triggering units are still active:
+iscsid.socket
+report before: notPrepared
+progress: wrote /etc/modules-load.d/60-serendip-storage.conf
+progress: wrote /etc/multipath/conf.d/60-serendip-storage.conf
+progress: started iscsid, now and at every boot
+progress: reloaded multipathd
+result: map[changed:wrote /etc/modules-load.d/60-serendip-storage.conf; wrote /etc/multipath/conf.d/60-serendip-storage.conf; started iscsid, now and at every boot; reloaded multipathd]
+error: <nil>
+report after: prepared
+== run 2
+report before: prepared
+result: map[changed:nothing]
+error: <nil>
+report after: prepared
+== with the exception
+disk sdb: IET      VIRTUAL-DISK
+153.913824 | sdb: (IET:VIRTUAL-DISK) vendor/product blacklisted
+multipathd doesn't track sdb
+== after a reboot (a new boot ID)
+report before: prepared
+result: map[changed:nothing]
+error: <nil>
+report after: prepared
+        (config file rule) IET:VIRTUAL-DISK

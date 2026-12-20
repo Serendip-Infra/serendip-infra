@@ -41,6 +41,9 @@ const (
 	// cluster's bundled ingress controller off and restart the cluster's
 	// service; reports the settings afresh (spec 037).
 	OpDisableBundledIngress NodeOperationType = "disableBundledIngress"
+	// OpPrepareReplicatedStorage: set the machine up for the replicated
+	// storage package; reports what it changed (spec 032 T016).
+	OpPrepareReplicatedStorage NodeOperationType = "prepareReplicatedStorage"
 	// OpLeave: uninstall the cluster from the machine and clean up.
 	OpLeave NodeOperationType = "leave"
 )
@@ -68,13 +71,14 @@ var nodeOpParams = map[NodeOperationType][]string{
 	// them: a new member must share them as server flags (plan decision
 	// 10); a worker takes only the host settings its network needs from
 	// them (bug #527).
-	OpJoinWorker:            {"version", "server", "address", "settings"},
-	OpJoinServer:            {"version", "server", "address", "settings"},
-	OpBackupDatastore:       nil,
-	OpConvertDatastore:      {"backup"},
-	OpRestartCluster:        nil,
-	OpLeave:                 {"role"},
-	OpDisableBundledIngress: nil,
+	OpJoinWorker:               {"version", "server", "address", "settings"},
+	OpJoinServer:               {"version", "server", "address", "settings"},
+	OpBackupDatastore:          nil,
+	OpConvertDatastore:         {"backup"},
+	OpRestartCluster:           nil,
+	OpLeave:                    {"role"},
+	OpDisableBundledIngress:    nil,
+	OpPrepareReplicatedStorage: nil,
 }
 
 // nodeOpResults are the result keys each type may report. The two token
@@ -91,7 +95,8 @@ var nodeOpResults = map[NodeOperationType][]string{
 	OpRestartCluster:   nil,
 	OpLeave:            {"leftovers"},
 	// settings: the member's settings read after the change, as adopt's.
-	OpDisableBundledIngress: {"settings"},
+	OpDisableBundledIngress:    {"settings"},
+	OpPrepareReplicatedStorage: {"changed"},
 }
 
 var (

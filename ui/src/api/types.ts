@@ -192,6 +192,8 @@ export interface NodeReport {
   clusterInstalled?: boolean;
   controlPlaneInstance?: string;
   reachesPrimary?: Record<string, boolean>;
+  /** Set up for the replicated storage package; absent from an older agent. */
+  replicatedStorage?: "prepared" | "notPrepared";
   agentVersion?: string;
 }
 export interface CompatibilityFinding {
@@ -254,7 +256,7 @@ export interface InvitationCreated {
   commandNote?: string;
 }
 
-export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck" | "claimDefinitions" | "disableBundledIngress";
+export type PlanAction = "snapshotObjects" | "backupDatastore" | "convertDatastore" | "compareObjects" | "refreshWatchers" | "joinControlPlane" | "promote" | "demote" | "remove" | "finalCheck" | "claimDefinitions" | "disableBundledIngress" | "prepareReplicatedStorage";
 export type PlanPhase = "Proposed" | "Approved" | "Running" | "Succeeded" | "Failed" | "Superseded";
 export interface PlanStep {
   n: number;
@@ -265,7 +267,7 @@ export interface PlanStep {
   check: string;
 }
 export interface TopologyPlanSpec {
-  goal: "ha" | "oddMembers" | "removeBundledIngress";
+  goal: "ha" | "oddMembers" | "removeBundledIngress" | "prepareReplicatedStorage";
   steps: PlanStep[];
   inventoryVersion: string;
 }
