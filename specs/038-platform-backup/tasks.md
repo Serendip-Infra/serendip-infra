@@ -55,6 +55,18 @@ Status: Approved, 2026-12-20, with `plan.md`.
 - **Verify:** table tests for every rule, a migration test from 0015, and
   `go test ./core/...`.
 
+**Done as** (2026-12-20): `core/resource/platformbackup.go` and
+`core/store/sqlite/platformbackup.go`.
+- **One policy** is kept by the store's unique key, so two saves at once can't
+  make two.
+- **The vault mark** remembers the place it was held, so a vault pointed
+  elsewhere isn't taken for one that was taken over.
+- **The vault's guard** also counts platform backups and their policy.
+- **From the review:** the kit's record holds only what a kit contains, so a
+  setting added to vaults later can't make saved kits look out of date.
+- **For T006, T012 and T013:** the mark and the restore aren't resources, so
+  their callers write the audit record.
+
 ## T003: Copying the store [P]
 
 - **Do:** `sqlite.Snapshot` with `VACUUM INTO` on its own connection, an

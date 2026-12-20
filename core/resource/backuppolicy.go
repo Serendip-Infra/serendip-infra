@@ -102,31 +102,37 @@ func ValidateBackupPolicy(m Metadata, s BackupPolicySpec) error {
 	if !validRefID(s.Vault) {
 		bad("vault", "a BackupVault's ID")
 	}
-	if s.Keep < 1 || s.Keep > MaxBackupKeep {
-		bad("keep", fmt.Sprintf("how many backups to keep, 1 to %d", MaxBackupKeep))
-	}
+	checkSchedule(s.Schedule, s.Keep, bad)
 	if ValidateBackupConsistency(s.Consistency) != nil {
 		bad("consistency", consistencyRule)
 	}
-	switch s.Schedule.Frequency {
+	return orNil(errs)
+}
+
+// checkSchedule checks what every backup policy has: when, and how many
+// are kept.
+func checkSchedule(s BackupSchedule, keep int, bad func(field, detail string)) {
+	if keep < 1 || keep > MaxBackupKeep {
+		bad("keep", fmt.Sprintf("how many backups to keep, 1 to %d", MaxBackupKeep))
+	}
+	switch s.Frequency {
 	case BackupDaily:
-		if s.Schedule.Weekday != "" {
+		if s.Weekday != "" {
 			bad("schedule.weekday", "only a weekly schedule has a weekday")
 		}
 	case BackupWeekly:
-		if !slices.Contains(weekdays, s.Schedule.Weekday) {
+		if !slices.Contains(weekdays, s.Weekday) {
 			bad("schedule.weekday", `"monday" to "sunday"`)
 		}
 	default:
 		bad("schedule.frequency", `"daily" or "weekly"`)
 	}
-	if !clockRE.MatchString(s.Schedule.At) {
+	if !clockRE.MatchString(s.At) {
 		bad("schedule.at", `a time of day, as "02:30"`)
 	}
-	if _, err := s.Schedule.zone(); err != nil {
+	if _, err := s.zone(); err != nil {
 		bad("schedule.timeZone", `a time zone's name, such as "Europe/Amsterdam" or "UTC"`)
 	}
-	return orNil(errs)
 }
 
 // zone is the schedule's time zone. "Local" would mean whichever machine

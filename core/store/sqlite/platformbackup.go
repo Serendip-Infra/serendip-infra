@@ -1,0 +1,109 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/serendip-infra/serendip-infra/core/graph"
+	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store"
+)
+
+// PlatformRecoveryPointDeleteGuard refuses deleting a platform backup
+// that's being made (spec 038): the services may be stopped for it, and
+// its record is what starts them again. It's a DeleteGuard.
+func PlatformRecoveryPointDeleteGuard(ctx context.Context, q graph.Queryer, id string, _ json.RawMessage) error {
+	var settled bool
+	if err := q.QueryRowContext(ctx, `SELECT coalesce(json_extract(status, '$.settled'), 0) FROM resources WHERE kind = 'PlatformRecoveryPoint' AND id = ?`, id).Scan(&settled); err != nil {
+		return fmt.Errorf("sqlite: read PlatformRecoveryPoint %s before its delete: %w", id, err)
+	}
+	if !settled {
+		return fmt.Errorf("%w: the platform backup hasn't ended; delete it once it has", store.ErrInUse)
+	}
+	return nil
+}
+
+// VaultMark is what this install knows of a vault's owner mark at
+// location. Nil means it never held the mark there.
+func VaultMark(ctx context.Context, db *sql.DB, vaultID, location string) (*resource.VaultMark, error) {
+	var doc []byte
+	err := db.QueryRowContext(ctx, `SELECT mark FROM vault_marks WHERE vault_id = ?`, vaultID).Scan(&doc)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	var m resource.VaultMark
+	if err == nil {
+		err = json.Unmarshal(doc, &m)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: owner mark of BackupVault %s: %w", vaultID, err)
+	}
+	if m.Location != location {
+		return nil, nil
+	}
+	return &m, nil
+}
+
+// SaveVaultMark records m for a vault, in place of what was known. It
+// isn't a resource, so the caller records a change in the audit log.
+func SaveVaultMark(ctx context.Context, db *sql.DB, vaultID string, m resource.VaultMark) error {
+	doc, err := json.Marshal(m)
+	if err == nil {
+		_, err = db.ExecContext(ctx, `INSERT INTO vault_marks (vault_id, mark) VALUES (?, ?) ON CONFLICT (vault_id) DO UPDATE SET mark = excluded.mark`, vaultID, doc)
+	}
+	if err != nil {
+		return fmt.Errorf("sqlite: save owner mark of BackupVault %s: %w", vaultID, err)
+	}
+	return nil
+}
+
+// PlatformRestore is the restore this store came from, or nil when it never
+// was restored. An error must be taken as paused: the store can't say it
+// isn't.
+func PlatformRestore(ctx context.Context, db *sql.DB) (*resource.PlatformRestore, error) {
+	var doc []byte
+	var version int64
+	err := db.QueryRowContext(ctx, `SELECT restore, version FROM platform_restore WHERE id = 1`).Scan(&doc, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	var r resource.PlatformRestore
+	if err == nil {
+		err = json.Unmarshal(doc, &r)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: platform restore: %w", err)
+	}
+	r.Version = version
+	return &r, nil
+}
+
+// SavePlatformRestore writes r if the stored one still has r.Version (0:
+// there's none yet), and answers it with its new version. Otherwise it's
+// store.ErrConflict. It isn't a resource, so the caller records the change
+// in the audit log.
+func SavePlatformRestore(ctx context.Context, db *sql.DB, r resource.PlatformRestore) (resource.PlatformRestore, error) {
+	was := r.Version
+	r.Version++
+	doc, err := json.Marshal(r)
+	if err != nil {
+		return r, fmt.Errorf("sqlite: save platform restore: %w", err)
+	}
+	query, args := `UPDATE platform_restore SET restore = ?, version = ? WHERE id = 1 AND version = ?`, []any{doc, r.Version, was}
+	if was == 0 {
+		query, args = `INSERT INTO platform_restore (id, restore, version) VALUES (1, ?, ?) ON CONFLICT DO NOTHING`, args[:2]
+	}
+	res, err := db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return r, fmt.Errorf("sqlite: save platform restore: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil {
+		return r, fmt.Errorf("sqlite: save platform restore: %w", err)
+	} else if n == 0 {
+		return r, fmt.Errorf("sqlite: save platform restore: %w", store.ErrConflict)
+	}
+	return r, nil
+}
