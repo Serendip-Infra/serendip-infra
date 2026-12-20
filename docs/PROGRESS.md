@@ -126,8 +126,7 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
 - **L480 state (2026-12-20):** runs `spec-032`'s build (`e2db813`, sha256
   `fae85e10…`, agent `50fc7493…`), alone on a one-member etcd. The store,
   `serendipd` and agent from before are in
-  `~/old-serendip-2026-12-20-t018/`. T018's bed is gone, but for the image
-  `t011-writer:1` in K3s and `/root/t018-root.sh` (both need `sudo`).
+  `~/old-serendip-2026-12-20-t018/`. T018's bed is gone.
   OpenBao serves TLS; the workload audit is off;
   the `secretfiles` package is removed (its two CRDs stay); T014's bed
   (Project t036l) is deleted. Backups: spec 037's binary and the store in
