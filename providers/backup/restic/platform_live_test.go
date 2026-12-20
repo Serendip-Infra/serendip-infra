@@ -50,7 +50,7 @@ func TestPlatform_Live(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := &live{T: t, c: c, p: testProvider().WithCluster(c), install: id.New(), a: reconcile.BackupAccess{Endpoint: endpoint, Bucket: os.Getenv("GARAGE_DEFAULT_BUCKET"),
+	l := &live{T: t, c: c, p: testProvider().WithCluster(c), install: strings.ReplaceAll(id.New(), "-", ""), a: reconcile.BackupAccess{Endpoint: endpoint, Bucket: os.Getenv("GARAGE_DEFAULT_BUCKET"),
 		Prefix: "t038-" + rand.Text()[:6], Region: "garage", AccessKey: os.Getenv("GARAGE_DEFAULT_ACCESS_KEY"),
 		SecretKey: os.Getenv("GARAGE_DEFAULT_SECRET_KEY"), EncryptionKey: rand.Text()}}
 	var cancel context.CancelFunc

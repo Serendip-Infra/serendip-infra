@@ -67,7 +67,7 @@ func (p *Provider) reading(ctx context.Context, a reconcile.BackupAccess, j plat
 	if p.cluster == nil {
 		return reconcile.ErrBackupsUnsupported
 	}
-	if !uuidRE.MatchString(j.install) {
+	if !installRE.MatchString(j.install) {
 		return errors.New("restic: reading platform backups takes the install's ID")
 	}
 	// One that was cut short earlier left its Job.
@@ -330,7 +330,7 @@ func (p *Provider) ReadVaultMark(ctx context.Context, a reconcile.BackupAccess) 
 		return "", err
 	}
 	var m vaultMark
-	if json.Unmarshal(b, &m) != nil || !uuidRE.MatchString(m.Install) {
+	if json.Unmarshal(b, &m) != nil || !installRE.MatchString(m.Install) {
 		return "", fail(reconcile.ReasonUnexpectedAnswer, "the vault's platform/owner.json can't be read, so whose platform backups it holds isn't known")
 	}
 	return m.Install, nil
@@ -338,7 +338,7 @@ func (p *Provider) ReadVaultMark(ctx context.Context, a reconcile.BackupAccess) 
 
 // WriteVaultMark implements reconcile.VaultMarker.
 func (p *Provider) WriteVaultMark(ctx context.Context, a reconcile.BackupAccess, install string) error {
-	if !uuidRE.MatchString(install) {
+	if !installRE.MatchString(install) {
 		return errors.New("restic: a vault's mark takes the install's ID")
 	}
 	c, done, err := p.client(a)

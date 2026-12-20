@@ -186,6 +186,24 @@ const (
 	certsPVCPath = "/api/v1/namespaces/" + Namespace + "/persistentvolumeclaims/" + Release + "-certs-pvc"
 )
 
+// AdminPassword reads the first administrator's password.
+func AdminPassword(ctx context.Context, client *kubernetes.Client) ([]byte, error) {
+	obj, err := client.Get(ctx, adminSecretPath)
+	if err != nil {
+		return nil, fmt.Errorf("thunderid: read the admin secret: %w", err)
+	}
+	var data map[string][]byte
+	if len(obj.Data) > 0 {
+		if err := json.Unmarshal(obj.Data, &data); err != nil {
+			return nil, errors.New("thunderid: the admin secret can't be read")
+		}
+	}
+	if len(data[AdminSecretKey]) == 0 {
+		return nil, errors.New("thunderid: the admin secret has no password")
+	}
+	return data[AdminSecretKey], nil
+}
+
 // EnsureAdminSecret creates the administrator password Secret for a fresh
 // install, and otherwise leaves things exactly as they are (decision 3, as
 // amended in T005):

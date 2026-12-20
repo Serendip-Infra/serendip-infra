@@ -66,6 +66,9 @@ var (
 	// uuidRE is what a volume's folder and a backup's ID look like. They go
 	// into a shell script's word list.
 	uuidRE = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+	// installRE is what an install's ID looks like (sqlite.InstanceID). It
+	// goes into the repository's path.
+	installRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
 func searchName(id string) string { return "search-" + id }

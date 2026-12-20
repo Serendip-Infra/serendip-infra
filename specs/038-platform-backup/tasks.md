@@ -160,6 +160,32 @@ its own): `PlatformBackupRunner`, `PlatformRestorer` and `VaultMarker` in
   criterion 3's apps keep answering. `serendipd` killed at each step leaves
   both services up and no good-looking partial backup.
 
+**Done as** (2026-12-20, on `serendip-t018` with a copy of its store and an S3
+store outside the cluster): `PlatformRecoveryPointReconciler`, wired in
+`cmd/serendipd/platformbackup.go`. The live check is `testdata/t007-live.py`.
+- **20 of 20 backups succeeded** while 16,232 Secret values and 1,070 people
+  with a role were written. Each was restored on its own: every file matched
+  its manifest, every Secret had its value, none older than the last one
+  acknowledged before the stop, and every role named a person who exists.
+- **The outage,** from the stop to both serving again: 11.0 s median, 12.7 s
+  worst. The app answered all 4,473 requests.
+- **`serendipd` killed at 5 moments:** both services served again 40 to 50 s
+  after the kill, most of it its own start. The backup killed before the stop
+  went on and succeeded. The other four failed and left nothing in the vault.
+  Unit tests kill it before and after each of 20 steps.
+- **Found live and fixed:** the vault's mark refused the install's real ID,
+  which isn't a UUID. The tests had used UUIDs.
+- **Found in review and fixed:** a failed request to start the services wasn't
+  repeated until the upload ended. Now it is, and if none is accepted in 2
+  minutes the backup fails with nothing uploaded. Services that don't come back are now said
+  in the backup's condition. The store's copy is removed first.
+- **The final build** was checked again with 2 backups (11.1 to 12.3 s) and
+  every kill. The 20 ran on the build before the last review fix.
+- **For T008:** writes to Secrets and sign-ins are refused during the stop, so
+  the schedule's default time should be a quiet one.
+- **For T009:** nothing but the store starts a backup yet. The live check
+  writes the policy, the confirmed kit and the backups there itself.
+
 ## T008: Schedule, retention, status and alerts
 
 - **Do:** plan decision 12 but for the permissions, reusing spec 032's

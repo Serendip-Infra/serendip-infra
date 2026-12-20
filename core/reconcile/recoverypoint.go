@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/graph"
-	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 )
@@ -254,29 +253,16 @@ func stopApproval(p resource.RecoveryPoint, d resource.Deployment, env resource.
 	if p.Status.RequestedBy != nil {
 		by = *p.Status.RequestedBy
 	}
-	a := resource.Approval{
-		Metadata: resource.Metadata{ID: id.New(), Kind: resource.KindApproval, Name: "stop Deployment/" + d.Metadata.Name + " for a backup"},
-		Spec: resource.ApprovalSpec{
-			Action: resource.ApprovalAction{Verb: resource.ApprovalVerbStop, Target: resource.Scope{Kind: resource.KindDeployment, ID: d.Metadata.ID}},
-			Reason: stopReason(p),
-		},
-		Status: resource.ApprovalStatus{
-			Phase: resource.ApprovalExecuted, RequestedBy: by, RequestedAt: now, RequestDecision: p.Status.StopDecision,
-			TargetName: d.Metadata.Name, TargetVersion: d.Metadata.ResourceVersion,
-			OwnerChain: []resource.Scope{{Kind: resource.KindEnvironment, ID: env.Metadata.ID}},
-			Decision:   &resource.ApprovalDecision{ByPolicy: true, At: now, Evidence: p.Status.StopDecision},
-			ExecutedAt: now, Settled: true,
-		},
+	a := approvedByPolicy(by, p.Status.StopDecision, now, "the backup's requester may stop the app", "the app is stopped next, and starts again by itself when the backup ends")
+	a.Metadata.Name = "stop Deployment/" + d.Metadata.Name + " for a backup"
+	a.Spec = resource.ApprovalSpec{
+		Action: resource.ApprovalAction{Verb: resource.ApprovalVerbStop, Target: resource.Scope{Kind: resource.KindDeployment, ID: d.Metadata.ID}},
+		Reason: stopReason(p),
 	}
+	a.Status.TargetName, a.Status.TargetVersion = d.Metadata.Name, d.Metadata.ResourceVersion
+	a.Status.OwnerChain = []resource.Scope{{Kind: resource.KindEnvironment, ID: env.Metadata.ID}}
 	if project := ownerOf(env.Metadata, resource.KindProject); project != "" {
 		a.Status.OwnerChain = append(a.Status.OwnerChain, resource.Scope{Kind: resource.KindProject, ID: project})
-	}
-	for _, c := range []resource.Condition{
-		{Type: resource.ApprovalConditionDecided, Reason: "ApprovedByPolicy", Message: "the backup's requester may stop the app"},
-		{Type: resource.ApprovalConditionExecuted, Reason: ReasonDesiredStateWritten, Message: "the app is stopped next, and starts again by itself when the backup ends"},
-	} {
-		c.Status, c.LastTransitionTime = resource.ConditionTrue, now
-		a.Status.Conditions = append(a.Status.Conditions, c)
 	}
 	return a
 }

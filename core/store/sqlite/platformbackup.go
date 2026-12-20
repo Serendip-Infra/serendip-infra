@@ -107,3 +107,44 @@ func SavePlatformRestore(ctx context.Context, db *sql.DB, r resource.PlatformRes
 	}
 	return r, nil
 }
+
+// VaultMarks is reconcile.VaultMarks over the store.
+type VaultMarks struct{ DB *sql.DB }
+
+func (v VaultMarks) Install(ctx context.Context) (string, error) { return InstanceID(ctx, v.DB) }
+
+func (v VaultMarks) Mark(ctx context.Context, vaultID, location string) (*resource.VaultMark, error) {
+	return VaultMark(ctx, v.DB, vaultID, location)
+}
+
+// SaveMark records the change in the audit log first, so none goes
+// unrecorded.
+func (v VaultMarks) SaveMark(ctx context.Context, vaultID string, m resource.VaultMark) error {
+	after, err := json.Marshal(map[string]any{"platformBackupMark": m})
+	if err != nil {
+		return fmt.Errorf("sqlite: save owner mark of BackupVault %s: %w", vaultID, err)
+	}
+	if err := RecordExternalChange(ctx, v.DB, string(resource.KindBackupVault), vaultID, after); err != nil {
+		return err
+	}
+	return SaveVaultMark(ctx, v.DB, vaultID, m)
+}
+
+// CountKinds is how many resources of each kind the store holds.
+func CountKinds(ctx context.Context, db *sql.DB) (map[string]int, error) {
+	rows, err := db.QueryContext(ctx, `SELECT kind, count(*) FROM resources GROUP BY kind`)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: count resources: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var kind string
+		var n int
+		if err := rows.Scan(&kind, &n); err != nil {
+			return nil, fmt.Errorf("sqlite: count resources: %w", err)
+		}
+		out[kind] = n
+	}
+	return out, rows.Err()
+}

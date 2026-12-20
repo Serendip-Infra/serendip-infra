@@ -191,7 +191,11 @@ func run() error {
 	if kube != nil {
 		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
 		// A backup deleted by name is deleted from its vault too.
-		approvals.UseTargetCleanup(resource.KindRecoveryPoint, registerBackups(db, bus, engine, alerts, kube))
+		forgetBackup, platformBackups := registerBackups(db, dbPath, bus, engine, alerts, kube)
+		approvals.UseTargetCleanup(resource.KindRecoveryPoint, forgetBackup)
+		// However run ends: one under way has services stopped, and writes
+		// the store.
+		defer platformBackups.Close()
 		// Budgets (spec 030) notify through the alerts' delivery loop.
 		wireBudgets(db, bus, kube.costs, alerts.delivery)
 		serverOpts = append(serverOpts, api.WithNotifier(alerts.client, alerts.secrets), api.WithRuleEvaluated(alerts.evaluator.LastEvaluated),

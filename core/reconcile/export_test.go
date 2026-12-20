@@ -24,3 +24,11 @@ func SetComponentClock(r *ComponentReconciler, now func() time.Time) { r.now = n
 // SetPackageJobWait sets how long a reconcile waits for a package's
 // install or removal before coming back later.
 func SetPackageJobWait(r *ProviderInstanceReconciler, d time.Duration) { r.jobs.wait = d }
+
+// SetServingWait shortens a platform backup's wait for the services. It
+// answers the undo.
+func SetServingWait(d time.Duration) func() {
+	old := servingWait
+	servingWait = d
+	return func() { servingWait = old }
+}

@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 038 approved; its T001 is done)
+Last updated: 2026-12-20 (spec 038: T001 to T007 are done)
 
 ## Current phase
 
@@ -29,11 +29,19 @@ merge commit; epic #73 and all 20 task issues closed).
 
 **Now: spec 038, Serendip's own backup,** on branch `spec-038` (epic #576,
 tasks #577 to #596). The spec, plan and tasks are approved (2026-12-20), with
-ADR 0032's exceptions for the restore command. **T001 is done:** a new cluster
-came back from the saved files alone. **Next: T002** (core types, validation,
-migration 0016). Destructive checks use a throwaway cluster; T001's script is
-`specs/038-platform-backup/testdata/t001-1-comeback.py`. It needs the memory
-of `serendip-t018`, so that one is stopped meanwhile (ask first).
+ADR 0032's exceptions for the restore command. **T001 to T007 are done:** a
+platform backup runs end to end (`core/reconcile/platformbackup.go`), but
+nothing starts one yet. **Next: T008** (schedule, retention, status, alerts).
+Each task's notes for later tasks are in `tasks.md`.
+
+- **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
+  `t007-live.py` runs `serendipd` on a copy of the dev store, so stop the dev
+  one first. Its S3 store is the container `t038-garage` (throwaway keys in
+  `D:\t038\garage`, reached by pods and this machine at `192.168.56.1:3900`).
+  Remove it when the spec closes.
+- Destructive checks use a throwaway cluster; T001's script is
+  `t001-1-comeback.py`. It needs the memory of `serendip-t018`, so that one is
+  stopped meanwhile (ask first).
 
 Bug #572 is merged (PR #575). Bug #573 stays open.
 
@@ -42,8 +50,9 @@ which has unit tests only. The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
 
-- The dev `serendipd` runs T018's build (`a4b3398`), console included
-  (2026-12-20). If `scripts/dev-up.ps1` fails right after the kind container
+- The dev `serendipd` runs spec 038's T007 build (2026-12-20), and its store
+  is at migration 0016 (a copy from before is in
+  `~\.serendip-t018\before-0016`). If `scripts/dev-up.ps1` fails right after the kind container
   started, run it again: it stops if the API server doesn't answer yet.
   Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live

@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -17,10 +18,27 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
-const install1 = "01a28f70-0000-7000-8000-000000000001"
+const install1 = "0123456789abcdef0123456789abcdef"
+
+// The store's own install ID isn't a UUID, unlike every resource's.
+func TestInstallRE_TakesTheStoresID(t *testing.T) {
+	db, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "store.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := sqlite.Migrate(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	got, err := sqlite.InstanceID(context.Background(), db)
+	if err != nil || !installRE.MatchString(got) {
+		t.Errorf("%q isn't taken as an install's ID, %v", got, err)
+	}
+}
 
 var platformRun = reconcile.PlatformRun{ID: point1, Install: install1, Limit: 10 * time.Minute, Services: []reconcile.PlatformService{
 	{Part: resource.PartSecrets, Volumes: []reconcile.StateVolume{{Name: "data", Partition: "sec", Claim: "sec-0"}}},

@@ -2,7 +2,6 @@ package thunderid
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -254,19 +253,8 @@ func (d *Directory) forget(token string) {
 // adminPassword reads the administrator's password from its Secret. It is
 // read for each login and never kept.
 func (d *Directory) adminPassword(ctx context.Context) (string, error) {
-	obj, err := d.client.Get(ctx, adminSecretPath)
-	if err != nil {
-		return "", fmt.Errorf("admin secret: %w", err)
-	}
-	var data map[string][]byte
-	if err := json.Unmarshal(obj.Data, &data); err != nil {
-		return "", fmt.Errorf("admin secret: %w", err)
-	}
-	pw := string(data[AdminSecretKey])
-	if pw == "" {
-		return "", fmt.Errorf("admin secret: no %q key", AdminSecretKey)
-	}
-	return pw, nil
+	pw, err := AdminPassword(ctx, d.client)
+	return string(pw), err
 }
 
 // add appends e to res unless res is full, in which case it marks res

@@ -55,7 +55,8 @@ users: [{name: u, user: {token: t}}]
 	}
 	nodes := sqlite.NewNodeStores(db, bus)
 	alerts := wireAlerting(db, bus, kube.observability, kube.secretReconciler, "http://localhost", kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodes.Nodes)
-	registerBackups(db, bus, engine, alerts, kube)
+	_, platform := registerBackups(db, filepath.Join(dir, "test.db"), bus, engine, alerts, kube)
+	platform.Close()
 
 	if _, ok := kube.deployments.(reconcile.AppStopper); !ok {
 		t.Error("backups can't stop apps through the wired platform")

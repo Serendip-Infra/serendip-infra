@@ -179,7 +179,7 @@ func (p *Provider) PreparePlatform(ctx context.Context, a reconcile.BackupAccess
 	if p.cluster == nil {
 		return reconcile.ErrBackupsUnsupported
 	}
-	if !uuidRE.MatchString(run.ID) || !uuidRE.MatchString(run.Install) || run.Limit <= 0 {
+	if !uuidRE.MatchString(run.ID) || !installRE.MatchString(run.Install) || run.Limit <= 0 {
 		return errors.New("restic: a platform backup takes its ID, the install's and a limit")
 	}
 	if busy, err := p.busy(ctx, run.Install, platformLabel, run.ID); err != nil {
@@ -542,7 +542,7 @@ func (p *Provider) RemovePlatform(ctx context.Context, id string) (bool, error) 
 
 // ForgetPlatform implements reconcile.PlatformBackupRunner.
 func (p *Provider) ForgetPlatform(ctx context.Context, a reconcile.BackupAccess, install, id string) (bool, error) {
-	if !uuidRE.MatchString(install) || !uuidRE.MatchString(id) {
+	if !installRE.MatchString(install) || !uuidRE.MatchString(id) {
 		return false, errors.New("restic: deleting a platform backup takes the install's ID and its own")
 	}
 	return p.forget(ctx, a, platformFolder(install), install, id, platformForgetScript)

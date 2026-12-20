@@ -1,0 +1,135 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/serendip-infra/serendip-infra/core/event"
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
+	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
+	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
+)
+
+// The host part's private files (spec 038 plan decision 1).
+const (
+	// secretsKeysFile is the Secrets service's unseal key and root token.
+	secretsKeysFile = "secrets-keys.json"
+	// adminPasswordFile is the first administrator's password.
+	adminPasswordFile = "admin-password"
+	// settingsFile is every SERENDIP_ setting serendipd was started with.
+	settingsFile = "settings.json"
+)
+
+// platformHost is reconcile.PlatformHost for this machine.
+type platformHost struct {
+	db              *sql.DB
+	dbPath          string
+	credentialsPath string
+	adminPassword   func(ctx context.Context) ([]byte, error)
+	environ         func() []string
+}
+
+var _ reconcile.PlatformHost = platformHost{}
+
+func (h platformHost) PrivateFiles(ctx context.Context) (map[string][]byte, error) {
+	keys, err := os.ReadFile(h.credentialsPath)
+	if err != nil {
+		return nil, fmt.Errorf("the Secrets service's keys: %w", err)
+	}
+	password, err := h.adminPassword(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the administrator's password: %w", err)
+	}
+	settings := map[string]string{}
+	for _, kv := range h.environ() {
+		if name, value, ok := strings.Cut(kv, "="); ok && strings.HasPrefix(name, "SERENDIP_") {
+			settings[name] = value
+		}
+	}
+	b, err := json.Marshal(settings)
+	if err != nil {
+		return nil, fmt.Errorf("the settings: %w", err)
+	}
+	return map[string][]byte{secretsKeysFile: keys, adminPasswordFile: password, settingsFile: b}, nil
+}
+
+// copyPath is beside the store, which has the space and the same
+// protection.
+func (h platformHost) copyPath(id string) string {
+	return filepath.Join(filepath.Dir(h.dbPath), "platform-backup-"+id+".db")
+}
+
+func (h platformHost) CopyStore(ctx context.Context, id string) (reconcile.StoreCopy, error) {
+	path := h.copyPath(id)
+	info, err := sqlite.Snapshot(ctx, h.dbPath, path)
+	if err != nil {
+		return reconcile.StoreCopy{}, err
+	}
+	counts, err := sqlite.CountKinds(ctx, h.db)
+	if err != nil {
+		return reconcile.StoreCopy{}, err
+	}
+	return reconcile.StoreCopy{Schema: info.Schema, Counts: counts, File: reconcile.PlatformFile{
+		SizeBytes: info.SizeBytes, SHA256: info.SHA256, Open: func() (io.ReadCloser, error) { return os.Open(path) }}}, nil
+}
+
+func (h platformHost) RemoveStoreCopy(id string) error {
+	for _, suffix := range []string{"", "-journal", "-wal", "-shm"} { // a killed copy leaves them
+		if err := os.Remove(h.copyPath(id) + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// stateKeepers are the services a platform backup copies, once they're set
+// up. One whose provider can't hand over its state is left out.
+func stateKeepers(kube *kubeWiring) func() (map[resource.PlatformPart]reconcile.StateKeeper, error) {
+	return func() (map[resource.PlatformPart]reconcile.StateKeeper, error) {
+		secrets, err := kube.secrets.get()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := kube.authn.get(); err != nil {
+			return nil, err
+		}
+		out := map[resource.PlatformPart]reconcile.StateKeeper{resource.PartIdentity: thunderid.NewState(kube.client)}
+		if k, ok := secrets.(reconcile.StateKeeper); ok {
+			out[resource.PartSecrets] = k
+		}
+		return out, nil
+	}
+}
+
+// registerPlatformBackups wires the backups of Serendip itself (spec 038).
+// The caller closes what it returns before the store.
+func registerPlatformBackups(db *sql.DB, dbPath string, bus event.Bus, engine *reconcile.Engine, access reconcile.VaultAccess,
+	provider reconcile.BackupProvider, kube *kubeWiring) *reconcile.PlatformRecoveryPointReconciler {
+	points := sqlite.NewStore[resource.PlatformRecoveryPointSpec, resource.PlatformRecoveryPointStatus](db, resource.KindPlatformRecoveryPoint).
+		SetBus(bus).SetDeleteGuard(sqlite.PlatformRecoveryPointDeleteGuard)
+	r := reconcile.NewPlatformRecoveryPointReconciler(reconcile.PlatformBackupDeps{
+		Points:    points,
+		Policies:  sqlite.NewStore[resource.PlatformBackupPolicySpec, resource.PlatformBackupPolicyStatus](db, resource.KindPlatformBackupPolicy),
+		Approvals: sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus),
+		Atomic:    sqlite.NewDB(db),
+		Vaults:    access,
+		Marks:     sqlite.VaultMarks{DB: db},
+		Provider:  provider,
+		Keepers:   stateKeepers(kube),
+		Host: platformHost{db: db, dbPath: dbPath, credentialsPath: envOr("SERENDIP_OPENBAO_CREDENTIALS_PATH", defaultOpenBaoCredentialsPath),
+			adminPassword: func(ctx context.Context) ([]byte, error) { return thunderid.AdminPassword(ctx, kube.client) }, environ: os.Environ},
+		Enqueue: engine.Enqueue,
+		Now:     time.Now,
+	})
+	engine.Register(resource.KindPlatformRecoveryPoint, r, lister(points, resource.KindPlatformRecoveryPoint))
+	return r
+}
