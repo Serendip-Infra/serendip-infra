@@ -88,6 +88,16 @@ makes SQLite answer that code with a full database, not a really full disk.
 - **Verify:** tests against the fake server, with a cut connection and a short
   input. On kind, 200 MB goes in and comes out with the same checksum.
 
+**Done as** (2026-12-20, on `serendip-t018` in a namespace of its own):
+`Client.ExecStream`, and the live check `exec_live_test.go`.
+- **200 MB** went in in 4.5 s and came back in 1.5 s, with the same checksum.
+- **Found and fixed:** when a command closes its output or error stream early
+  (`head -c N >file`), the node closes the whole connection. The file is then
+  short, and the command still exits 0. `ExecStream` runs each command under a
+  `sh` that keeps both open. 72 of 72 such sends then arrived whole.
+- **For T006:** "sent" doesn't prove "received", so the Job checks the
+  checksum.
+
 ## T005: Secrets and Identity hand over their state
 
 - **Do:** `StateKeeper` in core, and both providers' stop, start and volume
