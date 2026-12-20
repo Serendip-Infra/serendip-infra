@@ -328,6 +328,11 @@ the process list shows it:
   "volumes": [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824}]
   ```
 
+- **Two copies of a volume:** add `"storage": "replicated"`, with the
+  `replicatedstorage` package installed (3 nodes or more; `serendip packages
+  get replicatedstorage` shows its cost and the space it gives). `volumes list`
+  then says how many copies are whole: `2 of 2 copies`. It can't be changed
+  once the volume is made (`storage.md`, "Replicated volumes").
 - **Volumes:** `serendip volumes list` says whether each one is in use or
   unattached, and when it was last backed up. `volumes get` adds the node
   that holds the data. `volumes delete` deletes the data too, and is refused

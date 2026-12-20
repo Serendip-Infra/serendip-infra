@@ -23,12 +23,40 @@ type ComponentVolume struct {
 	// SizeBytes is the size asked for. Storage that doesn't enforce sizes
 	// says so in the Volume's status.
 	SizeBytes int64 `json:"sizeBytes"`
+	// Storage is where the data is kept; empty is local.
+	Storage VolumeStorage `json:"storage,omitempty"`
 }
 
-// VolumeOverride is one Environment's own size for a declared volume.
+// VolumeStorage is the kind of storage a volume is kept on (Azure: a
+// managed disk's redundancy).
+type VolumeStorage string
+
+const (
+	// StorageLocal keeps one copy, on the disk of the node the app runs on.
+	// It's the default, and stored as the empty string.
+	StorageLocal VolumeStorage = "local"
+	// StorageReplicated keeps copies on several nodes, so the app can move
+	// when one is lost. It needs the replicated storage package.
+	StorageReplicated VolumeStorage = "replicated"
+)
+
+// Or is s, or other when s isn't set.
+func (s VolumeStorage) Or(other VolumeStorage) VolumeStorage {
+	if s == "" {
+		return other
+	}
+	return s
+}
+
+// Replicated reports whether s asks for replicated storage.
+func (s VolumeStorage) Replicated() bool { return s == StorageReplicated }
+
+// VolumeOverride is one Environment's own size or storage for a declared
+// volume. What's left out is the Component's.
 type VolumeOverride struct {
-	Name      string `json:"name"`
-	SizeBytes int64  `json:"sizeBytes"`
+	Name      string        `json:"name"`
+	SizeBytes int64         `json:"sizeBytes,omitempty"`
+	Storage   VolumeStorage `json:"storage,omitempty"`
 }
 
 // Limits on declared volumes.
@@ -60,6 +88,9 @@ func ValidateComponentVolumes(s ComponentSpec) error {
 		if err := validateVolumeSize(at+".sizeBytes", v.SizeBytes); err != nil {
 			return err
 		}
+		if err := validateVolumeStorage(at+".storage", v.Storage); err != nil {
+			return err
+		}
 		for _, o := range s.Volumes[:i] {
 			if o.Name == v.Name {
 				return fmt.Errorf("%w: %s.name: %s is named twice", ErrValidation, at, v.Name)
@@ -88,7 +119,12 @@ func validateVolumeOverrides(list []VolumeOverride) error {
 			return fmt.Errorf("%w: %s.name: %s is named twice", ErrValidation, at, v.Name)
 		}
 		seen[v.Name] = true
-		if err := validateVolumeSize(at+".sizeBytes", v.SizeBytes); err != nil {
+		if v.SizeBytes != 0 || v.Storage == "" {
+			if err := validateVolumeSize(at+".sizeBytes", v.SizeBytes); err != nil {
+				return err
+			}
+		}
+		if err := validateVolumeStorage(at+".storage", v.Storage); err != nil {
 			return err
 		}
 	}
@@ -144,6 +180,14 @@ func validateVolumeSize(field string, n int64) error {
 	return nil
 }
 
+func validateVolumeStorage(field string, s VolumeStorage) error {
+	switch s {
+	case "", StorageLocal, StorageReplicated:
+		return nil
+	}
+	return fmt.Errorf("%w: %s: %q isn't a kind of storage; use local or replicated", ErrValidation, field, s)
+}
+
 // replicasOf reads config.replicas, whichever number type the decoder
 // gave it. What isn't a number is the platform schema's to refuse.
 func replicasOf(config map[string]any) (float64, bool) {
@@ -164,14 +208,18 @@ func replicasOf(config map[string]any) (float64, bool) {
 }
 
 // MergeVolumes is what a Deployment mounts: the Component's volumes, each
-// with the override's size if there is one, sorted by name.
+// with the override's size and storage if there are any, sorted by name.
 func MergeVolumes(declared []ComponentVolume, overrides []VolumeOverride) []ComponentVolume {
 	out := slices.Clone(declared)
 	for i := range out {
 		for _, o := range overrides {
-			if o.Name == out[i].Name {
+			if o.Name != out[i].Name {
+				continue
+			}
+			if o.SizeBytes != 0 {
 				out[i].SizeBytes = o.SizeBytes
 			}
+			out[i].Storage = o.Storage.Or(out[i].Storage)
 		}
 	}
 	slices.SortFunc(out, func(a, b ComponentVolume) int { return strings.Compare(a.Name, b.Name) })
@@ -193,6 +241,9 @@ func ValidateVolumeSpec(s VolumeSpec) error {
 	if !validRefID(s.Component) || !validRefID(s.Environment) || !volumeNameRE.MatchString(s.Name) {
 		return fmt.Errorf("%w: a Component's volume needs its component, environment and name", ErrValidation)
 	}
+	if err := validateVolumeStorage("storage", s.Storage); err != nil {
+		return err
+	}
 	return validateVolumeSize("sizeBytes", s.SizeBytes)
 }
 
@@ -212,13 +263,17 @@ func VolumeKey(s VolumeSpec) string {
 // so it's deleted with either one (GoesWithDependency). It has no edge to
 // the Deployment, whose delete leaves the data in place.
 func NewComponentVolume(component Metadata, environment string, v ComponentVolume) Volume {
+	storage := v.Storage
+	if !storage.Replicated() {
+		storage = "" // as Volumes from before there was a choice
+	}
 	return Volume{
 		Metadata: Metadata{
 			Name: component.Name + "-" + v.Name, Kind: KindVolume,
 			OwnerRefs:     []OwnerRef{{Kind: KindEnvironment, ID: environment}},
 			Relationships: []Relationship{{Type: EdgeDependsOn, TargetKind: KindComponent, TargetID: component.ID}},
 		},
-		Spec: VolumeSpec{SizeBytes: v.SizeBytes, Component: component.ID, Environment: environment, Name: v.Name},
+		Spec: VolumeSpec{SizeBytes: v.SizeBytes, Component: component.ID, Environment: environment, Name: v.Name, Storage: storage},
 	}
 }
 
@@ -228,6 +283,9 @@ type VolumeProtection struct {
 	// Copies is how many nodes hold the data. 1 is no protection, and 0
 	// means the data is gone.
 	Copies int `json:"copies"`
+	// Wanted is how many there should be, on replicated storage. While
+	// Copies is lower, the missing ones are being made again.
+	Wanted int `json:"wanted,omitempty"`
 }
 
 // VolumeUsage is the space a Volume's files took when last measured.

@@ -1,11 +1,11 @@
 import { apiList } from "../api/client";
-import type { Component, ComponentVolume, Environment, Volume } from "../api/types";
+import type { Component, ComponentVolume, Environment, Volume, VolumeStorage } from "../api/types";
 import { SelectField, TextField } from "../components/Field";
 import { Icon } from "../components/Icon";
 import { StatusText } from "../components/Status";
 import { usePoll } from "../hooks/usePoll";
 import { Link } from "../lib/router";
-import { backupWords, bytesText, maxVolumes, newVolumeRow, protectionText, restoreWords, storageWords, unitOptions, volumePath, type SizeFields, type SizeOverrides, type VolumeRow } from "../lib/volumes";
+import { backupWords, bytesText, emptyOverride, maxVolumes, newVolumeRow, protectionText, restoreWords, storageOptions, storageWords, unitOptions, volumePath, type OverrideFields, type SizeOverrides, type VolumeRow } from "../lib/volumes";
 
 // Volumes (spec 032) on the Component and Deployment pages and forms. The
 // pages about volumes themselves are in Storage.tsx, which loads on demand.
@@ -29,6 +29,7 @@ export function VolumesEditor({ rows, onChange, errors }: { rows: VolumeRow[]; o
             <TextField id={`vol-${r.rowKey}-path`} label="Directory" mono value={r.mountPath} onChange={(e) => set(r.rowKey, { mountPath: e.target.value })} {...err(`${i}-path`)} />
             <TextField id={`vol-${r.rowKey}-size`} label="Size" inputMode="decimal" value={r.size} onChange={(e) => set(r.rowKey, { size: e.target.value })} {...err(`${i}-size`)} />
             <SelectField id={`vol-${r.rowKey}-unit`} label="Unit" value={r.unit} onChange={(e) => set(r.rowKey, { unit: e.target.value })} options={unitOptions(r.unit)} />
+            <SelectField id={`vol-${r.rowKey}-storage`} label="Storage" value={r.storage} onChange={(e) => set(r.rowKey, { storage: e.target.value as VolumeStorage })} options={storageOptions} />
             <button type="button" className="button" aria-label={`Remove volume ${r.name || i + 1} from this form`} onClick={() => onChange(rows.filter((x) => x.rowKey !== r.rowKey))}>
               Remove
             </button>
@@ -43,20 +44,21 @@ export function VolumesEditor({ rows, onChange, errors }: { rows: VolumeRow[]; o
         )}
         <p className="field-hint">
           Removing or renaming a volume here doesn't delete its data: it stays, unattached, until someone deletes it under <Link to="/volumes">Volumes</Link>. Most storage can't
-          resize a volume once it's made.
+          resize a volume once it's made, and its kind of storage can't change. Replicated storage needs the replicatedstorage <Link to="/packages">package</Link>. Copies
+          aren't a backup.
         </p>
       </div>
     </fieldset>
   );
 }
 
-/** VolumeSizesEditor sets one Environment's own sizes for the Component's volumes. */
+/** VolumeSizesEditor sets one Environment's own sizes and storage for the Component's volumes. */
 export function VolumeSizesEditor({ where, volumes, sizes, onChange, errors }: { where: string; volumes: ComponentVolume[]; sizes: SizeOverrides; onChange: (s: SizeOverrides) => void; errors: Record<string, string> }) {
   if (volumes.length === 0) return null;
-  const set = (name: string, patch: Partial<SizeFields>) => onChange({ ...sizes, [name]: { size: "", unit: "GiB", ...sizes[name], ...patch } });
+  const set = (name: string, patch: Partial<OverrideFields>) => onChange({ ...sizes, [name]: { ...emptyOverride, ...sizes[name], ...patch } });
   return (
     <fieldset>
-      <legend>Volume sizes for {where}</legend>
+      <legend>Volumes for {where}</legend>
       <p className="field-hint">Empty keeps the component's size. Most storage can't resize a volume once it's made, and Serendip then refuses the change. An app with a volume runs at most one replica.</p>
       <div className="rows">
         {volumes.map((v) => (
@@ -70,8 +72,15 @@ export function VolumeSizesEditor({ where, volumes, sizes, onChange, errors }: {
               {...(errors[v.name] ? { error: errors[v.name] } : {})}
             />
             <SelectField id={`vunit-${v.name}`} label={`Unit for ${v.name}`} value={sizes[v.name]?.unit ?? "GiB"} onChange={(e) => set(v.name, { unit: e.target.value })} options={unitOptions(sizes[v.name]?.unit ?? "GiB")} />
+            <SelectField
+              id={`vstorage-${v.name}`}
+              label={`Storage of ${v.name}`}
+              value={sizes[v.name]?.storage ?? ""}
+              onChange={(e) => set(v.name, { storage: e.target.value as VolumeStorage | "" })}
+              options={[{ value: "", label: "As the component" }, ...storageOptions]}
+            />
             <p className="field-hint">
-              The component's is {bytesText(v.sizeBytes)}, at {v.mountPath}.
+              The component's is {bytesText(v.sizeBytes)} of {v.storage ?? "local"} storage, at {v.mountPath}.
             </p>
           </div>
         ))}
@@ -115,6 +124,7 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
                 <th scope="col">Name</th>
                 <th scope="col">Directory</th>
                 <th scope="col">Size</th>
+                <th scope="col">Storage</th>
               </tr>
             </thead>
             <tbody>
@@ -125,6 +135,7 @@ export function ComponentVolumes({ comp, now }: { comp: Component; now: Date }) 
                     {v.mountPath}
                   </td>
                   <td>{bytesText(v.sizeBytes)}</td>
+                  <td>{v.storage === "replicated" ? "Replicated" : "Local"}</td>
                 </tr>
               ))}
             </tbody>

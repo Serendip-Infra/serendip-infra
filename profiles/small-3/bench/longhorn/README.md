@@ -52,3 +52,22 @@ optional package that's off by default (RP-241).
 
 Scripts, in order: `idle-cost.sh`, `rebuild.sh`, `node-loss.sh`,
 `drain.sh`, `uninstall.sh`, `idle-again.sh`, `secure-boot.sh`.
+
+## The package's peak (spec 032 T015, 2026-12-20)
+
+The same three VM types, with the package installed by Serendip. Its own
+pods (`longhorn-system`, from each kubelet's statistics, every 5 s) idle,
+then while 8 GiB were written to an app's volume and one of its two copies
+was deleted and made again (112 s): `results/peak.json`, by `rebuild` in
+`specs/032-storage/testdata/t015-live.py`.
+
+| Node | Memory idle → peak | CPU idle → peak (millicores) |
+|---|---|---|
+| small3-1 | 130 → 136 MiB | 41 → 84 |
+| small3-2 (the app's) | 217 → 289 MiB | 130 → 1,352 |
+| small3-3 | 139 → 167 MiB | 66 → 775 |
+
+The preview's peak is the trial's idle cost for the whole node plus the
+largest increase: 506 + 72 = 578 MiB, and 180 + 1,222 = 1,402 millicores.
+The two idle figures differ because the trial's also counts what the package
+makes the rest of the node use, and the cluster's own growth.

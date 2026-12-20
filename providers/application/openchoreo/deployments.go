@@ -287,7 +287,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	// A release cut before secret variables, or before identities, would
 	// accept them and ignore them; the binding keeps what it runs instead
 	// (spec 026 decision 12, spec 036 decision 3).
-	if obs, old := releaseTooOld(releaseObj, d, secretEnvVersion != "", extras.Identity != nil, len(extras.Volumes) > 0); old {
+	if obs, old := releaseTooOld(releaseObj, d, secretEnvVersion != "", extras.Identity != nil, extras.Volumes); old {
 		return obs, nil
 	}
 	if len(extras.Volumes) > 0 {
@@ -381,7 +381,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 // (spec 032). A
 // Deployment that follows the Component's current release waits for the
 // platform defaults to update the type; a pinned one needs a newer one.
-func releaseTooOld(release kubernetes.Object, d resource.Deployment, secretEnv, identity, volumes bool) (reconcile.DeploymentObservation, bool) {
+func releaseTooOld(release kubernetes.Object, d resource.Deployment, secretEnv, identity bool, volumes []reconcile.PodVolume) (reconcile.DeploymentObservation, bool) {
 	pinned := d.Spec.Release != ""
 	if secretEnv && !releaseTakesSecretEnv(release) {
 		msg := typeNeedsUpdateMessage
@@ -398,7 +398,7 @@ func releaseTooOld(release kubernetes.Object, d resource.Deployment, secretEnv, 
 		return reconcile.DeploymentObservation{Reason: reconcile.ReasonNeedsNewRelease, Message: msg,
 			ReleaseLacksOnlyIdentity: releaseTakesSecretEnv(release)}, true
 	}
-	if volumes && !releaseTakesVolumes(release) {
+	if len(volumes) > 0 && !releaseTakesVolumes(release, volumes) {
 		msg := typeNeedsUpdateVolumesMessage
 		if pinned {
 			msg = releaseNeedsNewVolumesMessage

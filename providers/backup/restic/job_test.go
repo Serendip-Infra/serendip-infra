@@ -49,7 +49,17 @@ func (f *fakeCluster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !r.URL.Query().Has("labelSelector") {
-			w.WriteHeader(http.StatusNotFound)
+			if !strings.HasSuffix(path, "/pods") {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			items := []kubernetes.Object{}
+			for p, o := range f.objects {
+				if strings.HasPrefix(p, path+"/") {
+					items = append(items, o)
+				}
+			}
+			json.NewEncoder(w).Encode(map[string]any{"items": items})
 			return
 		}
 		key, value, _ := strings.Cut(r.URL.Query().Get("labelSelector"), "=")
@@ -130,6 +140,37 @@ func TestStartBackup(t *testing.T) {
 	}
 	if got := strings.Join(f.writes, ","); got != "Secret,Job" {
 		t.Errorf("writes = %s", got)
+	}
+}
+
+// One node at a time may mount a volume, so a backup of a running app goes
+// to the app's node. A stopped app has none, and its finished pods don't
+// count.
+func TestStartBackup_GoesWhereTheAppRuns(t *testing.T) {
+	pod := func(node, claim, phase string) kubernetes.Object {
+		return kubernetes.Object{Spec: json.RawMessage(`{"nodeName":"` + node + `","volumes":[{"name":"t","emptyDir":{}},{"name":"d","persistentVolumeClaim":{"claimName":"` + claim + `"}}]}`),
+			Status: json.RawMessage(`{"phase":"` + phase + `"}`)}
+	}
+	for name, tc := range map[string]struct {
+		pods []kubernetes.Object
+		want string
+	}{
+		"running":      {[]kubernetes.Object{pod("n9", "other", "Running"), pod("n2", "vol-v1-0", "Running")}, "n2"},
+		"stopped":      {nil, ""},
+		"finished pod": {[]kubernetes.Object{pod("n2", "vol-v1-0", "Succeeded")}, ""},
+		"not placed":   {[]kubernetes.Object{pod("", "vol-v1-0", "Pending")}, ""},
+	} {
+		f, p := newCluster(t)
+		for i, o := range tc.pods {
+			f.objects["/api/v1/namespaces/dp-shop/pods/p"+string(rune('a'+i))] = o
+		}
+		if err := p.StartBackup(context.Background(), testTo, testRun); err != nil {
+			t.Fatal(err)
+		}
+		job := string(f.objects[jobAt].Spec)
+		if got := strings.Contains(job, `"affinity"`); got != (tc.want != "") || !strings.Contains(job, tc.want) {
+			t.Errorf("%s: want node %q in %s", name, tc.want, job)
+		}
 	}
 }
 

@@ -80,7 +80,7 @@ func checkComponentVolumes(ctx context.Context, v workloadView, c resource.Compo
 		if same {
 			continue
 		}
-		if err := checkVolumeSizes(stored, c.Spec, d.Spec.Overrides, owner(d.Metadata, resource.KindEnvironment)); err != nil {
+		if err := checkStoredVolumes(stored, c.Spec, d.Spec.Overrides, owner(d.Metadata, resource.KindEnvironment)); err != nil {
 			return deployRefuse(http.StatusUnprocessableEntity, "unprocessable", "Deployment %s: %v", readableName(ctx, d), err)
 		}
 	}
@@ -105,18 +105,25 @@ func checkDeploymentVolumes(ctx context.Context, v workloadView, d resource.Depl
 	if err != nil {
 		return err
 	}
-	if err := checkVolumeSizes(stored, comp.Spec, o, envID); err != nil {
+	if err := checkStoredVolumes(stored, comp.Spec, o, envID); err != nil {
 		return deployRefuse(http.StatusUnprocessableEntity, "unprocessable", "%v", err)
 	}
 	return nil
 }
 
-// checkVolumeSizes refuses a size that differs from the Volume's already
-// in envID, unless the storage can grow it.
-func checkVolumeSizes(stored []resource.Volume, comp resource.ComponentSpec, o resource.DeploymentOverrides, envID string) error {
+// checkStoredVolumes refuses a size or a kind of storage that differs from
+// the Volume's already in envID, unless the storage can grow it.
+func checkStoredVolumes(stored []resource.Volume, comp resource.ComponentSpec, o resource.DeploymentOverrides, envID string) error {
 	for _, want := range resource.MergeVolumes(comp.Volumes, o.Volumes) {
 		for _, have := range stored {
-			if have.Spec.Environment != envID || have.Spec.Name != want.Name || have.Spec.SizeBytes == want.SizeBytes {
+			if have.Spec.Environment != envID || have.Spec.Name != want.Name {
+				continue
+			}
+			if is := have.Spec.Storage.Or(resource.StorageLocal); is != want.Storage.Or(resource.StorageLocal) {
+				return fmt.Errorf("volume %s already exists in this Environment on %s storage, and data can't be moved between kinds of storage; keep it (overrides.volumes sets it for one Environment). To move it, back it up, delete the Volume, change the storage and restore the backup into the new one",
+					want.Name, is)
+			}
+			if have.Spec.SizeBytes == want.SizeBytes {
 				continue
 			}
 			if have.Status.Expandable && want.SizeBytes > have.Spec.SizeBytes {

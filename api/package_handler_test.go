@@ -167,3 +167,31 @@ func TestPackages_Fits(t *testing.T) {
 		t.Errorf("update after it stopped fitting: %d %s", got.Code, got.Body)
 	}
 }
+
+// spaceInstaller is a storage package: its space is shown, or why not.
+type spaceInstaller struct {
+	nopInstaller
+	err error
+}
+
+func (s spaceInstaller) Space(context.Context) (reconcile.StorageSpace, error) {
+	return reconcile.StorageSpace{Copies: 2, UsableBytes: 150, FreeBytes: 100, LargestVolumeBytes: 80, Estimate: true, Warnings: []string{"n1 has 2 CPU threads"}}, s.err
+}
+
+// The preview states the space after replication, and an unreadable one is
+// said plainly, with no internal detail (spec 032 criterion 17).
+func TestPackages_Space(t *testing.T) {
+	for _, tc := range []struct {
+		err       error
+		want, not string
+	}{
+		{nil, `"storage":{"copies":2,"usableBytes":150,"freeBytes":100,"largestVolumeBytes":80,"estimate":true,"warnings":["n1 has 2 CPU threads"]`, "storageError"},
+		{errors.New("dial 10.0.0.1"), `"storageError":"its space couldn't be read now"`, "10.0.0.1"},
+	} {
+		c := reconcile.Catalogue{"rep": {Provider: "rep", Capability: "replicatedstorage", Installer: spaceInstaller{err: tc.err}, Requirements: measured}}
+		got := newDeployWorld(t, api.WithPackages(c)).do("tok-owner", http.MethodGet, "/v1/packages", nil).Body.String()
+		if !strings.Contains(got, tc.want) || strings.Contains(got, tc.not) {
+			t.Errorf("want %s, without %s, in %s", tc.want, tc.not, got)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -273,6 +274,49 @@ func TestSecretFilesPackage(t *testing.T) {
 	users, err := p.Users(ctx, db)
 	if err != nil || len(users) != 1 || users[0] != (reconcile.PackageUser{Kind: resource.KindDeployment, ID: d.Metadata.ID, Name: "web in dev"}) {
 		t.Fatalf("users = %+v, %v", users, err)
+	}
+}
+
+// The replicated storage package can't be removed while any Volume is on it,
+// an unattached one included; local ones don't count (spec 032 T015).
+func TestReplicatedStoragePackage_Users(t *testing.T) {
+	ctx := t.Context()
+	c := reconcile.Catalogue{capReplicatedStorage: replicatedStoragePackage(installerStub{}, nil)}
+	if err := c.Validate(resource.ProviderInstanceSpec{ProviderID: capReplicatedStorage, CapabilityID: capReplicatedStorage}); err != nil {
+		t.Fatalf("Validate = %v", err)
+	}
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := sqlite.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	env, err := sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment).Create(ctx, resource.Environment{Metadata: resource.Metadata{Name: "dev"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	comp, err := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).Create(ctx, resource.Component{Metadata: resource.Metadata{Name: "db"}, Spec: resource.ComponentSpec{Image: "postgres"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	volumes := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume)
+	make := func(name string, s resource.VolumeStorage) string {
+		v, err := volumes.Create(ctx, resource.NewComponentVolume(comp.Metadata, env.Metadata.ID, resource.ComponentVolume{Name: name, MountPath: "/" + name, SizeBytes: 1 << 30, Storage: s}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Metadata.ID
+	}
+	make("logs", resource.StorageLocal)
+	users := c[capReplicatedStorage].Users
+	if got, err := users(ctx, db); err != nil || len(got) != 0 {
+		t.Fatalf("with a local volume only = %+v, %v", got, err)
+	}
+	id := make("data", resource.StorageReplicated)
+	if got, err := users(ctx, db); err != nil || !slices.Equal(got, []reconcile.PackageUser{{Kind: resource.KindVolume, ID: id, Name: "data of db in dev"}}) {
+		t.Errorf("users = %+v, %v", got, err)
 	}
 }
 

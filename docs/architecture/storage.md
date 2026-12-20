@@ -110,6 +110,49 @@ Reserved/system:      ...
 Available:            ...
 ```
 
+For the replicated package (below), that's: each node's disk less the 30% it
+leaves to others, then the smaller of half the sum and everything but the
+largest disk, since a volume's two copies are never on one node.
+
+## Replicated volumes (spec 032)
+
+`providers/storage/longhorn/`, `core/reconcile/claims.go`. The package
+`replicatedstorage` (Longhorn) is optional and off by default. Local storage
+stays the default with it installed: each volume chooses.
+
+- **Choosing it:** `"storage": "replicated"` on a Component's volume, or in a
+  Deployment's `overrides.volumes` for one Environment. Once the Volume is
+  made, its storage can't change. To move one: back it up, delete it, change
+  the declaration, deploy, and restore the backup over the new one.
+- **Installing it** needs 3 ready nodes that take workloads, and is refused
+  with the reason otherwise. With two, losing one leaves nowhere to make the
+  second copy again. Each node needs `iscsid` (the package `open-iscsi`).
+- **The preview** has its measured cost, its space after replication, the
+  largest volume that fits, and what about each node is below the recommended
+  hardware: 8 GB of memory or less, under 4 CPU threads, a link under 1 Gb/s or
+  of unknown speed, and copies sharing the system disk.
+- **Copies:** 2, on different nodes. `status.protection` is how many are whole
+  and on a ready node, and how many there should be: "1 of 2" while one is
+  made again. It's empty while the package can't be asked. Copies aren't a
+  backup.
+- **When a node is lost,** its apps with replicated volumes start again on
+  another node. That took 7 to 10 minutes in the trial: the cluster waits
+  before it takes a silent node for dead.
+- **Who may write:** the volume is a filesystem owned by root, so the pod gets
+  a group of its own (`fsGroup` 64032) that can write to it. Local volumes are
+  open directories and don't need it.
+- **`lost+found`:** the top directory of a replicated volume isn't empty. A
+  database that wants an empty one needs a folder inside it, such as
+  Postgres's `PGDATA=/data/pgdata`.
+- **Backups:** only one node can mount the volume at a time, so a backup of a
+  running app runs on the app's node.
+- **Removing it** is refused while any Volume is on it, unattached ones
+  included, and while the cluster has any volume of it that Serendip didn't
+  make. Longhorn's own removal flag is on only during the removal, and the next
+  pass turns it off again if that fails. Each node keeps an empty
+  `/var/lib/longhorn`.
+- **A Longhorn that's already there** is neither taken over nor removed.
+
 ## Dedicated storage nodes
 
 A node dedicated to storage (NFS/S3/backup/archive) is supported, but is

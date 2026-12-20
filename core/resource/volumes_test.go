@@ -99,6 +99,8 @@ func TestValidateDeploymentSpec_Volumes(t *testing.T) {
 		{"no name", []resource.VolumeOverride{{SizeBytes: gib}}, "name"},
 		{"twice", []resource.VolumeOverride{{Name: "data", SizeBytes: gib}, {Name: "data", SizeBytes: gib}}, "twice"},
 		{"no size", []resource.VolumeOverride{{Name: "data"}}, "sizeBytes"},
+		{"storage alone", []resource.VolumeOverride{{Name: "data", Storage: resource.StorageReplicated}}, ""},
+		{"unknown storage", []resource.VolumeOverride{{Name: "data", SizeBytes: gib, Storage: "fast"}}, "storage"},
 		{"too many", many, "at most"},
 	}
 	for _, tc := range tests {
@@ -142,6 +144,22 @@ func TestValidateDeploymentVolumes(t *testing.T) {
 			}
 			checkValidation(t, err, tc.bad)
 		})
+	}
+}
+
+// An Environment may choose the storage, the size, or both.
+func TestMergeVolumes_Storage(t *testing.T) {
+	declared := []resource.ComponentVolume{vol("data", "/data", gib)}
+	got := resource.MergeVolumes(declared, []resource.VolumeOverride{{Name: "data", Storage: resource.StorageReplicated}})
+	if got[0].SizeBytes != gib || !got[0].Storage.Replicated() {
+		t.Errorf("storage alone = %+v", got[0])
+	}
+	declared[0].Storage = resource.StorageReplicated
+	if got = resource.MergeVolumes(declared, []resource.VolumeOverride{{Name: "data", SizeBytes: 2 * gib}}); got[0].SizeBytes != 2*gib || !got[0].Storage.Replicated() {
+		t.Errorf("size alone = %+v", got[0])
+	}
+	if got = resource.MergeVolumes(declared, []resource.VolumeOverride{{Name: "data", Storage: resource.StorageLocal}}); got[0].Storage.Replicated() {
+		t.Errorf("back to local = %+v", got[0])
 	}
 }
 

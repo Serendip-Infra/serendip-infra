@@ -40,6 +40,7 @@ import (
 	obsplane "github.com/serendip-infra/serendip-infra/providers/observability/openchoreo"
 	"github.com/serendip-infra/serendip-infra/providers/secrets/openbao"
 	"github.com/serendip-infra/serendip-infra/providers/storage/localpath"
+	"github.com/serendip-infra/serendip-infra/providers/storage/longhorn"
 )
 
 // defaultReensureInterval is how often the gateway and application
@@ -185,6 +186,10 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	filesInstaller, err := openbao.NewFilesInstaller(client, kubeconfigPath)
 	if err != nil {
 		return nil, fmt.Errorf("secret files: %w", err)
+	}
+	replicatedInstaller, err := longhorn.NewInstaller(client, kubeconfigPath, linkSpeeds(sqlite.NewStore[resource.NodeSpec, resource.NodeStatus](db, resource.KindNode)))
+	if err != nil {
+		return nil, fmt.Errorf("replicated storage: %w", err)
 	}
 	// Workloads are given the trace endpoint while the tracing package's
 	// ProviderInstance exists, known before the application provider's
@@ -473,12 +478,14 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	localModel := &localModelPackage{Installer: llamacpp.NewInstaller(client),
 		conns: sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus)}
 	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg, localModel, filesInstaller, hardware.fits)
+	packages[capReplicatedStorage] = replicatedStoragePackage(replicatedInstaller, replicatedInstaller.Fits)
 	obsProvider := obsplane.NewProvider(client).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
 	workloads := graph.NewSQLiteGraph(db)
 	cleaners[resource.KindProviderInstance] = registerPackages(db, bus, engine, registry, packages, onReadiness{
-		capBuild:         buildHandle(registry, builds, buildProvider),
-		capObservability: observabilityHandle(registry, observability, obsProvider),
-		capTracing:       tracingHandle(registry, tracing, obsplane.NewTracing(client)),
+		capBuild:             buildHandle(registry, builds, buildProvider),
+		capObservability:     observabilityHandle(registry, observability, obsProvider),
+		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
+		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, longhorn.NewClaims(client)),
 	})
 	return &kubeWiring{client: client, deployments: deployments, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
@@ -524,6 +531,7 @@ func platformPackages() map[string][]string {
 		{capBuild, []string{buildplane.PlaneNamespace, buildplane.BuildsNamespace, buildplane.RunNamespace}},
 		{"local-model", []string{llamacpp.Namespace}},
 		{capSecretFiles, []string{openbao.FilesNamespace}},
+		{capReplicatedStorage, []string{longhorn.Namespace}},
 	} {
 		// Two packages may share a namespace (secrets and storage do).
 		for _, ns := range p.nss {

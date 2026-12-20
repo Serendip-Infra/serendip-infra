@@ -21,11 +21,18 @@ const (
 	// ReasonDataMissing: the storage was made and is gone.
 	ReasonDataMissing        = "DataMissing"
 	ReasonVolumesUnsupported = "Unsupported"
+	// ReasonStorageNotInstalled: the Volume asks for replicated storage, and
+	// its package isn't ready.
+	ReasonStorageNotInstalled = "ReplicatedStorageNotReady"
 )
 
 // ErrClaimsUnsupported is the answer of a storage provider that can't make
 // apps' volumes.
 var ErrClaimsUnsupported = errors.New("storage: this provider can't make apps' volumes")
+
+// ErrReplicatedNotReady is the answer for a replicated Volume while the
+// replicated storage package isn't installed, or isn't ready.
+var ErrReplicatedNotReady = errors.New("replicated storage isn't ready: install its package, or wait for it")
 
 // Claim is the storage an app's Volume asks for. Place is the
 // application platform's name for where the app runs, opaque to core, and
@@ -35,6 +42,12 @@ type Claim struct {
 	Name      string
 	Place     string
 	SizeBytes int64
+	Storage   resource.VolumeStorage
+}
+
+// claimFor is the storage vol asks for, as name in place.
+func claimFor(vol resource.Volume, name, place string) Claim {
+	return Claim{VolumeID: vol.Metadata.ID, Name: name, Place: place, SizeBytes: vol.Spec.SizeBytes, Storage: vol.Spec.Storage.Or(resource.StorageLocal)}
 }
 
 // ClaimState is what the platform reports about a Claim.
@@ -46,10 +59,11 @@ type ClaimState struct {
 	Reason, Message string
 	// Nodes hold the data; empty until it's on one.
 	Nodes []string
-	// Copies of the data, on different nodes.
-	Copies       int
-	SizeEnforced bool
-	Expandable   bool
+	// Copies of the data, on different nodes, and how many there should be
+	// (0 when the storage only ever keeps one).
+	Copies, Wanted int
+	SizeEnforced   bool
+	Expandable     bool
 }
 
 // ClaimProvider is the optional part of a StorageProvider that makes apps'
@@ -134,7 +148,7 @@ func (r *VolumeReconciler) claimPass(ctx context.Context, vol resource.Volume) e
 	if create {
 		name = ClaimName(vol.Metadata.ID, 0)
 	}
-	st, err := claims.EnsureClaim(ctx, Claim{VolumeID: vol.Metadata.ID, Name: name, Place: place, SizeBytes: vol.Spec.SizeBytes}, create)
+	st, err := claims.EnsureClaim(ctx, claimFor(vol, name, place), create)
 	if err != nil {
 		return r.claimFailed(ctx, vol, err)
 	}
@@ -154,6 +168,8 @@ func (r *VolumeReconciler) claimFailed(ctx context.Context, vol resource.Volume,
 	switch {
 	case errors.Is(cause, ErrProviderNotReady):
 		st.Reason, st.Message = ReasonProviderNotReady, providerNotReadyMessage("storage or application platform")
+	case errors.Is(cause, ErrReplicatedNotReady):
+		st.Reason, st.Message = ReasonStorageNotInstalled, ErrReplicatedNotReady.Error()
 	case errors.Is(cause, ErrClaimsUnsupported):
 		st.Reason = ReasonVolumesUnsupported
 		return r.setClaim(ctx, vol, st)
@@ -194,9 +210,12 @@ func (r *VolumeReconciler) setClaim(ctx context.Context, vol resource.Volume, st
 	}
 	switch {
 	case st.Bound:
-		next.Protection = &resource.VolumeProtection{Copies: st.Copies}
+		next.Protection = &resource.VolumeProtection{Copies: st.Copies, Wanted: st.Wanted}
 	case st.Reason == ReasonDataMissing:
 		next.Protection = &resource.VolumeProtection{}
+	case st.Reason == ReasonStorageNotInstalled:
+		// Nothing can count the copies now, so the last count isn't shown.
+		next.Protection = nil
 	}
 	cond := resource.Condition{Type: conditionBound, Status: readyStatus(st.Bound), Reason: st.Reason, Message: st.Message, LastTransitionTime: time.Now()}
 	if st.Bound {

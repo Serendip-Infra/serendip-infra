@@ -443,6 +443,19 @@ func TestRestore_RefusedWhenItRuns(t *testing.T) {
 	}
 }
 
+// A replicated volume can be mounted on any node, so it ties a restore to
+// none.
+func TestRestore_ReplicatedVolumesPinNothing(t *testing.T) {
+	w := newRestoreWorld(t)
+	other := resource.NewComponentVolume(w.comp.Metadata, w.env, resource.ComponentVolume{Name: "logs", MountPath: "/logs", SizeBytes: 1 << 30, Storage: resource.StorageReplicated})
+	other.Status = resource.VolumeStatus{Claim: "x-0", Nodes: []string{"n2", "n3"}, Status: resource.Status{Conditions: []resource.Condition{{Type: "Bound", Status: resource.ConditionTrue, Reason: "Bound"}}}}
+	must[resource.Volume](t)(w.volumes.Create(context.Background(), other))
+	w.settle(w.approve())
+	if r := w.runner.runs[0]; slices.Contains(r.Nodes, "n2") || slices.Contains(r.Nodes, "n3") {
+		t.Errorf("run = %+v", r)
+	}
+}
+
 // The new storage goes where the app's other volumes are, and quiet passes
 // write nothing.
 func TestRestore_StaysWithTheOtherVolumes(t *testing.T) {

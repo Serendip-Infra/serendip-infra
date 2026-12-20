@@ -83,11 +83,30 @@ func TestDeploy_VolumesSwitchTheStrategyThenBind(t *testing.T) {
 	if want := `[{"claimName":"vol-1-0","mountPath":"/data","name":"data"}]`; string(got) != want {
 		t.Errorf("binding's volumes = %s, want %s", got, want)
 	}
+	// Local storage is writable as it is, so the pod is as it was.
+	if _, ok := bindingOf(t, api).ComponentTypeEnvironmentConfigs[volumeGroupProperty]; ok {
+		t.Error("local storage set the volumes' group")
+	}
 	// Again: nothing to switch.
 	n := api.count("PATCH")
 	deployVolumes(t, p, reconcile.DeployExtras{Volumes: testVolumes})
 	if api.count("PATCH") != n {
 		t.Error("a second pass patched the workload again")
+	}
+}
+
+// Storage that's a filesystem of its own is root's until the pod's group is
+// given it, and a release from before that can't take it.
+func TestDeploy_OwnFilesystemIsGivenToTheAppsGroup(t *testing.T) {
+	api, p := volumeWorld(t)
+	own := []reconcile.PodVolume{{Name: "data", Claim: "vol-1-0", MountPath: "/data", OwnFilesystem: true}}
+	deployVolumes(t, p, reconcile.DeployExtras{Volumes: own})
+	if got, _ := json.Marshal(bindingOf(t, api).ComponentTypeEnvironmentConfigs[volumeGroupProperty]); string(got) != "64032" {
+		t.Errorf("group = %s", got)
+	}
+	old := kubernetes.Object{Spec: json.RawMessage(`{"componentType":{"spec":{"environmentConfigs":{"openAPIV3Schema":{"properties":{"serendipVolumes":{}}}}}}}`)}
+	if !releaseTakesVolumes(old, testVolumes) || releaseTakesVolumes(old, own) {
+		t.Error("a release from before the group takes local volumes only")
 	}
 }
 

@@ -269,7 +269,7 @@ func (s *restoreStep) queued(ctx context.Context) (resource.Volume, bool, error)
 		return s.vol, false, err
 	}
 	// Found again by name, so a pass cut short makes no second one.
-	if _, err := s.claims.EnsureClaim(ctx, Claim{VolumeID: s.vol.Metadata.ID, Name: s.rs.Claim, Place: place, SizeBytes: s.vol.Spec.SizeBytes}, true); err != nil {
+	if _, err := s.claims.EnsureClaim(ctx, claimFor(s.vol, s.rs.Claim, place), true); err != nil {
 		return s.vol, false, fmt.Errorf("make the storage to restore into: %w", err)
 	}
 	if err := s.runner.StartRestore(ctx, access, run); errors.Is(err, ErrVolumeBusy) {
@@ -287,14 +287,19 @@ func (s *restoreStep) queued(ctx context.Context) (resource.Volume, bool, error)
 
 // nodes are where the new storage should be: with the app's other volumes,
 // which its one pod needs on one machine, or else where the data is now.
+// Replicated storage can be used from any machine, so it neither needs a
+// place nor gives one.
 func (s *restoreStep) nodes(ctx context.Context) (nodes []string, only bool, err error) {
+	if s.vol.Spec.Storage.Replicated() {
+		return nil, false, nil
+	}
 	all, err := s.r.volumes.List(ctx, store.ListOptions{OwnerID: s.vol.Spec.Environment})
 	if err != nil {
 		return nil, false, err
 	}
 	for _, o := range all {
 		c := findCondition(o.Status.Conditions, conditionBound)
-		if o.Spec.Component == s.vol.Spec.Component && o.Metadata.ID != s.vol.Metadata.ID && len(o.Status.Nodes) > 0 &&
+		if o.Spec.Component == s.vol.Spec.Component && o.Metadata.ID != s.vol.Metadata.ID && !o.Spec.Storage.Replicated() && len(o.Status.Nodes) > 0 &&
 			c != nil && c.Status == resource.ConditionTrue {
 			return o.Status.Nodes, true, nil
 		}
@@ -318,7 +323,7 @@ func (s *restoreStep) filling(ctx context.Context) (resource.Volume, bool, error
 	case obs.Reason != "":
 		return s.fail(ctx, obs.Reason, obs.Message)
 	}
-	st, err := s.claims.EnsureClaim(ctx, Claim{VolumeID: s.vol.Metadata.ID, Name: s.rs.Claim, Place: s.rs.Place}, false)
+	st, err := s.claims.EnsureClaim(ctx, claimFor(s.vol, s.rs.Claim, s.rs.Place), false)
 	if err != nil {
 		return s.vol, false, err
 	}

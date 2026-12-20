@@ -206,8 +206,8 @@ func crud(k kind) []Operation {
 // shape, for someone who has only the command's help or the tool's schema.
 var storageNotes = func() map[string]string {
 	const (
-		volumes = `. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824}]. Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica`
-		sizes   = `. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here`
+		volumes = `. Volumes are spec.volumes: [{"name": "data", "mountPath": "/data", "sizeBytes": 1073741824, "storage": "local"}]. storage is "local" (one node, the default) or "replicated" (2 copies on different nodes, with the replicatedstorage package installed; its top directory has a lost+found folder, so a database that wants an empty one needs a folder inside it). Each Environment it's deployed to gets its own, kept when the app is undeployed, and the app then runs one replica`
+		sizes   = `. spec.overrides.volumes [{"name": "data", "sizeBytes": 2147483648}] gives one of the Component's volumes another size here, and "storage" another kind, until the volume is made`
 		vault   = `. spec is {"endpoint": an S3 server's URL, "bucket", "prefix", "region", "accessKeySecretId", "secretKeySecretId"}, where the last two are Secret IDs, never values. Only an Owner at /`
 		policy  = `. Its one owner is the Volume. spec is {"vault": a BackupVault ID, "keep": 7, "consistency": "stop" (an outage during the copy) or "live", "schedule": {"frequency": "daily" or "weekly", "weekday": "sunday" (weekly only), "at": "02:30", "timeZone": "Europe/Amsterdam"}}`
 	)
@@ -364,7 +364,7 @@ var operations = func() []Operation {
 			Method:  "GET", Path: "/v1/applications/{id}/topology",
 			Params: []Param{id("Application")}, Hints: Hints{ReadOnly: true}},
 		Operation{Name: "packages_list", CLI: []string{"packages", "list"}, MCP: true,
-			Summary: "The optional packages this server offers (builds, observability, tracing, the local model, secret files): whether each is available and installable, its measured cost idle and in use (requirements; null means not measured), what removing it loses, and what uses it now (users). Install one by creating a ProviderInstance naming it",
+			Summary: "The optional packages this server offers (builds, observability, tracing, the local model, secret files, replicated storage): whether each is available and installable, its measured cost idle and in use (requirements; null means not measured), what removing it loses, what uses it now (users), and for storage how much data fits after replication and what about the nodes is below what's recommended. Install one by creating a ProviderInstance naming it",
 			Method:  "GET", Path: "/v1/packages", Hints: Hints{ReadOnly: true}},
 		Operation{Name: "packages_get", CLI: []string{"packages", "get"}, MCP: true,
 			Summary: "One optional package, as packages list shows it, with what uses it now (users: its removal waits for them) and its settings in effect",

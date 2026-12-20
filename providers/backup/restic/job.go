@@ -116,7 +116,11 @@ func (p *Provider) StartBackup(ctx context.Context, a reconcile.BackupAccess, ru
 	if err != nil {
 		return err
 	}
-	spec, err := json.Marshal(jobSpec(a, run, about, meta.Labels))
+	node, err := p.userNode(ctx, run.Place, run.Claim)
+	if err != nil {
+		return err
+	}
+	spec, err := json.Marshal(jobSpec(a, run, about, node, meta.Labels))
 	if err != nil {
 		return fmt.Errorf("restic: encode the backup's Job: %w", err)
 	}
@@ -125,6 +129,47 @@ func (p *Provider) StartBackup(ctx context.Context, a reconcile.BackupAccess, ru
 		return fmt.Errorf("restic: start the backup's Job: %w", refused(err))
 	}
 	return nil
+}
+
+// userNode is the node of the pod that has claim mounted, "" for none. One
+// node at a time may mount it, so a backup of a running app goes there.
+func (p *Provider) userNode(ctx context.Context, place, claim string) (string, error) {
+	pods, err := p.cluster.List(ctx, "/api/v1/namespaces/"+place+"/pods")
+	if err != nil {
+		return "", fmt.Errorf("restic: find the app's pod: %w", err)
+	}
+	for _, pod := range pods {
+		var spec struct {
+			NodeName string `json:"nodeName"`
+			Volumes  []struct {
+				Claim struct {
+					Name string `json:"claimName"`
+				} `json:"persistentVolumeClaim"`
+			} `json:"volumes"`
+		}
+		var status struct {
+			Phase string `json:"phase"`
+		}
+		if len(pod.Spec) > 0 {
+			if err := json.Unmarshal(pod.Spec, &spec); err != nil {
+				return "", fmt.Errorf("restic: decode pod %s: %w", pod.Metadata.Name, err)
+			}
+		}
+		if len(pod.Status) > 0 {
+			if err := json.Unmarshal(pod.Status, &status); err != nil {
+				return "", fmt.Errorf("restic: decode pod %s: %w", pod.Metadata.Name, err)
+			}
+		}
+		if spec.NodeName == "" || status.Phase == "Succeeded" || status.Phase == "Failed" {
+			continue
+		}
+		for _, v := range spec.Volumes {
+			if v.Claim.Name == claim {
+				return spec.NodeName, nil
+			}
+		}
+	}
+	return "", nil
 }
 
 // applyAccess writes the Secret a Job reaches volumeID's repository with.
@@ -193,36 +238,38 @@ func accessOf(a reconcile.BackupAccess, name, id string) podAccess {
 	return podAccess{env: env, mounts: mounts, volumes: volumes}
 }
 
-func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, about string, labels map[string]string) object {
+func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, about, node string, labels map[string]string) object {
 	access := accessOf(a, runName(run.ID), run.ID)
 	mounts := append(access.mounts, object{"name": "data", "mountPath": "/data", "readOnly": true})
 	volumes := append(access.volumes, object{"name": "data", "persistentVolumeClaim": object{"claimName": run.Claim, "readOnly": true}})
+	pod := object{
+		"restartPolicy":                "Never",
+		"automountServiceAccountToken": false,
+		"enableServiceLinks":           false,
+		"securityContext":              object{"seccompProfile": object{"type": "RuntimeDefault"}},
+		"volumes":                      volumes,
+		"containers": []object{{
+			"name": "backup", "image": image,
+			"command": []string{"sh", "-c", script},
+			"env":     append(access.env, object{"name": "SERENDIP_ABOUT", "value": about}), "volumeMounts": mounts,
+			// Root without its powers, but for reading every file.
+			"securityContext": object{
+				"runAsUser": 0, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
+				"capabilities": object{"drop": []string{"ALL"}, "add": []string{"DAC_READ_SEARCH"}},
+			},
+			"resources": containerResources,
+		}},
+	}
+	if node != "" {
+		pod["affinity"] = object{"nodeAffinity": object{"requiredDuringSchedulingIgnoredDuringExecution": object{
+			"nodeSelectorTerms": []object{{"matchFields": []object{{"key": "metadata.name", "operator": "In", "values": []string{node}}}}}}}}
+	}
 	return object{
 		// Never tried again by the cluster: Serendip decides that.
 		"backoffLimit":            0,
 		"activeDeadlineSeconds":   max(int64(run.Limit/time.Second), 1),
 		"ttlSecondsAfterFinished": int64(keptFor / time.Second),
-		"template": object{
-			"metadata": object{"labels": labels},
-			"spec": object{
-				"restartPolicy":                "Never",
-				"automountServiceAccountToken": false,
-				"enableServiceLinks":           false,
-				"securityContext":              object{"seccompProfile": object{"type": "RuntimeDefault"}},
-				"volumes":                      volumes,
-				"containers": []object{{
-					"name": "backup", "image": image,
-					"command": []string{"sh", "-c", script},
-					"env":     append(access.env, object{"name": "SERENDIP_ABOUT", "value": about}), "volumeMounts": mounts,
-					// Root without its powers, but for reading every file.
-					"securityContext": object{
-						"runAsUser": 0, "allowPrivilegeEscalation": false, "readOnlyRootFilesystem": true,
-						"capabilities": object{"drop": []string{"ALL"}, "add": []string{"DAC_READ_SEARCH"}},
-					},
-					"resources": containerResources,
-				}},
-			},
-		},
+		"template":                object{"metadata": object{"labels": labels}, "spec": pod},
 	}
 }
 

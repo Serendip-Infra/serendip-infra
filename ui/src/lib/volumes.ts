@@ -3,7 +3,7 @@
 // so a form doesn't send what the server would refuse for its shape.
 // Protection from losing a machine and backups are always two separate facts
 // (constitution 6).
-import type { BackupSource, BackupPolicy, BackupSchedule, BackupVault, ComponentVolume, Condition, RecoveryPoint, Volume, VolumeOverride } from "../api/types";
+import type { BackupSource, BackupPolicy, BackupSchedule, BackupVault, ComponentVolume, Condition, RecoveryPoint, StorageSpace, Volume, VolumeOverride, VolumeStorage } from "../api/types";
 import { defaultSecretFilesPath, mountPathError } from "./secretFiles";
 import type { StatusKind } from "../components/Status";
 import { formatAge } from "./time";
@@ -48,16 +48,28 @@ export function sizeError(f: SizeFields): string | undefined {
   return Number.isInteger(n) && n >= minBytes && n <= maxBytes ? undefined : "Enter a size from 1 MiB to 16 TiB.";
 }
 
+export const storageOptions: Array<{ value: VolumeStorage; label: string }> = [
+  { value: "local", label: "Local: on one node" },
+  { value: "replicated", label: "Replicated: 2 copies on different nodes" },
+];
+
+/** What a storage package can hold, after replication and never raw. */
+export function spaceText(s: StorageSpace): string {
+  const text = `${bytesText(s.usableBytes)} for apps' data, with ${s.copies} copies of each volume. ${bytesText(s.freeBytes)} free now, and the largest volume that fits is ${bytesText(s.largestVolumeBytes)}.`;
+  return s.estimate ? `About ${text} An estimate: it isn't installed.` : text;
+}
+
 export interface VolumeRow extends SizeFields {
   rowKey: number;
+  storage: VolumeStorage;
   name: string;
   mountPath: string;
 }
 
 let next = 20000;
-export const newVolumeRow = (): VolumeRow => ({ rowKey: next++, name: "", mountPath: "", size: "1", unit: "GiB" });
-export const toVolumeRows = (list: ComponentVolume[] | undefined): VolumeRow[] => (list ?? []).map((v) => ({ rowKey: next++, name: v.name, mountPath: v.mountPath, ...toSize(v.sizeBytes) }));
-export const fromVolumeRows = (rows: VolumeRow[]): ComponentVolume[] => rows.map((r) => ({ name: r.name.trim(), mountPath: r.mountPath.trim(), sizeBytes: fromSize(r) }));
+export const newVolumeRow = (): VolumeRow => ({ rowKey: next++, name: "", mountPath: "", size: "1", unit: "GiB", storage: "local" });
+export const toVolumeRows = (list: ComponentVolume[] | undefined): VolumeRow[] => (list ?? []).map((v) => ({ rowKey: next++, name: v.name, mountPath: v.mountPath, storage: v.storage ?? "local", ...toSize(v.sizeBytes) }));
+export const fromVolumeRows = (rows: VolumeRow[]): ComponentVolume[] => rows.map((r) => ({ name: r.name.trim(), mountPath: r.mountPath.trim(), sizeBytes: fromSize(r), ...(r.storage === "replicated" ? { storage: r.storage } : {}) }));
 
 const volumeName = /^[a-z0-9]([a-z0-9-]{0,48}[a-z0-9])?$/;
 const overlap = (a: string, b: string) => a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
@@ -85,10 +97,17 @@ export function volumeErrors(rows: VolumeRow[], secretsDir: string | undefined):
 /** The secret files' directory, or undefined when there are no files. */
 export const secretsDirectory = (files: number, path: string) => (files > 0 ? path.trim() || defaultSecretFilesPath : undefined);
 
-/** One Environment's sizes as a form holds them, by volume name. Empty keeps the Component's. */
-export type SizeOverrides = Record<string, SizeFields>;
-export const toSizeOverrides = (list: VolumeOverride[] | undefined): SizeOverrides => Object.fromEntries((list ?? []).map((v) => [v.name, toSize(v.sizeBytes)]));
-export const fromSizeOverrides = (o: SizeOverrides): VolumeOverride[] => Object.entries(o).flatMap(([name, f]) => (f.size.trim() === "" ? [] : [{ name, sizeBytes: fromSize(f) }]));
+/** One Environment's sizes and storage as a form holds them, by volume name. Empty keeps the Component's. */
+export interface OverrideFields extends SizeFields {
+  storage: VolumeStorage | "";
+}
+export type SizeOverrides = Record<string, OverrideFields>;
+export const emptyOverride: OverrideFields = { size: "", unit: "GiB", storage: "" };
+export const toSizeOverrides = (list: VolumeOverride[] | undefined): SizeOverrides => Object.fromEntries((list ?? []).map((v) => [v.name, { ...emptyOverride, ...(v.sizeBytes ? toSize(v.sizeBytes) : {}), storage: v.storage ?? "" }]));
+export const fromSizeOverrides = (o: SizeOverrides): VolumeOverride[] =>
+  Object.entries(o).flatMap(([name, f]) =>
+    f.size.trim() === "" && !f.storage ? [] : [{ name, ...(f.size.trim() === "" ? {} : { sizeBytes: fromSize(f) }), ...(f.storage ? { storage: f.storage } : {}) }],
+  );
 export const sizeOverrideErrors = (o: SizeOverrides): Record<string, string> =>
   Object.fromEntries(Object.entries(o).flatMap(([name, f]) => (f.size.trim() !== "" && sizeError(f) ? [[name, sizeError(f)!]] : [])));
 
@@ -115,6 +134,8 @@ export function protectionText(v: Volume): string {
   const n = v.status.protection?.copies;
   if (n === undefined) return "Not known yet";
   if (n === 0) return "None: the data is gone";
+  const wanted = v.status.protection?.wanted ?? n;
+  if (n < wanted) return `Reduced: ${n} of ${wanted} copies now${n === 1 ? ", so losing that node loses the data" : ""}`;
   return n === 1 ? "None: the data is on one node" : `${n} copies, each on another node`;
 }
 

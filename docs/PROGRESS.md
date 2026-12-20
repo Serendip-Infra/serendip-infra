@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 032 T001 to T014 done; T015 next)
+Last updated: 2026-12-20 (spec 032 T001 to T015 done; T016 next)
 
 ## Current phase
 
@@ -41,9 +41,17 @@ killed halfway). **T012 is done** (2026-12-20, all 23 storage commands
 live on kind). **T013 is done** (2026-12-20, the console's Volumes pages,
 every flow walked on kind; its node previews are left to T018). **T014 is done**
 (2026-12-20, criterion 12 live on kind: a new install got every file back
-from the vault; `serendip backup vault search` was built for it). **Next:
-T015**, the replicated storage package (Longhorn, off by default); the notes
-of T006 to T014 have what T018 needs.
+from the vault; `serendip backup vault search` was built for it). **T015 is
+done** (2026-12-20, the replicated storage package, criteria 16 and 17 live on
+three cloud VMs, which are deleted). **Next: T016**, host preparation by the
+agent (`iscsid`, the `multipathd` exception); the notes of T006 to T015 have
+what T018 needs. The cloud bed's scripts are in `D:\t015\vm` and
+`D:\t015\deploy-rest.sh` (gcloud needs `D:\t032\env.sh`: IPv4 only).
+
+**Found, not fixed:** if `serendipd` stops while it installs a base chart
+(cert-manager, ThunderID, kgateway), the Helm release stays locked and every
+retry fails until someone uninstalls it. Optional packages recover by
+themselves (RP-045). It needs a bug issue and a fix outside this spec.
 
 **T002 (the Longhorn trial) ran on 2026-12-19: it missed its idle
 marks** on one node of three; everything else passed. The write-up is

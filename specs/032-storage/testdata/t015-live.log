@@ -1,0 +1,51 @@
+05:00:10 PASS the cluster has two nodes
+05:00:10 PASS the package isn't offered, with the reason  package replicatedstorage isn't offered here: it needs 3 ready nodes that take workloads, and this cluster has 2. With fewer, a lost node leaves nowhere to make the second copy again; use local storage with backups
+05:00:11 PASS installing it is refused  {"title":"validation failed","status":400,"detail":"resource: validation failed: providerId: package replicatedstorage isn't offered here: it needs 3 ready nodes that take workloads, and this cluster has 2. With fewer, a lost node leaves nowhere to make the second copy again; use local storage with
+05:00:11 PASS nothing was installed
+05:00:11 DONE two
+05:07:47 PASS three nodes are ready
+05:07:47 FAIL it's offered, and off
+05:08:13 PASS three nodes are ready
+05:08:13 PASS it's offered, and off
+05:08:14 PASS the preview's space is after replication  {'copies': 2, 'usableBytes': 49.8, 'freeBytes': 45.1, 'largestVolumeBytes': 30.7, 'estimate': True, 'readAt': '2026-12-20T05:07:47.726370582Z'} of 142 GiB raw
+05:08:14 PASS and its cost  {'idleMemoryMiB': 506, 'idleCPUMillicores': 180, 'peakMemoryMiB': 506, 'peakCPUMillicores': 180, 'measuredOn': 'three Google Cloud VMs (e2-standard-2: 2 vCPUs, 8 GB), 2026-12-19', 'results': 'profiles/small-3/bench/longhorn', 'note': "Every node pays this, whether or not an app uses replicated storage: up to 506 MiB of memory and 4.5% of a 4-thread CPU while idle, more than Serendip's own marks for it (400 MiB and 3%). It needs 3 ready nodes, and iscsid on each. Every write goes over the network to a second node, so it's slower than local storage. It isn't a backup."}
+05:08:14   warning: Copies are kept in /var/lib/longhorn: unless that's a disk of its own, they share the node's system disk, and a busy volume slows the cluster
+05:08:14   warning: small3-1.asia-southeast1-b.c.serendip-test-517008.internal has 7.7 GiB of memory (more than 8 GB is recommended), 2 CPU threads (4 or more are recommended), a network link whose speed isn't known (1 Gb/s or more is recommended)
+05:08:14   warning: small3-2.asia-southeast1-b.c.serendip-test-517008.internal has 7.7 GiB of memory (more than 8 GB is recommended), 2 CPU threads (4 or more are recommended), a network link whose speed isn't known (1 Gb/s or more is recommended)
+05:08:14   warning: small3-3.asia-southeast1-b.c.serendip-test-517008.internal has 7.7 GiB of memory (more than 8 GB is recommended), 2 CPU threads (4 or more are recommended), a network link whose speed isn't known (1 Gb/s or more is recommended)
+05:08:14 PASS each node's small size is said
+05:08:15 DONE before
+05:10:28 installed in 133 s: volumes can be kept on several nodes; it's running on 2 of 3, and an app with one can't run on the others yet
+05:10:29 PASS local storage is still the default  ['local-path']
+05:10:29 PASS the space is after replication, from its own records  {'copies': 2, 'usableBytes': 49.8, 'freeBytes': 40.7, 'largestVolumeBytes': 27.9, 'readAt': '2026-12-20T05:10:29.146792059Z'} of 142 GiB raw
+05:10:29 DONE install
+05:21:23 deployed and writing after 26 s
+05:21:23 PASS the volume says where its 2 copies are  ['small3-2.asia-southeast1-b.c.serendip-test-517008.internal', 'small3-3.asia-southeast1-b.c.serendip-test-517008.internal']
+05:21:24 PASS an app that isn't root writes to it  uid=10001 gid=0(root) groups=0(root),64032 | drwxrwsr-x    3 0        64032         4096 Dec 20 05:21 /data |                          15015         0     14999   0% /data |
+05:21:24 PASS the size is the volume's own
+05:21:24 DONE app
+05:34:19 8589934592 bytes (8.0GB) copied, 703.813909 seconds, 11.6MB/s
+05:34:43 reported as 1 of 2 after 22 s
+05:36:13 rebuilt in 112 s
+05:36:18 small3-1 {'idle_mib': 130, 'idle_millicores': 41, 'peak_mib': 136, 'peak_millicores': 84, 'samples': 138}
+05:36:18 small3-2 {'idle_mib': 217, 'idle_millicores': 130, 'peak_mib': 289, 'peak_millicores': 1352, 'samples': 138}
+05:36:18 small3-3 {'idle_mib': 139, 'idle_millicores': 66, 'peak_mib': 167, 'peak_millicores': 775, 'samples': 138}
+05:36:18 DONE rebuild
+05:38:51 powering off small3-2, where the app runs; 9249 records saved
+05:38:53     2 s: the volume says 2 of 2 copies, on ['small3-2', 'small3-3']
+05:39:42    50 s: the volume says 1 of 2 copies, on ['small3-3']
+05:46:21 PASS the app is back within 600 s, with every record it was told was saved  447 s, 9281 saved, found 9281
+05:46:23 PASS on another node  small3-3
+05:46:23 PASS it says it's down to one copy, or has made the second again  (1, 2, ['small3-3.asia-southeast1-b.c.serendip-test-517008.internal'])
+05:46:23 DONE loss
+05:47:15 PASS a live backup of a replicated volume in use  209 MB in 200 files, 22 s
+05:47:15 PASS it ran on the app's node  ['small3-3.asia-southeast1-b.c.serendip-test-517008.internal']
+05:47:15 PASS and the app went on writing
+05:47:15 DONE backup
+05:50:44 PASS the package names its user
+05:50:44 PASS it can't be removed while the app uses it  serendip: resource in use: store: resource is in use: package replicatedstorage is used by Volume data of orders in live (01a291db-d1fc-74a7-8db4-a8144646be6f); remove that use first
+05:50:47 PASS nor while the volume is kept, unattached
+05:50:47 PASS the safeguard is still on
+05:52:45 removed in 101 s
+05:52:49 PASS nothing of it is left in the cluster  []
+05:52:49 DONE remove

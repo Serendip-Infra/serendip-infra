@@ -21,6 +21,16 @@ import (
 // carrying the volumes, reserved like secretEnvProperty.
 const volumesProperty = "serendipVolumes"
 
+// volumeGroupProperty is the group that may write to the app's volumes, 0
+// for none. Storage that's a filesystem of its own starts out root's, so an
+// app that doesn't run as root could write nothing to it. The kubelet gives
+// the volume to the group, and the app's process is put in it.
+const volumeGroupProperty = "serendipVolumeGroup"
+
+// volumeGroup is that group. It's no group in an image, so it gives the app
+// nothing else.
+const volumeGroup = 64032
+
 // labelOCEnvironment is the platform's Environment label on a workload and
 // its pods, beside labelOCComponent.
 const labelOCEnvironment = "openchoreo.dev/environment"
@@ -38,6 +48,11 @@ const (
 
 	// One pod at a time may write to a volume, so the old one stops first.
 	volStrategy = `${` + volOn + ` ? dyn({"type": "Recreate"}) : oc_omit()}`
+
+	// Only where the top directory isn't the group's already, so a start
+	// doesn't go through every file.
+	volGroup    = "environmentConfigs." + volumeGroupProperty
+	podSecurity = `${` + volGroup + ` > 0 ? dyn({"fsGroup": ` + volGroup + `, "fsGroupChangePolicy": "OnRootMismatch"}) : oc_omit()}`
 
 	volVolumes = volConfig + `.map(v, dyn({"name": "vol-" + v.name, "persistentVolumeClaim": {"claimName": v.claimName}}))`
 	volMounts  = volConfig + `.map(v, dyn({"name": "vol-" + v.name, "mountPath": v.mountPath}))`
@@ -73,10 +88,16 @@ func volumesBindingConfig(volumes []reconcile.PodVolume) []volumeConfig {
 	return out
 }
 
+// needsVolumeGroup reports whether any of volumes is a filesystem of its
+// own.
+func needsVolumeGroup(volumes []reconcile.PodVolume) bool {
+	return slices.ContainsFunc(volumes, func(v reconcile.PodVolume) bool { return v.OwnFilesystem })
+}
+
 // releaseTakesVolumes reports whether a release's component type snapshot
-// has the volumes property; one cut before it ignores it.
-func releaseTakesVolumes(release kubernetes.Object) bool {
-	return releaseHasProperty(release, volumesProperty)
+// has the properties volumes need; one cut before them ignores them.
+func releaseTakesVolumes(release kubernetes.Object, volumes []reconcile.PodVolume) bool {
+	return releaseHasProperty(release, volumesProperty) && (!needsVolumeGroup(volumes) || releaseHasProperty(release, volumeGroupProperty))
 }
 
 var _ reconcile.VolumePlacer = (*Provider)(nil)

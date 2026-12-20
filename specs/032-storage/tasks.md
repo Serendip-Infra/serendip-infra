@@ -404,7 +404,33 @@ search said `WrongKey` and recorded nothing.
 - **Files:** `specs/032-storage/testdata/t014-*`, `operations.md`.
 - **Verify:** every file's checksum matches. The wrong key reads nothing.
 
-## T015: The replicated storage package
+## T015: The replicated storage package ✅
+
+**Done as** (2026-12-20): `providers/storage/longhorn/`, `VolumeStorage` in
+`core/resource/volumes.go`, the package's entry in `cmd/serendipd/packages.go`,
+and `storage` in `GET /v1/packages`. `storage.md` has "Replicated volumes".
+Live on three Google Cloud VMs (`testdata/t015-live.py`, `.log`), deleted
+afterwards:
+- **Criterion 16 holds.** With two nodes the install is refused with the
+  reason. With three, an app that isn't root came back on another node 447 s
+  after its machine was powered off, with all 9281 records it was told were
+  saved. One loss was run; the trial has ten (T002).
+- **Criterion 17 holds.** 49.8 GiB usable of 142 GiB raw, before the install
+  and after it.
+- **Also live:** installed in 133 s; a lost copy made again in 112 s, shown as
+  "1 of 2" meanwhile; a live backup on the app's node (T009's note); removal
+  refused while the volume is in use and while it's unattached; removed in
+  101 s with nothing left in the cluster.
+- **The peak is measured:** 578 MiB and 1402 millicores on the worst node
+  (`profiles/small-3/bench/longhorn/README.md`).
+- **The log's one FAIL** is the check's own mistake: it took a package's
+  `available` (offered here) for installed. Corrected, it passed.
+- **Not covered:** the console's new fields and package card have unit tests
+  and a build, and weren't opened in a browser. Restoring a replicated volume
+  has unit tests only. T018 can take both.
+- **For T016:** `iscsid` and the `multipathd` exception were set by hand here.
+- **For T018's bed:** the HA plan reinstalls K3s on a worker it promotes, so
+  images imported there by hand are gone.
 
 Off by default. The preview shows the trial's highest idle cost (506 MiB
 and 4.5% CPU on a node), and it can be uninstalled.

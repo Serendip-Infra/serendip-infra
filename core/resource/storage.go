@@ -23,6 +23,9 @@ type VolumeSpec struct {
 	Component   string `json:"component,omitempty"`
 	Environment string `json:"environment,omitempty"`
 	Name        string `json:"name,omitempty"`
+	// Storage is where an app's data is kept, fixed once the Volume is made.
+	// Empty is local.
+	Storage VolumeStorage `json:"storage,omitempty"`
 }
 
 // VolumeStatus's "Bound" Condition is True once the backing storage is

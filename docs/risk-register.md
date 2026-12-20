@@ -6276,8 +6276,9 @@ The text below is the T013 record.
   no saved data lost.
 - **What keeps it honest:** the install preview shows the measured cost,
   local storage stays the default, and it can be uninstalled (T015, T017).
-- **Revisit:** when T015 runs on three real nodes, or on a new Longhorn
-  version.
+- **T015** (2026-12-20) ran on cloud VMs again and measured the peak: 578
+  MiB and 1402 millicores on the worst node, while a copy is made again.
+- **Revisit:** on three real nodes, or on a new Longhorn version.
 
 ## RP-242 — A vault is checked from serendipd, not from where backups run
 
@@ -6469,3 +6470,49 @@ The text below is the T013 record.
   the console makes them tick the volumes. Reading that log takes access to
   the cluster itself.
 - **Revisit:** with spec 035's review of what's kept in the cluster.
+
+## RP-258 — A replicated volume isn't an empty directory
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T015).
+- **What:** it's a filesystem of its own, so its top directory has
+  `lost+found`. A database that insists on an empty directory refuses to start
+  there, where a local volume would do.
+- **Why accepted:** mounting a folder inside it would hide it, but a backup
+  then holds paths a restore to local storage wouldn't match, and the app sees
+  the same thing on most clouds' disks. The docs and the command's help say
+  to use a folder inside it.
+- **Revisit:** when the PostgreSQL package is built.
+
+## RP-259 — The app's group gets a replicated volume's files
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T015).
+- **What:** an app that isn't root can write only through a group the cluster
+  gives the volume (`fsGroup` 64032). When the top directory isn't that
+  group's, such as after a restore, the cluster gives it every file, and adds
+  group read and write to their modes. A program that checks for private
+  files (an SSH key, Postgres's data directory) can refuse them.
+- **Why accepted:** Longhorn can't make a filesystem open to everyone
+  (tried), and running a root step before each app is worse. It happens only
+  when the top directory's group is wrong, not at every start.
+- **Revisit:** if an app fails on it: let a volume name its own group.
+
+## RP-260 — Copies share the node's system disk
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-20 (spec 032 T015).
+- **What:** the package keeps copies in `/var/lib/longhorn`. Unless someone
+  mounted a disk there, they share the system disk with etcd, and a busy
+  volume or a rebuild slows the cluster.
+- **Why accepted:** small nodes often have one disk. The preview says so, 30%
+  of the disk is left to others, and one copy is rebuilt at a time per node.
+  The trial's 10 GB rebuild didn't change etcd's leader.
+- **Revisit:** on the real nodes, whose disks are slower than a cloud's.
+
+## RP-261 — Replicated volumes can't grow
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-20 (spec 032 T015).
+- **What:** Longhorn can grow a volume. Serendip doesn't offer it, so a larger
+  one takes a backup and a restore, as with local storage. Unlike local
+  storage, a full one stops the app's writes.
+- **Why accepted:** the spec doesn't ask for it, and the size is a real limit
+  the app was given.
+- **Revisit:** when someone's volume fills up.

@@ -217,7 +217,8 @@ func componentTypeSpec() map[string]any {
 				// Reserved for Serendip too (identity.go): the pod identity.
 				identityProperty: identityPropertySchema(),
 				// And the app's volumes (volumes.go).
-				volumesProperty: volumesPropertySchema(),
+				volumesProperty:     volumesPropertySchema(),
+				volumeGroupProperty: map[string]any{"type": "integer", "default": 0},
 			},
 		}},
 		"resources": []any{
@@ -399,6 +400,7 @@ func deploymentTemplate() map[string]any {
 					"serviceAccountName":           idServiceAccount,
 					"serviceAccount":               idServiceAccount,
 					"automountServiceAccountToken": idAutomount,
+					"securityContext":              podSecurity,
 					"volumes":                      podVolumes,
 					"containers": []any{map[string]any{
 						"name":            "main",

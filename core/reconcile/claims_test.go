@@ -139,7 +139,7 @@ func TestVolumeReconciler_AppVolume(t *testing.T) {
 	}
 	v := w.get(t)
 	wantBound(t, v, resource.ConditionFalse, reconcile.ReasonWaitingForFirstUse)
-	want := reconcile.Claim{VolumeID: w.id, Name: "vol-" + w.id + "-0", Place: "ns-dev", SizeBytes: 1 << 30}
+	want := reconcile.Claim{VolumeID: w.id, Name: "vol-" + w.id + "-0", Place: "ns-dev", SizeBytes: 1 << 30, Storage: resource.StorageLocal}
 	if w.claims.asked != want || v.Status.Claim != want.Name || v.Status.Protection != nil || v.Status.SizeEnforced == nil || *v.Status.SizeEnforced {
 		t.Fatalf("asked %+v, status %+v", w.claims.asked, v.Status)
 	}
@@ -168,6 +168,28 @@ func TestVolumeReconciler_AppVolume(t *testing.T) {
 	}
 	if w.claims.ensureCalls != 0 {
 		t.Error("spec 007's Ensure ran for an app's Volume")
+	}
+}
+
+// While nothing can count a volume's copies, the last count isn't shown as
+// if it still held.
+func TestVolumeReconciler_ProtectionIsUnknownWhileTheStorageIsnt(t *testing.T) {
+	w := newClaimWorld(t)
+	w.claims.state = reconcile.ClaimState{Exists: true, Bound: true, Nodes: []string{"n1", "n2"}, Copies: 2, Wanted: 2}
+	if err := w.reconcile(); err != nil {
+		t.Fatal(err)
+	}
+	if p := w.get(t).Status.Protection; p == nil || p.Copies != 2 || p.Wanted != 2 {
+		t.Fatalf("protection = %+v", p)
+	}
+	w.claims.err = reconcile.ErrReplicatedNotReady
+	if _, ok := errors.AsType[reconcile.RequeueAfter](w.reconcile()); !ok {
+		t.Error("want a retry")
+	}
+	v := w.get(t)
+	wantBound(t, v, resource.ConditionFalse, reconcile.ReasonStorageNotInstalled)
+	if v.Status.Protection != nil || len(v.Status.Nodes) != 2 {
+		t.Errorf("status = %+v", v.Status)
 	}
 }
 

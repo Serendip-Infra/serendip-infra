@@ -37,6 +37,9 @@ type PodVolume struct {
 	Name      string
 	Claim     string
 	MountPath string
+	// OwnFilesystem: the storage is a filesystem of its own, whose top
+	// directory is root's. The platform has to let the app write there.
+	OwnFilesystem bool
 }
 
 // volumesResult is what one pass decided about a Deployment's volumes:
@@ -168,7 +171,7 @@ func (r *DeploymentReconciler) resolveVolumes(ctx context.Context, comp resource
 		if s := v.Status.Restore; s != nil && s.AppReadyAt == nil && (s.SwitchedAt != nil || (s.Phase.Done() && len(s.Replaced) > 0)) {
 			res.restored = append(res.restored, v)
 		}
-		res.mounts = append(res.mounts, PodVolume{Name: w.Name, Claim: claimOf(v), MountPath: w.MountPath})
+		res.mounts = append(res.mounts, PodVolume{Name: w.Name, Claim: claimOf(v), MountPath: w.MountPath, OwnFilesystem: v.Spec.Storage.Replicated()})
 	}
 	if res.problem != nil {
 		// A pod started now couldn't mount it, and giving a running app the

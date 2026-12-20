@@ -198,7 +198,7 @@ func releaseHasProperty(release kubernetes.Object, property string) bool {
 // reservedProperties are the component type's environment-config
 // properties Serendip sets itself: the secret variables (spec 026) and the
 // pod identity (spec 036) and the volumes (spec 032).
-var reservedProperties = []string{secretEnvProperty, identityProperty, volumesProperty}
+var reservedProperties = []string{secretEnvProperty, identityProperty, volumesProperty, volumeGroupProperty}
 
 // bindingConfig is the ReleaseBinding's componentTypeEnvironmentConfigs:
 // the user's config, with the reserved properties Serendip's alone (the
@@ -221,6 +221,9 @@ func bindingConfig(config map[string]any, compID, secretEnvVersion string, ident
 	}
 	if len(volumes) > 0 {
 		out[volumesProperty] = volumesBindingConfig(volumes)
+		if needsVolumeGroup(volumes) {
+			out[volumeGroupProperty] = volumeGroup
+		}
 	}
 	if len(out) == 0 {
 		return nil

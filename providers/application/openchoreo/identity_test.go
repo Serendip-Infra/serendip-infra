@@ -86,6 +86,10 @@ func TestComponentType_IdentityUnsetRendersTodaysPod(t *testing.T) {
 		t.Errorf("strategy = %q, want %q", depl["strategy"], want)
 	}
 	delete(depl, "strategy")
+	if want := `${environmentConfigs.serendipVolumeGroup > 0 ? dyn({"fsGroup": environmentConfigs.serendipVolumeGroup, "fsGroupChangePolicy": "OnRootMismatch"}) : oc_omit()}`; pod["securityContext"] != want {
+		t.Errorf("securityContext = %q, want %q", pod["securityContext"], want)
+	}
+	delete(pod, "securityContext")
 	replaced(container, "env", "${dyn(dependencies.toContainerEnvs()) + ("+idOn+" ? "+idConfig+".env : [])}", "${dependencies.toContainerEnvs()}")
 	// The selector labels win over the capability's.
 	replaced(podTpl["metadata"].(map[string]any), "labels", "${"+idOn+" ? oc_merge("+idConfig+".labels, metadata.podSelectors) : metadata.podSelectors}", "${metadata.podSelectors}")

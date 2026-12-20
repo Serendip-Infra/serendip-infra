@@ -91,6 +91,14 @@ func (l *lazyDirectory) GroupsOf(ctx context.Context, subject string) ([]string,
 
 type lazyStorage struct {
 	lazy[reconcile.StorageProvider]
+	// replicated is set while the replicated storage package is ready.
+	replicated lazy[claimMaker]
+}
+
+// claimMaker makes apps' volumes on one kind of storage. Deleting them is
+// the same for every kind.
+type claimMaker interface {
+	EnsureClaim(ctx context.Context, c reconcile.Claim, create bool) (reconcile.ClaimState, error)
 }
 
 var _ reconcile.StorageProvider = (*lazyStorage)(nil)
@@ -126,6 +134,13 @@ func (l *lazyStorage) claims() (reconcile.ClaimProvider, error) {
 }
 
 func (l *lazyStorage) EnsureClaim(ctx context.Context, c reconcile.Claim, create bool) (reconcile.ClaimState, error) {
+	if c.Storage.Replicated() {
+		p, err := l.replicated.get()
+		if err != nil {
+			return reconcile.ClaimState{}, reconcile.ErrReplicatedNotReady
+		}
+		return p.EnsureClaim(ctx, c, create)
+	}
 	p, err := l.claims()
 	if err != nil {
 		return reconcile.ClaimState{}, err

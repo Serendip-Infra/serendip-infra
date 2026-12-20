@@ -17,6 +17,7 @@ import (
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
 	obsplane "github.com/serendip-infra/serendip-infra/providers/observability/openchoreo"
 	"github.com/serendip-infra/serendip-infra/providers/secrets/openbao"
+	"github.com/serendip-infra/serendip-infra/providers/storage/longhorn"
 )
 
 const (
@@ -26,7 +27,61 @@ const (
 	// capSecretFiles is the secret-files package's capability, and the
 	// package's name (spec 036 plan decision 6).
 	capSecretFiles = "secretfiles"
+	// capReplicatedStorage is the replicated storage package's capability,
+	// and its name (spec 032 plan decision 14).
+	capReplicatedStorage = "replicatedstorage"
 )
+
+// replicatedStorageRemoval is what removing that package loses.
+const replicatedStorageRemoval = "It can't be removed while any volume is on replicated storage, unattached ones included: delete those first. " +
+	"Volumes on local storage aren't touched. Each node keeps an empty /var/lib/longhorn directory."
+
+// replicatedStoragePackage is the catalogue's entry for it. fits says why
+// the cluster can't take it, such as having fewer than three nodes.
+func replicatedStoragePackage(installer reconcile.PackageInstaller, fits func(context.Context) error) reconcile.Package {
+	return reconcile.Package{
+		Provider: capReplicatedStorage, Capability: capReplicatedStorage,
+		Description: "Keeps 2 copies of a volume on different nodes (Longhorn), so an app with one can start again on another node when its own is lost. " +
+			"Each volume chooses it; local storage stays the default",
+		Installer:    installer,
+		Requirements: longhorn.Requirements,
+		Removal:      replicatedStorageRemoval,
+		Fits:         fits,
+		Users:        replicatedVolumes,
+	}
+}
+
+// replicatedVolumes are that package's users: the Volumes on it, named
+// "<volume> of <component> in <environment>".
+func replicatedVolumes(ctx context.Context, q graph.Queryer) ([]reconcile.PackageUser, error) {
+	users, err := sqlite.ReplicatedVolumes(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]reconcile.PackageUser, len(users))
+	for i, u := range users {
+		out[i] = reconcile.PackageUser{Kind: resource.KindVolume, ID: u.ID, Name: u.Name + " of " + u.ComponentName + " in " + u.EnvironmentName}
+	}
+	return out, nil
+}
+
+// linkSpeeds gives the package each machine's network speed, as its agent
+// measured it.
+func linkSpeeds(nodes store.Store[resource.NodeSpec, resource.NodeStatus]) longhorn.LinkSpeeds {
+	return func(ctx context.Context) (map[string]int, error) {
+		all, err := nodes.List(ctx, store.ListOptions{})
+		if err != nil {
+			return nil, err
+		}
+		out := map[string]int{}
+		for _, n := range all {
+			if n.Status.ClusterName != "" && n.Status.NetworkMbps > 0 {
+				out[n.Status.ClusterName] = n.Status.NetworkMbps
+			}
+		}
+		return out, nil
+	}
+}
 
 // buildsRemoval is what removing the builds package loses (specs/022-builds
 // plan decision 12), shown before the request to remove it.

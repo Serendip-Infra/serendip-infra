@@ -377,7 +377,8 @@ export function VolumeDetail({ id }: { id: string }) {
               ...(forApp
                 ? ([
                     ["Space used", usageText(v, now)],
-                    ["Node", (v.status.nodes ?? []).join(", ") || "Not placed yet"],
+                    ["Storage", v.spec.storage === "replicated" ? "Replicated: copies on different nodes" : "Local: on one node"],
+                    [(v.status.nodes ?? []).length > 1 ? "Nodes" : "Node", (v.status.nodes ?? []).join(", ") || "Not placed yet"],
                     ["Protection from node loss", protectionText(v)],
                     ["Backup", <StatusText kind={backup.kind}>{backup.word}</StatusText>],
                   ] as Array<[string, React.ReactNode]>)

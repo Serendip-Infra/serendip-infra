@@ -544,7 +544,29 @@ type packageRow struct {
 		UsedMiB     int `json:"usedMiB"`
 		CapacityMiB int `json:"capacityMiB"`
 	} `json:"usage"`
-	UsageError string `json:"usageError"`
+	UsageError   string        `json:"usageError"`
+	Storage      *packageSpace `json:"storage"`
+	StorageError string        `json:"storageError"`
+}
+
+// packageSpace is what a storage package can hold, after replication.
+type packageSpace struct {
+	Copies             int      `json:"copies"`
+	UsableBytes        int64    `json:"usableBytes"`
+	FreeBytes          int64    `json:"freeBytes"`
+	LargestVolumeBytes int64    `json:"largestVolumeBytes"`
+	Estimate           bool     `json:"estimate"`
+	Warnings           []string `json:"warnings"`
+}
+
+func (s packageSpace) words() string {
+	gib := func(n int64) string { return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30)) }
+	about := ""
+	if s.Estimate {
+		about = ", if it were installed (an estimate)"
+	}
+	return fmt.Sprintf("Space for apps' data, with %d copies of each volume: %s in all, %s free, %s for the largest volume%s.",
+		s.Copies, gib(s.UsableBytes), gib(s.FreeBytes), gib(s.LargestVolumeBytes), about)
 }
 
 // printPackages prints the packages with their measured cost, idle and
@@ -599,6 +621,15 @@ func printPackages(body []byte, out io.Writer) {
 		}
 		if p.UsageError != "" {
 			notes = append(notes, "Disk in use: "+safe(p.UsageError)+".")
+		}
+		if s := p.Storage; s != nil {
+			notes = append(notes, s.words())
+			for _, w := range s.Warnings {
+				notes = append(notes, safe(w)+".")
+			}
+		}
+		if p.StorageError != "" {
+			notes = append(notes, "Space: "+safe(p.StorageError)+".")
 		}
 		if p.NotInstallable != "" {
 			notes = append(notes, "Not installable: "+safe(p.NotInstallable)+".")
@@ -701,6 +732,15 @@ func volumeStatus(item map[string]any) string {
 			parts = append(parts, "in use")
 		} else {
 			parts = append(parts, "unattached")
+		}
+		if s, _ := spec["storage"].(string); s == "replicated" {
+			copies := "replicated"
+			if p, ok := st["protection"].(map[string]any); ok {
+				have, _ := p["copies"].(float64)
+				wanted, _ := p["wanted"].(float64)
+				copies = fmt.Sprintf("%.0f of %.0f copies", have, wanted)
+			}
+			parts = append(parts, copies)
 		}
 		if at, _ := st["lastBackup"].(string); at != "" {
 			if t, err := time.Parse(time.RFC3339, at); err == nil {

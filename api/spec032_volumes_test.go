@@ -137,6 +137,26 @@ func TestSpec032_SizeIsKept(t *testing.T) {
 	w.deployTo(t, d.Metadata.ID, w.dev, size(4*gib032), http.StatusOK)
 }
 
+// A volume's kind of storage is kept too: its data doesn't move by itself.
+func TestSpec032_StorageIsKept(t *testing.T) {
+	w := newWorld026(t)
+	w.withVolumes(t, http.StatusOK, dataVolume(gib032))
+	d, _ := w.deployTo(t, "", w.dev, resource.DeploymentOverrides{}, http.StatusCreated)
+	storage := func(s resource.VolumeStorage) resource.DeploymentOverrides {
+		return resource.DeploymentOverrides{Volumes: []resource.VolumeOverride{{Name: "data", Storage: s}}}
+	}
+	_, msg := w.deployTo(t, d.Metadata.ID, w.dev, storage("fast"), http.StatusBadRequest)
+	wants(t, msg, "storage")
+	// Before the Volume exists, either goes.
+	w.deployTo(t, d.Metadata.ID, w.dev, storage(resource.StorageReplicated), http.StatusOK)
+	w.deployTo(t, d.Metadata.ID, w.dev, resource.DeploymentOverrides{}, http.StatusOK)
+	w.storedVolume(t, w.dev, gib032, resource.VolumeStatus{})
+	_, msg = w.deployTo(t, d.Metadata.ID, w.dev, storage(resource.StorageReplicated), http.StatusUnprocessableEntity)
+	wants(t, msg, "local", "backup")
+	// Saying what it already is changes nothing.
+	w.deployTo(t, d.Metadata.ID, w.dev, storage(resource.StorageLocal), http.StatusOK)
+}
+
 // Deploying again where the data was kept needs the size it has.
 func TestSpec032_RedeployFindsTheKeptSize(t *testing.T) {
 	w := newWorld026(t)

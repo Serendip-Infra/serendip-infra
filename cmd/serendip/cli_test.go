@@ -882,6 +882,29 @@ func TestPackagesListShowsDisk(t *testing.T) {
 	}
 }
 
+// A storage package's space is stated after replication, with what's below
+// the recommended hardware (spec 032 criterion 17).
+func TestPackagesListShowsSpace(t *testing.T) {
+	body := `{"packages":[{"provider":"rep","capability":"replicatedstorage","available":false,"installable":true,"requirements":null,
+		"storage":{"copies":2,"usableBytes":107374182400,"freeBytes":53687091200,"largestVolumeBytes":42949672960,"estimate":true,"warnings":["n1 has 2 CPU threads"]}},
+		{"provider":"rep2","capability":"x","available":true,"installable":true,"requirements":null,"storageError":"its space couldn't be read now"}]}`
+	var out, errOut bytes.Buffer
+	printSuccess(mustOp(t, "packages_list"), response{Status: 200, Header: http.Header{}, Body: []byte(body)}, globals{}, &out, &errOut)
+	for _, want := range []string{"with 2 copies of each volume: 100.0 GiB in all, 50.0 GiB free, 40.0 GiB for the largest volume, if it were installed (an estimate).",
+		"n1 has 2 CPU threads.", "Space: its space couldn't be read now."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestVolumeStatusSaysItsCopies(t *testing.T) {
+	item := map[string]any{"spec": map[string]any{"component": "c", "storage": "replicated"}, "status": map[string]any{"protection": map[string]any{"copies": 1.0, "wanted": 2.0}}}
+	if got := volumeStatus(item); !strings.Contains(got, "1 of 2 copies") {
+		t.Errorf("volumeStatus = %q", got)
+	}
+}
+
 // The builds commands come from the catalogue and send the builds API's
 // requests (spec 022 T010).
 func TestBuildsCommands(t *testing.T) {

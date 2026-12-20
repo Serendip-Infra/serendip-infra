@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BackupVault, Condition, RecoveryPoint, Volume } from "../api/types";
-import { backupWords, bytesText, fromSize, fromSizeOverrides, outageText, pointWords, protectionText, restoreWords, scheduledCount, scheduleText, sizeError, sizeText, storageWords, timeZoneOK, toSize, vaultWords, volumeErrors, type VolumeRow } from "./volumes";
+import { backupWords, bytesText, fromSize, fromSizeOverrides, outageText, pointWords, protectionText, restoreWords, scheduledCount, scheduleText, sizeError, sizeText, spaceText, storageWords, timeZoneOK, toSize, toSizeOverrides, fromVolumeRows, toVolumeRows, vaultWords, volumeErrors, type VolumeRow } from "./volumes";
 
 const at = "2026-12-20T10:00:00Z";
 const now = new Date("2026-12-20T12:00:00Z");
@@ -28,12 +28,23 @@ describe("sizes", () => {
     expect([29, 1, 2048, 1 << 29, 1.5 * 1024 ** 3].map(bytesText)).toEqual(["29 bytes", "1 byte", "2 KiB", "512 MiB", "1.5 GiB"]);
   });
   it("leaves out an Environment's empty size", () => {
-    expect(fromSizeOverrides({ data: { size: "", unit: "GiB" }, logs: { size: "2", unit: "GiB" } })).toEqual([{ name: "logs", sizeBytes: 2 * 1024 ** 3 }]);
+    expect(fromSizeOverrides({ data: { size: "", unit: "GiB", storage: "" }, logs: { size: "2", unit: "GiB", storage: "" } })).toEqual([{ name: "logs", sizeBytes: 2 * 1024 ** 3 }]);
+  });
+  it("sends back what it was given, the storage too", () => {
+    const overrides = [{ name: "a", storage: "replicated" as const }, { name: "b", sizeBytes: 1024 ** 3, storage: "local" as const }, { name: "c", sizeBytes: 1024 ** 3 }];
+    expect(fromSizeOverrides(toSizeOverrides(overrides))).toEqual(overrides);
+    const declared = [{ name: "a", mountPath: "/a", sizeBytes: 1024 ** 3, storage: "replicated" as const }, { name: "b", mountPath: "/b", sizeBytes: 1024 ** 3 }];
+    expect(fromVolumeRows(toVolumeRows(declared))).toEqual(declared);
+  });
+  it("states a storage package's space after replication", () => {
+    const s = { copies: 2, usableBytes: 100 * 1024 ** 3, freeBytes: 50 * 1024 ** 3, largestVolumeBytes: 40 * 1024 ** 3, readAt: "" };
+    expect(spaceText(s)).toBe("100 GiB for apps' data, with 2 copies of each volume. 50 GiB free now, and the largest volume that fits is 40 GiB.");
+    expect(spaceText({ ...s, estimate: true })).toContain("An estimate");
   });
 });
 
 describe("declared volumes", () => {
-  const row = (name: string, mountPath: string): VolumeRow => ({ rowKey: 1, name, mountPath, size: "1", unit: "GiB" });
+  const row = (name: string, mountPath: string): VolumeRow => ({ rowKey: 1, name, mountPath, size: "1", unit: "GiB", storage: "local" });
   it.each<[string, VolumeRow[], string | undefined, string[]]>([
     ["two apart", [row("data", "/data"), row("logs", "/logs")], undefined, []],
     ["a bad name", [row("My Data", "/data")], undefined, ["0-name"]],
@@ -55,6 +66,8 @@ describe("a volume in words", () => {
     expect(sizeText(v)).toContain("It isn't a limit");
     expect(protectionText(vol({}))).toBe("Not known yet");
     expect(protectionText(vol({ protection: { copies: 0 } }))).toBe("None: the data is gone");
+    expect(protectionText(vol({ protection: { copies: 1, wanted: 2 } }))).toBe("Reduced: 1 of 2 copies now, so losing that node loses the data");
+    expect(protectionText(vol({ protection: { copies: 2, wanted: 2 } }))).toBe("2 copies, each on another node");
   });
   it("says when backups go wrong, and when the last good one was", () => {
     expect(backupWords(vol({ lastBackup: at }), now).kind).toBe("ok");

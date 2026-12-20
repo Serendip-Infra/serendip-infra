@@ -103,17 +103,23 @@ export interface ComponentSpec {
   createdFrom?: TemplateOrigin;
 }
 
+/** Where a volume's data is kept: on one node, or 2 copies on different nodes (the replicatedstorage package). */
+export type VolumeStorage = "local" | "replicated";
+
 /** Storage a Component keeps its files in (spec 032, core/resource ComponentVolume). */
 export interface ComponentVolume {
   name: string;
   mountPath: string;
   sizeBytes: number;
+  /** Absent: local. */
+  storage?: VolumeStorage;
 }
 
-/** One Environment's own size for a declared volume. */
+/** One Environment's own size or storage for a declared volume. */
 export interface VolumeOverride {
   name: string;
-  sizeBytes: number;
+  sizeBytes?: number;
+  storage?: VolumeStorage;
 }
 
 /** One key of a Secret's value mounted as a file (spec 036, core/resource SecretFile). */
@@ -640,6 +646,8 @@ export interface VolumeSpec {
   component?: string;
   environment?: string;
   name?: string;
+  /** Absent: local. */
+  storage?: VolumeStorage;
 }
 
 export type RestorePhase = "Queued" | "Filling" | "Starting" | "Succeeded" | "Failed";
@@ -665,7 +673,7 @@ export interface VolumeStatus extends BaseStatus {
   attachedTo?: string;
   nodes?: string[];
   /** How many machines hold the data. Never about backups. */
-  protection?: { copies: number };
+  protection?: { copies: number; wanted?: number };
   /** false: files can grow past the size. */
   sizeEnforced?: boolean;
   expandable?: boolean;
@@ -897,10 +905,26 @@ export interface Package {
   /** An installed package's current disk use (spec 023), or why it couldn't be read. */
   usage?: DiskUsage;
   usageError?: string;
+  /** What a storage package can hold (spec 032), installed or not, or why it couldn't be read. */
+  storage?: StorageSpace;
+  storageError?: string;
   /** What uses it now, for a package whose removal waits for them (spec 036); [] when nothing does. */
   users?: PackageUser[];
   /** For a package that takes settings, those in effect. PUT /v1/packages/{name} changes them. */
   settings?: Record<string, unknown>;
+}
+
+/** What a storage package can hold, always after replication (core/reconcile StorageSpace). */
+export interface StorageSpace {
+  copies: number;
+  usableBytes: number;
+  freeBytes: number;
+  largestVolumeBytes: number;
+  /** The package isn't installed: this is what it would get. */
+  estimate?: boolean;
+  /** What about the nodes is below the recommended hardware. */
+  warnings?: string[];
+  readAt: string;
 }
 
 /** One user of a package (core/reconcile PackageUser). */
