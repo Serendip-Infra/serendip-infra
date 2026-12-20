@@ -87,7 +87,9 @@ type kubeWiring struct {
 	authn         *lazyAuthenticator
 	// compute is the Compute capability (spec 031): the node reconcilers
 	// and the node routes read and drain machines through it (T018-T021).
-	compute   reconcile.NodeCluster
+	compute reconcile.NodeCluster
+	// copies is the replicated storage package's, for drains and removals.
+	copies    reconcile.VolumeCopies
 	login     *lazyLogin
 	directory *lazyDirectory
 	// issuer is the human issuer once identity is set up, or "".
@@ -478,6 +480,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	localModel := &localModelPackage{Installer: llamacpp.NewInstaller(client),
 		conns: sqlite.NewStore[resource.AIConnectionSpec, resource.AIConnectionStatus](db, resource.KindAIConnection).SetBus(bus)}
 	packages := packageCatalogue(buildInstaller, obsPackage, tracingPkg, localModel, filesInstaller, hardware.fits)
+	replicatedClaims := longhorn.NewClaims(client)
 	packages[capReplicatedStorage] = replicatedStoragePackage(replicatedInstaller, replicatedInstaller.Fits)
 	obsProvider := obsplane.NewProvider(client).WithDiskUsage(obsInstaller, obsplane.Requirements.Disk.BudgetMiB).WithRequestMetrics(network.RequestMetrics)
 	workloads := graph.NewSQLiteGraph(db)
@@ -485,11 +488,11 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capBuild:             buildHandle(registry, builds, buildProvider),
 		capObservability:     observabilityHandle(registry, observability, obsProvider),
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
-		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, longhorn.NewClaims(client)),
+		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
 	return &kubeWiring{client: client, deployments: deployments, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
-		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute}, nil
+		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }
 
 // wireBudgets adds the budget evaluator (spec 030 T022) to the cost

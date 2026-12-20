@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 032 T001 to T016 done; T017 next)
+Last updated: 2026-12-20 (spec 032 T001 to T017 done; T018 next)
 
 ## Current phase
 
@@ -45,11 +45,13 @@ from the vault; `serendip backup vault search` was built for it). **T015 is
 done** (2026-12-20, the replicated storage package, criteria 16 and 17 live on
 three cloud VMs, which are deleted). **T016 is done** (2026-12-20, the agent
 prepares a node for replicated storage, through a topology plan a person
-applies; live on one fresh VM, since deleted). **Next: T017**, drain and
-remove with replicated volumes, on three VMs. They must prepare their nodes
-with T016's plan, not by hand: it has only unit tests from start to finish.
-The notes of T006 to T016 have what T018 needs. The cloud bed's scripts are in `D:\t015\vm` and
-`D:\t015\deploy-rest.sh` (gcloud needs `D:\t032\env.sh`: IPv4 only).
+applies; live on one fresh VM, since deleted). **T017 is done** (2026-12-20, drain and remove
+move volumes' copies first; criterion 18 live on three cloud VMs, which are
+deleted; T016's plan ran from start to finish there). **Next: T018**, on the
+L480: the user runs the root steps, so agree a time first. The notes of T006
+to T017 have what it needs. The cloud bed's scripts are in `D:\t017`
+(`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
+`live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
 
 **Found, not fixed:** if `serendipd` stops while it installs a base chart
 (cert-manager, ThunderID, kgateway), the Helm release stays locked and every

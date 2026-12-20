@@ -467,7 +467,34 @@ changed no file in `/etc`, restarted nothing and reloaded nothing.
 - **Verify:** on a fresh Ubuntu VM, run twice: the second run changes
   nothing.
 
-## T017: Drain and remove with replicated volumes
+## T017: Drain and remove with replicated volumes ✅
+
+**Done as** (2026-12-20): `core/reconcile/nodecopies.go` (the optional
+`VolumeCopies`) and `providers/storage/longhorn/moves.go`. operations.md,
+"Leaving", says how it behaves. **Criterion 18 holds** live on three Google
+Cloud VMs (`testdata/t017-live.py`, `.log`), one server and two workers, since
+deleted:
+- **A drain** moved the copies of two small volumes, one of them unattached,
+  before any pod left: 100 s. The app found every record it had been told was
+  saved.
+- **A removal** took 106 s, with no record or copy left behind. The machine
+  then joined again under its old name, and took copies.
+- **A dead machine,** with the app on it: removed in 119 s, nothing lost.
+- **A last copy:** the drain stopped after 88 s and said the data has no other
+  copy. The removal was refused, naming the volume and its app. Acknowledged,
+  it went on, and the volume then says its data is gone.
+- **The package's uninstall** after three removals took 100 s and didn't hang.
+- **T016's plan ran from start to finish** here: proposed 6 s after the
+  install, applied, all three nodes prepared in 144 s.
+- **Found live, fixed:** a node with the package's one `csi-attacher` or
+  `csi-provisioner` never finished draining (RP-266). A volume whose last copy
+  was lost said it was waiting for its first use.
+- **Found by review, fixed:** the package's clean-up could forget a machine a
+  person had only turned scheduling off on, or one a plan was rejoining.
+- **Not covered live:** removing a control-plane member with copies, and a
+  plan's promotion or demotion of a node with them (unit tests only). Large
+  volumes and slow links (RP-264). `VERSIONS.md` is new, for the next upgrade.
+- **Accepted:** RP-264, RP-265, RP-266, RP-267.
 
 - **Do:** move copies first, and block on a last copy.
 - **Found by the trial (T002):**

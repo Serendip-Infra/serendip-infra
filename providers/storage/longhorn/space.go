@@ -112,7 +112,7 @@ func (i *Installer) forgetSpace() {
 // installedDisks are the disks the installed package has on nodes, nil when
 // it isn't installed.
 func (i *Installer) installedDisks(ctx context.Context, nodes []node) (map[string]disk, error) {
-	records, err := i.list(ctx, apiPath+"/nodes")
+	records, _, err := listOwn(ctx, i.client, apiPath+"/nodes")
 	if err != nil {
 		return nil, fmt.Errorf("longhorn: list its nodes: %w", err)
 	}

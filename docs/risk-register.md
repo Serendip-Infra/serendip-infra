@@ -6540,3 +6540,52 @@ The text below is the T013 record.
   runs without a new approval, and a person who doesn't want it can remove the
   package.
 - **Revisit:** if someone is asked again and again.
+
+## RP-264 — A drain waits for volumes' copies, for hours if it must
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-20 (spec 032 T017).
+- **What:** draining a node with replicated volumes copies their data to other
+  nodes first, even for a short reboot. At 100 Mb/s, 100 GB takes over 2 hours.
+  It goes on while a copy is being made, up to 12 hours, and stops after 10
+  minutes without one. A copy that's scheduled but never starts counts as being
+  made, so only the 12 hours end that.
+- **Why accepted:** the spec asks for copies to move first, and a volume down to
+  one copy during a reboot is what the package is there to prevent. For a quick
+  reboot, cordon the node instead.
+- **Revisit:** on the real nodes' slower links; a "leave the copies" drain could
+  be offered for maintenance.
+
+## RP-265 — A removed machine keeps its copies' files
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T017).
+- **What:** the removal leaves `/var/lib/longhorn` on the machine's disk: empty
+  after a drain, with data on a dead machine or one whose last copy was
+  acknowledged. The `Removed` condition says so, and nothing deletes it.
+- **Why accepted:** a dead machine can't be reached, and for an acknowledged
+  last copy that folder is the only way back from a mistake.
+- **Revisit:** if machines are often reused: offer the clean-up as an agent
+  operation with its own Approval.
+
+## RP-266 — A drain restarts two of the storage package's pods past their budgets
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-20 (spec 032 T017).
+- **What:** the package runs one `csi-attacher` and one `csi-provisioner`, each
+  with a disruption budget that always wants one running. No eviction can move
+  them, so a node with either never finished draining (found live). A drain or
+  removal now deletes them, and their Deployments start them elsewhere within
+  seconds. Meanwhile attaching or making a volume waits.
+- **Why accepted:** they hold no data. Two of each would raise the idle cost of
+  a package that already misses its marks (RP-241). The pods that do hold data,
+  the instance managers, are never deleted.
+- **Revisit:** with a new Longhorn version: its budgets or pod names may change.
+
+## RP-267 — An unattached volume stays at one copy after a node is lost
+
+- **Kind:** limit. **Status:** Accepted, 2026-12-20 (spec 032 T017).
+- **What:** when a node dies, Longhorn makes the lost copies again only for
+  volumes in use. One that no app uses stays at "1 of 2" until an app starts
+  with it, or its remaining node is drained. The volume's status says so.
+- **Why accepted:** the status is honest, and a drain or removal of the node
+  with that copy still moves it or stops. Longhorn's offline rebuilding
+  setting would attach such volumes by itself, which wasn't tried.
+- **Revisit:** if unattached volumes are kept for long: try that setting.

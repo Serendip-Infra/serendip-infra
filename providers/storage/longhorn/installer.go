@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -177,6 +176,9 @@ func (i *Installer) Install(ctx context.Context, inst resource.ProviderInstance)
 		}
 	}
 	if ready {
+		if err := i.settle(ctx); err != nil {
+			log.Printf("longhorn: settling its records of the nodes: %v", err) // tried again at the next check
+		}
 		nodes, err := i.nodes(ctx)
 		if err != nil {
 			return reconcile.PackageState{}, err
@@ -295,7 +297,7 @@ func (i *Installer) Uninstall(ctx context.Context, _ string) error {
 // claim where they have one.
 func (i *Installer) volumesLeft(ctx context.Context) ([]string, error) {
 	names := map[string]string{}
-	own, err := i.list(ctx, apiPath+"/volumes")
+	own, _, err := listOwn(ctx, i.client, apiPath+"/volumes")
 	if err != nil {
 		return nil, fmt.Errorf("longhorn: list its volumes: %w", err)
 	}
@@ -331,38 +333,20 @@ func (i *Installer) volumesLeft(ctx context.Context) ([]string, error) {
 	return out, nil
 }
 
-// list is the items at one of the package's own paths, none once its
-// resource types are gone.
-func (i *Installer) list(ctx context.Context, path string) ([]kubernetes.Object, error) {
-	items, err := i.client.List(ctx, path)
-	if se, ok := errors.AsType[*kubernetes.StatusError](err); errors.Is(err, kubernetes.ErrNotFound) || (ok && se.Code == http.StatusNotFound) {
-		return nil, nil
-	}
-	return items, err
-}
-
 // forgetGoneNodes deletes the package's records of machines that left the
 // cluster. Its uninstall would otherwise try for ever: its own webhook
 // refuses to delete one until scheduling on it is off (T002).
 func (i *Installer) forgetGoneNodes(ctx context.Context) error {
-	records, err := i.list(ctx, apiPath+"/nodes")
+	s, err := readSurvey(ctx, i.client)
 	if err != nil {
-		return fmt.Errorf("longhorn: list its nodes: %w", err)
+		return err
 	}
-	for _, r := range records {
-		_, err := i.client.Get(ctx, "/api/v1/nodes/"+r.Metadata.Name)
-		if err == nil {
+	for _, name := range sortedNames(s.records) {
+		if s.records[name].present {
 			continue
 		}
-		if !errors.Is(err, kubernetes.ErrNotFound) {
-			return fmt.Errorf("longhorn: read node %s: %w", r.Metadata.Name, err)
-		}
-		path := apiPath + "/nodes/" + r.Metadata.Name
-		if _, err := i.client.Patch(ctx, path, map[string]any{"spec": map[string]any{"allowScheduling": false}}); err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
-			return fmt.Errorf("longhorn: turn off its record of node %s, which is gone: %w", r.Metadata.Name, err)
-		}
-		if err := i.client.Delete(ctx, path); err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
-			return fmt.Errorf("longhorn: delete its record of node %s, which is gone: %w", r.Metadata.Name, err)
+		if err := forget(ctx, i.client, s, s.records[name]); err != nil {
+			return err
 		}
 	}
 	return nil

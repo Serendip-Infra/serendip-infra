@@ -74,6 +74,8 @@ type TopologyConfig struct {
 	// ReplicatedStorage reports whether the replicated storage package is
 	// installed, so its machines need preparing; nil: never.
 	ReplicatedStorage func(ctx context.Context) (bool, error)
+	// Copies is as in NodeJoin.
+	Copies VolumeCopies
 }
 
 // TopologyReconciler is the planner (PlannerRef) and the runner (every

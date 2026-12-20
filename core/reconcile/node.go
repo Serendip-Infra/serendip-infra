@@ -211,6 +211,10 @@ type nodePass struct {
 	evicted   bool
 	remaining []PodRef
 	evictErr  error
+	// move is this pass's answer on the machine's volume copies.
+	moved   bool
+	move    CopyMove
+	moveErr error
 	// The bundled ingress controller, read once for the primary.
 	bundledRead bool
 	bundled     BundledIngress
@@ -409,6 +413,13 @@ func (r *NodeReconciler) cordon(ctx context.Context, n *resource.Node, pass *nod
 	if m.Unschedulable == !want {
 		r.setSchedulable(n, want, now)
 		return nil
+	}
+	if want && r.join != nil && r.join.Copies != nil {
+		// It may hold volumes' copies again. The package also undoes it by
+		// itself, so a failure doesn't keep the machine cordoned.
+		if err := r.join.Copies.KeepCopies(ctx, m.Name); err != nil {
+			r.logf("serendipd: node %s (%s): letting it hold volumes' copies again: %v", n.Metadata.Name, n.Metadata.ID, err)
+		}
 	}
 	if err := r.cluster.SetSchedulable(ctx, m.Name, want); err != nil {
 		return fmt.Errorf("setting %s schedulable=%t: %w", n.Metadata.Name, want, err)

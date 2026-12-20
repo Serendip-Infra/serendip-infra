@@ -782,7 +782,7 @@ func approvalRequestBody(args map[string]any) (any, error) {
 var requestVerbs = []string{"delete", "drain", "remove", "apply", "restore"}
 
 var acknowledgeVolumes = Param{Name: "acknowledgeVolumes", In: InField, Repeat: true,
-	Description: "A remove's: each volume whose data lives only on the Node's disk and is lost with it, by the volume's name, unique in the cluster (the remove is refused until all are named)"}
+	Description: "A remove's: each volume whose only usable copy is on the Node and is lost with it, by the volume's name, unique in the cluster (the remove is refused until all are named)"}
 
 // approvalBody nests an approval request's flat arguments into the API's
 // ApprovalSpec, for verb on a resource of kind.
@@ -962,7 +962,7 @@ func nodeOperations() []Operation {
 			Method:  "POST", Path: "/v1/approvals", Params: []Param{byPosition("Node"), reason},
 			body: approvalShortcut("drain", "Node"), Hints: Hints{Destructive: true}},
 		{Name: "nodes_remove", CLI: []string{"node", "remove"},
-			Summary: "Take a Node out of the cluster and uninstall the cluster from its machine. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides",
+			Summary: "Take a Node out of the cluster and uninstall the cluster from its machine. Copies of replicated volumes are made on other Nodes first. Refused while it would lose the cluster's quorum or an unacknowledged volume. Recorded as an Approval with its consequence; decided at once for an Owner at /, otherwise a person decides",
 			Method:  "POST", Path: "/v1/approvals", Params: []Param{byPosition("Node"), acknowledgeVolumes, reason},
 			body: approvalShortcut("remove", "Node"), Hints: Hints{Destructive: true}},
 		{Name: "topologyplans_apply", CLI: []string{"plan", "apply"},

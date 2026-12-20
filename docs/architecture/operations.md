@@ -968,14 +968,31 @@ soon:
   request's preview lists the pods, the volumes (an app's with its
   Component, Environment and last backup) and what happens to the
   control plane.
-- **Refused:** removing the primary; removing a node whose local
-  volumes aren't all acknowledged by name (their data is lost).
+- **Refused:** removing the primary; removing a node that has a volume's
+  only copy, until each is acknowledged by name (its data is lost). That's
+  every local volume, and a replicated one with no other usable copy now.
+- **Copies move first** (spec 032): with the replicated storage package, a
+  drain or removal makes the node's copies on other nodes before it asks any
+  pod to leave. `Drained` is `MovingCopies` meanwhile, with the volumes. It
+  takes as long as copies keep being made, up to 12 hours, and stops after 10
+  minutes without one.
+  - **`CopiesRemain`:** it stopped. The message says which volume has no
+    other copy, or what couldn't be moved. Bring back or add a node with
+    room, then ask again. Don't delete the storage package's pods.
+  - **The package's own helpers** (`csi-attacher`, `csi-provisioner`) are
+    restarted on another node by the drain, as their budgets allow no eviction
+    (RP-266).
+  - **With nowhere to go,** a copy stays if the volume has another whole one.
+    The volume then says "1 of 2" until a node can take the second.
 - **A drain** evicts for up to 10 minutes and ends with the node still
   cordoned; `Drained` False names the pods that wouldn't leave.
 - **A removal** drains, takes the node out of the cluster (a member
   leaves etcd with it), uninstalls K3s through its agent (and Cilium's
   leftovers), revokes its credential and ends `Removed`. The record stays
   for history; delete it afterwards like any resource.
+- **What stays on its disk:** `/var/lib/longhorn`, with any copies that
+  weren't moved (a dead machine's, or those acknowledged). Delete it by hand
+  before the machine is used for something else.
 - **Going down to one member:** a removal that leaves an even count of
   members makes the planner propose `PlanDown`. Remove members while
   both are up; the cluster stays on etcd at one member.

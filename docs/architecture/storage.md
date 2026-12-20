@@ -144,6 +144,11 @@ stays the default with it installed: each volume chooses.
 - **When a node is lost,** its apps with replicated volumes start again on
   another node. That took 7 to 10 minutes in the trial: the cluster waits
   before it takes a silent node for dead.
+- **Draining or removing a node** makes its copies on other nodes first, then
+  moves the pods (`core/reconcile/nodecopies.go`; operations.md, "Leaving").
+  A volume's only usable copy stops it, and a removal goes on only with an
+  Approval that names the volume. Uncordoning the node lets it hold copies
+  again.
 - **Who may write:** the volume is a filesystem owned by root, so the pod gets
   a group of its own (`fsGroup` 64032) that can write to it. Local volumes are
   open directories and don't need it.

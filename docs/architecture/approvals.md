@@ -47,8 +47,8 @@ through the API.
 - `targetName`, `targetVersion` and `ownerChain` as of the request.
 - `preview` (the node verbs and `apply`, instead of a blast radius):
   the consequence for the control plane, the members after and how many
-  failures they tolerate, the pods evicted, the local volumes a remove
-  loses, the apps' volumes on the Node for a drain or remove
+  failures they tolerate, the pods evicted, the volumes whose only
+  copy a remove loses, the apps' volumes on the Node for a drain or remove
   (`appVolumes`: Component, Environment, last backup; a reader who may not
   read one sees only the cluster's name for it), a plan's step count, and
   what couldn't be read. A remove whose
@@ -291,8 +291,8 @@ write desired state; the Node reconciler or the plan runner carries it
 out, and the approval checks the target every 30 s until it ends.
 `Verified` True when it reached the verb's end (joined, drained,
 removed, the plan succeeded); False and settled (`NotReached`) when it
-ended elsewhere: a drain whose pods wouldn't leave (`Drained`
-`PodsRemain`), a removal refused when it started or stopped on the way
+ended elsewhere: a drain whose pods wouldn't leave, or that stopped on a
+volume's copies (`Drained` `PodsRemain` or `CopiesRemain`), a removal refused when it started or stopped on the way
 (`Removed` `RemoveRefused` or `RemoveFailed`), a failed or superseded
 plan. Only an end recorded since the approval executed counts. A drain
 asked while one runs fails as stale.

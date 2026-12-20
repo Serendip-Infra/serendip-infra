@@ -25,6 +25,8 @@ const (
 	apiPath = "/apis/longhorn.io/v1beta2/namespaces/" + Namespace
 )
 
+const startOver = "restore a backup, or delete the Volume to start empty"
+
 // Claims makes apps' replicated volumes. Deleting them is the same for
 // every kind of storage, so it's the local provider's.
 type Claims struct {
@@ -99,7 +101,7 @@ func (p *Claims) state(ctx context.Context, obj kubernetes.Object) (reconcile.Cl
 	}
 	vol, err := p.client.Get(ctx, apiPath+"/volumes/"+spec.VolumeName)
 	if errors.Is(err, kubernetes.ErrNotFound) {
-		st.Reason, st.Message = reconcile.ReasonDataMissing, "the storage is gone from the cluster, with any data in it; restore a backup, or delete the Volume to start empty"
+		st.Reason, st.Message = reconcile.ReasonDataMissing, "the storage is gone from the cluster, with any data in it; "+startOver
 		return st, nil
 	}
 	if err != nil {
@@ -110,17 +112,21 @@ func (p *Claims) state(ctx context.Context, obj kubernetes.Object) (reconcile.Cl
 	}
 	var health struct {
 		Robustness string `json:"robustness"`
+		ActualSize int64  `json:"actualSize"`
 	}
 	if err := decode(vol, &want, &health); err != nil {
 		return reconcile.ClaimState{}, err
 	}
-	nodes, used, err := p.copies(ctx, spec.VolumeName)
+	nodes, held, err := p.copies(ctx, spec.VolumeName)
 	if err != nil {
 		return reconcile.ClaimState{}, err
 	}
 	st.Nodes, st.Copies, st.Wanted = nodes, len(nodes), want.Replicas
 	switch {
-	case !used:
+	case !held && (health.ActualSize > 0 || health.Robustness == "faulted"):
+		// Its last copy went with a removed node, acknowledged (T017).
+		st.Reason, st.Message = reconcile.ReasonDataMissing, "no copy of the data is left in the cluster; "+startOver
+	case !held:
 		st.Reason, st.Message = reconcile.ReasonWaitingForFirstUse, "the copies are made when the app first starts"
 	case len(nodes) == 0 || health.Robustness == "faulted":
 		st.Reason, st.Message = "NoUsableCopy", "no copy of the data can be used now. If the nodes that hold them come back, so does the data; otherwise restore a backup"
@@ -131,10 +137,10 @@ func (p *Claims) state(ctx context.Context, obj kubernetes.Object) (reconcile.Cl
 }
 
 // copies are the nodes with a complete copy of a volume, sorted, and whether
-// it has been used at all: until it's first attached, no copy is complete and
+// any copy has held data: until it's first attached, no copy is complete and
 // none has failed. A copy on a node that isn't ready doesn't count: the
 // package goes on calling it healthy for a while after the node is lost.
-func (p *Claims) copies(ctx context.Context, volume string) (nodes []string, used bool, err error) {
+func (p *Claims) copies(ctx context.Context, volume string) (nodes []string, held bool, err error) {
 	list, err := p.client.List(ctx, apiPath+"/replicas?labelSelector="+url.QueryEscape(volumeLabel+"="+volume))
 	if err != nil {
 		return nil, false, fmt.Errorf("longhorn: list volume %s's copies: %w", volume, err)
@@ -152,14 +158,14 @@ func (p *Claims) copies(ctx context.Context, volume string) (nodes []string, use
 		if err := decode(o, &r, nil); err != nil {
 			return nil, false, err
 		}
-		used = used || r.HealthyAt != "" || r.FailedAt != ""
+		held = held || r.HealthyAt != "" || r.FailedAt != ""
 		// One being rebuilt has no healthyAt until it's whole.
 		if r.HealthyAt != "" && r.FailedAt == "" && ready[r.NodeID] {
 			nodes = append(nodes, r.NodeID)
 		}
 	}
 	slices.Sort(nodes)
-	return slices.Compact(nodes), used, nil
+	return slices.Compact(nodes), held, nil
 }
 
 func (p *Claims) readyNodes(ctx context.Context) (map[string]bool, error) {

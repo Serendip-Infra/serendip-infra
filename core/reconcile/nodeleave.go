@@ -14,6 +14,10 @@ import (
 // The leave flows (spec 031 plan decision 12), run by the Node reconciler
 // on what an executed drain or remove Approval wrote:
 //
+//   - Copies first, in a drain and a removal alike (spec 032 T017,
+//     nodecopies.go): where a storage package keeps copies of volumes on
+//     the machine, they're made on others before any pod is asked to
+//     leave, and a volume's only copy stops it there.
 //   - Drain (spec.drain): the Node goes Draining, cordoned, and each pass
 //     asks the cluster to evict what's left on it, for up to
 //     NodeDrainTimeout. It ends Joined and still cordoned (uncordon is
@@ -93,8 +97,8 @@ func (r *NodeReconciler) leaveStep(ctx context.Context, n *resource.Node, now ti
 		return r.removing(ctx, n, now, pass)
 	case n.Spec.Drain && st.Phase == resource.NodeJoined:
 		st.Phase = resource.NodeDraining
-		st.Conditions = restartCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, ReasonLeaveInProgress,
-			"draining: cordoned, its pods are asked to leave", now)
+		reason, msg := r.drainStart("draining: ")
+		st.Conditions = restartCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, reason, msg, now)
 		r.logf("serendipd: node %s (%s) is being drained", n.Metadata.Name, n.Metadata.ID)
 		return RequeueAfter{}
 	case st.Phase == resource.NodeDraining:
@@ -171,6 +175,9 @@ func (r *NodeReconciler) evictPass(ctx context.Context, n resource.Node, acknowl
 	if !pass.evicted {
 		ectx, cancel := reserveWrite(ctx)
 		pass.remaining, pass.evictErr = r.cluster.Evict(ectx, m.Name, acknowledged)
+		if pass.evictErr == nil {
+			pass.evictErr = moveHelpers(ectx, r.join.Copies, m.Name, pass.remaining)
+		}
 		cancel()
 		pass.evicted = true
 	}
@@ -204,17 +211,15 @@ func podList(pods []PodRef) string {
 func (r *NodeReconciler) draining(ctx context.Context, n *resource.Node, now time.Time, pass *nodePass) error {
 	st := &n.Status
 	c := findCondition(st.Conditions, resource.NodeConditionDrained)
-	if c == nil || c.Reason != ReasonLeaveInProgress {
-		st.Conditions = restartCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, ReasonLeaveInProgress,
-			"draining: cordoned, its pods are asked to leave", now)
+	if c == nil || (c.Reason != ReasonLeaveInProgress && c.Reason != ReasonMovingCopies) {
+		reason, msg := r.drainStart("draining: ")
+		st.Conditions = restartCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, reason, msg, now)
 		return RequeueAfter{}
 	}
-	expired := now.Sub(r.boundStart(c.LastTransitionTime)) > NodeDrainTimeout
 	a, err := r.executedFor(ctx, n.Metadata.ID, resource.ApprovalVerbDrain)
 	if err != nil {
 		return err
 	}
-	remaining, found, done, evictErr := r.evictPass(ctx, *n, a.Spec.Action.AcknowledgeVolumes, pass)
 	end := func(status resource.ConditionStatus, reason, msg string) error {
 		n.Spec.Drain, n.Spec.Schedulable = false, new(false)
 		st.Phase = resource.NodeJoined
@@ -222,6 +227,18 @@ func (r *NodeReconciler) draining(ctx context.Context, n *resource.Node, now tim
 		r.logf("serendipd: node %s (%s): drain ended: %s", n.Metadata.Name, n.Metadata.ID, msg)
 		return nil
 	}
+	ready, stop, err := r.copiesStep(ctx, n, a, "draining: ", now, pass)
+	switch {
+	case err != nil:
+		return err
+	case stop != "":
+		return end(resource.ConditionFalse, ReasonCopiesRemain, stop+". No pod was moved. It stays cordoned; drain again once that's settled")
+	case !ready:
+		return RequeueAfter{Delay: leaveRecheck}
+	}
+	c = findCondition(st.Conditions, resource.NodeConditionDrained)
+	expired := now.Sub(r.boundStart(c.LastTransitionTime)) > NodeDrainTimeout
+	remaining, found, done, evictErr := r.evictPass(ctx, *n, a.Spec.Action.AcknowledgeVolumes, pass)
 	switch {
 	case evictErr != nil && expired:
 		return end(resource.ConditionFalse, ReasonPodsRemain, fmt.Sprintf("after %s the cluster still refused the evictions (%v). "+
@@ -231,8 +248,11 @@ func (r *NodeReconciler) draining(ctx context.Context, n *resource.Node, now tim
 	case !found:
 		return end(resource.ConditionTrue, ReasonDrained, "the cluster has no machine for it, so nothing runs there; it stays cordoned until uncordoned")
 	case done:
-		return end(resource.ConditionTrue, ReasonDrained, "every pod that could leave has left; it stays cordoned until uncordoned")
+		return end(resource.ConditionTrue, ReasonDrained, "every pod that could leave has left; it stays cordoned until uncordoned"+r.fewerCopies(ctx, *n))
 	case expired:
+		if text, data := stuckText(ctx, r.join.Copies, st.ClusterName, remaining); data {
+			return end(resource.ConditionFalse, ReasonCopiesRemain, fmt.Sprintf("after %s %s. It stays cordoned; drain again once another machine has a copy", NodeDrainTimeout, text))
+		}
 		return end(resource.ConditionFalse, ReasonPodsRemain, drainStuck(remaining)+". It stays cordoned; "+
 			"move or delete them, then drain again")
 	case len(remaining) > 0:
@@ -291,9 +311,16 @@ func (r *NodeReconciler) startRemoval(ctx context.Context, n *resource.Node, now
 	st.Conditions = restartCondition(st.Conditions, resource.NodeConditionRemoved, resource.ConditionFalse, ReasonLeaveInProgress,
 		"removing: its pods are moved off first", now)
 	if found && m.Ready {
-		st.Conditions = restartCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, ReasonLeaveInProgress,
-			"draining before the removal: cordoned, its pods are asked to leave", now)
+		reason, msg := r.drainStart(removalDrainText)
+		st.Conditions = restartCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, reason, msg, now)
 	} else {
+		if found && r.join.Copies != nil {
+			// Its copies can't move off it, but the package then knows it's
+			// leaving, and forgets it by itself if the removal can't wait.
+			if _, err := r.join.Copies.MoveCopies(ctx, m.Name); err != nil {
+				r.logf("serendipd: node %s (%s): telling the storage package it leaves: %v", n.Metadata.Name, n.Metadata.ID, err)
+			}
+		}
 		st.Conditions = restartCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, ReasonNotDrained,
 			"not drained: the cluster shows it not Ready (or has no machine for it), so its pods are moved when its record is deleted", now)
 	}
@@ -321,7 +348,12 @@ func (r *NodeReconciler) removing(ctx context.Context, n *resource.Node, now tim
 	if err != nil {
 		return err
 	}
-	if now.Sub(started) > NodeRemoveTimeout {
+	movingCopies := func() bool {
+		c := findCondition(st.Conditions, resource.NodeConditionDrained)
+		return c != nil && c.Reason == ReasonMovingCopies
+	}
+	// Moving copies has its own bounds.
+	if now.Sub(started) > NodeRemoveTimeout && !movingCopies() {
 		return r.failRemoval(ctx, n, ops, true, fmt.Sprintf("it didn't finish within %s", NodeRemoveTimeout), now)
 	}
 	progress := func(msg string) error {
@@ -330,18 +362,46 @@ func (r *NodeReconciler) removing(ctx context.Context, n *resource.Node, now tim
 		return RequeueAfter{Delay: leaveRecheck}
 	}
 
-	// 1. The drain, unless the removal skipped it.
+	// 1. The drain, unless the removal skipped it: the volumes' copies,
+	// then the pods.
+	if movingCopies() {
+		ready, stop, err := r.copiesStep(ctx, n, a, removalDrainText, now, pass)
+		switch {
+		case err != nil:
+			return err
+		case stop != "":
+			st.Conditions = setCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, ReasonCopiesRemain, stop, now)
+			return r.failRemoval(ctx, n, ops, false, stop+"; nothing else was done, and it stays cordoned. "+
+				"Remove it again once that's settled, or name each volume in acknowledgeVolumes to remove it without waiting for its copies", now)
+		case !ready:
+			return progress(strings.TrimPrefix(findCondition(st.Conditions, resource.NodeConditionDrained).Message, removalDrainText))
+		}
+		// The rest of the removal has its whole time from here.
+		started = now
+		st.Conditions = restartCondition(st.Conditions, resource.NodeConditionRemoved, resource.ConditionFalse, ReasonLeaveInProgress,
+			"removing: its pods are moved off", now)
+	}
 	if dc := findCondition(st.Conditions, resource.NodeConditionDrained); dc != nil && dc.Reason == ReasonLeaveInProgress {
 		remaining, _, done, err := r.evictPass(ctx, *n, a.Spec.Action.AcknowledgeVolumes, pass)
 		expired := now.Sub(r.boundStart(dc.LastTransitionTime)) > NodeDrainTimeout
+		if err == nil && len(remaining) > 0 {
+			remaining, err = r.withoutCopyHolders(ctx, st.ClusterName, remaining, a.Spec.Action.AcknowledgeVolumes)
+			done = err == nil && len(remaining) == 0
+		}
 		if err != nil && !expired {
 			return err
 		}
 		if !done {
 			if expired {
 				why := drainStuck(remaining)
+				if text, data := stuckText(ctx, r.join.Copies, st.ClusterName, remaining); data {
+					why = fmt.Sprintf("after %s %s", NodeDrainTimeout, text)
+					st.Conditions = setCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, ReasonCopiesRemain, why, now)
+					return r.failRemoval(ctx, n, ops, false, why+"; it stays cordoned. Remove it again once another machine has a copy, "+
+						"or name each in acknowledgeVolumes to lose that data", now)
+				}
 				if err != nil {
-					why = fmt.Sprintf("after %s the cluster still refused the evictions (%v)", NodeDrainTimeout, err)
+					why = fmt.Sprintf("after %s the cluster still didn't let it be drained (%v)", NodeDrainTimeout, err)
 				}
 				st.Conditions = setCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionFalse, ReasonPodsRemain, why, now)
 				return r.failRemoval(ctx, n, ops, false, why+"; it stays cordoned. Move or delete them, then remove it again", now)
@@ -351,8 +411,17 @@ func (r *NodeReconciler) removing(ctx context.Context, n *resource.Node, now tim
 			}
 			return progress("draining: waiting for the cluster to cordon it")
 		}
+		// The last moment the machine can stay: another one may have been
+		// lost meanwhile, and with it the copy that made this one's spare.
+		if r.join.Copies != nil {
+			if err := CheckRemove(ctx, *n, a.Spec.Action.AcknowledgeVolumes, r.join.LocalVolumes); errors.Is(err, ErrRemoveRefused) {
+				return r.failRemoval(ctx, n, ops, false, strings.TrimPrefix(err.Error(), ErrRemoveRefused.Error()+": ")+"; it stays cordoned", now)
+			} else if err != nil {
+				return err
+			}
+		}
 		st.Conditions = setCondition(st.Conditions, resource.NodeConditionDrained, resource.ConditionTrue, ReasonDrained,
-			"every pod that could leave has left", now)
+			"every pod that could leave has left"+r.fewerCopies(ctx, *n), now)
 	}
 
 	machines, err := r.machines(ctx, pass)
@@ -437,7 +506,29 @@ func (r *NodeReconciler) removing(ctx context.Context, n *resource.Node, now tim
 		return progress(fmt.Sprintf("the cluster's record of %s is deleted", m.Name))
 	}
 
-	// 5. Done: the credential revoked, the heartbeats forgotten.
+	// 5. The storage package forgets it. One that doesn't won't hold the
+	// removal up: the package tries again by itself.
+	copiesLeft := ""
+	if r.join.Copies != nil && st.ClusterName != "" {
+		left, done, err := r.join.Copies.ForgetMachine(ctx, st.ClusterName, a.Spec.Action.AcknowledgeVolumes)
+		if err != nil || !done {
+			if now.Sub(started) <= forgetTimeout {
+				if err != nil {
+					return clusterErr(fmt.Errorf("the storage package forgetting %s: %w", n.Metadata.Name, err))
+				}
+				return progress("the storage package is forgetting its copies")
+			}
+			why := "The storage package still lists it, and goes on trying to forget it"
+			if err != nil {
+				why += fmt.Sprintf(" (%v)", err)
+				r.logf("serendipd: node %s (%s): the storage package forgetting it: %v", n.Metadata.Name, n.Metadata.ID, err)
+			}
+			left = strings.TrimSuffix(why+". "+left, ". ")
+		}
+		copiesLeft = left
+	}
+
+	// 6. Done: the credential revoked, the heartbeats forgotten.
 	if r.join.RevokeCredential == nil {
 		return r.failRemoval(ctx, n, ops, true, "this server can't revoke the machine's credential", now)
 	}
@@ -449,6 +540,9 @@ func (r *NodeReconciler) removing(ctx context.Context, n *resource.Node, now tim
 	if skipped {
 		msg += ". Its agent didn't answer, so the cluster's software may still be installed on the machine: " +
 			"uninstall it by hand before it's used again (operations.md)"
+	}
+	if copiesLeft != "" {
+		msg += ". " + copiesLeft
 	}
 	st.Phase, st.Primary, st.PlanID = resource.NodeRemoved, false, ""
 	st.Ready = ""
@@ -482,6 +576,9 @@ func membersBut(all []resource.Node, id string) int {
 	}
 	return most
 }
+
+// removalDrainText begins the Drained message of a removal's drain.
+const removalDrainText = "draining before the removal: "
 
 // drainStuck says which pods wouldn't leave, or that the machine was
 // never cordoned.
@@ -563,10 +660,16 @@ func (r *TopologyReconciler) planDrain(ctx context.Context, w resource.Node, res
 	ectx, cancel := reserveWrite(ctx)
 	defer cancel()
 	remaining, err := r.c.Cluster.Evict(ectx, w.Status.ClusterName, nil)
+	if err == nil {
+		err = moveHelpers(ectx, r.c.Copies, w.Status.ClusterName, remaining)
+	}
 	if err != nil {
 		return stepOutcome{}, false, clusterErr(err)
 	}
 	if len(remaining) > 0 {
+		if text, data := stuckText(ectx, r.c.Copies, w.Status.ClusterName, remaining); data {
+			return r.waitFor(res.StartedAt, "%s can't be drained: %s", w.Metadata.Name, text), false, nil
+		}
 		return r.waitFor(res.StartedAt, "%d pods haven't left %s: %s", len(remaining), w.Metadata.Name, podList(remaining)), false, nil
 	}
 	return stepOutcome{}, true, nil

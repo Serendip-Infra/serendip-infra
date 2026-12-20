@@ -149,6 +149,8 @@ func TestEnsureClaim_CountsCompleteCopies(t *testing.T) {
 		"never used":  {map[string]string{"n1": building, "n2": building}, "unknown", false, reconcile.ReasonWaitingForFirstUse, 0},
 		"a lost node": {map[string]string{"n1": ok, "lost": ok}, "degraded", true, "", 1},
 		"none usable": {map[string]string{"n1": failed, "n2": failed}, "faulted", false, "NoUsableCopy", 0},
+		"none left":   {map[string]string{}, "faulted", false, reconcile.ReasonDataMissing, 0},
+		"only empty":  {map[string]string{"n1": building}, "faulted", false, reconcile.ReasonDataMissing, 0},
 	} {
 		f, c := newFake(t)
 		for _, n := range []string{"n1", "n2", "n3"} {
@@ -329,7 +331,7 @@ func TestUninstall(t *testing.T) {
 	// n3 left the cluster: its record has to be turned off, then deleted.
 	f.node("n1", `{}`, "True", "1")
 	f.put(apiPath+"/nodes/n1", `{}`, `{}`, nil)
-	f.put(apiPath+"/nodes/n3", `{}`, `{}`, nil)
+	f.put(apiPath+"/nodes/n3", `{"allowScheduling":true}`, `{}`, nil)
 	if err := i.Uninstall(t.Context(), "x"); err != nil {
 		t.Fatal(err)
 	}

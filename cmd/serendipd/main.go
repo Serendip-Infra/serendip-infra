@@ -153,9 +153,13 @@ func run() error {
 		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: heartbeats}
 	}
 	nodeStores := sqlite.NewNodeStores(db, bus)
-	volumes := localVolumes(nodeStores.Nodes, compute)
+	var copies reconcile.VolumeCopies
+	if kube != nil {
+		copies = kube.copies
+	}
+	volumes := localVolumes(nodeStores.Nodes, compute, copies)
 	approvals := registerApprovals(db, bus, engine, secretReconciler, platformCleaners, deleteGuards, nodeStores, volumes)
-	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, volumes, heartbeats, channel); err != nil {
+	if err := registerNodes(ctx, db, bus, engine, nodeStores, compute, copies, volumes, heartbeats, channel); err != nil {
 		return err
 	}
 	if len(agentIssuers) > 0 {
@@ -388,7 +392,7 @@ func newReconcileEngine(db *sql.DB, bus event.Bus) *reconcile.Engine {
 // read through the Compute capability (compute nil: no cluster, so what
 // the cluster says stays Unknown, and volumes nil refuses every removal).
 func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *reconcile.Engine, nodes sqlite.NodeStores, compute reconcile.NodeCluster,
-	volumes reconcile.LocalVolumesFunc, heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
+	copies reconcile.VolumeCopies, volumes reconcile.LocalVolumesFunc, heartbeats *reconcile.NodeHeartbeats, channel *api.AgentChannel) error {
 	opsFor := func(ctx context.Context, nodeID string, phases ...resource.NodeOperationPhase) ([]resource.NodeOperation, error) {
 		return sqlite.NodeOperationsFor(ctx, db, nodeID, phases...)
 	}
@@ -408,6 +412,7 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 		Requirements:   joinRequirements,
 		ClusterAPIPort: clusterAPIPort,
 		LocalVolumes:   volumes,
+		Copies:         copies,
 	}
 	if channel != nil {
 		join.TokenHeld = channel.JoinTokenHeld
@@ -418,7 +423,7 @@ func registerNodes(ctx context.Context, db *sql.DB, bus event.Bus, engine *recon
 	engine.Register(resource.KindTopologyPlan, reconcile.NewTopologyReconciler(reconcile.TopologyConfig{
 		Plans: nodes.Plans, Nodes: nodes.Nodes, Operations: nodes.Operations, OpsFor: opsFor,
 		Approvals: join.Approvals, ApprovalsFor: join.ApprovalsFor, Cluster: compute,
-		TokenHeld: join.TokenHeld, ClusterAPIPort: clusterAPIPort,
+		TokenHeld: join.TokenHeld, ClusterAPIPort: clusterAPIPort, Copies: copies,
 		ReplicatedStorage: packageInstalled(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance), capReplicatedStorage),
 	}), reconcile.TopologyLister(nodes.Plans))
 	// Every Environment's availability, from the Nodes (spec 031 T023):
@@ -479,10 +484,11 @@ func nodeClusterView(nodes store.Store[resource.NodeSpec, resource.NodeStatus], 
 	return v
 }
 
-// localVolumes answers the bound volumes on a Node's own disk, by the
-// cluster's name for the machine. A Node the cluster has no name for
+// localVolumes answers the bound volumes whose only copy is on a Node, by
+// the cluster's name for the machine: those on its own disk, and the
+// replicated ones with no other usable copy now (copies may be nil). A Node the cluster has no name for
 // holds none there. Nil without a cluster: every remove is then refused.
-func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster) reconcile.LocalVolumesFunc {
+func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], compute reconcile.NodeCluster, copies reconcile.VolumeCopies) reconcile.LocalVolumesFunc {
 	if compute == nil {
 		return nil
 	}
@@ -496,7 +502,15 @@ func localVolumes(nodes store.Store[resource.NodeSpec, resource.NodeStatus], com
 		}
 		// A machine the cluster no longer lists can still have volumes
 		// pinned to it: an error here refuses the remove, never hides them.
-		return compute.LocalVolumes(ctx, n.Status.ClusterName)
+		local, err := compute.LocalVolumes(ctx, n.Status.ClusterName)
+		if err != nil || copies == nil {
+			return local, err
+		}
+		last, err := copies.LastCopies(ctx, n.Status.ClusterName)
+		if err != nil {
+			return nil, err
+		}
+		return append(local, last...), nil
 	}
 }
 

@@ -814,7 +814,7 @@ export function NodeDetail({ id }: { id: string }) {
           onCancel={() => setOpen(undefined)}
         >
           <p>
-            Take {n.metadata.name} out of the cluster and uninstall the cluster from it? Its pods move first. It's refused while it would lose the control plane's quorum, or data on a volume only this machine holds that you haven't named.
+            Take {n.metadata.name} out of the cluster and uninstall the cluster from it? Copies of replicated volumes are made on other machines first, then its pods move. It's refused while it would lose the control plane's quorum, or data on a volume only this machine holds that you haven't named.
           </p>
           <NodeAppVolumes node={s.clusterName} verb="remove" />
           <TextField

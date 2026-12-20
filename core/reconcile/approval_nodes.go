@@ -82,8 +82,8 @@ const nodeVerbRecheck = 30 * time.Second
 var ErrRemoveRefused = errors.New("remove refused")
 
 // CheckRemove applies the rules a remove must pass (spec 031 decision 9,
-// criterion 20): the primary is never removed, and every bound local
-// volume on the Node must be acknowledged by name. The API checks it
+// criterion 20): the primary is never removed, and every volume whose
+// only copy is on the Node must be acknowledged by name. The API checks it
 // when the request is made, and the executor again when it runs.
 func CheckRemove(ctx context.Context, n resource.Node, acknowledged []string, volumes LocalVolumesFunc) error {
 	if n.Status.Primary {
@@ -96,16 +96,27 @@ func CheckRemove(ctx context.Context, n resource.Node, acknowledged []string, vo
 	if err != nil {
 		return fmt.Errorf("reading %s's local volumes: %w", n.Metadata.Name, err)
 	}
-	var missing []string
+	var local, replicated []string
 	for _, v := range bound {
-		if !slices.Contains(acknowledged, v.Volume) {
-			missing = append(missing, v.Volume)
+		switch {
+		case slices.Contains(acknowledged, v.Volume):
+		case v.Replicated:
+			replicated = append(replicated, v.Volume)
+		default:
+			local = append(local, v.Volume)
 		}
 	}
-	if len(missing) > 0 {
-		slices.Sort(missing)
-		return fmt.Errorf("%w: %s holds local volumes whose data would be lost (%s); name each in acknowledgeVolumes to remove it anyway",
-			ErrRemoveRefused, n.Metadata.Name, strings.Join(missing, ", "))
+	slices.Sort(local)
+	slices.Sort(replicated)
+	var why []string
+	if len(local) > 0 {
+		why = append(why, fmt.Sprintf("holds local volumes whose data would be lost (%s)", strings.Join(local, ", ")))
+	}
+	if len(replicated) > 0 {
+		why = append(why, fmt.Sprintf("has the only usable copy of replicated volumes, whose data would be lost (%s): wait until another machine has a copy, or drain it, which makes one", strings.Join(replicated, ", ")))
+	}
+	if len(why) > 0 {
+		return fmt.Errorf("%w: %s %s; name each in acknowledgeVolumes to remove it anyway", ErrRemoveRefused, n.Metadata.Name, strings.Join(why, ", and "))
 	}
 	return nil
 }
@@ -394,7 +405,7 @@ func (r *ApprovalReconciler) nodeVerbOutcome(ctx context.Context, a resource.App
 			switch {
 			case c.Status == resource.ConditionTrue:
 				return reached(fmt.Sprintf("%s is drained", name))
-			case c.Reason == ReasonPodsRemain:
+			case c.Reason == ReasonPodsRemain || c.Reason == ReasonCopiesRemain:
 				return ended(fmt.Sprintf("%s wasn't drained: %s", name, c.Message))
 			}
 		}
