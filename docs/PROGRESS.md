@@ -51,7 +51,7 @@ what T018 needs. The cloud bed's scripts are in `D:\t015\vm` and
 **Found, not fixed:** if `serendipd` stops while it installs a base chart
 (cert-manager, ThunderID, kgateway), the Helm release stays locked and every
 retry fails until someone uninstalls it. Optional packages recover by
-themselves (RP-045). It needs a bug issue and a fix outside this spec.
+themselves (RP-045). Bug #572, to be fixed outside this spec.
 
 **T002 (the Longhorn trial) ran on 2026-12-19: it missed its idle
 marks** on one node of three; everything else passed. The write-up is
