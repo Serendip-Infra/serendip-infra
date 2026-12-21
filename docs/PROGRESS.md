@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 038: T001 to T007 are done)
+Last updated: 2026-12-21 (spec 038: T001 to T008 are done)
 
 ## Current phase
 
@@ -29,13 +29,14 @@ merge commit; epic #73 and all 20 task issues closed).
 
 **Now: spec 038, Serendip's own backup,** on branch `spec-038` (epic #576,
 tasks #577 to #596). The spec, plan and tasks are approved (2026-12-20), with
-ADR 0032's exceptions for the restore command. **T001 to T007 are done:** a
-platform backup runs end to end (`core/reconcile/platformbackup.go`), but
-nothing starts one yet. **Next: T008** (schedule, retention, status, alerts).
+ADR 0032's exceptions for the restore command. **T001 to T008 are done:** a
+platform backup runs end to end, on a schedule with retention, health in
+`GET /v1/availability` and a `platformBackupHealth` alert. There's no API to
+set it up yet. **Next: T009** (API, the recovery kit, permissions).
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
-  `t007-live.py` runs `serendipd` on a copy of the dev store, so stop the dev
+  `t007-live.py` and `t008-live.py` run `serendipd` on a copy of the dev store, so stop the dev
   one first. Its S3 store is the container `t038-garage` (throwaway keys in
   `D:\t038\garage`, reached by pods and this machine at `192.168.56.1:3900`).
   Remove it when the spec closes.
@@ -50,7 +51,7 @@ which has unit tests only. The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
 
-- The dev `serendipd` runs spec 038's T007 build (2026-12-20), and its store
+- The dev `serendipd` runs spec 038's T008 build (2026-12-21), and its store
   is at migration 0016 (a copy from before is in
   `~\.serendip-t018\before-0016`). If `scripts/dev-up.ps1` fails right after the kind container
   started, run it again: it stops if the API server doesn't answer yet.
