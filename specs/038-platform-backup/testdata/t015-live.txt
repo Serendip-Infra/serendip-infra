@@ -1,0 +1,123 @@
+22:13:42 PASS the app's backup succeeds  Succeeded
+22:13:51 PASS the app's backup succeeds  Succeeded
+22:13:51 $ serendip platform-backup policy set --policy @D:\t038-t015\state-t015-4af213\policy.json -> 0
+22:13:51     {
+22:13:51       "metadata": {
+22:13:51         "id": "01a2997c-eeb3-7b13-8163-d8ba28e2a195",
+22:13:51         "name": "platform",
+22:13:51         "kind": "PlatformBackupPolicy",
+22:13:51         "relationships": [
+22:13:51           {
+22:13:51             "type": "depends-on",
+22:13:51             "targetKind": "BackupVault",
+22:13:51             "targetId": "01a2997c-59ae-748c-99c6-c7489680ca78"
+22:13:51           }
+22:13:51         ],
+22:13:51 $ serendip platform-backup kit create -> 0
+22:13:51     # Serendip recovery kit
+22:13:51     #
+22:13:51     # With this kit and access to the vault, anyone can read every Secret,
+22:13:51     # sign-in and setting in this install's platform backups. Keep it offline
+22:13:51     # and apart from the machine, as you would the vault's encryption key.
+22:13:51     # A restore needs all of it: "serendipd restore --kit <this file>".
+22:13:51     
+22:13:51     format: 1
+22:13:51     install: ae3ee439baf5b603190f8b5a734b740c
+22:13:51     endpoint: http://192.168.56.1:3900
+22:13:51     bucket: t038
+22:13:51     prefix: t015-4af213
+22:13:51 $ serendip platform-backup kit confirm --lastCharacters 3R6M-MDPZ -> 0
+22:13:51     {
+22:13:51       "metadata": {
+22:13:51         "id": "01a2997c-eeb3-7b13-8163-d8ba28e2a195",
+22:13:51         "name": "platform",
+22:13:51         "kind": "PlatformBackupPolicy",
+22:13:51         "relationships": [
+22:13:51           {
+22:13:51             "type": "depends-on",
+22:13:51             "targetKind": "BackupVault",
+22:13:51             "targetId": "01a2997c-59ae-748c-99c6-c7489680ca78"
+22:13:51           }
+22:13:51         ],
+22:13:51 $ serendip platform-backup run --json -> 0
+22:13:51     {
+22:13:51       "metadata": {
+22:13:51         "id": "01a2997c-ef7c-7d1f-83bf-49bf0fffaa28",
+22:13:51         "name": "platform-20261221-164351",
+22:13:51         "kind": "PlatformRecoveryPoint",
+22:13:51         "relationships": [
+22:13:51           {
+22:13:51             "type": "depends-on",
+22:13:51             "targetKind": "BackupVault",
+22:13:51             "targetId": "01a2997c-59ae-748c-99c6-c7489680ca78"
+22:13:51           }
+22:13:51         ],
+22:14:31 PASS the platform backup succeeds  every part is in the vault
+22:14:31 PASS this install holds the vault's mark  ae3ee439baf5b603190f8b5a734b740c
+22:14:31 test setup: the vault's mark written with a new install's ID, 95df21caf2a9e346b2fede2623751dd5, as `serendipd restore` does at its last step
+22:14:34 the vault has 22 objects under t015-4af213/ at 2026-12-21T16:44:33Z
+22:14:34 an app backup asked for: 201 01a2997d-98c6-7a6d-933f-9ef64037f4df
+22:14:34 PASS the volume's backup policy is saved, due in 5 minutes  201 
+22:14:34 a restore into the other Environment asked for: 201 01a2997d-992a-70a4-bfb7-72f4650378f8
+22:14:35 PASS an app backup is deleted  204
+22:14:35 $ serendip platform-backup policy set --policy @D:\t038-t015\state-t015-4af213\policy.json -> 0
+22:14:35     {
+22:14:35       "metadata": {
+22:14:35         "id": "01a2997c-eeb3-7b13-8163-d8ba28e2a195",
+22:14:35         "name": "platform",
+22:14:35         "kind": "PlatformBackupPolicy",
+22:14:35         "relationships": [
+22:14:35           {
+22:14:35             "type": "depends-on",
+22:14:35             "targetKind": "BackupVault",
+22:14:35             "targetId": "01a2997c-59ae-748c-99c6-c7489680ca78"
+22:14:35           }
+22:14:35         ],
+22:14:35 the platform policy due in 8 minutes: exit 0
+22:14:35 $ serendip platform-backup run --json -> 0
+22:14:35     {
+22:14:35       "metadata": {
+22:14:35         "id": "01a2997d-99ef-7ede-8060-48455e7da1ba",
+22:14:35         "name": "platform-20261221-164435",
+22:14:35         "kind": "PlatformRecoveryPoint",
+22:14:35         "relationships": [
+22:14:35           {
+22:14:35             "type": "depends-on",
+22:14:35             "targetKind": "BackupVault",
+22:14:35             "targetId": "01a2997c-59ae-748c-99c6-c7489680ca78"
+22:14:35           }
+22:14:35         ],
+22:14:35 $ serendip platform-backup delete 01a2997c-ef7c-7d1f-83bf-49bf0fffaa28 -> 0
+22:14:35     Done.
+22:14:35     Recorded as approval 01a2997d-9a14-728c-b225-4538229d45b2.
+22:14:35 PASS the older platform backup is deleted  0
+22:19:35 10 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+22:24:35 20 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+22:29:36 30 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+22:34:36 40 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+22:39:36 50 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+22:44:37 60 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+22:49:37 70 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+22:54:37 80 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+22:59:38 90 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+23:04:38 100 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+23:09:38 110 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+23:14:38 120 looks, the vault unchanged so far: True; requests under the prefix {'GET': 1}
+23:14:39 PASS the vault's object list is the same at every look (120) and at the end  []
+23:14:39 PASS no PUT, POST or DELETE under the vault's prefix since the takeover  []
+23:14:39 requests under the prefix since the takeover: {'GET': 1}
+23:14:39 PASS the mark is still the new install's
+23:14:39 PASS the vault's check says TakenOver  another Serendip, restored from this one's backup, has this vault now, so this one writes nothing there
+23:14:39 PASS the app backup asked for failed, TakenOver  {'type': 'Ready', 'status': 'False', 'reason': 'TakenOver', 'message': "another Serendip, restored from this one's backup, has this vault now, so this one writes nothing there", 'lastTransitionTime': '2026-12-21T16:44:35.8750512Z'}
+23:14:39 PASS the policy's scheduled backup failed, TakenOver  [('Failed', 'TakenOver')]
+23:14:39 PASS the restore failed, TakenOver  {'id': '01a2997d-992a-70a5-b9e0-e932954316ad', 'recoveryPoint': '01a2997c-cadd-7cf4-b9e1-810d48df3cb7', 'requestedBy': {'actor': 'verifier', 'principal': {'type': 'apiKey', 'id': 'verifier'}}, 'requestedAt': '2026-12-21T16:44:34.986042Z', 'phase': 'Failed', 'claim': 'vol-01a2997d-992a-70a4-bfb7-72f4650378f8-1', 'finishedAt': '2026-12-21T16:44:36.2765305Z', 'settled': True}
+23:14:39 PASS the deleted app backup's record is gone
+23:14:39 PASS the platform backup asked for failed, TakenOver  {'type': 'Ready', 'status': 'False', 'reason': 'TakenOver', 'message': "another Serendip, restored from this one's backup, has this vault now, so this one writes nothing there", 'lastTransitionTime': '2026-12-21T16:44:36.3222891Z'}
+23:14:39 scheduled platform backups made after the takeover: ['Failed'] (none once the policy knows)
+23:14:39 PASS a scheduled platform backup failed, TakenOver  {'type': 'Ready', 'status': 'False', 'reason': 'TakenOver', 'message': "another Serendip, restored from this one's backup, has this vault now, so this one writes nothing there", 'lastTransitionTime': '2026-12-21T16:52:06.0386246Z'}
+23:14:39 PASS the platform policy says TakenOver  {"metadata": {"id": "01a2997c-eeb3-7b13-8163-d8ba28e2a195", "name": "platform", "kind": "PlatformBackupPolicy", "relationships": [{"type": "depends-on", "targetKind": "BackupVault", "targetId": "01a2997c-59ae-748c-99c6-c7489680ca78"}], "createdAt": "2026-12-21T16:43:51.3477258Z", "updatedAt": "2026-
+23:14:39 PASS the platform backup deleted is gone from the store
+23:14:39     log: 2026/12/21 22:14:35 reconcile: backup vault 01a2997c-59ae-748c-99c6-c7489680ca78: another install (95df21caf2a9e346b2fede2623751dd5) has its owner mark now, so this one writes nothing there
+23:14:39 FAIL serendipd's log says why (the deletes left in the vault)  1
+23:14:39 PASS the app runs with its data
+23:14:40 FAILED: ["serendipd's log says why (the deletes left in the vault)"]

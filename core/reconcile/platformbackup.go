@@ -368,6 +368,14 @@ func (r *PlatformRecoveryPointReconciler) holdVault(ctx context.Context, a Backu
 	if !ok {
 		return ReasonPartUnsupported, "this install's backup provider can't mark a vault", nil
 	}
+	// Before the check, which writes a test object (decision 7).
+	guard := r.Vaults.Guard
+	if guard == nil {
+		guard = &VaultGuard{Marks: r.Marks, Marker: marker, Now: r.Now}
+	}
+	if reason, message, err = guard.Check(ctx, a); err != nil || reason != "" {
+		return reason, message, err
+	}
 	location := resource.BackupVaultSpec{Endpoint: a.Endpoint, Bucket: a.Bucket, Prefix: a.Prefix}.Location()
 	known, err := r.Marks.Mark(ctx, a.VaultID, location)
 	if err != nil {
@@ -403,13 +411,11 @@ func (r *PlatformRecoveryPointReconciler) holdVault(ctx context.Context, a Backu
 	case known == nil:
 		return ReasonVaultHeldByAnother, "another Serendip makes its platform backups in this vault; use a vault with another prefix", nil
 	}
-	if known.TakenBy != holder {
-		known.TakenBy, known.TakenAt = holder, &now
-		if err := r.Marks.SaveMark(ctx, a.VaultID, *known); err != nil {
-			return "", "", err
-		}
+	// Taken over since the guard's look: noted, and told, as the guard does.
+	if err := guard.noteTaken(ctx, a, holder); err != nil {
+		return "", "", err
 	}
-	return ReasonTakenOver, "another Serendip, restored from this one's backup, has this vault now", nil
+	return ReasonTakenOver, takenOverMessage, nil
 }
 
 // run is the backup's work on the platform, and the keepers of its parts.
@@ -447,7 +453,7 @@ func (b *platformBackup) prepare(ctx context.Context, a BackupAccess, run Platfo
 
 // preparing waits for every part to be ready, then hands over to work.
 func (b *platformBackup) preparing(ctx context.Context) error {
-	a, reason, message, err := b.r.Vaults.read(ctx, b.p.Spec.Vault)
+	a, reason, message, err := b.r.Vaults.write(ctx, b.p.Spec.Vault)
 	if err != nil {
 		return err
 	}
@@ -880,9 +886,13 @@ func (b *platformBackup) forget(ctx context.Context) (done bool, err error) {
 	if _, err := b.r.Vaults.Vaults.Get(ctx, b.p.Spec.Vault); errors.Is(err, store.ErrNotFound) {
 		return true, nil
 	}
-	a, reason, message, err := b.r.Vaults.read(ctx, b.p.Spec.Vault)
+	a, reason, message, err := b.r.Vaults.write(ctx, b.p.Spec.Vault)
 	if err != nil {
 		return false, err
+	}
+	if reason == ReasonTakenOver {
+		log.Printf("reconcile: platform backup %s: what it wrote is left in its vault, which another Serendip restored from this one's backup has now", b.p.Metadata.ID)
+		return true, nil
 	}
 	if reason != "" {
 		return false, fmt.Errorf("delete platform backup %s from its vault: %s: %s", b.p.Metadata.ID, reason, message)

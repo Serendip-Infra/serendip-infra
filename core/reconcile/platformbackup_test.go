@@ -76,9 +76,13 @@ type fakePlatformRunner struct {
 	onSend   func()
 	busy     bool
 	unready  bool
+	checks   int // the vault's checks: each writes a test object
 }
 
-func (f *fakePlatformRunner) CheckVault(context.Context, reconcile.BackupAccess) error { return nil }
+func (f *fakePlatformRunner) CheckVault(context.Context, reconcile.BackupAccess) error {
+	f.checks++
+	return nil
+}
 func (f *fakePlatformRunner) ReadVaultMark(context.Context, reconcile.BackupAccess) (string, error) {
 	return f.mark, nil
 }
@@ -548,9 +552,10 @@ func TestPlatformBackup_TakenOver(t *testing.T) {
 		t.Fatal(p.Status)
 	}
 	w.run.mark = "the-restored-one"
+	checks := w.run.checks
 	p := w.settled(w.ask())
-	if got := w.reason(p); got != reconcile.ReasonTakenOver || w.run.mark != "the-restored-one" {
-		t.Errorf("%s, mark %s", got, w.run.mark)
+	if got := w.reason(p); got != reconcile.ReasonTakenOver || w.run.mark != "the-restored-one" || w.run.checks != checks {
+		t.Errorf("%s, mark %s, %d checks", got, w.run.mark, w.run.checks-checks)
 	}
 	m, err := sqlite.VaultMark(context.Background(), w.db, w.vault.Metadata.ID, w.vault.Spec.Location())
 	if err != nil || m.TakenBy != "the-restored-one" || m.TakenAt == nil {

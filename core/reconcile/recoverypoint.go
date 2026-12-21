@@ -57,6 +57,7 @@ type RecoveryPointReconciler struct {
 	platform DeploymentProvider
 	enqueue  func(graph.ResourceRef)
 	now      func() time.Time
+	guard    *VaultGuard
 }
 
 func NewRecoveryPointReconciler(s RecoveryPointStores, read SecretStrings, provider BackupProvider, platform DeploymentProvider,
@@ -182,7 +183,7 @@ func (b *backup) queued(ctx context.Context) error {
 	if run.Claim == "" {
 		return r.fail(ctx, p, ReasonNothingToBackUp, "the volume has no storage yet, or its data is missing")
 	}
-	access, reason, message, err := b.r.access().read(ctx, p.Spec.Vault)
+	access, reason, message, err := b.r.access().write(ctx, p.Spec.Vault)
 	if err != nil {
 		return err
 	}
@@ -326,10 +327,20 @@ type VaultAccess struct {
 	Vaults  store.Store[resource.BackupVaultSpec, resource.BackupVaultStatus]
 	Secrets store.Store[resource.SecretSpec, resource.SecretStatus]
 	Read    SecretStrings
+	// Guard is checked before each write (write, not read). Nil checks
+	// nothing.
+	Guard *VaultGuard
 }
 
 func (r *RecoveryPointReconciler) access() VaultAccess {
-	return VaultAccess{Vaults: r.Vaults, Secrets: r.Secrets, Read: r.read}
+	return VaultAccess{Vaults: r.Vaults, Secrets: r.Secrets, Read: r.read, Guard: r.guard}
+}
+
+// UseGuard keeps the backups from writing to a vault another install has
+// taken over (spec 038 plan decision 7).
+func (r *RecoveryPointReconciler) UseGuard(g *VaultGuard) *RecoveryPointReconciler {
+	r.guard = g
+	return r
 }
 
 // read answers the access to one vault. reason says why it can't be used.
@@ -375,7 +386,7 @@ func (r VaultAccess) read(ctx context.Context, vaultID string) (a BackupAccess, 
 // backup's ID, so a pass that's cut short before the write starts no second
 // one.
 func (b *backup) start(ctx context.Context, p resource.RecoveryPoint, run BackupRun, limit time.Duration) error {
-	access, reason, message, err := b.r.access().read(ctx, p.Spec.Vault)
+	access, reason, message, err := b.r.access().write(ctx, p.Spec.Vault)
 	if err != nil {
 		return err
 	}
@@ -667,9 +678,14 @@ func BackupForget(access VaultAccess, points store.Store[resource.RecoveryPointS
 			log.Printf("reconcile: backup %s: its vault is gone, so nothing was deleted there", ref.ID)
 			return nil
 		}
-		a, reason, message, err := access.read(ctx, spec.Vault)
+		a, reason, message, err := access.write(ctx, spec.Vault)
 		if err != nil {
 			return err
+		}
+		if reason == ReasonTakenOver {
+			// The backup is the other install's history now.
+			log.Printf("reconcile: backup %s: left in its vault, which another Serendip restored from this one's backup has now", ref.ID)
+			return nil
 		}
 		if reason != "" {
 			return fmt.Errorf("delete backup %s from its vault: %s: %s", ref.ID, reason, message)

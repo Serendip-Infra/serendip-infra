@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/event"
+	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -26,8 +27,13 @@ func registerBackups(db *sql.DB, dbPath string, bus event.Bus, engine *reconcile
 	projects := sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject)
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	points := sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus).SetDeleteGuard(sqlite.RecoveryPointDeleteGuard)
+	// An install that a restore replaced writes nothing to its vault (spec
+	// 038 plan decision 7).
+	guard := &reconcile.VaultGuard{Marks: sqlite.VaultMarks{DB: db}, Marker: provider, Now: time.Now,
+		Taken: func(id string) { engine.Enqueue(graph.ResourceRef{Kind: resource.KindBackupVault, ID: id}) }}
 	engine.Register(resource.KindBackupVault,
 		reconcile.NewBackupVaultReconciler(vaults, secrets, read, provider, time.Now).
+			UseGuard(guard).
 			UseSearch(reconcile.SearchStores{Points: points, Projects: projects, Unsettled: func(ctx context.Context) ([]resource.Approval, error) {
 				return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{Unsettled: true})
 			}}),
@@ -46,13 +52,13 @@ func registerBackups(db *sql.DB, dbPath string, bus event.Bus, engine *reconcile
 		Applications: sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication),
 		Projects:     projects,
 		Secrets:      secrets,
-	}, read, provider, kube.deployments, engine.Enqueue, time.Now), lister(points, resource.KindRecoveryPoint))
+	}, read, provider, kube.deployments, engine.Enqueue, time.Now).UseGuard(guard), lister(points, resource.KindRecoveryPoint))
 
 	policies := sqlite.NewStore[resource.BackupPolicySpec, resource.BackupPolicyStatus](db, resource.KindBackupPolicy).SetBus(bus)
 	engine.Register(resource.KindBackupPolicy, reconcile.NewBackupPolicyReconciler(reconcile.BackupPolicyStores{
 		Policies: policies, Points: points, NewPoints: points, Atomic: sqlite.NewDB(db), Volumes: volumes, Environments: envs,
 	}, time.Now), lister(policies, resource.KindBackupPolicy))
-	access := reconcile.VaultAccess{Vaults: vaults, Secrets: secrets, Read: read}
+	access := reconcile.VaultAccess{Vaults: vaults, Secrets: secrets, Read: read, Guard: guard}
 	kube.volumes.UseRestores(access, provider, engine.Enqueue)
 	forgetPlatform, platformBackups := registerPlatformBackups(db, dbPath, bus, engine, access, provider, kube)
 	return reconcile.BackupForget(access, points, provider), forgetPlatform, platformBackups

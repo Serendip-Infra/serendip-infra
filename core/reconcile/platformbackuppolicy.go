@@ -397,9 +397,14 @@ func PlatformBackupForget(access VaultAccess, points store.Store[resource.Platfo
 		if _, err := access.Vaults.Get(ctx, spec.Vault); errors.Is(err, store.ErrNotFound) {
 			return nil // nowhere to delete it from
 		}
-		a, reason, message, err := access.read(ctx, spec.Vault)
+		a, reason, message, err := access.write(ctx, spec.Vault)
 		if err != nil {
 			return err
+		}
+		if reason == ReasonTakenOver {
+			// The install restored from it keeps it as its history.
+			log.Printf("reconcile: platform backup %s: left in its vault, which another Serendip restored from this one's backup has now", ref.ID)
+			return nil
 		}
 		if reason != "" {
 			return fmt.Errorf("delete platform backup %s from its vault: %s: %s", ref.ID, reason, message)

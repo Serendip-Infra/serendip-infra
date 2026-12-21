@@ -262,7 +262,7 @@ func (s *restoreStep) queued(ctx context.Context) (resource.Volume, bool, error)
 	if busy {
 		return s.waiting(ctx, ReasonRestoreWaiting, "waiting for other work on these backups to end")
 	}
-	access, reason, message, err := r.restores.access.read(ctx, point.Spec.Vault)
+	access, reason, message, err := r.restores.access.write(ctx, point.Spec.Vault) // a restore locks the repository
 	if err != nil {
 		return s.vol, false, err
 	}

@@ -582,6 +582,42 @@ lists it (`missingReleases`). Unit tests are in `restoredreleases_test.go`,
 - **Verify:** criterion 11 live: the vault's object list is the same before
   and after the old install runs for an hour with schedules due.
 
+**Done as** (2026-12-21, on the dev cluster `serendip-t018`, a copy of its
+store, cleaned up after): `core/reconcile/vaultguard.go`'s `VaultGuard` reads
+the vault's mark before each write, only for a vault whose mark this install
+held (RP-256 otherwise). It runs through `VaultAccess.write` (an app's
+backup, at the queue and the start; an app's restore, which locks the
+repository; the deletes of app and platform backups; a platform backup's
+parts), the vault's own check (`UseGuard`) and `holdVault`, which now reads
+the mark before its check writes a test object. On another install's mark
+it notes `TakenBy` once (audited, under a lock), tells `Taken` (serendipd
+queues the BackupVault, whose check input holds the note, so it shows
+`TakenOver` at once) and never asks the vault again. Taken-over deletes end
+locally, leave the files and log why. The vault's search stays a read (no
+lock). `providers/backup/restic/` needed no change. RP-280. Unit tests are
+in `vaultguard_test.go`, `volumerestore_test.go` and `platformbackup_test.go`.
+The live check is `testdata/t015-live.py`, the log `t015-live.txt`.
+- **Live, an hour with everything due:** the mark was rewritten with a new
+  install's ID as a restore's last step does. Then the old install got an app
+  backup asked for, its policy due, a backup deleted, another restored into a
+  second Environment, a platform backup asked for, the platform policy due
+  and a platform backup deleted. In 120 looks the vault's 22 objects never
+  changed, and Garage's request log had no PUT, POST or DELETE under the
+  prefix, only the guard's one GET of the mark. Each one failed or ended
+  with `TakenOver`, and the app kept its data.
+- **The first run** passed criterion 11 too, but found two gaps in what is
+  shown: the vault kept "Verified" until its next check (fixed with
+  `Taken`), and the script never deployed the restore's Environment, so the
+  restore waited (spec 032's rule, not a gap). The rerun's one FAIL was the
+  script still matching a log line reworded between the runs; the two lines
+  are in the log ("left in its vault, which another Serendip … has now"), and
+  the script now matches them.
+- **Reviews:** contract-guardian and go-reviewer; all fixed, but the guard
+  built on each call when none is wired (serendipd always wires one), and no
+  unit test of a failed platform backup's own clean-up after a takeover (it
+  needs a backup that fails after uploading; the branch is the delete path's,
+  which is tested).
+
 ## T016: Console
 
 - **Do:** the platform backup page (status, schedule, kit, backups), the

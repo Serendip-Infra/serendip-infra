@@ -6872,3 +6872,27 @@ The text below is the T013 record.
   encrypted part, so whoever could change it could change the store.
 - **Revisit:** if releases pile up (no release is ever removed today), page
   the list or keep only those a Deployment or its history names.
+
+## RP-280 — A replaced install trusts a vault whose mark is gone, and reads the mark before each write
+
+- **Kind:** risk and performance. **Status:** Accepted, 2026-12-21 (spec 038
+  T015, plan decision 7).
+- **What:** an install that held a vault's mark reads `platform/owner.json`
+  before each write there (an app's backup, restore or delete, a platform
+  backup or its delete, the vault's check). If the object is gone, it writes
+  as before, and its next platform backup writes the mark again. A
+  replaced install whose new owner's mark was deleted by hand would take the
+  vault back. Each guarded write costs one small GET; once another install's
+  mark is seen, the old install stops reading it. An app backup reads it
+  twice (before the app stops and before the copy), and a platform backup
+  once more on each pass while its parts get ready.
+- **Why accepted:** only someone with the vault's write keys can remove the
+  mark, and they can as easily delete the backups. Refusing on a missing mark
+  would stop every install whose mark was lost for any reason. The GET is
+  one request beside a backup's thousands. Caching a clean answer for a few
+  seconds would save little and widen the window for a write after a
+  takeover.
+- **Not guarded:** the search of a vault (spec 032), which lists snapshots
+  without a lock and writes nothing.
+- **Revisit:** if a vault is ever shared by intent, or a mark is found
+  missing in the field.
