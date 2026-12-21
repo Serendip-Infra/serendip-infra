@@ -207,7 +207,7 @@ func TestResumePlatformRestore(t *testing.T) {
 		r.Volumes = []resource.RestoreVolumeChoice{{Volume: "v", Choice: resource.VolumeStartEmpty}}
 		return r
 	}
-	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(resource.PlatformRestore{Version: 1})); !errors.Is(err, store.ErrConflict) {
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(resource.PlatformRestore{Version: 1}), nil); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("a resume with no restore = %v, want ErrConflict", err)
 	}
 	if _, err := sqlite.TouchPlatformRestore(ctx, db); !errors.Is(err, store.ErrConflict) {
@@ -217,22 +217,50 @@ func TestResumePlatformRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sqlite.ResumePlatformRestore(ctx, db, first); err == nil {
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, first, nil); err == nil {
 		t.Fatal("a resume saying nobody resumed was written")
 	}
 	if v, err := sqlite.TouchPlatformRestore(ctx, db); err != nil || v != 2 {
 		t.Fatalf("touch = %d, %v", v, err)
 	}
-	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(first)); !errors.Is(err, store.ErrConflict) {
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(first), nil); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("a resume on an old review = %v, want ErrConflict", err)
 	}
 	r, err := sqlite.PlatformRestore(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := sqlite.ResumePlatformRestore(ctx, db, resumed(*r))
+	// What the resume decides is written with it, or the resume isn't.
+	vols := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume)
+	vol, err := vols.Create(ctx, resource.Volume{Metadata: resource.Metadata{Name: "data", Kind: resource.KindVolume}, Spec: resource.VolumeSpec{SizeBytes: 1 << 20}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vol.Status.Claim = "after"
+	boom := errors.New("boom")
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(*r), func(tx store.Tx) error {
+		if _, err := vols.UpdateIn(ctx, tx, vol); err != nil {
+			return err
+		}
+		return boom
+	}); !errors.Is(err, boom) {
+		t.Fatalf("a resume whose own writes failed = %v, want boom", err)
+	}
+	if r, err := sqlite.PlatformRestore(ctx, db); err != nil || !r.Paused() || r.Version != 2 {
+		t.Fatalf("after a failed resume = %+v, %v; want still paused at 2", r, err)
+	}
+	if v, err := vols.Get(ctx, vol.Metadata.ID); err != nil || v.Status.Claim != "" {
+		t.Fatalf("the failed resume's volume write = %q, %v; want undone", v.Status.Claim, err)
+	}
+	got, err := sqlite.ResumePlatformRestore(ctx, db, resumed(*r), func(tx store.Tx) error {
+		_, err := vols.UpdateIn(ctx, tx, vol)
+		return err
+	})
 	if err != nil || got.Version != 3 {
 		t.Fatalf("resume = %+v, %v", got, err)
+	}
+	if v, err := vols.Get(ctx, vol.Metadata.ID); err != nil || v.Status.Claim != "after" {
+		t.Fatalf("the resume's volume write = %q, %v", v.Status.Claim, err)
 	}
 	if r, err := sqlite.PlatformRestore(ctx, db); err != nil || r.Paused() || r.ResumedBy != "person:owner" || len(r.Volumes) != 1 {
 		t.Fatalf("read back = %+v, %v", r, err)
@@ -242,10 +270,47 @@ func TestResumePlatformRestore(t *testing.T) {
 		AND json_extract(before, '$.platformRestore.resumedAt') IS NULL AND json_extract(after, '$.platformRestore.resumedBy') = 'person:owner'`).Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("audit rows = %d, %v", rows, err)
 	}
-	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(got)); !errors.Is(err, store.ErrConflict) {
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(got), nil); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("a second resume = %v, want ErrConflict", err)
 	}
 	if _, err := sqlite.TouchPlatformRestore(ctx, db); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("a touch after the resume = %v, want ErrConflict", err)
+	}
+}
+
+// The images of a resumed restore are read and saved one by one; before
+// the resume there are none.
+func TestRestoredImages(t *testing.T) {
+	ctx := audit.WithActor(context.Background(), "person:owner")
+	_, db := newTestStoreAndDB(t)
+	images := sqlite.RestoredImages{DB: db}
+	if got, err := images.RestoredImages(ctx); err != nil || got != nil {
+		t.Fatalf("never restored = %v, %v", got, err)
+	}
+	r, err := sqlite.SavePlatformRestore(ctx, db, resource.PlatformRestore{RecoveryPoint: "r", FromInstall: "old"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := images.RestoredImages(ctx); err != nil || got != nil {
+		t.Fatalf("paused = %v, %v", got, err)
+	}
+	if err := images.SaveRestoredImage(ctx, resource.RestoreImage{Component: "a"}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("a save while paused = %v, want ErrNotFound", err)
+	}
+	now := time.Now().UTC()
+	r.ResumedAt, r.ResumedBy = &now, "person:owner"
+	r.Images = []resource.RestoreImage{{Component: "a", Image: "i:1", State: resource.ImageChecking}, {Component: "b", Image: "j:1", State: resource.ImageChecking}}
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, r, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := images.SaveRestoredImage(ctx, resource.RestoreImage{Component: "b", Image: "j:1", State: resource.ImageRebuilding, Build: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := images.RestoredImages(ctx)
+	if err != nil || len(got) != 2 || got[0].State != resource.ImageChecking || got[1].Build != "x" {
+		t.Fatalf("read back = %+v, %v", got, err)
+	}
+	if err := images.SaveRestoredImage(ctx, resource.RestoreImage{Component: "c"}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("an unknown component = %v, want ErrNotFound", err)
 	}
 }

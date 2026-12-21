@@ -358,6 +358,10 @@ type PlatformRestore struct {
 	ResumedAt *time.Time            `json:"resumedAt,omitempty"`
 	ResumedBy string                `json:"resumedBy,omitempty"`
 	Volumes   []RestoreVolumeChoice `json:"volumes,omitempty"`
+	// Images are the images built from source that the apps ran, which
+	// may not have come back with the cluster: each is looked for, and
+	// built again at the same commit when it's gone. Set at the resume.
+	Images []RestoreImage `json:"images,omitempty"`
 	// Version goes up with each change, so nobody resumes on an old
 	// review. The store sets it.
 	Version int64 `json:"version"`
@@ -417,4 +421,44 @@ func (c RestoreVolumeChoice) Validate() error {
 		return fmt.Errorf("%w: volume %s: choice must be %q, %q or %q", ErrValidation, c.Volume, VolumeRestoreBackup, VolumeStartEmpty, VolumeDecideLater)
 	}
 	return nil
+}
+
+// RestoreImageState is where an image built from source is after a
+// restore (spec 038 plan decision 11).
+type RestoreImageState string
+
+const (
+	// ImageChecking: not yet known whether the image came back.
+	ImageChecking RestoreImageState = "Checking"
+	// ImagePresent: the image was still there; nothing was built.
+	ImagePresent RestoreImageState = "Present"
+	// ImageRebuilding: it was gone, and a Build of its commit runs.
+	ImageRebuilding RestoreImageState = "Rebuilding"
+	// ImageRebuilt: a Build since the restore made an image again.
+	ImageRebuilt RestoreImageState = "Rebuilt"
+	// ImageLost: it was gone and couldn't be built again: its commit isn't
+	// known, or the Build failed (the source may be gone). A later
+	// successful Build ends it, as ImageRebuilt.
+	ImageLost RestoreImageState = "Lost"
+)
+
+// Settled reports whether the Component may run again: its image is there.
+func (s RestoreImageState) Settled() bool { return s == ImagePresent || s == ImageRebuilt }
+
+// RestoreImage is one Component's image after a restore. Until it's
+// Settled, the Component's apps aren't started: a pull of an image that
+// isn't there only lengthens the wait (T001).
+type RestoreImage struct {
+	Component string `json:"component"`
+	// Image is what the Component ran, and Commit the commit it was built
+	// from, "" when no Build of it is known.
+	Image  string `json:"image"`
+	Commit string `json:"commit,omitempty"`
+	// Since is the resume: a Build that succeeds after it settles the
+	// image, whoever started it.
+	Since time.Time `json:"since"`
+	// Build is the Build that makes it again.
+	Build   string            `json:"build,omitempty"`
+	State   RestoreImageState `json:"state"`
+	Message string            `json:"message,omitempty"`
 }

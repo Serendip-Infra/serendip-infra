@@ -206,8 +206,8 @@ stopped. Like `break-glass`, access to the machine is the permission. ADR
   on an old list. It's audited, then everything starts. The volumes' restores
   use spec 032's path.
 - **Images:** a Build at the same commit for each Deployment's release whose
-  image was in the cluster. The tag is made from the commit, so the release
-  is used again and no new one is made. The restored Component still says
+  image was in the cluster. The tag is made from the commit, so the image is
+  the same. The restored Component still says
   `Built`, so the resume decides by asking the registry, not by that
   condition.
 - **The Build comes before the app.** In T001 the image was back after 177 s
@@ -216,6 +216,23 @@ stopped. Like `break-glass`, access to the machine is the permission. ADR
   there.
 - A rebuilt image isn't byte for byte the old one: its base image may have
   moved. The review says so.
+
+### 13. Releases come back with the backup (added 2026-12-21, T014a)
+
+T014's live check found that OpenChoreo's ComponentRelease objects live only
+in the cluster. After a restore, a Deployment without a pinned release makes
+a new one from its Component, under a new name, because the content includes
+the new cluster's component type. A Deployment pinned to a release (a
+promotion or a rollback) can't run: its release doesn't exist. Rollback
+history is lost too.
+
+- The platform backup saves each Component's releases, and the restore
+  applies them before the resume, with their names and content unchanged.
+- So a pinned Deployment runs its release again, and a rollback finds its
+  history.
+- A release the backup doesn't hold, such as one from before a backup format
+  that saves releases, leaves its Deployment waiting with the release named.
+  The review lists such Deployments.
 
 ### 12. Status, alerts and permissions
 

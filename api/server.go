@@ -779,10 +779,11 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		db: db, pause: opts.pause,
 		approvals:   approvals,
 		nodes:       sqlite.NewStore[resource.NodeSpec, resource.NodeStatus](db, resource.KindNode),
-		volumes:     sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
+		volumes:     sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume).SetBus(bus),
 		points:      sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint),
 		components:  sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
 		deployments: sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment),
+		builds:      sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](db, resource.KindBuild),
 		now:         time.Now,
 	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.

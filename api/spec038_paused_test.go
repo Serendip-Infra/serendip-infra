@@ -102,6 +102,11 @@ type restoredWorld struct {
 	at    time.Time
 }
 
+const (
+	restoredCommit = "0123456789abcdef0123456789abcdef01234567"
+	restoredImage  = "localhost:5000/serendip/cmp-w:0123456789ab"
+)
+
 func newRestoredWorld(t *testing.T) *restoredWorld {
 	t.Helper()
 	pause := reconcile.NewPause(true)
@@ -153,7 +158,7 @@ func newRestoredWorld(t *testing.T) *restoredWorld {
 	for i, name := range []string{"old", "new"} {
 		done := w.at.Add(time.Duration(i-2) * time.Hour)
 		p, err := points.Create(ctx, resource.RecoveryPoint{Metadata: resource.Metadata{Name: "rp-" + name}, Spec: resource.RecoveryPointSpec{Volume: w.ids["vol/backed"]},
-			Status: resource.RecoveryPointStatus{Phase: resource.RecoveryPointSucceeded, FinishedAt: &done}})
+			Status: resource.RecoveryPointStatus{Phase: resource.RecoveryPointSucceeded, Snapshot: "s-" + name, FinishedAt: &done}})
 		must("rp/"+name, p.Metadata.ID, err)
 	}
 	p, err := points.Create(ctx, resource.RecoveryPoint{Metadata: resource.Metadata{Name: "rp-ended"}, Spec: resource.RecoveryPointSpec{Volume: w.ids["vol/backed"]},
@@ -163,9 +168,18 @@ func newRestoredWorld(t *testing.T) *restoredWorld {
 	c, err := components.Get(ctx, w.id["web"])
 	if err == nil {
 		c.Spec.Source = &resource.ComponentSource{Repository: "https://git.example.com/web.git", Branch: "main"}
+		c.Status.Image = restoredImage
 		_, err = components.Update(ctx, c)
 	}
 	must("component", c.Metadata.ID, err)
+	// The build that made the image the Component runs.
+	builds := sqlite.NewStore[resource.BuildSpec, resource.BuildStatus](w.db, resource.KindBuild)
+	b, err := builds.Create(ctx, resource.Build{Metadata: resource.Metadata{Name: "b1", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindComponent, ID: w.id["web"]}}}})
+	if err == nil {
+		b.Status = resource.BuildStatus{Phase: resource.BuildSucceeded, Commit: restoredCommit, Image: restoredImage, FinishedAt: w.at}
+		_, err = builds.Update(ctx, b)
+	}
+	must("build", b.Metadata.ID, err)
 	d, err := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](w.db, resource.KindDeployment).Create(ctx,
 		resource.Deployment{Metadata: resource.Metadata{Name: "web-prod"}, Spec: resource.DeploymentSpec{Component: w.id["web"]},
 			Status: resource.DeploymentStatus{Release: "web-abc123"}})
@@ -273,6 +287,24 @@ func TestSpec038_ReviewAndResume(t *testing.T) {
 	if err := w.db.QueryRow(`SELECT count(*) FROM audit_log WHERE kind = 'PlatformRecoveryPoint' AND resource_id = '01prp' AND actor = 'person:owner'
 		AND json_extract(after, '$.platformRestore.resumedBy') = 'person:owner'`).Scan(&rows); err != nil || rows != 1 {
 		t.Fatalf("the resume's audit rows: %d %v", rows, err)
+	}
+	// The choices are in the Volumes, written by the person who resumed,
+	// and the image the source Component ran is to be looked for.
+	vols := sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](w.db, resource.KindVolume)
+	bv, err := vols.Get(context.Background(), backed)
+	if c := bv.Status.Resume; err != nil || c == nil || c.Choice != resource.VolumeRestoreBackup || c.RecoveryPoint != w.ids["rp/old"] || c.By.Actor != "person:owner" {
+		t.Errorf("the backed volume after the resume: %+v %v", bv.Status, err)
+	}
+	ev, err := vols.Get(context.Background(), bare)
+	if c := ev.Status.Resume; err != nil || c == nil || c.Choice != resource.VolumeStartEmpty {
+		t.Errorf("the empty volume after the resume: %+v %v", ev.Status, err)
+	}
+	if err := w.db.QueryRow(`SELECT count(*) FROM audit_log WHERE kind = 'Volume' AND actor = 'person:owner' AND resource_id IN (?, ?)`, backed, bare).Scan(&rows); err != nil || rows != 2 {
+		t.Errorf("the volumes' audit rows: %d %v", rows, err)
+	}
+	wantImage := resource.RestoreImage{Component: w.id["web"], Image: restoredImage, Commit: restoredCommit, State: resource.ImageChecking, Since: r.ResumedAt.UTC()}
+	if len(r.Images) != 1 || r.Images[0] != wantImage {
+		t.Errorf("images after the resume: %+v, want %+v", r.Images, wantImage)
 	}
 	// Once only, and the review's writes end with it.
 	ok["version"] = v.Version

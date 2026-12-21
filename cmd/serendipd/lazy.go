@@ -782,6 +782,21 @@ func (l *lazyBuilds) HeadCommit(ctx context.Context, src resource.ComponentSourc
 	return p.HeadCommit(ctx, src, cred)
 }
 
+var _ reconcile.ImageChecker = (*lazyBuilds)(nil)
+
+// ImageExists asks the build package; one that can't say takes every
+// image as gone, so it's built again (spec 038).
+func (l *lazyBuilds) ImageExists(ctx context.Context, image string) (bool, error) {
+	p, err := l.get()
+	if err != nil {
+		return false, err
+	}
+	if c, ok := p.(reconcile.ImageChecker); ok {
+		return c.ImageExists(ctx, image)
+	}
+	return false, nil
+}
+
 // lazyObservability is the observability capability (spec 023), set while
 // the observability package reports Ready and cleared when it stops, so
 // reads answer ErrProviderNotReady rather than reach a plane that isn't

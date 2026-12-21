@@ -89,7 +89,9 @@
     goes in `pausedReads`; nothing else does, and the review's own routes
     are the only writes there. Each refusal is audited. Sign-in still
     records principals seen (`recordSeen`) while paused: people must sign
-    in to review, and it acts on no app.
+    in to review, and it acts on no app. The resume writes each Volume's
+    choice (noted only, `reconcile.NoteResumeChoice`) and the images to look
+    for in its own transaction (`sqlite.ResumePlatformRestore`'s `also`).
   - Unsilencing and similar undo actions are POSTs, never DELETE routes:
     every DELETE is a delete with an Approval.
   - Agents (spec 018): `core/policy` denies them access management and

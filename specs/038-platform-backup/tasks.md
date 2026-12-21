@@ -486,6 +486,60 @@ pass).
   one left for later and one built from source each end as chosen. A source
   that's gone is named.
 
+**Done as** (2026-12-21, a throwaway kind cluster, `serendip-t038p`, deleted
+after; restored from a backup `testdata/t014-source.py` made on a copy of
+`serendip-t018`'s store): `core/reconcile/restoredvolumes.go` and
+`restoredimages.go`, the resume in `api/platformrestore.go`, the store's
+`RestoredImages` and an atomic `ResumePlatformRestore`, and
+`(*Builds).ImageExists` in `providers/build/openchoreo/registry.go`. Unit
+tests are in `core/reconcile/restoredvolumes_test.go`, `restoredimages_test.go`,
+`api/spec038_paused_test.go`, the store's `TestRestoredImages` and
+`registry_test.go`. The live check is `testdata/t014-live.py`; the logs are
+`t014-source.txt` and `t014-live.txt` (all pass).
+- **Volumes:** the resume writes each Volume's choice (`status.resume`), in
+  the same transaction, audited as the person. The Volume's reconciler
+  carries it out only once it has seen the storage is gone. Storage that came
+  back with the cluster keeps its data and the choice is dropped, so nothing
+  is replaced without an Approval. An app waits while a choice is pending.
+- **Images:** the resume lists each source Component with a Deployment, at
+  the commit of its newest good Build of that image. The registry is asked;
+  a missing image is built again at that commit as `system:auto-build`, and
+  its Deployments are applied only after. A failed rebuild marks it `Lost`
+  and names the repository, branch and commit in the review and in the
+  Component's `Built` condition. The registry not answering yet is a quiet
+  wait.
+- **Live:** vol-restore restored its backup (file checksum as at the source,
+  Ready at +71 s). vol-empty ran on new, empty storage (+60 s). vol-later
+  waited `DataMissing` with no storage made. A resume without vol-empty's
+  choice was refused, naming it. `t014-pub`'s image was gone and built again
+  at the same commit (+751 s); both its Deployments were held until then.
+  `t014-priv`'s seeded, missing commit failed to build and was named.
+- **Found live, now T014a:** OpenChoreo's releases live only in the cluster.
+  A Deployment pinned to a release can't run after a restore, and an
+  unpinned one runs under a new release name (RP-278, plan decision 13).
+  The live check expects that until T014a.
+- **Found live and fixed:** a missing place with a recorded claim read
+  `Pending`, so a "later" app was deployed on empty storage; it now reads
+  `DataMissing`.
+- **Found in review and fixed:** a nil map in the image cache, adopting a
+  rebuild by name without its commit, a registry not answering read as
+  missing, a URL's query in a message, and the resume clearing a Volume's
+  storage without seeing it was gone.
+- **Left as is, by design:** an image's state changes aren't audited
+  (RP-277); a source app waits for its image, and some are built again
+  (RP-276).
+
+## T014a: Releases come back with the backup
+
+- **Do:** plan decision 13. Added 2026-12-21, after T014's live check found
+  pinned Deployments can't run after a restore (RP-278).
+- **Files:** `core/reconcile/`, `providers/backup/restic/`,
+  `providers/application/openchoreo/`, `cmd/serendipd/`, `api/`.
+- **Verify:** on kind, after a restore and resume, a Deployment pinned to an
+  old release runs it under the same name, and the Component's releases list
+  is the source's. A Deployment whose release isn't in the backup waits,
+  naming it, and the review lists it.
+
 ## T015: The old install steps back
 
 - **Do:** plan decision 7 for platform and apps' backups and deletes.

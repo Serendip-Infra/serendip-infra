@@ -1,0 +1,106 @@
+13:50:36 delete vol-restore's deployment: 0 Recorded as approval 01a297b0-311a-7e49-a899-0fbf6481a139.
+13:50:36 delete vol-empty's deployment: 0 Recorded as approval 01a297b0-3140-7a79-87b4-0f5dd340aa28.
+13:50:36 delete vol-later's deployment: 0 Recorded as approval 01a297b0-315e-7d49-99ce-af5594d1e4f4.
+13:50:36 delete the Project: 0 Done.
+Recorded as approval 01a297b0-31de-78e6-83a3-4847473e4aaf.
+13:50:36 $ serendip platform-backup policy delete -> 5
+13:50:36     serendip: not found: there's no platform backup policy; save one first
+13:50:36 delete the vault: 0 Done.
+Recorded as approval 01a297b0-3275-779a-b157-a7b62dd7a600.
+13:50:36 FAIL no volume of the run is left on the dev cluster  ['vol-01a297ac-bffb-77a5-be1e-191e9610e49a-0', 'vol-01a297ac-c06e-7eab-84ad-7a54c95824d5-0', 'vol-01a297ac-c1ba-7edf-a611-0e858e1386bc-0']
+13:50:37 FAILED: ['no volume of the run is left on the dev cluster']
+13:51:28 delete vol-restore's deployment: 5 serendip: resource not found: store: resource not found
+13:51:28 delete vol-empty's deployment: 5 serendip: resource not found: store: resource not found
+13:51:28 delete vol-later's deployment: 5 serendip: resource not found: store: resource not found
+13:51:28 delete the Project: 5 serendip: resource not found: store: resource not found
+13:51:28 $ serendip platform-backup policy delete -> 5
+13:51:28     serendip: not found: there's no platform backup policy; save one first
+13:51:28 delete the vault: 5 serendip: resource not found: store: resource not found
+13:51:29 PASS no volume of the run is left on the dev cluster  []
+13:51:29 ALL PASS
+13:53:10 vol-restore: volume 01a297b2-4b99-746a-a2e7-b29339aba222, claim vol-01a297b2-4b99-746a-a2e7-b29339aba222-0 in dp-openchoreo-co-app-1538e15df-env-6ef6c94c-30b25569, payload 12bd591fd7c407cb
+13:53:11 vol-empty: volume 01a297b2-4b31-78b2-943c-a8ba3b7968d0, claim vol-01a297b2-4b31-78b2-943c-a8ba3b7968d0-0 in dp-openchoreo-co-app-1538e15df-env-6ef6c94c-30b25569, payload fd93582f7cb9031c
+13:53:12 vol-later: volume 01a297b2-4c20-7eb3-925f-80ee645a51e9, claim vol-01a297b2-4c20-7eb3-925f-80ee645a51e9-0 in dp-openchoreo-co-app-1538e15df-env-6ef6c94c-30b25569, payload 1d621b4f17fde783
+13:53:36 PASS vol-restore's backup succeeds  Succeeded
+13:53:54 PASS vol-later's backup succeeds  Succeeded
+13:53:54 $ serendip platform-backup policy set --policy @D:\t038\state-t014-ad83f4\policy.json -> 0
+13:53:54     {
+13:53:54       "metadata": {
+13:53:54         "id": "01a297b3-3844-728c-88bd-a138eeade094",
+13:53:54         "name": "platform",
+13:53:54         "kind": "PlatformBackupPolicy",
+13:53:54         "relationships": [
+13:53:54           {
+13:53:54             "type": "depends-on",
+13:53:54             "targetKind": "BackupVault",
+13:53:54             "targetId": "01a297b2-4128-7303-a8bb-629090cf3302"
+13:53:54           }
+13:53:54         ],
+13:53:54 $ serendip platform-backup kit create -> 0
+13:53:54     # Serendip recovery kit
+13:53:54     #
+13:53:54     # With this kit and access to the vault, anyone can read every Secret,
+13:53:54     # sign-in and setting in this install's platform backups. Keep it offline
+13:53:54     # and apart from the machine, as you would the vault's encryption key.
+13:53:54     # A restore needs all of it: "serendipd restore --kit <this file>".
+13:53:54     
+13:53:54     format: 1
+13:53:54     install: ae3ee439baf5b603190f8b5a734b740c
+13:53:54     endpoint: http://192.168.56.1:3900
+13:53:54     bucket: t038
+13:53:54     prefix: t014-ad83f4
+13:53:54 $ serendip platform-backup kit confirm --lastCharacters ZB2G-P35W -> 0
+13:53:54     {
+13:53:54       "metadata": {
+13:53:54         "id": "01a297b3-3844-728c-88bd-a138eeade094",
+13:53:54         "name": "platform",
+13:53:54         "kind": "PlatformBackupPolicy",
+13:53:54         "relationships": [
+13:53:54           {
+13:53:54             "type": "depends-on",
+13:53:54             "targetKind": "BackupVault",
+13:53:54             "targetId": "01a297b2-4128-7303-a8bb-629090cf3302"
+13:53:54           }
+13:53:54         ],
+13:53:54 $ serendip platform-backup run --json -> 0
+13:53:54     {
+13:53:54       "metadata": {
+13:53:54         "id": "01a297b3-38cd-7447-8399-a6ac751eabce",
+13:53:54         "name": "platform-20261221-082354",
+13:53:54         "kind": "PlatformRecoveryPoint",
+13:53:54         "relationships": [
+13:53:54           {
+13:53:54             "type": "depends-on",
+13:53:54             "targetKind": "BackupVault",
+13:53:54             "targetId": "01a297b2-4128-7303-a8bb-629090cf3302"
+13:53:54           }
+13:53:54         ],
+13:54:35 PASS the platform backup succeeds  every part is in the vault
+13:54:35 facts in D:\t038\t014-facts.json
+13:54:35 ALL PASS
+14:56:26 delete vol-restore's deployment: 0 Recorded as approval 01a297ec-76a3-7d9a-a647-d76bc4e98fa9.
+14:56:26 delete vol-empty's deployment: 0 Recorded as approval 01a297ec-76d7-7c62-872e-1a08f076eeb1.
+14:56:26 delete vol-later's deployment: 0 Recorded as approval 01a297ec-7715-71c7-b22e-27f250796fdc.
+14:56:26 delete the Project: 0 Done.
+Recorded as approval 01a297ec-77bb-7c6b-a38e-df7e9b99decd.
+14:56:26 $ serendip platform-backup policy delete -> 0
+14:56:26     Done.
+14:56:26     Recorded as approval 01a297ec-7838-792c-a7e0-a57539cdfdd8.
+14:56:26 $ serendip platform-backup delete 01a297b3-38cd-7447-8399-a6ac751eabce -> 0
+14:56:26     Done.
+14:56:26     Recorded as approval 01a297ec-787a-750f-980e-9bb41c56fe2b.
+14:56:26 delete the vault: 6 serendip: resource in use: store: resource is in use: 1 backups are still being deleted from the vault; try again when that's done
+14:57:27 PASS no platform object of the run is left on the dev cluster  []
+14:57:27 PASS no volume of the run is left on the dev cluster  []
+14:57:28 ALL PASS
+14:58:24 delete vol-restore's deployment: 5 serendip: resource not found: store: resource not found
+14:58:24 delete vol-empty's deployment: 5 serendip: resource not found: store: resource not found
+14:58:24 delete vol-later's deployment: 5 serendip: resource not found: store: resource not found
+14:58:24 delete the Project: 5 serendip: resource not found: store: resource not found
+14:58:24 $ serendip platform-backup policy delete -> 5
+14:58:24     serendip: not found: there's no platform backup policy; save one first
+14:58:24 delete the vault: 0 Done.
+Recorded as approval 01a297ee-44a7-7c68-a0aa-1d3efb6e1204.
+14:58:57 PASS no platform object of the run is left on the dev cluster  []
+14:58:57 PASS no volume of the run is left on the dev cluster  []
+14:58:57 ALL PASS

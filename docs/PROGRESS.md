@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-21 (spec 038: T001 to T013 are done)
+Last updated: 2026-12-21 (spec 038: T001 to T014 are done, T014a next)
 
 ## Current phase
 
@@ -44,12 +44,19 @@ restored store start paused: the API refuses every write (409, audited), the
 loops wait, and `GET /v1/platform/restore` is the review; a person resumes
 (`serendip platform-restore resume --version N`). Run live (`t013-live.py`,
 all pass: 30 minutes paused unchanged; after the resume a held delete, a
-missed schedule and retention ran). **Next: T014** (apps after a resume: the
-volumes' choices are only recorded today, and images built again).
+missed schedule and retention ran). T014 (#590 closed) carries out each
+Volume's choice at the resume (restore, empty or later, only once the
+storage is seen gone) and builds a source app's missing image again at the
+same commit before its apps run; a source that's gone is named. Run live
+(`t014-source.py` then `t014-live.py`, all pass). **It found a gap, now
+T014a (approved 2026-12-21):** OpenChoreo's releases live only in the
+cluster, so after a restore a pinned Deployment can't run and an unpinned
+one gets a new release name (RP-278, plan decision 13). **Next: T014a**,
+backing the releases up and applying them before the resume; then T015.
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
-  `t007-live.py`, `t008-live.py`, `t010-live.py`, `t012-live.py` and `t013-live.py` run `serendipd` on a copy of the dev store, so stop the dev
+  `t007-live.py`, `t008-live.py`, `t010-live.py`, `t012-live.py`, `t013-live.py` and `t014-source.py` run `serendipd` on a copy of the dev store, so stop the dev
   one first (ask the user). `t012-live.py` also needs the three builds in
   `D:\t012\live` (made with `go build -overlay`, see its docstring). Its S3 store is the container `t038-garage` (throwaway keys in
   `D:\t038\garage`, reached by pods and this machine at `192.168.56.1:3900`).

@@ -71,6 +71,12 @@ func BeginRestore(vol *resource.Volume, point resource.RecoveryPoint, approval s
 	if vol.Metadata.ID == "" {
 		vol.Metadata.ID = id.New() // a new Volume's: its storage is named after it
 	}
+	if c := findCondition(vol.Status.Conditions, conditionBound); c != nil && c.Reason == ReasonDataMissing {
+		// Its storage is gone (after a platform restore, its app may never
+		// have run on this cluster): it's filled as a new Volume's, so the
+		// app is deployed and waits for it, not for what's gone.
+		dropLostStorage(vol)
+	}
 	// Never the first storage's number: a pod deployed before the Volume has
 	// any names that one, and would start on it half filled.
 	n := max(claimNumber(vol.Status.Claim), 0)

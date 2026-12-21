@@ -37,6 +37,10 @@
   The platform services' setup and repairs run while paused (they act on
   the platform's own components, never an app's). A new loop that acts on
   apps, sends, or writes the store waits for the resume too.
+  After the resume (T014): a Volume's choice is only noted
+  (`Status.Resume`); `resumeStep` carries it out once it has seen the
+  storage is gone, and keeps storage that came back. A source Component's
+  apps wait on `RestoredImages` until its image is found or built again.
 - Reuse `core/graph.ResourceRef` (Kind, ID) as the kind-agnostic resource
   identifier — do not invent a second one.
 - No vendor product names in identifiers/comments-as-behavior (constitution

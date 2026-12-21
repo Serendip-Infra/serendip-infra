@@ -1,0 +1,156 @@
+14:01:42 === stage cluster
+14:02:30 cluster serendip-t038p made from kindest/node:v1.34.0
+14:03:09 === stage restore
+14:04:57    | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t014-ad83f4, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+14:04:57    |    Platform backups, newest first:
+14:04:57    |    * 01a297b3-38cd-7447-8399-a6ac751eabce  2026-12-21T08:24:16Z
+14:04:57    | 
+14:04:57    |    The backup to restore: 01a297b3-38cd-7447-8399-a6ac751eabce, made 2026-12-21T08:24:16Z
+14:04:57    |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+14:04:57    |    It holds: AIConnection 1, AISettings 1, Alert 33, AlertRule 7, Application 5, Approval 233, BackupVault 1, Build 14, Component 15, Deployment 13, Environment 9, Incident 37, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 40, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 5, ProviderInstance 5, RecoveryPoint 2, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1, Volume 3
+14:04:57    |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+14:04:57    | 2. Checking that it can be restored here ...
+14:04:57    |    It can.
+14:04:57    | 4. Fetch the store, keys and settings, and check every checksum ...
+14:04:57    |    4 files, each matching the manifest
+14:04:57    | 5. Fill the Secrets service's volume and write its keys ...
+14:04:57    |    7 files, each matching the manifest
+14:04:57    |    the Secrets service's keys are at D:\t014\state\openbao-init.json
+14:04:57    | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+14:04:57    |    20 files, each matching the manifest
+14:04:57    | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped ...
+14:04:57    |    schema 16 to 16, new install ae9a218421d3609ecf668c5801c8d855; changed: platformBackups 1
+14:04:57    | 8a. Take the vault's mark for the new install ...
+14:04:57    | 8b. Move the store into place ...
+14:04:57    |    the backup's settings are in D:\t014\state\restored-settings.env
+14:04:57    |      SERENDIP_ADDR: in the backup, not set here
+14:04:57    |      SERENDIP_API_KEYS: in the backup, not set here
+14:04:57    |      SERENDIP_DB_PATH: in the backup, not set here
+14:04:57    |      SERENDIP_KUBECONFIG: in the backup, not set here
+14:04:57    |      SERENDIP_OPENBAO_CREDENTIALS_PATH: in the backup, not set here
+14:04:57    | 
+14:04:57    | Restored platform backup 01a297b3-38cd-7447-8399-a6ac751eabce as install ae9a218421d3609ecf668c5801c8d855.
+14:04:57    | Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.
+14:04:57    | Next: set serendipd's settings (see D:\t014\state\restored-settings.env), start serendipd, sign in, and review the restore.
+14:04:57 PASS the restore finished (108 s, exit 0)
+14:04:57 PASS the store is paused (1)
+14:04:57 === stage seed
+14:04:57 PASS seed: t014-priv's only good build is the one changed ([])
+14:04:57 seeded (written into the restored store): build 01a1bfad-841c-7738-95fc-dd82c3da8dbf of t014-priv says it built commit 00000000000000000000000000000000deaddead, not aa7296b2dbb7, a commit the repository doesn't have
+14:04:57 failures: none
+14:05:02 === stage start
+14:05:08 PASS serendipd says it started paused 
+14:08:35 the platform services are ready 212 s after the start, while paused
+14:08:35 === stage review
+14:08:35 PASS the review answers, paused 
+14:08:35 PASS the review lists vol-restore with its backup as the default ({'id': '01a297b2-4b99-746a-a2e7-b29339aba222', 'name': 'vol-restore-data', 'component': '01a297b2-425c-791d-afd9-aee0fe345338', 'environment': '01a297b2-4209-7703-858d-ff9c33a0c095', 'lastBackup': {'id': '01a297b2-9236-7124-a886-e38d9cd4be2f', 'finishedAt': '2026-12-21T08:23:28.5227351Z'}, 'default': 'restore'})
+14:08:35 PASS ...vol-later too ({'id': '01a297b2-4c20-7eb3-925f-80ee645a51e9', 'name': 'vol-later-data', 'component': '01a297b2-4320-71b1-b39e-e828157f8764', 'environment': '01a297b2-4209-7703-858d-ff9c33a0c095', 'lastBackup': {'id': '01a297b2-f104-764b-82c6-15e1665ffce2', 'finishedAt': '2026-12-21T08:23:48.298432Z'}, 'default': 'restore'})
+14:08:35 PASS ...and vol-empty with no backup and no default ({'id': '01a297b2-4b31-78b2-943c-a8ba3b7968d0', 'name': 'vol-empty-data', 'component': '01a297b2-42c0-75fe-8132-7fe534b5706e', 'environment': '01a297b2-4209-7703-858d-ff9c33a0c095'})
+14:08:35 PASS the review lists the apps built from source (['01a1bf9c-74cd-79ee-a1fa-df07e3b57e63', '01a1bfad-8418-7ca5-ac32-37e8728e0451'])
+14:08:49 === stage review
+14:08:49 PASS the review answers, paused 
+14:08:49 PASS the review lists vol-restore with its backup as the default ({'id': '01a297b2-4b99-746a-a2e7-b29339aba222', 'name': 'vol-restore-data', 'component': '01a297b2-425c-791d-afd9-aee0fe345338', 'environment': '01a297b2-4209-7703-858d-ff9c33a0c095', 'lastBackup': {'id': '01a297b2-9236-7124-a886-e38d9cd4be2f', 'finishedAt': '2026-12-21T08:23:28.5227351Z'}, 'default': 'restore'})
+14:08:49 PASS ...vol-later too ({'id': '01a297b2-4c20-7eb3-925f-80ee645a51e9', 'name': 'vol-later-data', 'component': '01a297b2-4320-71b1-b39e-e828157f8764', 'environment': '01a297b2-4209-7703-858d-ff9c33a0c095', 'lastBackup': {'id': '01a297b2-f104-764b-82c6-15e1665ffce2', 'finishedAt': '2026-12-21T08:23:48.298432Z'}, 'default': 'restore'})
+14:08:49 PASS ...and vol-empty with no backup and no default ({'id': '01a297b2-4b31-78b2-943c-a8ba3b7968d0', 'name': 'vol-empty-data', 'component': '01a297b2-42c0-75fe-8132-7fe534b5706e', 'environment': '01a297b2-4209-7703-858d-ff9c33a0c095'})
+14:08:49 PASS the review lists the apps built from source (['01a1bf9c-74cd-79ee-a1fa-df07e3b57e63', '01a1bfad-8418-7ca5-ac32-37e8728e0451'])
+14:08:49 PASS a resume without vol-empty's choice is refused, naming it ((400, '{\'title\': \'validation failed\', \'status\': 400, \'detail\': \'volumes 01a297b2-4b31-78b2-943c-a8ba3b7968d0 have no backup: choose "empty" or "later" for each\', \'instance\': \'01a297c0-e0cf-7cfe-8598-db131036'))
+14:08:49 === stage resume
+14:08:49 PASS the resume answers ((200, "{'paused': False, 'version': 2, 'restore': {'recoveryPoint': '01a297b3-38cd-7447-8399-a6ac751eabce', 'backupAt': '2026-12-21T08:24:16.0482502Z', 'fromInstall': 'ae3ee439baf5b603190f8b5a734b740c', 'restoredAt': '2026-12-21T08:34:57.0704131Z', 'resumedAt': '2026-12-21T08:38:49.8138611Z', 'resumedBy': "))
+14:08:49 PASS the resume lists the images to look for, t014-pub's at its commit ({'component': '01a1bf9c-74cd-79ee-a1fa-df07e3b57e63', 'image': 'localhost:5000/serendip/cmp-2abd6ba0c4:23d9050bf200', 'commit': '23d9050bf200c070edd3935e8cffc157b803d4ac', 'since': '2026-12-21T08:38:49.8138611Z', 'state': 'Checking'})
+14:08:49 PASS ...and t014-priv's at the commit seeded ({'component': '01a1bfad-8418-7ca5-ac32-37e8728e0451', 'image': 'localhost:5000/serendip/cmp-d6097b9dc0:aa7296b2dbb7', 'commit': '00000000000000000000000000000000deaddead', 'since': '2026-12-21T08:38:49.8138611Z', 'state': 'Checking'})
+14:08:49 PASS each Volume's choice is written with the resume, audited as the person who resumed ([('01a297b2-4b31-78b2-943c-a8ba3b7968d0',), ('01a297b2-4b99-746a-a2e7-b29339aba222',), ('01a297b2-4c20-7eb3-925f-80ee645a51e9',)])
+14:08:49 === stage apps
+14:08:49    +0s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Checking", null], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Checking", null]}, "01a1bf9f-29c7": ["True", "Deployed"], "01a1bf9f-ca00": ["True", "Deployed"], "01a1bfaf-a078": ["True", "Deployed"], "vol-restore": ["True", "Deployed", "Bound", null], "vol-empty": ["True", "Deployed", "Bound", null], "vol-later": ["True", "Deployed", "Bound", null]}
+14:09:30    +40s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Checking", null], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Checking", null]}, "01a1bf9f-29c7": ["False", "WaitingForComponent"], "01a1bf9f-ca00": ["False", "WaitingForComponent"], "01a1bfaf-a078": ["False", "WaitingForComponent"], "vol-restore": ["False", "Progressing", "Restoring", "Filling"], "vol-empty": ["False", "VolumesPending", "WaitingForFirstUse", null], "vol-later": ["False", "DataMissing", "DataMissing", null]}
+14:09:40    +50s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Checking", null], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Checking", null]}, "01a1bf9f-29c7": ["False", "WaitingForComponent"], "01a1bf9f-ca00": ["False", "WaitingForComponent"], "01a1bfaf-a078": ["False", "WaitingForComponent"], "vol-restore": ["False", "VolumesPending", "Restoring", "Filling"], "vol-empty": ["False", "Progressing", "Bound", null], "vol-later": ["False", "DataMissing", "DataMissing", null]}
+14:09:50    +60s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Checking", null], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Checking", null]}, "01a1bf9f-29c7": ["False", "WaitingForComponent"], "01a1bf9f-ca00": ["False", "WaitingForComponent"], "01a1bfaf-a078": ["False", "WaitingForComponent"], "vol-restore": ["False", "Progressing", "Bound", "Starting"], "vol-empty": ["True", "Deployed", "Bound", null], "vol-later": ["False", "DataMissing", "DataMissing", null]}
+14:10:00    +71s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Checking", null], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Checking", null]}, "01a1bf9f-29c7": ["False", "WaitingForComponent"], "01a1bf9f-ca00": ["False", "WaitingForComponent"], "01a1bfaf-a078": ["False", "WaitingForComponent"], "vol-restore": ["True", "Deployed", "Bound", "Succeeded"], "vol-empty": ["True", "Deployed", "Bound", null], "vol-later": ["False", "DataMissing", "DataMissing", null]}
+14:14:25    +336s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Rebuilding", "01a297c5-ea88-72a5-b5ad-8807ea2bdcbe"], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Rebuilding", "01a297c5-ee28-7021-8935-402fa30878ab"]}, "01a1bf9f-29c7": ["False", "WaitingForComponent"], "01a1bf9f-ca00": ["False", "WaitingForComponent"], "01a1bfaf-a078": ["False", "WaitingForComponent"], "vol-restore": ["True", "Deployed", "Bound", "Succeeded"], "vol-empty": ["True", "Deployed", "Bound", null], "vol-later": ["False", "DataMissing", "DataMissing", null]}
+14:19:53    +663s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Rebuilding", "01a297c5-ea88-72a5-b5ad-8807ea2bdcbe"], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Lost", "01a297c5-ee28-7021-8935-402fa30878ab"]}, "01a1bf9f-29c7": ["False", "WaitingForComponent"], "01a1bf9f-ca00": ["False", "WaitingForComponent"], "01a1bfaf-a078": ["False", "WaitingForComponent"], "vol-restore": ["True", "Deployed", "Bound", "Succeeded"], "vol-empty": ["True", "Deployed", "Bound", null], "vol-later": ["False", "DataMissing", "DataMissing", null]}
+14:21:24    +755s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Rebuilt", "01a297c5-ea88-72a5-b5ad-8807ea2bdcbe"], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Lost", "01a297c5-ee28-7021-8935-402fa30878ab"]}, "01a1bf9f-29c7": ["False", "WaitingForComponent"], "01a1bf9f-ca00": ["False", "WaitingForComponent"], "01a1bfaf-a078": ["False", "WaitingForComponent"], "vol-restore": ["True", "Deployed", "Bound", "Succeeded"], "vol-empty": ["True", "Deployed", "Bound", null], "vol-later": ["False", "DataMissing", "DataMissing", null]}
+14:21:55    +786s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Rebuilt", "01a297c5-ea88-72a5-b5ad-8807ea2bdcbe"], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Lost", "01a297c5-ee28-7021-8935-402fa30878ab"]}, "01a1bf9f-29c7": ["False", "Progressing"], "01a1bf9f-ca00": ["False", "Unsupported"], "01a1bfaf-a078": ["False", "WaitingForComponent"], "vol-restore": ["True", "Deployed", "Bound", "Succeeded"], "vol-empty": ["True", "Deployed", "Bound", null], "vol-later": ["False", "DataMissing", "DataMissing", null]}
+14:22:15    +806s {"images": {"01a1bf9c-74cd-79ee-a1fa-df07e3b57e63": ["Rebuilt", "01a297c5-ea88-72a5-b5ad-8807ea2bdcbe"], "01a1bfad-8418-7ca5-ac32-37e8728e0451": ["Lost", "01a297c5-ee28-7021-8935-402fa30878ab"]}, "01a1bf9f-29c7": ["True", "Deployed"], "01a1bf9f-ca00": ["False", "Unsupported"], "01a1bfaf-a078": ["False", "WaitingForComponent"], "vol-restore": ["True", "Deployed", "Bound", "Succeeded"], "vol-empty": ["True", "Deployed", "Bound", null], "vol-later": ["False", "DataMissing", "DataMissing", null]}
+14:53:50 FAIL the apps end as chosen within 45 minutes (timed out waiting for the apps end as chosen)
+14:53:50 PASS vol-restore: its backup was restored, as asked by the resume ({'phase': 'Succeeded', 'recoveryPoint': '01a297b2-9236-7124-a886-e38d9cd4be2f', 'requestedBy': {'actor': 't014', 'principal': {'type': 'apiKey', 'id': 't014'}}, 'approval': None})
+14:53:51 FAIL vol-restore: the app runs with the backup's file, checksum as at the source 
+14:53:51 PASS vol-empty: the app runs on an empty volume (['.', '..', 'started'])
+14:53:51 PASS vol-empty: no restore was made (None)
+14:53:52 PASS vol-later: its data is missing, and said so (the storage stayed with the cluster lost in the restore, and the data was left for later: restore a backup, or delete the Volume to start empty)
+14:53:52 PASS vol-later: its app waits, saying why ({'type': 'Ready', 'status': 'False', 'reason': 'DataMissing', 'message': 'volume data: the storage stayed with the cluster lost in the restore, and the data was left for later: restore a backup, or delete the Volume to start empty', 'lastTransitionTime': '2026-12-21T14:09:20.2357103+05:30'})
+14:53:52 PASS vol-later: no storage was made for it ([])
+14:53:52 PASS t014-pub: its image was gone, and built again at the same commit (({'component': '01a1bf9c-74cd-79ee-a1fa-df07e3b57e63', 'image': 'localhost:5000/serendip/cmp-2abd6ba0c4:23d9050bf200', 'commit': '23d9050bf200c070edd3935e8cffc157b803d4ac', 'since': '2026-12-21T08:38:49.8138611Z', 'build': '01a297c5-ea88-72a5-b5ad-8807ea2bdcbe', 'state': 'Rebuilt', 'message': 'build 01a297c5-ea88-72a5-b5ad-8807ea2bdcbe made the image again'}, 'Succeeded'))
+14:53:52 PASS t014-pub: Deployment 01a1bf9f-29c7-706f-9615-ba41c54b9213 waited for the build, then ran (held from +40 s, Ready at +806 s, built at +751 s)
+14:53:52 FAIL t014-pub: Deployment 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 waited for the build, then ran (held from +40 s, Ready at +None s, built at +751 s)
+14:53:52 FAIL t014-pub: Deployment 01a1bf9f-29c7-706f-9615-ba41c54b9213 runs again, its release unchanged (('cmp-2abd6ba0c4-dc5e799c42', 'cmp-2abd6ba0c4-5f25884e2b'))
+14:53:52 FAIL t014-pub: Deployment 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 runs again, its release unchanged (('cmp-2abd6ba0c4-f011981342', 'cmp-2abd6ba0c4-f011981342'))
+14:53:52 PASS t014-priv: lost, the review says so (its image didn't come back with the restore, and build 01a297c5-ee28-7021-8935-402fa30878ab of https://github.com/serendipinfra/serendip-t014-private.git (branch main) at commit 00000000000000000000000000000000deaddead didn't make it again (Failed: checkout: main: Error (exit code 128)); its source may be gone: start a new build)
+14:53:52 PASS t014-priv: its Component names the repository and the commit (its image didn't come back with the restore, and build 01a297c5-ee28-7021-8935-402fa30878ab of https://github.com/serendipinfra/serendip-t014-private.git (branch main) at commit 00000000000000000000000000000000deaddead didn't make it again (Failed: checkout: main: Error (exit code 128)); its source may be gone: start a new build)
+14:53:52 PASS t014-priv: Deployment 01a1bfaf-a078-7556-917c-0a8c2c4eb484 waits, not started on a missing image ({'type': 'Ready', 'status': 'False', 'reason': 'WaitingForComponent', 'message': "waiting for Component 01a1bfad-8418-7ca5-ac32-37e8728e0451: it isn't ready (WaitingForBuild)", 'lastTransitionTime': '2026-12-21T14:09:20.2152019+05:30'})
+14:53:52 PASS the CLI's review shows the images (703-858d-ff9c33a0c095",
+      "lastBackup": {
+        "id": "01a297b2-f104-764b-82c6-15e1665ffce2",
+        "finishedAt": "2026-12-21T08:23:48.298432Z"
+      },
+      "default": "restore"
+    }
+  ]
+}
+)
+14:53:52 failures: ['the apps end as chosen within 45 minutes', "vol-restore: the app runs with the backup's file, checksum as at the source", 't014-pub: Deployment 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 waited for the build, then ran', 't014-pub: Deployment 01a1bf9f-29c7-706f-9615-ba41c54b9213 runs again, its release unchanged', 't014-pub: Deployment 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 runs again, its release unchanged']
+14:53:55 === stage verdict
+14:53:55 PASS vol-restore: its backup was restored, as asked by the resume ({'phase': 'Succeeded', 'recoveryPoint': '01a297b2-9236-7124-a886-e38d9cd4be2f', 'requestedBy': {'actor': 't014', 'principal': {'type': 'apiKey', 'id': 't014'}}, 'approval': None})
+14:53:56 FAIL vol-restore: the app runs with the backup's file, checksum as at the source 
+14:53:57 PASS vol-empty: the app runs on an empty volume (['.', '..', 'started'])
+14:53:57 PASS vol-empty: no restore was made (None)
+14:53:57 PASS vol-later: its data is missing, and said so (the storage stayed with the cluster lost in the restore, and the data was left for later: restore a backup, or delete the Volume to start empty)
+14:53:57 PASS vol-later: its app waits, saying why ({'type': 'Ready', 'status': 'False', 'reason': 'DataMissing', 'message': 'volume data: the storage stayed with the cluster lost in the restore, and the data was left for later: restore a backup, or delete the Volume to start empty', 'lastTransitionTime': '2026-12-21T14:09:20.2357103+05:30'})
+14:53:57 PASS vol-later: no storage was made for it ([])
+14:53:57 PASS t014-pub: its image was gone, and built again at the same commit (({'component': '01a1bf9c-74cd-79ee-a1fa-df07e3b57e63', 'image': 'localhost:5000/serendip/cmp-2abd6ba0c4:23d9050bf200', 'commit': '23d9050bf200c070edd3935e8cffc157b803d4ac', 'since': '2026-12-21T08:38:49.8138611Z', 'build': '01a297c5-ea88-72a5-b5ad-8807ea2bdcbe', 'state': 'Rebuilt', 'message': 'build 01a297c5-ea88-72a5-b5ad-8807ea2bdcbe made the image again'}, 'Succeeded'))
+14:53:57 PASS t014-pub: Deployment 01a1bf9f-29c7-706f-9615-ba41c54b9213 was held until the build ended (held from +40 s, applied at +786 s, built at +751 s)
+14:53:57 PASS t014-pub: Deployment 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 was held until the build ended (held from +40 s, applied at +786 s, built at +751 s)
+14:53:57 PASS t014-pub: unpinned Deployment 01a1bf9f-29c7-706f-9615-ba41c54b9213 runs again on the rebuilt image (release cmp-2abd6ba0c4-dc5e799c42, was cmp-2abd6ba0c4-5f25884e2b: a new name (RP-278))
+14:53:57 PASS t014-pub: pinned Deployment 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 waits, its release named (RP-278, T014a) (release "cmp-2abd6ba0c4-f011981342" doesn't exist)
+14:53:57 PASS t014-priv: lost, the review says so (its image didn't come back with the restore, and build 01a297c5-ee28-7021-8935-402fa30878ab of https://github.com/serendipinfra/serendip-t014-private.git (branch main) at commit 00000000000000000000000000000000deaddead didn't make it again (Failed: checkout: main: Error (exit code 128)); its source may be gone: start a new build)
+14:53:57 PASS t014-priv: its Component names the repository and the commit (its image didn't come back with the restore, and build 01a297c5-ee28-7021-8935-402fa30878ab of https://github.com/serendipinfra/serendip-t014-private.git (branch main) at commit 00000000000000000000000000000000deaddead didn't make it again (Failed: checkout: main: Error (exit code 128)); its source may be gone: start a new build)
+14:53:57 PASS t014-priv: Deployment 01a1bfaf-a078-7556-917c-0a8c2c4eb484 waits, not started on a missing image ({'type': 'Ready', 'status': 'False', 'reason': 'WaitingForComponent', 'message': "waiting for Component 01a1bfad-8418-7ca5-ac32-37e8728e0451: it isn't ready (WaitingForBuild)", 'lastTransitionTime': '2026-12-21T14:09:20.2152019+05:30'})
+14:53:57 PASS the CLI's review shows the images (703-858d-ff9c33a0c095",
+      "lastBackup": {
+        "id": "01a297b2-f104-764b-82c6-15e1665ffce2",
+        "finishedAt": "2026-12-21T08:23:48.298432Z"
+      },
+      "default": "restore"
+    }
+  ]
+}
+)
+14:53:57 failures: ["vol-restore: the app runs with the backup's file, checksum as at the source"]
+14:54:05 === stage verdict
+14:54:05 PASS vol-restore: its backup was restored, as asked by the resume ({'phase': 'Succeeded', 'recoveryPoint': '01a297b2-9236-7124-a886-e38d9cd4be2f', 'requestedBy': {'actor': 't014', 'principal': {'type': 'apiKey', 'id': 't014'}}, 'approval': None})
+14:54:06 PASS vol-restore: the app runs with the backup's file, checksum as at the source (12bd591fd7c407cb2311a4d9097b3b4495e592297aa3acb8b2f773411da19f5e  /data/payload)
+14:54:07 PASS vol-empty: the app runs on an empty volume (['.', '..', 'started'])
+14:54:07 PASS vol-empty: no restore was made (None)
+14:54:07 PASS vol-later: its data is missing, and said so (the storage stayed with the cluster lost in the restore, and the data was left for later: restore a backup, or delete the Volume to start empty)
+14:54:07 PASS vol-later: its app waits, saying why ({'type': 'Ready', 'status': 'False', 'reason': 'DataMissing', 'message': 'volume data: the storage stayed with the cluster lost in the restore, and the data was left for later: restore a backup, or delete the Volume to start empty', 'lastTransitionTime': '2026-12-21T14:09:20.2357103+05:30'})
+14:54:07 PASS vol-later: no storage was made for it ([])
+14:54:07 PASS t014-pub: its image was gone, and built again at the same commit (({'component': '01a1bf9c-74cd-79ee-a1fa-df07e3b57e63', 'image': 'localhost:5000/serendip/cmp-2abd6ba0c4:23d9050bf200', 'commit': '23d9050bf200c070edd3935e8cffc157b803d4ac', 'since': '2026-12-21T08:38:49.8138611Z', 'build': '01a297c5-ea88-72a5-b5ad-8807ea2bdcbe', 'state': 'Rebuilt', 'message': 'build 01a297c5-ea88-72a5-b5ad-8807ea2bdcbe made the image again'}, 'Succeeded'))
+14:54:07 PASS t014-pub: Deployment 01a1bf9f-29c7-706f-9615-ba41c54b9213 was held until the build ended (held from +40 s, applied at +786 s, built at +751 s)
+14:54:07 PASS t014-pub: Deployment 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 was held until the build ended (held from +40 s, applied at +786 s, built at +751 s)
+14:54:07 PASS t014-pub: unpinned Deployment 01a1bf9f-29c7-706f-9615-ba41c54b9213 runs again on the rebuilt image (release cmp-2abd6ba0c4-dc5e799c42, was cmp-2abd6ba0c4-5f25884e2b: a new name (RP-278))
+14:54:07 PASS t014-pub: pinned Deployment 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 waits, its release named (RP-278, T014a) (release "cmp-2abd6ba0c4-f011981342" doesn't exist)
+14:54:07 PASS t014-priv: lost, the review says so (its image didn't come back with the restore, and build 01a297c5-ee28-7021-8935-402fa30878ab of https://github.com/serendipinfra/serendip-t014-private.git (branch main) at commit 00000000000000000000000000000000deaddead didn't make it again (Failed: checkout: main: Error (exit code 128)); its source may be gone: start a new build)
+14:54:07 PASS t014-priv: its Component names the repository and the commit (its image didn't come back with the restore, and build 01a297c5-ee28-7021-8935-402fa30878ab of https://github.com/serendipinfra/serendip-t014-private.git (branch main) at commit 00000000000000000000000000000000deaddead didn't make it again (Failed: checkout: main: Error (exit code 128)); its source may be gone: start a new build)
+14:54:07 PASS t014-priv: Deployment 01a1bfaf-a078-7556-917c-0a8c2c4eb484 waits, not started on a missing image ({'type': 'Ready', 'status': 'False', 'reason': 'WaitingForComponent', 'message': "waiting for Component 01a1bfad-8418-7ca5-ac32-37e8728e0451: it isn't ready (WaitingForBuild)", 'lastTransitionTime': '2026-12-21T14:09:20.2152019+05:30'})
+14:54:07 PASS the CLI's review shows the images (703-858d-ff9c33a0c095",
+      "lastBackup": {
+        "id": "01a297b2-f104-764b-82c6-15e1665ffce2",
+        "finishedAt": "2026-12-21T08:23:48.298432Z"
+      },
+      "default": "restore"
+    }
+  ]
+}
+)
+14:54:07 failures: none
+14:54:12 === stage cleanup
+14:54:23 deleted serendip-t038p
+14:54:23 failures: none

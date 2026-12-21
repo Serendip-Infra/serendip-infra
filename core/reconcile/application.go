@@ -167,7 +167,10 @@ type ComponentReconciler struct {
 	// lastPoll is when auto-build last read each Component's branch head.
 	// It's in memory: after a restart each is read once more, early.
 	lastPoll map[string]time.Time
-	now      func() time.Time
+	// restoredImages holds a source Component whose image may not have
+	// come back with a restore (UseRestoredImages; spec 038).
+	restoredImages *RestoredImages
+	now            func() time.Time
 }
 
 func NewComponentReconciler(

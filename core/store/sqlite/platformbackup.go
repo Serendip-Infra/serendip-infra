@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -114,16 +115,28 @@ func SavePlatformRestore(ctx context.Context, db *sql.DB, r resource.PlatformRes
 // reviewed with ResumedAt, ResumedBy and Volumes set: it's written only if
 // the stored one is still paused at r.Version, otherwise it's
 // store.ErrConflict. The resume and its audit row are one transaction, so
-// none goes unrecorded (spec 038 plan decision 11).
-func ResumePlatformRestore(ctx context.Context, db *sql.DB, r resource.PlatformRestore) (resource.PlatformRestore, error) {
+// none goes unrecorded (spec 038 plan decision 11). also, when not nil,
+// writes in the same transaction what the resume decided (the Volumes'
+// choices), through stores on db: its error undoes the resume.
+func ResumePlatformRestore(ctx context.Context, db *sql.DB, r resource.PlatformRestore, also func(store.Tx) error) (resource.PlatformRestore, error) {
 	if r.ResumedAt == nil || r.ResumedBy == "" || r.Version < 1 {
 		return r, errors.New("sqlite: resume platform restore: needs the reviewed version, when and who")
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return r, fmt.Errorf("sqlite: resume platform restore: begin: %w", err)
-	}
-	defer tx.Rollback()
+	err := NewDB(db).Atomically(ctx, func(t store.Tx) error {
+		tx, err := sqliteTx(t, db)
+		if err != nil {
+			return err
+		}
+		r, err = resumeIn(ctx, tx.tx, r)
+		if err == nil && also != nil {
+			err = also(t)
+		}
+		return err
+	})
+	return r, err
+}
+
+func resumeIn(ctx context.Context, tx *sql.Tx, r resource.PlatformRestore) (resource.PlatformRestore, error) {
 	was, err := readRestore(ctx, tx)
 	if err != nil {
 		return r, err
@@ -156,9 +169,6 @@ func ResumePlatformRestore(ctx context.Context, db *sql.DB, r resource.PlatformR
 	}); err != nil {
 		return r, err
 	}
-	if err := tx.Commit(); err != nil {
-		return r, fmt.Errorf("sqlite: resume platform restore: commit: %w", err)
-	}
 	return r, nil
 }
 
@@ -177,6 +187,54 @@ func TouchPlatformRestore(ctx context.Context, db *sql.DB) (int64, error) {
 		return 0, fmt.Errorf("sqlite: touch platform restore: %w", err)
 	}
 	return v, nil
+}
+
+// RestoredImages is reconcile.RestoredImageStore over the store: the
+// Images of the restore this install came from, once it's resumed.
+type RestoredImages struct{ DB *sql.DB }
+
+// RestoredImages answers the resumed restore's Images; none before the
+// resume, or for an install never restored.
+func (s RestoredImages) RestoredImages(ctx context.Context) ([]resource.RestoreImage, error) {
+	r, err := readRestore(ctx, s.DB)
+	if err != nil || r == nil || r.Paused() {
+		return nil, err
+	}
+	return r.Images, nil
+}
+
+// SaveRestoredImage replaces the Image of img's Component. It's how far
+// the image is, as a status is: not audited, while the Build it starts
+// is. The review's version doesn't move: it's resumed already.
+func (s RestoredImages) SaveRestoredImage(ctx context.Context, img resource.RestoreImage) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("sqlite: save restored image: begin: %w", err)
+	}
+	defer tx.Rollback()
+	r, err := readRestore(ctx, tx)
+	if err != nil {
+		return err
+	}
+	i := -1
+	if r != nil && !r.Paused() {
+		i = slices.IndexFunc(r.Images, func(o resource.RestoreImage) bool { return o.Component == img.Component })
+	}
+	if i < 0 {
+		return fmt.Errorf("sqlite: save restored image: component %s: %w", img.Component, store.ErrNotFound)
+	}
+	r.Images[i] = img
+	doc, err := json.Marshal(r)
+	if err != nil {
+		return fmt.Errorf("sqlite: save restored image: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE platform_restore SET restore = ? WHERE id = 1`, doc); err != nil {
+		return fmt.Errorf("sqlite: save restored image: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("sqlite: save restored image: commit: %w", err)
+	}
+	return nil
 }
 
 // VaultMarks is reconcile.VaultMarks over the store.

@@ -99,10 +99,11 @@ type platformRestoreHandler struct {
 	pause       *reconcile.Pause
 	approvals   store.Store[resource.ApprovalSpec, resource.ApprovalStatus]
 	nodes       store.Store[resource.NodeSpec, resource.NodeStatus]
-	volumes     store.Store[resource.VolumeSpec, resource.VolumeStatus]
+	volumes     *sqlite.Store[resource.VolumeSpec, resource.VolumeStatus]
 	points      store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
 	components  store.Store[resource.ComponentSpec, resource.ComponentStatus]
 	deployments store.Store[resource.DeploymentSpec, resource.DeploymentStatus]
+	builds      store.Store[resource.BuildSpec, resource.BuildStatus]
 	now         func() time.Time
 	// mu is held through each write, so a cancel and a resume don't cross.
 	mu sync.Mutex
@@ -430,8 +431,30 @@ func (h *platformRestoreHandler) resume(w http.ResponseWriter, r *http.Request) 
 	}
 	rs := v.Restore
 	at := h.now().UTC()
-	rs.ResumedAt, rs.ResumedBy, rs.Volumes = &at, audit.ActorFrom(ctx), choices
-	if _, err := sqlite.ResumePlatformRestore(ctx, h.db, rs); err != nil {
+	vols, err := h.resumeVolumes(ctx, choices, at)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	images, err := reconcile.PlanRestoredImages(ctx, at, h.components, h.deployments, h.builds)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	rs.ResumedAt, rs.ResumedBy, rs.Volumes, rs.Images = &at, audit.ActorFrom(ctx), choices, images
+	// The Volumes change with the resume, or neither does.
+	_, err = sqlite.ResumePlatformRestore(ctx, h.db, rs, func(tx store.Tx) error {
+		for _, vol := range vols {
+			if _, err := h.volumes.UpdateIn(ctx, tx, vol); err != nil {
+				if errors.Is(err, store.ErrConflict) {
+					err = deployRefuse(http.StatusConflict, "conflict", "volume %s changed meanwhile: read the review again before resuming", vol.Metadata.ID)
+				}
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -494,6 +517,26 @@ func (h *platformRestoreHandler) volumeChoices(ctx context.Context, vols []Revie
 	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("%w: volumes %s have no backup: choose %q or %q for each", resource.ErrValidation, strings.Join(missing, ", "), resource.VolumeStartEmpty, resource.VolumeDecideLater)
+	}
+	return out, nil
+}
+
+// resumeVolumes are the Volumes with their choices noted, read before the
+// resume's transaction opens: it writes them at these versions. Each
+// Volume's reconciler carries its choice out.
+func (h *platformRestoreHandler) resumeVolumes(ctx context.Context, choices []resource.RestoreVolumeChoice, at time.Time) ([]resource.Volume, error) {
+	caller, _ := callerFrom(ctx)
+	by := requesterOf(ctx, caller)
+	out := make([]resource.Volume, 0, len(choices))
+	for _, c := range choices {
+		vol, err := h.volumes.Get(ctx, c.Volume)
+		if err != nil {
+			return nil, err
+		}
+		if err := reconcile.NoteResumeChoice(&vol, c, by, at); err != nil {
+			return nil, err
+		}
+		out = append(out, vol)
 	}
 	return out, nil
 }

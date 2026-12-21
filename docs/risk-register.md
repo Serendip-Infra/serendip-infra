@@ -296,6 +296,9 @@ purpose), **Closed** (fixed).
 | RP-273 | A platform backup's Jobs hold the services' volumes until the upload ends | Availability | Accepted | Spec 038 T006, 2026-12-20 |
 | RP-274 | A restore takes the vault's mark before its store is in place | Availability | Accepted | Spec 038 T012, 2026-12-21 |
 | RP-275 | Paused after a restore still signs people in and repairs the platform | Correctness | Accepted | Spec 038 T013, 2026-12-21 |
+| RP-276 | After a restore, apps built from source wait for their image, and some are built again | Performance | Accepted | Spec 038 T014, 2026-12-21 |
+| RP-277 | An image's progress after a restore isn't audited | Correctness | Accepted | Spec 038 T014, 2026-12-21 |
+| RP-278 | A restore loses the apps' releases, so a pinned Deployment can't run | Availability | Open | Spec 038 T014, 2026-12-21 |
 
 ---
 
@@ -6773,3 +6776,54 @@ The text below is the T013 record.
   a notification channel.
 - **Revisit:** if one of them is found to change what the review shows, or
   if agents need a clear "paused" answer instead of a timeout.
+
+## RP-276 — After a restore, apps built from source wait for their image, and some are built again
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-21 (spec 038 T014).
+- **What:** at the resume each source Component that runs is listed with its
+  image. Until the build package's registry says the image is there, or a
+  Build of the same commit has made it again, the Component has no image and
+  its apps aren't deployed. A registry that can't be asked keeps them
+  waiting, and the Component's Built Condition says so. A Build that fails
+  (the repository or the commit is gone) leaves the apps down, and the
+  Condition names the repository, branch and commit; a later successful
+  Build, of any commit, ends the wait.
+- **Cost:** the time of one Build per source Component before its apps run:
+  177 s for T001's small app on kind. The registry's tag list is read whole,
+  once per image.
+- **Why accepted:** an app deployed before its image is there backs off its
+  pulls, and in T001 came back 240 s after its image did. The plan rejected
+  backing up images (open question 4). A rebuilt image isn't byte for byte
+  the old one, and the review says so.
+- **Revisit:** if Builds after a restore take long enough to matter (many
+  source Components on a small machine), or if a registry outside the
+  cluster is supported.
+
+## RP-277 — An image's progress after a restore isn't audited
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-21 (spec 038 T014).
+- **What:** whether a restored Component's image was found, is being built
+  again, or is lost is kept on the restore's record
+  (`PlatformRestore.Images`), written by the Component's reconciler with no
+  audit row of its own, as a status is.
+- **Why accepted:** the decisions behind it are audited: the resume (by the
+  person, with the list of images to look for) and each Build it starts
+  (`system:auto-build`). The states and their reasons are read in the
+  review's `restore.images` and in each Component's Built Condition.
+- **Revisit:** if anyone needs the transitions' history and not only the
+  current state.
+
+## RP-278 — A restore loses the apps' releases, so a pinned Deployment can't run
+
+- **Kind:** availability. **Status:** Open, 2026-12-21 (spec 038 T014);
+  T014a fixes it.
+- **What:** OpenChoreo's ComponentRelease objects live only in the cluster,
+  and the platform backup doesn't hold them. After a restore onto a new
+  cluster, a Deployment pinned to a release (a promotion or a rollback)
+  stays `Unsupported: release "…" doesn't exist`, and the rollback history
+  is gone. An unpinned Deployment runs, under a new release name, because the
+  content includes the new cluster's component type. Its image is the same.
+- **Found:** T014's live check: `t014-pub`'s pinned Deployment stayed
+  `Unsupported`; its unpinned one went from release `…5f25884e2b` to
+  `…dc5e799c42`.
+- **Fix:** T014a backs the releases up and applies them before the resume.

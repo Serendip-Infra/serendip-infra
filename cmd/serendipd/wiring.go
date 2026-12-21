@@ -666,7 +666,10 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 	apps := sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication).SetBus(bus)
 	components := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).SetBus(bus)
 	engine.Register(resource.KindApplication, reconcile.NewApplicationReconciler(apps, platform), lister(apps, resource.KindApplication))
-	componentReconciler := reconcile.NewComponentReconciler(components, apps, platform)
+	// Spec 038: after a restore, a source Component's apps wait for its
+	// image, which is built again if it didn't come back.
+	restoredImages := reconcile.NewRestoredImages(sqlite.RestoredImages{DB: db})
+	componentReconciler := reconcile.NewComponentReconciler(components, apps, platform).UseRestoredImages(restoredImages)
 	engine.Register(resource.KindComponent, componentReconciler, lister(components, resource.KindComponent))
 	// Spec 022: source Components' images come from Builds, whose
 	// credentials are read through the Secrets capability.
@@ -685,7 +688,8 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		// Spec 032: it starts an app again after the backup that stopped it.
 		UseBackups(sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint), time.Now).
 		// Spec 036: secret files need the secret-files package.
-		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)))
+		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance))).
+		UseRestoredImages(restoredImages)
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
 		// Spec 036: a value that moved without a write through Serendip,

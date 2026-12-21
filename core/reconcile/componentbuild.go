@@ -149,6 +149,9 @@ func (r *ComponentReconciler) source(ctx context.Context, comp resource.Componen
 	} else {
 		delete(r.lastPoll, comp.Metadata.ID)
 	}
+	if err := r.restoredImage(ctx, comp, all, &st); err != nil {
+		return sourceState{}, err
+	}
 	return st, nil
 }
 

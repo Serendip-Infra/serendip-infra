@@ -52,7 +52,10 @@ type DeploymentReconciler struct {
 	volumes store.Store[resource.VolumeSpec, resource.VolumeStatus]
 	// points are the backups that may have an app stopped (UseBackups).
 	points store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
-	now    func() time.Time
+	// restoredImages holds the app of a source Component whose image may
+	// not have come back with a restore (UseRestoredImages; spec 038).
+	restoredImages *RestoredImages
+	now            func() time.Time
 }
 
 func NewDeploymentReconciler(
@@ -188,6 +191,17 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 			why = "it isn't ready (" + c.Reason + ")"
 		}
 		return DeploymentObservation{Reason: ReasonWaitingForComponent, Message: fmt.Sprintf("waiting for Component %s: %s", comp.Metadata.ID, why)}, nil
+	}
+	// After a restore its image may not be there yet. The Component says
+	// so too, once its reconciler has seen it: this holds the app before.
+	if comp.Spec.Source != nil {
+		why, held, err := r.restoredImages.Held(ctx, comp.Metadata.ID)
+		if err != nil {
+			return DeploymentObservation{}, err
+		}
+		if held {
+			return DeploymentObservation{Reason: ReasonWaitingForComponent, Message: fmt.Sprintf("waiting for Component %s: %s", comp.Metadata.ID, why)}, nil
+		}
 	}
 	// A source Component is released with the image its own reconciler
 	// resolved from its builds; it's Ready only once it has one.
