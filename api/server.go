@@ -743,6 +743,15 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		vaults: vaultStore, secrets: secretStore, values: secretReconciler, now: time.Now,
 		projects: sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject),
 	}).Register(apiMux)
+	(&platformBackupsHandler{
+		policies: sqlite.NewStore[resource.PlatformBackupPolicySpec, resource.PlatformBackupPolicyStatus](db, resource.KindPlatformBackupPolicy).
+			SetBus(bus).SetUniqueKey(resource.PlatformBackupPolicyKey),
+		points: sqlite.NewStore[resource.PlatformRecoveryPointSpec, resource.PlatformRecoveryPointStatus](db, resource.KindPlatformRecoveryPoint).
+			SetBus(bus).SetDeleteGuard(sqlite.PlatformRecoveryPointDeleteGuard),
+		backups: recovery, secrets: secretStore, values: secretReconciler,
+		install:      func(ctx context.Context) (string, error) { return sqlite.InstanceID(ctx, db) },
+		recordDenied: recordDeniedIn(db), now: time.Now,
+	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
 	secretsStatusHandler{reporter: opts.secretsStatus, facts: opts.networkFacts}.Register(apiMux)
 	(&secretsSettingsHandler{

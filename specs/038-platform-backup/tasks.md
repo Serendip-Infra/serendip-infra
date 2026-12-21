@@ -226,6 +226,53 @@ condition, and `platformBackup` in `GET /v1/availability`. The live check is
   Contributor at `/` and an AI assistant are refused and audited. A changed
   store key makes the kit out of date.
 
+**Done as** (2026-12-21, unit tests): `api/platformbackups.go`, the kit's text
+in `core/resource/recoverykit.go`, and the actions in `core/policy`. The tests
+are `api/spec038_platformbackup_test.go` and `recoverykit_test.go`.
+- **Routes:** the policy is a singleton at `/v1/platformbackup/policy`, like
+  the heartbeat (GET, PUT, DELETE with an Approval). The kit is `POST
+  …/policy/kit` then `…/policy/confirmkit`. Backups are under
+  `/v1/platformbackup/backups` (ask now, list, get, delete with an Approval).
+  All are decided at `/`.
+- **Actions:** `serendip/platformbackups/policy/*` and
+  `…/recoverypoints/*`. Contributor's NotActions hold back their writes,
+  deletes and actions, but not reads. All but reads are person-only, so an AI
+  assistant is refused (403), not sent for approval.
+- **The kit** is a text file of `name: value` lines that ends with a check
+  code (40 bits of a SHA-256 of the fields). Confirming means typing the code.
+  The kit is made again to compare, so one made before a key changed doesn't
+  confirm. `ParseRecoveryKit` is for T012, and refuses a kit that was changed
+  or copied short. Serendip keeps only when and for whom a kit was shown
+  (`kitShownAt`, `kitShownTo`).
+- **Kit out of date:** `reconcile.KitSourcesNow` is shared by the API and the
+  health. A rotated store key makes the saved kit out of date, and a new kit
+  confirms.
+- **Changing the policy's vault** drops the saved kit, so no backup runs until
+  a kit for the new vault is confirmed.
+- **Pulled forward from T010:** the catalogue's nine operations, their rows in
+  `docs/cli-and-mcp.md`, and the two kinds for `approvals_request`. The parity
+  tests needed them. Reads are on MCP, and the rest are left off with a
+  reason.
+- **Found in review and fixed:**
+  - Making a kit didn't check that the caller may read the vault and the
+    values of its three Secrets. It does now, so an Owner at `/` without a
+    Secrets role is refused (403), as when naming those Secrets in a vault.
+  - A CA certificate pasted with indents, blank lines or CRLF could make a kit
+    whose check code failed at restore time. Its lines are now trimmed, blank
+    ones are dropped, and `Text` reads its own output back before showing it.
+  - Parser errors quoted text from the kit. Now they name only the line.
+  - A status-only write kept a stale spec on a retry. Now it takes the spec
+    from each fresh read.
+- **Left as is, by design:**
+  - The schedule can make a backup between the "one under way" check and the
+    create. The second waits for the first, then runs.
+  - The 8-character confirmation is as weak as the vault key's, and it proves
+    only that the person has the text.
+  - A Secret read that fails is logged with its provider error, as
+    `backupvaults` already does. That error holds no value.
+- **For T010:** `kit create` answers `{policy, kit}`: the CLI should print the
+  kit's text as is, as `backup vault create-key` does with its key.
+
 ## T010: CLI and MCP [P] [A]
 
 - **Do:** `serendip platform-backup …`, and the status for MCP.

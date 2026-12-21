@@ -188,6 +188,10 @@ var nestedPaths = map[resource.Kind]string{
 	resource.KindInvestigation: "incidents/investigations",
 	// A backup is asked for on its Volume and outlives it (spec 032).
 	resource.KindRecoveryPoint: "recoverypoints",
+	// Serendip's own backups (spec 038): the policy is a singleton, and
+	// both share serendip/platformbackups/*.
+	resource.KindPlatformBackupPolicy:  "platformbackups/policy",
+	resource.KindPlatformRecoveryPoint: "platformbackups/recoverypoints",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -196,13 +200,16 @@ var approvableNested = map[resource.Kind]bool{
 	resource.KindTemplateVersion: true,
 	resource.KindIncidentComment: true,
 	resource.KindRecoveryPoint:   true,
+	// DELETE /v1/platformbackup/backups/{id}.
+	resource.KindPlatformRecoveryPoint: true,
 }
 
 // singletonKinds are the kinds with one resource per install, served by
 // targetSingleton routes. They can be named by an approval request, like
 // the kinds in resourcePaths.
 var singletonKinds = map[resource.Kind]bool{
-	resource.KindHeartbeat: true,
+	resource.KindHeartbeat:            true,
+	resource.KindPlatformBackupPolicy: true,
 }
 
 // actionPath is kind's action namespace, from resourcePaths or
@@ -394,6 +401,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, nodeRoutes())
 	maps.Copy(t, backupVaultRoutes())
 	maps.Copy(t, recoveryPointRoutes())
+	maps.Copy(t, platformBackupRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]

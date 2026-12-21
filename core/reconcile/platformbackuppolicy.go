@@ -289,20 +289,11 @@ func (r *PlatformBackupPolicyReconciler) Health(ctx context.Context, p *resource
 	if err != nil {
 		return h, err
 	}
-	written := map[string]time.Time{}
-	for _, id := range vault.Spec.SecretIDs() {
-		sec, err := r.Vaults.Secrets.Get(ctx, id)
-		if errors.Is(err, store.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			return h, err
-		}
-		if t := sec.Status.LastSyncedAt; t != nil {
-			written[id] = t.UTC()
-		}
+	sources, err := KitSourcesNow(ctx, r.Vaults.Secrets, install, vault)
+	if err != nil {
+		return h, err
 	}
-	if !resource.NewKitSources(install, vault, written).Same(p.Status.Kit.From) {
+	if !sources.Same(p.Status.Kit.From) {
 		return bad(ReasonKitOutOfDate, "the vault or one of its keys changed since the recovery kit was saved, so that kit no longer opens the backups: save a new one")
 	}
 	if !p.Spec.IsEnabled() {
@@ -332,6 +323,26 @@ func (r *PlatformBackupPolicyReconciler) Health(ctx context.Context, p *resource
 		return bad(ReasonBackupOverdue, msg)
 	}
 	return h, nil
+}
+
+// KitSourcesNow are the sources a recovery kit made now from vault would
+// have: the time each of its Secrets' values was written, read from the
+// store. A Secret that's gone has none.
+func KitSourcesNow(ctx context.Context, secrets store.Store[resource.SecretSpec, resource.SecretStatus], install string, vault resource.BackupVault) (resource.KitSources, error) {
+	written := map[string]time.Time{}
+	for _, id := range vault.Spec.SecretIDs() {
+		sec, err := secrets.Get(ctx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return resource.KitSources{}, err
+		}
+		if t := sec.Status.LastSyncedAt; t != nil {
+			written[id] = t.UTC()
+		}
+	}
+	return resource.NewKitSources(install, vault, written), nil
 }
 
 // HealthNow is Health as it is now, for the API and the alerts: of the

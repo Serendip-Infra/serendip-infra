@@ -242,6 +242,30 @@ const (
 	ActionVolumesRestore = "serendip/volumes/restore/action"
 )
 
+// Platform backup actions (specs/038-platform-backup plan decision 12), under
+// serendip/platformbackups/* like the API's paths, and decided at "/". All
+// but reading are in Contributor's NotActions, so only an Owner at "/" holds
+// them: a platform backup holds every Secret and sign-in, and making one
+// stops both services. All but reading are person-only too. (Azure: backing
+// up a Key Vault needs its own backup permission, which Contributor on the
+// vault doesn't give.)
+const (
+	ActionPlatformBackupPolicyRead   = "serendip/platformbackups/policy/read"
+	ActionPlatformBackupPolicyWrite  = "serendip/platformbackups/policy/write"
+	ActionPlatformBackupPolicyDelete = "serendip/platformbackups/policy/delete"
+	// ActionPlatformBackupCreateKit makes the recovery kit and shows it
+	// once; ActionPlatformBackupConfirmKit records that it was saved.
+	ActionPlatformBackupCreateKit      = "serendip/platformbackups/policy/createKit/action"
+	ActionPlatformBackupConfirmKit     = "serendip/platformbackups/policy/confirmKit/action"
+	ActionPlatformRecoveryPointsRead   = "serendip/platformbackups/recoverypoints/read"
+	ActionPlatformRecoveryPointsWrite  = "serendip/platformbackups/recoverypoints/write"
+	ActionPlatformRecoveryPointsDelete = "serendip/platformbackups/recoverypoints/delete"
+	// What Contributor's NotActions hold back.
+	actionPlatformBackupsWrite   = "serendip/platformbackups/*/write"
+	actionPlatformBackupsDelete  = "serendip/platformbackups/*/delete"
+	actionPlatformBackupsActions = "serendip/platformbackups/*/action"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -252,13 +276,14 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes, topology plans or backup vaults.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes, topology plans, backup vaults or the platform's own backups.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
 				ActionInsightsSettingsWrite, ActionSecretsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete,
 				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions,
-				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions},
+				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions,
+				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions},
 		}},
 	},
 	ReaderRoleID: {

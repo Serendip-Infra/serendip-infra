@@ -59,6 +59,10 @@ type PlatformBackupPolicyStatus struct {
 	// Kit is the recovery kit a person confirmed they saved. No platform
 	// backup runs before that.
 	Kit *RecoveryKit `json:"kit,omitempty"`
+	// KitShownAt and KitShownTo record the last time a recovery kit was
+	// made and shown, never what was in it.
+	KitShownAt *time.Time `json:"kitShownAt,omitempty"`
+	KitShownTo string     `json:"kitShownTo,omitempty"`
 }
 
 type PlatformBackupPolicy = Resource[PlatformBackupPolicySpec, PlatformBackupPolicyStatus]
