@@ -2,6 +2,7 @@ package resource
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -52,6 +53,9 @@ type PlatformBackupPolicyStatus struct {
 	LastDue           *time.Time `json:"lastDue,omitempty"`
 	LastRecoveryPoint string     `json:"lastRecoveryPoint,omitempty"`
 	NextRun           *time.Time `json:"nextRun,omitempty"`
+	// MissedAt is LastDue when that backup was left out: Serendip wasn't
+	// running then, and it was too late to stop the services for it.
+	MissedAt *time.Time `json:"missedAt,omitempty"`
 	// Kit is the recovery kit a person confirmed they saved. No platform
 	// backup runs before that.
 	Kit *RecoveryKit `json:"kit,omitempty"`
@@ -179,6 +183,10 @@ type PlatformRecoveryPointSpec struct {
 	// Scheduled is true for one the schedule made. Retention only deletes
 	// those.
 	Scheduled bool `json:"scheduled,omitempty"`
+	// Install is the install that asks for it, whose backups the vault
+	// keeps under its ID. Deleting the backup later needs it, also after
+	// a restore has given this store another install's ID.
+	Install string `json:"install,omitempty"`
 }
 
 // PlatformBackupPhase is where a platform backup is.
@@ -279,14 +287,15 @@ func (s PlatformRecoveryPointStatus) Whole() error {
 
 type PlatformRecoveryPoint = Resource[PlatformRecoveryPointSpec, PlatformRecoveryPointStatus]
 
-// NewPlatformRecoveryPoint is a platform backup to vault, asked for at at.
-func NewPlatformRecoveryPoint(vault string, scheduled bool, at time.Time) PlatformRecoveryPoint {
+// NewPlatformRecoveryPoint is a platform backup to vault, asked for by
+// install at at.
+func NewPlatformRecoveryPoint(vault, install string, scheduled bool, at time.Time) PlatformRecoveryPoint {
 	return PlatformRecoveryPoint{
 		Metadata: Metadata{
 			Name: "platform-" + at.UTC().Format("20060102-150405"), Kind: KindPlatformRecoveryPoint,
 			Relationships: []Relationship{{Type: EdgeDependsOn, TargetKind: KindBackupVault, TargetID: vault}},
 		},
-		Spec:   PlatformRecoveryPointSpec{Vault: vault, Scheduled: scheduled},
+		Spec:   PlatformRecoveryPointSpec{Vault: vault, Scheduled: scheduled, Install: install},
 		Status: PlatformRecoveryPointStatus{Phase: PlatformBackupQueued},
 	}
 }
@@ -300,8 +309,14 @@ func ValidatePlatformRecoveryPoint(m Metadata, s PlatformRecoveryPointSpec) erro
 	if !validRefID(s.Vault) {
 		errs = append(errs, FieldError{"vault", "a BackupVault's ID"})
 	}
+	if s.Install != "" && !installRE.MatchString(s.Install) {
+		errs = append(errs, FieldError{"install", "an install's ID: 32 lowercase hexadecimal characters"})
+	}
 	return orNil(errs)
 }
+
+// installRE is what an install's ID looks like.
+var installRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // VaultMark is what this install knows of a vault's owner mark: the note in
 // the vault that says which install makes its platform backups there. An

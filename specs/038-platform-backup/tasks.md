@@ -194,6 +194,30 @@ store outside the cluster): `PlatformRecoveryPointReconciler`, wired in
   `api/availability_handler.go`.
 - **Verify:** criterion 12 live, with "never backed up" shown on a new install.
 
+**Done as** (2026-12-21, on `serendip-t018` with a copy of its store and an S3
+store outside the cluster): `PlatformBackupPolicyReconciler` in
+`core/reconcile/platformbackuppolicy.go`, the `platformBackupHealth` alert
+condition, and `platformBackup` in `GET /v1/availability`. The live check is
+`testdata/t008-live.py`.
+- **A new install** answers "never backed up: there's no platform backup
+  policy".
+- **Keep 3:** four scheduled backups ran at their minute. The fourth deleted the
+  first from the vault, under one Approval decided by policy, with an audit
+  row. The availability answer then gave the newest good backup's time.
+- **A failed backup** showed as `LastBackupFailed` with its reason, and the
+  alert fired 42 s later. The next good one resolved it.
+- **Overdue** is in the unit tests only: a good backup minutes old is never
+  overdue.
+- **Found in review and fixed:** without a schedule, or with a newer failed
+  backup, the health said "good". Now it says when the newest good one was
+  taken and that nothing makes new ones, and a newer failure always shows. A
+  delete from the vault could race a backup that starts later: none starts
+  while one is pending. Retention no longer deletes in a vault another install
+  has taken over.
+- **For T009:** set `PlatformRecoveryPointSpec.Install` on backups asked for
+  by hand: without it a deleted backup stays in its vault. The policy's
+  `Since` is set when it's saved.
+
 ## T009: API, the recovery kit and permissions
 
 - **Do:** the routes, plan decision 6, and the new actions.

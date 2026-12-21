@@ -44,7 +44,7 @@ func TestValidatePlatformBackupPolicy(t *testing.T) {
 }
 
 func TestNewPlatformRecoveryPoint(t *testing.T) {
-	p := resource.NewPlatformRecoveryPoint("v1", true, time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC))
+	p := resource.NewPlatformRecoveryPoint("v1", "0123456789abcdef0123456789abcdef", true, time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC))
 	if err := resource.ValidatePlatformRecoveryPoint(p.Metadata, p.Spec); err != nil {
 		t.Fatal(err)
 	}

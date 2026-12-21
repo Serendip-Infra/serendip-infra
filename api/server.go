@@ -310,6 +310,8 @@ type serverOptions struct {
 	agent        *agentChannel
 	// nodeCluster is the cluster's view for the node routes (spec 031).
 	nodeCluster NodeCluster
+	// platformBackupHealth is how Serendip's own backups are doing (spec 038).
+	platformBackupHealth func(context.Context) (reconcile.PlatformBackupHealth, error)
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -446,7 +448,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	}
 	newInvitationHandler(nodeStores, time.Now, agentAddr).Register(apiMux)
 	(&PlanHandler{NewResourceHandler[resource.TopologyPlanSpec, resource.TopologyPlanStatus](nodeStores.Plans, "topologyplans")}).Register(apiMux)
-	(&AvailabilityHandler{nodes: nodeStores.Nodes, cluster: opts.nodeCluster}).Register(apiMux)
+	(&AvailabilityHandler{nodes: nodeStores.Nodes, cluster: opts.nodeCluster, platformBackup: opts.platformBackupHealth}).Register(apiMux)
 	// The agent channel's routes (spec 031), served on its listener only.
 	opts.agent.register(apiMux)
 	// An Application's createdFrom is the server's (spec 027).

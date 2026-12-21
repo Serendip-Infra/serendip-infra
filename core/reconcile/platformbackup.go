@@ -117,8 +117,12 @@ type PlatformBackupDeps struct {
 	// still being set up.
 	Keepers func() (map[resource.PlatformPart]StateKeeper, error)
 	Host    PlatformHost
-	Enqueue func(graph.ResourceRef)
-	Now     func() time.Time
+	// Unsettled answers the Approvals whose clean-up isn't done. A backup
+	// doesn't start while one deletes a platform backup from a vault. Nil
+	// is none.
+	Unsettled func(context.Context) ([]resource.Approval, error)
+	Enqueue   func(graph.ResourceRef)
+	Now       func() time.Time
 }
 
 // PlatformRecoveryPointReconciler makes each platform backup once (spec 038
@@ -290,6 +294,15 @@ func (b *platformBackup) queued(ctx context.Context) error {
 		begun := o.Status.Phase != "" && o.Status.Phase != resource.PlatformBackupQueued
 		if begun || o.Metadata.ID < b.p.Metadata.ID { // IDs sort by time
 			return b.waiting(ctx, "waiting for another platform backup to end")
+		}
+	}
+	if r.Unsettled != nil {
+		pending, err := r.Unsettled(ctx)
+		if err != nil {
+			return err
+		}
+		if forgetting(pending) {
+			return b.waiting(ctx, "waiting for an older platform backup to be deleted from the vault")
 		}
 	}
 	if saved, err := r.kitSaved(ctx, b.p.Spec.Vault); err != nil {

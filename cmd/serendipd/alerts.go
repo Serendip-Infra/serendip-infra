@@ -67,6 +67,8 @@ func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider
 		Nodes: nodes,
 		// Volumes (spec 032): backupHealth rules read their Conditions.
 		Volumes: sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
+		// Spec 038: platformBackupHealth rules.
+		PlatformBackups: platformBackupHealth(db),
 	}
 	instances := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
 	client := notify.NewClient(notify.Options{})

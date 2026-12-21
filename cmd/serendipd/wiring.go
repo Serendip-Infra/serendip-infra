@@ -468,6 +468,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	// A backup's run goes with its record (spec 032). Removing one reaches
 	// the cluster only, so it needs no way to the vault.
 	cleaners[resource.KindRecoveryPoint] = reconcile.BackupCleanup(restic.NewRunner(client))
+	cleaners[resource.KindPlatformRecoveryPoint] = reconcile.PlatformBackupCleanup(restic.NewRunner(client))
 	// The observability package's removal takes the trace collector with
 	// it, and holds tracing's installs off meanwhile.
 	obsRemoving := new(atomic.Bool)

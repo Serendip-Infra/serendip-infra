@@ -191,8 +191,9 @@ func run() error {
 	if kube != nil {
 		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
 		// A backup deleted by name is deleted from its vault too.
-		forgetBackup, platformBackups := registerBackups(db, dbPath, bus, engine, alerts, kube)
+		forgetBackup, forgetPlatform, platformBackups := registerBackups(db, dbPath, bus, engine, alerts, kube)
 		approvals.UseTargetCleanup(resource.KindRecoveryPoint, forgetBackup)
+		approvals.UseTargetCleanup(resource.KindPlatformRecoveryPoint, forgetPlatform)
 		// However run ends: one under way has services stopped, and writes
 		// the store.
 		defer platformBackups.Close()
@@ -226,6 +227,8 @@ func run() error {
 	// 031): a remove's local volumes, a drain preview's pods, and the
 	// availability report's platform workloads and Component counts
 	// (T023). Without a cluster those are named unknown.
+	// Spec 038: how the platform's own backups are doing.
+	serverOpts = append(serverOpts, api.WithPlatformBackupHealth(platformBackupHealth(db)))
 	serverOpts = append(serverOpts, api.WithNodeCluster(nodeClusterView(nodeStores.Nodes, compute, volumes)))
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))

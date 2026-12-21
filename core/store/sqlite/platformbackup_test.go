@@ -98,7 +98,7 @@ func TestBackupVaultDeleteGuard_Platform(t *testing.T) {
 	if err := guard(); err != nil {
 		t.Errorf("a vault nothing uses = %v", err)
 	}
-	p, err := points.Create(ctx, resource.NewPlatformRecoveryPoint(v.Metadata.ID, false, time.Now()))
+	p, err := points.Create(ctx, resource.NewPlatformRecoveryPoint(v.Metadata.ID, "", false, time.Now()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestPlatformRecoveryPointDeleteGuard(t *testing.T) {
 	ctx := context.Background()
 	_, db := newTestStoreAndDB(t)
 	points := sqlite.NewStore[resource.PlatformRecoveryPointSpec, resource.PlatformRecoveryPointStatus](db, resource.KindPlatformRecoveryPoint)
-	p, err := points.Create(ctx, resource.NewPlatformRecoveryPoint("v", false, time.Now()))
+	p, err := points.Create(ctx, resource.NewPlatformRecoveryPoint("v", "", false, time.Now()))
 	if err != nil {
 		t.Fatal(err)
 	}

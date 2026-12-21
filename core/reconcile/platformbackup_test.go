@@ -269,7 +269,7 @@ func (w *platformWorld) start(f *fuse) {
 
 func (w *platformWorld) ask() string {
 	w.t.Helper()
-	p := resource.NewPlatformRecoveryPoint(w.vault.Metadata.ID, false, w.now)
+	p := resource.NewPlatformRecoveryPoint(w.vault.Metadata.ID, "", false, w.now)
 	p.Metadata.ID = id.New()
 	p.Metadata.Name += "-" + p.Metadata.ID[len(p.Metadata.ID)-6:]
 	p.Status.RequestedBy, p.Status.StopDecision = &resource.ApprovalActor{Actor: "dana"}, "allowed"

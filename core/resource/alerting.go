@@ -103,6 +103,10 @@ const (
 	// ConditionTypeBackupHealth (spec 032) fires while an app's volume has
 	// a failed or overdue backup. It reads Serendip's own records too.
 	ConditionTypeBackupHealth = "backupHealth"
+	// ConditionTypePlatformBackupHealth (spec 038) fires while Serendip's
+	// own backup failed, is overdue, or needs a person. Like nodeHealth it
+	// watches the platform, so it has no owner and no Environment.
+	ConditionTypePlatformBackupHealth = "platformBackupHealth"
 )
 
 // MaxLatencyAboveMs bounds a latency threshold: ten minutes.
@@ -132,6 +136,18 @@ type AlertCondition struct {
 	TraceErrors      *TraceErrorsCondition      `json:"traceErrors,omitempty"`
 	NodeHealth       *NodeHealthCondition       `json:"nodeHealth,omitempty"`
 	BackupHealth     *BackupHealthCondition     `json:"backupHealth,omitempty"`
+	// PlatformBackupHealth has no settings: "{}".
+	PlatformBackupHealth *PlatformBackupHealthCondition `json:"platformBackupHealth,omitempty"`
+}
+
+// PlatformBackupHealthCondition fires while the platform's backups aren't
+// good and on time, as GET /v1/availability says.
+type PlatformBackupHealthCondition struct{}
+
+// PlatformWide reports whether a condition watches the platform, not an
+// app: its rule has no owner and no Environment.
+func (c AlertCondition) PlatformWide() bool {
+	return c.Type == ConditionTypeNodeHealth || c.Type == ConditionTypePlatformBackupHealth
 }
 
 // BackupHealthCondition fires when the last backup of a volume failed, or
@@ -658,13 +674,13 @@ func ValidateHost(field, h string) error {
 func ValidateCondition(c AlertCondition, builtIn bool) error {
 	set := 0
 	for _, p := range []bool{c.Metric != nil, c.Restarts != nil, c.LogMatch != nil, c.PackageDisk != nil,
-		c.RequestErrorRate != nil, c.RequestLatency != nil, c.TraceErrors != nil, c.NodeHealth != nil, c.BackupHealth != nil} {
+		c.RequestErrorRate != nil, c.RequestLatency != nil, c.TraceErrors != nil, c.NodeHealth != nil, c.BackupHealth != nil, c.PlatformBackupHealth != nil} {
 		if p {
 			set++
 		}
 	}
 	if set != 1 {
-		return invalid("condition: set exactly one of metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth, backupHealth or packageDisk, matching condition.type")
+		return invalid("condition: set exactly one of metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth, backupHealth, platformBackupHealth or packageDisk, matching condition.type")
 	}
 	switch c.Type {
 	case ConditionTypeMetric:
@@ -776,22 +792,28 @@ func ValidateCondition(c AlertCondition, builtIn bool) error {
 			return invalid("condition.backupHealth.volume: a volume's name, as its Component declares it")
 		}
 		return nil
+	case ConditionTypePlatformBackupHealth:
+		if c.PlatformBackupHealth == nil {
+			return invalid("condition.platformBackupHealth is required for type platformBackupHealth")
+		}
+		return nil
 	}
-	return invalid("condition.type: metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth or backupHealth")
+	return invalid("condition.type: metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth, backupHealth or platformBackupHealth")
 }
 
 // ValidateAlertRule checks a rule's owner and spec. A rule is owned by
 // one Component or Application; a built-in rule by its ProviderInstance;
-// a nodeHealth rule by nothing (it watches the platform's machines).
+// a nodeHealth or platformBackupHealth rule by nothing (it watches the
+// platform).
 func ValidateAlertRule(m Metadata, s AlertRuleSpec) error {
-	if s.Condition.Type == ConditionTypeNodeHealth {
-		switch {
+	if s.Condition.PlatformWide() {
+		switch t := s.Condition.Type; {
 		case len(m.OwnerRefs) != 0:
-			return invalid("metadata.ownerRefs: a nodeHealth rule watches the platform and has no owner")
+			return invalid("metadata.ownerRefs: a %s rule watches the platform and has no owner", t)
 		case s.EnvironmentID != "":
-			return invalid("environmentId: a nodeHealth rule watches Nodes, not an Environment")
+			return invalid("environmentId: a %s rule watches the platform, not an Environment", t)
 		case s.BuiltIn:
-			return invalid("builtIn: a nodeHealth rule isn't a package's built-in rule")
+			return invalid("builtIn: a %s rule isn't a package's built-in rule", t)
 		}
 	} else if len(m.OwnerRefs) != 1 {
 		return invalid("metadata.ownerRefs: a rule has exactly one owner, its Component or Application")
@@ -804,7 +826,7 @@ func ValidateAlertRule(m Metadata, s AlertRuleSpec) error {
 		}
 	}
 	switch {
-	case s.Condition.Type == ConditionTypeNodeHealth:
+	case s.Condition.PlatformWide():
 		// No Environment, checked above.
 	case s.BuiltIn:
 		if s.EnvironmentID != "" {

@@ -113,12 +113,17 @@ func stateKeepers(kube *kubeWiring) func() (map[resource.PlatformPart]reconcile.
 // registerPlatformBackups wires the backups of Serendip itself (spec 038).
 // The caller closes what it returns before the store.
 func registerPlatformBackups(db *sql.DB, dbPath string, bus event.Bus, engine *reconcile.Engine, access reconcile.VaultAccess,
-	provider reconcile.BackupProvider, kube *kubeWiring) *reconcile.PlatformRecoveryPointReconciler {
+	provider reconcile.BackupProvider, kube *kubeWiring) (reconcile.CleanupFunc, *reconcile.PlatformRecoveryPointReconciler) {
 	points := sqlite.NewStore[resource.PlatformRecoveryPointSpec, resource.PlatformRecoveryPointStatus](db, resource.KindPlatformRecoveryPoint).
 		SetBus(bus).SetDeleteGuard(sqlite.PlatformRecoveryPointDeleteGuard)
+	policies := sqlite.NewStore[resource.PlatformBackupPolicySpec, resource.PlatformBackupPolicyStatus](db, resource.KindPlatformBackupPolicy).SetBus(bus)
+	engine.Register(resource.KindPlatformBackupPolicy, reconcile.NewPlatformBackupPolicyReconciler(reconcile.PlatformBackupPolicyDeps{
+		Policies: policies, Points: points, NewPoints: points, Atomic: sqlite.NewDB(db),
+		Vaults: access, Marks: sqlite.VaultMarks{DB: db}, Now: time.Now,
+	}), lister(policies, resource.KindPlatformBackupPolicy))
 	r := reconcile.NewPlatformRecoveryPointReconciler(reconcile.PlatformBackupDeps{
 		Points:    points,
-		Policies:  sqlite.NewStore[resource.PlatformBackupPolicySpec, resource.PlatformBackupPolicyStatus](db, resource.KindPlatformBackupPolicy),
+		Policies:  policies,
 		Approvals: sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus),
 		Atomic:    sqlite.NewDB(db),
 		Vaults:    access,
@@ -127,9 +132,27 @@ func registerPlatformBackups(db *sql.DB, dbPath string, bus event.Bus, engine *r
 		Keepers:   stateKeepers(kube),
 		Host: platformHost{db: db, dbPath: dbPath, credentialsPath: envOr("SERENDIP_OPENBAO_CREDENTIALS_PATH", defaultOpenBaoCredentialsPath),
 			adminPassword: func(ctx context.Context) ([]byte, error) { return thunderid.AdminPassword(ctx, kube.client) }, environ: os.Environ},
+		Unsettled: func(ctx context.Context) ([]resource.Approval, error) {
+			return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{Unsettled: true})
+		},
 		Enqueue: engine.Enqueue,
 		Now:     time.Now,
 	})
 	engine.Register(resource.KindPlatformRecoveryPoint, r, lister(points, resource.KindPlatformRecoveryPoint))
-	return r
+	return reconcile.PlatformBackupForget(access, points, provider), r
+}
+
+// platformBackupHealth answers how the platform's backups are doing, from
+// the store alone, for the API and the alerts.
+func platformBackupHealth(db *sql.DB) func(context.Context) (reconcile.PlatformBackupHealth, error) {
+	r := reconcile.NewPlatformBackupPolicyReconciler(reconcile.PlatformBackupPolicyDeps{
+		Policies: sqlite.NewStore[resource.PlatformBackupPolicySpec, resource.PlatformBackupPolicyStatus](db, resource.KindPlatformBackupPolicy),
+		Points:   sqlite.NewStore[resource.PlatformRecoveryPointSpec, resource.PlatformRecoveryPointStatus](db, resource.KindPlatformRecoveryPoint),
+		Vaults: reconcile.VaultAccess{
+			Vaults:  sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault),
+			Secrets: sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret),
+		},
+		Marks: sqlite.VaultMarks{DB: db}, Now: time.Now,
+	})
+	return r.HealthNow
 }

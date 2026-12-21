@@ -15,9 +15,10 @@ import (
 // registerBackups wires the backup vaults, the backups, their policies and
 // restores (spec 032), and the backups of Serendip itself. The vaults' checks share the notifications' address check,
 // which keeps the cluster's own ranges current, and their Secret reader.
-// It returns the clean-up that deletes a backup from its vault, and the
-// platform's backups. Must run before engine.Run.
-func registerBackups(db *sql.DB, dbPath string, bus event.Bus, engine *reconcile.Engine, alerts *alerting, kube *kubeWiring) (reconcile.CleanupFunc, *reconcile.PlatformRecoveryPointReconciler) {
+// It returns the clean-ups that delete a backup, and a platform backup,
+// from the vault when its record is deleted on purpose, and the platform's
+// backups. Must run before engine.Run.
+func registerBackups(db *sql.DB, dbPath string, bus event.Bus, engine *reconcile.Engine, alerts *alerting, kube *kubeWiring) (forget, forgetPlatform reconcile.CleanupFunc, _ *reconcile.PlatformRecoveryPointReconciler) {
 	provider := restic.NewProvider(alerts.client).WithCluster(kube.client)
 	read := reconcile.SecretStrings(alerts.secrets)
 	vaults := sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault).SetBus(bus)
@@ -53,5 +54,6 @@ func registerBackups(db *sql.DB, dbPath string, bus event.Bus, engine *reconcile
 	}, time.Now), lister(policies, resource.KindBackupPolicy))
 	access := reconcile.VaultAccess{Vaults: vaults, Secrets: secrets, Read: read}
 	kube.volumes.UseRestores(access, provider, engine.Enqueue)
-	return reconcile.BackupForget(access, points, provider), registerPlatformBackups(db, dbPath, bus, engine, access, provider, kube)
+	forgetPlatform, platformBackups := registerPlatformBackups(db, dbPath, bus, engine, access, provider, kube)
+	return reconcile.BackupForget(access, points, provider), forgetPlatform, platformBackups
 }
