@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-21 (spec 038: T001 to T010 are done)
+Last updated: 2026-12-21 (spec 038: T001 to T011 are done)
 
 ## Current phase
 
@@ -29,13 +29,14 @@ merge commit; epic #73 and all 20 task issues closed).
 
 **Now: spec 038, Serendip's own backup,** on branch `spec-038` (epic #576,
 tasks #577 to #596). The spec, plan and tasks are approved (2026-12-20), with
-ADR 0032's exceptions for the restore command. **T001 to T010 are done:** a
+ADR 0032's exceptions for the restore command. **T001 to T011 are done:** a
 platform backup runs end to end, on a schedule with retention, health in
 `GET /v1/availability` and a `platformBackupHealth` alert. The API
 (`/v1/platformbackup/...`), the recovery kit and the Owner-only actions
 are in place, with the catalogue entries, and the CLI prints the kit and the
-backups (every `platform-backup` command run on kind). **Next: T011**
-(preparing a restored store). MCP's reads weren't run live: the CLI's
+backups (every `platform-backup` command run on kind). T011 prepares a
+restored store (`sqlite.PrepareRestoredStore`, unit tests). **Next: T012**
+(the restore command). MCP's reads weren't run live: the CLI's
 sign-in at `http://localhost:8088` has expired (`serendip login` again).
 Each task's notes for later tasks are in `tasks.md`.
 
