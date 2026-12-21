@@ -36,8 +36,7 @@ platform backup runs end to end, on a schedule with retention, health in
 are in place, with the catalogue entries, and the CLI prints the kit and the
 backups (every `platform-backup` command run on kind). T011 prepares a
 restored store (`sqlite.PrepareRestoredStore`, unit tests). **Next: T012**
-(the restore command). MCP's reads weren't run live: the CLI's
-sign-in at `http://localhost:8088` has expired (`serendip login` again).
+(the restore command). MCP's three reads ran live after a new sign-in (`t010-live.py`, all pass).
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.

@@ -298,8 +298,9 @@ tests `cmd/serendip/platformbackup_test.go`.
   `list`, `get`, `delete` (an Approval, gone from the vault too) and `policy
   delete` (an Approval). `GET /v1/availability` gave the new backup's time.
 - **MCP:** the three reads are tools and the writes aren't (the parity tests).
-  Not run live: `serendip mcp` acts only for a signed-in person, and the CLI's
-  sign-in had expired.
+  Run live after a new sign-in (2026-12-21, `t010-run2.out`, all 25 checks
+  pass): `tools/list` has exactly the three reads, and each answered with the
+  live policy and backup.
 - **Seen live:** `policy set` with a vault made a second before answers 409
   "the vault hasn't been checked yet; try again in a moment". That's by design
   (the vault's check runs first); the script retries, as a person would.
