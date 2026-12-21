@@ -411,6 +411,8 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		printInvitation(body, stdout)
 	case op.Name == "backupvaults_create_key":
 		printBackupKey(body, stdout)
+	case op.Name == "platformbackup_create_kit":
+		printRecoveryKit(body, stdout, stderr)
 	default:
 		printHuman(body, stdout)
 	}
@@ -475,6 +477,41 @@ func printBackupKey(body []byte, out io.Writer) {
 	fmt.Fprintf(out, "Encryption key of backup vault %s (shown only now):\n\n  %s\n\n", clean(a.Vault.Metadata.Name), clean(a.Key))
 	fmt.Fprintln(out, "Save it outside this cluster, hyphens included. Without it, no backup in this vault can be read.")
 	fmt.Fprintf(out, "Then confirm it: serendip backup vault confirm-key %s --lastCharacters <its last two groups>\n", clean(a.Vault.Metadata.ID))
+}
+
+// printRecoveryKit prints the recovery kit, the only time it's shown (spec
+// 038). The kit alone goes to out, as the server wrote it, so `> kit.txt`
+// saves exactly what a restore reads; what to do next goes to errOut.
+func printRecoveryKit(body []byte, out, errOut io.Writer) {
+	var a struct {
+		Kit string `json:"kit"`
+	}
+	if json.Unmarshal(body, &a) != nil || a.Kit == "" {
+		printHuman(body, out)
+		return
+	}
+	// The server checked every field for control characters; a line ending
+	// is all that's left, and \r is dropped so the file reads the same on
+	// every system.
+	kit := strings.Map(func(r rune) rune {
+		if r == '\n' {
+			return r
+		}
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return -1
+		}
+		return r
+	}, a.Kit)
+	if !strings.HasSuffix(kit, "\n") {
+		kit += "\n"
+	}
+	io.WriteString(out, kit)
+	// The confirmation is typed from the saved copy, so the hint doesn't
+	// repeat the check code: copying it from here would prove nothing.
+	fmt.Fprintln(errOut, "\nThis is the recovery kit, shown only now. With it and the vault, anyone can read every Secret:")
+	fmt.Fprintln(errOut, "keep it offline, outside this cluster (redirect this command's output to a file to save it as is).")
+	fmt.Fprintln(errOut, "Then confirm it from your saved copy: serendip platform-backup kit confirm --lastCharacters <its last 8 characters>")
+	fmt.Fprintln(errOut, "No platform backup runs until it's confirmed.")
 }
 
 // hideValues replaces a Secret value answer's values, keeping the keys.
@@ -688,6 +725,8 @@ func describe(item map[string]any) (id, name, status string) {
 		return id, name, volumeStatus(item)
 	case "RecoveryPoint":
 		return id, name, backupStatus(item)
+	case "PlatformRecoveryPoint":
+		return id, name, platformBackupStatus(item)
 	}
 	// An Alert's status is its state: firing or resolved.
 	status = cmpOr(str(item, "status", "phase"), str(item, "status", "state"))
@@ -771,6 +810,59 @@ func backupStatus(item map[string]any) string {
 		return phase + ", consistent"
 	}
 	return phase + ", may be inconsistent"
+}
+
+// platformBackupStatus is one of Serendip's own backups: its phase, why it
+// failed, its parts' size once good, and how long sign-in and Secrets were
+// stopped (spec 038).
+func platformBackupStatus(item map[string]any) string {
+	st, _ := item["status"].(map[string]any)
+	phase, _ := st["phase"].(string)
+	parts := []string{cmpOr(phase, "Queued")}
+	if phase == "Failed" {
+		for _, c := range asSlice(st["conditions"]) {
+			m, _ := c.(map[string]any)
+			if msg, _ := m["message"].(string); m["type"] == "Ready" && msg != "" {
+				msg = strings.Join(strings.Fields(msg), " ")
+				if r := []rune(msg); len(r) > 80 {
+					msg = string(r[:80]) + "…"
+				}
+				parts = append(parts, msg)
+			}
+		}
+	}
+	if phase == "Succeeded" {
+		var size float64
+		for _, p := range asSlice(st["parts"]) {
+			if m, ok := p.(map[string]any); ok {
+				n, _ := m["sizeBytes"].(float64)
+				size += n
+			}
+		}
+		if size < 1<<20 {
+			parts = append(parts, fmt.Sprintf("%.0f bytes", size))
+		} else {
+			parts = append(parts, fmt.Sprintf("%.1f MiB", size/(1<<20)))
+		}
+	}
+	if stop, ok := st["stop"].(map[string]any); ok {
+		since, err1 := time.Parse(time.RFC3339Nano, fmt.Sprint(stop["since"]))
+		again, err2 := time.Parse(time.RFC3339Nano, fmt.Sprint(stop["startedAgainAt"]))
+		if err1 == nil && err2 == nil {
+			parts = append(parts, fmt.Sprintf("stopped %s", again.Sub(since).Round(time.Second)))
+		} else if err1 == nil {
+			parts = append(parts, "services stopped")
+		}
+	}
+	if spec, _ := item["spec"].(map[string]any); spec["scheduled"] == true {
+		parts = append(parts, "scheduled")
+	}
+	return clean(strings.Join(parts, ", "))
+}
+
+func asSlice(v any) []any {
+	s, _ := v.([]any)
+	return s
 }
 
 func firstCondition(conds []any) (map[string]any, bool) {

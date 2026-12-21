@@ -279,6 +279,31 @@ are `api/spec038_platformbackup_test.go` and `recoverykit_test.go`.
 - **Files:** `cmd/serendip/`, `api/catalog/`, `docs/cli-and-mcp.md`.
 - **Verify:** the catalogue parity test, and each command run on kind.
 
+**Done as** (2026-12-21, on `serendip-t018` with a copy of its store): the
+catalogue, the commands and their rows in `docs/cli-and-mcp.md` came with T009,
+so T010 is how the CLI prints. The live check is `testdata/t010-live.py`, the
+tests `cmd/serendip/platformbackup_test.go`.
+- **`kit create`** prints the kit alone on stdout, as the server made it (no
+  `\r`, no control characters), so `> kit.txt` saves exactly what a restore
+  reads. What to do next goes to stderr, and doesn't repeat the check code:
+  copying it from there would confirm a kit nobody saved. `--json` gives the
+  answer as is.
+- **`list`** shows each backup's phase, the size of its parts, how long sign-in
+  and Secrets were stopped and whether the schedule made it (`Succeeded, 71.0
+  MiB, stopped 10s`). A failed one shows its Ready message.
+- **Live, every command** through the CLI, with nothing written to the store:
+  `policy get` and `kit create` without a policy (404), `policy set`, `run`
+  before the kit is confirmed (409), `kit create`, `kit confirm` with a wrong
+  code (422) and the saved kit's, `run` (succeeded in 40 s, stopped 10 s),
+  `list`, `get`, `delete` (an Approval, gone from the vault too) and `policy
+  delete` (an Approval). `GET /v1/availability` gave the new backup's time.
+- **MCP:** the three reads are tools and the writes aren't (the parity tests).
+  Not run live: `serendip mcp` acts only for a signed-in person, and the CLI's
+  sign-in had expired.
+- **Seen live:** `policy set` with a vault made a second before answers 409
+  "the vault hasn't been checked yet; try again in a moment". That's by design
+  (the vault's check runs first); the script retries, as a person would.
+
 ## T011: Preparing a restored store
 
 - **Do:** plan decision 10, the new install ID and the paused mark, in one
