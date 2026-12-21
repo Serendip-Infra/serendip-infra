@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-21 (spec 038: T001 to T014a are done, T015 next)
+Last updated: 2026-12-21 (spec 038: T001 to T015 are done, T016 next)
 
 ## Current phase
 
@@ -55,11 +55,16 @@ one gets a new release name (RP-278, plan decision 13). T014a (#597 closed)
 backs the releases up (format 2), puts them back after the resume before
 each Component's apps, and rebuilds each pinned release's older image at its
 own commit. Its first live run found that last gap in T014, and the rerun
-passed. **Next: T015** (#591), the old install steps back.
+passed. T015 (`cae0b35`, #591 closed): an install whose vault mark another
+install took (a restore elsewhere) writes nothing more there: app backups,
+restores and deletes, platform backups and the vault's check
+(`core/reconcile/vaultguard.go`, RP-280). Live (`t015-live.py`): an hour with
+every write due, the vault's objects and Garage's request log unchanged.
+**Next: T016** (#592), the console.
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
-  `t007-live.py`, `t008-live.py`, `t010-live.py`, `t012-live.py`, `t013-live.py` and `t014-source.py` run `serendipd` on a copy of the dev store, so stop the dev
+  `t007-live.py`, `t008-live.py`, `t010-live.py`, `t012-live.py`, `t013-live.py`, `t014-source.py` and `t015-live.py` run `serendipd` on a copy of the dev store, so stop the dev
   one first (ask the user). `t012-live.py` also needs the three builds in
   `D:\t012\live` (made with `go build -overlay`, see its docstring). Its S3 store is the container `t038-garage` (throwaway keys in
   `D:\t038\garage`, reached by pods and this machine at `192.168.56.1:3900`).
@@ -77,7 +82,7 @@ which has unit tests only. The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
 
-- The dev `serendipd` runs spec 038's T010 build (2026-12-21), and its store
+- The dev `serendipd` runs spec 038's T010 build (restarted 2026-12-21 23:31 after T015's run), and its store
   is at migration 0016 (a copy from before is in
   `~\.serendip-t018\before-0016`). If `scripts/dev-up.ps1` fails right after the kind container
   started, run it again: it stops if the API server doesn't answer yet.

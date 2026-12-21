@@ -289,7 +289,10 @@ def hour():
 
 try:
     if DO_CLEAN:
-        exec(compile(src14[src14.index("def clean("):src14.index("try:\n    clean()")].replace("FACTS", "FACTS_PATH"), "t014-source.py", "exec"))
+        # t014's clean-up finds a run's storage by each app's volume; the
+        # second Environment's app has none of its own.
+        exec(compile(src14[src14.index("def clean("):src14.index("try:\n    clean()")].replace("FACTS", "FACTS_PATH")
+                     .replace('a.get("volume", "-") in p', 'a.get("volume") and a["volume"] in p'), "t014-source.py", "exec"))
         clean()
     elif DO_HOUR:
         start_source()

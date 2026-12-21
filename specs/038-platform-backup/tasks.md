@@ -611,7 +611,9 @@ The live check is `testdata/t015-live.py`, the log `t015-live.txt`.
   restore waited (spec 032's rule, not a gap). The rerun's one FAIL was the
   script still matching a log line reworded between the runs; the two lines
   are in the log ("left in its vault, which another Serendip … has now"), and
-  the script now matches them.
+  the script now matches them. Its clean-up (`t015-clean.txt`) left nothing
+  of the run on the cluster; its one FAIL lists only the platform's own
+  PVCs, a script bug (an app with no volume matched every name), since fixed.
 - **Reviews:** contract-guardian and go-reviewer; all fixed, but the guard
   built on each call when none is wired (serendipd always wires one), and no
   unit test of a failed platform backup's own clean-up after a takeover (it
