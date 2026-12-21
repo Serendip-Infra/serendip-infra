@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-21 (spec 038: T001 to T008 are done)
+Last updated: 2026-12-21 (spec 038: T001 to T009 are done)
 
 ## Current phase
 
@@ -29,10 +29,12 @@ merge commit; epic #73 and all 20 task issues closed).
 
 **Now: spec 038, Serendip's own backup,** on branch `spec-038` (epic #576,
 tasks #577 to #596). The spec, plan and tasks are approved (2026-12-20), with
-ADR 0032's exceptions for the restore command. **T001 to T008 are done:** a
+ADR 0032's exceptions for the restore command. **T001 to T009 are done:** a
 platform backup runs end to end, on a schedule with retention, health in
-`GET /v1/availability` and a `platformBackupHealth` alert. There's no API to
-set it up yet. **Next: T009** (API, the recovery kit, permissions).
+`GET /v1/availability` and a `platformBackupHealth` alert. The API
+(`/v1/platformbackup/...`), the recovery kit and the Owner-only actions
+are in place, with the catalogue entries. **Next: T010** (the CLI printing,
+MCP and running each command on kind).
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
