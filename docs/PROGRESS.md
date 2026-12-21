@@ -51,7 +51,7 @@ same commit before its apps run; a source that's gone is named. Run live
 (`t014-source.py` then `t014-live.py`, all pass). **It found a gap, now
 T014a (approved 2026-12-21):** OpenChoreo's releases live only in the
 cluster, so after a restore a pinned Deployment can't run and an unpinned
-one gets a new release name (RP-278, plan decision 13). **Next: T014a**,
+one gets a new release name (RP-278, plan decision 13). **Next: T014a** (#597),
 backing the releases up and applying them before the resume; then T015.
 Each task's notes for later tasks are in `tasks.md`.
 
