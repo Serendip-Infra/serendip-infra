@@ -226,13 +226,28 @@ the new cluster's component type. A Deployment pinned to a release (a
 promotion or a rollback) can't run: its release doesn't exist. Rollback
 history is lost too.
 
-- The platform backup saves each Component's releases, and the restore
-  applies them before the resume, with their names and content unchanged.
+- The platform backup saves each Component's releases, and they're put back
+  after a restore with their names, content and order unchanged.
 - So a pinned Deployment runs its release again, and a rollback finds its
   history.
 - A release the backup doesn't hold, such as one from before a backup format
   that saves releases, leaves its Deployment waiting with the release named.
   The review lists such Deployments.
+- **As built (T014a):** backup format 2 adds `releases.json` to the host
+  part, read before the stop. The restore keeps the releases in the store
+  (migration 0017). They're put back after the resume, not before: while
+  paused nothing acts on apps (decision 9). Each Component's reconciler puts
+  its own back once its project is there, and its Deployments wait for that,
+  so the effect is the same: no app runs before its releases are back. The
+  waiting message is `ReleaseNotRestored`, for a Component older than the
+  backup (RP-278, RP-279).
+  Each saved release keeps its image too. That closes a gap T014 left in
+  decision 11 (found in T014a's live run): T014 rebuilt only a Component's
+  current image, so a Deployment pinned to an older build's release didn't
+  run. The resume now plans one entry per image a source Component's
+  Deployments run, each at its own commit. A Deployment waits only for its
+  own image. A Build that remakes an older, pinned image never becomes the
+  Component's own image.
 
 ### 12. Status, alerts and permissions
 

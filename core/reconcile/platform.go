@@ -58,6 +58,9 @@ type DeploymentObservation struct {
 	// release takes secret variables and predates only the identity (spec
 	// 036), so the secret variables' condition isn't held back by it.
 	ReleaseLacksOnlyIdentity bool
+	// ReleaseMissing, with ReasonUnsupported, says the pinned release
+	// doesn't exist on the platform at all (spec 038 plan decision 13).
+	ReleaseMissing bool
 	// SecretFilesMountFailed is set by the provider when a pod of the
 	// current rollout can't mount the Deployment's secret files (spec 036
 	// plan decision 5), only when not Ready. Core reports it on the

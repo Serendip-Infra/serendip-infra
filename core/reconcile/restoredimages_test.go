@@ -3,12 +3,14 @@ package reconcile_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/graph"
+	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
@@ -27,7 +29,7 @@ func (s *fakeImageStore) RestoredImages(context.Context) ([]resource.RestoreImag
 }
 
 func (s *fakeImageStore) SaveRestoredImage(_ context.Context, img resource.RestoreImage) error {
-	i := slices.IndexFunc(s.images, func(o resource.RestoreImage) bool { return o.Component == img.Component })
+	i := slices.IndexFunc(s.images, func(o resource.RestoreImage) bool { return o.Component == img.Component && o.Image == img.Image })
 	if i < 0 {
 		return store.ErrNotFound
 	}
@@ -283,14 +285,131 @@ func TestPlanRestoredImages(t *testing.T) {
 		}
 	}
 	at := time.Now()
-	got, err := reconcile.PlanRestoredImages(ctx, at, s.components, s.deployments, builds)
+	got, err := reconcile.PlanRestoredImages(ctx, at, s.components, s.deployments, builds, nil)
 	if err != nil || len(got) != 0 {
 		t.Fatalf("with no Deployment: %+v, %v", got, err)
 	}
 	s.deployment(t, s.env)
-	got, err = reconcile.PlanRestoredImages(ctx, at, s.components, s.deployments, builds)
+	got, err = reconcile.PlanRestoredImages(ctx, at, s.components, s.deployments, builds, nil)
 	want := resource.RestoreImage{Component: c.Metadata.ID, Image: builtImage, Commit: commitA, State: resource.ImageChecking, Since: at.UTC()}
-	if err != nil || len(got) != 1 || got[0] != want {
+	if err != nil || len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 		t.Fatalf("plan = %+v, %v; want %+v", got, err, want)
+	}
+
+	// Deployments pinned to releases (spec 038 T014a): an older image is
+	// its own entry, at its own commit; a release of the current image
+	// joins the current entry; one the backup doesn't hold is left out.
+	oldImage := "localhost:5000/serendip/cmp-x:bbbbbbbbbbbb"
+	releases := []resource.SavedRelease{{Component: c.Metadata.ID, Name: "rel-old", Image: oldImage}, {Component: c.Metadata.ID, Name: "rel-cur", Image: builtImage}}
+	for _, rel := range []string{"rel-old", "rel-cur", "rel-gone", "rel-old"} {
+		env, err := s.envs.Create(ctx, resource.Environment{Metadata: resource.Metadata{Name: "e-" + rel + id.New()[30:], OwnerRefs: []resource.OwnerRef{{Kind: resource.KindProject, ID: s.proj}}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := s.deployment(t, env.Metadata.ID)
+		d.Spec.Release = rel
+		if _, err := s.deployments.Update(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err = reconcile.PlanRestoredImages(ctx, at, s.components, s.deployments, builds, releases)
+	cur := want
+	cur.Releases = []string{"rel-cur"}
+	old := resource.RestoreImage{Component: c.Metadata.ID, Image: oldImage, Commit: commitB, State: resource.ImageChecking, Since: at.UTC(), Pinned: true, Releases: []string{"rel-old"}}
+	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[0], cur) || !reflect.DeepEqual(got[1], old) {
+		t.Fatalf("plan with pinned releases = %+v, %v; want %+v and %+v", got, err, cur, old)
+	}
+}
+
+// An older image that only a pinned Deployment runs is built again at its
+// own commit (spec 038 T014a). Its Build never becomes the Component's own
+// image, nor settles the Component's image, and only that Deployment waits
+// for it.
+func TestRestoredImages_PinnedOlderImage(t *testing.T) {
+	f := newRestoredFixture(t, publicSource(), nil)
+	const oldImage = "localhost:5000/serendip/cmp-x:bbbbbbbbbbbb"
+	pinned := resource.RestoreImage{Component: f.comp.Metadata.ID, Image: oldImage, Commit: commitB, State: resource.ImageChecking,
+		Since: f.image().Since, Pinned: true, Releases: []string{"rel-old"}}
+	f.images.images = append(f.images.images, pinned)
+	f.ri = reconcile.NewRestoredImages(f.images)
+	f.cr = reconcile.NewComponentReconciler(f.s.components, f.s.apps, f.platform).WithBuilds(f.builds, f.checker, f.creds).UseRestoredImages(f.ri)
+	reconcile.SetComponentClock(f.cr, func() time.Time { return f.now })
+	ctx := context.Background()
+
+	f.mustReconcileComp()
+	cur, old := f.images.images[0], f.images.images[1]
+	if cur.State != resource.ImageRebuilding || old.State != resource.ImageRebuilding || cur.Build == old.Build {
+		t.Fatalf("images %+v / %+v; want each rebuilding by its own build", cur, old)
+	}
+	if b := f.build(old.Build); b.Spec.Commit != commitB {
+		t.Fatalf("the older image's build is of %s, want %s", b.Spec.Commit, commitB)
+	}
+	for release, want := range map[string]bool{"": true, "rel-old": true, "rel-other": false} {
+		if _, held, _ := f.ri.Held(ctx, f.comp.Metadata.ID, release); held != want {
+			t.Errorf("a Deployment pinned to %q held = %v, want %v", release, held, want)
+		}
+	}
+
+	// Builds run one at a time per Component: the Component's own ends
+	// first, and settles its own image alone.
+	time.Sleep(2 * time.Millisecond)
+	f.succeed(cur.Build, commitA, builtImage)
+	f.mustReconcileBuild(cur.Build)
+	f.mustReconcileBuild(old.Build)
+	f.mustReconcileComp()
+	cur, old = f.images.images[0], f.images.images[1]
+	if cur.State != resource.ImageRebuilt || old.State != resource.ImageRebuilding {
+		t.Fatalf("after the Component's own build: %+v / %+v", cur, old)
+	}
+	f.wantRunning()
+	if _, held, _ := f.ri.Held(ctx, f.comp.Metadata.ID, "rel-old"); !held {
+		t.Error("the pinned Deployment doesn't wait for its image")
+	}
+
+	// Then the older image's, which ends later: it settles that image, and
+	// the Component still runs its own, not the newer-built older one.
+	time.Sleep(2 * time.Millisecond)
+	f.now = f.now.Add(time.Minute)
+	f.succeed(old.Build, commitB, oldImage)
+	f.mustReconcileBuild(old.Build)
+	f.mustReconcileComp()
+	if old = f.images.images[1]; old.State != resource.ImageRebuilt {
+		t.Fatalf("older image %+v", old)
+	}
+	if _, held, _ := f.ri.Held(ctx, f.comp.Metadata.ID, "rel-old"); held {
+		t.Error("the pinned Deployment still waits for its rebuilt image")
+	}
+	f.wantRunning()
+	// A restart reads which builds were the older image's from the store.
+	f.ri = reconcile.NewRestoredImages(f.images)
+	f.cr = reconcile.NewComponentReconciler(f.s.components, f.s.apps, f.platform).WithBuilds(f.builds, f.checker, f.creds).UseRestoredImages(f.ri)
+	reconcile.SetComponentClock(f.cr, func() time.Time { return f.now })
+	f.mustReconcileComp()
+	f.wantRunning()
+}
+
+// While an older, pinned image is awaited, a Build that makes it is never
+// the Component's own, even one the reconciler didn't start; the
+// Component's own image's Builds stay (contract review of T014a).
+func TestRestoredImages_OwnBuildsLeavesOutPinnedImages(t *testing.T) {
+	const oldImage = "localhost:5000/serendip/cmp-x:bbbbbbbbbbbb"
+	st := &fakeImageStore{images: []resource.RestoreImage{
+		{Component: "c", Image: builtImage, State: resource.ImageRebuilding},
+		{Component: "c", Image: oldImage, State: resource.ImageChecking, Pinned: true, Releases: []string{"rel-old"}},
+	}}
+	ri := reconcile.NewRestoredImages(st)
+	mk := func(id, image string) resource.Build {
+		return resource.Build{Metadata: resource.Metadata{ID: id}, Status: resource.BuildStatus{Phase: resource.BuildSucceeded, Image: image}}
+	}
+	own, err := ri.OwnBuilds(context.Background(), []resource.Build{mk("mine", builtImage), mk("users", oldImage), mk("running", "")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, b := range own {
+		ids = append(ids, b.Metadata.ID)
+	}
+	if !slices.Equal(ids, []string{"mine", "running"}) {
+		t.Fatalf("own builds %v, want [mine running]", ids)
 	}
 }

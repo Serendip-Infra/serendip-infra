@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-21 (spec 038: T001 to T014 are done, T014a next)
+Last updated: 2026-12-21 (spec 038: T001 to T014a are done, T015 next)
 
 ## Current phase
 
@@ -51,8 +51,11 @@ same commit before its apps run; a source that's gone is named. Run live
 (`t014-source.py` then `t014-live.py`, all pass). **It found a gap, now
 T014a (approved 2026-12-21):** OpenChoreo's releases live only in the
 cluster, so after a restore a pinned Deployment can't run and an unpinned
-one gets a new release name (RP-278, plan decision 13). **Next: T014a** (#597),
-backing the releases up and applying them before the resume; then T015.
+one gets a new release name (RP-278, plan decision 13). T014a (#597 closed)
+backs the releases up (format 2), puts them back after the resume before
+each Component's apps, and rebuilds each pinned release's older image at its
+own commit. Its first live run found that last gap in T014, and the rerun
+passed. **Next: T015** (#591), the old install steps back.
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.

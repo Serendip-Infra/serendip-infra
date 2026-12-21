@@ -624,7 +624,11 @@ func (r *restorer) fetch(ctx context.Context, b reconcile.FoundPlatformBackup, _
 			return fmt.Errorf("the host file %s is missing", name)
 		}
 	}
-	for _, need := range []string{reconcile.StoreFile, secretsKeysFile, adminPasswordFile, settingsFile} {
+	need := []string{reconcile.StoreFile, secretsKeysFile, adminPasswordFile, settingsFile}
+	if m.Versions.Format >= 2 {
+		need = append(need, reconcile.ReleasesFile)
+	}
+	for _, need := range need {
 		if !got[need] {
 			return fmt.Errorf("the backup has no %s", need)
 		}
@@ -741,10 +745,14 @@ func (r *restorer) prepareStore(ctx context.Context, b reconcile.FoundPlatformBa
 		parts = append(parts, resource.PlatformPartResult{Part: part, Snapshot: m.Snapshots[part], Files: int64(len(m.Files[part]))})
 	}
 	parts = append(parts, resource.PlatformPartResult{Part: resource.PartHost, Snapshot: b.Host, Files: int64(len(m.Host) + 1)})
+	releases, err := r.releases(b, m)
+	if err != nil {
+		return err
+	}
 	ctx = audit.WithInterface(audit.WithActor(ctx, restoreActor()), restoreInterface)
 	prep, err := sqlite.PrepareRestoredStore(ctx, r.stagedStore(b.ID), sqlite.RestoredBackup{
 		Restore: resource.PlatformRestore{RecoveryPoint: b.ID, BackupAt: m.CopiedAt, FromInstall: r.kit.Install, RestoredAt: r.now().UTC()},
-		Parts:   parts, Versions: m.Versions,
+		Parts:   parts, Versions: m.Versions, Releases: releases,
 	})
 	if err != nil {
 		return err
@@ -765,6 +773,24 @@ func (r *restorer) prepareStore(ctx context.Context, b reconcile.FoundPlatformBa
 	}
 	fmt.Fprintln(r.out)
 	return nil
+}
+
+// releases are the apps' releases the backup holds: none before format 2
+// (spec 038 plan decision 13).
+func (r *restorer) releases(b reconcile.FoundPlatformBackup, m reconcile.PlatformManifest) ([]resource.SavedRelease, error) {
+	if m.Versions.Format < 2 {
+		fmt.Fprintf(r.out, "   the backup is of format %d, which holds no releases: a Deployment pinned to one waits\n", m.Versions.Format)
+		return nil, nil
+	}
+	raw, err := r.staged(b.ID)(reconcile.ReleasesFile)
+	if err != nil {
+		return nil, fmt.Errorf("the backup's releases: %w", err)
+	}
+	var rs []resource.SavedRelease
+	if err := json.Unmarshal(raw, &rs); err != nil {
+		return nil, errors.New("the backup's releases can't be read")
+	}
+	return rs, nil
 }
 
 // 8a. takeMark writes the new install's ID as the vault's mark, so the old

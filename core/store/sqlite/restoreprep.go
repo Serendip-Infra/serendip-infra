@@ -36,6 +36,9 @@ type RestoredBackup struct {
 	// was copied while that backup was still under way.
 	Parts    []resource.PlatformPartResult
 	Versions resource.PlatformVersions
+	// Releases are the apps' releases the backup holds (spec 038 plan
+	// decision 13): none in a backup of format 1.
+	Releases []resource.SavedRelease
 }
 
 // RestorePrep is what preparing a store did.
@@ -274,6 +277,9 @@ func PrepareRestoredStore(ctx context.Context, path string, b RestoredBackup) (o
 		if out.Install, err = p.newInstall(was); err != nil {
 			return err
 		}
+		if err := p.keepReleases(); err != nil {
+			return err
+		}
 		return p.dropOldCluster()
 	})
 	return out, err
@@ -327,6 +333,27 @@ func (p restorePrep) newInstall(was *resource.PlatformRestore) (string, error) {
 		Kind: string(resource.KindPlatformRecoveryPoint), ResourceID: r.RecoveryPoint,
 		Before: before, After: after, At: p.now, Cause: audit.CauseFrom(p.ctx),
 	})
+}
+
+// keepReleases replaces the releases an earlier restore of the source left
+// with the backup's.
+func (p restorePrep) keepReleases() error {
+	if _, err := p.tx.ExecContext(p.ctx, `DELETE FROM restored_releases`); err != nil {
+		return fmt.Errorf("clear restored releases: %w", err)
+	}
+	for _, r := range p.b.Releases {
+		if r.Component == "" || r.Name == "" || len(r.Content) == 0 {
+			return fmt.Errorf("the backup's release %q of component %q is incomplete", r.Name, r.Component)
+		}
+		if _, err := p.tx.ExecContext(p.ctx, `INSERT INTO restored_releases (component, name, created, image, content) VALUES (?, ?, ?, ?, ?)`,
+			r.Component, r.Name, r.Created.UTC().Format(time.RFC3339Nano), r.Image, []byte(r.Content)); err != nil {
+			return fmt.Errorf("keep release %s: %w", r.Name, err)
+		}
+	}
+	if len(p.b.Releases) > 0 {
+		p.changed["releases kept"] = len(p.b.Releases)
+	}
+	return nil
 }
 
 // dropOldCluster is plan decision 10's table.

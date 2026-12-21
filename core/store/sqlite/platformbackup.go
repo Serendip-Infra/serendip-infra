@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -218,7 +219,7 @@ func (s RestoredImages) SaveRestoredImage(ctx context.Context, img resource.Rest
 	}
 	i := -1
 	if r != nil && !r.Paused() {
-		i = slices.IndexFunc(r.Images, func(o resource.RestoreImage) bool { return o.Component == img.Component })
+		i = slices.IndexFunc(r.Images, func(o resource.RestoreImage) bool { return o.Component == img.Component && o.Image == img.Image })
 	}
 	if i < 0 {
 		return fmt.Errorf("sqlite: save restored image: component %s: %w", img.Component, store.ErrNotFound)
@@ -233,6 +234,66 @@ func (s RestoredImages) SaveRestoredImage(ctx context.Context, img resource.Rest
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("sqlite: save restored image: commit: %w", err)
+	}
+	return nil
+}
+
+// RestoredReleases is reconcile.RestoredReleaseStore over the store: the
+// apps' releases the restore brought back (spec 038 plan decision 13).
+type RestoredReleases struct{ DB *sql.DB }
+
+// RestoredReleases answers every release the restore brought, without
+// its content, by Component then name, and when the backup was made: zero
+// and none for an install never restored.
+func (s RestoredReleases) RestoredReleases(ctx context.Context) (time.Time, []resource.SavedRelease, error) {
+	r, err := readRestore(ctx, s.DB)
+	if err != nil || r == nil {
+		return time.Time{}, nil, err
+	}
+	rs, err := s.query(ctx, `SELECT component, name, created, image, NULL, put_at IS NOT NULL FROM restored_releases ORDER BY component, name`)
+	return r.BackupAt, rs, err
+}
+
+// ReleasesToPut answers comp's releases with their content.
+func (s RestoredReleases) ReleasesToPut(ctx context.Context, comp string) ([]resource.SavedRelease, error) {
+	return s.query(ctx, `SELECT component, name, created, image, content, put_at IS NOT NULL FROM restored_releases WHERE component = ? ORDER BY name`, comp)
+}
+
+func (s RestoredReleases) query(ctx context.Context, q string, args ...any) ([]resource.SavedRelease, error) {
+	rows, err := s.DB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: restored releases: %w", err)
+	}
+	defer rows.Close()
+	var out []resource.SavedRelease
+	for rows.Next() {
+		var r resource.SavedRelease
+		var created string
+		var content []byte
+		if err := rows.Scan(&r.Component, &r.Name, &created, &r.Image, &content, &r.Put); err != nil {
+			return nil, fmt.Errorf("sqlite: restored releases: %w", err)
+		}
+		if r.Created, err = time.Parse(time.RFC3339Nano, created); err != nil {
+			return nil, fmt.Errorf("sqlite: restored release %s: created: %w", r.Name, err)
+		}
+		if content != nil {
+			r.Content = content
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("sqlite: restored releases: %w", err)
+	}
+	return out, nil
+}
+
+// MarkReleasesPut records that comp's releases are back on the platform,
+// and lets their content go: the platform holds it again. Like an image's
+// state it's how far the restore is, not audited (RP-277).
+func (s RestoredReleases) MarkReleasesPut(ctx context.Context, comp string, at time.Time) error {
+	if _, err := s.DB.ExecContext(ctx, `UPDATE restored_releases SET put_at = ?, content = X'' WHERE component = ? AND put_at IS NULL`,
+		at.UTC().Format(time.RFC3339Nano), comp); err != nil {
+		return fmt.Errorf("sqlite: mark component %s's releases put back: %w", comp, err)
 	}
 	return nil
 }

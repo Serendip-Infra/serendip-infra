@@ -15,6 +15,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 )
@@ -135,11 +136,26 @@ func registerPlatformBackups(db *sql.DB, dbPath string, bus event.Bus, engine *r
 		Unsettled: func(ctx context.Context) ([]resource.Approval, error) {
 			return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{Unsettled: true})
 		},
-		Enqueue: engine.Enqueue,
-		Now:     time.Now,
+		Releases: savedReleases(db, kube),
+		Enqueue:  engine.Enqueue,
+		Now:      time.Now,
 	})
 	engine.Register(resource.KindPlatformRecoveryPoint, r, lister(points, resource.KindPlatformRecoveryPoint))
 	return reconcile.PlatformBackupForget(access, points, provider), r
+}
+
+// savedReleases reads every Component's releases for a platform backup
+// (spec 038 plan decision 13). With no Component there's nothing to read,
+// even while the application platform isn't set up.
+func savedReleases(db *sql.DB, kube *kubeWiring) func(context.Context) ([]resource.SavedRelease, error) {
+	comps := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent)
+	return func(ctx context.Context) ([]resource.SavedRelease, error) {
+		all, err := comps.List(ctx, store.ListOptions{})
+		if err != nil || len(all) == 0 {
+			return nil, err
+		}
+		return kube.platform.SaveReleases(ctx, all)
+	}
 }
 
 // platformBackupHealth answers how the platform's backups are doing, from

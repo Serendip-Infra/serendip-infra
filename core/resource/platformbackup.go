@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
@@ -423,6 +424,22 @@ func (c RestoreVolumeChoice) Validate() error {
 	return nil
 }
 
+// SavedRelease is one of a Component's releases as a platform backup holds
+// it (spec 038 plan decision 13). Content is the release as the application
+// platform keeps it, opaque to Serendip; Created is when the platform first
+// made it, kept so the releases' order survives a restore.
+type SavedRelease struct {
+	Component string    `json:"component"`
+	Name      string    `json:"name"`
+	Created   time.Time `json:"created"`
+	// Image is the container image the release runs, so a restore can
+	// build it again when it was in the old cluster's registry.
+	Image   string          `json:"image,omitempty"`
+	Content json.RawMessage `json:"content,omitempty"`
+	// Put is set once a restore put it back on the platform.
+	Put bool `json:"-"`
+}
+
 // RestoreImageState is where an image built from source is after a
 // restore (spec 038 plan decision 11).
 type RestoreImageState string
@@ -454,6 +471,13 @@ type RestoreImage struct {
 	// from, "" when no Build of it is known.
 	Image  string `json:"image"`
 	Commit string `json:"commit,omitempty"`
+	// Pinned is an older image that only Deployments pinned to a release
+	// run, not the Component's own (spec 038 T014a): only a Build that makes
+	// this very image settles it.
+	Pinned bool `json:"pinned,omitempty"`
+	// Releases are the pinned releases that run this image: their
+	// Deployments wait for it.
+	Releases []string `json:"releases,omitempty"`
 	// Since is the resume: a Build that succeeds after it settles the
 	// image, whoever started it.
 	Since time.Time `json:"since"`

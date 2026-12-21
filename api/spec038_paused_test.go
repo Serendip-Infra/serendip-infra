@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -303,7 +304,7 @@ func TestSpec038_ReviewAndResume(t *testing.T) {
 		t.Errorf("the volumes' audit rows: %d %v", rows, err)
 	}
 	wantImage := resource.RestoreImage{Component: w.id["web"], Image: restoredImage, Commit: restoredCommit, State: resource.ImageChecking, Since: r.ResumedAt.UTC()}
-	if len(r.Images) != 1 || r.Images[0] != wantImage {
+	if len(r.Images) != 1 || !reflect.DeepEqual(r.Images[0], wantImage) {
 		t.Errorf("images after the resume: %+v, want %+v", r.Images, wantImage)
 	}
 	// Once only, and the review's writes end with it.
@@ -328,4 +329,45 @@ func TestSpec038_NeverRestored(t *testing.T) {
 	w := newAuthzWorld(t, func(w *authzWorld) { w.grant("tok-owner", policy.OwnerRoleID, "/") }, api.WithPause(reconcile.NewPause(false)))
 	w.expect("tok-owner", http.MethodGet, reviewPath, nil, http.StatusNotFound)
 	w.expect("tok-owner", http.MethodPost, resumePath, map[string]any{"version": 1}, http.StatusNotFound)
+}
+
+// The review lists each Deployment pinned to a release the backup doesn't
+// hold (spec 038 plan decision 13): it waits after the resume.
+func TestSpec038_ReviewListsMissingReleases(t *testing.T) {
+	w := newRestoredWorld(t)
+	ctx := context.Background()
+	// The world's Components were made now: the backup comes after them.
+	rs, err := sqlite.PlatformRestore(ctx, w.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs.BackupAt = time.Now().Add(time.Minute)
+	if *rs, err = sqlite.SavePlatformRestore(ctx, w.db, *rs); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.db.ExecContext(ctx, `INSERT INTO restored_releases (component, name, created, content) VALUES (?, 'web-kept', '2026-12-01T00:00:00Z', '{}')`, w.id["web"]); err != nil {
+		t.Fatal(err)
+	}
+	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](w.db, resource.KindDeployment)
+	for _, rel := range []string{"web-kept", "web-gone"} {
+		d, err := deployments.Create(ctx, resource.Deployment{Metadata: resource.Metadata{Name: "pinned-" + rel},
+			Spec: resource.DeploymentSpec{Component: w.id["web"], Release: rel}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.ids["pinned/"+rel] = d.Metadata.ID
+	}
+	v := w.review("tok-reader")
+	if len(v.MissingReleases) != 1 || v.MissingReleases[0].Deployment != w.ids["pinned/web-gone"] || v.MissingReleases[0].Release != "web-gone" ||
+		v.MissingReleases[0].Component != w.id["web"] {
+		t.Errorf("missing releases: %+v", v.MissingReleases)
+	}
+	// A Component made after the backup had no releases in it to miss.
+	rs.BackupAt = time.Now().Add(-24 * time.Hour)
+	if _, err := sqlite.SavePlatformRestore(ctx, w.db, *rs); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.review("tok-reader"); len(v.MissingReleases) != 0 {
+		t.Errorf("missing releases of a Component made after the backup: %+v", v.MissingReleases)
+	}
 }

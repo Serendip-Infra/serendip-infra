@@ -506,3 +506,28 @@ func TestSetupPlan_IdentityAfterGatewayAlongsidePlatform(t *testing.T) {
 		t.Errorf("identity foundations passes = %d, want repeated passes", identityRepairs.Load())
 	}
 }
+
+// plainPlatform is an application platform that keeps no releases.
+type plainPlatform struct {
+	reconcile.ApplicationPlatformProvider
+}
+
+// A platform that keeps no releases refuses a backup's, rather than drop
+// them, and saves none; one not set up yet says so (spec 038 T014a).
+func TestLazyPlatform_Releases(t *testing.T) {
+	ctx := context.Background()
+	p := &lazyPlatform{}
+	if err := p.PutReleases(ctx, resource.Component{}, nil); !errors.Is(err, reconcile.ErrProviderNotReady) {
+		t.Errorf("not set up: %v", err)
+	}
+	p.set(plainPlatform{})
+	if err := p.PutReleases(ctx, resource.Component{}, []resource.SavedRelease{{Name: "r"}}); err == nil {
+		t.Error("releases dropped by a platform that can't keep them")
+	}
+	if err := p.PutReleases(ctx, resource.Component{}, nil); err != nil {
+		t.Errorf("none to put: %v", err)
+	}
+	if rs, err := p.SaveReleases(ctx, []resource.Component{{}}); err != nil || rs != nil {
+		t.Errorf("saved %v, %v", rs, err)
+	}
+}

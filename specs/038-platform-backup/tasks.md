@@ -540,6 +540,41 @@ tests are in `core/reconcile/restoredvolumes_test.go`, `restoredimages_test.go`,
   is the source's. A Deployment whose release isn't in the backup waits,
   naming it, and the review lists it.
 
+**Done as** (2026-12-21, a throwaway kind cluster, `serendip-t038p`, deleted
+after; restored from a backup `testdata/t014a-source.py` made on the dev
+cluster `serendip-t018`, cleaned up after): backup format 2 adds
+`releases.json` to the host part, `PlatformBackupDeps.Releases` read before
+the stop. The restore keeps them in `restored_releases` (migration 0017).
+`core/reconcile/restoredreleases.go` puts each Component's back after the
+resume, before its Deployments run, through the platform's `ReleaseKeeper`
+(`SaveReleases`/`PutReleases` in
+`providers/application/openchoreo/deployments.go`, same names and content,
+creation time in `serendip.dev/created`). A missing pinned release of a
+Component older than the backup reads `ReleaseNotRestored`, and the review
+lists it (`missingReleases`). Unit tests are in `restoredreleases_test.go`,
+`restoredimages_test.go`, `platformbackup_test.go`,
+`restoreprep_test.go`, `cmd/serendipd/restore_test.go` and `setup_test.go`,
+`deployments_test.go` and `api/spec038_paused_test.go`. The live check is
+`testdata/t014a-live.py`; the logs are `t014a-source.txt` and
+`t014a-live.txt` (all pass).
+- **The first live run found a T014 gap:** a source app pinned to an older
+  build's release ran an image T014 never rebuilt (`ImagePullBackOff`).
+  Plan decision 11 asks for one rebuild per release's image. Each saved
+  release now keeps its image, and the resume plans one `RestoreImage` per
+  image (`Pinned`, `Releases`). Each is rebuilt at its own commit. A
+  Deployment waits only for its own (`Held(comp, release)`), and a Build
+  that remakes an older image is never the Component's own (`OwnBuilds`).
+  Rerun: t014-pub's two images were rebuilt at `23d9050bf200` and
+  `d6798a8b7113`; its pinned Deployment ran its release, and the Component
+  kept its current image.
+- **Reviews:** contract-guardian and go-reviewer; every finding fixed but
+  three edges, accepted in RP-278: a pinned app waits on its Component's own
+  image too; a release with no image recorded isn't held; and a remade older
+  image's Build never counts for the Component. RP-279 is the cost of
+  keeping every release.
+- **For later:** t014-priv's rebuild failed at checkout (exit 128) both
+  runs: the private repository's access in this setup, not T014a's.
+
 ## T015: The old install steps back
 
 - **Do:** plan decision 7 for platform and apps' backups and deletes.

@@ -170,7 +170,10 @@ type ComponentReconciler struct {
 	// restoredImages holds a source Component whose image may not have
 	// come back with a restore (UseRestoredImages; spec 038).
 	restoredImages *RestoredImages
-	now            func() time.Time
+	// restoredReleases are put back on the platform before the Component's
+	// apps run (UseRestoredReleases; spec 038).
+	restoredReleases *RestoredReleases
+	now              func() time.Time
 }
 
 func NewComponentReconciler(
@@ -248,6 +251,18 @@ func (r *ComponentReconciler) observe(ctx context.Context, comp resource.Compone
 	}
 	if err != nil {
 		return notDeployed(comp, ReasonEnsureFailed, err.Error()), src, nil
+	}
+	// After a restore its releases come back from the backup, now its
+	// project is there; its Deployments wait for them.
+	if keeper, ok := r.provider.(ReleaseKeeper); ok {
+		if err := r.restoredReleases.put(ctx, keeper, comp); err != nil {
+			if errors.Is(err, ErrProviderNotReady) {
+				return notDeployed(comp, ReasonProviderNotReady, providerNotReadyMessage(applicationPlatformCapability)), src, nil
+			}
+			// Said on the Component, which its Deployments wait for, and
+			// tried again at the next resync.
+			return notDeployed(comp, ReasonEnsureFailed, err.Error()), src, nil
+		}
 	}
 	return obs, src, nil
 }

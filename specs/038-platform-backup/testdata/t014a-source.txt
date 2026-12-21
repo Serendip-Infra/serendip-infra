@@ -1,0 +1,61 @@
+18:11:29 PASS rel-pinned and rel-orphan run the old release, rel-current the new  {'pinned': 'cmp-1c95a6c161-6b591e96fd', 'current': 'cmp-1c95a6c161-5f2c96c719', 'orphan': 'cmp-1c95a6c161-6b591e96fd'}
+18:11:29 PASS rel-app has its two releases in the source cluster  ['cmp-1c95a6c161-6b591e96fd', 'cmp-1c95a6c161-5f2c96c719']
+18:11:29 releases: old cmp-1c95a6c161-6b591e96fd, new cmp-1c95a6c161-5f2c96c719; Deployments {'pinned': '01a2989e-1a76-7154-b59b-7816fec4b36c', 'current': '01a2989e-6e50-7bc8-a529-74667a31fc0c', 'orphan': '01a2989e-aa93-7947-acd7-0dae453ea943'}
+18:11:29 $ serendip platform-backup policy set --policy @D:\t038\state-t014a-90db06\policy.json -> 0
+18:11:29     {
+18:11:29       "metadata": {
+18:11:29         "id": "01a2989f-0c77-7749-9243-1330150f485c",
+18:11:29         "name": "platform",
+18:11:29         "kind": "PlatformBackupPolicy",
+18:11:29         "relationships": [
+18:11:29           {
+18:11:29             "type": "depends-on",
+18:11:29             "targetKind": "BackupVault",
+18:11:29             "targetId": "01a2989e-107f-78e1-90ee-852b6acfde8e"
+18:11:29           }
+18:11:29         ],
+18:11:30 $ serendip platform-backup kit create -> 0
+18:11:30     # Serendip recovery kit
+18:11:30     #
+18:11:30     # With this kit and access to the vault, anyone can read every Secret,
+18:11:30     # sign-in and setting in this install's platform backups. Keep it offline
+18:11:30     # and apart from the machine, as you would the vault's encryption key.
+18:11:30     # A restore needs all of it: "serendipd restore --kit <this file>".
+18:11:30     
+18:11:30     format: 1
+18:11:30     install: ae3ee439baf5b603190f8b5a734b740c
+18:11:30     endpoint: http://192.168.56.1:3900
+18:11:30     bucket: t038
+18:11:30     prefix: t014a-90db06
+18:11:30 $ serendip platform-backup kit confirm --lastCharacters UH3Q-WLLG -> 0
+18:11:30     {
+18:11:30       "metadata": {
+18:11:30         "id": "01a2989f-0c77-7749-9243-1330150f485c",
+18:11:30         "name": "platform",
+18:11:30         "kind": "PlatformBackupPolicy",
+18:11:30         "relationships": [
+18:11:30           {
+18:11:30             "type": "depends-on",
+18:11:30             "targetKind": "BackupVault",
+18:11:30             "targetId": "01a2989e-107f-78e1-90ee-852b6acfde8e"
+18:11:30           }
+18:11:30         ],
+18:11:30 $ serendip platform-backup run --json -> 0
+18:11:30     {
+18:11:30       "metadata": {
+18:11:30         "id": "01a2989f-0d2d-7e57-9ee4-efb5d973902d",
+18:11:30         "name": "platform-20261221-124130",
+18:11:30         "kind": "PlatformRecoveryPoint",
+18:11:30         "relationships": [
+18:11:30           {
+18:11:30             "type": "depends-on",
+18:11:30             "targetKind": "BackupVault",
+18:11:30             "targetId": "01a2989e-107f-78e1-90ee-852b6acfde8e"
+18:11:30           }
+18:11:30         ],
+18:12:13 PASS the platform backup succeeds  every part is in the vault
+18:12:13 PASS it's of format 2  {'format': 2, 'storeSchema': 17, 'secrets': '2.7.1', 'identity': '1.0.1'}
+18:12:13 PASS t014-pub has a pinned Deployment, its release in the source cluster  {'01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4': 'cmp-2abd6ba0c4-f011981342'}
+18:12:13 facts in D:\t038\t014a-facts.json
+18:12:14 ALL PASS
+exit 0

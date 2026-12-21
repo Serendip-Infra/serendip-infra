@@ -137,6 +137,10 @@ type RestoreReview struct {
 	Rebuild []ReviewRebuild `json:"rebuild"`
 	// Volumes need a choice each at the resume.
 	Volumes []ReviewVolume `json:"volumes"`
+	// MissingReleases are the Deployments pinned to a release the backup
+	// doesn't hold: each waits, naming it, until it's pinned to another
+	// release or to none (spec 038 plan decision 13).
+	MissingReleases []ReviewRebuild `json:"missingReleases"`
 }
 
 // ReviewRef names one resource.
@@ -198,7 +202,7 @@ func (h *platformRestoreHandler) review(ctx context.Context) (RestoreReview, err
 		return RestoreReview{}, err
 	}
 	v := RestoreReview{Paused: rs.Paused(), Version: rs.Version, Restore: *rs,
-		Approvals: []ReviewApproval{}, LostNodes: []ReviewRef{}, EndedByRestore: []ReviewRef{}, Rebuild: []ReviewRebuild{}, Volumes: []ReviewVolume{}}
+		Approvals: []ReviewApproval{}, LostNodes: []ReviewRef{}, EndedByRestore: []ReviewRef{}, Rebuild: []ReviewRebuild{}, Volumes: []ReviewVolume{}, MissingReleases: []ReviewRebuild{}}
 	v.CannotKnow = fmt.Sprintf("Everything is as it was at %s, when the backup was made. Access removed, keys revoked and Secrets changed after that are back as they were then: check role assignments, API keys, node credentials and Secret values before resuming.",
 		rs.BackupAt.UTC().Format("2006-01-02 15:04 UTC"))
 
@@ -254,21 +258,33 @@ func (h *platformRestoreHandler) review(ctx context.Context) (RestoreReview, err
 	if err != nil {
 		return v, err
 	}
-	built := map[string]bool{}
+	built, beforeBackup := map[string]bool{}, map[string]bool{}
 	for _, c := range components {
 		if c.Spec.Source != nil {
 			built[c.Metadata.ID] = true
 		}
+		beforeBackup[c.Metadata.ID] = !c.Metadata.CreatedAt.After(rs.BackupAt)
 	}
-	if len(built) > 0 {
-		deployments, err := h.deployments.List(ctx, store.ListOptions{})
-		if err != nil {
-			return v, err
+	_, saved, err := sqlite.RestoredReleases{DB: h.db}.RestoredReleases(ctx)
+	if err != nil {
+		return v, err
+	}
+	held := map[[2]string]bool{}
+	for _, r := range saved {
+		held[[2]string{r.Component, r.Name}] = true
+	}
+	deployments, err := h.deployments.List(ctx, store.ListOptions{})
+	if err != nil {
+		return v, err
+	}
+	for _, d := range deployments {
+		if built[d.Spec.Component] {
+			v.Rebuild = append(v.Rebuild, ReviewRebuild{Deployment: d.Metadata.ID, Name: d.Metadata.Name, Component: d.Spec.Component, Release: d.Status.Release})
 		}
-		for _, d := range deployments {
-			if built[d.Spec.Component] {
-				v.Rebuild = append(v.Rebuild, ReviewRebuild{Deployment: d.Metadata.ID, Name: d.Metadata.Name, Component: d.Spec.Component, Release: d.Status.Release})
-			}
+		// The rule the Deployment's reconciler follows: a Component made
+		// after the backup has no releases in it to miss.
+		if d.Spec.Release != "" && beforeBackup[d.Spec.Component] && !held[[2]string{d.Spec.Component, d.Spec.Release}] {
+			v.MissingReleases = append(v.MissingReleases, ReviewRebuild{Deployment: d.Metadata.ID, Name: d.Metadata.Name, Component: d.Spec.Component, Release: d.Spec.Release})
 		}
 	}
 	sortReview(&v)
@@ -280,9 +296,11 @@ func sortReview(v *RestoreReview) {
 	byName := func(a, b ReviewRef) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) }
 	slices.SortFunc(v.LostNodes, byName)
 	slices.SortFunc(v.EndedByRestore, byName)
-	slices.SortFunc(v.Rebuild, func(a, b ReviewRebuild) int {
+	byDeployment := func(a, b ReviewRebuild) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Deployment, b.Deployment))
-	})
+	}
+	slices.SortFunc(v.Rebuild, byDeployment)
+	slices.SortFunc(v.MissingReleases, byDeployment)
 	slices.SortFunc(v.Volumes, func(a, b ReviewVolume) int {
 		return cmp.Or(cmp.Compare(a.Component, b.Component), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
 	})
@@ -436,7 +454,12 @@ func (h *platformRestoreHandler) resume(w http.ResponseWriter, r *http.Request) 
 		h.fail(w, r, err)
 		return
 	}
-	images, err := reconcile.PlanRestoredImages(ctx, at, h.components, h.deployments, h.builds)
+	_, releases, err := sqlite.RestoredReleases{DB: h.db}.RestoredReleases(ctx)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	images, err := reconcile.PlanRestoredImages(ctx, at, h.components, h.deployments, h.builds, releases)
 	if err != nil {
 		h.fail(w, r, err)
 		return

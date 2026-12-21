@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -505,5 +506,72 @@ func TestPrepareRestoredStore_NothingLeftInTheLog(t *testing.T) {
 	}
 	if fi, err := os.Stat(c.path + "-wal"); err == nil && fi.Size() > 0 {
 		t.Errorf("the write-ahead log holds %d bytes", fi.Size())
+	}
+}
+
+// The backup's releases are kept for the resume, in place of any an earlier
+// restore of the source left; they're read without their content, and
+// marked once put back (spec 038 plan decision 13).
+func TestPrepareRestoredStore_KeepsTheReleases(t *testing.T) {
+	c := newOldCluster(t)
+	ctx := context.Background()
+	db := openStore(t, c.path)
+	if _, err := db.ExecContext(ctx, `INSERT INTO restored_releases (component, name, created, content) VALUES ('old', 'rel-from-before', '2026-01-01T00:00:00Z', '{}')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	at := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	b := c.backup(at)
+	created := time.Date(2026, 12, 1, 8, 0, 0, 123, time.UTC)
+	b.Releases = []resource.SavedRelease{
+		{Component: "c1", Name: "cmp-a-2", Created: created.Add(time.Hour), Content: json.RawMessage(`{"n":2}`)},
+		{Component: "c1", Name: "cmp-a-1", Created: created, Content: json.RawMessage(`{"n":1}`)},
+		{Component: "c2", Name: "cmp-b-1", Created: created, Content: json.RawMessage(`{"n":3}`)},
+	}
+	prep, err := sqlite.PrepareRestoredStore(restoreCtx(), c.path, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prep.Changed["releases kept"] != 3 {
+		t.Errorf("changed = %v", prep.Changed)
+	}
+	db = openStore(t, c.path)
+	s := sqlite.RestoredReleases{DB: db}
+	backupAt, all, err := s.RestoredReleases(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !backupAt.Equal(b.Restore.BackupAt) || backupAt.IsZero() {
+		t.Errorf("backup at %v, want %v", backupAt, b.Restore.BackupAt)
+	}
+	var names []string
+	for _, r := range all {
+		names = append(names, r.Component+"/"+r.Name)
+		if r.Content != nil || r.Put {
+			t.Errorf("listed %+v, want no content and not put", r)
+		}
+	}
+	if !slices.Equal(names, []string{"c1/cmp-a-1", "c1/cmp-a-2", "c2/cmp-b-1"}) {
+		t.Errorf("kept %v", names)
+	}
+	c1, err := s.ReleasesToPut(ctx, "c1")
+	if err != nil || len(c1) != 2 || string(c1[0].Content) != `{"n":1}` || !c1[0].Created.Equal(created) {
+		t.Fatalf("c1's = %+v, %v", c1, err)
+	}
+	if err := s.MarkReleasesPut(ctx, "c1", at); err != nil {
+		t.Fatal(err)
+	}
+	_, all, _ = s.RestoredReleases(ctx)
+	for _, r := range all {
+		if r.Put != (r.Component == "c1") {
+			t.Errorf("after marking c1: %+v", r)
+		}
+	}
+	// Put back, their content is let go.
+	if c1, _ := s.ReleasesToPut(ctx, "c1"); len(c1) != 2 || len(c1[0].Content) != 0 {
+		t.Errorf("c1's after the mark = %+v", c1)
+	}
+	if c2, _ := s.ReleasesToPut(ctx, "c2"); len(c2) != 1 || string(c2[0].Content) != `{"n":3}` {
+		t.Errorf("c2's after c1's mark = %+v", c2)
 	}
 }

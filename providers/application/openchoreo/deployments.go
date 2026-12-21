@@ -168,10 +168,7 @@ func (p *Provider) createRelease(ctx context.Context, project string, comp resou
 }
 
 func releaseOf(obj kubernetes.Object) reconcile.Release {
-	r := reconcile.Release{Name: obj.Metadata.Name}
-	if t, err := time.Parse(time.RFC3339, obj.Metadata.CreationTimestamp); err == nil {
-		r.Created = t
-	}
+	r := reconcile.Release{Name: obj.Metadata.Name, Created: releaseCreated(obj)}
 	var s struct {
 		Workload struct {
 			Container struct {
@@ -215,6 +212,86 @@ func (p *Provider) Releases(ctx context.Context, comp resource.Component) ([]rec
 	return out, nil
 }
 
+// annotationCreated keeps, on a release put back after a restore, when the
+// platform first made it, so the Component's releases keep their order
+// (spec 038 plan decision 13). RFC 3339 with nanoseconds.
+const annotationCreated = "serendip.dev/created"
+
+// releaseCreated is when obj was first made: its annotation when a restore
+// put it back, else its creation time.
+func releaseCreated(obj kubernetes.Object) time.Time {
+	if t, err := time.Parse(time.RFC3339Nano, obj.Metadata.Annotations[annotationCreated]); err == nil && !t.IsZero() {
+		return t
+	}
+	t, _ := time.Parse(time.RFC3339, obj.Metadata.CreationTimestamp)
+	return t
+}
+
+var _ reconcile.ReleaseKeeper = (*Provider)(nil)
+
+// SaveReleases answers every release of comps, for a platform backup:
+// Serendip's and any the platform made before (as Releases lists them).
+func (p *Provider) SaveReleases(ctx context.Context, comps []resource.Component) ([]resource.SavedRelease, error) {
+	byName := make(map[string]string, len(comps))
+	for _, c := range comps {
+		byName[componentName(c.Metadata.ID)] = c.Metadata.ID
+	}
+	all, err := p.client.List(ctx, namespacedPath("componentreleases"))
+	if err != nil {
+		return nil, fmt.Errorf("list releases: %w", err)
+	}
+	var out []resource.SavedRelease
+	for _, obj := range all {
+		var s struct {
+			Owner ownerRef `json:"owner"`
+		}
+		if json.Unmarshal(obj.Spec, &s) != nil {
+			continue
+		}
+		id, ok := byName[s.Owner.ComponentName]
+		if !ok || len(obj.Spec) == 0 {
+			continue
+		}
+		out = append(out, resource.SavedRelease{Component: id, Name: obj.Metadata.Name, Created: releaseCreated(obj).UTC(), Image: releaseOf(obj).Image, Content: obj.Spec})
+	}
+	return out, nil
+}
+
+// PutReleases applies comp's saved releases with their names and content
+// unchanged. One there already is left as it is: a release is named after
+// its content, and the platform may have status on it.
+func (p *Provider) PutReleases(ctx context.Context, comp resource.Component, rs []resource.SavedRelease) error {
+	name := componentName(comp.Metadata.ID)
+	// All are checked before any is written.
+	for _, r := range rs {
+		var s struct {
+			Owner ownerRef `json:"owner"`
+		}
+		if err := json.Unmarshal(r.Content, &s); err != nil || s.Owner.ComponentName != name {
+			return fmt.Errorf("release %s from the backup isn't one of component %s's", r.Name, comp.Metadata.ID)
+		}
+	}
+	for _, r := range rs {
+		_, err := p.client.Get(ctx, namespacedPath("componentreleases")+"/"+r.Name)
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, kubernetes.ErrNotFound) {
+			return fmt.Errorf("get release %s: %w", r.Name, err)
+		}
+		meta := kubernetes.ObjectMeta{Name: r.Name, Namespace: ControlPlaneNamespace, Labels: serendipLabels(comp.Metadata.ID, comp.Metadata.Name)}
+		if !r.Created.IsZero() {
+			meta.Annotations = map[string]string{annotationCreated: r.Created.UTC().Format(time.RFC3339Nano)}
+		}
+		if _, err := apply(ctx, p.client, namespacedPath("componentreleases"), kubernetes.Object{
+			APIVersion: apiVersion, Kind: "ComponentRelease", Metadata: meta, Spec: r.Content,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // bindingSpec is a ReleaseBinding's spec, as Serendip writes it.
 type bindingSpec struct {
 	Environment                     string                    `json:"environment"`
@@ -248,7 +325,7 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 	if release != "" {
 		obj, err := p.client.Get(ctx, namespacedPath("componentreleases")+"/"+release)
 		if errors.Is(err, kubernetes.ErrNotFound) {
-			return reconcile.DeploymentObservation{Reason: reconcile.ReasonUnsupported,
+			return reconcile.DeploymentObservation{Reason: reconcile.ReasonUnsupported, ReleaseMissing: true,
 				Message: fmt.Sprintf("release %q doesn't exist", release)}, nil
 		}
 		if err != nil {

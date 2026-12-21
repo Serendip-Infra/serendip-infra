@@ -91,8 +91,14 @@ func (r *ComponentReconciler) source(ctx context.Context, comp resource.Componen
 	if err != nil {
 		return sourceState{}, err
 	}
+	// After a restore, a Build that makes an older image again for pinned
+	// Deployments is never the Component's own (spec 038 T014a).
+	own, err := r.restoredImages.OwnBuilds(ctx, all)
+	if err != nil {
+		return sourceState{}, err
+	}
 	var forSource []resource.Build
-	for _, b := range all {
+	for _, b := range own {
 		if buildsSource(b, cur) {
 			forSource = append(forSource, b)
 		}
@@ -126,7 +132,7 @@ func (r *ComponentReconciler) source(ctx context.Context, comp resource.Componen
 		})
 		return &c
 	}
-	switch earlier := newestSucceeded(all); {
+	switch earlier := newestSucceeded(own); {
 	case newest != nil:
 		st.image = newest.Status.Image
 		st.built = built(resource.ConditionTrue, ReasonBuilt, fmt.Sprintf("running build %s's image of the current source", newest.Metadata.ID))

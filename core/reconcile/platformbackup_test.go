@@ -2,6 +2,7 @@ package reconcile_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -67,12 +68,14 @@ type fakePlatformRunner struct {
 	uploads map[resource.PlatformPart]bool
 	about   reconcile.PlatformAbout
 	sent    []string
-	bad     map[resource.PlatformPart]string // reason an upload fails with
-	copyErr error
-	onCopy  func()
-	onSend  func()
-	busy    bool
-	unready bool
+	// releases is the releases file sent.
+	releases []byte
+	bad      map[resource.PlatformPart]string // reason an upload fails with
+	copyErr  error
+	onCopy   func()
+	onSend   func()
+	busy     bool
+	unready  bool
 }
 
 func (f *fakePlatformRunner) CheckVault(context.Context, reconcile.BackupAccess) error { return nil }
@@ -133,6 +136,17 @@ func (f *fakePlatformRunner) SendPlatformHost(_ context.Context, _ reconcile.Pla
 		f.about, f.sent = about, nil
 		for _, file := range files {
 			f.sent = append(f.sent, fmt.Sprintf("%s %v", file.Name, file.Private))
+			if file.Name == reconcile.ReleasesFile {
+				rc, err := file.Open()
+				if err != nil {
+					return err
+				}
+				f.releases, err = io.ReadAll(rc)
+				rc.Close()
+				if err != nil {
+					return err
+				}
+			}
 		}
 		return nil
 	})
@@ -181,7 +195,10 @@ type platformWorld struct {
 	// slowStore holds the copy of the store until it's closed.
 	slowStore          chan struct{}
 	storeErr, filesErr error
-	r                  *reconcile.PlatformRecoveryPointReconciler
+	// releases are what the application platform answers, or releasesErr.
+	releases    []resource.SavedRelease
+	releasesErr error
+	r           *reconcile.PlatformRecoveryPointReconciler
 }
 
 // do is fuse.do, for calls from more than one goroutine.
@@ -263,7 +280,8 @@ func (w *platformWorld) start(f *fuse) {
 			}
 			return out, nil
 		},
-		Enqueue: func(graph.ResourceRef) {}, Now: func() time.Time { return w.now },
+		Releases: func(context.Context) ([]resource.SavedRelease, error) { return w.releases, w.releasesErr },
+		Enqueue:  func(graph.ResourceRef) {}, Now: func() time.Time { return w.now },
 	})
 }
 
@@ -346,13 +364,30 @@ func (w *platformWorld) clean(p resource.PlatformRecoveryPoint) {
 
 func TestPlatformBackup_Good(t *testing.T) {
 	w := newPlatformWorld(t)
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	w.releases = []resource.SavedRelease{
+		{Component: "c2", Name: "cmp-b-1", Created: at, Content: json.RawMessage(`{"owner":"b"}`)},
+		{Component: "c1", Name: "cmp-a-2", Created: at.Add(time.Hour), Content: json.RawMessage(`{"owner":"a"}`)},
+		{Component: "c1", Name: "cmp-a-1", Created: at, Content: json.RawMessage(`{"owner":"a"}`)},
+	}
 	p := w.settled(w.ask())
 	w.clean(p)
+	var got []resource.SavedRelease
+	if err := json.Unmarshal(w.run.releases, &got); err != nil {
+		t.Fatalf("the releases file %q: %v", w.run.releases, err)
+	}
+	if names := []string{got[0].Name, got[1].Name, got[2].Name}; len(got) != 3 || !slices.Equal(names, []string{"cmp-a-1", "cmp-a-2", "cmp-b-1"}) ||
+		!got[1].Created.Equal(at.Add(time.Hour)) || string(got[2].Content) != `{"owner":"b"}` {
+		t.Errorf("releases sent = %s", w.run.releases)
+	}
+	if p.Status.Versions.Format != reconcile.PlatformFormat || reconcile.PlatformFormat != 2 {
+		t.Errorf("format = %d", p.Status.Versions.Format)
+	}
 	if p.Status.Phase != resource.PlatformBackupSucceeded || p.Status.AddedBytes != 9 || p.Status.Versions.StoreSchema != 16 || p.Status.Versions.Secrets != "1.2.3" {
 		t.Errorf("status = %+v", p.Status)
 	}
 	slices.Sort(w.run.sent)
-	if want := []string{"keys.json true", "manifest.json true", "store.db false"}; !slices.Equal(w.run.sent, want) {
+	if want := []string{"keys.json true", "manifest.json true", "releases.json true", "store.db false"}; !slices.Equal(w.run.sent, want) {
 		t.Errorf("sent %v, want %v", w.run.sent, want)
 	}
 	if w.run.about.Parts[resource.PartIdentity] != "s-identity" || w.run.mark != p.Status.Install || p.Status.Install == "" {
@@ -420,6 +455,7 @@ func TestPlatformBackup_Fails(t *testing.T) {
 		"the copy fails":            {func(w *platformWorld) { w.run.copyErr = errors.New("disk") }, reconcile.ReasonBackupFailed, resource.PartSecrets, 1},
 		"the store can't be copied": {func(w *platformWorld) { w.storeErr = errors.New("full") }, reconcile.ReasonBackupFailed, resource.PartHost, 1},
 		"no keys to read":           {func(w *platformWorld) { w.filesErr = errors.New("gone") }, reconcile.ReasonBackupFailed, resource.PartHost, 0},
+		"no releases to read":       {func(w *platformWorld) { w.releasesErr = errors.New("platform down") }, reconcile.ReasonBackupFailed, resource.PartHost, 0},
 		"an upload fails":           {func(w *platformWorld) { w.run.bad[resource.PartIdentity] = reconcile.ReasonUnreachable }, reconcile.ReasonUnreachable, resource.PartIdentity, 1},
 		"the last one fails":        {func(w *platformWorld) { w.run.bad[resource.PartHost] = reconcile.ReasonOutOfMemory }, reconcile.ReasonOutOfMemory, resource.PartHost, 1},
 	} {

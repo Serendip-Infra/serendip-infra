@@ -153,6 +153,7 @@ func newRestoreBed(t *testing.T) *restoreBed {
 	host := map[string][]byte{
 		reconcile.StoreFile: store, secretsKeysFile: []byte(`{"root_token":"r","unseal_key":"u"}`),
 		adminPasswordFile: []byte("old-admin-password"), settingsFile: settings,
+		reconcile.ReleasesFile: []byte(`[{"component":"c1","name":"cmp-a-1","created":"2026-12-01T00:00:00Z","content":{"owner":"a"}}]`),
 	}
 	at := time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)
 	versions := resource.PlatformVersions{Format: reconcile.PlatformFormat, StoreSchema: schema, Secrets: "2.7.1", Identity: "1.0.1"}
@@ -311,6 +312,12 @@ func TestRestore_Whole(t *testing.T) {
 	}
 	if e.prepared[resource.PartSecrets] != 1 || e.prepared[resource.PartIdentity] != 1 {
 		t.Errorf("services prepared %v, want once each", e.prepared)
+	}
+	// The apps' releases are kept in the store, to put back after the
+	// resume (plan decision 13).
+	if rs := e.releasesInPlace(t); len(rs) != 1 || rs[0].Component != "c1" || rs[0].Name != "cmp-a-1" || string(rs[0].Content) != `{"owner":"a"}` ||
+		!rs[0].Created.Equal(time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)) || rs[0].Put {
+		t.Errorf("releases kept = %+v", rs)
 	}
 	// The settings: machine ones commented out, differences named, values
 	// never printed.
@@ -494,6 +501,59 @@ func TestRestore_OlderVersions(t *testing.T) {
 	if _, paused := e.storeInPlace(t); !paused {
 		t.Error("not restored")
 	}
+}
+
+// A backup of format 1 holds no releases: it's restored with none kept,
+// and says so.
+func TestRestore_FormatWithoutReleases(t *testing.T) {
+	e := newRestoreBed(t)
+	e.setVersions(func(v *resource.PlatformVersions) { v.Format = 1 })
+	delete(e.vault.host, reconcile.ReleasesFile)
+	var m reconcile.PlatformManifest
+	if err := json.Unmarshal(e.vault.host[reconcile.ManifestFile], &m); err != nil {
+		t.Fatal(err)
+	}
+	delete(m.Host, reconcile.ReleasesFile)
+	e.vault.host[reconcile.ManifestFile], _ = json.Marshal(m)
+	if err := e.restorer("restore\n").run(context.Background()); err != nil {
+		t.Fatalf("restore: %v\n%s", err, e.out)
+	}
+	if rs := e.releasesInPlace(t); len(rs) != 0 {
+		t.Errorf("releases kept = %+v", rs)
+	}
+	if !strings.Contains(e.out.String(), "holds no releases") {
+		t.Errorf("it doesn't say the backup holds no releases:\n%s", e.out)
+	}
+}
+
+// A format 2 backup without its releases file isn't restored.
+func TestRestore_ReleasesFileNeeded(t *testing.T) {
+	e := newRestoreBed(t)
+	delete(e.vault.host, reconcile.ReleasesFile)
+	var m reconcile.PlatformManifest
+	if err := json.Unmarshal(e.vault.host[reconcile.ManifestFile], &m); err != nil {
+		t.Fatal(err)
+	}
+	delete(m.Host, reconcile.ReleasesFile)
+	e.vault.host[reconcile.ManifestFile], _ = json.Marshal(m)
+	if err := e.restorer("restore\n").run(context.Background()); err == nil || !strings.Contains(err.Error(), "the backup has no releases.json") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// releasesInPlace reads the releases kept in the store in place.
+func (e *restoreBed) releasesInPlace(t *testing.T) []resource.SavedRelease {
+	t.Helper()
+	db, err := sqlite.Open(context.Background(), e.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rs, err := sqlite.RestoredReleases{DB: db}.ReleasesToPut(context.Background(), "c1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rs
 }
 
 // The vault's list and the manifest must agree.

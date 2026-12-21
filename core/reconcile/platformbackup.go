@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -40,6 +41,9 @@ const (
 	// StoreFile and ManifestFile are the host part's store and manifest.
 	StoreFile    = "store.db"
 	ManifestFile = "manifest.json"
+	// ReleasesFile holds the apps' releases, a JSON list of
+	// resource.SavedRelease, from format 2.
+	ReleasesFile = "releases.json"
 )
 
 // servingWait is how long a backup waits for the services before it
@@ -117,6 +121,9 @@ type PlatformBackupDeps struct {
 	// still being set up.
 	Keepers func() (map[resource.PlatformPart]StateKeeper, error)
 	Host    PlatformHost
+	// Releases answers every Component's releases on the application
+	// platform (spec 038 plan decision 13). Nil saves none.
+	Releases func(context.Context) ([]resource.SavedRelease, error)
 	// Unsettled answers the Approvals whose clean-up isn't done. A backup
 	// doesn't start while one deletes a platform backup from a vault. Nil
 	// is none.
@@ -518,6 +525,18 @@ func (b *platformBackup) work(ctx context.Context, run PlatformRun, keepers map[
 		log.Printf("reconcile: platform backup %s: %v", run.ID, err)
 		return b.failPart(ctx, resource.PartHost, ReasonBackupFailed, "its keys and settings can't be read; serendipd's log says which")
 	}
+	// The releases are read before the stop too: they're named by their
+	// content and never change, so only one made in the seconds between
+	// is missed, and its Deployment then says so after a restore.
+	releases, err := b.releases(ctx)
+	if err != nil {
+		log.Printf("reconcile: platform backup %s: %v", run.ID, err)
+		return b.failPart(ctx, resource.PartHost, ReasonBackupFailed, "the apps' releases can't be read; serendipd's log says why")
+	}
+	if private == nil {
+		private = map[string][]byte{}
+	}
+	private[ReleasesFile] = releases
 	if err := b.recordStop(ctx); err != nil {
 		return err
 	}
@@ -558,6 +577,26 @@ func (b *platformBackup) work(ctx context.Context, run PlatformRun, keepers map[
 		return err
 	}
 	return b.upload(ctx, run, c, private)
+}
+
+// releases reads the apps' releases as the host part's file.
+func (b *platformBackup) releases(ctx context.Context) ([]byte, error) {
+	rs := []resource.SavedRelease{}
+	if b.r.Releases != nil {
+		got, err := b.r.Releases(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("read the apps' releases: %w", err)
+		}
+		rs = append(rs, got...)
+	}
+	slices.SortFunc(rs, func(x, y resource.SavedRelease) int {
+		return cmp.Or(cmp.Compare(x.Component, y.Component), cmp.Compare(x.Name, y.Name))
+	})
+	data, err := json.Marshal(rs)
+	if err != nil {
+		return nil, fmt.Errorf("encode the apps' releases: %w", err)
+	}
+	return data, nil
 }
 
 // recordStop writes the stop, the Approval it's made under and the phase

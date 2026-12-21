@@ -1,0 +1,78 @@
+18:16:15 === stage cluster
+18:17:32 cluster serendip-t038p made from kindest/node:v1.34.0
+docker.io/library/t010 writer:1         	saved	
+application/vnd.oci.image.index.v1+json sha256:a1429b8c6ba68962c730af2c1e5a099c9ab66b4ccae4efefb4f9e352f682a110
+Importing	elapsed: 0.2 s	total:   0.0 B	(0.0 B/s)	
+18:17:32 t010-writer:1 is on serendip-t038p-control-plane
+18:17:32 === stage restore
+18:19:28    | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t014a-90db06, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+18:19:28    |    Platform backups, newest first:
+18:19:28    |    * 01a2989f-0d2d-7e57-9ee4-efb5d973902d  2026-12-21T12:41:51Z
+18:19:28    | 
+18:19:28    |    The backup to restore: 01a2989f-0d2d-7e57-9ee4-efb5d973902d, made 2026-12-21T12:41:51Z
+18:19:28    |    Made by: store schema 17, backup format 2, Secrets service 2.7.1, sign-in service 1.0.1
+18:19:28    |    It holds: AIConnection 1, AISettings 1, Alert 36, AlertRule 7, Application 5, Approval 231, BackupVault 1, Build 14, Component 13, Deployment 13, Environment 11, Incident 40, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 41, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 5, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+18:19:28    |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+18:19:28    | 2. Checking that it can be restored here ...
+18:19:28    |    It can.
+18:19:28    | 4. Fetch the store, keys and settings, and check every checksum ...
+18:19:28    |    5 files, each matching the manifest
+18:19:28    | 5. Fill the Secrets service's volume and write its keys ...
+18:19:28    |    7 files, each matching the manifest
+18:19:28    |    the Secrets service's keys are at D:\t014a\state\openbao-init.json
+18:19:28    | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+18:19:28    |    21 files, each matching the manifest
+18:19:28    | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped ...
+18:19:28    |    schema 17 to 17, new install 81d9a0da9eec9b777a562410f25229da; changed: platformBackups 1, releases kept 49
+18:19:28    | 8a. Take the vault's mark for the new install ...
+18:19:28    | 8b. Move the store into place ...
+18:19:28    |    the backup's settings are in D:\t014a\state\restored-settings.env
+18:19:28    |      SERENDIP_ADDR: in the backup, not set here
+18:19:28    |      SERENDIP_API_KEYS: in the backup, not set here
+18:19:28    |      SERENDIP_DB_PATH: in the backup, not set here
+18:19:28    |      SERENDIP_KUBECONFIG: in the backup, not set here
+18:19:28    |      SERENDIP_OPENBAO_CREDENTIALS_PATH: in the backup, not set here
+18:19:28    | 
+18:19:28    | Restored platform backup 01a2989f-0d2d-7e57-9ee4-efb5d973902d as install 81d9a0da9eec9b777a562410f25229da.
+18:19:28    | Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.
+18:19:28    | Next: set serendipd's settings (see D:\t014a\state\restored-settings.env), start serendipd, sign in, and review the restore.
+18:19:28 PASS the restore finished (115 s, exit 0)
+18:19:28 PASS the store is paused (1)
+18:19:28 === stage seed
+18:19:28 PASS the restore kept the backup's releases in the store, rel-app's as in the source ((49, ['cmp-1c95a6c161-6b591e96fd', 'cmp-1c95a6c161-5f2c96c719']))
+18:19:28 seeded (written into the restored store): rel-orphan is pinned to cmp-1c95a6c161-0000dead00, a release no backup holds, not cmp-1c95a6c161-6b591e96fd
+18:19:28 === stage start
+18:19:35 PASS serendipd says it started paused 
+18:23:27 the platform services are ready 238 s after the start, while paused
+18:23:27 === stage review
+18:23:27 PASS the review answers, paused 
+18:23:27 PASS the review lists rel-orphan, naming its release, and no Deployment whose release the backup holds ({'01a2989e-aa93-7947-acd7-0dae453ea943': 'cmp-1c95a6c161-0000dead00'})
+18:23:27 === stage resume
+18:23:27 PASS the resume answers ((200, "{'paused': False, 'version': 2, 'restore': {'recoveryPoint': '01a2989f-0d2d-7e57-9ee4-efb5d973902d', 'backupAt': '2026-12-21T12:41:51.6970758Z', 'fromInstall': 'ae3ee439baf5b603190f8b5a734b740c', 'restoredAt': '2026-12-21T12:49:28.649929Z', 'resumedAt': '2026-12-21T12:53:27.6045932Z', 'resumedBy': '"))
+18:23:27 === stage apps
+18:23:27    +0s {"pinned": ["True", "Deployed", "cmp-1c95a6c161-6b591e96fd"], "current": ["True", "Deployed", "cmp-1c95a6c161-5f2c96c719"], "orphan": ["True", "Deployed", "cmp-1c95a6c161-6b591e96fd"], "pub-01a1bf9f": ["True", "Deployed", "cmp-2abd6ba0c4-f011981342"]}
+18:23:57    +30s {"pinned": ["False", "WaitingForComponent", "cmp-1c95a6c161-6b591e96fd"], "current": ["False", "WaitingForComponent", "cmp-1c95a6c161-5f2c96c719"], "orphan": ["False", "WaitingForComponent", "cmp-1c95a6c161-6b591e96fd"], "pub-01a1bf9f": ["False", "WaitingForComponent", "cmp-2abd6ba0c4-f011981342"]}
+18:24:17    +50s {"pinned": ["False", "Progressing", "cmp-1c95a6c161-6b591e96fd"], "current": ["False", "Progressing", "cmp-1c95a6c161-5f2c96c719"], "orphan": ["False", "ReleaseNotRestored", "cmp-1c95a6c161-6b591e96fd"], "pub-01a1bf9f": ["False", "WaitingForComponent", "cmp-2abd6ba0c4-f011981342"]}
+18:24:27    +60s {"pinned": ["True", "Deployed", "cmp-1c95a6c161-6b591e96fd"], "current": ["True", "Deployed", "cmp-1c95a6c161-5f2c96c719"], "orphan": ["False", "ReleaseNotRestored", "cmp-1c95a6c161-6b591e96fd"], "pub-01a1bf9f": ["False", "WaitingForComponent", "cmp-2abd6ba0c4-f011981342"]}
+18:35:29    +722s {"pinned": ["True", "Deployed", "cmp-1c95a6c161-6b591e96fd"], "current": ["True", "Deployed", "cmp-1c95a6c161-5f2c96c719"], "orphan": ["False", "ReleaseNotRestored", "cmp-1c95a6c161-6b591e96fd"], "pub-01a1bf9f": ["False", "Progressing", "cmp-2abd6ba0c4-f011981342"]}
+18:35:39    +732s {"pinned": ["True", "Deployed", "cmp-1c95a6c161-6b591e96fd"], "current": ["True", "Deployed", "cmp-1c95a6c161-5f2c96c719"], "orphan": ["False", "ReleaseNotRestored", "cmp-1c95a6c161-6b591e96fd"], "pub-01a1bf9f": ["True", "Deployed", "cmp-2abd6ba0c4-f011981342"]}
+18:35:39 === stage verdict
+18:35:39 PASS rel-pinned runs its old release again, under the same name (('Deployed', 'cmp-1c95a6c161-6b591e96fd', 'cmp-1c95a6c161-6b591e96fd'))
+18:35:39 PASS ...a release put back with the source's creation time ({
+    "apiVersion": "openchoreo.dev/v1alpha1",
+    "kind": "ComponentRelease",
+    "metadata": {
+        "annotations": {
+            "serendip.dev/created": "2026-12-21T12:40:30Z"
+        },
+        )
+18:35:39 PASS rel-app's releases are the source's, in the same order ((['cmp-1c95a6c161-6b591e96fd', 'cmp-1c95a6c161-5f2c96c719'], ['cmp-1c95a6c161-6b591e96fd', 'cmp-1c95a6c161-5f2c96c719']))
+18:35:39 PASS rel-current, unpinned, runs ({'type': 'Ready', 'status': 'True', 'reason': 'Deployed', 'message': 'Ready: ReleaseBinding is ready', 'lastTransitionTime': '2026-12-21T18:24:27.422588+05:30'})
+18:35:39 rel-current runs cmp-1c95a6c161-5f2c96c719 (was cmp-1c95a6c161-5f2c96c719); releases beyond the source's: [] (RP-278: a new one only if this cluster's component type differs)
+18:35:39 PASS rel-orphan waits with ReleaseNotRestored, naming its release ({'type': 'Ready', 'status': 'False', 'reason': 'ReleaseNotRestored', 'message': 'release "cmp-1c95a6c161-0000dead00" isn\'t on the platform, and the platform backup this install was restored from didn\'t hold it: pin one of the Component\'s releases, or none to release its current spec', 'lastTransitionTime': '2026-12-21T18:23:57.6853375+05:30'})
+18:35:39 PASS t014-pub's pinned Deployment 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 runs its release cmp-2abd6ba0c4-f011981342 again once its image is back (('Deployed', 'cmp-2abd6ba0c4-f011981342'))
+18:35:39    t014-pub's 01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4 was held at +30 s
+18:35:39 restored releases: 49 kept, 44 put back, 44 with their content let go
+18:35:39 PASS the review still lists rel-orphan after the resume ([{'deployment': '01a2989e-aa93-7947-acd7-0dae453ea943', 'name': 'rel-orphan', 'component': '01a2989e-1a34-7b05-a359-4924b69b5c0a', 'release': 'cmp-1c95a6c161-0000dead00'}])
+18:35:39 failures: none
+exit 0

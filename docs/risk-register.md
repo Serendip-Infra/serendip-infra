@@ -298,7 +298,8 @@ purpose), **Closed** (fixed).
 | RP-275 | Paused after a restore still signs people in and repairs the platform | Correctness | Accepted | Spec 038 T013, 2026-12-21 |
 | RP-276 | After a restore, apps built from source wait for their image, and some are built again | Performance | Accepted | Spec 038 T014, 2026-12-21 |
 | RP-277 | An image's progress after a restore isn't audited | Correctness | Accepted | Spec 038 T014, 2026-12-21 |
-| RP-278 | A restore loses the apps' releases, so a pinned Deployment can't run | Availability | Open | Spec 038 T014, 2026-12-21 |
+| RP-278 | A restore loses the apps' releases, so a pinned Deployment can't run | Availability | Fixed | Spec 038 T014, 2026-12-21 |
+| RP-279 | Each platform backup reads and keeps every release in full | Performance | Accepted | Spec 038 T014a, 2026-12-21 |
 
 ---
 
@@ -6815,8 +6816,8 @@ The text below is the T013 record.
 
 ## RP-278 — A restore loses the apps' releases, so a pinned Deployment can't run
 
-- **Kind:** availability. **Status:** Open, 2026-12-21 (spec 038 T014);
-  T014a fixes it.
+- **Kind:** availability. **Status:** Fixed, 2026-12-21 (spec 038 T014a,
+  plan decision 13).
 - **What:** OpenChoreo's ComponentRelease objects live only in the cluster,
   and the platform backup doesn't hold them. After a restore onto a new
   cluster, a Deployment pinned to a release (a promotion or a rollback)
@@ -6826,4 +6827,48 @@ The text below is the T013 record.
 - **Found:** T014's live check: `t014-pub`'s pinned Deployment stayed
   `Unsupported`; its unpinned one went from release `…5f25884e2b` to
   `…dc5e799c42`.
-- **Fix:** T014a backs the releases up and applies them before the resume.
+- **Fix:** T014a. Each platform backup (format 2) holds every Component's
+  releases (`releases.json` in the host part). The restore keeps them in the
+  store (`restored_releases`), and after the resume each Component's
+  reconciler puts its own back, with their names, content and order
+  (`serendip.dev/created`), before its Deployments run. A pinned release
+  that doesn't exist, of a Component older than the backup, which the backup
+  didn't hold, reads `ReleaseNotRestored`, naming it, and the review lists
+  its Deployment (`missingReleases`). A backup of format 1 holds none: its
+  pinned Deployments wait that way.
+- **Left:** an unpinned Deployment still cuts a release from its Component
+  at its first deploy after the restore. That gets a new name only when the
+  new cluster's component type differs from the old one's (another Serendip
+  build), and its image is the same. The old releases are back beside it.
+  Each pinned release's image is rebuilt at its own commit (decision 11),
+  but three edges are left:
+  - A pinned Deployment still waits while the Component's own image is
+    rebuilt or lost, because a Deployment runs only once its Component
+    does.
+  - A release saved with no image (none recorded) isn't held for one: if
+    its image is gone, the pod says so when pulling.
+  - A Build that remade a pinned image is never the Component's own. If
+    the source later returns to that commit, one more build of it runs.
+- **Also:** a failed put shows on the Component (`EnsureFailed`), and a
+  platform that can't keep releases refuses them rather than drop them.
+  Marking them put isn't audited, as with RP-277.
+
+## RP-279 — Each platform backup reads and keeps every release in full
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-21 (spec 038 T014a).
+- **What:** before the stop, a platform backup lists every ComponentRelease
+  in the namespace and keeps the content of each that belongs to a
+  Component, in memory then in `releases.json`. Each release holds the
+  component type's spec (a few KiB), so dozens of Components with long
+  histories make a file of a few MiB. The restored store keeps the content
+  until each Component's are put back, then lets it go.
+- **Why accepted:** it runs once per backup, off the services' outage, and
+  it's bounded by the releases kept. The file is encrypted and checksummed
+  with the rest of the host part. A release holds a workload's plain
+  settings, never a Secret's value: spec 026's values stay in a cluster
+  Secret, and only its name reaches the platform's objects, in the binding.
+- **Trust:** a restore checks each release names its own Component, not that
+  its name matches its content. The file sits beside the store in the same
+  encrypted part, so whoever could change it could change the store.
+- **Revisit:** if releases pile up (no release is ever removed today), page
+  the list or keep only those a Deployment or its history names.
