@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-21 (spec 038: T001 to T011 are done)
+Last updated: 2026-12-21 (spec 038: T001 to T012 are done)
 
 ## Current phase
 
@@ -29,19 +29,25 @@ merge commit; epic #73 and all 20 task issues closed).
 
 **Now: spec 038, Serendip's own backup,** on branch `spec-038` (epic #576,
 tasks #577 to #596). The spec, plan and tasks are approved (2026-12-20), with
-ADR 0032's exceptions for the restore command. **T001 to T011 are done:** a
+ADR 0032's exceptions for the restore command. **T001 to T012 are done:** a
 platform backup runs end to end, on a schedule with retention, health in
 `GET /v1/availability` and a `platformBackupHealth` alert. The API
 (`/v1/platformbackup/...`), the recovery kit and the Owner-only actions
 are in place, with the catalogue entries, and the CLI prints the kit and the
 backups (every `platform-backup` command run on kind). T011 prepares a
-restored store (`sqlite.PrepareRestoredStore`, unit tests). **Next: T012**
-(the restore command). MCP's three reads ran live after a new sign-in (`t010-live.py`, all pass).
+restored store (`sqlite.PrepareRestoredStore`, unit tests). T012 is
+`serendipd restore --kit <file>`, run live on a throwaway cluster
+(`t012-live.py`, all pass: each refusal, killed at every step and run again,
+an older backup). `serendipd` now locks its store (`<store>.lock`) and won't
+start on an unfinished restore. **Next: T013** (paused, the review and the
+resume): until it's done, a restored store isn't really paused, so never
+start `serendipd` on one outside a throwaway cluster.
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
-  `t007-live.py`, `t008-live.py` and `t010-live.py` run `serendipd` on a copy of the dev store, so stop the dev
-  one first. Its S3 store is the container `t038-garage` (throwaway keys in
+  `t007-live.py`, `t008-live.py`, `t010-live.py` and `t012-live.py` run `serendipd` on a copy of the dev store, so stop the dev
+  one first (ask the user). `t012-live.py` also needs the three builds in
+  `D:\t012\live` (made with `go build -overlay`, see its docstring). Its S3 store is the container `t038-garage` (throwaway keys in
   `D:\t038\garage`, reached by pods and this machine at `192.168.56.1:3900`).
   Remove it when the spec closes.
 - Destructive checks use a throwaway cluster; T001's script is
