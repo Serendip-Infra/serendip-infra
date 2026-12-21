@@ -312,6 +312,45 @@ tests `cmd/serendip/platformbackup_test.go`.
 - **Verify:** a table test per row of decision 10. A newer schema is refused
   with the file unchanged. Running it twice changes nothing more.
 
+**Done as** (2026-12-21, unit tests): `sqlite.PrepareRestoredStore(ctx, path,
+RestoredBackup)`, tested in `restoreprep_test.go`.
+- **Checks first, read only:** the file is opened with `mode=ro`, so a refused
+  store keeps every byte (the tests compare its SHA-256). It refuses a missing
+  file (and makes none), a store or backup schema newer than this build
+  (`ErrNewerStore`), a store older than the backup says, and a store whose
+  install ID isn't the backup's.
+- **Then** the migrations, and one transaction: a new install ID, the
+  `platform_restore` row (paused) and decision 10's table, each change audited
+  as ctx's actor. Nodes not `Removed` or `Rejected` become `Removed` with a
+  `Removed` condition, reason `LostInRestore`, and lose `primary`. Every live
+  node credential is revoked; active invitations are revoked; pending or
+  claimed operations, and proposed, approved or running plans, fail. Backups,
+  platform backups and volume restores under way fail and are settled.
+  Volumes' storage, Approvals, role assignments and the audit log are left.
+- **The backup being restored** was copied mid-backup, so its own record says
+  `Copying`. It becomes `Succeeded`, Ready `RestoredFrom`, with the parts and
+  versions T012 reads from the vault, and `finishedAt` the backup's time.
+- **Twice:** a store already prepared for the same backup, still paused, is
+  left as is (`AlreadyDone`), install ID included.
+- **Found in review and fixed:**
+  - The prepared store could be left partly in its write-ahead log, which a
+    move of the file alone would lose. It's checkpointed (`TRUNCATE`) before
+    it's closed, and a close error is returned.
+  - A read-only open of a WAL store left an empty `-wal` beside it. The checks
+    open it `immutable=1` unless a log holding data is there.
+  - The install ID and the restore are read again inside the transaction, and
+    a change since the checks is a conflict.
+  - A run after a person resumed said "not the backup's store". It's now
+    `ErrAlreadyResumed`.
+  - A store from before migration 0016 has no restore table, which counts as
+    no restore. The read-only open waits on a lock (`busy_timeout`).
+  - The tests compare every file beside the store, check each refusal's
+    message, and add: a failure part way through changes nothing, another
+    backup and a resumed store are refused, and nothing is left in the log.
+- **For T012:** set the audit actor and interface on ctx, pass the manifest's
+  parts and versions, and `RestoredAt` (zero takes the clock). Check that
+  `serendipd` isn't running first, since the function can't.
+
 ## T012: The restore command
 
 - **Do:** plan decision 8, with the journal and the running check.

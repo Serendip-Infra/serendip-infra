@@ -361,6 +361,16 @@ type PlatformRestore struct {
 	Version int64 `json:"version"`
 }
 
+// Reasons a restore writes into the store it prepares (spec 038 plan
+// decision 10).
+const (
+	// ReasonLostInRestore: it belonged to the old cluster, which the
+	// restore left behind.
+	ReasonLostInRestore = "LostInRestore"
+	// ReasonRestoredFrom: this install was restored from the backup.
+	ReasonRestoredFrom = "RestoredFrom"
+)
+
 // Paused reports whether Serendip waits for a person's review. A nil
 // restore, an install that never was restored, isn't paused.
 func (r *PlatformRestore) Paused() bool { return r != nil && r.ResumedAt == nil }
