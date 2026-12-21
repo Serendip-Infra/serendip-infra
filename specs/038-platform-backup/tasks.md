@@ -426,6 +426,58 @@ in `cmd/serendipd/restore.go` and `restore_wiring.go`. The tests are in
   finds each one refused while paused. Over 30 minutes paused, nothing
   changes but the platform services.
 
+**Done as** (2026-12-21, a throwaway kind cluster, `serendip-t038p`, deleted
+after; restored from T012's format-1 backup): `reconcile.Pause`
+(`core/reconcile/pause.go`), `pauseGate` and the review's routes
+(`api/platformrestore.go`), and the held start in `cmd/serendipd/main.go`.
+The tests are in `api/spec038_paused_test.go`, `core/reconcile/pause_test.go`,
+`cmd/serendipd/pause_test.go` and the store's `TestResumePlatformRestore`. The
+live check is `testdata/t013-live.py`, and its log is `t013-live.txt` (all
+pass).
+- **Paused:** a store with an unresumed `platform_restore` row starts paused.
+  The API answers reads and refuses every other route with 409
+  `urn:serendip:problem:paused`, each refusal audited. The engine, the ops
+  loops, the networking loop, the built-in runner and the agent channel wait
+  for the resume. Startup sweeps that write, and removing the assignments of
+  API keys not configured here, run at the resume, before writes reopen. A
+  restart stays paused. The test sends every write route, as an Owner, and
+  finds each refused and audited; after the resume a create answers 201.
+- **The review** (`GET /v1/platform/restore`, Reader at `/`): what the backup
+  can't know, with its time, the unsettled approvals, nodes lost in the
+  restore, Deployments to build again, and each volume's default choice.
+  `POST /v1/platform/restore/approvals/{id}/cancel` settles an approved,
+  unexecuted one as `Failed`, `CancelledInReview`.
+  `POST /v1/platform/restore/resume` takes the review's version and each
+  volume's choice (recorded only, until T014). Both are a person's, Owner
+  only, audited. CLI `serendip platform-restore review|cancel-approval|resume`;
+  the review is an MCP read.
+- **Criterion 7, live:** seeded into the restored store, an approved delete
+  of a Deployment, a policy keeping 1 with two older scheduled good backups,
+  and a daily schedule due 8 minutes into the pause. The review listed the
+  delete as cancellable. Nothing ran while paused: the store changed only by
+  audited refusals, and neither the vault nor any app or application platform
+  object changed. After the resume, by the CLI, the delete ran (33 s), the
+  missed schedule made a backup that succeeded, and retention removed the
+  oldest backup by policy; only then did the vault change.
+- **Criterion 8, live:** an assignment removed from the source after the
+  backup was there again, and the review said so with the backup's time.
+- **30 minutes paused, live (first round):** nothing changed but the
+  platform services' own setup and 6 audited refusals.
+- **Found live and fixed:** a paused start removed the restored assignments of
+  API keys this machine doesn't configure, a delete while paused. It now waits
+  for the resume, so the keys can be set first. The first round's seeds were
+  wrong for the reconcilers (an unscheduled old backup, a `nextRun` the policy
+  recomputes), so retention and the schedule had nothing to do; the second
+  round seeded them as the schedule makes them.
+- **Found in review and fixed:** the engine re-read the pause and could
+  start early; sweeps ran after writes reopened; a closed agent listener was
+  left open; a failed re-read after the resume answered 500; the refusals
+  weren't audited; the touch before a cancel read then wrote.
+- **Left as is, by design:** sign-in records principals, a newly configured
+  API key gets its Owner assignment, and the platform services are set up and
+  repaired while paused (RP-275). A cancel moves the review's version
+  without an audit row of its own; the approval's change is audited.
+
 ## T014: Apps after a resume
 
 - **Do:** the volumes' choices, and images built again (T001's rule).

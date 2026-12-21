@@ -1,0 +1,99 @@
+12:30:15 === stage cleanup
+12:30:23 deleted serendip-t038p
+12:30:23 === stage cluster
+12:31:12 cluster serendip-t038p made from kindest/node:v1.34.0
+12:31:12 === stage unmark
+12:31:12 test setup: the vault's mark given back from 0b2aca439ec887e7fd549eab78b23549 to the kit's install ae3ee439baf5b603190f8b5a734b740c
+12:31:12 failures: none
+12:31:12 === stage restore
+12:32:39    | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-e97ee4, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+12:32:39    |    Platform backups, newest first:
+12:32:39    |      01a296d4-4a06-78f2-bb5c-198a803ca61f  2026-12-21T04:20:46Z
+12:32:39    |    * 01a296d3-02be-7248-ab55-d429478422ee  2026-12-21T04:19:22Z
+12:32:39    | 
+12:32:39    |    The backup to restore: 01a296d3-02be-7248-ab55-d429478422ee, made 2026-12-21T04:19:22Z
+12:32:39    |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+12:32:39    |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+12:32:39    |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+12:32:39    | 2. Checking that it can be restored here ...
+12:32:39    |    It can.
+12:32:39    | 4. Fetch the store, keys and settings, and check every checksum ...
+12:32:39    |    4 files, each matching the manifest
+12:32:39    | 5. Fill the Secrets service's volume and write its keys ...
+12:32:39    |    7 files, each matching the manifest
+12:32:39    |    the Secrets service's keys are at D:\t013\state\openbao-init.json
+12:32:39    | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+12:32:39    |    21 files, each matching the manifest
+12:32:39    | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped ...
+12:32:39    |    schema 16 to 16, new install 9bf47f410e5ee36727431f059859cc43; changed: platformBackups 1
+12:32:39    | 8a. Take the vault's mark for the new install ...
+12:32:39    | 8b. Move the store into place ...
+12:32:39    |    the backup's settings are in D:\t013\state\restored-settings.env
+12:32:39    |      SERENDIP_ADDR: in the backup, not set here
+12:32:39    |      SERENDIP_API_KEYS: in the backup, not set here
+12:32:39    |      SERENDIP_DB_PATH: in the backup, not set here
+12:32:39    |      SERENDIP_KUBECONFIG: in the backup, not set here
+12:32:39    |      SERENDIP_OPENBAO_CREDENTIALS_PATH: in the backup, not set here
+12:32:39    | 
+12:32:39    | Restored platform backup 01a296d3-02be-7248-ab55-d429478422ee as install 9bf47f410e5ee36727431f059859cc43.
+12:32:39    | Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.
+12:32:39    | Next: set serendipd's settings (see D:\t013\state\restored-settings.env), start serendipd, sign in, and review the restore.
+12:32:39 PASS the restore finished (86 s, exit 0)
+12:32:39 PASS the store is paused (1)
+12:32:39 === stage seed
+12:32:39 seeded (written into the restored store, not caught by the backup): approved delete 01a29768-d435-7e98-8da7-66bc84083d01 of Deployment t023-echo v243; the platform policy keeps 1, with two older scheduled good backups ['01a28c3d-f380-7b14-852d-2bb43374d3ea', '01a29164-4f80-749d-a33f-994baa263ed8'], the oldest past it; daily at 07:14 UTC, due while paused
+12:32:39 PASS criterion 8 setup: the source (a copy of it after the backup) no longer has assignment 01a296d3-00a5-7cc1-b6ae-b209bf6b0098 
+12:32:39 PASS criterion 8 setup: the restored store has it 
+12:32:39 === stage start
+12:32:47 PASS serendipd says it started paused 
+12:35:44 the platform services are ready 184 s after the start, while paused
+12:35:44 === stage paused
+12:35:44 PASS the reconcile engine hasn't started 
+12:35:44 PASS the review answers, paused (200)
+12:35:44 PASS the review lists the unfinished delete, cancellable ([('01a29768-d435-7e98-8da7-66bc84083d01', 'Approved')])
+12:35:44 PASS criterion 8: the review says what the backup can't know, with its time (Everything is as it was at 2026-12-21 04:19 UTC, when the backup was made. Access removed, keys revoked and Secrets changed after that are back as they were then: check role assignments, API keys, node credentials and Secret values before resuming.)
+12:35:44 PASS criterion 8: the assignment removed after the backup is there again (200)
+12:35:44 PASS POST /v1/organizations is refused as paused (409)
+12:35:44 PASS POST /v1/platformbackup/backups is refused as paused (409)
+12:35:44 PASS DELETE /v1/deployments/01a1da7e-3348-7bc4-81ea-ee7cb781a220 is refused as paused (409)
+12:35:44 PASS the CLI's platform-backup run is refused as paused (serendip: paused: Serendip was restored from a platform backup and is paused: it answers reads, and changes nothing until a person reviews the restore and resumes (GET /v1/platform/restore))
+12:35:44 PASS the CLI reads the review (0)
+12:35:51 PASS after a restart it's still paused 
+12:36:32 failures: none
+12:36:32 === stage watch
+12:36:32 PASS the schedule's time hasn't come yet when the watch starts (12:36:32)
+12:36:44 watching 11 minutes: 458 resources, 21796 audit rows, 55 cluster objects, 27 vault objects
+12:41:55 after 5 min: {"refusals audited": 1}
+12:47:03 after 10 min: {"refusals audited": 2}
+12:47:52 after 11 min: {"refusals audited": 3}
+12:47:52 PASS over 11 minutes paused nothing in the store changed but refused writes' audit rows ({"refusals audited": 3})
+12:47:52 PASS nothing in the vault changed (None)
+12:47:52 PASS no app workload or application platform object changed ({"cluster": null, "namespaces": null})
+12:47:52 PASS still nothing started: no engine, no backup 
+12:47:52 failures: none
+12:47:52 === stage resume
+12:48:00 PASS the resume, by the CLI, answers (ee-a1fa-df07e3b57e63",
+      "release": "cmp-2abd6ba0c4-5f25884e2b"
+    },
+    {
+      "deployment": "01a1bf9f-ca00-7d91-bf02-359fe3ca4ca4",
+      "name": "t014-pub",
+      "component": "01a1bf9c-74cd-79ee-a1fa-df07e3b57e63",
+      "release": "cmp-2abd6ba0c4-f011981342"
+    }
+  ],
+  "volumes": []
+}
+)
+12:48:00 PASS the review says resumed, by whom (t013)
+12:48:00 PASS the resume is audited ([(1,)])
+12:48:00 PASS writes are let through again (201)
+12:48:33 PASS the delete held while paused ran after the resume (Executed [{"type":"Decided","status":"True","reason":"ApprovedByPolicy","message":"seeded by t013-live.py","lastTransitionTime":"2026-12-21T07:02:39.411192Z"},{"type":"Executed","status":"True","reason":"Deleted","message":"removed 1 resource(s)","lastTransitionTime":"2026-12-21T07:18:30.911067Z"}], 33 s after the resume)
+12:48:33    new platform backups: [('01a29777-5bf6-71dc-a301-3e0757a833d1', 'Queued')]
+12:49:28 PASS the schedule due while paused ran after the resume ([('01a29777-5bf6-71dc-a301-3e0757a833d1', 'Succeeded')])
+12:49:28 PASS retention, held while paused, ran after the resume ([('01a29777-5bf8-7c23-a2f8-30064f984f4d', 'Executed')])
+12:49:37 PASS the vault changed only after the resume ({'new': ['t012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/config', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/data/1e/1ec2996502821934162d1f5f1e58e73f366c120ce1ef7944a1ffd41d2ccbb6a6', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/data/49/49cafc7d4ea5f840e04b46f3eacf257ff3135139c22355032754b47f286ef8a5', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/data/6a/6ab50f628b33161be6f28aabbfd0a5a7a651a7f6fa0dbf1c7e3e500da3a97617', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/data/6d/6d769b6a9384d972e7a1ff8b51562519c1795573c299bdd5ff50136be887c1c6', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/data/89/89e8d80bc30eb7ea63ae4390209279b761bbebdc032ba111e145c84e7d47dac0', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/data/92/9286a2d58366cfd9b08e7cef032736a24e58dd043c9ab39cf497e3460632325a', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/index/387f683dd50596ee7b49592eaf29c1b7ba94e307bbbc461deed3156d471d654f', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/index/4e08db31aab9be755ee0fdd5e17c8da0387e3758d4b163d55a5e67d96c1cca22', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/index/b25338f67ac158920d559bbf5ce3b6894f72545eec3ca0f5925db1320f40f497', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/keys/0e0d23e51ea14e8f127e1314866858021dba6e19bc9902ae363f0f0629d76717', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/snapshots/153915cbba3cb4c0298a3ab3f6ee9d245db60f6eb14e5385db617c22ad13a8b4', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/snapshots/1c1112543f63b5dc0f9fa386728931aab1bdff688e15f7373a4e18074b009f88', 't012-e97ee4/platform/9bf47f410e5ee36727431f059859cc43/snapshots/1cc8cb53c928142fbd8a24e5c2f3eaab0809f1d493751a3f65aa687bb6538eb7', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/5d/5da98f7d57e23d86a71989dd24660043414f4868ae2997d75d2157e4506c652d', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/a9/a96772af469d368cfd4a0ae8e68753bda89c5363364646567d85705c619fbfd4', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/index/21dde91978aff50f46bdf49cb88a2725f604978a7f3e044d2f8359da49604022'], 'gone': ['t012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/15/159de6d30e20ef8fc316a9b0df4da9a65e17bf149183440d870e63e4c85312f9', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/2c/2c81651f08af06166630f91a9ac3a061644d826883aa6b32dedfae625dc77613', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/34/34f561b3f677ffa9105fd282507eebc16ab5be2d558e48edd99b0906fd4a8379', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/41/4118959f9783527dbddcd7568d10ca04c6d197a7ab948c3677f0b3313a3f65e5', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/62/62725f1ac9c2920c51a463525d6e7c2a48291315201aeedbe5b5b073fd3c2032', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/6b/6bcc819030979ef9c9d17dc5238d11a894031d1aaeb968aa8aaf56250ff12e71', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/93/934ab78cfd213a754e42bb63d60ba4843baf89d25cdc31fc4cf3b5cf99b50746', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/96/968e2fe2825292dcf873051b7307479fe495ce99b709da9a75d42466e109ca3c', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/c9/c9ee18e1c2b49f95c798f93122643dea82b7881ab4fbecb99b133f80975011a4', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/data/ff/ff08ba95db5f107b6a44ec94409926a485b3020daff6c419232ff21dbee22408', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/index/09b0c11dd3a481fef7d29475cedeb0896b7eeede2a0a5d957ebaa1e060959036', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/index/18f6bc3ec06eebcd8dd6879de65ccd4ada44e008bd08aa9b530bd9658b74aea7', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/index/4cdcf9edc28913f4090e9f74f59efdd0bc043be0be14f87df0f070a6e54084ff', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/index/cb496103412578da67dcdeed4519023dbdb4ba8aef1a0bc51cbb5cd57d8ef82c', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/index/e261d23735ca30fb735f98537c39112fab67398198d39001e3f6039203c61745', 't012-e97ee4/platform/ae3ee439baf5b603190f8b5a734b740c/index/f04534da38a1f3de49f3dbdea3f3375b61ee2cdd2a9e16658044e8b3517e7439']})
+12:49:37 failures: none
+12:51:23 === stage cleanup
+12:51:29 deleted serendip-t038p
+12:51:29 failures: none

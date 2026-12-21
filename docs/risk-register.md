@@ -295,6 +295,7 @@ purpose), **Closed** (fixed).
 | RP-272 | Two new installs can both take the same vault's owner mark | Correctness | Accepted | Spec 038 T006, 2026-12-20 |
 | RP-273 | A platform backup's Jobs hold the services' volumes until the upload ends | Availability | Accepted | Spec 038 T006, 2026-12-20 |
 | RP-274 | A restore takes the vault's mark before its store is in place | Availability | Accepted | Spec 038 T012, 2026-12-21 |
+| RP-275 | Paused after a restore still signs people in and repairs the platform | Correctness | Accepted | Spec 038 T013, 2026-12-21 |
 
 ---
 
@@ -6748,3 +6749,27 @@ The text below is the T013 record.
   starts while the old one still holds the vault could back up over it.
 - **Revisit:** if restores onto a machine whose old install still runs become
   a supported case.
+
+## RP-275 — Paused after a restore still signs people in and repairs the platform
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-21 (spec 038 T013).
+- **What:** "paused" holds everything that acts on apps, sends, or backs up:
+  the reconcile engine, alerts, costs, investigations, the networking loop,
+  the built-in runner, the agent channel and the startup sweeps, and the API
+  refuses writes. A few things still write or act while paused:
+  - the platform services' setup and their repairs every few minutes
+    (storage, gateway, application platform, Secrets, sign-in), on the
+    cluster's own platform components;
+  - sign-in, which records the principals it sees, the first administrator's
+    Owner assignment, and at start an Owner assignment for each API key that
+    has none (spec 017). Removing the assignments of keys this machine
+    doesn't configure waits for the resume, so the person can set the
+    backup's keys first (found live in T013);
+  - each refused write's audit row.
+  While paused the agent channel's port is bound but nothing is served, so
+  an agent waits until its own timeout, as for a stopped `serendipd`.
+- **Why accepted:** a person must be able to sign in to review the restore,
+  and the platform must run for that. None of these touch an app, a vault or
+  a notification channel.
+- **Revisit:** if one of them is found to change what the review shows, or
+  if agents need a clear "paused" answer instead of a timeout.

@@ -134,29 +134,38 @@ func readRestoreState(ctx context.Context, q rowQuerier) (string, *resource.Plat
 	if err := q.QueryRowContext(ctx, `SELECT instance_id FROM instance WHERE id = 1`).Scan(&install); err != nil {
 		return "", nil, fmt.Errorf("sqlite: the store's install: %w", err)
 	}
+	r, err := readRestore(ctx, q)
+	if err != nil {
+		return "", nil, err
+	}
+	return install, r, nil
+}
+
+// readRestore is the restore the store came from, or nil.
+func readRestore(ctx context.Context, q rowQuerier) (*resource.PlatformRestore, error) {
 	// Before migration 0016 there was no restore to come from.
 	var tables int
 	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'platform_restore'`).Scan(&tables); err != nil {
-		return "", nil, fmt.Errorf("sqlite: platform restore: %w", err)
+		return nil, fmt.Errorf("sqlite: platform restore: %w", err)
 	}
 	if tables == 0 {
-		return install, nil, nil
+		return nil, nil
 	}
 	var doc []byte
 	var version int64
 	err := q.QueryRowContext(ctx, `SELECT restore, version FROM platform_restore WHERE id = 1`).Scan(&doc, &version)
 	if errors.Is(err, sql.ErrNoRows) {
-		return install, nil, nil
+		return nil, nil
 	}
 	var r resource.PlatformRestore
 	if err == nil {
 		err = json.Unmarshal(doc, &r)
 	}
 	if err != nil {
-		return "", nil, fmt.Errorf("sqlite: platform restore: %w", err)
+		return nil, fmt.Errorf("sqlite: platform restore: %w", err)
 	}
 	r.Version = version
-	return install, &r, nil
+	return &r, nil
 }
 
 // checkRestoreState says whether the store is already prepared for b, or

@@ -46,7 +46,7 @@ var accessManagementActions = []string{
 var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
 	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite,
 	ActionPlatformBackupPolicyWrite, ActionPlatformBackupPolicyDelete, ActionPlatformBackupCreateKit, ActionPlatformBackupConfirmKit,
-	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete}
+	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {

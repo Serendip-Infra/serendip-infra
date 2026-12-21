@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -192,5 +193,59 @@ func TestPlatformRestore_Versions(t *testing.T) {
 	}
 	if _, err := sqlite.PlatformRestore(ctx, db); err == nil || !strings.Contains(err.Error(), "platform restore") {
 		t.Errorf("a broken row = %v, want an error", err)
+	}
+}
+
+// The resume is written only on the reviewed version of a paused restore,
+// and audited with it; a touch moves the version on while paused only.
+func TestResumePlatformRestore(t *testing.T) {
+	ctx := audit.WithActor(context.Background(), "person:owner")
+	_, db := newTestStoreAndDB(t)
+	now := time.Now().UTC()
+	resumed := func(r resource.PlatformRestore) resource.PlatformRestore {
+		r.ResumedAt, r.ResumedBy = &now, "person:owner"
+		r.Volumes = []resource.RestoreVolumeChoice{{Volume: "v", Choice: resource.VolumeStartEmpty}}
+		return r
+	}
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(resource.PlatformRestore{Version: 1})); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("a resume with no restore = %v, want ErrConflict", err)
+	}
+	if _, err := sqlite.TouchPlatformRestore(ctx, db); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("a touch with no restore = %v, want ErrConflict", err)
+	}
+	first, err := sqlite.SavePlatformRestore(ctx, db, resource.PlatformRestore{RecoveryPoint: "r", FromInstall: "old"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, first); err == nil {
+		t.Fatal("a resume saying nobody resumed was written")
+	}
+	if v, err := sqlite.TouchPlatformRestore(ctx, db); err != nil || v != 2 {
+		t.Fatalf("touch = %d, %v", v, err)
+	}
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(first)); !errors.Is(err, store.ErrConflict) {
+		t.Fatalf("a resume on an old review = %v, want ErrConflict", err)
+	}
+	r, err := sqlite.PlatformRestore(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := sqlite.ResumePlatformRestore(ctx, db, resumed(*r))
+	if err != nil || got.Version != 3 {
+		t.Fatalf("resume = %+v, %v", got, err)
+	}
+	if r, err := sqlite.PlatformRestore(ctx, db); err != nil || r.Paused() || r.ResumedBy != "person:owner" || len(r.Volumes) != 1 {
+		t.Fatalf("read back = %+v, %v", r, err)
+	}
+	var rows int
+	if err := db.QueryRow(`SELECT count(*) FROM audit_log WHERE kind = 'PlatformRecoveryPoint' AND resource_id = 'r' AND actor = 'person:owner'
+		AND json_extract(before, '$.platformRestore.resumedAt') IS NULL AND json_extract(after, '$.platformRestore.resumedBy') = 'person:owner'`).Scan(&rows); err != nil || rows != 1 {
+		t.Fatalf("audit rows = %d, %v", rows, err)
+	}
+	if _, err := sqlite.ResumePlatformRestore(ctx, db, resumed(got)); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("a second resume = %v, want ErrConflict", err)
+	}
+	if _, err := sqlite.TouchPlatformRestore(ctx, db); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("a touch after the resume = %v, want ErrConflict", err)
 	}
 }

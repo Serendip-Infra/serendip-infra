@@ -156,3 +156,25 @@ func TestPlatformRestore_Paused(t *testing.T) {
 		t.Error("paused is only for a restore nobody resumed")
 	}
 }
+
+func TestRestoreVolumeChoiceValidate(t *testing.T) {
+	for name, c := range map[string]struct {
+		in   resource.RestoreVolumeChoice
+		fail bool
+	}{
+		"restore":                {resource.RestoreVolumeChoice{Volume: "v", Choice: resource.VolumeRestoreBackup, RecoveryPoint: "rp"}, false},
+		"restore, backup unsaid": {resource.RestoreVolumeChoice{Volume: "v", Choice: resource.VolumeRestoreBackup}, false},
+		"empty":                  {resource.RestoreVolumeChoice{Volume: "v", Choice: resource.VolumeStartEmpty}, false},
+		"later":                  {resource.RestoreVolumeChoice{Volume: "v", Choice: resource.VolumeDecideLater}, false},
+		"no volume":              {resource.RestoreVolumeChoice{Choice: resource.VolumeStartEmpty}, true},
+		"no choice":              {resource.RestoreVolumeChoice{Volume: "v"}, true},
+		"unknown choice":         {resource.RestoreVolumeChoice{Volume: "v", Choice: "wipe"}, true},
+		"empty with a backup":    {resource.RestoreVolumeChoice{Volume: "v", Choice: resource.VolumeStartEmpty, RecoveryPoint: "rp"}, true},
+		"later with a backup":    {resource.RestoreVolumeChoice{Volume: "v", Choice: resource.VolumeDecideLater, RecoveryPoint: "rp"}, true},
+	} {
+		err := c.in.Validate()
+		if (err != nil) != c.fail || (err != nil && !errors.Is(err, resource.ErrValidation)) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

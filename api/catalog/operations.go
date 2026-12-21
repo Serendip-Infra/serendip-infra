@@ -596,6 +596,20 @@ var operations = func() []Operation {
 		Operation{Name: "platformbackup_delete", CLI: []string{"platform-backup", "delete"},
 			Summary: "Delete one of Serendip's own backups that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval. Only an Owner at /",
 			Method:  "DELETE", Path: "/v1/platformbackup/backups/{id}", Params: []Param{id("PlatformRecoveryPoint")}, Hints: Hints{Destructive: true, Idempotent: true}},
+		// The review after a restore (spec 038 plan decision 11).
+		Operation{Name: "platformrestore_review", CLI: []string{"platform-restore", "review"}, MCP: true,
+			Summary: "After a restore from a platform backup, what to check before resuming: the backup's time and what it can't know, Approvals left unsettled, machines of the old cluster, apps whose image is built again, and each volume with its last good backup. Until a person resumes, Serendip answers reads and changes nothing",
+			Method:  "GET", Path: "/v1/platform/restore", Hints: Hints{ReadOnly: true}},
+		Operation{Name: "platformrestore_cancel_approval", CLI: []string{"platform-restore", "cancel-approval"},
+			Summary: "While paused after a restore, cancel an approved operation that hasn't run, so it doesn't run at the resume. Only an Owner at /",
+			Method:  "POST", Path: "/v1/platform/restore/approvals/{id}/cancel", Params: []Param{id("Approval")}},
+		Operation{Name: "platformrestore_resume", CLI: []string{"platform-restore", "resume"},
+			Summary: "Resume Serendip after a restore, once reviewed: everything starts, and each volume's choice is recorded. Only an Owner at /",
+			Method:  "POST", Path: "/v1/platform/restore/resume",
+			Params: []Param{
+				{Name: "version", In: InField, Type: Integer, Required: true, Description: "The review's version, so nobody resumes on an older review"},
+				{Name: "volumes", In: InField, Type: Object, Description: `By volume ID, what to do with its data: {"<id>": {"choice": "restore", "recoveryPoint": "<backup ID>"}}, "empty" to start empty or "later" to leave the app waiting. A volume left out restores its last good backup; one with no backup must be named`},
+			}},
 		Operation{Name: "backups_restore", CLI: []string{"backup", "restore"},
 			Summary: "Restore a backup into a new volume of an app. The app must declare the volume and not have it yet in that environment: it's made, filled, and only then used. The copy starts once the app is deployed there. To replace a volume that exists, use volumes restore",
 			Method:  "POST", Path: "/v1/recoverypoints/{id}/restore",
@@ -913,6 +927,8 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/platformbackup/policy/confirmkit":           {MCP: "only a person can say they saved the recovery kit"},
 		"POST /v1/platformbackup/backups":                     {MCP: platformBackupPerson},
 		"DELETE /v1/platformbackup/backups/{id}":              {MCP: platformBackupPerson},
+		"POST /v1/platform/restore/approvals/{id}/cancel":     {MCP: "only a person decides what runs after a restore (spec 038)"},
+		"POST /v1/platform/restore/resume":                    {MCP: "only a person reviews a restore and resumes (spec 038)"},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

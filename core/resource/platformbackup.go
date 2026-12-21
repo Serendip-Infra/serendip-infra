@@ -353,9 +353,11 @@ type PlatformRestore struct {
 	BackupAt      time.Time `json:"backupAt"`
 	FromInstall   string    `json:"fromInstall"`
 	RestoredAt    time.Time `json:"restoredAt"`
-	// ResumedAt and ResumedBy are set once a person reviewed it.
-	ResumedAt *time.Time `json:"resumedAt,omitempty"`
-	ResumedBy string     `json:"resumedBy,omitempty"`
+	// ResumedAt and ResumedBy are set once a person reviewed it, with
+	// what they chose for each Volume.
+	ResumedAt *time.Time            `json:"resumedAt,omitempty"`
+	ResumedBy string                `json:"resumedBy,omitempty"`
+	Volumes   []RestoreVolumeChoice `json:"volumes,omitempty"`
 	// Version goes up with each change, so nobody resumes on an old
 	// review. The store sets it.
 	Version int64 `json:"version"`
@@ -374,3 +376,45 @@ const (
 // Paused reports whether Serendip waits for a person's review. A nil
 // restore, an install that never was restored, isn't paused.
 func (r *PlatformRestore) Paused() bool { return r != nil && r.ResumedAt == nil }
+
+// VolumeChoice is what the resume does with a Volume's data (spec 038 plan
+// decision 11).
+type VolumeChoice string
+
+const (
+	// VolumeRestoreBackup restores one of the Volume's backups, through
+	// spec 032's restore.
+	VolumeRestoreBackup VolumeChoice = "restore"
+	// VolumeStartEmpty lets the app start on an empty volume. Never a
+	// default: only a person says so.
+	VolumeStartEmpty VolumeChoice = "empty"
+	// VolumeDecideLater leaves the app waiting, its data missing, until a
+	// person restores a backup or deletes the Volume.
+	VolumeDecideLater VolumeChoice = "later"
+)
+
+// RestoreVolumeChoice is one Volume's choice at the resume. RecoveryPoint
+// is the backup to restore, for VolumeRestoreBackup only.
+type RestoreVolumeChoice struct {
+	Volume        string       `json:"volume"`
+	Choice        VolumeChoice `json:"choice"`
+	RecoveryPoint string       `json:"recoveryPoint,omitempty"`
+}
+
+// Validate checks the choice on its own; whether the Volume and the backup
+// exist is the caller's to check.
+func (c RestoreVolumeChoice) Validate() error {
+	if strings.TrimSpace(c.Volume) == "" {
+		return fmt.Errorf("%w: volume: required", ErrValidation)
+	}
+	switch c.Choice {
+	case VolumeRestoreBackup:
+	case VolumeStartEmpty, VolumeDecideLater:
+		if c.RecoveryPoint != "" {
+			return fmt.Errorf("%w: volume %s: recoveryPoint goes with %q only", ErrValidation, c.Volume, VolumeRestoreBackup)
+		}
+	default:
+		return fmt.Errorf("%w: volume %s: choice must be %q, %q or %q", ErrValidation, c.Volume, VolumeRestoreBackup, VolumeStartEmpty, VolumeDecideLater)
+	}
+	return nil
+}

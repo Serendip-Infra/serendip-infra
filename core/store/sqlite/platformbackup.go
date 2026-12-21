@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/graph"
+	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 )
@@ -106,6 +108,75 @@ func SavePlatformRestore(ctx context.Context, db *sql.DB, r resource.PlatformRes
 		return r, fmt.Errorf("sqlite: save platform restore: %w", store.ErrConflict)
 	}
 	return r, nil
+}
+
+// ResumePlatformRestore records a person's resume, r being the restore as
+// reviewed with ResumedAt, ResumedBy and Volumes set: it's written only if
+// the stored one is still paused at r.Version, otherwise it's
+// store.ErrConflict. The resume and its audit row are one transaction, so
+// none goes unrecorded (spec 038 plan decision 11).
+func ResumePlatformRestore(ctx context.Context, db *sql.DB, r resource.PlatformRestore) (resource.PlatformRestore, error) {
+	if r.ResumedAt == nil || r.ResumedBy == "" || r.Version < 1 {
+		return r, errors.New("sqlite: resume platform restore: needs the reviewed version, when and who")
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return r, fmt.Errorf("sqlite: resume platform restore: begin: %w", err)
+	}
+	defer tx.Rollback()
+	was, err := readRestore(ctx, tx)
+	if err != nil {
+		return r, err
+	}
+	if was == nil || !was.Paused() || was.Version != r.Version {
+		return r, fmt.Errorf("sqlite: resume platform restore: %w", store.ErrConflict)
+	}
+	r.Version++
+	doc, err := json.Marshal(r)
+	if err != nil {
+		return r, fmt.Errorf("sqlite: resume platform restore: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE platform_restore SET restore = ?, version = ? WHERE id = 1 AND version = ?`, doc, r.Version, was.Version); err != nil {
+		return r, fmt.Errorf("sqlite: resume platform restore: %w", err)
+	}
+	before, err := json.Marshal(map[string]any{"platformRestore": was})
+	if err != nil {
+		return r, fmt.Errorf("sqlite: resume platform restore: %w", err)
+	}
+	after, err := json.Marshal(map[string]any{"platformRestore": r})
+	if err != nil {
+		return r, fmt.Errorf("sqlite: resume platform restore: %w", err)
+	}
+	if err := writeAudit(ctx, tx, audit.Record{
+		ID: id.New(), Actor: audit.ActorFrom(ctx), Interface: audit.InterfaceFrom(ctx),
+		Kind: string(resource.KindPlatformRecoveryPoint), ResourceID: r.RecoveryPoint,
+		Before: before, After: after, At: r.ResumedAt.UTC(),
+		PolicyDecision: audit.PolicyDecisionFrom(ctx), RequestID: audit.RequestIDFrom(ctx),
+		ActorSubject: audit.SubjectFrom(ctx), ActorSponsor: audit.SponsorFrom(ctx), Cause: audit.CauseFrom(ctx),
+	}); err != nil {
+		return r, err
+	}
+	if err := tx.Commit(); err != nil {
+		return r, fmt.Errorf("sqlite: resume platform restore: commit: %w", err)
+	}
+	return r, nil
+}
+
+// TouchPlatformRestore moves a paused restore's version on, so a resume
+// made on a review read before a change the review shows (an Approval
+// cancelled) is refused. It answers the new version; a restore no longer
+// paused, or none, is store.ErrConflict.
+func TouchPlatformRestore(ctx context.Context, db *sql.DB) (int64, error) {
+	var v int64
+	err := db.QueryRowContext(ctx, `UPDATE platform_restore SET version = version + 1
+		WHERE id = 1 AND json_extract(restore, '$.resumedAt') IS NULL RETURNING version`).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = store.ErrConflict
+	}
+	if err != nil {
+		return 0, fmt.Errorf("sqlite: touch platform restore: %w", err)
+	}
+	return v, nil
 }
 
 // VaultMarks is reconcile.VaultMarks over the store.

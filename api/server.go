@@ -79,11 +79,19 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	if engine == nil {
 		engine, stopPolicy = NewPolicyEngine(db, bus)
 	}
-	migrateAPIKeys(engine, db, bus, apiKeys)
+	// Removing the assignments of keys no longer configured deletes, so
+	// while paused after a restore it waits for the resume (spec 038):
+	// the person may set the backup's keys first.
+	removeStale := !o.pause.Paused()
+	migrateAPIKeys(engine, db, bus, apiKeys, removeStale)
+	if !removeStale {
+		o.pause.BeforeResume(func() { removeStaleAPIKeys(engine, db, bus, apiKeys) })
+	}
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	apiMux := &authzMux{mux: http.NewServeMux(), a: newAuthorizer(engine, graph.NewSQLiteGraph(db), recordDeniedIn(db), approvals, resourceExistsIn(db), singletonIn(db), versionIDIn(templateVersionStore(db, nil)))}
 	o.investigations = investigationWriter(db, bus, o.investigations)
 	o.runs = newRunSessions(o.investigations, investigationStore(db, bus))
+	apiMux.pause = o.pause
 	o.inner = apiMux.mux
 	o.agent = newAgentChannel(db, bus, o.agentChannel)
 	registerAPI(apiMux, db, bus, engine, approvals, secretReconciler, providers, console, o)
@@ -177,13 +185,15 @@ const apiKeyMigration = "migrated from unscoped API key (spec 017)"
 // A key no longer configured loses its assignments, unless one of them is
 // the last Owner at "/": that one stays, with a warning, so removing a key
 // can't lock everyone out.
-func migrateAPIKeys(engine *policy.Engine, db *sql.DB, bus event.Bus, apiKeys map[string]string) {
+func migrateAPIKeys(engine *policy.Engine, db *sql.DB, bus event.Bus, apiKeys map[string]string, removeStale bool) {
 	ctx := audit.WithInterface(audit.WithActor(context.Background(), "serendipd"), "bootstrap")
 	assignments := sqlite.NewStore[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus](db, resource.KindRoleAssignment).SetBus(bus)
 	actors := slices.Compact(slices.Sorted(maps.Values(apiKeys)))
 	unlock := engine.LockAssignments()
 	defer unlock()
-	removeStaleKeyAssignments(ctx, engine, assignments, actors)
+	if removeStale {
+		removeStaleKeyAssignments(ctx, engine, assignments, actors)
+	}
 	for _, actor := range actors {
 		ref := resource.PrincipalRef{Type: resource.PrincipalAPIKey, ID: actor}
 		has, err := engine.HasAssignment(ctx, ref)
@@ -210,6 +220,17 @@ func migrateAPIKeys(engine *policy.Engine, db *sql.DB, bus event.Bus, apiKeys ma
 	}
 	// Belt and braces: the store's events have already marked the index
 	// stale.
+	engine.Invalidate()
+}
+
+// removeStaleAPIKeys is migrateAPIKeys' removal alone, for a start that
+// held it back while paused.
+func removeStaleAPIKeys(engine *policy.Engine, db *sql.DB, bus event.Bus, apiKeys map[string]string) {
+	ctx := audit.WithInterface(audit.WithActor(context.Background(), "serendipd"), "bootstrap")
+	assignments := sqlite.NewStore[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus](db, resource.KindRoleAssignment).SetBus(bus)
+	unlock := engine.LockAssignments()
+	defer unlock()
+	removeStaleKeyAssignments(ctx, engine, assignments, slices.Compact(slices.Sorted(maps.Values(apiKeys))))
 	engine.Invalidate()
 }
 
@@ -261,6 +282,8 @@ func sponsorLookup(engine *policy.Engine) func(ctx context.Context, agentID stri
 type ServerOption func(*serverOptions)
 
 type serverOptions struct {
+	// pause is Serendip's paused state after a restore (spec 038, WithPause).
+	pause *reconcile.Pause
 	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
 	policy    *policy.Engine
 	directory identity.Directory
@@ -751,6 +774,16 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		backups: recovery, secrets: secretStore, values: secretReconciler,
 		install:      func(ctx context.Context) (string, error) { return sqlite.InstanceID(ctx, db) },
 		recordDenied: recordDeniedIn(db), now: time.Now,
+	}).Register(apiMux)
+	(&platformRestoreHandler{
+		db: db, pause: opts.pause,
+		approvals:   approvals,
+		nodes:       sqlite.NewStore[resource.NodeSpec, resource.NodeStatus](db, resource.KindNode),
+		volumes:     sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
+		points:      sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint),
+		components:  sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
+		deployments: sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment),
+		now:         time.Now,
 	}).Register(apiMux)
 	// Registered with or without a Secrets capability: it says which.
 	secretsStatusHandler{reporter: opts.secretsStatus, facts: opts.networkFacts}.Register(apiMux)

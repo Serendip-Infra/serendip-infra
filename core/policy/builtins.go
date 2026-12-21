@@ -260,6 +260,13 @@ const (
 	ActionPlatformRecoveryPointsRead   = "serendip/platformbackups/recoverypoints/read"
 	ActionPlatformRecoveryPointsWrite  = "serendip/platformbackups/recoverypoints/write"
 	ActionPlatformRecoveryPointsDelete = "serendip/platformbackups/recoverypoints/delete"
+	// The review after a restore (plan decision 11): reading it, cancelling
+	// an approved operation that hasn't run, and resuming. Reading is like
+	// the other platform backup reads (Reader at "/" has it); cancelling
+	// and resuming are Owner-only, by the NotActions below.
+	ActionPlatformRestoreRead           = "serendip/platformbackups/restore/read"
+	ActionPlatformRestoreCancelApproval = "serendip/platformbackups/restore/cancelApproval/action"
+	ActionPlatformRestoreResume         = "serendip/platformbackups/restore/resume/action"
 	// What Contributor's NotActions hold back.
 	actionPlatformBackupsWrite   = "serendip/platformbackups/*/write"
 	actionPlatformBackupsDelete  = "serendip/platformbackups/*/delete"
