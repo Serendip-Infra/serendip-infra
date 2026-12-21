@@ -513,3 +513,37 @@ func restoreVersion(r *resource.PlatformRestore) int64 {
 	}
 	return r.Version
 }
+
+// CountKindsAt is CountKinds for the store file at path, read without
+// changing it. An empty file, or one no serendipd got as far as migrating,
+// holds nothing.
+func CountKindsAt(ctx context.Context, path string) (map[string]int, error) {
+	if fi, err := os.Stat(path); err == nil && fi.Size() == 0 {
+		return map[string]int{}, nil
+	}
+	out := map[string]int{}
+	err := readOnly(ctx, path, func(db *sql.DB) error {
+		var tables int
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'resources'`).Scan(&tables); err != nil {
+			return fmt.Errorf("sqlite: %s isn't a Serendip store: %w", path, err)
+		}
+		if tables == 0 {
+			return nil
+		}
+		var err error
+		out, err = CountKinds(ctx, db)
+		return err
+	})
+	return out, err
+}
+
+// StoreInstallAt is the install ID of the store file at path, read without
+// changing it.
+func StoreInstallAt(ctx context.Context, path string) (string, error) {
+	var install string
+	err := readOnly(ctx, path, func(db *sql.DB) (err error) {
+		install, _, err = readRestoreState(ctx, db)
+		return err
+	})
+	return install, err
+}

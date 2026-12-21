@@ -294,6 +294,7 @@ purpose), **Closed** (fixed).
 | RP-271 | The store's write-ahead log grows while a platform backup copies the store | Performance | Accepted | Spec 038 T003, 2026-12-20 |
 | RP-272 | Two new installs can both take the same vault's owner mark | Correctness | Accepted | Spec 038 T006, 2026-12-20 |
 | RP-273 | A platform backup's Jobs hold the services' volumes until the upload ends | Availability | Accepted | Spec 038 T006, 2026-12-20 |
+| RP-274 | A restore takes the vault's mark before its store is in place | Availability | Accepted | Spec 038 T012, 2026-12-21 |
 
 ---
 
@@ -6732,3 +6733,18 @@ The text below is the T013 record.
   (RP-270), so the service always comes back there. A part whose volumes are
   used on two machines is refused before anything is stopped.
 - **Revisit:** when platform services can use replicated storage.
+
+## RP-274 — A restore takes the vault's mark before its store is in place
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-21 (spec 038 T012).
+- **What:** `serendipd restore` writes the new install's ID as the vault's
+  mark (step 8a), then moves the restored store into place (8b). If the
+  restore stops between the two and is never run again, the old install, if
+  it still runs, writes nothing more to the vault (`TakenOver`), and the new
+  one isn't there yet.
+- **Why accepted:** the restore is meant for an install that is lost, and its
+  journal makes `serendipd` refuse to start until it's run again, which
+  finishes it. Moving the store first would be worse: a new install that
+  starts while the old one still holds the vault could back up over it.
+- **Revisit:** if restores onto a machine whose old install still runs become
+  a supported case.

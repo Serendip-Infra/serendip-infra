@@ -59,6 +59,16 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "restore" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err := runRestore(ctx, os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+		stop()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "serendipd restore:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "serendipd:", err)
 		os.Exit(1)
@@ -78,6 +88,19 @@ func run() error {
 	}
 	agentIssuers, err := parseAgentIssuers(os.Getenv("SERENDIP_AGENT_ISSUERS"), os.Getenv("SERENDIP_IDENTITY_ISSUER"))
 	if err != nil {
+		return err
+	}
+
+	// One serendipd per store, and none during a restore (spec 038).
+	unlock, err := lockStore(dbPath)
+	if errors.Is(err, errStoreLocked) {
+		return fmt.Errorf("%s: %w", dbPath, err)
+	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := checkNoUnfinishedRestore(dbPath); err != nil {
 		return err
 	}
 

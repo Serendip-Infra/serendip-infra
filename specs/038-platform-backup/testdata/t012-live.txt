@@ -1,0 +1,387 @@
+10:00:27 $ serendip platform-backup policy set --policy @D:\t038\state-t012-493f26\policy.json -> 0
+10:00:27     {
+10:00:27       "metadata": {
+10:00:27         "id": "01a296dd-7da0-7908-b61b-c3ee1bf25523",
+10:00:27         "name": "platform",
+10:00:27         "kind": "PlatformBackupPolicy",
+10:00:27         "relationships": [
+10:00:27           {
+10:00:27             "type": "depends-on",
+10:00:27             "targetKind": "BackupVault",
+10:00:27             "targetId": "01a296dd-7cf9-763e-978f-a05549a4396d"
+10:00:27           }
+10:00:27         ],
+10:00:27 $ serendip platform-backup kit create -> 0
+10:00:27     # Serendip recovery kit
+10:00:27     #
+10:00:27     # With this kit and access to the vault, anyone can read every Secret,
+10:00:27     # sign-in and setting in this install's platform backups. Keep it offline
+10:00:27     # and apart from the machine, as you would the vault's encryption key.
+10:00:27     # A restore needs all of it: "serendipd restore --kit <this file>".
+10:00:27     
+10:00:27     format: 1
+10:00:27     install: ae3ee439baf5b603190f8b5a734b740c
+10:00:27     endpoint: http://192.168.56.1:3900
+10:00:27     bucket: t038
+10:00:27     prefix: t012-493f26
+10:00:27 $ serendip platform-backup kit confirm --lastCharacters LS7U-5NEM -> 0
+10:00:27     {
+10:00:27       "metadata": {
+10:00:27         "id": "01a296dd-7da0-7908-b61b-c3ee1bf25523",
+10:00:27         "name": "platform",
+10:00:27         "kind": "PlatformBackupPolicy",
+10:00:27         "relationships": [
+10:00:27           {
+10:00:27             "type": "depends-on",
+10:00:27             "targetKind": "BackupVault",
+10:00:27             "targetId": "01a296dd-7cf9-763e-978f-a05549a4396d"
+10:00:27           }
+10:00:27         ],
+10:00:27 $ serendip platform-backup run --json -> 0
+10:00:27     {
+10:00:27       "metadata": {
+10:00:27         "id": "01a296dd-7e29-77b2-a9da-ca843862c25e",
+10:00:27         "name": "platform-20261221-043027",
+10:00:27         "kind": "PlatformRecoveryPoint",
+10:00:27         "relationships": [
+10:00:27           {
+10:00:27             "type": "depends-on",
+10:00:27             "targetKind": "BackupVault",
+10:00:27             "targetId": "01a296dd-7cf9-763e-978f-a05549a4396d"
+10:00:27           }
+10:00:27         ],
+10:01:09 PASS the source's backup succeeds  every part is in the vault
+10:01:48 $ serendip platform-backup run --json -> 0
+10:01:48     {
+10:01:48       "metadata": {
+10:01:48         "id": "01a296de-ba55-724c-9b69-ddf33f6d6dd7",
+10:01:48         "name": "platform-20261221-043148",
+10:01:48         "kind": "PlatformRecoveryPoint",
+10:01:48         "relationships": [
+10:01:48           {
+10:01:48             "type": "depends-on",
+10:01:48             "targetKind": "BackupVault",
+10:01:48             "targetId": "01a296dd-7cf9-763e-978f-a05549a4396d"
+10:01:48           }
+10:01:48         ],
+10:02:22 PASS the newer build's backup succeeds, of format 2  ('every part is in the vault', {'format': 2, 'storeSchema': 16, 'secrets': '2.7.1', 'identity': '1.0.1'})
+10:02:22 source install ae3ee439baf5b603190f8b5a734b740c, 4 Projects; backups 01a296dd-7e29-77b2-a9da-ca843862c25e (format 1) and 01a296de-ba55-724c-9b69-ddf33f6d6dd7 (format 2)
+10:02:22 the new cluster serendip-t038r is up
+10:02:22       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:02:37       | serendipd restore: restore refused: the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key
+10:02:37 PASS a kit with the wrong encryption key: refused, saying why  serendipd restore: restore refused: the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key
+10:02:37 PASS a kit with the wrong encryption key: nothing written here or on the cluster  ([], ([], []))
+10:02:37       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:02:37       | serendipd restore: restore refused: the vault can't be read with the kit's keys: BadCredentials: the store refused the credentials: the access key or secret key is wrong, or they may not write to bucket "t038" (HTTP 403, AccessDenied)
+10:02:37 PASS a kit with the wrong access key: refused, saying why  serendipd restore: restore refused: the vault can't be read with the kit's keys: BadCredentials: the store refused the credentials: the access key or secret key is wrong, or they may not write to bucket "t038" (HTTP 403,
+10:02:38 PASS a kit with the wrong access key: nothing written here or on the cluster  ([], ([], []))
+10:02:38       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:02:45       |    Platform backups, newest first:
+10:02:45       |    * 01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:02:45       |      01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:02:45       | 
+10:02:45       |    The backup to restore: 01a296de-ba55-724c-9b69-ddf33f6d6dd7, made 2026-12-21T04:32:01Z
+10:02:45       |    Made by: store schema 16, backup format 2, Secrets service 2.7.1, sign-in service 1.0.1
+10:02:45       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 232, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 2, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:02:45       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:02:45       | 2. Checking that it can be restored here ...
+10:02:45       | serendipd restore: restore refused; nothing was written:
+10:02:45       |   - the backup is of format 2, and this Serendip reads format 1 at most
+10:02:45 PASS a backup of a newer format: refused, saying why    - the backup is of format 2, and this Serendip reads format 1 at most
+10:02:45 PASS a backup of a newer format: nothing written here or on the cluster  ([], ([], []))
+10:02:45       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:02:51       |    Platform backups, newest first:
+10:02:51       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:02:51       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:02:51       | 
+10:02:51       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:02:51       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:02:51       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:02:51       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:02:51       | 2. Checking that it can be restored here ...
+10:02:51       |    It can.
+10:02:51       | 
+10:02:51       | This replaces Serendip's Secrets and sign-in data on this cluster, and its store on this machine (what's there is moved aside).
+10:02:51       | Type "restore" to go on: serendipd restore: restore refused: not confirmed; nothing was written
+10:02:51 PASS no confirmation: refused, saying why  Type "restore" to go on: serendipd restore: restore refused: not confirmed; nothing was written
+10:02:52 PASS no confirmation: nothing written here or on the cluster  ([], ([], []))
+10:02:52       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:02:58       |    Platform backups, newest first:
+10:02:58       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:02:58       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:02:58       | 
+10:02:58       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:02:58       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:02:58       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:02:58       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:02:58       | 2. Checking that it can be restored here ...
+10:02:58       | serendipd restore: restore refused; nothing was written:
+10:02:58       |   - the store here (D:\t038\state-t012-493f26\new-machine\serendip.db) holds 4 Project(s): a restore goes onto an empty Serendip only
+10:02:58 PASS a store here with Projects: refused, saying why    - the store here (D:\t038\state-t012-493f26\new-machine\serendip.db) holds 4 Project(s): a restore goes onto an empty Serendip only
+10:02:59 PASS a store here with Projects: nothing written here or on the cluster  (['serendip.db'], ([], []))
+10:02:59       | serendipd restore: restore refused: serendipd is running on D:\t038\state-t012-493f26\new-machine\serendip.db (or another restore is): stop it first; nothing was written
+10:02:59 PASS a running serendipd: refused, saying why  serendipd restore: restore refused: serendipd is running on D:\t038\state-t012-493f26\new-machine\serendip.db (or another restore is): stop it first; nothing was written
+10:03:00 PASS a running serendipd: nothing written on the cluster  ([], [])
+10:03:00 an empty Serendip ran here: install 22d51744d71a8d55d9b11e17be1aba46
+10:03:00 -- a restore killed after fetch
+10:03:00       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:03:06       |    Platform backups, newest first:
+10:03:06       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:03:06       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:03:06       | 
+10:03:06       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:03:06       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:03:06       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:03:06       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:03:06       | 2. Checking that it can be restored here ...
+10:03:06       |    It can.
+10:03:06       | 4. Fetch the store, keys and settings, and check every checksum ...
+10:03:18       |    4 files, each matching the manifest
+10:03:18       | 5. Fill the Secrets service's volume and write its keys ...
+10:03:18    killed, the journal's steps done: ['fetch']
+10:03:18 PASS killed after fetch: serendipd refuses to start   restore of platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished (D:\t038\state-t012-493f26\new-machine\serendip.db.restore.json): run "serendipd restore --kit <file>" again to finish it
+10:03:18 PASS killed after fetch: the store in place isn't the restored one  {'install': '22d51744d71a8d55d9b11e17be1aba46', 'paused': False, 'projects': 0, 'schema': 16, 'audit': 0}
+10:03:18 -- a restore killed 2 s into 5 (Secrets)
+10:03:18       | A restore of backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished here: it goes on from where it stopped.
+10:03:18       | 
+10:03:18       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:03:24       |    Platform backups, newest first:
+10:03:24       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:03:24       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:03:24       | 
+10:03:24       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:03:24       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:03:24       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:03:24       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:03:24       | 2. Checking that it can be restored here ...
+10:03:24       |    It can.
+10:03:24       | 4. Fetch the store, keys and settings, and check every checksum: done before
+10:03:24       | 5. Fill the Secrets service's volume and write its keys ...
+10:03:26    killed, the journal's steps done: ['fetch']
+10:03:26 PASS killed 2 s into 5 (Secrets): serendipd refuses to start   restore of platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished (D:\t038\state-t012-493f26\new-machine\serendip.db.restore.json): run "serendipd restore --kit <file>" again to finish it
+10:03:26 PASS killed 2 s into 5 (Secrets): the store in place isn't the restored one  {'install': '22d51744d71a8d55d9b11e17be1aba46', 'paused': False, 'projects': 0, 'schema': 16, 'audit': 0}
+10:03:26 -- a restore killed after secrets
+10:03:26       | A restore of backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished here: it goes on from where it stopped.
+10:03:26       | 
+10:03:26       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:03:32       |    Platform backups, newest first:
+10:03:32       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:03:32       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:03:32       | 
+10:03:32       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:03:32       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:03:32       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:03:32       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:03:32       | 2. Checking that it can be restored here ...
+10:03:32       |    It can.
+10:03:32       | 4. Fetch the store, keys and settings, and check every checksum: done before
+10:03:32       | 5. Fill the Secrets service's volume and write its keys ...
+10:03:38       |    7 files, each matching the manifest
+10:03:38       |    moved the keys that were at D:\t038\state-t012-493f26\new-machine\secrets\openbao-init.json aside to D:\t038\state-t012-493f26\new-machine\secrets\openbao-init.json.before-restore
+10:03:38       |    the Secrets service's keys are at D:\t038\state-t012-493f26\new-machine\secrets\openbao-init.json
+10:03:38       | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+10:03:38    killed, the journal's steps done: ['fetch', 'secrets']
+10:03:38 PASS killed after secrets: serendipd refuses to start   restore of platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished (D:\t038\state-t012-493f26\new-machine\serendip.db.restore.json): run "serendipd restore --kit <file>" again to finish it
+10:03:38 PASS killed after secrets: the store in place isn't the restored one  {'install': '22d51744d71a8d55d9b11e17be1aba46', 'paused': False, 'projects': 0, 'schema': 16, 'audit': 0}
+10:03:38 -- a restore killed 15 s into 6 (sign-in)
+10:03:38       | A restore of backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished here: it goes on from where it stopped.
+10:03:38       | 
+10:03:38       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:03:46       |    Platform backups, newest first:
+10:03:46       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:03:46       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:03:46       | 
+10:03:46       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:03:46       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:03:46       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:03:46       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:03:46       | 2. Checking that it can be restored here ...
+10:03:46       |    It can.
+10:03:46       | 4. Fetch the store, keys and settings, and check every checksum: done before
+10:03:46       | 5. Fill the Secrets service's volume and write its keys: done before
+10:03:46       | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+10:03:49       | 2026/12/21 10:03:49 thunderid: the release was left mid-operation: uninstalled the unfinished install
+10:04:01    killed, the journal's steps done: ['fetch', 'secrets']
+10:04:01 PASS killed 15 s into 6 (sign-in): serendipd refuses to start   restore of platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished (D:\t038\state-t012-493f26\new-machine\serendip.db.restore.json): run "serendipd restore --kit <file>" again to finish it
+10:04:01 PASS killed 15 s into 6 (sign-in): the store in place isn't the restored one  {'install': '22d51744d71a8d55d9b11e17be1aba46', 'paused': False, 'projects': 0, 'schema': 16, 'audit': 0}
+10:04:01 -- a restore killed after identity
+10:04:01       | A restore of backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished here: it goes on from where it stopped.
+10:04:01       | 
+10:04:01       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:04:07       |    Platform backups, newest first:
+10:04:07       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:04:07       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:04:07       | 
+10:04:07       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:04:07       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:04:07       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:04:07       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:04:07       | 2. Checking that it can be restored here ...
+10:04:07       |    It can.
+10:04:07       | 4. Fetch the store, keys and settings, and check every checksum: done before
+10:04:07       | 5. Fill the Secrets service's volume and write its keys: done before
+10:04:07       | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+10:04:58       |    21 files, each matching the manifest
+10:04:59    stopped after its step's work, before the journal recorded it: ['fetch', 'secrets']
+10:04:59 PASS killed after identity: serendipd refuses to start   restore of platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished (D:\t038\state-t012-493f26\new-machine\serendip.db.restore.json): run "serendipd restore --kit <file>" again to finish it
+10:04:59 PASS killed after identity: the store in place isn't the restored one  {'install': '22d51744d71a8d55d9b11e17be1aba46', 'paused': False, 'projects': 0, 'schema': 16, 'audit': 0}
+10:04:59 -- a restore killed after store
+10:04:59       | A restore of backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished here: it goes on from where it stopped.
+10:04:59       | 
+10:04:59       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:05:06       |    Platform backups, newest first:
+10:05:06       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:05:06       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:05:06       | 
+10:05:06       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:05:06       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:05:06       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:05:06       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:05:06       | 2. Checking that it can be restored here ...
+10:05:06       |    It can.
+10:05:06       | 4. Fetch the store, keys and settings, and check every checksum: done before
+10:05:06       | 5. Fill the Secrets service's volume and write its keys: done before
+10:05:06       | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+10:05:17       |    21 files, each matching the manifest
+10:05:17       | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped ...
+10:05:17       |    schema 16 to 16, new install 077e9fc02cab9252ac2626d7d3a840e5; changed: platformBackups 1
+10:05:17    stopped after its step's work, before the journal recorded it: ['fetch', 'identity', 'secrets']
+10:05:17 PASS killed after store: serendipd refuses to start   restore of platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished (D:\t038\state-t012-493f26\new-machine\serendip.db.restore.json): run "serendipd restore --kit <file>" again to finish it
+10:05:17 PASS killed after store: the store in place isn't the restored one  {'install': '22d51744d71a8d55d9b11e17be1aba46', 'paused': False, 'projects': 0, 'schema': 16, 'audit': 0}
+10:05:17 -- a restore killed after mark
+10:05:17       | A restore of backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished here: it goes on from where it stopped.
+10:05:17       | 
+10:05:17       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:05:23       |    Platform backups, newest first:
+10:05:23       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:05:23       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:05:23       | 
+10:05:23       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:05:23       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:05:23       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:05:23       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:05:23       | 2. Checking that it can be restored here ...
+10:05:23       |    It can.
+10:05:23       | 4. Fetch the store, keys and settings, and check every checksum: done before
+10:05:23       | 5. Fill the Secrets service's volume and write its keys: done before
+10:05:23       | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes: done before
+10:05:23       | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped ...
+10:05:23       |    prepared before, as install 077e9fc02cab9252ac2626d7d3a840e5
+10:05:23       | 8a. Take the vault's mark for the new install ...
+10:05:23    stopped after its step's work, before the journal recorded it: ['fetch', 'identity', 'secrets', 'store']
+10:05:23 PASS killed after mark: serendipd refuses to start   restore of platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished (D:\t038\state-t012-493f26\new-machine\serendip.db.restore.json): run "serendipd restore --kit <file>" again to finish it
+10:05:23 PASS killed after mark: the store in place isn't the restored one  {'install': '22d51744d71a8d55d9b11e17be1aba46', 'paused': False, 'projects': 0, 'schema': 16, 'audit': 0}
+10:05:23 -- a restore killed after move
+10:05:23       | A restore of backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished here: it goes on from where it stopped.
+10:05:23       | 
+10:05:23       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:05:30       |    Platform backups, newest first:
+10:05:30       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:05:30       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:05:30       | 
+10:05:30       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:05:30       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:05:30       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:05:30       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:05:30       | 2. Checking that it can be restored here ...
+10:05:30       |    It can.
+10:05:30       | 4. Fetch the store, keys and settings, and check every checksum: done before
+10:05:30       | 5. Fill the Secrets service's volume and write its keys: done before
+10:05:30       | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes: done before
+10:05:30       | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped: done before
+10:05:30       | 8a. Take the vault's mark for the new install ...
+10:05:30       | 8b. Move the store into place ...
+10:05:30       |    the backup's settings are in D:\t038\state-t012-493f26\new-machine\restored-settings.env
+10:05:30       |      SERENDIP_ADDR: in the backup, not set here
+10:05:30       |      SERENDIP_API_KEYS: in the backup, not set here
+10:05:30       |      SERENDIP_DB_PATH: in the backup, not set here
+10:05:30       |      SERENDIP_KUBECONFIG: in the backup, not set here
+10:05:30       |      SERENDIP_OPENBAO_CREDENTIALS_PATH: in the backup, not set here
+10:05:30       |    moved D:\t038\state-t012-493f26\new-machine\serendip.db aside to D:\t038\state-t012-493f26\new-machine\serendip.db.before-restore-20261221T043306Z
+10:05:30       |    moved D:\t038\state-t012-493f26\new-machine\serendip.db-wal aside to D:\t038\state-t012-493f26\new-machine\serendip.db.before-restore-20261221T043306Z-wal
+10:05:30       |    moved D:\t038\state-t012-493f26\new-machine\serendip.db-shm aside to D:\t038\state-t012-493f26\new-machine\serendip.db.before-restore-20261221T043306Z-shm
+10:05:30    stopped after its step's work, before the journal recorded it: ['fetch', 'identity', 'mark', 'secrets', 'store']
+10:05:30 PASS killed after move: serendipd refuses to start   restore of platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished (D:\t038\state-t012-493f26\new-machine\serendip.db.restore.json): run "serendipd restore --kit <file>" again to finish it
+10:05:30 PASS killed after move: the restored store is in place, and only the journal lags  {'install': '077e9fc02cab9252ac2626d7d3a840e5', 'paused': True, 'projects': 4, 'schema': 16, 'audit': 2}
+10:05:30 -- the last run
+10:05:30       | A restore of backup 01a296dd-7e29-77b2-a9da-ca843862c25e is unfinished here: it goes on from where it stopped.
+10:05:30       | 
+10:05:30       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:05:36       |    Platform backups, newest first:
+10:05:36       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:05:36       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:05:36       | 
+10:05:36       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:05:36       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:05:36       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:05:36       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:05:36       | 2. Checking that it can be restored here ...
+10:05:36       |    It can.
+10:05:36       | 4. Fetch the store, keys and settings, and check every checksum: done before
+10:05:36       | 5. Fill the Secrets service's volume and write its keys: done before
+10:05:36       | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes: done before
+10:05:36       | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped: done before
+10:05:36       | 8a. Take the vault's mark for the new install: done before
+10:05:36       | 8b. Move the store into place ...
+10:05:36       | 
+10:05:36       | Restored platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e as install 077e9fc02cab9252ac2626d7d3a840e5.
+10:05:36       | Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.
+10:05:36       | Next: set serendipd's settings (see D:\t038\state-t012-493f26\new-machine\restored-settings.env), start serendipd, sign in, and review the restore.
+10:05:36 PASS the restore ends whole  ['Restored platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e as install 077e9fc02cab9252ac2626d7d3a840e5.', 'Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.', "Next: set serendipd's settings (see D:\\t038\\state-t012-493f26\\new-machine\\restored-settings.env), start serendipd, sign in, and review the restore."]
+10:05:36 the last run took 6 s
+10:05:36 PASS the store in place: a new install, paused, with the old one's Projects  {'install': '077e9fc02cab9252ac2626d7d3a840e5', 'paused': True, 'projects': 4, 'schema': 16, 'audit': 2}
+10:05:36 PASS the restore is in its audit log  2
+10:05:36 PASS the journal is finished, every step recorded  ['fetch', 'identity', 'mark', 'move', 'secrets', 'store']
+10:05:36 PASS the vault's mark is the new install's  077e9fc02cab9252ac2626d7d3a840e5
+10:05:36 PASS the Secrets service's keys are the backup's
+10:05:36 PASS the keys that were here are moved aside  ['openbao-init.json.before-restore']
+10:05:36 PASS the empty store is moved aside, with its install  ['serendip.db.before-restore-20261221T043306Z', 'serendip.db.before-restore-20261221T043306Z-shm', 'serendip.db.before-restore-20261221T043306Z-wal']
+10:05:36 PASS the admin password is the backup's
+10:05:36 PASS sign-in is installed with nothing running  ['thunderid-deployment']
+10:05:37 PASS the Secrets volume is there, with nothing running on it  (['serendip-identity', 'serendip-system'], ['openbao-data', 'thunderid-certs-pvc', 'thunderid-database-pvc', 'thunderid-secrets-pvc'])
+10:05:37 PASS no Job or Secret of the restore is left  []
+10:05:37 PASS the staging folder, which held keys, is gone
+10:05:37 PASS the settings are written, the machine's commented out  8
+10:05:37 PASS no run printed a key or the admin password  15
+10:05:37       | Platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e was restored here at 2026-12-21T04:35:36Z; nothing to do.
+10:05:38 PASS run again: nothing to do  Platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e was restored here at 2026-12-21T04:35:36Z; nothing to do.
+10:05:38       | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t012-493f26, for install ae3ee439baf5b603190f8b5a734b740c's platform backups ...
+10:05:46       |    Platform backups, newest first:
+10:05:46       |      01a296de-ba55-724c-9b69-ddf33f6d6dd7  2026-12-21T04:32:01Z
+10:05:46       |    * 01a296dd-7e29-77b2-a9da-ca843862c25e  2026-12-21T04:30:49Z
+10:05:46       | 
+10:05:46       |    The backup to restore: 01a296dd-7e29-77b2-a9da-ca843862c25e, made 2026-12-21T04:30:49Z
+10:05:46       |    Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1
+10:05:46       |    It holds: AIConnection 1, AISettings 1, Alert 30, AlertRule 7, Application 4, Approval 231, BackupVault 1, Build 14, Component 12, Deployment 10, Environment 8, Incident 34, IncidentComment 1, IncidentConversation 9, IncidentMessage 20, InsightsSettings 1, Investigation 39, Organization 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 4, ProviderInstance 5, RoleAssignment 12, Secret 5, SecretsSettings 1, Team 1
+10:05:46       |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:05:46       | 2. Checking that it can be restored here ...
+10:05:46       |    It can.
+10:05:46       | 4. Fetch the store, keys and settings, and check every checksum ...
+10:05:59       |    4 files, each matching the manifest
+10:05:59       | 5. Fill the Secrets service's volume and write its keys ...
+10:06:07       |    7 files, each matching the manifest
+10:06:07       |    the Secrets service's keys are at D:\t038\state-t012-493f26\new-machine-0017\openbao-init.json
+10:06:07       | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+10:06:17       |    21 files, each matching the manifest
+10:06:17       | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped ...
+10:06:17       |    schema 16 to 17, new install 9b5966dce3b736061312929d109411b0; changed: platformBackups 1
+10:06:17       | 8a. Take the vault's mark for the new install ...
+10:06:17       | 8b. Move the store into place ...
+10:06:17       |    the backup's settings are in D:\t038\state-t012-493f26\new-machine-0017\restored-settings.env
+10:06:17       |      SERENDIP_ADDR: in the backup, not set here
+10:06:17       |      SERENDIP_API_KEYS: in the backup, not set here
+10:06:17       |      SERENDIP_DB_PATH: in the backup, not set here
+10:06:17       |      SERENDIP_KUBECONFIG: in the backup, not set here
+10:06:17       |      SERENDIP_OPENBAO_CREDENTIALS_PATH: in the backup, not set here
+10:06:17       | 
+10:06:17       | Restored platform backup 01a296dd-7e29-77b2-a9da-ca843862c25e as install 9b5966dce3b736061312929d109411b0.
+10:06:17       | Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.
+10:06:17       | Next: set serendipd's settings (see D:\t038\state-t012-493f26\new-machine-0017\restored-settings.env), start serendipd, sign in, and review the restore.
+10:06:17 PASS a build with migration 0017 restores the schema-16 backup, brought up to date  (0, {'install': '9b5966dce3b736061312929d109411b0', 'paused': True, 'projects': 4, 'schema': 17, 'audit': 2})
+10:06:17 PASS ...and its prepare says so  ['   Made by: store schema 16, backup format 1, Secrets service 2.7.1, sign-in service 1.0.1', '   schema 16 to 17, new install 9b5966dce3b736061312929d109411b0; changed: platformBackups 1']
+10:06:17 PASS the first restore's store stays at schema 16  16
+10:06:17 removing what t012-493f26 made
+10:06:18 people deleted: 0, left: 0
+10:06:20 values deleted: 3 of 3
+10:06:24 ALL PASS
+exit 0

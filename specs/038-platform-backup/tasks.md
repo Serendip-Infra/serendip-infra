@@ -359,6 +359,65 @@ RestoredBackup)`, tested in `restoreprep_test.go`.
 - **Verify:** criteria 5, 6, 9 and 10 live on kind, cut short after each of
   the 8 steps and run again.
 
+**Done as** (2026-12-21, a throwaway kind cluster, `serendip-t038r`, deleted
+after; the source was a copy of `serendip-t018`'s store): `serendipd restore`
+in `cmd/serendipd/restore.go` and `restore_wiring.go`. The tests are in
+`restore_test.go`, the live check is `testdata/t012-live.py`, and its log is
+`t012-live.txt` (all pass).
+- **The steps:** look, refuse and ask write nothing. Then 4 to 8b are each
+  recorded in a journal beside the store (`<store>.restore.json`): fetch and
+  check, Secrets, sign-in, the store, the mark, the move. Each can be run
+  again. The fetched files wait in `restore-<backup>/` beside the store, which
+  is removed before the journal says finished.
+- **The running check:** `serendipd` now holds a lock on `<store>.lock` while
+  it runs (`flock`, `LockFileEx`, from `golang.org/x/sys`, already a
+  dependency). The restore takes the same lock, and `serendipd` refuses to
+  start while a journal is unfinished.
+- **Refused, nothing written** (live): a kit with the wrong encryption key
+  (`WrongKey`), one with the wrong access key (`BadCredentials`), a backup of
+  format 2 from a build made for it, no confirmation, a store with 4 Projects,
+  and a `serendipd` running on the store. The only file made is the lock's.
+- **Cut short and run again** (live): killed after the fetch, 2 s into the
+  Secrets step, after it, 15 s into the sign-in install, and, through a
+  build that exits at a chosen step before the journal records it, after the
+  sign-in, store, mark and move steps. After each, `serendipd` refused to
+  start and the store in place was the empty one, until the move. The last
+  run then finished in 6 s.
+- **What it left** (live): the store paused, with a new install ID and the 4
+  Projects, its restore audited (2 rows); the vault's mark the new install's;
+  the backup's keys and admin password; sign-in installed with no replicas;
+  no Job or Secret left. The empty store and keys that were there are moved
+  aside.
+- **An older backup** (criterion 10): a build with a migration 0017 restored
+  the schema-16 backup, brought up to 17.
+- **Found live and fixed:**
+  - The vault's mark couldn't be read: the S3 client waits for the cluster's
+    own address ranges, which only `serendipd`'s alerts loop set. The
+    restore reads them from the new cluster first.
+  - A wrong access key said `Unreachable`, as a Job on the cluster can only
+    say it failed. The restore now reads the mark from this machine before
+    it lists, so the vault's own answer gives the reason.
+- **Found in review and fixed:** a finished journal blocked every later
+  restore (now it's kept under another name, unless it's this restore and
+  its store is still in place). The folder holding keys could outlive the
+  restore. Files moved aside could be written over: each now takes a free
+  name. A stray store in place after the move was taken for the restored
+  one: the move checks the install ID. A store a `serendipd` never got to
+  migrate was refused as unreadable. The kit's keys are hidden in every
+  error, should a provider quote one.
+- **Left as is, by design:**
+  - The mark is taken before the store moves into place (RP-274).
+  - Each run of the sign-in step installs the chart again. It's slow on a
+    small machine, but the fill then replaces what the install made.
+  - `testAfterStep` is nil in every real build; the live check's build sets
+    it from a file given to `go build -overlay`, kept out of the repo.
+- **For T013:** the restored store is paused but nothing enforces it yet. A
+  `serendipd` started on it today runs everything, so T013 comes before any
+  start on a restored store outside a throwaway cluster.
+- **For T017:** the procedure needs `--kubeconfig` (or `SERENDIP_KUBECONFIG`),
+  `--credentials` where the keys go, the settings file
+  `restored-settings.env`, and helm on the PATH.
+
 ## T013: Paused, the review and the resume
 
 - **Do:** plan decisions 9 and 11.

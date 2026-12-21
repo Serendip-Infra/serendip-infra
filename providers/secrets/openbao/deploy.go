@@ -453,3 +453,16 @@ func (d *Deployer) ensureStatefulSet(ctx context.Context) error {
 		Spec:       specBytes,
 	})
 }
+
+// EnsureStateVolume makes OpenBao's namespace and data volume, and nothing
+// that runs, so a restore can fill the volume before OpenBao first starts
+// on it (spec 038 plan decision 8, step 5). Ensure later applies the rest.
+func (d *Deployer) EnsureStateVolume(ctx context.Context) error {
+	if err := d.ensureNamespace(ctx); err != nil {
+		return fmt.Errorf("openbao: ensure namespace: %w", err)
+	}
+	if err := d.ensurePVC(ctx); err != nil {
+		return fmt.Errorf("openbao: ensure PVC %s: %w", PVCName, err)
+	}
+	return nil
+}
