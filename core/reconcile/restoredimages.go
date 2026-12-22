@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -436,27 +437,34 @@ func (r *ComponentReconciler) imageStep(ctx context.Context, comp resource.Compo
 		img.State, img.Message = resource.ImageLost, fmt.Sprintf("its image didn't come back with the restore, and no build of it is known, so it can't be built again from %s: %s", sourceName(comp), lostAdvice(img))
 		return img, nil
 	}
+	// The name holds the resume's time: a backup of a restored install
+	// carries its rebuild's Build, which mustn't stand for the next
+	// restore's, whose registry may not have the image.
+	name := rebuildName(img)
+	// A pass whose save was lost made it already: Build names aren't
+	// unique, so look before making a second. all holds every Build of the
+	// Component, as listed this pass.
+	if i := slices.IndexFunc(all, func(o resource.Build) bool {
+		return o.Metadata.Name == name && o.Spec.Commit == img.Commit && !o.Metadata.CreatedAt.Before(img.Since)
+	}); i >= 0 {
+		img.State, img.Build, img.Message = resource.ImageRebuilding, all[i].Metadata.ID, ""
+		return img, nil
+	}
 	b, err := r.builds.Create(audit.WithActor(ctx, AutoBuildActor), resource.Build{
-		Metadata: resource.Metadata{Name: "rebuild-after-restore-" + img.Commit[:12], Kind: resource.KindBuild,
+		Metadata: resource.Metadata{Name: name, Kind: resource.KindBuild,
 			OwnerRefs: []resource.OwnerRef{{Kind: resource.KindComponent, ID: comp.Metadata.ID}}},
 		Spec: resource.BuildSpec{Commit: img.Commit},
 	})
-	if err != nil && !errors.Is(err, store.ErrDuplicate) {
-		return img, fmt.Errorf("build %s's image again after the restore: %w", comp.Metadata.ID, err)
-	}
 	if err != nil {
-		// Made by a pass whose save was lost: it's the one with that name.
-		// all holds every Build of the Component, as listed this pass.
-		i := slices.IndexFunc(all, func(o resource.Build) bool {
-			return o.Metadata.Name == "rebuild-after-restore-"+img.Commit[:12] && o.Spec.Commit == img.Commit
-		})
-		if i < 0 {
-			return img, fmt.Errorf("build %s's image again after the restore: %w", comp.Metadata.ID, err)
-		}
-		b = all[i]
+		return img, fmt.Errorf("build %s's image again after the restore: %w", comp.Metadata.ID, err)
 	}
 	img.State, img.Build, img.Message = resource.ImageRebuilding, b.Metadata.ID, ""
 	return img, nil
+}
+
+// rebuildName names the Build that makes img again after this restore.
+func rebuildName(img resource.RestoreImage) string {
+	return "rebuild-after-restore-" + img.Commit[:12] + "-" + strconv.FormatInt(img.Since.Unix(), 36)
 }
 
 // sourceName says where comp's source is, for a person: never a

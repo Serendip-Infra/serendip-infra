@@ -188,7 +188,7 @@ func (r *restorer) restore(ctx context.Context) error {
 	b, err := r.look(ctx)
 	if err != nil {
 		if j != nil {
-			return fmt.Errorf("%w (the unfinished restore here can't go on without its backup: remove %s and what it lists to start over)", err, journalPath(r.dbPath))
+			return fmt.Errorf("%w (the unfinished restore here can't go on without its backup: remove %s and what it lists, and %s, which holds the backup's keys, to start over)", err, journalPath(r.dbPath), r.stagingDir(j.Backup))
 		}
 		return err
 	}
@@ -721,6 +721,8 @@ func firstFew(s []string) []string {
 func (r *restorer) waitStopped(ctx context.Context, s restoreService) error {
 	ctx, cancel := context.WithTimeout(ctx, r.stoppedWait)
 	defer cancel()
+	tick := time.NewTicker(r.poll)
+	defer tick.Stop()
 	for {
 		st, err := s.keeper.State(ctx)
 		if err == nil && st.Stopped {
@@ -729,7 +731,7 @@ func (r *restorer) waitStopped(ctx context.Context, s restoreService) error {
 		select {
 		case <-ctx.Done():
 			return fmt.Errorf("the %s service didn't stop: %w", s.part, errors.Join(ctx.Err(), err))
-		case <-time.After(r.poll):
+		case <-tick.C:
 		}
 	}
 }
@@ -931,7 +933,9 @@ func (r *restorer) saveJournal(j *restoreJournal) error {
 	return writeFileSynced(journalPath(r.dbPath), append(b, '\n'), 0o600)
 }
 
-// writeFileSynced replaces path with data, whole or not at all.
+// writeFileSynced replaces path with data, whole or not at all. Its fixed
+// temporary name is safe only because the store's lock lets one restore
+// run at a time.
 func writeFileSynced(path string, data []byte, mode os.FileMode) error {
 	tmp := path + ".tmp"
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)

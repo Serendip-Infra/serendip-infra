@@ -19,8 +19,9 @@ import (
 
 // fakeImageStore keeps a resumed restore's Images in memory.
 type fakeImageStore struct {
-	images []resource.RestoreImage
-	reads  int
+	images  []resource.RestoreImage
+	reads   int
+	saveErr error // the next save fails with it
 }
 
 func (s *fakeImageStore) RestoredImages(context.Context) ([]resource.RestoreImage, error) {
@@ -29,6 +30,10 @@ func (s *fakeImageStore) RestoredImages(context.Context) ([]resource.RestoreImag
 }
 
 func (s *fakeImageStore) SaveRestoredImage(_ context.Context, img resource.RestoreImage) error {
+	if err := s.saveErr; err != nil {
+		s.saveErr = nil
+		return err
+	}
 	i := slices.IndexFunc(s.images, func(o resource.RestoreImage) bool { return o.Component == img.Component && o.Image == img.Image })
 	if i < 0 {
 		return store.ErrNotFound
@@ -139,7 +144,7 @@ func TestRestoredImages_GoneIsBuiltAgain(t *testing.T) {
 		t.Fatalf("image %+v, %d builds; want Rebuilding with a second build", img, len(bs))
 	}
 	rb := f.build(img.Build)
-	if rb.Spec.Commit != commitA || rb.Metadata.Name != "rebuild-after-restore-aaaaaaaaaaaa" {
+	if rb.Spec.Commit != commitA || !strings.HasPrefix(rb.Metadata.Name, "rebuild-after-restore-aaaaaaaaaaaa-") {
 		t.Fatalf("the rebuild = %s at %q, want commit A", rb.Metadata.Name, rb.Spec.Commit)
 	}
 	f.wantHeld(reconcile.ReasonRebuildingAfterRestore)
@@ -156,6 +161,50 @@ func TestRestoredImages_GoneIsBuiltAgain(t *testing.T) {
 		t.Fatalf("after the rebuild: %+v", img)
 	}
 	f.wantRunning()
+}
+
+// A restore of a restored install carries the earlier restore's rebuild,
+// Succeeded, for an image this registry may not have. It isn't taken for
+// this restore's: the image is built again, and the apps wait for it.
+func TestRestoredImages_EarlierRestoresRebuildIsNotTaken(t *testing.T) {
+	f := newRestoredFixture(t, publicSource(), nil)
+	old, err := f.builds.Create(f.ctx, resource.Build{
+		Metadata: resource.Metadata{Name: "rebuild-after-restore-aaaaaaaaaaaa", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindComponent, ID: f.comp.Metadata.ID}}},
+		Spec:     resource.BuildSpec{Commit: commitA},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.succeed(old.Metadata.ID, commitA, builtImage)
+	f.mustReconcileBuild(old.Metadata.ID)
+	// This restore resumed after it.
+	time.Sleep(2 * time.Millisecond)
+	f.images.images[0].Since = time.Now().UTC()
+	time.Sleep(2 * time.Millisecond)
+	f.mustReconcileComp()
+	img := f.image()
+	if img.State != resource.ImageRebuilding || img.Build == old.Metadata.ID || len(f.listBuilds()) != 3 {
+		t.Fatalf("image %+v, %d builds; want Rebuilding with a new build", img, len(f.listBuilds()))
+	}
+	f.wantHeld(reconcile.ReasonRebuildingAfterRestore)
+}
+
+// A pass whose save was lost made the rebuild already: the next finds it,
+// and makes no second.
+func TestRestoredImages_LostSaveMakesNoSecondBuild(t *testing.T) {
+	f := newRestoredFixture(t, publicSource(), nil)
+	f.images.saveErr = errors.New("disk full")
+	if err := f.reconcileComp(); err == nil {
+		t.Fatal("a pass whose save failed answered nil")
+	}
+	bs := f.listBuilds()
+	if img := f.image(); img.State != resource.ImageChecking || len(bs) != 2 {
+		t.Fatalf("after the lost save: image %+v, %d builds", img, len(bs))
+	}
+	f.mustReconcileComp()
+	if img := f.image(); img.State != resource.ImageRebuilding || len(f.listBuilds()) != 2 || f.build(img.Build).Metadata.Name != bs[1].Metadata.Name {
+		t.Fatalf("the next pass: image %+v, %d builds; want the one made before", img, len(f.listBuilds()))
+	}
 }
 
 // A rebuild that fails names the source and keeps the apps waiting,
