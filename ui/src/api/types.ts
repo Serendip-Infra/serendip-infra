@@ -302,6 +302,16 @@ export interface AvailabilityAnswer {
   reason?: string;
   /** Layers that couldn't be read. */
   unknown?: string[];
+  /** How Serendip's own backups are doing (spec 038); absent on a server without them. */
+  platformBackup?: PlatformBackupHealth;
+}
+/** Status True: good and on time; False: needs a person; Unknown: never backed up. */
+export interface PlatformBackupHealth {
+  status: ConditionStatus;
+  reason: string;
+  message: string;
+  lastGood?: string;
+  nextRun?: string;
 }
 
 /** GET /v1/readiness: capability name to its readiness. */
@@ -1896,4 +1906,140 @@ export interface InsightsAnswer {
   to: string;
   environment: { id: string; name: string; chosen: boolean };
   applications: AppInsight[];
+}
+
+// ---- Serendip's own backup (spec 038) ----
+
+export interface PlatformBackupPolicySpec {
+  vault: string;
+  schedule: BackupSchedule;
+  keep: number;
+  /** Absent: true. */
+  enabled?: boolean;
+}
+export interface KitValue {
+  secret: string;
+  writtenAt: string;
+}
+/** What a confirmed recovery kit was made from: versions only, never the kit. */
+export interface RecoveryKitRecord {
+  confirmedAt: string;
+  confirmedBy: string;
+  from: { install: string; vault: string; endpoint: string; bucket: string; prefix?: string };
+}
+export interface PlatformBackupPolicyStatus extends BaseStatus {
+  since?: string;
+  savedBy?: ApprovalActor;
+  lastDue?: string;
+  lastRecoveryPoint?: string;
+  nextRun?: string;
+  missedAt?: string;
+  kit?: RecoveryKitRecord;
+  kitShownAt?: string;
+  kitShownTo?: string;
+}
+export type PlatformBackupPolicy = Resource<PlatformBackupPolicySpec, PlatformBackupPolicyStatus>;
+
+/** POST /v1/platformbackup/policy/kit: the only answer that holds the kit. */
+export interface RecoveryKitCreated {
+  policy: PlatformBackupPolicy;
+  kit: string;
+}
+
+export type PlatformPart = "secrets" | "identity" | "host";
+export interface PlatformPartResult {
+  part: PlatformPart | string;
+  snapshot?: string;
+  sizeBytes?: number;
+  files?: number;
+  error?: string;
+}
+export type PlatformBackupPhase = "Queued" | "Preparing" | "Copying" | "Uploading" | "Succeeded" | "Failed";
+export interface PlatformRecoveryPointSpec {
+  vault: string;
+  scheduled?: boolean;
+  install?: string;
+}
+export interface PlatformRecoveryPointStatus extends BaseStatus {
+  phase?: PlatformBackupPhase;
+  startedAt?: string;
+  finishedAt?: string;
+  install?: string;
+  parts?: PlatformPartResult[];
+  versions?: { format: number; storeSchema: number; secrets?: string; identity?: string };
+  addedBytes?: number;
+  /** Sign-in and Secrets stopped for the copy. */
+  stop?: { approval: string; since: string; deadline: string; startedAgainAt?: string };
+  requestedBy?: ApprovalActor;
+  place?: string;
+  settled?: boolean;
+}
+export type PlatformRecoveryPoint = Resource<PlatformRecoveryPointSpec, PlatformRecoveryPointStatus>;
+
+export type VolumeChoice = "restore" | "empty" | "later";
+export type RestoreImageState = "Checking" | "Present" | "Rebuilding" | "Rebuilt" | "Lost";
+export interface RestoreImage {
+  component: string;
+  image: string;
+  commit?: string;
+  pinned?: boolean;
+  releases?: string[];
+  since: string;
+  build?: string;
+  state: RestoreImageState;
+  message?: string;
+}
+export interface PlatformRestore {
+  recoveryPoint: string;
+  backupAt: string;
+  fromInstall: string;
+  restoredAt: string;
+  resumedAt?: string;
+  resumedBy?: string;
+  volumes?: Array<{ volume: string; choice: VolumeChoice; recoveryPoint?: string }>;
+  images?: RestoreImage[];
+  version: number;
+}
+export interface ReviewRef {
+  kind: string;
+  id: string;
+  name?: string;
+  message?: string;
+}
+export interface ReviewApproval {
+  id: string;
+  verb: ApprovalVerb;
+  target: Scope;
+  targetName?: string;
+  phase: ApprovalPhase;
+  requestedBy: string;
+  requestedAt: string;
+  cancellable: boolean;
+}
+export interface ReviewRebuild {
+  deployment: string;
+  name: string;
+  component: string;
+  release?: string;
+}
+export interface ReviewVolume {
+  id: string;
+  name: string;
+  component?: string;
+  environment?: string;
+  lastBackup?: { id: string; finishedAt: string };
+  default?: VolumeChoice;
+}
+/** GET /v1/platform/restore: what a person reviews before resuming. */
+export interface RestoreReview {
+  paused: boolean;
+  version: number;
+  restore: PlatformRestore;
+  cannotKnow: string;
+  approvals: ReviewApproval[] | null;
+  lostNodes: ReviewRef[] | null;
+  endedByRestore: ReviewRef[] | null;
+  rebuild: ReviewRebuild[] | null;
+  volumes: ReviewVolume[] | null;
+  missingReleases: ReviewRebuild[] | null;
 }

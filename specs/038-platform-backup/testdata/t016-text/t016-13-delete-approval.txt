@@ -1,0 +1,53 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Approvals
+Delete platformrecoverypoint platform-20261222-024153
+Done, cleaning up
+
+Updated now
+
+Request
+Requested by
+admin
+Reason
+None given
+Requested
+now
+Target
+PlatformRecoveryPoint 01a29ba0-73ad-77e1-9f86-799e89d657cd
+Decision
+Decided by
+Policy: the requester's roles allow it
+When
+now
+Evidence
+allow: Owner (01a1bf8c-565c-7b31-b8d8-f371d7b23e58) at /
+What it removed
+Resources this approval removes
+Kind	Name	ID
+PlatformRecoveryPoint	platform-20261222-024153	01a29ba0-73ad-77e1-9f86-799e89d657cd
+Conditions
+Type	Status	Reason	Message	Since
+Executed	
+True	Deleted	removed 1 resource(s)	now
+CleanedUp	
+False	Pending	1 left to clean up; under way	now
+Same request through the API

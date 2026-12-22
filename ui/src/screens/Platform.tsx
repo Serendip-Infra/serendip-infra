@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { apiFetch, apiList } from "../api/client";
-import type { Environment, JSONSchema, NetworkFacts, Package, PlatformComponent, PlatformView, Project, ProviderInstance, Readiness, Requirements } from "../api/types";
+import type { AvailabilityAnswer, Environment, JSONSchema, NetworkFacts, Package, PlatformComponent, PlatformView, Project, ProviderInstance, Readiness, Requirements } from "../api/types";
 import { ActionConfirm } from "../components/ActionConfirm";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
@@ -17,7 +17,8 @@ import { usePoll, useNow } from "../hooks/usePoll";
 import { availability, availabilityWords } from "../lib/health";
 import { action } from "../lib/permissions";
 import { orderEnvironments, promotionTargets } from "../lib/pipeline";
-import { navigate } from "../lib/router";
+import { Link, navigate } from "../lib/router";
+import { healthWords, platformBackupPath } from "../lib/platformbackup";
 import { schemaFields } from "../lib/schemaForm";
 import { fileRefresh, intervalShapeOK } from "../lib/secretFiles";
 import { formatAge } from "../lib/time";
@@ -148,6 +149,27 @@ function NotAvailableInline({ why }: { why: string | undefined }) {
  * workloads run, the component types and traits installed and what each
  * allows, and each Project's environments and pipeline.
  */
+/** OwnBackup: how Serendip's own backups are doing, from the platform's availability, and where to set them up (spec 038). */
+function OwnBackup({ now }: { now: Date }) {
+  const avail = usePoll((s) => apiFetch<AvailabilityAnswer>("GET", "/v1/availability", undefined, s), 60_000, "pf-health");
+  const h = avail.data?.platformBackup;
+  const w = healthWords(h);
+  return (
+    <section className="section" aria-labelledby="pf-backup">
+      <div className="pipeline-head">
+        <h2 id="pf-backup" className="section-title">
+          Serendip's own backup
+        </h2>
+        {avail.data && <StatusText kind={w.kind}>{w.word}</StatusText>}
+      </div>
+      <p>
+        {h?.lastGood ? `Last good backup ${formatAge(h.lastGood, now)}.` : avail.data ? "Never backed up: if this machine is lost, its people, roles and Secrets go with it." : ""}{" "}
+        <Link to={platformBackupPath}>Serendip's own backup</Link>
+      </p>
+    </section>
+  );
+}
+
 export function PlatformPage() {
   const now = useNow();
   const platform = usePoll((s) => apiFetch<PlatformView>("GET", "/v1/platform", undefined, s), 30_000, "platform");
@@ -198,6 +220,8 @@ export function PlatformPage() {
           <PlatformItems items={platform.data.traits} id="pf-traits" title="Traits" empty="No traits are installed." traits />
         </>
       )}
+
+      <OwnBackup now={now} />
 
       <NetworkLayer now={now} />
 

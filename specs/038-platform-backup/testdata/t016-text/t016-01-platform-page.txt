@@ -1,0 +1,84 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Platform
+
+Updated now
+
+Where workloads run
+Name	Status	Message
+default	
+Ready	
+Component types
+serendip-service
+Parameters
+None
+Per environment
+imagePullPolicy (optional), replicas (optional), resources.limits.cpu (optional), resources.limits.memory (optional), resources.requests.cpu (optional), resources.requests.memory (optional), serendipIdentity.audience (optional), serendipIdentity.caConfigMap (optional), serendipIdentity.env (optional), serendipIdentity.files.mountPath (optional), serendipIdentity.files.secretProviderClass (optional), serendipIdentity.labels (optional), serendipIdentity.serviceAccount (optional), serendipSecretEnv.name (optional), serendipSecretEnv.version (optional), serendipVolumeGroup (optional), serendipVolumes (optional)
+Allowed traits
+None
+Traits
+
+No traits are installed.
+
+Serendip's own backup
+Never backed up: there's no platform backup policy
+
+Never backed up: if this machine is lost, its people, roles and Secrets go with it. Serendip's own backup
+
+Network layer
+Network plugin (CNI)
+kindnet v20250512-df8de77b
+Network policies
+Enforced kindnet's own policy controller
+Connection records
+Not available the cluster's CNI doesn't record connections
+Request metrics
+Not available the cluster's CNI doesn't provide request metrics
+Pod address ranges
+10.244.0.0/24
+Read
+now
+
+Serendip reads the network layer; it doesn't install or change it. Moving a cluster to another network plugin is a reinstall.
+
+Same request through the API
+Projects and environments
+t014-builds
+In progress
+Environment	Promotes to	Failure protection
+t014-dev	t014-prod	Single instance Serendip's control plane runs as a single instance; an Environment is highly available only when every layer is (GET /v1/availability)
+t014-prod	Nothing (last)	Single instance Serendip's control plane runs as a single instance; an Environment is highly available only when every layer is (GET /v1/availability)
+t023-other
+In progress
+Environment	Promotes to	Failure protection
+t023-dev	Nothing (last)	Single instance Serendip's control plane runs as a single instance; an Environment is highly available only when every layer is (GET /v1/availability)
+t029
+In progress
+Environment	Promotes to	Failure protection
+t029-dev	Nothing (last)	Single instance Serendip's control plane runs as a single instance; an Environment is highly available only when every layer is (GET /v1/availability)
+devtesr
+In progress
+Environment	Promotes to	Failure protection
+development	Nothing (last)	Single instance Serendip's control plane runs as a single instance; an Environment is highly available only when every layer is (GET /v1/availability)
+production	Nothing (last)	Single instance Serendip's control plane runs as a single instance; an Environment is highly available only when every layer is (GET /v1/availability)
+production	Nothing (last)	Single instance Serendip's control plane runs as a single instance; an Environment is highly available only when every layer is (GET /v1/availability)
+staging	Nothing (last)	Single instance Serendip's control plane runs as a single instance; an Environment is highly available only when every layer is (GET /v1/availability)
+Same request through the API

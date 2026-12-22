@@ -1,11 +1,12 @@
 import { Suspense, useEffect, useState } from "react";
 import { apiFetch, apiList, apiPage, isShown, onSessionEnded, signOut, type ApiError, type NetworkError } from "./api/client";
-import type { AlertSummary, Approval, NodeResource, SessionInfo } from "./api/types";
+import type { AlertSummary, Approval, NodeResource, RestoreReview, SessionInfo } from "./api/types";
 import { RequestError } from "./components/RequestError";
 import { Shell } from "./components/Shell";
 import { Banner, LoadingState } from "./components/States";
 import { usePoll } from "./hooks/usePoll";
-import { match, useLocation } from "./lib/router";
+import { Link, match, useLocation } from "./lib/router";
+import { platformRestorePath, resumedEvent } from "./lib/platformbackup";
 import { isMember } from "./lib/nodes";
 import { isSingleNode, topologySentence } from "./lib/topology";
 import { ApplicationDetail, ApplicationList, NewApplication } from "./screens/Applications";
@@ -37,6 +38,9 @@ const VolumeDetail = lazyNamed(() => import("./screens/Storage").then((m) => m.V
 const BackupDetail = lazyNamed(() => import("./screens/Storage").then((m) => m.BackupDetail));
 const NewVault = lazyNamed(() => import("./screens/BackupVaults").then((m) => m.NewVault));
 const VaultDetail = lazyNamed(() => import("./screens/BackupVaults").then((m) => m.VaultDetail));
+const PlatformBackupPage = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformBackupPage));
+const PlatformBackupDetail = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformBackupDetail));
+const PlatformRestorePage = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformRestorePage));
 const CostsPage = lazyNamed(() => import("./screens/Costs").then((m) => m.CostsPage));
 
 type SessionState = { kind: "checking" } | { kind: "signedIn"; info: SessionInfo } | { kind: "signedOut"; ended: boolean } | { kind: "error"; error: ApiError | NetworkError };
@@ -94,7 +98,27 @@ export function App() {
 function SignedIn({ path, actor, onSignOut, children }: { path: string; actor: string; onSignOut: () => void; children: React.ReactNode }) {
   const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 60_000, "topology");
   const members = Array.isArray(nodes.data) ? nodes.data.filter(isMember).length : undefined;
-  const banner = members !== undefined && isSingleNode(members) ? <Banner>{topologySentence(members)}</Banner> : undefined;
+  // Paused after a restore (spec 038): said on every page until someone
+  // resumes. Anyone who can't read the review gets nothing here, and the
+  // server's 409 says why on their first change.
+  const restore = usePoll((s) => apiFetch<RestoreReview>("GET", "/v1/platform/restore", undefined, s).catch(() => null), 60_000, "paused");
+  const paused = restore.data?.paused === true ? restore.data : undefined;
+  const refreshRestore = restore.refresh;
+  useEffect(() => {
+    window.addEventListener(resumedEvent, refreshRestore);
+    return () => window.removeEventListener(resumedEvent, refreshRestore);
+  }, [refreshRestore]);
+  const banner = (
+    <>
+      {paused && (
+        <Banner>
+          Serendip was restored from a backup taken {new Date(paused.restore.backupAt).toLocaleString()} and is paused: it answers reads and changes nothing until an Owner of the platform reviews the
+          restore and resumes. <Link to={platformRestorePath}>Review the restore</Link>
+        </Banner>
+      )}
+      {members !== undefined && isSingleNode(members) && <Banner>{topologySentence(members)}</Banner>}
+    </>
+  );
   // Pending approvals the person can see, for the rail. A full page (100)
   // reads "100+" rather than a count it doesn't have.
   const pending = usePoll((s) => apiPage<Approval>("/v1/approvals?phase=Pending&limit=100", s), 30_000, "rail-pending");
@@ -142,6 +166,9 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if ((p = match("/volumes/:id", path))) return <VolumeDetail id={p.id!} />;
   if (path === "/costs") return <CostsPage tab={query.get("tab") ?? "overview"} />;
   if (path === "/platform") return <PlatformPage />;
+  if (path === "/platform/backup") return <PlatformBackupPage />;
+  if ((p = match("/platform/backup/:id", path))) return <PlatformBackupDetail id={p.id!} />;
+  if (path === "/platform/restore") return <PlatformRestorePage />;
   if (path === "/nodes") return <NodesPage />;
   if ((p = match("/nodes/plans/:id", path))) return <PlanDetail id={p.id!} />;
   if ((p = match("/nodes/:id", path))) return <NodeDetail id={p.id!} />;

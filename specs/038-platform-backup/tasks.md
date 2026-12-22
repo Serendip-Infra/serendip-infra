@@ -629,6 +629,37 @@ The live check is `testdata/t015-live.py`, the log `t015-live.txt`.
 - **Verify:** `pnpm -C ui test` and the build pass. Each page is checked in a
   browser on kind, in light and dark.
 
+**Done as** (2026-12-22): `ui/src/screens/PlatformBackup.tsx` (loaded on
+demand), `ui/src/lib/platformbackup.ts`, the banner in `App.tsx`, a section on
+the Platform page and a line in the Nodes page's availability. Tests in
+`screens/platformbackup.test.tsx` (10); typecheck, 445 tests and the build
+pass (first load 169.7 of 176 KiB). The live walk is
+`testdata/t016-live.py` and `t016-walk.mjs`, its record `t016-live.txt`, the
+screenshots `t016-NN-*` in both themes.
+- **The page** (`/platform/backup`): the health from `GET /v1/availability`,
+  who can read every Secret, the schedule (the recommended daily 03:00,
+  keep 7, labelled), the kit (shown once, confirmed by its check code, out of
+  date said), Back up now (held until the kit is saved, with why), and the
+  backups with their stop in seconds and size. **The outage before the
+  schedule:** the form says the last stop measured here, or that it hasn't
+  been (then T001's 12 s on a test machine), and the 2-minute limit.
+- **One backup** (`/platform/backup/:id`): its parts, versions, the stop's
+  approval; delete through `DeleteConfirm`.
+- **Paused:** a banner on every page, linking to the review
+  (`/platform/restore`): approvals to cancel, lost machines, what ended,
+  images to build and missing releases, each volume's choice ("Start empty"
+  never preselected; one without a backup must be chosen), the resume with
+  the review's version. After it, each image's state.
+- **Live on kind** (2026-12-22, a copy of the dev store): every step in both
+  themes, a real backup (12 s stop, 76.4 MiB), its delete, then the copy
+  restarted paused, the review and the resume.
+- **Found live and fixed:** the kit's screenshots were readable (an injected
+  style is refused by the CSP; the pictures were deleted, and the walk now
+  swaps the text out); the banner stayed up to a minute after the resume (the
+  resume now tells it); a long notice squeezed its icon (`.notice svg`).
+- **Not seen live after the fixes:** the three fixes have tests or are CSS
+  only; the walk wasn't run again.
+
 ## T017: Docs [P] [A]
 
 - **Do:** spec item 15. One recovery procedure replaces "Restoring onto a new

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { AvailabilityAnswer, CapabilityReadiness } from "../api/types";
+import type { AvailabilityAnswer, CapabilityReadiness, PlatformBackupHealth } from "../api/types";
+import { healthWords, platformBackupPath } from "../lib/platformbackup";
 import { availability, availabilityWords } from "../lib/health";
 import { layerWord, levelWords, toleranceText } from "../lib/nodes";
 import { Link } from "../lib/router";
@@ -107,6 +108,23 @@ export function LayerAvailability({ answer }: { answer: AvailabilityAnswer }) {
           );
         })}
       </ul>
+      {answer.platformBackup && <OwnBackupLine health={answer.platformBackup} />}
     </>
+  );
+}
+
+/** Serendip's own backups, as the availability reports them (spec 038 item 5): the last good one, or "never backed up". */
+function OwnBackupLine({ health }: { health: PlatformBackupHealth }) {
+  const w = healthWords(health);
+  return (
+    <div className="panel rows">
+      <div className="pipeline-head">
+        <h3 className="subsection-title">Serendip's own backup</h3>
+        <StatusText kind={w.kind}>{w.word}</StatusText>
+      </div>
+      <p>
+        {health.lastGood ? `Last good backup: ${new Date(health.lastGood).toLocaleString()}.` : "Never backed up."} <Link to={platformBackupPath}>Serendip's own backup</Link>
+      </p>
+    </div>
   );
 }

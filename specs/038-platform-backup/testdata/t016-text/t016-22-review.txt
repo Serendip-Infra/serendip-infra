@@ -1,0 +1,71 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Serendip was restored from a backup taken 12/22/2026, 8:13:03 AM and is paused: it answers reads and changes nothing until an Owner of the platform reviews the restore and resumes. Review the restore
+
+Single node. Nothing protects this install from a node failure.
+
+Platform
+Restore review
+Paused
+
+Updated now
+
+Backup taken
+12/22/2026, 8:13:03 AM (1 min. ago)
+Restored
+12/22/2026, 8:13:03 AM (1 min. ago)
+From install
+ae3ee439baf5b603190f8b5a734b740c
+
+Serendip answers reads and changes nothing until an Owner of the platform resumes it here. Nothing below runs before then. Everything is as it was at 2026-12-22 02:43 UTC, when the backup was made. Access removed, keys revoked and Secrets changed after that are back as they were then: check role assignments, API keys, node credentials and Secret values before resuming.
+
+Approvals not settled at the backup
+
+An approved one that hasn't run would run after the resume. Cancel any that shouldn't.
+
+Approval	What	State	Asked	
+Actions
+
+01a29ba1-50e8-72ff-b1dd-5f4cc0a62b93	Delete PlatformRecoveryPoint platform-20261222-024153	Executed	admin, 1 min. ago	
+Machines of the old cluster
+
+None.
+
+Ended by the restore
+
+Nothing was under way.
+
+Apps built from source
+
+Their images may not have come back with the cluster. After the resume each is looked for, and built again at the same commit when it's gone, before its app starts. A rebuilt image isn't byte for byte the old one: its base image may have moved.
+
+t014-priv, deployment t014-priv, release cmp-d6097b9dc0-925dde3999
+t014-pub, deployment t014-pub, release cmp-2abd6ba0c4-5f25884e2b
+t014-pub, deployment t014-pub, release cmp-2abd6ba0c4-f011981342
+
+These Deployments are pinned to a release the backup doesn't hold. Each waits, naming it, until it's pinned to another release or to none:
+
+orders-api, deployment orders-api, release cmp-b1d71bab6b-1c0c61faab
+t014-pub, deployment t014-pub, release cmp-2abd6ba0c4-f011981342
+Volumes and the resume
+
+No app has a volume.
+
+Resume Serendip
+Same request through the API

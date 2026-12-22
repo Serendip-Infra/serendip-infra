@@ -1,0 +1,82 @@
+Spec 038 T016: the console's platform backup pages, walked in headless Chrome on kind
+===================================================================================
+
+When: 2026-12-22, 02:41 to 02:44 UTC.
+Where: serendip-t018 (kind). The dev serendipd was stopped (with the user's
+agreement) and this branch's build, console embedded, ran on a copy of its
+store at localhost:8088 (t016-live.py, through T010's harness). Signed in as
+admin through ThunderID. The vault is t016-125e1f on the throwaway Garage
+(t038-garage), made through the CLI; everything after that in the browser.
+Driver: t016-walk.mjs over ~/.serendip-t018/cdp.mjs. Each step is a
+screenshot in light and dark (t016-NN-*-light.png, -dark.png), its page text
+is in t016-text/, and every request the page made in
+t016-text/requests-*.txt. The run's own log (D:\t038\t016\run.out) isn't
+kept here: logs are ignored, and this file gives what it found.
+Afterwards the dev serendipd was started again on its own store (PID 35600).
+
+The platform backup page (stage "backup")
+-----------------------------------------
+- 01 Platform page: "Serendip's own backup", "Never backed up: if this
+  machine is lost, its people, roles and Secrets go with it."
+- 02 The page, no policy: "Not set up", and "Whoever holds the vault's files
+  and the recovery kit can read every Secret" (spec item 13).
+- 03 The form: "Recommended: every day at 03:00, keeping 7", filled in. Before
+  the schedule is turned on, the outage: "sign-in and Secrets stop while their
+  files are copied ... It hasn't been measured on this machine yet: a backup
+  made by hand measures it. On a test machine it took about 12 s. Past 2
+  minutes the backup fails and both start again."
+- 04 Saved: "Every day at 03:00 (UTC)". Back up now is disabled: "Confirm the
+  recovery kit is saved first".
+- 05 The kit, shown once (text only, see below), not in the request box.
+  Confirmed by its last 9 characters (its check code).
+- 06 "Saved: admin confirmed on ... that the kit is saved outside this
+  cluster."
+- 07 Back up now asks first, with the outage.
+- 08 The backup page while copying: "Copying, sign-in and Secrets stopped".
+- 09 Done in 43 s: Good, the three parts written.
+- 10 The list: "platform-20261222-024153  Good  76.4 MiB  12 s  admin"; the
+  header "Backed up", "Last good backup: ...".
+- 11 Change schedule now gives the measured stop: "The last backup here
+  stopped them for 12 s".
+- 12, 13 Delete backup: DeleteConfirm with its DELETE, then its Approval.
+- 14 Nodes: the availability's "Serendip's own backup" line.
+No request reached a /value route. Searched after the run: no page text but
+05's holds the vault's encryption key or the store's keys; 05's holds them
+because it shows the kit, and those lines are removed from its copy here.
+
+Paused (stage "paused")
+-----------------------
+serendipd was stopped, a platform_restore row written into the copy (as the
+restore command leaves it, without the rest of its preparation), and started
+again. A Secret's create through the API answered 409
+urn:serendip:problem:paused.
+- 21 The banner on /projects: "Serendip was restored from a backup taken ...
+  and is paused: ... Review the restore".
+- 22 The review: what the backup can't know, the unsettled approval (the
+  delete of step 13), no lost machines, the apps built from source and the
+  Deployments pinned to a release the backup doesn't hold (this store's T014
+  bed). No app has a volume, so there was no choice to make.
+- 23, 24 Resume: "Resumed ... by admin", and each image "Looking for the
+  image". The store recorded resumedBy person:admin. A fresh /projects had no
+  banner.
+
+Found in the run, and fixed after it
+------------------------------------
+- The kit's screenshots were readable: the walk blurred the kit with an
+  injected <style>, which the console's CSP refuses. Both pictures were
+  deleted at once and aren't in the repo; the keys in them were the throwaway
+  Garage's and the test vault's (removed when the spec closes). The walk now
+  swaps the kit's text out before its picture and checks the page no longer
+  holds it.
+- The banner stayed up to a minute after the resume (24 shows it beside
+  "Resumed"): it polls every 60 s. The resume now tells it at once
+  (resumedEvent); a test covers it.
+- A notice with a long text squeezed its icon to a dot (22): .notice svg is
+  now flex: none, as .banner's is.
+- The walk's own key search counted page 05; it leaves that page out now.
+
+Seen, not this task's
+---------------------
+- Right after a backup, the policy's Ready condition still read "Unknown,
+  NeverBackedUp" (10), while the availability said "Backed up": its
+  reconciler hadn't run since. The server's, shown as it reports it.

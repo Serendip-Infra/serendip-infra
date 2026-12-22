@@ -1,0 +1,117 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Platform
+Nodes
+
+Updated now
+
+The machines in the cluster. One machine: nothing protects this install from losing it.
+
+Join requests
+
+No machine is asking to join. Create an invitation below and run its command on the new machine.
+
+Machines
+No machines registered
+
+The machine Serendip runs on appears here once its agent reports.
+
+Same request through the API
+Availability
+Read again
+
+Read from the cluster now.
+
+Environments: 
+Single instance not every layer survives losing a machine: clusterControlPlane, serendipControlPlane, platformServices, workloads, storage
+
+Cluster control plane
+Single instance
+
+no control-plane member has joined Losing one machine can stop it.
+
+Serendip's control plane
+Single instance
+
+single instance Losing one machine can stop it.
+
+Platform services
+Single instance
+
+26 of 26 workloads single instance Losing one machine can stop it.
+
+application-platform (cert-manager/cert-manager): single instance on serendip-t018-control-plane (1 of those machines down)
+application-platform (cert-manager/cert-manager-cainjector): single instance on serendip-t018-control-plane (1 of those machines down)
+application-platform (cert-manager/cert-manager-webhook): single instance on serendip-t018-control-plane (1 of those machines down)
+application-platform (openchoreo-control-plane/cluster-gateway): single instance on serendip-t018-control-plane (1 of those machines down)
+application-platform (openchoreo-control-plane/controller-manager): single instance on serendip-t018-control-plane (1 of those machines down)
+application-platform (openchoreo-control-plane/event-forwarder): single instance on serendip-t018-control-plane (1 of those machines down)
+application-platform (openchoreo-control-plane/openchoreo-api): single instance on serendip-t018-control-plane (1 of those machines down)
+application-platform (openchoreo-data-plane/cluster-agent-dataplane): single instance on serendip-t018-control-plane (1 of those machines down)
+build (openchoreo-workflow-plane/argo-workflow-controller): single instance on serendip-t018-control-plane (1 of those machines down)
+build (openchoreo-workflow-plane/cluster-agent-workflowplane): single instance on serendip-t018-control-plane (1 of those machines down)
+build (serendip-builds/serendip-registry): single instance on serendip-t018-control-plane (1 of those machines down)
+cluster (kube-system/coredns): 2 instances, all on serendip-t018-control-plane (1 of those machines down)
+gateway (kgateway-system/kgateway): single instance on serendip-t018-control-plane (1 of those machines down)
+gateway (kgateway-system/serendip-external): single instance on serendip-t018-control-plane (1 of those machines down)
+identity (serendip-identity/thunderid-deployment): single instance on serendip-t018-control-plane (1 of those machines down)
+local-model (serendip-llm/llama-server): single instance on serendip-t018-control-plane (1 of those machines down)
+observability (openchoreo-observability-plane/cluster-agent-observabilityplane): single instance on serendip-t018-control-plane (1 of those machines down)
+observability (openchoreo-observability-plane/controller-manager): single instance on serendip-t018-control-plane (1 of those machines down)
+observability (openchoreo-observability-plane/kube-state-metrics): single instance on serendip-t018-control-plane (1 of those machines down)
+observability (openchoreo-observability-plane/logs-adapter-openobserve): single instance on serendip-t018-control-plane (1 of those machines down)
+observability (openchoreo-observability-plane/metrics-adapter-prometheus): single instance on serendip-t018-control-plane (1 of those machines down)
+observability (openchoreo-observability-plane/observer): single instance on serendip-t018-control-plane (1 of those machines down)
+observability (openchoreo-observability-plane/openchoreo-observability-prometheus): single instance on serendip-t018-control-plane (1 of those machines down)
+observability (openchoreo-observability-plane/openobserve): single instance on serendip-t018-control-plane (1 of those machines down)
+observability (openchoreo-observability-plane/opentelemetry-collector): single instance on serendip-t018-control-plane (1 of those machines down)
+secrets, storage (serendip-system/openbao): single instance on serendip-t018-control-plane (1 of those machines down)
+Workloads
+Single instance
+
+can run on 0 nodes; 10 Components run one replica Losing one machine can stop it.
+
+Storage
+Single instance
+
+local, tied to one node Losing one machine can stop it.
+
+Serendip's own backup
+Never backed up
+
+Never backed up. Serendip's own backup
+
+Same request through the API
+Invitations
+Create invitation
+
+An invitation lets one machine ask to join. Its code works once, until it expires; the join still waits for your approval.
+
+No invitations yet.
+
+Same request through the API
+Topology plans
+
+Serendip proposes a plan when the machines could do better together, such as three control-plane members for high availability. Nothing changes until a person approves it.
+
+No plans proposed.
+
+Same request through the API

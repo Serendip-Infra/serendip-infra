@@ -1,0 +1,87 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Platform
+Serendip's own backup
+Nobody has confirmed they saved the recovery kit, and no platform backup runs before that
+
+Updated now
+
+Everything Serendip needs to come back on a new machine: its store, the Secrets' values, the people who sign in and their roles. Apps' volumes have their own backups, under Volumes.
+
+Whoever holds the vault's files and the recovery kit can read every Secret. Keep the kit where only the platform's Owners can reach it.
+
+Never backed up. Next: 12/22/2026, 8:30:00 AM (in 18 min.).
+
+Schedule
+Schedule
+Every day at 03:00 (UTC)
+Next run
+12/22/2026, 8:30:00 AM (in 18 min.)
+Keeps
+The newest 7 scheduled backups. Ones made by hand stay
+Backup vault
+t016-125e1f
+Saved by
+admin
+Type	Status	Reason	Message	Since
+Ready	
+False	RecoveryKitNotSaved	nobody has confirmed they saved the recovery kit, and no platform backup runs before that	now
+Change schedule
+Delete policy
+Recovery kit
+Nobody has confirmed they saved it
+
+A short text with all a restore needs: where the vault is, its credentials and its encryption key. On a new machine, serendipd restore --kit reads it, and nothing else. It's shown once, so no platform backup runs until you confirm you saved it.
+
+Shown only now. Save all of it, exactly as it is, outside this cluster before you leave this page. Anyone with it and the vault can read every Secret.
+
+# Serendip recovery kit
+#
+# With this kit and access to the vault, anyone can read every Secret,
+# sign-in and setting in this install's platform backups. Keep it offline
+# and apart from the machine, as you would the vault's encryption key.
+# A restore needs all of it: "serendipd restore --kit <this file>".
+
+format: 1
+install: ae3ee439baf5b603190f8b5a734b740c
+endpoint: http://192.168.56.1:3900
+bucket: t038
+prefix: t016-125e1f
+region: garage
+access-key: (removed from the record)
+secret-key: (removed from the record)
+encryption-key: (removed from the record)
+check: (removed from the record)
+
+Copy kit
+The kit's last characters
+Its check code, at least the last 8 characters, hyphen included, read from the copy you saved.
+Confirm it's saved
+Cancel
+Same request through the API
+Backups
+Back up now
+Confirm the recovery kit is saved first: without it, a backup can't be restored.
+No platform backups
+
+Once the recovery kit is saved, one can be made now or on the schedule.
+
+Same request through the API

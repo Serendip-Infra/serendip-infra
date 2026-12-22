@@ -1,0 +1,61 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Platform
+Serendip's own backup
+Never backed up: there's no platform backup policy
+
+Updated now
+
+Everything Serendip needs to come back on a new machine: its store, the Secrets' values, the people who sign in and their roles. Apps' volumes have their own backups, under Volumes.
+
+Whoever holds the vault's files and the recovery kit can read every Secret. Keep the kit where only the platform's Owners can reach it.
+
+Never backed up.
+
+Schedule
+
+Not set up: nothing backs Serendip up. If this machine is lost, its people, roles and Secrets are lost with it.
+
+Recommended: every day at 03:00, keeping 7. It's filled in below; nothing is scheduled until you save, and nothing runs until the recovery kit is saved.
+
+Backup vault
+Choose a backup vault
+t016-125e1f
+How often
+Every day (recommended)
+Every week
+Time
+Time zone
+Backups to keep
+Once a new backup is good, older scheduled ones beyond this number are deleted. Ones made by hand don't count.
+
+During each backup, sign-in and Secrets stop while their files are copied. Apps that are already running keep serving. It hasn't been measured on this machine yet: a backup made by hand measures it. On a test machine it took about 12 s. Past 2 minutes the backup fails and both start again.
+
+The schedule is on. While it's off, no backup is made or deleted by it
+Save schedule
+Cancel
+Same request through the API
+Backups
+No platform backups
+
+Once the recovery kit is saved, one can be made now or on the schedule.
+
+Same request through the API

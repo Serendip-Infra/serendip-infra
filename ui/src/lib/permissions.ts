@@ -94,6 +94,19 @@ export const backupActions = {
   restoreOver: "serendip/volumes/restore/action",
 };
 
+/** Spec 038's actions, all decided at "/". All but the reads are a person's (core/policy personOnly). */
+export const platformBackupActions = {
+  policyRead: "serendip/platformbackups/policy/read",
+  policyWrite: "serendip/platformbackups/policy/write",
+  policyDelete: "serendip/platformbackups/policy/delete",
+  createKit: "serendip/platformbackups/policy/createKit/action",
+  confirmKit: "serendip/platformbackups/policy/confirmKit/action",
+  backUp: "serendip/platformbackups/recoverypoints/write",
+  deleteBackup: "serendip/platformbackups/recoverypoints/delete",
+  cancelApproval: "serendip/platformbackups/restore/cancelApproval/action",
+  resume: "serendip/platformbackups/restore/resume/action",
+};
+
 /** Spec 029's actions. Raising a run's access is a person's alone (core/policy personOnly). */
 export const investigationActions = {
   read: "serendip/incidents/investigations/read",

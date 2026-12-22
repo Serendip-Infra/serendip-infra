@@ -548,6 +548,12 @@ legend {
   color: var(--warn-text);
 }
 
+/* A long notice mustn't squeeze its icon. */
+.notice svg {
+  flex: none;
+  margin-top: 3px;
+}
+
 .notice--danger {
   border-color: var(--danger-border);
   background: var(--danger-bg);
