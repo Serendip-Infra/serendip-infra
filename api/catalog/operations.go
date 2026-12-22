@@ -928,7 +928,10 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/platformbackup/backups":                     {MCP: platformBackupPerson},
 		"DELETE /v1/platformbackup/backups/{id}":              {MCP: platformBackupPerson},
 		"POST /v1/platform/restore/approvals/{id}/cancel":     {MCP: "only a person decides what runs after a restore (spec 038)"},
-		"POST /v1/platform/restore/resume":                    {MCP: "only a person reviews a restore and resumes (spec 038)"},
+		"GET /v1/setup/session": {
+			CLI: "the console's check of a typed setup code; the CLI sends the code with each setup call instead",
+			MCP: "the setup code never passes through a model (spec 033); an assistant reads the state with setup_get"},
+		"POST /v1/platform/restore/resume": {MCP: "only a person reviews a restore and resumes (spec 038)"},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

@@ -7044,3 +7044,21 @@ The text below is the T013 record.
 - **Revisit:** if a new install is seen to skip setup this way in practice;
   then hold back only when the binary was installed by `install.sh` (its
   marker file).
+
+## RP-289 — Anyone who can reach a new install can keep its setup locked
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-22 (spec 033 T007,
+  plan decision 4).
+- **What:** five wrong setup codes in a minute lock setup for everyone, the
+  right code included, for 1, 2, 4, 8, then 15 minutes. One lock covers all
+  callers, so whoever can reach the console's port before setup can keep
+  the owner out by sending wrong codes. Calls without a code count the same
+  way. Tries while locked aren't counted or audited, which caps the audit
+  rows at five per lock.
+- **Why accepted:** the lock is what makes 80 bits enough against guessing,
+  and a lock per caller would be beaten by changing address. The window is
+  short: `install.sh` binds the console to the machine until setup is done
+  (spec 033 Part 0), and the owner holds the machine.
+- **Revisit:** if installs are exposed to untrusted networks before setup;
+  then lock per source address as well, with the global lock kept for
+  spread-out guessing.

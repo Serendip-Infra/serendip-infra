@@ -1,0 +1,18 @@
+20:17:46 log: NOT SET UP: this install waits for its first setup; nothing is installed until a person confirms it (GET /v1/setup)|SETUP: open http://localhost:8093/setup and enter the setup code from /var/lib/sd/s.db.setup-code (readable only by this user)|
+20:17:46 the code's file: 600 root /var/lib/sd/s.db.setup-code
+20:17:47 GET /v1/setup, no sign-in: {"state":"notSetUp"}
+20:17:48 no code: 401
+20:17:48 a wrong code: 401
+20:17:48 the right code: 200
+20:17:49 the right code on GET /v1/projects: 403
+20:17:50 the right code after 5 wrong ones in a minute: 429
+20:18:19 the audit log's setup rows:
+    serendipd  None
+    serendipd  None
+    setup:refused  deny: no setup code
+    setup:refused  deny: wrong setup code
+    setup:refused  deny: wrong setup code
+    setup:refused  deny: wrong setup code
+    setup:refused  deny: wrong setup code; setup locked for 1m0s
+20:18:19 the code in the audit log or log: 0 in the log, 0 in the audit log
+20:18:24 the cluster deleted

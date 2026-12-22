@@ -127,6 +127,9 @@ type rule struct {
 	// Incident's timeline): the read filter goes on the context, as on a
 	// graph route, and the handler passes each through it.
 	readsOthers bool
+	// setupOnly routes are setup's (spec 033): only the setup code's holder
+	// may call them, and that caller may call nothing else.
+	setupOnly bool
 }
 
 // resourcePaths maps each resource kind served under /v1 to its path
@@ -404,6 +407,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, recoveryPointRoutes())
 	maps.Copy(t, platformBackupRoutes())
 	maps.Copy(t, platformRestoreRoutes())
+	maps.Copy(t, setupRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]
@@ -680,6 +684,18 @@ func (a *authorizer) wrap(ru rule, h http.HandlerFunc) http.HandlerFunc {
 			// Every /v1 route sits behind authMiddleware; no caller here
 			// means a wiring mistake, so refuse rather than guess.
 			WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", reqID)
+			return
+		}
+		if isSetupCaller(caller) != ru.setupOnly {
+			what := "the setup code opens setup's routes only"
+			if ru.setupOnly {
+				what = "this route needs the setup code (Authorization: Setup <code>)"
+			}
+			a.refuse(w, r, ru, r.PathValue("id"), errors.New(what))
+			return
+		}
+		if ru.setupOnly {
+			h(w, r)
 			return
 		}
 		ctx := a.withDecider(r.Context(), caller)

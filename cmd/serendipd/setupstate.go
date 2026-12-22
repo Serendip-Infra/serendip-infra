@@ -2,11 +2,18 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
+	"os"
+	"strings"
+	"sync"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -91,4 +98,108 @@ func installHeld(ctx context.Context, db *sql.DB) (string, error) {
 // setupHeldBack says whether a setup state holds the platform back.
 func setupHeldBack(s *resource.Setup) bool {
 	return s != nil && (s.State == resource.SetupNotSetUp || s.State == resource.SetupRestoring)
+}
+
+// setupView is this process's copy of the setup state, which the API reads
+// on every setup call. Safe for concurrent use.
+type setupView struct {
+	mu sync.Mutex
+	s  *resource.Setup
+}
+
+func (v *setupView) set(s *resource.Setup) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.s = s
+}
+
+func (v *setupView) get() *resource.Setup {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.s
+}
+
+func (v *setupView) access() api.SetupAccess {
+	return api.SetupAccess{
+		State: func() resource.SetupState {
+			if s := v.get(); s != nil {
+				return s.State
+			}
+			return ""
+		},
+		CodeHash: func() string {
+			if s := v.get(); s != nil {
+				return s.CodeHash
+			}
+			return ""
+		},
+	}
+}
+
+// setupCodePath is where the setup code is written: beside the store.
+func setupCodePath(dbPath string) string { return dbPath + ".setup-code" }
+
+// newSetupCode is 16 letters from api.SetupCodeAlphabet, 80 bits, shown in
+// four groups.
+func newSetupCode() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	var sb strings.Builder
+	for i, x := range b {
+		if i > 0 && i%4 == 0 {
+			sb.WriteByte('-')
+		}
+		sb.WriteByte(api.SetupCodeAlphabet[int(x)%len(api.SetupCodeAlphabet)])
+	}
+	return sb.String(), nil
+}
+
+// ensureSetupCode makes sure a held-back install has a live code, in its
+// file and as its hash in the store: the file's code when it matches,
+// otherwise a new one (the file was lost, or this is the first start).
+// Once setup no longer waits, the file goes. It answers the state as
+// stored and the code ("" when there's none).
+func ensureSetupCode(ctx context.Context, db *sql.DB, s *resource.Setup, path string) (*resource.Setup, string, error) {
+	if !setupHeldBack(s) {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("serendipd: setup: remove the old setup code's file: %v", err)
+		}
+		return s, "", nil
+	}
+	if b, err := os.ReadFile(path); err == nil {
+		code := strings.TrimSpace(string(b))
+		if s.CodeHash != "" && api.SetupCodeHash(code) == s.CodeHash {
+			return s, code, nil
+		}
+	}
+	code, err := newSetupCode()
+	if err != nil {
+		return nil, "", fmt.Errorf("setup: make a setup code: %w", err)
+	}
+	next := *s
+	next.CodeHash = api.SetupCodeHash(code)
+	ctx = audit.WithInterface(audit.WithActor(ctx, "serendipd"), "bootstrap")
+	saved, err := sqlite.SaveSetup(ctx, db, next)
+	if err != nil {
+		return nil, "", fmt.Errorf("setup: record the setup code: %w", err)
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(code+"\n"), 0o600); err != nil {
+		return nil, "", fmt.Errorf("setup: write the setup code: %w", err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return nil, "", fmt.Errorf("setup: write the setup code: %w", err)
+	}
+	return &saved, code, nil
+}
+
+// logSetupCode says where to set the install up. The code itself is
+// printed only to a terminal, so it doesn't sit in a service's journal.
+func logSetupCode(consoleURL, path, code string) {
+	log.Printf("serendipd: SETUP: open %s/setup and enter the setup code from %s (readable only by this user)", consoleURL, path)
+	if fi, err := os.Stderr.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
+		fmt.Fprintf(os.Stderr, "\n    Setup code: %s\n\n", code)
+	}
 }

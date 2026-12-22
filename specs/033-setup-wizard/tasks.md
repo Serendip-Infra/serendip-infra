@@ -152,6 +152,29 @@ fixed (the audit kind, the goroutine, RP-288, `api/CLAUDE.md`).
   (refused). Live: the file is 0600 on Linux (a VM or the container), and
   each try appears in the audit log (criterion 2).
 
+**Done as** (2026-12-22): `api/setupcode.go`. `Authorization: Setup <code>`
+is resolved in the middleware into a private `setup` principal (actor
+`setup`, never any part of the code), compared by hash in constant time.
+Five wrong tries in a minute (a call with no code counts) lock setup for
+1, 2, 4, 8, then 15 minutes, answered 429 with `Retry-After`. Each refusal
+is audited, except tries while locked, so at most five rows per lock
+(RP-289). `rule.setupOnly`: only the setup principal reaches such a route,
+and it reaches nothing else (403, audited). `GET /v1/setup` is on the outer
+mux and gives the state only. `GET /v1/setup/session` checks a code for the
+console (not on the CLI or MCP: a catalogue exclusion with its reasons).
+After installed, a code is refused with "setup is installed … sign in
+instead". `serendipd` keeps one live code: its hash in the store, the code
+in `<store>.setup-code` (0600), and a new one if the file is lost. The file
+goes once setup no longer waits, and the code is printed only to a
+terminal. Live: a Linux build in a new kind node
+(`testdata/t007-setup-code.*`) wrote the file as `600 root`, answered 401
+for no code and for a wrong one, 200 for the right one, 403 for it on
+`/v1/projects`, and 429 after five wrong tries. The audit log holds each
+refusal and the locking try, and the code is in neither the log nor the
+audit log. `contract-guardian` passed; its findings were fixed (the actor,
+the bounded rows, RP-289). Carried to T010: `setupView.set` on every state
+change, or `GET /v1/setup` and the code go stale.
+
 ## T008: The first administrator
 
 - **Do:** plan decision 8: the `core/identity.FirstAdmin` interface, its

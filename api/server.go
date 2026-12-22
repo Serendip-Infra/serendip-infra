@@ -99,6 +99,9 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 
 	topMux := http.NewServeMux()
 	topMux.HandleFunc("GET /healthz", healthzHandler(instanceIDOf(db)))
+	// Whether setup is awaited, without sign-in (spec 033): the console
+	// asks before it knows how to sign in.
+	topMux.Handle("GET /v1/setup", apiHardening(http.HandlerFunc((&setupHandler{codes: o.setup}).publicState)))
 	// The agent channel is served on its own listener only (spec 031 plan
 	// decision 6), never on this one, whatever the console's catch-all
 	// would make of the path.
@@ -117,7 +120,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// go through AuthMiddleware at all -- it's mounted directly on
 	// topMux, not apiMux, so there's no bypass logic to get wrong inside
 	// a shared handler.
-	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db))(apiMux.mux))
+	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db), o.setup, recordDeniedIn(db))(apiMux.mux))
 	topMux.Handle("/v1/", v1)
 	if o.local != nil {
 		o.local.v1, o.local.inner = v1, apiMux.mux
@@ -288,6 +291,8 @@ type serverOptions struct {
 	// setupGate is whether this install still waits for its first setup
 	// (spec 033, WithSetupGate).
 	setupGate *reconcile.SetupGate
+	// setup is the setup code's check and the state (spec 033, WithSetup).
+	setup *setupCodes
 	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
 	policy    *policy.Engine
 	directory identity.Directory
@@ -779,6 +784,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		install:      func(ctx context.Context) (string, error) { return sqlite.InstanceID(ctx, db) },
 		recordDenied: recordDeniedIn(db), now: time.Now,
 	}).Register(apiMux)
+	(&setupHandler{codes: opts.setup}).Register(apiMux)
 	(&platformRestoreHandler{
 		db: db, pause: opts.pause,
 		approvals:   approvals,

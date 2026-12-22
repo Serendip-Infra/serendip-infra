@@ -190,10 +190,17 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	setupState, setupCode, err := ensureSetupCode(ctx, db, setupState, setupCodePath(dbPath))
+	if err != nil {
+		return err
+	}
+	setup := &setupView{}
+	setup.set(setupState)
 	setupGate := reconcile.NewSetupGate(!setupHeldBack(setupState))
 	running = bothUntil(ctx, running, setupGate.Opened())
 	if setupGate.Shut() {
 		log.Print("serendipd: NOT SET UP: this install waits for its first setup; nothing is installed until a person confirms it (GET /v1/setup)")
+		logSetupCode(origin.String(), setupCodePath(dbPath), setupCode)
 	}
 	var secretReconciler *reconcile.SecretReconciler
 	// authn stays a nil interface (not a typed nil) without a cluster, so
@@ -304,7 +311,7 @@ func run() error {
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
-	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause), api.WithSetupGate(setupGate))
+	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause), api.WithSetupGate(setupGate), api.WithSetup(setup.access()))
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr
