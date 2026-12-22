@@ -122,6 +122,25 @@ adds them up, and `platformIdle` gives 1981 MiB against the benchmark's
   says `NotSetUp` (criterion 1). A copy of the `serendip-t018` store starts
   as before, adopted, with no wizard (criterion 3, kind part).
 
+**Done as** (2026-12-22): `reconcile.SetupGate`, joined into `running` (it
+gives up when `serendipd` stops, `bothUntil`), so the engine, the loops, the
+runner and the agent channel wait for it. The platform services' setup waits
+for it too, with each capability reading `NotSetUp`. `decideSetup` adopts a
+store with a restore, a Project or a package, or a cluster holding the
+sign-in administrator (`thunderid.AdminSecretExists`). An empty store whose
+cluster can't be read is left undecided (RP-288). `SaveSetup` now writes its
+own audit row in the same transaction, with the code's hash redacted.
+`api/setupgate.go` answers every route but `/v1/setup*` and readiness 409
+`not-set-up`, after authorization, audited under the route's kind
+(`routeKind`, shared with the pause gate). Tests: the adoption table, every
+route in the table (`TestSpec033_NotSetUpRefusesEverything`), 403 before
+409. Live: a new kind cluster with an empty store made no namespace and no
+Helm release in 5 minutes, and read `NotSetUp` and 409
+(`testdata/t006-held-back.*`). A copy of the `serendip-t018` store was
+adopted ("the store holds 4 Projects") and answered as before
+(`testdata/t006-adopted.txt`). `contract-guardian` passed; its findings were
+fixed (the audit kind, the goroutine, RP-288, `api/CLAUDE.md`).
+
 ## T007: The setup code and the setup principal
 
 - **Do:** plan decisions 4 and 5: the code, its file, the `Setup`

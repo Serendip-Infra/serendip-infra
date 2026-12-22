@@ -5,6 +5,10 @@ import (
 	"time"
 )
 
+// KindSetup names the setup record in the audit log. It isn't a resource
+// kind: there's no API for it but the setup routes.
+const KindSetup Kind = "Setup"
+
 // SetupState is how far an install's first setup has gone (spec 033 plan
 // decision 1).
 type SetupState string
@@ -112,4 +116,13 @@ func (s Setup) Validate() error {
 		}
 	}
 	return nil
+}
+
+// ForAudit is s as the audit log keeps it: the code's hash is only said to
+// be set.
+func (s Setup) ForAudit() Setup {
+	if s.CodeHash != "" {
+		s.CodeHash = "(set)"
+	}
+	return s
 }

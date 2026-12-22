@@ -92,6 +92,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	o.investigations = investigationWriter(db, bus, o.investigations)
 	o.runs = newRunSessions(o.investigations, investigationStore(db, bus))
 	apiMux.pause = o.pause
+	apiMux.setup = o.setupGate
 	o.inner = apiMux.mux
 	o.agent = newAgentChannel(db, bus, o.agentChannel)
 	registerAPI(apiMux, db, bus, engine, approvals, secretReconciler, providers, console, o)
@@ -284,6 +285,9 @@ type ServerOption func(*serverOptions)
 type serverOptions struct {
 	// pause is Serendip's paused state after a restore (spec 038, WithPause).
 	pause *reconcile.Pause
+	// setupGate is whether this install still waits for its first setup
+	// (spec 033, WithSetupGate).
+	setupGate *reconcile.SetupGate
 	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
 	policy    *policy.Engine
 	directory identity.Directory

@@ -20,3 +20,16 @@ func WritePatterns() []string {
 
 // PausedReads are the write routes let through while paused.
 func PausedReads() map[string]bool { return pausedReads }
+
+// AllPatterns are every route in the route table.
+func AllPatterns() []string {
+	var out []string
+	for p := range routeTable() {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// BeforeSetup says whether a route answers before setup (spec 033).
+func BeforeSetup(pattern string) bool { return beforeSetup(pattern) }

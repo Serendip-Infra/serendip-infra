@@ -179,6 +179,22 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("kubernetes: %w", err)
 	}
+	// A new install waits for its first setup (spec 033 plan decisions 2
+	// and 3): nothing installs or acts until a person confirms. running
+	// then closes only once the setup gate opens too.
+	var hasAdmin clusterHasAdmin
+	if kube != nil {
+		hasAdmin = func(ctx context.Context) (bool, error) { return thunderid.AdminSecretExists(ctx, kube.client) }
+	}
+	setupState, err := decideSetup(ctx, db, hasAdmin)
+	if err != nil {
+		return err
+	}
+	setupGate := reconcile.NewSetupGate(!setupHeldBack(setupState))
+	running = bothUntil(ctx, running, setupGate.Opened())
+	if setupGate.Shut() {
+		log.Print("serendipd: NOT SET UP: this install waits for its first setup; nothing is installed until a person confirms it (GET /v1/setup)")
+	}
 	var secretReconciler *reconcile.SecretReconciler
 	// authn stays a nil interface (not a typed nil) without a cluster, so
 	// the API falls back to API keys alone.
@@ -288,7 +304,7 @@ func run() error {
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
-	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause))
+	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause), api.WithSetupGate(setupGate))
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr
@@ -388,7 +404,23 @@ func run() error {
 				networking(ctx)
 			}
 		}
-		kube.plan.start(ctx, newTracker(registry, setupBackoff, capStorage, capSecrets, capGateway, capAppPlatform, capIdentity))
+		platformCaps := []string{capStorage, capSecrets, capGateway, capAppPlatform, capIdentity}
+		startPlatform := func() { kube.plan.start(ctx, newTracker(registry, setupBackoff, platformCaps...)) }
+		if setupGate.Shut() {
+			// The platform services install once setup is confirmed.
+			for _, c := range platformCaps {
+				registry.SetReadiness(c, provider.Readiness{Reason: readinessNotSetUp, Message: "waiting for setup"})
+			}
+			go func() {
+				select {
+				case <-setupGate.Opened():
+					startPlatform()
+				case <-ctx.Done():
+				}
+			}()
+		} else {
+			startPlatform()
+		}
 		runnerStarted = held(ctx, running, func() { runner.runner.Start(ctx) })
 	} else {
 		log.Print("serendipd: all capabilities ready")
@@ -729,5 +761,22 @@ func held(ctx context.Context, running <-chan struct{}, fn func()) <-chan struct
 func bothDone(a, b <-chan struct{}) <-chan struct{} {
 	done := make(chan struct{})
 	go func() { <-a; <-b; close(done) }()
+	return done
+}
+
+// bothUntil closes once a and b have, unless ctx ends first: then it never
+// closes, and its goroutine is gone.
+func bothUntil(ctx context.Context, a, b <-chan struct{}) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		for _, c := range []<-chan struct{}{a, b} {
+			select {
+			case <-c:
+			case <-ctx.Done():
+				return
+			}
+		}
+		close(done)
+	}()
 	return done
 }

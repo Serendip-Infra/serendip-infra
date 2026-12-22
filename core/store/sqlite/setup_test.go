@@ -3,9 +3,11 @@ package sqlite_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -97,5 +99,21 @@ func TestSaveSetup_AdoptsAnOldStore(t *testing.T) {
 	if _, err := sqlite.SaveSetup(ctx, db, resource.Setup{State: resource.SetupInstalling, Adopted: "old",
 		Choices: &resource.SetupChoices{}, ConfirmedAt: &now, ConfirmedBy: "x"}); err == nil {
 		t.Error("an adopted install was saved as installing")
+	}
+}
+
+func TestSaveSetup_Audited(t *testing.T) {
+	ctx := audit.WithInterface(audit.WithActor(context.Background(), "setup"), "console")
+	_, db := newTestStoreAndDB(t)
+	if _, err := sqlite.SaveSetup(ctx, db, resource.Setup{State: resource.SetupNotSetUp, CodeHash: "deadbeef"}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := sqlite.AuditRowsFor(ctx, db, string(resource.KindSetup), "setup", time.Time{}, time.Now().Add(time.Minute), 10)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("audit rows = %d, %v", len(rows), err)
+	}
+	r := rows[0]
+	if r.Actor != "setup" || r.Interface != "console" || strings.Contains(string(r.After), "deadbeef") || !strings.Contains(string(r.After), "(set)") {
+		t.Errorf("audit row = %s %s %s", r.Actor, r.Interface, r.After)
 	}
 }

@@ -613,6 +613,9 @@ type authzMux struct {
 	// pause refuses writes while Serendip waits for a restore's review
 	// (pauseGate); nil never does.
 	pause *reconcile.Pause
+	// setup refuses all but setup and readiness while the install waits
+	// for its first setup (setupGateFor); nil never does.
+	setup *reconcile.SetupGate
 }
 
 func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
@@ -621,7 +624,7 @@ func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 		panic(fmt.Sprintf("api: route %q has no authorization rule (api/authz.go routeTable)", pattern))
 	}
 	m.patterns = append(m.patterns, pattern)
-	m.mux.HandleFunc(pattern, m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, pauseGate(pattern, ru, m.pause, m.a.db, h)))))
+	m.mux.HandleFunc(pattern, m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, setupGateFor(pattern, ru, m.setup, m.a.db, pauseGate(pattern, ru, m.pause, m.a.db, h))))))
 }
 
 // callerKey carries the authenticated caller as the policy sees it.

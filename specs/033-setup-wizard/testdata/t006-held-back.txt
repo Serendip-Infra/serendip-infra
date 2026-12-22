@@ -1,0 +1,10 @@
+19:06:34 serendipd pid 508 on an empty store; its log:
+    2026/12/22 19:06:26 serendipd: NOT SET UP: this install waits for its first setup; nothing is installed until a person confirms it (GET /v1/setup)
+19:06:34 waiting 5 minutes
+19:11:34 namespaces made in 5 minutes: (none if empty)
+19:11:35 helm releases: (none if empty)
+19:11:35 readiness: application-platform=NotSetUp, gateway=NotSetUp, identity=NotSetUp, secrets=NotSetUp, storage=NotSetUp
+19:11:35 GET /v1/projects: 409
+19:11:35 its problem type: urn:serendip:problem:not-set-up
+19:11:35 setup row: b'{"state":"notSetUp","version":1}'
+19:11:39 serendipd stopped, the cluster deleted

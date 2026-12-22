@@ -7025,3 +7025,22 @@ The text below is the T013 record.
   Serendip's to write.
 - **Revisit:** with spec 033's setup wizard, which could write the service's
   settings itself.
+
+## RP-288 — A new install whose cluster can't be read starts once without waiting for setup
+
+- **Kind:** safety. **Status:** Accepted, 2026-12-22 (spec 033 T006, plan
+  decision 2).
+- **What:** on its first start, `serendipd` tells a new install from one that
+  predates spec 033 by the store (a Project, a package or a restore) and then
+  by the cluster (the sign-in administrator's Secret). If the store is empty
+  and the cluster can't be read, or no cluster is configured, it records
+  nothing and holds nothing back: that start behaves as before spec 033 and
+  installs the platform with the recommended providers. The log says so.
+  The next start decides again.
+- **Why accepted:** holding back on a failed read would stop an install from
+  before spec 033 whose cluster blips at the upgrade, until a person sets it
+  up again, which is worse than a new install that skips the wizard once.
+  Nothing it installs is outside the defaults the wizard recommends.
+- **Revisit:** if a new install is seen to skip setup this way in practice;
+  then hold back only when the binary was installed by `install.sh` (its
+  marker file).

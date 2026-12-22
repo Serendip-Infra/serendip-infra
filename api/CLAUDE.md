@@ -92,6 +92,12 @@
     in to review, and it acts on no app. The resume writes each Volume's
     choice (noted only, `reconcile.NoteResumeChoice`) and the images to look
     for in its own transaction (`sqlite.ResumePlatformRestore`'s `also`).
+  - Not set up yet (spec 033, `setupgate.go`): `setupGateFor`, inside the
+    authorization and before `pauseGate`, answers every route but
+    `/v1/setup*` and `GET /v1/readiness` 409 `ProblemNotSetUp`, reads
+    included, while the `SetupGate` is shut. Each refusal is audited. A
+    route that must answer before setup goes in `beforeSetup`; nothing else
+    does.
   - Unsilencing and similar undo actions are POSTs, never DELETE routes:
     every DELETE is a delete with an Approval.
   - Agents (spec 018): `core/policy` denies them access management and

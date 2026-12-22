@@ -186,6 +186,21 @@ const (
 	certsPVCPath = "/api/v1/namespaces/" + Namespace + "/persistentvolumeclaims/" + Release + "-certs-pvc"
 )
 
+// AdminSecretExists says whether the cluster already holds the first
+// administrator's password Secret: an install that predates spec 033's
+// setup state (spec 033 plan decision 2). Any error but not-found is
+// returned, so the caller can tell "no" from "couldn't ask".
+func AdminSecretExists(ctx context.Context, client *kubernetes.Client) (bool, error) {
+	_, err := client.Get(ctx, adminSecretPath)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, kubernetes.ErrNotFound):
+		return false, nil
+	}
+	return false, fmt.Errorf("thunderid: read the admin secret: %w", err)
+}
+
 // AdminPassword reads the first administrator's password.
 func AdminPassword(ctx context.Context, client *kubernetes.Client) ([]byte, error) {
 	obj, err := client.Get(ctx, adminSecretPath)

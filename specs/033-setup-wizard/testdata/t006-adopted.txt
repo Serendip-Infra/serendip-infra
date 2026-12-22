@@ -1,0 +1,6 @@
+Spec 033 T006, criterion 3 (kind part): a T006 build on a copy of the
+serendip-t018 store, with no cluster, on 127.0.0.1:8095, 2026-12-22.
+
+GET /v1/projects: 200
+2026/12/22 19:05:17 serendipd: setup: this install was set up before setup was recorded (the store holds 4 Projects)
+setup row: {"state":"done","adopted":"the store holds 4 Projects","version":1}

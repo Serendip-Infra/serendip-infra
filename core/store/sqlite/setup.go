@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 )
@@ -46,7 +49,8 @@ func readSetup(ctx context.Context, q queryRower) (*resource.Setup, error) {
 // SaveSetup writes s if the stored one still has s.Version (0: there's none
 // yet) and its state may move to s.State, and answers s with its new
 // version. A stale version is store.ErrConflict; a move the state doesn't
-// allow is ErrSetupMove. The caller records the change in the audit log.
+// allow is ErrSetupMove. The change and its audit row, with the actor and
+// interface from ctx, are one transaction.
 func SaveSetup(ctx context.Context, db *sql.DB, s resource.Setup) (resource.Setup, error) {
 	if err := s.Validate(); err != nil {
 		return s, fmt.Errorf("sqlite: save setup: %w", err)
@@ -84,6 +88,25 @@ func SaveSetup(ctx context.Context, db *sql.DB, s resource.Setup) (resource.Setu
 	}
 	if err != nil {
 		return s, fmt.Errorf("sqlite: save setup: %w", err)
+	}
+	var before []byte
+	if was != nil {
+		if before, err = json.Marshal(map[string]any{"setup": was.ForAudit()}); err != nil {
+			return s, fmt.Errorf("sqlite: save setup: %w", err)
+		}
+	}
+	after, err := json.Marshal(map[string]any{"setup": s.ForAudit()})
+	if err != nil {
+		return s, fmt.Errorf("sqlite: save setup: %w", err)
+	}
+	if err := writeAudit(ctx, tx, audit.Record{
+		ID: id.New(), Actor: audit.ActorFrom(ctx), Interface: audit.InterfaceFrom(ctx),
+		Kind: string(resource.KindSetup), ResourceID: "setup",
+		Before: before, After: after, At: time.Now().UTC(),
+		PolicyDecision: audit.PolicyDecisionFrom(ctx), RequestID: audit.RequestIDFrom(ctx),
+		ActorSubject: audit.SubjectFrom(ctx), ActorSponsor: audit.SponsorFrom(ctx), Cause: audit.CauseFrom(ctx),
+	}); err != nil {
+		return s, err
 	}
 	if err := tx.Commit(); err != nil {
 		return s, fmt.Errorf("sqlite: save setup: %w", err)
