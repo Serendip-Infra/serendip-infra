@@ -55,6 +55,19 @@ type VolumeStatus struct {
 	LastBackup *time.Time `json:"lastBackup,omitempty"`
 	// Restore is the last restore into the Volume. nil: never.
 	Restore *VolumeRestore `json:"restore,omitempty"`
+	// Resume is the choice made for it when Serendip resumed after a
+	// platform restore (spec 038), until the Volume's reconciler has seen
+	// whether its storage came back: only storage that's gone is replaced.
+	Resume *VolumeResume `json:"resume,omitempty"`
+}
+
+// VolumeResume is a Volume's choice at the resume after a platform restore,
+// and who made it, when.
+type VolumeResume struct {
+	Choice        VolumeChoice  `json:"choice"`
+	RecoveryPoint string        `json:"recoveryPoint,omitempty"`
+	By            ApprovalActor `json:"by"`
+	At            time.Time     `json:"at"`
 }
 
 type Volume = Resource[VolumeSpec, VolumeStatus]

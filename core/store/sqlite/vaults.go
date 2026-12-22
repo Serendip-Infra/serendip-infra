@@ -10,8 +10,8 @@ import (
 )
 
 // BackupVaultDeleteGuard refuses deleting a vault that Serendip has
-// backups in (VaultHoldsBackups), that a backup policy sends them to, or
-// that's being searched (spec 032): the search's run holds the vault's
+// backups in (VaultHoldsBackups), that a backup policy or the platform's
+// own (spec 038) sends them to, or that's being searched (spec 032): the search's run holds the vault's
 // credentials until it's removed. That counts for a day, so a cluster that's
 // gone for good doesn't keep the vault. It's a DeleteGuard. A vault has no
 // owner, so no cascade reaches one.
@@ -19,7 +19,7 @@ func BackupVaultDeleteGuard(ctx context.Context, q graph.Queryer, id string, _ j
 	if err := VaultHoldsBackups(ctx, q, id); err != nil {
 		return err
 	}
-	n, err := countVault(ctx, q, id, `SELECT count(*) FROM resources WHERE kind = 'BackupPolicy' AND json_extract(spec, '$.vault') = ?`)
+	n, err := countVault(ctx, q, id, `SELECT count(*) FROM resources WHERE kind IN ('BackupPolicy', 'PlatformBackupPolicy') AND json_extract(spec, '$.vault') = ?`)
 	if err == nil && n > 0 {
 		err = fmt.Errorf("%w: %d backup policies send backups to the vault; change or delete them first", store.ErrInUse, n)
 	}
@@ -43,7 +43,7 @@ func BackupVaultDeleteGuard(ctx context.Context, q graph.Queryer, id string, _ j
 // Backups being deleted count for a day. Deleting them needs the vault, but
 // a store that's gone for good must not keep its vault for ever.
 func VaultHoldsBackups(ctx context.Context, q graph.Queryer, id string) error {
-	n, err := countVault(ctx, q, id, `SELECT count(*) FROM resources WHERE kind = 'RecoveryPoint' AND json_extract(spec, '$.vault') = ? AND coalesce(json_extract(status, '$.phase'), '') <> 'Failed'`)
+	n, err := countVault(ctx, q, id, `SELECT count(*) FROM resources WHERE kind IN ('RecoveryPoint', 'PlatformRecoveryPoint') AND json_extract(spec, '$.vault') = ? AND coalesce(json_extract(status, '$.phase'), '') <> 'Failed'`)
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func VaultHoldsBackups(ctx context.Context, q graph.Queryer, id string) error {
 		return fmt.Errorf("%w: the vault holds %d backups, which couldn't be restored without it", store.ErrInUse, n)
 	}
 	n, err = countVault(ctx, q, id, `SELECT count(*) FROM resources WHERE kind = 'Approval'
-		AND json_extract(spec, '$.action.target.kind') = 'RecoveryPoint'
+		AND json_extract(spec, '$.action.target.kind') IN ('RecoveryPoint', 'PlatformRecoveryPoint')
 		AND json_extract(status, '$.blastRadius[0].lastSpec.vault') = ?
 		AND NOT coalesce(json_extract(status, '$.settled'), 0)
 		AND julianday(json_extract(status, '$.executedAt')) > julianday('now', '-1 day')`)

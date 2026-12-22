@@ -85,6 +85,14 @@ type BackupVaultReconciler struct {
 	checked map[string]vaultCheck
 
 	search *SearchStores
+	guard  *VaultGuard
+}
+
+// UseGuard keeps the check from writing its test object to a vault another
+// install has taken over (spec 038 plan decision 7).
+func (r *BackupVaultReconciler) UseGuard(g *VaultGuard) *BackupVaultReconciler {
+	r.guard = g
+	return r
 }
 
 type vaultCheck struct {
@@ -135,8 +143,13 @@ func (r *BackupVaultReconciler) reconcileCheck(ctx context.Context, ref graph.Re
 		next.KeyConfirmed, next.KeyConfirmation = false, nil
 	}
 	s := v.Spec
+	// A takeover found by a backup is shown at once (spec 038 decision 7).
+	taken, err := r.guard.TakenBy(ctx, v.Metadata.ID, s.Location())
+	if err != nil {
+		return err
+	}
 	input := fmt.Sprintf("%q", []any{s.Endpoint, s.Bucket, s.Prefix, s.Region, s.CACertificate,
-		s.AccessKeySecretID, written[s.AccessKeySecretID], s.SecretKeySecretID, written[s.SecretKeySecretID]})
+		s.AccessKeySecretID, written[s.AccessKeySecretID], s.SecretKeySecretID, written[s.SecretKeySecretID], taken})
 	now := r.now()
 	r.mu.Lock()
 	last := r.checked[ref.ID]
@@ -222,6 +235,17 @@ func (r *BackupVaultReconciler) check(ctx context.Context, v resource.BackupVaul
 			return cond, false, nil
 		}
 		*f.to = value
+	}
+	reason, message, gerr := r.guard.Check(ctx, a)
+	if gerr != nil {
+		return cond, false, gerr
+	}
+	if reason != "" {
+		cond.Reason, cond.Message = reason, message
+		if reason == ReasonLocationUnknown {
+			cond.Status, again = resource.ConditionUnknown, true
+		}
+		return cond, again, nil
 	}
 	cctx, cancel := context.WithTimeout(ctx, vaultCheckTimeout)
 	defer cancel()

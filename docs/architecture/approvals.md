@@ -96,6 +96,7 @@ Pending ──► Approved ──► Executed
 | `Executed` | True, `Deleted` | the store, in the delete's transaction |
 | | False, `StaleTarget` | the reconciler: the target changed or is gone |
 | | False, `DeleteFailed` | the reconciler: not executable (an unsupported verb, an illegitimate decision, or a record the store refuses), or a retryable failure ("will be retried") |
+| | False, `CancelledInReview` | an Owner at `/`, in the review after a platform restore (spec 038): approved but never run, so it ends `Failed` (an approved one can't be `Rejected`), and the message names who cancelled it |
 | `CleanedUp` | True, `NothingToClean` | no clean-up applies to what was removed |
 | | True, `Done` | every clean-up is done |
 | | False, `Pending` | "N left to clean up; retrying" |

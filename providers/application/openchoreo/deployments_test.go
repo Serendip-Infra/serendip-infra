@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -268,7 +269,7 @@ func TestDeploy_PinnedRelease(t *testing.T) {
 	api := newFakeAPI().withComponentType()
 	p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 	obs := deploy(t, p, testDeployment(resource.DeploymentSpec{Release: "cmp-nope-123"}))
-	if obs.Ready || obs.Reason != reconcile.ReasonUnsupported || !strings.Contains(obs.Message, "doesn't exist") {
+	if obs.Ready || obs.Reason != reconcile.ReasonUnsupported || !obs.ReleaseMissing || !strings.Contains(obs.Message, "doesn't exist") {
 		t.Errorf("missing release = %+v", obs)
 	}
 	if _, ok := api.objects[bindingPath()]; ok {
@@ -279,7 +280,7 @@ func TestDeploy_PinnedRelease(t *testing.T) {
 		Spec: mustJSON(map[string]any{"owner": ownerRef{ComponentName: "cmp-someone-else"}})})
 	api.writes = 0
 	obs = deploy(t, p, testDeployment(resource.DeploymentSpec{Release: "cmp-other-1"}))
-	if obs.Reason != reconcile.ReasonUnsupported || !strings.Contains(obs.Message, "isn't a release of this Component") || api.writes != 0 {
+	if obs.Reason != reconcile.ReasonUnsupported || obs.ReleaseMissing || !strings.Contains(obs.Message, "isn't a release of this Component") || api.writes != 0 {
 		t.Errorf("another Component's release = %+v, %d writes", obs, api.writes)
 	}
 	// An earlier release of its own is a rollback.
@@ -511,5 +512,80 @@ func TestUndeploy_RetryAfterAFailureStillCleansUp(t *testing.T) {
 	}
 	if _, ok := api.objects[bindingPath()]; ok {
 		t.Error("the retry left the Deployment's binding")
+	}
+}
+
+// A platform backup saves a Component's releases; after a restore they're
+// put back with the same names, content and order (spec 038 plan decision
+// 13). One already there is left alone, and another Component's refused.
+func TestSaveAndPutReleases(t *testing.T) {
+	ctx := context.Background()
+	src := newFakeAPI()
+	mine := componentName(testCompID)
+	put := func(api *fakeAPI, name, component, created string) {
+		api.put(nsItem("componentreleases", name), kubernetes.Object{
+			Metadata: kubernetes.ObjectMeta{Name: name, CreationTimestamp: created},
+			Spec: mustJSON(map[string]any{"owner": ownerRef{ComponentName: component},
+				"workload": map[string]any{"container": map[string]string{"image": name}}}),
+		})
+	}
+	put(src, mine+"-old", mine, "2026-10-20T10:00:00Z")
+	put(src, mine+"-new", mine, "2026-10-22T10:00:00Z")
+	put(src, "cmp-other-x", "cmp-other", "2026-10-23T10:00:00Z")
+	p := NewProvider(newTestKubeClient(t, src.handler(t)), testGateway)
+	comp := testComp(webSpec)
+	saved, err := p.SaveReleases(ctx, []resource.Component{comp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved) != 2 || saved[0].Component != testCompID || saved[1].Component != testCompID {
+		t.Fatalf("saved = %+v, want this Component's two", saved)
+	}
+	before, err := p.Releases(ctx, comp)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The new cluster: its objects are made now, in another order.
+	dst := newFakeAPI()
+	q := NewProvider(newTestKubeClient(t, dst.handler(t)), testGateway)
+	if err := q.PutReleases(ctx, comp, []resource.SavedRelease{saved[1], saved[0]}); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range saved {
+		obj, ok := dst.objects[nsItem("componentreleases", s.Name)]
+		if !ok || string(obj.Spec) != string(src.objects[nsItem("componentreleases", s.Name)].Spec) || obj.Metadata.Labels[labelSerendipID] != testCompID {
+			t.Errorf("%s put back as %s %v", s.Name, obj.Spec, obj.Metadata.Labels)
+		}
+	}
+	after, err := q.Releases(ctx, comp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after) != 2 || after[0].Name != before[0].Name || after[1].Name != before[1].Name || !after[0].Created.Equal(before[0].Created) || after[0].Image != before[0].Image {
+		t.Errorf("releases after = %+v, before = %+v", after, before)
+	}
+
+	// Again: nothing is written.
+	dst.writes = 0
+	if err := q.PutReleases(ctx, comp, saved); err != nil || dst.writes != 0 {
+		t.Errorf("put again: %v, %d writes", err, dst.writes)
+	}
+	// Another Component's release isn't put under this one, nor any beside
+	// it: each is checked before any is written.
+	other := saved[0]
+	other.Name, other.Content = "cmp-other-y", mustJSON(map[string]any{"owner": ownerRef{ComponentName: "cmp-other"}})
+	fresh := saved[0]
+	fresh.Name = mine + "-fresh"
+	if err := q.PutReleases(ctx, comp, []resource.SavedRelease{fresh, other}); err == nil || dst.writes != 0 {
+		t.Errorf("another Component's release: %v, %d writes", err, dst.writes)
+	}
+	// One with no creation time is put without the annotation.
+	fresh.Created = time.Time{}
+	if err := q.PutReleases(ctx, comp, []resource.SavedRelease{fresh}); err != nil {
+		t.Fatal(err)
+	}
+	if a := dst.objects[nsItem("componentreleases", fresh.Name)].Metadata.Annotations; a[annotationCreated] != "" {
+		t.Errorf("annotations = %v", a)
 	}
 }

@@ -59,6 +59,16 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "restore" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err := runRestore(ctx, os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+		stop()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "serendipd restore:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "serendipd:", err)
 		os.Exit(1)
@@ -81,6 +91,19 @@ func run() error {
 		return err
 	}
 
+	// One serendipd per store, and none during a restore (spec 038).
+	unlock, err := lockStore(dbPath)
+	if errors.Is(err, errStoreLocked) {
+		return fmt.Errorf("%s: %w", dbPath, err)
+	}
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := checkNoUnfinishedRestore(dbPath); err != nil {
+		return err
+	}
+
 	db, err := sqlite.Open(ctx, dbPath)
 	if err != nil {
 		return fmt.Errorf("open store: %w", err)
@@ -93,8 +116,35 @@ func run() error {
 	if err := sqlite.Migrate(ctx, db); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
-	backfillDeliveries(ctx, db)
-	sweepAssignmentsAtMissingScopes(ctx, db)
+	// After a restore Serendip starts paused (spec 038 plan decision 9):
+	// the platform services start, the API answers reads, and nothing that
+	// acts on apps runs until a person resumes. A store that can't say
+	// whether it's paused doesn't start.
+	restored, err := sqlite.PlatformRestore(ctx, db)
+	if err != nil {
+		return fmt.Errorf("can't tell whether this store waits for a restore's review: %w", err)
+	}
+	pausedAtStart := restored.Paused()
+	pause := reconcile.NewPause(pausedAtStart)
+	// running closes once Serendip runs: now, or once resumed. Every loop
+	// below waits for it. The startup sweeps run before writes are let
+	// through: now, or inside the resume itself (BeforeResume), so a write
+	// made after the resume never races them.
+	running := pause.Resumed()
+	sweeps := func() {
+		backfillDeliveries(ctx, db)
+		sweepAssignmentsAtMissingScopes(ctx, db)
+	}
+	if pausedAtStart {
+		log.Printf("serendipd: PAUSED: restored from platform backup %s, made %s. The API answers reads; nothing is deployed, deleted, backed up or sent until an Owner at / reviews the restore and resumes (GET /v1/platform/restore)",
+			restored.RecoveryPoint, restored.BackupAt.UTC().Format(time.RFC3339))
+		pause.BeforeResume(func() {
+			sweeps()
+			log.Print("serendipd: resumed after the restore's review; everything starts")
+		})
+	} else {
+		sweeps()
+	}
 
 	bus := event.NewInProcessBus()
 	engine := newReconcileEngine(db, bus)
@@ -191,7 +241,12 @@ func run() error {
 	if kube != nil {
 		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
 		// A backup deleted by name is deleted from its vault too.
-		approvals.UseTargetCleanup(resource.KindRecoveryPoint, registerBackups(db, bus, engine, alerts, kube))
+		forgetBackup, forgetPlatform, platformBackups := registerBackups(db, dbPath, bus, engine, alerts, kube)
+		approvals.UseTargetCleanup(resource.KindRecoveryPoint, forgetBackup)
+		approvals.UseTargetCleanup(resource.KindPlatformRecoveryPoint, forgetPlatform)
+		// However run ends: one under way has services stopped, and writes
+		// the store.
+		defer platformBackups.Close()
 		// Budgets (spec 030) notify through the alerts' delivery loop.
 		wireBudgets(db, bus, kube.costs, alerts.delivery)
 		serverOpts = append(serverOpts, api.WithNotifier(alerts.client, alerts.secrets), api.WithRuleEvaluated(alerts.evaluator.LastEvaluated),
@@ -222,11 +277,13 @@ func run() error {
 	// 031): a remove's local volumes, a drain preview's pods, and the
 	// availability report's platform workloads and Component counts
 	// (T023). Without a cluster those are named unknown.
+	// Spec 038: how the platform's own backups are doing.
+	serverOpts = append(serverOpts, api.WithPlatformBackupHealth(platformBackupHealth(db)))
 	serverOpts = append(serverOpts, api.WithNodeCluster(nodeClusterView(nodeStores.Nodes, compute, volumes)))
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
-	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine))
+	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause))
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr
@@ -261,6 +318,12 @@ func run() error {
 	agentErrCh := make(chan error, 1)
 	if agentSrv != nil {
 		go func() {
+			// While paused the port is bound but nothing is served: an
+			// agent waits, as for a stopped serendipd, until the resume.
+			if !afterResume(ctx, running) {
+				agentLn.Close()
+				return
+			}
 			log.Printf("serendipd: agent channel listening on %s (plain HTTP, RP-170)", agentSrv.Addr)
 			if err := agentSrv.Serve(agentLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				agentErrCh <- err
@@ -282,6 +345,9 @@ func run() error {
 	engineErrCh := make(chan error, 1)
 	go func() {
 		defer close(engineDone)
+		if !afterResume(ctx, running) {
+			return
+		}
 		log.Print("serendipd: reconcile engine starting")
 		if err := engine.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			engineErrCh <- err
@@ -293,20 +359,32 @@ func run() error {
 	stopped := make(chan struct{})
 	close(stopped)
 	var alertsDone <-chan struct{} = stopped
+	// runnerStarted closes once the built-in runner was started, or never
+	// will be: shutdown waits for it before waiting for the runner.
+	var runnerStarted <-chan struct{} = stopped
 	if kube != nil {
 		// Alerts (spec 024): the evaluator and delivery loop write the
 		// store, so they stop with ctx before it closes.
-		alertsDone = alerts.run(ctx)
+		// Each waits for running: none runs while paused.
+		alertsDone = held(ctx, running, func() { <-alerts.run(ctx) })
 		// The networking loop writes audit rows, so it's waited for too.
 		alertsDone = bothDone(alertsDone, kube.network.done)
 		// The cost collector (spec 030) writes the cost tables.
-		costsDone := make(chan struct{})
-		go func() { defer close(costsDone); kube.costs.Run(ctx) }()
-		alertsDone = bothDone(alertsDone, costsDone)
+		alertsDone = bothDone(alertsDone, held(ctx, running, func() { kube.costs.Run(ctx) }))
 		// Setup goroutines touch only the cluster API and the registry,
-		// never the store, so shutdown doesn't wait for them.
+		// never the store, so shutdown doesn't wait for them. The platform
+		// services start while paused, but not the networking loop, which
+		// acts on apps' traffic; it still closes network.done when ctx ends.
+		if networking := kube.plan.networking; networking != nil {
+			kube.plan.networking = func(ctx context.Context) {
+				// Called even when ctx ended while paused: run returns at
+				// once then, and closes network.done, which shutdown waits for.
+				afterResume(ctx, running)
+				networking(ctx)
+			}
+		}
 		kube.plan.start(ctx, newTracker(registry, setupBackoff, capStorage, capSecrets, capGateway, capAppPlatform, capIdentity))
-		runner.runner.Start(ctx)
+		runnerStarted = held(ctx, running, func() { runner.runner.Start(ctx) })
 	} else {
 		log.Print("serendipd: all capabilities ready")
 	}
@@ -325,6 +403,7 @@ func run() error {
 		}
 		<-engineDone
 		waitAlerts(alertsDone)
+		<-runnerStarted
 		if runner != nil {
 			runner.waitIdle()
 		}
@@ -337,7 +416,9 @@ func run() error {
 		return nil
 	case err := <-errCh:
 		stop()
+		<-engineDone
 		waitAlerts(alertsDone)
+		<-runnerStarted
 		if runner != nil {
 			runner.waitIdle()
 		}
@@ -349,6 +430,7 @@ func run() error {
 		stop()
 		<-engineDone
 		waitAlerts(alertsDone)
+		<-runnerStarted
 		if runner != nil {
 			runner.waitIdle()
 		}
@@ -356,6 +438,7 @@ func run() error {
 	case err := <-engineErrCh:
 		stop()
 		waitAlerts(alertsDone)
+		<-runnerStarted
 		if runner != nil {
 			runner.waitIdle()
 		}
@@ -611,6 +694,30 @@ func waitAlerts(done <-chan struct{}) {
 	case <-time.After(30 * time.Second):
 		log.Print("serendipd: alert loops still running after 30 s; closing anyway")
 	}
+}
+
+// afterResume waits until running closes, and reports false if ctx ended
+// first, or meanwhile: a select picks either when both are ready.
+func afterResume(ctx context.Context, running <-chan struct{}) bool {
+	select {
+	case <-running:
+		return ctx.Err() == nil
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// held runs fn once running closes, unless ctx ends first. The answer
+// closes when fn has returned, or was skipped.
+func held(ctx context.Context, running <-chan struct{}, fn func()) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if afterResume(ctx, running) {
+			fn()
+		}
+	}()
+	return done
 }
 
 // bothDone closes once a and b have.

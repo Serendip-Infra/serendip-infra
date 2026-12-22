@@ -1,0 +1,81 @@
+22:09:17 removing what this run made
+22:09:19 values deleted, by exit code: {0: 1}
+22:12:09 PASS without a recovery kit nothing is stopped  nobody has confirmed they saved the recovery kit for this vault, and without it a backup can't be restored
+22:22:16 removing what this run made
+22:23:20 removing what t007-04741d made
+22:23:46 again: TimeoutError timed out
+22:24:15 again: TimeoutError timed out
+22:24:44 again: TimeoutError timed out
+22:25:12 again: TimeoutError timed out
+22:25:41 again: TimeoutError timed out
+22:25:44 people deleted: 611, left: 408
+22:26:31 values deleted: 63 of 63
+22:29:23 removing what t007-04741d made
+22:32:49 people deleted: 1019, left: 0
+22:33:36 values deleted: 63 of 63
+22:34:45 PASS without a recovery kit nothing is stopped  nobody has confirmed they saved the recovery kit for this vault, and without it a backup can't be restored
+22:36:32 PASS every backup succeeded  2 of 2 in 100 s
+22:36:32 stopped to serving again: 10.6 s median, 10.6 s worst
+22:36:32 written meanwhile: 1481 values, 186 people with a role; refused during the stops: {'secrets': 134, 'people': 6, 'last': '<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>'}
+22:36:32 PASS the app answered all along  415 times with 200, bad: []
+22:36:32 PASS nothing is left on the cluster or the disk  []
+22:36:34 PASS the vault has three parts of each  2
+22:37:27 PASS each restored backup agrees with itself  compared in the last: 65 Secrets, 153 people, 28 files
+22:38:53 PASS killed while preparing  was Preparing; Succeeded, BackedUp; both up 52 s after the kill; parts in the vault: 3
+22:40:25 PASS killed as the stop is recorded  was Copying; Failed, Interrupted; both up 43 s after the kill; parts in the vault: 0
+22:41:47 removing what t007-19bc4e made
+22:42:15 people deleted: 186, left: 0
+22:43:04 values deleted: 63 of 63
+22:52:35 PASS without a recovery kit nothing is stopped  nobody has confirmed they saved the recovery kit for this vault, and without it a backup can't be restored
+23:11:41 PASS every backup succeeded  20 of 20 in 1139 s
+23:11:41 stopped to serving again: 11.0 s median, 12.7 s worst
+23:11:41 written meanwhile: 16232 values, 1070 people with a role; refused during the stops: {'secrets': 1433, 'people': 396, 'last': "'users'"}
+23:11:41 PASS the app answered all along  4473 times with 200, bad: []
+23:11:41 PASS nothing is left on the cluster or the disk  []
+23:11:43 PASS the vault has three parts of each  20
+23:21:58 PASS each restored backup agrees with itself  compared in the last: 65 Secrets, 1070 people, 27 files
+23:23:11 PASS killed while preparing  was Preparing; Succeeded, BackedUp; both up 50 s after the kill; parts in the vault: 3
+23:24:56 PASS killed as the stop is recorded  was Copying; Failed, Interrupted; both up 41 s after the kill; parts in the vault: 0
+23:26:06 PASS killed with both stopped  was Copying; Failed, Interrupted; both up 40 s after the kill; parts in the vault: 0
+23:27:34 PASS killed as the upload begins  was Uploading; Failed, Interrupted; both up 40 s after the kill; parts in the vault: 0
+23:29:11 PASS killed after two parts  was Uploading; Failed, Interrupted; both up 40 s after the kill; parts in the vault: 0
+23:29:36 PASS the keys can't be read  the part host: its keys and settings can't be read; serendipd's log says which
+23:30:28 PASS the next backup is good  every part is in the vault
+23:30:29 PASS no secret in the log, the audit log or the records  6 searched for
+23:30:29 removing what t007-03b1cd made
+23:34:09 people deleted: 1070, left: 0
+23:34:59 values deleted: 63 of 63
+23:34:59 ALL PASS
+23:41:27 PASS without a recovery kit nothing is stopped  nobody has confirmed they saved the recovery kit for this vault, and without it a backup can't be restored
+23:43:30 PASS every backup succeeded  2 of 2 in 116 s
+23:43:30 stopped to serving again: 11.1 s median, 11.1 s worst
+23:43:30 written meanwhile: 1754 values, 223 people with a role; refused during the stops: {'secrets': 138, 'people': 6, 'last': '<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>'}
+23:43:30 PASS the app answered all along  481 times with 200, bad: []
+23:43:30 PASS nothing is left on the cluster or the disk  []
+23:43:31 PASS the vault has three parts of each  2
+23:44:25 PASS each restored backup agrees with itself  compared in the last: 65 Secrets, 188 people, 27 files
+23:46:03 PASS killed while preparing  was Preparing; Succeeded, BackedUp; both up 50 s after the kill; parts in the vault: 3
+23:47:37 PASS killed as the stop is recorded  was Copying; Failed, Interrupted; both up 42 s after the kill; parts in the vault: 0
+23:49:04 removing what t007-3cb180 made
+23:49:35 people deleted: 223, left: 0
+23:50:22 values deleted: 63 of 63
+23:55:33 PASS without a recovery kit nothing is stopped  nobody has confirmed they saved the recovery kit for this vault, and without it a backup can't be restored
+23:57:33 PASS every backup succeeded  2 of 2 in 113 s
+23:57:33 stopped to serving again: 12.3 s median, 12.3 s worst
+23:57:33 written meanwhile: 1737 values, 194 people with a role; refused during the stops: {'secrets': 137, 'people': 4, 'last': '<urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>'}
+23:57:33 PASS the app answered all along  466 times with 200, bad: []
+23:57:34 PASS nothing is left on the cluster or the disk  []
+23:57:35 PASS the vault has three parts of each  2
+23:58:33 PASS each restored backup agrees with itself  compared in the last: 65 Secrets, 165 people, 27 files
+00:00:09 PASS killed while preparing  was Preparing; Succeeded, BackedUp; both up 41 s after the kill; parts in the vault: 3
+00:01:43 PASS killed as the stop is recorded  was Copying; Failed, Interrupted; both up 43 s after the kill; parts in the vault: 0
+00:03:04 PASS killed with both stopped  was Copying; Failed, Interrupted; both up 40 s after the kill; parts in the vault: 0
+00:04:35 PASS killed as the upload begins  was Uploading; Failed, Interrupted; both up 40 s after the kill; parts in the vault: 0
+00:06:00 PASS killed after two parts  was Uploading; Failed, Interrupted; both up 41 s after the kill; parts in the vault: 0
+00:06:31 PASS the keys can't be read  the part host: its keys and settings can't be read; serendipd's log says which
+00:07:25 PASS the next backup is good  every part is in the vault
+00:07:25 PASS no secret in the log, the audit log or the records  6 searched for
+00:07:25 removing what t007-359c2d made
+00:07:54 people deleted: 194, left: 0
+00:08:43 values deleted: 63 of 63
+00:08:43 ALL PASS

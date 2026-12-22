@@ -1,0 +1,56 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Platform / Serendip's own backup
+platform-20261222-024153
+Copying, sign-in and Secrets stopped
+Delete backup
+It's still being made.
+
+Updated now
+
+Backup
+Taken
+12/22/2026, 8:11:53 AM (now)
+Finished
+Not yet
+Made by
+admin
+Backup vault
+01a29b9f-e3d0-72a0-9750-3d80ef029f2b
+Sign-in and Secrets stopped
+Stopped now
+The stop's approval
+01a29ba0-adad-77c1-80c1-254ab4c72927
+Added to the vault
+Not known yet
+Install
+ae3ee439baf5b603190f8b5a734b740c
+Conditions
+
+No conditions reported yet. The reconciler hasn't processed this resource.
+
+Parts
+
+A backup is whole or failed: it holds every part, and the host part, written last, checks the others.
+
+No part has been written yet.
+
+Same request through the API

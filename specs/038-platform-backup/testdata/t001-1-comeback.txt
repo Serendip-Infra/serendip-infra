@@ -1,0 +1,101 @@
+# Output of t001-1-comeback.py, then t001-5-rebuild.py, on kind, 2026-12-20.
+# The first "facts" run (19:32:21) has two mistakes of the script itself: it
+# read the Secret's value and the audit log with commands that don't exist, so
+# "matches: False" and "audit rows: 0" there mean nothing. The run at 19:38 is
+# the one to compare with "after". The 404s on roleassignments are a mistyped
+# path. Image caches were on, so install times are better than a first install's.
+# The rebuild was asked for by hand at 20:06:14, through the API.
+19:20:16 == install
+19:27:05 platform ready 357 s after serendipd started
+19:27:05 == install took 408 s
+19:27:05 == seed
+19:27:14 == seed
+19:27:23 == seed
+19:29:07 the builds package is Ready
+19:29:07 seeded and Ready: volume
+19:29:07 seeded and Ready: secret
+19:32:21 seeded and Ready: source
+19:32:21 == seed took 297 s
+19:32:21 == facts
+19:32:21 before volume {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+19:32:21 before secret {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+19:32:21 before source {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+19:32:21 before the Secret's value matches: False
+19:32:21 before package build True Ready
+19:32:21 before volume data {'Bound': ('True', 'Bound')}
+19:32:21 before audit rows: 0
+19:32:21 before pods not Running or Succeeded: []
+19:32:41 == facts
+19:32:41 before volume {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+19:32:41 before secret {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+19:32:41 before source {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+19:32:43 before the Secret's value matches: True
+19:32:43 before package build True Ready
+19:32:43 before volume data {'Bound': ('True', 'Bound')}
+19:32:43 before audit rows, and the oldest: (57, '2026-12-20T13:51:05.529477500Z')
+19:32:44 before pods not Running or Succeeded: []
+19:32:44 second person made: 201 
+19:32:45 before people and IDs: [('admin', '01900000-0000-7000-8000-000000000030'), ('ana', '01a293c3-2308-737f-ae38-2811060fab54')]
+19:32:51 before admin signs in with the first install's password: True  {'/v1/projects': 200, '/v1/authorization/roleassignments': 404, '/v1/backupvaults': 200}
+19:32:58 before ana signs in with the first install's password: True  {'/v1/projects': 200, '/v1/authorization/roleassignments': 404, '/v1/backupvaults': 200}
+19:32:58 == facts took 16 s
+19:32:58 == outage
+19:34:55 outage openbao (stopped after, serving after) s: [(6.9, 11.5), (6.8, 11.4), (6.5, 11.0), (6.9, 11.4), (7.1, 11.7)]
+19:36:17 outage thunderid (stopped after, serving after) s: [(1.2, 4.4), (1.1, 4.4), (1.3, 4.5), (1.3, 4.5), (1.1, 4.6)]
+19:38:17 outage openbao+thunderid (stopped after, serving after) s: [(6.6, 11.3), (7.6, 12.3), (7.8, 12.5), (7.1, 11.9), (7.5, 12.2)]
+19:38:17 == outage took 319 s
+19:38:27 == facts
+19:38:27 before volume {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+19:38:27 before secret {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+19:38:27 before source {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+19:38:29 before the Secret's value matches: True
+19:38:29 before package build True Ready
+19:38:29 before volume data {'Bound': ('True', 'Bound')}
+19:38:29 before audit rows, and the oldest: (66, '2026-12-20T13:51:05.529477500Z')
+19:38:29 before pods not Running or Succeeded: []
+19:38:30 before people and IDs: [('admin', '01900000-0000-7000-8000-000000000030'), ('ana', '01a293c3-2308-737f-ae38-2811060fab54')]
+19:38:34 before admin signs in with the first install's password: True  {'GET projects': 200, 'POST backupvaults': 400}
+19:38:39 before ana signs in with the first install's password: True  {'GET projects': 200, 'POST backupvaults': 403}
+19:38:39 == facts took 11 s
+19:38:39 == save
+19:38:47 saved openbao-data 30720 bytes
+19:38:47 saved thunderid-database-pvc 2242560 bytes
+19:38:48 saved thunderid-certs-pvc 20480 bytes
+19:38:48 saved thunderid-secrets-pvc 10240 bytes
+19:38:48 == save took 9 s
+19:48:59 == destroy
+19:49:05 the cluster is gone
+19:49:05 == destroy took 6 s
+19:49:05 == fill
+19:49:56 filled openbao-data 7 files
+19:51:21 thunderid installed with no replicas
+19:51:23 filled thunderid-database-pvc 13 files
+19:51:28 filled thunderid-certs-pvc 7 files
+19:51:34 filled thunderid-secrets-pvc 1 files
+19:51:38 == fill took 152 s
+19:51:38 == start
+19:58:32 platform ready 408 s after serendipd started
+19:58:32 == start took 414 s
+19:58:32 == facts2
+19:58:32 after: {'volume': ('False', 'WaitingForComponent'), 'secret': ('False', 'WaitingForComponent'), 'source': ('False', 'WaitingForComponent')}
+19:59:45 after: {'volume': ('False', 'DataMissing'), 'secret': ('False', 'Progressing'), 'source': ('False', 'Progressing')}
+20:00:16 after: {'volume': ('False', 'DataMissing'), 'secret': ('True', 'Deployed'), 'source': ('False', 'Progressing')}
+20:06:14 rebuild: the old build: 01a293bf-c0b4-7960-bea5-73f22d8d3b8d Succeeded commit 23d9050bf200 image localhost:5000/serendip/cmp-ee104614f9:23d9050bf200
+20:06:30 rebuild: the old build: 01a293bf-c0b4-7960-bea5-73f22d8d3b8d Succeeded commit 23d9050bf200 image localhost:5000/serendip/cmp-ee104614f9:23d9050bf200
+20:09:15 rebuild: the same commit again: Succeeded image localhost:5000/serendip/cmp-ee104614f9:23d9050bf200 in 177 s; same tag: True
+20:11:14 after: {'volume': ('False', 'DataMissing'), 'secret': ('True', 'Deployed'), 'source': ('False', 'DeployFailed')}
+20:13:12 after: {'volume': ('False', 'DataMissing'), 'secret': ('True', 'Deployed'), 'source': ('True', 'Deployed')}
+20:13:15 rebuild: the app is True Deployed 417 s after asking; its release is unchanged: True
+20:13:33 after volume {"ready": "False", "reason": "DataMissing", "message": "volume data: the storage is gone from the cluster, with any data in it; restore a backup, or delete the Volume to start empty", "others": {"Ready": "DataMissing", "VolumesReady": "DataMissing"}}
+20:13:33 after secret {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+20:13:33 after source {"ready": "True", "reason": "Deployed", "message": "Ready: ReleaseBinding is ready", "others": {}}
+20:13:35 after the Secret's value matches: True
+20:13:35 after package build True Ready
+20:13:35 after volume data {'Bound': ('False', 'DataMissing')}
+20:13:35 after audit rows, and the oldest: (110, '2026-12-20T13:51:05.529477500Z')
+20:13:35 after pods not Running or Succeeded: [('dp-openchoreo-co-app-3d8dadeac-env-aa94ea0a-d06dc5ef', 'cmp-e7173056c8-env-aa94ea0a0c-d09229c0-7978f7bd6d-64j79', 'Pending')]
+20:13:36 after people and IDs: [('admin', '01900000-0000-7000-8000-000000000030'), ('ana', '01a293c3-2308-737f-ae38-2811060fab54')]
+20:13:40 after admin signs in with the first install's password: True  {'GET projects': 200, 'POST backupvaults': 400}
+20:13:45 after ana signs in with the first install's password: True  {'GET projects': 200, 'POST backupvaults': 403}
+20:13:49 after: a token signed by the first install is accepted: {'GET projects': 200, 'POST backupvaults': 403}
+20:13:49 == facts2 took 916 s

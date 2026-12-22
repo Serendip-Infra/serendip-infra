@@ -150,6 +150,8 @@ func (c *Client) handshake(ctx context.Context, conn net.Conn, base *url.URL, pa
 	if resp.StatusCode != http.StatusSwitchingProtocols {
 		defer resp.Body.Close()
 		if resp.StatusCode == http.StatusNotFound {
+			// Without the query: it holds an exec's whole command.
+			path, _, _ = strings.Cut(path, "?")
 			return nil, fmt.Errorf("kubernetes: websocket: %s: %w", path, ErrNotFound)
 		}
 		return nil, briefStatus(resp)

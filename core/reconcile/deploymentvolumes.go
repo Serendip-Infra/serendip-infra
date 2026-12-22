@@ -158,6 +158,10 @@ func (r *DeploymentReconciler) resolveVolumes(ctx context.Context, comp resource
 				return res, fmt.Errorf("attach volume %s: %w", w.Name, err)
 			}
 		}
+		if v.Status.Resume != nil && res.problem == nil {
+			// Deployed now, it would start on what the choice replaces.
+			res.problem = volumesCond(resource.ConditionFalse, ReasonVolumesPending, fmt.Sprintf("volume %s: carrying out the choice made at the resume after the restore", w.Name))
+		}
 		if v.Status.Claim == "" && unmade == "" {
 			unmade = w.Name
 			if c := findCondition(v.Status.Conditions, conditionBound); c != nil && c.Reason != ReasonPending {

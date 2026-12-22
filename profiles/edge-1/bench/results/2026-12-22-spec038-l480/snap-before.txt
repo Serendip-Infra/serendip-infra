@@ -1,0 +1,69 @@
+# before at 2026-12-22T05:58:34Z
+## Deployments, StatefulSets, DaemonSets: generation and pod template's hash
+DaemonSet kube-system/cilium gen=2 template=38c8d4eccec0
+DaemonSet kube-system/cilium-envoy gen=2 template=c01ef6bba055
+DaemonSet openchoreo-observability-plane/fluent-bit gen=2 template=3b37a034a181
+Deployment cert-manager/cert-manager gen=2 template=84587db30112
+Deployment cert-manager/cert-manager-cainjector gen=2 template=ff891b43230d
+Deployment cert-manager/cert-manager-webhook gen=2 template=871533996e1e
+Deployment dp-openchoreo-co-app-6795d2962-env-5741cec4-7c830ca1/cmp-be13c5a065-env-5741cec4b2-4bdf8db3 gen=2 template=415e9f1db5eb
+Deployment kgateway-system/kgateway gen=2 template=dc6a40382373
+Deployment kgateway-system/serendip-external gen=2 template=ef0181f480d8
+Deployment kube-system/cilium-operator gen=2 template=c390c2a8f7be
+Deployment kube-system/coredns gen=2 template=e1552ae765e5
+Deployment kube-system/local-path-provisioner gen=2 template=fe8bf97539cf
+Deployment kube-system/metrics-server gen=2 template=3b5399ae9038
+Deployment openchoreo-control-plane/cluster-gateway gen=2 template=7bbb6ab3cf4c
+Deployment openchoreo-control-plane/controller-manager gen=2 template=a5f6e458a106
+Deployment openchoreo-control-plane/event-forwarder gen=2 template=5eef094b03e3
+Deployment openchoreo-control-plane/openchoreo-api gen=2 template=f13d6f314705
+Deployment openchoreo-data-plane/cluster-agent-dataplane gen=2 template=f0f223a9789d
+Deployment openchoreo-observability-plane/cluster-agent-observabilityplane gen=2 template=65571e642574
+Deployment openchoreo-observability-plane/controller-manager gen=2 template=4fbd136991dd
+Deployment openchoreo-observability-plane/kube-state-metrics gen=2 template=29679011fcfe
+Deployment openchoreo-observability-plane/logs-adapter-openobserve gen=2 template=4757a33ef754
+Deployment openchoreo-observability-plane/metrics-adapter-prometheus gen=2 template=e7f8aae25304
+Deployment openchoreo-observability-plane/observer gen=2 template=1d87922c34ec
+Deployment openchoreo-observability-plane/openchoreo-observability-prometheus gen=2 template=c941bac432f9
+Deployment serendip-identity/thunderid-deployment gen=2 template=7fb564c1a2d9
+StatefulSet openchoreo-observability-plane/openobserve gen=2 template=e5d279fb3f2f
+StatefulSet serendip-system/openbao gen=3 template=df6cd3120064
+## pods: uid, start, restarts
+openchoreo-observability-plane/logs-adapter-openobserve-f4fb7cfb6-ws6mq 038150cf-7585-4453-b885-5f40589754d5 2026-12-12T12:43:14Z 6
+kgateway-system/kgateway-866d6bf44d-fskzq 0868b878-b04b-45eb-b8a6-96b046984d4f 2026-12-12T12:43:14Z 7
+openchoreo-observability-plane/fluent-bit-drjfh 1ca8223a-da01-4917-a088-4a6d62768eaa 2026-12-12T12:16:47Z 3
+openchoreo-observability-plane/metrics-adapter-prometheus-59cbb4cdc8-vt44k 1ebb35b1-5301-4aef-bd29-26e4e41153f1 2026-12-12T14:22:35Z 6
+openchoreo-observability-plane/observer-c74f48cdb-mlw68 1ebceea0-c817-4042-8b08-615f8d8dfe39 2026-12-12T12:12:55Z 2
+kube-system/local-path-provisioner-75f88fb7f7-9rp2p 1fc838d7-47aa-4bb2-85c4-4063863d9a66 2026-12-12T14:22:05Z 2
+kube-system/cilium-ckgjc 2b3f6148-9e62-4d68-bfad-f07e9fae0a48 2026-12-12T12:08:58Z 2
+serendip-system/openbao-0 2bf6a031-e62a-4bec-af34-c9cc3f3ae2d6 2026-12-13T18:05:01Z 1
+openchoreo-observability-plane/openobserve-0 34f7d60a-f0ad-47b7-8960-1769f960f596 2026-12-12T12:12:53Z 2
+dp-openchoreo-co-app-6795d2962-env-5741cec4-7c830ca1/cmp-be13c5a065-env-5741cec4b2-4bdf8db3-8cb6554bb-j5fhk 35fe415b-9178-48fe-91bc-52ced4660958 2026-12-12T12:43:14Z 2
+openchoreo-observability-plane/controller-manager-69f64b9b58-2bxzp 42f42cdd-fa10-42bf-94a9-1bfd8de01f72 2026-12-12T14:22:22Z 2
+kgateway-system/serendip-external-567696f998-fsb9t 4f6d1b37-946c-48bc-bbbc-30b49457dc16 2026-12-12T14:22:02Z 2
+openchoreo-control-plane/openchoreo-api-776b68f8d8-wnp7j 5460900a-949e-4406-acee-da60547fc38c 2026-12-12T14:22:11Z 2
+openchoreo-observability-plane/cluster-agent-observabilityplane-869c5556c7-6xf6s 64a761b0-117b-4702-a351-aa06e6ce0a5a 2026-12-12T14:22:18Z 2
+kube-system/metrics-server-67c7d9b7c8-gmb2m 7d3233cf-7eb7-40d4-8d06-3557954df449 2026-12-12T14:22:06Z 2
+serendip-identity/thunderid-deployment-6fbfb46db5-hssmg 80055367-64fb-437e-a674-a96c54dfbe95 2026-12-12T12:12:54Z 2
+openchoreo-observability-plane/openobserve-setup-logs-r94n4 84756c2e-1a43-4dbc-8c4e-80a3407013f2 2026-12-12T12:17:04Z 0
+openchoreo-control-plane/cluster-gateway-fdfc4d5c6-jr8n8 8e538dd4-5848-42dd-909b-1c6a2a843745 2026-12-12T12:43:14Z 2
+cert-manager/cert-manager-cainjector-5df5974dcb-mlhd9 8ece609b-2760-4a42-bdc4-222e15251531 2026-12-12T12:43:13Z 10
+kube-system/cilium-envoy-cc2nl 8f428662-94b8-4519-a6da-3a42df060b29 2026-12-12T12:08:59Z 2
+openchoreo-observability-plane/kube-state-metrics-5bcd4b7d98-hqhp9 b232c7b6-bde2-4109-b8c3-0aa7d60dbc70 2026-12-12T14:22:34Z 12
+openchoreo-observability-plane/openchoreo-observability-prometheus-5f6f48bb8f-hk4bj b50e084f-9945-42de-8033-02f670b584df 2026-12-12T12:12:55Z 2 2
+kube-system/helm-install-cilium-nslsz bb7d3424-0c7f-4e8d-9ec6-1d23c77f27ef 2026-11-29T14:01:32Z 0
+cert-manager/cert-manager-75d4bf8d4-x58hh d066b27e-2df4-4b5f-98d0-a875b71be96f 2026-12-12T12:43:13Z 4
+kube-system/cilium-operator-975f49668-pw647 d92e9298-5567-4dc5-aaf5-ae83a8d2c3d9 2026-12-12T14:22:03Z 12
+openchoreo-control-plane/event-forwarder-5c7b45ff86-c27nv e261c334-f99a-4b38-a293-e6a9aabe30b2 2026-12-12T14:22:10Z 2
+openchoreo-control-plane/controller-manager-795b5d9c5c-mlmlp ec744120-f414-4744-9e93-defba061c63d 2026-12-12T12:43:14Z 6
+kube-system/coredns-779bb5bbc4-7f668 f239d981-3685-4925-a0f1-a60063560c21 2026-12-20T09:21:55Z 0
+cert-manager/cert-manager-webhook-67d46bb96c-dwl56 fd9b9339-f9b7-434f-b6f5-877ddba7632d 2026-12-12T12:43:13Z 2
+openchoreo-data-plane/cluster-agent-dataplane-88bc6455-cs7sv fef703b8-fd2e-41c3-92ad-107324c0cfcf 2026-12-12T14:22:15Z 2
+## claims
+openchoreo-observability-plane/data-openobserve-0 pvc-50d9fa7e-5f61-470a-876e-2e65914b77be Bound
+openchoreo-observability-plane/observer-alerts-data pvc-55b58c69-199d-4315-8042-43a8a13dc909 Bound
+openchoreo-observability-plane/openchoreo-observability-prometheus pvc-eadd04a3-69fe-4cef-a7b7-1dc8ffe6fa8f Bound
+serendip-identity/thunderid-certs-pvc pvc-4793dd54-d3cb-41ab-a3bd-861f53c5c4be Bound
+serendip-identity/thunderid-database-pvc pvc-43a9cfd7-69d0-42f6-9606-f23bb9b23a4a Bound
+serendip-identity/thunderid-secrets-pvc pvc-30b7db24-49b7-4f18-a804-a2283214e074 Bound
+serendip-system/openbao-data pvc-4c366d66-9728-47ff-bd19-f90cece0a1ed Bound

@@ -60,7 +60,7 @@ const When = ({ at, now }: { at: string; now: Date }) => (
 );
 
 /** The names of Components and Environments, for volumes and backups that hold IDs. One that's gone, or can't be read, shows its ID. */
-function useNames() {
+export function useNames() {
   const comps = usePoll((s) => apiList<Component>("/v1/components", s), 60_000, "storage-comps");
   const envs = usePoll((s) => apiList<Environment>("/v1/environments", s), 60_000, "storage-envs");
   const comp = (id?: string) => comps.data?.find((c) => c.metadata.id === id);
@@ -489,7 +489,7 @@ export function VolumeDetail({ id }: { id: string }) {
 }
 
 /** The vaults a backup can go to. One that isn't ready is named with why, and can't be picked. */
-function VaultSelect({ id, vaults, value, onChange }: { id: string; vaults: BackupVault[] | undefined; value: string; onChange: (v: string) => void }) {
+export function VaultSelect({ id, vaults, value, onChange }: { id: string; vaults: BackupVault[] | undefined; value: string; onChange: (v: string) => void }) {
   if (!vaults) return <p className="field-hint">Loading backup vaults…</p>;
   const usable = vaults.filter((v) => vaultUsable(v) || v.metadata.id === value);
   const rest = vaults.filter((v) => !usable.includes(v));

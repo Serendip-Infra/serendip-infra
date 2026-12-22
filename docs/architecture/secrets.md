@@ -230,6 +230,29 @@ POSIX permission bits to check. The write path itself
 found during real-cluster testing, but a real Linux run (the eventual
 T470/WSL target, or Linux CI) would close this out for certain.
 
+### In a platform backup (spec 038)
+
+`providers/secrets/openbao/state.go` (`StateKeeper`). A platform backup
+(`operations.md`, "Serendip's own backup") holds OpenBao's data volume and, in
+its `host` part, the credential file above. So **whoever holds the recovery
+kit and can reach the vault can read every Secret** (RP-281): keep the kit
+offline.
+
+- **Stopped, not sealed** (ADR 0032): OpenBao is scaled to zero for the copy,
+  and started and unsealed again after it. No Secret can be read or written
+  for about 12 seconds; workloads keep the values they hold. Automatic
+  unsealing isn't paused, since there's nothing to unseal while it's stopped.
+- **A stop that doesn't end** fails the backup after 2 minutes, and every
+  start of `serendipd` and reconcile pass starts it again (RP-282).
+- **The values pass through a pod** in the cluster while they're uploaded
+  (RP-283). A cluster admin could read them there, as they can read the
+  volume today.
+- **Restored** by `serendipd restore`: the volume is filled before OpenBao
+  first starts, and the credential file is written to
+  `SERENDIP_OPENBAO_CREDENTIALS_PATH` (`--credentials`); a file already there
+  is moved aside. Values changed after the backup come back as they were
+  (RP-285).
+
 ## KV v2 mount lifecycle
 
 A production (`Init`'d, non-`-dev`) OpenBao instance mounts nothing

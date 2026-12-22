@@ -17,6 +17,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/policy"
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -188,6 +189,10 @@ var nestedPaths = map[resource.Kind]string{
 	resource.KindInvestigation: "incidents/investigations",
 	// A backup is asked for on its Volume and outlives it (spec 032).
 	resource.KindRecoveryPoint: "recoverypoints",
+	// Serendip's own backups (spec 038): the policy is a singleton, and
+	// both share serendip/platformbackups/*.
+	resource.KindPlatformBackupPolicy:  "platformbackups/policy",
+	resource.KindPlatformRecoveryPoint: "platformbackups/recoverypoints",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -196,13 +201,16 @@ var approvableNested = map[resource.Kind]bool{
 	resource.KindTemplateVersion: true,
 	resource.KindIncidentComment: true,
 	resource.KindRecoveryPoint:   true,
+	// DELETE /v1/platformbackup/backups/{id}.
+	resource.KindPlatformRecoveryPoint: true,
 }
 
 // singletonKinds are the kinds with one resource per install, served by
 // targetSingleton routes. They can be named by an approval request, like
 // the kinds in resourcePaths.
 var singletonKinds = map[resource.Kind]bool{
-	resource.KindHeartbeat: true,
+	resource.KindHeartbeat:            true,
+	resource.KindPlatformBackupPolicy: true,
 }
 
 // actionPath is kind's action namespace, from resourcePaths or
@@ -394,6 +402,8 @@ func routeTable() map[string]rule {
 	maps.Copy(t, nodeRoutes())
 	maps.Copy(t, backupVaultRoutes())
 	maps.Copy(t, recoveryPointRoutes())
+	maps.Copy(t, platformBackupRoutes())
+	maps.Copy(t, platformRestoreRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]
@@ -600,6 +610,9 @@ type authzMux struct {
 	mux      *http.ServeMux
 	a        *authorizer
 	patterns []string
+	// pause refuses writes while Serendip waits for a restore's review
+	// (pauseGate); nil never does.
+	pause *reconcile.Pause
 }
 
 func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
@@ -608,7 +621,7 @@ func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 		panic(fmt.Sprintf("api: route %q has no authorization rule (api/authz.go routeTable)", pattern))
 	}
 	m.patterns = append(m.patterns, pattern)
-	m.mux.HandleFunc(pattern, m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, h))))
+	m.mux.HandleFunc(pattern, m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, pauseGate(pattern, ru, m.pause, m.a.db, h)))))
 }
 
 // callerKey carries the authenticated caller as the policy sees it.

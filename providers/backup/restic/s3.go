@@ -173,6 +173,9 @@ func (c *s3Client) do(ctx context.Context, what, method, key string, query url.V
 	return nil, c.refusal(what, resp.StatusCode, answer)
 }
 
+// errNoObject is the answer for an object that isn't there.
+var errNoObject = fail(reconcile.ReasonUnexpectedAnswer, "the store has no such object")
+
 var codeRE = regexp.MustCompile(`^[A-Za-z]{1,64}$`)
 
 // refusal turns the store's answer into a reason. Only its code is shown.
@@ -191,6 +194,8 @@ func (c *s3Client) refusal(what string, status int, answer []byte) error {
 	switch {
 	case code == "NoSuchBucket":
 		return fail(reconcile.ReasonNoSuchBucket, "the store has no bucket %q", bucket)
+	case code == "NoSuchKey":
+		return errNoObject
 	case code == "RequestTimeTooSkewed":
 		return fail(reconcile.ReasonClockSkew, "this machine's clock and the store's differ too much for a signed request")
 	case code == "AuthorizationHeaderMalformed" || code == "PermanentRedirect" || code == "TemporaryRedirect" || code == "AuthorizationQueryParametersError":

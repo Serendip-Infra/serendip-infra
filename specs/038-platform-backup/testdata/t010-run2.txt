@@ -1,0 +1,161 @@
+08:55:23 $ serendip platform-backup policy get -> 5
+08:55:23     serendip: not found: there's no platform backup policy; save one first
+08:55:23 PASS policy get without a policy is refused  serendip: not found: there's no platform backup policy; save one first
+08:55:23 $ serendip platform-backup kit create -> 5
+08:55:23     serendip: not found: there's no platform backup policy; save one first
+08:55:23 PASS kit create without a policy is refused  serendip: not found: there's no platform backup policy; save one first
+08:55:23 $ serendip platform-backup policy set --policy @D:\t038\state-t010-f60d96\policy.json -> 0
+08:55:23     {
+08:55:23       "metadata": {
+08:55:23         "id": "01a296a1-ebd2-7e50-a31a-ba7136d7c3d5",
+08:55:23         "name": "platform",
+08:55:23         "kind": "PlatformBackupPolicy",
+08:55:23         "relationships": [
+08:55:23           {
+08:55:23             "type": "depends-on",
+08:55:23             "targetKind": "BackupVault",
+08:55:23             "targetId": "01a296a1-eac7-748a-8e41-37aa6aaa53d7"
+08:55:23           }
+08:55:23         ],
+08:55:23 PASS policy set saves it, or says try again while the vault is unchecked
+08:55:23 $ serendip platform-backup policy set --policy @D:\t038\state-t010-f60d96\policy.json -> 0
+08:55:23     {
+08:55:23       "metadata": {
+08:55:23         "id": "01a296a1-ebd2-7e50-a31a-ba7136d7c3d5",
+08:55:23         "name": "platform",
+08:55:23         "kind": "PlatformBackupPolicy",
+08:55:23         "relationships": [
+08:55:23           {
+08:55:23             "type": "depends-on",
+08:55:23             "targetKind": "BackupVault",
+08:55:23             "targetId": "01a296a1-eac7-748a-8e41-37aa6aaa53d7"
+08:55:23           }
+08:55:23         ],
+08:55:23 PASS policy set saves the policy
+08:55:23 $ serendip platform-backup run -> 6
+08:55:23     serendip: conflict: nobody has confirmed they saved the recovery kit, and without it a platform backup can't be restored; make and confirm one first
+08:55:23 PASS run before the kit is confirmed is refused  serendip: conflict: nobody has confirmed they saved the recovery kit, and without it a platform backup can't be restored; make and confirm one first
+08:55:23 $ serendip platform-backup kit create -> 0
+08:55:23     # Serendip recovery kit
+08:55:23     #
+08:55:23     # With this kit and access to the vault, anyone can read every Secret,
+08:55:23     # sign-in and setting in this install's platform backups. Keep it offline
+08:55:23     # and apart from the machine, as you would the vault's encryption key.
+08:55:23     # A restore needs all of it: "serendipd restore --kit <this file>".
+08:55:23     
+08:55:23     format: 1
+08:55:23     install: ae3ee439baf5b603190f8b5a734b740c
+08:55:23     endpoint: http://192.168.56.1:3900
+08:55:23     bucket: t038
+08:55:23     prefix: t010-f60d96
+08:55:23 PASS kit create prints the kit alone, ending with its check code  17
+08:55:23 PASS its next step goes to stderr, without the code  's output to a file to save it as is).
+Then confirm it from your saved copy: serendip platform-backup kit confirm --lastCharacters <its last 8 characters>
+No platform backup runs until it's confirmed.
+08:55:23 PASS the kit holds the vault's key
+08:55:23 $ serendip platform-backup kit confirm --lastCharacters AAAA-AAAA -> 1
+08:55:23     serendip: unprocessable: that isn't how the kit ends; check the copy you saved. If the vault or one of its keys changed since it was made, make a new one
+08:55:23 PASS a wrong check code is refused  serendip: unprocessable: that isn't how the kit ends; check the copy you saved. If the vault or one of its keys changed since it was made, make a new one
+08:55:24 $ serendip platform-backup kit confirm --lastCharacters ND7J-SCNA -> 0
+08:55:24     {
+08:55:24       "metadata": {
+08:55:24         "id": "01a296a1-ebd2-7e50-a31a-ba7136d7c3d5",
+08:55:24         "name": "platform",
+08:55:24         "kind": "PlatformBackupPolicy",
+08:55:24         "relationships": [
+08:55:24           {
+08:55:24             "type": "depends-on",
+08:55:24             "targetKind": "BackupVault",
+08:55:24             "targetId": "01a296a1-eac7-748a-8e41-37aa6aaa53d7"
+08:55:24           }
+08:55:24         ],
+08:55:24 PASS the saved kit's check code confirms it  {
+  "metadata": {
+    "id": "01a296a1-ebd2-7e50-a31a-ba7136d7c3d5",
+    "name": "platform",
+    "kind": "PlatformBackupPolicy",
+    "relationships": [
+      {
+        "type": "depends-on",
+        "ta
+08:55:24 $ serendip platform-backup policy get --json -> 0
+08:55:24     {
+08:55:24       "metadata": {
+08:55:24         "id": "01a296a1-ebd2-7e50-a31a-ba7136d7c3d5",
+08:55:24         "name": "platform",
+08:55:24         "kind": "PlatformBackupPolicy",
+08:55:24         "relationships": [
+08:55:24           {
+08:55:24             "type": "depends-on",
+08:55:24             "targetKind": "BackupVault",
+08:55:24             "targetId": "01a296a1-eac7-748a-8e41-37aa6aaa53d7"
+08:55:24           }
+08:55:24         ],
+08:55:24 PASS policy get shows the kit confirmed  {"confirmedAt": "2026-12-21T03:25:24.0446947Z", "confirmedBy": "verifier", "from": {"install": "ae3ee439baf5b603190f8b5a
+08:55:24 $ serendip platform-backup policy get -> 0
+08:55:24     {
+08:55:24       "metadata": {
+08:55:24         "id": "01a296a1-ebd2-7e50-a31a-ba7136d7c3d5",
+08:55:24         "name": "platform",
+08:55:24         "kind": "PlatformBackupPolicy",
+08:55:24         "relationships": [
+08:55:24           {
+08:55:24             "type": "depends-on",
+08:55:24             "targetKind": "BackupVault",
+08:55:24             "targetId": "01a296a1-eac7-748a-8e41-37aa6aaa53d7"
+08:55:24           }
+08:55:24         ],
+08:55:24 PASS policy get prints
+08:55:24 $ serendip platform-backup run --json -> 0
+08:55:24     {
+08:55:24       "metadata": {
+08:55:24         "id": "01a296a1-ed3c-733e-acd4-50e9c37e7bd1",
+08:55:24         "name": "platform-20261221-032524",
+08:55:24         "kind": "PlatformRecoveryPoint",
+08:55:24         "relationships": [
+08:55:24           {
+08:55:24             "type": "depends-on",
+08:55:24             "targetKind": "BackupVault",
+08:55:24             "targetId": "01a296a1-eac7-748a-8e41-37aa6aaa53d7"
+08:55:24           }
+08:55:24         ],
+08:55:24 PASS run asks for a backup
+08:56:03 PASS the backup succeeds  every part is in the vault
+08:56:03 $ serendip platform-backup list -> 0
+08:56:03     ID                                    NAME                      STATUS
+08:56:03     01a296a1-ed3c-733e-acd4-50e9c37e7bd1  platform-20261221-032524  Succeeded, 72.9 MiB, stopped 11s
+08:56:03 PASS list shows it: phase, size and the stop  01a296a1-ed3c-733e-acd4-50e9c37e7bd1  platform-20261221-032524  Succeeded, 72.9 MiB, stopped 11s
+08:56:03 $ serendip platform-backup get 01a296a1-ed3c-733e-acd4-50e9c37e7bd1 --json -> 0
+08:56:03     {
+08:56:03       "metadata": {
+08:56:03         "id": "01a296a1-ed3c-733e-acd4-50e9c37e7bd1",
+08:56:03         "name": "platform-20261221-032524",
+08:56:03         "kind": "PlatformRecoveryPoint",
+08:56:03         "relationships": [
+08:56:03           {
+08:56:03             "type": "depends-on",
+08:56:03             "targetKind": "BackupVault",
+08:56:03             "targetId": "01a296a1-eac7-748a-8e41-37aa6aaa53d7"
+08:56:03           }
+08:56:03         ],
+08:56:03 PASS get shows its parts and versions
+08:56:04 PASS the vault has its three parts  ['host', 'identity', 'secrets']
+08:56:05 PASS MCP has the three reads and no writes  ['platformbackup_get', 'platformbackup_list', 'platformbackup_policy_get']
+08:56:05 PASS MCP reads answer  {"metadata":{"id":"01a296a1-ebd2-7e50-a31a-ba7136d7c3d5","name":"platform","kind":"PlatformBackupPolicy","relationships":[{"type":"depends-on","targetKind":"BackupVault","targetId":"01a296a1-eac7-748a
+08:56:05 PASS availability gives the newest good backup  the newest good platform backup was taken at 2026-12-21T03:25:24Z
+08:56:05 $ serendip platform-backup delete 01a296a1-ed3c-733e-acd4-50e9c37e7bd1 -> 0
+08:56:05     Done.
+08:56:05     Recorded as approval 01a296a2-8dae-741b-892b-0d8ea9f390ad.
+08:56:05 PASS delete is recorded as an Approval  Recorded as approval 01a296a2-8dae-741b-892b-0d8ea9f390ad.
+08:56:18 PASS and from the vault
+08:56:18 $ serendip platform-backup get 01a296a1-ed3c-733e-acd4-50e9c37e7bd1 -> 5
+08:56:18     serendip: resource not found: store: resource not found
+08:56:18 PASS get of a deleted backup is refused  serendip: resource not found: store: resource not found
+08:56:18 $ serendip platform-backup policy delete -> 0
+08:56:18     Done.
+08:56:18     Recorded as approval 01a296a2-c242-7342-808f-dad96b15edca.
+08:56:18 PASS policy delete is recorded as an Approval  Recorded as approval 01a296a2-c242-7342-808f-dad96b15edca.
+08:56:18 removing what t010-f60d96 made
+08:56:19 people deleted: 0, left: 0
+08:56:22 values deleted: 3 of 3
+08:56:22 ALL PASS

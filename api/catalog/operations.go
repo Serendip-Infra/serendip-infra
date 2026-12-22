@@ -96,7 +96,7 @@ func kindNames() []string {
 // generic kind, plus the singleton and nested kinds whose DELETE leaves an
 // Approval (the api package's singletonKinds and approvableNested).
 func approvableKinds() []string {
-	return append(kindNames(), "Heartbeat", "TemplateVersion", "IncidentComment", "RecoveryPoint")
+	return append(kindNames(), "Heartbeat", "TemplateVersion", "IncidentComment", "RecoveryPoint", "PlatformBackupPolicy", "PlatformRecoveryPoint")
 }
 
 // ApprovableKinds is approvals_request's kind list, for the parity test.
@@ -563,6 +563,53 @@ var operations = func() []Operation {
 		Operation{Name: "recoverypoints_delete", CLI: []string{"backup", "delete"},
 			Summary: "Delete a backup that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval",
 			Method:  "DELETE", Path: "/v1/recoverypoints/{id}", Params: []Param{id("RecoveryPoint")}, Hints: Hints{Destructive: true, Idempotent: true}},
+		// Serendip's own backups (spec 038).
+		Operation{Name: "platformbackup_policy_get", CLI: []string{"platform-backup", "policy", "get"}, MCP: true,
+			Summary: "The platform backup's policy: its vault, schedule, how many it keeps, whether the recovery kit was confirmed and the health (status.conditions)",
+			Method:  "GET", Path: "/v1/platformbackup/policy", Hints: Hints{ReadOnly: true}},
+		Operation{Name: "platformbackup_policy_set", CLI: []string{"platform-backup", "policy", "set"},
+			Summary: "Save where Serendip's own state is backed up to, when, and how many are kept. Each backup stops sign-in and Secrets for about 15 seconds, so choose a quiet time; daily at 03:00, keeping 7, is recommended. No backup runs until the recovery kit is confirmed. Only an Owner at /",
+			Method:  "PUT", Path: "/v1/platformbackup/policy",
+			Params: []Param{{Name: "policy", In: InBody, Type: Object, Required: true,
+				Description: "The policy document: spec (vault, schedule {frequency: daily or weekly, at as 03:00, timeZone, weekday for weekly}, keep, enabled)"}},
+			Hints: Hints{Idempotent: true}},
+		Operation{Name: "platformbackup_policy_delete", CLI: []string{"platform-backup", "policy", "delete"},
+			Summary: "Stop backing up Serendip on a schedule. The backups made stay. Recorded as an Approval. Only an Owner at /",
+			Method:  "DELETE", Path: "/v1/platformbackup/policy", Hints: Hints{Destructive: true, Idempotent: true}},
+		Operation{Name: "platformbackup_create_kit", CLI: []string{"platform-backup", "kit", "create"},
+			Summary: "Make the recovery kit and print it: where the vault is, its credentials, its encryption key and this install's ID, which is all a restore onto a new machine needs. It's shown only now. Whoever has it and can reach the vault can read every Secret: keep it offline, then confirm it. Only an Owner at /",
+			Method:  "POST", Path: "/v1/platformbackup/policy/kit"},
+		Operation{Name: "platformbackup_confirm_kit", CLI: []string{"platform-backup", "kit", "confirm"},
+			Summary: "Confirm that you saved the recovery kit, by repeating its last characters (its check code). No platform backup runs before that. Only an Owner at /",
+			Method:  "POST", Path: "/v1/platformbackup/policy/confirmkit",
+			Params: []Param{{Name: "lastCharacters", In: InField, Required: true, Description: "At least the kit's last 8 characters, hyphen included"}},
+			Hints:  Hints{Idempotent: true}},
+		Operation{Name: "platformbackup_run", CLI: []string{"platform-backup", "run"},
+			Summary: "Back up Serendip itself now, to the policy's vault. Sign-in and Secrets stop for about 15 seconds while they're copied, and start again by themselves. Only an Owner at /",
+			Method:  "POST", Path: "/v1/platformbackup/backups"},
+		Operation{Name: "platformbackup_list", CLI: []string{"platform-backup", "list"}, MCP: true,
+			Summary: "Serendip's own backups, newest first: each one's phase, time, size, each part's result and how long sign-in and Secrets were stopped",
+			Method:  "GET", Path: "/v1/platformbackup/backups", Hints: Hints{ReadOnly: true}},
+		Operation{Name: "platformbackup_get", CLI: []string{"platform-backup", "get"}, MCP: true,
+			Summary: "One of Serendip's own backups: its phase, parts, versions, the outage, and why it failed",
+			Method:  "GET", Path: "/v1/platformbackup/backups/{id}", Params: []Param{id("PlatformRecoveryPoint")}, Hints: Hints{ReadOnly: true}},
+		Operation{Name: "platformbackup_delete", CLI: []string{"platform-backup", "delete"},
+			Summary: "Delete one of Serendip's own backups that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval. Only an Owner at /",
+			Method:  "DELETE", Path: "/v1/platformbackup/backups/{id}", Params: []Param{id("PlatformRecoveryPoint")}, Hints: Hints{Destructive: true, Idempotent: true}},
+		// The review after a restore (spec 038 plan decision 11).
+		Operation{Name: "platformrestore_review", CLI: []string{"platform-restore", "review"}, MCP: true,
+			Summary: "After a restore from a platform backup, what to check before resuming: the backup's time and what it can't know, Approvals left unsettled, machines of the old cluster, apps whose image is built again, and each volume with its last good backup. Until a person resumes, Serendip answers reads and changes nothing",
+			Method:  "GET", Path: "/v1/platform/restore", Hints: Hints{ReadOnly: true}},
+		Operation{Name: "platformrestore_cancel_approval", CLI: []string{"platform-restore", "cancel-approval"},
+			Summary: "While paused after a restore, cancel an approved operation that hasn't run, so it doesn't run at the resume. Only an Owner at /",
+			Method:  "POST", Path: "/v1/platform/restore/approvals/{id}/cancel", Params: []Param{id("Approval")}},
+		Operation{Name: "platformrestore_resume", CLI: []string{"platform-restore", "resume"},
+			Summary: "Resume Serendip after a restore, once reviewed: everything starts, and each volume's choice is recorded. Only an Owner at /",
+			Method:  "POST", Path: "/v1/platform/restore/resume",
+			Params: []Param{
+				{Name: "version", In: InField, Type: Integer, Required: true, Description: "The review's version, so nobody resumes on an older review"},
+				{Name: "volumes", In: InField, Type: Object, Description: `By volume ID, what to do with its data: {"<id>": {"choice": "restore", "recoveryPoint": "<backup ID>"}}, "empty" to start empty or "later" to leave the app waiting. A volume left out restores its last good backup; one with no backup must be named`},
+			}},
 		Operation{Name: "backups_restore", CLI: []string{"backup", "restore"},
 			Summary: "Restore a backup into a new volume of an app. The app must declare the volume and not have it yet in that environment: it's made, filled, and only then used. The copy starts once the app is deployed there. To replace a volume that exists, use volumes restore",
 			Method:  "POST", Path: "/v1/recoverypoints/{id}/restore",
@@ -838,16 +885,17 @@ func underscore(s string) string {
 // excluded lists the routes left off a surface on purpose.
 var excluded = func() map[string]Exclusion {
 	const (
-		agentsNoAccess = "agents never manage access (spec 018 guardrail); the API would refuse every call"
-		agentsNoDecide = "only a person or an API key decides an approval (spec 019); an AI never does"
-		directory      = "directory data, readable only by those who may assign roles, which agents never may"
-		platform       = "a platform-wide setting, changed by people"
-		catchAll       = "the catch-all route only ever answers 404"
-		notifySettings = "notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get"
-		infraWrites    = "infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get"
-		vaultWrites    = "a backup vault is set up by people: it names Secrets and where every app's data is sent; read through resources_list and resources_get"
-		policyWrites   = "a backup policy is saved by people: keeping fewer deletes backups, and its schedule may stop the app; read through resources_list and resources_get"
-		costWrites     = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
+		agentsNoAccess       = "agents never manage access (spec 018 guardrail); the API would refuse every call"
+		agentsNoDecide       = "only a person or an API key decides an approval (spec 019); an AI never does"
+		platformBackupPerson = "only a person sets up, runs or deletes Serendip's own backups (spec 038): they hold every Secret, and running one stops sign-in; an assistant reads their status"
+		directory            = "directory data, readable only by those who may assign roles, which agents never may"
+		platform             = "a platform-wide setting, changed by people"
+		catchAll             = "the catch-all route only ever answers 404"
+		notifySettings       = "notification channels and SMTP relays are set up by people: they name Secrets and where alert content leaves the laptop (RP-070); read through resources_list and resources_get"
+		infraWrites          = "infrastructure and organisation writes are outside spec 021's MCP scope (applications, components, secrets); read through resources_list and resources_get"
+		vaultWrites          = "a backup vault is set up by people: it names Secrets and where every app's data is sent; read through resources_list and resources_get"
+		policyWrites         = "a backup policy is saved by people: keeping fewer deletes backups, and its schedule may stop the app; read through resources_list and resources_get"
+		costWrites           = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
 	)
 	e := map[string]Exclusion{
 		"/":                                      {CLI: catchAll, MCP: catchAll},
@@ -873,6 +921,14 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/backupvaults/{id}/key":                      {MCP: "the answer is the key every backup is encrypted with, which no MCP tool returns"},
 		"POST /v1/backupvaults/{id}/confirmkey":               {MCP: "only a person can say they saved the key"},
 		"POST /v1/backupvaults/{id}/search":                   {MCP: "a person decides which Project gets the backups found, since its people can then restore them"},
+		"PUT /v1/platformbackup/policy":                       {MCP: platformBackupPerson},
+		"DELETE /v1/platformbackup/policy":                    {MCP: platformBackupPerson},
+		"POST /v1/platformbackup/policy/kit":                  {MCP: "the answer is the recovery kit, which opens every Secret in the backups and no MCP tool returns"},
+		"POST /v1/platformbackup/policy/confirmkit":           {MCP: "only a person can say they saved the recovery kit"},
+		"POST /v1/platformbackup/backups":                     {MCP: platformBackupPerson},
+		"DELETE /v1/platformbackup/backups/{id}":              {MCP: platformBackupPerson},
+		"POST /v1/platform/restore/approvals/{id}/cancel":     {MCP: "only a person decides what runs after a restore (spec 038)"},
+		"POST /v1/platform/restore/resume":                    {MCP: "only a person reviews a restore and resumes (spec 038)"},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

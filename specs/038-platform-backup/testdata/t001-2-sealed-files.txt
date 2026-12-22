@@ -1,0 +1,18 @@
+== unsealed: open files under the data folder
+/openbao/data
+/openbao/data
+/openbao/data
+/openbao/data
+/openbao/data/000002.log
+/openbao/data/LOCK
+/openbao/data/MANIFEST-000001
+Success! Vault is sealed.
+== sealed: open files
+/openbao/data
+/openbao/data
+/openbao/data
+/openbao/data
+/openbao/data/000002.log
+/openbao/data/LOCK
+/openbao/data/MANIFEST-000001
+== sealed for 45 s: files unchanged

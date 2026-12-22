@@ -50,6 +50,11 @@ func (d *Deployer) Ensure(ctx context.Context, issuer string) error {
 	if err := EnsureAdminSecret(ctx, d.client); err != nil {
 		return fmt.Errorf("thunderid: %w", err)
 	}
+	// A platform backup that was cut short may have left it stopped
+	// (state.go), and people locked out.
+	if err := NewState(d.client).StartState(ctx); err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
+		return err
+	}
 	vals, err := values(issuer, d.console)
 	if err != nil {
 		return fmt.Errorf("thunderid: %w", err)
@@ -181,6 +186,24 @@ const (
 	certsPVCPath = "/api/v1/namespaces/" + Namespace + "/persistentvolumeclaims/" + Release + "-certs-pvc"
 )
 
+// AdminPassword reads the first administrator's password.
+func AdminPassword(ctx context.Context, client *kubernetes.Client) ([]byte, error) {
+	obj, err := client.Get(ctx, adminSecretPath)
+	if err != nil {
+		return nil, fmt.Errorf("thunderid: read the admin secret: %w", err)
+	}
+	var data map[string][]byte
+	if len(obj.Data) > 0 {
+		if err := json.Unmarshal(obj.Data, &data); err != nil {
+			return nil, errors.New("thunderid: the admin secret can't be read")
+		}
+	}
+	if len(data[AdminSecretKey]) == 0 {
+		return nil, errors.New("thunderid: the admin secret has no password")
+	}
+	return data[AdminSecretKey], nil
+}
+
 // EnsureAdminSecret creates the administrator password Secret for a fresh
 // install, and otherwise leaves things exactly as they are (decision 3, as
 // amended in T005):
@@ -245,4 +268,75 @@ func newPassword() (string, error) {
 		return "", err
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// InstallStopped installs or upgrades the release for issuer with no
+// replicas, so its volumes exist with nothing running on them, and a
+// restore can fill them (spec 038 plan decision 8, step 6). The chart's
+// setup job seeds them first, and the restore replaces what it made. The
+// next Ensure starts it: its values ask for one replica.
+func (d *Deployer) InstallStopped(ctx context.Context, issuer string) error {
+	if err := ensureNamespace(ctx, d.client); err != nil {
+		return fmt.Errorf("thunderid: namespace: %w", err)
+	}
+	if _, err := d.client.Get(ctx, adminSecretPath); err != nil {
+		// The setup job reads it: a restore writes the backup's first.
+		return fmt.Errorf("thunderid: the admin secret must be there before an install: %w", err)
+	}
+	vals, err := values(issuer, d.console)
+	if err != nil {
+		return fmt.Errorf("thunderid: %w", err)
+	}
+	f, err := os.CreateTemp("", "serendip-thunderid-values-*.json")
+	if err != nil {
+		return fmt.Errorf("thunderid: values file: %w", err)
+	}
+	defer os.Remove(f.Name())
+	if _, err := f.Write(vals); err != nil {
+		f.Close()
+		return fmt.Errorf("thunderid: values file: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("thunderid: values file: %w", err)
+	}
+	if err := d.install(ctx,
+		"upgrade", "--install", Release, Chart,
+		"--version", ChartVersion,
+		"--namespace", Namespace,
+		"-f", f.Name(),
+		"--set", "deployment.replicaCount=0",
+		"--wait", "--timeout", helmTimeout,
+	); err != nil {
+		return fmt.Errorf("thunderid: install with no replicas: %w", err)
+	}
+	return nil
+}
+
+// WriteAdminPassword makes the first administrator's password Secret hold
+// password, creating or replacing it. Only a restore does this: it brings
+// back the files the password was stored in (spec 038).
+func WriteAdminPassword(ctx context.Context, client *kubernetes.Client, password []byte) error {
+	if len(password) == 0 {
+		return errors.New("thunderid: no admin password to write")
+	}
+	if err := ensureNamespace(ctx, client); err != nil {
+		return fmt.Errorf("thunderid: namespace: %w", err)
+	}
+	data, err := json.Marshal(map[string][]byte{AdminSecretKey: password})
+	if err != nil {
+		return fmt.Errorf("thunderid: admin secret: %w", err)
+	}
+	if _, err := client.Apply(ctx, adminSecretPath, kubernetes.Object{
+		APIVersion: "v1",
+		Kind:       "Secret",
+		Metadata: kubernetes.ObjectMeta{
+			Name:      AdminSecretName,
+			Namespace: Namespace,
+			Labels:    map[string]string{"app.kubernetes.io/managed-by": "serendip"},
+		},
+		Data: data,
+	}, kubernetes.FieldManager); err != nil {
+		return fmt.Errorf("thunderid: write the admin secret: %w", err)
+	}
+	return nil
 }

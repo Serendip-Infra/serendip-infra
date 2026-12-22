@@ -1,0 +1,79 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Platform / Serendip's own backup
+platform-20261222-024153
+Good
+Delete backup
+
+Updated now
+
+Delete platform backup platform-20261222-024153? This removes it from Serendip. The delete is recorded as an approval, decided by your roles, and can't be undone.
+
+What deleting platform-20261222-024153 removes
+Kind	Name	ID
+PlatformRecoveryPoint	platform-20261222-024153	01a29ba0-73ad-77e1-9f86-799e89d657cd
+
+Its files are deleted from the vault too. A restore can't use it afterwards.
+
+Delete platform backup
+Cancel
+Same request through the API
+Backup
+Taken
+12/22/2026, 8:11:53 AM (1 min. ago)
+Finished
+12/22/2026, 8:12:30 AM (now)
+Made by
+admin
+Backup vault
+01a29b9f-e3d0-72a0-9750-3d80ef029f2b
+Sign-in and Secrets stopped
+12 s
+The stop's approval
+01a29ba0-adad-77c1-80c1-254ab4c72927
+Added to the vault
+11.1 MiB
+Backup format
+2
+Store schema
+17
+Secrets store version
+2.7.1
+Identity version
+1.0.1
+Install
+ae3ee439baf5b603190f8b5a734b740c
+Conditions
+Type	Status	Reason	Message	Since
+Ready	
+True	BackedUp	every part is in the vault	now
+Parts
+
+A backup is whole or failed: it holds every part, and the host part, written last, checks the others.
+
+Part	Result	Size	Files
+Secrets: the secrets store's files	
+Written	61.6 KiB	8
+Identity: people, passwords and sign-in settings	
+Written	22.6 MiB	19
+Host: Serendip's store, keys and settings	
+Written	53.7 MiB	6
+Same request through the API

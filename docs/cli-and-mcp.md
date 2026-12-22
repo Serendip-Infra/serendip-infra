@@ -363,7 +363,8 @@ the process list shows it:
   it's an approval. Follow it with `serendip volumes get <volume>`
   (`status.restore`).
 - **Backups of a lost cluster:** point a new vault at the same place, with the
-  key you saved (`operations.md`, "Restoring onto a new cluster"):
+  key you saved (`operations.md`, "Recovering from a lost machine", "Without
+  a platform backup"):
 
   ```
   serendip backup vault search <vault>
@@ -380,6 +381,32 @@ the process list shows it:
   and `components_update`. It asks for a delete, or a restore over a volume,
   with `approvals_request`, and a person decides. It can't run a backup,
   restore into a new volume, or set up a vault or policy.
+
+## Serendip's own backup (spec 038)
+
+The commands are in the table below (`serendip platform-backup …`,
+`serendip platform-restore …`); `operations.md`, "Serendip's own backup" and
+"Recovering from a lost machine", has the steps.
+
+- **`serendip platform-backup policy set --policy @policy.json`** takes the
+  policy's document: `{"spec": {"vault": "<vault ID>", "schedule":
+  {"frequency": "daily", "at": "03:00", "timeZone": "UTC"}, "keep": 7}}`.
+- **`serendip platform-backup kit create > kit.txt`** prints the kit alone on
+  stdout, exactly as a restore reads it; what to do next goes to stderr.
+  `kit confirm --lastCharacters <check code>` confirms it.
+- **`serendip platform-backup list`** shows each backup's phase, size, the
+  services' stop in seconds and whether the schedule made it.
+- **The restore is `serendipd restore`,** on the new machine, not the CLI:
+  `serendipd restore --kit <file> [--backup <id>] [--yes] [--db <path>]
+  [--kubeconfig <path>] [--credentials <path>]`. It has no API or MCP form
+  until spec 033 (ADR 0032). It needs `helm` on the `PATH`.
+- **After it,** `serendip platform-restore review`, `cancel-approval <id>`,
+  and `resume --version N [--volumes JSON|@file]`, where volumes are
+  `{"<volume ID>": {"choice": "restore", "recoveryPoint": "<id>"}}`, `"empty"`
+  or `"later"`.
+- **An AI assistant** reads the policy, the backups and the review
+  (`platformbackup_policy_get`, `platformbackup_list`, `platformbackup_get`,
+  `platformrestore_review`). Everything else is a person's.
 
 ## Packages and builds
 
@@ -812,6 +839,18 @@ tools.
 | `serendip plan apply <id>` | — | `POST /v1/approvals` | Run a proposed topology plan's steps in order. Recorded as an Approval; decided at once for an Owner at /, otherwise a person decides |
 | `serendip plan get <id>` | — | `GET /v1/topologyplans/{id}` | Get one TopologyPlan |
 | `serendip plan list` | — | `GET /v1/topologyplans` | List topologyplans the caller may read |
+| `serendip platform-backup delete <id>` | — | `DELETE /v1/platformbackup/backups/{id}` | Delete one of Serendip's own backups that has ended, from its vault too. It can't be restored afterwards. Recorded as an Approval. Only an Owner at / |
+| `serendip platform-backup get <id>` | `platformbackup_get` | `GET /v1/platformbackup/backups/{id}` | One of Serendip's own backups: its phase, parts, versions, the outage, and why it failed |
+| `serendip platform-backup kit confirm` | — | `POST /v1/platformbackup/policy/confirmkit` | Confirm that you saved the recovery kit, by repeating its last characters (its check code). No platform backup runs before that. Only an Owner at / |
+| `serendip platform-backup kit create` | — | `POST /v1/platformbackup/policy/kit` | Make the recovery kit and print it: where the vault is, its credentials, its encryption key and this install's ID, which is all a restore onto a new machine needs. It's shown only now. Whoever has it and can reach the vault can read every Secret: keep it offline, then confirm it. Only an Owner at / |
+| `serendip platform-backup list` | `platformbackup_list` | `GET /v1/platformbackup/backups` | Serendip's own backups, newest first: each one's phase, time, size, each part's result and how long sign-in and Secrets were stopped |
+| `serendip platform-backup policy delete` | — | `DELETE /v1/platformbackup/policy` | Stop backing up Serendip on a schedule. The backups made stay. Recorded as an Approval. Only an Owner at / |
+| `serendip platform-backup policy get` | `platformbackup_policy_get` | `GET /v1/platformbackup/policy` | The platform backup's policy: its vault, schedule, how many it keeps, whether the recovery kit was confirmed and the health (status.conditions) |
+| `serendip platform-backup policy set` | — | `PUT /v1/platformbackup/policy` | Save where Serendip's own state is backed up to, when, and how many are kept. Each backup stops sign-in and Secrets for about 15 seconds, so choose a quiet time; daily at 03:00, keeping 7, is recommended. No backup runs until the recovery kit is confirmed. Only an Owner at / |
+| `serendip platform-backup run` | — | `POST /v1/platformbackup/backups` | Back up Serendip itself now, to the policy's vault. Sign-in and Secrets stop for about 15 seconds while they're copied, and start again by themselves. Only an Owner at / |
+| `serendip platform-restore cancel-approval <id>` | — | `POST /v1/platform/restore/approvals/{id}/cancel` | While paused after a restore, cancel an approved operation that hasn't run, so it doesn't run at the resume. Only an Owner at / |
+| `serendip platform-restore resume` | — | `POST /v1/platform/restore/resume` | Resume Serendip after a restore, once reviewed: everything starts, and each volume's choice is recorded. Only an Owner at / |
+| `serendip platform-restore review` | `platformrestore_review` | `GET /v1/platform/restore` | After a restore from a platform backup, what to check before resuming: the backup's time and what it can't know, Approvals left unsettled, machines of the old cluster, apps whose image is built again, and each volume with its last good backup. Until a person resumes, Serendip answers reads and changes nothing |
 | `serendip traffic <id>` | `applications_traffic` | `GET /v1/applications/{id}/traffic` | The HTTP traffic between an Application's Components in one Environment over a time range (the last hour by default, at least a minute): requests and failed (5xx) requests per second on each edge. Only edges whose two ends you may read are shown; omitted counts the Deployments left out. Needs the observability package and a network layer that records requests |
 | `serendip traces list <id>` | `deployments_traces_list` | `GET /v1/deployments/{id}/traces` | A Deployment's stored traces, newest first: each with its start, duration, root span, span count and whether a span failed. Paged like deployments_logs_search. Span data can hold sensitive values, so traces need their own permission. Needs the tracing package |
 | `serendip traces show <id> <traceId>` | `deployments_traces_get` | `GET /v1/deployments/{id}/traces/{traceId}` | One trace this Deployment is part of: its spans in start order, from the Deployments in its Environment whose traces you may read; partial says it has spans you can't see. Needs the tracing package |

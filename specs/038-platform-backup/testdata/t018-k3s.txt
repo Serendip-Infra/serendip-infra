@@ -1,0 +1,116 @@
+# Output of t018-k3s.py, 2026-12-22 (spec 038 T018, criterion 16): the backup t018-live.py's newkit made on
+# kind, restored onto K3s on a throwaway Google Cloud VM (deleted at the end). The first `prep` (09:51) stopped on
+# a console encoding error printing the agent's output, after K3s was installed (node Ready about 4 minutes after
+# the bootstrap began); it was run again with UTF-8 output. Test secrets were searched for in this file.
+09:49:57 === stage vm
+09:50:09 === stage vm
+09:50:34 VM t018-k3s made in asia-southeast1-b (e2-standard-4, Ubuntu 24.04); start D:/t018/tunnel.sh now
+09:50:34 === vm took 24 s
+09:50:34 failures: none
+09:51:42 === stage prep
+09:57:54 === stage prep
+09:58:54 K3s by serendip-agent bootstrap: exit 0, 3 s; K3s is installed already
+09:58:57 PASS K3s is installed and the node is Ready 
+09:59:07 PASS the VM reaches the vault at its address (403)
+09:59:19 PASS a pod reaches it too (HTTP/1.1 403 Forbidden)
+09:59:23 PASS this machine's kubectl reaches K3s 
+09:59:23 === prep took 88 s
+09:59:23 failures: none
+09:59:29 === stage restore
+10:01:19    | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t018-f5f76f, for install bad9ecff958253927181d2c39920318b's platform backups ...
+10:01:19    |    Platform backups, newest first:
+10:01:19    |    * 01a29bf3-f7ba-74df-9157-8ecaf81b7bb6  2026-12-22T04:13:27Z
+10:01:19    | 
+10:01:19    |    The backup to restore: 01a29bf3-f7ba-74df-9157-8ecaf81b7bb6, made 2026-12-22T04:13:27Z
+10:01:19    |    Made by: store schema 17, backup format 2, Secrets service 2.7.1, sign-in service 1.0.1
+10:01:19    |    It holds: Application 1, Approval 3, BackupVault 1, Build 2, Component 3, Deployment 3, Environment 1, PlatformBackupPolicy 1, PlatformRecoveryPoint 2, Project 1, ProviderInstance 1, RecoveryPoint 1, RoleAssignment 6, Secret 6, Volume 1
+10:01:19    |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+10:01:19    | 2. Checking that it can be restored here ...
+10:01:19    |    It can.
+10:01:19    | 
+10:01:19    | This replaces Serendip's Secrets and sign-in data on this cluster, and its store on this machine (what's there is moved aside).
+10:01:19    | Type "restore" to go on: 4. Fetch the store, keys and settings, and check every checksum ...
+10:01:19    |    5 files, each matching the manifest
+10:01:19    | 5. Fill the Secrets service's volume and write its keys ...
+10:01:19    |    7 files, each matching the manifest
+10:01:19    |    the Secrets service's keys are at /var/lib/serendipd/openbao-init.json
+10:01:19    | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+10:01:19    |    21 files, each matching the manifest
+10:01:19    | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped ...
+10:01:19    |    schema 17 to 17, new install 4024b3353f42ae47cb0815c3fa43c064; changed: deployments 3, platformBackups 1, releases kept 3
+10:01:19    | 8a. Take the vault's mark for the new install ...
+10:01:19    | 8b. Move the store into place ...
+10:01:19    |    the backup's settings are in /var/lib/serendipd/restored-settings.env
+10:01:19    |      SERENDIP_ADDR: in the backup, not set here
+10:01:19    |      SERENDIP_API_KEYS: in the backup, not set here
+10:01:19    |      SERENDIP_DB_PATH: in the backup, not set here
+10:01:19    |      SERENDIP_GATEWAY_NODE_PORT: in the backup, not set here
+10:01:19    |      SERENDIP_KUBECONFIG: in the backup, not set here
+10:01:19    |      SERENDIP_OPENBAO_CREDENTIALS_PATH: in the backup, not set here
+10:01:19    | 
+10:01:19    | Restored platform backup 01a29bf3-f7ba-74df-9157-8ecaf81b7bb6 as install 4024b3353f42ae47cb0815c3fa43c064.
+10:01:19    | Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.
+10:01:19    | Next: set serendipd's settings (see /var/lib/serendipd/restored-settings.env), start serendipd, sign in, and review the restore.
+10:01:19 PASS the restore finished (102 s, exit 0)
+10:01:19 PASS it restored the kind backup 
+10:01:23 PASS it wrote the backup's settings 
+10:01:23 === restore took 113 s
+10:01:23 === stage start
+10:01:26 restored settings kept: ['SERENDIP_API_KEYS'] ; this machine's, commented out: ['SERENDIP_ADDR', 'SERENDIP_DB_PATH', 'SERENDIP_GATEWAY_NODE_PORT', 'SERENDIP_KUBECONFIG', 'SERENDIP_OPENBAO_CREDENTIALS_PATH']
+10:01:26 PASS the API keys' setting came back with the backup 
+10:01:36 PASS serendipd says it started paused 
+10:03:40 the platform services are ready 127 s after the start, while paused
+10:03:40 === start took 137 s
+10:03:40 === stage paused
+10:03:54 PASS paused: ana signs in with the password from before the backup 
+10:03:56 PASS paused: bo signs in with the password from before the backup 
+10:03:59 PASS paused: admin signs in with the password from before the backup 
+10:03:59 PASS the review answers, paused (200)
+10:03:59 review: volumes [('01a29bdc-36f6-7412-8580-0c62e019f10d', 'restore', None)]
+10:03:59 review: to build again [('source', 'cmp-508e5d5e0e-c20443f730')]
+10:03:59 review: machines []
+10:03:59 review: keys ['approvals', 'cannotKnow', 'endedByRestore', 'lostNodes', 'missingReleases', 'paused', 'rebuild', 'restore', 'version', 'volumes']
+10:03:59 PASS the review lists the volume with its backup ([{'id': '01a29bdc-36f6-7412-8580-0c62e019f10d', 'name': 'volume-data', 'component': '01a29bdc-2ae2-7803-aa4b-bf670ff892df', 'environment': '01a29bdc-2a71-7e22-b4ac-728f8f40f811', 'lastBackup': {'id': '01a29be0-f983-7894-84cf-d6b6f736f143', 'finishedAt': '2026-12-22T03:52:54.5483493Z'}, 'default': 'restore'}])
+10:03:59 PASS the review lists the app built from source, to build again ([{'deployment': '01a29bdd-f9e8-76fe-964e-55b710e30a67', 'name': 'source', 'component': '01a29bdd-f9b5-7a5a-9f93-e217e617b5ce', 'release': 'cmp-508e5d5e0e-c20443f730'}])
+10:04:00 PASS while paused no app reads Ready: none runs on this cluster yet ({'volume': ('Unknown', 'RestoredFrom'), 'secret': ('Unknown', 'RestoredFrom'), 'source': ('Unknown', 'RestoredFrom')})
+10:04:00 === paused took 19 s
+10:04:00 === stage resume
+10:04:00 PASS the resume, by the CLI, answers (a29bdc-2ae2-7803-aa4b-bf670ff892df",
+      "environment": "01a29bdc-2a71-7e22-b4ac-728f8f40f811",
+      "lastBackup": {
+        "id": "01a29be0-f983-7894-84cf-d6b6f736f143",
+        "finishedAt": "2026-12-22T03:52:54.5483493Z"
+      },
+      "default": "restore"
+    }
+  ],
+  "missingReleases": []
+}
+)
+10:04:12 === resume took 12 s
+10:04:12 === stage after
+10:05:22 PASS app volume runs again (Ready since 77 s after the resume, pod cmp-b2b7e40eac-env-959fdc4018-d1ef4080-56d65fdc4-tjnvd)
+10:05:23 PASS app secret runs again (Ready since 62 s after the resume, pod cmp-9b7ef98751-env-959fdc4018-5981af6d-5cc85ccfdc-mxcx7)
+10:08:26 PASS app source runs again (Ready since 262 s after the resume, pod cmp-508e5d5e0e-env-959fdc4018-292ecc0e-8457695b67-d2qxg)
+10:08:28 PASS the volume's files match their checksums ({'payload': ('727d3b59e411', '727d3b59e411'), 'notes/first.txt': ('8cbbf4f79b11', '8cbbf4f79b11')})
+10:08:29 PASS the app with a Secret has its value 
+10:08:30 PASS every Secret's value matches its checksum ({'greeting': True, 'db-password': True, 'api-token': True})
+10:08:30 PASS the same role assignments (6)
+10:08:30 PASS the audit log has every record from before the backup's copy of the store (95 of 95 there; 6 rows written after the copy at 2026-12-22T03:53:22Z)
+10:08:30 PASS and the restore's ([('restore', 'restore:YASINDU_DS\\malit', 'PlatformRecoveryPoint', 2), ('restore', 'restore:ubuntu', 'Deployment', 3), ('restore', 'restore:ubuntu', 'PlatformRecoveryPoint', 2)])
+10:08:30 PASS and the resume's ([('t018', 2)])
+10:08:32 PASS after: ana signs in with the password from before the backup 
+10:08:35 PASS after: bo signs in with the password from before the backup 
+10:08:38 PASS after: admin signs in with the password from before the backup 
+10:08:38 PASS each person may do what they could before ({})
+10:08:53 === after took 280 s
+10:08:53 === stage leaks
+10:09:07 searched 6 sources (api.jsonl, cli.txt, restore.txt, serendipd.log, target audit log, this log) for 16 test secrets
+10:09:07 sizes: {'api.jsonl': 84338, 'cli.txt': 3211, 'restore.txt': 2483, 'serendipd.log': 2594}
+10:09:07 PASS no test secret is in the logs, the audit logs, the API's answers or the CLI's output ([])
+10:09:07 === leaks took 14 s
+10:09:07 failures: none
+10:09:47 === stage delete
+10:12:25 PASS the VM is deleted, and no VM is left in the project ([])
+10:12:25 === delete took 158 s
+10:12:25 failures: none

@@ -436,6 +436,33 @@ func (l *lazyPlatform) DeleteComponent(ctx context.Context, comp resource.Compon
 	return p.DeleteComponent(ctx, comp)
 }
 
+var _ reconcile.ReleaseKeeper = (*lazyPlatform)(nil)
+
+// SaveReleases answers none for a platform that keeps no releases.
+func (l *lazyPlatform) SaveReleases(ctx context.Context, comps []resource.Component) ([]resource.SavedRelease, error) {
+	p, err := l.get()
+	if err != nil {
+		return nil, err
+	}
+	return reconcile.SaveReleasesOf(ctx, p, comps)
+}
+
+// PutReleases refuses releases a platform can't keep, rather than drop
+// them: the backup was made on one that could.
+func (l *lazyPlatform) PutReleases(ctx context.Context, comp resource.Component, rs []resource.SavedRelease) error {
+	p, err := l.get()
+	if err != nil {
+		return err
+	}
+	if k, ok := p.(reconcile.ReleaseKeeper); ok {
+		return k.PutReleases(ctx, comp, rs)
+	}
+	if len(rs) > 0 {
+		return fmt.Errorf("the application platform can't keep the %d releases the backup holds", len(rs))
+	}
+	return nil
+}
+
 // lazyLogin holds the console's login client once identity setup has made
 // sure the provider accepts the console's redirect URIs. Until then the
 // console reports the identity provider as unavailable rather than sending
@@ -780,6 +807,21 @@ func (l *lazyBuilds) HeadCommit(ctx context.Context, src resource.ComponentSourc
 		return "", err
 	}
 	return p.HeadCommit(ctx, src, cred)
+}
+
+var _ reconcile.ImageChecker = (*lazyBuilds)(nil)
+
+// ImageExists asks the build package; one that can't say takes every
+// image as gone, so it's built again (spec 038).
+func (l *lazyBuilds) ImageExists(ctx context.Context, image string) (bool, error) {
+	p, err := l.get()
+	if err != nil {
+		return false, err
+	}
+	if c, ok := p.(reconcile.ImageChecker); ok {
+		return c.ImageExists(ctx, image)
+	}
+	return false, nil
 }
 
 // lazyObservability is the observability capability (spec 023), set while

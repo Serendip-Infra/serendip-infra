@@ -64,4 +64,9 @@ proxy.
   subprotocol the API server should pass the upgrade on to the kubelet rather than use its
   stream translator, which takes `v5.channel.k8s.io` only (inferred from upstream, not checked).
   K3s 1.36 is checked with T014.
+- **Streaming (`ExecStream`, spec 038 T004):** adds `stdin=true` and channel 0. v4 can't end the
+  input (v5 can), so its length is stated, and the command reads that many bytes (`head -c`). A
+  short input closes the connection. Output has no bound. The command runs under a `sh` that keeps
+  stdout and stderr open: when a command closes either, the node closes the whole connection, and
+  `head -c N >file` then keeps a short file and exits 0 (7 of 8 tries with 100 KB, on kind). Live check: `exec_live_test.go`.
 - **RBAC:** `create` on `pods/exec` in the target namespace.

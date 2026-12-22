@@ -291,6 +291,23 @@ purpose), **Closed** (fixed).
 | RP-268 | A backup keeps a core busy while it runs | Performance | Accepted | Spec 032 T018, 2026-12-20 |
 | RP-269 | After a reboot, a running app can read as DeployFailed for 17 minutes | Correctness (upstream, OpenChoreo 1.3.1) | Open, bug #573 | Spec 032 T018, 2026-12-20 |
 | RP-270 | The availability report calls storage local even with replicated volumes | Honesty of status | Accepted | Spec 032 T019, 2026-12-20 |
+| RP-271 | The store's write-ahead log grows while a platform backup copies the store | Performance | Accepted | Spec 038 T003, 2026-12-20 |
+| RP-272 | Two new installs can both take the same vault's owner mark | Correctness | Accepted | Spec 038 T006, 2026-12-20 |
+| RP-273 | A platform backup's Jobs hold the services' volumes until the upload ends | Availability | Accepted | Spec 038 T006, 2026-12-20 |
+| RP-274 | A restore takes the vault's mark before its store is in place | Availability | Accepted | Spec 038 T012, 2026-12-21 |
+| RP-275 | Paused after a restore still signs people in and repairs the platform | Correctness | Accepted | Spec 038 T013, 2026-12-21 |
+| RP-276 | After a restore, apps built from source wait for their image, and some are built again | Performance | Accepted | Spec 038 T014, 2026-12-21 |
+| RP-277 | An image's progress after a restore isn't audited | Correctness | Accepted | Spec 038 T014, 2026-12-21 |
+| RP-278 | A restore loses the apps' releases, so a pinned Deployment can't run | Availability | Fixed | Spec 038 T014, 2026-12-21 |
+| RP-279 | Each platform backup reads and keeps every release in full | Performance | Accepted | Spec 038 T014a, 2026-12-21 |
+| RP-280 | A replaced install trusts a vault whose mark is gone, and reads the mark before each write | Correctness | Accepted | Spec 038 T015, 2026-12-21 |
+| RP-281 | One recovery kit opens every Secret and every sign-in | Security | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-282 | A services' stop that doesn't end locks people out | Availability | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-283 | A platform backup's Secrets pass through a pod in the cluster | Security | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-284 | An old install that comes back keeps running its own cluster | Behaviour | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-285 | What was removed after a platform backup comes back with it | Security | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-286 | Versions are compared by store schema and backup format, with no release numbers | Compatibility | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-287 | A platform backup leaves out the cluster's datastore and the machine's own files | Completeness | Accepted | Spec 038 T017, 2026-12-22 |
 
 ---
 
@@ -6696,3 +6713,310 @@ The text below is the T013 record.
   anyway while `serendipd` is one instance (RP-171).
 - **Revisit:** when platform services can use replicated storage, or if
   someone reads it as their app's volume being local.
+
+## RP-271 — The store's write-ahead log grows while a platform backup copies the store
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-20 (spec 038 T003).
+- **What:** `sqlite.Snapshot` reads the store as it was at one moment. Until
+  it's done, SQLite can't fold the write-ahead log back into the main file,
+  so the log grows by everything written meanwhile.
+- **Why accepted:** writes aren't held up (the slowest took 8 ms), and a
+  97 MB store is copied in about 0.45 s. The log is used again afterwards.
+- **Revisit:** if a store takes many seconds to copy.
+
+## RP-272 — Two new installs can both take the same vault's owner mark
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-20 (spec 038 T006).
+- **What:** the mark is read, then written. Two installs that make their
+  first platform backup in the same vault within the same moment can both
+  find it free.
+- **Why accepted:** the mark is read back after it's written, and before each
+  later backup, so the one that lost stops at its next backup. Each install
+  has its own repository in the vault, so neither damages the other's.
+- **Revisit:** if a conditional write (`If-None-Match`) can be relied on in
+  every store that Serendip supports.
+
+## RP-273 — A platform backup's Jobs hold the services' volumes until the upload ends
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-20 (spec 038 T006).
+- **What:** each Job keeps its service's volumes mounted until its part is
+  uploaded. If the service started again on another machine, it would wait
+  for the volume until then.
+- **Why accepted:** the platform's own volumes are local to one machine
+  (RP-270), so the service always comes back there. A part whose volumes are
+  used on two machines is refused before anything is stopped.
+- **Revisit:** when platform services can use replicated storage.
+
+## RP-274 — A restore takes the vault's mark before its store is in place
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-21 (spec 038 T012).
+- **What:** `serendipd restore` writes the new install's ID as the vault's
+  mark (step 8a), then moves the restored store into place (8b). If the
+  restore stops between the two and is never run again, the old install, if
+  it still runs, writes nothing more to the vault (`TakenOver`), and the new
+  one isn't there yet.
+- **Why accepted:** the restore is meant for an install that is lost, and its
+  journal makes `serendipd` refuse to start until it's run again, which
+  finishes it. Moving the store first would be worse: a new install that
+  starts while the old one still holds the vault could back up over it.
+- **Revisit:** if restores onto a machine whose old install still runs become
+  a supported case.
+
+## RP-275 — Paused after a restore still signs people in and repairs the platform
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-21 (spec 038 T013).
+- **What:** "paused" holds everything that acts on apps, sends, or backs up:
+  the reconcile engine, alerts, costs, investigations, the networking loop,
+  the built-in runner, the agent channel and the startup sweeps, and the API
+  refuses writes. A few things still write or act while paused:
+  - the platform services' setup and their repairs every few minutes
+    (storage, gateway, application platform, Secrets, sign-in), on the
+    cluster's own platform components;
+  - sign-in, which records the principals it sees, the first administrator's
+    Owner assignment, and at start an Owner assignment for each API key that
+    has none (spec 017). Removing the assignments of keys this machine
+    doesn't configure waits for the resume, so the person can set the
+    backup's keys first (found live in T013);
+  - each refused write's audit row.
+  While paused the agent channel's port is bound but nothing is served, so
+  an agent waits until its own timeout, as for a stopped `serendipd`.
+- **Why accepted:** a person must be able to sign in to review the restore,
+  and the platform must run for that. None of these touch an app, a vault or
+  a notification channel.
+- **Revisit:** if one of them is found to change what the review shows, or
+  if agents need a clear "paused" answer instead of a timeout.
+
+## RP-276 — After a restore, apps built from source wait for their image, and some are built again
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-21 (spec 038 T014).
+- **What:** at the resume each source Component that runs is listed with its
+  image. Until the build package's registry says the image is there, or a
+  Build of the same commit has made it again, the Component has no image and
+  its apps aren't deployed. A registry that can't be asked keeps them
+  waiting, and the Component's Built Condition says so. A Build that fails
+  (the repository or the commit is gone) leaves the apps down, and the
+  Condition names the repository, branch and commit; a later successful
+  Build, of any commit, ends the wait.
+- **Cost:** the time of one Build per source Component before its apps run:
+  177 s for T001's small app on kind. The registry's tag list is read whole,
+  once per image.
+- **Why accepted:** an app deployed before its image is there backs off its
+  pulls, and in T001 came back 240 s after its image did. The plan rejected
+  backing up images (open question 4). A rebuilt image isn't byte for byte
+  the old one, and the review says so.
+- **Revisit:** if Builds after a restore take long enough to matter (many
+  source Components on a small machine), or if a registry outside the
+  cluster is supported.
+
+## RP-277 — An image's progress after a restore isn't audited
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-21 (spec 038 T014).
+- **What:** whether a restored Component's image was found, is being built
+  again, or is lost is kept on the restore's record
+  (`PlatformRestore.Images`), written by the Component's reconciler with no
+  audit row of its own, as a status is.
+- **Why accepted:** the decisions behind it are audited: the resume (by the
+  person, with the list of images to look for) and each Build it starts
+  (`system:auto-build`). The states and their reasons are read in the
+  review's `restore.images` and in each Component's Built Condition.
+- **Revisit:** if anyone needs the transitions' history and not only the
+  current state.
+
+## RP-278 — A restore loses the apps' releases, so a pinned Deployment can't run
+
+- **Kind:** availability. **Status:** Fixed, 2026-12-21 (spec 038 T014a,
+  plan decision 13).
+- **What:** OpenChoreo's ComponentRelease objects live only in the cluster,
+  and the platform backup doesn't hold them. After a restore onto a new
+  cluster, a Deployment pinned to a release (a promotion or a rollback)
+  stays `Unsupported: release "…" doesn't exist`, and the rollback history
+  is gone. An unpinned Deployment runs, under a new release name, because the
+  content includes the new cluster's component type. Its image is the same.
+- **Found:** T014's live check: `t014-pub`'s pinned Deployment stayed
+  `Unsupported`; its unpinned one went from release `…5f25884e2b` to
+  `…dc5e799c42`.
+- **Fix:** T014a. Each platform backup (format 2) holds every Component's
+  releases (`releases.json` in the host part). The restore keeps them in the
+  store (`restored_releases`), and after the resume each Component's
+  reconciler puts its own back, with their names, content and order
+  (`serendip.dev/created`), before its Deployments run. A pinned release
+  that doesn't exist, of a Component older than the backup, which the backup
+  didn't hold, reads `ReleaseNotRestored`, naming it, and the review lists
+  its Deployment (`missingReleases`). A backup of format 1 holds none: its
+  pinned Deployments wait that way.
+- **Left:** an unpinned Deployment still cuts a release from its Component
+  at its first deploy after the restore. That gets a new name only when the
+  new cluster's component type differs from the old one's (another Serendip
+  build), and its image is the same. The old releases are back beside it.
+  Each pinned release's image is rebuilt at its own commit (decision 11),
+  but three edges are left:
+  - A pinned Deployment still waits while the Component's own image is
+    rebuilt or lost, because a Deployment runs only once its Component
+    does.
+  - A release saved with no image (none recorded) isn't held for one: if
+    its image is gone, the pod says so when pulling.
+  - A Build that remade a pinned image is never the Component's own. If
+    the source later returns to that commit, one more build of it runs.
+- **Also:** a failed put shows on the Component (`EnsureFailed`), and a
+  platform that can't keep releases refuses them rather than drop them.
+  Marking them put isn't audited, as with RP-277.
+
+## RP-279 — Each platform backup reads and keeps every release in full
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-21 (spec 038 T014a).
+- **What:** before the stop, a platform backup lists every ComponentRelease
+  in the namespace and keeps the content of each that belongs to a
+  Component, in memory then in `releases.json`. Each release holds the
+  component type's spec (a few KiB), so dozens of Components with long
+  histories make a file of a few MiB. The restored store keeps the content
+  until each Component's are put back, then lets it go.
+- **Why accepted:** it runs once per backup, off the services' outage, and
+  it's bounded by the releases kept. The file is encrypted and checksummed
+  with the rest of the host part. A release holds a workload's plain
+  settings, never a Secret's value: spec 026's values stay in a cluster
+  Secret, and only its name reaches the platform's objects, in the binding.
+- **Trust:** a restore checks each release names its own Component, not that
+  its name matches its content. The file sits beside the store in the same
+  encrypted part, so whoever could change it could change the store.
+- **Revisit:** if releases pile up (no release is ever removed today), page
+  the list or keep only those a Deployment or its history names.
+
+## RP-280 — A replaced install trusts a vault whose mark is gone, and reads the mark before each write
+
+- **Kind:** risk and performance. **Status:** Accepted, 2026-12-21 (spec 038
+  T015, plan decision 7).
+- **What:** an install that held a vault's mark reads `platform/owner.json`
+  before each write there (an app's backup, restore or delete, a platform
+  backup or its delete, the vault's check). If the object is gone, it writes
+  as before, and its next platform backup writes the mark again. A
+  replaced install whose new owner's mark was deleted by hand would take the
+  vault back. Each guarded write costs one small GET; once another install's
+  mark is seen, the old install stops reading it. An app backup reads it
+  twice (before the app stops and before the copy), and a platform backup
+  once more on each pass while its parts get ready.
+- **Why accepted:** only someone with the vault's write keys can remove the
+  mark, and they can as easily delete the backups. Refusing on a missing mark
+  would stop every install whose mark was lost for any reason. The GET is
+  one request beside a backup's thousands. Caching a clean answer for a few
+  seconds would save little and widen the window for a write after a
+  takeover.
+- **Not guarded:** the search of a vault (spec 032), which lists snapshots
+  without a lock and writes nothing.
+- **Revisit:** if a vault is ever shared by intent, or a mark is found
+  missing in the field.
+
+## RP-281 — One recovery kit opens every Secret and every sign-in
+
+- **Kind:** security. **Status:** Accepted, 2026-12-22 (spec 038, open
+  question 3; plan "Risks").
+- **What:** the recovery kit holds the vault's store keys and its encryption
+  key. A platform backup holds OpenBao's data with its unseal key and root
+  token, and ThunderID's data with every password's hash and the signing
+  keys. Whoever has the kit and can reach the vault can read every Secret and
+  mint tokens that Serendip trusts.
+- **What holds it:** the kit is shown once, to an Owner at `/` who may also
+  read the vault's Secrets; Serendip keeps no copy or hash of it, only when
+  and for whom it was shown. The docs, the CLI and the console say to keep it
+  offline. Rotating a vault key makes the saved kit out of date
+  (`RecoveryKitOutOfDate`), though backups already made still open with the
+  old key.
+- **Why accepted:** a restore from the kit alone is the point (spec item 7).
+  Splitting it (Shamir shares, a second key holder) would make a one-person
+  install unrecoverable when the one person is the one who lost it.
+- **Revisit:** for installs with more than one administrator, or when a key
+  service outside the machine (KMS, TPM) is supported.
+
+## RP-282 — A services' stop that doesn't end locks people out
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-22 (spec 038 plan
+  decision 4, "Risks").
+- **What:** each platform backup scales OpenBao and ThunderID to zero. If
+  they don't come back, nobody can sign in and no Secret can be read or
+  written.
+- **What holds it:** a 2-minute limit, after which the backup fails and both
+  are started again; the stop recorded on the backup before it happens; and
+  every start of `serendipd` and reconcile pass starting them again when a
+  stop is left with no copy under way. Each was killed in T005 and T007: both
+  served again 40 to 50 s after a killed `serendipd` came back.
+- **Left:** while `serendipd` itself is down, nothing starts them (as
+  RP-245).
+- **Revisit:** if the services gain a safe online copy (ADR 0032's revisit),
+  or `serendipd` gets a standby (RP-171).
+
+## RP-283 — A platform backup's Secrets pass through a pod in the cluster
+
+- **Kind:** security. **Status:** Accepted, 2026-12-22 (spec 038 plan
+  decision 3, "Risks").
+- **What:** the `host` part (the store, OpenBao's unseal key and root token,
+  the admin password, the settings) is sent into a restic Job through the
+  Kubernetes API's `exec`, and OpenBao's and ThunderID's files are copied by
+  Jobs beside their volumes. For the minute or so of the upload, a cluster
+  admin could read them from the pod.
+- **What holds it:** they wait in a memory-backed volume, never on a node's
+  disk; the Jobs are removed after; no port is opened. A cluster admin can
+  already read OpenBao's volume and the admin password Secret.
+- **Revisit:** if Serendip ever gives cluster admin to someone it doesn't
+  trust with every Secret.
+
+## RP-284 — An old install that comes back keeps running its own cluster
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-22 (spec 038 plan
+  decision 7, "Risks").
+- **What:** an install replaced by a restore elsewhere stops writing to the
+  vault once it reads another install's mark (RP-280). Everything else goes
+  on: its cluster, its apps, its alerts and notifications, its agents'
+  channel. If it can't reach the vault, it doesn't learn it was replaced at
+  all, and two Serendips may notify about the same apps.
+- **What holds it:** the recovery procedure (`operations.md`, "Recovering from
+  a lost machine") says to keep the old machine off, or wipe it, before it
+  runs again. Its node credentials were revoked in the restored store, so its
+  machines can't join the new install.
+- **Why accepted:** stopping a whole install on a vault object it can't
+  always read would turn a network fault into an outage.
+- **Revisit:** if restores onto new hardware while the old machine may come
+  back become common.
+
+## RP-285 — What was removed after a platform backup comes back with it
+
+- **Kind:** security. **Status:** Accepted, 2026-12-22 (spec 038 item 9,
+  criterion 8; plan "Risks").
+- **What:** a restore puts back the state at the backup's time. A role
+  assignment removed, an API key or agent revoked, a person removed or a
+  Secret's value rotated after it is back as it was, until someone removes or
+  rotates it again.
+- **What holds it:** the restore starts paused, and the review gives the
+  backup's time and says to check these before resuming (criterion 8, live
+  in T013). A daily schedule keeps the window to a day.
+- **Why accepted:** Serendip can't list what it doesn't know: the changes
+  after the backup were lost with the machine.
+- **Revisit:** if the audit log is ever shipped off the machine, so a restore
+  could show what changed after its backup.
+
+## RP-286 — Versions are compared by store schema and backup format, with no release numbers
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-22 (spec 038 plan
+  decision 8, "Risks").
+- **What:** `serendipd restore` refuses a backup whose store schema or backup
+  format is newer than its own, or whose OpenBao or ThunderID version is
+  newer. Serendip has no release numbers yet, so two builds with the same
+  schema and format but different code are taken as the same version.
+- **What holds it:** a change the restored data depends on comes with a
+  migration or a new backup format; an older backup is brought up to date
+  (criterion 10, live in T012).
+- **Revisit:** when releases get tags and versions (after v1 GA).
+
+## RP-287 — A platform backup leaves out the cluster's datastore and the machine's own files
+
+- **Kind:** completeness. **Status:** Accepted, 2026-12-22 (spec 038 "Out",
+  open question 1).
+- **What:** the cluster is made again from Serendip's store, so anything made
+  in it by hand with `kubectl` or `helm` is lost, as are logs, metrics and
+  traces. On the machine, the kubeconfig and `serendipd`'s service unit aren't
+  restored; its settings come back as a file (`restored-settings.env`) that a
+  person puts in place, with the machine's own paths and addresses commented
+  out. Settings that span lines are left out of the file.
+- **Why accepted:** a datastore copy would bring back the old machines' names
+  and addresses and wouldn't restore onto other hardware. The unit file isn't
+  Serendip's to write.
+- **Revisit:** with spec 033's setup wizard, which could write the service's
+  settings itself.

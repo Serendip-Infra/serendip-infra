@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-20 (spec 032 merged; bug #572 fixed; spec 038 drafted)
+Last updated: 2026-12-22 (spec 038: all tasks done, PR #598 awaits the merge)
 
 ## Current phase
 
@@ -27,18 +27,36 @@ the PRD, its place in the order undecided.
 **Spec 032 merged** (PR #574, `868a210`, 2026-12-20, by `serendipinfra` with a
 merge commit; epic #73 and all 20 task issues closed).
 
-**Now** (the user, 2026-12-20): bug #572 is fixed on branch
-`fix-base-chart-recovery`, then the spec for **Serendip's own backup** (038)
-is drafted on `spec-038` and waits for the user's review, before plan.md. Bug
-#573 stays open.
+**Now: spec 038, Serendip's own backup,** on branch `spec-038` (epic #576,
+tasks #577 to #597): **all 21 tasks done; T020 closes it.** `verification.md`
+has criteria 1 to 18 PASS (14 by API tests). The whole diff was reviewed
+again (contract-guardian pass; go-reviewer found a second rebuild after a lost
+save, fixed). **PR #598** is open (as Yasindu007, `Closes #576`), CI green;
+the epic's body says DONE and every task issue is closed. **The merge waits
+for the user's permission** (memory). After the merge: shrink
+this to one line under "Done specs", and the next spec is 033 (Setup wizard,
+#74), which also takes the restore into the wizard (ADR 0032).
+
+T020's clean-up is done: T019's vault, policy, Secrets, assignments and kit
+are gone from the L480, and the forwarder, the Garage container `t038-garage`
+and the worktree `D:\t019\main` are removed. So the live checks in
+`specs/038-platform-backup/testdata/` that used Garage (T007 to T016) need a
+new S3 store to run again (`D:\t038\garage\garage.toml` is kept).
+
+**Flaky console tests:** under a full `vitest run` here one jsdom test fails
+per run, a different one each time (`platformbackup`, `costs`); each passes
+alone. Not yet an issue.
+
+Bug #572 is merged (PR #575). Bug #573 stays open.
 
 The dev build and the L480 don't have T019's fix to cost insights (RP-152),
 which has unit tests only. The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
 
-- The dev `serendipd` runs T018's build (`a4b3398`), console included
-  (2026-12-20). If `scripts/dev-up.ps1` fails right after the kind container
+- The dev `serendipd` runs spec 038's T010 build (restarted 2026-12-22 09:50 after T018's kind runs, PID 44060), and its store
+  is at migration 0016 (a copy from before is in
+  `~\.serendip-t018\before-0016`). If `scripts/dev-up.ps1` fails right after the kind container
   started, run it again: it stops if the API server doesn't answer yet.
   Its startup sweep removed
   the leftover assignment `01a26fe3…` (Approval `01a28c0e…`). The live
@@ -91,10 +109,12 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-20):** runs `spec-032`'s build (`e2db813`, sha256
-  `fae85e10…`, agent `50fc7493…`), alone on a one-member etcd. The store,
-  `serendipd` and agent from before are in
-  `~/old-serendip-2026-12-20-t018/`. T018's bed is gone.
+- **L480 state (2026-12-22):** runs `spec-038`'s build (`9451b0e`, sha256
+  `44121e16…`; agent `50fc7493…` from spec 032), alone on a one-member etcd.
+  Its store is at schema 17. The spec-032 build and store from before are in
+  `~/old-serendip-2026-12-22-t019/`, and older ones in
+  `~/old-serendip-2026-12-20-t018/`. T019's test vault and policy
+  are removed (`~/t019` keeps its script). T018's bed is gone.
   OpenBao serves TLS; the workload audit is off;
   the `secretfiles` package is removed (its two CRDs stay); T014's bed
   (Project t036l) is deleted. Backups: spec 037's binary and the store in
@@ -119,7 +139,7 @@ The L480 has the startup sweep since T018.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Storage (#73), **038 Serendip's own
-backup** (no epic yet), 033 Setup wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
+backup** (#576), 033 Setup wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.
 

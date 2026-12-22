@@ -81,6 +81,9 @@ type AlertStores struct {
 	// Volumes is read by backupHealth rules (spec 032), with or without
 	// the observability package. Nil refuses them.
 	Volumes store.Store[resource.VolumeSpec, resource.VolumeStatus]
+	// PlatformBackups answers how the platform's backups are doing, for
+	// platformBackupHealth rules (spec 038). Nil refuses them.
+	PlatformBackups func(context.Context) (PlatformBackupHealth, error)
 }
 
 // alertWriter serialises the evaluator's and delivery loop's writes to
@@ -425,6 +428,15 @@ func (e *AlertEvaluator) Tick(ctx context.Context) error {
 			local = append(local, js...)
 			continue
 		}
+		if r.Spec.Condition.PlatformBackupHealth != nil {
+			j, reason, msg := e.platformBackupJob(ctx, r)
+			if reason != "" {
+				e.setRule(ctx, r, true, "", resource.ConditionFalse, reason, msg, now)
+				continue
+			}
+			local = append(local, j)
+			continue
+		}
 		if r.Spec.Condition.BackupHealth != nil {
 			js, reason, msg, err := e.backupJobs(ctx, r)
 			if err != nil {
@@ -727,10 +739,31 @@ func (e *AlertEvaluator) backupJobs(ctx context.Context, r resource.AlertRule) (
 
 // readsOwnRecords reports whether r needs nothing but Serendip's records.
 func readsOwnRecords(r resource.AlertRule) bool {
-	return isNodeRule(r) || r.Spec.Condition.BackupHealth != nil
+	return r.Spec.Condition.PlatformWide() || r.Spec.Condition.BackupHealth != nil
 }
 
 func isNodeRule(r resource.AlertRule) bool { return r.Spec.Condition.NodeHealth != nil }
+
+// platformBackupJob is a platformBackupHealth rule's one job, its answer
+// already in: 1 while the platform's backups need attention, 0 while
+// they're good. Before the first good one there's no data, so nothing
+// fires on a new install. reason is set when nothing can be watched.
+func (e *AlertEvaluator) platformBackupJob(ctx context.Context, r resource.AlertRule) (j *evalJob, reason, msg string) {
+	if e.s.PlatformBackups == nil {
+		return nil, resource.ReasonConditionRefused, "this server makes no platform backups"
+	}
+	j = &evalJob{rule: r, fp: resource.AlertFingerprint(r.Metadata.ID, "", "")} // one per rule, naming nothing
+	h, err := e.s.PlatformBackups(ctx)
+	switch {
+	case err != nil:
+		j.err = err
+	case h.Status == resource.ConditionFalse:
+		j.value = ConditionValue{Value: 1, Current: 1}
+	case h.Status == resource.ConditionUnknown:
+		j.err = ErrNoData
+	}
+	return j, "", ""
+}
 
 // nodeLister reads the Node records at most once a tick, and only when a
 // nodeHealth rule asks. kept is false without a Node store.
@@ -900,7 +933,7 @@ func Threshold(c resource.AlertCondition) float64 {
 		return float64(c.TraceErrors.Above)
 	case c.NodeHealth != nil:
 		return float64(c.NodeHealth.ForMinutes)
-	case c.BackupHealth != nil:
+	case c.BackupHealth != nil, c.PlatformBackupHealth != nil:
 		return 0
 	}
 	return math.Inf(1)
@@ -1413,6 +1446,12 @@ func conditionDetail(c resource.AlertCondition, event string, current, threshold
 			return "Healthy again after " + lastedWords(lasted)
 		}
 		return fmt.Sprintf("Unhealthy for %s min (alerts after %d min)", num(current), c.NodeHealth.ForMinutes)
+	}
+	if c.PlatformBackupHealth != nil {
+		if event == resource.DeliveryEventResolved {
+			return "Platform backups good again after " + lastedWords(lasted)
+		}
+		return "The platform's backup failed, is overdue, or needs a person: GET /v1/availability says why"
 	}
 	if c.BackupHealth != nil {
 		if event == resource.DeliveryEventResolved {

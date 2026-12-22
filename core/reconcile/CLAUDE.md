@@ -25,6 +25,22 @@
     runs on the collector's, through `CostCollector.OnApplied`, after
     each hour closes (RP-163). A new loop needs a measured reason, and a
     hook on an existing one is preferred.
+  - A platform backup (`platformbackup.go`, spec 038 plan decision 4) runs
+    from the stop to its last upload in one goroutine, one backup at a time.
+    The Secrets and sign-in services are down meanwhile, so waiting for the
+    next reconcile would lengthen the outage. `Close` ends it, starts the
+    services and waits, before the store closes. A backup found in `Copying`
+    or `Uploading` with no goroutine was cut short, and fails.
+- After a restore Serendip is paused (`pause.go`, spec 038 plan decision 9):
+  `serendipd` starts the engine, the ops loops, the networking loop, the
+  built-in runner and the agent channel only once `Pause.Resumed` closes.
+  The platform services' setup and repairs run while paused (they act on
+  the platform's own components, never an app's). A new loop that acts on
+  apps, sends, or writes the store waits for the resume too.
+  After the resume (T014): a Volume's choice is only noted
+  (`Status.Resume`); `resumeStep` carries it out once it has seen the
+  storage is gone, and keeps storage that came back. A source Component's
+  apps wait on `RestoredImages` until its image is found or built again.
 - Reuse `core/graph.ResourceRef` (Kind, ID) as the kind-agnostic resource
   identifier — do not invent a second one.
 - No vendor product names in identifiers/comments-as-behavior (constitution

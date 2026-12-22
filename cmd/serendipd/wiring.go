@@ -53,8 +53,11 @@ const defaultReensureInterval = 5 * time.Minute
 // providers up.
 type kubeWiring struct {
 	// client and deployments are what backups run on (spec 032).
-	client           *kubernetes.Client
-	deployments      reconcile.DeploymentProvider
+	client      *kubernetes.Client
+	deployments reconcile.DeploymentProvider
+	// platform is the application platform, whose releases a platform
+	// backup saves (spec 038).
+	platform         reconcile.ReleaseKeeper
 	volumes          *reconcile.VolumeReconciler
 	secretReconciler *reconcile.SecretReconciler
 	// secrets is the Secrets capability's handle, for its encryption at
@@ -468,6 +471,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	// A backup's run goes with its record (spec 032). Removing one reaches
 	// the cluster only, so it needs no way to the vault.
 	cleaners[resource.KindRecoveryPoint] = reconcile.BackupCleanup(restic.NewRunner(client))
+	cleaners[resource.KindPlatformRecoveryPoint] = reconcile.PlatformBackupCleanup(restic.NewRunner(client))
 	// The observability package's removal takes the trace collector with
 	// it, and holds tracing's installs off meanwhile.
 	obsRemoving := new(atomic.Bool)
@@ -490,7 +494,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, deployments: deployments, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
+	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }
@@ -665,7 +669,13 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 	apps := sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication).SetBus(bus)
 	components := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent).SetBus(bus)
 	engine.Register(resource.KindApplication, reconcile.NewApplicationReconciler(apps, platform), lister(apps, resource.KindApplication))
-	componentReconciler := reconcile.NewComponentReconciler(components, apps, platform)
+	// Spec 038: after a restore, a source Component's apps wait for its
+	// image, which is built again if it didn't come back.
+	restoredImages := reconcile.NewRestoredImages(sqlite.RestoredImages{DB: db})
+	// Its releases come back from the backup before its apps run.
+	restoredReleases := reconcile.NewRestoredReleases(sqlite.RestoredReleases{DB: db})
+	componentReconciler := reconcile.NewComponentReconciler(components, apps, platform).UseRestoredImages(restoredImages).
+		UseRestoredReleases(restoredReleases)
 	engine.Register(resource.KindComponent, componentReconciler, lister(components, resource.KindComponent))
 	// Spec 022: source Components' images come from Builds, whose
 	// credentials are read through the Secrets capability.
@@ -684,7 +694,8 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		// Spec 032: it starts an app again after the backup that stopped it.
 		UseBackups(sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint), time.Now).
 		// Spec 036: secret files need the secret-files package.
-		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)))
+		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance))).
+		UseRestoredImages(restoredImages).UseRestoredReleases(restoredReleases)
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
 		// Spec 036: a value that moved without a write through Serendip,

@@ -470,6 +470,33 @@ connection. (Azure lets Contributor create vaults: Serendip is stricter.)
 A `RecoveryPoint` has no create or update route of its own. What a policy
 may do is checked when it's saved, not at each run (RP-247).
 
+## Platform backups (spec 038)
+
+`api/platformbackups.go`, `api/platformrestore.go`; plan decision 12. A
+platform backup holds every Secret and every person's password, so only an
+Owner at `/` sets one up, runs it, deletes one or restores, and only a person.
+All are decided at `/`. Contributor's `NotActions` hold back the writes,
+deletes and actions of `serendip/platformbackups/*`, but not the reads. An AI
+assistant reads the status and nothing else: the rest is refused (403, not
+sent for approval), and every refusal is audited.
+
+| Route | Action |
+|---|---|
+| `GET /v1/platformbackup/policy`, `GET /v1/platformbackup/backups`, `…/{id}` | `serendip/platformbackups/policy/read`, `…/recoverypoints/read` (Reader) |
+| `PUT /v1/platformbackup/policy` | `…/policy/write`: Owner, a person only |
+| `DELETE /v1/platformbackup/policy` | `…/policy/delete`: Owner, a person only, with an Approval. The backups stay |
+| `POST …/policy/kit` | `…/policy/createKit/action`: Owner, a person only, plus `serendip/backupvaults/read` at the vault and `serendip/secrets/value/read` at each of its three Secrets. The kit is in this answer only |
+| `POST …/policy/confirmkit` | `…/policy/confirmKit/action`: Owner, a person only |
+| `POST /v1/platformbackup/backups` | `…/recoverypoints/write`: Owner, a person only. The services' stop is an Approval decided by policy |
+| `DELETE /v1/platformbackup/backups/{id}` | `…/recoverypoints/delete`: Owner, a person only, with an Approval. It deletes the backup from the vault too |
+| `GET /v1/platform/restore` | `…/restore/read` (Reader at `/`; on MCP too) |
+| `POST /v1/platform/restore/approvals/{id}/cancel` | `…/restore/cancelApproval/action`: Owner, a person only |
+| `POST /v1/platform/restore/resume` | `…/restore/resume/action`: Owner, a person only, with the review's version |
+
+**Paused after a restore,** every route but reads and the two restore routes
+answers 409 `urn:serendip:problem:paused`, audited, whoever asks
+(`api/platformrestore.go`, `pauseGate`).
+
 ## Workload identities (spec 036)
 
 A Deployment with its identity on is a `workload` principal
@@ -655,6 +682,12 @@ and a request that waits is `needsApproval: …`.
   - It needs host access to the store file, never the API.
   - It's audited with interface `break-glass` and prints a warning.
   - A running `serendipd` applies it within 30 s.
+- **Restore** (spec 038, ADR 0032): `serendipd restore --kit <file>` puts a
+  platform backup onto a new, empty Serendip. Like break-glass, access to the
+  machine and the kit is the permission; it has no API form until spec 033.
+  It's audited in the restored audit log (interface `restore`, actor `restore:<the
+  machine's user>`). Role assignments come back as they were at the backup's
+  time, including ones removed since: the review says so (RP-285).
 
 ## The console
 

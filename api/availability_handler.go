@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"slices"
@@ -20,6 +21,15 @@ import (
 type AvailabilityHandler struct {
 	nodes   store.Store[resource.NodeSpec, resource.NodeStatus]
 	cluster NodeCluster
+	// platformBackup is how Serendip's own backups are doing (spec 038);
+	// nil leaves it out.
+	platformBackup func(context.Context) (reconcile.PlatformBackupHealth, error)
+}
+
+// WithPlatformBackupHealth says how the platform's backups are doing, in
+// GET /v1/availability (spec 038 plan decision 12).
+func WithPlatformBackupHealth(f func(context.Context) (reconcile.PlatformBackupHealth, error)) ServerOption {
+	return func(o *serverOptions) { o.platformBackupHealth = f }
 }
 
 func (h *AvailabilityHandler) Register(mux Mux) {
@@ -29,7 +39,10 @@ func (h *AvailabilityHandler) Register(mux Mux) {
 // availabilityAnswer is the report, plus what couldn't be read for it.
 type availabilityAnswer struct {
 	topology.AvailabilityReport
-	Unknown []string `json:"unknown,omitempty"`
+	// PlatformBackup is how Serendip's own backups are doing: "never
+	// backed up" until the first good one.
+	PlatformBackup *reconcile.PlatformBackupHealth `json:"platformBackup,omitempty"`
+	Unknown        []string                        `json:"unknown,omitempty"`
 }
 
 func (h *AvailabilityHandler) get(w http.ResponseWriter, r *http.Request) {
@@ -58,5 +71,15 @@ func (h *AvailabilityHandler) get(w http.ResponseWriter, r *http.Request) {
 		unknown = append(unknown, topology.LayerWorkloads)
 	}
 	in.ComponentsUnknown = slices.Contains(unknown, topology.LayerWorkloads)
-	writeJSON(w, http.StatusOK, availabilityAnswer{AvailabilityReport: topology.Availability(in), Unknown: unknown})
+	answer := availabilityAnswer{AvailabilityReport: topology.Availability(in)}
+	if h.platformBackup != nil {
+		if b, err := h.platformBackup(ctx); err != nil {
+			log.Printf("api: availability: platform backup (request %s): %v", reqID, err)
+			unknown = append(unknown, "platformBackup")
+		} else {
+			answer.PlatformBackup = &b
+		}
+	}
+	answer.Unknown = unknown
+	writeJSON(w, http.StatusOK, answer)
 }

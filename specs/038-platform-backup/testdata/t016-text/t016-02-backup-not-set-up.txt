@@ -1,0 +1,43 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Platform
+Serendip's own backup
+Never backed up: there's no platform backup policy
+
+Updated now
+
+Everything Serendip needs to come back on a new machine: its store, the Secrets' values, the people who sign in and their roles. Apps' volumes have their own backups, under Volumes.
+
+Whoever holds the vault's files and the recovery kit can read every Secret. Keep the kit where only the platform's Owners can reach it.
+
+Never backed up.
+
+Schedule
+
+Not set up: nothing backs Serendip up. If this machine is lost, its people, roles and Secrets are lost with it.
+
+Set up platform backups
+Backups
+No platform backups
+
+Once the recovery kit is saved, one can be made now or on the schedule.
+
+Same request through the API

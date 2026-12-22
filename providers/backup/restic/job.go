@@ -84,9 +84,12 @@ func labelled(key, value string) string {
 	return "?labelSelector=" + url.QueryEscape(key+"="+value)
 }
 
-// repository is a volume's own, so clean-up of one never blocks another.
-func repository(a reconcile.BackupAccess, volumeID string) string {
-	path := strings.TrimPrefix(a.Prefix+"/volumes/"+volumeID, "/")
+// volumeFolder is a volume's own repository, so clean-up of one never
+// blocks another. With no volume it's the folder of them all.
+func volumeFolder(volumeID string) string { return "volumes/" + volumeID }
+
+func repository(a reconcile.BackupAccess, folder string) string {
+	path := strings.TrimPrefix(a.Prefix+"/"+folder, "/")
 	return "s3:" + strings.TrimSuffix(a.Endpoint, "/") + "/" + a.Bucket + "/" + path
 }
 
@@ -109,7 +112,7 @@ func (p *Provider) StartBackup(ctx context.Context, a reconcile.BackupAccess, ru
 	}
 	meta := kubernetes.ObjectMeta{Name: name, Namespace: run.Place,
 		Labels: map[string]string{"app.kubernetes.io/managed-by": "serendip", runLabel: run.ID, volumeLabel: run.VolumeID}}
-	if err := p.applyAccess(ctx, a, meta, run.VolumeID); err != nil {
+	if err := p.applyAccess(ctx, a, meta, volumeFolder(run.VolumeID)); err != nil {
 		return err
 	}
 	about, err := aboutTag(run.About)
@@ -172,15 +175,15 @@ func (p *Provider) userNode(ctx context.Context, place, claim string) (string, e
 	return "", nil
 }
 
-// applyAccess writes the Secret a Job reaches volumeID's repository with.
+// applyAccess writes the Secret a Job reaches folder's repository with.
 // It has the Job's name and labels.
-func (p *Provider) applyAccess(ctx context.Context, a reconcile.BackupAccess, meta kubernetes.ObjectMeta, volumeID string) error {
+func (p *Provider) applyAccess(ctx context.Context, a reconcile.BackupAccess, meta kubernetes.ObjectMeta, folder string) error {
 	values := map[string][]byte{
 		"AWS_ACCESS_KEY_ID":     []byte(a.AccessKey),
 		"AWS_SECRET_ACCESS_KEY": []byte(a.SecretKey),
 		"AWS_DEFAULT_REGION":    []byte(regionOf(a)),
 		"RESTIC_PASSWORD":       []byte(a.EncryptionKey),
-		"RESTIC_REPOSITORY":     []byte(repository(a, volumeID)),
+		"RESTIC_REPOSITORY":     []byte(repository(a, folder)),
 	}
 	if a.CACertificate != "" {
 		values["ca.crt"] = []byte(a.CACertificate)
@@ -261,8 +264,7 @@ func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, about, node stri
 		}},
 	}
 	if node != "" {
-		pod["affinity"] = object{"nodeAffinity": object{"requiredDuringSchedulingIgnoredDuringExecution": object{
-			"nodeSelectorTerms": []object{{"matchFields": []object{{"key": "metadata.name", "operator": "In", "values": []string{node}}}}}}}}
+		pod["affinity"] = onNode(node)
 	}
 	return object{
 		// Never tried again by the cluster: Serendip decides that.
@@ -271,6 +273,11 @@ func jobSpec(a reconcile.BackupAccess, run reconcile.BackupRun, about, node stri
 		"ttlSecondsAfterFinished": int64(keptFor / time.Second),
 		"template":                object{"metadata": object{"labels": labels}, "spec": pod},
 	}
+}
+
+func onNode(node string) object {
+	return object{"nodeAffinity": object{"requiredDuringSchedulingIgnoredDuringExecution": object{
+		"nodeSelectorTerms": []object{{"matchFields": []object{{"key": "metadata.name", "operator": "In", "values": []string{node}}}}}}}}
 }
 
 type terminated struct {

@@ -136,6 +136,7 @@ type restoreWorld struct {
 	point    resource.RecoveryPoint
 	vr       *reconcile.VolumeReconciler
 	ar       *reconcile.ApprovalReconciler
+	guard    *reconcile.VaultGuard
 }
 
 func newRestoreWorld(t *testing.T) *restoreWorld {
@@ -163,7 +164,7 @@ func (w *restoreWorld) process(f *fuse) {
 	volumes := fusedStore[resource.VolumeSpec, resource.VolumeStatus]{w.volumes, f}
 	policies := sqlite.NewStore[resource.BackupPolicySpec, resource.BackupPolicyStatus](w.db, resource.KindBackupPolicy)
 	w.vr = reconcile.NewVolumeReconciler(volumes, w.disks).UseApps(w.components, w.envs, w.platform).UseBackups(w.points, policies, clock).
-		UseRestores(reconcile.VaultAccess{Vaults: w.vaults, Secrets: w.secrets, Read: read}, w.runner, func(graph.ResourceRef) {})
+		UseRestores(reconcile.VaultAccess{Vaults: w.vaults, Secrets: w.secrets, Read: read, Guard: w.guard}, w.runner, func(graph.ResourceRef) {})
 	w.dr = reconcile.NewDeploymentReconciler(fusedStore[resource.DeploymentSpec, resource.DeploymentStatus]{w.deploys, f}, w.envs, w.components, w.apps, w.platform).
 		UseVolumes(volumes).UseBackups(w.points, clock)
 	w.ar = reconcile.NewApprovalReconciler(w.approvals, nil, nil, nil, clock).WithNodeVerbs(reconcile.NodeVerbs{
@@ -286,6 +287,13 @@ func TestRestore_FailureKeepsTheOldData(t *testing.T) {
 		"never starts":  {func(w *restoreWorld) { w.runner.held = true }, reconcile.ReasonBackupNotStarted},
 		"backup gone":   {func(w *restoreWorld) { w.point.Metadata.ID = "" }, reconcile.ReasonBackupMissing},
 		"vault unknown": {func(w *restoreWorld) { w.setVault(false) }, reconcile.ReasonVaultNotReady},
+		// A restore locks the vault's repository: a write (spec 038 T015).
+		"taken over": {func(w *restoreWorld) {
+			var m *fakeMarker
+			m, w.guard, _ = guard(w.t, w.backupWorld, true)
+			m.mark = "another"
+			w.process(&fuse{})
+		}, reconcile.ReasonTakenOver},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newRestoreWorld(t)

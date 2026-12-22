@@ -27,7 +27,7 @@ export function StatusText({ kind, children }: { kind: StatusKind; children: str
 
 // Reasons the reconcilers set (core/reconcile/application.go). Anything else
 // is shown as-is with an "unknown" treatment rather than guessed at.
-const progressReasons = new Set(["Progressing", "Pending", "WaitingForApplication", "WaitingForComponent", "ProviderNotReady", "VolumesPending", "StoppedForBackup", "StartingAfterBackup"]);
+const progressReasons = new Set(["Progressing", "Pending", "WaitingForApplication", "WaitingForComponent", "ProviderNotReady", "VolumesPending", "StoppedForBackup", "StartingAfterBackup", "RestoredFrom"]);
 const errorReasons = new Set(["DeployFailed", "Unsupported", "InvalidSpec", "EnsureFailed", "RouteRejected"]);
 
 export function conditionKind(c: Condition | undefined): StatusKind {
@@ -52,6 +52,8 @@ export function ReadyStatus({ conditions }: { conditions: Condition[] | undefine
       ? "Ready"
       : ready.reason === "StoppedForBackup"
         ? "Stopped for a backup"
+      : ready.reason === "RestoredFrom"
+        ? "Restored, not running yet"
       : kind === "progress"
         ? "In progress"
         : kind === "error"

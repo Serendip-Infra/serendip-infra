@@ -21,7 +21,8 @@ import (
 // placement exactly.
 type Provider struct {
 	client *Client
-	// cluster, when set (WithCluster), is read by EncryptionAtRest.
+	// cluster, when set (WithCluster), is read by EncryptionAtRest, and
+	// used to stop and start OpenBao for a platform backup (state.go).
 	cluster *kubernetes.Client
 	// unseal, when set (WithUnseal), unseals OpenBao again after its pod
 	// restarts.

@@ -66,6 +66,9 @@ var (
 	// uuidRE is what a volume's folder and a backup's ID look like. They go
 	// into a shell script's word list.
 	uuidRE = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+	// installRE is what an install's ID looks like (sqlite.InstanceID). It
+	// goes into the repository's path.
+	installRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 )
 
 func searchName(id string) string { return "search-" + id }
@@ -136,7 +139,7 @@ func (p *Provider) StartSearch(ctx context.Context, a reconcile.BackupAccess, id
 		return 0, fmt.Errorf("restic: read the search's Job: %w", err)
 	}
 	// With no volume the Secret's repository is the folder of them all.
-	return skipped, p.startOwn(ctx, a, name, "", "search", searchScript, id,
+	return skipped, p.startOwn(ctx, a, name, volumeFolder(""), "search", searchScript, id,
 		[]object{{"name": "SERENDIP_VOLUMES", "value": strings.Join(volumes, " ")}}, map[string]string{searchLabel: id})
 }
 

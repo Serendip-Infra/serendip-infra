@@ -1,0 +1,35 @@
+06:59:29 == phase vault
+06:59:31 PASS the access key's value is written 200
+06:59:31 PASS the secret key's value is written 200
+06:59:32 $ serendip backup vault create-key -> 0 (its output isn't logged)
+06:59:32 $ serendip backup vault confirm-key 01a29c8c-53bb-7ec8-b73d-872e95436de5 --lastCharacters <the key's last characters> -> 0
+06:59:32 PASS the vault is Ready and its key confirmed 01a29c8c-53bb-7ec8-b73d-872e95436de5
+06:59:32 failed: nothing
+06:59:46 == phase policy
+06:59:46 $ serendip platform-backup policy set --policy @/home/serendip/t019/policy.json -> 0
+06:59:46 $ serendip platform-backup kit create -> 0; the kit is in /home/serendip/t019/kit.txt (0600, 17 lines, not logged)
+06:59:46 $ serendip platform-backup kit confirm --lastCharacters <the kit's check code> -> 0
+06:59:46 the policy: {"schedule": {"frequency": "daily", "at": "03:00", "timeZone": "UTC"}, "keep": 7, "enabled": false} Ready: Disabled
+06:59:46 failed: nothing
+06:59:49 == phase backup
+06:59:59 $ serendip platform-backup run --json -> 0
+07:01:00 PASS the platform backup succeeds every part is in the vault
+07:01:01 availability's platformBackup: Unknown NoSchedule (the schedule is off, so NoSchedule is right)
+07:01:01 asked to settled: 51.2 s; started 2026-12-22T07:00:00.240128474Z, finished 2026-12-22T07:00:48.346168394Z
+07:01:01 added to the vault: 17.4 MiB
+07:01:01 the stop (serendipd's record): {"approval": "01a29c8c-ece4-7473-b28c-f993d5bcaff7", "since": "2026-12-22T07:00:11.108142884Z", "deadline": "2026-12-22T07:02:11.108142884Z", "startedAgainAt": "2026-12-22T07:00:20.987166512Z"}
+07:01:01 part: {"part": "secrets", "snapshot": "95b9e5814aa9087962a97f5b35c238f4a87d9ea2028c4ee7c31848c6fe1d4e72", "sizeBytes": 46153, "files": 7}
+07:01:01 part: {"part": "identity", "snapshot": "ad45566b00c6a45b94f36a9a490b88fb73c05fd16cc337f7472ccdc4825cf8fb", "sizeBytes": 41334218, "files": 21}
+07:01:01 part: {"part": "host", "snapshot": "e0f92d01413fbfbecb6c67970df0799070ba25c491ab139ba6cc99112f394017", "sizeBytes": 63503017, "files": 6}
+07:01:01 versions: {"format": 2, "storeSchema": 17, "secrets": "2.7.1", "identity": "1.0.1"}
+07:01:01 sign-in was away: 07:00:11.2 to 07:00:21.2 (10.0 s)
+07:01:01 Secrets (a value read) was away: 07:00:11.2 to 07:00:21.2 (10.0 s)
+07:01:01 PASS the app answered throughout (143 probes) []
+07:01:01 serendipd's RSS during the run: min 40.9, max 52.3 MiB
+07:01:01 pod serendip-backups/platform-host-01a29c8c-c0d8-78ef-8f31-5d3afc6cef86-n69q4: processes' own memory at most 175.2 MiB, the pod's peak (page cache included) 278 MiB
+07:01:01 pod serendip-identity/platform-identity-01a29c8c-c0d8-78ef-8f31-5d3afc6cef86-59nxr: processes' own memory at most 117.5 MiB, the pod's peak (page cache included) 221 MiB
+07:01:01 pod serendip-system/platform-secrets-01a29c8c-c0d8-78ef-8f31-5d3afc6cef86-96jzs: processes' own memory at most 38.1 MiB, the pod's peak (page cache included) 51 MiB
+07:01:01 pods before the run that are gone or restarted since: 2 (OpenBao's and ThunderID's are expected)
+07:01:01    2bf6a031-e62a-4bec-af34-c9cc3f3ae2d6 1 (gone)
+07:01:01    80055367-64fb-437e-a674-a96c54dfbe95 2 (gone)
+07:01:01 failed: nothing

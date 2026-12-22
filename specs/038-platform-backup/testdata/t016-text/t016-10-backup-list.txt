@@ -1,0 +1,62 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Platform
+Serendip's own backup
+Backed up
+
+Updated now
+
+Everything Serendip needs to come back on a new machine: its store, the Secrets' values, the people who sign in and their roles. Apps' volumes have their own backups, under Volumes.
+
+Whoever holds the vault's files and the recovery kit can read every Secret. Keep the kit where only the platform's Owners can reach it.
+
+Last good backup: 12/22/2026, 8:11:53 AM (now). Next: 12/22/2026, 8:30:00 AM (in 17 min.).
+
+Schedule
+Schedule
+Every day at 03:00 (UTC)
+Next run
+12/22/2026, 8:30:00 AM (in 17 min.)
+Keeps
+The newest 7 scheduled backups. Ones made by hand stay
+Backup vault
+t016-125e1f
+Saved by
+admin
+Type	Status	Reason	Message	Since
+Ready	
+Unknown	NeverBackedUp	never backed up	1 min. ago
+Change schedule
+Delete policy
+Recovery kit
+Saved
+
+A short text with all a restore needs: where the vault is, its credentials and its encryption key. On a new machine, serendipd restore --kit reads it, and nothing else. It's shown once, so no platform backup runs until you confirm you saved it.
+
+admin confirmed on 12/22/2026, 8:11:45 AM that the kit is saved outside this cluster.
+
+Make it again
+Backups
+Back up now
+Backup	Status	Taken	Size	Sign-in and Secrets stopped	Made by
+platform-20261222-024153	
+Good	now	76.4 MiB	12 s	admin
+Same request through the API

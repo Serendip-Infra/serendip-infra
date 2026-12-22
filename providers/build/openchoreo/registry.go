@@ -3,9 +3,13 @@ package openchoreo
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
+	"slices"
+	"strings"
 
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
@@ -196,4 +200,44 @@ func registryPortHolder(ctx context.Context, client *kubernetes.Client) (string,
 		}
 	}
 	return "", nil
+}
+
+var _ reconcile.ImageChecker = (*Builds)(nil)
+
+// ImageExists asks the package's registry, through the API server's
+// service proxy, whether image is there (spec 038: after a restore the
+// registry may be a new, empty one). An image that isn't the registry's
+// never lived in the cluster, so it can't have been lost: it's there.
+func (p *Builds) ImageExists(ctx context.Context, image string) (bool, error) {
+	ref, ok := strings.CutPrefix(image, pullRegistry+"/")
+	if !ok {
+		return true, nil
+	}
+	slash := strings.LastIndexByte(ref, '/')
+	colon := strings.LastIndexByte(ref, ':')
+	if colon < slash || colon == len(ref)-1 || strings.Contains(ref, "@") {
+		return false, fmt.Errorf("image %q: no tag to look for", image)
+	}
+	repo, tag := ref[:colon], ref[colon+1:]
+	base := kubernetes.ServiceProxyPath(BuildsNamespace, registryServiceName, registryPort)
+	// The registry answers first, so a 404 below is its own, not a
+	// missing Service's.
+	if _, err := p.client.GetRaw(ctx, base+"/v2/"); err != nil {
+		// Usual while it starts: the caller waits quietly and asks again.
+		return false, fmt.Errorf("%w: the registry doesn't answer: %v", reconcile.ErrProviderNotReady, err)
+	}
+	raw, err := p.client.GetRaw(ctx, base+"/v2/"+repo+"/tags/list")
+	if errors.Is(err, kubernetes.ErrNotFound) {
+		return false, nil // no image of the repository at all
+	}
+	if err != nil {
+		return false, fmt.Errorf("list the registry's tags of %s: %w", repo, err)
+	}
+	var tags struct {
+		Tags []string `json:"tags"`
+	}
+	if err := json.Unmarshal(raw, &tags); err != nil {
+		return false, fmt.Errorf("decode the registry's tags of %s: %w", repo, err)
+	}
+	return slices.Contains(tags.Tags, tag), nil
 }

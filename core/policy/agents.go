@@ -39,8 +39,14 @@ var accessManagementActions = []string{
 // Project's people backups that may come from another. A backup policy is
 // saved by a person too: keeping fewer deletes backups with no one asked,
 // and its schedule may stop the app.
+//
+// Serendip's own backups are a person's alone, but for reading them (spec
+// 038 item 13): one holds every Secret, the kit shows the keys to it, and
+// making one locks people out for a few seconds.
 var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
-	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite}
+	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite,
+	ActionPlatformBackupPolicyWrite, ActionPlatformBackupPolicyDelete, ActionPlatformBackupCreateKit, ActionPlatformBackupConfirmKit,
+	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {

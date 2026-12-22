@@ -116,6 +116,10 @@ func (r *VolumeReconciler) UseApps(
 // status.claim records it, storage that goes missing is reported and never
 // made again, since an empty one in its place would look like the data.
 func (r *VolumeReconciler) reconcileApp(ctx context.Context, vol resource.Volume) error {
+	vol, err := r.resumeStep(ctx, vol)
+	if err != nil {
+		return err
+	}
 	vol, again, err := r.restoreStep(ctx, vol)
 	if err != nil {
 		return err
@@ -139,6 +143,12 @@ func (r *VolumeReconciler) claimPass(ctx context.Context, vol resource.Volume) e
 	place, err := r.place(ctx, vol)
 	if err != nil {
 		return r.claimFailed(ctx, vol, err)
+	}
+	if place == "" && vol.Status.Claim != "" {
+		// Its storage was made there, and a place is kept while it holds
+		// any: with the place, the storage is gone (after a platform
+		// restore, it stayed with the old cluster).
+		return r.setClaim(ctx, vol, ClaimState{Reason: ReasonDataMissing, Message: "the storage is gone from the cluster, with any data in it; restore a backup, or delete the Volume to start empty"})
 	}
 	if place == "" {
 		st := ClaimState{Reason: ReasonPending, Message: "the app's Environment isn't on the platform yet"}

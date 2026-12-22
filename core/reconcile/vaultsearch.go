@@ -99,6 +99,8 @@ func (r *BackupVaultReconciler) searchStep(ctx context.Context, vaultID string) 
 		_, err = r.vaults.Update(ctx, v)
 		return err
 	}
+	// read, not write: a search lists snapshots without a lock and writes
+	// nothing, so an install that was replaced may still search (RP-280).
 	a, reason, message, err := VaultAccess{Vaults: r.vaults, Secrets: r.secrets, Read: r.read}.read(ctx, vaultID)
 	if errors.Is(err, ErrProviderNotReady) {
 		return RequeueAfter{}

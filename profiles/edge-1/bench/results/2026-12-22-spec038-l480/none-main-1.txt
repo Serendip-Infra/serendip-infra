@@ -1,0 +1,3 @@
+platform tables: []
+PlatformBackupPolicy 0
+PlatformRecoveryPoint 0

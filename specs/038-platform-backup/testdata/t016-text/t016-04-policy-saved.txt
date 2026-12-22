@@ -1,0 +1,62 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Platform
+Serendip's own backup
+Nobody has confirmed they saved the recovery kit, and no platform backup runs before that
+
+Updated now
+
+Everything Serendip needs to come back on a new machine: its store, the Secrets' values, the people who sign in and their roles. Apps' volumes have their own backups, under Volumes.
+
+Whoever holds the vault's files and the recovery kit can read every Secret. Keep the kit where only the platform's Owners can reach it.
+
+Never backed up. Next: 12/22/2026, 8:30:00 AM (in 18 min.).
+
+Schedule
+Schedule
+Every day at 03:00 (UTC)
+Next run
+12/22/2026, 8:30:00 AM (in 18 min.)
+Keeps
+The newest 7 scheduled backups. Ones made by hand stay
+Backup vault
+t016-125e1f
+Saved by
+admin
+Type	Status	Reason	Message	Since
+Ready	
+False	RecoveryKitNotSaved	nobody has confirmed they saved the recovery kit, and no platform backup runs before that	now
+Change schedule
+Delete policy
+Recovery kit
+Not made yet
+
+A short text with all a restore needs: where the vault is, its credentials and its encryption key. On a new machine, serendipd restore --kit reads it, and nothing else. It's shown once, so no platform backup runs until you confirm you saved it.
+
+Make recovery kit
+Backups
+Back up now
+Confirm the recovery kit is saved first: without it, a backup can't be restored.
+No platform backups
+
+Once the recovery kit is saved, one can be made now or on the schedule.
+
+Same request through the API

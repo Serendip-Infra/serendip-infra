@@ -1,0 +1,19 @@
+23:15:45 delete vol-app's deployment: 0 Recorded as approval 01a299b5-9bb0-7958-9300-e1136fa6cd9c.
+23:15:45 delete vol-other's deployment: 0 Recorded as approval 01a299b5-9bce-7978-9b04-f096f2c44492.
+23:15:45 delete the Project: 0 Done.
+Recorded as approval 01a299b5-9c25-7a95-b6cf-71af7cce5055.
+23:15:45 $ serendip platform-backup policy delete -> 0
+23:15:45     Done.
+23:15:45     Recorded as approval 01a299b5-9c7e-7b50-90a2-f0b6613b1fab.
+23:15:45 $ serendip platform-backup delete 01a2997d-99ef-7ede-8060-48455e7da1ba -> 0
+23:15:45     Done.
+23:15:45     Recorded as approval 01a299b5-9cb6-7dfb-83ad-380c53641189.
+23:15:45 $ serendip platform-backup delete 01a29984-77c9-7eae-b24a-a7e53c3804f4 -> 0
+23:15:45     Done.
+23:15:45     Recorded as approval 01a299b5-9cd2-7220-aba9-0590a263ece2.
+23:15:45 delete the vault: 6 serendip: resource in use: store: resource is in use: 2 backups are still being deleted from the vault; try again when that's done
+23:16:01 delete the vault: 0 Done.
+Recorded as approval 01a299b5-d7bf-7429-ad6a-bed3a31b45ef.
+23:31:34 PASS no platform object of the run is left on the dev cluster  []
+23:31:34 FAIL no volume of the run is left on the dev cluster  ['data-openobserve-0', 'observer-alerts-data', 'openchoreo-observability-prometheus', 'serendip-registry', 'thunderid-certs-pvc', 'thunderid-database-pvc', 'thunderid-secrets-pvc', 'llama-models', 'openbao-data']
+23:31:34 FAILED: ['no volume of the run is left on the dev cluster']

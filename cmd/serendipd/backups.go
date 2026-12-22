@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/event"
+	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -13,12 +14,12 @@ import (
 )
 
 // registerBackups wires the backup vaults, the backups, their policies and
-// restores
-// (spec 032). The vaults' checks share the notifications' address check,
+// restores (spec 032), and the backups of Serendip itself. The vaults' checks share the notifications' address check,
 // which keeps the cluster's own ranges current, and their Secret reader.
-// It returns the clean-up that deletes a backup from its vault. Must run
-// before engine.Run.
-func registerBackups(db *sql.DB, bus event.Bus, engine *reconcile.Engine, alerts *alerting, kube *kubeWiring) reconcile.CleanupFunc {
+// It returns the clean-ups that delete a backup, and a platform backup,
+// from the vault when its record is deleted on purpose, and the platform's
+// backups. Must run before engine.Run.
+func registerBackups(db *sql.DB, dbPath string, bus event.Bus, engine *reconcile.Engine, alerts *alerting, kube *kubeWiring) (forget, forgetPlatform reconcile.CleanupFunc, _ *reconcile.PlatformRecoveryPointReconciler) {
 	provider := restic.NewProvider(alerts.client).WithCluster(kube.client)
 	read := reconcile.SecretStrings(alerts.secrets)
 	vaults := sqlite.NewStore[resource.BackupVaultSpec, resource.BackupVaultStatus](db, resource.KindBackupVault).SetBus(bus)
@@ -26,8 +27,13 @@ func registerBackups(db *sql.DB, bus event.Bus, engine *reconcile.Engine, alerts
 	projects := sqlite.NewStore[resource.ProjectSpec, resource.ProjectStatus](db, resource.KindProject)
 	approvals := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).SetBus(bus)
 	points := sqlite.NewStore[resource.RecoveryPointSpec, resource.RecoveryPointStatus](db, resource.KindRecoveryPoint).SetBus(bus).SetDeleteGuard(sqlite.RecoveryPointDeleteGuard)
+	// An install that a restore replaced writes nothing to its vault (spec
+	// 038 plan decision 7).
+	guard := &reconcile.VaultGuard{Marks: sqlite.VaultMarks{DB: db}, Marker: provider, Now: time.Now,
+		Taken: func(id string) { engine.Enqueue(graph.ResourceRef{Kind: resource.KindBackupVault, ID: id}) }}
 	engine.Register(resource.KindBackupVault,
 		reconcile.NewBackupVaultReconciler(vaults, secrets, read, provider, time.Now).
+			UseGuard(guard).
 			UseSearch(reconcile.SearchStores{Points: points, Projects: projects, Unsettled: func(ctx context.Context) ([]resource.Approval, error) {
 				return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{Unsettled: true})
 			}}),
@@ -46,13 +52,14 @@ func registerBackups(db *sql.DB, bus event.Bus, engine *reconcile.Engine, alerts
 		Applications: sqlite.NewStore[resource.ApplicationSpec, resource.ApplicationStatus](db, resource.KindApplication),
 		Projects:     projects,
 		Secrets:      secrets,
-	}, read, provider, kube.deployments, engine.Enqueue, time.Now), lister(points, resource.KindRecoveryPoint))
+	}, read, provider, kube.deployments, engine.Enqueue, time.Now).UseGuard(guard), lister(points, resource.KindRecoveryPoint))
 
 	policies := sqlite.NewStore[resource.BackupPolicySpec, resource.BackupPolicyStatus](db, resource.KindBackupPolicy).SetBus(bus)
 	engine.Register(resource.KindBackupPolicy, reconcile.NewBackupPolicyReconciler(reconcile.BackupPolicyStores{
 		Policies: policies, Points: points, NewPoints: points, Atomic: sqlite.NewDB(db), Volumes: volumes, Environments: envs,
 	}, time.Now), lister(policies, resource.KindBackupPolicy))
-	access := reconcile.VaultAccess{Vaults: vaults, Secrets: secrets, Read: read}
+	access := reconcile.VaultAccess{Vaults: vaults, Secrets: secrets, Read: read, Guard: guard}
 	kube.volumes.UseRestores(access, provider, engine.Enqueue)
-	return reconcile.BackupForget(access, points, provider)
+	forgetPlatform, platformBackups := registerPlatformBackups(db, dbPath, bus, engine, access, provider, kube)
+	return reconcile.BackupForget(access, points, provider), forgetPlatform, platformBackups
 }

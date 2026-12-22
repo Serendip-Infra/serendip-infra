@@ -52,7 +52,13 @@ type DeploymentReconciler struct {
 	volumes store.Store[resource.VolumeSpec, resource.VolumeStatus]
 	// points are the backups that may have an app stopped (UseBackups).
 	points store.Store[resource.RecoveryPointSpec, resource.RecoveryPointStatus]
-	now    func() time.Time
+	// restoredImages holds the app of a source Component whose image may
+	// not have come back with a restore (UseRestoredImages; spec 038).
+	restoredImages *RestoredImages
+	// restoredReleases holds a Deployment until its Component's releases
+	// are back from a restore (UseRestoredReleases; spec 038).
+	restoredReleases *RestoredReleases
+	now              func() time.Time
 }
 
 func NewDeploymentReconciler(
@@ -189,6 +195,25 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 		}
 		return DeploymentObservation{Reason: ReasonWaitingForComponent, Message: fmt.Sprintf("waiting for Component %s: %s", comp.Metadata.ID, why)}, nil
 	}
+	// After a restore its image may not be there yet. The Component says
+	// so too, once its reconciler has seen it: this holds the app before.
+	if comp.Spec.Source != nil {
+		why, held, err := r.restoredImages.Held(ctx, comp.Metadata.ID, d.Spec.Release)
+		if err != nil {
+			return DeploymentObservation{}, err
+		}
+		if held {
+			return DeploymentObservation{Reason: ReasonWaitingForComponent, Message: fmt.Sprintf("waiting for Component %s: %s", comp.Metadata.ID, why)}, nil
+		}
+	}
+	// After a restore its releases come back from the backup first.
+	why, held, err := r.restoredReleases.Held(ctx, comp.Metadata.ID)
+	if err != nil {
+		return DeploymentObservation{}, err
+	}
+	if held {
+		return DeploymentObservation{Reason: ReasonWaitingForComponent, Message: fmt.Sprintf("waiting for Component %s: %s", comp.Metadata.ID, why)}, nil
+	}
 	// A source Component is released with the image its own reconciler
 	// resolved from its builds; it's Ready only once it has one.
 	run, ok := runnable(comp, comp.Status.Image)
@@ -252,6 +277,18 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	if err != nil {
 		files = files.notDeployed()
 		return settle(DeploymentObservation{Reason: ReasonEnsureFailed, Message: err.Error()}), nil
+	}
+	if obs.Reason == ReasonUnsupported && obs.ReleaseMissing && d.Spec.Release != "" {
+		// A pinned release that doesn't exist: after a restore, say when
+		// the backup is why.
+		missing, err := r.restoredReleases.notInBackup(ctx, comp, d.Spec.Release)
+		if err != nil {
+			return DeploymentObservation{}, err
+		}
+		if missing {
+			obs.Reason, obs.Message = ReasonReleaseNotRestored, fmt.Sprintf(
+				"release %q isn't on the platform, and the platform backup this install was restored from didn't hold it: pin one of the Component's releases, or none to release its current spec", d.Spec.Release)
+		}
 	}
 	files = r.removeSecretFiles(ctx, run, env, d, files.afterDeploy(obs), true)
 	vols = r.settleVolumes(ctx, d, vols, obs)

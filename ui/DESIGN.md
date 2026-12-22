@@ -84,6 +84,16 @@ its **backups**. One node reads "None: the data is on one node", never
 "degraded". A backup made while the app ran reads "Good, but may be
 inconsistent" (`warn`), never plain "Good".
 
+**Serendip's own backup** (spec 038, `src/lib/platformbackup.ts`): the
+health comes from `GET /v1/availability`'s `platformBackup`, as the server
+words it ("Never backed up" is `unknown`, never `ok`). The recovery kit is
+"Not made yet", "Nobody has confirmed they saved it", "Saved" or "Out of
+date". A backup's stop of sign-in and Secrets is always given in seconds
+next to it, and before anyone turns the schedule on: the one measured here,
+or that it hasn't been. The kit is shown once, like a vault's key. While
+Serendip is paused after a restore, a banner on every page links to the
+review; "Start empty" is never preselected there.
+
 ## Components (`src/components/`)
 
 | Component | Purpose |
