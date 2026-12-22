@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-22 (spec 038: all tasks done, PR #598 awaits the merge)
+Last updated: 2026-12-22 (spec 038 merged; spec 033 next)
 
 ## Current phase
 
@@ -24,24 +24,17 @@ small-3 (PR #531) and 037 (PR #532) merged on 2026-12-12. F7 (promoting
 a joined worker) is left to the **Node pools** spec, a proposed spec in
 the PRD, its place in the order undecided.
 
-**Spec 032 merged** (PR #574, `868a210`, 2026-12-20, by `serendipinfra` with a
-merge commit; epic #73 and all 20 task issues closed).
+**Spec 038 merged** (PR #598, `76124f4`, 2026-12-22, by `serendipinfra` with
+a merge commit; epic #576 and all 21 task issues closed).
 
-**Now: spec 038, Serendip's own backup,** on branch `spec-038` (epic #576,
-tasks #577 to #597): **all 21 tasks done; T020 closes it.** `verification.md`
-has criteria 1 to 18 PASS (14 by API tests). The whole diff was reviewed
-again (contract-guardian pass; go-reviewer found a second rebuild after a lost
-save, fixed). **PR #598** is open (as Yasindu007, `Closes #576`), CI green;
-the epic's body says DONE and every task issue is closed. **The merge waits
-for the user's permission** (memory). After the merge: shrink
-this to one line under "Done specs", and the next spec is 033 (Setup wizard,
-#74), which also takes the restore into the wizard (ADR 0032).
-
-T020's clean-up is done: T019's vault, policy, Secrets, assignments and kit
-are gone from the L480, and the forwarder, the Garage container `t038-garage`
-and the worktree `D:\t019\main` are removed. So the live checks in
-`specs/038-platform-backup/testdata/` that used Garage (T007 to T016) need a
-new S3 store to run again (`D:\t038\garage\garage.toml` is kept).
+**Next: spec 033, the Setup wizard** (#74), on branch `spec-033` (made from
+`main` after the merge; nothing in it yet but this file). Start with
+`/new-spec`. It also takes "restore from a backup" into the wizard: until
+then the restore is `serendipd restore --kit` on the machine (ADR 0032,
+constitution 7's exception). The live checks in
+`specs/038-platform-backup/testdata/` that used the Garage container (T007 to
+T016) need a new S3 store to run again (`D:\t038\garage\garage.toml` is
+kept).
 
 **Flaky console tests:** under a full `vitest run` here one jsdom test fails
 per run, a different one each time (`platformbackup`, `costs`); each passes
@@ -138,8 +131,8 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
 The L480 has the startup sweep since T018.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
-(#72), 036 Workload identity (#382), 032 Storage (#73), **038 Serendip's own
-backup** (#576), 033 Setup wizard (#74), 034 HTTPS (#75), 035 Hardening and console gaps (#76).
+(#72), 036 Workload identity (#382), 032 Storage (#73), 038 Serendip's own
+backup (#576), **033 Setup wizard (#74)**, 034 HTTPS (#75), 035 Hardening and console gaps (#76).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.
 
@@ -151,6 +144,11 @@ auth login`).
 
 ## Done specs (one line each; detail in `specs/NNN-*/verification.md`)
 
+- **038 Serendip's own backup** (#576): PR #598 merged 2026-12-22 by
+  `serendipinfra` (`76124f4`, merge commit). Criteria 1–18 PASS (kind, K3s on
+  Google Cloud, the L480; 14 by API tests). ADR 0032 (the restore on the
+  machine until 033); RP-271 to RP-287. On the L480: a 51 s backup, a 9.9 s
+  stop of sign-in and Secrets, +1.5 MiB idle.
 - **032 Storage for apps** (#73): PR #574 merged 2026-12-20 by `serendipinfra`
   (`868a210`, merge commit). Criteria 1–21 PASS (kind, the L480, Google Cloud). ADR 0031 (restic in our own Jobs); RP-237
   to RP-270. Longhorn missed its idle marks and stays as an optional package,
