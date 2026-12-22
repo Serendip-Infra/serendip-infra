@@ -763,6 +763,38 @@ and `t018-k3s.py` (K3s), logs `t018-live.txt` and `t018-k3s.txt` (all pass).
 - **Verify:** time, memory, size and outage are recorded, and the idle memory
   is within a few MiB of `main`'s. Nothing from it is restored.
 
+**Done as** (2026-12-22, on the L480; the user ran the one `sudo` step and
+chose the vault): the figures and scripts are in
+`profiles/edge-1/bench/results/2026-12-22-spec038-l480/` (`summary.md`). The
+backup's checks are `testdata/t019-live.py`, with its log `t019-live.txt`
+(all pass).
+- **Criterion 17:** `serendipd` idles 1.5 MiB above `main` at the median (41.5
+  against 40.05 MiB; 0.6 MiB of it heap, the rest the larger binary), with the
+  same CPU. The builds were run interleaved, twice each. With no policy,
+  nothing new runs and nothing is made. The upgrade changed no workload or
+  pod.
+- **Criterion 15:** one platform backup of the L480's own Serendip went to a
+  test vault on the desktop's Garage over Tailscale, with the schedule off.
+  - It took 51 s from asking to done.
+  - Sign-in and Secrets stopped for 9.9 s (10.0 s as checked from outside),
+    against about 12 s on kind.
+  - 100 MiB of state added 17.4 MiB to the vault.
+  - `serendipd` peaked at 52.3 MiB. The backup pods' own memory was at most
+    175 MiB (host), 118 MiB (identity) and 38 MiB (secrets).
+  - Nothing from it was restored.
+- **Criterion 3 there:** the nginx app answered all 143 checks. Only OpenBao's
+  and ThunderID's pods were replaced.
+- **Found and fixed in the script:** the first run logged the vault key's last
+  characters (the `confirm-key` argument). That log line was redacted before
+  it was copied, and the script no longer logs the key's characters or the
+  kit's check code.
+- **For T020:** at the close, run `t019-live.py clean` on the L480. It removes
+  the backup, the policy, the vault, its three Secrets, the three Secrets
+  Officer assignments for `t030-verifier` (one per Secret) and the kit. Then
+  remove the bucket `t019` and the forwarder (`D:\t019\fwd.py`) on the
+  desktop. The L480 keeps spec 038's build. The build from before is in
+  `~/old-serendip-2026-12-22-t019/`.
+
 ## T020: Close the spec
 
 - **Do:** review of the whole diff (`contract-guardian`, `go-reviewer`),

@@ -1201,7 +1201,9 @@ backups in a vault" how it's stored.
 
 Each platform backup stops sign-in and Secrets: nobody can sign in, and no
 Secret can be read or written, for **about 12 seconds** on kind (11.0 s median,
-12.7 s worst, T007) plus the copy. Running apps keep serving: they hold their
+12.7 s worst, T007) plus the copy. On the L480 it was 10 s, and the whole
+backup took 51 s (spec 038 T019,
+`profiles/edge-1/bench/results/2026-12-22-spec038-l480/`). Running apps keep serving: they hold their
 Secrets already. Nothing is uploaded during the stop.
 
 - The limit is **2 minutes.** Then the backup fails and both services start
