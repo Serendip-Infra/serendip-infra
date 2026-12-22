@@ -1360,7 +1360,9 @@ serendipd restore --kit kit.txt \
    services: storage, gateway, the application platform, Secrets and sign-in.
    **Nothing else runs:** nothing is deployed, deleted, backed up, expired or
    sent. The API answers reads and refuses every other write with 409
-   `paused`, audited. A restart stays paused.
+   `paused`, audited. A restart stays paused. Each app reads "Restored, not
+   running yet" (Ready `Unknown`, reason `RestoredFrom`) until it runs on the
+   new cluster after the resume.
 5. Sign in as before (`serendip login`, or the console): the same people,
    passwords and roles. The console shows a banner on every page.
 

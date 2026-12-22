@@ -111,6 +111,15 @@ func newOldCluster(t *testing.T) oldCluster {
 		v, err := volumes.Create(ctx, resource.Volume{Metadata: resource.Metadata{Name: "vol-" + string(ph)}, Status: st})
 		keep("vol/"+string(ph), v.Metadata.ID, err)
 	}
+	deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
+	for name, ready := range map[string]resource.ConditionStatus{"ready": resource.ConditionTrue, "failing": resource.ConditionFalse, "new": ""} {
+		st := resource.DeploymentStatus{Release: "rel-" + name}
+		if ready != "" {
+			st.Conditions = []resource.Condition{{Type: "Ready", Status: ready, Reason: "Deployed"}, {Type: "VolumesReady", Status: resource.ConditionTrue, Reason: "Mounted"}}
+		}
+		d, err := deployments.Create(ctx, resource.Deployment{Metadata: resource.Metadata{Name: "dep-" + name}, Status: st})
+		keep("dep/"+name, d.Metadata.ID, err)
+	}
 	a, err := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).Create(ctx,
 		resource.Approval{Metadata: resource.Metadata{Name: "pending"}, Status: resource.ApprovalStatus{Phase: resource.ApprovalPending}})
 	keep("approval", a.Metadata.ID, err)
@@ -174,7 +183,7 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 		t.Fatalf("prep = %+v, want a new install, not %s", got, c.install)
 	}
 	wantCounts := map[string]int{"nodes": 6, "nodeCredentials": 6, "invitations": 1, "nodeOperations": 2,
-		"topologyPlans": 3, "backups": 3, "platformBackups": 3, "volumeRestores": 3}
+		"topologyPlans": 3, "backups": 3, "platformBackups": 3, "volumeRestores": 3, "deployments": 2}
 	for k, v := range wantCounts {
 		if got.Changed[k] != v {
 			t.Errorf("changed %s = %d, want %d (all %v)", k, got.Changed[k], v, got.Changed)
@@ -313,6 +322,27 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 			// The storage stays as recorded, so the review finds its data missing.
 			if got != want || v.Status.Claim != "claim-"+string(was) {
 				t.Errorf("%q: restore %q, claim %q; want %q, claim-%s", was, got, v.Status.Claim, want, was)
+			}
+		}
+	})
+	t.Run("deployments", func(t *testing.T) {
+		deployments := sqlite.NewStore[resource.DeploymentSpec, resource.DeploymentStatus](db, resource.KindDeployment)
+		for _, name := range []string{"ready", "failing", "new"} {
+			d, err := deployments.Get(ctx, c.ids["dep/"+name])
+			if err != nil {
+				t.Fatal(err)
+			}
+			ready := cond(d.Status.Conditions, "Ready")
+			// Until its reconciler runs after the resume, Ready is unknown; the release and the rest stay.
+			if name == "new" {
+				if len(d.Status.Conditions) != 0 {
+					t.Errorf("%s: conditions %+v, want none", name, d.Status.Conditions)
+				}
+			} else if ready.Status != resource.ConditionUnknown || ready.Reason != resource.ReasonRestoredFrom || len(d.Status.Conditions) != 2 {
+				t.Errorf("%s: conditions %+v, want Ready Unknown (%s) and VolumesReady kept", name, d.Status.Conditions, resource.ReasonRestoredFrom)
+			}
+			if d.Status.Release != "rel-"+name {
+				t.Errorf("%s: release %q", name, d.Status.Release)
 			}
 		}
 	})

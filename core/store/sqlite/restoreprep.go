@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
@@ -447,6 +448,19 @@ func (p restorePrep) dropOldCluster() error {
 		}
 		r.Status.Phase, r.Status.FinishedAt = resource.PlatformBackupFailed, &p.now
 		r.Status.Conditions = setLost(r.Status.Conditions, "Ready", resource.ConditionFalse, lost("the backup never finished"))
+		return true
+	}); err != nil {
+		return err
+	}
+	// A Deployment's Ready said how it ran on the old cluster. Until its
+	// reconciler runs after the resume, nothing runs it here (T018).
+	deployments := NewStore[resource.DeploymentSpec, resource.DeploymentStatus](p.db, resource.KindDeployment)
+	if err := prepEach(p, deployments, "deployments", func(d *resource.Deployment) bool {
+		if !slices.ContainsFunc(d.Status.Conditions, func(c resource.Condition) bool { return c.Type == "Ready" }) {
+			return false
+		}
+		d.Status.Conditions = setPrepCondition(d.Status.Conditions, "Ready", resource.ConditionUnknown, resource.ReasonRestoredFrom,
+			"restored from a platform backup, and not running on this cluster yet: it's deployed after the resume", p.now)
 		return true
 	}); err != nil {
 		return err
