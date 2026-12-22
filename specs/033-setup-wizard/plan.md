@@ -129,7 +129,10 @@ the interface (console, CLI, API).
 ### 8. The first administrator (spec 8)
 
 - **Username:** default `admin`, 3–32 characters `[a-z0-9._-]`. The chart value
-  `admin.username` comes from `choices`, not the constant. The subject stays
+  `admin.username` comes from `choices`, not the constant. So does the name
+  `serendipd` signs in with on ThunderID's management channel (`clients.go`,
+  ADR 0015), which used the same constant (found in T001). An install from
+  before spec 033 has no choice stored and keeps `admin`. The subject stays
   `AdminSubject`, so role assignments don't change.
 - **Password:** at least 12 characters, or `generate: true` (20 characters,
   returned once in confirm's answer and never again). Confirm writes it

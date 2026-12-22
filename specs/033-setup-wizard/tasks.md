@@ -23,6 +23,15 @@ Status: Approved, 2026-12-22, with `plan.md`.
   password, and the unchanged values after the re-run. If the chart ignores
   either, stop and report before T008.
 
+**Done as** (2026-12-22, on the throwaway cluster `serendip-t033`, deleted
+after; evidence in `testdata/t001-admin.*`): a `serendipd` built with the
+username `owner1` installed onto a cluster whose admin Secret was written
+first. The Secret kept the chosen password, `owner1` signed in with it,
+`admin` didn't, and the token was an Owner at `/`. All of it held after a
+restart. **Finding:** `serendipd` signs in to ThunderID's management channel
+with the same username constant (`clients.go`). It worked because both
+changed together; plan decision 8 now covers it.
+
 ## T002: Docs first: ADR 0033, ADR 0032's amendment, the PRD
 
 - **Do:** write ADR 0033 (plan "ADR"). Amend ADR 0032 (the constitution 7
@@ -47,6 +56,13 @@ under "Proposed specs, not yet placed".
   `core/store/sqlite/setup.go`, `setup_test.go`, `core/resource/setup.go`.
 - **Verify:** `go test ./core/store/sqlite/... ./core/resource/...` passes, and a
   copy of the kind store migrates (`sqlite3` shows the empty table).
+
+**Done as** (2026-12-22): `resource.Setup` and `SetupState` with the moves it
+allows (`CanMove`, done is final) and `Validate`; `sqlite.Setup` and
+`SaveSetup` (version check and move check in one transaction,
+`ErrSetupMove`); migration 0018. Tests: every pair of states, the refusals,
+and adopting an old store. A copy of the kind store migrated to 18 with an
+empty `setup` table.
 
 ## T004: The catalogue data, seeded into the registry
 
