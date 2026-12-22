@@ -16,7 +16,30 @@ type CapabilitySpec struct {
 	Required  bool     `json:"required"`
 	Providers []string `json:"providers,omitempty"` // registered provider names for this capability
 	Default   string   `json:"default,omitempty"`   // provider name a fresh install picks absent user choice
+	// Title is the capability's name for people, such as "Sign-in".
+	Title string `json:"title,omitempty"`
+	// Recommendation says why Default is recommended, shown beside it in
+	// setup (spec 033).
+	Recommendation string `json:"recommendation,omitempty"`
+	// ChosenAt is when the provider is chosen: ChosenAtSetup, or
+	// ChosenAtBootstrap when it's fixed before Serendip starts (the
+	// cluster and its network), so setup shows what it finds.
+	ChosenAt string `json:"chosenAt,omitempty"`
 }
+
+// When a capability's provider is chosen (CapabilitySpec.ChosenAt).
+const (
+	ChosenAtSetup     = "setup"
+	ChosenAtBootstrap = "bootstrap"
+)
+
+// A provider's availability (ProviderSpec.Availability). Empty means
+// built: a provider registered through the API has code behind it.
+const (
+	AvailabilityBuilt    = "built"
+	AvailabilityPlanned  = "planned"
+	AvailabilityRejected = "rejected"
+)
 
 type CapabilityStatus struct {
 	Status
@@ -49,6 +72,18 @@ type ProviderSpec struct {
 	Capabilities         []string             `json:"capabilities,omitempty"`
 	ResourceRequirements ResourceRequirements `json:"resourceRequirements,omitzero"`
 	HealthCheck          HealthCheckContract  `json:"healthCheck,omitzero"`
+	// Summary is one line for people: what the provider is.
+	Summary string `json:"summary,omitempty"`
+	// Availability is AvailabilityBuilt (or empty), AvailabilityPlanned
+	// (shown, can't be chosen yet) or AvailabilityRejected (shown with
+	// Reason, never chosen).
+	Availability string `json:"availability,omitempty"`
+	Reason       string `json:"reason,omitempty"`
+}
+
+// Choosable says whether the provider can be a capability's default.
+func (p ProviderSpec) Choosable() bool {
+	return p.Availability == "" || p.Availability == AvailabilityBuilt
 }
 
 type ProviderStatus struct {

@@ -147,6 +147,11 @@ func run() error {
 	}
 
 	bus := event.NewInProcessBus()
+	// The required capabilities and their providers, as registry data
+	// (spec 033): setup reads its options from there.
+	if err := seedCatalogue(ctx, db, bus); err != nil {
+		return err
+	}
 	engine := newReconcileEngine(db, bus)
 	registry := provider.NewRegistry()
 

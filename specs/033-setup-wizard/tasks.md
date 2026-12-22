@@ -77,6 +77,20 @@ empty `setup` table.
   /v1/capabilities` on a dev `serendipd` lists every capability with its
   providers.
 
+**Done as** (2026-12-22): `profiles/catalogue.json` has the seven required
+capabilities (the ones `serendipd` wires) and three profiles. Optional
+capabilities stay packages, read from `GET /v1/packages`. `ProviderSpec`
+gains `summary`, `availability` (`built`, `planned`, `rejected`) and
+`reason`. `CapabilitySpec` gains `title`, `recommendation` and `chosenAt`.
+`registry.Seed` creates what's missing and updates the rest, keeping the
+install's default and the providers the API registered.
+`CapabilityRegistry.WithProviders` makes `SetDefault` (and `PUT
+/v1/capabilities/{name}/default`) refuse a provider that isn't built.
+`TestCatalogueMatchesWiring` keeps the data in step with `wiredProviders`.
+Live, a T004 build on a copy of the kind store, with no cluster and on its
+own port, listed every capability and all 15 providers
+(`testdata/t004-capabilities.txt`). `contract-guardian` passed.
+
 ## T005: Always-on providers declare their cost (RP-037)
 
 - **Do:** a `requirements.go` for each always-on provider, from the L480's

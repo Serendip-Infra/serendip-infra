@@ -810,7 +810,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 			components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
 			environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)},
 	}).Register(apiMux)
-	NewRegistryHandler(registry.NewCapabilityRegistry(capStore)).Register(apiMux)
+	NewRegistryHandler(registry.NewCapabilityRegistry(capStore).WithProviders(sqlite.NewStore[resource.ProviderSpec, resource.ProviderStatus](db, resource.KindProvider))).Register(apiMux)
 	readiness := NewReadinessHandler(providers)
 	readiness.inference = aiH.readiness
 	readiness.Register(apiMux)
