@@ -70,6 +70,9 @@ backup" and "Recovering from a lost machine", the other docs, RP-281 to
 RP-287); its verify is T018 following the procedure as written, so #593
 closes with T018. **Next: T018** (#594), the disaster test: criterion 4 on
 kind, then a kind backup restored onto K3s on a throwaway Google Cloud VM.
+The user agreed (2026-12-22) to stopping the dev `serendipd` (PID 35600)
+for T018's runs and to using the Google Cloud trial project for its VM
+(deleted after).
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
