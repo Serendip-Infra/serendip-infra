@@ -1044,7 +1044,12 @@ purpose), **Closed** (fixed).
 
 ## RP-037 — Only the builds package declares its resource requirements in code (spec 022); older providers don't
 
-- **Kind:** honesty and documentation. **Status:** Mitigated, 2026-11-09
+- **Kind:** honesty and documentation. **Status:** Closed, 2026-12-22
+  (spec 033 T005): every always-on provider now declares its measured cost
+  (`requirements_platform.go` in compute, networking, secrets, the
+  application platform, gateway and identity, from the L480's idle run of
+  2026-11-29), and setup adds them up. Their "peak" is the highest idle
+  sample: nothing measured them under load. Mitigated, 2026-11-09
   (spec 022). Accepted 2026-10-23. **Found:** spec 020 T016 contract
   review.
 - **What:** `providers/CLAUDE.md` and `provider-model.md` say a provider

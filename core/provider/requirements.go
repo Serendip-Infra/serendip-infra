@@ -61,3 +61,16 @@ func (r Requirements) Validate() error {
 	}
 	return nil
 }
+
+// Total adds up the idle memory and CPU of rs, skipping nil ones: what
+// several always-on providers cost together (spec 033, setup's fit).
+func Total(rs ...*Requirements) (idleMemoryMiB, idleCPUMillicores int) {
+	for _, r := range rs {
+		if r == nil {
+			continue
+		}
+		idleMemoryMiB += r.IdleMemoryMiB
+		idleCPUMillicores += r.IdleCPUMillicores
+	}
+	return idleMemoryMiB, idleCPUMillicores
+}

@@ -57,3 +57,14 @@ func TestRequirementsValidate(t *testing.T) {
 		})
 	}
 }
+
+func TestTotal(t *testing.T) {
+	a := &provider.Requirements{IdleMemoryMiB: 10, IdleCPUMillicores: 2}
+	b := &provider.Requirements{IdleMemoryMiB: 5, IdleCPUMillicores: 1}
+	if m, c := provider.Total(a, nil, b); m != 15 || c != 3 {
+		t.Errorf("Total = %d, %d", m, c)
+	}
+	if m, c := provider.Total(); m != 0 || c != 0 {
+		t.Errorf("Total() = %d, %d", m, c)
+	}
+}

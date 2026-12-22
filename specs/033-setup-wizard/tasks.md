@@ -100,6 +100,15 @@ own port, listed every capability and all 15 providers
 - **Verify:** `go test ./providers/... ./core/provider/...` passes, and the sum
   matches the benchmark's figure within 10 MiB.
 
+**Done as** (2026-12-22): `requirements_platform.go` in compute (K3s and the
+node's own use, 1483 MiB), networking (Cilium, 248), secrets (18), the
+application platform (136, cert-manager included), gateway (56) and identity
+(12), plus `serendipd` itself (28), all from the L480's idle run of
+2026-11-29. Local-path storage is inside compute's figure. `provider.Total`
+adds them up, and `platformIdle` gives 1981 MiB against the benchmark's
+1980.8 MiB (its node total less Traefik, plus `serendipd`;
+`TestPlatformRequirements`). RP-037 is closed. `contract-guardian` passed.
+
 ## T006: Holding back on a new store, and recognising a running one
 
 - **Do:** plan decisions 2 and 3: the adoption rules, `SetupGate` joined with
