@@ -1,0 +1,243 @@
+# Tasks: Spec 033, the setup wizard
+
+Status: Approved, 2026-12-22, with `plan.md`.
+
+- **[P]** means the task can run in parallel with the task before it.
+- **[A]** means a subagent can do it.
+- Run `contract-guardian` before each commit that touches `core/` or
+  `providers/`.
+- Destructive live checks use a throwaway kind cluster or Google Cloud VMs,
+  never `serendip-t018` or the L480.
+- Every GitHub write (issues, the releases) is paced; a release needs the
+  user's yes each time.
+
+## T001: Live check: a chosen administrator, before the first install
+
+- **Do:** on a throwaway kind cluster, by hand: write the admin Secret with a
+  chosen password before ThunderID installs, and install it with
+  `admin.username` set to another name. Sign in with both. Then check that a
+  second install run doesn't change either.
+- **Files:** `specs/033-setup-wizard/testdata/t001-*`, `plan.md` (decision 8,
+  if it changes).
+- **Verify:** the testdata file shows the sign-in with the chosen name and
+  password, and the unchanged values after the re-run. If the chart ignores
+  either, stop and report before T008.
+
+## T002: Docs first: ADR 0033, ADR 0032's amendment, the PRD
+
+- **Do:** write ADR 0033 (plan "ADR"). Amend ADR 0032 (the constitution 7
+  exception ends with T011). Add the zero-touch installer to the PRD as a
+  proposed spec, its place in the order undecided (spec open question 3).
+- **Files:** `docs/decisions/0033-*.md`, `docs/decisions/0032-*.md`,
+  `docs/PRD.md`.
+- **Verify:** the ADR names every rejected option in the plan, and the
+  PRD's proposed-specs list has the installer.
+
+## T003: The setup state in the store
+
+- **Do:** migration 0018 and the `sqlite` accessors (plan decision 1).
+  Table-driven tests for each state change, including the ones that are
+  refused (such as `done` back to `notSetUp`).
+- **Files:** `core/store/sqlite/migrations/0018_setup.sql`,
+  `core/store/sqlite/setup.go`, `setup_test.go`, `core/resource/setup.go`.
+- **Verify:** `go test ./core/store/sqlite/... ./core/resource/...` passes, and a
+  copy of the kind store migrates (`sqlite3` shows the empty table).
+
+## T004: The catalogue data, seeded into the registry
+
+- **Do:** write `profiles/catalogue.json` from `capability-model.md` and
+  `deployment-profiles.md`. Add the new `ProviderSpec` and `CapabilitySpec`
+  fields, and seed the data at startup (plan decision 6). Add the test that
+  data marked `built` matches what the composition root wires.
+- **Files:** `profiles/catalogue.{json,go}`, `core/resource/capability.go`,
+  `core/registry/*.go`, `cmd/serendipd/wiring.go`, tests.
+- **Verify:** `go test ./core/... ./profiles/... ./cmd/serendipd/...` passes;
+  `check-imports.sh` passes; `contract-guardian` passes; `GET
+  /v1/capabilities` on a dev `serendipd` lists every capability with its
+  providers.
+
+## T005: Always-on providers declare their cost (RP-037)
+
+- **Do:** a `requirements.go` for each always-on provider, from the L480's
+  measured footprint, and a function that sums the platform's total.
+- **Files:** `providers/*/…/requirements.go`, `core/provider` (the sum),
+  tests; `docs/risk-register.md` (RP-037 closed).
+- **Verify:** `go test ./providers/... ./core/provider/...` passes, and the sum
+  matches the benchmark's figure within 10 MiB.
+
+## T006: Holding back on a new store, and recognising a running one
+
+- **Do:** plan decisions 2 and 3: the adoption rules, `SetupGate` joined with
+  `Pause`, readiness `NotSetUp`, and the API's 409 `not-set-up`. Table tests
+  for the adoption rules, including "cluster unreachable means undecided".
+- **Files:** `cmd/serendipd/setupstate.go`, `main.go`,
+  `core/reconcile/setupgate.go`, `api/platformrestore.go` (the shared
+  refusal), `api/server.go`, tests.
+- **Verify:** unit tests pass. Live, on a new kind cluster with an empty
+  store: no platform namespace appears in 5 minutes, and `GET /v1/readiness`
+  says `NotSetUp` (criterion 1). A copy of the `serendip-t018` store starts
+  as before, adopted, with no wizard (criterion 3, kind part).
+
+## T007: The setup code and the setup principal
+
+- **Do:** plan decisions 4 and 5: the code, its file, the `Setup`
+  scheme, the limiter, the `setupOnly` target, and audit.
+- **Files:** `cmd/serendipd/setupstate.go`, `api/authn*.go`, `api/authz.go`,
+  `api/setup_handler.go`, tests.
+- **Verify:** tests cover a missing code, a wrong code, the lockout, a right
+  code on a non-setup route (refused) and a code after `installed`
+  (refused). Live: the file is 0600 on Linux (a VM or the container), and
+  each try appears in the audit log (criterion 2).
+
+## T008: The first administrator
+
+- **Do:** plan decision 8: the `core/identity.FirstAdmin` interface, its
+  ThunderID implementation, the username chart value, and the password rules.
+- **Files:** `core/identity/firstadmin.go`,
+  `providers/identity/thunderid/{values,deploy}.go`, tests.
+- **Verify:** `go test ./core/identity/... ./providers/identity/...` passes;
+  `contract-guardian` passes. Live in T010.
+
+## T009: The machine, the options and the fit
+
+- **Do:** plan decision 7: `GET /v1/setup/options` (the machine, the profile
+  with what it lacks, capabilities, packages with fit) and `POST
+  /v1/setup/review`.
+- **Files:** `api/setup_handler.go`, `cmd/serendipd/setupstate.go`,
+  `core/topology` (profile by node count), tests.
+- **Verify:** table tests for the fit (fits, doesn't fit by N MiB, 1 GiB
+  headroom, replicated storage below 3 nodes), and for review's failures
+  (criteria 5, 7, 9 in unit form). Live on kind with a memory-limited node:
+  one package can't be ticked, with the reason.
+
+## T010: Confirm and progress
+
+- **Do:** plan decision 9's confirm: write the Secret, the defaults, the
+  package instances and the choices, then open the gate. Progress on `GET
+  /v1/setup`, and the move to `installed`.
+- **Files:** `api/setup_handler.go`, `cmd/serendipd/setupstate.go`, tests.
+- **Verify:** live on a new kind cluster, through the API alone: confirm, every
+  required capability ready, sign in with the chosen name and password
+  (criterion 8), and the code refused afterwards. With OpenBao's chart
+  repository blocked, progress names the capability and the reason, and
+  setup finishes once it's unblocked (criterion 11).
+
+## T011: Finish, and the record
+
+- **Do:** `POST /v1/setup/finish` (Owner at `/`); the automatic `done` after
+  24 h; `GET /v1/setup` for Readers.
+- **Files:** `api/setup_handler.go`, `cmd/serendipd/setupstate.go`,
+  `api/authz.go`, tests.
+- **Verify:** tests cover finish by an Owner, finish by a Reader (refused), and
+  the 24 h rule with a fake clock. Live: a Reader sees the choices
+  (criterion 17 of Part D) and the audit log starts with the setup calls
+  (criterion 16).
+
+## T012: Restore through the API
+
+- **Do:** plan decision 10: the restorer refactor, the three routes, an
+  unfinished journal becoming `restoring`, the settings-file merge, the exit
+  with code 75. Update `operations.md` recovery steps 2–3.
+- **Files:** `cmd/serendipd/restore.go`, `restore_wiring.go`,
+  `settingsfile.go`, `api/setup_handler.go`, tests, `operations.md`.
+- **Verify:** the existing restore tests still pass. New tests: the same
+  refusals through the API (criterion 13); the merge keeps machine lines;
+  the kit is never in a log (grep the test's captured log). Live in T017.
+
+## T013: The CLI and MCP operations
+
+- **Do:** plan decision 11.
+- **Files:** `api/catalog/operations.go`, `cmd/serendip/*.go`, tests.
+- **Verify:** `go test ./api/catalog/... ./cmd/serendip/...` passes. Live on a
+  new kind cluster: a full fresh setup by the CLI alone (criterion 15), and
+  `setup_get` over MCP matches the API.
+
+## T014: The console wizard
+
+- **Do:** plan decision 12: the pages, the restore pages, Finish setting
+  up, and `App`'s setup check.
+- **Files:** `ui/src/screens/Setup*.tsx`, `ui/src/api/setup.ts`,
+  `ui/src/App.tsx`, vitest files.
+- **Verify:** `pnpm -C ui test`, `pnpm -C ui build` and `check-size.mjs` pass,
+  with the first-load figure recorded. Live on a new kind cluster: a person
+  goes from the first page to signing in, then Finish, with the backup
+  skipped by the second click (criterion 10, kind part).
+
+## T015: Build stamp and the release script
+
+- **Do:** plan decision 14 without `--publish`: the `buildinfo` package, the
+  `version` commands, the cross-builds, `SHA256SUMS`, and rendering
+  `install.sh`.
+- **Files:** `buildinfo/`, `cmd/serendipd/main.go`, `cmd/serendip/version.go`,
+  `cmd/serendip-agent/main.go`, `scripts/release-preview.sh`.
+- **Verify:** the script makes every asset in `dist/preview-…/` on this
+  machine; `sha256sum -c SHA256SUMS` passes; each Linux binary prints the
+  stamp in an `ubuntu:24.04` container.
+
+## T016: `install.sh`, its unit and environment
+
+- **Do:** plan decision 13. `oss-researcher` gives the helm version to pin and
+  where its official sums are published.
+- **Files:** `install/{install.sh.tmpl,serendipd.service,serendipd.env.tmpl,install.go,install_test.go}`.
+- **Verify:** `go test ./install/...` (render, `sh -n`, and `shellcheck` if
+  present). In `ubuntu:24.04`, `debian:12` and `fedora` containers:
+  `--dry-run` prints every step and writes nothing (a file list before and
+  after); the OS, memory (a cgroup limit) and checksum checks each refuse
+  with their names (criterion B, container part).
+
+## T017: Live on Google Cloud: Part 0 and the fresh path
+
+- **Do:** after T015 and T016, with assets served from a GCS-free path (scp
+  to the VM and a local HTTP server; no release yet). Two VMs, Ubuntu 24.04
+  and Debian 12: the one command, again, a hand-edited env file, `--dry-run`,
+  `--uninstall`, the busy-port check. Then the wizard through an SSH tunnel
+  to sign-in (A–D, F, criterion 10). Then three VMs joined by hand as one
+  K3s cluster for the profile page (criterion 4). Then a restore through the
+  wizard from a backup in Garage, reached through the tunnel (criteria 12
+  and 14, the restart included). Delete the VMs.
+- **Files:** `specs/033-setup-wizard/testdata/t017-*`, `D:\t033\`.
+- **Verify:** each criterion has a testdata file with commands and output,
+  including times and the memory after setup. The VMs are gone
+  (`gcloud compute instances list` is empty).
+
+## T018: The first preview release (needs your yes)
+
+- **Do:** `scripts/release-preview.sh --publish` from `spec-033`'s head once
+  T017 passes, as a paced background run. The merge commit keeps that commit,
+  so the tag points into `main`'s history. Then on a fresh VM, the README's one-line
+  command from the real release.
+- **Files:** none in the repo; `testdata/t018-*` goes with the close.
+- **Verify:** the release holds every asset and `SHA256SUMS`, and the
+  one-line command on a fresh VM ends at the setup address (criterion E). The
+  VM is deleted.
+
+## T019: The L480: the upgrade and idle memory
+
+- **Do:** build from `spec-033`; the user replaces the binary and restarts
+  (`sudo`). Check there's no wizard and that nothing reinstalls; measure idle
+  RSS against today's.
+- **Files:** `testdata/t019-*`.
+- **Verify:** `GET /v1/setup` says `done`, adopted; no Helm release changed
+  (`helm list -A` before and after); idle RSS is within noise of the
+  spec-038 build (criteria 3 and 17).
+
+## T020 [A]: Docs
+
+- **Do:** `operations.md` "Installing" (Part 0, the wizard, the setup code);
+  `README.md` and `GETTING-STARTED.md` lead with the one-line install;
+  `provider-model.md` (the catalogue and seeding), `identity.md` (the chosen
+  admin), `bootstrap-agent.md`, `deployment-profiles.md`; the risk register
+  entries from the plan; `build-vs-adopt.md` (the script, GoReleaser
+  rejected).
+- **Files:** those docs.
+- **Verify:** `docs-keeper` review finds nothing out of step; each RP number
+  is unique; links resolve (`grep` for each path named).
+
+## T021: Close
+
+- **Do:** `verification.md` with every criterion's result, reviews
+  (`go-reviewer`, `contract-guardian`, `/code-review`) and their fixes, the
+  epic body rewritten, `PROGRESS.md`, and the PR (as Yasindu007, `Closes #74`).
+- **Files:** `specs/033-setup-wizard/verification.md`, `docs/PROGRESS.md`.
+- **Verify:** every criterion is PASS or carries a reason the user accepted;
+  every task issue is closed; CI is green on the PR.
