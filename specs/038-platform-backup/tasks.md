@@ -668,7 +668,9 @@ screenshots `t016-NN-*` in both themes.
 - **Verify:** T018 follows the procedure as written, with no other help.
 
 **Written** (2026-12-22, docs only; the verify is T018's, so #593 closes with
-it):
+it). **Verified** by T018 (2026-12-22): kind to kind and kind to K3s, each
+followed the procedure as written, step by step, with no other help. One
+line was added: what an app reads while paused (T018's fix).
 - **`operations.md`:** "Serendip's own backup" (the parts, the stop, setting
   it up with the kit, health and alerts, where to use it) and "Recovering from
   a lost machine", which replaces "Restoring onto a new cluster": a new
@@ -700,6 +702,57 @@ it):
 - **Files:** `specs/038-platform-backup/testdata/t018-*`.
 - **Verify:** criteria 4, 13 and 16 pass, with the logs, audit log and API
   answers searched for every test secret. The VM is deleted.
+
+**Done as** (2026-12-22, a throwaway kind cluster for each machine, then a
+throwaway Google Cloud VM, all deleted after): `testdata/t018-live.py` (kind)
+and `t018-k3s.py` (K3s), logs `t018-live.txt` and `t018-k3s.txt` (all pass).
+- **Criterion 4, kind to kind:** a new install on `serendip-t038s` got ana
+  (Reader at `/`), bo (Contributor at the Project) and the administrator,
+  three Secrets and the vault's two keys, an app with a volume (two files), one
+  with a Secret, one built from source, an app backup, then the policy, the kit
+  and a platform backup (1.9 MB, 37 s). The cluster and the whole state folder
+  were deleted: only the kit was kept. On a new cluster, `serendipd restore`
+  as written in `operations.md` (132 s, answering `restore`), then the
+  restored settings with this machine's, the start (ready in 297 s, paused),
+  the review (the volume with its backup; the source app to build again) and
+  the resume by the CLI. After it: the three sign in with their old passwords
+  and may do exactly what they could before (5 probes each); every Secret's
+  value matches its checksum; the three apps run on the new cluster (Ready
+  51 s, 61 s and, after the rebuild, 344 s after the resume), the volume's
+  files match, the app's Secret is in its environment; the 6 role assignments
+  are the same; all 95 audit rows up to the backup's copy of the store are
+  there, with the restore's and the resume's. The 6 rows after the copy are
+  the backup's own progress, which the restore writes as Succeeded.
+- **The procedure's last step:** the health said `RecoveryKitOutOfDate`; a
+  new kit, confirmed, and a platform backup of the restored install, then
+  `BackedUp`.
+- **Criterion 16, kind to K3s:** that backup restored onto K3s on a throwaway
+  VM (e2-standard-4, Ubuntu 24.04, K3s by `serendip-agent bootstrap`,
+  serendipd in a systemd unit with the restored settings), with the gateway on
+  port 30099, not the backup's 30098, so the issuer's address changed. The
+  vault was reached at the kit's own address through an SSH reverse forward.
+  Restore 102 s, ready in 127 s, every criterion 4 check passed again (the
+  source app rebuilt in 262 s), the audit log holding both restores. The VM
+  was deleted and none is left in the project.
+- **Criterion 13:** the test secrets (Secret values, passwords, the vault's
+  keys, both kits' keys, OpenBao's root token and unseal key, the API key),
+  plain and base64, are in none of: both installs' `serendipd` logs and the
+  K3s journal, the source's and both targets' audit logs, every API answer
+  the harness got (but Secret values' reads), all CLI output (but the kit
+  and the vault key, each shown once), the restores' output, and the run logs.
+  `restored-settings.env` holds the API keys by design (`operations.md`).
+- **Found live and fixed:** while paused, and until each reconciler ran after
+  the resume, every Deployment read Ready `True` "ReleaseBinding is ready"
+  from the backup, though nothing ran on the new cluster. The store's prep
+  (`core/store/sqlite/restoreprep.go`) now sets a Deployment's Ready to
+  `Unknown`, reason `RestoredFrom`, audited like the rest of the prep; the
+  console shows "Restored, not running yet". Checked on K3s: all three read
+  it while paused, and `Ready` again only once running. contract-guardian:
+  pass; its two low findings: the console's wording, fixed, and a second
+  run, already covered by `TestPrepareRestoredStore_Twice`.
+- **Left as is:** the restore's "Type "restore" to go on:" prompt has no line
+  break when the answer comes from a pipe, so the next step's line follows
+  it. It reads fine at a terminal.
 
 ## T019: The L480 and the idle cost
 
