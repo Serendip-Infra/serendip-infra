@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-22 (spec 038: T001 to T016 done, T017's docs written, T018 next)
+Last updated: 2026-12-22 (spec 038: T001 to T018 done, T019 next)
 
 ## Current phase
 
@@ -65,19 +65,30 @@ T016 (`c0b19f0`, #592 closed): the console's platform backup page
 review (`/platform/restore`), walked live in light and dark on a copy of the
 dev store (`t016-live.txt`, screenshots `t016-NN-*`). The three fixes it found
 (the kit's screenshot, the banner's lag, a squeezed notice icon) weren't
-walked again. T017's docs are written (`operations.md` "Serendip's own
-backup" and "Recovering from a lost machine", the other docs, RP-281 to
-RP-287); its verify is T018 following the procedure as written, so #593
-closes with T018. **Next: T018** (#594), the disaster test: criterion 4 on
-kind, then a kind backup restored onto K3s on a throwaway Google Cloud VM.
-The user agreed (2026-12-22) to stopping the dev `serendipd` (PID 35600)
-for T018's runs and to using the Google Cloud trial project for its VM
-(deleted after).
+walked again. T017 (#593 closed) wrote the docs (`operations.md` "Serendip's own backup"
+and "Recovering from a lost machine", RP-281 to RP-287), and T018 verified them.
+T018 (`86573d5`, `9be3363`, #594 closed), the disaster test, passed in full:
+criterion 4 on kind (a new install's people, Secrets and three apps, the
+cluster and all state deleted, restored from the kit alone by following the
+procedure), criterion 16 (a backup of the restored install onto K3s on a
+throwaway Google Cloud VM, now deleted) and criterion 13 (no test secret in
+any log, audit log, API answer or CLI output). Logs: `t018-live.txt`,
+`t018-k3s.txt`. **It found one thing, now fixed:** restored Deployments read
+Ready True from the backup while paused; the store's prep now sets Ready
+Unknown, `RestoredFrom` ("Restored, not running yet" in the console).
+**Next: T019** (#595): criterion 15 on the L480 on a day agreed with the
+user, who runs the `sudo` steps and picks the vault, and criterion 17 (idle
+memory against `main`). Then T020 closes the spec.
+**Flaky console tests:** under a full `vitest run` here one jsdom test fails
+per run, a different one each time (`platformbackup`, `costs`); each passes
+alone. Not yet an issue.
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
   `t007-live.py`, `t008-live.py`, `t010-live.py`, `t012-live.py`, `t013-live.py`, `t014-source.py`, `t015-live.py` and `t016-live.py` run `serendipd` on a copy of the dev store, so stop the dev
-  one first (ask the user). `t012-live.py` also needs the three builds in
+  one first (ask the user). `t018-live.py` makes its own install on a throwaway cluster and needs
+  `serendip-t018` stopped (memory); `t018-k3s.py` makes a Google Cloud VM, reached through
+  `D:\t018\tunnel.sh`. T018's work folder is `D:\t018` (test secrets in `facts.json`, the kits). `t012-live.py` also needs the three builds in
   `D:\t012\live` (made with `go build -overlay`, see its docstring). Its S3 store is the container `t038-garage` (throwaway keys in
   `D:\t038\garage`, reached by pods and this machine at `192.168.56.1:3900`).
   Remove it when the spec closes. `t013-live.py` restores T012's format-1
@@ -94,7 +105,7 @@ which has unit tests only. The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
 
-- The dev `serendipd` runs spec 038's T010 build (restarted 2026-12-22 08:15 after T016's run, PID 35600), and its store
+- The dev `serendipd` runs spec 038's T010 build (restarted 2026-12-22 09:50 after T018's kind runs, PID 44060), and its store
   is at migration 0016 (a copy from before is in
   `~\.serendip-t018\before-0016`). If `scripts/dev-up.ps1` fails right after the kind container
   started, run it again: it stops if the API server doesn't answer yet.
