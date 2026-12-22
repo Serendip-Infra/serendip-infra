@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-22 (spec 033 in progress: T001–T005 done, T006 next)
+Last updated: 2026-12-22 (spec 033 in progress: T001–T007 done, T008 next)
 
 ## Current phase
 
@@ -36,10 +36,18 @@ Secret written before its install; `serendipd`'s management sign-in uses the
 same name), T002 (ADR 0033, ADR 0032 amended, the zero-touch installer in
 the PRD), T003 (setup state, migration 0018), T004 (`profiles/catalogue.json`
 seeded into the provider registry), T005 (always-on providers' costs,
-RP-037 closed). **Next: T006** (hold back a new store: `SetupGate` joined
-with `Pause`, adoption rules, 409 `not-set-up`). GitHub: each task's issue is
-closed and ticked in epic #74 by `D:\t033\gh\close_task.sh <issue> "<msg>"`
-(2 paced writes); T006 is #604. Helper dirs: `D:\t033\` (t001's kind
+RP-037 closed), T006 (a new store is held back by `SetupGate`, everything
+but `/v1/setup*` and readiness answers 409 `not-set-up`; old stores are
+adopted; RP-288), T007 (the setup code: `Authorization: Setup <code>`, a
+private `setup` principal for `setupOnly` routes, the lockout, the 0600
+`<store>.setup-code` file; RP-289). **Next: T008** (the first administrator:
+`core/identity.FirstAdmin`). Carried to T010: call `setupView.set` on every
+state change. Live checks of a Linux `serendipd` run inside a kind node
+(`testdata/t007-setup-code.sh`; it needs `helm-linux`, copied from
+`D:\t032\bin2\helm`, and `MSYS_NO_PATHCONV=1`). GitHub: each task's issue
+is closed and ticked in epic #74 by
+`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T008 is
+#606. Helper dirs: `D:\t033\` (t001's kind
 check script is in `specs/033-setup-wizard/testdata/`). Until T018, there's
 no release. The restore's S3 tests need Garage again
 (`D:\t038\garage\garage.toml`).
