@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-22 (spec 038: all tasks done, T020's PR next)
+Last updated: 2026-12-22 (spec 038: all tasks done, PR #598 awaits the merge)
 
 ## Current phase
 
@@ -31,8 +31,9 @@ merge commit; epic #73 and all 20 task issues closed).
 tasks #577 to #597): **all 21 tasks done; T020 closes it.** `verification.md`
 has criteria 1 to 18 PASS (14 by API tests). The whole diff was reviewed
 again (contract-guardian pass; go-reviewer found a second rebuild after a lost
-save, fixed). The PR (as Yasindu007, `Closes #576`) and CI come next, and **the
-merge waits for the user's permission** (memory). After the merge: shrink
+save, fixed). **PR #598** is open (as Yasindu007, `Closes #576`), CI green;
+the epic's body says DONE and every task issue is closed. **The merge waits
+for the user's permission** (memory). After the merge: shrink
 this to one line under "Done specs", and the next spec is 033 (Setup wizard,
 #74), which also takes the restore into the wizard (ADR 0032).
 
