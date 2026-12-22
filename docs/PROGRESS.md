@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-22 (spec 038: T001 to T019 done, T020 next)
+Last updated: 2026-12-22 (spec 038: all tasks done, T020's PR next)
 
 ## Current phase
 
@@ -28,91 +28,23 @@ the PRD, its place in the order undecided.
 merge commit; epic #73 and all 20 task issues closed).
 
 **Now: spec 038, Serendip's own backup,** on branch `spec-038` (epic #576,
-tasks #577 to #596). The spec, plan and tasks are approved (2026-12-20), with
-ADR 0032's exceptions for the restore command. **T001 to T013 are done:** a
-platform backup runs end to end, on a schedule with retention, health in
-`GET /v1/availability` and a `platformBackupHealth` alert. The API
-(`/v1/platformbackup/...`), the recovery kit and the Owner-only actions
-are in place, with the catalogue entries, and the CLI prints the kit and the
-backups (every `platform-backup` command run on kind). T011 prepares a
-restored store (`sqlite.PrepareRestoredStore`, unit tests). T012 is
-`serendipd restore --kit <file>`, run live on a throwaway cluster
-(`t012-live.py`, all pass: each refusal, killed at every step and run again,
-an older backup). `serendipd` now locks its store (`<store>.lock`) and won't
-start on an unfinished restore. T013 (`fdda0f4`, #589 closed) makes a
-restored store start paused: the API refuses every write (409, audited), the
-loops wait, and `GET /v1/platform/restore` is the review; a person resumes
-(`serendip platform-restore resume --version N`). Run live (`t013-live.py`,
-all pass: 30 minutes paused unchanged; after the resume a held delete, a
-missed schedule and retention ran). T014 (#590 closed) carries out each
-Volume's choice at the resume (restore, empty or later, only once the
-storage is seen gone) and builds a source app's missing image again at the
-same commit before its apps run; a source that's gone is named. Run live
-(`t014-source.py` then `t014-live.py`, all pass). **It found a gap, now
-T014a (approved 2026-12-21):** OpenChoreo's releases live only in the
-cluster, so after a restore a pinned Deployment can't run and an unpinned
-one gets a new release name (RP-278, plan decision 13). T014a (#597 closed)
-backs the releases up (format 2), puts them back after the resume before
-each Component's apps, and rebuilds each pinned release's older image at its
-own commit. Its first live run found that last gap in T014, and the rerun
-passed. T015 (`cae0b35`, #591 closed): an install whose vault mark another
-install took (a restore elsewhere) writes nothing more there: app backups,
-restores and deletes, platform backups and the vault's check
-(`core/reconcile/vaultguard.go`, RP-280). Live (`t015-live.py`): an hour with
-every write due, the vault's objects and Garage's request log unchanged.
-T016 (`c0b19f0`, #592 closed): the console's platform backup page
-(`/platform/backup`), one backup's page, the paused banner and the restore's
-review (`/platform/restore`), walked live in light and dark on a copy of the
-dev store (`t016-live.txt`, screenshots `t016-NN-*`). The three fixes it found
-(the kit's screenshot, the banner's lag, a squeezed notice icon) weren't
-walked again. T017 (#593 closed) wrote the docs (`operations.md` "Serendip's own backup"
-and "Recovering from a lost machine", RP-281 to RP-287), and T018 verified them.
-T018 (`86573d5`, `9be3363`, #594 closed), the disaster test, passed in full:
-criterion 4 on kind (a new install's people, Secrets and three apps, the
-cluster and all state deleted, restored from the kit alone by following the
-procedure), criterion 16 (a backup of the restored install onto K3s on a
-throwaway Google Cloud VM, now deleted) and criterion 13 (no test secret in
-any log, audit log, API answer or CLI output). Logs: `t018-live.txt`,
-`t018-k3s.txt`. **It found one thing, now fixed:** restored Deployments read
-Ready True from the backup while paused; the store's prep now sets Ready
-Unknown, `RestoredFrom` ("Restored, not running yet" in the console).
-T019 (`3be6011`, #595 closed), on the L480:
-- **Criterion 15:** one platform backup of its own Serendip to a test vault (the
-  desktop's Garage, bucket `t019`, over Tailscale through
-  `D:\t019\fwd.py`), the schedule off. It took 51 s, sign-in and Secrets
-  stopped for 10 s, and it added 17.4 MiB. The app answered throughout.
-- **Criterion 17:** `serendipd` idles 1.5 MiB above `main`.
-- **Figures:** `profiles/edge-1/bench/results/2026-12-22-spec038-l480/`.
+tasks #577 to #597): **all 21 tasks done; T020 closes it.** `verification.md`
+has criteria 1 to 18 PASS (14 by API tests). The whole diff was reviewed
+again (contract-guardian pass; go-reviewer found a second rebuild after a lost
+save, fixed). The PR (as Yasindu007, `Closes #576`) and CI come next, and **the
+merge waits for the user's permission** (memory). After the merge: shrink
+this to one line under "Done specs", and the next spec is 033 (Setup wizard,
+#74), which also takes the restore into the wizard (ADR 0032).
 
-**Next: T020** (#596) closes the spec. Its first step is clean-up:
-1. The clean-up reaches the vault, so check the forwarder runs first. If it
-   doesn't, start it: `python -I D:/t019/fwd.py 100.105.72.12 3900 127.0.0.1
-   3900`, in the background.
-2. Run `python3 ~/t019/t019-live.py clean` on the L480. It removes the backup,
-   the policy, the vault, its 3 Secrets, `t030-verifier`'s 3 Secrets Officer
-   assignments and the kit.
-3. Remove the bucket `t019` in `t038-garage`.
-4. Stop the forwarder and the keep-awake.
-5. Remove `t038-garage` and the worktree `D:\t019\main` (`git worktree
-   remove`).
+T020's clean-up is done: T019's vault, policy, Secrets, assignments and kit
+are gone from the L480, and the forwarder, the Garage container `t038-garage`
+and the worktree `D:\t019\main` are removed. So the live checks in
+`specs/038-platform-backup/testdata/` that used Garage (T007 to T016) need a
+new S3 store to run again (`D:\t038\garage\garage.toml` is kept).
+
 **Flaky console tests:** under a full `vitest run` here one jsdom test fails
 per run, a different one each time (`platformbackup`, `costs`); each passes
 alone. Not yet an issue.
-Each task's notes for later tasks are in `tasks.md`.
-
-- **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
-  `t007-live.py`, `t008-live.py`, `t010-live.py`, `t012-live.py`, `t013-live.py`, `t014-source.py`, `t015-live.py` and `t016-live.py` run `serendipd` on a copy of the dev store, so stop the dev
-  one first (ask the user). `t018-live.py` makes its own install on a throwaway cluster and needs
-  `serendip-t018` stopped (memory); `t018-k3s.py` makes a Google Cloud VM, reached through
-  `D:\t018\tunnel.sh`. T018's work folder is `D:\t018` (test secrets in `facts.json`, the kits). `t012-live.py` also needs the three builds in
-  `D:\t012\live` (made with `go build -overlay`, see its docstring). Its S3 store is the container `t038-garage` (throwaway keys in
-  `D:\t038\garage`, reached by pods and this machine at `192.168.56.1:3900`).
-  Remove it when the spec closes. `t013-live.py` restores T012's format-1
-  backup `01a296d3-02be…` into `D:\t013` on cluster `serendip-t038p`; its
-  `unmark` stage gives the vault's mark back to the kit's install first.
-- Destructive checks use a throwaway cluster; T001's script is
-  `t001-1-comeback.py`. It needs the memory of `serendip-t018`, so that one is
-  stopped meanwhile (ask first).
 
 Bug #572 is merged (PR #575). Bug #573 stays open.
 
@@ -180,8 +112,8 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   `44121e16…`; agent `50fc7493…` from spec 032), alone on a one-member etcd.
   Its store is at schema 17. The spec-032 build and store from before are in
   `~/old-serendip-2026-12-22-t019/`, and older ones in
-  `~/old-serendip-2026-12-20-t018/`. T019's test vault, policy (off) and kit
-  are in place until T020 (`~/t019`). T018's bed is gone.
+  `~/old-serendip-2026-12-20-t018/`. T019's test vault and policy
+  are removed (`~/t019` keeps its script). T018's bed is gone.
   OpenBao serves TLS; the workload audit is off;
   the `secretfiles` package is removed (its two CRDs stay); T014's bed
   (Project t036l) is deleted. Backups: spec 037's binary and the store in

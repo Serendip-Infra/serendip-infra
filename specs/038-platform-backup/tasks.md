@@ -802,3 +802,18 @@ backup's checks are `testdata/t019-live.py`, with its log `t019-live.txt`
 - **Files:** `specs/038-platform-backup/`, `docs/`.
 - **Verify:** criteria 1 to 18 each have evidence. CI is green. The merge
   waits for the user's permission.
+
+**Done as** (2026-12-22): `verification.md`, criteria 1 to 18 PASS (14 by API
+tests). The logs of T007, T008 and T010 were in the work folder only and are
+now in `testdata/`. T008's own check of the retention Approval failed in its
+run, as `verification.md` says; the unit test and T013's run cover it.
+- **Clean-up:** T019's backup, policy, vault, Secrets, assignments and kit are
+  gone from the L480 (`t019-live.py clean`), and the forwarder, the Garage
+  container `t038-garage` (with its buckets) and the worktree `D:\t019\main`
+  are removed.
+- **Reviews of the whole diff:** contract-guardian passed (two low findings,
+  by design: the three tables outside the resource model are audited or in
+  RP-277/278, and the kit's showing is audited without its text).
+  go-reviewer, in two passes, found that a lost save made a second rebuild
+  (Build names aren't unique), now fixed with a test, and three small points
+  in `restore.go`, fixed.
