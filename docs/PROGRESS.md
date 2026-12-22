@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-22 (spec 038 merged; spec 033 next)
+Last updated: 2026-12-22 (spec 033 in progress: T001–T005 done, T006 next)
 
 ## Current phase
 
@@ -27,14 +27,22 @@ the PRD, its place in the order undecided.
 **Spec 038 merged** (PR #598, `76124f4`, 2026-12-22, by `serendipinfra` with
 a merge commit; epic #576 and all 21 task issues closed).
 
-**Next: spec 033, the Setup wizard** (#74), on branch `spec-033` (made from
-`main` after the merge; nothing in it yet but this file). Start with
-`/new-spec`. It also takes "restore from a backup" into the wizard: until
-then the restore is `serendipd restore --kit` on the machine (ADR 0032,
-constitution 7's exception). The live checks in
-`specs/038-platform-backup/testdata/` that used the Garage container (T007 to
-T016) need a new S3 store to run again (`D:\t038\garage\garage.toml` is
-kept).
+**In progress: spec 033, the Setup wizard** (epic #74, tasks #599–#619), on
+branch `spec-033` (pushed after each task). Spec, plan and tasks approved
+2026-12-22, with Part 0 (a one-command `install.sh` and **unversioned preview
+releases** on GitHub, approved by the user; semver/changelog/signing still
+after GA). Done: T001 (ThunderID takes a chosen admin name and a password
+Secret written before its install; `serendipd`'s management sign-in uses the
+same name), T002 (ADR 0033, ADR 0032 amended, the zero-touch installer in
+the PRD), T003 (setup state, migration 0018), T004 (`profiles/catalogue.json`
+seeded into the provider registry), T005 (always-on providers' costs,
+RP-037 closed). **Next: T006** (hold back a new store: `SetupGate` joined
+with `Pause`, adoption rules, 409 `not-set-up`). GitHub: each task's issue is
+closed and ticked in epic #74 by `D:\t033\gh\close_task.sh <issue> "<msg>"`
+(2 paced writes); T006 is #604. Helper dirs: `D:\t033\` (t001's kind
+check script is in `specs/033-setup-wizard/testdata/`). Until T018, there's
+no release. The restore's S3 tests need Garage again
+(`D:\t038\garage\garage.toml`).
 
 **Flaky console tests:** under a full `vitest run` here one jsdom test fails
 per run, a different one each time (`platformbackup`, `costs`); each passes
