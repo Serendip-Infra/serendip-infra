@@ -1,0 +1,92 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store"
+)
+
+// ErrSetupMove is a setup change its current state doesn't allow, such as
+// starting again after done.
+var ErrSetupMove = errors.New("setup can't move to that state")
+
+// Setup is this install's first setup, or nil when the store has none yet:
+// a new store, or one from before spec 033 not yet recognised.
+func Setup(ctx context.Context, db *sql.DB) (*resource.Setup, error) {
+	return readSetup(ctx, db)
+}
+
+type queryRower interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func readSetup(ctx context.Context, q queryRower) (*resource.Setup, error) {
+	var doc []byte
+	var version int64
+	err := q.QueryRowContext(ctx, `SELECT setup, version FROM setup WHERE id = 1`).Scan(&doc, &version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	var s resource.Setup
+	if err == nil {
+		err = json.Unmarshal(doc, &s)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: setup: %w", err)
+	}
+	s.Version = version
+	return &s, nil
+}
+
+// SaveSetup writes s if the stored one still has s.Version (0: there's none
+// yet) and its state may move to s.State, and answers s with its new
+// version. A stale version is store.ErrConflict; a move the state doesn't
+// allow is ErrSetupMove. The caller records the change in the audit log.
+func SaveSetup(ctx context.Context, db *sql.DB, s resource.Setup) (resource.Setup, error) {
+	if err := s.Validate(); err != nil {
+		return s, fmt.Errorf("sqlite: save setup: %w", err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return s, fmt.Errorf("sqlite: save setup: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	was, err := readSetup(ctx, tx)
+	if err != nil {
+		return s, err
+	}
+	switch {
+	case was == nil && s.Version != 0, was != nil && was.Version != s.Version:
+		return s, fmt.Errorf("sqlite: save setup: %w", store.ErrConflict)
+	// A first write is a new install (notSetUp, or restoring), or an install
+	// from before spec 033 adopted as done. Validate keeps Adopted to done.
+	case was == nil && s.State != resource.SetupNotSetUp && s.State != resource.SetupRestoring && s.Adopted == "":
+		return s, fmt.Errorf("sqlite: save setup: a new setup starts as %s or %s, or is adopted as %s, not %s: %w",
+			resource.SetupNotSetUp, resource.SetupRestoring, resource.SetupDone, s.State, ErrSetupMove)
+	case was != nil && !was.State.CanMove(s.State):
+		return s, fmt.Errorf("sqlite: save setup: from %s to %s: %w", was.State, s.State, ErrSetupMove)
+	}
+	prev := s.Version
+	s.Version++
+	doc, err := json.Marshal(s)
+	if err != nil {
+		return s, fmt.Errorf("sqlite: save setup: %w", err)
+	}
+	if prev == 0 {
+		_, err = tx.ExecContext(ctx, `INSERT INTO setup (id, setup, version) VALUES (1, ?, ?)`, doc, s.Version)
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE setup SET setup = ?, version = ? WHERE id = 1 AND version = ?`, doc, s.Version, prev)
+	}
+	if err != nil {
+		return s, fmt.Errorf("sqlite: save setup: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return s, fmt.Errorf("sqlite: save setup: %w", err)
+	}
+	return s, nil
+}
