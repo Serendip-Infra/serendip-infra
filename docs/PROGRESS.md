@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-22 (spec 038: T001 to T018 done, T019 next)
+Last updated: 2026-12-22 (spec 038: T001 to T019 done, T020 next)
 
 ## Current phase
 
@@ -76,9 +76,25 @@ any log, audit log, API answer or CLI output). Logs: `t018-live.txt`,
 `t018-k3s.txt`. **It found one thing, now fixed:** restored Deployments read
 Ready True from the backup while paused; the store's prep now sets Ready
 Unknown, `RestoredFrom` ("Restored, not running yet" in the console).
-**Next: T019** (#595): criterion 15 on the L480 on a day agreed with the
-user, who runs the `sudo` steps and picks the vault, and criterion 17 (idle
-memory against `main`). Then T020 closes the spec.
+T019 (`3be6011`, #595 closed), on the L480:
+- **Criterion 15:** one platform backup of its own Serendip to a test vault (the
+  desktop's Garage, bucket `t019`, over Tailscale through
+  `D:\t019\fwd.py`), the schedule off. It took 51 s, sign-in and Secrets
+  stopped for 10 s, and it added 17.4 MiB. The app answered throughout.
+- **Criterion 17:** `serendipd` idles 1.5 MiB above `main`.
+- **Figures:** `profiles/edge-1/bench/results/2026-12-22-spec038-l480/`.
+
+**Next: T020** (#596) closes the spec. Its first step is clean-up:
+1. The clean-up reaches the vault, so check the forwarder runs first. If it
+   doesn't, start it: `python -I D:/t019/fwd.py 100.105.72.12 3900 127.0.0.1
+   3900`, in the background.
+2. Run `python3 ~/t019/t019-live.py clean` on the L480. It removes the backup,
+   the policy, the vault, its 3 Secrets, `t030-verifier`'s 3 Secrets Officer
+   assignments and the kit.
+3. Remove the bucket `t019` in `t038-garage`.
+4. Stop the forwarder and the keep-awake.
+5. Remove `t038-garage` and the worktree `D:\t019\main` (`git worktree
+   remove`).
 **Flaky console tests:** under a full `vitest run` here one jsdom test fails
 per run, a different one each time (`platformbackup`, `costs`); each passes
 alone. Not yet an issue.
@@ -160,10 +176,12 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-20):** runs `spec-032`'s build (`e2db813`, sha256
-  `fae85e10…`, agent `50fc7493…`), alone on a one-member etcd. The store,
-  `serendipd` and agent from before are in
-  `~/old-serendip-2026-12-20-t018/`. T018's bed is gone.
+- **L480 state (2026-12-22):** runs `spec-038`'s build (`9451b0e`, sha256
+  `44121e16…`; agent `50fc7493…` from spec 032), alone on a one-member etcd.
+  Its store is at schema 17. The spec-032 build and store from before are in
+  `~/old-serendip-2026-12-22-t019/`, and older ones in
+  `~/old-serendip-2026-12-20-t018/`. T019's test vault, policy (off) and kit
+  are in place until T020 (`~/t019`). T018's bed is gone.
   OpenBao serves TLS; the workload audit is off;
   the `secretfiles` package is removed (its two CRDs stay); T014's bed
   (Project t036l) is deleted. Backups: spec 037's binary and the store in
