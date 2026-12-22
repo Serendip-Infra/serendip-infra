@@ -33,6 +33,11 @@ Status: Approved, 2026-12-22, with `plan.md`.
 - **Verify:** the ADR names every rejected option in the plan, and the
   PRD's proposed-specs list has the installer.
 
+**Done as** (2026-12-22): ADR 0033 names the plan's four rejected options and
+three more (driving setup over MCP, an in-process restart, signing before GA).
+ADR 0032 has an amendment section, and the PRD lists the zero-touch installer
+under "Proposed specs, not yet placed".
+
 ## T003: The setup state in the store
 
 - **Do:** migration 0018 and the `sqlite` accessors (plan decision 1).
