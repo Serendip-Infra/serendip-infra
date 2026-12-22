@@ -184,6 +184,29 @@ change, or `GET /v1/setup` and the code go stale.
 - **Verify:** `go test ./core/identity/... ./providers/identity/...` passes;
   `contract-guardian` passes. Live in T010.
 
+**Done as** (2026-12-22): `core/identity/firstadmin.go`: the optional
+`FirstAdmin` interface, `DefaultAdminUsername`, `ValidateAdminUsername` (3–32
+of `[a-z0-9._-]`), `ValidateAdminPassword` (12–128: at least 12 characters, at
+most 128 bytes; UTF-8; no control characters; the error never holds the
+password), and `GeneratePassword` (20 characters from 57 with no look-alikes,
+about 116 bits). The ThunderID `Deployer` implements it: `SetFirstAdmin`
+checks the rules, refuses with `ErrFirstAdminExists` once the chart's certs
+volume exists, writes the Secret with `WriteAdminPassword`, and keeps the
+name (`SetAdminUsername`/`AdminUsername()`, under a mutex). The chart's
+`setup.admin.username`, the management sign-in (`managementToken`,
+`UpdateClient`), the `Directory` and `serendip-identity-redirects`
+(`-username`) take the name instead of the constant. **Plan change:** the
+registry holds the identity capability only once ThunderID is ready, but
+confirm writes the password before it's installed. So `serendipd` will hold
+the `Deployer` as `identity.FirstAdmin` directly, not type-assert it from the
+registry. Carried to T010: hand the Deployer to the setup handler, and call
+`SetAdminUsername` at start with the stored `choices.adminUsername` (and in
+the restore's deployer, T012). `contract-guardian` passed, with no blockers.
+Fixed from its notes: UTF-8 is checked first, and `SetFirstAdmin` runs one
+call at a time. Also carried to T010 from them: confirm audits the write
+with no password in the row, and the Directory, which is built with the
+name, is built after confirm (it is: in the identity step, after `Ensure`).
+
 ## T009: The machine, the options and the fit
 
 - **Do:** plan decision 7: `GET /v1/setup/options` (the machine, the profile

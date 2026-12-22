@@ -409,7 +409,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			// principals seen at sign-in, and later calls retry. One read in
 			// the background reports whether it works, without holding up
 			// setup.
-			dir := thunderid.NewDirectory(client, issuer)
+			dir := thunderid.NewDirectory(client, issuer, identityDeployer.AdminUsername())
 			directory.set(dir)
 			go func() {
 				ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -421,7 +421,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 				}
 			}()
 			log.Printf("serendipd: kubernetes: identity provider (thunderid) active, issuer %s, client %q; admin user %q, password in Secret %s/%s",
-				issuer, thunderid.ClientID, thunderid.AdminUsername, thunderid.Namespace, thunderid.AdminSecretName)
+				issuer, thunderid.ClientID, identityDeployer.AdminUsername(), thunderid.Namespace, thunderid.AdminSecretName)
 			return nil
 		},
 		identityFoundations: func(ctx context.Context, ep reconcile.GatewayEndpoint) error {

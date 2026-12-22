@@ -284,8 +284,9 @@ the interface (console, CLI, API).
 - `core/reconcile`: `SetupGate` (`Open()`, `Opened() <-chan struct{}`), joined
   with `Pause` by the caller.
 - `core/identity`: `FirstAdmin` interface (`SetFirstAdmin(ctx, username
-  string, password []byte) error`), optional, type-asserted from the
-  registry.
+  string, password []byte) error`), optional. `serendipd` holds the identity
+  provider's deployer as one (T008: the registry holds the capability only
+  once it's ready, after confirm needs it).
 - `core/provider`: `Requirements` on the always-on providers (existing type).
 - `api`: `setup_handler.go` (the routes), `setupOnly` target and the `Setup`
   scheme in authn, `ProblemNotSetUp`, `WithSetup(...)`.

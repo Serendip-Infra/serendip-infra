@@ -131,7 +131,7 @@ func newTestDirectory(t *testing.T, f *fakeDirectory, withSecret bool) *Director
 		data, _ := json.Marshal(map[string][]byte{AdminSecretKey: []byte(login.password)})
 		kube.objects[adminSecretPath] = kubernetes.Object{APIVersion: "v1", Kind: "Secret", Data: data}
 	}
-	d := NewDirectory(client, "http://identity.localhost:30080")
+	d := NewDirectory(client, "http://identity.localhost:30080", AdminUsername)
 	addr := srv.Listener.Addr().String()
 	d.hc = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "tcp", addr)

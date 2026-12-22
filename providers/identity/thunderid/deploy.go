@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"sync"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/providers/internal/helm"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
@@ -20,6 +22,70 @@ type Deployer struct {
 	run     helm.Runner
 	client  *kubernetes.Client
 	console ConsoleRedirects
+
+	mu       sync.Mutex
+	username string // the first administrator; AdminUsername when empty
+
+	// firstMu makes SetFirstAdmin's check and write one step for its callers.
+	firstMu sync.Mutex
+}
+
+var _ identity.FirstAdmin = (*Deployer)(nil)
+
+// SetAdminUsername makes a fresh install create its first administrator as
+// name, and is the name AdminUsername returns. serendipd calls it at start
+// with the name setup stored (spec 033 plan decision 8); an install from
+// before setup existed never calls it and keeps AdminUsername. An existing
+// install's administrator isn't renamed: the chart creates it only once.
+func (d *Deployer) SetAdminUsername(name string) error {
+	if err := identity.ValidateAdminUsername(name); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	d.username = name
+	d.mu.Unlock()
+	return nil
+}
+
+// AdminUsername is the first administrator's username: the one set, or
+// AdminUsername.
+func (d *Deployer) AdminUsername() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.username == "" {
+		return AdminUsername
+	}
+	return d.username
+}
+
+// SetFirstAdmin implements identity.FirstAdmin: it checks username and
+// password against the rules, writes the password to the admin Secret the
+// chart's setup job reads, and uses username from then on. It refuses, with
+// identity.ErrFirstAdminExists, once the chart has installed (its certs
+// volume exists), since the setup job has already stored an administrator
+// and a new Secret would only make it lie (EnsureAdminSecret's rule). Until
+// then it may be called again, replacing the Secret. Calls run one at a
+// time. Nothing installs ThunderID until setup opens its gate after confirm,
+// so no install can start between the check and the write.
+func (d *Deployer) SetFirstAdmin(ctx context.Context, username string, password []byte) error {
+	if err := identity.ValidateAdminUsername(username); err != nil {
+		return err
+	}
+	if err := identity.ValidateAdminPassword(password); err != nil {
+		return err
+	}
+	d.firstMu.Lock()
+	defer d.firstMu.Unlock()
+	switch _, err := d.client.Get(ctx, certsPVCPath); {
+	case err == nil:
+		return fmt.Errorf("thunderid: %w: it is already installed", identity.ErrFirstAdminExists)
+	case !errors.Is(err, kubernetes.ErrNotFound):
+		return fmt.Errorf("thunderid: check for an existing install: %w", err)
+	}
+	if err := WriteAdminPassword(ctx, d.client, password); err != nil {
+		return err
+	}
+	return d.SetAdminUsername(username)
 }
 
 // SetConsoleRedirects makes a fresh install's bootstrap client accept the
@@ -55,7 +121,7 @@ func (d *Deployer) Ensure(ctx context.Context, issuer string) error {
 	if err := NewState(d.client).StartState(ctx); err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
 		return err
 	}
-	vals, err := values(issuer, d.console)
+	vals, err := values(issuer, d.console, d.AdminUsername())
 	if err != nil {
 		return fmt.Errorf("thunderid: %w", err)
 	}
@@ -298,7 +364,7 @@ func (d *Deployer) InstallStopped(ctx context.Context, issuer string) error {
 		// The setup job reads it: a restore writes the backup's first.
 		return fmt.Errorf("thunderid: the admin secret must be there before an install: %w", err)
 	}
-	vals, err := values(issuer, d.console)
+	vals, err := values(issuer, d.console, d.AdminUsername())
 	if err != nil {
 		return fmt.Errorf("thunderid: %w", err)
 	}
@@ -328,8 +394,9 @@ func (d *Deployer) InstallStopped(ctx context.Context, issuer string) error {
 }
 
 // WriteAdminPassword makes the first administrator's password Secret hold
-// password, creating or replacing it. Only a restore does this: it brings
-// back the files the password was stored in (spec 038).
+// password, creating or replacing it. A restore does this, since it brings
+// back the files the password was stored in (spec 038), and so does
+// SetFirstAdmin, before the first install (spec 033).
 func WriteAdminPassword(ctx context.Context, client *kubernetes.Client, password []byte) error {
 	if len(password) == 0 {
 		return errors.New("thunderid: no admin password to write")

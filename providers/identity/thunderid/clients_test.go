@@ -16,6 +16,7 @@ import (
 // shapes observed on 1.0.1 (spec 016 T001).
 type fakeThunder struct {
 	t        *testing.T
+	username string // AdminUsername when empty
 	password string
 
 	mu   sync.Mutex
@@ -79,7 +80,11 @@ func (f *fakeThunder) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		inputs, _ := body["inputs"].(map[string]any)
-		if inputs["username"] != AdminUsername || inputs["password"] != f.password {
+		user := f.username
+		if user == "" {
+			user = AdminUsername
+		}
+		if inputs["username"] != user || inputs["password"] != f.password {
 			json.NewEncoder(w).Encode(map[string]any{"flowStatus": "ERROR"})
 			return
 		}
@@ -160,7 +165,7 @@ const (
 
 func run(t *testing.T, srv *httptest.Server, password string) error {
 	t.Helper()
-	return ensureClient(context.Background(), srv.URL, noRedirects(srv.Client()), "http://identity.localhost:30080", password, testCallback, testPostLogout)
+	return ensureClient(context.Background(), srv.URL, noRedirects(srv.Client()), "http://identity.localhost:30080", AdminUsername, password, testCallback, testPostLogout)
 }
 
 // userConfig is the client's access-token attribute settings.
@@ -193,7 +198,7 @@ func TestEnsureClient_AddsGroupsToAnOlderClient(t *testing.T) {
 func TestEnsureClient_WithoutConsoleURIsOnlyAddsAttributes(t *testing.T) {
 	f, srv := newFakeThunder(t, []any{LoopbackRedirectURI}, []any{LoopbackRedirectURI})
 	userConfig(f.config())["attributes"] = []any{"username"}
-	if err := ensureClient(context.Background(), srv.URL, noRedirects(srv.Client()), "http://identity.localhost:30080", "pw-secret", "", ""); err != nil {
+	if err := ensureClient(context.Background(), srv.URL, noRedirects(srv.Client()), "http://identity.localhost:30080", AdminUsername, "pw-secret", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	cfg := f.config()
@@ -410,5 +415,21 @@ func TestEnsureClient_LeavesAnExistingDelegateClientAlone(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.created) != 0 || len(f.touched) != 0 {
 		t.Errorf("created %v and touched %v; an existing serendip-mcp must be left as it is", f.created, f.touched)
+	}
+}
+
+// The management sign-in uses the administrator name setup chose (spec 033
+// T001's finding), and the default one is then refused.
+func TestEnsureClient_SignsInWithTheChosenUsername(t *testing.T) {
+	f, srv := newFakeThunder(t, []any{testCallback}, []any{testPostLogout})
+	f.username = "owner1"
+	sign := func(user string) error {
+		return ensureClient(context.Background(), srv.URL, noRedirects(srv.Client()), "http://identity.localhost:30080", user, "pw-secret", testCallback, testPostLogout)
+	}
+	if err := sign("owner1"); err != nil {
+		t.Fatalf("the chosen name: %v", err)
+	}
+	if err := sign(AdminUsername); err == nil {
+		t.Fatal("the default name signed in where another was chosen")
 	}
 }

@@ -46,6 +46,7 @@ func run(args []string) error {
 	base := fs.String("thunderid", "http://127.0.0.1:18090", "ThunderID reached through a port-forward (not the Kubernetes Service proxy)")
 	issuer := fs.String("issuer", "http://identity.localhost:30080", "the identity provider's public issuer URL, as serendipd logs it")
 	public := fs.String("public-url", "", "the console's public URL, as SERENDIP_PUBLIC_URL; omit to only add missing token attributes")
+	username := fs.String("username", thunderid.AdminUsername, "the first administrator's username, as chosen in setup")
 	insecure := fs.Bool("allow-insecure-origin", false, "accept a plain-http non-localhost public URL, as SERENDIP_ALLOW_INSECURE_ORIGIN=1")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -64,7 +65,7 @@ func run(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := thunderid.UpdateClient(ctx, *base, &http.Client{Timeout: 15 * time.Second}, *issuer, password, callback, postLogout); err != nil {
+	if err := thunderid.UpdateClient(ctx, *base, &http.Client{Timeout: 15 * time.Second}, *issuer, *username, password, callback, postLogout); err != nil {
 		return err
 	}
 	if callback != "" {

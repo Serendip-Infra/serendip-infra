@@ -3,6 +3,8 @@ package thunderid
 import (
 	"encoding/json"
 	"fmt"
+
+	"github.com/serendip-infra/serendip-infra/core/identity"
 )
 
 // Chart coordinates and the names everything else is derived from. The
@@ -43,8 +45,10 @@ const (
 	LoopbackRedirectURI = "http://127.0.0.1:8250/callback"
 
 	// AdminUsername is the bootstrap administrator the chart's setup job
-	// creates; its password lives in AdminSecretName/AdminSecretKey.
-	AdminUsername   = "admin"
+	// creates when no other name was chosen (spec 033), and on every install
+	// from before setup existed; its password lives in
+	// AdminSecretName/AdminSecretKey.
+	AdminUsername   = identity.DefaultAdminUsername
 	AdminSecretName = "serendip-identity-admin"
 	AdminSecretKey  = "password"
 
@@ -175,7 +179,7 @@ const tokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange"
 
 // values renders the chart values for issuer (decision 1), as JSON (valid
 // YAML for helm -f).
-func values(issuer string, console ConsoleRedirects) ([]byte, error) {
+func values(issuer string, console ConsoleRedirects, adminUsername string) ([]byte, error) {
 	client, err := json.Marshal(clientDocument(console))
 	if err != nil {
 		return nil, fmt.Errorf("render client document: %w", err)
@@ -204,7 +208,7 @@ func values(issuer string, console ConsoleRedirects) ([]byte, error) {
 		},
 		"setup": map[string]any{
 			"admin": map[string]any{
-				"username":    AdminUsername,
+				"username":    adminUsername,
 				"passwordRef": map[string]string{"name": AdminSecretName, "key": AdminSecretKey},
 			},
 		},
