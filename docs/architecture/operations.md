@@ -1150,10 +1150,10 @@ The primary runs `serendipd`, its store and the platform services
 - **Platform services on it stop** (identity, secrets, observability,
   OpenChoreo's control plane): sign-in fails, and anything that needs
   them waits for the primary.
-- **Back:** bring the primary up again. Replacing a dead primary isn't
-  built (Out 7), and moving `serendipd`'s store and OpenBao's init file
-  to a new machine is untested: keep the primary's disk healthy and its
-  store backed up.
+- **Back:** bring the primary up again. Promoting another node to
+  primary isn't built (Out 7). If the primary is lost for good, recover
+  onto a new machine from a platform backup ("Recovering from a lost
+  machine", spec 038).
 
 ### Where to use it
 
@@ -1171,47 +1171,299 @@ The primary runs `serendipd`, its store and the platform services
   invitations, plans), a Node's and a plan's pages, and the node verbs
   on Approvals.
 
-## Restoring onto a new cluster (spec 032)
+## Serendip's own backup (spec 038)
 
-For when the cluster is lost, with Serendip's own data. You need three
-things, so keep them somewhere else than on the cluster:
+A platform backup (Azure has no analogue: it runs its own control plane; the
+shapes come from Azure Backup) is one recovery point of everything an app's
+backup doesn't hold. ADR 0032 has the decisions, `storage.md` "Platform
+backups in a vault" how it's stored.
 
-- where the vault is: its endpoint, bucket, prefix and region
-- the store's access key and secret key
-- the vault's encryption key, which was shown once. **Without it the backups
-  can't be read, by anyone**
+| Part | What | How it's copied |
+|---|---|---|
+| `secrets` | OpenBao's data: every Secret's value | its volume, with OpenBao stopped |
+| `identity` | ThunderID's data: people, groups, passwords, sign-in clients, signing keys | its three volumes, with ThunderID stopped |
+| `host` | the store (every resource, role assignment, Approval and the audit log), OpenBao's unseal key and root token, the administrator's password, `serendipd`'s settings, each app's releases and a manifest | from `serendipd`'s machine, sent into a Job through the Kubernetes API |
 
-A backup holds an app's files and the names of what they belonged to. It
-doesn't hold the app's settings, its image or its Secrets' values.
+- **Whole or failed.** The `host` part is written last, and its manifest
+  names the other parts and every file's checksum. A backup without it isn't
+  listed. A part that fails fails the backup by name (`PartUnsupported` when a
+  provider can't hand over its state), and what was uploaded is deleted.
+- **The parts agree.** Both services are stopped while the store is copied,
+  so a restored store never names a Secret value or a person the backup
+  lacks.
+- **Not in it:** the cluster's own datastore, anything made in the cluster by
+  hand with `kubectl`, logs, metrics and traces, images (apps built from
+  source are built again, "After the resume" below), apps' volumes (their own
+  backups, `storage.md`), and the kubeconfig and the service's unit file on
+  the machine.
+
+### The stop
+
+Each platform backup stops sign-in and Secrets: nobody can sign in, and no
+Secret can be read or written, for **about 12 seconds** on kind (11.0 s median,
+12.7 s worst, T007) plus the copy. Running apps keep serving: they hold their
+Secrets already. Nothing is uploaded during the stop.
+
+- The limit is **2 minutes.** Then the backup fails and both services start
+  again.
+- The stop is recorded on the backup before it happens, as an Approval decided
+  by policy. Every start of `serendipd` and every reconcile pass starts the
+  services again if a stop was left with no copy under way (a killed
+  `serendipd`). While `serendipd` is down, nothing starts them (RP-282).
+- The console shows the last stop measured here before the schedule is turned
+  on. Choose a quiet time.
+
+### Setting it up
+
+Only an Owner at `/` sets it up, runs it or deletes a backup, and only a
+person (an AI assistant reads the status, nothing else).
+
+1. A backup vault, as for apps (`storage.md`, "Backup vaults"), with its key
+   saved and confirmed. It may be the apps' vault.
+2. The policy: `serendip platform-backup policy set --policy @policy.json`,
+   with `{"spec": {"vault": "<vault ID>", "schedule": {"frequency":
+   "daily", "at": "03:00", "timeZone": "UTC"}, "keep": 7}}`. Daily at 03:00,
+   keeping 7, is recommended. It's off until saved. A vault made a moment
+   ago answers 409 until its first check ends: try again.
+3. **The recovery kit:** `serendip platform-backup kit create > kit.txt`. It
+   holds where the vault is (endpoint, bucket, prefix, region, CA), its two
+   store keys, its encryption key and this install's ID: everything a
+   restore needs. It's shown only in that answer. **Whoever has it and can
+   reach the vault can read every Secret and sign in as anyone** (RP-281).
+   Keep it offline, away from the cluster, such as printed and in a safe, or
+   in a password manager no one shares.
+4. Confirm it: `serendip platform-backup kit confirm --lastCharacters
+   <the kit's check code, its last characters, hyphen included>`. No
+   platform backup runs before that.
+5. Check one now: `serendip platform-backup run`, then `serendip
+   platform-backup list`.
+
+Making the kit needs the right to read the values of the vault's three
+Secrets, too. If the vault, its endpoint or one of its keys changes, the
+saved kit no longer opens the backups: the status says `RecoveryKitOutOfDate`
+and backups go on; make and confirm a new kit. Changing the policy's vault
+drops the saved kit, so nothing runs until one for the new vault is
+confirmed.
+
+### Health, alerts and retention
+
+`GET /v1/availability` has `platformBackup`, and the policy's Ready Condition
+says the same:
+
+| Status | Reason | Meaning |
+|---|---|---|
+| True | `BackedUp` | the last one was good, and none is overdue |
+| Unknown | `NeverBackedUp` | never backed up, or no policy |
+| Unknown | `NoSchedule` | good backups exist, but nothing makes new ones |
+| False | `LastBackupFailed` | the newest one failed; the message names the part |
+| False | `BackupOverdue` | none began within an hour of its time |
+| False | `RecoveryKitNotSaved` | nobody confirmed the kit |
+| False | `RecoveryKitOutOfDate` | the saved kit no longer opens the backups |
+| False | `VaultNotFound` | the policy's vault was deleted |
+| False | `TakenOver` | an install restored from this one's backup uses the vault now ("If the old machine comes back") |
+
+A `platformBackupHealth` alert rule (platform-wide, like `nodeHealth`) fires
+while it's False. Retention keeps the newest `keep` good backups: an older one
+is deleted from the vault under an Approval decided by policy, audited, and
+only after a newer good one.
+
+### Where to use it
+
+- **API:** `/v1/platformbackup/policy` (with `/kit` and `/confirmkit`),
+  `/v1/platformbackup/backups`, `GET /v1/availability`; after a restore,
+  `/v1/platform/restore` (with `/resume` and `/approvals/{id}/cancel`).
+  Authorization: `authorization.md`, "Platform backups".
+- **CLI and MCP:** `serendip platform-backup …` and `serendip
+  platform-restore …` (`docs/cli-and-mcp.md`). MCP reads the policy, the
+  backups and the review only.
+- **Console:** Platform › "Serendip's own backup" (`/platform/backup`), one backup's
+  page, and, after a restore, the paused banner and the review
+  (`/platform/restore`).
+- **The restore itself** is `serendipd restore`, on the machine, with no API
+  form until spec 033 (ADR 0032).
+
+## Recovering from a lost machine (specs 032 and 038)
+
+For when the machine running `serendipd`, its disk or the whole cluster is
+lost. Everything comes back from the recovery kit: the same people with the
+same passwords and roles, every Secret, every Project and app, the audit log,
+and each app's volume from its own backups. What changed after the backup
+was made is lost, and what was removed after it comes back.
+
+**Before it happens, keep somewhere other than the cluster:** the recovery
+kit (above). Without it nothing can be read, by anyone. If there's no
+platform backup, see "Without a platform backup" at the end.
+
+### 1. A new machine
+
+1. Make the new cluster as for a new install, on the same or other hardware
+   (`serendip-agent bootstrap`, `bootstrap-agent.md`). Its machines' names
+   and addresses may differ.
+2. Put `serendipd` on the machine, of the same version as the lost one or
+   newer, and `helm` on the `PATH`. **Don't start `serendipd`.** If it has
+   started already, that's fine as long as it holds no Project; stop it.
+3. Copy the recovery kit to the machine, say `kit.txt`, readable by you only.
+4. **Make sure the lost machine stays off.** If it may come back, see "If the
+   old machine comes back".
+
+### 2. The restore
+
+Run it as the user `serendipd` runs as, with the new cluster's kubeconfig
+(on K3s, a copy of `/etc/rancher/k3s/k3s.yaml` readable by that user), its
+store's path and the Secrets service's keys' path (the defaults are `serendip.db` in the current
+folder and `/var/lib/serendip/secrets/openbao-init.json`, or
+`SERENDIP_DB_PATH` and `SERENDIP_OPENBAO_CREDENTIALS_PATH` when set):
+
+```
+serendipd restore --kit kit.txt \
+  --kubeconfig ~/.kube/config \
+  --db ~/.serendip/serendip.db \
+  --credentials ~/.serendip/secrets/openbao-init.json
+```
+
+1. **It looks first, and writes nothing:** it opens the vault with the kit,
+   lists the platform backups and shows the newest (or `--backup <id>`): its
+   time, the versions that made it and its parts. A wrong key says so
+   (`another encryption key`), and so do wrong store keys.
+2. **It refuses,** writing nothing, if the store here holds a Project, if a
+   `serendipd` is running on it, if the backup comes from a newer Serendip
+   (store schema, backup format, OpenBao or ThunderID), or if another install
+   has taken the vault already. A backup from an older Serendip is brought up
+   to date.
+3. **It asks** for the word `restore` (`--yes` skips this, for scripts).
+4. Then six steps, each printed: fetch the files and check every checksum;
+   fill the Secrets service's volume and write its keys; write the
+   administrator's password, install sign-in with nothing running and fill its
+   volumes; prepare the store (migrations, a new install ID, paused, the old
+   cluster's claims dropped); take the vault's mark for the new install;
+   **move the store into place, last.**
+
+- **Cut short?** Run the same command again: it goes on from the step it
+  reached (a journal, `<store>.restore.json`). `serendipd` refuses to start
+  while it's unfinished. What was there before is moved aside, never deleted.
+- **When it ends** it prints the new install's ID, and writes the backup's
+  `serendipd` settings to `restored-settings.env` beside the store, with how
+  they differ from this machine's.
+
+### 3. Settings, then the start
+
+1. Open `restored-settings.env`. It holds secrets: keep it private. Settings
+   that belong to a machine (`…_PATH`, `…_ADDR`, `…_HOST`, `…_KUBECONFIG`,
+   `…_URL`, `…_ISSUER`, `…_ORIGIN`, …) are commented out: set them for this
+   one. Keep the rest.
+2. **Keep `SERENDIP_API_KEYS` as it was** if scripts or agents used API keys.
+   At the resume, a key that's no longer configured loses its role
+   assignments.
+3. Put them where `serendipd`'s service takes its environment from (its unit
+   file isn't Serendip's and isn't restored), and start `serendipd`.
+4. It logs `PAUSED: restored from platform backup …` and starts the platform's
+   services: storage, gateway, the application platform, Secrets and sign-in.
+   **Nothing else runs:** nothing is deployed, deleted, backed up, expired or
+   sent. The API answers reads and refuses every other write with 409
+   `paused`, audited. A restart stays paused.
+5. Sign in as before (`serendip login`, or the console): the same people,
+   passwords and roles. The console shows a banner on every page.
+
+### 4. The review
+
+`serendip platform-restore review`, or the console's Restore review page
+(the banner's "Review the restore"). Only an Owner at `/` acts on it; a Reader at `/` may read it.
+
+- **What the backup can't know:** access removed, keys revoked and Secrets
+  changed after the backup's time are back as they were. Check them now, and
+  remove again what was removed (RP-285).
+- **Approvals approved but not run.** They run at the resume. Cancel one that
+  shouldn't: `serendip platform-restore cancel-approval <id>`.
+- **Machines of the old cluster:** marked `Removed`, reason `LostInRestore`.
+  Their credentials and invitations are revoked; join the new machines again.
+- **What ended:** node operations, plans, backups and restores that were under
+  way are `Failed`, reason `LostInRestore`.
+- **Images:** each app built from source whose image was in the old cluster,
+  with the commit it's built again at. A rebuilt image isn't byte for byte
+  the old one, since its base image may have moved.
+- **Missing releases:** a Deployment pinned to a release the backup doesn't
+  hold waits, naming it.
+- **Volumes:** each app's volume with its last good backup and a choice:
+  - `restore` a backup (the default when there is one);
+  - `empty`, to start on new, empty storage (never preselected);
+  - `later`, to leave the app waiting with its data missing.
+  A volume with no backup must be named.
+
+### 5. The resume
+
+```
+serendip platform-restore resume --version <the review's version> \
+  --volumes '{"<volume ID>": {"choice": "empty"}}'
+```
+
+The version is the review's, so nobody resumes on a list that has changed
+since. A volume left out restores its last good backup. It's audited, then
+everything starts: the reconcile loops, alerts, schedules, the agent channel,
+and the Approvals left approved.
+
+### 6. After the resume
+
+- **Apps come back by ordinary reconciling.** Each Component's releases are
+  put back first, with their names, so a pinned Deployment runs its own and
+  a rollback finds its history.
+- **Volumes:** each choice is carried out once Serendip sees the old storage
+  is gone. Storage that came back with the cluster keeps its data, and the
+  choice is dropped. A restored volume is filled before its app starts on it.
+- **Apps built from source** wait for their image: each missing image is
+  built again at its own commit (`system:auto-build`), then its Deployments
+  start. One whose repository or commit is gone is `Lost`: the review and the
+  Component's `Built` Condition name the repository, branch and commit
+  (RP-276). Build it again from another commit.
+- **Join** the other machines again (`serendip node invite`).
+- **Make a new recovery kit** (`kit create`, then `kit confirm`): the kit
+  you used names the old install, so the health says `RecoveryKitOutOfDate`
+  until then. The schedule goes on, into the new install's folder in the
+  vault; run one now to have a backup of the restored install.
+
+### If the old machine comes back
+
+The restore took the vault's mark (`platform/owner.json`) for the new install.
+An old install that starts again reads it before each write to the vault and,
+seeing another install's mark, writes nothing there: no app backups, restores
+or deletes, no platform backups. It says `TakenOver` on the vault and the
+platform backup's health (RP-280).
+
+It doesn't stop anything else (RP-284): its own cluster, apps and
+notifications carry on, and if it can't reach the vault it doesn't know it
+was replaced. Turn it off, or wipe it, before it runs again.
+
+### Without a platform backup
+
+With only apps' backups (spec 032), start from an empty Serendip: people,
+Secrets, Projects and role assignments are made again by hand. You need the
+vault's endpoint, bucket, prefix and region, its two store keys and its
+encryption key. A backup holds an app's files and the names of what they
+belonged to, not its settings, image or Secrets' values.
 
 1. Install Serendip on the new cluster.
-2. Make three Secrets, with the two store keys and the encryption key as
-   their values. Writing a value takes the role Secrets Officer.
-3. Make a vault with the same endpoint, bucket, prefix and region, that
-   names them (`encryptionKeySecretId` is the encryption key's). Then confirm
-   the key: `serendip backup vault confirm-key <vault> --lastCharacters …`
+2. Make three Secrets with the two store keys and the encryption key as
+   values (role Secrets Officer).
+3. Make a vault with the same endpoint, bucket, prefix and region, naming
+   them (`encryptionKeySecretId` is the encryption key's). Confirm the key:
+   `serendip backup vault confirm-key <vault> --lastCharacters …`
 4. Look: `serendip backup vault search <vault>`, then `serendip backup vault
-   get <vault>`. `status.search` lists each volume by the names it had, with
-   its backups. `WrongKey` means the key isn't the one they were made with.
+   get <vault>`. `status.search` lists each volume by its old names, with its
+   backups. `WrongKey` means another key.
 5. Make the Project, Environment, app and Component, with the same volume
-   name and path. The other names may differ. **Don't deploy it yet:** a
-   deployed app gets a new, empty volume.
+   name and path. **Don't deploy it yet:** a deployed app gets a new, empty
+   volume.
 6. Record the backups in the Project: `serendip backup vault search <vault>
    --project <project>`. Leave out other apps' with `--volumes`, since
    everyone who may read the Project sees what's recorded there.
 7. Restore: `serendip backup restore <backup> --component <component>
-   --environment <environment>`. The volume is filled, then the app deployed
-   there starts on it. You can deploy at once: the app waits for its files.
-8. Make the backup policies again. They aren't in the vault.
+   --environment <environment>`. The volume is filled, then the app starts on
+   it. You can deploy at once: the app waits for its files.
+8. Make the backup policies again.
 
 In the console, steps 4 and 6 are on the vault's page, under "What's in the
-vault".
-
-**Only one Serendip may use a vault's prefix at a time.** Before you use it
-from a new install, be sure the old one is gone for good. If it may come
-back, give the new one another prefix for its own backups (RP-256).
-
-Checked on kind (`specs/032-storage/testdata/t014-live.py`).
+vault". **Only one Serendip may use a vault's prefix at a time:** if the old
+install may come back, give the new one another prefix (RP-256). Checked on
+kind (`specs/032-storage/testdata/t014-live.py`).
 
 ## SLOs and error budgets
 

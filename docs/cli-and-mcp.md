@@ -363,7 +363,8 @@ the process list shows it:
   it's an approval. Follow it with `serendip volumes get <volume>`
   (`status.restore`).
 - **Backups of a lost cluster:** point a new vault at the same place, with the
-  key you saved (`operations.md`, "Restoring onto a new cluster"):
+  key you saved (`operations.md`, "Recovering from a lost machine", "Without
+  a platform backup"):
 
   ```
   serendip backup vault search <vault>
@@ -380,6 +381,32 @@ the process list shows it:
   and `components_update`. It asks for a delete, or a restore over a volume,
   with `approvals_request`, and a person decides. It can't run a backup,
   restore into a new volume, or set up a vault or policy.
+
+## Serendip's own backup (spec 038)
+
+The commands are in the table below (`serendip platform-backup …`,
+`serendip platform-restore …`); `operations.md`, "Serendip's own backup" and
+"Recovering from a lost machine", has the steps.
+
+- **`serendip platform-backup policy set --policy @policy.json`** takes the
+  policy's document: `{"spec": {"vault": "<vault ID>", "schedule":
+  {"frequency": "daily", "at": "03:00", "timeZone": "UTC"}, "keep": 7}}`.
+- **`serendip platform-backup kit create > kit.txt`** prints the kit alone on
+  stdout, exactly as a restore reads it; what to do next goes to stderr.
+  `kit confirm --lastCharacters <check code>` confirms it.
+- **`serendip platform-backup list`** shows each backup's phase, size, the
+  services' stop in seconds and whether the schedule made it.
+- **The restore is `serendipd restore`,** on the new machine, not the CLI:
+  `serendipd restore --kit <file> [--backup <id>] [--yes] [--db <path>]
+  [--kubeconfig <path>] [--credentials <path>]`. It has no API or MCP form
+  until spec 033 (ADR 0032). It needs `helm` on the `PATH`.
+- **After it,** `serendip platform-restore review`, `cancel-approval <id>`,
+  and `resume --version N [--volumes JSON|@file]`, where volumes are
+  `{"<volume ID>": {"choice": "restore", "recoveryPoint": "<id>"}}`, `"empty"`
+  or `"later"`.
+- **An AI assistant** reads the policy, the backups and the review
+  (`platformbackup_policy_get`, `platformbackup_list`, `platformbackup_get`,
+  `platformrestore_review`). Everything else is a person's.
 
 ## Packages and builds
 

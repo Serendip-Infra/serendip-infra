@@ -300,6 +300,14 @@ purpose), **Closed** (fixed).
 | RP-277 | An image's progress after a restore isn't audited | Correctness | Accepted | Spec 038 T014, 2026-12-21 |
 | RP-278 | A restore loses the apps' releases, so a pinned Deployment can't run | Availability | Fixed | Spec 038 T014, 2026-12-21 |
 | RP-279 | Each platform backup reads and keeps every release in full | Performance | Accepted | Spec 038 T014a, 2026-12-21 |
+| RP-280 | A replaced install trusts a vault whose mark is gone, and reads the mark before each write | Correctness | Accepted | Spec 038 T015, 2026-12-21 |
+| RP-281 | One recovery kit opens every Secret and every sign-in | Security | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-282 | A services' stop that doesn't end locks people out | Availability | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-283 | A platform backup's Secrets pass through a pod in the cluster | Security | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-284 | An old install that comes back keeps running its own cluster | Behaviour | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-285 | What was removed after a platform backup comes back with it | Security | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-286 | Versions are compared by store schema and backup format, with no release numbers | Compatibility | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-287 | A platform backup leaves out the cluster's datastore and the machine's own files | Completeness | Accepted | Spec 038 T017, 2026-12-22 |
 
 ---
 
@@ -6896,3 +6904,119 @@ The text below is the T013 record.
   without a lock and writes nothing.
 - **Revisit:** if a vault is ever shared by intent, or a mark is found
   missing in the field.
+
+## RP-281 — One recovery kit opens every Secret and every sign-in
+
+- **Kind:** security. **Status:** Accepted, 2026-12-22 (spec 038, open
+  question 3; plan "Risks").
+- **What:** the recovery kit holds the vault's store keys and its encryption
+  key. A platform backup holds OpenBao's data with its unseal key and root
+  token, and ThunderID's data with every password's hash and the signing
+  keys. Whoever has the kit and can reach the vault can read every Secret and
+  mint tokens that Serendip trusts.
+- **What holds it:** the kit is shown once, to an Owner at `/` who may also
+  read the vault's Secrets; Serendip keeps no copy or hash of it, only when
+  and for whom it was shown. The docs, the CLI and the console say to keep it
+  offline. Rotating a vault key makes the saved kit out of date
+  (`RecoveryKitOutOfDate`), though backups already made still open with the
+  old key.
+- **Why accepted:** a restore from the kit alone is the point (spec item 7).
+  Splitting it (Shamir shares, a second key holder) would make a one-person
+  install unrecoverable when the one person is the one who lost it.
+- **Revisit:** for installs with more than one administrator, or when a key
+  service outside the machine (KMS, TPM) is supported.
+
+## RP-282 — A services' stop that doesn't end locks people out
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-22 (spec 038 plan
+  decision 4, "Risks").
+- **What:** each platform backup scales OpenBao and ThunderID to zero. If
+  they don't come back, nobody can sign in and no Secret can be read or
+  written.
+- **What holds it:** a 2-minute limit, after which the backup fails and both
+  are started again; the stop recorded on the backup before it happens; and
+  every start of `serendipd` and reconcile pass starting them again when a
+  stop is left with no copy under way. Each was killed in T005 and T007: both
+  served again 40 to 50 s after a killed `serendipd` came back.
+- **Left:** while `serendipd` itself is down, nothing starts them (as
+  RP-245).
+- **Revisit:** if the services gain a safe online copy (ADR 0032's revisit),
+  or `serendipd` gets a standby (RP-171).
+
+## RP-283 — A platform backup's Secrets pass through a pod in the cluster
+
+- **Kind:** security. **Status:** Accepted, 2026-12-22 (spec 038 plan
+  decision 3, "Risks").
+- **What:** the `host` part (the store, OpenBao's unseal key and root token,
+  the admin password, the settings) is sent into a restic Job through the
+  Kubernetes API's `exec`, and OpenBao's and ThunderID's files are copied by
+  Jobs beside their volumes. For the minute or so of the upload, a cluster
+  admin could read them from the pod.
+- **What holds it:** they wait in a memory-backed volume, never on a node's
+  disk; the Jobs are removed after; no port is opened. A cluster admin can
+  already read OpenBao's volume and the admin password Secret.
+- **Revisit:** if Serendip ever gives cluster admin to someone it doesn't
+  trust with every Secret.
+
+## RP-284 — An old install that comes back keeps running its own cluster
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-22 (spec 038 plan
+  decision 7, "Risks").
+- **What:** an install replaced by a restore elsewhere stops writing to the
+  vault once it reads another install's mark (RP-280). Everything else goes
+  on: its cluster, its apps, its alerts and notifications, its agents'
+  channel. If it can't reach the vault, it doesn't learn it was replaced at
+  all, and two Serendips may notify about the same apps.
+- **What holds it:** the recovery procedure (`operations.md`, "Recovering from
+  a lost machine") says to keep the old machine off, or wipe it, before it
+  runs again. Its node credentials were revoked in the restored store, so its
+  machines can't join the new install.
+- **Why accepted:** stopping a whole install on a vault object it can't
+  always read would turn a network fault into an outage.
+- **Revisit:** if restores onto new hardware while the old machine may come
+  back become common.
+
+## RP-285 — What was removed after a platform backup comes back with it
+
+- **Kind:** security. **Status:** Accepted, 2026-12-22 (spec 038 item 9,
+  criterion 8; plan "Risks").
+- **What:** a restore puts back the state at the backup's time. A role
+  assignment removed, an API key or agent revoked, a person removed or a
+  Secret's value rotated after it is back as it was, until someone removes or
+  rotates it again.
+- **What holds it:** the restore starts paused, and the review gives the
+  backup's time and says to check these before resuming (criterion 8, live
+  in T013). A daily schedule keeps the window to a day.
+- **Why accepted:** Serendip can't list what it doesn't know: the changes
+  after the backup were lost with the machine.
+- **Revisit:** if the audit log is ever shipped off the machine, so a restore
+  could show what changed after its backup.
+
+## RP-286 — Versions are compared by store schema and backup format, with no release numbers
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-22 (spec 038 plan
+  decision 8, "Risks").
+- **What:** `serendipd restore` refuses a backup whose store schema or backup
+  format is newer than its own, or whose OpenBao or ThunderID version is
+  newer. Serendip has no release numbers yet, so two builds with the same
+  schema and format but different code are taken as the same version.
+- **What holds it:** a change the restored data depends on comes with a
+  migration or a new backup format; an older backup is brought up to date
+  (criterion 10, live in T012).
+- **Revisit:** when releases get tags and versions (after v1 GA).
+
+## RP-287 — A platform backup leaves out the cluster's datastore and the machine's own files
+
+- **Kind:** completeness. **Status:** Accepted, 2026-12-22 (spec 038 "Out",
+  open question 1).
+- **What:** the cluster is made again from Serendip's store, so anything made
+  in it by hand with `kubectl` or `helm` is lost, as are logs, metrics and
+  traces. On the machine, the kubeconfig and `serendipd`'s service unit aren't
+  restored; its settings come back as a file (`restored-settings.env`) that a
+  person puts in place, with the machine's own paths and addresses commented
+  out. Settings that span lines are left out of the file.
+- **Why accepted:** a datastore copy would bring back the old machines' names
+  and addresses and wouldn't restore onto other hardware. The unit file isn't
+  Serendip's to write.
+- **Revisit:** with spec 033's setup wizard, which could write the service's
+  settings itself.

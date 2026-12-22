@@ -667,6 +667,32 @@ screenshots `t016-NN-*` in both themes.
 - **Files:** `docs/`.
 - **Verify:** T018 follows the procedure as written, with no other help.
 
+**Written** (2026-12-22, docs only; the verify is T018's, so #593 closes with
+it):
+- **`operations.md`:** "Serendip's own backup" (the parts, the stop, setting
+  it up with the kit, health and alerts, where to use it) and "Recovering from
+  a lost machine", which replaces "Restoring onto a new cluster": a new
+  machine, `serendipd restore`, settings and the start, the review, the
+  resume, after it, the old machine coming back, and spec 032's steps kept as
+  "Without a platform backup". "Losing the primary" points to it.
+- **`storage.md`** "Platform backups in a vault" (the repository, the owner
+  mark, taken over, the delete guard); its "Not built" keeps only the
+  cluster's datastore. **`secrets.md`** and **`identity.md`** "In a platform
+  backup". **`authorization.md`** "Platform backups" (routes, actions,
+  paused) and the restore beside break-glass. **`cli-and-mcp.md`** "Serendip's
+  own backup", with `serendipd restore`'s flags. **`build-vs-adopt.md`:** the
+  datastore copy, backing up images and a console restore, rejected.
+- **Risks:** RP-281 to RP-287, the plan's risks not yet in the register (the
+  kit, a stop that doesn't end, the pod, the old install, what comes back,
+  versions, what's left out); RP-276 already had the commit that can't be
+  built. RP-280's index row was missing, now added.
+- **Checked against the code, not run:** every command, flag, route, action,
+  reason and file name in the procedure (`restore.go`'s flags and messages,
+  the catalogue's `--policy`, `--lastCharacters`, `--version`, `--volumes`,
+  the health reasons, the vault's delete guard, the audit actor
+  `restore:<user>`). Fixed while checking: a vault read is checked when
+  making the kit, not when saving the policy.
+
 ## T018: The disaster test
 
 - **Do:** criterion 4 in full on kind, then criterion 16: a backup from kind

@@ -247,6 +247,27 @@ The bootstrap administrator:
 - Add more people in ThunderID's own console for now. There's no
   Serendip-level user management yet.
 
+### In a platform backup (spec 038)
+
+`providers/identity/thunderid/state.go` (`StateKeeper`). A platform backup
+(`operations.md`, "Serendip's own backup") holds ThunderID's three volumes
+(database, certs, secrets) and, in its `host` part, the bootstrap
+administrator's password.
+
+- **Stopped for the copy:** nobody can sign in for about 12 seconds. Tokens
+  already issued keep verifying; a console session that refreshes then waits.
+- **Restored** by `serendipd restore`: the administrator's password Secret is
+  written, ThunderID is installed with no replicas, and its volumes are
+  filled before it first starts. People keep their IDs (`sub`), passwords and
+  groups, so their role assignments still match, and tokens are signed with
+  the same keys.
+- **A new address:** if the issuer or the console's public URL differ on the
+  new machine, set them (`SERENDIP_IDENTITY_ISSUER`, `SERENDIP_PUBLIC_URL`)
+  and add the console's URIs as in "The console's address at the identity
+  provider": the restored client lists the old ones only.
+- **What came after:** a person removed or a password changed after the
+  backup is back as it was (RP-285).
+
 ### Limits
 
 - **No authorization (as of spec 015).** Since spec 017, what a person

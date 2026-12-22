@@ -10,7 +10,7 @@ place, "Not built" below.
 | How does an app keep files? | "Volumes for apps" |
 | What if the node is lost? | "Replicated volumes" |
 | What if the data is lost? | "Backup vaults" and the sections after it |
-| What if the whole cluster is lost? | `operations.md`, "Restoring onto a new cluster" |
+| What if the whole cluster is lost? | "Platform backups in a vault", and `operations.md`, "Recovering from a lost machine" |
 
 ## Two separate capabilities
 
@@ -310,7 +310,9 @@ after 15 minutes.
 `core/reconcile/vaultsearch.go` and `providers/backup/restic/search.go`.
 After a lost cluster, a new Serendip has no record of the backups in its
 vault. `serendip backup vault search` finds them (`operations.md`,
-"Restoring onto a new cluster").
+"Recovering from a lost machine", "Without a platform backup"). With a
+platform backup, the restore brings the backups' records back with the
+store, so no search is needed.
 
 - **Each backup says what it's of.** The names of its Project, app,
   Component, Environment and volume are kept with it, encrypted like the
@@ -344,6 +346,38 @@ An app's Volume with a policy or a backup has a `BackedUp` Condition:
 
 A `backupHealth` alert rule fires while it's False (`operations.md`).
 
+## Platform backups in a vault (spec 038)
+
+`core/reconcile/platformbackup*.go`, `vaultguard.go`,
+`providers/backup/restic/platform*.go`. A vault may hold Serendip's own
+backups beside the apps' (`operations.md`, "Serendip's own backup", has what's
+in one and how to use it).
+
+- **One repository per install,** `<prefix>/platform/<install ID>`, apart from
+  the apps' volumes. A backup's three parts are snapshots there under one tag;
+  the `host` part is written last, with a manifest of the others and every
+  file's checksum, so a backup without it is never listed.
+- **The copy runs in the cluster,** in ADR 0031's restic Jobs: one beside each
+  service's volumes, and one for the `host` part, whose files are sent in
+  through the Kubernetes API's `exec` with their length and checksum. No port
+  is opened and no restic runs on the host. Keys and settings wait in a
+  memory-backed volume, never on a node's disk (RP-283).
+- **The vault's owner mark,** `<prefix>/platform/owner.json`, holds the ID of
+  the install that makes platform backups there. The first platform backup
+  writes it, and a restore replaces it with the new install's. An install
+  that never held it can't make platform backups there (use another prefix),
+  though its apps' backups work as before (RP-256, RP-272).
+- **Taken over:** an install that held the mark reads it before each write to
+  the vault: an app's backup, restore or delete, a platform backup or its
+  delete, and the vault's own check. If another install has it now, it writes
+  nothing more there and says `TakenOver`, on the vault and on the platform
+  backup's health (RP-280). A search still reads.
+- **Deleting a vault** is refused (409) while the platform backup policy names
+  it or a platform backup is in it, as for apps' backups.
+- **Its size:** about 70 to 80 MiB per backup on the dev cluster, most of it
+  the Identity service's files, deduplicated between backups by restic.
+  Every release is kept in full in each (RP-279).
+
 ## Not built
 
 Ideas from the first design, with no spec yet. Nothing in the API accepts
@@ -364,9 +398,9 @@ them today:
 - **Encrypting volumes at rest on the node.** Backups are encrypted.
 - **Database-aware backups** and point-in-time recovery. A `stop` backup is
   consistent because nothing writes during it.
-- **Backing up Serendip itself:** its store, OpenBao, the identity service and
-  the cluster's datastore. A vault holds apps' volumes only. It's a proposed
-  spec of its own before v1 GA (spec 032, open question 1).
+- **Backing up the cluster's own datastore.** Spec 038 backs up Serendip
+  itself and makes the cluster again from its store, so anything made in the
+  cluster by hand is lost (`operations.md`, "Serendip's own backup").
 
 Ceph is out of scope for `core/` (ADR 0002). It could be an optional provider
 later.

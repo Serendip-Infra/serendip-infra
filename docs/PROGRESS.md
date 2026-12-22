@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-22 (spec 038: T001 to T016 are done, T017 next)
+Last updated: 2026-12-22 (spec 038: T001 to T016 done, T017's docs written, T018 next)
 
 ## Current phase
 
@@ -65,7 +65,11 @@ T016 (`c0b19f0`, #592 closed): the console's platform backup page
 review (`/platform/restore`), walked live in light and dark on a copy of the
 dev store (`t016-live.txt`, screenshots `t016-NN-*`). The three fixes it found
 (the kit's screenshot, the banner's lag, a squeezed notice icon) weren't
-walked again. **Next: T017** (#593), the docs.
+walked again. T017's docs are written (`operations.md` "Serendip's own
+backup" and "Recovering from a lost machine", the other docs, RP-281 to
+RP-287); its verify is T018 following the procedure as written, so #593
+closes with T018. **Next: T018** (#594), the disaster test: criterion 4 on
+kind, then a kind backup restored onto K3s on a throwaway Google Cloud VM.
 Each task's notes for later tasks are in `tasks.md`.
 
 - **Live checks of spec 038:** `specs/038-platform-backup/testdata/`.
