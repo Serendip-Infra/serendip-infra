@@ -159,7 +159,7 @@ NOTES
 *) die "can't read release $tag: $state" ;;
 esac
 
-have=$(gh release view "$tag" -R "$REPO" --json assets -q '.assets[].name')
+have=$(gh release view "$tag" -R "$REPO" --json assets -q '.assets[].name') || die "can't list the assets of $tag"
 for f in "${assets[@]}" install.sh SHA256SUMS; do
 	if printf '%s\n' "$have" | grep -qxF "$f"; then
 		say "already uploaded: $f"
