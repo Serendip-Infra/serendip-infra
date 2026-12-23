@@ -7173,3 +7173,38 @@ The text below is the T013 record.
   HTTPS), or after GA, when releases are versioned and a version alone says
   as much.
 
+
+## RP-295 — serendipd reads a copy of K3s's kubeconfig, taken at each start
+
+- **Kind:** operational. **Status:** Accepted, 2026-12-23 (spec 033 T016,
+  plan decision 13).
+- **What:** K3s writes `/etc/rancher/k3s/k3s.yaml` for root only, and
+  `serendipd` runs as `serendip`. The unit copies it to
+  `/var/lib/serendip/kubeconfig` (0600) in an `ExecStartPre=+` as root on
+  every start. K3s renews its client certificates on its own restart, within
+  90 days of their one-year expiry; a `serendipd` that runs through that
+  without a restart keeps the old certificate until it expires, then fails
+  its Kubernetes calls until it's restarted.
+- **Why accepted:** a copy taken at each start costs nothing and needs no
+  group on root's file; a reboot or a `systemctl restart serendipd` picks up
+  the new one, and machines restart well within a year in practice.
+  Widening K3s's file to a group would change K3s's own install flags.
+- **Revisit:** when a node runs for a year without a restart, or when
+  `serendipd` gets its own service account and token in place of the admin
+  kubeconfig.
+
+## RP-296 — serendipd's unit is sandboxed: a write outside its folders fails
+
+- **Kind:** operational. **Status:** Accepted, 2026-12-23 (spec 033 T016).
+- **What:** the unit has `ProtectSystem=strict`, `ProtectHome=yes`,
+  `PrivateTmp=yes` and `NoNewPrivileges=yes`, with `ReadWritePaths` only
+  `/var/lib/serendip` and `/etc/serendip`. A feature that writes elsewhere
+  (a path set in the env file outside those, a helm plugin folder) fails
+  with a read-only file system error, found only when it runs. helm's cache
+  and config go under `HOME=/var/lib/serendip`.
+- **Why accepted:** `serendipd` holds the platform's keys and the admin
+  kubeconfig; a small writable surface is worth an occasional extra path.
+  Every path serendipd's own env file names is inside the two folders.
+- **Revisit:** when a setting points outside them (add the path to
+  `ReadWritePaths` in `install/serendipd.service`), or live in T017 if a
+  write fails.

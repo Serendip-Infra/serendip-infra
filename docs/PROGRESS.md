@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-23 (spec 033 in progress: T001–T015 done; T016 next)
+Last updated: 2026-12-23 (spec 033 in progress: T001–T016 done; T017 next)
 
 ## Current phase
 
@@ -74,9 +74,15 @@ binaries and in `GET /v1/setup`, RP-294; `scripts/release-preview.sh` builds
 into `dist/<tag>/`, reproducible; `install/` has `Render`, `install/render` and
 a first `install.sh.tmpl` that downloads and checks only; live in
 `testdata/t015-release.txt`).
-**Next: T016** (`install.sh`'s checks and install steps, the unit and env file;
-`oss-researcher` for the helm pin). Install.sh honours `SERENDIP_DOWNLOAD_BASE`
-for T017's local server. Go's cache and temp stay on D:
+T016 (`install/install.sh.tmpl` whole: checks, steps 1–6, `--dry-run`,
+`--uninstall`, `--help`; `serendipd.service` sandboxed, RP-295/296;
+`serendipd.env.tmpl`; helm v3.22.2 in `/usr/local/lib/serendip/bin`; the marker
+written first; `machineSetting` keeps `*_FILE`; 12 container cases in
+`testdata/t016-containers.*`).
+**Next: T017** (live on GCP VMs: the install steps have only run in dry runs so
+far; systemd is missing in containers). Build assets with
+`scripts/release-preview.sh --allow-dirty --base-url <server>` (or after the
+commit, clean), serve them on the VM, `SERENDIP_DOWNLOAD_BASE` points there. Go's cache and temp stay on D:
 (`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`): C: filled up on
 2026-12-23 (Go and npm caches cleared, 79 GB free after); Docker's disk is
 on C:. After the Docker restart that day the dev cluster serendip-t018 is
@@ -85,8 +91,8 @@ stopped (not deleted); serendip-t025 and t025 were deleted. Live checks use a ne
 (`testdata/t007-setup-code.sh`, `t009-fit.sh` for a memory-limited node; they need `helm-linux`, copied from
 `D:\t032\bin2\helm`, and `MSYS_NO_PATHCONV=1`). GitHub: each task's issue
 is closed and ticked in epic #74 by
-`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T016 is
-#614. Helper dirs: `D:\t033\` (t001's kind
+`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T017 is
+#615. Helper dirs: `D:\t033\` (t001's kind
 check script is in `specs/033-setup-wizard/testdata/`). Until T018, there's
 no release. The restore's S3 tests need Garage again
 (`D:\t038\garage\garage.toml`).

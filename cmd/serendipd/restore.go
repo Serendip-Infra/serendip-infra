@@ -932,7 +932,7 @@ func (r *restorer) moveStore(ctx context.Context, b reconcile.FoundPlatformBacku
 // machineSettings belong to a machine, not to an install: the restored
 // settings file leaves them commented out.
 func machineSetting(name string) bool {
-	for _, s := range []string{"_PATH", "_ADDR", "_HOST", "_KUBECONFIG", "_BINARIES", "_ISSUER", "_ISSUERS", "_URL", "_ORIGIN", "_NODE_PORT"} {
+	for _, s := range []string{"_PATH", "_ADDR", "_HOST", "_KUBECONFIG", "_BINARIES", "_ISSUER", "_ISSUERS", "_URL", "_ORIGIN", "_NODE_PORT", "_FILE"} {
 		if strings.HasSuffix(name, s) {
 			return true
 		}

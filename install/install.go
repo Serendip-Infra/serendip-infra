@@ -17,7 +17,40 @@ import (
 //go:embed install.sh.tmpl
 var scriptText string
 
-var script = template.Must(template.New("install.sh").Parse(scriptText))
+//go:embed serendipd.service
+var unitText string
+
+//go:embed serendipd.env.tmpl
+var envText string
+
+var (
+	script  = template.Must(template.New("install.sh").Parse(scriptText))
+	envTmpl = template.Must(template.New("serendipd.env").Parse(envText))
+)
+
+// The helm serendipd runs, pinned (spec 033 T016): the latest Helm 3
+// release on 2026-12-23. The sums are helm's own, from
+// https://get.helm.sh/helm-<version>-linux-<arch>.tar.gz.sha256sum.
+const (
+	HelmVersion     = "v3.22.2"
+	helmSHA256AMD64 = "ceb5ab7ba9f8e973a79c23fe68b5932dbf4f943cb2de0679aaf54e68794a9ffd"
+	helmSHA256ARM64 = "1206981b10ab2ec836a94c9b9041712baf465d58bf89841d57366d4e04c80e7d"
+)
+
+// Unit is serendipd's systemd unit, as install.sh writes it.
+func Unit() string { return unitText }
+
+// Env is serendipd's environment file for tag, as install.sh writes it.
+func Env(tag string) (string, error) {
+	if !tagPattern.MatchString(tag) {
+		return "", fmt.Errorf("install: tag %q isn't preview-YYYYMMDD-<sha7>", tag)
+	}
+	var b strings.Builder
+	if err := envTmpl.Execute(&b, struct{ Tag string }{tag}); err != nil {
+		return "", fmt.Errorf("install: %w", err)
+	}
+	return b.String(), nil
+}
 
 // Binaries are what install.sh downloads for each architecture, as
 // "<name>-linux-<arch>" assets.
@@ -72,12 +105,19 @@ func Render(p Params) (string, error) {
 		}
 	}
 	slices.SortFunc(files, func(a, b file) int { return strings.Compare(a.Name, b.Name) })
+	env, err := Env(p.Tag)
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
-	err := script.Execute(&b, struct {
+	err = script.Execute(&b, struct {
 		Params
-		Binaries []string
-		Files    []file
-	}{p, Binaries, files})
+		Binaries                         []string
+		Files                            []file
+		HelmVersion                      string
+		HelmSHA256AMD64, HelmSHA256ARM64 string
+		Env, Unit                        string
+	}{p, Binaries, files, HelmVersion, helmSHA256AMD64, helmSHA256ARM64, env, unitText})
 	if err != nil {
 		return "", fmt.Errorf("install: %w", err)
 	}

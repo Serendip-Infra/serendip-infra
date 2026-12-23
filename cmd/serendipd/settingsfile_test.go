@@ -17,6 +17,7 @@ func TestMergeSettings(t *testing.T) {
 		"export SERENDIP_KUBECONFIG=/etc/rancher/k3s/k3s.yaml",
 		"SERENDIP_REENSURE_INTERVAL=1m",
 		"SERENDIP_ONLY_HERE=x",
+		"SERENDIP_SETTINGS_FILE=/etc/serendip/serendipd.env",
 		"",
 		"not a setting",
 	}, "\n") + "\n"
@@ -28,6 +29,7 @@ func TestMergeSettings(t *testing.T) {
 		"SERENDIP_API_KEYS":          "k=secret",
 		"SERENDIP_GATEWAY_HOST":      "old.example",
 		"SERENDIP_MULTI":             "a\nb",
+		"SERENDIP_SETTINGS_FILE":     "/old/serendipd.env",
 	}
 	got := string(mergeSettings([]byte(current), backup, "# From the backup:\n"))
 	for _, want := range []string{
@@ -35,6 +37,7 @@ func TestMergeSettings(t *testing.T) {
 		"\nSERENDIP_DB_PATH=/var/lib/serendip/serendip.db\n",
 		"\nSERENDIP_ADDR=:8088\n",
 		"\nexport SERENDIP_KUBECONFIG=/etc/rancher/k3s/k3s.yaml\n",
+		"\nSERENDIP_SETTINGS_FILE=/etc/serendip/serendipd.env\n",
 		// The rest take the backup's values, in place.
 		"\nSERENDIP_REENSURE_INTERVAL=5m\n",
 		// What only this machine sets, comments and other lines stay.
@@ -47,7 +50,7 @@ func TestMergeSettings(t *testing.T) {
 			t.Errorf("merged lacks %q:\n%s", want, got)
 		}
 	}
-	for _, bad := range []string{"/old/serendip.db", ":9999", "/old/kubeconfig", "INTERVAL=1m", "\na\n"} {
+	for _, bad := range []string{"/old/serendip.db", ":9999", "/old/kubeconfig", "/old/serendipd.env", "INTERVAL=1m", "\na\n"} {
 		if strings.Contains(got, bad) {
 			t.Errorf("merged holds %q:\n%s", bad, got)
 		}

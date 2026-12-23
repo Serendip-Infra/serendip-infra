@@ -543,6 +543,66 @@ changed, naming both sums.
   after); the OS, memory (a cgroup limit) and checksum checks each refuse
   with their names (criterion B, container part).
 
+**Done as** (2026-12-23): `install.sh.tmpl` is the whole install, run from
+`main` on its last line, every command's stdin `/dev/null` (the script arrives
+on stdin). **Checks** (a real run stops at the first, naming it: "check memory
+failed: … Nothing was changed."; `--dry-run` runs them all, names each failure,
+prints every step and both files, exits 1 if any failed): root, os (Ubuntu
+22.04+/Debian 12+ by `ID`), arch, memory (MemTotal or the cgroup limit, the
+lesser; refuse under 3.5 GiB and warn under 7 GiB, so 4 GB and 8 GB machines
+pass their thresholds once the kernel's share is taken off: the plan's 4/7 GiB
+read as "a 4 GB machine"), disk (20 GB on `/var/lib`), tools, systemd
+(`/run/systemd/system`), installed (the marker's tag: the same tag goes on,
+another refuses with "upgrades aren't supported by the script yet"; without a
+marker, any of K3s, `/var/lib/serendip`, `/etc/serendip`, the unit or the three
+binaries refuses), ports (6443, 8088, 10250 from `/proc/net/tcp{,6}`; skipped
+on a re-run), then checksum (the three binaries and helm's tarball, in a temp
+dir). **Steps**, each checking first: 1 the `serendip` system user,
+`/var/lib/serendip` 0700 and the marker `/var/lib/serendip/.install`
+(`tag`, `state`, `env_sha256`); 2 the binaries (a file that differs from the
+release's is left alone, with a warning); 3 `serendip-agent bootstrap --confirm
+--cni …` unless `/usr/local/bin/k3s` is there; 4 `/etc/serendip` 0700 and
+`serendipd.env` 0600, owned by `serendip`, left alone once its SHA-256 differs
+from the marker's; 5 the unit (rewritten only if it differs, then restart),
+enabled and started; 6 wait up to 3 min for `GET /v1/setup`, then the address,
+the SSH tunnel (8088 and the gateway's 30080, for sign-in) and the code read
+from `<store>.setup-code`, or "Setup is …". `--uninstall` asks on `/dev/tty`
+(the word `uninstall`; no terminal and no `--yes` removes nothing), stops and
+removes the unit, runs `k3s-uninstall.sh` and removes Cilium's CNI files,
+removes the binaries and `/usr/local/lib/serendip`, moves `/var/lib/serendip`
+and `/etc/serendip` to `/var/lib/serendip.removed-<time>/`, says to reboot
+(Cilium's kernel leftovers); the user stays. `--help` prints a usage block.
+**Deviations from plan decision 13:** the marker is written in step 1, before
+anything else changes, with `state=installing`, then `installed` at the end, so
+a run cut short can run again over what it left (written last, a K3s without a
+marker would refuse); helm goes to `/usr/local/lib/serendip/bin`, first on
+serendipd's `PATH` only, so a machine's own helm in `/usr/local/bin` is never
+replaced. **helm v3.22.2** (the latest Helm 3, 2026-12-06; Helm 4 is out, 3 is
+still patched: `oss-researcher`), its tarball checked against helm's own
+`get.helm.sh/…tar.gz.sha256sum` (both fetched and compared here; the amd64
+tarball hashed and listed: `linux-amd64/helm`). `install.go`: `HelmVersion`,
+`Unit()`, `Env(tag)`, both files rendered into the script as quoted
+here-documents. `serendipd.service`: `User=serendip`, `EnvironmentFile`,
+`PATH` and `HOME`, an `ExecStartPre=+` that copies K3s's kubeconfig at each
+start (RP-295), `Restart=on-failure` (covers exit 75 from T012), sandboxed with
+`ReadWritePaths=/var/lib/serendip /etc/serendip` (RP-296). `serendipd.env.tmpl`:
+the address, store, kubeconfig, keys and `SERENDIP_SETTINGS_FILE`. T012's carry:
+a restore's merge now keeps `*_FILE` settings as this machine's
+(`machineSetting`), so a backup can't move `SERENDIP_SETTINGS_FILE`
+(`TestMergeSettings` covers it). Tests: `TestRender` (values, helm sums, both
+files, no unrendered value, `sh -n`, shellcheck when present),
+`TestFilesInScript`. Shellcheck (`koalaman/shellcheck:stable`) clean on the
+rendered script. Containers (`testdata/t016-containers.{sh,txt}`, 12 cases, the
+assets from `release-preview.sh --allow-dirty` on a local server): dry runs on
+ubuntu:24.04 and debian:12 print every step and both files and change no file
+(a list of every file's path, size and mtime before and after) and no user; the
+OS (fedora), memory (`--memory 2g`, dry and real), checksum (one byte changed
+in serendipd) and ports (8088 held) checks each refuse by name with nothing
+changed; `--cni bogus`, `--uninstall` with nothing there and with no terminal,
+`--help`. In containers systemd always fails (no init), so a real run there
+stops at the first of os, memory or systemd: the install steps themselves run
+live in T017.
+
 ## T017: Live on Google Cloud: Part 0 and the fresh path
 
 - **Do:** after T015 and T016, with assets served from a GCS-free path (scp
