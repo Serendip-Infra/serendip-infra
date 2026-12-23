@@ -34,6 +34,8 @@ export interface SetupRecord {
 export interface SetupStateView {
   state: SetupState;
   progress?: SetupProgress;
+  /** serendipd's build stamp: preview-YYYYMMDD-sha7, or dev-… */
+  version?: string;
   record?: SetupRecord;
 }
 /** GET /v1/setup/session: the code works. */

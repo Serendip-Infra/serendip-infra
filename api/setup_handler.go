@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/buildinfo"
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/policy"
@@ -29,6 +30,9 @@ import (
 type SetupStateView struct {
 	State    resource.SetupState `json:"state"`
 	Progress *SetupProgress      `json:"progress,omitempty"`
+	// Version is serendipd's build stamp (buildinfo), so the wizard and an
+	// install script can say which build answers.
+	Version string `json:"version"`
 	// Record is what setup chose, when and by whom: only for a signed-in
 	// caller who may read it (Reader at "/"), once it's confirmed.
 	Record *SetupRecord `json:"record,omitempty"`
@@ -156,7 +160,7 @@ func (h *setupHandler) signedInState(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	out := SetupStateView{State: h.codes.state(), Progress: p}
+	out := SetupStateView{State: h.codes.state(), Progress: p, Version: buildinfo.Version()}
 	if rec := recordOf(s); rec != nil {
 		ok, err := allowedAt(r.Context(), policy.Action{Name: policy.ActionSetupRead}, resource.RootScope)
 		if err != nil {
@@ -205,7 +209,7 @@ func (h *setupHandler) finish(w http.ResponseWriter, r *http.Request) {
 	if h.codes != nil && h.codes.access.Saved != nil {
 		h.codes.access.Saved(saved)
 	}
-	writeJSON(w, http.StatusOK, SetupStateView{State: saved.State, Record: recordOf(&saved)})
+	writeJSON(w, http.StatusOK, SetupStateView{State: saved.State, Record: recordOf(&saved), Version: buildinfo.Version()})
 }
 
 // publicState is GET /v1/setup, mounted outside the authenticated subtree.
@@ -215,7 +219,7 @@ func (h *setupHandler) publicState(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, SetupStateView{State: h.codes.state(), Progress: p})
+	writeJSON(w, http.StatusOK, SetupStateView{State: h.codes.state(), Progress: p, Version: buildinfo.Version()})
 }
 
 func (h *setupHandler) session(w http.ResponseWriter, r *http.Request) {

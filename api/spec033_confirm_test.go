@@ -274,7 +274,12 @@ func TestSpec033_Progress(t *testing.T) {
 	w.setup.Store(done)
 	rec = httptest.NewRecorder()
 	w.h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/setup", nil))
-	if v := decodeAs[api.SetupStateView](t, rec); v.Progress != nil {
+	v := decodeAs[api.SetupStateView](t, rec)
+	if v.Progress != nil {
 		t.Errorf("done shows progress: %+v", v.Progress)
+	}
+	// The build stamp (spec 033 T015): a test binary is a dev build.
+	if !strings.HasPrefix(v.Version, "dev") {
+		t.Errorf("version %q, want a dev stamp", v.Version)
 	}
 }

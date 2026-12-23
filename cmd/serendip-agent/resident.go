@@ -18,6 +18,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/agent/client"
 	agentops "github.com/serendip-infra/serendip-infra/agent/ops"
 	agentrun "github.com/serendip-infra/serendip-infra/agent/run"
+	"github.com/serendip-infra/serendip-infra/buildinfo"
 )
 
 // measure and machine read this host; tests replace them.
@@ -113,7 +114,7 @@ func runJoin(args []string) error {
 		return fmt.Errorf("join: %w", err)
 	}
 	rep := reportFor(base)(ctx)
-	rep.AgentVersion = version
+	rep.AgentVersion = buildinfo.Version()
 
 	c := client.NewAgent(base, "")
 	joined, err := c.Join(ctx, code, *name, hw, rep)
@@ -199,13 +200,13 @@ func runResident(args []string) error {
 		hw = &h
 	}
 	cancel()
-	log.Printf("serendip-agent: running as %s (Node %s), control plane %s, version %s", st.Name, st.NodeID, st.Server, version)
+	log.Printf("serendip-agent: running as %s (Node %s), control plane %s, version %s", st.Name, st.NodeID, st.Server, buildinfo.Version())
 	host := agentops.NewHost()
 	err = agentrun.Run(ctx, agentrun.Config{
 		NodeID:     st.NodeID,
 		API:        client.NewAgent(st.Server, credential),
 		Executor:   agentops.Ops(host),
-		Version:    version,
+		Version:    buildinfo.Version(),
 		Machine:    reportFor(st.Server),
 		Hardware:   hw,
 		Membership: host.Membership,

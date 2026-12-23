@@ -501,6 +501,37 @@ measures it on a VM).
   machine; `sha256sum -c SHA256SUMS` passes; each Linux binary prints the
   stamp in an `ubuntu:24.04` container.
 
+**Done as** (2026-12-23): `buildinfo/` (`Version()`: the `-X` stamp when it
+matches `preview-YYYYMMDD-<sha7>[-dirty]`, otherwise `dev-<sha7>[-dirty]` from
+Go's VCS stamp, or `dev`; a malformed stamp never reads as a release).
+`serendipd version`, `serendip version` (no server or sign-in; it also prints
+the CLI's own 0.29.0, which the MCP server and the plugin carry) and
+`serendip-agent version`, each as `<binary> <stamp>`; the agent's reported
+version and heartbeat use the stamp too (`main.version` is gone). `GET
+/v1/setup` gains `version` in every answer (RP-294). `scripts/release-preview.sh`:
+refuses a dirty tree unless `--allow-dirty` (tag `-dirty`); builds the console
+(`pnpm install --frozen-lockfile`, `pnpm build`), then `CGO_ENABLED=0 go build
+-trimpath -ldflags "-s -w -X …/buildinfo.stamp=<tag>"`: the three Linux
+binaries for amd64 and arm64, and the CLI for darwin amd64/arm64 and windows
+amd64; `SHA256SUMS` (install.sh's line last), checked by `sha256sum -c` before
+it ends; `--base-url` for a test server; `--publish` stops with "T018".
+Rendering install.sh needed its template now, so T015 adds
+`install/install.go` (`Render`, every value checked against a strict pattern
+before it lands in the script), `install/render` (the command the script
+runs; a duplicate or nameless sum line is refused) and a first
+`install.sh.tmpl` that downloads and checks only; T016 adds the checks and the
+install steps. `SERENDIP_DOWNLOAD_BASE` changes where install.sh downloads
+from, never the baked sums (T017 uses it). `/dist/` is ignored. Review
+(go-reviewer): the INT/TERM traps now exit (a POSIX shell resumes after a
+trap), `--help` prints the whole header; the agent's `version` output gaining
+its name is intended; the public stamp is RP-294.
+Live (`testdata/t015-release.txt`): every asset in 2 min 6 s; `sha256sum -c`
+OK for all ten; each Linux binary prints `preview-20261223-8ebbaf1-dirty` in
+`ubuntu:24.04` (arm64 under emulation); a second run from scratch gave the
+same nine binaries, byte for byte. Beyond the line: the rendered install.sh
+against a local file server checks all three downloads and stops on one byte
+changed, naming both sums.
+
 ## T016: `install.sh`, its unit and environment
 
 - **Do:** plan decision 13. `oss-researcher` gives the helm version to pin and

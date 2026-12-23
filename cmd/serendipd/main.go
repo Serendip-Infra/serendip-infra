@@ -22,6 +22,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/serendip-infra/serendip-infra/api"
+	"github.com/serendip-infra/serendip-infra/buildinfo"
 	"github.com/serendip-infra/serendip-infra/cmd/serendipd/console"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -53,6 +54,10 @@ const (
 const defaultOpenBaoCredentialsPath = "/var/lib/serendip/secrets/openbao-init.json"
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "version" || os.Args[1] == "--version") {
+		fmt.Println("serendipd", buildinfo.Version())
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "break-glass" {
 		if err := runBreakGlass(context.Background(), os.Args[2:], os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, "serendipd break-glass:", err)

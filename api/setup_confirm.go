@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/serendip-infra/serendip-infra/buildinfo"
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -257,7 +258,7 @@ func (h *setupHandler) progressDetail(w http.ResponseWriter, r *http.Request) {
 		writeStoreErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, SetupStateView{State: h.codes.state(), Progress: p})
+	writeJSON(w, http.StatusOK, SetupStateView{State: h.codes.state(), Progress: p, Version: buildinfo.Version()})
 }
 
 // current is the setup as serendipd holds it, or nil.

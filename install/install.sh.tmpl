@@ -1,0 +1,60 @@
+#!/bin/sh
+# Serendip's one-command install, {{.Tag}} (spec 033 Part 0).
+#
+#   curl -fsSL <release>/install.sh | sudo sh
+#
+# Rendered at release: every download below is checked against the SHA-256
+# written here before anything is installed. SERENDIP_DOWNLOAD_BASE
+# changes where the files come from (a mirror, a test server), never what
+# they must hash to.
+set -eu
+
+TAG='{{.Tag}}'
+BASE="${SERENDIP_DOWNLOAD_BASE:-{{.BaseURL}}}"
+
+say() { printf 'serendip-install: %s\n' "$*"; }
+die() { printf 'serendip-install: %s\n' "$*" >&2; exit 1; }
+
+# expected_sum NAME prints the SHA-256 baked in for NAME.
+expected_sum() {
+	case "$1" in
+{{- range .Files}}
+	{{.Name}}) echo '{{.Sum}}' ;;
+{{- end}}
+	*) return 1 ;;
+	esac
+}
+
+case "$(uname -m)" in
+x86_64 | amd64) ARCH=amd64 ;;
+aarch64 | arm64) ARCH=arm64 ;;
+*) die "this machine is $(uname -m): Serendip runs on amd64 or arm64" ;;
+esac
+
+if command -v curl >/dev/null 2>&1; then
+	fetch() { curl -fsSL --proto '=https,http' -o "$2" "$1"; }
+elif command -v wget >/dev/null 2>&1; then
+	fetch() { wget -q -O "$2" "$1"; }
+else
+	die "needs curl or wget"
+fi
+command -v sha256sum >/dev/null 2>&1 || die "needs sha256sum"
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+say "Serendip $TAG for linux/$ARCH, from $BASE"
+for bin in{{range .Binaries}} {{.}}{{end}}; do
+	name="$bin-linux-$ARCH"
+	want=$(expected_sum "$name") || die "no SHA-256 for $name in this script"
+	fetch "$BASE/$name" "$TMP/$name" || die "download of $name failed"
+	got=$(sha256sum "$TMP/$name" | cut -d' ' -f1)
+	[ "$got" = "$want" ] || die "$name's SHA-256 is $got, not $want: nothing was installed"
+	say "checked $name"
+done
+
+# The install steps (checks, binaries, K3s, the service) come with spec 033
+# T016. Until then this script downloads and checks only.
+say "every download matches; nothing was installed"

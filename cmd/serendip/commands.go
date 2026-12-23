@@ -1057,6 +1057,7 @@ Sign in:
                           the provider the server names; --yes confirms without asking)
   logout                  sign out, revoking the session
   whoami                  who you are signed in as
+  version                 this CLI's build
 
 AI assistants:
   mcp [--no-secret-values]  serve Serendip's MCP tools on stdio, acting for you with an agent's guardrails

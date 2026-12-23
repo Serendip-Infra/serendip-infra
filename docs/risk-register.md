@@ -7155,3 +7155,21 @@ The text below is the T013 record.
   never stored: they stay in component state.
 - **Revisit:** if the console ever loads script from another origin, or if
   setup gains a step that lasts beyond the install.
+
+## RP-294 — GET /v1/setup tells anyone which build answers
+
+- **Kind:** security. **Status:** Accepted, 2026-12-23 (spec 033 T015, plan
+  decision 14).
+- **What:** `GET /v1/setup` answers without sign-in, and it now carries
+  `version`, serendipd's build stamp (`preview-YYYYMMDD-<sha7>` or `dev-…`).
+  Anyone who reaches the address learns the exact commit, which makes
+  matching it against a published fix easier.
+- **Why accepted:** the stamp names a public commit of an open-source
+  project; the wizard and install.sh want it before anyone can sign in; and
+  serendipd listens on 127.0.0.1 by default (plan decision 13's env file has
+  `SERENDIP_ADDR=127.0.0.1:8088`), so reaching it already takes the machine
+  or an SSH tunnel.
+- **Revisit:** when serendipd listens beyond loopback by default (spec 034,
+  HTTPS), or after GA, when releases are versioned and a version alone says
+  as much.
+

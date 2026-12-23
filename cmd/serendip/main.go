@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/api/catalog"
+	"github.com/serendip-infra/serendip-infra/buildinfo"
 )
 
 func main() {
@@ -97,6 +98,16 @@ func runWith(ctx context.Context, args []string, e env) int {
 		if len(rest) == 0 && !g.help {
 			return exitUsage
 		}
+		return exitOK
+	}
+	if rest[0] == "version" {
+		if len(rest) > 1 {
+			fmt.Fprintln(e.stderr, "serendip: version takes no arguments")
+			return exitUsage
+		}
+		// The build stamp, and the CLI's own version, which the MCP server
+		// and the Claude Code plugin carry.
+		fmt.Fprintf(e.stdout, "serendip %s (CLI %s)\n", buildinfo.Version(), cliVersion)
 		return exitOK
 	}
 	dir, err := configDir(e.getenv)

@@ -20,10 +20,8 @@ import (
 	"github.com/serendip-infra/serendip-infra/agent/discover"
 	"github.com/serendip-infra/serendip-infra/agent/identity"
 	agentrun "github.com/serendip-infra/serendip-infra/agent/run"
+	"github.com/serendip-infra/serendip-infra/buildinfo"
 )
-
-// version is set at build time (-ldflags "-X main.version=...").
-var version = "dev"
 
 func main() {
 	err := run(os.Args[1:])
@@ -55,7 +53,7 @@ func run(args []string) error {
 	case "run":
 		return runResident(args[1:])
 	case "version":
-		fmt.Println(version)
+		fmt.Println("serendip-agent", buildinfo.Version())
 		return nil
 	default:
 		usage()

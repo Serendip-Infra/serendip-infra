@@ -36,3 +36,6 @@ Thumbs.db
 
 # Local CodeRabbit review logs (.githooks/post-commit) — personal, not shared
 .coderabbit/
+
+# Preview release builds (scripts/release-preview.sh)
+/dist/
