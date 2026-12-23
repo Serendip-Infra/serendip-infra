@@ -1,0 +1,4 @@
+platform tables: ['platform_restore', 'restored_releases', 'vault_marks']
+PlatformBackupPolicy 0
+PlatformRecoveryPoint 0
+setup: no table (this build has no setup)

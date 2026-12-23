@@ -749,6 +749,27 @@ code in **96 s**; `GET /v1/setup` said `notSetUp`, `preview-20261223-61bb0ff`
   (`helm list -A` before and after); idle RSS is within noise of the
   spec-038 build (criteria 3 and 17).
 
+**Done as** (2026-12-23 UTC, on the L480; the user ran the one `sudo` step):
+the figures and scripts are in
+`profiles/edge-1/bench/results/2026-12-23-spec033-l480/` (`summary.md`), the
+checks in `testdata/t019-l480.txt`. `root.sh` ran spec 038's and spec 033's
+builds interleaved, twice each, then the release binary, each idle on its own
+copy of the store, then installed the release's `serendipd`
+(`preview-20261223-39296bb`).
+- **Criterion 17:** spec 033 idles 0.3 MiB above spec 038 at the median
+  (41.95 against 41.65 MiB), the same as the gap between spec 038's own two
+  runs; same CPU. The stripped release binary's file-backed memory is the same
+  (42.3 MiB median, one run).
+- **Criterion 3:** every run and the service adopted the store ("the store
+  holds 1 Projects"); `GET /v1/setup` says `done` with the version, and the
+  record `adopted` to the Owner; a setup code is refused 401. Every workload,
+  pod, claim and Helm release (chart, values, rendered manifest) was the same
+  before, after each run and after the upgrade. Only Helm revisions rose, as
+  they do on every start of spec 038's build too, so the check compares
+  content, not revisions.
+- **Found:** the first start stopped at once because `idle.sh` had CRLF line
+  endings; its trap restarted the old binary, and the fixed script ran again.
+
 ## T020 [A]: Docs
 
 - **Do:** `operations.md` "Installing" (Part 0, the wizard, the setup code);

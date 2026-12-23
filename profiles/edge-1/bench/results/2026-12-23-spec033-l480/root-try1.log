@@ -1,0 +1,8 @@
+serendipd.spec038: OK
+serendipd.spec033: OK
+serendipd.release: OK
+2026-12-23T21:24:43Z 1. what must not change
+2026-12-23T21:24:52Z 2. stopping serendipd, backup to /home/serendip/old-serendip-2026-12-24-t033
+2026-12-23T21:24:52Z idle run spec038-1
+env: ‘/home/serendip/t033/idle.sh’: No such file or directory
+2026-12-23T21:24:52Z ended with 127; serendipd is active
