@@ -350,6 +350,11 @@ write_marker() {
 			echo "env_sha256=$env_sum"
 		fi
 	} >"$MARKER.new"
+	# The same marker is left as it is, so running again changes nothing.
+	if [ -f "$MARKER" ] && cmp -s "$MARKER.new" "$MARKER"; then
+		rm -f "$MARKER.new"
+		return 0
+	fi
 	chmod 0644 "$MARKER.new"
 	mv -f "$MARKER.new" "$MARKER"
 }
