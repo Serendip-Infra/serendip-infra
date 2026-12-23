@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-22 (spec 033 in progress: T001–T008 done, T009 next)
+Last updated: 2026-12-23 (spec 033 in progress: T001–T009 done, T010 next)
 
 ## Current phase
 
@@ -42,16 +42,19 @@ adopted; RP-288), T007 (the setup code: `Authorization: Setup <code>`, a
 private `setup` principal for `setupOnly` routes, the lockout, the 0600
 `<store>.setup-code` file; RP-289), T008 (`core/identity.FirstAdmin` and its
 rules; the ThunderID `Deployer` implements it and carries the chosen name to
-the chart, the management sign-in and the directory). **Next: T009** (`GET
-/v1/setup/options` and `POST /v1/setup/review`, the fit). Carried to T010:
+the chart, the management sign-in and the directory), T009 (`GET
+/v1/setup/options`, `POST /v1/setup/review`, the fit in `core/topology/fit.go`,
+node hardware on `ClusterNode`; RP-290). **Next: T010** (confirm and
+progress). Carried to T013: options and review are CLI exclusions
+(`setupCLILater`) until `serendip setup` exists. Carried to T010:
 call `setupView.set` on every state change; hand the `Deployer` to the setup
 handler as `FirstAdmin` (not through the registry: plan amended); call
 `SetAdminUsername` at start from `choices`; audit the write with no password. Live checks of a Linux `serendipd` run inside a kind node
-(`testdata/t007-setup-code.sh`; it needs `helm-linux`, copied from
+(`testdata/t007-setup-code.sh`, `t009-fit.sh` for a memory-limited node; they need `helm-linux`, copied from
 `D:\t032\bin2\helm`, and `MSYS_NO_PATHCONV=1`). GitHub: each task's issue
 is closed and ticked in epic #74 by
-`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T009 is
-#607. Helper dirs: `D:\t033\` (t001's kind
+`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T010 is
+#608. Helper dirs: `D:\t033\` (t001's kind
 check script is in `specs/033-setup-wizard/testdata/`). Until T018, there's
 no release. The restore's S3 tests need Garage again
 (`D:\t038\garage\garage.toml`).
