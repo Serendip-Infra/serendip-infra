@@ -439,6 +439,57 @@ the code in the audit log, serendipd's log or the script's.
   goes from the first page to signing in, then Finish, with the backup
   skipped by the second click (criterion 10, kind part).
 
+**Done as** (2026-12-23): `ui/src/screens/Setup.tsx` (the wizard: code,
+machine, fresh or restore, capabilities, packages, administrator, review,
+the generated password shown once, progress, installed; the restore's kit,
+backup, the word `restore`, steps, cut short or failed, "starting again"),
+`ui/src/screens/SetupFinish.tsx` (Finish setting up at `/setup/finish`: the
+currency through `PUT /v1/insights/settings`, the backup through spec 038's
+`PolicyForm` and `KitSection`, now exported, open by default, the skip a
+second click that says what's lost, then `POST /v1/setup/finish`), both
+loaded on demand; `ui/src/api/setup.ts` (types, the code in
+`sessionStorage`), `ui/src/lib/setup.ts` (draft, failures to pages, checks),
+`ui/src/lib/setupState.ts` (App's one function), `components/SetupFrame.tsx`
+and its CSS. `client.ts` gets `setupFetch` (`Authorization: Setup <code>`; a
+401 there doesn't end a session). `App` reads `GET /v1/setup` beside
+`/v1/session`: `notSetUp`, `installing` or `restoring` shows the wizard at
+any path; `installed` adds a banner on every page linking to Finish.
+Decisions: a capability chosen at bootstrap stays out of the draft (the
+server records what it found and refuses a name it can't tell; found live,
+where `compute` on kind isn't told); a review failure names its capability
+and links to its page; the console signs out once before sending a typed
+code (a cookie left by an earlier install makes the server refuse any code),
+never retrying, so a wrong code counts once against the lockout (found live:
+the first version retried and counted twice). The console's setup calls
+audit as `http`: `console` isn't a declared interface (`TestDeclaredInterface`,
+spec 021), so it wasn't added. `ui/CLAUDE.md` records the setup code as the
+one credential kept in the browser; RP-293. First load 170.4 of 176 KiB
+(169.8 before: +0.6 KiB for App's check). Tests: `screens/setup.test.tsx`
+(17): helpers, the code page (wrong, a stale cookie, sent once),
+fresh to confirm with a generated password, a chosen password never shown and
+a failure sent to its page, installed to sign-in with the code forgotten,
+progress without the code, the restore from cut short to steps (the kit never
+shown), the banner, Finish with the skip's second click, the currency. 462
+console tests, typecheck and the build pass.
+Live (`testdata/t014-live.py`, `t014-walk.mjs`, record `t014-live.txt`,
+screenshots `t014-NN-*` in both themes; new kind cluster serendip-t033,
+deleted after): every check passes. Any path shows the wizard on a new
+install; a wrong code is refused (one `setup:refused` row); the machine page
+names the node, `edge-1` and what it lacks; capabilities show the
+recommended ones, what bootstrap found, and 5 "not available in this
+version"; a package that can't be chosen says why; passwords that differ are
+caught; review shows the request with `"password": "(hidden)"`. Installed
+196 s after confirm; the code is gone from the browser and refused after.
+Signing in as `ops` at ThunderID lands on Finish; the backup's form starts
+open, Finish waits for it or a skip, the currency is saved (`person:ops`,
+`LKR`), the first click on Skip only asks, the second lets Finish run
+(`person:ops`, Owner at `/`), and the overview follows without the banner.
+Neither the password nor the code is in serendipd's log, any page's text, any
+input's value at a screenshot, or a request line. Two earlier runs found the
+bootstrap-capability refusal and the double-counted wrong code (both fixed
+above); memory after setup wasn't read (no metrics server on kind; T017
+measures it on a VM).
+
 ## T015: Build stamp and the release script
 
 - **Do:** plan decision 14 without `--publish`: the `buildinfo` package, the

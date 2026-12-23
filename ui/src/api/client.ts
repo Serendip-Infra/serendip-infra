@@ -1,6 +1,7 @@
 // The console's only way to talk to Serendip (constitution 7): same-origin
 // fetches to /v1 with the session cookie and the CSRF header. No token ever
-// passes through here; the browser holds only the HttpOnly cookie.
+// passes through here; the browser holds only the HttpOnly cookie. The one
+// exception is spec 033's setup code, before anyone can sign in (setupFetch).
 import type { FieldError, Problem } from "./types";
 
 const TIMEOUT_MS = 15_000;
@@ -57,15 +58,34 @@ export async function apiDocument<T extends object>(path: string, key: keyof T &
   return v as T;
 }
 
+/**
+ * apiFetch with the setup code (spec 033): "Authorization: Setup <code>",
+ * which the setup routes take in place of a session. The code is the
+ * caller's to keep; it never goes into a URL or the request shown.
+ */
+export async function setupFetch<T>(method: "GET" | "POST", path: string, code: string, body?: unknown, signal?: AbortSignal, timeoutMs = TIMEOUT_MS): Promise<T> {
+  const res = await request(method, path, body, signal, false, timeoutMs, { Authorization: `Setup ${code}` });
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
 /** Sends one request; a non-2xx answer becomes an ApiError. */
-async function request(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, signal?: AbortSignal, stream = false, timeoutMs = TIMEOUT_MS): Promise<Response> {
+async function request(
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+  stream = false,
+  timeoutMs = TIMEOUT_MS,
+  extra: Record<string, string> = {},
+): Promise<Response> {
   // A stream's body may last minutes: its timeout covers only the wait
   // for the answer's headers.
   const timer = new AbortController();
   const id = stream ? setTimeout(() => timer.abort(), timeoutMs) : undefined;
   const timeout = stream ? timer.signal : AbortSignal.timeout(timeoutMs);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const headers: Record<string, string> = { Accept: stream ? "application/x-ndjson" : "application/json", "X-Serendip-Csrf": "1" };
+  const headers: Record<string, string> = { Accept: stream ? "application/x-ndjson" : "application/json", "X-Serendip-Csrf": "1", ...extra };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   let res: Response;
@@ -95,7 +115,7 @@ async function request(method: "GET" | "POST" | "PUT" | "DELETE", path: string, 
   } catch {
     // Not problem+json: fall back to the status line.
   }
-  if (res.status === 401) sessionEnded.forEach((fn) => fn());
+  if (res.status === 401 && !("Authorization" in extra)) sessionEnded.forEach((fn) => fn());
   const retry = Number(res.headers.get("Retry-After"));
   throw new ApiError(
     res.status,

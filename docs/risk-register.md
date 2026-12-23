@@ -7133,3 +7133,25 @@ The text below is the T013 record.
   today.
 - **Revisit:** if a restored store ever keeps a WAL file, if serendipd runs on
   Windows, or when install.sh (T016) lays out `/etc/serendip`.
+
+## RP-293 — The console keeps the setup code in sessionStorage
+
+- **Kind:** security. **Status:** Accepted, 2026-12-23 (spec 033 T014, plan
+  decision 12).
+- **What:** the console's setup wizard keeps the setup code in the tab's
+  `sessionStorage`, so a reload during setup (the install takes minutes)
+  doesn't ask for it again. Script running in the console's origin could read
+  it there, and the code sets up the whole platform. It's the only credential
+  the console keeps in the browser (`ui/CLAUDE.md`). It's cleared when the
+  install is up, when the code is refused, and when the tab closes; the
+  server stops taking it at `installed` anyway. A session cookie left from an
+  earlier install at the same address makes the server refuse the code (a
+  cookie and a Setup credential together), so the wizard signs that session
+  out once and tries again.
+- **Why accepted:** the console runs under a strict CSP (`script-src 'self'`,
+  no inline scripts), and before setup there is nothing else in the origin.
+  The code is the same custody tier as the OpenBao keys (ADR 0033), and it
+  lives only until the install is up. The password and the recovery kit are
+  never stored: they stay in component state.
+- **Revisit:** if the console ever loads script from another origin, or if
+  setup gains a step that lasts beyond the install.

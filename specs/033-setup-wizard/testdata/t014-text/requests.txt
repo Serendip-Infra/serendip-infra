@@ -1,0 +1,144 @@
+GET /projects
+GET /assets/index-BAymQZ45.js
+GET /assets/Data-sXQaQDZa.js
+GET /assets/usePoll-NfUJeNwu.js
+GET /assets/platformbackup-Fk98HHkE.js
+GET /assets/index-DzHkBAnd.css
+GET /assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2
+GET /v1/setup
+GET /v1/session
+GET /favicon.ico
+GET /assets/Setup-DzOdx9u1.js
+GET /assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2
+GET /assets/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2
+GET /assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2
+POST /auth/logout
+GET /v1/setup/session (Authorization: Setup …)
+POST /auth/logout
+GET /v1/setup/session (Authorization: Setup …)
+GET /v1/setup/options (Authorization: Setup …)
+POST /v1/setup/review (Authorization: Setup …)
+POST /v1/setup/review (Authorization: Setup …)
+POST /v1/setup/confirm (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup/progress (Authorization: Setup …)
+GET /v1/setup
+GET /v1/setup
+GET /auth/login?return=%2Fsetup%2Ffinish
+GET /auth/callback?(code and state)
+GET /setup/finish
+GET /assets/index-BAymQZ45.js
+GET /assets/Data-sXQaQDZa.js
+GET /assets/usePoll-NfUJeNwu.js
+GET /assets/platformbackup-Fk98HHkE.js
+GET /assets/index-DzHkBAnd.css
+GET /assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2
+GET /v1/setup
+GET /v1/session
+GET /favicon.ico
+GET /assets/SetupFinish-DWthtj1W.js
+GET /assets/PlatformBackup-DkrLQNXb.js
+GET /assets/Storage-Bh3sKqA0.js
+GET /assets/BackupVaults-DOx4qpnw.js
+GET /assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2
+GET /v1/nodes
+GET /v1/platform/restore
+GET /v1/approvals?phase=Pending&limit=100
+GET /v1/alerts/summary
+GET /v1/setup
+GET /v1/insights/settings
+GET /v1/authorization/permissions?scope=%2F
+GET /v1/platformbackup/policy
+GET /v1/backupvaults
+GET /v1/platformbackup/backups
+GET /v1/availability
+GET /v1/authorization/permissions?scope=%2F
+GET /assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2
+GET /assets/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2
+PUT /v1/insights/settings
+GET /v1/insights/settings
+GET /v1/platformbackup/policy
+POST /v1/setup/finish
+GET /
+GET /assets/index-BAymQZ45.js
+GET /assets/Data-sXQaQDZa.js
+GET /assets/usePoll-NfUJeNwu.js
+GET /assets/platformbackup-Fk98HHkE.js
+GET /assets/index-DzHkBAnd.css
+GET /assets/ibm-plex-sans-latin-400-normal-CDDApCn2.woff2
+GET /assets/ibm-plex-sans-latin-500-normal-6ng42L7E.woff2
+GET /assets/ibm-plex-sans-latin-600-normal-CuJfVYMP.woff2
+GET /assets/ibm-plex-mono-latin-400-normal-DMJ8VG8y.woff2
+GET /v1/setup
+GET /v1/session
+GET /favicon.ico
+GET /v1/readiness
+GET /v1/nodes
+GET /v1/nodes
+GET /v1/platform/restore
+GET /v1/approvals?phase=Pending&limit=100
+GET /v1/alerts/summary

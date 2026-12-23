@@ -1,0 +1,158 @@
+15:13:02 == stage install
+15:14:30 a new install, GET /v1/setup: {'state': 'notSetUp'}
+15:14:31 platform namespaces before confirm (none: held back): []
+15:14:31 == stage walk
+15:18:40   walk 09:44:33 PASS a new install shows the wizard at /projects, not sign-in
+15:18:40   walk 09:44:33 PASS t014-01-code: neither the code nor the password is on the page
+15:18:40   walk 09:44:36 shot t014-01-code
+15:18:40   walk 09:44:36 PASS a wrong code is refused on the page
+15:18:40   walk 09:44:37 PASS t014-02-machine: neither the code nor the password is on the page
+15:18:40   walk 09:44:39 shot t014-02-machine
+15:18:40   walk 09:44:39 PASS the machine page names the node, the profile and what it lacks
+15:18:40   walk 09:44:40 PASS t014-03-path: neither the code nor the password is on the page
+15:18:40   walk 09:44:41 shot t014-03-path
+15:18:40   walk 09:44:42 PASS t014-04-capabilities: neither the code nor the password is on the page
+15:18:40   walk 09:44:45 shot t014-04-capabilities
+15:18:40   walk 09:44:45 PASS capabilities show recommended choices
+15:18:40   walk 09:44:45 PASS a capability chosen at bootstrap shows what was found
+15:18:40   walk 09:44:45 not available in this version: 5
+15:18:40   walk 09:44:47 PASS t014-05-packages: neither the code nor the password is on the page
+15:18:40   walk 09:44:51 shot t014-05-packages
+15:18:40   walk 09:44:51 PASS packages that can't be chosen say why
+15:18:40   walk 09:44:53 PASS passwords that differ are caught
+15:18:40   walk 09:44:53 PASS t014-06-review: neither the code nor the password is on the page
+15:18:40   walk 09:44:57 shot t014-06-review
+15:18:40   walk 09:44:57 PASS review shows the request with the password hidden
+15:18:40   walk 09:44:57 PASS review names the administrator
+15:18:40   walk 09:45:02 PASS t014-07-progress: neither the code nor the password is on the page
+15:18:40   walk 09:45:06 shot t014-07-progress
+15:18:40   walk 09:48:13 installed 196 s after confirm
+15:18:40   walk 09:48:13 PASS t014-08-installed: neither the code nor the password is on the page
+15:18:40   walk 09:48:16 shot t014-08-installed
+15:18:40   walk 09:48:16 PASS the setup code is gone from the browser
+15:18:40   walk 09:48:21 PASS sign-in lands on Finish setting up
+15:18:40   walk 09:48:23 PASS t014-09-finish: neither the code nor the password is on the page
+15:18:40   walk 09:48:27 shot t014-09-finish
+15:18:40   walk 09:48:27 PASS the backup is recommended and its form starts open
+15:18:40   walk 09:48:27 PASS Finish waits for the backup or a skip
+15:18:40   walk 09:48:27 PASS the currency is saved
+15:18:40   walk 09:48:28 PASS t014-10-skip-asked: neither the code nor the password is on the page
+15:18:40   walk 09:48:31 shot t014-10-skip-asked
+15:18:40   walk 09:48:31 PASS the first click only asks
+15:18:40   walk 09:48:31 PASS t014-11-skipped: neither the code nor the password is on the page
+15:18:40   walk 09:48:35 shot t014-11-skipped
+15:18:40   walk 09:48:38 PASS t014-12-overview: neither the code nor the password is on the page
+15:18:40   walk 09:48:40 shot t014-12-overview
+15:18:40   walk 09:48:40 PASS after Finish, the overview without the setup banner
+15:18:40   walk 09:48:40 PASS no request URL holds the code
+15:18:40   walk 09:48:40 all passed
+15:18:40 the walk: passed in 249 s
+15:18:40 == stage check
+15:18:42 public GET /v1/setup: 200 {"state": "done"}
+15:18:44 the setup code on /v1/setup/session now: 401 unauthorized
+15:18:46 the setup code on /v1/setup/options now: 401 unauthorized
+15:18:47 the Setup audit rows (at, actor, interface, decision, state in after):
+15:18:47     2026-12-23T09:44:26.968394200Z serendipd bootstrap  
+15:18:47     2026-12-23T09:44:26.970534600Z serendipd bootstrap  
+15:18:47     2026-12-23T09:44:36.134521100Z setup:refused http deny: wrong setup code 
+15:18:47     2026-12-23T09:44:57.659587500Z setup http  
+15:18:47     2026-12-23T09:44:57.660156200Z setup http  
+15:18:47     2026-12-23T09:48:10.554794100Z serendipd bootstrap  
+15:18:47     2026-12-23T09:48:13.410486300Z setup:refused http deny: the setup code no longer works 
+15:18:47     2026-12-23T09:48:35.589395000Z person:ops http allow: Owner (01a2a249-ac5f-7de6-bf73-f6a535a46eb2) at / 
+15:18:47     2026-12-23T09:48:44.932866000Z setup:refused http deny: the setup code no longer works 
+15:18:47     2026-12-23T09:48:46.995334300Z setup:refused http deny: the setup code no longer works 
+15:18:47 the first audit rows not serendipd's own: [('Setup', 'setup:refused', 'http'), ('Setup', 'setup', 'http'), ('Setup', 'setup', 'http')]
+15:18:47 the currency's audit row (actor, interface, currency): [('person:ops', 'http', 'LKR')]
+15:18:47 the password in serendipd's log: 0 | the code: 0
+15:18:47 the password or the code in any page text: False | in a request line: False
+15:18:47 the console's requests, in order (setup ones):
+15:18:47     GET /v1/setup
+15:18:47     POST /auth/logout
+15:18:47     GET /v1/setup/session (Authorization: Setup …)
+15:18:47     POST /auth/logout
+15:18:47     GET /v1/setup/session (Authorization: Setup …)
+15:18:47     GET /v1/setup/options (Authorization: Setup …)
+15:18:47     POST /v1/setup/review (Authorization: Setup …)
+15:18:47     POST /v1/setup/review (Authorization: Setup …)
+15:18:47     POST /v1/setup/confirm (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup/progress (Authorization: Setup …)
+15:18:47     GET /v1/setup
+15:18:47     GET /v1/setup
+15:18:47     GET /auth/login?return=%2Fsetup%2Ffinish
+15:18:47     GET /auth/callback?(code and state)
+15:18:47     GET /v1/setup
+15:18:47     GET /v1/setup
+15:18:47     GET /v1/insights/settings
+15:18:47     PUT /v1/insights/settings
+15:18:47     GET /v1/insights/settings
+15:18:47     POST /v1/setup/finish
+15:18:47     GET /v1/setup
+15:18:47 memory after setup (kubectl top node): (metrics not available)
+15:19:42 == stage clean
+15:19:48 serendipd stopped, the cluster deleted

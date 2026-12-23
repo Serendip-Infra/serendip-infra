@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-23 (spec 033 in progress: T001–T013 done; T014 next)
+Last updated: 2026-12-23 (spec 033 in progress: T001–T014 done; T015 next)
 
 ## Current phase
 
@@ -64,7 +64,12 @@ tasks.md).
 T013 (`serendip setup …` from `api/catalog/setup.go`, the code from
 `SERENDIP_SETUP_CODE` or `--code-file`, no `--code`; `--password-stdin`,
 `--kit FILE`; MCP `setup_get` only; live in `testdata/t013-cli.*`).
-**Next: T014** (the console wizard). Go's cache and temp stay on D:
+T014 (the console wizard: `ui/src/screens/Setup.tsx`, `SetupFinish.tsx` at
+`/setup/finish`, both on demand; `App` reads `GET /v1/setup` first; the code
+in `sessionStorage`, RP-293; first load 170.4 of 176 KiB; live in
+`testdata/t014-live.*`, a browser walk from the code to Finish, installed in
+196 s).
+**Next: T015** (build stamp and the release script). Go's cache and temp stay on D:
 (`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`): C: filled up on
 2026-12-23 (Go and npm caches cleared, 79 GB free after); Docker's disk is
 on C:. After the Docker restart that day the dev cluster serendip-t018 is
@@ -73,8 +78,8 @@ stopped (not deleted); serendip-t025 and t025 were deleted. Live checks use a ne
 (`testdata/t007-setup-code.sh`, `t009-fit.sh` for a memory-limited node; they need `helm-linux`, copied from
 `D:\t032\bin2\helm`, and `MSYS_NO_PATHCONV=1`). GitHub: each task's issue
 is closed and ticked in epic #74 by
-`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T014 is
-#612. Helper dirs: `D:\t033\` (t001's kind
+`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T015 is
+#613. Helper dirs: `D:\t033\` (t001's kind
 check script is in `specs/033-setup-wizard/testdata/`). Until T018, there's
 no release. The restore's S3 tests need Garage again
 (`D:\t038\garage\garage.toml`).

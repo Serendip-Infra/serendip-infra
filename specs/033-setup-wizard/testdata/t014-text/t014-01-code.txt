@@ -1,0 +1,9 @@
+Serendip setup
+Set up Serendip
+
+This Serendip isn't set up yet, so it installs nothing and nobody can sign in. To go on, enter the setup code that serendipd printed when it started. It's also in the file serendipd.db.setup-code beside its store (on an install by install.sh, /var/lib/serendip/serendipd.db.setup-code), which only serendipd's user and root can read.
+
+Setup code
+Letters and digits; hyphens and spaces don't matter.
+Continue
+Same request through the API

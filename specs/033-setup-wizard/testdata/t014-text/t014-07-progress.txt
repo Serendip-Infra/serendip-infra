@@ -1,0 +1,21 @@
+Serendip setup
+Installing Serendip
+
+Serendip is installing the platform services you chose. This usually takes a few minutes. A service that fails is retried; its reason is shown below.
+
+Service	State	Detail
+application-platform	
+Installing	waiting for the gateway capability
+gateway	
+Installing	setting up
+identity	
+Installing	waiting for the gateway capability
+networking	
+Ready	
+secrets	
+Installing	waiting for cert-manager: its API isn't installed yet (the application platform's setup installs it)
+storage	
+Ready	
+openchoreo-observability-plane (package)	
+Installing	Pending
+Same request through the API
