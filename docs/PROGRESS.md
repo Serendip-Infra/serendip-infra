@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 033 in progress: T001–T017 done; T018 next, needs your yes)
+Last updated: 2026-12-24 (spec 033 in progress: T001–T018 done; T019 next)
 
 ## Current phase
 
@@ -86,9 +86,15 @@ restart; `testdata/t017-*`, the details in tasks.md). Found and fixed: the
 second run's marker write (11df9c8, f008296), a `small-3` note when too few
 machines run the control plane (`minControlPlanes`, f008296), the restored
 page's word on sign-in starting later (in T017's commit).
-**Next: T018** (needs the user's yes): `release-preview.sh --publish` isn't
-written yet (it stops with "T018"); then the release, then the README's
-one-line command on a fresh VM. T018 is #616. Build a release from a clean
+T018 (`release-preview.sh --publish`: tag to `upstream`, a draft, one upload a
+minute, then public and latest; resumable, stops at 403/429. **The first
+preview, `preview-20261223-61bb0ff`, is published** and latest; the one-line
+command from `releases/latest` ended at the setup address on a fresh VM in
+96 s; the VM is deleted).
+**Next: T019** (#617): build from `spec-033`, the user replaces the L480's
+binary and restarts (`sudo`); check `GET /v1/setup` says `done`, adopted, no
+Helm release changed, idle RSS against spec 038's. Then T020 (docs, the README's
+one-line install), T021 (close). Build a release from a clean
 worktree (`git worktree add --detach D:/t033/wt HEAD`): the script refuses a
 tree with uncommitted files. Go's cache and temp stay on D:
 (`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`); Docker's disk is on C:.
