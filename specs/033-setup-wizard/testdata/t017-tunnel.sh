@@ -4,7 +4,7 @@
 #
 #   bash t017-tunnel.sh VM LOCALPORT [SSH FORWARD OPTIONS...]
 #
-# VM is u, d, n2, n3 or r (the VM t033-VM); the SSH host alias is the same
+# VM is u, d, n2, n3, r or f (the VM t033-VM); the SSH host alias is the same
 # (D:/t033/t017/ssh_config). Example, the console and the vault:
 #   bash t017-tunnel.sh u 2241 -L 18088:127.0.0.1:8088 -L 30180:127.0.0.1:30180 \
 #     -L 16443:127.0.0.1:6443 -R 127.0.0.1:3900:192.168.56.1:3900

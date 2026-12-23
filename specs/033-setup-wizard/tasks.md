@@ -719,6 +719,26 @@ then `-11df9c8` and `-f008296` after the fixes below.
   one-line command on a fresh VM ends at the setup address (criterion E). The
   VM is deleted.
 
+**Done as** (2026-12-24): `--publish` written (d8afd14, 61bb0ff): after the
+build it pushes the tag to `upstream`, creates a **draft** release, uploads one
+asset a minute, then makes it public and `--latest`, so `releases/latest` never
+points at a release missing assets. It stops at the first 403, 429 or
+rate-limit answer; a second run resumes, skipping uploaded assets; a published
+release is refused; a `-dirty` build is never published. Checked first
+against a stub `gh` and a local bare remote: a 429 on `install.sh` left the
+draft, the resume uploaded only that and `SHA256SUMS`. (The first stub run had
+`D:/` in PATH, which splits on the colon, so the real `gh` ran: one read and
+one create, refused by `--verify-tag`; nothing was made, checked.) Live: the user's yes, then
+**`preview-20261223-61bb0ff`** published from the clean worktree in about 14 min
+(14 writes, no limit answer), all 11 assets, a normal release, latest; the
+`SHA256SUMS` from `releases/latest` is identical to the build's
+(`testdata/t018-release.txt`). A fresh e2-standard-2 Ubuntu 24.04.5 VM ran
+`curl -fsSL …/releases/latest/download/install.sh | sudo sh`: every check ok,
+all three downloads from the release checked, K3s up, and the setup address and
+code in **96 s**; `GET /v1/setup` said `notSetUp`, `preview-20261223-61bb0ff`
+(`testdata/t018-f-install.txt`, `t018-f-after.txt`). The VM is deleted
+(`t018-vm-gone.txt`).
+
 ## T019: The L480: the upgrade and idle memory
 
 - **Do:** build from `spec-033`; the user replaces the binary and restarts

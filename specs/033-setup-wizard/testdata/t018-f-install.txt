@@ -1,0 +1,56 @@
+started 2026-12-23T20:48:16Z
+$ curl -fsSL https://github.com/Serendip-Infra/serendip-infra/releases/latest/download/install.sh | sudo sh
+serendip-install: Serendip preview-20261223-61bb0ff
+serendip-install: check root: ok
+serendip-install: check os: ok (Ubuntu 24.04.5 LTS)
+serendip-install: check arch: ok (amd64)
+serendip-install: check memory: ok (7934 MiB)
+serendip-install: check disk: ok (47 GB free on /var/lib)
+serendip-install: check tools: ok (curl)
+serendip-install: check systemd: ok
+serendip-install: check installed: ok (nothing there yet)
+serendip-install: check ports: ok (6443, 8088 and 10250 free)
+serendip-install: downloading from https://github.com/Serendip-Infra/serendip-infra/releases/download/preview-20261223-61bb0ff and https://get.helm.sh
+serendip-install: check checksum: ok (serendip-agent-linux-amd64)
+serendip-install: check checksum: ok (serendipd-linux-amd64)
+serendip-install: check checksum: ok (serendip-linux-amd64)
+serendip-install: check checksum: ok (helm-v3.22.2-linux-amd64.tar.gz)
+serendip-install: step 1: the serendip system user, /var/lib/serendip (0700) and the install marker
+serendip-install:   added the system user serendip
+serendip-install: step 2: the binaries in /usr/local/bin, and helm v3.22.2 in /usr/local/lib/serendip/bin (only on serendipd's PATH)
+serendip-install:   installed /usr/local/bin/serendip-agent
+serendip-install:   installed /usr/local/bin/serendipd
+serendip-install:   installed /usr/local/bin/serendip
+serendip-install:   installed /usr/local/lib/serendip/bin/helm
+serendip-install: step 3: K3s, through serendip-agent bootstrap --cni cilium
+bootstrap: waiting up to 10m0s for the node to become Ready
+[INFO]  Using v1.36.4+k3s1 as release
+[INFO]  Downloading hash https://github.com/k3s-io/k3s/releases/download/v1.36.4%2Bk3s1/sha256sum-amd64.txt
+[INFO]  Downloading binary https://github.com/k3s-io/k3s/releases/download/v1.36.4%2Bk3s1/k3s
+[INFO]  Verifying binary download
+[INFO]  Installing k3s to /usr/local/bin/k3s
+[INFO]  Skipping installation of SELinux RPM
+[INFO]  Creating /usr/local/bin/kubectl symlink to k3s
+[INFO]  Creating /usr/local/bin/crictl symlink to k3s
+[INFO]  Creating /usr/local/bin/ctr symlink to k3s
+[INFO]  Creating killall script /usr/local/bin/k3s-killall.sh
+[INFO]  Creating uninstall script /usr/local/bin/k3s-uninstall.sh
+[INFO]  env: Creating environment file /etc/systemd/system/k3s.service.env
+[INFO]  systemd: Creating service file /etc/systemd/system/k3s.service
+[INFO]  systemd: Enabling k3s unit
+Created symlink /etc/systemd/system/multi-user.target.wants/k3s.service → /etc/systemd/system/k3s.service.
+[INFO]  systemd: Starting k3s
+bootstrap: k3s installed and ready
+serendip-install: step 4: /etc/serendip (0700, owned by serendip) and /etc/serendip/serendipd.env (0600)
+serendip-install:   wrote /etc/serendip/serendipd.env
+serendip-install: step 5: the serendipd service (/etc/systemd/system/serendipd.service), enabled and started
+serendip-install:   wrote /etc/systemd/system/serendipd.service
+serendip-install:   started serendipd
+serendip-install: step 6: wait for serendipd to answer, then the address and the setup code
+
+serendip-install: serendipd preview-20261223-61bb0ff is running (notSetUp).
+serendip-install: Open http://localhost:8088/ in a browser on this machine. From another machine,
+serendip-install: tunnel to it first, then open the same address there:
+serendip-install:   ssh -L 8088:127.0.0.1:8088 -L 30080:127.0.0.1:30080 ubuntu@10.148.0.8
+serendip-install: The setup code: W99Y-8GWB-AZGA-DK3F
+exit 0 after 96 s

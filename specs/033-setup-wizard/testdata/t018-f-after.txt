@@ -1,0 +1,5 @@
+{"state":"notSetUp","version":"preview-20261223-61bb0ff"}
+
+serendipd preview-20261223-61bb0ff
+active
+active
