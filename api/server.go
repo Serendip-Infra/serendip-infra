@@ -293,6 +293,8 @@ type serverOptions struct {
 	setupGate *reconcile.SetupGate
 	// setup is the setup code's check and the state (spec 033, WithSetup).
 	setup *setupCodes
+	// setupSources are the machine and install data setup reads.
+	setupSources SetupSources
 	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
 	policy    *policy.Engine
 	directory identity.Directory
@@ -784,7 +786,8 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		install:      func(ctx context.Context) (string, error) { return sqlite.InstanceID(ctx, db) },
 		recordDenied: recordDeniedIn(db), now: time.Now,
 	}).Register(apiMux)
-	(&setupHandler{codes: opts.setup}).Register(apiMux)
+	(&setupHandler{codes: opts.setup, sources: opts.setupSources, caps: capStore,
+		provs: sqlite.NewStore[resource.ProviderSpec, resource.ProviderStatus](db, resource.KindProvider), packages: opts.packages}).Register(apiMux)
 	(&platformRestoreHandler{
 		db: db, pause: opts.pause,
 		approvals:   approvals,

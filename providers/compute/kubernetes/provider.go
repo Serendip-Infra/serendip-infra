@@ -90,7 +90,12 @@ type (
 		} `json:"addresses"`
 		NodeInfo struct {
 			KubeletVersion string `json:"kubeletVersion"`
+			OSImage        string `json:"osImage"`
+			KernelVersion  string `json:"kernelVersion"`
+			Architecture   string `json:"architecture"`
 		} `json:"nodeInfo"`
+		Capacity    map[string]string `json:"capacity"`
+		Allocatable map[string]string `json:"allocatable"`
 	}
 	podSpec struct {
 		NodeName string `json:"nodeName"`
@@ -166,6 +171,11 @@ func clusterNode(o kube.Object) (reconcile.ClusterNode, error) {
 	n := reconcile.ClusterNode{
 		Name: o.Metadata.Name, UID: o.Metadata.UID,
 		Version: st.NodeInfo.KubeletVersion, Unschedulable: spec.Unschedulable,
+		OS: st.NodeInfo.OSImage, Kernel: st.NodeInfo.KernelVersion, Arch: st.NodeInfo.Architecture,
+		CPUMillicores:     quantity(st.Capacity["cpu"], 1000),
+		AllocatableMemory: quantity(st.Allocatable["memory"], 1),
+		MemoryCapacity:    quantity(st.Capacity["memory"], 1),
+		DiskCapacity:      quantity(st.Capacity["ephemeral-storage"], 1),
 	}
 	for k := range o.Metadata.Labels {
 		role, ok := strings.CutPrefix(k, labelRolePrefix)
@@ -771,4 +781,14 @@ func pinnedToOne(spec volumeSpec) bool {
 		}
 	}
 	return host != "" && pinnedTo(spec, map[string]bool{host: true})
+}
+
+// quantity is a node's reported quantity times scale; 0 (unknown) when
+// it's absent or can't be read.
+func quantity(q string, scale int64) int64 {
+	v, err := kube.ParseQuantity(q, scale)
+	if err != nil {
+		return 0
+	}
+	return v
 }

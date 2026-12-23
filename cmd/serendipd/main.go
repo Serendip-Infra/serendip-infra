@@ -312,6 +312,16 @@ func run() error {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
 	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause), api.WithSetupGate(setupGate), api.WithSetup(setup.access()))
+	// Spec 033: what the wizard reads of the machines (T009).
+	var detect func(context.Context) (detectedNetwork, error)
+	if kube != nil {
+		detect = kube.network.detect
+	}
+	sources, err := setupSources(compute, detect)
+	if err != nil {
+		return err
+	}
+	serverOpts = append(serverOpts, api.WithSetupSources(sources))
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr

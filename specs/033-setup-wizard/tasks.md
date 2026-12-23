@@ -219,6 +219,44 @@ name, is built after confirm (it is: in the identity step, after `Ensure`).
   (criteria 5, 7, 9 in unit form). Live on kind with a memory-limited node:
   one package can't be ticked, with the reason.
 
+**Done as** (2026-12-23): the Compute provider's node read now carries each
+machine's CPU, memory (in all and for pods), disk capacity, OS, kernel and
+architecture (`reconcile.ClusterNode`), from the node object it already read.
+OpenChoreo's quantity parser moved to `providers/kubernetes.ParseQuantity`,
+shared. `core/topology/fit.go` holds the fit, pure: allocatable memory less
+the platform (1981 MiB, plus 1731 MiB per further machine) less the ticked
+packages must leave `AppHeadroomMiB` (1024); each package's fit alone, short
+by how much (and, on several machines, against the largest one); recommended
+packages pre-ticked while together they fit; the answer says it's an
+estimate.
+`api/setup_options.go`: `GET /v1/setup/options` (the machine, the profile and
+what it lacks, each required capability's providers from the registry with
+the recommended one and why, the bootstrap ones as found, each package with
+its cost and fit) and `POST /v1/setup/review` (checks a draft and writes
+nothing; in `pausedReads`). Review refuses an unknown or unbuilt provider, a
+bootstrap choice other than what's found, an unknown, doubled or refused
+package, too little memory, and a bad username or password; it answers
+"chosen" or "generated", never the password. `serendipd` gives it the
+machines, what was found at bootstrap (K3s from the kubelet version, the
+network from the existing detection), the profiles and the costs
+(`setupoptions.go`). The profile by node count is `profileFor` over the
+profiles' data, not `core/topology`. The backup destination half of
+criterion 9 moves to Finish, where the backup is set (plan decision 9).
+RP-290 (the fit is an estimate). Tests: the fit table
+(`core/topology/fit_test.go`), options and review over the API (criteria
+4–7 and 9 in unit form, a provider registered later, an unread machine).
+Live: a kind node with 4100 MiB reserved (3843 MiB for pods) offered
+`edge-1` with its three gaps; observability "needs 122 MiB more", replicated
+storage needs three nodes, the GPU model no GPU; the workflow plane and
+tracing could be ticked; review refused observability and a planned
+provider, passed the workflow plane; no password in the log, nothing
+installed (`testdata/t009-fit.*`). `contract-guardian` passed with no blockers; its
+findings were fixed (a package must fit on one machine, `estimate`, an
+explicit unknown, the wording). Found live and fixed: a cluster software
+that can't be told was recorded as the default; it's now left out. Carried
+to T013: `/v1/setup/options` and `/review` are CLI exclusions
+(`setupCLILater`) until the `serendip setup` commands replace them.
+
 ## T010: Confirm and progress
 
 - **Do:** plan decision 9's confirm: write the Secret, the defaults, the

@@ -4,7 +4,9 @@ import (
 	"net/http"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store"
 )
 
 // The setup routes (spec 033). GET /v1/setup answers without sign-in, with
@@ -25,13 +27,25 @@ type SetupSession struct {
 func setupRoutes() map[string]rule {
 	return map[string]rule{
 		"GET /v1/setup/session": {setupOnly: true, target: targetRoot, kind: resource.KindSetup},
+		"GET /v1/setup/options": {setupOnly: true, target: targetRoot, kind: resource.KindSetup},
+		// Review checks a draft and writes nothing.
+		"POST /v1/setup/review": {setupOnly: true, target: targetRoot, kind: resource.KindSetup},
 	}
 }
 
-type setupHandler struct{ codes *setupCodes }
+type setupHandler struct {
+	codes *setupCodes
+	// sources, caps, provs and packages are what options and review read.
+	sources  SetupSources
+	caps     store.Store[resource.CapabilitySpec, resource.CapabilityStatus]
+	provs    store.Store[resource.ProviderSpec, resource.ProviderStatus]
+	packages reconcile.Catalogue
+}
 
 func (h *setupHandler) Register(mux Mux) {
 	mux.HandleFunc("GET /v1/setup/session", h.session)
+	mux.HandleFunc("GET /v1/setup/options", h.options)
+	mux.HandleFunc("POST /v1/setup/review", h.review)
 }
 
 // publicState is GET /v1/setup, mounted outside the authenticated subtree.

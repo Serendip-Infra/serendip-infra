@@ -7062,3 +7062,25 @@ The text below is the T013 record.
 - **Revisit:** if installs are exposed to untrusted networks before setup;
   then lock per source address as well, with the global lock kept for
   spread-out guessing.
+
+## RP-290 — Setup's fit is an estimate from one laptop's idle figures
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-23 (spec 033 T009,
+  plan decision 7).
+- **What:** the wizard decides which packages fit from idle memory measured
+  on the L480 (the platform's 1981 MiB, each package's own figure), against
+  the machines' allocatable memory added up, keeping 1 GiB for apps. It's an
+  estimate: peaks are higher (a build, a log burst), other hardware differs,
+  and on several machines each one past the first is counted at the first
+  machine's cluster and network cost (1731 MiB), high for a worker. Memory
+  is added up across machines; a package must also fit on the largest one,
+  but how the platform itself is spread isn't modelled. The disk shown is each machine's capacity for pods' data, not
+  what's free. On a cluster that isn't K3s (kind), the cluster software is
+  shown as "can't be told", and left out of the recorded choices.
+- **Why accepted:** the figures are measured, not guessed, and the 1 GiB
+  headroom absorbs ordinary peaks. A package that fits on paper and not in
+  practice is removable, and the cost and alert pages show what it really
+  uses after install.
+- **Revisit:** with the full test pass after v1 GA (more hardware measured),
+  or when a package is refused or let through wrongly on a real install;
+  then fit each machine's own share, and read free disk from the kubelet.

@@ -22,7 +22,7 @@ type setupWorld struct {
 	state atomic.Value // resource.SetupState
 }
 
-func newSetupWorld(t *testing.T) *setupWorld {
+func newSetupWorld(t *testing.T, opts ...api.ServerOption) *setupWorld {
 	t.Helper()
 	sw := &setupWorld{}
 	sw.hash.Store(api.SetupCodeHash(testSetupCode))
@@ -32,7 +32,7 @@ func newSetupWorld(t *testing.T) *setupWorld {
 		CodeHash: func() string { return sw.hash.Load().(string) },
 	}
 	sw.authzWorld = newAuthzWorld(t, func(w *authzWorld) { w.grant("tok-owner", policy.OwnerRoleID, "/") },
-		api.WithSetupGate(reconcile.NewSetupGate(false)), api.WithSetup(access))
+		append([]api.ServerOption{api.WithSetupGate(reconcile.NewSetupGate(false)), api.WithSetup(access)}, opts...)...)
 	return sw
 }
 

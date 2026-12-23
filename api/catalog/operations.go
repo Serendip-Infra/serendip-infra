@@ -897,6 +897,10 @@ var excluded = func() map[string]Exclusion {
 		policyWrites         = "a backup policy is saved by people: keeping fewer deletes backups, and its schedule may stop the app; read through resources_list and resources_get"
 		costWrites           = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
 	)
+	const (
+		setupCLILater    = "the setup commands (serendip setup …) come with spec 033 T013; the console and the API carry it until then"
+		setupCodeNoModel = "it needs the setup code, which never passes through a model (spec 033); an assistant reads the state with setup_get"
+	)
 	e := map[string]Exclusion{
 		"/":                                      {CLI: catchAll, MCP: catchAll},
 		"POST /v1/authorization/roleDefinitions": {MCP: agentsNoAccess},
@@ -932,6 +936,10 @@ var excluded = func() map[string]Exclusion {
 			CLI: "the console's check of a typed setup code; the CLI sends the code with each setup call instead",
 			MCP: "the setup code never passes through a model (spec 033); an assistant reads the state with setup_get"},
 		"POST /v1/platform/restore/resume": {MCP: "only a person reviews a restore and resumes (spec 038)"},
+		// The CLI's setup commands send the code in place of a token (spec
+		// 033 T013); until then the console and the API carry these.
+		"GET /v1/setup/options": {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"POST /v1/setup/review": {CLI: setupCLILater, MCP: setupCodeNoModel},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

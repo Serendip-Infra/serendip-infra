@@ -1,0 +1,24 @@
+07:57:28 kubectl's view: capacity 8133876Ki, allocatable 3935476Ki
+07:57:28 GET /v1/setup/options:
+    machine: serendip-t033-control-plane, 4000 mCPU, 7943 MiB (3843 for pods), disk 1006 GiB, Debian GNU/Linux 12 (bookworm), kernel 6.6.87.2-microsoft-standard-WSL2, amd64, v1.34.0
+    profile: edge-1 (One machine runs everything); lacks: high availability: if the machine stops, everything stops; replicated storage: a volume lives on one disk; virtual machines
+    capability compute [bootstrap]: recommended k3s; also rke2 (planned) not told: it couldn't be told
+    capability networking [bootstrap]: recommended cilium; also external (built) found external
+    capability storage [setup]: recommended local-path; also external-csi (planned)
+    capability secrets [setup]: recommended openbao; also external-secrets (planned)
+    capability gateway [setup]: recommended kgateway; also wso2-apim (planned)
+    capability application-platform [setup]: recommended openchoreo; also kubevela (rejected)
+    capability identity [setup]: recommended thunderid; also keycloak (planned), external-oidc (planned)
+    package llamacpp (idle 1070 MiB): can't be ticked: package llamacpp isn't offered here: no node has a GPU with 6 GiB free; use the Claude Code plugin or connect an endpoint on the AI page
+    package openchoreo-observability-plane (idle 960 MiB): can't be ticked: it needs 122 MiB more memory than this machine has free (it uses 960 MiB idle; 1024 MiB is kept for apps)
+    package openchoreo-tracing (idle 420 MiB): tickable
+    package openchoreo-workflow-plane (idle 453 MiB): tickable
+    package replicatedstorage (idle 506 MiB): can't be ticked: package replicatedstorage isn't offered here: it needs 3 ready nodes that take workloads, and this cluster has 1. With fewer, a lost node leaves nowhere to make the second copy again; use local storage with backups
+    package secretfiles (idle 35 MiB): tickable
+    fit: {"allocatableMiB": 3843, "platformMiB": 1981, "packagesMiB": 0, "appsMiB": 1862, "headroomMiB": 1024, "fits": true}
+07:57:29 review, observability ticked: {"ok":false,"choices":{"profile":"edge-1","providers":{"application-platform":"openchoreo","gateway":"kgateway","identity":"thunderid","networking":"external","secrets":"openbao","storage":"local-path"},"packages":["openchoreo-observability-plane"],"adminUsername":"admin"},"password":"generated","fit":{"allocatableMiB":3843,"platformMiB":1981,"packagesMiB":960,"appsMiB":902,"headroomMiB":1024,"fits":false,"shortMiB":122},"failures":[{"field":"packages[0]","reason":"openchoreo-observability-plane can't be installed here: it needs 122 MiB more memory than this machine has free (it uses 960 MiB idle; 1024 MiB is kept for apps)"},{"field":"packages","reason":"what's chosen leaves 902 MiB for apps, 122 MiB less than the 1024 MiB kept for them: untick a package"}]}
+07:57:29 review, builds (the workflow plane) ticked: {"ok":true,"choices":{"profile":"edge-1","providers":{"application-platform":"openchoreo","gateway":"kgateway","identity":"thunderid","networking":"external","secrets":"openbao","storage":"local-path"},"packages":["openchoreo-workflow-plane"],"adminUsername":"ops"},"password":"chosen","fit":{"allocatableMiB":3843,"platformMiB":1981,"packagesMiB":453,"appsMiB":1409,"headroomMiB":1024,"fits":true},"failures":[]}
+07:57:30 review, a planned provider: {"ok":false,"choices":{"profile":"edge-1","providers":{"application-platform":"openchoreo","gateway":"kgateway","identity":"thunderid","networking":"external","storage":"local-path"},"adminUsername":"admin"},"password":"generated","fit":{"allocatableMiB":3843,"platformMiB":1981,"packagesMiB":0,"appsMiB":1862,"headroomMiB":1024,"fits":true},"failures":[{"field":"providers.secrets","reason":"external-secrets is planned, not built: it isn't available in this version"}]}
+07:57:30 the password in the log: 0
+07:57:31 platform namespaces (none: still held back): 0
+07:57:34 the cluster deleted
