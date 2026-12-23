@@ -10,7 +10,12 @@
 #                -dirty; never published)
 # --base-url URL where install.sh downloads from (default: this release's
 #                GitHub download address; a test server's for a live check)
-# --publish      will create the GitHub release (spec 033 T018); it stops for now
+# --publish      after the build, publish dist/<tag>/ as a GitHub release
+#                (spec 033 T018): the tag pushed to the upstream remote, a
+#                draft release, one asset uploaded a minute, then the
+#                release made public and latest. It stops at the first 403,
+#                429 or rate-limit answer; run it again to resume (assets
+#                already uploaded are skipped).
 #
 # A preview isn't a versioned release: there's no semver and no changelog
 # until v1 GA.
@@ -23,6 +28,7 @@ die() { printf 'release-preview: %s\n' "$*" >&2; exit 1; }
 say() { printf 'release-preview: %s\n' "$*"; }
 
 allow_dirty=0
+publish=0
 base_url=""
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -33,7 +39,7 @@ while [ $# -gt 0 ]; do
 		shift
 		;;
 	--base-url=*) base_url="${1#--base-url=}" ;;
-	--publish) die "--publish isn't here yet (spec 033 T018)" ;;
+	--publish) publish=1 ;;
 	-h | --help)
 		sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
 		exit 0
@@ -94,3 +100,75 @@ go run ./install/render -tag "$tag" -base-url "$base_url" -sums "$out/SHA256SUMS
 
 say "done: $out"
 ls -l "$out"
+
+[ "$publish" = 1 ] || exit 0
+
+# Publishing (plan decision 14): a normal release, not a pre-release, so
+# releases/latest/download/install.sh is a fixed address. GitHub pacing: one
+# write a minute, stop at the first 403, 429 or rate-limit answer.
+case "$tag" in *-dirty) die "a -dirty build is never published" ;; esac
+command -v gh >/dev/null 2>&1 || die "--publish needs gh"
+remote="${SERENDIP_RELEASE_REMOTE:-upstream}"
+pace="${SERENDIP_RELEASE_PACE:-60}"
+full_sha=$(git rev-parse HEAD)
+
+gh_write() { # gh_write ARGS...: one paced write; stops on a limit answer
+	local outp
+	if outp=$(gh "$@" 2>&1); then
+		[ -z "$outp" ] || printf '%s\n' "$outp"
+		sleep "$pace"
+		return 0
+	fi
+	printf '%s\n' "$outp" >&2
+	case "$outp" in
+	*403* | *429* | *"rate limit"* | *"secondary rate"* | *abuse*)
+		die "GitHub answered with a limit: stopped; run --publish again later to resume" ;;
+	esac
+	die "gh $1 $2 failed"
+}
+
+state=$(gh release view "$tag" -R "$REPO" --json isDraft -q .isDraft 2>/dev/null || echo none)
+case "$state" in
+false) die "release $tag is already published" ;;
+true) say "draft $tag exists: resuming" ;;
+none)
+	if [ -z "$(git ls-remote --tags "$remote" "refs/tags/$tag")" ]; then
+		say "pushing tag $tag ($full_sha) to $remote"
+		git push "$remote" "$full_sha:refs/tags/$tag"
+		sleep "$pace"
+	fi
+	notes=$(mktemp)
+	trap 'rm -f "$notes"' EXIT
+	cat >"$notes" <<NOTES
+A preview build of Serendip from \`$full_sha\`. It isn't a versioned
+release: there's no semver, no changelog and no upgrade path yet (those come
+after v1 GA).
+
+Install on a fresh Ubuntu 22.04+ or Debian 12+ machine (4 GB of memory or
+more):
+
+    curl -fsSL https://github.com/$REPO/releases/download/$tag/install.sh | sudo sh
+
+Every download is checked against \`SHA256SUMS\`, which install.sh also
+carries.
+NOTES
+	say "creating draft release $tag"
+	gh_write release create "$tag" -R "$REPO" --draft --verify-tag \
+		--title "Preview $tag" --notes-file "$notes"
+	;;
+*) die "can't read release $tag: $state" ;;
+esac
+
+have=$(gh release view "$tag" -R "$REPO" --json assets -q '.assets[].name')
+for f in "${assets[@]}" install.sh SHA256SUMS; do
+	if printf '%s\n' "$have" | grep -qxF "$f"; then
+		say "already uploaded: $f"
+		continue
+	fi
+	say "uploading $f"
+	gh_write release upload "$tag" -R "$REPO" "$out/$f"
+done
+
+say "publishing $tag as the latest release"
+pace=0 gh_write release edit "$tag" -R "$REPO" --draft=false --latest
+say "published: https://github.com/$REPO/releases/tag/$tag"
