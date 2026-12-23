@@ -1,0 +1,55 @@
+12:29:29 == stage install
+12:30:18 a new install, GET /v1/setup: {'state': 'notSetUp'}
+12:30:18 platform namespaces before confirm (none: held back): []
+12:30:18 == stage confirm
+12:30:20 review: 200 True
+12:30:22 confirm: 202 {"state": "installing", "choices": {"profile": "edge-1", "providers": {"application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path"}, "adminUsername": "ops"}}
+12:30:22 == stage installed
+12:33:21 GET /v1/setup: {"state": "installed"} | 178 s after confirm
+12:33:23 finish with the dead setup code: 401 unauthorized
+12:33:23 == stage reader
+12:33:25 ops assigns Reader at / to apiKey t011-reader: 201 01a2a1b6-4204-7e15-a667-b4a53b209b7a
+12:33:25 == stage restart
+12:33:38 serendipd restarted with the Reader's key; GET /v1/setup: {'state': 'installed'}
+12:33:38 == stage record
+12:33:40 the Reader's GET /v1/setup: 200 {"state": "installed", "record": {"choices": {"profile": "edge-1", "providers": {"application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path"}, "adminUsername": "ops"}, "confirmedAt": "2026-12-23T07:00:22.5651267Z", "confirmedBy": "setup", "installedAt": "2026-12-23T07:03:14.4070972Z"}}
+12:33:42 the public GET /v1/setup: {"state": "installed"}
+12:33:44 the Reader's GET /v1/projects (a read works): 200
+12:33:44 == stage finish
+12:33:46 the Reader's finish: 403 missing serendip/setup/finish/action at /
+12:33:49 ops' finish: 200 {"state": "done", "record": {"choices": {"profile": "edge-1", "providers": {"application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path"}, "adminUsername": "ops"}, "confirmedAt": "2026-12-23T07:00:22.5651267Z", "confirmedBy": "setup", "installedAt": "2026-12-23T07:03:14.4070972Z", "finishedAt": "2026-12-23T07:03:49.2154227Z", "finishedBy": "person:ops"}}
+12:33:51 ops' finish again: 409 setup is done: it's finished once, after every required capability is ready
+12:33:53 the Reader's GET /v1/setup after: 200 {"state": "done", "record": {"choices": {"profile": "edge-1", "providers": {"application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path"}, "adminUsername": "ops"}, "confirmedAt": "2026-12-23T07:00:22.5651267Z", "confirmedBy": "setup", "installedAt": "2026-12-23T07:03:14.4070972Z", "finishedAt": "2026-12-23T07:03:49.2154227Z", "finishedBy": "person:ops"}}
+12:33:53 == stage audit
+12:33:53 the first audit rows (at, actor, interface, kind, id, decision, state in after):
+12:33:53     2026-12-23T07:00:13.943402300Z serendipd bootstrap Provider 01a2a1b3-53f7-7623-bcc7-  
+12:33:53     2026-12-23T07:00:13.945020700Z serendipd bootstrap Provider 01a2a1b3-53f9-7050-804f-  
+12:33:53     2026-12-23T07:00:13.946072000Z serendipd bootstrap Capability 01a2a1b3-53fa-7119-8530-  
+12:33:53     2026-12-23T07:00:13.947124200Z serendipd bootstrap Provider 01a2a1b3-53fb-71e5-9e52-  
+12:33:53     2026-12-23T07:00:13.948171400Z serendipd bootstrap Provider 01a2a1b3-53fc-729d-908d-  
+12:33:53     2026-12-23T07:00:13.949285500Z serendipd bootstrap Capability 01a2a1b3-53fd-745b-9574-  
+12:33:53     2026-12-23T07:00:13.950372300Z serendipd bootstrap Provider 01a2a1b3-53fe-75ae-a5af-  
+12:33:53     2026-12-23T07:00:13.951456000Z serendipd bootstrap Provider 01a2a1b3-53ff-76f5-bbdb-  
+12:33:53     2026-12-23T07:00:13.952951600Z serendipd bootstrap Capability 01a2a1b3-5400-7e85-a669-  
+12:33:53     2026-12-23T07:00:13.954617000Z serendipd bootstrap Provider 01a2a1b3-5402-796a-b0db-  
+12:33:53     2026-12-23T07:00:13.955681300Z serendipd bootstrap Provider 01a2a1b3-5403-7a65-8894-  
+12:33:53     2026-12-23T07:00:13.956761400Z serendipd bootstrap Capability 01a2a1b3-5404-7b9e-bdc9-  
+12:33:53     2026-12-23T07:00:13.957817400Z serendipd bootstrap Provider 01a2a1b3-5405-7c78-8194-  
+12:33:53     2026-12-23T07:00:13.959499100Z serendipd bootstrap Provider 01a2a1b3-5406-7ea9-aee9-  
+12:33:53 the password in the audit log: 0 | the code: 0 | the Reader's key: 0
+12:33:53 in serendipd's log: the password 0 | the code 0 | the key 0
+12:34:58 == stage clean
+12:35:02 serendipd stopped, the cluster deleted
+
+-- the whole audit log in order (33 rows), summarised after the run --
+07:00:13.943-.968 serendipd bootstrap: 24 rows, the catalogue seeded (Provider, Capability; T004)
+07:00:14.065 serendipd bootstrap Setup: notSetUp; then the code's hash set
+07:00:14.074 serendipd bootstrap RoleAssignment x2: bootstrap-admin (from before spec 033)
+07:00:22.565 setup http Setup: firstAdministrator {username ops, passwordSource chosen}; installing with the choices
+07:03:14.407 serendipd bootstrap Setup: installed
+07:03:23.531 setup:refused http Setup: deny: the setup code no longer works
+07:03:25.956 person:ops http RoleAssignment: Reader at / for apiKey t011-reader
+07:03:46.849 t011-reader http Setup: deny: missing serendip/setup/finish/action at /
+07:03:49.215 person:ops http Setup: done (allow: Owner at /)
+The script declares no interface, so its calls are "http"; the CLI and the
+console declare theirs (T013, T014).

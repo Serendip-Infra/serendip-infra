@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 )
@@ -146,5 +147,110 @@ func TestMarkInstalled(t *testing.T) {
 	markInstalled(ctx, db, view, path, time.Now)
 	if again, _ := sqlite.Setup(ctx, db); again.Version != got.Version {
 		t.Error("a second call wrote again")
+	}
+}
+
+// Spec 033 T011: setup nobody finished is done on its own 24 h after it was
+// installed, as serendipd; one a person finished is left alone.
+func TestFinishIfDue(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := sqlite.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	actx := audit.WithInterface(audit.WithActor(ctx, "serendipd"), "bootstrap")
+	installed := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	s, err := sqlite.SaveSetup(ctx, db, resource.Setup{State: resource.SetupNotSetUp, CodeHash: "abc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := &setupView{}
+	view.set(&s)
+	at := func(d time.Duration) func() time.Time { return func() time.Time { return installed.Add(d) } }
+	// Not installed yet: waits, whatever the time.
+	if over, err := finishIfDue(actx, db, view, at(48*time.Hour)); over || err != nil {
+		t.Fatalf("notSetUp: over=%v %v", over, err)
+	}
+	confirmed := installed.Add(-time.Minute)
+	s.State, s.Choices, s.ConfirmedAt, s.ConfirmedBy = resource.SetupInstalling, &resource.SetupChoices{AdminUsername: "ops"}, &confirmed, "setup"
+	if s, err = sqlite.SaveSetup(ctx, db, s); err != nil {
+		t.Fatal(err)
+	}
+	s.State, s.CodeHash, s.InstalledAt = resource.SetupInstalled, "", &installed
+	if s, err = sqlite.SaveSetup(ctx, db, s); err != nil {
+		t.Fatal(err)
+	}
+	view.set(&s)
+
+	for _, d := range []time.Duration{0, 23 * time.Hour, 24*time.Hour - time.Second} {
+		if over, err := finishIfDue(actx, db, view, at(d)); over || err != nil {
+			t.Fatalf("at +%s: over=%v %v", d, over, err)
+		}
+		if got, _ := sqlite.Setup(ctx, db); got.State != resource.SetupInstalled {
+			t.Fatalf("at +%s: %s", d, got.State)
+		}
+	}
+	if over, err := finishIfDue(actx, db, view, at(24*time.Hour)); !over || err != nil {
+		t.Fatalf("at +24h: over=%v %v", over, err)
+	}
+	got, _ := sqlite.Setup(ctx, db)
+	if got.State != resource.SetupDone || got.FinishedBy != "serendipd" || got.FinishedAt == nil || !got.FinishedAt.Equal(installed.Add(24*time.Hour)) {
+		t.Fatalf("after 24 h: %+v", got)
+	}
+	if v := view.get(); v.State != resource.SetupDone {
+		t.Errorf("serendipd's copy: %s", v.State)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT count(*) FROM audit_log WHERE kind = 'Setup' AND actor = 'serendipd' AND after LIKE '%"done"%'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("the automatic finish audited %d times (%v)", n, err)
+	}
+	// Done: nothing more.
+	if over, err := finishIfDue(actx, db, view, at(72*time.Hour)); !over || err != nil {
+		t.Fatalf("done: over=%v %v", over, err)
+	}
+
+	// A person finished it after serendipd's copy was read: the copy is
+	// brought up to date and nothing is written.
+	db2, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "s2.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db2.Close() })
+	if err := sqlite.Migrate(ctx, db2); err != nil {
+		t.Fatal(err)
+	}
+	stale := s
+	stale.Version = 0
+	stale.State, stale.CodeHash = resource.SetupNotSetUp, "abc"
+	stale.Choices, stale.ConfirmedAt, stale.ConfirmedBy, stale.InstalledAt = nil, nil, "", nil
+	for _, next := range []func(*resource.Setup){
+		func(x *resource.Setup) {},
+		func(x *resource.Setup) {
+			x.State, x.Choices, x.ConfirmedAt, x.ConfirmedBy = resource.SetupInstalling, &resource.SetupChoices{AdminUsername: "ops"}, &confirmed, "setup"
+		},
+		func(x *resource.Setup) { x.State, x.CodeHash, x.InstalledAt = resource.SetupInstalled, "", &installed },
+	} {
+		next(&stale)
+		if stale, err = sqlite.SaveSetup(ctx, db2, stale); err != nil {
+			t.Fatal(err)
+		}
+	}
+	view2 := &setupView{}
+	view2.set(&stale)
+	byPerson := stale
+	finished := installed.Add(time.Hour)
+	byPerson.State, byPerson.FinishedAt, byPerson.FinishedBy = resource.SetupDone, &finished, "person:ops"
+	if _, err := sqlite.SaveSetup(audit.WithActor(ctx, "person:ops"), db2, byPerson); err != nil {
+		t.Fatal(err)
+	}
+	if over, err := finishIfDue(actx, db2, view2, at(25*time.Hour)); !over || err != nil {
+		t.Fatalf("finished by a person: over=%v %v", over, err)
+	}
+	if got, _ := sqlite.Setup(ctx, db2); got.FinishedBy != "person:ops" || view2.get().State != resource.SetupDone {
+		t.Errorf("a person's finish was overwritten: %+v", got)
 	}
 }

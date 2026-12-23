@@ -809,3 +809,17 @@ func TestConsole_RotatedRefreshTokenSurvivesAFailedVerification(t *testing.T) {
 		t.Errorf("refresh tokens presented = %v, want [rt-0 rt-1] (never the retired one again)", rl.presented)
 	}
 }
+
+// Spec 033 T011: GET /v1/setup with an ended session's cookie is answered
+// as without one, not 401: the console asks it before it knows whether to
+// sign in. A live session goes through sign-in.
+func TestConsole_SetupStateWithEndedSession(t *testing.T) {
+	h, _, _, _ := newConsole(t)
+	if w := apiCall(h, "GET", "/v1/setup", &http.Cookie{Name: api.SessionCookie, Value: "ended"}, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"done"`) {
+		t.Errorf("an ended session: %d %s", w.Code, w.Body.String())
+	}
+	sc := signIn(t, h)
+	if w := apiCall(h, "GET", "/v1/setup", sc, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"done"`) {
+		t.Errorf("a live session: %d %s", w.Code, w.Body.String())
+	}
+}

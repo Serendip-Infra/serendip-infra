@@ -942,6 +942,8 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/setup/review":  {CLI: setupCLILater, MCP: setupCodeNoModel},
 		"POST /v1/setup/confirm": {CLI: setupCLILater, MCP: setupCodeNoModel},
 		"GET /v1/setup/progress": {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"GET /v1/setup":          {CLI: setupCLILater, MCP: "setup_get reads it, from spec 033 T013"},
+		"POST /v1/setup/finish":  {CLI: setupCLILater, MCP: "an assistant reads setup (setup_get) and doesn't end it: a person finishes setting up, or it ends on its own after 24 h"},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

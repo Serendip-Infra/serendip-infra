@@ -102,9 +102,6 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 
 	topMux := http.NewServeMux()
 	topMux.HandleFunc("GET /healthz", healthzHandler(instanceIDOf(db)))
-	// Whether setup is awaited, without sign-in (spec 033): the console
-	// asks before it knows how to sign in.
-	topMux.Handle("GET /v1/setup", apiHardening(http.HandlerFunc(o.setupH.publicState)))
 	// The agent channel is served on its own listener only (spec 031 plan
 	// decision 6), never on this one, whatever the console's catch-all
 	// would make of the path.
@@ -125,6 +122,10 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// a shared handler.
 	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db), o.setup, recordDeniedIn(db))(apiMux.mux))
 	topMux.Handle("/v1/", v1)
+	// Whether setup is awaited, without sign-in (spec 033): the console
+	// asks before it knows how to sign in. With a credential, it's v1's,
+	// and a Reader at "/" also gets what setup chose.
+	topMux.Handle("GET /v1/setup", o.setupH.stateHandler(v1, console))
 	if o.local != nil {
 		o.local.v1, o.local.inner = v1, apiMux.mux
 	}

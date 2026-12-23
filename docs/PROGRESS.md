@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-23 (spec 033 in progress: T001–T010 done; T011 next)
+Last updated: 2026-12-23 (spec 033 in progress: T001–T011 done; T012 next)
 
 ## Current phase
 
@@ -49,7 +49,12 @@ transaction in `sqlite.ConfirmSetup`; progress on `GET /v1/setup` as reason
 codes and on `GET /v1/setup/progress` with messages for the code holder,
 RP-291; `markInstalled` via the tracker's `onAllReady`; live in
 `testdata/t010-confirm.*`, OpenBao blocked by a ValidatingAdmissionPolicy).
-**Next: T011** (finish, and the record). Go's cache and temp stay on D:
+T011 (`POST /v1/setup/finish`, Owner at `/` by `serendip/setup/finish/action`
+in Contributor's NotActions; `done` on its own 24 h after `installed`, as
+serendipd; `GET /v1/setup` through sign-in for a bearer or live session gives
+a Reader at `/` the `record`; live in `testdata/t011-finish.*`; criterion 16
+read as "after serendipd's own bootstrap rows").
+**Next: T012** (restore through the API). Go's cache and temp stay on D:
 (`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`): C: filled up on
 2026-12-23 (Go and npm caches cleared, 79 GB free after); Docker's disk is
 on C:. After the Docker restart that day the dev cluster serendip-t018 is
@@ -58,8 +63,8 @@ stopped (not deleted); serendip-t025 and t025 were deleted. Carried to T013: opt
 (`testdata/t007-setup-code.sh`, `t009-fit.sh` for a memory-limited node; they need `helm-linux`, copied from
 `D:\t032\bin2\helm`, and `MSYS_NO_PATHCONV=1`). GitHub: each task's issue
 is closed and ticked in epic #74 by
-`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T011 is
-#609. Helper dirs: `D:\t033\` (t001's kind
+`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T012 is
+#610. Helper dirs: `D:\t033\` (t001's kind
 check script is in `specs/033-setup-wizard/testdata/`). Until T018, there's
 no release. The restore's S3 tests need Garage again
 (`D:\t038\garage\garage.toml`).

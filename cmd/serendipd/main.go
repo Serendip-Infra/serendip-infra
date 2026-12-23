@@ -196,6 +196,10 @@ func run() error {
 	}
 	setup := &setupView{}
 	setup.set(setupState)
+	// Setup is done on its own 24 h after it's installed, if nobody finishes.
+	if setupState != nil && setupState.State != resource.SetupDone {
+		go finishLater(ctx, db, setup, time.Now)
+	}
 	// The chosen administrator's name, for an install confirmed before this
 	// start: the identity setup, its sign-in and the directory use it.
 	if kube != nil && setupState != nil && setupState.Choices != nil && setupState.Choices.AdminUsername != "" {

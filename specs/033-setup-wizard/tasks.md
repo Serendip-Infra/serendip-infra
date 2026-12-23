@@ -309,6 +309,36 @@ findings were fixed (packages matched by name, the audit key, RP-291).
   (criterion 17 of Part D) and the audit log starts with the setup calls
   (criterion 16).
 
+**Done as** (2026-12-23): `POST /v1/setup/finish` (`api/setup_handler.go`)
+needs `serendip/setup/finish/action` at "/". That action is in Contributor's
+NotActions, so only an Owner holds it. It moves `installed` to `done` with
+`finishedAt/By` through `sqlite.SaveSetup`, audited. Any other state is a 409,
+and so is a race with the automatic finish. A setup nobody finishes is `done`
+24 h after `installedAt`, as `serendipd` (`finishLater`/`finishIfDue` in
+`cmd/serendipd/setupstate.go`: serendipd's copy is checked each minute, then
+the store). `GET /v1/setup` stays public. A request with a bearer token, or
+the console's live session cookie with its CSRF header, goes through sign-in
+instead (`stateHandler`). There, a caller with `serendip/setup/read` at "/"
+(Reader's `*/read`) also gets `record`: the choices, when and by whom setup
+was confirmed, installed and finished, or why it was adopted. The record never
+holds the code's hash. An ended session gets the public answer, not a 401
+(from `contract-guardian`'s note). A wrong bearer token is a 401, as anywhere
+in `/v1`. No change to `api/authz.go`: the rules are in `setupRoutes`. Tests:
+finish by an Owner, a Contributor, a Reader and someone with no role; once only;
+the record for a Reader, and none for the public or the code; adopted installs;
+the 24 h rule with a fake clock (at 23 h and at 24 h − 1 s it waits; at 24 h it
+finishes; a person's finish is never overwritten). Live
+(`testdata/t011-finish.*`, a new kind cluster): installed 178 s after confirm.
+ops made API key `t011-reader` a Reader at "/", and `serendipd` restarted with
+the key. The Reader's `GET /v1/setup` had the record; the public answer
+didn't. The Reader's finish was a 403. ops' finish was a 200 (`finishedBy:
+person:ops`), and a second one a 409. Neither the password, the code nor the
+key is in the audit log or `serendipd`'s log. **Criterion 16, as read here:**
+the first audit rows are `serendipd`'s own start (the catalogue seed, the
+setup state, the `bootstrap-admin` assignments). After them, the first rows by
+any caller are setup's: confirm's two rows as `setup`, then the move to
+`installed`. `contract-guardian` passed with no blockers.
+
 ## T012: Restore through the API
 
 - **Do:** plan decision 10: the restorer refactor, the three routes, an

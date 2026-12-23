@@ -273,6 +273,17 @@ const (
 	actionPlatformBackupsActions = "serendip/platformbackups/*/action"
 )
 
+// Setup actions (specs/033-setup-wizard plan decision 9), decided at "/".
+// Reading what setup chose is a read (Reader at "/" has it). Finishing it is
+// in Contributor's NotActions, so only an Owner at "/" ends setup, as only
+// an Owner may change the platform-wide settings it leads to. (Azure: what
+// was deployed into a subscription, Microsoft.Resources/deployments/read, is
+// a Reader's read.)
+const (
+	ActionSetupRead   = "serendip/setup/read"
+	ActionSetupFinish = "serendip/setup/finish/action"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -283,14 +294,14 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes, topology plans, backup vaults or the platform's own backups.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes, topology plans, backup vaults or the platform's own backups, or finish the first setup.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
 				ActionInsightsSettingsWrite, ActionSecretsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete,
 				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions,
 				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions,
-				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions},
+				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions, ActionSetupFinish},
 		}},
 	},
 	ReaderRoleID: {

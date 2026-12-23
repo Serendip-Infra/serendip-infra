@@ -257,3 +257,66 @@ func moveInstalled(ctx context.Context, db *sql.DB, view *setupView, codePath st
 	log.Print("serendipd: SETUP: every required capability is ready; the setup code no longer works: sign in to finish setting up")
 	return nil
 }
+
+// setupFinishAfter is how long after installed a setup nobody finished is
+// done on its own (plan decision 1): nothing stays half-open.
+const setupFinishAfter = 24 * time.Hour
+
+// finishCheckEvery is how often finishLater looks at serendipd's copy.
+var finishCheckEvery = time.Minute
+
+// finishLater finishes setup on its own 24 h after it was installed, if
+// nobody has (POST /v1/setup/finish). It returns once setup is done, or
+// when ctx ends. A setup that isn't decided here never is in this process,
+// so it returns at once.
+func finishLater(ctx context.Context, db *sql.DB, view *setupView, now func() time.Time) {
+	ctx = audit.WithInterface(audit.WithActor(ctx, "serendipd"), "bootstrap")
+	t := time.NewTicker(finishCheckEvery)
+	defer t.Stop()
+	for {
+		over, err := finishIfDue(ctx, db, view, now)
+		if err != nil {
+			log.Printf("serendipd: setup: finish setup on its own (retrying): %v", err)
+		}
+		if over {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// finishIfDue moves an installed setup to done once setupFinishAfter has
+// passed since it was installed. over says nothing is left to do: setup is
+// done (here, by a person, or adopted), or undecided.
+func finishIfDue(ctx context.Context, db *sql.DB, view *setupView, now func() time.Time) (over bool, err error) {
+	s := view.get()
+	if s == nil || s.State == resource.SetupDone {
+		return true, nil
+	}
+	if s.State != resource.SetupInstalled || s.InstalledAt == nil || now().Before(s.InstalledAt.Add(setupFinishAfter)) {
+		return false, nil
+	}
+	// The store's, not the copy: a person may have just finished it.
+	cur, err := sqlite.Setup(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	if cur == nil || cur.State != resource.SetupInstalled {
+		view.set(cur)
+		return cur == nil || cur.State == resource.SetupDone, nil
+	}
+	at := now().UTC()
+	next := *cur
+	next.State, next.FinishedAt, next.FinishedBy = resource.SetupDone, &at, audit.ActorFrom(ctx)
+	saved, err := sqlite.SaveSetup(ctx, db, next)
+	if err != nil {
+		return false, err
+	}
+	view.set(&saved)
+	log.Printf("serendipd: setup: nobody finished setting up in %s, so it's finished; the choices stay readable on GET /v1/setup", setupFinishAfter)
+	return true, nil
+}

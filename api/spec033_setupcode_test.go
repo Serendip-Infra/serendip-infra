@@ -45,6 +45,8 @@ func newSetupWorld(t *testing.T, opts ...api.ServerOption) *setupWorld {
 	sw.authzWorld = newAuthzWorld(t, func(w *authzWorld) {
 		w.registry = provider.NewRegistry()
 		w.grant("tok-owner", policy.OwnerRoleID, "/")
+		w.grant("tok-contrib", policy.ContributorRoleID, "/")
+		w.grant("tok-reader", policy.ReaderRoleID, "/")
 	}, append([]api.ServerOption{api.WithSetupGate(sw.gate), api.WithSetup(access)}, opts...)...)
 	return sw
 }

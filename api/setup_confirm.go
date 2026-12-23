@@ -65,8 +65,8 @@ func (h *setupHandler) confirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// One confirm at a time: the second sees the first's state.
-	h.confirmMu.Lock()
-	defer h.confirmMu.Unlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	cur, err := sqlite.Setup(ctx, h.db)
 	if err != nil {
 		writeStoreErr(w, r, err)

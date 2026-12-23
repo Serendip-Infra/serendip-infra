@@ -97,7 +97,11 @@
     `/v1/setup*` and `GET /v1/readiness` 409 `ProblemNotSetUp`, reads
     included, while the `SetupGate` is shut. Each refusal is audited. A
     route that must answer before setup goes in `beforeSetup`; nothing else
-    does.
+    does. `GET /v1/setup` is served twice: on the outer mux without sign-in
+    (the state only), and through `/v1` for a bearer token or a live session
+    cookie with its CSRF header (`stateHandler`), where a Reader at "/" also
+    gets the record. Never put the record, the code's hash or a backend's
+    message in the public answer.
   - Unsilencing and similar undo actions are POSTs, never DELETE routes:
     every DELETE is a delete with an Approval.
   - Agents (spec 018): `core/policy` denies them access management and
