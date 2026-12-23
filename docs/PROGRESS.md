@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-23 (spec 033 in progress: T001–T009 done, T010 next)
+Last updated: 2026-12-23 (spec 033 in progress: T001–T010 done; T011 next)
 
 ## Current phase
 
@@ -44,17 +44,22 @@ private `setup` principal for `setupOnly` routes, the lockout, the 0600
 rules; the ThunderID `Deployer` implements it and carries the chosen name to
 the chart, the management sign-in and the directory), T009 (`GET
 /v1/setup/options`, `POST /v1/setup/review`, the fit in `core/topology/fit.go`,
-node hardware on `ClusterNode`; RP-290). **Next: T010** (confirm and
-progress). Carried to T013: options and review are CLI exclusions
-(`setupCLILater`) until `serendip setup` exists. Carried to T010:
-call `setupView.set` on every state change; hand the `Deployer` to the setup
-handler as `FirstAdmin` (not through the registry: plan amended); call
-`SetAdminUsername` at start from `choices`; audit the write with no password. Live checks of a Linux `serendipd` run inside a kind node
+node hardware on `ClusterNode`; RP-290). T010 (`POST /v1/setup/confirm` in `api/setup_confirm.go`, one
+transaction in `sqlite.ConfirmSetup`; progress on `GET /v1/setup` as reason
+codes and on `GET /v1/setup/progress` with messages for the code holder,
+RP-291; `markInstalled` via the tracker's `onAllReady`; live in
+`testdata/t010-confirm.*`, OpenBao blocked by a ValidatingAdmissionPolicy).
+**Next: T011** (finish, and the record). Go's cache and temp stay on D:
+(`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`): C: filled up on
+2026-12-23 (Go and npm caches cleared, 79 GB free after); Docker's disk is
+on C:. After the Docker restart that day the dev cluster serendip-t018 is
+stopped (not deleted); serendip-t025 and t025 were deleted. Carried to T013: options and review are CLI exclusions
+(`setupCLILater`) until `serendip setup` exists. Live checks of a Linux `serendipd` run inside a kind node
 (`testdata/t007-setup-code.sh`, `t009-fit.sh` for a memory-limited node; they need `helm-linux`, copied from
 `D:\t032\bin2\helm`, and `MSYS_NO_PATHCONV=1`). GitHub: each task's issue
 is closed and ticked in epic #74 by
-`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T010 is
-#608. Helper dirs: `D:\t033\` (t001's kind
+`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T011 is
+#609. Helper dirs: `D:\t033\` (t001's kind
 check script is in `specs/033-setup-wizard/testdata/`). Until T018, there's
 no release. The restore's S3 tests need Garage again
 (`D:\t038\garage\garage.toml`).

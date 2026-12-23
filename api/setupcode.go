@@ -58,6 +58,12 @@ type SetupAccess struct {
 	State func() resource.SetupState
 	// CodeHash is the live code's hash; "" once the code stops working.
 	CodeHash func() string
+	// Setup is the whole setup as serendipd holds it; nil when it's
+	// undecided. Optional.
+	Setup func() *resource.Setup
+	// Saved, when set, is told of every setup the API writes, so
+	// serendipd's copy follows (confirm).
+	Saved func(resource.Setup)
 }
 
 // WithSetup gives the API the setup state and the code. Without it there

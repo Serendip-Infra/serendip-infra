@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -84,5 +86,65 @@ func TestDecideSetup_Recorded(t *testing.T) {
 	got, err := decide(func(context.Context) (bool, error) { asked = true; return true, nil })
 	if err != nil || got.State != resource.SetupNotSetUp || asked {
 		t.Errorf("second start: %+v, %v, asked %v", got, err, asked)
+	}
+}
+
+// Spec 033 T010: installing moves to installed once, the code stops
+// working and its file goes; anything else is left as it is.
+func TestMarkInstalled(t *testing.T) {
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := sqlite.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "s.db.setup-code")
+	s, err := sqlite.SaveSetup(ctx, db, resource.Setup{State: resource.SetupNotSetUp, CodeHash: "abc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := &setupView{}
+	view.set(&s)
+	// Not installing yet: nothing moves.
+	markInstalled(ctx, db, view, path, time.Now)
+	if got, _ := sqlite.Setup(ctx, db); got.State != resource.SetupNotSetUp {
+		t.Fatalf("notSetUp moved to %s", got.State)
+	}
+
+	now := time.Now().UTC()
+	s.State, s.Choices, s.ConfirmedAt, s.ConfirmedBy = resource.SetupInstalling, &resource.SetupChoices{AdminUsername: "ops"}, &now, "setup"
+	if s, err = sqlite.SaveSetup(ctx, db, s); err != nil {
+		t.Fatal(err)
+	}
+	// While installing, a restart keeps the code's file.
+	if err := os.WriteFile(path, []byte("CODE\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, code, err := ensureSetupCode(ctx, db, &s, path); err != nil || code != "" {
+		t.Fatalf("installing: %q %v", code, err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("installing removed the code's file: %v", err)
+	}
+
+	at := now.Add(time.Minute)
+	markInstalled(ctx, db, view, path, func() time.Time { return at })
+	got, _ := sqlite.Setup(ctx, db)
+	if got.State != resource.SetupInstalled || got.CodeHash != "" || got.InstalledAt == nil || !got.InstalledAt.Equal(at) {
+		t.Fatalf("after = %+v", got)
+	}
+	if v := view.get(); v.State != resource.SetupInstalled || v.CodeHash != "" {
+		t.Errorf("serendipd's copy = %+v", v)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the code's file is still there: %v", err)
+	}
+	// Again changes nothing.
+	markInstalled(ctx, db, view, path, time.Now)
+	if again, _ := sqlite.Setup(ctx, db); again.Version != got.Version {
+		t.Error("a second call wrote again")
 	}
 }

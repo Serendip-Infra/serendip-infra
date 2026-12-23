@@ -10,6 +10,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/policy"
+	"github.com/serendip-infra/serendip-infra/core/provider"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
@@ -20,6 +21,9 @@ type setupWorld struct {
 	*authzWorld
 	hash  atomic.Value // string
 	state atomic.Value // resource.SetupState
+	// setup is what confirm saved; gate the server's setup gate.
+	setup atomic.Pointer[resource.Setup]
+	gate  *reconcile.SetupGate
 }
 
 func newSetupWorld(t *testing.T, opts ...api.ServerOption) *setupWorld {
@@ -30,9 +34,18 @@ func newSetupWorld(t *testing.T, opts ...api.ServerOption) *setupWorld {
 	access := api.SetupAccess{
 		State:    func() resource.SetupState { return sw.state.Load().(resource.SetupState) },
 		CodeHash: func() string { return sw.hash.Load().(string) },
+		Setup:    sw.setup.Load,
+		Saved: func(s resource.Setup) {
+			sw.setup.Store(&s)
+			sw.state.Store(s.State)
+			sw.hash.Store(s.CodeHash)
+		},
 	}
-	sw.authzWorld = newAuthzWorld(t, func(w *authzWorld) { w.grant("tok-owner", policy.OwnerRoleID, "/") },
-		append([]api.ServerOption{api.WithSetupGate(reconcile.NewSetupGate(false)), api.WithSetup(access)}, opts...)...)
+	sw.gate = reconcile.NewSetupGate(false)
+	sw.authzWorld = newAuthzWorld(t, func(w *authzWorld) {
+		w.registry = provider.NewRegistry()
+		w.grant("tok-owner", policy.OwnerRoleID, "/")
+	}, append([]api.ServerOption{api.WithSetupGate(sw.gate), api.WithSetup(access)}, opts...)...)
 	return sw
 }
 

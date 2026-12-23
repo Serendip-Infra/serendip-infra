@@ -117,3 +117,57 @@ func TestSaveSetup_Audited(t *testing.T) {
 		t.Errorf("audit row = %s %s %s", r.Actor, r.Interface, r.After)
 	}
 }
+
+// Spec 033 T010: a confirm is one transaction with what it writes beside
+// it, and audits the first administrator without the password.
+func TestConfirmSetup(t *testing.T) {
+	ctx := audit.WithActor(context.Background(), "setup")
+	_, db := newTestStoreAndDB(t)
+	s, err := sqlite.SaveSetup(ctx, db, resource.Setup{State: resource.SetupNotSetUp, CodeHash: "abc"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	next := s
+	next.State, next.ConfirmedAt, next.ConfirmedBy = resource.SetupInstalling, &now, "setup"
+	next.Choices = &resource.SetupChoices{AdminUsername: "ops"}
+	countAudit := func() (n int) {
+		if err := db.QueryRow(`SELECT count(*) FROM audit_log WHERE kind = 'Setup'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := countAudit()
+
+	// What's beside it fails: nothing is kept.
+	boom := errors.New("boom")
+	if _, err := sqlite.ConfirmSetup(ctx, db, next, "chosen", func(store.Tx) error { return boom }); !errors.Is(err, boom) {
+		t.Fatalf("failing confirm = %v", err)
+	}
+	if got, _ := sqlite.Setup(ctx, db); got.State != resource.SetupNotSetUp || countAudit() != before {
+		t.Fatalf("after a failed confirm: %s, %d audit rows (was %d)", got.State, countAudit(), before)
+	}
+	// Not a confirm.
+	bad := next
+	bad.State = resource.SetupDone
+	if _, err := sqlite.ConfirmSetup(ctx, db, bad, "chosen", nil); err == nil {
+		t.Error("a confirm to done went through")
+	}
+
+	called := false
+	saved, err := sqlite.ConfirmSetup(ctx, db, next, "generated", func(store.Tx) error { called = true; return nil })
+	if err != nil || !called || saved.Version != 2 || saved.State != resource.SetupInstalling {
+		t.Fatalf("confirm = %+v, %v (also called %v)", saved, err, called)
+	}
+	var after string
+	if err := db.QueryRow(`SELECT after FROM audit_log WHERE resource_id = 'first-administrator' AND actor = 'setup'`).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(after, `"username":"ops"`) || !strings.Contains(after, `"passwordSource":"generated"`) {
+		t.Errorf("first administrator audited as %s", after)
+	}
+	// A second confirm: the state has moved.
+	if _, err := sqlite.ConfirmSetup(ctx, db, next, "chosen", nil); !errors.Is(err, store.ErrConflict) {
+		t.Errorf("second confirm = %v, want ErrConflict", err)
+	}
+}

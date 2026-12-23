@@ -938,8 +938,10 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/platform/restore/resume": {MCP: "only a person reviews a restore and resumes (spec 038)"},
 		// The CLI's setup commands send the code in place of a token (spec
 		// 033 T013); until then the console and the API carry these.
-		"GET /v1/setup/options": {CLI: setupCLILater, MCP: setupCodeNoModel},
-		"POST /v1/setup/review": {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"GET /v1/setup/options":  {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"POST /v1/setup/review":  {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"POST /v1/setup/confirm": {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"GET /v1/setup/progress": {CLI: setupCLILater, MCP: setupCodeNoModel},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

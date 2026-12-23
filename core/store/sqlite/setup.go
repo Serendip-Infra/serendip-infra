@@ -52,14 +52,68 @@ func readSetup(ctx context.Context, q queryRower) (*resource.Setup, error) {
 // allow is ErrSetupMove. The change and its audit row, with the actor and
 // interface from ctx, are one transaction.
 func SaveSetup(ctx context.Context, db *sql.DB, s resource.Setup) (resource.Setup, error) {
-	if err := s.Validate(); err != nil {
-		return s, fmt.Errorf("sqlite: save setup: %w", err)
-	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return s, fmt.Errorf("sqlite: save setup: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	if s, err = saveSetupIn(ctx, tx, s); err != nil {
+		return s, err
+	}
+	if err := tx.Commit(); err != nil {
+		return s, fmt.Errorf("sqlite: save setup: %w", err)
+	}
+	return s, nil
+}
+
+// ConfirmSetup records a confirmed setup (spec 033 plan decision 9): s, in
+// state installing, then also's writes, in one transaction, so a confirm
+// that fails part-way leaves nothing and can be repeated. It also audits
+// the first administrator's password being set, as passwordSet ("chosen"
+// or "generated"): never the password.
+func ConfirmSetup(ctx context.Context, db *sql.DB, s resource.Setup, passwordSet string, also func(store.Tx) error) (resource.Setup, error) {
+	if s.State != resource.SetupInstalling || s.Choices == nil {
+		return s, fmt.Errorf("sqlite: confirm setup: a confirm moves to %s with the choices", resource.SetupInstalling)
+	}
+	err := NewDB(db).Atomically(ctx, func(t store.Tx) error {
+		tx, err := sqliteTx(t, db)
+		if err != nil {
+			return err
+		}
+		if s, err = saveSetupIn(ctx, tx.tx, s); err != nil {
+			return err
+		}
+		after, err := json.Marshal(map[string]any{"firstAdministrator": map[string]string{
+			"username": s.Choices.AdminUsername, "passwordSource": passwordSet}})
+		if err != nil {
+			return fmt.Errorf("sqlite: confirm setup: %w", err)
+		}
+		if err := writeAudit(ctx, tx.tx, auditRecord(ctx, "first-administrator", nil, after)); err != nil {
+			return err
+		}
+		if also != nil {
+			return also(t)
+		}
+		return nil
+	})
+	return s, err
+}
+
+func auditRecord(ctx context.Context, resourceID string, before, after []byte) audit.Record {
+	return audit.Record{
+		ID: id.New(), Actor: audit.ActorFrom(ctx), Interface: audit.InterfaceFrom(ctx),
+		Kind: string(resource.KindSetup), ResourceID: resourceID,
+		Before: before, After: after, At: time.Now().UTC(),
+		PolicyDecision: audit.PolicyDecisionFrom(ctx), RequestID: audit.RequestIDFrom(ctx),
+		ActorSubject: audit.SubjectFrom(ctx), ActorSponsor: audit.SponsorFrom(ctx), Cause: audit.CauseFrom(ctx),
+	}
+}
+
+// saveSetupIn is SaveSetup inside tx, which the caller commits.
+func saveSetupIn(ctx context.Context, tx *sql.Tx, s resource.Setup) (resource.Setup, error) {
+	if err := s.Validate(); err != nil {
+		return s, fmt.Errorf("sqlite: save setup: %w", err)
+	}
 	was, err := readSetup(ctx, tx)
 	if err != nil {
 		return s, err
@@ -99,17 +153,8 @@ func SaveSetup(ctx context.Context, db *sql.DB, s resource.Setup) (resource.Setu
 	if err != nil {
 		return s, fmt.Errorf("sqlite: save setup: %w", err)
 	}
-	if err := writeAudit(ctx, tx, audit.Record{
-		ID: id.New(), Actor: audit.ActorFrom(ctx), Interface: audit.InterfaceFrom(ctx),
-		Kind: string(resource.KindSetup), ResourceID: "setup",
-		Before: before, After: after, At: time.Now().UTC(),
-		PolicyDecision: audit.PolicyDecisionFrom(ctx), RequestID: audit.RequestIDFrom(ctx),
-		ActorSubject: audit.SubjectFrom(ctx), ActorSponsor: audit.SponsorFrom(ctx), Cause: audit.CauseFrom(ctx),
-	}); err != nil {
+	if err := writeAudit(ctx, tx, auditRecord(ctx, "setup", before, after)); err != nil {
 		return s, err
-	}
-	if err := tx.Commit(); err != nil {
-		return s, fmt.Errorf("sqlite: save setup: %w", err)
 	}
 	return s, nil
 }

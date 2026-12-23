@@ -56,7 +56,7 @@ var setupProfiles = []api.SetupProfile{
 	{Name: "small-3", MinNodes: 3, Lacks: []string{"virtual machines"}, RecommendedPackages: []string{"obs"}},
 }
 
-func newOptionsWorld(t *testing.T, nodes int, allocatableMiB int64) *setupWorld {
+func newOptionsWorld(t *testing.T, nodes int, allocatableMiB int64, opts ...api.ServerOption) *setupWorld {
 	t.Helper()
 	cost := func(idle int) *provider.Requirements {
 		return &provider.Requirements{IdleMemoryMiB: idle, PeakMemoryMiB: idle * 2, MeasuredOn: "test", Results: "test"}
@@ -73,11 +73,11 @@ func newOptionsWorld(t *testing.T, nodes int, allocatableMiB int64) *setupWorld 
 		"replicated": {Provider: "replicated", Capability: "replicatedstorage", Installer: nopInstaller{}, Requirements: cost(300), Fits: threeNodes},
 		"unmeasured": {Provider: "unmeasured", Capability: "tracing", Installer: nopInstaller{}},
 	}
-	w := newSetupWorld(t, api.WithPackages(cat), api.WithSetupSources(api.SetupSources{
+	w := newSetupWorld(t, append([]api.ServerOption{api.WithPackages(cat), api.WithSetupSources(api.SetupSources{
 		Nodes:    setupMachine(nodes, allocatableMiB),
 		Found:    func(context.Context) (map[string]string, error) { return map[string]string{"networking": "net-b"}, nil },
 		Profiles: setupProfiles, PlatformMiB: 2000, PerNodeMiB: 500,
-	}))
+	})}, opts...)...)
 	caps := sqlite.NewStore[resource.CapabilitySpec, resource.CapabilityStatus](w.db, resource.KindCapability)
 	provs := sqlite.NewStore[resource.ProviderSpec, resource.ProviderStatus](w.db, resource.KindProvider)
 	if err := registry.Seed(context.Background(), caps, provs, setupTestCatalogue); err != nil {

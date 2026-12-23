@@ -95,13 +95,16 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	apiMux.setup = o.setupGate
 	o.inner = apiMux.mux
 	o.agent = newAgentChannel(db, bus, o.agentChannel)
+	// One setup handler serves GET /v1/setup outside sign-in and the code's
+	// routes within; registerAPI gives it its stores.
+	o.setupH = newSetupHandler(db, providers, o)
 	registerAPI(apiMux, db, bus, engine, approvals, secretReconciler, providers, console, o)
 
 	topMux := http.NewServeMux()
 	topMux.HandleFunc("GET /healthz", healthzHandler(instanceIDOf(db)))
 	// Whether setup is awaited, without sign-in (spec 033): the console
 	// asks before it knows how to sign in.
-	topMux.Handle("GET /v1/setup", apiHardening(http.HandlerFunc((&setupHandler{codes: o.setup}).publicState)))
+	topMux.Handle("GET /v1/setup", apiHardening(http.HandlerFunc(o.setupH.publicState)))
 	// The agent channel is served on its own listener only (spec 031 plan
 	// decision 6), never on this one, whatever the console's catch-all
 	// would make of the path.
@@ -295,6 +298,10 @@ type serverOptions struct {
 	setup *setupCodes
 	// setupSources are the machine and install data setup reads.
 	setupSources SetupSources
+	// firstAdmin is confirm's first administrator (spec 033).
+	firstAdmin identity.FirstAdmin
+	// setupH is the one setup handler, built in NewServer.
+	setupH *setupHandler
 	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
 	policy    *policy.Engine
 	directory identity.Directory
@@ -786,8 +793,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		install:      func(ctx context.Context) (string, error) { return sqlite.InstanceID(ctx, db) },
 		recordDenied: recordDeniedIn(db), now: time.Now,
 	}).Register(apiMux)
-	(&setupHandler{codes: opts.setup, sources: opts.setupSources, caps: capStore,
-		provs: sqlite.NewStore[resource.ProviderSpec, resource.ProviderStatus](db, resource.KindProvider), packages: opts.packages}).Register(apiMux)
+	if opts.setupH == nil {
+		opts.setupH = newSetupHandler(db, providers, opts)
+	}
+	opts.setupH.caps, opts.setupH.instances = capStore, instStore
+	opts.setupH.provs = sqlite.NewStore[resource.ProviderSpec, resource.ProviderStatus](db, resource.KindProvider)
+	opts.setupH.Register(apiMux)
 	(&platformRestoreHandler{
 		db: db, pause: opts.pause,
 		approvals:   approvals,

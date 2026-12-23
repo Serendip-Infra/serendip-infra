@@ -1,0 +1,32 @@
+11:14:38 == stage install
+11:15:26 a new install, GET /v1/setup: {'state': 'notSetUp'}
+11:15:26 platform namespaces before confirm (none: held back): []
+11:15:26 == stage block
+11:15:26 OpenBao's StatefulSet is refused by admission policy t010-no-openbao
+11:15:26 == stage confirm
+11:15:28 the code works: 200 {'state': 'notSetUp', 'actor': 'setup'}
+11:15:30 review: 200 {"ok": true, "choices": {"profile": "edge-1", "providers": {"application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path"}, "adminUsername": "ops"}, "password": "chosen", "fit": {"estimate": true, "allocatableMiB": 7943, "platformMiB": 1981, "packagesMiB": 0, "appsMiB": 5962, "headroomMiB": 1024, "fits"
+11:15:33 confirm: 202 {"state": "installing", "choices": {"profile": "edge-1", "providers": {"application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path"}, "adminUsername": "ops"}} | a password in the answer: False
+11:15:35 confirm again: 409 conflict
+11:15:35 == stage stuck
+11:18:19 public GET /v1/setup, waiting on OpenBao: {"state": "installing", "progress": {"capabilities": [{"name": "application-platform", "ready": true, "reason": "Ready"}, {"name": "gateway", "ready": true, "reason": "Ready"}, {"name": "identity", "ready": true, "reason": "Ready"}, {"name": "networking", "ready": true, "reason": "Ready"}, {"name": "secrets", "ready": false, "reason": "SetupFailed"}, {"name": "storage", "ready": true, "reason": "Ready"}], "packages": []}}
+11:18:36 == stage stuck
+11:18:38 public GET /v1/setup, waiting on OpenBao: {"state": "installing", "progress": {"capabilities": [{"name": "application-platform", "ready": true, "reason": "Ready"}, {"name": "gateway", "ready": true, "reason": "Ready"}, {"name": "identity", "ready": true, "reason": "Ready"}, {"name": "networking", "ready": true, "reason": "Ready"}, {"name": "secrets", "ready": false, "reason": "SetupFailed"}, {"name": "storage", "ready": true, "reason": "Ready"}], "packages": []}}
+11:18:40 GET /v1/setup/progress, the code holder's view of secrets: 200 {"name": "secrets", "ready": false, "reason": "SetupFailed", "message": "attempt 5 failed, retrying in 1m20s: deploy: openbao: ensure StatefulSet openbao: kubernetes: unexpected status 422: {\"kind\":\"Status\",\"apiVersion\":\"v1\",\"metadata\":{},\"status\":\"Failure\",\"message\":\"statefulsets.apps \\\"openbao\\\" is forbidden: ValidatingAdmissionPolicy 't010-no-openbao' with binding 't010-no-openbao' denied request: t010: OpenBao is blocked for the test\",\"reason\":\"Invalid\",\"details\":{\"name\":\"openbao\",\"group\":\"apps\",\"kind\":\"statefulsets\",\"causes\":[{\"message\":\"Valida
+11:18:40 public view has messages: False
+11:18:40 the admission refusal: (no event; the apply is refused before an object exists)
+11:18:40 == stage unblock
+11:18:41 the admission policy is gone
+11:18:41 == stage installed
+11:19:54 GET /v1/setup: {"state": "installed"} | 73 s after unblocking, 263 s after confirm
+11:19:54 the code's file is gone: True
+11:19:54 log: ['SETUP: open http://localhost:8093/setup and enter the setup code from D:\\t033\\t010\\state\\serendipd.db.setup-code (readable only by this user)', 'SETUP: every required capability is ready; the setup code no longer works: sign in to finish setting up']
+11:19:54 == stage signin
+11:19:54 ops signs in with the chosen password: True 
+11:19:58 what ops may do: {'GET projects': 200, 'POST backupvaults (empty)': 400}
+11:19:59 a wrong password: False credentials not accepted (200)
+11:20:01 the setup code on /v1/setup/session now: 401 unauthorized
+11:20:03 the setup code on /v1/setup/progress now: 401 unauthorized
+11:20:03 the password in serendipd's log: 0 | the code: 0
+11:20:08 == stage clean
+11:20:13 serendipd stopped, the cluster deleted

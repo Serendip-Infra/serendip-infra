@@ -196,6 +196,13 @@ func run() error {
 	}
 	setup := &setupView{}
 	setup.set(setupState)
+	// The chosen administrator's name, for an install confirmed before this
+	// start: the identity setup, its sign-in and the directory use it.
+	if kube != nil && setupState != nil && setupState.Choices != nil && setupState.Choices.AdminUsername != "" {
+		if err := kube.firstAdmin.SetAdminUsername(setupState.Choices.AdminUsername); err != nil {
+			return fmt.Errorf("setup: the chosen administrator: %w", err)
+		}
+	}
 	setupGate := reconcile.NewSetupGate(!setupHeldBack(setupState))
 	running = bothUntil(ctx, running, setupGate.Opened())
 	if setupGate.Shut() {
@@ -322,6 +329,9 @@ func run() error {
 		return err
 	}
 	serverOpts = append(serverOpts, api.WithSetupSources(sources))
+	if kube != nil {
+		serverOpts = append(serverOpts, api.WithFirstAdmin(kube.firstAdmin))
+	}
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr
@@ -422,7 +432,12 @@ func run() error {
 			}
 		}
 		platformCaps := []string{capStorage, capSecrets, capGateway, capAppPlatform, capIdentity}
-		startPlatform := func() { kube.plan.start(ctx, newTracker(registry, setupBackoff, platformCaps...)) }
+		startPlatform := func() {
+			t := newTracker(registry, setupBackoff, platformCaps...)
+			// Spec 033: an install being set up is installed once all are ready.
+			t.onAllReady = func() { markInstalled(ctx, db, setup, setupCodePath(dbPath), time.Now) }
+			kube.plan.start(ctx, t)
+		}
 		if setupGate.Shut() {
 			// The platform services install once setup is confirmed.
 			for _, c := range platformCaps {

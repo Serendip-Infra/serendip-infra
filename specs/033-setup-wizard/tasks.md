@@ -269,6 +269,35 @@ to T013: `/v1/setup/options` and `/review` are CLI exclusions
   repository blocked, progress names the capability and the reason, and
   setup finishes once it's unblocked (criterion 11).
 
+**Done as** (2026-12-23): `api/setup_confirm.go`: `POST /v1/setup/confirm`
+(the setup code) checks the draft again as review does, stores the first
+administrator's password with ThunderID (`identity.FirstAdmin`), then in one
+store transaction (`sqlite.ConfirmSetup`) records the choices, moves to
+`installing`, writes an audit row naming the username and whether the
+password was chosen or generated, sets each changed required capability's
+default and makes an instance for each chosen package; then it opens the
+gate. A generated password is in confirm's answer, once; a chosen one never
+is. A second confirm is a 409. Progress: `GET /v1/setup` gives each required
+capability and chosen package with its ready flag and reason code while
+installing; the messages (a backend's words) go only to the code holder on
+`GET /v1/setup/progress` (plan decision 9 amended; RP-291). `serendipd`
+moves `installing` to `installed` once every required capability is ready
+(`markInstalled`, retried), clears the code's hash and deletes its file; a
+restart while installing keeps the code and the chosen username.
+Live (`testdata/t010-confirm.*`): a new kind cluster with OpenBao's
+StatefulSet refused by an admission policy (OpenBao comes from manifests,
+not a chart, so the policy stands in for a blocked chart repository). Nothing
+installed before confirm; confirm 202 as `ops` with a chosen password, none
+in the answer; again 409. Public progress: secrets `SetupFailed`, the rest
+Ready; the code holder's message named the policy's refusal. With the policy
+gone, `installed` 73 s later (263 s after confirm), the code's file gone;
+`ops` signed in with the chosen password and is Owner (a write got past
+authorization to validation); a wrong password failed; the code got 401 on
+the setup routes; neither the password nor the code in serendipd's log. The
+first run's script misread `/progress`'s answer; fixed and rerun from that
+stage (both in the log). `contract-guardian` passed with no blockers; its
+findings were fixed (packages matched by name, the audit key, RP-291).
+
 ## T011: Finish, and the record
 
 - **Do:** `POST /v1/setup/finish` (Owner at `/`); the automatic `done` after

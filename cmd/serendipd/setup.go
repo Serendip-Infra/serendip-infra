@@ -53,6 +53,9 @@ type tracker struct {
 	backoff  backoff
 
 	allReady sync.Once
+	// onAllReady, when set, runs once, in its own goroutine, when every
+	// capability is first ready.
+	onAllReady func()
 }
 
 func newTracker(registry *provider.Registry, b backoff, names ...string) *tracker {
@@ -126,7 +129,12 @@ func (t *tracker) ready(name string) {
 		}
 	}
 	// Logged once: the benchmark harness and scripts wait for this line.
-	t.allReady.Do(func() { log.Print("serendipd: all capabilities ready") })
+	t.allReady.Do(func() {
+		log.Print("serendipd: all capabilities ready")
+		if t.onAllReady != nil {
+			go t.onAllReady()
+		}
+	})
 }
 
 // setupPlan is the background work for the Kubernetes-facing capabilities:

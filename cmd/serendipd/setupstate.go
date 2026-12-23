@@ -121,6 +121,8 @@ func (v *setupView) get() *resource.Setup {
 
 func (v *setupView) access() api.SetupAccess {
 	return api.SetupAccess{
+		Setup: v.get,
+		Saved: func(s resource.Setup) { v.set(&s) },
 		State: func() resource.SetupState {
 			if s := v.get(); s != nil {
 				return s.State
@@ -159,12 +161,13 @@ func newSetupCode() (string, error) {
 // ensureSetupCode makes sure a held-back install has a live code, in its
 // file and as its hash in the store: the file's code when it matches,
 // otherwise a new one (the file was lost, or this is the first start).
-// Once setup no longer waits, the file goes. It answers the state as
-// stored and the code ("" when there's none).
+// While installing, the code still shows progress, so its file stays; once
+// the code stops working, the file goes. It answers the state as stored and
+// the code ("" when there's none, or when it's no longer made here).
 func ensureSetupCode(ctx context.Context, db *sql.DB, s *resource.Setup, path string) (*resource.Setup, string, error) {
 	if !setupHeldBack(s) {
-		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			log.Printf("serendipd: setup: remove the old setup code's file: %v", err)
+		if s == nil || s.CodeHash == "" {
+			removeSetupCode(path)
 		}
 		return s, "", nil
 	}
@@ -202,4 +205,55 @@ func logSetupCode(consoleURL, path, code string) {
 	if fi, err := os.Stderr.Stat(); err == nil && fi.Mode()&os.ModeCharDevice != 0 {
 		fmt.Fprintf(os.Stderr, "\n    Setup code: %s\n\n", code)
 	}
+}
+
+// removeSetupCode removes the setup code's file, if it's there.
+func removeSetupCode(path string) {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		log.Printf("serendipd: setup: remove the old setup code's file: %v", err)
+	}
+}
+
+// installedRetry is how long markInstalled waits after a failed write.
+var installedRetry = 5 * time.Second
+
+// markInstalled moves an installing setup to installed once every required
+// capability is ready (plan decision 1): the setup code stops working and
+// its file goes. It retries a failed write until ctx ends. An install that
+// isn't installing (set up before, or already moved) is left as it is.
+func markInstalled(ctx context.Context, db *sql.DB, view *setupView, codePath string, now func() time.Time) {
+	ctx = audit.WithInterface(audit.WithActor(ctx, "serendipd"), "bootstrap")
+	for {
+		err := moveInstalled(ctx, db, view, codePath, now)
+		if err == nil {
+			return
+		}
+		log.Printf("serendipd: setup: record that the install is done (retrying in %s): %v", installedRetry, err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(installedRetry):
+		}
+	}
+}
+
+func moveInstalled(ctx context.Context, db *sql.DB, view *setupView, codePath string, now func() time.Time) error {
+	s, err := sqlite.Setup(ctx, db)
+	if err != nil {
+		return err
+	}
+	if s == nil || s.State != resource.SetupInstalling {
+		return nil
+	}
+	at := now().UTC()
+	next := *s
+	next.State, next.CodeHash, next.InstalledAt = resource.SetupInstalled, "", &at
+	saved, err := sqlite.SaveSetup(ctx, db, next)
+	if err != nil {
+		return err
+	}
+	view.set(&saved)
+	removeSetupCode(codePath)
+	log.Print("serendipd: SETUP: every required capability is ready; the setup code no longer works: sign in to finish setting up")
+	return nil
 }

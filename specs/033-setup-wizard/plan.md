@@ -154,8 +154,10 @@ the interface (console, CLI, API).
   /v1/packages/{name}` does), `choices`, and the state `installing`, and opens
   the gate. All of it is audited.
 - `GET /v1/setup` while installing (public): the state and each required
-  capability's readiness, plus the ticked packages' phases. Failures show
-  the existing readiness reason and message (criterion 11).
+  capability's readiness, plus the ticked packages' phases, as reason codes.
+  Failures show the existing readiness reason and message (criterion 11):
+  the message, which can carry a backend's words, only to the setup code's
+  holder on `GET /v1/setup/progress` (amended in T010; RP-291).
 - After `installed`: the console sends the person to sign in, then to
   **Finish setting up**. Currency goes through the cost settings that exist
   now. The backup goes through spec 038's vault, policy and kit calls, as

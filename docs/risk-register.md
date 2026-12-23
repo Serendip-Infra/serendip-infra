@@ -7084,3 +7084,25 @@ The text below is the T013 record.
 - **Revisit:** with the full test pass after v1 GA (more hardware measured),
   or when a package is refused or let through wrongly on a real install;
   then fit each machine's own share, and read free disk from the kubelet.
+
+## RP-291 — Setup's progress is public while installing
+
+- **Kind:** security. **Status:** Accepted, 2026-12-23 (spec 033 T010,
+  plan decision 9).
+- **What:** while an install is `installing`, `GET /v1/setup` answers without
+  sign-in with each required capability's name, ready flag and reason code
+  (`SettingUp`, `SetupFailed`…), and each chosen package's name and Ready
+  reason. The backends' messages, which can carry cluster detail, are given
+  only to the setup code's holder (`GET /v1/setup/progress`). Confirm also
+  holds the chosen password as a Go string (the request body) until the
+  request ends; only its byte copy is cleared. The first administrator's
+  password is stored for the sign-in service before the confirm's
+  transaction: if that then fails, the stored password stays until the
+  next confirm replaces it (nothing installs it before the gate opens).
+- **Why accepted:** the window is minutes, before anyone else has an
+  account; the names are the catalogue's, which the open-source build
+  already shows; reasons are fixed codes, never backend text. A Go string
+  can't be wiped, and the process holds the password anyway while writing
+  it.
+- **Revisit:** if a reason ever carries backend text, or the progress is
+  shown after `installed`.
