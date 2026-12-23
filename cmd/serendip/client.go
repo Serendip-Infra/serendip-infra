@@ -271,6 +271,9 @@ type apiClient struct {
 	bearer func(ctx context.Context) (string, error)
 	// clientName is what X-Serendip-Client declares (cli or mcp).
 	clientName string
+	// scheme is the Authorization scheme: Bearer when empty, or Setup
+	// for the setup code (spec 033).
+	scheme string
 }
 
 type response struct {
@@ -310,10 +313,18 @@ func (c *apiClient) do(ctx context.Context, r catalog.Request) (response, error)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("X-Serendip-Client", c.clientName)
 	tok, err := c.bearer(ctx)
-	if err != nil {
+	switch {
+	case errors.Is(err, errNoCredential):
+		// Sent without one (spec 033: setup status, signed out).
+	case err != nil:
 		return response{}, err
+	default:
+		scheme := c.scheme
+		if scheme == "" {
+			scheme = "Bearer"
+		}
+		req.Header.Set("Authorization", scheme+" "+tok)
 	}
-	req.Header.Set("Authorization", "Bearer "+tok)
 	resp, err := c.hc.Do(req)
 	if err != nil {
 		// A *url.Error names the server and path, which the person chose;

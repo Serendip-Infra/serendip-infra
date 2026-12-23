@@ -1,0 +1,41 @@
+13:59:06 == stage install
+13:59:54 a new install, GET /v1/setup: {'state': 'notSetUp'}
+13:59:54 platform namespaces before confirm (none: held back): []
+13:59:54 == stage setup
+13:59:54 serendip setup status (no code, signed out): 0 { "state": "notSetUp" }
+13:59:54 serendip setup options without a code: 2 serendip: this command needs the setup code that serendipd printed: set SERENDIP_SETUP_CODE, or give --code-file <file> (serendipd keeps it in <store>.setup-code)
+13:59:54 serendip setup options: 0 capabilities ['compute', 'networking', 'storage', 'secrets', 'gateway', 'application-platform', 'identity'] | packages ['llamacpp', 'openchoreo-observability-plane', 'openchoreo-tracing', 'openchoreo-workflow-plane', 'replicatedstorage', 'secretfiles']
+13:59:54 serendip setup review --password on the command line: 2 serendip: --password is never taken from the command line, where the process list shows it: use --password-stdin
+13:59:54 serendip setup review --password-stdin: 0 ok True | password chosen | choices {"profile": "edge-1", "providers": {"application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path"}, "adminUsername": "ops"} | failures []
+13:59:54 serendip --dry-run setup confirm (no code): 0 POST http://localhost:8093/v1/setup/confirm (body with the password or the recovery kit, hidden; add --show-value to print it) | the password printed: False
+13:59:54 serendip setup confirm: 0 Setup confirmed: the install is installing. | Follow the install with: serendip setup progress. When it's ready, sign in (serendip login) and run serendip setup finish. | the password printed: False
+13:59:55 serendip setup confirm again: 6 serendip: conflict: setup is installing: it's confirmed once, while the install isn't set up
+13:59:55 serendip setup progress: 0 { "state": "installing", "progress": { "capabilities": [ { "name": "application-platform", "ready": false, "reason": "SettingUp", "message": "waiting for the gateway capability" }, { "name": "gateway", "ready": false, "reason": "SettingUp", "message": "setting up" }, { "name": "identity", "ready": false, "reason": "SettingUp", "message": "waiting for the gateway capability" }, { "name": "networking", "ready": true, "reason": "Ready" }, { "name": "secrets", "ready": false, "reason": "SettingUp", "message": "waiting for cert-manager: its API isn't installed yet (the application platform's setup …
+13:59:55 == stage installed
+14:03:05 serendip setup status: {"state": "installed"} | 190 s after confirm
+14:03:05 serendip setup progress with the dead code: 2 serendip: --code-file: open D:\t033\t013\state\serendipd.db.setup-code: The system cannot find the file specified.
+14:03:08 == stage login
+14:03:09 serendip login --no-browser: 0 Signed in to http://localhost:8093. | Paste that whole address here:
+14:03:09 serendip whoami: 0 { "actor": "person:ops", "method": "bearer" }
+14:03:09 == stage finish
+14:03:09 serendip setup status, signed in (the record): 0 { "state": "installed", "record": { "choices": { "profile": "edge-1", "providers": { "application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path" }, "adminUsername": "ops" }, "confirmedAt": "2026-12-23T08:29:54.9546675Z", "confirmedBy": "setup", "installedAt": "2026-12-23T08:32:57.2005216Z" } }
+14:03:09 serendip setup finish: 0 { "state": "done", "record": { "choices": { "profile": "edge-1", "providers": { "application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path" }, "adminUsername": "ops" }, "confirmedAt": "2026-12-23T08:29:54.9546675Z", "confirmedBy": "setup", "installedAt": "2026-12-23T08:32:57.2005216Z", "finishedAt": "2026-12-23T08:33:09.5595729Z", "finishedBy": "person:ops" } } 
+14:03:09 serendip setup finish again: 6 serendip: conflict: setup is done: it's finished once, after every required capability is ready
+14:03:09 == stage mcp
+14:03:09 MCP tools named setup_*: ['setup_get'] of 126
+14:03:09 setup_get over MCP: {"state":"done","record":{"choices":{"profile":"edge-1","providers":{"application-platform":"openchoreo","gateway":"kgateway","identity":"thunderid","networking":"external","secrets":"openbao","storage":"local-path"},"adminUsername":"ops"},"confirmedAt":"2026-12-23T08:29:54.9546675Z","confirmedBy":"setup","installedAt":"2026-12-23T08:32:57.2005216Z","finishedAt":"2026-12-23T08:33:09.5595729Z","finishedBy":"person:ops"}}
+14:03:11 the same as serendip setup status: True | as GET /v1/setup with the token: 200 True
+14:03:11 == stage audit
+14:03:11 the Setup audit rows (at, actor, interface, decision, state in after):
+14:03:11     2026-12-23T08:29:50.192272100Z serendipd bootstrap  
+14:03:11     2026-12-23T08:29:50.194392800Z serendipd bootstrap  
+14:03:11     2026-12-23T08:29:54.954667500Z setup cli (declared)  
+14:03:11     2026-12-23T08:29:54.955174200Z setup cli (declared)  
+14:03:11     2026-12-23T08:32:57.200521600Z serendipd bootstrap  
+14:03:11     2026-12-23T08:33:09.559572900Z person:ops cli (declared) allow: Owner (01a2a205-5cf7-7387-9bdb-cf2ce52538e8) at / 
+14:03:11 the password in the audit log: 0 | the code: 0 | in serendipd's log: the password 0 | the code 0
+14:03:11 in this script's log: the password 0 | the code 0
+14:03:18 == stage clean
+14:03:23 serendipd stopped, the cluster deleted
+14:03:15 the old code in SERENDIP_SETUP_CODE after done: serendip setup progress exit 8: unauthorized: setup is done; the setup code no longer works, sign in instead (plus the CLI's hint to check the code)
+Before the login stage serendip.exe was rebuilt with the review's fixes (none touch the steps above).

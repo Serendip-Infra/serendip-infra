@@ -401,6 +401,33 @@ paused start.
   new kind cluster: a full fresh setup by the CLI alone (criterion 15), and
   `setup_get` over MCP matches the API.
 
+**Done as** (2026-12-23): `api/catalog/setup.go`, nine operations: `setup
+status` (`setup_get`, the only MCP tool; `AuthOptional`: a token when signed
+in, no Authorization when not), `options`, `review`, `confirm`, `progress`,
+`restore look|run|status` (`AuthSetupCode`: `Authorization: Setup <code>`),
+and `finish` (signed in). Catalogue additions: `Operation.Auth`,
+`Param.Stdin` (`--password-stdin`, first line of stdin; `--password` refused)
+and `Param.FromFile` (`--kit kit.txt` or `-`); `--dry-run` hides such bodies;
+one flag at most reads stdin. `setupDraftEdit` puts the password or
+`generate` in the draft's admin and refuses a draft that has one. The
+`setupCLILater` exclusions are gone. **Deviation from plan decision 11:** no
+`--code` flag: the code comes from `SERENDIP_SETUP_CODE` or `--code-file`
+only, as the CLI never takes a credential on the command line (spec 021 scope
+item 8). `setup_get` over MCP needs a sign-in (Readers, after setup, as
+planned). Confirm prints a generated password once; a refused code gets its
+own hint (exit 8). Docs: `cli-and-mcp.md` (section and rows), `operations.md`
+recovery 2a. Review (go-reviewer) fixed: an over-long stdin line refused, not
+cut; no-Authorization only for `AuthOptional` (`errNoCredential`); `--generate
+false` changes nothing; `--code-file` refused on login/logout/mcp/investigate/
+chat; a code must be one line of printable ASCII (a UTF-16 file is named).
+Tests: `cmd/serendip/setup_test.go`, `TestMCPSetupGet`,
+`TestSetupSecretsStayOffMCP`. Live (`testdata/t013-cli.*`, new kind cluster
+serendip-t033, deleted after): the whole fresh setup by the CLI (installed
+190 s after confirm), `serendip login --no-browser`, `setup finish`, the old
+code refused (exit 8); `setup_get` over MCP equal to `setup status` and to
+`GET /v1/setup`; Setup audit rows `cli (declared)`; neither the password nor
+the code in the audit log, serendipd's log or the script's.
+
 ## T014: The console wizard
 
 - **Do:** plan decision 12: the pages, the restore pages, Finish setting

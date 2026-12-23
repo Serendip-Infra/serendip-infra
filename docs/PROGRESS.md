@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-23 (spec 033 in progress: T001–T012 done; T013 next)
+Last updated: 2026-12-23 (spec 033 in progress: T001–T013 done; T014 next)
 
 ## Current phase
 
@@ -61,18 +61,20 @@ store is in place; an unfinished journal makes a new install `restoring`
 instead of stopping serendipd; `settingsfile.go` merges into
 `SERENDIP_SETTINGS_FILE`; RP-292; carried items to T013/T014/T016/T017 in
 tasks.md).
-**Next: T013** (the CLI and MCP operations; the restore routes are
-`setupCLILater` too). Go's cache and temp stay on D:
+T013 (`serendip setup …` from `api/catalog/setup.go`, the code from
+`SERENDIP_SETUP_CODE` or `--code-file`, no `--code`; `--password-stdin`,
+`--kit FILE`; MCP `setup_get` only; live in `testdata/t013-cli.*`).
+**Next: T014** (the console wizard). Go's cache and temp stay on D:
 (`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`): C: filled up on
 2026-12-23 (Go and npm caches cleared, 79 GB free after); Docker's disk is
 on C:. After the Docker restart that day the dev cluster serendip-t018 is
-stopped (not deleted); serendip-t025 and t025 were deleted. Carried to T013: options and review are CLI exclusions
-(`setupCLILater`) until `serendip setup` exists. Live checks of a Linux `serendipd` run inside a kind node
+stopped (not deleted); serendip-t025 and t025 were deleted. Live checks use a new kind cluster
+`serendip-t033` (ports 8093/30093), deleted after. Live checks of a Linux `serendipd` run inside a kind node
 (`testdata/t007-setup-code.sh`, `t009-fit.sh` for a memory-limited node; they need `helm-linux`, copied from
 `D:\t032\bin2\helm`, and `MSYS_NO_PATHCONV=1`). GitHub: each task's issue
 is closed and ticked in epic #74 by
-`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T013 is
-#611. Helper dirs: `D:\t033\` (t001's kind
+`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T014 is
+#612. Helper dirs: `D:\t033\` (t001's kind
 check script is in `specs/033-setup-wizard/testdata/`). Until T018, there's
 no release. The restore's S3 tests need Garage again
 (`D:\t038\garage\garage.toml`).

@@ -398,8 +398,9 @@ The commands are in the table below (`serendip platform-backup …`,
   services' stop in seconds and whether the schedule made it.
 - **The restore is `serendipd restore`,** on the new machine, not the CLI:
   `serendipd restore --kit <file> [--backup <id>] [--yes] [--db <path>]
-  [--kubeconfig <path>] [--credentials <path>]`. It has no API or MCP form
-  until spec 033 (ADR 0032). It needs `helm` on the `PATH`.
+  [--kubeconfig <path>] [--credentials <path>]`, with `serendipd` stopped,
+  or, on a new install, `serendip setup restore …` (below). It needs `helm`
+  on the `PATH`.
 - **After it,** `serendip platform-restore review`, `cancel-approval <id>`,
   and `resume --version N [--volumes JSON|@file]`, where volumes are
   `{"<volume ID>": {"choice": "restore", "recoveryPoint": "<id>"}}`, `"empty"`
@@ -407,6 +408,41 @@ The commands are in the table below (`serendip platform-backup …`,
 - **An AI assistant** reads the policy, the backups and the review
   (`platformbackup_policy_get`, `platformbackup_list`, `platformbackup_get`,
   `platformrestore_review`). Everything else is a person's.
+
+## Setting up a new install (spec 033)
+
+A new `serendipd` holds the platform back until it's set up, and prints a
+setup code. The console's wizard and `serendip setup …` do the same calls;
+`operations.md`, "Installing", has the steps.
+
+- **The setup code** goes in `SERENDIP_SETUP_CODE` or a file named by
+  `--code-file` (such as serendipd's 0600 `<store>.setup-code`), never the
+  command line, where the process list shows it. The CLI sends it as
+  `Authorization: Setup <code>` in place of a token. It stops working once
+  the install is ready.
+- **`serendip setup options`** lists each capability's providers, the
+  packages with their fit, and the machine. Write a draft from it:
+  `{"providers": {"<capability>": "<provider>"}, "packages": ["<package>"],
+  "admin": {"username": "<name>"}}`.
+- **`serendip setup review --file draft.json --generate`** checks it and
+  changes nothing. **`serendip setup confirm --file draft.json
+  --password-stdin < pw.txt`** (or `--generate`, which prints the password
+  once) sets the install up. The password is never taken from the command
+  line or the draft. `--dry-run` hides the body.
+- **`serendip setup progress`** follows the install, with each backend's
+  message; `serendip setup status` needs no code (the state, and the record
+  for a Reader at `/` once signed in).
+- **Then sign in** (`serendip login`) as the administrator, and **`serendip
+  setup finish`** (an Owner at `/`). It ends on its own 24 h after the
+  install is ready.
+- **Restoring instead:** `serendip setup restore look --kit kit.txt`, then
+  `serendip setup restore run --kit kit.txt [--backup <id>] --confirm
+  restore`, and `serendip setup restore status`. The kit is read from the
+  file (`-` for standard input). serendipd stops when the restore is done
+  and starts again paused for review.
+- **An AI assistant** reads the state with `setup_get`. Every other setup
+  call needs the code, the password or the kit, which never pass through a
+  model.
 
 ## Packages and builds
 
@@ -897,6 +933,15 @@ tools.
 | `serendip secrets value get <id>` | `secrets_read_value` (value) | `GET /v1/secrets/{id}/value` | Read a Secret's value. Needs the secrets value data permission |
 | `serendip secrets update <id>` | `secrets_update` | `PUT /v1/secrets/{id}` | Replace a Secret's spec (send the version read, for a conflict check) |
 | `serendip secrets value set <id>` | `secrets_write_value` (value) | `POST /v1/secrets/{id}/value` | Write a Secret's value, replacing the old one. Needs the secrets value data permission |
+| `serendip setup confirm` | — | `POST /v1/setup/confirm` | Set up this install with a draft (--file draft.json): the first administrator, the providers and the packages. The platform then installs; follow it with setup progress. Done once. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
+| `serendip setup finish` | — | `POST /v1/setup/finish` | Finish setting up, once the install is ready: after this the setup is done and its record kept. Signed in, an Owner at /. It ends on its own 24 h after the install is ready |
+| `serendip setup status` | `setup_get` | `GET /v1/setup` | Whether this install is set up: its state (notSetUp, installing, installed, done, restoring) and, while installing, each required capability's and chosen package's readiness as reason codes. A Reader at / also gets the record: what was chosen, when and by whom |
+| `serendip setup options` | — | `GET /v1/setup/options` | What can be chosen: each capability's providers, the optional packages with whether they fit this machine, and the machine itself. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
+| `serendip setup progress` | — | `GET /v1/setup/progress` | The install's progress, with each capability's and package's message. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
+| `serendip setup restore look` | — | `POST /v1/setup/restore/look` | Look at what a restore would bring back, from the recovery kit (--kit kit.txt): the install, the vault, its platform backups and whether this machine can take them. Changes nothing. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
+| `serendip setup restore run` | — | `POST /v1/setup/restore` | Restore this new install from a platform backup, with the recovery kit (--kit kit.txt) and --confirm restore. It runs in the background (follow it with setup restore status); serendipd then stops, and starts again paused for review. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
+| `serendip setup restore status` | — | `GET /v1/setup/restore` | A restore's steps: each one's status and lines, and what to do next. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
+| `serendip setup review` | — | `POST /v1/setup/review` | Check a draft (--file draft.json) without changing anything: the choices it makes, whether they fit, and each failure with its field. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
 | `serendip whoami` | `session_get` | `GET /v1/session` | Who the caller is, and how they signed in |
 | `serendip sites create` | — | `POST /v1/sites` | Create a Site |
 | `serendip sites delete <id>` | — | `DELETE /v1/sites/{id}` | Delete a Site. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |

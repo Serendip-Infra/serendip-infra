@@ -1325,7 +1325,10 @@ kit's text>"}` writes nothing; `POST /v1/setup/restore` with `{"kit": …,
 "backup": "<id; leave out for the newest>", "confirm": "restore"}` starts it
 (202); `GET /v1/setup/restore` gives the steps. The kit goes in the body only
 (a query string is refused), is kept in memory for the restore only, and is
-never logged.
+never logged. From a terminal, with the code in `SERENDIP_SETUP_CODE` or
+`--code-file <store>.setup-code`: `serendip setup restore look --kit kit.txt`,
+`serendip setup restore run --kit kit.txt [--backup <id>] --confirm restore`,
+then `serendip setup restore status`.
 
 - **When it ends,** the store is in place under the running `serendipd`,
   which logs why and exits with code 75. An install made by `install.sh`

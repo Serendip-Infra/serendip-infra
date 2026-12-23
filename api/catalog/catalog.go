@@ -80,6 +80,15 @@ type Param struct {
 	// parameter (spec 031: serendip node drain <id> asks for an approval
 	// naming the Node in its body).
 	Positional bool
+	// FromFile makes a string parameter's CLI value a file's name (- for
+	// standard input), whose contents are sent: a value never typed on the
+	// command line, where the process list shows it (spec 033: the
+	// recovery kit). --dry-run hides the body.
+	FromFile bool
+	// Stdin makes the CLI's flag --<name>-stdin, which reads the value from
+	// the first line of standard input; --<name> itself is refused (spec
+	// 033: the first administrator's password). --dry-run hides the body.
+	Stdin bool
 	// dflt is sent when the parameter is absent: MCPMax, once ForMCP has
 	// made the operation a tool's.
 	dflt string
@@ -117,6 +126,9 @@ type Operation struct {
 	Path   string
 	Params []Param
 	Hints  Hints
+	// Auth is how the CLI authenticates the operation: a token (the
+	// default), the setup code, or a token only when signed in.
+	Auth Auth
 	// SecretValue marks an operation that reads or writes a Secret's
 	// value: an MCP server can leave these out altogether.
 	SecretValue bool

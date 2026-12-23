@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/serendip-infra/serendip-infra/api/catalog"
 )
 
 // signIn stores a sign-in as serendip login would.
@@ -219,5 +222,36 @@ func TestMCPRefusals(t *testing.T) {
 	w.signIn(t) // a stale copy of the revoked sign-in, as a second machine might hold
 	if r := w.cli(nil, "", "mcp"); r.code != exitError || !strings.Contains(r.stderr, "act for the person") {
 		t.Errorf("after the sign-in was revoked: %d %s", r.code, r.stderr)
+	}
+}
+
+// setup_get is the one setup tool, and answers as the API does (spec 033
+// T013); the setup code's, password's and kit's operations aren't tools.
+func TestMCPSetupGet(t *testing.T) {
+	w := newWorld(t)
+	w.signIn(t)
+	_, got := w.session(t, nil, nil,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{`+meta+`}}`,
+		call(2, "setup_get", `{}`))
+	names := map[string]bool{}
+	for _, tl := range got[1]["result"].(map[string]any)["tools"].([]any) {
+		names[tl.(map[string]any)["name"].(string)] = true
+	}
+	for _, op := range catalog.Operations() {
+		if strings.HasPrefix(op.Name, "setup_") && names[op.Name] != (op.Name == "setup_get") {
+			t.Errorf("tool %s listed: %v", op.Name, names[op.Name])
+		}
+	}
+	text, isErr := toolText(t, got[2])
+	if isErr {
+		t.Fatalf("setup_get: %s", text)
+	}
+	direct := w.cli(nil, "", "--json", "setup", "status")
+	if direct.code != exitOK {
+		t.Fatalf("setup status: %d %s", direct.code, direct.stderr)
+	}
+	var a, b any
+	if json.Unmarshal([]byte(text), &a) != nil || json.Unmarshal([]byte(direct.stdout), &b) != nil || !reflect.DeepEqual(a, b) {
+		t.Errorf("setup_get = %s, the API = %s", text, direct.stdout)
 	}
 }
