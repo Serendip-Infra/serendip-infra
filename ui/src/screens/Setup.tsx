@@ -341,6 +341,11 @@ function MachinePage({ o, onNext }: { o: SetupOptions; onNext: () => void }) {
             Recommended profile: <span className="mono">{m.profile.name}</span>
           </h2>
           <p>{m.profile.summary}</p>
+          {(m.notes ?? []).map((n) => (
+            <Notice key={n}>
+              <p>{n}</p>
+            </Notice>
+          ))}
           {m.profile.lacks.length > 0 && (
             <>
               <p>What it doesn't have:</p>

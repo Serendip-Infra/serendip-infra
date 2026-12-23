@@ -43,7 +43,7 @@ func setupMachine(n int, allocatableMiB int64) func(context.Context) ([]reconcil
 	return func(context.Context) ([]reconcile.ClusterNode, error) {
 		var out []reconcile.ClusterNode
 		for i := range n {
-			out = append(out, reconcile.ClusterNode{Name: "node-" + string(rune('1'+i)), Ready: true, CPUMillicores: 4000,
+			out = append(out, reconcile.ClusterNode{Name: "node-" + string(rune('1'+i)), Ready: true, ControlPlane: i == 0, CPUMillicores: 4000,
 				AllocatableMemory: mib(allocatableMiB), MemoryCapacity: mib(allocatableMiB + 100), DiskCapacity: 100 << 30,
 				OS: "Ubuntu 24.04", Kernel: "6.8", Arch: "amd64", Version: "v1.36"})
 		}
@@ -53,7 +53,7 @@ func setupMachine(n int, allocatableMiB int64) func(context.Context) ([]reconcil
 
 var setupProfiles = []api.SetupProfile{
 	{Name: "edge-1", MinNodes: 1, Lacks: []string{"high availability", "replicated storage", "virtual machines"}, RecommendedPackages: []string{"obs"}},
-	{Name: "small-3", MinNodes: 3, Lacks: []string{"virtual machines"}, RecommendedPackages: []string{"obs"}},
+	{Name: "small-3", MinNodes: 3, MinControlPlanes: 3, Lacks: []string{"virtual machines"}, RecommendedPackages: []string{"obs"}},
 }
 
 func newOptionsWorld(t *testing.T, nodes int, allocatableMiB int64, opts ...api.ServerOption) *setupWorld {
@@ -187,6 +187,14 @@ func TestSpec033_Options(t *testing.T) {
 	// 3 machines: 2000 + 2*500 platform.
 	if o3.Fit.PlatformMiB != 3000 {
 		t.Errorf("three machines' platform = %d, want 3000", o3.Fit.PlatformMiB)
+	}
+	// T017: one control plane and two workers read as small-3, and the
+	// page says its control plane doesn't survive a machine's loss yet.
+	if len(o3.Machine.Notes) != 1 || !strings.Contains(o3.Machine.Notes[0], "Only 1 of these machines runs the Kubernetes control plane") {
+		t.Errorf("three machines, one control plane: notes = %q", o3.Machine.Notes)
+	}
+	if len(o.Machine.Notes) != 0 {
+		t.Errorf("one machine: notes = %q, want none (edge-1 names no minimum)", o.Machine.Notes)
 	}
 
 	// Without the code: refused.

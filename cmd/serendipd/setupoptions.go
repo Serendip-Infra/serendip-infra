@@ -24,7 +24,7 @@ func setupSources(compute reconcile.NodeCluster, detect func(context.Context) (d
 	}
 	src := api.SetupSources{PlatformMiB: platformIdleMiB(), PerNodeMiB: perNodeIdleMiB()}
 	for _, p := range ps {
-		src.Profiles = append(src.Profiles, api.SetupProfile{Name: p.Name, MinNodes: p.MinNodes, Summary: p.Summary,
+		src.Profiles = append(src.Profiles, api.SetupProfile{Name: p.Name, MinNodes: p.MinNodes, MinControlPlanes: p.MinControlPlanes, Summary: p.Summary,
 			Lacks: p.Lacks, RecommendedPackages: p.RecommendedPackages})
 	}
 	if compute != nil {

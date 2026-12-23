@@ -47,6 +47,7 @@ export interface SetupSession {
 export interface SetupProfile {
   name: string;
   minNodes: number;
+  minControlPlanes?: number;
   summary: string;
   lacks: string[];
   recommendedPackages?: string[];
@@ -68,6 +69,7 @@ export interface SetupMachine {
   nodes: SetupNode[];
   nodesError?: string;
   profile?: SetupProfile;
+  notes?: string[];
 }
 export interface SetupProviderOption {
   name: string;

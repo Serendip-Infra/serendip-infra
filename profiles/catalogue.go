@@ -20,7 +20,10 @@ var catalogueJSON []byte
 type Profile struct {
 	Name     string `json:"name"`
 	MinNodes int    `json:"minNodes"`
-	Summary  string `json:"summary"`
+	// MinControlPlanes is how many of the machines must run the
+	// Kubernetes control plane for the summary to hold; zero is any.
+	MinControlPlanes int    `json:"minControlPlanes,omitempty"`
+	Summary          string `json:"summary"`
 	// Lacks is what an install on this profile doesn't have, in plain
 	// words (constitution 6).
 	Lacks []string `json:"lacks"`

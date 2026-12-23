@@ -94,6 +94,7 @@
     {
       "name": "small-3",
       "minNodes": 3,
+      "minControlPlanes": 3,
       "summary": "Three machines: the Kubernetes control plane survives one machine's loss",
       "lacks": [
         "a second Serendip: if the primary machine stops, apps keep running but nothing can be managed",
@@ -105,6 +106,7 @@
     {
       "name": "standard-5",
       "minNodes": 5,
+      "minControlPlanes": 3,
       "summary": "Three control-plane machines and two or more for workloads (partly built: no placement bias yet)",
       "lacks": [
         "a second Serendip: if the primary machine stops, apps keep running but nothing can be managed",

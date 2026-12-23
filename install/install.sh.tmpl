@@ -337,26 +337,28 @@ step() { say "step $*"; }
 would() { say "  would $*"; }
 
 # write_marker STATE [ENV_SHA256] writes the install marker, keeping the
-# env file's recorded SHA-256 unless a new one is given.
+# env file's recorded SHA-256 unless a new one is given. The same marker is
+# left as it is (no file is written), so running again changes nothing.
 write_marker() {
 	env_sum=${2:-}
 	if [ -z "$env_sum" ]; then
 		env_sum=$(marker_get env_sha256)
 	fi
-	{
-		echo "tag=$TAG"
-		echo "state=$1"
-		if [ -n "$env_sum" ]; then
-			echo "env_sha256=$env_sum"
-		fi
-	} >"$MARKER.new"
-	# The same marker is left as it is, so running again changes nothing.
-	if [ -f "$MARKER" ] && cmp -s "$MARKER.new" "$MARKER"; then
-		rm -f "$MARKER.new"
+	if [ -f "$MARKER" ] && marker_content "$1" "$env_sum" | cmp -s - "$MARKER"; then
 		return 0
 	fi
+	marker_content "$1" "$env_sum" >"$MARKER.new"
 	chmod 0644 "$MARKER.new"
 	mv -f "$MARKER.new" "$MARKER"
+}
+
+# marker_content STATE ENV_SHA256 prints the marker's lines.
+marker_content() {
+	echo "tag=$TAG"
+	echo "state=$1"
+	if [ -n "$2" ]; then
+		echo "env_sha256=$2"
+	fi
 }
 
 step_user() {

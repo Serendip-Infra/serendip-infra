@@ -24,10 +24,13 @@ import (
 // SetupProfile is a deployment profile as setup shows it, from serendipd's
 // install data.
 type SetupProfile struct {
-	Name     string   `json:"name"`
-	MinNodes int      `json:"minNodes"`
-	Summary  string   `json:"summary"`
-	Lacks    []string `json:"lacks"`
+	Name     string `json:"name"`
+	MinNodes int    `json:"minNodes"`
+	// MinControlPlanes is how many machines must run the control plane
+	// for Summary to hold; zero is any.
+	MinControlPlanes int      `json:"minControlPlanes,omitempty"`
+	Summary          string   `json:"summary"`
+	Lacks            []string `json:"lacks"`
 	// RecommendedPackages start ticked when they fit.
 	RecommendedPackages []string `json:"recommendedPackages,omitempty"`
 }
@@ -75,6 +78,9 @@ type SetupMachine struct {
 	NodesError string `json:"nodesError,omitempty"`
 	// Profile is the one recommended for this many machines.
 	Profile *SetupProfile `json:"profile,omitempty"`
+	// Notes say where these machines fall short of the profile's summary,
+	// such as too few of them running the control plane.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // SetupProviderOption is one provider a capability can have.
@@ -166,6 +172,9 @@ func (h *setupHandler) facts(ctx context.Context) (setupFacts, error) {
 	if p, ok := profileFor(src.Profiles, len(nodes)); ok {
 		f.machine.Profile = &p
 		recommended = p.RecommendedPackages
+		if note := controlPlaneNote(p, f.machine.Nodes); note != "" {
+			f.machine.Notes = append(f.machine.Notes, note)
+		}
 	}
 
 	if f.caps, err = h.capabilityOptions(ctx); err != nil {
@@ -198,6 +207,31 @@ func (h *setupHandler) facts(ctx context.Context) (setupFacts, error) {
 		f.packages[i].Fit = fit
 	}
 	return f, nil
+}
+
+// controlPlaneNote says when fewer machines run the control plane than the
+// profile's summary needs (T017: one K3s server and two agents read as
+// small-3, whose control plane survives a machine's loss only with three
+// servers). Empty when there are enough, or the profile names no minimum.
+func controlPlaneNote(p SetupProfile, nodes []SetupNode) string {
+	if p.MinControlPlanes == 0 {
+		return ""
+	}
+	n := 0
+	for _, x := range nodes {
+		if x.ControlPlane {
+			n++
+		}
+	}
+	if n >= p.MinControlPlanes {
+		return ""
+	}
+	runs := "run"
+	if n == 1 {
+		runs = "runs"
+	}
+	return fmt.Sprintf("Only %d of these machines %s the Kubernetes control plane, so it doesn't survive a machine's loss yet: %s needs %d.",
+		n, runs, p.Name, p.MinControlPlanes)
 }
 
 // profileFor is the profile for n machines: the largest whose minimum n

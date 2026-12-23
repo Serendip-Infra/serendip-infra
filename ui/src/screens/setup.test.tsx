@@ -56,6 +56,8 @@ const options: SetupOptions = {
   machine: {
     nodes: [{ name: "t470", ready: true, controlPlane: true, cpuMillicores: 4000, memoryMiB: 16000, allocatableMiB: 15000, diskGiB: 200, os: "Ubuntu 24.04", arch: "amd64" }],
     profile: { name: "edge-1", minNodes: 1, summary: "One machine.", lacks: ["no high availability", "no replicated storage", "no VMs"], recommendedPackages: ["secretfiles"] },
+    // Shown as it comes (T017): where the machines fall short of the profile.
+    notes: ["Only 1 of these machines runs the Kubernetes control plane."],
   },
   capabilities: [
     {
@@ -230,6 +232,7 @@ describe("the wizard", () => {
     expect(await screen.findByRole("heading", { name: "The machine" })).toBeTruthy();
     expect(screen.getByText("t470 (control plane)")).toBeTruthy();
     expect(screen.getByText("no replicated storage")).toBeTruthy();
+    expect(screen.getByText("Only 1 of these machines runs the Kubernetes control plane.")).toBeTruthy();
     await click("Next");
     // Start fresh is the default.
     expect(await screen.findByRole("heading", { name: "Start fresh or restore" })).toBeTruthy();
