@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 033 in progress: T001–T018 done; T019 next)
+Last updated: 2026-12-24 (spec 033 in progress: T001–T019 done; T020 next)
 
 ## Current phase
 
@@ -91,10 +91,15 @@ minute, then public and latest; resumable, stops at 403/429. **The first
 preview, `preview-20261223-61bb0ff`, is published** and latest; the one-line
 command from `releases/latest` ended at the setup address on a fresh VM in
 96 s; the VM is deleted).
-**Next: T019** (#617): build from `spec-033`, the user replaces the L480's
-binary and restarts (`sudo`); check `GET /v1/setup` says `done`, adopted, no
-Helm release changed, idle RSS against spec 038's. Then T020 (docs, the README's
-one-line install), T021 (close). Build a release from a clean
+T019 (the L480 runs the release's `serendipd`, `preview-20261223-39296bb`:
+adopted, `GET /v1/setup` says `done`, every workload, pod, claim and Helm
+release's chart/values/manifest unchanged; idle +0.3 MiB at the median, within
+noise; `profiles/edge-1/bench/results/2026-12-23-spec033-l480/`. Every
+`serendipd` start bumps Helm revisions, on spec 038's build too).
+**Next: T020** (#618): docs (`operations.md` "Installing", the README's and
+GETTING-STARTED's one-line install, provider-model, identity, bootstrap-agent,
+deployment-profiles, risk register, build-vs-adopt), `docs-keeper` review.
+Then T021 (close). Build a release from a clean
 worktree (`git worktree add --detach D:/t033/wt HEAD`): the script refuses a
 tree with uncommitted files. Go's cache and temp stay on D:
 (`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`); Docker's disk is on C:.
@@ -174,9 +179,11 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-22):** runs `spec-038`'s build (`9451b0e`, sha256
-  `44121e16…`; agent `50fc7493…` from spec 032), alone on a one-member etcd.
-  Its store is at schema 17. The spec-032 build and store from before are in
+- **L480 state (2026-12-24):** runs the preview release's `serendipd`
+  (`preview-20261223-39296bb`, sha256 `c4c52495…`; agent `50fc7493…` from
+  spec 032), alone on a one-member etcd. Its store is at schema 18 (setup
+  `done`, adopted). Spec 038's build and store from before are in
+  `~/old-serendip-2026-12-24-t033/` (T019's scripts in `~/t033`), spec 032's in
   `~/old-serendip-2026-12-22-t019/`, and older ones in
   `~/old-serendip-2026-12-20-t018/`. T019's test vault and policy
   are removed (`~/t019` keeps its script). T018's bed is gone.
