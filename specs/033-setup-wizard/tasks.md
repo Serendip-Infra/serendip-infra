@@ -618,6 +618,96 @@ live in T017.
   including times and the memory after setup. The VMs are gone
   (`gcloud compute instances list` is empty).
 
+**Done as** (2026-12-23, the trial project, zone asia-southeast1-b, default
+network, SSH over IAP by `testdata/t017-tunnel.sh`; all VMs deleted after,
+`testdata/t017-vms-gone.txt`). Harness: `t017-live.py` (Part 0, log
+`t017-live.txt`, one file per run `t017-<vm>-*.txt`), `t017-restore.py` and
+`t017-restore-walk.mjs` (criteria 12 and 14, log `t017-restore.txt`),
+`t014-walk.mjs` (now takes `WALK_BASE`, `WALK_NODE`), `t017-join.sh`. Assets:
+`release-preview.sh` from a clean worktree of each commit, copied to the VM
+and served at `127.0.0.1:8099` (the baked base URL) by `python3 -m
+http.server`; shellcheck clean each time. Releases: `preview-20261223-4647e1f`,
+then `-11df9c8` and `-f008296` after the fixes below.
+- **A:** `curl -fsSL http://127.0.0.1:8099/install.sh | sudo sh` on Ubuntu
+  24.04 (u, e2-standard-2, 7934 MiB): 82 s, again after the reinstall 83 s;
+  on r 98 s. `sudo sh install.sh` on Debian 12 (d): 105 s, then 81 s. Each
+  ended with the address and the code; serendipd active as `serendip` under
+  systemd, K3s Ready, the code file 0600 `serendip` and equal to the one
+  printed, `GET /v1/setup` `notSetUp` with the release's version, and no
+  platform namespace (criterion 1).
+- **B:** with 127.0.0.1:8088 held, `check ports failed: in use: 8088 …
+  Nothing was changed.` on u and d, and every file (path, size, mtime under
+  /etc, /usr/local, /opt, /srv and Serendip's and K3s's folders), user,
+  package and unit file the same (OS, memory and checksum ran in containers,
+  T016).
+- **C:** the second run left Serendip's files (size, mtime, SHA-256), the unit
+  and both services' PIDs and start times as they were, and ended with the
+  same address (u, d with the fixed script rendered for the same tag; r with
+  the `f008296` release, whose only other change was K3s's own pods starting).
+  An env file edited by hand (`SERENDIP_PUBLIC_URL`, the gateway port, an API
+  key) was left byte for byte, with "was changed since this script wrote it:
+  left as it is", on u, d and r.
+- **D:** `--dry-run` changed nothing (2705 entries on Ubuntu, 1870 on
+  Debian). `--uninstall --yes` on u and d left no unit, binary or K3s and
+  moved the store, the code and `/etc/serendip` to
+  `/var/lib/serendip.removed-<time>/`; the `serendip` user stays, by design.
+  On d the IAP tunnel dropped right after the uninstall ran, so its output was
+  lost; the stage run again records what was left.
+- **F and criterion 10:** the console walk (T014's) through the tunnel on u:
+  every check passed, installed 136 s after confirm, about 3 min from the
+  first page to signed in and Finish. After setup, idle: serendipd RSS 43 MiB,
+  the node 3001 Mi used (`kubectl top`), `free` 2584 of 7934 MiB used
+  (`t017-u-after-setup.txt`). The old code is then refused (401, criterion 2);
+  the password and the code are in neither the journal nor the audit log nor
+  any page (8); the audit log starts with the setup calls (16; the console's
+  calls are interface `http`, as on kind).
+- **Criterion 4:** u: `edge-1`, lacking high availability, replicated storage
+  and VMs. d with n2 and n3 (e2-medium) joined by hand as K3s agents
+  (`t017-join.sh`: d's own `k3s` binary, the Cilium setting serendip-agent
+  writes, the token through a 0600 file; three Ready 53 s after the second):
+  `small-3` and what it lacks, with the note below
+  (`t017-d-machine-page.png`).
+- **Criteria 12 and 14:** spec 038's disaster test with the wizard in place of
+  `serendipd restore`. The source, u after the walk: ana (Reader at `/`), bo
+  (Contributor at the Project) and the walk's administrator `ops`, three
+  Secrets, a vault on the desktop's Garage (reached at 192.168.56.1:3900 on
+  each VM through the tunnel's reverse forward), three apps (a volume, a
+  Secret, built from source), an app backup, the kit and a platform backup
+  (2.3 MB, 61 s). u was deleted: only the kit was kept. On r, a fresh
+  `install.sh` and nothing else: the wizard (code, restore, kit, backup, the
+  word); serendipd stopped and started while step 6 ran (4 and 5 done); then
+  `restoring`, `cutShort`; the wizard said a restore was cut short, took the
+  kit again, the backup page said it goes on; restored 109 s later, exit 75,
+  systemd started it again, `PAUSED: restored from platform backup …`. The env
+  file got the backup's settings (its API keys) with this machine's lines kept
+  and `.before-restore`. Then the three sign in with their old passwords,
+  paused; the review lists the volume with its backup and the source app to
+  build again, and no app reads Ready; the resume by the CLI; the apps run
+  again (75, 70 and 240 s), the volume's files, the app's Secret and every
+  Secret's value match, the same 6 role assignments, all 140 audit rows up to
+  the backup's copy, the restore's (actor `setup`) and the resume's, and each
+  person may do exactly what they could. No test secret in r's journal, audit
+  log, API answers, CLI output, pages and requests, nor in the source's
+  journal and audit log. serendipd idles at 44 MiB RSS after the resume.
+- **Found live and fixed:** install.sh's second run rewrote the marker with
+  the same bytes, then (first fix) wrote `.install.new` and removed it:
+  `write_marker` now compares before writing anything (11df9c8, f008296). One
+  K3s server and two agents read as `small-3`, whose summary says the control
+  plane survives a machine's loss: the catalogue's profiles name
+  `minControlPlanes` (small-3, standard-5: 3) and `GET /v1/setup/options`
+  carries a note on the machine, shown on its page (f008296; tests:
+  `TestControlPlaneNote`, `TestSpec033_Options`, the console's). The restored
+  page offered sign-in two and a half minutes before the identity provider
+  was ready ("isn't ready yet. Try again in a minute."): the page now says
+  sign-in can take a minute or two more (console test only; the walk's part c
+  signs in as a person would, again each minute).
+- **Left as is:** step 6's tunnel line names the default ports (8088, 30080)
+  even when the env file was edited to others; that's the operator's own
+  change, and the file says what it holds. No arm64 VM (T015 checked its
+  binaries under emulation). The restore's log was deleted by mistake while
+  being moved; it is rebuilt from each stage's printed output (its header says
+  which lines).
+
 ## T018: The first preview release (needs your yes)
 
 - **Do:** `scripts/release-preview.sh --publish` from `spec-033`'s head once

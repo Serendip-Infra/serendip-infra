@@ -1,0 +1,45 @@
+# t014-walk.mjs against t033-u through the tunnel (WALK_BASE=http://localhost:18088, WALK_NODE=t033-u); times UTC
+12:30:44 PASS a new install shows the wizard at /projects, not sign-in
+12:30:44 PASS t014-01-code: neither the code nor the password is on the page
+12:30:47 shot t014-01-code
+12:30:47 PASS a wrong code is refused on the page
+12:30:48 PASS t014-02-machine: neither the code nor the password is on the page
+12:30:51 shot t014-02-machine
+12:30:51 PASS the machine page names the node, the profile and what it lacks
+12:30:52 PASS t014-03-path: neither the code nor the password is on the page
+12:30:56 shot t014-03-path
+12:30:57 PASS t014-04-capabilities: neither the code nor the password is on the page
+12:30:59 shot t014-04-capabilities
+12:30:59 PASS capabilities show recommended choices
+12:30:59 PASS a capability chosen at bootstrap shows what was found
+12:30:59 not available in this version: 5
+12:31:01 PASS t014-05-packages: neither the code nor the password is on the page
+12:31:03 shot t014-05-packages
+12:31:03 PASS packages that can't be chosen say why
+12:31:05 PASS passwords that differ are caught
+12:31:06 PASS t014-06-review: neither the code nor the password is on the page
+12:31:09 shot t014-06-review
+12:31:09 PASS review shows the request with the password hidden
+12:31:09 PASS review names the administrator
+12:31:14 PASS t014-07-progress: neither the code nor the password is on the page
+12:31:16 shot t014-07-progress
+12:33:24 installed 136 s after confirm
+12:33:24 PASS t014-08-installed: neither the code nor the password is on the page
+12:33:28 shot t014-08-installed
+12:33:28 PASS the setup code is gone from the browser
+12:33:33 PASS sign-in lands on Finish setting up
+12:33:35 PASS t014-09-finish: neither the code nor the password is on the page
+12:33:39 shot t014-09-finish
+12:33:39 PASS the backup is recommended and its form starts open
+12:33:39 PASS Finish waits for the backup or a skip
+12:33:39 PASS the currency is saved
+12:33:40 PASS t014-10-skip-asked: neither the code nor the password is on the page
+12:33:43 shot t014-10-skip-asked
+12:33:43 PASS the first click only asks
+12:33:44 PASS t014-11-skipped: neither the code nor the password is on the page
+12:33:47 shot t014-11-skipped
+12:33:50 PASS t014-12-overview: neither the code nor the password is on the page
+12:33:53 shot t014-12-overview
+12:33:53 PASS after Finish, the overview without the setup banner
+12:33:53 PASS no request URL holds the code
+12:33:53 all passed

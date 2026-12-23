@@ -1,0 +1,10 @@
+server https://10.148.0.3:6443, k3s 835873f37245fc61
+Running as unit: t017-k3s-agent.service; invocation ID: ee6c75ec801e42149fa1bcac58d84d05
+n2: k3s agent started, node IP 10.148.0.6
+Running as unit: t017-k3s-agent.service; invocation ID: ed35302c76174feca5a15ccdcf4521da
+n3: k3s agent started, node IP 10.148.0.5
+three nodes Ready 53 s after the second agent started
+NAME                                                        STATUS   ROLES           AGE     VERSION        INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                         KERNEL-VERSION                 CONTAINER-RUNTIME
+t033-d                                                      Ready    control-plane   9m11s   v1.36.4+k3s1   10.148.0.3    <none>        Debian GNU/Linux 12 (bookworm)   6.1.0-58-cloud-amd64 (amd64)   containerd://2.3.4-k3s1.36
+t033-n2.asia-southeast1-b.c.serendip-test-517008.internal   Ready    <none>          75s     v1.36.4+k3s1   10.148.0.6    <none>        Ubuntu 24.04.5 LTS               7.0.0-1022-gcp (amd64)         containerd://2.3.4-k3s1.36
+t033-n3.asia-southeast1-b.c.serendip-test-517008.internal   Ready    <none>          47s     v1.36.4+k3s1   10.148.0.5    <none>        Ubuntu 24.04.5 LTS               7.0.0-1022-gcp (amd64)         containerd://2.3.4-k3s1.36

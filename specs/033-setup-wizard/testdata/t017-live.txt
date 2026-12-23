@@ -1,0 +1,272 @@
+17:42:27 === stage serve u
+17:42:27 === stage serve d
+17:42:33 d: Debian GNU/Linux 12 (bookworm) | 6.1.0-58-cloud-amd64 | 2 | 7950 MiB | 
+17:42:33 u: Ubuntu 24.04.5 LTS | 7.0.0-1022-gcp | 2 | 7934 MiB | 
+17:43:50 PASS d: the assets are served at 127.0.0.1:8099 (10 lines in SHA256SUMS)
+17:43:53 === serve d took 85 s; failures: none
+17:44:10 PASS u: the assets are served at 127.0.0.1:8099 (10 lines in SHA256SUMS)
+17:44:13 === serve u took 105 s; failures: none
+17:44:18 === stage dryrun u
+17:44:18 === stage dryrun d
+17:44:29 PASS d: --dry-run exits 0 and says nothing was changed (0)
+17:44:29 FAIL d: --dry-run changed no file, user, package or unit (1873 paths, users, packages and units compared) (['- session-22.scope transient', '+ session-24.scope transient'])
+17:44:29 === dryrun d took 11 s; failures: ['d: --dry-run changed no file, user, package or unit (1873 paths, users, packages and units compared)']
+17:44:29 === stage busyport d
+17:44:29 PASS u: --dry-run exits 0 and says nothing was changed (0)
+17:44:29 FAIL u: --dry-run changed no file, user, package or unit (2707 paths, users, packages and units compared) (['- session-23.scope transient', '+ session-25.scope transient'])
+17:44:29 === dryrun u took 11 s; failures: ['u: --dry-run changed no file, user, package or unit (2707 paths, users, packages and units compared)']
+17:44:29 === stage busyport u
+17:44:47 PASS d: a busy port 8088 stops the script, naming the check (['serendip-install: check ports failed: in use: 8088 (K3s needs 6443 and 10250, serendipd 8088). Nothing was changed.'])
+17:44:47 FAIL d: nothing changed (['- session-27.scope transient', '+ session-29.scope transient'])
+17:44:47 === busyport d took 18 s; failures: ['d: nothing changed']
+17:44:49 PASS u: a busy port 8088 stops the script, naming the check (['serendip-install: check ports failed: in use: 8088 (K3s needs 6443 and 10250, serendipd 8088). Nothing was changed.'])
+17:44:49 FAIL u: nothing changed (['- session-28.scope transient', '+ session-30.scope transient'])
+17:44:49 === busyport u took 19 s; failures: ['u: nothing changed']
+17:44:57 note: the four FAILs above were only SSH session scopes (session-N.scope, this harness own logins); they are left out of the unit list from here, and both stages run again
+17:44:57 === stage dryrun d
+17:44:57 === stage dryrun u
+17:45:08 PASS d: --dry-run exits 0 and says nothing was changed (0)
+17:45:08 PASS d: --dry-run changed no file, user, package or unit (1870 paths, users, packages and units compared) ([])
+17:45:08 === dryrun d took 10 s; failures: none
+17:45:08 === stage busyport d
+17:45:08 PASS u: --dry-run exits 0 and says nothing was changed (0)
+17:45:08 PASS u: --dry-run changed no file, user, package or unit (2705 paths, users, packages and units compared) ([])
+17:45:08 === dryrun u took 11 s; failures: none
+17:45:08 === stage busyport u
+17:45:26 PASS d: a busy port 8088 stops the script, naming the check (['serendip-install: check ports failed: in use: 8088 (K3s needs 6443 and 10250, serendipd 8088). Nothing was changed.'])
+17:45:26 PASS d: nothing changed ([])
+17:45:26 === busyport d took 18 s; failures: none
+17:45:27 PASS u: a busy port 8088 stops the script, naming the check (['serendip-install: check ports failed: in use: 8088 (K3s needs 6443 and 10250, serendipd 8088). Nothing was changed.'])
+17:45:27 PASS u: nothing changed ([])
+17:45:27 === busyport u took 18 s; failures: none
+17:47:46 === stage installed u
+17:47:46 PASS u: the command ends with the address and the code (['serendip-install: The setup code: <the code>', '', 'real\t1m21.956s', 'user\t0m6.243s', 'sys\t0m2.421s', 'exit 0'])
+17:47:46 === stage installed d
+17:47:46 PASS d: the command ends with the address and the code (['serendip-install: The setup code: <the code>', 'exit 0', '', 'real\t1m45.000s', 'user\t0m8.294s', 'sys\t0m2.629s'])
+17:47:50 u: active, user, node: active serendip t033-u.asia-southeast1-b.c.serendip-test-517008.internal   Ready   control-plane   103s   v1.36.4+k3s1
+17:47:50 PASS u: serendipd is active under systemd, as serendip 
+17:47:50 PASS u: K3s is Ready 
+17:47:50 PASS u: the code's file is 0600, owned by serendip (600 serendip)
+17:47:50 PASS u: the code printed is the file's 
+17:47:50 === stage again u
+17:47:50 d: active, user, node: active serendip t033-d   Ready   control-plane   104s   v1.36.4+k3s1
+17:47:50 PASS d: serendipd is active under systemd, as serendip 
+17:47:50 PASS d: K3s is Ready 
+17:47:50 PASS d: the code's file is 0600, owned by serendip (600 serendip)
+17:47:50 PASS d: the code printed is the file's 
+17:47:51 === stage again d
+17:48:12 PASS u: again: exits 0 and ends with the same address (0)
+17:48:12 FAIL u: again: Serendip's files, the unit and both services' PIDs are unchanged (['- /var/lib/serendip/.install 121 1798028225 0eb1e23961bce5ab', '+ /var/lib/serendip/.install 121 1798028277 0eb1e23961bce5ab'])
+17:48:12 FAIL u: again: no other file, user, package or unit changed (['- /var/lib/serendip 4096 1798028225.3537831020', '+ /var/lib/serendip 4096 1798028277.6870465770'])
+17:48:12 === again u took 21 s; failures: ["u: again: Serendip's files, the unit and both services' PIDs are unchanged", 'u: again: no other file, user, package or unit changed']
+17:48:14 PASS d: again: exits 0 and ends with the same address (0)
+17:48:14 FAIL d: again: Serendip's files, the unit and both services' PIDs are unchanged (['- /var/lib/serendip/.install 121 1798028248 0eb1e23961bce5ab', '+ /var/lib/serendip/.install 121 1798028279 0eb1e23961bce5ab'])
+17:48:14 FAIL d: again: no other file, user, package or unit changed (['- /var/lib/serendip 4096 1798028248.0328257910', '+ /var/lib/serendip 4096 1798028279.3148921700'])
+17:48:14 === again d took 23 s; failures: ["d: again: Serendip's files, the unit and both services' PIDs are unchanged", 'd: again: no other file, user, package or unit changed']
+17:48:59 === stage uninstall u
+17:48:59 === stage uninstall d
+17:49:41 PASS u: --uninstall exits 0 and leaves no service, binary or K3s 
+17:49:41 PASS u: the store and the code are kept aside 
+17:49:41 === uninstall u took 42 s; failures: none
+17:49:57 note: on d the IAP tunnel dropped (4033, transient) right after --uninstall ran, so its output was lost; the stage runs again over what it left
+17:49:57 === stage uninstall d
+17:50:03 PASS d: --uninstall exits 0 and leaves no service, binary or K3s 
+17:50:03 PASS d: the store and the code are kept aside 
+17:50:03 === uninstall d took 5 s; failures: none
+17:51:56 note: install.sh fixed (11df9c8: an unchanged marker is left as it is); both VMs uninstalled and rebooted; from here the release is preview-20261223-11df9c8
+17:51:56 === stage serve u
+17:51:56 === stage serve d
+17:52:02 d: Debian GNU/Linux 12 (bookworm) | 6.1.0-58-cloud-amd64 | 2 | 7950 MiB | 
+17:52:17 u: Ubuntu 24.04.5 LTS | 7.0.0-1022-gcp | 2 | 7934 MiB | 
+17:53:14 PASS d: the assets are served at 127.0.0.1:8099 (10 lines in SHA256SUMS)
+17:53:16 === serve d took 80 s; failures: none
+17:53:43 PASS u: the assets are served at 127.0.0.1:8099 (10 lines in SHA256SUMS)
+17:53:46 === serve u took 109 s; failures: none
+17:54:04 === stage dryrun u
+17:54:04 === stage dryrun d
+17:54:16 PASS d: --dry-run exits 0 and says nothing was changed (0)
+17:54:16 PASS d: --dry-run changed no file, user, package or unit (1893 paths, users, packages and units compared) ([])
+17:54:16 === dryrun d took 11 s; failures: none
+17:54:16 PASS u: --dry-run exits 0 and says nothing was changed (0)
+17:54:16 PASS u: --dry-run changed no file, user, package or unit (2728 paths, users, packages and units compared) ([])
+17:54:16 === dryrun u took 11 s; failures: none
+17:54:16 === stage busyport d
+17:54:16 === stage busyport u
+17:54:35 PASS d: a busy port 8088 stops the script, naming the check (['serendip-install: check ports failed: in use: 8088 (K3s needs 6443 and 10250, serendipd 8088). Nothing was changed.'])
+17:54:35 PASS d: nothing changed ([])
+17:54:35 === busyport d took 18 s; failures: none
+17:54:36 PASS u: a busy port 8088 stops the script, naming the check (['serendip-install: check ports failed: in use: 8088 (K3s needs 6443 and 10250, serendipd 8088). Nothing was changed.'])
+17:54:36 PASS u: nothing changed ([])
+17:54:36 === busyport u took 19 s; failures: none
+17:56:11 === stage installed u
+17:56:11 === stage installed d
+17:56:11 PASS u: the command ends with the address and the code (['serendip-install: The setup code: <the code>', '', 'real\t1m23.026s', 'user\t0m6.294s', 'sys\t0m2.457s', 'exit 0'])
+17:56:11 PASS d: the command ends with the address and the code (['serendip-install: The setup code: <the code>', 'exit 0', '', 'real\t1m21.456s', 'user\t0m6.486s', 'sys\t0m2.037s'])
+17:56:15 d: active, user, node: active serendip t033-d   Ready   control-plane   76s   v1.36.4+k3s1
+17:56:15 PASS d: serendipd is active under systemd, as serendip 
+17:56:15 PASS d: K3s is Ready 
+17:56:15 PASS d: the code's file is 0600, owned by serendip (600 serendip)
+17:56:15 PASS d: the code printed is the file's 
+17:56:15 d: GET /v1/setup: {"state":"notSetUp","version":"preview-20261223-11df9c8"}
+17:56:15 PASS d: GET /v1/setup says notSetUp, with the release's version 
+17:56:15 d: namespaces: 
+17:56:15 PASS d: no platform service's namespace is made (criterion 1) ([])
+17:56:15 d: the command's time: ['real\t1m21.456s']
+17:56:15 === installed d took 4 s; failures: none
+17:56:15 u: active, user, node: active serendip t033-u.asia-southeast1-b.c.serendip-test-517008.internal   Ready   control-plane   76s   v1.36.4+k3s1
+17:56:15 PASS u: serendipd is active under systemd, as serendip 
+17:56:15 PASS u: K3s is Ready 
+17:56:15 PASS u: the code's file is 0600, owned by serendip (600 serendip)
+17:56:15 PASS u: the code printed is the file's 
+17:56:15 u: GET /v1/setup: {"state":"notSetUp","version":"preview-20261223-11df9c8"}
+17:56:15 PASS u: GET /v1/setup says notSetUp, with the release's version 
+17:56:15 u: namespaces: 
+17:56:15 PASS u: no platform service's namespace is made (criterion 1) ([])
+17:56:15 u: the command's time: ['real\t1m23.026s']
+17:56:15 === installed u took 4 s; failures: none
+17:56:15 === stage again d
+17:56:15 === stage again u
+17:56:39 PASS u: again: exits 0 and ends with the same address (0)
+17:56:39 PASS u: again: Serendip's files, the unit and both services' PIDs are unchanged ([])
+17:56:39 FAIL u: again: no other file, user, package or unit changed (['- /var/lib/serendip 4096 1798028755.6401612220', '+ /var/lib/serendip 4096 1798028784.4900804780'])
+17:56:39 === again u took 23 s; failures: ['u: again: no other file, user, package or unit changed']
+17:56:39 === stage edit u
+17:56:42 PASS d: again: exits 0 and ends with the same address (0)
+17:56:42 PASS d: again: Serendip's files, the unit and both services' PIDs are unchanged ([])
+17:56:42 FAIL d: again: no other file, user, package or unit changed (['- /var/lib/serendip 4096 1798028753.9682561220', '+ /var/lib/serendip 4096 1798028784.4029763080'])
+17:56:42 === again d took 27 s; failures: ['d: again: no other file, user, package or unit changed']
+17:56:42 === stage edit d
+17:57:45 PASS u: edited: exits 0 and ends with the same address (0)
+17:57:45 PASS u: edited: Serendip's files, the unit and both services' PIDs are unchanged ([])
+17:57:46 FAIL u: edited: no other file, user, package or unit changed (['- /var/lib/serendip 4096 1798028829.2125774980', '+ /var/lib/serendip 4096 1798028851.2937980840'])
+17:57:48 PASS d: edited: exits 0 and ends with the same address (0)
+17:57:48 PASS d: edited: Serendip's files, the unit and both services' PIDs are unchanged ([])
+17:57:48 FAIL d: edited: no other file, user, package or unit changed (['- /var/lib/serendip 4096 1798028832.3344604500', '+ /var/lib/serendip 4096 1798028853.3198038590'])
+17:57:48 PASS u: the edited env file is left as it is, and the script says so 
+17:57:51 PASS d: the edited env file is left as it is, and the script says so 
+17:57:51 PASS u: its lines are still there 
+17:57:51 === edit u took 72 s; failures: ['u: edited: no other file, user, package or unit changed']
+17:57:54 PASS d: its lines are still there 
+17:57:54 === edit d took 71 s; failures: ['d: edited: no other file, user, package or unit changed']
+17:59:18 note: the namespace list above was empty only because curl's trailing newline shifted the harness's lines (K3s's own namespaces were there: cilium-secrets default kube-node-lease kube-public kube-system); fixed. The /var/lib/serendip FAILs: the fix wrote .install.new, then removed it; fixed again (write_marker compares before writing). install.sh below is that fix rendered with the same tag and sums
+17:59:19 === stage installed u
+17:59:19 PASS u: the command ends with the address and the code (['serendip-install: The setup code: <the code>', '', 'real\t1m23.026s', 'user\t0m6.294s', 'sys\t0m2.457s', 'exit 0'])
+17:59:19 === stage installed d
+17:59:19 PASS d: the command ends with the address and the code (['serendip-install: The setup code: <the code>', 'exit 0', '', 'real\t1m21.456s', 'user\t0m6.486s', 'sys\t0m2.037s'])
+17:59:22 u: active, user, node: active serendip t033-u.asia-southeast1-b.c.serendip-test-517008.internal   Ready   control-plane   4m23s   v1.36.4+k3s1
+17:59:22 PASS u: serendipd is active under systemd, as serendip 
+17:59:22 PASS u: K3s is Ready 
+17:59:22 PASS u: the code's file is 0600, owned by serendip (600 serendip)
+17:59:22 PASS u: the code printed is the file's 
+17:59:22 u: GET /v1/setup: {"state":"notSetUp","version":"preview-20261223-11df9c8"}
+17:59:22 PASS u: GET /v1/setup says notSetUp, with the release's version 
+17:59:22 u: namespaces: cilium-secrets default kube-node-lease kube-public kube-system 
+17:59:22 PASS u: no platform service's namespace is made (criterion 1) ([])
+17:59:22 u: the command's time: ['real\t1m23.026s']
+17:59:22 === installed u took 3 s; failures: none
+17:59:22 d: active, user, node: active serendip t033-d   Ready   control-plane   4m23s   v1.36.4+k3s1
+17:59:22 PASS d: serendipd is active under systemd, as serendip 
+17:59:22 PASS d: K3s is Ready 
+17:59:22 PASS d: the code's file is 0600, owned by serendip (600 serendip)
+17:59:22 PASS d: the code printed is the file's 
+17:59:22 d: GET /v1/setup: {"state":"notSetUp","version":"preview-20261223-11df9c8"}
+17:59:22 PASS d: GET /v1/setup says notSetUp, with the release's version 
+17:59:22 d: namespaces: cilium-secrets default kube-node-lease kube-public kube-system 
+17:59:22 PASS d: no platform service's namespace is made (criterion 1) ([])
+17:59:22 d: the command's time: ['real\t1m21.456s']
+17:59:22 === installed d took 3 s; failures: none
+17:59:22 === stage again u
+17:59:23 === stage again d
+17:59:45 PASS u: again: exits 0 and ends with the same address (0)
+17:59:45 PASS u: again: Serendip's files, the unit and both services' PIDs are unchanged ([])
+17:59:45 PASS u: again: no other file, user, package or unit changed ([])
+17:59:45 === again u took 22 s; failures: none
+17:59:46 PASS d: again: exits 0 and ends with the same address (0)
+17:59:46 PASS d: again: Serendip's files, the unit and both services' PIDs are unchanged ([])
+17:59:46 PASS d: again: no other file, user, package or unit changed ([])
+17:59:46 === again d took 23 s; failures: none
+17:59:52 === stage again u edited
+17:59:52 === stage again d edited
+18:00:14 PASS u: edited: exits 0 and ends with the same address (0)
+18:00:14 PASS u: edited: Serendip's files, the unit and both services' PIDs are unchanged ([])
+18:00:14 PASS u: edited: no other file, user, package or unit changed ([])
+18:00:14 === again u edited took 22 s; failures: none
+18:00:15 PASS d: edited: exits 0 and ends with the same address (0)
+18:00:15 PASS d: edited: Serendip's files, the unit and both services' PIDs are unchanged ([])
+18:00:15 PASS d: edited: no other file, user, package or unit changed ([])
+18:00:15 === again d edited took 23 s; failures: none
+18:00:26 === stage options u edge-1
+18:00:32 u: machine: {"profile": {"name": "edge-1", "minNodes": 1, "summary": "One machine runs everything", "lacks": ["high availability: if the machine stops, everything stops", "replicated storage: a volume lives on one disk", "virtual machines"], "recommendedPackages": ["openchoreo-observability-plane"]}}
+18:00:32 u: nodes: [('t033-u.asia-southeast1-b.c.serendip-test-517008.internal', None, 7934)]
+18:00:32 PASS u: the machine page recommends edge-1 (edge-1)
+18:00:32 === options u edge-1 took 5 s; failures: none
+18:04:13 === stage options d small-3
+18:04:19 d: machine: {"profile": {"name": "small-3", "minNodes": 3, "summary": "Three machines: the Kubernetes control plane survives one machine's loss", "lacks": ["a second Serendip: if the primary machine stops, apps keep running but nothing can be managed", "one instance of each platform service, on the primary", "virtual machines"], "recommendedPackages": ["openchoreo-observability-plane"]}}
+18:04:19 d: nodes: [('t033-d', None, 7950), ('t033-n2.asia-southeast1-b.c.serendip-test-517008.internal', None, 3908), ('t033-n3.asia-southeast1-b.c.serendip-test-517008.internal', None, 3908)]
+18:04:19 PASS d: the machine page recommends small-3 (small-3)
+18:04:19 === options d small-3 took 6 s; failures: none
+18:23:15 note: on d the machine page called one K3s server and two agents small-3, whose summary says the control plane survives a machine's loss: fixed in f008296 (minControlPlanes in the catalogue, a note on the machine); d now runs serendipd from preview-20261223-f008296
+18:23:16 === stage options d small-3
+18:23:21 d: machine: {"profile": {"name": "small-3", "minNodes": 3, "minControlPlanes": 3, "summary": "Three machines: the Kubernetes control plane survives one machine's loss", "lacks": ["a second Serendip: if the primary machine stops, apps keep running but nothing can be managed", "one instance of each platform service, on the primary", "virtual machines"], "recommendedPackages": ["openchoreo-observability-plane"]}, "notes": ["Only 1 of these machines runs the Kubernetes control plane, so it doesn't survive a machine's loss yet: small-3 needs 3."]}
+18:23:21 d: nodes: [('t033-d', None, 7950), ('t033-n2.asia-southeast1-b.c.serendip-test-517008.internal', None, 3908), ('t033-n3.asia-southeast1-b.c.serendip-test-517008.internal', None, 3908)]
+18:23:21 PASS d: the machine page recommends small-3 (small-3)
+18:23:21 === options d small-3 took 5 s; failures: none
+18:27:06 === stage aftersetup u
+18:27:53 u: public GET /v1/setup: {"state":"done","version":"preview-20261223-11df9c8"}
+
+18:27:53 PASS u: setup is installed or done 
+18:27:56 PASS u: the old code on /v1/setup/options is refused (criterion 2) (401)
+18:27:59 PASS u: the old code on /v1/setup/session is refused (criterion 2) (401)
+18:28:02 u: the Setup audit rows (at|actor|interface|decision|state):
+18:28:02     2026-12-23T12:25:53.801748265Z|serendipd|bootstrap||
+18:28:02     2026-12-23T12:25:53.805140704Z|serendipd|bootstrap||
+18:28:02     2026-12-23T12:30:40.564345317Z|setup:refused|http|deny: wrong setup code|
+18:28:02     2026-12-23T12:31:02.783801363Z|setup|http||
+18:28:02     2026-12-23T12:31:02.783915592Z|setup|http||
+18:28:02     2026-12-23T12:33:16.889787376Z|serendipd|bootstrap||
+18:28:02     2026-12-23T12:33:17.807610038Z|setup:refused|http|deny: the setup code no longer works|
+18:28:02     2026-12-23T12:33:40.648430355Z|person:ops|http|allow: Owner (01a2a2dd-7b92-7c97-9b92-4f3b6d9438c0) at /|
+18:28:02     2026-12-23T12:57:49.473234315Z|setup:refused|http|deny: the setup code no longer works|
+18:28:02     2026-12-23T12:57:53.160121480Z|setup:refused|http|deny: the setup code no longer works|
+18:28:05 u: the first audit rows not serendipd's own: Setup|setup:refused|http ; Setup|setup|http ; Setup|setup|http ; 
+18:28:05 FAIL u: the audit log starts with the setup calls, through the console (criterion 16) (['Setup|setup:refused|http'])
+18:28:11 PASS u: the password is in neither serendipd's journal nor the audit log ((0, 0))
+18:28:11 PASS u: the setup code is in neither serendipd's journal nor the audit log ((0, 0))
+18:28:11 PASS u: neither is on any page the walk saw 
+18:30:15 u: memory after setup: serendipd RSS 43 MiB; 44060    1978 |                total        used        free      shared  buff/cache   available | Mem:            7934        2584        2859           8        2801        5349 | t033-u.asia-southeast1-b.c.serendip-test-517008.internal   382m   19%   3001Mi   37%    | pods total: 860 Mi | 
+18:30:15 === aftersetup u took 188 s; failures: ['u: the audit log starts with the setup calls, through the console (criterion 16)']
+18:30:34 note: the FAIL above is the check's, not serendipd's: the console's calls are audited with interface http (api.InterfaceName; only the CLI and MCP declare theirs), as on kind in T014. Read with http, the audit log starts with the setup calls (Setup|setup:refused|http, Setup|setup|http): criterion 16 passes
+18:33:22 === stage serve r
+18:33:30 r: Ubuntu 24.04.5 LTS | 7.0.0-1022-gcp | 2 | 7934 MiB | 
+18:34:45 PASS r: the assets are served at 127.0.0.1:8099 (10 lines in SHA256SUMS)
+18:34:48 === serve r took 85 s; failures: none
+18:34:48 === stage dryrun r
+18:35:00 PASS r: --dry-run exits 0 and says nothing was changed (0)
+18:35:00 PASS r: --dry-run changed no file, user, package or unit (2705 paths, users, packages and units compared) ([])
+18:35:00 === dryrun r took 12 s; failures: none
+18:36:42 === stage installed r
+18:36:42 PASS r: the command ends with the address and the code (['serendip-install: The setup code: <the code>', '', 'real\t1m38.312s', 'user\t0m8.540s', 'sys\t0m3.069s', 'exit 0'])
+18:36:47 r: active, user, node: active serendip t033-r.asia-southeast1-b.c.serendip-test-517008.internal   Ready   control-plane   83s   v1.36.4+k3s1
+18:36:47 PASS r: serendipd is active under systemd, as serendip 
+18:36:47 PASS r: K3s is Ready 
+18:36:47 PASS r: the code's file is 0600, owned by serendip (600 serendip)
+18:36:47 PASS r: the code printed is the file's 
+18:36:47 r: GET /v1/setup: {"state":"notSetUp","version":"preview-20261223-f008296"}
+18:36:47 PASS r: GET /v1/setup says notSetUp, with the release's version 
+18:36:47 r: namespaces: cilium-secrets default kube-node-lease kube-public kube-system 
+18:36:47 PASS r: no platform service's namespace is made (criterion 1) ([])
+18:36:47 r: the command's time: ['real\t1m38.312s']
+18:36:47 === installed r took 4 s; failures: none
+18:36:47 === stage again r
+18:37:17 PASS r: again: exits 0 and ends with the same address (0)
+18:37:17 PASS r: again: Serendip's files, the unit and both services' PIDs are unchanged ([])
+18:37:17 FAIL r: again: no other file, user, package or unit changed (['+ cri-containerd-6cd84c6f9d18b7e4849076cd4da8984365cc0969c7c6de70d23c451b76f88869.scope transient', '+ cri-containerd-ae5774ebcea6a6836f34c53ba55a1909a81fce7f8111851ed95157a8a553733d.scope transient', '+ cri-containerd-d7675efd9b580b2ec0c3b2f304f51c41259978b5047cd630935985f5a3c80d94.scope transient'])
+18:37:17 === again r took 29 s; failures: ['r: again: no other file, user, package or unit changed']
+18:37:17 === stage edit r nokey
+18:38:23 PASS r: edited: exits 0 and ends with the same address (0)
+18:38:23 PASS r: edited: Serendip's files, the unit and both services' PIDs are unchanged ([])
+18:38:23 PASS r: edited: no other file, user, package or unit changed ([])
+18:38:26 PASS r: the edited env file is left as it is, and the script says so 
+18:38:28 PASS r: its lines are still there 
+18:38:28 === edit r nokey took 71 s; failures: none
+18:38:35 note: r's one FAIL above is K3s's own pods starting (cri-containerd-*.scope units, 30 s after K3s was Ready), not install.sh: the edited run after it changed nothing

@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-23 (spec 033 in progress: T001–T016 done; T017 next)
+Last updated: 2026-12-24 (spec 033 in progress: T001–T017 done; T018 next, needs your yes)
 
 ## Current phase
 
@@ -79,23 +79,28 @@ T016 (`install/install.sh.tmpl` whole: checks, steps 1–6, `--dry-run`,
 `serendipd.env.tmpl`; helm v3.22.2 in `/usr/local/lib/serendip/bin`; the marker
 written first; `machineSetting` keeps `*_FILE`; 12 container cases in
 `testdata/t016-containers.*`).
-**Next: T017** (live on GCP VMs: the install steps have only run in dry runs so
-far; systemd is missing in containers). Build assets with
-`scripts/release-preview.sh --allow-dirty --base-url <server>` (or after the
-commit, clean), serve them on the VM, `SERENDIP_DOWNLOAD_BASE` points there. Go's cache and temp stay on D:
-(`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`): C: filled up on
-2026-12-23 (Go and npm caches cleared, 79 GB free after); Docker's disk is
-on C:. After the Docker restart that day the dev cluster serendip-t018 is
-stopped (not deleted); serendip-t025 and t025 were deleted. Live checks use a new kind cluster
-`serendip-t033` (ports 8093/30093), deleted after. Live checks of a Linux `serendipd` run inside a kind node
-(`testdata/t007-setup-code.sh`, `t009-fit.sh` for a memory-limited node; they need `helm-linux`, copied from
-`D:\t032\bin2\helm`, and `MSYS_NO_PATHCONV=1`). GitHub: each task's issue
-is closed and ticked in epic #74 by
-`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes); T017 is
-#615. Helper dirs: `D:\t033\` (t001's kind
-check script is in `specs/033-setup-wizard/testdata/`). Until T018, there's
-no release. The restore's S3 tests need Garage again
-(`D:\t038\garage\garage.toml`).
+T017 (live on Google Cloud, all VMs deleted: Part 0 on Ubuntu 24.04 and Debian 12,
+the console walk to sign-in on a VM, three VMs joined by hand for the machine
+page, spec 038's disaster test restored through the wizard with a cut-short
+restart; `testdata/t017-*`, the details in tasks.md). Found and fixed: the
+second run's marker write (11df9c8, f008296), a `small-3` note when too few
+machines run the control plane (`minControlPlanes`, f008296), the restored
+page's word on sign-in starting later (in T017's commit).
+**Next: T018** (needs the user's yes): `release-preview.sh --publish` isn't
+written yet (it stops with "T018"); then the release, then the README's
+one-line command on a fresh VM. T018 is #616. Build a release from a clean
+worktree (`git worktree add --detach D:/t033/wt HEAD`): the script refuses a
+tree with uncommitted files. Go's cache and temp stay on D:
+(`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`); Docker's disk is on C:.
+The dev cluster serendip-t018 runs again (the dev serendipd, PID 44060, holds
+8088 and 30080), so VM tunnels use local 18088 and 30180 with the VM's env file
+edited to match (`SERENDIP_PUBLIC_URL`, `SERENDIP_GATEWAY_NODE_PORT`). GCP:
+`D:\t032\env.sh`, VMs on the default network over IAP (`t017-tunnel.sh`,
+`D:\t033\t017\ssh_config`; a single-letter host needs `ubuntu@` in scp on
+Windows). GitHub: each task's issue is closed and ticked in epic #74 by
+`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes). Garage for the
+restore's S3 tests: a new container from `D:\t038\garage\garage.toml` with
+the key imported from `garage.env` (T017's was removed after).
 
 **Flaky console tests:** under a full `vitest run` here one jsdom test fails
 per run, a different one each time (`platformbackup`, `costs`); each passes

@@ -1,0 +1,29 @@
+$ sudo sh install.sh --uninstall --yes   (exit 0, 2.9 s)
+serendip-install: nothing to remove: no Serendip or K3s is installed here
+
+== left afterwards
+== aside
+/var/lib/serendip.removed-20261223-121855/:
+total 16
+drwx------  4 root     root     4096 Dec 23 12:19 .
+drwxr-xr-x 29 root     root     4096 Dec 23 12:19 ..
+drwx------  2 serendip serendip 4096 Dec 23 12:17 etc-serendip
+drwx------  2 serendip serendip 4096 Dec 23 12:19 var-lib-serendip
+
+/var/lib/serendip.removed-20261223-121855/etc-serendip:
+total 12
+drwx------ 2 serendip serendip 4096 Dec 23 12:17 .
+drwx------ 4 root     root     4096 Dec 23 12:19 ..
+-rw------- 1 serendip serendip  571 Dec 23 12:17 serendipd.env
+
+/var/lib/serendip.removed-20261223-121855/var-lib-serendip:
+total 228
+drwx------ 2 serendip serendip   4096 Dec 23 12:19 .
+drwx------ 4 root     root       4096 Dec 23 12:19 ..
+-rw-r--r-- 1 root     root        121 Dec 23 12:17 .install
+-rw------- 1 serendip serendip   2945 Dec 23 12:17 kubeconfig
+-rw-r--r-- 1 serendip serendip 212992 Dec 23 12:19 serendip.db
+-rw------- 1 serendip serendip      0 Dec 23 12:17 serendip.db.lock
+-rw------- 1 serendip serendip     20 Dec 23 12:17 serendip.db.setup-code
+== user
+serendip:x:999:994::/var/lib/serendip:/usr/sbin/nologin

@@ -1,0 +1,11 @@
+$ sudo sh install.sh   (port 8088 held; exit 1, 2.9 s)
+serendip-install: Serendip preview-20261223-11df9c8
+serendip-install: check root: ok
+serendip-install: check os: ok (Debian GNU/Linux 12 (bookworm))
+serendip-install: check arch: ok (amd64)
+serendip-install: check memory: ok (7950 MiB)
+serendip-install: check disk: ok (46 GB free on /var/lib)
+serendip-install: check tools: ok (curl)
+serendip-install: check systemd: ok
+serendip-install: check installed: ok (nothing there yet)
+serendip-install: check ports failed: in use: 8088 (K3s needs 6443 and 10250, serendipd 8088). Nothing was changed.

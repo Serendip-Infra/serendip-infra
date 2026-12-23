@@ -1,0 +1,45 @@
+Serendip setup
+The machine
+Start fresh or restore
+Platform services
+Optional packages
+The first administrator
+Review
+The machine
+
+What Serendip found on this cluster, read from Kubernetes.
+
+Name	State	CPU	Memory	Disk	System
+t033-d (control plane)	
+Ready	2 cores	7.8 GiB	48 GiB	Debian GNU/Linux 12 (bookworm), amd64, v1.36.4+k3s1
+t033-n2.asia-southeast1-b.c.serendip-test-517008.internal	
+Ready	2 cores	3.8 GiB	28 GiB	Ubuntu 24.04.5 LTS, amd64, v1.36.4+k3s1
+t033-n3.asia-southeast1-b.c.serendip-test-517008.internal	
+Ready	2 cores	3.8 GiB	28 GiB	Ubuntu 24.04.5 LTS, amd64, v1.36.4+k3s1
+Recommended profile: small-3
+
+Three machines: the Kubernetes control plane survives one machine's loss
+
+Only 1 of these machines runs the Kubernetes control plane, so it doesn't survive a machine's loss yet: small-3 needs 3.
+
+What it doesn't have:
+
+a second Serendip: if the primary machine stops, apps keep running but nothing can be managed
+one instance of each platform service, on the primary
+virtual machines
+Memory
+Memory for workloads
+15.4 GiB
+Serendip's platform
+5.3 GiB idle
+Optional packages
+960 MiB idle
+Left for apps
+9.1 GiB (at least 1.0 GiB is kept)
+Fits
+Yes
+
+An estimate from idle figures measured on reference hardware, not a promise: apps' real use can still run the machine out of memory.
+
+Next
+Same request through the API

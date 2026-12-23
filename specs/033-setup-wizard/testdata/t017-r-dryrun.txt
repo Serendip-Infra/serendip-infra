@@ -1,0 +1,81 @@
+$ sudo sh install.sh --dry-run   (exit 0, 4.2 s)
+serendip-install: Serendip preview-20261223-f008296, a dry run: nothing changes
+serendip-install: check root: ok
+serendip-install: check os: ok (Ubuntu 24.04.5 LTS)
+serendip-install: check arch: ok (amd64)
+serendip-install: check memory: ok (7934 MiB)
+serendip-install: check disk: ok (47 GB free on /var/lib)
+serendip-install: check tools: ok (curl)
+serendip-install: check systemd: ok
+serendip-install: check installed: ok (nothing there yet)
+serendip-install: check ports: ok (6443, 8088 and 10250 free)
+serendip-install: downloading from http://127.0.0.1:8099 and https://get.helm.sh
+serendip-install: check checksum: ok (serendip-agent-linux-amd64)
+serendip-install: check checksum: ok (serendipd-linux-amd64)
+serendip-install: check checksum: ok (serendip-linux-amd64)
+serendip-install: check checksum: ok (helm-v3.22.2-linux-amd64.tar.gz)
+serendip-install: step 1: the serendip system user, /var/lib/serendip (0700) and the install marker
+serendip-install:   would add the system user serendip (home /var/lib/serendip, no login shell)
+serendip-install:   would make /var/lib/serendip, 0700, owned by serendip
+serendip-install:   would write /var/lib/serendip/.install (tag=preview-20261223-f008296)
+serendip-install: step 2: the binaries in /usr/local/bin, and helm v3.22.2 in /usr/local/lib/serendip/bin (only on serendipd's PATH)
+serendip-install:   would install /usr/local/bin/serendip-agent
+serendip-install:   would install /usr/local/bin/serendipd
+serendip-install:   would install /usr/local/bin/serendip
+serendip-install:   would install /usr/local/lib/serendip/bin/helm
+serendip-install: step 3: K3s, through serendip-agent bootstrap --cni cilium
+serendip-install:   would run: /usr/local/bin/serendip-agent bootstrap --confirm --cni cilium (it waits for the node to be Ready)
+serendip-install: step 4: /etc/serendip (0700, owned by serendip) and /etc/serendip/serendipd.env (0600)
+serendip-install:   would make /etc/serendip
+serendip-install:   would write /etc/serendip/serendipd.env:
+    | # serendipd's environment, written by install.sh (preview-20261223-f008296).
+    | #
+    | # Change it by hand, then: sudo systemctl restart serendipd
+    | # Once changed, install.sh leaves it as it is. A restore through the setup
+    | # wizard writes the backup's settings into it and keeps this machine's own
+    | # lines (addresses, paths).
+    | SERENDIP_ADDR=127.0.0.1:8088
+    | SERENDIP_DB_PATH=/var/lib/serendip/serendip.db
+    | SERENDIP_KUBECONFIG=/var/lib/serendip/kubeconfig
+    | SERENDIP_OPENBAO_CREDENTIALS_PATH=/var/lib/serendip/secrets/openbao-init.json
+    | SERENDIP_SETTINGS_FILE=/etc/serendip/serendipd.env
+serendip-install: step 5: the serendipd service (/etc/systemd/system/serendipd.service), enabled and started
+serendip-install:   would write /etc/systemd/system/serendipd.service:
+    | [Unit]
+    | Description=Serendip control plane (serendipd)
+    | Documentation=https://github.com/Serendip-Infra/serendip-infra
+    | Wants=network-online.target
+    | After=network-online.target k3s.service
+    | 
+    | [Service]
+    | Type=simple
+    | User=serendip
+    | Group=serendip
+    | EnvironmentFile=/etc/serendip/serendipd.env
+    | # helm comes first from Serendip's own folder, so a helm of the machine's
+    | # own in /usr/local/bin is never the one serendipd runs.
+    | Environment=PATH=/usr/local/lib/serendip/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    | Environment=HOME=/var/lib/serendip
+    | WorkingDirectory=/var/lib/serendip
+    | # K3s's kubeconfig is root's; serendipd reads a copy, taken again at every
+    | # start (as root: the "+") so a rotated client certificate reaches it.
+    | ExecStartPre=+/usr/bin/install -m 0600 -o serendip -g serendip /etc/rancher/k3s/k3s.yaml /var/lib/serendip/kubeconfig
+    | ExecStart=/usr/local/bin/serendipd
+    | # Exit status 75 follows a restore through the wizard: the restored store
+    | # is in place, and the next start runs on it.
+    | Restart=on-failure
+    | RestartSec=5
+    | NoNewPrivileges=yes
+    | ProtectSystem=strict
+    | ProtectHome=yes
+    | PrivateTmp=yes
+    | # The store, the Secrets service's keys and helm's cache; the settings
+    | # file, which a restore rewrites in place.
+    | ReadWritePaths=/var/lib/serendip /etc/serendip
+    | 
+    | [Install]
+    | WantedBy=multi-user.target
+serendip-install:   would enable and start serendipd
+serendip-install: step 6: wait for serendipd to answer, then the address and the setup code
+serendip-install:   would wait up to 3 minutes for http://127.0.0.1:8088/v1/setup, then print the address, the code and the SSH tunnel
+serendip-install: a dry run: nothing was changed

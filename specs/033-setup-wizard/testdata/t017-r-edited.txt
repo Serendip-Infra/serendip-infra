@@ -1,0 +1,62 @@
+$ sudo sh install.sh   (exit 0, 6.6 s)
+serendip-install: Serendip preview-20261223-f008296
+serendip-install: check root: ok
+serendip-install: check os: ok (Ubuntu 24.04.5 LTS)
+serendip-install: check arch: ok (amd64)
+serendip-install: check memory: ok (7934 MiB)
+serendip-install: check disk: ok (44 GB free on /var/lib)
+serendip-install: check tools: ok (curl)
+serendip-install: check systemd: ok
+serendip-install: check installed: ok (preview-20261223-f008296, by this script: steps already done are skipped)
+serendip-install: check ports: skipped (this install's K3s and serendipd hold them)
+serendip-install: downloading from http://127.0.0.1:8099 and https://get.helm.sh
+serendip-install: check checksum: ok (serendip-agent-linux-amd64)
+serendip-install: check checksum: ok (serendipd-linux-amd64)
+serendip-install: check checksum: ok (serendip-linux-amd64)
+serendip-install: check checksum: ok (helm-v3.22.2-linux-amd64.tar.gz)
+serendip-install: step 1: the serendip system user, /var/lib/serendip (0700) and the install marker
+serendip-install:   the user serendip is there
+serendip-install: step 2: the binaries in /usr/local/bin, and helm v3.22.2 in /usr/local/lib/serendip/bin (only on serendipd's PATH)
+serendip-install:   /usr/local/bin/serendip-agent is there
+serendip-install:   /usr/local/bin/serendipd is there
+serendip-install:   /usr/local/bin/serendip is there
+serendip-install:   /usr/local/lib/serendip/bin/helm is there
+serendip-install: step 3: K3s, through serendip-agent bootstrap --cni cilium
+serendip-install:   K3s is there
+serendip-install: step 4: /etc/serendip (0700, owned by serendip) and /etc/serendip/serendipd.env (0600)
+serendip-install:   /etc/serendip/serendipd.env was changed since this script wrote it: left as it is
+serendip-install: step 5: the serendipd service (/etc/systemd/system/serendipd.service), enabled and started
+serendip-install:   /etc/systemd/system/serendipd.service is there
+serendip-install:   serendipd is running
+serendip-install: step 6: wait for serendipd to answer, then the address and the setup code
+
+serendip-install: serendipd preview-20261223-f008296 is running (notSetUp).
+serendip-install: Open http://localhost:8088/ in a browser on this machine. From another machine,
+serendip-install: tunnel to it first, then open the same address there:
+serendip-install:   ssh -L 8088:127.0.0.1:8088 -L 30080:127.0.0.1:30080 ubuntu@10.148.0.7
+serendip-install: The setup code: <the code>
+
+== Serendip's files and services before
+/usr/local/bin/serendipd 33710242 1798031098 00bb151872864904
+/usr/local/bin/serendip 9748642 1798031098 9a263c7f4777ee1f
+/usr/local/bin/serendip-agent 7053474 1798031098 4bb7fddfe9ec2845
+/usr/local/bin/k3s 78991522 1798031099 835873f37245fc61
+/etc/systemd/system/serendipd.service 1310 1798031191 86db89a702e6c299
+/etc/systemd/system/k3s.service 840 1798031100 92949c5c7339c21b
+/etc/serendip/serendipd.env 670 1798031233 12063d319dda22fc
+/var/lib/serendip/.install 121 1798031194 42b87fcc3939be83
+/usr/local/lib/serendip/bin/helm 61718690 1798031098 3c0d3b74fc5d5d4a
+MainPID=5628 ActiveEnterTimestamp=Wed 2026-12-23 13:07:46 UTC 
+MainPID=2678 ActiveEnterTimestamp=Wed 2026-12-23 13:05:16 UTC 
+== after
+/usr/local/bin/serendipd 33710242 1798031098 00bb151872864904
+/usr/local/bin/serendip 9748642 1798031098 9a263c7f4777ee1f
+/usr/local/bin/serendip-agent 7053474 1798031098 4bb7fddfe9ec2845
+/usr/local/bin/k3s 78991522 1798031099 835873f37245fc61
+/etc/systemd/system/serendipd.service 1310 1798031191 86db89a702e6c299
+/etc/systemd/system/k3s.service 840 1798031100 92949c5c7339c21b
+/etc/serendip/serendipd.env 670 1798031233 12063d319dda22fc
+/var/lib/serendip/.install 121 1798031194 42b87fcc3939be83
+/usr/local/lib/serendip/bin/helm 61718690 1798031098 3c0d3b74fc5d5d4a
+MainPID=5628 ActiveEnterTimestamp=Wed 2026-12-23 13:07:46 UTC 
+MainPID=2678 ActiveEnterTimestamp=Wed 2026-12-23 13:05:16 UTC 

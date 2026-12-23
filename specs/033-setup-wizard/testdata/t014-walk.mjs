@@ -19,7 +19,9 @@ const { launch, thunderLogin, sleep } = await import(pathToFileURL(join(homedir(
 
 const [EV, FACTS] = process.argv.slice(2);
 const facts = JSON.parse(readFileSync(FACTS, "utf-8"));
-const BASE = "http://localhost:8093";
+// T017 runs it against a VM through a tunnel: WALK_BASE and WALK_NODE.
+const BASE = process.env.WALK_BASE || "http://localhost:8093";
+const NODE = new RegExp(process.env.WALK_NODE || "serendip-t033-control-plane");
 mkdirSync(join(EV, "text"), { recursive: true });
 const log = (...a) => {
   const line = new Date().toISOString().slice(11, 19) + " " + a.join(" ");
@@ -87,7 +89,7 @@ try {
   // 2. The machine.
   await heading("The machine");
   let t = await shot("machine");
-  check("the machine page names the node, the profile and what it lacks", /serendip-t033-control-plane/.test(t) && t.includes("edge-1") && /high availability/i.test(t), t.slice(0, 0));
+  check("the machine page names the node, the profile and what it lacks", NODE.test(t) && t.includes("edge-1") && /high availability/i.test(t), t.slice(0, 0));
   await b.clickText("Next");
 
   // 3. Fresh or restore.

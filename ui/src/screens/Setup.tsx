@@ -1280,6 +1280,7 @@ function RestoreSteps({ code, first, onRefused, onAgain }: { code: string; first
         <p className="state-body">
           serendipd started again with the restored store. It's paused: it answers reads and changes nothing until an Owner of the platform signs in, reviews the restore and resumes.
         </p>
+        <p className="state-body">Sign-in can take a minute or two more, while the platform's services start again.</p>
         <div>
           <a className="button button--primary" href={signInTo("/platform/restore")}>
             Sign in
