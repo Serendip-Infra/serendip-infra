@@ -33,7 +33,7 @@ command only:
   can be repeated, and the store is moved into place last. From the first
   start, reconciliation is in charge again.
 - **Constitution 7** (interface parity). The restore has no API, console or
-  MCP form until spec 033. Everything after it, the review and the resume,
+  MCP form until spec 033 (built there in T012; see the amendment below). Everything after it, the review and the resume,
   is in all of them.
 
 Access to the machine is the permission, as for `break-glass`.

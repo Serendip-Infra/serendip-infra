@@ -56,6 +56,11 @@ installer/profile engine · topology planner · bootstrap agent · incident
 correlation engine · AI operations engine · AI approval system · unified UI ·
 CLI · MCP · unified API.
 
+The installer, as built (spec 033, ADR 0033): a one-command `install.sh`
+installs K3s and `serendipd`, and a new `serendipd` waits behind a setup
+gate until a person confirms the setup wizard's choices
+(`operations.md`, "Installing").
+
 ### Adopt (default OSS dependencies, one per capability)
 
 | Capability | Default provider | Notes |

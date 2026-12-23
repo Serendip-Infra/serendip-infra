@@ -396,7 +396,7 @@ The commands are in the table below (`serendip platform-backup …`,
   `kit confirm --lastCharacters <check code>` confirms it.
 - **`serendip platform-backup list`** shows each backup's phase, size, the
   services' stop in seconds and whether the schedule made it.
-- **The restore is `serendipd restore`,** on the new machine, not the CLI:
+- **The restore is `serendipd restore`** on the new machine,
   `serendipd restore --kit <file> [--backup <id>] [--yes] [--db <path>]
   [--kubeconfig <path>] [--credentials <path>]`, with `serendipd` stopped,
   or, on a new install, `serendip setup restore …` (below). It needs `helm`

@@ -110,9 +110,9 @@ paused, as after `serendipd restore`.
 - The setup code's file is in the same custody tier as OpenBao's key file:
   root, or `serendipd`'s user, can set up the platform.
 - `curl | sudo sh` trusts GitHub's HTTPS and the repo's owners until releases
-  are signed (risk register).
+  are signed (RP-297).
 - A restore through the wizard depends on the service manager (or a person)
-  to start `serendipd` again.
+  to start `serendipd` again (RP-299).
 
 ## Revisit
 

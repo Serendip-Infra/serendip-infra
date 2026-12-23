@@ -26,6 +26,9 @@ Fields:
 - **required** — whether a Serendip install is functional without it.
 - **providers** — registered implementations available for this capability.
 - **default** — which provider a fresh install picks absent user choice.
+  Since spec 033 the setup wizard shows it as the recommended option and
+  records the person's choice as the default (`provider-model.md`, "The
+  catalogue and setup").
 
 Users change `default` per Environment or Organization without touching
 Serendip's own code — that's the entire point of the registry (constitution

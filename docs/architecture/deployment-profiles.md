@@ -201,6 +201,30 @@ Concrete behavior:
   ones (its adoption, or this plan's step on it), so a member that joins
   after the removal gets `--disable=traefik` too.
 
+## Choosing at setup (spec 033)
+
+The setup wizard (`operations.md`, "Installing") shows the profile before
+anything is installed:
+
+- **The profiles are data:** `profiles/catalogue.json` lists `edge-1`,
+  `small-3` and `standard-5`, each with `minNodes`, a summary, what it
+  `lacks` in plain words (for `edge-1`: high availability, replicated
+  storage, virtual machines; constitution 6) and the packages it
+  recommends. The wizard recommends the largest profile whose `minNodes`
+  the cluster's nodes reach, so a new install is `edge-1`, and a cluster
+  that grows is offered the HA plan by the planner as before.
+- **The fit** (`core/topology/fit.go`, pure): the nodes' allocatable memory
+  added up, less the platform's measured idle use (1981 MiB on the first
+  machine, 1731 MiB on each further one), less the ticked packages, must
+  leave 1 GiB for apps. A package must also fit on the largest machine.
+  Recommended packages start ticked while together they fit; one that
+  doesn't fit, isn't measured or needs more nodes can't be ticked and
+  says why. It's an estimate from the L480's idle figures (RP-290).
+- **Choices made before `serendipd` started** (Kubernetes, the CNI) are
+  shown as found, with how to change them: a reinstall.
+- **`install.sh`'s floor:** it refuses a machine under 3.5 GiB of memory
+  and warns under 7 GiB, before the wizard ever runs.
+
 ## Availability per layer
 
 `GET /v1/availability` (CLI `serendip availability`, the Nodes screen,

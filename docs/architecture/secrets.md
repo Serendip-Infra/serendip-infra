@@ -247,7 +247,8 @@ offline.
 - **The values pass through a pod** in the cluster while they're uploaded
   (RP-283). A cluster admin could read them there, as they can read the
   volume today.
-- **Restored** by `serendipd restore`: the volume is filled before OpenBao
+- **Restored** by a platform restore (`serendipd restore` or the setup
+  wizard): the volume is filled before OpenBao
   first starts, and the credential file is written to
   `SERENDIP_OPENBAO_CREDENTIALS_PATH` (`--credentials`); a file already there
   is moved aside. Values changed after the backup come back as they were

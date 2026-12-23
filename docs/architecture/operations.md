@@ -5,6 +5,144 @@ of the areas the project is explicitly meant to differentiate on, rather
 than embed a third-party ITSM/observability product wholesale
 (`capability-model.md`'s native/external split).
 
+## Installing (spec 033, ADR 0033)
+
+A new install is one command, then the setup wizard in a browser.
+
+### 1. The command
+
+On a fresh Ubuntu 22.04+ or Debian 12+ machine with systemd (amd64 or
+arm64), as a user with `sudo`:
+
+```sh
+curl -fsSL https://github.com/Serendip-Infra/serendip-infra/releases/latest/download/install.sh | sudo sh
+```
+
+Or download it, read it, then run it:
+
+```sh
+curl -fsSLO https://github.com/Serendip-Infra/serendip-infra/releases/latest/download/install.sh
+less install.sh
+sudo sh install.sh --dry-run    # every check and step, nothing changed
+sudo sh install.sh
+```
+
+- **The downloads** are a **preview release**: unversioned, titled
+  "Preview", tagged `preview-YYYYMMDD-<sha7>`, built by
+  `scripts/release-preview.sh`. Each holds `serendipd`, `serendip-agent` and
+  the `serendip` CLI for Linux amd64 and arm64, the CLI for Windows and
+  macOS, `install.sh` and `SHA256SUMS`. `install.sh` is rendered at release
+  time with every download's SHA-256 inside, so GitHub's HTTPS and the
+  repo's owners are what's trusted (RP-297). Semver, a changelog and signed
+  downloads come after v1 GA.
+- **It checks before it changes anything:** the OS and systemd, the
+  architecture, root, memory (refused under 3.5 GiB, a warning under 7
+  GiB), 20 GB free disk, the ports it needs (6443, 8088, 10250), and the
+  checksums. A failed check names itself and nothing is changed.
+- **Then six steps:** the binaries to `/usr/local/bin`; a pinned `helm`
+  to `/usr/local/lib/serendip/bin` (only `serendipd` uses it); K3s through
+  `serendip-agent bootstrap` (Cilium, or `--cni default` for Flannel); a
+  `serendip` system user and `/var/lib/serendip`; `/etc/serendip/serendipd.env`
+  and the `serendipd` unit (sandboxed, RP-296); then it starts `serendipd`
+  and waits for it to answer.
+- **It ends with** the address, the SSH tunnel to use from another machine,
+  and the setup code:
+  ```
+  ssh -L 8088:127.0.0.1:8088 -L 30080:127.0.0.1:30080 <you>@<machine>
+  ```
+  `serendipd` listens on 127.0.0.1:8088 only; sign-in goes through the
+  gateway's port 30080, so both are tunnelled.
+- **Running it again is safe:** a done step is skipped, a changed env file
+  is kept, and it refuses to run over a Serendip it didn't install (its
+  marker, `/var/lib/serendip/.install`).
+- **`--uninstall [--yes]`** removes the service, the binaries and K3s,
+  once you type `uninstall` (or with `--yes`). The store, the setup code and
+  `/etc/serendip` are moved aside to `/var/lib/serendip.removed-<time>`, not
+  deleted.
+
+**The files it lays out:**
+
+| Path | What |
+|---|---|
+| `/etc/serendip/serendipd.env` | `serendipd`'s settings (`SERENDIP_*`); change it, then `sudo systemctl restart serendipd` |
+| `/etc/systemd/system/serendipd.service` | The unit: runs as `serendip`, restarts on failure (exit 75 after a restore) |
+| `/var/lib/serendip/serendip.db` | The store |
+| `/var/lib/serendip/serendip.db.setup-code` | The setup code, 0600, until setup ends |
+| `/var/lib/serendip/kubeconfig` | A copy of K3s's, taken at each start (RP-295) |
+| `/var/lib/serendip/secrets/` | OpenBao's keys |
+| `/usr/local/lib/serendip/bin/helm` | The `helm` `serendipd` runs |
+
+### 2. The setup code
+
+A new store waits to be set up: `serendipd` installs nothing, every API
+route but `/v1/setup*`, readiness and the console's files answers 409
+`not-set-up`, and `GET /v1/setup` says `notSetUp`. It makes a one-time code,
+`XXXX-XXXX-XXXX-XXXX` (80 bits), keeps its hash in the store and writes it
+to `<store>.setup-code`, readable by `serendipd`'s user only. It's printed
+by `install.sh`, and logged only when the log is a terminal (RP-298).
+
+- Every setup call needs it, as `Authorization: Setup <code>`. The caller is
+  the private `setup` actor, which can call the setup routes and nothing
+  else; every try is audited.
+- Five wrong codes in a minute lock setup for everyone for 1, 2, 4, 8, then
+  15 minutes (RP-289).
+- It stops working once every required capability is ready (`installed`).
+
+An install that predates spec 033 (a store with a Project, a package or a
+paused restore, or a cluster with the administrator's Secret) is adopted
+as `done`: no wizard, nothing reinstalled. If the cluster can't be read on
+a new store's first start, that start goes ahead without waiting (RP-288).
+
+### 3. The wizard
+
+Open `http://localhost:8088/` and give the code. The console's `/setup`:
+
+1. **The machine:** the nodes, CPU, memory, disk and CNI found, the profile
+   recommended (`edge-1` for one machine) and what it doesn't have (no high
+   availability, no replicated storage, no VMs).
+2. **Start fresh, or restore** from a platform backup ("Recovering from a
+   lost machine", 2a).
+3. **Each required capability** with its recommended provider and why, and
+   the alternatives from the catalogue (`provider-model.md`, "The catalogue
+   and setup"): built ones can be chosen, planned ones are shown as "not
+   available in this version". The CNI and cluster are shown as found.
+4. **Optional packages** with their measured cost and whether they fit;
+   those recommended that fit start ticked (the fit: RP-290).
+5. **The first administrator:** a username (3–32 of `a-z 0-9 . _ -`) and a
+   password (12+ characters), or a generated one shown once
+   (`identity.md`, "The first administrator").
+6. **Review, then confirm.** Nothing is installed before confirm. The
+   progress shows each capability and package as it installs (`installing`;
+   RP-291).
+7. **Sign in, then finish.** At `installed` the code stops working; the
+   administrator signs in and goes on to `/setup/finish`: the cost currency
+   and Serendip's own backup (recommended; skipping it takes a second
+   click). **Finish** (`POST /v1/setup/finish`, Owner only) makes it
+   `done`. A setup nobody finishes is `done` 24 hours after `installed`.
+
+After setup, `GET /v1/setup` gives anyone the state and build
+(`version`, RP-294); a Reader at `/` also gets the record: the choices, and
+when and by whom it was confirmed, installed and finished.
+
+**From a terminal**, the same calls: `serendip setup options`, `review
+--file draft.json`, `confirm --file draft.json [--password-stdin]`,
+`progress`, with the code in `SERENDIP_SETUP_CODE` or `--code-file`
+(`docs/cli-and-mcp.md`, "Setting up a new install"). MCP reads the state
+only (`setup_get`): setup carries a password and the recovery kit.
+
+### Where to use it
+
+- **API:** `GET /v1/setup` (public), `GET /v1/setup/options`, `POST
+  /v1/setup/review`, `POST /v1/setup/confirm`, `GET /v1/setup/progress`, the
+  restore's three routes (setup code); `POST /v1/setup/finish` (an Owner).
+  Authorization: `authorization.md`, "Setup".
+- **CLI and MCP:** `serendip setup …`; MCP `setup_get`.
+- **Console:** `/setup` and `/setup/finish`.
+- **Without the script:** put `serendipd` and `helm` on a machine with a
+  cluster yourself (`GETTING-STARTED.md`), start it, and give the code
+  from `<store>.setup-code`. A restore through the wizard then needs a
+  person to start `serendipd` again after it exits with 75 (RP-299).
+
 ## Incident lifecycle
 
 ```
@@ -1301,12 +1439,14 @@ platform backup, see "Without a platform backup" at the end.
 
 ### 1. A new machine
 
-1. Make the new cluster as for a new install, on the same or other hardware
-   (`serendip-agent bootstrap`, `bootstrap-agent.md`). Its machines' names
+1. Make the new cluster as for a new install, on the same or other hardware.
+   The simplest is "Installing" above: one command installs K3s and a
+   `serendipd` that waits for setup, and prints the setup code. Otherwise
+   `serendip-agent bootstrap` (`bootstrap-agent.md`). Its machines' names
    and addresses may differ.
-2. Put `serendipd` on the machine, of the same version as the lost one or
-   newer, and `helm` on the `PATH`. For the wizard (2a below), start it: a new
-   install waits for setup. For the command (2b), don't start it, or stop it;
+2. Without `install.sh`, put `serendipd` on the machine, of the same version
+   as the lost one or newer, and `helm` on the `PATH`. For the wizard (2a
+   below), start it: a new install waits for setup. For the command (2b), don't start it, or stop it;
    one that started already is fine as long as it holds no Project.
 3. Copy the recovery kit to the machine, say `kit.txt`, readable by you only.
 4. **Make sure the lost machine stays off.** If it may come back, see "If the
@@ -1315,7 +1455,7 @@ platform backup, see "Without a platform backup" at the end.
 ### 2. The restore
 
 **2a. Through the setup wizard** (spec 033). Open the console's `/setup`,
-give the setup code from `serendipd`'s log (or `<store>.setup-code`), and
+give the setup code that `install.sh` printed (or `<store>.setup-code`), and
 choose "Restore from a platform backup". Give the recovery kit: the wizard
 shows the backups, the chosen one and, if it can't be restored here, why,
 with the same checks as the command below. It asks for the word `restore`,

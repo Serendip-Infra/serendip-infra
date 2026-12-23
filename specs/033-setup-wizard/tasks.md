@@ -782,6 +782,30 @@ copy of the store, then installed the release's `serendipd`
 - **Verify:** `docs-keeper` review finds nothing out of step; each RP number
   is unique; links resolve (`grep` for each path named).
 
+**Done as** (2026-12-24): `operations.md` "Installing" (the command and its
+download-then-read form, the checks, the six steps, the files laid out, the
+setup code, the wizard step by step, the CLI, "Where to use it"), and its
+recovery step 1 points to it. `README.md` gains "Install" and its status;
+`GETTING-STARTED.md` leads with the install, and the build-from-source path
+uses the setup code. `identity.md` "The first administrator",
+`authorization.md` "Setup" (the `setup` actor, the gate, Finish, the record,
+a route table), `provider-model.md` "The catalogue and setup",
+`deployment-profiles.md` "Choosing at setup", `bootstrap-agent.md` (what
+`install.sh` runs), pointers in `overview.md`, `capability-model.md` and the
+architecture README. `build-vs-adopt.md`: three Built rows (the wizard, its
+restore, which reverses spec 038's Rejected row, now marked, and the
+scripts) and six Rejected (GoReleaser, an installer binary, K3s's script
+alone, trusting localhost, setup over MCP, signing before GA). Risk register:
+the index lacked rows for RP-288 to RP-296 (added), RP-037's row now reads
+Closed as its entry does, and the plan's other risks are RP-297 (no
+signature), RP-298 (the code's file), RP-299 (the restart needs systemd) and
+RP-300 (the name set once); ADR 0033 cites them. `docs-keeper`: its four
+findings fixed (the code isn't in journald, "restored by" in identity and
+secrets, a sentence in `cli-and-mcp.md`, ADR 0032's pointer) and its missing
+pointers added. Checks: 300 index rows and 300 entries, no number twice;
+every repo path named exists (the two others are the machine's unit path
+and the release's `install.sh`).
+
 ## T021: Close
 
 - **Do:** `verification.md` with every criterion's result, reviews

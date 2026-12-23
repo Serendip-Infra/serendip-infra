@@ -12,7 +12,7 @@ console, CLI and MCP) and integrates everything else.
 - **Accepted risks and costs** of these choices live in
   `docs/risk-register.md`.
 
-Last updated: 2026-12-20.
+Last updated: 2026-12-24.
 
 ## Built (Serendip's own code)
 
@@ -72,6 +72,9 @@ Last updated: 2026-12-20.
 | OpenBao's certificate reload (`CertReloader`) | OpenBao 2.7 reads its certificate only at start and on `SIGHUP`, and cert-manager can't signal it; a check once a minute and a `SIGHUP` through `pods/exec` over the stdlib WebSocket | Spec 036 T001, T005; RP-206 |
 | Noticing values written past Serendip (KV v2 value versions) | OpenBao has no notification for KV writes; the version read replaces the existence check, so it costs no extra GET | Spec 036 plan decision 14, T010; RP-223, RP-224 |
 | Platform backup and `serendipd restore` (spec 038) | restic and its Jobs are adopted (ADR 0031); built: stopping and starting the Secrets and Identity services around the copy, the manifest, the recovery kit, the restore with its journal, and the review before anything runs. No tool knows which of our parts must agree with each other | Spec 038, ADR 0032 |
+| The setup wizard and its API (`/v1/setup*`, `SetupGate`, the setup code, `core/topology/fit.go`, `ui/src/screens/Setup.tsx`) | The first start is held back like spec 038's pause, and the options are the provider registry's data (`profiles/catalogue.json`); nothing upstream knows Serendip's capabilities, registry or audit. Azure's analogue is the portal's create flow over Resource Manager | Spec 033, ADR 0033 |
+| A restore from the console, API and CLI (the setup wizard's restore) | Reverses the Rejected row "A restore from the console or API": spec 038's restorer runs inside `serendipd` with the setup code, then `serendipd` exits 75 and restarts on the restored store. `serendipd restore` stays for a machine without a browser | Spec 033 T012, ADR 0033, RP-292 |
+| `install.sh` (one-command install) and `scripts/release-preview.sh` (preview releases) | POSIX `sh` scripts: checks, then the binaries, a pinned `helm`, `serendip-agent bootstrap` and a sandboxed systemd unit; the release script builds, sums, renders `install.sh` with the sums and uploads at a paced rate. K3s's own installer (`get.k3s.io`) and K3s's uninstallers are adopted under it | Spec 033 T015–T018, ADR 0033, RP-295 to RP-297 |
 
 ## Adopted (other projects, integrated)
 
@@ -122,7 +125,13 @@ Last updated: 2026-12-20.
 | Copying OpenBao's files while it's sealed, or while it runs | Stopping it for the copy | Both passed 20 of 20 copies, so the test can't tell a safe copy from a lucky one. Sealed, it keeps its files open, and upstream doesn't call that safe. The stop costs about 12 s | Spec 038 T001, ADR 0032 |
 | Backing up the cluster's own datastore (a K3s etcd or SQLite snapshot) with Serendip's state | Making the cluster again from Serendip's store, by ordinary reconciling | A datastore copy brings back the old machines' names and addresses and doesn't restore onto other hardware, and it holds the volumes' claims for storage that's gone. The cost: objects made in the cluster by hand are lost (RP-287) | Spec 038, open question 1 |
 | Backing up images built in the cluster | Building them again at the same commit after a restore | Images are large and the registry is the build package's; a Build at the recorded commit makes the same tag. The cost: a Build's time per image, and a lost repository leaves the app down (RP-276) | Spec 038, open question 4 |
-| A restore from the console or API | `serendipd restore` on the machine | There's no working install to call yet; spec 033's setup wizard can add it | Spec 038, ADR 0032 |
+| GoReleaser for preview releases | `scripts/release-preview.sh` | A plain script builds, sums and uploads the few files needed, with no new tool, and paces GitHub's writes (the account was flagged once for bulk writes). Revisit with versioned, signed releases after GA | Spec 033, ADR 0033 |
+| A separate installer binary | `install.sh`, POSIX `sh` | One more binary to build, ship and keep in step with `serendipd`; a script can be read before it runs (`--dry-run`) | Spec 033, ADR 0033 |
+| K3s's own install script as the only step | `install.sh`, which runs it through `serendip-agent bootstrap` | `serendipd`'s service, user, settings and `helm` would still be manual | Spec 033, ADR 0033 |
+| Trusting any caller on 127.0.0.1 to set up a new install | A one-time setup code in a file only `serendipd`'s user can read | Other local users and processes could set up the platform and choose its administrator | Spec 033, ADR 0033, RP-289 |
+| Setup over MCP | MCP reads setup's state only (`setup_get`) | Setup carries the administrator's password and the recovery kit, which never pass through a model | Spec 033 open question 1, ADR 0033 |
+| Signed downloads before GA | Checksums baked into `install.sh`, fetched over HTTPS | Signing comes with versioned releases after v1 GA (RP-297) | Spec 033, ADR 0033 |
+| A restore from the console or API | `serendipd restore` on the machine | There's no working install to call yet; spec 033's setup wizard can add it. **Reversed by spec 033** (Built, above) | Spec 038, ADR 0032 |
 | K8up, VolSync and Velero for volume backups | restic in Serendip's own Jobs | K8up ended `Complete` after skipping a folder it couldn't read, and keeps an operator (20.5 MiB). VolSync crash-loops without the snapshot CRDs, and is AGPL-3.0. Velero's file backup refuses `hostPath` volumes and shares one static key | Spec 032 T001, ADR 0031 |
 | Backstage (OpenChoreo's portal) | Our own console | Up to 2 GiB and hundreds of Node packages, and it would call OpenChoreo's API directly, bypassing Serendip's RBAC, approvals and audit | Spec 020 |
 | OpenChoreo's API (`openchoreo-api`) as Serendip's path | The Kubernetes API, directly | A new admin credential, a second authorization layer, and extra hops; it's closed to all pods (RP-018) | Spec 020 plan decision 3, ADR 0019 |

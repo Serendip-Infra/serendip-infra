@@ -57,7 +57,7 @@ purpose), **Closed** (fixed).
 | RP-034 | The console couldn't state a package's measured cost (stated since spec 022); follows reconnect; the Deploy tab lists every Deployment | Honesty, performance | Accepted (cost part closed, spec 022) | Spec 020 T012 |
 | RP-035 | The first deploy into a new Environment takes about 70 s to serve | Performance | Accepted | Spec 020 T014 |
 | RP-036 | Right after a restart, Applications, Components and Deployments read not-ready for a few seconds | Honesty, noise | Accepted | Spec 020 T015 |
-| RP-037 | Only the builds package declares its resource requirements in code (spec 022); older providers don't | Honesty, documentation | Mitigated (spec 022) | Spec 020 T016 review |
+| RP-037 | Only the builds package declares its resource requirements in code (spec 022); older providers don't | Honesty, documentation | Closed (spec 033 T005) | Spec 020 T016 review |
 | RP-038 | Build steps run privileged, without user namespaces | Security | Open | Spec 022 T001 |
 | RP-039 | The workflow plane's Argo CRDs outlive its removal (the per-run download ended in T013) | Footprint, network | Decided | Spec 022 T001 |
 | RP-040 | A repository's own contents can't be checked before its build | Security | Open | Spec 022 T002 |
@@ -308,6 +308,19 @@ purpose), **Closed** (fixed).
 | RP-285 | What was removed after a platform backup comes back with it | Security | Accepted | Spec 038 T017, 2026-12-22 |
 | RP-286 | Versions are compared by store schema and backup format, with no release numbers | Compatibility | Accepted | Spec 038 T017, 2026-12-22 |
 | RP-287 | A platform backup leaves out the cluster's datastore and the machine's own files | Completeness | Accepted | Spec 038 T017, 2026-12-22 |
+| RP-288 | A new install whose cluster can't be read starts once without waiting for setup | Safety | Accepted | Spec 033 T006, 2026-12-22 |
+| RP-289 | Anyone who can reach a new install can keep its setup locked | Availability | Accepted | Spec 033 T007, 2026-12-22 |
+| RP-290 | Setup's fit is an estimate from one laptop's idle figures | Performance | Accepted | Spec 033 T009, 2026-12-23 |
+| RP-291 | Setup's progress is public while installing | Security | Accepted | Spec 033 T010, 2026-12-23 |
+| RP-292 | The wizard's restore moves the store under a running serendipd | Reliability, security | Accepted | Spec 033 T012, 2026-12-23 |
+| RP-293 | The console keeps the setup code in sessionStorage | Security | Accepted | Spec 033 T014, 2026-12-23 |
+| RP-294 | GET /v1/setup tells anyone which build answers | Security | Accepted | Spec 033 T015, 2026-12-23 |
+| RP-295 | serendipd reads a copy of K3s's kubeconfig, taken at each start | Operational | Accepted | Spec 033 T016, 2026-12-23 |
+| RP-296 | serendipd's unit is sandboxed: a write outside its folders fails | Operational | Accepted | Spec 033 T016, 2026-12-23 |
+| RP-297 | The one-command install trusts GitHub's HTTPS and the repo's owners, with no signature | Security (supply chain) | Accepted | Spec 033 plan, T020, 2026-12-24 |
+| RP-298 | Root or serendipd's user can set up a new install with the code's file | Security | Accepted | Spec 033 plan, T020, 2026-12-24 |
+| RP-299 | A restore through the wizard needs systemd, or a person, to start serendipd again | Availability | Accepted | Spec 033 plan, T020, 2026-12-24 |
+| RP-300 | The first administrator's name is set once, at ThunderID's first install | Behaviour | Accepted | Spec 033 plan, T020, 2026-12-24 |
 
 ---
 
@@ -7208,3 +7221,73 @@ The text below is the T013 record.
 - **Revisit:** when a setting points outside them (add the path to
   `ReadWritePaths` in `install/serendipd.service`), or live in T017 if a
   write fails.
+
+## RP-297 — The one-command install trusts GitHub's HTTPS and the repo's owners, with no signature
+
+- **Kind:** security (supply chain). **Status:** Accepted, 2026-12-24 (spec
+  033 plan "Risks", ADR 0033).
+- **What:** `curl -fsSL …/releases/latest/download/install.sh | sudo sh` runs
+  a script as root that is fetched over HTTPS from the org repo's releases.
+  The script carries each download's SHA-256, so a changed binary is
+  refused, but the script itself is the root of trust: whoever can publish
+  a release on the repo (its owners, or a stolen token) can change what
+  every new install runs. Preview releases have no signature, no version
+  number and no changelog. `SERENDIP_DOWNLOAD_BASE` changes where files come
+  from, never what they must hash to.
+- **Why accepted:** it's the usual pattern for self-hosted installers (K3s,
+  Helm, Docker), and the script can be downloaded, read and run with
+  `--dry-run` first (README, `operations.md` "Installing"). Signing comes
+  with versioned releases, decided for after v1 GA (2026-11-14).
+- **Revisit:** at v1 GA (signed, versioned releases; ADR 0033 "Revisit"), or
+  if the repo gains more people who can publish releases.
+
+## RP-298 — Root or serendipd's user can set up a new install with the code's file
+
+- **Kind:** security. **Status:** Accepted, 2026-12-24 (spec 033 plan
+  "Risks", ADR 0033).
+- **What:** until setup is `installed`, the setup code is in
+  `<store>.setup-code` (0600, `serendipd`'s user), and `install.sh` prints it
+  to the terminal that ran it, so it stays in that terminal's scrollback.
+  `serendipd` logs it only when its log is a terminal, never to journald.
+  Anyone who is root, runs as `serendipd`'s user, or saw that terminal can
+  set up the platform and choose its administrator, or restore a backup
+  onto it (with the kit).
+- **Why accepted:** it's the same custody tier as OpenBao's key file and the
+  admin kubeconfig on the same machine: root there owns the platform
+  anyway. The window ends when every required capability is ready.
+- **Revisit:** if `serendipd` ever runs where root on its machine isn't the
+  platform's owner (a shared host), or with the zero-touch installer.
+
+## RP-299 — A restore through the wizard needs systemd, or a person, to start serendipd again
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-24 (spec 033 plan
+  "Risks", ADR 0033).
+- **What:** a restore through the wizard ends with `serendipd` exiting with
+  code 75 so a new process reads the restored store and settings (RP-292).
+  `install.sh`'s unit restarts it (`Restart=on-failure`, 5 s). Started any
+  other way (by hand, `scripts/dev-up.ps1`, a container without a
+  supervisor), nothing starts it again, and the console loses the API
+  until a person does; the wizard and `operations.md` say so.
+- **Why accepted:** `serendipd`'s settings come from its environment, which
+  only a new process reads; a restart inside the process was rejected
+  (ADR 0033). The supported install is the systemd one.
+- **Revisit:** if a supported install runs without a supervisor (a container
+  image), then give it a restart policy there.
+
+## RP-300 — The first administrator's name is set once, at ThunderID's first install
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 033 plan
+  "Risks", T001, T008).
+- **What:** the chosen username reaches ThunderID as one chart value,
+  `setup.admin.username`, which ThunderID imports on its first install only.
+  Changing it later in the store or the chart does nothing to the account,
+  and `serendipd`'s management sign-in, the directory and the redirect
+  URIs, which read the name from the setup record, would then disagree with
+  ThunderID. Setup is the only place that sets it; a restore brings back
+  ThunderID's own data and the record together. Installs from before spec
+  033 keep `admin`.
+- **Why accepted:** renaming the bootstrap account isn't a feature, and its
+  subject is fixed (`AdminSubject`), so role assignments never depend on the
+  name. Other people are added in ThunderID as before.
+- **Revisit:** with Serendip-level user management, or if renaming the first
+  administrator is asked for.
