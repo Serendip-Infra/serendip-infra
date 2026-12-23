@@ -899,6 +899,7 @@ var excluded = func() map[string]Exclusion {
 	)
 	const (
 		setupCLILater    = "the setup commands (serendip setup …) come with spec 033 T013; the console and the API carry it until then"
+		setupKitNoModel  = "it needs the setup code and the recovery kit, which opens every Secret in the backups: neither passes through a model (spec 033)"
 		setupCodeNoModel = "it needs the setup code, which never passes through a model (spec 033); an assistant reads the state with setup_get"
 	)
 	e := map[string]Exclusion{
@@ -938,12 +939,15 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/platform/restore/resume": {MCP: "only a person reviews a restore and resumes (spec 038)"},
 		// The CLI's setup commands send the code in place of a token (spec
 		// 033 T013); until then the console and the API carry these.
-		"GET /v1/setup/options":  {CLI: setupCLILater, MCP: setupCodeNoModel},
-		"POST /v1/setup/review":  {CLI: setupCLILater, MCP: setupCodeNoModel},
-		"POST /v1/setup/confirm": {CLI: setupCLILater, MCP: setupCodeNoModel},
-		"GET /v1/setup/progress": {CLI: setupCLILater, MCP: setupCodeNoModel},
-		"GET /v1/setup":          {CLI: setupCLILater, MCP: "setup_get reads it, from spec 033 T013"},
-		"POST /v1/setup/finish":  {CLI: setupCLILater, MCP: "an assistant reads setup (setup_get) and doesn't end it: a person finishes setting up, or it ends on its own after 24 h"},
+		"GET /v1/setup/options":       {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"POST /v1/setup/review":       {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"POST /v1/setup/confirm":      {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"GET /v1/setup/progress":      {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"GET /v1/setup":               {CLI: setupCLILater, MCP: "setup_get reads it, from spec 033 T013"},
+		"POST /v1/setup/restore/look": {CLI: setupCLILater, MCP: setupKitNoModel},
+		"POST /v1/setup/restore":      {CLI: setupCLILater, MCP: setupKitNoModel},
+		"GET /v1/setup/restore":       {CLI: setupCLILater, MCP: setupCodeNoModel},
+		"POST /v1/setup/finish":       {CLI: setupCLILater, MCP: "an assistant reads setup (setup_get) and doesn't end it: a person finishes setting up, or it ends on its own after 24 h"},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

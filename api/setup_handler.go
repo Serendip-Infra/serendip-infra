@@ -96,7 +96,9 @@ type setupHandler struct {
 	instances  store.Store[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus]
 	firstAdmin identity.FirstAdmin
 	registry   *provider.Registry
-	now        func() time.Time
+	// restorer runs the wizard's restore; nil answers 503.
+	restorer SetupRestorer
+	now      func() time.Time
 	// mu is held through confirm and finish, so each sees the other's state.
 	mu sync.Mutex
 }
@@ -105,7 +107,7 @@ type setupHandler struct {
 // registerAPI gives it.
 func newSetupHandler(db *sql.DB, registry *provider.Registry, o serverOptions) *setupHandler {
 	return &setupHandler{codes: o.setup, sources: o.setupSources, packages: o.packages, db: db, gate: o.setupGate,
-		firstAdmin: o.firstAdmin, registry: registry, now: time.Now}
+		firstAdmin: o.firstAdmin, registry: registry, restorer: o.setupRestorer, now: time.Now}
 }
 
 func (h *setupHandler) Register(mux Mux) {
@@ -116,6 +118,9 @@ func (h *setupHandler) Register(mux Mux) {
 	mux.HandleFunc("GET /v1/setup/progress", h.progressDetail)
 	mux.HandleFunc("GET /v1/setup", h.signedInState)
 	mux.HandleFunc("POST /v1/setup/finish", h.finish)
+	mux.HandleFunc("POST /v1/setup/restore/look", h.restoreLook)
+	mux.HandleFunc("POST /v1/setup/restore", h.restoreStart)
+	mux.HandleFunc("GET /v1/setup/restore", h.restoreProgress)
 }
 
 // stateHandler is GET /v1/setup: a request with a bearer token, or the

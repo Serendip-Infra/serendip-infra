@@ -49,6 +49,8 @@ var pausedReads = map[string]bool{
 	"POST /v1/secrets/{id}/telegramchats": true,
 	// Setup's review checks a draft and writes nothing (spec 033).
 	"POST /v1/setup/review": true,
+	// The restore's look reads the vault and writes nothing (spec 033).
+	"POST /v1/setup/restore/look": true,
 	// The review.
 	"POST /v1/platform/restore/approvals/{id}/cancel": true,
 	"POST /v1/platform/restore/resume":                true,

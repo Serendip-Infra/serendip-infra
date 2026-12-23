@@ -301,6 +301,8 @@ type serverOptions struct {
 	setupSources SetupSources
 	// firstAdmin is confirm's first administrator (spec 033).
 	firstAdmin identity.FirstAdmin
+	// setupRestorer is the wizard's restore (spec 033 T012).
+	setupRestorer SetupRestorer
 	// setupH is the one setup handler, built in NewServer.
 	setupH *setupHandler
 	// policy is a shared policy engine (WithPolicyEngine); nil makes one.

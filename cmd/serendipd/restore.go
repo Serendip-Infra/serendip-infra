@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -146,6 +147,37 @@ type restorer struct {
 	// afterStep, for tests, runs once a step's work is done and before
 	// the journal records it, as a restore killed there would stop.
 	afterStep func(step string) error
+	// stepped, when set, is told as each journal step starts (stepRunning),
+	// is found done before (stepDoneBefore), ends (stepDone) or fails
+	// (stepFailed): the wizard's progress (spec 033 plan decision 10). What
+	// the restore prints goes to out either way.
+	stepped func(step, status string)
+	// actor names who restores in the store's audit rows: the person at
+	// the machine (restoreActor), or the setup code's holder.
+	actor string
+	// settingsFile, when set, is serendipd's own settings file
+	// (SERENDIP_SETTINGS_FILE): the backup's settings are merged into it.
+	// Otherwise they're written beside the store for a person to use.
+	settingsFile string
+
+	// found are the platform backups the look found, newest first, and
+	// refusals why refuse refused: what the wizard's look shows.
+	found    []reconcile.FoundPlatformBackup
+	refusals []string
+}
+
+// What stepped is told of a step.
+const (
+	stepRunning    = "running"
+	stepDoneBefore = "doneBefore"
+	stepDone       = "done"
+	stepFailed     = "failed"
+)
+
+func (r *restorer) step(step, status string) {
+	if r.stepped != nil {
+		r.stepped(step, status)
+	}
 }
 
 // testAfterStep is restorer.afterStep for a whole run. It's nil but in a
@@ -153,7 +185,8 @@ type restorer struct {
 var testAfterStep func(step string) error
 
 // errRestoreRefused: the restore was refused before anything was written.
-var errRestoreRefused = errors.New("restore refused")
+// It's the API's, so the wizard answers it as a refusal too.
+var errRestoreRefused = api.ErrRestoreRefused
 
 // run is the restore, from the look to the store moved into place. Its
 // error never holds the kit's keys, whatever the vault answered.
@@ -162,38 +195,8 @@ func (r *restorer) run(ctx context.Context) error {
 }
 
 func (r *restorer) restore(ctx context.Context) error {
-	j, err := readJournal(r.dbPath)
-	if err != nil {
-		return err
-	}
-	if j != nil && j.FinishedAt != nil {
-		done, err := r.finishedHere(ctx, j)
-		if err != nil || done {
-			return err
-		}
-		j = nil // kept under another name: this is a new restore
-	}
-	if j != nil {
-		if j.Install != r.kit.Install {
-			return fmt.Errorf("%w: the unfinished restore here is of install %s's backup, and the kit is install %s's", errRestoreRefused, j.Install, r.kit.Install)
-		}
-		if r.backup != "" && r.backup != j.Backup {
-			return fmt.Errorf("%w: the unfinished restore here is of backup %s: run it again with that one", errRestoreRefused, j.Backup)
-		}
-		r.backup = j.Backup
-		fmt.Fprintf(r.out, "A restore of backup %s is unfinished here: it goes on from where it stopped.\n\n", j.Backup)
-	}
-
-	// 1. Look.
-	b, err := r.look(ctx)
-	if err != nil {
-		if j != nil {
-			return fmt.Errorf("%w (the unfinished restore here can't go on without its backup: remove %s and what it lists, and %s, which holds the backup's keys, to start over)", err, journalPath(r.dbPath), r.stagingDir(j.Backup))
-		}
-		return err
-	}
-	// 2. Refuse.
-	if err := r.refuse(ctx, b, j); err != nil {
+	b, j, done, err := r.begin(ctx, true)
+	if err != nil || done {
 		return err
 	}
 	// 3. Ask.
@@ -207,6 +210,56 @@ func (r *restorer) restore(ctx context.Context) error {
 			return fmt.Errorf("%w: not confirmed; nothing was written", errRestoreRefused)
 		}
 	}
+	return r.apply(ctx, b, j)
+}
+
+// begin reads the journal, then looks (1) and refuses (2): nothing is
+// written but, when write is set, a finished journal of another restore,
+// which is kept under another name. done says the restore asked for is
+// finished here already. Without write, a finished journal is passed over:
+// the look of the wizard writes nothing.
+func (r *restorer) begin(ctx context.Context, write bool) (b reconcile.FoundPlatformBackup, j *restoreJournal, done bool, err error) {
+	j, err = readJournal(r.dbPath)
+	if err != nil {
+		return b, nil, false, err
+	}
+	if j != nil && j.FinishedAt != nil {
+		if !write {
+			j = nil
+		} else {
+			done, err := r.finishedHere(ctx, j)
+			if err != nil || done {
+				return b, nil, done, err
+			}
+			j = nil // kept under another name: this is a new restore
+		}
+	}
+	if j != nil {
+		if j.Install != r.kit.Install {
+			return b, j, false, fmt.Errorf("%w: the unfinished restore here is of install %s's backup, and the kit is install %s's", errRestoreRefused, j.Install, r.kit.Install)
+		}
+		if r.backup != "" && r.backup != j.Backup {
+			return b, j, false, fmt.Errorf("%w: the unfinished restore here is of backup %s: run it again with that one", errRestoreRefused, j.Backup)
+		}
+		r.backup = j.Backup
+		fmt.Fprintf(r.out, "A restore of backup %s is unfinished here: it goes on from where it stopped.\n\n", j.Backup)
+	}
+
+	// 1. Look.
+	b, err = r.look(ctx)
+	if err != nil {
+		if j != nil {
+			return b, j, false, fmt.Errorf("%w (the unfinished restore here can't go on without its backup: remove %s and what it lists, and %s, which holds the backup's keys, to start over)", err, journalPath(r.dbPath), r.stagingDir(j.Backup))
+		}
+		return b, j, false, err
+	}
+	// 2. Refuse.
+	return b, j, false, r.refuse(ctx, b, j)
+}
+
+// apply runs the journal's steps (4 to 8b) from the first not done, and
+// marks the restore finished: confirmed, and after begin.
+func (r *restorer) apply(ctx context.Context, b reconcile.FoundPlatformBackup, j *restoreJournal) error {
 	if j == nil {
 		j = &restoreJournal{Backup: b.ID, Install: r.kit.Install, StartedAt: r.now().UTC(), Done: map[string]time.Time{}}
 		if err := r.saveJournal(j); err != nil {
@@ -224,25 +277,32 @@ func (r *restorer) restore(ctx context.Context) error {
 	for n, step := range restoreSteps {
 		if _, done := j.Done[step]; done {
 			fmt.Fprintf(r.out, "%s. %s: done before\n", stepNumbers[n], stepTitle(step))
+			r.step(step, stepDoneBefore)
 			continue
 		}
 		fmt.Fprintf(r.out, "%s. %s ...\n", stepNumbers[n], stepTitle(step))
+		r.step(step, stepRunning)
 		do, ok := steps[step]
 		if !ok {
+			r.step(step, stepFailed)
 			return fmt.Errorf("the restore has no %s step", step)
 		}
 		if err := do(ctx, b, j); err != nil {
+			r.step(step, stepFailed)
 			return fmt.Errorf("%s: %w (run the restore again to go on from this step)", stepTitle(step), err)
 		}
 		if r.afterStep != nil {
 			if err := r.afterStep(step); err != nil {
+				r.step(step, stepFailed)
 				return err
 			}
 		}
 		j.Done[step] = r.now().UTC()
 		if err := r.saveJournal(j); err != nil {
+			r.step(step, stepFailed)
 			return err
 		}
+		r.step(step, stepDone)
 	}
 	// It held the backup's keys and passwords, which are in place now:
 	// gone before the restore counts as finished, so no run leaves it.
@@ -256,7 +316,11 @@ func (r *restorer) restore(ctx context.Context) error {
 	}
 	fmt.Fprintf(r.out, "\nRestored platform backup %s as install %s.\n", b.ID, j.NewInstall)
 	fmt.Fprintln(r.out, "Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.")
-	fmt.Fprintf(r.out, "Next: set serendipd's settings (see %s), start serendipd, sign in, and review the restore.\n", r.settingsPath())
+	if r.settingsFile != "" {
+		fmt.Fprintf(r.out, "Next: start serendipd again (its settings are in %s), sign in, and review the restore.\n", r.settingsFile)
+	} else {
+		fmt.Fprintf(r.out, "Next: set serendipd's settings (see %s), start serendipd, sign in, and review the restore.\n", r.settingsPath())
+	}
 	return nil
 }
 
@@ -357,6 +421,7 @@ func (r *restorer) look(ctx context.Context) (reconcile.FoundPlatformBackup, err
 	if err != nil {
 		return reconcile.FoundPlatformBackup{}, fmt.Errorf("%w: the vault's platform backups can't be listed: %w", errRestoreRefused, err)
 	}
+	r.found = found
 	if len(found) == 0 {
 		return reconcile.FoundPlatformBackup{}, fmt.Errorf("%w: the vault holds no whole platform backup of install %s", errRestoreRefused, r.kit.Install)
 	}
@@ -450,6 +515,7 @@ func (r *restorer) refuse(ctx context.Context, b reconcile.FoundPlatformBackup, 
 	} else if mark != "" && mark != r.kit.Install && (j == nil || mark != j.NewInstall) {
 		why = append(why, fmt.Sprintf("install %s has the vault's mark now, not install %s: another restore took it over", mark, r.kit.Install))
 	}
+	r.refusals = why
 	if len(why) > 0 {
 		return fmt.Errorf("%w; nothing was written:\n  - %s", errRestoreRefused, strings.Join(why, "\n  - "))
 	}
@@ -751,7 +817,11 @@ func (r *restorer) prepareStore(ctx context.Context, b reconcile.FoundPlatformBa
 	if err != nil {
 		return err
 	}
-	ctx = audit.WithInterface(audit.WithActor(ctx, restoreActor()), restoreInterface)
+	actor := r.actor
+	if actor == "" {
+		actor = restoreActor()
+	}
+	ctx = audit.WithInterface(audit.WithActor(ctx, actor), restoreInterface)
 	prep, err := sqlite.PrepareRestoredStore(ctx, r.stagedStore(b.ID), sqlite.RestoredBackup{
 		Restore: resource.PlatformRestore{RecoveryPoint: b.ID, BackupAt: m.CopiedAt, FromInstall: r.kit.Install, RestoredAt: r.now().UTC()},
 		Parts:   parts, Versions: m.Versions, Releases: releases,
@@ -915,10 +985,23 @@ func (r *restorer) writeSettings(b reconcile.FoundPlatformBackup) error {
 			differ = append(differ, name+": set here, not in the backup")
 		}
 	}
-	if err := writeFileSynced(r.settingsPath(), f.Bytes(), 0o600); err != nil {
-		return err
+	if r.settingsFile != "" {
+		header := fmt.Sprintf("# From platform backup %s (made %s), not set in this file before the restore:\n", b.ID, b.About.CopiedAt.UTC().Format(time.RFC3339))
+		keptAs, err := mergeSettingsFile(r.settingsFile, settings, header)
+		if err != nil {
+			return fmt.Errorf("merge the backup's settings into %s: %w", r.settingsFile, err)
+		}
+		fmt.Fprintf(r.out, "   the backup's settings are merged into %s, this machine's paths and addresses kept", r.settingsFile)
+		if keptAs != "" {
+			fmt.Fprintf(r.out, " (the file as it was is %s)", keptAs)
+		}
+		fmt.Fprintln(r.out)
+	} else {
+		if err := writeFileSynced(r.settingsPath(), f.Bytes(), 0o600); err != nil {
+			return err
+		}
+		fmt.Fprintf(r.out, "   the backup's settings are in %s\n", r.settingsPath())
 	}
-	fmt.Fprintf(r.out, "   the backup's settings are in %s\n", r.settingsPath())
 	for _, d := range differ {
 		fmt.Fprintf(r.out, "     %s\n", d)
 	}
@@ -1043,6 +1126,7 @@ func runRestore(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		dbPath: *dbPath, credentialsPath: *credentials, backup: *backup, yes: *yes,
 		in: bufio.NewReader(stdin), out: stdout, now: time.Now, environ: os.Environ,
 		stoppedWait: 3 * time.Minute, poll: time.Second, hereSchema: schema, afterStep: testAfterStep,
+		settingsFile: os.Getenv(settingsFileEnv),
 	}
 	return r.run(ctx)
 }

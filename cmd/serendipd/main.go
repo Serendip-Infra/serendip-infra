@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	// Backup schedules name time zones, which Windows and slim images
@@ -71,6 +72,9 @@ func main() {
 	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "serendipd:", err)
+		if errors.Is(err, errRestartAfterRestore) {
+			os.Exit(exitRestartAfterRestore)
+		}
 		os.Exit(1)
 	}
 }
@@ -100,9 +104,8 @@ func run() error {
 		return err
 	}
 	defer unlock()
-	if err := checkNoUnfinishedRestore(dbPath); err != nil {
-		return err
-	}
+	// A restore cut short no longer stops serendipd while the install waits
+	// for setup (spec 033): restoreAtStart, below, makes it restoring.
 
 	db, err := sqlite.Open(ctx, dbPath)
 	if err != nil {
@@ -188,6 +191,10 @@ func run() error {
 	}
 	setupState, err := decideSetup(ctx, db, hasAdmin)
 	if err != nil {
+		return err
+	}
+	// A restore through the wizard, cut short, waits for the kit again.
+	if setupState, err = restoreAtStart(ctx, db, setupState, dbPath, kube != nil); err != nil {
 		return err
 	}
 	setupState, setupCode, err := ensureSetupCode(ctx, db, setupState, setupCodePath(dbPath))
@@ -333,9 +340,28 @@ func run() error {
 		return err
 	}
 	serverOpts = append(serverOpts, api.WithSetupSources(sources))
+	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
+	// store is in place, and serendipd then stops to start on it.
+	var wizardRestored <-chan struct{}
 	if kube != nil {
 		serverOpts = append(serverOpts, api.WithFirstAdmin(kube.firstAdmin))
+		wr, err := newWizardRestore(ctx, db, setup, dbPath, os.Getenv("SERENDIP_KUBECONFIG"),
+			envOr("SERENDIP_OPENBAO_CREDENTIALS_PATH", defaultOpenBaoCredentialsPath))
+		if err != nil {
+			return err
+		}
+		serverOpts = append(serverOpts, api.WithSetupRestorer(wr))
+		wizardRestored = wr.restored
 	}
+	var restartAfterRestore atomic.Bool
+	go func() {
+		select {
+		case <-wizardRestored:
+			restartAfterRestore.Store(true)
+			stop()
+		case <-ctx.Done():
+		}
+	}()
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr
@@ -486,6 +512,9 @@ func run() error {
 			return fmt.Errorf("shutdown: %w", err)
 		}
 		log.Print("serendipd: shut down cleanly")
+		if restartAfterRestore.Load() {
+			return errRestartAfterRestore
+		}
 		return nil
 	case err := <-errCh:
 		stop()

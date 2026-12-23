@@ -350,6 +350,49 @@ any caller are setup's: confirm's two rows as `setup`, then the move to
   refusals through the API (criterion 13); the merge keeps machine lines;
   the kit is never in a log (grep the test's captured log). Live in T017.
 
+**Done as** (2026-12-23): the restorer is split, not rewritten: `begin` (the
+journal, 1. look, 2. refuse; with `write` off it renames no finished
+journal) and `apply` (4 to 8b, and finished), with `restore` asking between
+them as before. It takes a `stepped` hook (running, doneBefore, done,
+failed), the audit `actor` (the setup code's holder through the wizard,
+`restoreActor()` for the command), and `settingsFile`; it keeps the backups
+found and the refusal reasons for the wizard's look. `errRestoreRefused` is
+`api.ErrRestoreRefused`. `api/setup_restore.go`: `POST /v1/setup/restore/look`
+(writes nothing; in `pausedReads`), `POST /v1/setup/restore` (the word
+`restore`, 202, refusals and a running restore 409), `GET /v1/setup/restore`;
+all `setupOnly`, only in `notSetUp` or `restoring` (409 otherwise), a query
+string refused, a bad kit a 400 naming the field, 503 without a cluster.
+`cmd/serendipd/setuprestore.go`: `wizardRestore` checks synchronously (a
+refusal changes nothing), records `restoring` (audited as `setup`), runs the
+steps in the background on serendipd's context, turns printed lines into
+each step's lines, and on success closes `restored`: `run` shuts down and
+`main` exits 75. A failure before the journal goes back to `notSetUp`; after
+it stays `restoring`, and the kit given again goes on. At start,
+`restoreAtStart` replaces the fatal check: an unfinished journal makes a
+`notSetUp` install `restoring`; `restoring` without a journal goes back to
+`notSetUp`; on any other install (or without a cluster) the old refusal
+stands. A restore cut short after its store was moved in is finished at start
+without the kit (`finishMovedRestore`). `settingsfile.go`: with
+`SERENDIP_SETTINGS_FILE`, both forms merge the backup's settings into it
+(machine lines kept, others take the backup's value, missing ones appended,
+a machine's commented out; idempotent; the old file kept as
+`.before-restore`, mode kept); otherwise `restored-settings.env` as before.
+`operations.md` recovery steps 2 (2a wizard, 2b command) and 3. RP-292 (the
+move under an open store, the settings file). CLI/MCP: the three routes are
+`setupCLILater` for T013 (look and start never through a model).
+Tests: the existing restore tests pass unchanged; `setuprestore_test.go`
+(whole, refusals through the wizard with nothing written and the state
+unchanged, cut short then a restart then the kit again, busy,
+`restoreAtStart`'s table, the kit's keys never in the captured log, no WAL
+file moved in); `settingsfile_test.go`; `api/spec033_restore_test.go`
+(routes, refusals, states, no kit in the log). `-race` clean.
+Carried: **T013** `serendip setup restore …` and the three exclusions;
+**T014** the restore pages (look, word, steps, cut short); **T016**
+`install.sh` sets `SERENDIP_SETTINGS_FILE`, keeps `/etc/serendip` writable
+by serendipd's user (atomic replace), and `Restart=on-failure` covers 75;
+**T017** live: the move under the open store on Linux, exit 75 and the
+paused start.
+
 ## T013: The CLI and MCP operations
 
 - **Do:** plan decision 11.

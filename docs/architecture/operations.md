@@ -1281,8 +1281,11 @@ only after a newer good one.
 - **Console:** Platform › "Serendip's own backup" (`/platform/backup`), one backup's
   page, and, after a restore, the paused banner and the review
   (`/platform/restore`).
-- **The restore itself** is `serendipd restore`, on the machine, with no API
-  form until spec 033 (ADR 0032).
+- **The restore itself** runs through the setup wizard (spec 033: `POST
+  /v1/setup/restore/look`, `POST /v1/setup/restore`, `GET
+  /v1/setup/restore`, with the setup code) on a new install, or as
+  `serendipd restore`, on the machine with `serendipd` stopped (ADR 0032, as
+  amended).
 
 ## Recovering from a lost machine (specs 032 and 038)
 
@@ -1302,15 +1305,37 @@ platform backup, see "Without a platform backup" at the end.
    (`serendip-agent bootstrap`, `bootstrap-agent.md`). Its machines' names
    and addresses may differ.
 2. Put `serendipd` on the machine, of the same version as the lost one or
-   newer, and `helm` on the `PATH`. **Don't start `serendipd`.** If it has
-   started already, that's fine as long as it holds no Project; stop it.
+   newer, and `helm` on the `PATH`. For the wizard (2a below), start it: a new
+   install waits for setup. For the command (2b), don't start it, or stop it;
+   one that started already is fine as long as it holds no Project.
 3. Copy the recovery kit to the machine, say `kit.txt`, readable by you only.
 4. **Make sure the lost machine stays off.** If it may come back, see "If the
    old machine comes back".
 
 ### 2. The restore
 
-Run it as the user `serendipd` runs as, with the new cluster's kubeconfig
+**2a. Through the setup wizard** (spec 033). Open the console's `/setup`,
+give the setup code from `serendipd`'s log (or `<store>.setup-code`), and
+choose "Restore from a platform backup". Give the recovery kit: the wizard
+shows the backups, the chosen one and, if it can't be restored here, why,
+with the same checks as the command below. It asks for the word `restore`,
+then shows the six steps as they run. The setup state is `restoring` until it
+ends. Through the API: `POST /v1/setup/restore/look` with `{"kit": "<the
+kit's text>"}` writes nothing; `POST /v1/setup/restore` with `{"kit": …,
+"backup": "<id; leave out for the newest>", "confirm": "restore"}` starts it
+(202); `GET /v1/setup/restore` gives the steps. The kit goes in the body only
+(a query string is refused), is kept in memory for the restore only, and is
+never logged.
+
+- **When it ends,** the store is in place under the running `serendipd`,
+  which logs why and exits with code 75. An install made by `install.sh`
+  restarts on its own; started any other way, start `serendipd` again. It
+  starts paused (step 3, item 4 on).
+- **Cut short?** `serendipd` starts anyway, with the setup state
+  `restoring`: the wizard says a restore was cut short and asks for the kit
+  to go on from the step it reached.
+
+**2b. On the machine, with `serendipd` stopped.** Run it as the user `serendipd` runs as, with the new cluster's kubeconfig
 (on K3s, a copy of `/etc/rancher/k3s/k3s.yaml` readable by that user), its
 store's path and the Secrets service's keys' path (the defaults are `serendip.db` in the current
 folder and `/var/lib/serendip/secrets/openbao-init.json`, or
@@ -1341,13 +1366,26 @@ serendipd restore --kit kit.txt \
    **move the store into place, last.**
 
 - **Cut short?** Run the same command again: it goes on from the step it
-  reached (a journal, `<store>.restore.json`). `serendipd` refuses to start
-  while it's unfinished. What was there before is moved aside, never deleted.
-- **When it ends** it prints the new install's ID, and writes the backup's
-  `serendipd` settings to `restored-settings.env` beside the store, with how
-  they differ from this machine's.
+  reached (a journal, `<store>.restore.json`). While it's unfinished,
+  `serendipd` starts only on an install that waits for setup (the wizard then
+  goes on with it), and refuses to start on any other. What was there before
+  is moved aside, never deleted.
+- **When it ends** it prints the new install's ID and puts the backup's
+  `serendipd` settings in place (step 3), saying by name how they differ
+  from this machine's.
 
 ### 3. Settings, then the start
+
+Both forms of the restore handle the backup's settings the same way:
+
+- **With `SERENDIP_SETTINGS_FILE` set** (an install made by `install.sh`
+  sets it to `/etc/serendip/serendipd.env`), the backup's settings are
+  merged into that file: lines for settings that belong to a machine (below)
+  keep this machine's values, every other line the backup sets takes the
+  backup's value, and the backup's settings the file didn't have are added
+  at its end (a machine's commented out). The file as it was is kept as
+  `<file>.before-restore`. Only item 2 below is left before the start.
+- **Otherwise** they're written to `restored-settings.env` beside the store:
 
 1. Open `restored-settings.env`. It holds secrets: keep it private. Settings
    that belong to a machine (`…_PATH`, `…_ADDR`, `…_HOST`, `…_KUBECONFIG`,

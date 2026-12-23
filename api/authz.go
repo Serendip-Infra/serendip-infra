@@ -408,6 +408,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, platformBackupRoutes())
 	maps.Copy(t, platformRestoreRoutes())
 	maps.Copy(t, setupRoutes())
+	maps.Copy(t, setupRestoreRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]

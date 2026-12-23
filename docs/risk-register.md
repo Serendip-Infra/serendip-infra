@@ -7106,3 +7106,30 @@ The text below is the T013 record.
   it.
 - **Revisit:** if a reason ever carries backend text, or the progress is
   shown after `installed`.
+
+## RP-292 — The wizard's restore moves the store under a running serendipd
+
+- **Kind:** reliability, security. **Status:** Accepted, 2026-12-23 (spec 033
+  T012, plan decision 10).
+- **What:** the restore through the wizard runs inside `serendipd`, which
+  holds the store open. Its last step renames the open store (and its `-wal`
+  and `-shm`) aside and the restored one into place, then `serendipd` exits
+  with code 75 and starts again on it. Until it exits, the open handle points
+  at the store moved aside, and SQLite removes `<store>-wal` by name when it
+  closes: harmless only because the restored store is moved in without a
+  WAL file (`PrepareRestoredStore` closes it cleanly). Windows can't rename
+  an open file, so the unit tests keep serendipd's open store apart from the
+  one moved, and the move under an open store is checked live on Linux only
+  (T017). The kit is in serendipd's memory for the restore's length, and the
+  restore runs as the setup code's holder: anyone with the code (or root, or
+  serendipd's user) can restore onto an install that isn't set up.
+  `SERENDIP_SETTINGS_FILE` must be writable by serendipd's user (its folder,
+  for the atomic replace), and a backup's value with a backslash or quote is
+  written as it is, which systemd's `EnvironmentFile` may read otherwise.
+- **Why accepted:** the plan chose the move under the open store over a
+  second restart in the middle of a restore; nothing writes the store after
+  the move but the shutdown. The setup code is the same custody tier as the
+  OpenBao keys (ADR 0033). `serendipd`'s own settings carry no such values
+  today.
+- **Revisit:** if a restored store ever keeps a WAL file, if serendipd runs on
+  Windows, or when install.sh (T016) lays out `/etc/serendip`.
