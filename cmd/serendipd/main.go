@@ -369,6 +369,9 @@ func run() error {
 		return err
 	}
 	serverOpts = append(serverOpts, api.WithHTTPS(https.options))
+	if kube != nil {
+		registerHTTPS(engine, db, https.settings, kube, nodeStores.Nodes)
+	}
 	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
 	// store is in place, and serendipd then stops to start on it.
 	var wizardRestored <-chan struct{}

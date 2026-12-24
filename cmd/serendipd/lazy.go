@@ -37,6 +37,23 @@ func (l *lazy[T]) get() (T, error) {
 	return *p, nil
 }
 
+// lazyGatewayHTTPS answers reconcile.ErrProviderNotReady until the
+// gateway's setup has finished, so the HTTPS reconciler never changes a
+// gateway that isn't there yet (spec 034).
+type lazyGatewayHTTPS struct {
+	lazy[reconcile.GatewayHTTPS]
+}
+
+var _ reconcile.GatewayHTTPS = (*lazyGatewayHTTPS)(nil)
+
+func (l *lazyGatewayHTTPS) EnsureHTTPS(ctx context.Context, tls reconcile.GatewayTLS) (bool, string, string, error) {
+	g, err := l.get()
+	if err != nil {
+		return false, "", "", err
+	}
+	return g.EnsureHTTPS(ctx, tls)
+}
+
 // lazyAuthenticator answers reconcile.ErrProviderNotReady until identity
 // setup has handed it a verifier, which the API reports as 503 for bearer
 // tokens it can't check yet (specs/015-identity-foundation plan.md

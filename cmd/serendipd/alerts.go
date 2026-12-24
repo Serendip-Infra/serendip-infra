@@ -69,6 +69,11 @@ func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider
 		Volumes: sqlite.NewStore[resource.VolumeSpec, resource.VolumeStatus](db, resource.KindVolume),
 		// Spec 038: platformBackupHealth rules.
 		PlatformBackups: platformBackupHealth(db),
+		// Spec 034: certificateHealth rules read the HTTPS status.
+		Certificates: func(ctx context.Context) ([]resource.CertificateStatus, error) {
+			s, err := sqlite.NewHTTPS(db).GetHTTPS(ctx)
+			return s.Status.Certificates, err
+		},
 	}
 	instances := sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance)
 	client := notify.NewClient(notify.Options{})

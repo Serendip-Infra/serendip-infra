@@ -108,6 +108,9 @@ type kubeWiring struct {
 	firstAdmin *thunderid.Deployer
 	// certificates is the Certificates provider (spec 034).
 	certificates *certmanager.Provider
+	// gatewayHTTPS is the gateway's HTTPS part once its setup finished,
+	// for the HTTPS reconciler (spec 034).
+	gatewayHTTPS *lazyGatewayHTTPS
 	// clusterRanges reads the cluster's own address ranges, which
 	// notifications never reach (spec 024), with the network layer's pod
 	// ranges (spec 025).
@@ -244,6 +247,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	storage, secrets, platform, authn := &lazyStorage{}, &lazySecrets{}, &lazyPlatform{}, &lazyAuthenticator{}
 	deployments, runtime, schemas, platformView := &lazyDeployments{}, &lazyRuntime{}, &lazySchemas{}, &lazyPlatformView{}
 	directory := &lazyDirectory{}
+	gatewayHTTPS := &lazyGatewayHTTPS{}
 	login := &lazyLogin{}
 	builds := &lazyBuilds{}
 	observability := &lazyObservability{}
@@ -356,6 +360,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 				return reconcile.GatewayEndpoint{}, err
 			}
 			registry.Register(capGateway, gateway)
+			gatewayHTTPS.set(gateway)
 			log.Printf("serendipd: kubernetes: gateway provider (kgateway) active, external routes on %s:%d", ep.Host, ep.Port)
 			return ep, nil
 		},
@@ -509,7 +514,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, issuer: issuer,
+	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }

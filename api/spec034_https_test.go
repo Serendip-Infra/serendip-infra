@@ -66,6 +66,14 @@ func (m *material034) RemoveSecret(_ context.Context, name string) error {
 	return nil
 }
 
+func (m *material034) HasMaterial(_ context.Context, name string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, cred := m.creds[name]
+	_, pair := m.pairs[name]
+	return cred || pair, nil
+}
+
 // dns034 offers Cloudflare and checks a token against dnsToken.
 type dns034 struct{}
 

@@ -278,6 +278,14 @@ no generic write or delete route.
   isn't deployed. `{"volume": "data"}` watches one, `{}` all of them. The
   value is how many have a failed or overdue backup, and it fires above 0.
   With nothing backed up, the rule reads `NoData`.
+- **`certificateHealth` (spec 034):** platform-wide, `{}`. It reads the
+  HTTPS setting's status (`GET /v1/platform/certificates`): the value is
+  how many served certificates have `RenewalFailed`, `Expiring` or
+  `Expired` True, and it fires above 0. Before HTTPS is on there are none,
+  so it never fires. The HTTPS reconciler refreshes those conditions every
+  engine resync (30 s), and logs a `CertificateRenewed`,
+  `CertificateRenewalFailed`, `CertificateExpiring` or `CertificateExpired`
+  line once per change (`specs/034-https/plan.md` decision 5).
 - **Retention:** resolved Alerts older than 30 days are removed hourly,
   at most 500 a pass, through one policy-decided Approval per rule
   (RP-071).

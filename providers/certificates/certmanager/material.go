@@ -70,6 +70,14 @@ func (p *Provider) RemoveSecret(ctx context.Context, name string) error {
 	return nil
 }
 
+// HasMaterial says whether PutKeyPair or PutDNSCredentials stored name. A
+// Secret by that name that this package didn't store is an error, as for
+// the others.
+func (p *Provider) HasMaterial(ctx context.Context, name string) (bool, error) {
+	existing, err := p.material(ctx, name)
+	return existing != nil, err
+}
+
 // putSecret applies the Secret name with typ and data, after checking that
 // a Secret already there is one of this package's, of the same type.
 func (p *Provider) putSecret(ctx context.Context, name, typ string, data map[string][]byte) error {

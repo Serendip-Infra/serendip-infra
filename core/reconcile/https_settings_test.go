@@ -50,7 +50,20 @@ func (f *fakeMaterial) PutDNSCredentials(_ context.Context, name string, v map[s
 
 func (f *fakeMaterial) RemoveSecret(_ context.Context, name string) error {
 	f.removed = append(f.removed, name)
+	if f.err == nil {
+		delete(f.creds, name)
+		delete(f.pairs, name)
+	}
 	return f.err
+}
+
+func (f *fakeMaterial) HasMaterial(_ context.Context, name string) (bool, error) {
+	if f.err != nil {
+		return false, f.err
+	}
+	_, cred := f.creds[name]
+	_, pair := f.pairs[name]
+	return cred || pair, nil
 }
 
 type fakeDNSProviders struct{}

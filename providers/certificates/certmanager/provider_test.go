@@ -581,11 +581,20 @@ func TestMaterial(t *testing.T) {
 		t.Error("another Secret was written")
 	}
 
+	if has, err := p.HasMaterial(ctx, "serendip-acme-dns"); err != nil || !has {
+		t.Errorf("HasMaterial(stored) = %v, %v", has, err)
+	}
+	if _, err := p.HasMaterial(ctx, "openbao-tls"); err == nil {
+		t.Error("HasMaterial() of another Secret = nil error")
+	}
 	if err := p.RemoveSecret(ctx, "serendip-acme-dns"); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := api.get(secretPath("serendip-acme-dns")); ok {
 		t.Error("RemoveSecret() left the Secret")
+	}
+	if has, err := p.HasMaterial(ctx, "serendip-acme-dns"); err != nil || has {
+		t.Errorf("HasMaterial(removed) = %v, %v", has, err)
 	}
 	if err := p.RemoveSecret(ctx, "serendip-acme-dns"); err != nil {
 		t.Errorf("RemoveSecret() of one gone = %v", err)

@@ -329,6 +329,7 @@ purpose), **Closed** (fixed).
 | RP-313 | The check looks CAA records up on Linux only | Behaviour | Accepted | Spec 034 T008, 2026-12-24 |
 | RP-314 | The wizard's DNS token and uploaded key wait in memory until the HTTPS reconciler writes them | Availability | Accepted | Spec 034 T008, 2026-12-24 |
 | RP-315 | A store failure after a secret is written leaves the Secret ahead of the setting | Correctness | Accepted | Spec 034 T008, 2026-12-24 |
+| RP-316 | The HTTPS reconciler reads the served certificates on every resync | Performance | Accepted | Spec 034 T009, 2026-12-24 |
 
 ---
 
@@ -7467,3 +7468,27 @@ The text below is the T013 record.
   whatever pair the Secret holds.
 - **Revisit:** if the store gains a way to hold a pending write the
   reconciler finishes, or this is seen in the field.
+
+## RP-316 — The HTTPS reconciler reads the served certificates on every resync
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-24 (spec 034 T009).
+- **What:** the HTTPS reconciler runs on the engine, so it's asked every
+  resync (30 s). Between its applying passes (a new generation, a pass that
+  didn't finish, and every re-ensure interval, 5 min) it applies nothing,
+  but it reads each served certificate to keep its status current: with
+  HTTPS on, two certificates (or the uploaded key pair), plus the agent
+  channel's once T013 wires it, each a Certificate and a Secret read, and
+  an ACME issue in progress adds its Orders and Challenges. About 12 reads a
+  minute against the API server, none of them writes. With HTTPS off and no
+  agent channel it reads nothing; its applying pass every 5 minutes is one
+  delete of an ACME Issuer that isn't there (404), and its first pass after
+  a start removes D's two certificates and the orphaned Secrets if any.
+- **Why accepted:** the status is what spec 6 and the certificateHealth
+  alert read, and Renewing, Expiring and a lost certificate should show
+  within a resync, not five minutes; a read of a small object is cheap next
+  to the Deployment reconcilers' reads on the same resync. A certificate
+  that stops being served makes the reconciler apply at once.
+- **Revisit:** when T019 measures serendipd and the API server on the L480
+  with HTTPS on, or if the engine's resync gets longer. Reading only while
+  a renewal is near or a certificate isn't Ready would cut it to the
+  re-ensure interval.

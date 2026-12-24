@@ -121,6 +121,10 @@ type CertificateMaterial interface {
 	// RemoveSecret removes what PutKeyPair or PutDNSCredentials stored. A
 	// no-op when it doesn't exist.
 	RemoveSecret(ctx context.Context, name string) error
+	// HasMaterial says whether PutKeyPair or PutDNSCredentials stored
+	// name: the HTTPS reconciler sees that the DNS credentials are there
+	// before it applies the issuer that reads them (RP-314).
+	HasMaterial(ctx context.Context, name string) (bool, error)
 }
 
 // ErrDNSCheckUnsupported is CheckDNSCredentials' answer for a DNS provider

@@ -9,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
@@ -37,6 +38,8 @@ type HTTPSSettings struct {
 	stagedMu sync.Mutex
 	// staged is secret material setup took with its choices.
 	staged *StagedMaterial
+	// onChange is told of every change, for the HTTPS reconciler.
+	onChange atomic.Pointer[func()]
 }
 
 // HTTPSSettingsOptions are NewHTTPSSettings' parts.
@@ -81,6 +84,18 @@ type PreparedHTTPS struct {
 // CredentialNames are p's new credentials' names, sorted.
 func (p PreparedHTTPS) CredentialNames() []string {
 	return slices.Sorted(maps.Keys(p.Credentials))
+}
+
+// OnChange sets f to be called after each change and each Stage, to
+// wake the HTTPS reconciler. f may run with the change lock held: it must
+// not block, nor call back into h.
+func (h *HTTPSSettings) OnChange(f func()) { h.onChange.Store(&f) }
+
+// changed tells OnChange's f.
+func (h *HTTPSSettings) changed() {
+	if f := h.onChange.Load(); f != nil {
+		(*f)()
+	}
 }
 
 // Get reads the setting.
@@ -182,6 +197,9 @@ func (h *HTTPSSettings) Put(ctx context.Context, c HTTPSChange) (resource.HTTPSS
 		log.Printf("https: the DNS credentials are written, but the setting wasn't stored (send the change again): %v", err)
 		return resource.HTTPSSetting{}, fmt.Errorf("https: the DNS credentials are written, but the setting wasn't stored: %w", err)
 	}
+	if err == nil {
+		h.changed()
+	}
 	return s, err
 }
 
@@ -222,6 +240,7 @@ func (h *HTTPSSettings) Import(ctx context.Context, certPEM, keyPEM []byte, gene
 		log.Printf("https: the uploaded key pair is written, but its record wasn't stored (upload it again): %v", err)
 		return resource.HTTPSSetting{}, fmt.Errorf("https: the uploaded key pair is written, but its record wasn't stored: %w", err)
 	}
+	h.changed()
 	return s, nil
 }
 
@@ -243,7 +262,44 @@ func (h *HTTPSSettings) RemoveImported(ctx context.Context) (resource.HTTPSSetti
 			log.Printf("https: the uploaded certificate's record is removed, but not its key pair (the HTTPS reconciler retries): %v", err)
 		}
 	}
+	h.changed()
 	return s, nil
+}
+
+// RemoveOrphans removes the secrets no setting uses, for the HTTPS
+// reconciler once every step has moved off them: the uploaded key pair
+// when no certificate is on record, and the DNS credentials when the
+// stored source doesn't read them. It holds the change lock and reads the
+// setting under it, so a change writing its secret before its record is
+// never undone, and it leaves alone what's staged.
+func (h *HTTPSSettings) RemoveOrphans(ctx context.Context) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.material == nil {
+		return nil
+	}
+	s, err := h.store.GetHTTPS(ctx)
+	if err != nil {
+		return err
+	}
+	h.stagedMu.Lock()
+	var staged StagedMaterial
+	if h.staged != nil {
+		staged = *h.staged
+	}
+	h.stagedMu.Unlock()
+	var errs []error
+	if s.Imported == nil && len(staged.CertPEM) == 0 {
+		if err := h.material.RemoveSecret(ctx, resource.CertificateImportedKeyPair); err != nil {
+			errs = append(errs, fmt.Errorf("the uploaded key pair: %w", err))
+		}
+	}
+	if (s.Spec.ACME == nil || s.Spec.ACME.DNS.CredentialsSecret == "") && len(staged.DNSCredentials) == 0 {
+		if err := h.material.RemoveSecret(ctx, resource.CertificateDNSCredentials); err != nil {
+			errs = append(errs, fmt.Errorf("the DNS credentials: %w", err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // opaque is a provider's failure to keep a secret, as the API may answer
@@ -311,8 +367,9 @@ func (m StagedMaterial) empty() bool {
 // Stage holds m for the HTTPS reconciler, replacing anything staged.
 func (h *HTTPSSettings) Stage(m StagedMaterial) {
 	h.stagedMu.Lock()
-	defer h.stagedMu.Unlock()
 	h.staged = &m
+	h.stagedMu.Unlock()
+	h.changed()
 }
 
 // TakeStaged hands over what setup staged, once, without writing it:

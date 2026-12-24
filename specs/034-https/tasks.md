@@ -378,6 +378,85 @@ runs); `go vet` and `check-imports.sh` are clean; `contract-guardian` and
   condition; each condition change emits one event; going back to
   `localhost` removes what was made.
 
+**Done as** (2026-12-24): `go test ./core/... ./api/... ./cmd/...
+./providers/certificates/...` passes (the new tests also under `-race`, three
+runs); `go vet` and `check-imports.sh` are clean.
+- **Verify, by test** (`core/reconcile/https_test.go`, fakes for every step
+  over the real SQLite store): a second pass with nothing changed calls no
+  provider and writes no status (`TestHTTPSReconciler_Localhost`, `_TurnOn`),
+  and the re-ensure after 5 minutes applies with no change and no write; a
+  failed step stops the later ones and sets its condition, with `Ready`
+  naming it (`_FailedStepStops`, eight cases from the issuer to identity);
+  each condition change emits one event, a pass with none emits none
+  (`_CertificateEvents`: a renewal, the CA refusing, a DNS challenge failing
+  past 10 minutes and not before, Expiring under 21 days, Expired, renewing
+  near the end isn't Expiring); going back to `localhost` asks each step to
+  undo, then removes D's certificates, the ACME issuer and the DNS
+  credentials (`_BackToLocalhost`). Also: staged material written first and
+  its failure stopping the pass, missing credentials, an uploaded key pair
+  missing or not the record's, orphaned Secrets removed, the agent channel's
+  certificate with HTTPS off (and its apply failing), `NotSupported` and an
+  unknown console backend, an unreadable certificate keeping its status, a
+  lost certificate applied at once, a failed clean-up retried alone, an
+  invalid setting, the issuer kept over a failed status write, an upload
+  kept when leaving it for ACME, an ended certificate not Ready and a
+  short-lived one not Expiring before its renewal is due;
+  `certificateHealth` fires and resolves (`TestCertificateHealthAlert`).
+- **Built:** `core/reconcile/https.go` (the reconciler, the step interfaces
+  `GatewayHTTPS`, `ApplicationHTTPS`, `IdentityHTTPS`, `ConsoleTLS`, the
+  events and reasons); `HTTPSSettings.OnChange` and `RemoveOrphans`;
+  `CertificateMaterial.HasMaterial` (and the provider's); the alert
+  condition `certificateHealth` (`core/resource/alerting.go`,
+  `core/reconcile/alerts.go`, `cmd/serendipd/alerts.go`);
+  `cmd/serendipd/https.go`'s `registerHTTPS`, and a lazy gateway handle set
+  once the gateway's setup is done.
+- **Decided** (plan decision 5, "As built in T009"): the reconciler runs on
+  the engine, applies on a new generation, an unfinished pass and every
+  re-ensure, and only reads the certificates between (RP-316); the console
+  listener is a step, after the certificates; leftovers go once every step
+  is ready. **The events aren't on `core/event`** (the task's file list):
+  that bus carries only the store's lifecycle events and alert rules don't
+  match reasons, so, as spec 031 did, they're logged once per change, and
+  the alert is a new condition type, `certificateHealth`.
+- From the reviews (`contract-guardian`: pass, no blocking finding;
+  `go-reviewer`: no blocker), fixed: the agent channel certificate's apply
+  failure shows in its status (`ApplyFailed`) instead of a log line each
+  pass; a failed removal of leftovers is retried alone (not with every
+  step), logged when its error changes; the identity issuer is kept in
+  memory over a failed status write; the provider refusing the setting is
+  `InvalidSetting`; `Expiring` needs the renewal due (a short-lived
+  certificate isn't Expiring before it); an ended certificate isn't Ready;
+  a renewal event needs the same names; with no Certificates provider and
+  HTTPS off the later steps still undo; the change hook is atomic and may
+  not call back; a nil Node store leaves `SingleNodeEndpoints` out; the
+  store read's error is wrapped. Tests added for each. Left as they are:
+  while a first certificate is issued every pass applies again (an initial
+  issue only, bounded by the engine's back-off; a server-side apply with no
+  change stores nothing); the gateway handle is never cleared (the gateway
+  isn't torn down); the hook is a setter, not an option (the settings
+  service is built before the engine's registration).
+- **For T010:** implement `EnsureHTTPS` within the engine's 10 s bound (no
+  long wait for Programmed: answer not ready, the reconciler checks again);
+  wire `HTTPSReconcilerOptions.ConsoleBackend` (the address the gateway
+  reaches `serendipd` at and T011's TLS port) and `Apps`
+  (`ApplicationHTTPS.EnsureAppsHTTPS`, kept so the foundations loop's
+  `EnsureDataPlane` doesn't undo it, as `EnsureHTTPS` is for `EnsureGateway`).
+- **For T011:** implement `reconcile.ConsoleTLS` and wire it as `Console`;
+  it gets `SecretRef` of `serendip-console`, or of `serendip-imported` with
+  the imported source.
+- **For T012:** implement `IdentityHTTPS`: `previous` is `Status.Issuer`
+  (empty until the step has run once, meaning the install's issuer); answer
+  the issuer current now; a Helm upgrade runs in the background and answers
+  not ready until done (the 10 s bound).
+- **For T013:** wire `AgentChannel` from `SERENDIP_AGENT_ADDR`'s host (an IP
+  gives an IP SAN, a name a DNS SAN); the certificate is then ensured and
+  observed on every pass, HTTPS off included.
+- **For T016:** the alert rule form needs `certificateHealth` (`{}`,
+  platform-wide, like `platformBackupHealth`); the setting's conditions are
+  `Ready`, the five steps', `SingleNodeEndpoints`, `PublicDNSName`, and each
+  certificate's are `Ready`, `Renewing`, `RenewalFailed`, `Expiring`,
+  `Expired`.
+
 ## T010: Gateway listeners, the console's route, apps over HTTPS
 
 - **Do:** `EnsureHTTPS` in the kgateway provider (plan decision 7, as T001

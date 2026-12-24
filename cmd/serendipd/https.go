@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
@@ -9,8 +10,11 @@ import (
 	"os"
 
 	"github.com/serendip-infra/serendip-infra/api"
+	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/httpscheck"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
+	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 	"github.com/serendip-infra/serendip-infra/providers/certificates/certmanager"
 )
@@ -73,4 +77,51 @@ func wireHTTPS(db *sql.DB, certs *certmanager.Provider, caFile string) (httpsWir
 	opts.Settings = w.settings
 	w.options = opts
 	return w, nil
+}
+
+// registerHTTPS registers the HTTPS reconciler (spec 034 T009) with the
+// engine: one setting, one ref. A change through the API or setup wakes
+// it, and so does the engine's start. Before the engine runs. The
+// console's TLS listener, apps and identity join as T010 to T013 build
+// them; until then a setting that turns HTTPS on stops at the first step
+// that can't serve it (NotSupported).
+func registerHTTPS(engine *reconcile.Engine, db *sql.DB, settings *reconcile.HTTPSSettings, kube *kubeWiring,
+	nodes store.Store[resource.NodeSpec, resource.NodeStatus]) {
+	r := reconcile.NewHTTPSReconciler(reconcile.HTTPSReconcilerOptions{
+		Store:        sqlite.NewHTTPS(db),
+		Settings:     settings,
+		Certificates: kube.certificates,
+		Material:     kube.certificates,
+		Gateway:      kube.gatewayHTTPS,
+		Nodes:        joinedNodes(nodes),
+		Reensure:     kube.plan.reensureEvery,
+	})
+	engine.Register(resource.KindHTTPS, r, func(context.Context) ([]graph.ResourceRef, error) {
+		return []graph.ResourceRef{reconcile.HTTPSRef}, nil
+	})
+	settings.OnChange(func() { engine.Enqueue(reconcile.HTTPSRef) })
+	// Queued until the engine runs: its first pass comes as it starts,
+	// not a resync later (setup's confirm stored the choice before).
+	engine.Enqueue(reconcile.HTTPSRef)
+}
+
+// joinedNodes counts the Nodes in the cluster: joined, or joined and
+// draining. Nil without a Node store.
+func joinedNodes(nodes store.Store[resource.NodeSpec, resource.NodeStatus]) func(context.Context) (int, error) {
+	if nodes == nil {
+		return nil
+	}
+	return func(ctx context.Context) (int, error) {
+		list, err := nodes.List(ctx, store.ListOptions{})
+		if err != nil {
+			return 0, err
+		}
+		n := 0
+		for _, node := range list {
+			if p := node.Status.Phase; p == resource.NodeJoined || p == resource.NodeDraining {
+				n++
+			}
+		}
+		return n, nil
+	}
 }

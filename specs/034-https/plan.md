@@ -166,6 +166,68 @@ reads two shapes:
   Fixing the credential lets the same renewal finish with no one acting
   (T003: about a minute).
 
+**As built in T009** (`core/reconcile/https.go`):
+- **On the engine**, one ref (`reconcile.HTTPSRef`). A change through the
+  API or setup wakes it (`HTTPSSettings.OnChange`), and so does the
+  engine's start. It **applies** on a new generation, after a pass that
+  didn't finish, and every re-ensure interval (`SERENDIP_REENSURE_INTERVAL`,
+  5 min); on the resyncs between (30 s) it **only reads** the certificates
+  (RP-316), so a pass with nothing changed calls no provider's apply and
+  writes no status. A certificate the steps need that stops being served
+  makes that pass apply at once.
+- **Order:** what setup staged (`WriteStaged`), then the issuer, the
+  certificates, **the console's TLS listener** (a step the list above left
+  out: it needs the console's key pair, and nothing reaches it before the
+  gateway passes D through), the gateway, apps, identity. A step that
+  isn't ready sets its condition; the later ones are `Unknown`, reason
+  `Waiting`; `Ready` names the first step that isn't (its reason is that
+  step's condition type).
+- **Leftovers go last**, once every step is ready, once per generation: D's
+  certificates when HTTPS is off or the key pair is uploaded,
+  `HTTPSSettings.RemoveOrphans` (the uploaded key pair with no record, the
+  DNS credentials when the source doesn't read them; under the change
+  lock, never what's staged). So going back to `localhost` asks each step
+  to undo (the gateway gets the zero `GatewayTLS`, apps and identity `""`)
+  before anything is deleted.
+- **The later steps are small interfaces in core:** `GatewayHTTPS`
+  (`GatewayProvider.EnsureHTTPS`), `ApplicationHTTPS`, `IdentityHTTPS`
+  (answers the issuer now current, kept as `Status.Issuer`), `ConsoleTLS`.
+  `serendipd` wires the gateway (a lazy handle, `ProviderNotReady` until
+  the gateway's setup) and the Certificates provider; apps, identity and
+  the console listener are nil until T010–T012, which with HTTPS on is
+  `NotSupported`, and with it off has nothing to undo. Each answers within
+  the engine's 10 s bound: a long rollout runs in the background and
+  answers not ready. The gateway needs the console's backend
+  (`ConsoleBackend`; `ConsoleBackendUnknown` without it), wired with T010.
+- **The agent channel's certificate** is in the reconciler
+  (`AgentChannel`: an IP or a name; the internal CA whatever the setting,
+  HTTPS off included). It doesn't hold the other steps up. T013 wires the
+  address.
+- **Missing material (RP-314):** ACME credentials named but not stored
+  (`CertificateMaterial.HasMaterial`, added) stop the step with
+  `CredentialsMissing` before the issuer is applied; an uploaded key pair
+  missing is `KeyPairMissing`, and one whose fingerprint isn't the record's
+  is `KeyPairNotOnRecord` (RP-315). Both messages send the person to
+  Settings › Domain and certificates.
+- **Events aren't on `core/event`'s bus**, which carries only the store's
+  created/updated/deleted events, and alert rules match condition types,
+  not event reasons. As spec 031 did for `NodeUnhealthy`: the four events
+  are logged once per change (a renewal is a new fingerprint where one was
+  served; the others a condition turning True), the status write that
+  carries the change is the audited record, and **a new platform-wide alert
+  condition, `certificateHealth`**, fires while any served certificate has
+  `RenewalFailed`, `Expiring` or `Expired` True (spec criterion 8). The
+  console's rule form gets it in T016.
+- `Expiring` is under 21 days left, not renewing, **and the renewal due**
+  (its renewal time passed, or it has none, as an upload): a short-lived
+  certificate has under 21 days left well before it's due. An ended
+  certificate is `Ready` False whatever the provider says. A renewal event
+  needs the same names: a certificate issued again for a new domain isn't
+  one. `SingleNodeEndpoints` counts joined and draining Nodes;
+  `PublicDNSName` is True for an address name.
+- The identity issuer the step answers is also kept in memory, so a status
+  write that failed after a switch never hands identity a stale `previous`.
+
 ### 6. The Certificates capability in core (constitution 1, 2)
 
 - `core/reconcile/certificates.go`:
