@@ -66,7 +66,7 @@ Status: Approved, 2026-12-24, with `plan.md`.
 - **Verify:** testdata shows the values used, a sign-in with `iss` =
   the https URL, the old token's refusal, and the list of `iss` checkers.
 
-## T005: Docs first: ADR 0034, build-vs-adopt, the spec's status
+## T005: Docs first: ADR 0034 and build-vs-adopt
 
 - **Do:** ADR 0034 (plan "ADR"), with T001–T004's findings. Add to
   `docs/build-vs-adopt.md`: cert-manager's ACME and DNS-01 (adopted),
