@@ -141,6 +141,15 @@ func (p *Provider) EnsureGateway(ctx context.Context) (reconcile.GatewayEndpoint
 	return ep, ready, reason, message, err
 }
 
+// EnsureHTTPS isn't built yet (spec 034 T010): HTTPS off is the only
+// shape this provider serves, and asking for HTTPS reports not ready.
+func (p *Provider) EnsureHTTPS(_ context.Context, tls reconcile.GatewayTLS) (bool, string, string, error) {
+	if !tls.On() {
+		return true, "", "", nil
+	}
+	return false, "NotSupported", "the gateway provider doesn't serve HTTPS yet", nil
+}
+
 // applyObject server-side-applies GatewayName under collection with spec,
 // which carries exactly the fields this provider owns.
 func applyObject(ctx context.Context, client *kubernetes.Client, collection, kind, apiVersion string, spec any) error {

@@ -118,8 +118,9 @@ through. With `imported`, the one uploaded certificate serves both.
   `generation`, writes the audit record and returns 202. It applies
   nothing. The HTTPS reconciler (decision 5) applies it.
 - Conditions on the setting: `Ready` (everything below is serving),
-  `CertificatesReady`, `GatewayReady`, `IdentityReady`,
-  `ConsoleListening`; each with a reason and message. Plus
+  `CertificatesReady`, `GatewayReady`, `AppsReady` (step 4, the
+  DataPlane; added in T006), `IdentityReady`, `ConsoleListening`; each
+  with a reason and message. Plus
   `SingleNodeEndpoints` (spec 16: more than one Node, names point at one)
   and `PublicDNSName` (spec 2: the address name depends on sslip.io and
   the address), both informational.
@@ -181,6 +182,25 @@ reads two shapes:
   `IssuerSpec` names the source with neutral fields (`ACME{Directory,
   Email, DNS{Provider, CredentialsSecret, Extra map[string]string}}`,
   `Imported{SecretName}`). No product name in `core/`.
+- **As built in T006** (`core/reconcile/certificates.go`):
+  - `Certificate` answers a `CertificateObservation` (dates, fingerprint,
+    `Ready`, `Issuing` and since when, the CA's last failure, a pending
+    challenge's reason), not `resource.CertificateStatus`: the HTTPS
+    reconciler turns it into the status and its conditions, so the rules
+    (decision 5) live in core.
+  - Two more interfaces: `CertificateMaterial` (`PutKeyPair`,
+    `PutDNSCredentials`, `RemoveSecret`: the only way secrets reach their
+    Secrets) and `DNSValidator` (`DNSProviders`, `CheckDNSCredentials`,
+    with `ErrDNSCheckUnsupported`). DNS providers are opaque names in core:
+    the provider lists them with their fields (`DNSProviderInfo`), and
+    `ValidateDNSProvider` checks a setting against that list. The
+    settings' `Extra` is `Settings`.
+  - The address name's zone isn't named in core: `resource.AddressName`
+    takes it as an argument (IPv4 only, since an IPv6 name's dashes can
+    start a label).
+  - The imported source has no Certificate objects: the uploaded key pair
+    (`resource.CertificateImportedKeyPair`) serves both names, and its
+    status comes from the stored record.
 - `providers/certificates/certmanager/`: the implementation, registered in
   the provider registry for the Certificates capability, with
   `VERSIONS.md` (cert-manager 1.21.2, the CRD versions) and
@@ -471,7 +491,11 @@ become `https://<env>-<org>.D/<component>-<port>`.
 - `core/reconcile/gateway.go`: `GatewayTLS`, `EnsureHTTPS` on the gateway
   interface.
 - `core/reconcile/https.go`: `HTTPSReconciler`.
-- `core/store`: `GetHTTPS`, `PutHTTPS`, `SetHTTPSStatus`; migration 0019.
+- `core/store`: `HTTPSStore` with `GetHTTPS`, `PutHTTPS` (and
+  `PutHTTPSIn`, for setup's confirm transaction),
+  `SetImportedCertificate`, `SetHTTPSStatus`; migration 0019 (the spec's
+  fields as columns, the uploaded certificate's record and the status as
+  JSON).
 - `api/https_handler.go`, `api/certificates_handler.go`.
 - `providers/certificates/certmanager/`: `provider.go`, `issuers.go`,
   `certificates.go`, `dnscheck.go`, `VERSIONS.md`.

@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 034: T001–T005 done; T006 next)
+Last updated: 2026-12-24 (spec 034: T001–T006 done; T007 next)
 
 ## Current phase
 
@@ -31,10 +31,13 @@ tokens die everywhere, RP-306 in the register; **the `CONSOLE` client
 keeps its install-time redirect, so the management sign-in breaks after a
 switch**: plan decision 10 has T012 add the new URI first), and T005
 (`3b23532`: ADR 0034, `docs/decisions/0034-https-naming-and-certificates.md`,
-and spec 034's build-vs-adopt rows). **Next: T006** (core: types,
-interfaces, migration `0019_https.sql`, store; `contract-guardian` before
-its commit), then T007–T009.
-- **Task issues** #621–#642 are linked to #75; #621–#625 (T001–T005) are
+and spec 034's build-vs-adopt rows), and T006 (core: `resource/https.go`,
+`reconcile/certificates.go`, `GatewayTLS`/`EnsureHTTPS` (kgateway answers
+`NotSupported` until T010), `store.HTTPSStore`, migration
+`0019_https.sql`; the plan's interface changes are in decision 6 "As
+built in T006"). **Next: T007** (the cert-manager Certificates provider),
+then T008–T009 (T009 must keep a no-change pass from writing status).
+- **Task issues** #621–#642 are linked to #75; #621–#626 (T001–T006) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.

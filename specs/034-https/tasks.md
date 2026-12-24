@@ -183,6 +183,37 @@ solvers. The plan's ADR section points at the file.
 - **Verify:** `go test ./core/...` passes; `check-imports.sh` clean;
   `contract-guardian` has no blocking finding.
 
+**Done as** (2026-12-24): `go test ./core/...` passes (the store's HTTPS
+tests also with `-race`), `go vet` and `check-imports.sh` are clean, and
+`contract-guardian` passed with no blocking finding.
+- `core/resource/https.go`: the setting (`HTTPSSpec`, `HTTPSStatus`,
+  `HTTPSSetting`, `ImportedCertificate`, `CertificateStatus`), the
+  conditions with `AppsReady` added for step 4, the valid combinations,
+  domain syntax (at most 189 characters, so an app's 63-character label
+  fits under D), address names, and an upload's checks (the key matches,
+  not a CA, server use and key usage, 7 days left; `Covers` for D and
+  `*.D`).
+- `core/reconcile/certificates.go`: `CertificateProvider`,
+  `CertificateMaterial`, `DNSValidator`, `ValidateDNSProvider`.
+  `core/reconcile/gateway.go`: `GatewayTLS` and `EnsureHTTPS`. kgateway
+  answers `NotSupported` for HTTPS until T010.
+- `core/store/https.go` and `core/store/sqlite/https.go`, migration
+  `0019_https.sql`. Writes use the generation as a version check: a stale
+  one is a conflict. Each change commits with its audit row, and a write
+  that changes nothing changes nothing. A status can't go back a
+  generation.
+- The plan's interface changed in three places (decision 6, "As built in
+  T006"): `Certificate` answers an observation, so core sets the
+  conditions; secrets go through `CertificateMaterial`; DNS providers and
+  the address name's zone aren't named in core.
+- From the reviews: `go-reviewer`'s points were fixed, among them
+  `PutHTTPSIn` for setup's confirm transaction, UTC times on an upload,
+  and the key-usage check. Two were left as they are, by design. The chain
+  after the leaf isn't checked, because only clients know their roots.
+  Status changes are audited like any other write. **For T009:** keep
+  `LastTransitionTime` unchanged when nothing changed, so a pass with no
+  change writes no status and no audit row, and test it.
+
 ## T007: The Certificates provider (cert-manager)
 
 - **Do:** `providers/certificates/certmanager`: the three issuer kinds,
