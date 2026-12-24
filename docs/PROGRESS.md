@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 033 in progress: T001–T019 done; T020 next)
+Last updated: 2026-12-24 (spec 033: all 21 tasks done, the PR open; merge on the user's yes)
 
 ## Current phase
 
@@ -27,91 +27,27 @@ the PRD, its place in the order undecided.
 **Spec 038 merged** (PR #598, `76124f4`, 2026-12-22, by `serendipinfra` with
 a merge commit; epic #576 and all 21 task issues closed).
 
-**In progress: spec 033, the Setup wizard** (epic #74, tasks #599–#619), on
-branch `spec-033` (pushed after each task). Spec, plan and tasks approved
-2026-12-22, with Part 0 (a one-command `install.sh` and **unversioned preview
-releases** on GitHub, approved by the user; semver/changelog/signing still
-after GA). Done: T001 (ThunderID takes a chosen admin name and a password
-Secret written before its install; `serendipd`'s management sign-in uses the
-same name), T002 (ADR 0033, ADR 0032 amended, the zero-touch installer in
-the PRD), T003 (setup state, migration 0018), T004 (`profiles/catalogue.json`
-seeded into the provider registry), T005 (always-on providers' costs,
-RP-037 closed), T006 (a new store is held back by `SetupGate`, everything
-but `/v1/setup*` and readiness answers 409 `not-set-up`; old stores are
-adopted; RP-288), T007 (the setup code: `Authorization: Setup <code>`, a
-private `setup` principal for `setupOnly` routes, the lockout, the 0600
-`<store>.setup-code` file; RP-289), T008 (`core/identity.FirstAdmin` and its
-rules; the ThunderID `Deployer` implements it and carries the chosen name to
-the chart, the management sign-in and the directory), T009 (`GET
-/v1/setup/options`, `POST /v1/setup/review`, the fit in `core/topology/fit.go`,
-node hardware on `ClusterNode`; RP-290). T010 (`POST /v1/setup/confirm` in `api/setup_confirm.go`, one
-transaction in `sqlite.ConfirmSetup`; progress on `GET /v1/setup` as reason
-codes and on `GET /v1/setup/progress` with messages for the code holder,
-RP-291; `markInstalled` via the tracker's `onAllReady`; live in
-`testdata/t010-confirm.*`, OpenBao blocked by a ValidatingAdmissionPolicy).
-T011 (`POST /v1/setup/finish`, Owner at `/` by `serendip/setup/finish/action`
-in Contributor's NotActions; `done` on its own 24 h after `installed`, as
-serendipd; `GET /v1/setup` through sign-in for a bearer or live session gives
-a Reader at `/` the `record`; live in `testdata/t011-finish.*`; criterion 16
-read as "after serendipd's own bootstrap rows").
-T012 (restore through the wizard: `POST /v1/setup/restore/look`, `POST
-/v1/setup/restore`, `GET /v1/setup/restore` in `api/setup_restore.go`;
-`cmd/serendipd/setuprestore.go` runs the split restorer, exits 75 once the
-store is in place; an unfinished journal makes a new install `restoring`
-instead of stopping serendipd; `settingsfile.go` merges into
-`SERENDIP_SETTINGS_FILE`; RP-292; carried items to T013/T014/T016/T017 in
-tasks.md).
-T013 (`serendip setup …` from `api/catalog/setup.go`, the code from
-`SERENDIP_SETUP_CODE` or `--code-file`, no `--code`; `--password-stdin`,
-`--kit FILE`; MCP `setup_get` only; live in `testdata/t013-cli.*`).
-T014 (the console wizard: `ui/src/screens/Setup.tsx`, `SetupFinish.tsx` at
-`/setup/finish`, both on demand; `App` reads `GET /v1/setup` first; the code
-in `sessionStorage`, RP-293; first load 170.4 of 176 KiB; live in
-`testdata/t014-live.*`, a browser walk from the code to Finish, installed in
-196 s).
-T015 (`buildinfo/` stamp `preview-YYYYMMDD-<sha7>`, `version` on all three
-binaries and in `GET /v1/setup`, RP-294; `scripts/release-preview.sh` builds
-into `dist/<tag>/`, reproducible; `install/` has `Render`, `install/render` and
-a first `install.sh.tmpl` that downloads and checks only; live in
-`testdata/t015-release.txt`).
-T016 (`install/install.sh.tmpl` whole: checks, steps 1–6, `--dry-run`,
-`--uninstall`, `--help`; `serendipd.service` sandboxed, RP-295/296;
-`serendipd.env.tmpl`; helm v3.22.2 in `/usr/local/lib/serendip/bin`; the marker
-written first; `machineSetting` keeps `*_FILE`; 12 container cases in
-`testdata/t016-containers.*`).
-T017 (live on Google Cloud, all VMs deleted: Part 0 on Ubuntu 24.04 and Debian 12,
-the console walk to sign-in on a VM, three VMs joined by hand for the machine
-page, spec 038's disaster test restored through the wizard with a cut-short
-restart; `testdata/t017-*`, the details in tasks.md). Found and fixed: the
-second run's marker write (11df9c8, f008296), a `small-3` note when too few
-machines run the control plane (`minControlPlanes`, f008296), the restored
-page's word on sign-in starting later (in T017's commit).
-T018 (`release-preview.sh --publish`: tag to `upstream`, a draft, one upload a
-minute, then public and latest; resumable, stops at 403/429. **The first
-preview, `preview-20261223-61bb0ff`, is published** and latest; the one-line
-command from `releases/latest` ended at the setup address on a fresh VM in
-96 s; the VM is deleted).
-T019 (the L480 runs the release's `serendipd`, `preview-20261223-39296bb`:
-adopted, `GET /v1/setup` says `done`, every workload, pod, claim and Helm
-release's chart/values/manifest unchanged; idle +0.3 MiB at the median, within
-noise; `profiles/edge-1/bench/results/2026-12-23-spec033-l480/`. Every
-`serendipd` start bumps Helm revisions, on spec 038's build too).
-**Next: T020** (#618): docs (`operations.md` "Installing", the README's and
-GETTING-STARTED's one-line install, provider-model, identity, bootstrap-agent,
-deployment-profiles, risk register, build-vs-adopt), `docs-keeper` review.
-Then T021 (close). Build a release from a clean
-worktree (`git worktree add --detach D:/t033/wt HEAD`): the script refuses a
-tree with uncommitted files. Go's cache and temp stay on D:
-(`GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`); Docker's disk is on C:.
-The dev cluster serendip-t018 runs again (the dev serendipd, PID 44060, holds
-8088 and 30080), so VM tunnels use local 18088 and 30180 with the VM's env file
-edited to match (`SERENDIP_PUBLIC_URL`, `SERENDIP_GATEWAY_NODE_PORT`). GCP:
-`D:\t032\env.sh`, VMs on the default network over IAP (`t017-tunnel.sh`,
-`D:\t033\t017\ssh_config`; a single-letter host needs `ubuntu@` in scp on
-Windows). GitHub: each task's issue is closed and ticked in epic #74 by
-`D:\t033\gh\close_task.sh <issue> "<msg>"` (2 paced writes). Garage for the
-restore's S3 tests: a new container from `D:\t038\garage\garage.toml` with
-the key imported from `garage.env` (T017's was removed after).
+**Spec 033, the Setup wizard: all 21 tasks done, the PR open** (epic #74,
+tasks #599–#619, branch `spec-033`). `specs/033-setup-wizard/verification.md`
+has every criterion PASS. Waiting on: CI green on the PR, then the user's
+yes to merge (as `serendipinfra`, a merge commit). What it built: a new store
+waits for setup behind a one-time code (`<store>.setup-code`), the wizard in
+the console, `serendip setup …` and the API (`/v1/setup*`), the catalogue in
+the provider registry, the first administrator's name and password chosen at
+setup, a restore through the wizard (`serendipd` exits 75 once the store is in
+place, systemd starts it paused), and Part 0: `install.sh` and unversioned
+preview releases (`preview-YYYYMMDD-<sha7>`, the first published:
+`preview-20261223-61bb0ff`). ADR 0033 (with Amendment 1: the confirm's
+password write is a bounded exception to constitution 3), RP-288 to RP-300.
+On Windows the wizard's restore can't move the store into place (RP-292;
+`serendipd` is Linux only): the T021 kind run was finished by `serendipd
+restore`, and a Google Cloud VM did the whole restore by the CLI. A backup
+can be restored once: the restore takes the vault's mark. Tools kept: the
+clean worktree for releases is `D:/t033/wt` (the script refuses a dirty
+tree); `GOCACHE=D:\t033\gocache`, `GOTMPDIR=D:\t033\gotmp`; GCP is
+`D:\t032\env.sh` and `t017-tunnel.sh` (IAP), no VM is running; Garage
+(`D:\t038\garage`) is removed; GitHub task closes go through
+`D:\t033\gh\close_task.sh <issue> "<msg>"`.
 
 **Flaky console tests:** under a full `vitest run` here one jsdom test fails
 per run, a different one each time (`platformbackup`, `costs`); each passes

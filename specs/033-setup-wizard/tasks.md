@@ -814,3 +814,16 @@ and the release's `install.sh`).
 - **Files:** `specs/033-setup-wizard/verification.md`, `docs/PROGRESS.md`.
 - **Verify:** every criterion is PASS or carries a reason the user accepted;
   every task issue is closed; CI is green on the PR.
+- **Done as:** `verification.md`: every criterion PASS. The three reviews
+  over the whole diff, fixed in a3643f4 (a code with an ended session's
+  cookie, bounded rows for a dead code, a start mid-move refused, the
+  setup-decision retry, no provider error text in answers, shutdown waits
+  for setup's store writes) and recorded (ADR 0033 Amendment 1, the
+  confirm's password write as a bounded exception to constitution 3).
+  Live: a source set up by the CLI on kind, backed up and deleted, then
+  restored by the CLI alone onto kind (stopped at the store's move: Windows
+  can't rename an open file, RP-292; finished by `serendipd restore`) and
+  onto a fresh Google Cloud VM installed from `preview-20261224-a3643f4`
+  (every step, exit 75, systemd's restart, paused, then resumed; the wrong
+  kit refused with the command's reason, nothing written). Harnesses:
+  `t021-cli-restore.py`, `t021-vm-restore.py`; the VM deleted after.

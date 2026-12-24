@@ -144,3 +144,35 @@
 05:10:30 note (by hand): the FAIL above expected the restore's rows to carry the CLI's interface; the restorer writes its own rows as interface "restore", actor "setup" (T012's design), as seen. The CLI's calls were audited in the new machine's store before the restore, which the move set aside (serendipd.db.before-restore-20261223T233142Z): ('setup', 'cli (declared)', 'Setup', '', 1), the move to restoring. Read as PASS.
 05:10:30 note (by hand): step 8b failed at 05:02:46 on Windows: "rename …serendipd.db …: The process cannot access the file because it is being used by another process" (RP-292: Windows can't rename an open file; serendipd is supported on Linux only). Stage finish-cmd then ran `serendipd restore` with serendipd stopped: steps 4 to 8a "done before", 8b moved the store, exit 0.
 05:10:30 note (by hand): "nothing was written by the refusals" FAILed without saying what differed (the check printed no diff); the setup state was still notSetUp, and the refusal answers and the command's output are above.
+06:13:04 === stage source
+06:13:13 === stage source
+06:14:29 cluster serendip-t021s made, images on its node: t038-writer:1, nginx:1.27-alpine, alpine:3
+06:14:30 PASS a new store waits: notSetUp (notSetUp)
+06:14:30 PASS serendip setup confirm (Setup confirmed: the install is installing. Follow the install with: serendip setup progress. When it's ready, sign in (serendip login) and run serendip setup finish.)
+06:17:11 installed and ready 161 s after the CLI's confirm
+06:17:11 PASS serendip setup finish, as the harness's key (Owner at /) ({ "state": "done", "version": "dev-64db6fa-dirty", "record": { "choices": { "profile": "edge-1", "providers": { "application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path" }, "adminUsername": "admin" }, "confirmedAt": "2026-12-24T00:44:30.5933933Z", "confirmedBy": "setup", "installedAt": "2026-12-24T0…)
+06:17:11 PASS the setup code is refused after setup 
+06:17:11 === source took 238 s
+06:17:11 === stage seed
+06:17:13 PASS the administrator's password Secret holds the one chosen in setup 
+06:17:13 seeded: Project shop, 3 Secrets, vault t021-6f8440 ; people: ana (Reader at /), bo (Contributor at shop), admin (chosen at setup)
+06:17:13 === seed took 2 s
+06:17:13 === stage backup
+06:17:14 the kit is in D:\t033\t021\kit.txt (17 lines; not logged)
+06:17:56 PASS the platform backup succeeds (every part is in the vault)
+06:17:56 PASS the platform's availability says BackedUp ({'status': 'True', 'reason': 'BackedUp', 'message': 'the newest good platform backup was taken at 2026-12-24T00:47:14Z', 'lastGood': '2026-12-24T00:47:14.2992122Z', 'nextRun': '2026-12-24T03:00:00Z'})
+06:17:56 platform backup 01a2a584-3304-7bcc-b488-c23eee4ea911 of install 8bfaa3318b218ab842874e0df6a42f59 parts: [{'part': 'secrets', 'snapshot': '0360b81e1473fc7dd08be9e6ca986cfe0df1e5dd361514ff25157644490948e9', 'sizeBytes': 18762, 'files': 5}, {'part': 'identity', 'snapshot': '9b47c0d470493a05a74ce2c0260e611c68cd3a71c63efbef7dcf0cf49b5de8da', 'sizeBytes': 1283526, 'files': 19}, {'part': 'host', 'snapshot': '15f20635a64af0d1a3a34bfe0911fefc5080c9e93ddcb37bcf3fd7d4da3459d4', 'sizeBytes': 298463, 'files': 6}]
+06:17:56 === backup took 42 s
+06:17:56 === stage before
+06:17:56 PASS before: every Secret's value matches its checksum 
+06:17:57 PASS before: ana signs in with the password from before the backup 
+06:17:57 PASS before: bo signs in with the password from before the backup 
+06:17:58 PASS before: admin signs in with the password from before the backup 
+06:17:58 before: 6 role assignments, 74 audit rows
+06:17:58 === before took 1 s
+06:17:58 === stage destroy
+06:17:59 serendipd stopped (PID 44348)
+06:18:04 PASS the source cluster is gone 
+06:18:04 PASS all of the source's state is gone: only the kit is left of it 
+06:18:04 === destroy took 5 s
+06:18:04 failures: none

@@ -42,12 +42,12 @@ v1 GA. Details: [`docs/architecture/operations.md`](docs/architecture/operations
 
 ## Status
 
-Pre-v1. Specs 001–032 and 036–038 are done: the proof of concept
+Pre-v1. Specs 001–033 and 036–038 are done: the proof of concept
 (001–022), then the optional observability package, alerts, networking,
 secrets reaching workloads, templates, Incidents, AI diagnosis, cost and
 delivery insights, clusters of several nodes, workload identity, volumes
-with backups for apps, and Serendip's own backup. Spec 033, the
-one-command install and setup wizard, is in its last steps. What's left for v1 is on the
+with backups for apps, Serendip's own backup, and the one-command install
+with its setup wizard. What's left for v1 is on the
 [roadmap board](https://github.com/orgs/Serendip-Infra/projects/2) under
 the **v1 GA** milestone. Footprint numbers come from a simulated T470
 and, since 2026-11-28, from real hardware: a ThinkPad L480
