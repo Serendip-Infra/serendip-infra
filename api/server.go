@@ -95,6 +95,9 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	apiMux.setup = o.setupGate
 	o.inner = apiMux.mux
 	o.agent = newAgentChannel(db, bus, o.agentChannel)
+	// One HTTPS handler serves its routes within sign-in and the CA without
+	// (spec 034); setup's check and confirm use its parts.
+	o.httpsH = newHTTPSHandler(db, o.https)
 	// One setup handler serves GET /v1/setup outside sign-in and the code's
 	// routes within; registerAPI gives it its stores.
 	o.setupH = newSetupHandler(db, providers, o)
@@ -126,6 +129,9 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// asks before it knows how to sign in. With a credential, it's v1's,
 	// and a Reader at "/" also gets what setup chose.
 	topMux.Handle("GET /v1/setup", o.setupH.stateHandler(v1, console))
+	// The internal CA's certificate, without sign-in: clients are asked to
+	// trust it before they can sign in (spec 034 plan decision 12).
+	topMux.Handle("GET /v1/platform/https/ca", apiHardening(http.HandlerFunc(o.httpsH.ca)))
 	if o.local != nil {
 		o.local.v1, o.local.inner = v1, apiMux.mux
 	}
@@ -356,6 +362,11 @@ type serverOptions struct {
 	nodeCluster NodeCluster
 	// platformBackupHealth is how Serendip's own backups are doing (spec 038).
 	platformBackupHealth func(context.Context) (reconcile.PlatformBackupHealth, error)
+	// https is the HTTPS routes' parts (spec 034, WithHTTPS), and httpsH
+	// their one handler, built in NewServer: setup's check and confirm
+	// share it.
+	https  HTTPSOptions
+	httpsH *httpsHandler
 }
 
 // WithInvestigations makes the API change Investigations through the
@@ -495,6 +506,8 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	(&AvailabilityHandler{nodes: nodeStores.Nodes, cluster: opts.nodeCluster, platformBackup: opts.platformBackupHealth}).Register(apiMux)
 	// The agent channel's routes (spec 031), served on its listener only.
 	opts.agent.register(apiMux)
+	// The HTTPS setting and certificates (spec 034).
+	opts.httpsH.Register(apiMux)
 	// An Application's createdFrom is the server's (spec 027).
 	NewResourceHandler[resource.ApplicationSpec, resource.ApplicationStatus](appStore, "applications").
 		WithServerFields(applicationCreatedFrom).Register(apiMux)
@@ -912,9 +925,17 @@ func instanceIDOf(db *sql.DB) string {
 }
 
 // singletonIn finds a singleton kind's one resource (the heartbeat), for
-// targetSingleton routes.
+// targetSingleton routes. The uploaded certificate is found by its
+// fingerprint in the HTTPS setting (spec 034).
 func singletonIn(db *sql.DB) func(ctx context.Context, kind resource.Kind) (string, bool, error) {
 	return func(ctx context.Context, kind resource.Kind) (string, bool, error) {
+		if kind == resource.KindImportedCertificate {
+			s, err := sqlite.NewHTTPS(db).GetHTTPS(ctx)
+			if err != nil || s.Imported == nil {
+				return "", false, err
+			}
+			return s.Imported.SHA256, true, nil
+		}
 		list, err := sqlite.NewStore[json.RawMessage, json.RawMessage](db, kind).List(ctx, store.ListOptions{})
 		if err != nil || len(list) == 0 {
 			return "", false, err

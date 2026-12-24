@@ -133,8 +133,18 @@ type DNSField struct {
 	// Secret fields go to the credentials Secret, never the store.
 	Secret   bool
 	Required bool
+	// With names a setting that makes this field needed: an optional
+	// credential that's used only when that setting is set (a TSIG
+	// secret with its key's name).
+	With string
 	// Description says what to enter, for people.
 	Description string
+}
+
+// Needed says whether f must be given for settings: it's required, or the
+// setting it goes with is set.
+func (f DNSField) Needed(settings map[string]string) bool {
+	return f.Required || (f.With != "" && settings[f.With] != "")
 }
 
 // DNSProviderInfo is one DNS provider the ACME source can write challenge
@@ -162,8 +172,8 @@ type DNSValidator interface {
 }
 
 // ValidateDNSProvider checks dns against the providers on offer: a known
-// provider, every required setting present, no setting it doesn't take,
-// and no secret field among the settings. credentials are the secret
+// provider, every needed setting and credential present (DNSField.Needed),
+// no setting it doesn't take, and no secret field among the settings. credentials are the secret
 // fields given with it (their names only are checked); hasStored says a
 // credentials Secret is already stored, so required secret fields may be
 // left out.
@@ -199,7 +209,7 @@ func ValidateDNSProvider(providers []DNSProviderInfo, dns resource.ACMEDNS, cred
 		}
 	}
 	for _, f := range fields {
-		if !f.Required {
+		if !f.Needed(dns.Settings) {
 			continue
 		}
 		if f.Secret && !hasStored && !slices.Contains(credentials, f.Name) {

@@ -421,6 +421,32 @@ become `https://<env>-<org>.D/<component>-<port>`.
   locally and sent in the request body; it's never an MCP argument (the key
   would sit in the model's context), so MCP's import takes a path on the
   CLI's machine.
+- **As built in T008:**
+  - **Removing the uploaded certificate needs an Approval** after all:
+    constitution 5 and the API's rule (every DELETE route records one) win
+    over "No approval" above. The authorizer decides it by policy and the
+    store records it, Executed, in the delete's transaction, naming the
+    certificate by its SHA-256. It's a person's only (`personOnly`): an
+    agent gets a plain 403 and can't ask for an approval.
+  - Action names are lower-case like the rest of the catalogue
+    (`serendip/platform/https/read`, `/write`; `…/certificates/read`,
+    `/write`, `/delete`), plus `serendip/platform/https/check/action`: the
+    check makes serendipd look names up and fetch the directory, so a
+    Reader doesn't get it.
+  - Secrets reach their Secrets through `reconcile.HTTPSSettings` (the
+    `SecretReconciler.WriteValue` precedent), not the handlers. The client
+    never names the credentials Secret (`serendip-acme-dns`, the server's);
+    a credential sent back as `"<set>"` keeps the stored one. Audit rows
+    name the fields written, as `"<set>"`, and a write of new credentials
+    with an unchanged spec is still a change, audited.
+  - The wizard's choice is checked by review and stored by confirm in its
+    transaction (`SetupChoices.HTTPS`). Its secrets can't be written by a
+    setup handler (ADR 0033, Amendment 1), so confirm stages them in memory
+    for the HTTPS reconciler (RP-314).
+  - The check is `core/httpscheck` (stdlib only; a CAA client of its own,
+    RP-313; a guarded directory fetch, RP-312). The CLI and MCP operations
+    are in `api/catalog` already (the parity test needs every route);
+    T015 adds login trust, `https ca` and MCP's import from a path.
 
 ### 14. Setup wizard and console (spec 13)
 

@@ -33,6 +33,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 	"github.com/serendip-infra/serendip-infra/core/topology"
+	"github.com/serendip-infra/serendip-infra/providers/certificates/certmanager"
 	"github.com/serendip-infra/serendip-infra/providers/identity/oidc"
 	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 )
@@ -357,6 +358,17 @@ func run() error {
 		return err
 	}
 	serverOpts = append(serverOpts, api.WithSetupSources(sources))
+	// Spec 034: the HTTPS setting and certificates. The HTTPS reconciler
+	// (T009) shares https.settings: it writes what setup stages.
+	var certs *certmanager.Provider
+	if kube != nil {
+		certs = kube.certificates
+	}
+	https, err := wireHTTPS(db, certs, os.Getenv("SERENDIP_ACME_CA_FILE"))
+	if err != nil {
+		return err
+	}
+	serverOpts = append(serverOpts, api.WithHTTPS(https.options))
 	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
 	// store is in place, and serendipd then stops to start on it.
 	var wizardRestored <-chan struct{}

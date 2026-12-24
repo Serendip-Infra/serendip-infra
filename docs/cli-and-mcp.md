@@ -767,6 +767,9 @@ tools.
 | `serendip capabilities update <id>` | — | `PUT /v1/capabilities/{id}` | Replace a Capability's spec (send the version read, for a conflict check) |
 | `serendip capabilities default get <name>` | `capability_default_get` | `GET /v1/capabilities/{name}/default` | A capability's default provider |
 | `serendip capabilities default set <name>` | — | `PUT /v1/capabilities/{name}/default` | Set a capability's default provider |
+| `serendip certificates import` | — | `PUT /v1/platform/certificates/imported` | Upload a certificate (--certificate cert.pem, the server's first, then its intermediates) and its key (--key key.pem), read from files. While the imported source is in use, it must name the domain and *.domain |
+| `serendip certificates list` | `certificates_list` | `GET /v1/platform/certificates` | The served certificates: each one's names, issuer, when it ends and renews, and the uploaded certificate, if any |
+| `serendip certificates remove` | — | `DELETE /v1/platform/certificates/imported` | Remove the uploaded certificate and its key pair. Refused while the imported source is in use. Recorded as an Approval; a person's only |
 | `serendip channels create` | — | `POST /v1/notificationchannels` | Create a NotificationChannel |
 | `serendip channels delete <id>` | — | `DELETE /v1/notificationchannels/{id}` | Delete a NotificationChannel. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip channels get <id>` | — | `GET /v1/notificationchannels/{id}` | Get one NotificationChannel |
@@ -817,6 +820,9 @@ tools.
 | `serendip heartbeat get` | — | `GET /v1/heartbeat` | The heartbeat to an outside monitor: where it goes (the URL is a Secret), how often, and its last result |
 | `serendip heartbeat set` | — | `PUT /v1/heartbeat` | Set the heartbeat: a request to an outside monitor every interval, sent only while Serendip can alert |
 | `serendip heartbeat test` | — | `POST /v1/heartbeat/test` | Send one heartbeat now, whatever Serendip's health, and record the result |
+| `serendip https check` | `https_check` | `POST /v1/platform/https/check` | Check a setting (--file setting.json) without changing anything: whether the names resolve to this platform, the CA's CAA records, the ACME directory and the DNS provider's credentials, each with what to fix |
+| `serendip https set` | `https_set` | `PUT /v1/platform/https` | Change the platform's HTTPS setting (--file setting.json). It's applied in the background: follow it with https show. Run https check first |
+| `serendip https show` | `https_show` | `GET /v1/platform/https` | The platform's HTTPS setting: the domain, the certificate source and its settings (credentials as "<set>"), how far applying it got, the served certificates, the DNS records to make, and the choices |
 | `serendip incidents alerts <id>` | `incidents_alerts` | `POST /v1/incidents/{id}/alerts` | Add Alerts to an Incident or remove them. An Alert already in another Incident that isn't closed is refused, naming it |
 | `serendip incidents comments add <id>` | `incidents_comments_add` | `POST /v1/incidents/{id}/comments` | Comment on an Incident (at most 100 comments an Incident) |
 | `serendip incidents comments delete <id> <commentId>` | `incidents_comments_delete` | `DELETE /v1/incidents/{id}/comments/{commentId}` | Delete a comment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
@@ -936,6 +942,7 @@ tools.
 | `serendip setup confirm` | — | `POST /v1/setup/confirm` | Set up this install with a draft (--file draft.json): the first administrator, the providers and the packages. The platform then installs; follow it with setup progress. Done once. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
 | `serendip setup finish` | — | `POST /v1/setup/finish` | Finish setting up, once the install is ready: after this the setup is done and its record kept. Signed in, an Owner at /. It ends on its own 24 h after the install is ready |
 | `serendip setup status` | `setup_get` | `GET /v1/setup` | Whether this install is set up: its state (notSetUp, installing, installed, done, restoring) and, while installing, each required capability's and chosen package's readiness as reason codes. A Reader at / also gets the record: what was chosen, when and by whom |
+| `serendip setup https check` | — | `POST /v1/setup/https/check` | Check the draft's domain and certificate choice (--file https.json, the draft's https) without changing anything: whether the names resolve to this machine, the CA's CAA records, the ACME directory and the DNS provider's credentials. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
 | `serendip setup options` | — | `GET /v1/setup/options` | What can be chosen: each capability's providers, the optional packages with whether they fit this machine, and the machine itself. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
 | `serendip setup progress` | — | `GET /v1/setup/progress` | The install's progress, with each capability's and package's message. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
 | `serendip setup restore look` | — | `POST /v1/setup/restore/look` | Look at what a restore would bring back, from the recovery kit (--kit kit.txt): the install, the vault, its platform backups and whether this machine can take them. Changes nothing. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |

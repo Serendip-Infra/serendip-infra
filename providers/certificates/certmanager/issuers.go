@@ -17,11 +17,9 @@ import (
 type dnsField struct {
 	reconcile.DNSField
 	// key is the solver's field: the setting's own name, or the secret's
-	// reference (…SecretRef).
+	// reference (…SecretRef). An optional credential's reference is
+	// rendered only when the setting it goes with (DNSField.With) is set.
 	key string
-	// with, on an optional credential, is the setting it goes with: its
-	// reference is rendered only when that setting is set.
-	with string
 }
 
 // dnsProvider is one of cert-manager's built-in DNS-01 solvers. name is
@@ -83,8 +81,8 @@ var dnsProviders = []dnsProvider{
 		setting("tsigKeyName", "The TSIG key's name, when updates are signed", false),
 		setting("tsigAlgorithm", "The TSIG algorithm, such as HMACSHA256", false),
 		setting("protocol", "TCP or UDP (the default)", false),
-		{DNSField: reconcile.DNSField{Name: "tsigSecret", Secret: true, Description: "The TSIG key's secret, base64, as in the server's key file"},
-			key: "tsigSecretSecretRef", with: "tsigKeyName"},
+		{DNSField: reconcile.DNSField{Name: "tsigSecret", Secret: true, With: "tsigKeyName", Description: "The TSIG key's secret, base64, as in the server's key file"},
+			key: "tsigSecretSecretRef"},
 	}},
 	{name: "acmeDNS", title: "ACME-DNS", fields: []dnsField{
 		setting("host", "The ACME-DNS server's URL", true),
@@ -129,7 +127,7 @@ func solver(dns resource.ACMEDNS) (map[string]any, error) {
 			if v := dns.Settings[f.Name]; v != "" {
 				block[f.key] = v
 			}
-		case f.Required || (f.with != "" && dns.Settings[f.with] != ""):
+		case f.Needed(dns.Settings):
 			if dns.CredentialsSecret == "" {
 				return nil, fmt.Errorf("%w: acme.dns: %s needs its credentials Secret for %q", resource.ErrValidation, d.name, f.Name)
 			}

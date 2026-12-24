@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 034: T001–T007 done; T008 next)
+Last updated: 2026-12-24 (spec 034: T001–T008 done; T009 next)
 
 ## Current phase
 
@@ -38,10 +38,18 @@ and spec 034's build-vs-adopt rows), and T006 (core: `resource/https.go`,
 built in T006"), and T007 (`6f872ea`: `providers/certificates/certmanager`,
 registered in `serendipd`; fixtures are real objects from the bed; a live
 test, `SERENDIP_CERTS_LIVE=1`, passed there; RP-301, RP-302, RP-311; notes
-for T008, T009 and T018 in its "Done as"). **Next: T008** (API, RBAC,
-audit, the check), then T009 (it must run `EnsureIssuer` first every pass
-and keep a no-change pass from writing status).
-- **Task issues** #621–#642 are linked to #75; #621–#627 (T001–T007) are
+for T008, T009 and T018 in its "Done as"), and T008 (the API, RBAC and the
+check: `api/https_handler.go`, `certificates_handler.go`, `setup_https.go`,
+`core/httpscheck`, `core/reconcile/https_settings.go`,
+`cmd/serendipd/https.go`; the removal records an Approval and is a person's
+only; the wizard's secrets are staged in memory; RP-294 fixed, RP-312 to
+RP-315 logged; plan decision 13 "As built in T008"). **Next: T009** (the
+HTTPS reconciler): T008's "Done as" lists what it must do — `WriteStaged`
+first each pass, `EnsureIssuer` before the certificates, remove an orphan
+`serendip-imported` key pair and a DNS credentials Secret no source uses,
+report a served key pair that isn't the record's, and keep a no-change pass
+from writing status.
+- **Task issues** #621–#642 are linked to #75; #621–#628 (T001–T008) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.

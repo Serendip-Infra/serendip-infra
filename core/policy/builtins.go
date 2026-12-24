@@ -284,6 +284,24 @@ const (
 	ActionSetupFinish = "serendip/setup/finish/action"
 )
 
+// HTTPS and certificate actions (specs/034-https plan decision 13), under
+// serendip/platform/https/* and serendip/platform/certificates/* like the
+// API's paths, and decided at "/". Reader reads both through "*/read";
+// Contributor and Owner change them. Removing an uploaded certificate is a
+// delete with an Approval and a person's act (agents.go). (Azure: App
+// Service's Microsoft.Web/certificates/* and
+// Microsoft.Web/sites/hostNameBindings/*, which Contributor holds.)
+const (
+	ActionHTTPSRead  = "serendip/platform/https/read"
+	ActionHTTPSWrite = "serendip/platform/https/write"
+	// ActionHTTPSCheck checks a draft setting (its names resolve, the ACME
+	// directory answers, the DNS credentials work) and changes nothing.
+	ActionHTTPSCheck         = "serendip/platform/https/check/action"
+	ActionCertificatesRead   = "serendip/platform/certificates/read"
+	ActionCertificatesWrite  = "serendip/platform/certificates/write"
+	ActionCertificatesDelete = "serendip/platform/certificates/delete"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{

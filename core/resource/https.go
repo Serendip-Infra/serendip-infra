@@ -21,6 +21,21 @@ import (
 // changed only through the HTTPS and certificates routes.
 const KindHTTPS Kind = "PlatformHTTPS"
 
+// KindImportedCertificate names an uploaded certificate where an Approval
+// does: removing one is a delete, recorded with an Approval naming the
+// certificate by its fingerprint (constitution 5). Like KindHTTPS, it isn't
+// a stored resource kind.
+const KindImportedCertificate Kind = "ImportedCertificate"
+
+// SecretSet stands for a secret's value in API answers and audit diffs
+// (plan decision 2): it says a value is set, never what it is. Sent back in
+// a request, it keeps the stored value.
+const SecretSet = "<set>"
+
+// CertificateDNSCredentials is the Secret that holds the ACME source's DNS
+// provider credentials. Serendip names it; a client can't.
+const CertificateDNSCredentials = "serendip-acme-dns"
+
 // DomainSource is where the platform domain D comes from (plan decision 1).
 type DomainSource string
 
@@ -229,6 +244,17 @@ func DefaultHTTPS() HTTPSSetting {
 	return HTTPSSetting{Spec: HTTPSSpec{DomainSource: DomainLocalhost}}
 }
 
+// HTTPSCombinations are the valid combinations (plan decision 4): each
+// domain source and the certificate sources it takes. Validate holds to
+// them.
+func HTTPSCombinations() map[DomainSource][]CertificateSource {
+	return map[DomainSource][]CertificateSource{
+		DomainLocalhost:   {CertificateNone},
+		DomainAddressName: {CertificateInternalCA},
+		DomainOwn:         {CertificateInternalCA, CertificateACME, CertificateImported},
+	}
+}
+
 // On says whether HTTPS is on: any domain source but localhost.
 func (s HTTPSSpec) On() bool { return s.DomainSource != DomainLocalhost }
 
@@ -320,6 +346,23 @@ func (d ACMEDNS) Validate() error {
 		}
 		if len(v) > maxSettingValue || strings.ContainsAny(v, "\r\n\x00") {
 			return validationf("acme.dns.settings.%s: at most %d characters on one line", k, maxSettingValue)
+		}
+	}
+	return nil
+}
+
+// ValidateCredentialNames checks the names of DNS credentials written with
+// a change: each a field's name (the shape of a setting's), and once.
+func ValidateCredentialNames(names []string) error {
+	if len(names) > maxDNSSettings {
+		return validationf("acme.dns.credentials: at most %d", maxDNSSettings)
+	}
+	for i, n := range names {
+		if !settingKeyRE.MatchString(n) {
+			return validationf("acme.dns.credentials: %q isn't a credential's name (a letter, then letters and digits, at most 64)", n)
+		}
+		if slices.Contains(names[:i], n) {
+			return validationf("acme.dns.credentials: %q is named twice", n)
 		}
 	}
 	return nil

@@ -658,6 +658,7 @@ var operations = func() []Operation {
 	ops = append(ops, investigationOperations()...)
 	ops = append(ops, nodeOperations()...)
 	ops = append(ops, setupOperations()...)
+	ops = append(ops, httpsOperations()...)
 	return append(ops, conversationOperations()...)
 }()
 
@@ -947,6 +948,10 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/setup/restore":      {MCP: setupKitNoModel},
 		"GET /v1/setup/restore":       {MCP: setupCodeNoModel},
 		"POST /v1/setup/finish":       {MCP: "an assistant reads setup (setup_get) and doesn't end it: a person finishes setting up, or it ends on its own after 24 h"},
+		"POST /v1/setup/https/check":  {MCP: setupCodeNoModel},
+		// The uploaded certificate (spec 034).
+		"PUT /v1/platform/certificates/imported":    {MCP: certificateKeyNoModel},
+		"DELETE /v1/platform/certificates/imported": {MCP: certificateRemovePerson},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers

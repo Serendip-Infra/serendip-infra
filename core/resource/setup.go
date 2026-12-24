@@ -91,6 +91,10 @@ type SetupChoices struct {
 	Packages []string `json:"packages,omitempty"`
 	// AdminUsername is the first administrator's username.
 	AdminUsername string `json:"adminUsername,omitempty"`
+	// HTTPS is the domain and certificate source chosen (spec 034 plan
+	// decision 14); nil kept the localhost default. It never holds a
+	// secret: only the name of the Secret that will.
+	HTTPS *HTTPSSpec `json:"https,omitempty"`
 }
 
 // Validate checks s on its own: a known state, and the fields that state

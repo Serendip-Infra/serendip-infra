@@ -75,6 +75,7 @@ Last updated: 2026-12-24.
 | The setup wizard and its API (`/v1/setup*`, `SetupGate`, the setup code, `core/topology/fit.go`, `ui/src/screens/Setup.tsx`) | The first start is held back like spec 038's pause, and the options are the provider registry's data (`profiles/catalogue.json`); nothing upstream knows Serendip's capabilities, registry or audit. Azure's analogue is the portal's create flow over Resource Manager | Spec 033, ADR 0033 |
 | A restore from the console, API and CLI (the setup wizard's restore) | Reverses the Rejected row "A restore from the console or API": spec 038's restorer runs inside `serendipd` with the setup code, then `serendipd` exits 75 and restarts on the restored store. `serendipd restore` stays for a machine without a browser | Spec 033 T012, ADR 0033, RP-292 |
 | `install.sh` (one-command install) and `scripts/release-preview.sh` (preview releases) | POSIX `sh` scripts: checks, then the binaries, a pinned `helm`, `serendip-agent bootstrap` and a sandboxed systemd unit; the release script builds, sums, renders `install.sh` with the sums and uploads at a paced rate. K3s's own installer (`get.k3s.io`) and K3s's uninstallers are adopted under it | Spec 033 T015–T018, ADR 0033, RP-295 to RP-297 |
+| The HTTPS check (`core/httpscheck`) and its CAA lookup | Before a setting is applied: the names resolve to the primary Node, the ACME directory answers, the DNS token works, the domain's CAA records let the CA issue. Go's resolver has no CAA lookup, so about 150 lines of stdlib ask `resolv.conf`'s name servers over UDP (EDNS0) and TCP; Linux only, `Unknown` elsewhere (RP-313). The directory fetch is guarded (RP-312) | Spec 034 plan decision 1 and "Network safety", T008 |
 
 ## Adopted (other projects, integrated)
 
@@ -216,6 +217,7 @@ Last updated: 2026-12-24.
 | A DNS server for the LAN | Records in the operator's own DNS | Outside the control layer (constitution 10), and Serendip would answer for names that aren't its own (plan "Network safety") | Spec 034 plan, ADR 0034 |
 | ACME over HTTP (HTTP-01) | DNS-01 | The CA must reach the node from the internet, and nothing inbound is allowed | Spec 034 plan, ADR 0034 |
 | cert-manager's webhook DNS solvers | Its built-in solvers | Each is another deployment to run and update | Spec 034 plan decision 2, ADR 0034 |
+| A DNS library (`miekg/dns` and the like) for the check's CAA lookup | A CAA question and answer parser of Serendip's own, standard library only | A new dependency for one record type the check reads, never writes | Spec 034 T008 |
 
 ## Open (decided later)
 

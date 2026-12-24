@@ -47,9 +47,9 @@ func ownACME() resource.HTTPSSpec {
 	}
 }
 
-func imported(names ...string) *resource.ImportedCertificate {
+func imported(names ...string) resource.ImportedCertificate {
 	now := time.Now().UTC().Truncate(time.Second)
-	return &resource.ImportedCertificate{
+	return resource.ImportedCertificate{
 		SecretName: resource.CertificateImportedKeyPair, SHA256: strings.Repeat("ab", 32), Names: names,
 		Issuer: "CN=Test CA", NotBefore: now.Add(-time.Hour), NotAfter: now.Add(90 * 24 * time.Hour),
 		ImportedBy: "admin", ImportedAt: now,
@@ -67,7 +67,7 @@ func TestHTTPS_PutAndGet(t *testing.T) {
 	}
 
 	spec := ownACME()
-	put, err := h.PutHTTPS(ctx, spec, 0)
+	put, err := h.PutHTTPS(ctx, spec, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,11 +88,11 @@ func TestHTTPS_PutAndGet(t *testing.T) {
 
 	// A stale generation is a conflict, and changes nothing.
 	other := resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "other.example.com", CertificateSource: resource.CertificateInternalCA}
-	if _, err := h.PutHTTPS(ctx, other, 0); !errors.Is(err, store.ErrConflict) {
+	if _, err := h.PutHTTPS(ctx, other, 0, nil); !errors.Is(err, store.ErrConflict) {
 		t.Fatalf("a stale put = %v, want ErrConflict", err)
 	}
 	// The same spec again changes nothing: no new generation, no audit.
-	again, err := h.PutHTTPS(ctx, ownACME(), 1)
+	again, err := h.PutHTTPS(ctx, ownACME(), 1, nil)
 	if err != nil || again.Generation != 1 {
 		t.Fatalf("the same spec = %+v, %v", again, err)
 	}
@@ -100,7 +100,7 @@ func TestHTTPS_PutAndGet(t *testing.T) {
 		t.Fatalf("an unchanged put wrote audit rows: %v", a)
 	}
 	// Back to localhost clears the ACME fields.
-	back, err := h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}, 1)
+	back, err := h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}, 1, nil)
 	if err != nil || back.Generation != 2 {
 		t.Fatalf("back to localhost = %+v, %v", back, err)
 	}
@@ -129,7 +129,7 @@ func TestHTTPS_PutRefuses(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, db := newTestStoreAndDB(t)
 			h := sqlite.NewHTTPS(db)
-			if _, err := h.PutHTTPS(ctx, tt.spec, 0); !errors.Is(err, tt.want) {
+			if _, err := h.PutHTTPS(ctx, tt.spec, 0, nil); !errors.Is(err, tt.want) {
 				t.Fatalf("PutHTTPS = %v, want %v", err, tt.want)
 			}
 			if got, _ := h.GetHTTPS(ctx); got.Generation != 0 {
@@ -149,28 +149,28 @@ func TestHTTPS_ImportedCertificate(t *testing.T) {
 	covering := imported("lab.example.com", "*.lab.example.com")
 
 	s, err := h.SetImportedCertificate(ctx, covering, 0)
-	if err != nil || s.Generation != 1 || !reflect.DeepEqual(s.Imported, covering) {
+	if err != nil || s.Generation != 1 || !reflect.DeepEqual(*s.Imported, covering) {
 		t.Fatalf("import = %+v, %v", s, err)
 	}
 	spec := resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com", CertificateSource: resource.CertificateImported}
-	if s, err = h.PutHTTPS(ctx, spec, 1); err != nil || s.Generation != 2 {
+	if s, err = h.PutHTTPS(ctx, spec, 1, nil); err != nil || s.Generation != 2 {
 		t.Fatalf("put imported = %+v, %v", s, err)
 	}
 	got, _ := h.GetHTTPS(ctx)
-	if !reflect.DeepEqual(got.Imported, covering) || got.Spec != spec {
+	if !reflect.DeepEqual(*got.Imported, covering) || got.Spec != spec {
 		t.Fatalf("read back %+v", got)
 	}
 
 	// While it's the source: removing it is refused, and a new one must
 	// cover the domain.
-	if _, err := h.SetImportedCertificate(ctx, nil, 2); !errors.Is(err, store.ErrInUse) {
+	if _, err := h.RemoveImportedCertificate(approvedRemoval(ctx, covering.SHA256)); !errors.Is(err, store.ErrInUse) {
 		t.Errorf("remove in use = %v, want ErrInUse", err)
 	}
 	if _, err := h.SetImportedCertificate(ctx, imported("lab.example.com"), 2); !errors.Is(err, resource.ErrValidation) {
 		t.Errorf("a non-covering replacement = %v, want ErrValidation", err)
 	}
 	// A domain the certificate doesn't cover is refused.
-	if _, err := h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "other.example.com", CertificateSource: resource.CertificateImported}, 2); !errors.Is(err, resource.ErrValidation) {
+	if _, err := h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "other.example.com", CertificateSource: resource.CertificateImported}, 2, nil); !errors.Is(err, resource.ErrValidation) {
 		t.Errorf("an uncovered domain = %v, want ErrValidation", err)
 	}
 	// An invalid record is refused before anything is read.
@@ -180,10 +180,10 @@ func TestHTTPS_ImportedCertificate(t *testing.T) {
 		t.Errorf("a bad record = %v, want ErrValidation", err)
 	}
 	// Once another source is chosen, it can go.
-	if s, err = h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com", CertificateSource: resource.CertificateInternalCA}, 2); err != nil {
+	if s, err = h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com", CertificateSource: resource.CertificateInternalCA}, 2, nil); err != nil {
 		t.Fatal(err)
 	}
-	if s, err = h.SetImportedCertificate(ctx, nil, s.Generation); err != nil || s.Imported != nil || s.Generation != 4 {
+	if s, err = h.RemoveImportedCertificate(approvedRemoval(ctx, covering.SHA256)); err != nil || s.Imported != nil || s.Generation != 4 {
 		t.Fatalf("remove = %+v, %v", s, err)
 	}
 	if got, _ := h.GetHTTPS(ctx); got.Imported != nil {
@@ -217,7 +217,7 @@ func TestHTTPS_Status(t *testing.T) {
 		t.Fatalf("the same status = %v, %v, want unchanged", changed, err)
 	}
 	// A put on the row the status made starts from generation 0.
-	if _, err := h.PutHTTPS(ctx, ownACME(), 0); err != nil {
+	if _, err := h.PutHTTPS(ctx, ownACME(), 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Ahead of the stored generation is refused.
@@ -252,7 +252,7 @@ func TestHTTPS_Status(t *testing.T) {
 	// A spec change keeps the status.
 	spec := ownACME()
 	spec.ACME.Email = ""
-	if _, err := h.PutHTTPS(ctx, spec, 1); err != nil {
+	if _, err := h.PutHTTPS(ctx, spec, 1, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ = h.GetHTTPS(ctx); !reflect.DeepEqual(got.Status, on) || got.Generation != 2 {
@@ -271,7 +271,7 @@ func TestHTTPS_EmptySettingsRoundTrip(t *testing.T) {
 	h := sqlite.NewHTTPS(db)
 	spec := ownACME()
 	spec.ACME.DNS.Settings = map[string]string{}
-	if _, err := h.PutHTTPS(ctx, spec, 0); err != nil {
+	if _, err := h.PutHTTPS(ctx, spec, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := h.GetHTTPS(ctx)
@@ -280,7 +280,7 @@ func TestHTTPS_EmptySettingsRoundTrip(t *testing.T) {
 	}
 	// Nil and empty are the same spec: no new generation.
 	spec.ACME.DNS.Settings = nil
-	if s, err := h.PutHTTPS(ctx, spec, 1); err != nil || s.Generation != 1 {
+	if s, err := h.PutHTTPS(ctx, spec, 1, nil); err != nil || s.Generation != 1 {
 		t.Fatalf("the same spec with nil settings = %+v, %v", s, err)
 	}
 }
@@ -293,7 +293,7 @@ func TestHTTPS_ConcurrentPuts(t *testing.T) {
 	errs := make(chan error, len(domains))
 	for _, d := range domains {
 		go func() {
-			_, err := h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: d, CertificateSource: resource.CertificateInternalCA}, 0)
+			_, err := h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: d, CertificateSource: resource.CertificateInternalCA}, 0, nil)
 			errs <- err
 		}()
 	}
@@ -315,10 +315,10 @@ func TestHTTPS_StatusDoesNotGoBack(t *testing.T) {
 	ctx := context.Background()
 	_, db := newTestStoreAndDB(t)
 	h := sqlite.NewHTTPS(db)
-	if _, err := h.PutHTTPS(ctx, ownACME(), 0); err != nil {
+	if _, err := h.PutHTTPS(ctx, ownACME(), 0, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}, 1); err != nil {
+	if _, err := h.PutHTTPS(ctx, resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}, 1, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.SetHTTPSStatus(ctx, resource.HTTPSStatus{ObservedGeneration: 2}); err != nil {
@@ -341,7 +341,7 @@ func TestHTTPS_PutInTransaction(t *testing.T) {
 	// A failure later in the transaction leaves nothing.
 	boom := errors.New("boom")
 	err := sqlite.NewDB(db).Atomically(ctx, func(tx store.Tx) error {
-		if _, err := h.PutHTTPSIn(ctx, tx, spec, 0); err != nil {
+		if _, err := h.PutHTTPSIn(ctx, tx, spec, 0, nil); err != nil {
 			return err
 		}
 		return boom
@@ -354,7 +354,7 @@ func TestHTTPS_PutInTransaction(t *testing.T) {
 	}
 	// Committed, it's stored with its audit row.
 	if err := sqlite.NewDB(db).Atomically(ctx, func(tx store.Tx) error {
-		_, err := h.PutHTTPSIn(ctx, tx, spec, 0)
+		_, err := h.PutHTTPSIn(ctx, tx, spec, 0, nil)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -375,11 +375,106 @@ func TestHTTPS_ImportedTimesInUTC(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := h.GetHTTPS(ctx)
-	if got.Imported.ImportedAt.Location() != time.UTC || !got.Imported.ImportedAt.Equal(c.ImportedAt) || !got.Imported.NotAfter.Equal(c.NotAfter) {
+	if got.Imported == nil || got.Imported.ImportedAt.Location() != time.UTC || !got.Imported.ImportedAt.Equal(c.ImportedAt) || !got.Imported.NotAfter.Equal(c.NotAfter) {
 		t.Fatalf("read back %+v", got.Imported)
 	}
 	// The same certificate again, in another zone, changes nothing.
 	if s, err := h.SetImportedCertificate(ctx, c, 1); err != nil || s.Generation != 1 {
 		t.Fatalf("the same certificate = %+v, %v", s, err)
+	}
+}
+
+// approvedRemoval is ctx carrying a policy-decided approval for removing
+// the imported certificate sha.
+func approvedRemoval(ctx context.Context, sha string) context.Context {
+	return store.WithApproval(ctx, intent(resource.Scope{Kind: resource.KindImportedCertificate, ID: sha}, false))
+}
+
+// Removing an uploaded certificate is a delete: refused without an
+// approval or with one for another certificate, and recorded with its
+// Approval, Executed, in the same transaction.
+func TestHTTPS_RemoveImportedNeedsItsApproval(t *testing.T) {
+	ctx := audit.WithActor(context.Background(), "admin")
+	_, db := newTestStoreAndDB(t)
+	h := sqlite.NewHTTPS(db)
+	if _, err := h.RemoveImportedCertificate(approvedRemoval(ctx, strings.Repeat("ab", 32))); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("remove with none imported = %v, want ErrNotFound", err)
+	}
+	c := imported("lab.example.com", "*.lab.example.com")
+	if _, err := h.SetImportedCertificate(ctx, c, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.RemoveImportedCertificate(ctx); !errors.Is(err, store.ErrNoApproval) {
+		t.Errorf("remove without an approval = %v, want ErrNoApproval", err)
+	}
+	if _, err := h.RemoveImportedCertificate(approvedRemoval(ctx, strings.Repeat("cd", 32))); !errors.Is(err, store.ErrStale) {
+		t.Errorf("remove with another certificate's approval = %v, want ErrStale", err)
+	}
+	other := store.WithApproval(ctx, intent(resource.Scope{Kind: resource.KindSecret, ID: c.SHA256}, false))
+	if _, err := h.RemoveImportedCertificate(other); !errors.Is(err, store.ErrNoApproval) {
+		t.Errorf("remove with an approval for another kind = %v, want ErrNoApproval", err)
+	}
+	if got, _ := h.GetHTTPS(ctx); got.Imported == nil || got.Generation != 1 {
+		t.Fatalf("a refused removal changed it: %+v", got)
+	}
+
+	s, err := h.RemoveImportedCertificate(approvedRemoval(ctx, c.SHA256))
+	if err != nil || s.Imported != nil || s.Generation != 2 {
+		t.Fatalf("remove = %+v, %v", s, err)
+	}
+	approvals, err := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).
+		List(ctx, store.ListOptions{Kind: resource.KindApproval})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(approvals) != 1 {
+		t.Fatalf("approvals = %d, want 1", len(approvals))
+	}
+	a := approvals[0]
+	if a.Status.Phase != resource.ApprovalExecuted || a.Spec.Action.Target != (resource.Scope{Kind: resource.KindImportedCertificate, ID: c.SHA256}) ||
+		a.Status.TargetName != "lab.example.com, *.lab.example.com" || len(a.Status.BlastRadius) != 1 {
+		t.Fatalf("approval = %+v", a)
+	}
+	if a := httpsAudits(t, db, "imported-certificate"); len(a) != 2 || !strings.Contains(a[1], `"imported":null`) {
+		t.Fatalf("audit = %v", a)
+	}
+}
+
+// New DNS credentials are a change even when the spec isn't: stored with
+// the next generation and audited as set, never with a value.
+func TestHTTPS_CredentialsAreAChange(t *testing.T) {
+	ctx := audit.WithActor(context.Background(), "admin")
+	_, db := newTestStoreAndDB(t)
+	h := sqlite.NewHTTPS(db)
+	spec := ownACME()
+	if s, err := h.PutHTTPS(ctx, spec, 0, []string{"apiToken"}); err != nil || s.Generation != 1 {
+		t.Fatalf("put = %+v, %v", s, err)
+	}
+	// The same spec without credentials changes nothing; with them, it's
+	// stored again.
+	if s, err := h.PutHTTPS(ctx, spec, 1, nil); err != nil || s.Generation != 1 {
+		t.Fatalf("the same spec = %+v, %v", s, err)
+	}
+	if s, err := h.PutHTTPS(ctx, spec, 1, []string{"apiToken"}); err != nil || s.Generation != 2 {
+		t.Fatalf("new credentials = %+v, %v", s, err)
+	}
+	a := httpsAudits(t, db, "https")
+	// json.Marshal writes "<set>" with its brackets escaped.
+	if len(a) != 2 || !strings.Contains(a[1], `"credentials":{"apiToken":"\u003cset\u003e"}`) {
+		t.Fatalf("audit = %v", a)
+	}
+
+	for name, tt := range map[string]struct {
+		spec        resource.HTTPSSpec
+		credentials []string
+	}{
+		"not acme":           {resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com", CertificateSource: resource.CertificateInternalCA}, []string{"apiToken"}},
+		"no secret named":    {func() resource.HTTPSSpec { s := ownACME(); s.ACME.DNS.CredentialsSecret = ""; return s }(), []string{"apiToken"}},
+		"a bad name":         {ownACME(), []string{"api-token"}},
+		"a name given twice": {ownACME(), []string{"apiToken", "apiToken"}},
+	} {
+		if _, err := h.PutHTTPS(ctx, tt.spec, 2, tt.credentials); !errors.Is(err, resource.ErrValidation) {
+			t.Errorf("%s: %v, want ErrValidation", name, err)
+		}
 	}
 }

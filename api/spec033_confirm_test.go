@@ -39,9 +39,8 @@ func (f *fakeFirstAdmin) SetFirstAdmin(_ context.Context, username string, passw
 }
 
 // newConfirmWorld is the options world with a stored, not-set-up setup.
-func newConfirmWorld(t *testing.T, fa identity.FirstAdmin) *setupWorld {
+func newConfirmWorld(t *testing.T, fa identity.FirstAdmin, opts ...api.ServerOption) *setupWorld {
 	t.Helper()
-	var opts []api.ServerOption
 	if fa != nil {
 		opts = append(opts, api.WithFirstAdmin(fa))
 	}
@@ -278,8 +277,24 @@ func TestSpec033_Progress(t *testing.T) {
 	if v.Progress != nil {
 		t.Errorf("done shows progress: %+v", v.Progress)
 	}
-	// The build stamp (spec 033 T015): a test binary is a dev build.
-	if !strings.HasPrefix(v.Version, "dev") {
-		t.Errorf("version %q, want a dev stamp", v.Version)
+	// The build stamp (spec 033 T015) goes to this machine only (RP-294,
+	// spec 034 T008): httptest's caller is 192.0.2.1, a test binary a dev
+	// build.
+	if v.Version != "" {
+		t.Errorf("version %q off loopback, want none", v.Version)
+	}
+	for _, from := range []string{"127.0.0.1:50000", "[::1]:50000", "[::ffff:127.0.0.1]:50000", "10.0.0.5:50000", "garbage"} {
+		req := httptest.NewRequest(http.MethodGet, "/v1/setup", nil)
+		req.RemoteAddr = from
+		req.Header.Set("X-Forwarded-For", "127.0.0.1")
+		rec = httptest.NewRecorder()
+		w.h.ServeHTTP(rec, req)
+		got := decodeAs[api.SetupStateView](t, rec).Version
+		if loop := from[0] == '1' && from[1] == '2' || from[0] == '['; loop != strings.HasPrefix(got, "dev") {
+			t.Errorf("from %s: version %q", from, got)
+		}
+		if raw := rec.Body.String(); !strings.HasPrefix(got, "dev") && strings.Contains(raw, `"version"`) {
+			t.Errorf("from %s: the answer names a version field: %s", from, raw)
+		}
 	}
 }

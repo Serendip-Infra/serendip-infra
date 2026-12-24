@@ -33,3 +33,9 @@ func AllPatterns() []string {
 
 // BeforeSetup says whether a route answers before setup (spec 033).
 func BeforeSetup(pattern string) bool { return beforeSetup(pattern) }
+
+// WithHTTPSLate is WithHTTPS with its parts made when the server is built,
+// after a test's world has its database.
+func WithHTTPSLate(f func() HTTPSOptions) ServerOption {
+	return func(so *serverOptions) { so.https = f() }
+}

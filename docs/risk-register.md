@@ -314,7 +314,7 @@ purpose), **Closed** (fixed).
 | RP-291 | Setup's progress is public while installing | Security | Accepted | Spec 033 T010, 2026-12-23 |
 | RP-292 | The wizard's restore moves the store under a running serendipd | Reliability, security | Accepted | Spec 033 T012, 2026-12-23 |
 | RP-293 | The console keeps the setup code in sessionStorage | Security | Accepted | Spec 033 T014, 2026-12-23 |
-| RP-294 | GET /v1/setup tells anyone which build answers | Security | Accepted | Spec 033 T015, 2026-12-23 |
+| RP-294 | GET /v1/setup tells anyone which build answers | Security | Fixed | Spec 033 T015, 2026-12-23; fixed in spec 034 T008, 2026-12-24 |
 | RP-295 | serendipd reads a copy of K3s's kubeconfig, taken at each start | Operational | Accepted | Spec 033 T016, 2026-12-23 |
 | RP-296 | serendipd's unit is sandboxed: a write outside its folders fails | Operational | Accepted | Spec 033 T016, 2026-12-23 |
 | RP-297 | The one-command install trusts GitHub's HTTPS and the repo's owners, with no signature | Security (supply chain) | Accepted | Spec 033 plan, T020, 2026-12-24 |
@@ -325,6 +325,10 @@ purpose), **Closed** (fixed).
 | RP-302 | The Certificates provider depends on the cert-manager that the application platform installs | Coupling | Accepted | Spec 034 plan, T007, 2026-12-24 |
 | RP-306 | Changing the identity issuer signs everyone out once | Behaviour | Accepted | Spec 034 plan, T004, 2026-12-24 |
 | RP-311 | The DNS check can't tell whether a Cloudflare token may write records | Behaviour | Accepted | Spec 034 T007, 2026-12-24 |
+| RP-312 | The HTTPS check fetches the ACME directory URL its caller gives | Security | Accepted | Spec 034 T008, 2026-12-24 |
+| RP-313 | The check looks CAA records up on Linux only | Behaviour | Accepted | Spec 034 T008, 2026-12-24 |
+| RP-314 | The wizard's DNS token and uploaded key wait in memory until the HTTPS reconciler writes them | Availability | Accepted | Spec 034 T008, 2026-12-24 |
+| RP-315 | A store failure after a secret is written leaves the Secret ahead of the setting | Correctness | Accepted | Spec 034 T008, 2026-12-24 |
 
 ---
 
@@ -7192,8 +7196,13 @@ The text below is the T013 record.
 
 ## RP-294 — GET /v1/setup tells anyone which build answers
 
-- **Kind:** security. **Status:** Accepted, 2026-12-23 (spec 033 T015, plan
-  decision 14).
+- **Kind:** security. **Status:** Fixed, 2026-12-24 (spec 034 T008); accepted
+  2026-12-23 (spec 033 T015, plan decision 14).
+- **Fix:** the public answer carries `version` only to a caller on this
+  machine (`r.RemoteAddr` is a loopback address: the loopback listener or an
+  SSH tunnel to it). A proxy's `X-Forwarded-For` isn't believed. A caller
+  signed in, or holding the setup code, gets it as before; off loopback the
+  field is left out (`api/setup_handler.go`, `fromLoopback`).
 - **What:** `GET /v1/setup` answers without sign-in, and it now carries
   `version`, serendipd's build stamp (`preview-YYYYMMDD-<sha7>` or `dev-…`).
   Anyone who reaches the address learns the exact commit, which makes
@@ -7385,3 +7394,76 @@ The text below is the T013 record.
   docs ask for (the "Edit zone DNS" template) has both permissions.
 - **Revisit:** if people hit it, offer an explicit "test write" (a TXT
   record under `_acme-challenge.D`, removed at once) the person asks for.
+
+## RP-312 — The HTTPS check fetches the ACME directory URL its caller gives
+
+- **Kind:** security. **Status:** Accepted, 2026-12-24 (spec 034 T008, plan
+  "Network safety").
+- **What:** `POST /v1/platform/https/check` (an Owner or Contributor at `/`)
+  and `POST /v1/setup/https/check` (the setup code's holder) GET the draft's
+  ACME directory from `serendipd`'s network: any `https://` URL, including an
+  address inside the network. It's a server-side request the caller chooses.
+- **Why accepted:** taking any directory is the point (a private CA's ACME
+  server, a test CA); the callers already change the platform's TLS. The
+  fetch is bounded: `https` only, no redirects followed, a 10 s timeout, a
+  64 KiB body read, and no loopback, link-local, unspecified or multicast
+  address, checked as it dials so a name can't rebind to one. The answer says
+  only whether it's a directory (its status code, never the body, and a
+  failed connection by category, never the dialer's text), so it can't be
+  used to read an internal page.
+- **Revisit:** if a role below Contributor ever gets the check, or if
+  directories should be limited to a list an Owner keeps. Private (RFC 1918)
+  addresses stay allowed: a LAN CA's ACME server is a real use.
+
+## RP-313 — The check looks CAA records up on Linux only
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 T008).
+- **What:** Go's resolver has no CAA lookup, so `core/httpscheck` asks the
+  name servers in `/etc/resolv.conf` itself (DNS over UDP with EDNS0, TCP when
+  truncated). Where there's no `resolv.conf` (a `serendipd` on Windows or
+  macOS for development), the CAA check answers `Unknown`. A resolver that
+  drops unknown record types also answers `Unknown`, never `Passed`.
+- **Why accepted:** `serendipd` runs on Linux in every supported install;
+  the CA checks CAA itself at issue time, so a wrong answer here costs a
+  failed issue with the CA's reason, not a wrong certificate. A DNS library
+  would be a new dependency for one record type (`docs/build-vs-adopt.md`).
+- **Revisit:** if `serendipd` is supported on another OS, or a resolver in
+  the field is seen to mangle CAA answers.
+
+## RP-314 — The wizard's DNS token and uploaded key wait in memory until the HTTPS reconciler writes them
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-24 (spec 034 T008).
+- **What:** setup's handlers may call no provider but `SetFirstAdmin` (ADR
+  0033, Amendment 1), so the wizard's confirm stores the HTTPS choice in its
+  transaction and keeps its secrets (the DNS provider's credentials, an
+  uploaded key pair) in memory for the HTTPS reconciler's first pass
+  (`reconcile.HTTPSSettings.Stage`). If `serendipd` stops before that pass
+  writes them, they're gone: the setting names a Secret that isn't there.
+- **Why accepted:** the window is seconds (the reconciler's first pass runs
+  as soon as the Certificates capability answers); storing a key or token in
+  the store, even briefly, would put it in every platform backup; and what's
+  lost shows: the HTTPS reconciler reports the missing credentials or key
+  pair, and Settings › Domain and certificates takes them again.
+- **Revisit:** if the first pass is often far from confirm (the application
+  platform's install is slow on the lowest tier), or a restart in that window
+  is seen in the field.
+
+## RP-315 — A store failure after a secret is written leaves the Secret ahead of the setting
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-24 (spec 034 T008).
+- **What:** a change that carries a secret (`PUT /v1/platform/https` with
+  DNS credentials, `PUT /v1/platform/certificates/imported`) writes the
+  Secret first, then the store. If the store write fails after that (a
+  database error: the generation, the spec and the provider's fields are
+  all checked before the Secret is touched), the new credentials or key
+  pair are in their Secret while the stored setting, and its audit, are the
+  old ones. The answer is a 500, and the log says the Secret was written.
+- **Why accepted:** the other order is worse in the likely failure: the
+  cluster is far more often away than SQLite fails, and storing first would
+  audit a change whose secret never arrived. Sending the same change again
+  stores it. An uploaded key pair under the old record shows: the HTTPS
+  reconciler compares the served pair's fingerprint with the record's and
+  reports the difference (T009); removing the upload removes the record and
+  whatever pair the Secret holds.
+- **Revisit:** if the store gains a way to hold a pending write the
+  reconciler finishes, or this is seen in the field.

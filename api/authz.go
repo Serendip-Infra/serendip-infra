@@ -196,6 +196,11 @@ var nestedPaths = map[resource.Kind]string{
 	// both share serendip/platformbackups/*.
 	resource.KindPlatformBackupPolicy:  "platformbackups/policy",
 	resource.KindPlatformRecoveryPoint: "platformbackups/recoverypoints",
+	// The HTTPS setting and the uploaded certificate (spec 034): not
+	// stored resources, served by their own routes; the certificate's
+	// removal is a delete with an Approval naming it.
+	resource.KindHTTPS:               "platform/https",
+	resource.KindImportedCertificate: "platform/certificates",
 }
 
 // approvableNested are the nestedPaths kinds an approval request may name:
@@ -214,6 +219,15 @@ var approvableNested = map[resource.Kind]bool{
 var singletonKinds = map[resource.Kind]bool{
 	resource.KindHeartbeat:            true,
 	resource.KindPlatformBackupPolicy: true,
+}
+
+// personSingletons are singleton kinds whose delete is a person's only
+// (core/policy's personOnly): targetSingleton finds the one resource for
+// the Approval the delete records, but an approval request never names
+// it, since an agent is refused outright and nothing would carry the
+// request out (spec 034: the uploaded certificate).
+var personSingletons = map[resource.Kind]bool{
+	resource.KindImportedCertificate: true,
 }
 
 // actionPath is kind's action namespace, from resourcePaths or
@@ -409,6 +423,7 @@ func routeTable() map[string]rule {
 	maps.Copy(t, platformRestoreRoutes())
 	maps.Copy(t, setupRoutes())
 	maps.Copy(t, setupRestoreRoutes())
+	maps.Copy(t, httpsRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]

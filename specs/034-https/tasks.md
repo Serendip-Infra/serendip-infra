@@ -296,6 +296,77 @@ with no blocking finding.
   disallowing CAA record, `version` absent off
   loopback.
 
+**Done as** (2026-12-24): `go test ./core/... ./api/... ./cmd/...
+./providers/certificates/...` passes (the new tests also under `-race`, three
+runs); `go vet` and `check-imports.sh` are clean; `contract-guardian` and
+`go-reviewer` ran, and their findings are fixed or left below with a reason.
+- **Verify, by test:** `api/spec034_https_test.go`: each role on every route
+  (Reader reads only, Contributor and Owner write, `nobody` and a
+  Contributor below `/` are refused naming the action, an Owner's agent may
+  change the setting but gets a plain 403 on the delete and can't request an
+  approval for it); a 400 for each of 19 invalid combinations on PUT and on
+  the check (unknown fields and trailing data too), with nothing audited; one
+  audit row per write (two settings, an upload, a removal), none holding the
+  token or a key, the first naming `"credentials":{"apiToken":"<set>"}`; the
+  check's answers for a missing record (Failed, with the A and CAA records to
+  make), a wrong address (Failed, naming the Node's), no CAA record
+  (Warning), another CA's (Failed), all well, a wrong token, and that it
+  wrote nothing. `api/spec033_confirm_test.go`: `version` only from
+  `127.0.0.1`, `::1` and a mapped loopback, never from `10.0.0.5` or with a
+  forwarded header. `api/spec034_setup_test.go`: the wizard's options, check
+  (with the code only), review's failures by field, and confirm storing the
+  choice in its transaction while the token and key pair are staged, never in
+  an audit row.
+- **Built:** routes and rules (`api/https_handler.go`,
+  `api/certificates_handler.go`, `httpsRoutes()`); actions in
+  `core/policy/builtins.go`, the delete person-only; `api/setup_https.go`
+  (options, the check, review, confirm); `core/reconcile/https_settings.go`
+  (Prepare, Put, Import, RemoveImported, CredentialsView, Stage,
+  WriteStaged); `core/httpscheck` (the check, `SystemResolver`'s CAA client);
+  `api/catalog/https.go` and `docs/cli-and-mcp.md` (the routes' operations,
+  for the parity test); `cmd/serendipd/https.go` (wiring, Let's Encrypt
+  production and staging offered, sslip.io as the address names' zone).
+- **Decided (plan decision 13's "As built in T008"):** the removal records an
+  Approval (constitution 5 wins over the plan); lower-case action names and a
+  `check/action`; the wizard's secrets staged in memory (RP-314); RP-294
+  fixed; RP-312, RP-313, RP-315 logged.
+- From the reviews, fixed: the directory fetch refuses loopback, link-local,
+  unspecified and multicast addresses as it dials, through no proxy, and
+  answers a failure by category (RP-312); at most two checks at once (429);
+  the CA's public answer is kept a minute (one cluster read, not one a
+  request); `decodeStrict` reads the body once and refuses trailing data; a
+  store failure after a Secret write says so (RP-315), and a provider's
+  error never becomes a 400's body; staged material has its own lock, a
+  change drops what it supersedes, and `WriteStaged` takes, writes and puts
+  back under the change lock, so the wizard's token never overwrites a newer
+  one; a DNS provider's error is answered without the credentials it was
+  given; review picks the upload's field by type; the CAA client skips a
+  stray datagram and wraps both errors; a nil `ACME` in `Run` is a failure,
+  not a panic; the resolver test's shared port retries (Windows reserves
+  ranges). Left as they are: `Put` keeps the Secret first (RP-315 says why);
+  the store's own target check before `checkIntent` (it answers a race with
+  a new upload as 409 stale, where `checkIntent` would be a 500); listing
+  every Node to find the primary (tens of Nodes, one query); no EDNS-less
+  retry after FORMERR (such a resolver answers `Unknown`, never `Passed`).
+- **For T009:** call `HTTPSSettings.WriteStaged` first on each pass until it
+  answers nothing staged, and zero nothing it hands back; it holds the change
+  lock. Remove the `serendip-imported` key pair when there's no record
+  (`RemoveImported` only logs a failed removal), and the DNS credentials
+  Secret when the source isn't `acme`. Compare the served key pair's
+  fingerprint with the record's SHA-256 and report a difference (RP-315).
+  `EnsureIssuer` first (T007's note); a pass with nothing changed writes no
+  status. Missing credentials or a missing key pair (RP-314) is a condition
+  that sends the person to Settings.
+- **For T015:** the operations exist (`api/catalog/https.go`); add login
+  trust, `https ca [--out]`, and MCP's import from a path on the CLI's
+  machine (`certificate_import` is CLI-only until then). `https_set` is an
+  MCP tool, so a DNS token could pass through a model: decide whether MCP's
+  `https_set` refuses credential values other than `"<set>"`, as the key is
+  kept off MCP.
+- **For T016:** the wizard posts `https` in its draft (`api.SetupHTTPS`, with
+  `certificate` for an upload) and checks with `POST /v1/setup/https/check`;
+  the options' `https.recommended` starts selected.
+
 ## T009: The HTTPS reconciler, conditions and events
 
 - **Do:** `core/reconcile/https.go` (plan decision 5) with fakes; the

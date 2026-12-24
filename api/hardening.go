@@ -69,6 +69,28 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 	return decoded(w, r, json.NewDecoder(r.Body).Decode(v))
 }
 
+// decodeStrict is decodeBody refusing what the body type doesn't hold: a
+// field it doesn't have (a misspelt one, or one the server sets, such as a
+// credentials Secret's name) and anything after the JSON value are a 400,
+// never dropped.
+func decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if !decoded(w, r, dec.Decode(v)) {
+		return false
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeTooLarge(w, r)
+			return false
+		}
+		WriteProblem(w, http.StatusBadRequest, "malformed request body", "unexpected data after the JSON body", audit.RequestIDFrom(r.Context()))
+		return false
+	}
+	return true
+}
+
 // decodeResourceBody is decodeBody for a resource document. Its metadata
 // may hold only Metadata's own fields: an unknown one (a typo, or
 // `ownerId` for `ownerRefs`) is refused with 400 naming it, never

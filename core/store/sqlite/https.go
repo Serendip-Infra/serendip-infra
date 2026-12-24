@@ -7,9 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/id"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
@@ -86,27 +88,37 @@ func readHTTPS(ctx context.Context, q queryRower) (resource.HTTPSSetting, bool, 
 }
 
 // PutHTTPS stores spec (store.HTTPSStore).
-func (h *HTTPS) PutHTTPS(ctx context.Context, spec resource.HTTPSSpec, generation int64) (resource.HTTPSSetting, error) {
+func (h *HTTPS) PutHTTPS(ctx context.Context, spec resource.HTTPSSpec, generation int64, credentials []string) (resource.HTTPSSetting, error) {
 	return h.inTx(ctx, "put https", func(tx *sql.Tx) (resource.HTTPSSetting, error) {
-		return putHTTPSIn(ctx, tx, spec, generation)
+		return putHTTPSIn(ctx, tx, spec, generation, credentials)
 	})
 }
 
 // PutHTTPSIn is PutHTTPS inside a transaction DB.Atomically opened on this
 // store's database (store.HTTPSStore), such as setup's confirm.
-func (h *HTTPS) PutHTTPSIn(ctx context.Context, t store.Tx, spec resource.HTTPSSpec, generation int64) (resource.HTTPSSetting, error) {
+func (h *HTTPS) PutHTTPSIn(ctx context.Context, t store.Tx, spec resource.HTTPSSpec, generation int64, credentials []string) (resource.HTTPSSetting, error) {
 	tx, err := sqliteTx(t, h.db)
 	if err != nil {
 		return resource.HTTPSSetting{}, err
 	}
-	return putHTTPSIn(ctx, tx.tx, spec, generation)
+	return putHTTPSIn(ctx, tx.tx, spec, generation, credentials)
 }
 
-func putHTTPSIn(ctx context.Context, tx *sql.Tx, spec resource.HTTPSSpec, generation int64) (resource.HTTPSSetting, error) {
+func putHTTPSIn(ctx context.Context, tx *sql.Tx, spec resource.HTTPSSpec, generation int64, credentials []string) (resource.HTTPSSetting, error) {
 	if err := spec.Validate(); err != nil {
 		return resource.HTTPSSetting{}, fmt.Errorf("sqlite: put https: %w", err)
 	}
-	return changeIn(ctx, tx, "put https", generation, httpsAuditSetting, func(s *resource.HTTPSSetting) (any, any, error) {
+	if err := resource.ValidateCredentialNames(credentials); err != nil {
+		return resource.HTTPSSetting{}, fmt.Errorf("sqlite: put https: %w", err)
+	}
+	if len(credentials) > 0 && (spec.ACME == nil || spec.ACME.DNS.CredentialsSecret == "") {
+		return resource.HTTPSSetting{}, fmt.Errorf("sqlite: put https: %w: acme.dns.credentials: only the %s source with its credentials Secret takes credentials",
+			resource.ErrValidation, resource.CertificateACME)
+	}
+	// New credentials are a change even when the spec isn't: the audit
+	// records that they were replaced, never what they are.
+	force := len(credentials) > 0
+	return changeIn(ctx, tx, "put https", generation, httpsAuditSetting, force, func(s *resource.HTTPSSetting) (any, any, error) {
 		if spec.CertificateSource == resource.CertificateImported {
 			if s.Imported == nil {
 				return nil, nil, fmt.Errorf("%w: certificateSource: no certificate is imported; import one that names %s and *.%s first", resource.ErrValidation, spec.Domain, spec.Domain)
@@ -117,41 +129,114 @@ func putHTTPSIn(ctx context.Context, tx *sql.Tx, spec resource.HTTPSSpec, genera
 		}
 		before := httpsSpecAudit{Spec: s.Spec, Generation: s.Generation}
 		s.Spec = spec
-		return before, httpsSpecAudit{Spec: s.Spec, Generation: s.Generation + 1}, nil
+		after := httpsSpecAudit{Spec: s.Spec, Generation: s.Generation + 1}
+		if force {
+			after.Credentials = make(map[string]string, len(credentials))
+			for _, c := range credentials {
+				after.Credentials[c] = resource.SecretSet
+			}
+		}
+		return before, after, nil
 	})
 }
 
-// SetImportedCertificate stores or removes the uploaded certificate's
-// record (store.HTTPSStore). Its times are kept in UTC.
-func (h *HTTPS) SetImportedCertificate(ctx context.Context, c *resource.ImportedCertificate, generation int64) (resource.HTTPSSetting, error) {
-	if c != nil {
-		if err := c.Validate(); err != nil {
-			return resource.HTTPSSetting{}, fmt.Errorf("sqlite: set imported certificate: %w", err)
-		}
-		utc := *c
-		utc.NotBefore, utc.NotAfter, utc.ImportedAt = c.NotBefore.UTC(), c.NotAfter.UTC(), c.ImportedAt.UTC()
-		c = &utc
-	}
+// SetImportedCertificate stores the uploaded certificate's record
+// (store.HTTPSStore). Its times are kept in UTC.
+func (h *HTTPS) SetImportedCertificate(ctx context.Context, c resource.ImportedCertificate, generation int64) (resource.HTTPSSetting, error) {
 	return h.inTx(ctx, "set imported certificate", func(tx *sql.Tx) (resource.HTTPSSetting, error) {
-		return changeIn(ctx, tx, "set imported certificate", generation, httpsAuditImported, func(s *resource.HTTPSSetting) (any, any, error) {
-			if s.Spec.CertificateSource == resource.CertificateImported {
-				if c == nil {
-					return nil, nil, fmt.Errorf("the certificate is in use: the certificate source is %s; choose another first: %w", resource.CertificateImported, store.ErrInUse)
-				}
-				if err := c.Covers(s.Spec.Domain); err != nil {
-					return nil, nil, err
-				}
-			}
-			before := httpsImportedAudit{Imported: s.Imported}
-			s.Imported = c
-			return before, httpsImportedAudit{Imported: c}, nil
-		})
+		return setImportedIn(ctx, tx, c, generation)
 	})
+}
+
+// SetImportedCertificateIn is SetImportedCertificate inside a transaction
+// DB.Atomically opened on this store's database (store.HTTPSStore).
+func (h *HTTPS) SetImportedCertificateIn(ctx context.Context, t store.Tx, c resource.ImportedCertificate, generation int64) (resource.HTTPSSetting, error) {
+	tx, err := sqliteTx(t, h.db)
+	if err != nil {
+		return resource.HTTPSSetting{}, err
+	}
+	return setImportedIn(ctx, tx.tx, c, generation)
+}
+
+func setImportedIn(ctx context.Context, tx *sql.Tx, c resource.ImportedCertificate, generation int64) (resource.HTTPSSetting, error) {
+	if err := c.Validate(); err != nil {
+		return resource.HTTPSSetting{}, fmt.Errorf("sqlite: set imported certificate: %w", err)
+	}
+	c.NotBefore, c.NotAfter, c.ImportedAt = c.NotBefore.UTC(), c.NotAfter.UTC(), c.ImportedAt.UTC()
+	return changeIn(ctx, tx, "set imported certificate", generation, httpsAuditImported, false, func(s *resource.HTTPSSetting) (any, any, error) {
+		if s.Spec.CertificateSource == resource.CertificateImported {
+			if err := c.Covers(s.Spec.Domain); err != nil {
+				return nil, nil, err
+			}
+		}
+		before := httpsImportedAudit{Imported: s.Imported}
+		s.Imported = &c
+		return before, httpsImportedAudit{Imported: &c}, nil
+	})
+}
+
+// RemoveImportedCertificate removes the uploaded certificate's record, with
+// the Approval ctx carries (store.HTTPSStore).
+func (h *HTTPS) RemoveImportedCertificate(ctx context.Context) (resource.HTTPSSetting, error) {
+	intent, ok := store.ApprovalFrom(ctx)
+	if !ok {
+		return resource.HTTPSSetting{}, store.ErrNoApproval
+	}
+	const what = "remove imported certificate"
+	tx, err := h.db.BeginTx(ctx, nil)
+	if err != nil {
+		return resource.HTTPSSetting{}, fmt.Errorf("sqlite: %s: %w", what, err)
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	was, _, err := readHTTPS(ctx, tx)
+	if err != nil {
+		return resource.HTTPSSetting{}, err
+	}
+	if was.Imported == nil {
+		return resource.HTTPSSetting{}, fmt.Errorf("sqlite: %s: none is imported: %w", what, store.ErrNotFound)
+	}
+	rec := *was.Imported
+	if t := intent.Approval.Spec.Action.Target; t.Kind == resource.KindImportedCertificate && t.ID != rec.SHA256 {
+		return resource.HTTPSSetting{}, fmt.Errorf("%w: the approval names certificate %s, and %s is imported now", store.ErrStale, t.ID, rec.SHA256)
+	}
+	if err := checkIntent(intent, resource.KindImportedCertificate, rec.SHA256, false); err != nil {
+		return resource.HTTPSSetting{}, err
+	}
+	s, err := changeIn(ctx, tx, what, was.Generation, httpsAuditImported, false, func(s *resource.HTTPSSetting) (any, any, error) {
+		if s.Spec.CertificateSource == resource.CertificateImported {
+			return nil, nil, fmt.Errorf("the certificate is in use: the certificate source is %s; choose another first: %w", resource.CertificateImported, store.ErrInUse)
+		}
+		before := httpsImportedAudit{Imported: s.Imported}
+		s.Imported = nil
+		return before, httpsImportedAudit{}, nil
+	})
+	if err != nil {
+		return resource.HTTPSSetting{}, err
+	}
+	recJSON, err := json.Marshal(rec)
+	if err != nil {
+		return resource.HTTPSSetting{}, fmt.Errorf("sqlite: %s: %w", what, err)
+	}
+	name := strings.Join(rec.Names, ", ")
+	target := resource.Metadata{Kind: resource.KindImportedCertificate, ID: rec.SHA256, Name: name}
+	removed := []removedRow{{ref: graph.ResourceRef{Kind: resource.KindImportedCertificate, ID: rec.SHA256}, name: name, spec: recJSON}}
+	// No bus here: the Approval's created event isn't published, and
+	// nothing waits on a policy-approved one.
+	if _, err := recordApproval(ctx, tx, intent, target, nil, removed, s.UpdatedAt); err != nil {
+		return resource.HTTPSSetting{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return resource.HTTPSSetting{}, fmt.Errorf("sqlite: %s: %w", what, err)
+	}
+	return s, nil
 }
 
 type httpsSpecAudit struct {
 	Spec       resource.HTTPSSpec `json:"spec"`
 	Generation int64              `json:"generation"`
+	// Credentials are the DNS credentials replaced with the change, each
+	// resource.SecretSet.
+	Credentials map[string]string `json:"credentials,omitempty"`
 }
 
 type httpsImportedAudit struct {
@@ -178,9 +263,9 @@ func (h *HTTPS) inTx(ctx context.Context, what string, fn func(*sql.Tx) (resourc
 // changeIn runs one change to the setting's spec or imported record inside
 // tx: the generation check (a stale one is a conflict even when nothing
 // would change), edit (which answers the audit's before and after), a
-// no-op when nothing changed, then the write with the next generation and
-// its audit row.
-func changeIn(ctx context.Context, tx *sql.Tx, what string, generation int64, auditID string, edit func(*resource.HTTPSSetting) (before, after any, err error)) (resource.HTTPSSetting, error) {
+// no-op when nothing changed (unless force), then the write with the next
+// generation and its audit row.
+func changeIn(ctx context.Context, tx *sql.Tx, what string, generation int64, auditID string, force bool, edit func(*resource.HTTPSSetting) (before, after any, err error)) (resource.HTTPSSetting, error) {
 	fail := func(err error) (resource.HTTPSSetting, error) { return resource.HTTPSSetting{}, err }
 	was, _, err := readHTTPS(ctx, tx)
 	if err != nil {
@@ -196,7 +281,7 @@ func changeIn(ctx context.Context, tx *sql.Tx, what string, generation int64, au
 	}
 	if same, err := sameHTTPS(was, s); err != nil {
 		return fail(fmt.Errorf("sqlite: %s: %w", what, err))
-	} else if same {
+	} else if same && !force {
 		return was, nil
 	}
 	beforeJSON, err := json.Marshal(before)

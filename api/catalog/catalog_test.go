@@ -352,8 +352,8 @@ func TestSetupSecretsStayOffMCP(t *testing.T) {
 			n++
 		}
 	}
-	if n != 9 {
-		t.Errorf("%d setup operations, want 9 (status, options, review, confirm, progress, restore look/run/status, finish)", n)
+	if n != 10 {
+		t.Errorf("%d setup operations, want 10 (status, options, review, confirm, progress, https check, restore look/run/status, finish)", n)
 	}
 	if get := mustLookup(t, "setup_get"); !get.MCP || get.Auth != AuthOptional {
 		t.Errorf("setup_get: MCP %v, auth %v", get.MCP, get.Auth)
