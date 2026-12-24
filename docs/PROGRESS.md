@@ -14,14 +14,47 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 034 approved; T001 next)
+Last updated: 2026-12-24 (spec 034: T001 and T003 done; T002 and T004 next)
 
 ## Current phase
 
 **Spec 034, HTTPS: spec, plan and tasks approved 2026-12-24** (epic #75,
-branch `spec-034`, 22 tasks; task issues opened by the paced run in
-`D:\t034\gh`). **Next: T001**, the gateway spike on a new throwaway kind
-cluster `serendip-t034` (ports 80/443 mapped). The user bought
+branch `spec-034`, 22 tasks). **Done:** T001 (`e76d574`: a TLS
+passthrough for `D` and an HTTPS `*.D` share 443 on kgateway 2.4.6; curl's
+`--pinnedpubkey` refuses before sending) and T003 (`15adcb4`: ACME through
+RFC2136 on Pebble + BIND; a wrong DNS token never fails a Certificate, it
+stays Issuing with a pending Challenge's reason, so plan decision 5 reads
+that). **Next: T002 and T004** on `serendip-t034`, then T005.
+- **Task issues:** `bash /d/t034/gh/run.sh` (resumable from `state.json`,
+  one write per 65 s, log `run.log`) opens #621–#642 and links them to #75,
+  then writes the epic's body. If `run.log` doesn't end in `DONE`, run it
+  again. **After it's DONE:** close #621 (T001) and #623 (T003) with
+  `D:\t034\gh\close_task.sh <issue> "<msg>"` (closes and ticks the epic),
+  one at a time; never while `run.sh` runs.
+- **`serendip-t034`** (kind, throwaway, host 80/443 → node 30080/30443;
+  kubeconfig `D:\t034\state\kubeconfig`): cert-manager 1.21.2 with
+  test-only args (self-check on BIND), BIND in `t034-dns` (zone
+  `t034.test`, TSIG in `D:\t034\t003\tsig.secret`), Pebble in
+  `cert-manager`, the Issuer `serendip-acme` in `serendip-system`. The full
+  platform was installing through a `serendipd` built from this branch
+  (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
+  127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
+  setup confirmed with default providers, no packages). If that
+  `serendipd` isn't running after a `/clear`, start it again (from
+  `D:\t034\state`) with `SERENDIP_KUBECONFIG`, `SERENDIP_DB_PATH` (as above),
+  `SERENDIP_ADDR=127.0.0.1:8098`, `SERENDIP_OPENBAO_CREDENTIALS_PATH=
+  D:\t034\state\openbao.json`, `SERENDIP_GATEWAY_NODE_PORT=30080`; then
+  `SERENDIP_SERVER=http://127.0.0.1:8098 serendip setup status`.
+- **`serendip-t018` is stopped** (the user's yes, 2026-12-24) to free
+  Docker memory for t034's platform; the dev `serendipd` (PID 44060) logs
+  errors meanwhile. Start it again (`docker start
+  serendip-t018-control-plane`) once T002 and T004 are done, and set
+  kubectl's default context back if kind changed it (it should be
+  `kind-serendip-t018`).
+- **The user has a prompt waiting** for after the `/clear`: a file of best
+  practices, hardening and performance tips to read thoroughly and take
+  what applies here, kept as a separate reusable `.md`.
+- The user bought
 `serendipinfra.com` (Cloudflare); the L480's records will be `lab` and
 `*.lab` to its Tailscale address `100.80.135.53` (plan "Network safety":
 nothing inbound, 2FA, a zone-scoped token, a CAA record). The user makes the
