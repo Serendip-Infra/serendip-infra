@@ -32,6 +32,28 @@ Status: Approved, 2026-12-24, with `plan.md`.
   passthrough conflicts, test the BackendTLSPolicy fallback; if that fails
   too, stop and report before T010.
 
+**Done as** (2026-12-24, on the throwaway cluster `serendip-t034`: Gateway
+API v1.6.1 standard, kgateway v2.4.6 with its experimental flag false,
+cert-manager 1.21.2; evidence in `testdata/t001-*`): every point held, so
+plan decisions 7 and 9 stand and the BackendTLSPolicy fallback wasn't
+needed.
+- The HTTPS listener `*.t034.test` and the TLS Passthrough listener
+  `t034.test` share port 443: both `Accepted`, `Conflicted=False`
+  (`NoConflicts`), `Programmed`. TLSRoute is `v1` in the standard channel.
+- `t034.test` reached the stand-in server on the Windows host (Docker's
+  host gateway `192.168.65.254` in the EndpointSlice) with its own
+  certificate (SAN `t034.test`); the app name got the wildcard from Envoy.
+- Port 80: both names answered 301 to `https://…`; the app namespace's
+  route pinned to the `http` listener was refused (`Accepted=False`,
+  reason `NoMatchingParent`, not `NotAllowedByListeners`).
+- curl 8.5.0 (Ubuntu 24.04, OpenSSL 3.0.13) with `--insecure
+  --pinnedpubkey`: the right pin got 200; a wrong one exited 90 ("public
+  key does not match pinned public key") and the server never logged the
+  request; the console key's pin against the wildcard name was refused
+  too.
+- Not covered here: the LoadBalancer Service under K3s's ServiceLB (kind
+  has none), left to T010 on K3s.
+
 ## T002: Spike: OpenChoreo's https ingress [P]
 
 - **Do:** on the same cluster with the platform installed, set the

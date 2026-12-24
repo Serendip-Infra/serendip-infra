@@ -36,7 +36,7 @@ ThunderID's issuer change).
   `console.D`): a TLS passthrough listener for `console.D` overlaps the
   HTTPS listener's `*.D` on the same port, which Gateway API reports as
   `Conflicted` (research, 2026-12-24); `*.D` doesn't cover `D`, so the two
-  listeners don't overlap. T001 confirms it on kgateway 2.4.6.
+  listeners don't overlap. Confirmed on kgateway 2.4.6 in T001.
 - **Domain sources** (`domainSource`):
   - `localhost`: today's behaviour, HTTP on 30080, nothing changes. The
     value for every install until someone chooses.
@@ -186,7 +186,8 @@ method on the gateway interface in `core/reconcile/gateway.go`):
 - **The console's backend:** a TLSRoute for `D` to a Service without a
   selector, `serendip-console`, and an EndpointSlice with the primary
   Node's address and `serendipd`'s TLS port (`SERENDIP_TLS_ADDR`, default
-  `:8443`). On kind the address is Docker's host gateway (T001 finds it).
+  `:8443`). On kind the address is Docker's host gateway,
+  `192.168.65.254` (T001).
 - **Service type:** `LoadBalancer` on K3s (ServiceLB, ports 80 and 443 on
   every node, RP-303); `NodePort` with 80→30080 and 443→30443 on kind
   (`SERENDIP_GATEWAY_SERVICE=NodePort`), the kind cluster mapping host 80
@@ -218,7 +219,7 @@ URL from the DataPlane's https block, as it already assembles http URLs.
 - **The printed command pins the server's key:**
   `curl -fsSL --insecure --pinnedpubkey 'sha256//<base64 SPKI>'
   https://<addr>/agent/install.sh | sudo sh -s -- <code>`. curl checks the
-  pin even with `--insecure` (T001 confirms on curl 8.x), so nothing is
+  pin even with `--insecure` (confirmed in T001 on curl 8.5.0), so nothing is
   read before the key matches. `--insecure` only drops the chain check the
   pin replaces; docs say so (RP-304).
 - **The install script carries the CA** (embedded, and its SHA-256), the

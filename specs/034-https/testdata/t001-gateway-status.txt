@@ -1,0 +1,6 @@
+gateway Accepted True Accepted
+gateway Programmed True Programmed
+gateway ResolvedRefs True ResolvedRefs
+listener http routes=1 Accepted=True/Accepted Conflicted=False/NoConflicts ResolvedRefs=True/ResolvedRefs Programmed=True/Programmed
+listener https routes=1 Accepted=True/Accepted Conflicted=False/NoConflicts ResolvedRefs=True/ResolvedRefs Programmed=True/Programmed
+listener console routes=1 Accepted=True/Accepted Conflicted=False/NoConflicts ResolvedRefs=True/ResolvedRefs Programmed=True/Programmed

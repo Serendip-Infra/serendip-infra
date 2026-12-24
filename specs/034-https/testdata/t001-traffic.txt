@@ -1,0 +1,30 @@
+== versions
+curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 OpenSSL/3.0.13 zlib/1.3 brotli/1.1.0 zstd/1.5.5 libidn2/2.3.7 libpsl/0.21.2 (+libidn2/2.3.7) libssh/0.10.6/openssl/zlib nghttp2/1.59.0 librtmp/2.3 OpenLDAP/2.6.10
+OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+== 1 console through passthrough (CA-verified)
+serendipd stand-in on the Windows host
+exit=0
+== 1b certificate the console name gets
+subject=
+X509v3 Subject Alternative Name: critical
+    DNS:t034.test
+== 2 app over HTTPS (CA-verified)
+<title>Welcome to nginx!</title>
+exit=0
+== 2b certificate the app name gets
+subject=
+X509v3 Subject Alternative Name: critical
+    DNS:*.t034.test
+== 3 app over HTTP
+301 https://development-org1.t034.test/web-http/
+== 4 console name over HTTP
+301 https://t034.test/
+== 5 pin right, --insecure
+serendipd stand-in on the Windows host
+exit=0
+== 6 pin wrong, --insecure
+curl: (90) SSL: public key does not match pinned public key
+exit=90
+== 7 pin of the console key against the app name (wildcard), --insecure
+curl: (90) SSL: public key does not match pinned public key
+exit=90
