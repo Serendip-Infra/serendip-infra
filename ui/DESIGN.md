@@ -126,6 +126,7 @@ review; "Start empty" is never preselected there.
 | `Banner`, `Notice` | Page-wide and inline notices (warn or danger). |
 | `EmptyState`, `LoadingState`, `ErrorState` | Every screen's non-happy states. `ErrorState` shows the request ID. |
 | `Icon` | Eight Lucide stroke icons, inline SVG, `aria-hidden`. |
+| `SetupFrame` | The setup wizard's page (spec 033): no rail, since nobody is signed in yet, the steps as a list with the current one marked `aria-current="step"`, and a title. Used only by the wizard (`/setup`, loaded on demand); Finish setting up is an ordinary page in the `Shell`. |
 
 ## Writing
 

@@ -60,6 +60,13 @@ func TestSpec038_PausedRefusesEveryWrite(t *testing.T) {
 			if got.Code != http.StatusNotFound {
 				t.Errorf("%s: %d, want 404 on the API's listener", p, got.Code)
 			}
+		case strings.HasPrefix(path, "/v1/setup/") && p != "POST /v1/setup/finish" && !reads[p]:
+			// Only the setup code's holder may call these (spec 033), so a
+			// person is refused before the pause is reached. Finish is a
+			// person's, and paused like any write.
+			if got.Code != http.StatusForbidden {
+				t.Errorf("%s: %d, want 403 for a person", p, got.Code)
+			}
 		case reads[p]:
 			if paused {
 				t.Errorf("%s reads, and was refused as paused", p)

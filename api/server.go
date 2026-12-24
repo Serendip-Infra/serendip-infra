@@ -92,8 +92,12 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	o.investigations = investigationWriter(db, bus, o.investigations)
 	o.runs = newRunSessions(o.investigations, investigationStore(db, bus))
 	apiMux.pause = o.pause
+	apiMux.setup = o.setupGate
 	o.inner = apiMux.mux
 	o.agent = newAgentChannel(db, bus, o.agentChannel)
+	// One setup handler serves GET /v1/setup outside sign-in and the code's
+	// routes within; registerAPI gives it its stores.
+	o.setupH = newSetupHandler(db, providers, o)
 	registerAPI(apiMux, db, bus, engine, approvals, secretReconciler, providers, console, o)
 
 	topMux := http.NewServeMux()
@@ -116,8 +120,12 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// go through AuthMiddleware at all -- it's mounted directly on
 	// topMux, not apiMux, so there's no bypass logic to get wrong inside
 	// a shared handler.
-	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db))(apiMux.mux))
+	v1 := apiHardening(authMiddleware(apiKeys, authn, console, sqlite.NewPrincipalRegistry(db), sponsorLookup(engine), o.runs, nodeCredentialsIn(db), o.setup, recordDeniedIn(db))(apiMux.mux))
 	topMux.Handle("/v1/", v1)
+	// Whether setup is awaited, without sign-in (spec 033): the console
+	// asks before it knows how to sign in. With a credential, it's v1's,
+	// and a Reader at "/" also gets what setup chose.
+	topMux.Handle("GET /v1/setup", o.setupH.stateHandler(v1, console))
 	if o.local != nil {
 		o.local.v1, o.local.inner = v1, apiMux.mux
 	}
@@ -284,6 +292,19 @@ type ServerOption func(*serverOptions)
 type serverOptions struct {
 	// pause is Serendip's paused state after a restore (spec 038, WithPause).
 	pause *reconcile.Pause
+	// setupGate is whether this install still waits for its first setup
+	// (spec 033, WithSetupGate).
+	setupGate *reconcile.SetupGate
+	// setup is the setup code's check and the state (spec 033, WithSetup).
+	setup *setupCodes
+	// setupSources are the machine and install data setup reads.
+	setupSources SetupSources
+	// firstAdmin is confirm's first administrator (spec 033).
+	firstAdmin identity.FirstAdmin
+	// setupRestorer is the wizard's restore (spec 033 T012).
+	setupRestorer SetupRestorer
+	// setupH is the one setup handler, built in NewServer.
+	setupH *setupHandler
 	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
 	policy    *policy.Engine
 	directory identity.Directory
@@ -775,6 +796,12 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		install:      func(ctx context.Context) (string, error) { return sqlite.InstanceID(ctx, db) },
 		recordDenied: recordDeniedIn(db), now: time.Now,
 	}).Register(apiMux)
+	if opts.setupH == nil {
+		opts.setupH = newSetupHandler(db, providers, opts)
+	}
+	opts.setupH.caps, opts.setupH.instances = capStore, instStore
+	opts.setupH.provs = sqlite.NewStore[resource.ProviderSpec, resource.ProviderStatus](db, resource.KindProvider)
+	opts.setupH.Register(apiMux)
 	(&platformRestoreHandler{
 		db: db, pause: opts.pause,
 		approvals:   approvals,
@@ -810,7 +837,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 			components:   sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](db, resource.KindComponent),
 			environments: sqlite.NewStore[resource.EnvironmentSpec, resource.EnvironmentStatus](db, resource.KindEnvironment)},
 	}).Register(apiMux)
-	NewRegistryHandler(registry.NewCapabilityRegistry(capStore)).Register(apiMux)
+	NewRegistryHandler(registry.NewCapabilityRegistry(capStore).WithProviders(sqlite.NewStore[resource.ProviderSpec, resource.ProviderStatus](db, resource.KindProvider))).Register(apiMux)
 	readiness := NewReadinessHandler(providers)
 	readiness.inference = aiH.readiness
 	readiness.Register(apiMux)

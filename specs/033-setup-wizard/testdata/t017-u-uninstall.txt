@@ -1,0 +1,174 @@
+$ sudo sh install.sh --uninstall --yes   (exit 0, 39.6 s)
+serendip-install: This removes serendipd's service, /usr/local/bin/serendipd, serendip and serendip-agent,
+serendip-install: /usr/local/lib/serendip, and K3s (K3s's own k3s-uninstall.sh: every workload and volume on it).
+serendip-install: The store, the setup code and /etc/serendip are moved to /var/lib/serendip.removed-20261223-121855, not deleted.
+serendip-install: removed the serendipd service
+/usr/bin/systemctl
+serendip-install: removed K3s
+serendip-install: removed /usr/local/bin/serendipd
+serendip-install: removed /usr/local/bin/serendip
+serendip-install: removed /usr/local/bin/serendip-agent
+serendip-install: removed /usr/local/lib/serendip
+serendip-install: moved the store, the setup code and /etc/serendip to /var/lib/serendip.removed-20261223-121855
+serendip-install: Done. The serendip user stays. Reboot to clear what Cilium leaves in the kernel (links, BPF maps, rules).
++ id -u
++ [ 0 -eq 0 ]
++ K3S_DATA_DIR=/var/lib/rancher/k3s
++ /usr/local/bin/k3s-killall.sh
++ [ -s /etc/systemd/system/k3s.service ]
++ basename /etc/systemd/system/k3s.service
++ systemctl stop k3s.service
++ [ -x /etc/init.d/k3s* ]
++ killtree 4625 4662 4676 5935 5983 6013
++ kill -9 4625 4678 4937 4662 4730 5415 5649 4676 4732 4982 4994 5935 5960 6216 5983 6019 6284 6013 6047 6253
++ do_unmount_and_remove /run/k3s
++ set +x
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/d27f558089400dadcdaf2ea1f51e246f5ded8b2885c78bc46206793700a4e2ec/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/bdab496696e05b5f166dcdfd292b7037a45fa74122f655662692f263cb17abd4/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/a231dde74a423fbe9c27757f970603826a97d97be14f5d584e8729b623548d79/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/90e86fef9764b73ca48f47f5b605c570627326cf318e458809989ee1ff50f0d5/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/8f7cf9bd4d643d23dd61af2e48845d9b29424b67795ddd96234de937f4948b4a/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/6eb457f71cbb92d4bb1ca3ae4883b86e33e8c795b9702e7f67e40b8b07f5eeab/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/6e3e87799dfe9b28df74a0a8223880c9755502b42724c88dccfbb4190fd71d48/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/65766a371262716613344cc63ca0acc8ea316c066419f13ca8b0d877fb8b1e81/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/5c01d5d43eb725761a8d466d47e396bdd5eb8ed89b6f341ff7d82c2ca8b428b1/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/51bc46d6560689d59b9c2e1bb9b3e3df90b12876957b3caf1512f94f8872d994/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/3591dc3f057d79572021808526b4426152935f3f8375cbcbe4764245125805d2/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/33b87ecd93894be3406a3abd41ae4f906f259ff033bd9f2caf11563b90ca4a2b/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/bdab496696e05b5f166dcdfd292b7037a45fa74122f655662692f263cb17abd4/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/6eb457f71cbb92d4bb1ca3ae4883b86e33e8c795b9702e7f67e40b8b07f5eeab/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/6e3e87799dfe9b28df74a0a8223880c9755502b42724c88dccfbb4190fd71d48/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/5c01d5d43eb725761a8d466d47e396bdd5eb8ed89b6f341ff7d82c2ca8b428b1/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/3591dc3f057d79572021808526b4426152935f3f8375cbcbe4764245125805d2/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/33b87ecd93894be3406a3abd41ae4f906f259ff033bd9f2caf11563b90ca4a2b/shm
++ do_unmount_and_remove /var/lib/kubelet/pods
++ set +x
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/fa88f9fe-1244-465a-9e56-c20079186395/volumes/kubernetes.io~projected/kube-api-access-vgpmz
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/a6474888-893f-4c7d-82f9-95368e6c41b1/volumes/kubernetes.io~projected/kube-api-access-6mrf7
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/a6474888-893f-4c7d-82f9-95368e6c41b1/volumes/kubernetes.io~projected/hubble-tls
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/a6474888-893f-4c7d-82f9-95368e6c41b1/volumes/kubernetes.io~projected/clustermesh-secrets
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/45fbbad1-6a03-4aee-b101-e66f0be987d8/volumes/kubernetes.io~projected/kube-api-access-dkhs4
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/30492ccd-7d89-4405-b46a-95c0a6eee297/volumes/kubernetes.io~projected/kube-api-access-qlhq7
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/1cefe0da-0944-4ed0-9e14-cf62eadfbf2f/volumes/kubernetes.io~projected/kube-api-access-s4dtr
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/04957e38-05ec-4949-b986-1587f6655529/volumes/kubernetes.io~projected/kube-api-access-9cxdq
++ do_unmount_and_remove /var/lib/kubelet/plugins
++ set +x
++ do_unmount_and_remove /run/netns/cni-
++ set +x
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-a353cb11-dd01-282f-f52c-ee797bc0107c
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-28e0c86a-8d28-83c2-6be9-bbb5a161a3a7
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-2332a078-fe28-5265-2af2-43c2404f153c
++ ip netns show
++ grep cni-
++ xargs -r -t -n 1 ip netns delete
++ remove_interfaces
++ ip link show
++ grep master cni0
++ read ignore iface ignore
++ ip link delete cni0
+Cannot find device "cni0"
++ ip link delete flannel.1
+Cannot find device "flannel.1"
++ ip link delete flannel-v6.1
+Cannot find device "flannel-v6.1"
++ ip link delete kube-ipvs0
+Cannot find device "kube-ipvs0"
++ ip link delete flannel-wg
+Cannot find device "flannel-wg"
++ ip link delete flannel-wg-v6
+Cannot find device "flannel-wg-v6"
++ command -v tailscale
++ [ -n  ]
++ rm -rf /var/lib/cni/
++ iptables-save
++ + iptables-restore
+grep -v KUBE-
++ grep -v CNI-
++ grep -iv flannel
++ ip6tables-save
++ grep -v KUBE-
++ + + ip6tables-restore
+grep -iv flannel
+grep -v CNI-
++ command -v systemctl
++ systemctl disable k3s
+Removed "/etc/systemd/system/multi-user.target.wants/k3s.service".
++ systemctl reset-failed k3s
+Failed to reset failed state of unit k3s.service: Unit k3s.service not loaded.
++ systemctl daemon-reload
++ command -v rc-update
++ rm -f /etc/systemd/system/k3s.service
++ rm -f /etc/systemd/system/k3s.service.env
++ trap remove_uninstall EXIT
++ [ -L /usr/local/bin/kubectl ]
++ rm -f /usr/local/bin/kubectl
++ [ -L /usr/local/bin/crictl ]
++ rm -f /usr/local/bin/crictl
++ [ -L /usr/local/bin/ctr ]
++ rm -f /usr/local/bin/ctr
++ rm -rf /etc/rancher/k3s
++ rm -rf /run/k3s
++ rm -rf /run/flannel
++ clean_mounted_directory /var/lib/rancher/k3s
++ grep -q  /var/lib/rancher/k3s /proc/mounts
++ rm -rf /var/lib/rancher/k3s
++ return 0
++ rm -rf /var/lib/kubelet
++ rm -f /usr/local/bin/k3s
++ rm -f /usr/local/bin/k3s-killall.sh
++ rpm_ostree_uninstall_cmd=rpm-ostree uninstall --idempotent k3s-selinux
++ [ -r /etc/os-release ]
++ . /etc/os-release
++ PRETTY_NAME=Ubuntu 24.04.5 LTS
++ NAME=Ubuntu
++ VERSION_ID=24.04
++ VERSION=24.04.5 LTS (Noble Numbat)
++ VERSION_CODENAME=noble
++ ID=ubuntu
++ ID_LIKE=debian
++ HOME_URL=https://www.ubuntu.com/
++ SUPPORT_URL=https://help.ubuntu.com/
++ BUG_REPORT_URL=https://bugs.launchpad.net/ubuntu/
++ PRIVACY_POLICY_URL=https://www.ubuntu.com/legal/terms-and-policies/privacy-policy
++ UBUNTU_CODENAME=noble
++ LOGO=ubuntu-logo
++ expr debian : .*suse.*
++ [ 0 != 0 ]
++ [ ubuntu = fedora ]
++ expr debian : .*fedora.*\|.*rhel.*\|.*centos.*
++ [ 0 != 0 ]
++ command -v rpm-ostree
++ command -v zypper
++ command -v yum
++ [ -d /usr/share/selinux ]
++ [ -d /etc/zypp/repos.d ]
++ [ -d /etc/yum.repos.d ]
++ remove_uninstall
++ rm -f /usr/local/bin/k3s-uninstall.sh
+
+== left afterwards
+== aside
+/var/lib/serendip.removed-20261223-121855/:
+total 16
+drwx------  4 root     root     4096 Dec 23 12:19 .
+drwxr-xr-x 44 root     root     4096 Dec 23 12:19 ..
+drwx------  2 serendip serendip 4096 Dec 23 12:17 etc-serendip
+drwx------  2 serendip serendip 4096 Dec 23 12:19 var-lib-serendip
+
+/var/lib/serendip.removed-20261223-121855/etc-serendip:
+total 12
+drwx------ 2 serendip serendip 4096 Dec 23 12:17 .
+drwx------ 4 root     root     4096 Dec 23 12:19 ..
+-rw------- 1 serendip serendip  571 Dec 23 12:17 serendipd.env
+
+/var/lib/serendip.removed-20261223-121855/var-lib-serendip:
+total 228
+drwx------ 2 serendip serendip   4096 Dec 23 12:19 .
+drwx------ 4 root     root       4096 Dec 23 12:19 ..
+-rw-r--r-- 1 root     root        121 Dec 23 12:17 .install
+-rw------- 1 serendip serendip   2945 Dec 23 12:17 kubeconfig
+-rw-r--r-- 1 serendip serendip 212992 Dec 23 12:19 serendip.db
+-rw------- 1 serendip serendip      0 Dec 23 12:17 serendip.db.lock
+-rw------- 1 serendip serendip     20 Dec 23 12:17 serendip.db.setup-code
+== user
+serendip:x:999:988::/var/lib/serendip:/usr/sbin/nologin

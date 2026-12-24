@@ -1,0 +1,71 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as ops
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Finish setting up
+
+Serendip is installed. Two settings are left, kept in its store: the currency costs are shown in, and Serendip's own backup.
+
+Currency
+Currency
+Costs and budgets are shown in it, never converted. Optional; it's fixed once any expense or budget exists.
+
+Currency saved.
+
+Save currency
+Same request through the API
+Serendip's own backup (recommended)
+Not set up
+
+Backs up what Serendip needs to come back on a new machine: its store, the Secrets' values, the people who sign in and their roles. It needs a backup vault, and a recovery kit you save outside this cluster.
+
+There's no backup vault yet. Add one under Create backup vault (its credentials are Secrets, made first through the API or serendip secrets create), then come back here: the banner on every page leads back.
+
+Recommended: every day at 03:00, keeping 7. It's filled in below; nothing is scheduled until you save, and nothing runs until the recovery kit is saved.
+
+Backup vault
+Choose a backup vault
+
+There's no backup vault you can see. An Owner of the platform adds one under Backup vaults.
+
+How often
+Every day (recommended)
+Every week
+Time
+Time zone
+Backups to keep
+Once a new backup is good, older scheduled ones beyond this number are deleted. Ones made by hand don't count.
+
+During each backup, sign-in and Secrets stop while their files are copied. Apps that are already running keep serving. It hasn't been measured on this machine yet: a backup made by hand measures it. On a test machine it took about 12 s. Past 2 minutes the backup fails and both start again.
+
+The schedule is on. While it's off, no backup is made or deleted by it
+Save schedule
+Cancel
+Same request through the API
+
+Without it, nothing backs Serendip up. If this machine is lost, its people, roles and Secrets are lost with it, and every app's settings must be made again. Apps' volumes have their own backups, which don't bring these back.
+
+Skip it anyway
+Keep the backup
+Finish
+
+Set up the backup and save its recovery kit, or skip it, to finish.
+
+Finish setup
+Same request through the API

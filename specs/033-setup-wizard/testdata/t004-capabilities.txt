@@ -1,0 +1,8 @@
+compute | default k3s | bootstrap | ['k3s', 'rke2']
+networking | default cilium | bootstrap | ['cilium', 'external']
+storage | default local-path | setup | ['local-path', 'external-csi']
+secrets | default openbao | setup | ['openbao', 'external-secrets']
+gateway | default kgateway | setup | ['kgateway', 'wso2-apim']
+application-platform | default openchoreo | setup | ['openchoreo', 'kubevela']
+identity | default thunderid | setup | ['thunderid', 'keycloak', 'external-oidc']
+15 providers: k3s(built), rke2(planned), cilium(built), external(built), local-path(built), external-csi(planned), openbao(built), external-secrets(planned), kgateway(built), wso2-apim(planned), openchoreo(built), kubevela(rejected), thunderid(built), keycloak(planned), external-oidc(planned)

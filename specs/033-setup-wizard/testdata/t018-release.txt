@@ -1,0 +1,36 @@
+== the release (gh release view)
+Preview preview-20261223-61bb0ff tag=preview-20261223-61bb0ff draft=false prerelease=false
+https://github.com/Serendip-Infra/serendip-infra/releases/tag/preview-20261223-61bb0ff
+  install.sh 23086 bytes
+  serendip-agent-linux-amd64 7053474 bytes
+  serendip-agent-linux-arm64 6488226 bytes
+  serendip-darwin-amd64 9953504 bytes
+  serendip-darwin-arm64 9213266 bytes
+  serendip-linux-amd64 9748642 bytes
+  serendip-linux-arm64 9044130 bytes
+  serendip-windows-amd64.exe 10099200 bytes
+  serendipd-linux-amd64 33710242 bytes
+  serendipd-linux-arm64 30605474 bytes
+  SHA256SUMS 882 bytes
+latest: preview-20261223-61bb0ff
+tag -> 61bb0ff156dd180598f7d74865c06eda63a7ec16
+== SHA256SUMS downloaded from releases/latest, against the build
+identical
+every local asset checks
+== the publish run
+release-preview: pushing tag preview-20261223-61bb0ff (61bb0ff156dd180598f7d74865c06eda63a7ec16) to upstream
+release-preview: creating draft release preview-20261223-61bb0ff
+release-preview: uploading serendip-agent-linux-amd64
+release-preview: uploading serendipd-linux-amd64
+release-preview: uploading serendip-linux-amd64
+release-preview: uploading serendip-agent-linux-arm64
+release-preview: uploading serendipd-linux-arm64
+release-preview: uploading serendip-linux-arm64
+release-preview: uploading serendip-darwin-amd64
+release-preview: uploading serendip-darwin-arm64
+release-preview: uploading serendip-windows-amd64.exe
+release-preview: uploading install.sh
+release-preview: uploading SHA256SUMS
+release-preview: publishing preview-20261223-61bb0ff as the latest release
+release-preview: published: https://github.com/Serendip-Infra/serendip-infra/releases/tag/preview-20261223-61bb0ff
+exit 0

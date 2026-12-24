@@ -1,0 +1,39 @@
+Serendip setup
+The machine
+Start fresh or restore
+Platform services
+Optional packages
+The first administrator
+Review
+The machine
+
+What Serendip found on this cluster, read from Kubernetes.
+
+Name	State	CPU	Memory	Disk	System
+serendip-t033-control-plane (control plane)	
+Ready	4 cores	7.8 GiB	1006 GiB	Debian GNU/Linux 12 (bookworm), amd64, v1.34.0
+Recommended profile: edge-1
+
+One machine runs everything
+
+What it doesn't have:
+
+high availability: if the machine stops, everything stops
+replicated storage: a volume lives on one disk
+virtual machines
+Memory
+Memory for workloads
+7.8 GiB
+Serendip's platform
+1.9 GiB idle
+Optional packages
+960 MiB idle
+Left for apps
+4.9 GiB (at least 1.0 GiB is kept)
+Fits
+Yes
+
+An estimate from idle figures measured on reference hardware, not a promise: apps' real use can still run the machine out of memory.
+
+Next
+Same request through the API

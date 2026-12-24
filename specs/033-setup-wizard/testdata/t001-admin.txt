@@ -1,0 +1,150 @@
+14:38:20 == install
+14:39:38 secret written before the install, rv 548
+14:47:31 == check
+14:47:31 the Secret still holds the chosen password: True rv 548
+14:47:32 sign-in as owner1 with the chosen password: True 
+14:47:32 sign-in as admin with the chosen password: False credentials not accepted (200)
+14:47:36 serendipd lets that token read and write: {'GET projects': 200, 'POST backupvaults': 400}
+14:47:36 serendipd's own readiness: {
+  "application-platform": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:17:30.8249164Z"
+  },
+  "build": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the openchoreo-workflow-plane package to use it",
+    "since": "2026-12-22T09:09:43.4084928Z"
+  },
+  "gateway": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:11:22.1990819Z"
+  },
+  "identity": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:14:26.117597Z"
+  },
+  "inference": {
+    "ready": false,
+    "reason": "noRunner",
+    "message": "tier tooSmall; no runner connected; investigations wait for one, then fail as noRunner; No local model is offered on this hardware (it needs a GPU with 6 GiB free). Use the Claude Code plugin, run `serendip investigate --watch`, or connect an OpenAI-compatible endpoint on your LAN (PUT /v1/ai/connection).",
+    "since": "2026-12-22T09:09:45.6194568Z"
+  },
+  "networking": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:09:43.478745Z"
+  },
+  "observability": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the openchoreo-observability-plane package to use it",
+    "since": "2026-12-22T09:09:43.4084928Z"
+  },
+  "replicatedstorage": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the replicatedstorage package to use it",
+    "since": "2026-12-22T09:09:43.4084928Z"
+  },
+  "secretfiles": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the secretfiles package to use it",
+    "since": "2026-12-22T09:09:43.4084928Z"
+  },
+  "secrets": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:15:30.7028552Z"
+  },
+  "storage": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:09:43.4631548Z"
+  },
+  "tracing": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the openchoreo-tracing package to use it",
+    "since": "2026-12-22T09:09:43.4084928Z"
+  }
+}
+14:47:36 == restart
+14:48:16 serendipd started again
+14:48:16 == check
+14:48:16 the Secret still holds the chosen password: True rv 548
+14:48:16 sign-in as owner1 with the chosen password: True 
+14:48:17 sign-in as admin with the chosen password: False credentials not accepted (200)
+14:48:21 serendipd lets that token read and write: {'GET projects': 200, 'POST backupvaults': 400}
+14:48:21 serendipd's own readiness: {
+  "application-platform": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:18:13.6027296Z"
+  },
+  "build": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the openchoreo-workflow-plane package to use it",
+    "since": "2026-12-22T09:17:41.0592457Z"
+  },
+  "gateway": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:17:51.9510259Z"
+  },
+  "identity": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:17:56.1307872Z"
+  },
+  "inference": {
+    "ready": false,
+    "reason": "noRunner",
+    "message": "tier tooSmall; no runner connected; investigations wait for one, then fail as noRunner; No local model is offered on this hardware (it needs a GPU with 6 GiB free). Use the Claude Code plugin, run `serendip investigate --watch`, or connect an OpenAI-compatible endpoint on your LAN (PUT /v1/ai/connection).",
+    "since": "2026-12-22T09:17:43.0751512Z"
+  },
+  "networking": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:17:41.1032845Z"
+  },
+  "observability": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the openchoreo-observability-plane package to use it",
+    "since": "2026-12-22T09:17:41.0592457Z"
+  },
+  "replicatedstorage": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the replicatedstorage package to use it",
+    "since": "2026-12-22T09:17:41.0592457Z"
+  },
+  "secretfiles": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the secretfiles package to use it",
+    "since": "2026-12-22T09:17:41.0592457Z"
+  },
+  "secrets": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:17:41.2407948Z"
+  },
+  "storage": {
+    "ready": true,
+    "reason": "Ready",
+    "since": "2026-12-22T09:17:41.0900026Z"
+  },
+  "tracing": {
+    "ready": false,
+    "reason": "NotInstalled",
+    "message": "install the openchoreo-tracing package to use it",
+    "since": "2026-12-22T09:17:41.0592457Z"
+  }
+}

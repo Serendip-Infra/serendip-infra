@@ -166,6 +166,15 @@ type ClusterNode struct {
 	// external ones, as reported (never a DNS name).
 	Addresses     []string
 	Unschedulable bool
+	// The machine's hardware and system, as it reports them (spec 033's
+	// machine page): its CPU, the memory left for pods (allocatable) and
+	// in all, its disk for pods' data, and its OS, kernel and architecture.
+	// Zero or "" is unknown, never guessed.
+	CPUMillicores     int64
+	AllocatableMemory int64
+	MemoryCapacity    int64
+	DiskCapacity      int64
+	OS, Kernel, Arch  string
 }
 
 // Why a pod is still on a machine after an eviction pass.

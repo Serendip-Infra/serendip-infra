@@ -1,0 +1,34 @@
+[Unit]
+Description=Serendip control plane (serendipd)
+Documentation=https://github.com/Serendip-Infra/serendip-infra
+Wants=network-online.target
+After=network-online.target k3s.service
+
+[Service]
+Type=simple
+User=serendip
+Group=serendip
+EnvironmentFile=/etc/serendip/serendipd.env
+# helm comes first from Serendip's own folder, so a helm of the machine's
+# own in /usr/local/bin is never the one serendipd runs.
+Environment=PATH=/usr/local/lib/serendip/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=HOME=/var/lib/serendip
+WorkingDirectory=/var/lib/serendip
+# K3s's kubeconfig is root's; serendipd reads a copy, taken again at every
+# start (as root: the "+") so a rotated client certificate reaches it.
+ExecStartPre=+/usr/bin/install -m 0600 -o serendip -g serendip /etc/rancher/k3s/k3s.yaml /var/lib/serendip/kubeconfig
+ExecStart=/usr/local/bin/serendipd
+# Exit status 75 follows a restore through the wizard: the restored store
+# is in place, and the next start runs on it.
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# The store, the Secrets service's keys and helm's cache; the settings
+# file, which a restore rewrites in place.
+ReadWritePaths=/var/lib/serendip /etc/serendip
+
+[Install]
+WantedBy=multi-user.target

@@ -26,6 +26,8 @@ import { NewProject, ProjectDetail, ProjectList } from "./screens/Projects";
 import { SignIn } from "./screens/SignIn";
 import { CreateFromTemplate, TemplateDetail, TemplateGallery } from "./screens/Templates";
 import { lazyNamed } from "./lib/lazy";
+import type { SetupStateView } from "./api/setup";
+import { wizardState } from "./lib/setupState";
 
 // Opened rarely, so loaded on demand (RP-164).
 const AISettingsPage = lazyNamed(() => import("./screens/AISettings").then((m) => m.AISettingsPage));
@@ -42,12 +44,30 @@ const PlatformBackupPage = lazyNamed(() => import("./screens/PlatformBackup").th
 const PlatformBackupDetail = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformBackupDetail));
 const PlatformRestorePage = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformRestorePage));
 const CostsPage = lazyNamed(() => import("./screens/Costs").then((m) => m.CostsPage));
+// Spec 033: the wizard runs once per install, so it's never in the first load.
+const SetupWizard = lazyNamed(() => import("./screens/Setup").then((m) => m.SetupWizard));
+const SetupFinishPage = lazyNamed(() => import("./screens/SetupFinish").then((m) => m.SetupFinishPage));
 
 type SessionState = { kind: "checking" } | { kind: "signedIn"; info: SessionInfo } | { kind: "signedOut"; ended: boolean } | { kind: "error"; error: ApiError | NetworkError };
 
 export function App() {
   const { path, query } = useLocation();
   const [session, setSession] = useState<SessionState>({ kind: "checking" });
+  // GET /v1/setup answers without sign-in (spec 033): while the install
+  // isn't set up, installing or restoring, the wizard is all there is. A
+  // server without the route (404) or that can't answer counts as set up:
+  // the session check then says what's wrong.
+  const [setup, setSetup] = useState<SetupStateView | null>();
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    apiFetch<SetupStateView>("GET", "/v1/setup", undefined, ctrl.signal)
+      .then(setSetup)
+      .catch((err) => {
+        if (isShown(err)) setSetup(null);
+      });
+    return () => ctrl.abort();
+  }, []);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -66,6 +86,15 @@ export function App() {
   useEffect(() => onSessionEnded(() => setSession((s) => (s.kind === "signedIn" ? { kind: "signedOut", ended: true } : s))), []);
 
   const returnTo = path === "/signin" ? "/" : path + (query.toString() ? `?${query}` : "");
+
+  if (setup === undefined) return <LoadingState what="Serendip" />;
+  if (setup && wizardState(setup.state)) {
+    return (
+      <Suspense fallback={<LoadingState what="the setup" />}>
+        <SetupWizard initial={setup} />
+      </Suspense>
+    );
+  }
 
   if (path === "/signin" || session.kind === "signedOut") {
     return <SignIn returnTo={path === "/signin" ? (query.get("return") ?? "/") : returnTo} error={path === "/signin" ? query.get("error") : null} ended={session.kind === "signedOut" && session.ended} />;
@@ -87,7 +116,7 @@ export function App() {
   }
 
   return (
-    <SignedIn path={path} actor={session.info.actor} onSignOut={handleSignOut}>
+    <SignedIn path={path} actor={session.info.actor} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
       <Suspense fallback={<LoadingState what="the page" />}>
         <Routes path={path} query={query} />
       </Suspense>
@@ -95,7 +124,7 @@ export function App() {
   );
 }
 
-function SignedIn({ path, actor, onSignOut, children }: { path: string; actor: string; onSignOut: () => void; children: React.ReactNode }) {
+function SignedIn({ path, actor, onSignOut, unfinished, children }: { path: string; actor: string; onSignOut: () => void; unfinished: boolean; children: React.ReactNode }) {
   const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 60_000, "topology");
   const members = Array.isArray(nodes.data) ? nodes.data.filter(isMember).length : undefined;
   // Paused after a restore (spec 038): said on every page until someone
@@ -110,6 +139,11 @@ function SignedIn({ path, actor, onSignOut, children }: { path: string; actor: s
   }, [refreshRestore]);
   const banner = (
     <>
+      {unfinished && path !== "/setup/finish" && (
+        <Banner>
+          Serendip is installed, and setup isn't finished: the currency and Serendip's own backup are left. <Link to="/setup/finish">Finish setting up</Link>
+        </Banner>
+      )}
       {paused && (
         <Banner>
           Serendip was restored from a backup taken {new Date(paused.restore.backupAt).toLocaleString()} and is paused: it answers reads and changes nothing until an Owner of the platform reviews the
@@ -165,6 +199,7 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if ((p = match("/volumes/backups/:id", path))) return <BackupDetail id={p.id!} />;
   if ((p = match("/volumes/:id", path))) return <VolumeDetail id={p.id!} />;
   if (path === "/costs") return <CostsPage tab={query.get("tab") ?? "overview"} />;
+  if (path === "/setup/finish") return <SetupFinishPage />;
   if (path === "/platform") return <PlatformPage />;
   if (path === "/platform/backup") return <PlatformBackupPage />;
   if ((p = match("/platform/backup/:id", path))) return <PlatformBackupDetail id={p.id!} />;

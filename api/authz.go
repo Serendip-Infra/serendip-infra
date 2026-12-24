@@ -127,6 +127,9 @@ type rule struct {
 	// Incident's timeline): the read filter goes on the context, as on a
 	// graph route, and the handler passes each through it.
 	readsOthers bool
+	// setupOnly routes are setup's (spec 033): only the setup code's holder
+	// may call them, and that caller may call nothing else.
+	setupOnly bool
 }
 
 // resourcePaths maps each resource kind served under /v1 to its path
@@ -404,6 +407,8 @@ func routeTable() map[string]rule {
 	maps.Copy(t, recoveryPointRoutes())
 	maps.Copy(t, platformBackupRoutes())
 	maps.Copy(t, platformRestoreRoutes())
+	maps.Copy(t, setupRoutes())
+	maps.Copy(t, setupRestoreRoutes())
 	// Built-in templates are readable by anyone signed in (spec 027 plan
 	// decision 5); a stored one is read at its scope as usual.
 	tp := resourcePaths[resource.KindTemplate]
@@ -613,6 +618,9 @@ type authzMux struct {
 	// pause refuses writes while Serendip waits for a restore's review
 	// (pauseGate); nil never does.
 	pause *reconcile.Pause
+	// setup refuses all but setup and readiness while the install waits
+	// for its first setup (setupGateFor); nil never does.
+	setup *reconcile.SetupGate
 }
 
 func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
@@ -621,7 +629,7 @@ func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 		panic(fmt.Sprintf("api: route %q has no authorization rule (api/authz.go routeTable)", pattern))
 	}
 	m.patterns = append(m.patterns, pattern)
-	m.mux.HandleFunc(pattern, m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, pauseGate(pattern, ru, m.pause, m.a.db, h)))))
+	m.mux.HandleFunc(pattern, m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, setupGateFor(pattern, ru, m.setup, m.a.db, pauseGate(pattern, ru, m.pause, m.a.db, h))))))
 }
 
 // callerKey carries the authenticated caller as the policy sees it.
@@ -677,6 +685,18 @@ func (a *authorizer) wrap(ru rule, h http.HandlerFunc) http.HandlerFunc {
 			// Every /v1 route sits behind authMiddleware; no caller here
 			// means a wiring mistake, so refuse rather than guess.
 			WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", reqID)
+			return
+		}
+		if isSetupCaller(caller) != ru.setupOnly {
+			what := "the setup code opens setup's routes only"
+			if ru.setupOnly {
+				what = "this route needs the setup code (Authorization: Setup <code>)"
+			}
+			a.refuse(w, r, ru, r.PathValue("id"), errors.New(what))
+			return
+		}
+		if ru.setupOnly {
+			h(w, r)
 			return
 		}
 		ctx := a.withDecider(r.Context(), caller)

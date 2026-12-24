@@ -101,7 +101,9 @@ const (
 		"spec":{},
 		"status":{"conditions":[{"type":"MemoryPressure","status":"False"},{"type":"Ready","status":"True"}],
 		"addresses":[{"type":"Hostname","address":"node-1"},{"type":"ExternalIP","address":"203.0.113.5"},{"type":"InternalIP","address":"10.0.0.1"}],
-		"nodeInfo":{"kubeletVersion":"v1.36.4+k3s1"}}}`
+		"nodeInfo":{"kubeletVersion":"v1.36.4+k3s1","osImage":"Ubuntu 24.04.5 LTS","kernelVersion":"6.8.0-90-generic","architecture":"amd64"},
+		"capacity":{"cpu":"8","memory":"7999084Ki","ephemeral-storage":"122570280Ki"},
+		"allocatable":{"cpu":"8","memory":"7896684Ki","ephemeral-storage":"119237286388"}}}`
 	nodeWorker = `{"metadata":{"name":"node-2","uid":"u2","labels":{"kubernetes.io/hostname":"host-2"}},
 		"spec":{"unschedulable":true},
 		"status":{"conditions":[{"type":"Ready","status":"Unknown"}],"addresses":[{"type":"InternalIP","address":"10.0.0.2"}],
@@ -116,7 +118,9 @@ func TestNodes(t *testing.T) {
 	}
 	want := []reconcile.ClusterNode{
 		{Name: "node-1", UID: "u1", Ready: true, ControlPlane: true, DatastoreMember: true, Version: "v1.36.4+k3s1",
-			Addresses: []string{"10.0.0.1", "203.0.113.5"}},
+			Addresses:     []string{"10.0.0.1", "203.0.113.5"},
+			CPUMillicores: 8000, AllocatableMemory: 7896684 << 10, MemoryCapacity: 7999084 << 10, DiskCapacity: 122570280 << 10,
+			OS: "Ubuntu 24.04.5 LTS", Kernel: "6.8.0-90-generic", Arch: "amd64"},
 		{Name: "node-2", UID: "u2", Version: "v1.36.4+k3s1", Addresses: []string{"10.0.0.2"}, Unschedulable: true},
 	}
 	if !reflect.DeepEqual(got, want) {

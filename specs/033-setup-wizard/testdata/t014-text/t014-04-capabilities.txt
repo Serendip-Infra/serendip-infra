@@ -1,0 +1,74 @@
+Serendip setup
+The machine
+Start fresh or restore
+Platform services
+Optional packages
+The first administrator
+Review
+Platform services
+
+Each service the platform needs, with the one recommended for this machine. A provider added to Serendip later is one more choice here.
+
+Kubernetes
+
+What's in use couldn't be told. Setup goes on without naming it.
+
+It was chosen when the machine was installed (serendip-agent bootstrap); changing it is a reinstall.
+
+Pod network
+
+Found: external, Any other network (Flannel, kindnet): facts only, no flows or request metrics.
+
+It was chosen when the machine was installed (serendip-agent bootstrap); changing it is a reinstall.
+
+Storage
+local-path (recommended): Volumes on the machine's own disk
+
+Uses the machine's own disk with no extra services; replicated storage is an optional package from three machines (ADR 0002)
+
+external-csi: Bring your own CSI driver
+
+Not available in this version.
+
+Secrets
+openbao (recommended): OpenBao, installed and unsealed by Serendip
+
+A full secrets engine in about 20 MiB, run inside the cluster (ADR 0009)
+
+external-secrets: External Secrets Operator with a vault you already run
+
+Not available in this version.
+
+Gateway
+kgateway (recommended): kgateway, an Envoy-based Gateway API implementation
+
+The Kubernetes Gateway API in about 50 MiB (ADR 0011)
+
+wso2-apim: WSO2 API Manager, for full API management
+
+Not available in this version.
+
+Application platform
+openchoreo (recommended): OpenChoreo, its control and data planes
+
+Projects, Components, Environments and builds in about 60 MiB (ADR 0005)
+
+kubevela: KubeVela with Crossplane and Argo
+
+Evaluated and not selected (ADR 0005).
+
+Sign-in
+thunderid (recommended): ThunderID, installed by Serendip
+
+Lightweight and written in Go; fits a single laptop (ADR 0006)
+
+keycloak: Keycloak: mature, heavier (JVM); a better fit from three machines up
+
+Not available in this version.
+
+external-oidc: Bring your own OIDC provider (Entra ID, an existing Keycloak)
+
+Not available in this version.
+
+Next
+Back

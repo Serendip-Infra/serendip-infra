@@ -25,6 +25,12 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
 - No token, session ID or secret value in JS, storage, URLs or logs. The
   browser holds only the HttpOnly session cookie; every authenticated call
   is a same-origin `fetch` with the `X-Serendip-Csrf: 1` header.
+  - **One exception, the setup code** (spec 033, RP-293): before anyone can
+    sign in, the wizard sends it as `Authorization: Setup <code>`
+    (`setupFetch`) and keeps it in `sessionStorage` for reloads, cleared
+    once the install is up. Never in a URL or the request shown. The
+    password and the recovery kit the wizard sends live only in component
+    state, and are shown as `(hidden)` in "Same request through the API".
 - The production build runs under a strict CSP (`script-src 'self'`, no
   inline scripts or styles, `connect-src 'self'`). Nothing loads from a
   third-party origin: fonts are bundled, no CDN, no analytics.

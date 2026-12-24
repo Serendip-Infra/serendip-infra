@@ -1,0 +1,155 @@
+# Spec 033 T017, criteria 12 and 14: t017-restore.py's log (times are this machine's, UTC+5:30; the walk's own are UTC).
+# The log file itself was deleted by mistake on 2026-12-23 while it was moved here; it is rebuilt from each stage's
+# printed output: whole for seed, backup, before, restore, restored, paused, resume, after and leaks (their runs went
+# to files); the other stages' lines are their result lines as printed, each marked "rebuilt".
+18:31:15 === stage prep on u  [rebuilt: this stage's printed result lines]
+18:31:35 PASS u: the VM reaches the vault at its address (403)  [rebuilt: this stage's printed result lines]
+18:31:56 PASS u: a pod reaches it too (HTTP/1.1 403 Forbidden)  [rebuilt: this stage's printed result lines]
+18:32:00 PASS u: this machine's kubectl reaches K3s through the tunnel   [rebuilt: this stage's printed result lines]
+18:32:00 === prep took 44 s  [rebuilt: this stage's printed result lines]
+18:32:00 failures: none
+18:32:06 === stage seed on u
+18:33:41 app volume is Ready
+18:33:41 app secret is Ready
+18:35:19 app source is Ready
+18:35:24 people: ana (Reader at /), bo (Contributor at Project shop), admin
+18:36:03 PASS the volume's app backup succeeds (Succeeded)
+18:36:03 the volume's files: {'payload': '6bd045bb6f2b', 'notes/first.txt': '624ca69a6826'} backed up as 01a2a301-92dd-7c05-8016-b2f614f109b8
+18:36:03 === seed took 237 s
+18:36:03 === stage backup on u
+18:36:04 the kit is in D:\t033\t017\kit.txt (17 lines; not logged)
+18:36:54 PASS the platform backup succeeds (every part is in the vault)
+18:36:55 PASS the platform's availability says BackedUp ({'status': 'True', 'reason': 'BackedUp', 'message': 'the newest good platform backup was taken at 2026-12-23T13:05:58Z', 'lastGood': '2026-12-23T13:05:58.710102432Z', 'nextRun': '2026-12-24T03:00:00Z'})
+18:37:05 platform backup 01a2a302-2a30-7da5-9ec5-07b866b396be of install 6386a7f864c3e1e4e254b41660dc6227 parts: [{'part': 'secrets', 'snapshot': '6184597a5124df81ee5158b14adcff96775a099586f7ed7acf2b7ca38b33ab49', 'sizeBytes': 19917, 'files': 5}, {'part': 'identity', 'snapshot': '91bc20797276d53b25bddd6c9543152c932df5c126d040e75ec1b95b2d06da38', 'sizeBytes': 1810702, 'files': 21}, {'part': 'host', 'snapshot': '6a01dfdf45d180b77d3df760a11b37c49bffc651757ddd0faea0b00c1b7bd8e4', 'sizeBytes': 474030, 'files': 6}]
+18:37:05 === backup took 61 s
+18:37:05 === stage before on u
+18:37:15 PASS before: every Secret's value matches its checksum 
+18:37:17 PASS before: ana signs in with the password from before the backup 
+18:37:19 PASS before: bo signs in with the password from before the backup 
+18:37:21 PASS before: ops signs in with the password from before the backup 
+18:37:21 before: 6 role assignments, 146 audit rows
+18:37:21 === before took 16 s
+18:37:21 failures: none
+18:38:44 === stage destroy on u  [rebuilt: this stage's printed result lines]
+18:41:32 PASS the VM t033-u is deleted ([])  [rebuilt: this stage's printed result lines]
+18:41:32 PASS all of the source is gone: only the kit is left of it   [rebuilt: this stage's printed result lines]
+18:41:32 === destroy took 167 s  [rebuilt: this stage's printed result lines]
+18:42:42 PASS r: the VM reaches the vault at its address (403)  [rebuilt: this stage's printed result lines]
+18:43:09 PASS r: a pod reaches it too (HTTP/1.1 403 Forbidden)  [rebuilt: this stage's printed result lines]
+18:43:13 PASS r: this machine's kubectl reaches K3s through the tunnel   [rebuilt: this stage's printed result lines]
+18:43:17 === stage restore on r
+18:43:54   walk a 13:13:24 PASS the restore path can be chosen
+18:43:54   walk a 13:13:24 PASS t017-r01-path: no code, kit key or password on the page
+18:43:54   walk a 13:13:25 shot t017-r01-path
+18:43:54   walk a 13:13:26 PASS t017-r02-kit: no code, kit key or password on the page
+18:43:54   walk a 13:13:27 shot t017-r02-kit
+18:43:54   walk a 13:13:41 PASS t017-r03-backup: no code, kit key or password on the page
+18:43:54   walk a 13:13:41 shot t017-r03-backup
+18:43:54   walk a 13:13:41 PASS the kit's vault lists the source's backup
+18:43:54   walk a 13:13:42 PASS t017-r04-confirm: no code, kit key or password on the page
+18:43:54   walk a 13:13:43 shot t017-r04-confirm
+18:43:54   walk a 13:13:53 PASS t017-r05-steps: no code, kit key or password on the page
+18:43:54   walk a 13:13:54 shot t017-r05-steps
+18:43:54   walk a 13:13:54 PASS the steps page lists the restore's steps
+18:43:54   walk a 13:13:54 PASS no request URL holds the code
+18:43:54   walk a 13:13:54 all passed
+18:43:54 PASS the restore walk, part a 
+18:44:26 steps when stopped: [('4', 'done'), ('5', 'done'), ('6', 'running'), ('7', 'pending'), ('8a', 'pending'), ('8b', 'pending')]
+18:45:00 serendipd stopped mid-restore, 99 s after the walk started
+18:45:09 PASS after the restart the install is restoring (restoring)
+18:45:09 GET /v1/setup/restore after the restart: cutShort [('4', 'done'), ('5', 'done'), ('6', 'pending'), ('7', 'pending'), ('8a', 'pending'), ('8b', 'pending')]
+18:45:09 PASS the restore reads cut short (cutShort)
+18:48:09   walk b 13:15:11 PASS t017-r51-waiting: no code, kit key or password on the page
+18:48:09   walk b 13:15:12 shot t017-r51-waiting
+18:48:09   walk b 13:15:13 PASS t017-r52-cut-short: no code, kit key or password on the page
+18:48:09   walk b 13:15:14 shot t017-r52-cut-short
+18:48:09   walk b 13:15:14 PASS the wizard says the restore was cut short and asks for the kit again
+18:48:09   walk b 13:15:24 PASS t017-r53-backup-again: no code, kit key or password on the page
+18:48:09   walk b 13:15:25 shot t017-r53-backup-again
+18:48:09   walk b 13:15:25 PASS the kit's vault lists the source's backup
+18:48:09   walk b 13:15:25 PASS the backup page says the restore was cut short and goes on
+18:48:09   walk b 13:15:25 PASS t017-r54-confirm-again: no code, kit key or password on the page
+18:48:09   walk b 13:15:27 shot t017-r54-confirm-again
+18:48:09   walk b 13:15:38 PASS t017-r55-steps-again: no code, kit key or password on the page
+18:48:09   walk b 13:15:39 shot t017-r55-steps-again
+18:48:09   walk b 13:17:03 restored and answering again 109 s after the kit was given again
+18:48:09   walk b 13:17:03 PASS t017-r56-restored: no code, kit key or password on the page
+18:48:09   walk b 13:17:04 shot t017-r56-restored
+18:48:09   walk b 13:17:04 PASS the wizard says it's paused until an Owner resumes
+18:48:09   walk b 13:18:08 ERROR timed out waiting for: !!document.querySelector("input[type=password]")
+18:48:09   walk b 13:18:08 PASS t017-r57-error: no code, kit key or password on the page
+18:48:09   walk b 13:18:09 shot t017-r57-error
+18:48:09   walk b 13:18:09 PASS no request URL holds the code
+18:48:09   walk b 13:18:09 FAILED: timed out waiting for: !!document.querySelector("input[type=password]")
+18:48:09 FAIL the restore walk, part b 
+18:48:09 the restore through the wizard: 289 s from the first page to the review, the restart included
+18:48:20 PASS serendipd exited 75 after the restore and systemd started it again 
+18:48:20 PASS serendipd says it started paused 
+18:48:20 === restore took 302 s
+18:48:20 === stage restored on r
+18:48:23 the env file's settings now: ['SERENDIP_ADDR', 'SERENDIP_DB_PATH', 'SERENDIP_KUBECONFIG', 'SERENDIP_OPENBAO_CREDENTIALS_PATH', 'SERENDIP_SETTINGS_FILE', 'SERENDIP_PUBLIC_URL', 'SERENDIP_GATEWAY_NODE_PORT', 'SERENDIP_API_KEYS']
+18:48:23 PASS the backup's API keys setting is in the env file 
+18:48:23 PASS this machine's lines are kept 
+18:48:26 PASS the old file is kept as .before-restore 
+18:49:39 the platform services are ready (72 s more), while paused
+18:49:39 === restored took 79 s
+18:49:39 failures: ['the restore walk, part b']
+18:55:18 note: part b's FAIL is its sign-in: the restored page offered Sign in at 13:17:04, and the sign-in page said "The identity provider isn't ready yet. Try again in a minute." (t017-r57-error); the platform was ready at 13:19:39. The page now says sign-in can take a minute or two more; part c signs in as a person would, again each minute while that message shows
+18:55:34   walk c 13:25:33 PASS t017-r71-review: no code, kit key or password on the page  [rebuilt: this stage's printed result lines]
+18:55:34   walk c 13:25:34 PASS the backup's administrator signs in with the old password, landing on the restore's review  [rebuilt: this stage's printed result lines]
+18:55:34   walk c 13:25:34 PASS the review names the backup  [rebuilt: this stage's printed result lines]
+18:55:34   walk c 13:25:34 PASS no request URL holds the code  [rebuilt: this stage's printed result lines]
+18:55:34 PASS the restore walk, part c   [rebuilt: this stage's printed result lines]
+18:55:39 === stage paused on r
+18:55:53 PASS paused: ana signs in with the password from before the backup 
+18:55:55 PASS paused: bo signs in with the password from before the backup 
+18:55:57 PASS paused: ops signs in with the password from before the backup 
+18:55:57 PASS the review answers, paused (200)
+18:55:57 review: volumes [('01a2a2fe-a4d5-7bcc-986d-e0a877ee600e', 'restore', None)]
+18:55:57 review: to build again [('source', 'cmp-dd3ccefb1b-e983bf5524')]
+18:55:57 review: machines []
+18:55:57 review: keys ['approvals', 'cannotKnow', 'endedByRestore', 'lostNodes', 'missingReleases', 'paused', 'rebuild', 'restore', 'version', 'volumes']
+18:55:57 PASS the review lists the volume with its backup ([{'id': '01a2a2fe-a4d5-7bcc-986d-e0a877ee600e', 'name': 'volume-data', 'component': '01a2a2fe-95aa-7c4d-bf45-e3bf34cf353f', 'environment': '01a2a2fe-940c-7a06-8615-e1cd35f20618', 'lastBackup': {'id': '01a2a301-92dd-7c05-8016-b2f614f109b8', 'finishedAt': '2026-12-23T13:05:47.879335114Z'}, 'default': 'restore'}])
+18:55:57 PASS the review lists the app built from source, to build again ([{'deployment': '01a2a2ff-fc00-7638-817d-8b9155e70c63', 'name': 'source', 'component': '01a2a2ff-fb62-74db-ac44-24862a308d61', 'release': 'cmp-dd3ccefb1b-e983bf5524'}])
+18:55:58 PASS while paused no app reads Ready: none runs on this cluster yet ({'volume': ('Unknown', 'RestoredFrom'), 'secret': ('Unknown', 'RestoredFrom'), 'source': ('Unknown', 'RestoredFrom')})
+18:55:58 === paused took 18 s
+18:55:58 === stage resume on r
+18:55:58 PASS the resume, by the CLI, answers (a2fe-95aa-7c4d-bf45-e3bf34cf353f",
+      "environment": "01a2a2fe-940c-7a06-8615-e1cd35f20618",
+      "lastBackup": {
+        "id": "01a2a301-92dd-7c05-8016-b2f614f109b8",
+        "finishedAt": "2026-12-23T13:05:47.879335114Z"
+      },
+      "default": "restore"
+    }
+  ],
+  "missingReleases": []
+}
+)
+18:55:58 === resume took 0 s
+18:55:58 === stage after on r
+18:57:24 PASS app volume runs again (Ready since 75 s after the resume, pod cmp-3a909b5f61-env-bc305b7658-ce5273e8-5f8b87564b-z58g5)
+18:57:25 PASS app secret runs again (Ready since 70 s after the resume, pod cmp-03823b3ae4-env-bc305b7658-918622a4-f98559846-8dt45)
+19:00:10 PASS app source runs again (Ready since 240 s after the resume, pod cmp-dd3ccefb1b-env-bc305b7658-51d65cb1-6d95d798d8-4w8qz)
+19:00:12 PASS the volume's files match their checksums ({'payload': ('6bd045bb6f2b', '6bd045bb6f2b'), 'notes/first.txt': ('624ca69a6826', '624ca69a6826')})
+19:00:13 PASS the app with a Secret has its value 
+19:00:24 PASS every Secret's value matches its checksum ({'greeting': True, 'db-password': True, 'api-token': True})
+19:00:24 PASS the same role assignments (6)
+19:00:24 PASS the audit log has every record from before the backup's copy of the store (140 of 140 there; 6 rows written after the copy at 2026-12-23T13:06:24Z)
+19:00:34 PASS and the restore's ([('restore', 'setup', 'Deployment', 3), ('restore', 'setup', 'PlatformRecoveryPoint', 2)])
+19:00:43 PASS and the resume's ([('t018', 1)])
+19:00:45 PASS after: ana signs in with the password from before the backup 
+19:00:48 PASS after: bo signs in with the password from before the backup 
+19:00:50 PASS after: ops signs in with the password from before the backup 
+19:00:50 PASS each person may do what they could before ({})
+19:00:53 === after took 294 s
+19:00:53 === stage leaks on r
+19:01:06 searched 35 sources (api.jsonl, cli.txt, requests-a.txt, requests-b.txt, requests-c.txt, serendipd.log, t017-r01-path.png, t017-r01-path.txt, t017-r02-kit.png, t017-r02-kit.txt, t017-r03-backup.png, t017-r03-backup.txt, t017-r04-confirm.png, t017-r04-confirm.txt, t017-r05-steps.png, t017-r05-steps.txt, t017-r51-waiting.png, t017-r51-waiting.txt, t017-r52-cut-short.png, t017-r52-cut-short.txt, t017-r53-backup-again.png, t017-r53-backup-again.txt, t017-r54-confirm-again.png, t017-r54-confirm-again.txt, t017-r55-steps-again.png, t017-r55-steps-again.txt, t017-r56-restored.png, t017-r56-restored.txt, t017-r57-error.png, t017-r57-error.txt, t017-r71-review.png, t017-r71-review.txt, t017-restore-walk.log, target audit log, this log) for 13 test secrets
+19:01:06 sizes: {'api.jsonl': 83882, 'cli.txt': 3219, 'requests-a.txt': 844, 'requests-b.txt': 3302, 'requests-c.txt': 904, 't017-r01-path.png': 30691, 't017-r02-kit.png': 46433, 't017-r03-backup.png': 70758, 't017-r04-confirm.png': 40665, 't017-r05-steps.png': 87689, 't017-r51-waiting.png': 42186, 't017-r52-cut-short.png': 56224, 't017-r53-backup-again.png': 81987, 't017-r54-confirm-again.png': 40665, 't017-r55-steps-again.png': 99286, 't017-r56-restored.png': 24977, 't017-r57-error.png': 24509, 't017-r71-review.png': 132520, 't017-restore-walk.log': 2364, 't017-r01-path.txt': 299, 't017-r02-kit.txt': 471, 't017-r03-backup.txt': 699, 't017-r04-confirm.txt': 437, 't017-r05-steps.txt': 1508, 't017-r51-waiting.txt': 473, 't017-r52-cut-short.txt': 592, 't017-r53-backup-again.txt': 838, 't017-r54-confirm-again.txt': 437, 't017-r55-steps-again.txt': 1799, 't017-r56-restored.txt': 218, 't017-r57-error.txt': 189, 't017-r71-review.txt': 1817, 'serendipd.log': 6665}
+19:01:06 PASS no test secret is in the logs, the audit logs, the API's answers or the CLI's output ([])
+19:01:06 === leaks took 13 s
+19:01:06 failures: none
+19:01:58 searched the new machine's evidence (35 sources, as in the leaks stage) and the source's serendipd.log and audit.jsonl for 13 test secrets  [rebuilt: this stage's printed result lines]
+19:01:58 PASS no test secret is in the logs, the audit logs, the API's answers or the CLI's output ([])  [rebuilt: this stage's printed result lines]
+19:02:09 r after the resume (ps rss KiB, etimes s; free -m; kubectl top node; GET /v1/setup): 44612     905 |                total        used        free      shared  buff/cache   available | Mem:            7934        2459        1100           8        4688        5474 | t033-r.asia-southeast1-b.c.serendip-test-517008.internal   497m   24%   2172Mi   27%    | {"state":"done","version":"preview-20261223-f008296"}
+19:04:43 PASS the VM t033-r is deleted ([])  [rebuilt: this stage's printed result lines]

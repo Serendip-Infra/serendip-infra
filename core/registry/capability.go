@@ -2,6 +2,7 @@ package registry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -17,6 +18,16 @@ import (
 // format", specs/001-resource-model/plan.md).
 type CapabilityRegistry struct {
 	store store.Store[resource.CapabilitySpec, resource.CapabilityStatus]
+	// providers, when set, lets SetDefault refuse a provider that isn't
+	// built yet.
+	providers *ProviderRegistry
+}
+
+// WithProviders gives the registry the providers' descriptors, so
+// SetDefault refuses a planned or rejected provider (spec 033).
+func (r *CapabilityRegistry) WithProviders(p store.Store[resource.ProviderSpec, resource.ProviderStatus]) *CapabilityRegistry {
+	r.providers = NewProviderRegistry(p)
+	return r
 }
 
 func NewCapabilityRegistry(s store.Store[resource.CapabilitySpec, resource.CapabilityStatus]) *CapabilityRegistry {
@@ -52,7 +63,8 @@ func (r *CapabilityRegistry) Default(ctx context.Context, name string) (string, 
 // criterion 3 (specs/001-resource-model/spec.md): "registering two
 // providers for one capability and switching the default requires no
 // changes outside registry data." Rejects switching to a provider that
-// isn't registered for this capability.
+// isn't registered for this capability, and one that is planned or
+// rejected rather than built (spec 033) when the registry knows of it.
 func (r *CapabilityRegistry) SetDefault(ctx context.Context, name, provider string) error {
 	cap, err := r.findByName(ctx, name)
 	if err != nil {
@@ -60,6 +72,15 @@ func (r *CapabilityRegistry) SetDefault(ctx context.Context, name, provider stri
 	}
 	if !slices.Contains(cap.Spec.Providers, provider) {
 		return fmt.Errorf("%w: provider %q is not registered for capability %q", resource.ErrValidation, provider, name)
+	}
+	if r.providers != nil {
+		p, err := r.providers.ByName(ctx, provider)
+		switch {
+		case err == nil && !p.Spec.Choosable():
+			return fmt.Errorf("%w: provider %q for capability %q is %s, not built: it can't be chosen yet", resource.ErrValidation, provider, name, p.Spec.Availability)
+		case err != nil && !errors.Is(err, store.ErrNotFound):
+			return err
+		}
 	}
 	cap.Spec.Default = provider
 	_, err = r.store.Update(ctx, cap)

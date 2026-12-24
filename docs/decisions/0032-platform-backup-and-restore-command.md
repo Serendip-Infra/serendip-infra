@@ -33,7 +33,7 @@ command only:
   can be repeated, and the store is moved into place last. From the first
   start, reconciliation is in charge again.
 - **Constitution 7** (interface parity). The restore has no API, console or
-  MCP form until spec 033. Everything after it, the review and the resume,
+  MCP form until spec 033 (built there in T012; see the amendment below). Everything after it, the review and the resume,
   is in all of them.
 
 Access to the machine is the permission, as for `break-glass`.
@@ -72,3 +72,17 @@ check.
 - If OpenBao gains an online snapshot for this storage, or documents sealing
   as enough.
 - When spec 033 is built, for the constitution 7 exception.
+
+## Amendment (spec 033, 2026-12-22)
+
+The setup wizard (ADR 0033) runs this restore inside `serendipd` on a store
+that isn't set up yet, through the API, the console and the CLI. **The
+constitution 7 exception ends** once spec 033's T012 to T014 are built.
+`serendipd restore` stays for a machine without a browser, with the same
+checks, refusals and journal. **The constitution 3 exception stays:** the
+restore still fills volumes and installs the Identity service directly,
+because there's still nothing to reconcile into.
+
+When `serendipd` was installed by spec 033's `install.sh`, the restore merges
+the backup's settings into `/etc/serendip/serendipd.env`, keeping this
+machine's own lines, and `serendipd` restarts itself (RP-287).

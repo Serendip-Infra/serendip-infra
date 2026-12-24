@@ -1,0 +1,55 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as ops
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Overview
+Access control (IAM)
+
+Updated now
+
+Topology
+
+No nodes registered yet. See nodes
+
+Capabilities
+Capability	Status	Reason	Message	Since
+application-platform	
+Ready	Ready		now
+build	
+Not installed	NotInstalled	install the openchoreo-workflow-plane package to use it	4 min. ago
+gateway	
+Ready	Ready		3 min. ago
+identity	
+Ready	Ready		1 min. ago
+inference	
+Not ready	noRunner	tier tooSmall; no runner connected; investigations wait for one, then fail as noRunner; No local model is offered on this hardware (it needs a GPU with 6 GiB free). Use the Claude Code plugin, run `serendip investigate --watch`, or connect an OpenAI-compatible endpoint on your LAN (PUT /v1/ai/connection).	now
+networking	
+Ready	Ready		4 min. ago
+observability	
+Installing	Installing	installing; this can take several minutes	3 min. ago
+replicatedstorage	
+Not installed	NotInstalled	install the replicatedstorage package to use it	4 min. ago
+secretfiles	
+Not installed	NotInstalled	install the secretfiles package to use it	4 min. ago
+secrets	
+Ready	Ready		1 min. ago
+storage	
+Ready	Ready		4 min. ago
+tracing	
+Not installed	NotInstalled	install the openchoreo-tracing package to use it	4 min. ago

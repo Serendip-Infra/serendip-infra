@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/api/catalog"
+	"github.com/serendip-infra/serendip-infra/buildinfo"
 )
 
 func main() {
@@ -72,6 +73,8 @@ func splitGlobals(args []string) (globals, []string, error) {
 			g.showValue = true
 		case "--insecure":
 			g.insecure = true
+		case "--code-file":
+			g.codeFile, err = takeValue()
 		case "--help", "-h":
 			g.help = true
 		default:
@@ -97,6 +100,16 @@ func runWith(ctx context.Context, args []string, e env) int {
 		}
 		return exitOK
 	}
+	if rest[0] == "version" {
+		if len(rest) > 1 {
+			fmt.Fprintln(e.stderr, "serendip: version takes no arguments")
+			return exitUsage
+		}
+		// The build stamp, and the CLI's own version, which the MCP server
+		// and the Claude Code plugin carry.
+		fmt.Fprintf(e.stdout, "serendip %s (CLI %s)\n", buildinfo.Version(), cliVersion)
+		return exitOK
+	}
 	dir, err := configDir(e.getenv)
 	if err != nil {
 		fmt.Fprintln(e.stderr, "serendip:", err)
@@ -114,6 +127,11 @@ func runWith(ctx context.Context, args []string, e env) int {
 		return exitUsage
 	}
 
+	if g.codeFile != "" && (slices.Contains([]string{"login", "logout", "mcp", "investigate"}, rest[0]) ||
+		len(rest) >= 2 && rest[0] == "incidents" && rest[1] == "chat") {
+		fmt.Fprintf(e.stderr, "serendip: %s takes no setup code: --code-file is for the setup commands that need it\n", rest[0])
+		return exitUsage
+	}
 	switch rest[0] {
 	case "login":
 		o := e.login
@@ -230,7 +248,12 @@ func runWith(ctx context.Context, args []string, e env) int {
 			parsed["reason"] = g.reason
 		}
 	}
-	c := &apiClient{server: server, hc: hc, clientName: "cli", bearer: bearerFrom(e.getenv, hc, dir, server)}
+	scheme, cred, err := credentialFor(op, g, e, hc, dir, server)
+	if err != nil {
+		fmt.Fprintln(e.stderr, "serendip:", err)
+		return exitUsage
+	}
+	c := &apiClient{server: server, hc: hc, clientName: "cli", bearer: cred, scheme: scheme}
 	return runOperation(ctx, c, op, parsed, g, e.stdout, e.stderr)
 }
 

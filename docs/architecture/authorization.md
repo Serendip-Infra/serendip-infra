@@ -684,10 +684,40 @@ and a request that waits is `needsApproval: …`.
   - A running `serendipd` applies it within 30 s.
 - **Restore** (spec 038, ADR 0032): `serendipd restore --kit <file>` puts a
   platform backup onto a new, empty Serendip. Like break-glass, access to the
-  machine and the kit is the permission; it has no API form until spec 033.
+  machine and the kit is the permission. Since spec 033 a new install can
+  also restore through the setup wizard, with the setup code (below).
   It's audited in the restored audit log (interface `restore`, actor `restore:<the
   machine's user>`). Role assignments come back as they were at the backup's
   time, including ones removed since: the review says so (RP-285).
+
+## Setup (spec 033, ADR 0033)
+
+Before anyone can sign in, a new install is set up with a one-time setup
+code (`operations.md`, "Installing").
+
+- **The `setup` actor:** a request with `Authorization: Setup <code>` is the
+  private principal `setup`. It holds no role; the setup routes are marked
+  `setupOnly`, and the gate in `api/authz.go` lets only `setup` call them
+  and keeps `setup` from every other route. Every try, right or wrong, is
+  audited. Wrong codes lock setup for everyone (RP-289). A setup code
+  sent with a console session cookie is refused (RP-293).
+- **Until setup**, every route but `/v1/setup*`, readiness and the console's
+  files answers 409 `not-set-up`.
+- **The first administrator** gets Owner and Secrets Officer at `/` as the
+  bootstrap administrator always has (below).
+- **Finish:** `POST /v1/setup/finish` needs `serendip/setup/finish/action` at
+  `/`. It's in Contributor's NotActions, so only an Owner holds it, like
+  Azure's role-assignment writes.
+- **The record:** `GET /v1/setup` is public (the state and the build).
+  With a bearer token or a live console session, a caller with
+  `serendip/setup/read` at `/` (Reader's `*/read`) also gets the choices and
+  who confirmed and finished. The code's hash is never in it.
+
+| Route | Authorization |
+|---|---|
+| `GET /v1/setup` | none; the record needs `serendip/setup/read` at `/` |
+| `GET /v1/setup/session`, `/options`, `/progress`, `/restore`; `POST /v1/setup/review`, `/confirm`, `/restore/look`, `/restore` | the setup code only (`setupOnly`), until `installed` |
+| `POST /v1/setup/finish` | `serendip/setup/finish/action` at `/`: Owner only |
 
 ## The console
 

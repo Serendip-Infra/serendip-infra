@@ -22,13 +22,32 @@ application platform, builds, observability) on hardware you own.
   MCP server for AI assistants all use the same HTTP API, under the same
   roles and approvals.
 
+## Install
+
+On a fresh Ubuntu 22.04+ or Debian 12+ machine (amd64 or arm64, 8 GB
+memory recommended, 4 GB at least):
+
+```sh
+curl -fsSL https://github.com/Serendip-Infra/serendip-infra/releases/latest/download/install.sh | sudo sh
+```
+
+It checks the machine first and changes nothing if a check fails, then
+installs K3s and `serendipd` and prints an address and a one-time setup
+code. Open the address, give the code, and the setup wizard walks you
+through the choices and the first administrator. To read the script
+before it runs, download it and use `--dry-run` first. The downloads are
+unversioned **preview** releases: no version numbers or signatures before
+v1 GA. Details: [`docs/architecture/operations.md`](docs/architecture/operations.md),
+"Installing".
+
 ## Status
 
-Pre-v1. Specs 001–032, 036 and 037 are done: the proof of concept
+Pre-v1. Specs 001–033 and 036–038 are done: the proof of concept
 (001–022), then the optional observability package, alerts, networking,
 secrets reaching workloads, templates, Incidents, AI diagnosis, cost and
-delivery insights, clusters of several nodes, workload identity, and
-volumes with backups for apps. What's left for v1 is on the
+delivery insights, clusters of several nodes, workload identity, volumes
+with backups for apps, Serendip's own backup, and the one-command install
+with its setup wizard. What's left for v1 is on the
 [roadmap board](https://github.com/orgs/Serendip-Infra/projects/2) under
 the **v1 GA** milestone. Footprint numbers come from a simulated T470
 and, since 2026-11-28, from real hardware: a ThinkPad L480
@@ -36,8 +55,10 @@ and, since 2026-11-28, from real hardware: a ThinkPad L480
 
 ## Getting started
 
-- [`GETTING-STARTED.md`](GETTING-STARTED.md): build the console and
-  `serendipd`, and run them against a cluster.
+- [Install](#install) (above): one command, then the setup wizard.
+- [`GETTING-STARTED.md`](GETTING-STARTED.md): the same install, and how to
+  build the console and `serendipd` from source and run them against a
+  cluster.
 - [`docs/cli-and-mcp.md`](docs/cli-and-mcp.md): the CLI and the MCP
   server.
 

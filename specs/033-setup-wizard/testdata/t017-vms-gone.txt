@@ -1,0 +1,2 @@
+$ gcloud compute instances list --project serendip-test-517008  (2026-12-23T13:34:47Z)
+Listed 0 items.

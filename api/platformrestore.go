@@ -47,6 +47,10 @@ var pausedReads = map[string]bool{
 	"POST /v1/backupvaults/{id}/search":   true,
 	"POST /v1/templates/{id}/preview":     true,
 	"POST /v1/secrets/{id}/telegramchats": true,
+	// Setup's review checks a draft and writes nothing (spec 033).
+	"POST /v1/setup/review": true,
+	// The restore's look reads the vault and writes nothing (spec 033).
+	"POST /v1/setup/restore/look": true,
 	// The review.
 	"POST /v1/platform/restore/approvals/{id}/cancel": true,
 	"POST /v1/platform/restore/resume":                true,
@@ -60,15 +64,7 @@ func pauseGate(pattern string, ru rule, p *reconcile.Pause, record dbForAudit, n
 	if p == nil || !ok || method == http.MethodGet || method == http.MethodHead || pausedReads[pattern] {
 		return next
 	}
-	kind := ru.kind
-	if kind == "" {
-		seg, _, _ := strings.Cut(strings.TrimPrefix(path, "/v1/"), "/")
-		for k, s := range resourcePaths {
-			if s == seg {
-				kind = k
-			}
-		}
-	}
+	kind := routeKind(path, ru)
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !p.Paused() {
 			next(w, r)
@@ -577,4 +573,19 @@ func (h *platformRestoreHandler) volumeBackup(ctx context.Context, c resource.Re
 		return fmt.Errorf("%w: volume %s: backup %s isn't a good backup of it", resource.ErrValidation, c.Volume, c.RecoveryPoint)
 	}
 	return nil
+}
+
+// routeKind is the resource kind a route's refusals are audited under:
+// its rule's, or the one its path's first segment names.
+func routeKind(path string, ru rule) resource.Kind {
+	if ru.kind != "" {
+		return ru.kind
+	}
+	seg, _, _ := strings.Cut(strings.TrimPrefix(path, "/v1/"), "/")
+	for k, s := range resourcePaths {
+		if s == seg {
+			return k
+		}
+	}
+	return ""
 }

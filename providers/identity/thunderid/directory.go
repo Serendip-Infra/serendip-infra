@@ -47,8 +47,10 @@ const tunnelBase = "http://thunderid"
 type Directory struct {
 	client *kubernetes.Client
 	issuer string
-	hc     *http.Client
-	now    func() time.Time
+	// username is the administrator it signs in as.
+	username string
+	hc       *http.Client
+	now      func() time.Time
 
 	loginMu sync.Mutex // one admin login at a time
 	mu      sync.Mutex
@@ -60,11 +62,13 @@ var _ identity.Directory = (*Directory)(nil)
 
 // NewDirectory returns a Directory reaching ThunderID through client. issuer
 // is the public issuer URL, which the admin login's redirect URI is built
-// from. It does no I/O.
-func NewDirectory(client *kubernetes.Client, issuer string) *Directory {
+// from; adminUsername is the first administrator's username, whose password
+// is in the admin Secret. It does no I/O.
+func NewDirectory(client *kubernetes.Client, issuer, adminUsername string) *Directory {
 	return &Directory{
-		client: client,
-		issuer: issuer,
+		client:   client,
+		issuer:   issuer,
+		username: adminUsername,
 		hc: &http.Client{
 			Transport: &http.Transport{
 				DialContext: client.ServiceDialer(Namespace, ServiceName, ServicePort),
@@ -216,7 +220,7 @@ func (d *Directory) adminToken(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
 	}
-	tok, life, err := managementToken(ctx, tunnelBase, noRedirects(d.hc), d.issuer, password)
+	tok, life, err := managementToken(ctx, tunnelBase, noRedirects(d.hc), d.issuer, d.username, password)
 	if err != nil {
 		return "", fmt.Errorf("%w: thunderid directory: %w", reconcile.ErrProviderNotReady, err)
 	}

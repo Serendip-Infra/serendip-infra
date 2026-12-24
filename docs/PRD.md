@@ -159,6 +159,15 @@ section above):
   Machines on another network (a cloud) are out of its scope: they need
   a cluster network that reaches every node (Tailscale or a VPN), its own
   decision. Whether it lands before or after v1 GA is undecided.
+- **The zero-touch installer** (the user, 2026-11-28; proposed in spec 033,
+  2026-12-22). A wiped laptop or mini PC sets itself up when it's started
+  from a Serendip install USB: an Ubuntu Server `autoinstall` that formats
+  the disk, enables SSH and runs spec 033's `install.sh`, which then
+  bootstraps a first machine or asks to join an existing one. PXE from the
+  first node is the alternative for larger sites; it would suit the private
+  cloud profile. A join still waits for a person's approval (constitution
+  5). Spec 033 covers everything after the OS is installed. Whether it
+  lands before or after v1 GA is undecided.
 - **User-assigned identities and federated credentials** (the user,
   2026-12-13, split out of spec 036). Builds on spec 036's
   system-assigned workload identity:

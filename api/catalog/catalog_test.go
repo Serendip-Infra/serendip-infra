@@ -328,3 +328,37 @@ func TestMCPMax(t *testing.T) {
 		t.Error("ForMCP changed the shared operation")
 	}
 }
+
+// The setup code, the first administrator's password and the recovery kit
+// never pass through a model (spec 033): no operation sent with the code,
+// or taking a value the CLI reads from standard input or a file, is a
+// tool. setup_get is, and needs no code.
+func TestSetupSecretsStayOffMCP(t *testing.T) {
+	n := 0
+	for _, op := range Operations() {
+		hidden := op.Auth == AuthSetupCode
+		for _, p := range op.Params {
+			if p.Stdin || p.FromFile {
+				hidden = true
+				if p.typ() != String || p.Repeat || p.ByPosition() {
+					t.Errorf("%s: %s read from standard input or a file must be a plain string flag", op.Name, p.Name)
+				}
+			}
+		}
+		if hidden && op.MCP {
+			t.Errorf("%s is an MCP tool, but takes the setup code, a password or the kit", op.Name)
+		}
+		if strings.HasPrefix(op.Name, "setup_") {
+			n++
+		}
+	}
+	if n != 9 {
+		t.Errorf("%d setup operations, want 9 (status, options, review, confirm, progress, restore look/run/status, finish)", n)
+	}
+	if get := mustLookup(t, "setup_get"); !get.MCP || get.Auth != AuthOptional {
+		t.Errorf("setup_get: MCP %v, auth %v", get.MCP, get.Auth)
+	}
+	if finish := mustLookup(t, "setup_finish"); finish.Auth != AuthBearer || finish.MCP {
+		t.Errorf("setup_finish: auth %v, MCP %v; want a signed-in person's", finish.Auth, finish.MCP)
+	}
+}

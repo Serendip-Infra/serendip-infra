@@ -152,12 +152,12 @@ func noRedirects(hc *http.Client) *http.Client {
 // itself never calls it (docs/architecture/identity.md "Console
 // sessions"). It only ever adds, and writes once, or not at all when
 // nothing is missing.
-func UpdateClient(ctx context.Context, baseURL string, hc *http.Client, issuer, adminPassword, redirectURI, postLogoutURI string) error {
-	return ensureClient(ctx, strings.TrimSuffix(baseURL, "/"), noRedirects(hc), issuer, adminPassword, redirectURI, postLogoutURI)
+func UpdateClient(ctx context.Context, baseURL string, hc *http.Client, issuer, adminUsername, adminPassword, redirectURI, postLogoutURI string) error {
+	return ensureClient(ctx, strings.TrimSuffix(baseURL, "/"), noRedirects(hc), issuer, adminUsername, adminPassword, redirectURI, postLogoutURI)
 }
 
-func ensureClient(ctx context.Context, base string, hc *http.Client, issuer, password, redirectURI, postLogoutURI string) error {
-	token, _, err := managementToken(ctx, base, hc, issuer, password)
+func ensureClient(ctx context.Context, base string, hc *http.Client, issuer, username, password, redirectURI, postLogoutURI string) error {
+	token, _, err := managementToken(ctx, base, hc, issuer, username, password)
 	if err != nil {
 		return err
 	}
@@ -254,12 +254,12 @@ func addURI(cfg map[string]any, key, uri string) bool {
 	return true
 }
 
-// managementToken logs in as the administrator through the console client,
+// managementToken logs in as the administrator username through the console client,
 // driving the same steps ThunderID's own sign-in page does: authorize, the
 // credentials flow, the flow callback, then the code exchange with PKCE. It
 // returns the token and how long it lasts (expires_in; zero when the
 // provider doesn't say). Errors never include the password, code or token.
-func managementToken(ctx context.Context, base string, hc *http.Client, issuer, password string) (string, time.Duration, error) {
+func managementToken(ctx context.Context, base string, hc *http.Client, issuer, username, password string) (string, time.Duration, error) {
 	verifier, challenge, err := pkcePair()
 	if err != nil {
 		return "", 0, err
@@ -300,7 +300,7 @@ func managementToken(ctx context.Context, base string, hc *http.Client, issuer, 
 	}
 	if err := callJSON(ctx, hc, http.MethodPost, base+"/flow/execute", "", map[string]any{
 		"executionId": execID, "challengeToken": step.ChallengeToken, "action": credentialsAction,
-		"inputs": map[string]string{"username": AdminUsername, "password": password},
+		"inputs": map[string]string{"username": username, "password": password},
 	}, &done); err != nil {
 		return "", 0, fmt.Errorf("thunderid: management login: credentials: %w", err)
 	}

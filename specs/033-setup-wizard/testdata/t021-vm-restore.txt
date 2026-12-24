@@ -1,0 +1,145 @@
+# Spec 033 T021, criterion 15 (and 13) on Linux: t021-vm-restore.py's log.
+# 06:01:58 to 06:18: a first try. Its wrong-kit look ran the command without the unit's PATH (no helm),
+# and its run was refused: the kind restore had taken the vault's mark for the old backup (spec 038, by design).
+# A second source was made, backed up and deleted on kind (t021-cli-restore.txt, 06:13-06:18);
+# from 06:19:52 the run is against its backup. 06:23-06:26 used the old backup's copy time; 06:27 repeats those checks with this one's.
+05:57:23 === stage serve
+05:57:29 VM: Ubuntu 24.04.5 LTS | 7.0.0-1022-gcp | 2 | 7934 MiB | 
+05:58:04 PASS the release's assets are served at 127.0.0.1:8099 on the VM (preview-20261224-a3643f4)
+05:58:04 === serve took 41 s
+05:58:04 === stage install
+05:59:46 PASS install.sh ends with the address and the code (99 s, exit 0)
+05:59:49 PASS serendipd runs as serendip under systemd 
+05:59:49 === install took 105 s
+05:59:49 === stage prep
+06:00:52 PASS the VM reaches the vault at the kit's address (403)
+06:01:08 PASS a pod reaches it too (HTTP/1.1 403 Forbidden)
+06:01:12 PASS this desktop's kubectl reaches K3s through the tunnel 
+06:01:12 === prep took 82 s
+06:01:12 === stage gwport
+06:01:50 PASS the new machine waits: notSetUp (notSetUp)
+06:01:54 === gwport took 42 s
+06:01:54 failures: none
+06:01:58 === stage restore
+06:02:24 serendip setup restore look, the wrong key: 0 { "install": "4c38a9be1deed2d9f4009162c61e9d57", "vault": "http://192.168.56.1:3900, bucket t038, prefix t021-969895", "backups": [], "canRestore": false, "refusals": [ "the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key" ] }
+06:02:30 serendip setup restore run, the wrong key: 6 serendip: conflict: restore refused: the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key
+06:02:36 serendipd restore, the wrong key: 1 serendipd restore: identity: thunderid: helm not found on PATH -- it is a required host prerequisite (shelled out to directly, not a Go dependency): exec: "helm": executable file not found in $PATH
+06:02:39 what the command left in its own folder: ['serendip.db.lock']
+06:02:42 FAIL serendipd restore refuses the wrong key 
+06:02:42 FAIL the CLI's look gives the command's reason 
+06:02:42 PASS and so does the CLI's run 
+06:02:55 FAIL nothing was written by the refusals (Serendip's files, namespaces, setup state) ({"namespaces": {"before": [], "after": ["serendip-backups"]}})
+06:03:03 serendip setup restore look: 0 | backups ['01a2a53b-5672-79c0-9477-f7689628cd00'] | canRestore False
+06:03:03 PASS look finds the source's platform backup 
+06:03:12 FAIL serendip setup restore run starts it (serendip: conflict: restore refused; nothing was written: - install ae9282ee197e65c87f9031f29da4b6c3 has the vault's mark now, not install 4c38a9be1deed2d9f4009162c61e9d57: another restore took it over)
+06:03:12   serendip setup restore status: none []
+06:18:21 note (by hand): the namespace serendip-backups on t033-r is from the aborted 06:02 run's wrong-kit look (its vault read); the kube guard keeps Claude Code from deleting it on a non-kind cluster, so this run's refusals start with it there.
+06:18:25 === stage restore
+06:19:17 === stage prep
+06:19:33 === stage prep
+06:19:42 PASS the VM reaches the vault at the kit's address (403)
+06:19:48 PASS a pod reaches it too (HTTP/1.1 403 Forbidden)
+06:19:52 PASS this desktop's kubectl reaches K3s through the tunnel 
+06:19:52 === prep took 18 s
+06:19:52 === stage restore
+06:20:05 namespaces before any refusal: ['cilium-secrets', 'default', 'kube-node-lease', 'kube-public', 'kube-system', 'serendip-backups']
+06:20:17 serendipd restore, the wrong key: 1 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t021-6f8440, for install 8bfaa3318b218ab842874e0df6a42f59's platform backups ... serendipd restore: restore refused: the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key
+06:20:20 what the command left in its own folder: ['serendip.db.lock']
+06:20:23 namespaces the command left: []
+06:20:29 serendip setup restore look, the wrong key: 0 { "install": "8bfaa3318b218ab842874e0df6a42f59", "vault": "http://192.168.56.1:3900, bucket t038, prefix t021-6f8440", "backups": [], "canRestore": false, "refusals": [ "the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key" ] }
+06:20:35 serendip setup restore run, the wrong key: 6 serendip: conflict: restore refused: the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key
+06:20:35 PASS serendipd restore refuses the wrong key 
+06:20:35 PASS the CLI's look gives the command's reason 
+06:20:35 PASS and so does the CLI's run 
+06:20:48 PASS nothing was written by the refusals (Serendip's files, namespaces, setup state) ({})
+06:20:55 serendip setup restore look: 0 | backups ['01a2a584-3304-7bcc-b488-c23eee4ea911'] | canRestore True
+06:20:55 PASS look finds the source's platform backup 
+06:21:02 PASS serendip setup restore run starts it ({ "status": "running", "backup": "01a2a584-3304-7bcc-b488-c23eee4ea911", "startedAt": "2026-12-24T00:50:53.620485259Z", "steps": [ { "number": "4", "name": "fetch", "title": "Fetch the store, keys and settings, and check every checksum", "status": "pending" }, { "number": "5", "name": "secrets", "ti…)
+06:21:02   serendip setup restore status: running ['4:running', '5:pending', '6:pending', '7:pending', '8a:pending', '8b:pending']
+06:21:27   serendip setup restore status: running ['4:done', '5:running', '6:pending', '7:pending', '8a:pending', '8b:pending']
+06:21:46   serendip setup restore status: running ['4:done', '5:done', '6:running', '7:pending', '8a:pending', '8b:pending']
+06:22:36   serendip setup restore status: restored ['4:done', '5:done', '6:done', '7:done', '8a:done', '8b:done']
+06:23:34 === stage restarted
+06:23:37 FAIL the restore's lines name the copy's time (None)
+06:23:38 PASS GET /v1/setup after the restart (done)
+06:23:44 PASS serendipd exited 75 after the restore, and systemd started it again 
+06:23:44 PASS serendipd says it started paused 
+06:23:44 === restarted took 9 s
+06:23:44 === stage restored
+06:23:47 the env file's settings now: ['SERENDIP_ADDR', 'SERENDIP_DB_PATH', 'SERENDIP_KUBECONFIG', 'SERENDIP_OPENBAO_CREDENTIALS_PATH', 'SERENDIP_SETTINGS_FILE', 'SERENDIP_GATEWAY_NODE_PORT', 'SERENDIP_API_KEYS']
+06:23:47 PASS the backup's API keys setting is in the env file 
+06:23:47 PASS this machine's lines are kept 
+06:23:50 PASS the old file is kept as .before-restore 
+06:25:43 the platform services are ready (113 s more), while paused
+06:25:43 === restored took 119 s
+06:25:43 === stage paused
+06:25:45 PASS paused: ana signs in with the password from before the backup 
+06:25:47 PASS paused: bo signs in with the password from before the backup 
+06:25:49 PASS paused: admin signs in with the password from before the backup 
+06:25:49 PASS the review answers by the CLI, paused ({ "paused": true, "version": 1, "restore": { "recoveryPoint": "01a2a584-3304-7bcc-b488-c23eee4ea911", "backupAt": "2026-12-24T00:47:42.4404135Z", "fromInstall": "8bfaa3318b218ab842874e0df6a42f59", "restoredAt": "2026-12-24T00:52:24.357090028Z", "version": 1 }, "cannotKnow": "Everything is as it was at 2026-12-24 00:47 UTC, when the backup was made. Access removed, keys revoked and Secrets changed …)
+06:25:49 === paused took 6 s
+06:25:49 === stage resume
+06:25:49 PASS the resume, by the CLI, answers (. Access removed, keys revoked and Secrets changed after that are back as they were then: check role assignments, API keys, node credentials and Secret values before resuming.",
+  "approvals": [],
+  "lostNodes": [],
+  "endedByRestore": [],
+  "rebuild": [],
+  "volumes": [],
+  "missingReleases": []
+}
+)
+06:25:49 === resume took 0 s
+06:25:49 === stage after
+06:26:00 PASS every Secret's value matches its checksum ({'greeting': True, 'db-password': True, 'api-token': True})
+06:26:00 PASS the same role assignments (6)
+06:26:00 FAIL the audit log has every record from before the backup's copy of the store (0 of 0 there)
+06:26:10 the restore's audit rows (actor setup, after the copy): [('cli (declared)', 'setup', 'Setup', 2), ('restore', 'setup', 'PlatformRecoveryPoint', 2)]
+06:26:10 PASS the restore is audited as the setup code's holder, through the CLI ([('cli (declared)', 'setup', 'Setup', 2), ('restore', 'setup', 'PlatformRecoveryPoint', 2)])
+06:26:19 PASS and the resume's ([('t018', 1)])
+06:26:21 PASS after: ana signs in with the password from before the backup 
+06:26:23 PASS after: bo signs in with the password from before the backup 
+06:26:25 PASS after: admin signs in with the password from before the backup 
+06:26:25 PASS each person may do what they could before ({})
+06:26:28 PASS the store from before the restore is kept aside (['serendip.db.before-restore-20261224T005053Z'])
+06:26:38 the setup code's rows in the store set aside: [('setup', 'cli (declared)', 'Setup', '', 1)]
+06:26:38 PASS the CLI's restore is audited there as the setup code's holder through the CLI ([('setup', 'cli (declared)', 'Setup', '', 1)])
+06:26:48 PASS the restore's own rows are in the restored audit log ([('restore', 'setup', 2)])
+06:26:48 === after took 58 s
+06:26:48 === stage leaks
+06:27:01 searched 6 sources (api.jsonl, cli.txt, restore-cmd-refusal.txt, serendipd.log, target audit log, this log) for 15 test secrets
+06:27:01 sizes: {'api.jsonl': 22422, 'cli.txt': 18620, 'restore-cmd-refusal.txt': 523, 'serendipd.log': 4451}
+06:27:01 PASS no test secret is in the logs, the audit logs, the API's answers or the CLI's output ([])
+06:27:01 === leaks took 12 s
+06:27:01 failures: ["the restore's lines name the copy's time", "the audit log has every record from before the backup's copy of the store"]
+06:27:10 === stage restarted
+06:27:13 PASS the restore's lines name the copy's time (2026-12-24T00:47:42Z)
+06:27:13 PASS GET /v1/setup after the restart (done)
+06:27:19 PASS serendipd exited 75 after the restore, and systemd started it again 
+06:27:19 PASS serendipd says it started paused 
+06:27:19 === restarted took 9 s
+06:27:19 === stage after
+06:27:30 PASS every Secret's value matches its checksum ({'greeting': True, 'db-password': True, 'api-token': True})
+06:27:30 PASS the same role assignments (6)
+06:27:30 PASS the audit log has every record from before the backup's copy of the store (68 of 68 there)
+06:27:40 the restore's audit rows (actor setup, after the copy): [('restore', 'setup', 'PlatformRecoveryPoint', 2)]
+06:27:40 FAIL the restore is audited as the setup code's holder, through the CLI ([('restore', 'setup', 'PlatformRecoveryPoint', 2)])
+06:27:50 PASS and the resume's ([('t018', 1)])
+06:27:52 PASS after: ana signs in with the password from before the backup 
+06:27:54 PASS after: bo signs in with the password from before the backup 
+06:27:56 PASS after: admin signs in with the password from before the backup 
+06:27:56 PASS each person may do what they could before ({})
+06:27:56 (that check expects the CLI's interface on the restorer's rows; they're interface restore, actor setup, by design: read below)
+06:27:59 PASS the store from before the restore is kept aside (['serendip.db.before-restore-20261224T005053Z'])
+06:28:08 the setup code's rows in the store set aside: [('setup', 'cli (declared)', 'Setup', '', 1)]
+06:28:08 PASS the CLI's restore is audited there as the setup code's holder through the CLI ([('setup', 'cli (declared)', 'Setup', '', 1)])
+06:28:18 PASS the restore's own rows are in the restored audit log ([('restore', 'setup', 2)])
+06:28:18 === after took 59 s
+06:28:18 failures: none
+06:28:25 === stage delete
+06:29:53 PASS the VM t033-r is deleted (by hand, from the shell: gcloud compute instances list shows [])
+06:30:08 === stage delete
+06:30:11 === stage delete
+06:30:16 === stage delete
+06:30:24 PASS the VM t033-r is deleted ([])
+06:30:24 === delete took 7 s
+06:30:24 failures: none

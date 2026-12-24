@@ -1,0 +1,26 @@
+public GET /v1/setup: {"state":"done","version":"preview-20261223-11df9c8"}
+
+
+Setup audit rows (at|actor|interface|decision|state):
+2026-12-23T12:25:53.801748265Z|serendipd|bootstrap||
+2026-12-23T12:25:53.805140704Z|serendipd|bootstrap||
+2026-12-23T12:30:40.564345317Z|setup:refused|http|deny: wrong setup code|
+2026-12-23T12:31:02.783801363Z|setup|http||
+2026-12-23T12:31:02.783915592Z|setup|http||
+2026-12-23T12:33:16.889787376Z|serendipd|bootstrap||
+2026-12-23T12:33:17.807610038Z|setup:refused|http|deny: the setup code no longer works|
+2026-12-23T12:33:40.648430355Z|person:ops|http|allow: Owner (01a2a2dd-7b92-7c97-9b92-4f3b6d9438c0) at /|
+2026-12-23T12:57:49.473234315Z|setup:refused|http|deny: the setup code no longer works|
+2026-12-23T12:57:53.160121480Z|setup:refused|http|deny: the setup code no longer works|
+
+first rows not serendipd's own:
+Setup|setup:refused|http
+Setup|setup|http
+Setup|setup|http
+
+memory after setup (ps rss KiB, etimes s; free -m; kubectl top):
+44060    1978
+               total        used        free      shared  buff/cache   available
+Mem:            7934        2584        2859           8        2801        5349
+t033-u.asia-southeast1-b.c.serendip-test-517008.internal   382m   19%   3001Mi   37%   
+pods total: 860 Mi

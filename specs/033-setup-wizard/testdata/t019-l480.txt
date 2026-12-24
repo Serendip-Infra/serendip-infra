@@ -1,0 +1,28 @@
+# Spec 033 T019 on the L480, 2026-12-23 (UTC). The figures and scripts are in
+# profiles/edge-1/bench/results/2026-12-23-spec033-l480/ (summary.md).
+
+$ sha256sum ~/.serendip/bin/serendipd          # after root.sh
+c4c52495fb7dc14cabcdf5775c76cbe1db38eb246ef594e1a8b202e99f19a80c  /home/serendip/.serendip/bin/serendipd
+
+$ journalctl -u serendipd | grep setup
+Dec 23 22:43:53 serendip-l480 serendipd[129279]: 2026/12/23 22:43:53 serendipd: setup: this install was set up before setup was recorded (the store holds 1 Projects)
+
+$ curl -s http://127.0.0.1:8088/v1/setup
+{"state":"done","version":"preview-20261223-39296bb"}
+
+$ curl -s http://127.0.0.1:8088/v1/setup -H "Authorization: Bearer <t030-verifier, Owner at />"
+{"state": "done", "version": "preview-20261223-39296bb", "record": {"adopted": "the store holds 1 Projects"}}
+
+$ curl -s -X POST http://127.0.0.1:8088/v1/setup/review -H "Authorization: Setup ABCD-EFGH" -d '{}'
+{"title":"unauthorized","status":401,"detail":"setup is done; the setup code no longer works, sign in instead",...} 401
+
+$ ls ~/.serendip | grep -i setup
+(none: no setup-code file)
+
+$ diff snap-before.txt snap-after.txt   (without the first line and the Helm revisions)
+SAME   (and the same for each of the five idle runs' snapshots)
+
+$ kubectl get pods -A | grep -v -E "Running|Completed"
+(none; 30 pods)
+
+Idle RSS median (MiB): spec 038 41.8, 41.5; spec 033 42.1, 41.8; the release binary 42.3.

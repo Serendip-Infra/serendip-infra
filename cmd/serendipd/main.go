@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 	// Backup schedules name time zones, which Windows and slim images
@@ -21,6 +22,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/serendip-infra/serendip-infra/api"
+	"github.com/serendip-infra/serendip-infra/buildinfo"
 	"github.com/serendip-infra/serendip-infra/cmd/serendipd/console"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -52,6 +54,10 @@ const (
 const defaultOpenBaoCredentialsPath = "/var/lib/serendip/secrets/openbao-init.json"
 
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "version" || os.Args[1] == "--version") {
+		fmt.Println("serendipd", buildinfo.Version())
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "break-glass" {
 		if err := runBreakGlass(context.Background(), os.Args[2:], os.Stdout, os.Stderr); err != nil {
 			fmt.Fprintln(os.Stderr, "serendipd break-glass:", err)
@@ -71,6 +77,9 @@ func main() {
 	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "serendipd:", err)
+		if errors.Is(err, errRestartAfterRestore) {
+			os.Exit(exitRestartAfterRestore)
+		}
 		os.Exit(1)
 	}
 }
@@ -100,7 +109,12 @@ func run() error {
 		return err
 	}
 	defer unlock()
-	if err := checkNoUnfinishedRestore(dbPath); err != nil {
+	// A restore cut short no longer stops serendipd while the install waits
+	// for setup (spec 033): restoreAtStart, below, makes it restoring.
+	// Except when it stopped inside the store's move, with no store in place:
+	// opening would make an empty one there, which the move's journal doesn't
+	// know. Only the command finishes that (as before spec 033).
+	if err := checkNoStoreMidMove(dbPath); err != nil {
 		return err
 	}
 
@@ -147,6 +161,11 @@ func run() error {
 	}
 
 	bus := event.NewInProcessBus()
+	// The required capabilities and their providers, as registry data
+	// (spec 033): setup reads its options from there.
+	if err := seedCatalogue(ctx, db, bus); err != nil {
+		return err
+	}
 	engine := newReconcileEngine(db, bus)
 	registry := provider.NewRegistry()
 
@@ -173,6 +192,50 @@ func run() error {
 		func(issuer string) bool { return isAgentIssuer(agentIssuers, issuer) })
 	if err != nil {
 		return fmt.Errorf("kubernetes: %w", err)
+	}
+	// A new install waits for its first setup (spec 033 plan decisions 2
+	// and 3): nothing installs or acts until a person confirms. running
+	// then closes only once the setup gate opens too.
+	var hasAdmin clusterHasAdmin
+	if kube != nil {
+		hasAdmin = func(ctx context.Context) (bool, error) { return thunderid.AdminSecretExists(ctx, kube.client) }
+	}
+	setupState, err := decideSetup(ctx, db, hasAdmin)
+	if err != nil {
+		return err
+	}
+	// A restore through the wizard, cut short, waits for the kit again.
+	if setupState, err = restoreAtStart(ctx, db, setupState, dbPath, kube != nil); err != nil {
+		return err
+	}
+	setupState, setupCode, err := ensureSetupCode(ctx, db, setupState, setupCodePath(dbPath))
+	if err != nil {
+		return err
+	}
+	setup := &setupView{}
+	setup.set(setupState)
+	// Setup's own goroutines write the store: shutdown waits for them.
+	setupJobs := &storeJobs{}
+	defer func() {
+		stop() // they end with ctx, on every way out of run
+		setupJobs.wait()
+	}()
+	// Setup is done on its own 24 h after it's installed, if nobody finishes.
+	if setupState != nil && setupState.State != resource.SetupDone {
+		setupJobs.goRun(func() { finishLater(ctx, db, setup, time.Now) })
+	}
+	// The chosen administrator's name, for an install confirmed before this
+	// start: the identity setup, its sign-in and the directory use it.
+	if kube != nil && setupState != nil && setupState.Choices != nil && setupState.Choices.AdminUsername != "" {
+		if err := kube.firstAdmin.SetAdminUsername(setupState.Choices.AdminUsername); err != nil {
+			return fmt.Errorf("setup: the chosen administrator: %w", err)
+		}
+	}
+	setupGate := reconcile.NewSetupGate(!setupHeldBack(setupState))
+	running = bothUntil(ctx, running, setupGate.Opened())
+	if setupGate.Shut() {
+		log.Print("serendipd: NOT SET UP: this install waits for its first setup; nothing is installed until a person confirms it (GET /v1/setup)")
+		logSetupCode(origin.String(), setupCodePath(dbPath), setupCode)
 	}
 	var secretReconciler *reconcile.SecretReconciler
 	// authn stays a nil interface (not a typed nil) without a cluster, so
@@ -283,7 +346,39 @@ func run() error {
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
-	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause))
+	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause), api.WithSetupGate(setupGate), api.WithSetup(setup.access()))
+	// Spec 033: what the wizard reads of the machines (T009).
+	var detect func(context.Context) (detectedNetwork, error)
+	if kube != nil {
+		detect = kube.network.detect
+	}
+	sources, err := setupSources(compute, detect)
+	if err != nil {
+		return err
+	}
+	serverOpts = append(serverOpts, api.WithSetupSources(sources))
+	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
+	// store is in place, and serendipd then stops to start on it.
+	var wizardRestored <-chan struct{}
+	if kube != nil {
+		serverOpts = append(serverOpts, api.WithFirstAdmin(kube.firstAdmin))
+		wr, err := newWizardRestore(ctx, db, setup, dbPath, os.Getenv("SERENDIP_KUBECONFIG"),
+			envOr("SERENDIP_OPENBAO_CREDENTIALS_PATH", defaultOpenBaoCredentialsPath))
+		if err != nil {
+			return err
+		}
+		serverOpts = append(serverOpts, api.WithSetupRestorer(wr))
+		wizardRestored = wr.restored
+	}
+	var restartAfterRestore atomic.Bool
+	go func() {
+		select {
+		case <-wizardRestored:
+			restartAfterRestore.Store(true)
+			stop()
+		case <-ctx.Done():
+		}
+	}()
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr
@@ -372,7 +467,8 @@ func run() error {
 		// The cost collector (spec 030) writes the cost tables.
 		alertsDone = bothDone(alertsDone, held(ctx, running, func() { kube.costs.Run(ctx) }))
 		// Setup goroutines touch only the cluster API and the registry,
-		// never the store, so shutdown doesn't wait for them. The platform
+		// never the store, so shutdown doesn't wait for them; the move to
+		// installed, which writes the store, runs in setupJobs. The platform
 		// services start while paused, but not the networking loop, which
 		// acts on apps' traffic; it still closes network.done when ctx ends.
 		if networking := kube.plan.networking; networking != nil {
@@ -383,7 +479,30 @@ func run() error {
 				networking(ctx)
 			}
 		}
-		kube.plan.start(ctx, newTracker(registry, setupBackoff, capStorage, capSecrets, capGateway, capAppPlatform, capIdentity))
+		platformCaps := []string{capStorage, capSecrets, capGateway, capAppPlatform, capIdentity}
+		startPlatform := func() {
+			t := newTracker(registry, setupBackoff, platformCaps...)
+			// Spec 033: an install being set up is installed once all are ready.
+			t.onAllReady = func() {
+				setupJobs.goRun(func() { markInstalled(ctx, db, setup, setupCodePath(dbPath), time.Now) })
+			}
+			kube.plan.start(ctx, t)
+		}
+		if setupGate.Shut() {
+			// The platform services install once setup is confirmed.
+			for _, c := range platformCaps {
+				registry.SetReadiness(c, provider.Readiness{Reason: readinessNotSetUp, Message: "waiting for setup"})
+			}
+			go func() {
+				select {
+				case <-setupGate.Opened():
+					startPlatform()
+				case <-ctx.Done():
+				}
+			}()
+		} else {
+			startPlatform()
+		}
 		runnerStarted = held(ctx, running, func() { runner.runner.Start(ctx) })
 	} else {
 		log.Print("serendipd: all capabilities ready")
@@ -413,6 +532,9 @@ func run() error {
 			return fmt.Errorf("shutdown: %w", err)
 		}
 		log.Print("serendipd: shut down cleanly")
+		if restartAfterRestore.Load() {
+			return errRestartAfterRestore
+		}
 		return nil
 	case err := <-errCh:
 		stop()
@@ -724,5 +846,22 @@ func held(ctx context.Context, running <-chan struct{}, fn func()) <-chan struct
 func bothDone(a, b <-chan struct{}) <-chan struct{} {
 	done := make(chan struct{})
 	go func() { <-a; <-b; close(done) }()
+	return done
+}
+
+// bothUntil closes once a and b have, unless ctx ends first: then it never
+// closes, and its goroutine is gone.
+func bothUntil(ctx context.Context, a, b <-chan struct{}) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		for _, c := range []<-chan struct{}{a, b} {
+			select {
+			case <-c:
+			case <-ctx.Done():
+				return
+			}
+		}
+		close(done)
+	}()
 	return done
 }

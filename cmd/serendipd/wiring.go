@@ -101,6 +101,9 @@ type kubeWiring struct {
 	// adminSubject is the identity provider's bootstrap administrator,
 	// made Owner at "/" on first start (spec 017).
 	adminSubject string
+	// firstAdmin is the Identity provider's first administrator, which
+	// setup's confirm sets before the provider installs (spec 033).
+	firstAdmin *thunderid.Deployer
 	// clusterRanges reads the cluster's own address ranges, which
 	// notifications never reach (spec 024), with the network layer's pod
 	// ranges (spec 025).
@@ -409,7 +412,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			// principals seen at sign-in, and later calls retry. One read in
 			// the background reports whether it works, without holding up
 			// setup.
-			dir := thunderid.NewDirectory(client, issuer)
+			dir := thunderid.NewDirectory(client, issuer, identityDeployer.AdminUsername())
 			directory.set(dir)
 			go func() {
 				ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
@@ -421,7 +424,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 				}
 			}()
 			log.Printf("serendipd: kubernetes: identity provider (thunderid) active, issuer %s, client %q; admin user %q, password in Secret %s/%s",
-				issuer, thunderid.ClientID, thunderid.AdminUsername, thunderid.Namespace, thunderid.AdminSecretName)
+				issuer, thunderid.ClientID, identityDeployer.AdminUsername(), thunderid.Namespace, thunderid.AdminSecretName)
 			return nil
 		},
 		identityFoundations: func(ctx context.Context, ep reconcile.GatewayEndpoint) error {
@@ -494,7 +497,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, issuer: issuer,
+	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }

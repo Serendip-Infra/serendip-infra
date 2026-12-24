@@ -1,0 +1,13 @@
+Serendip setup
+The machine
+Start fresh or restore
+Platform services
+Optional packages
+The first administrator
+Review
+Start fresh or restore
+How this install starts
+Start fresh: choose the platform's services and its first administrator
+Restore from a platform backup, with its recovery kit
+Next
+Back

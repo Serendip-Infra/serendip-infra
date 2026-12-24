@@ -240,7 +240,7 @@ function OutageNote({ points }: { points: PlatformRecoveryPoint[] }) {
   );
 }
 
-function PolicyForm({ policy, vaults, points, onDone, onCancel }: { policy: PlatformBackupPolicy | undefined; vaults: BackupVault[] | undefined; points: PlatformRecoveryPoint[]; onDone: () => void; onCancel: () => void }) {
+export function PolicyForm({ policy, vaults, points, onDone, onCancel }: { policy: PlatformBackupPolicy | undefined; vaults: BackupVault[] | undefined; points: PlatformRecoveryPoint[]; onDone: () => void; onCancel: () => void }) {
   // What the form opened: a scheduled run meanwhile changes only the status.
   const [opened] = useState(policy);
   const was = opened?.spec;
@@ -331,7 +331,7 @@ function PolicyForm({ policy, vaults, points, onDone, onCancel }: { policy: Plat
 }
 
 /** KitSection makes the recovery kit, shows it once, and takes the person's word that they saved it. */
-function KitSection({ policy, state, access, now, onChanged }: { policy: PlatformBackupPolicy; state: ReturnType<typeof kitState>; access: Access; now: Date; onChanged: () => void }) {
+export function KitSection({ policy, state, access, now, onChanged }: { policy: PlatformBackupPolicy; state: ReturnType<typeof kitState>; access: Access; now: Date; onChanged: () => void }) {
   const [making, setMaking] = useState(false);
   const [kit, setKit] = useState<string>();
   const [copied, setCopied] = useState<boolean>();

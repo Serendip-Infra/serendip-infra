@@ -1,0 +1,6 @@
+Serendip setup
+Serendip is installed
+
+Every platform service is ready, and the setup code no longer works. Sign in as the administrator you chose, then finish setting up: the currency for costs, and Serendip's own backup.
+
+Sign in

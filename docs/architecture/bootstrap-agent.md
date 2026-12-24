@@ -61,6 +61,17 @@ calculates a recommended profile from what it discovers (e.g. a single
 storage, and VM infrastructure explicitly marked unavailable — constitution
 6).
 
+**As built (spec 033):** `install.sh` (`operations.md`, "Installing") runs
+the first two arrows' checks itself (OS, architecture, memory, disk, ports),
+installs the agent with the other binaries, and runs `serendip-agent
+bootstrap` (Cilium by default, `--cni default` for Flannel) to install K3s.
+It then installs `serendipd` as a service, which waits for setup. The
+recommended profile is the setup wizard's to show, from the nodes
+`serendipd` reads (`deployment-profiles.md`, "Choosing at setup"), and
+the platform is installed only after a person confirms in the wizard. The
+script doesn't adopt the machine as a resident agent or turn on the agent
+channel: the wizard links to Nodes for that (spec 031, below).
+
 ## Enrollment flow (additional nodes)
 
 ```

@@ -1,0 +1,42 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as ops
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Finish setting up
+
+Serendip is installed. Two settings are left, kept in its store: the currency costs are shown in, and Serendip's own backup.
+
+Currency
+Currency
+Costs and budgets are shown in it, never converted. Optional; it's fixed once any expense or budget exists.
+
+Currency saved.
+
+Save currency
+Same request through the API
+Serendip's own backup (recommended)
+Skipped
+
+Backs up what Serendip needs to come back on a new machine: its store, the Secrets' values, the people who sign in and their roles. It needs a backup vault, and a recovery kit you save outside this cluster.
+
+Skipped. It can be set up at any time under Platform › Serendip's own backup. Set it up now instead
+
+Finish
+Finish setup
+Same request through the API

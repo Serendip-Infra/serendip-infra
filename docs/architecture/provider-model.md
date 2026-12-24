@@ -91,6 +91,37 @@ code change. Spec 001's acceptance criteria state this explicitly:
 "registering two providers for one capability and switching the default
 requires no changes outside registry data."
 
+### The catalogue and setup (spec 033)
+
+The capabilities and providers a person can choose from are registry
+data, not a list in the wizard:
+
+- **`profiles/catalogue.json`** holds the seven required capabilities
+  `serendipd` wires (compute, networking, storage, secrets, gateway,
+  application platform, identity), each with a `title`, its default, a
+  one-line `recommendation`, `chosenAt` (`bootstrap` for compute and
+  networking, chosen before `serendipd` runs; `setup` otherwise), and its
+  providers. Each provider has a `summary` and an `availability`: `built`,
+  `planned` (shown as "not available in this version") or `rejected`, with a
+  `reason`. Optional capabilities stay packages (`GET /v1/packages`).
+- **Seeding:** `registry.Seed` runs at every start. It creates what's
+  missing and updates the rest, keeping the install's chosen default and
+  any provider registered through the API. A provider added later only
+  adds an option.
+- **Only a built provider can be the default:**
+  `CapabilityRegistry.WithProviders` makes `SetDefault` (and `PUT
+  /v1/capabilities/{name}/default`) refuse one that isn't built, and
+  `TestCatalogueMatchesWiring` keeps the catalogue's `built` marks in step
+  with what `serendipd`'s composition root wires.
+- **Setup's choice is a default:** confirming the wizard sets each
+  capability's registry default ("Replacement", above), in the same
+  transaction as the setup record (`sqlite.ConfirmSetup`).
+- **Always-on providers declare their cost** too (spec 033 T005, closing
+  RP-037): K3s and the node (1483 MiB idle on the L480), Cilium (248),
+  OpenBao (18), the application platform with cert-manager (136),
+  kgateway (56), ThunderID (12) and `serendipd` (28). The setup fit adds
+  them up (`deployment-profiles.md`, "Choosing at setup").
+
 ## Bring your own capability
 
 The `external` provider is not a special case in the code — it is a provider

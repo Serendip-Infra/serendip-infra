@@ -1,9 +1,39 @@
 # Getting started
 
-Build and run Serendip locally. For how the project is worked on (specs,
-tasks, reviews), see `CLAUDE.md` and `CONTRIBUTING.md`.
+Install Serendip on a machine, or build and run it from source. For how the
+project is worked on (specs, tasks, reviews), see `CLAUDE.md` and
+`CONTRIBUTING.md`.
 
-## Run serendipd and open the web console (spec 016)
+## Install on a machine (spec 033)
+
+On a fresh Ubuntu 22.04+ or Debian 12+ machine with systemd (amd64 or
+arm64):
+
+```sh
+curl -fsSL https://github.com/Serendip-Infra/serendip-infra/releases/latest/download/install.sh | sudo sh
+```
+
+Add `-s -- --dry-run` to see every check and step without changing
+anything, or download `install.sh` and read it first. It ends with an
+address, an SSH tunnel command for another machine, and a setup code:
+
+1. Open http://localhost:8088/ on the machine, or tunnel to it first:
+   `ssh -L 8088:127.0.0.1:8088 -L 30080:127.0.0.1:30080 <you>@<machine>`.
+2. Give the setup code. The wizard shows the machine, each capability's
+   recommended provider and the alternatives, the optional packages that
+   fit, and asks for the first administrator's name and password.
+3. Confirm. When the platform is up, sign in as that administrator, then
+   choose the cost currency and Serendip's own backup, and **Finish**.
+
+The code is also in `/var/lib/serendip/serendip.db.setup-code` (readable
+by root and the `serendip` user).
+
+To remove it, run the script again with `--uninstall`; the store is moved
+aside, not deleted. Everything else: `docs/architecture/operations.md`, "Installing".
+From a terminal instead of a browser: `serendip setup …`
+(`docs/cli-and-mcp.md`).
+
+## Build from source: serendipd and the web console (spec 016)
 
 1. Build the console once, then serendipd (which embeds it):
    ```sh
@@ -13,7 +43,10 @@ tasks, reviews), see `CLAUDE.md` and `CONTRIBUTING.md`.
    ```
 2. Run serendipd with a cluster (`SERENDIP_KUBECONFIG`) and open
    http://localhost:8080 (not 127.0.0.1) in a browser on the same machine.
-3. Sign in as `admin`. The password is in the Secret
+3. A new store waits to be set up: open `/setup` and give the code from
+   `<store>.setup-code` (the store is `SERENDIP_DB_PATH`). The wizard asks
+   for the first administrator. An install from before spec 033 is adopted
+   as set up: sign in as `admin`, with the password in the Secret
    `serendip-identity/serendip-identity-admin`, key `password`.
 
 `serendipd` runs on the host, not in the cluster's container, so

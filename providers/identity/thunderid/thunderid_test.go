@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/providers/internal/helm"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
@@ -110,7 +111,7 @@ func lookup(t *testing.T, doc any, path ...string) any {
 
 func TestValues(t *testing.T) {
 	const issuer = "http://identity.localhost:30080"
-	raw, err := values(issuer, ConsoleRedirects{Callback: "http://localhost:8080/auth/callback", PostLogout: "http://localhost:8080/"})
+	raw, err := values(issuer, ConsoleRedirects{Callback: "http://localhost:8080/auth/callback", PostLogout: "http://localhost:8080/"}, "owner1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +132,7 @@ func TestValues(t *testing.T) {
 		{[]string{"ingress", "enabled"}, false},
 		{[]string{"configuration", "server", "httpOnly"}, true},
 		{[]string{"configuration", "server", "publicUrl"}, issuer},
-		{[]string{"setup", "admin", "username"}, AdminUsername},
+		{[]string{"setup", "admin", "username"}, "owner1"},
 		{[]string{"setup", "admin", "passwordRef", "name"}, AdminSecretName},
 		{[]string{"setup", "admin", "passwordRef", "key"}, AdminSecretKey},
 	}
@@ -486,5 +487,79 @@ func TestIssuer(t *testing.T) {
 	}
 	if got, _ := Issuer(reconcile.GatewayEndpoint{Host: "10.0.0.5.nip.io", Port: 31000}, ""); got != "http://identity.10.0.0.5.nip.io:31000" {
 		t.Errorf("default issuer = %q", got)
+	}
+}
+
+func TestSetFirstAdmin(t *testing.T) {
+	f, client := newFake(t)
+	d := &Deployer{client: client}
+	if got := d.AdminUsername(); got != AdminUsername {
+		t.Fatalf("before setup: %q, want %q", got, AdminUsername)
+	}
+	// Broken rules change nothing.
+	for _, c := range []struct{ user, pw string }{
+		{"Owner", "a-long-password"},
+		{"owner1", "short"},
+	} {
+		err := d.SetFirstAdmin(t.Context(), c.user, []byte(c.pw))
+		if !errors.Is(err, identity.ErrInvalidFirstAdmin) {
+			t.Errorf("%q: err = %v, want ErrInvalidFirstAdmin", c.user, err)
+		}
+		if strings.Contains(fmt.Sprint(err), c.pw) {
+			t.Errorf("%q: the error holds the password", c.user)
+		}
+	}
+	if _, ok := f.objects[adminSecretPath]; ok || d.AdminUsername() != AdminUsername {
+		t.Fatal("a refused call wrote the Secret or the name")
+	}
+
+	secret := func() string {
+		var data map[string][]byte
+		if err := json.Unmarshal(f.objects[adminSecretPath].Data, &data); err != nil {
+			t.Fatalf("secret data: %v", err)
+		}
+		return string(data[AdminSecretKey])
+	}
+	if err := d.SetFirstAdmin(t.Context(), "owner1", []byte("first password")); err != nil {
+		t.Fatal(err)
+	}
+	if secret() != "first password" || d.AdminUsername() != "owner1" {
+		t.Fatalf("got %q as %q", secret(), d.AdminUsername())
+	}
+	// A confirm that failed half-way is repeated, with other values.
+	if err := d.SetFirstAdmin(t.Context(), "owner2", []byte("second password")); err != nil {
+		t.Fatal(err)
+	}
+	if secret() != "second password" || d.AdminUsername() != "owner2" {
+		t.Fatalf("again: got %q as %q", secret(), d.AdminUsername())
+	}
+	// EnsureAdminSecret then keeps it, and the chart gets the name.
+	if err := EnsureAdminSecret(t.Context(), client); err != nil || secret() != "second password" {
+		t.Fatalf("EnsureAdminSecret: %v, password %q", err, secret())
+	}
+	var valuesSeen []byte
+	d.run = func(_ context.Context, args ...string) ([]byte, error) {
+		valuesSeen, _ = os.ReadFile(args[slices.Index(args, "-f")+1])
+		return nil, nil
+	}
+	if err := d.Ensure(t.Context(), "http://identity.localhost:30080"); err != nil {
+		t.Fatal(err)
+	}
+	var v any
+	if err := json.Unmarshal(valuesSeen, &v); err != nil {
+		t.Fatal(err)
+	}
+	if got := lookup(t, v, "setup", "admin", "username"); got != "owner2" {
+		t.Errorf("chart username = %v, want owner2", got)
+	}
+
+	// Once installed, the administrator is ThunderID's: refused.
+	f.objects[certsPVCPath] = kubernetes.Object{APIVersion: "v1", Kind: "PersistentVolumeClaim"}
+	err := d.SetFirstAdmin(t.Context(), "owner3", []byte("third password!"))
+	if !errors.Is(err, identity.ErrFirstAdminExists) {
+		t.Fatalf("after install: err = %v, want ErrFirstAdminExists", err)
+	}
+	if secret() != "second password" || d.AdminUsername() != "owner2" {
+		t.Error("a refused call after install changed the Secret or the name")
 	}
 }

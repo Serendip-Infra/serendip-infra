@@ -809,3 +809,58 @@ func TestConsole_RotatedRefreshTokenSurvivesAFailedVerification(t *testing.T) {
 		t.Errorf("refresh tokens presented = %v, want [rt-0 rt-1] (never the retired one again)", rl.presented)
 	}
 }
+
+// Spec 033 T011: GET /v1/setup with an ended session's cookie is answered
+// as without one, not 401: the console asks it before it knows whether to
+// sign in. A live session goes through sign-in.
+func TestConsole_SetupStateWithEndedSession(t *testing.T) {
+	h, _, _, _ := newConsole(t)
+	if w := apiCall(h, "GET", "/v1/setup", &http.Cookie{Name: api.SessionCookie, Value: "ended"}, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"done"`) {
+		t.Errorf("an ended session: %d %s", w.Code, w.Body.String())
+	}
+	sc := signIn(t, h)
+	if w := apiCall(h, "GET", "/v1/setup", sc, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"done"`) {
+		t.Errorf("a live session: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Spec 033 T021 (/code-review): a setup code sent with the cookie of a
+// session that's gone (an earlier install at the same address, which the
+// browser keeps) is taken; with a live session's cookie it's refused.
+func TestConsole_SetupCodeWithEndedSession(t *testing.T) {
+	clk := &clock{t: time.Unix(1_800_000_000, 0)}
+	fl := &fakeLogin{clk: clk}
+	origin, err := api.ParseOrigin(testOrigin, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := api.NewSessions(api.SessionConfig{Now: clk.Now})
+	shell := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("<html>shell</html>")) })
+	c := &api.Console{Handler: shell, Origin: origin, Login: func() identity.LoginClient { return fl }, Sessions: sessions, Now: clk.Now}
+	access := api.SetupAccess{
+		State:    func() resource.SetupState { return resource.SetupNotSetUp },
+		CodeHash: func() string { return api.SetupCodeHash(testSetupCode) },
+		Setup:    func() *resource.Setup { return &resource.Setup{State: resource.SetupNotSetUp} },
+		Saved:    func(resource.Setup) {},
+	}
+	h := api.NewServer(newTestDB(t), event.NewInProcessBus(), nil, consoleAuthn{}, nil, nil, c,
+		api.WithSetupGate(reconcile.NewSetupGate(false)), api.WithSetup(access)).Handler
+	withCode := func(sc *http.Cookie) int {
+		r := req("GET", "/v1/setup/session", nil)
+		r.Header.Set("Authorization", "Setup "+testSetupCode)
+		if sc != nil {
+			r.AddCookie(sc)
+		}
+		return serve(h, r).Code
+	}
+	if got := withCode(nil); got != http.StatusOK {
+		t.Fatalf("the code alone: %d", got)
+	}
+	if got := withCode(&http.Cookie{Name: api.SessionCookie, Value: "ended"}); got != http.StatusOK {
+		t.Errorf("the code with an ended session's cookie: %d, want 200", got)
+	}
+	sc := signIn(t, h)
+	if got := withCode(sc); got != http.StatusUnauthorized {
+		t.Errorf("the code with a live session's cookie: %d, want 401", got)
+	}
+}

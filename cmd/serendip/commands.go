@@ -45,6 +45,8 @@ type globals struct {
 	insecure  bool
 	reason    string
 	help      bool
+	// codeFile names the file holding the setup code (spec 033).
+	codeFile string
 }
 
 // findOperation matches the leading words of args to the catalogue
@@ -88,6 +90,14 @@ func parseArgs(op catalog.Operation, rest []string, stdin io.Reader) (map[string
 		}
 	}
 	positional := 0
+	stdinBy := ""
+	takeStdin := func(flag string) error {
+		if stdinBy != "" {
+			return usageError{fmt.Sprintf("%s and %s both read standard input: give one of them from a file", stdinBy, flag)}
+		}
+		stdinBy = flag
+		return nil
+	}
 	for i := 0; i < len(rest); i++ {
 		a := rest[i]
 		if !strings.HasPrefix(a, "--") {
@@ -106,9 +116,30 @@ func parseArgs(op catalog.Operation, rest []string, stdin io.Reader) (map[string
 		if file {
 			name = body
 		}
+		if sp, ok := byName[strings.TrimSuffix(name, "-stdin")]; ok && sp.Stdin && strings.HasSuffix(name, "-stdin") {
+			// --password-stdin (spec 033): the first line of standard input.
+			if hasValue {
+				return nil, usageError{fmt.Sprintf("--%s takes no value: it reads standard input", name)}
+			}
+			if _, dup := args[sp.Name]; dup {
+				return nil, usageError{fmt.Sprintf("--%s is given twice", name)}
+			}
+			if err := takeStdin("--" + name); err != nil {
+				return nil, err
+			}
+			line, err := readStdinLine(stdin)
+			if err != nil {
+				return nil, usageError{fmt.Sprintf("--%s: %v", name, err)}
+			}
+			args[sp.Name] = line
+			continue
+		}
 		p, ok := byName[name]
 		if !ok {
 			return nil, usageError{fmt.Sprintf("%s has no --%s", strings.Join(op.CLI, " "), name)}
+		}
+		if p.Stdin {
+			return nil, usageError{fmt.Sprintf("--%s is never taken from the command line, where the process list shows it: use --%s-stdin", name, name)}
 		}
 		if _, dup := args[name]; dup && !p.Repeat {
 			return nil, usageError{fmt.Sprintf("--%s is given twice", name)}
@@ -129,6 +160,20 @@ func parseArgs(op catalog.Operation, rest []string, stdin io.Reader) (map[string
 			}
 			i++
 			value = rest[i]
+		}
+		if value == "-" && (p.FromFile || p.Type == catalog.Object) {
+			if err := takeStdin(strings.SplitN(a, "=", 2)[0]); err != nil {
+				return nil, err
+			}
+		}
+		if p.FromFile {
+			// A file's contents, or standard input's (spec 033: the kit).
+			b, err := readLimited(value, stdin)
+			if err != nil {
+				return nil, usageError{fmt.Sprintf("--%s: %v", name, err)}
+			}
+			args[name] = string(b)
+			continue
 		}
 		if file && value != "-" {
 			value = "@" + value
@@ -250,6 +295,8 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 			var pretty bytes.Buffer
 			if op.SecretValue && !g.showValue {
 				fmt.Fprintln(stdout, "(body with the Secret's value, hidden; add --show-value to print it)")
+			} else if hidesBody(op) && !g.showValue {
+				fmt.Fprintln(stdout, "(body with the password or the recovery kit, hidden; add --show-value to print it)")
 			} else if json.Indent(&pretty, req.Body, "", "  ") == nil {
 				fmt.Fprintln(stdout, pretty.String())
 			}
@@ -413,6 +460,8 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		printBackupKey(body, stdout)
 	case op.Name == "platformbackup_create_kit":
 		printRecoveryKit(body, stdout, stderr)
+	case op.Name == "setup_confirm":
+		printSetupConfirmed(body, stdout, stderr)
 	default:
 		printHuman(body, stdout)
 	}
@@ -913,6 +962,9 @@ func printFailure(ctx context.Context, c *apiClient, op catalog.Operation, args 
 	switch {
 	case p.Type == needsApproval:
 		return fileApproval(ctx, c, op, args, g, stdout, stderr)
+	case resp.Status == 401 && op.Auth == catalog.AuthSetupCode:
+		fmt.Fprintln(stderr, "Check the setup code serendipd printed (SERENDIP_SETUP_CODE or --code-file); it stops working once the install is ready.")
+		return exitUnauthorized
 	case resp.Status == 401:
 		fmt.Fprintln(stderr, "Sign in with serendip login, or set SERENDIP_API_KEY or SERENDIP_TOKEN.")
 		return exitUnauthorized
@@ -1005,6 +1057,7 @@ Sign in:
                           the provider the server names; --yes confirms without asking)
   logout                  sign out, revoking the session
   whoami                  who you are signed in as
+  version                 this CLI's build
 
 AI assistants:
   mcp [--no-secret-values]  serve Serendip's MCP tools on stdio, acting for you with an agent's guardrails
@@ -1038,10 +1091,12 @@ Flags:
   --reason TEXT    on a delete that needs a person's approval, file the request with this reason
                    (the exit code is still 4: the delete waits for the person)
   --insecure       allow plain http to another machine (credentials travel in clear text)
+  --code-file FILE the setup code, for the setup commands that need it (or SERENDIP_SETUP_CODE)
   --help           a command's parameters
 
 Credentials: serendip login, or SERENDIP_API_KEY or SERENDIP_TOKEN in the environment
-(never on the command line).
+(never on the command line). A new install's setup commands take the setup code
+serendipd printed instead.
 
 Exit codes: 0 ok, 1 error, 2 usage, 3 denied, 4 needs approval, 5 not found,
 6 conflict, 7 server error, 8 not signed in.
@@ -1069,6 +1124,10 @@ func commandHelp(op catalog.Operation, out io.Writer) {
 		}
 		flag := "--" + p.Name
 		switch {
+		case p.Stdin:
+			flag += "-stdin"
+		case p.FromFile:
+			flag += " FILE|-"
 		case p.Repeat:
 			flag += " VALUE (repeatable)"
 		case p.Type == catalog.Object:

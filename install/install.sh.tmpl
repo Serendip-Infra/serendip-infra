@@ -1,0 +1,687 @@
+#!/bin/sh
+# Serendip's one-command install, {{.Tag}} (spec 033 Part 0).
+#
+#   curl -fsSL <release>/install.sh | sudo sh
+#   curl -fsSL <release>/install.sh | sudo sh -s -- [--dry-run] [--cni cilium|default]
+#   curl -fsSL <release>/install.sh | sudo sh -s -- --uninstall [--yes]
+#
+# On a fresh Ubuntu (22.04 or newer) or Debian (12 or newer) machine it
+# checks the machine, then installs everything up to the setup wizard: the
+# binaries, the helm serendipd runs, K3s (through serendip-agent
+# bootstrap), a "serendip" system user, serendipd's folder, environment
+# file and service. It ends with the setup address and code.
+#
+# Rendered at release: every download below is checked against the SHA-256
+# written here before anything is installed. SERENDIP_DOWNLOAD_BASE
+# changes where Serendip's files come from (a mirror, a test server), never
+# what they must hash to.
+#
+#   --dry-run    runs every check, prints every step and file, changes nothing
+#   --cni NAME   K3s's pod network: cilium (the default) or default (Flannel)
+#   --uninstall  removes the service, the binaries and K3s, after asking;
+#                the store and the setup code are moved aside, not deleted
+#   --yes        with --uninstall: don't ask
+#
+# Running it again is safe: a step already done is skipped, a changed
+# environment file is left as it is, and it never runs over a Serendip it
+# didn't install.
+#
+# Everything runs from main, called on the last line: a download cut short
+# runs nothing.
+set -eu
+
+TAG='{{.Tag}}'
+BASE="${SERENDIP_DOWNLOAD_BASE:-{{.BaseURL}}}"
+HELM_VERSION='{{.HelmVersion}}'
+HELM_BASE='https://get.helm.sh'
+
+BIN_DIR=/usr/local/bin
+LIB_DIR=/usr/local/lib/serendip
+STATE_DIR=/var/lib/serendip
+ETC_DIR=/etc/serendip
+ENV_FILE=$ETC_DIR/serendipd.env
+UNIT=/etc/systemd/system/serendipd.service
+MARKER=$STATE_DIR/.install
+CODE_FILE=$STATE_DIR/serendip.db.setup-code
+PORT=8088
+GATEWAY_PORT=30080
+SVC_USER=serendip
+
+# Memory: refuse under 3.5 GiB (a 4 GB machine, less what the kernel
+# keeps), warn under 7 GiB (an 8 GB machine). In KiB.
+MEM_REFUSE_KIB=3670016
+MEM_WARN_KIB=7340032
+# 20 GB free where K3s and the store live. In KiB.
+DISK_KIB=19531250
+
+say() { printf 'serendip-install: %s\n' "$*"; }
+warn() { printf 'serendip-install: warning: %s\n' "$*" >&2; }
+die() {
+	printf 'serendip-install: %s\n' "$*" >&2
+	exit 1
+}
+
+# expected_sum NAME prints the SHA-256 baked in for NAME.
+expected_sum() {
+	case "$1" in
+{{- range .Files}}
+	{{.Name}}) echo '{{.Sum}}' ;;
+{{- end}}
+	*) return 1 ;;
+	esac
+}
+
+# The env file and the unit, as written.
+env_content() {
+	cat <<'SERENDIP_ENV'
+{{.Env}}SERENDIP_ENV
+}
+unit_content() {
+	cat <<'SERENDIP_UNIT'
+{{.Unit}}SERENDIP_UNIT
+}
+
+sum_of() { sha256sum "$1" | cut -d' ' -f1; }
+
+# ---- checks ---------------------------------------------------------------
+
+# A failed check stops a run with its name, before anything changes. A dry
+# run goes on through every check and names each one that failed.
+FAILED=''
+fail() {
+	if [ "$DRY" = 1 ]; then
+		say "check $1: FAILED: $2"
+		FAILED="$FAILED $1"
+	else
+		die "check $1 failed: $2. Nothing was changed."
+	fi
+}
+pass() { say "check $1: ok${2:+ ($2)}"; }
+
+# marker_get KEY prints KEY's value in the install marker, or nothing.
+marker_get() {
+	if [ -f "$MARKER" ]; then
+		sed -n "s/^$1=//p" "$MARKER" | head -n 1
+	fi
+}
+
+check_root() {
+	if [ "$(id -u)" -eq 0 ]; then
+		pass root
+	elif [ "$DRY" = 1 ]; then
+		say "check root: not root; a real run needs sudo"
+	else
+		die "check root failed: run it as root (curl -fsSL <release>/install.sh | sudo sh). Nothing was changed."
+	fi
+}
+
+# The machine's own /etc/os-release, read where it runs.
+# shellcheck disable=SC1091
+check_os() {
+	[ "$(uname -s)" = Linux ] || {
+		fail os "this is $(uname -s): Serendip installs on Linux"
+		return 0
+	}
+	[ -r /etc/os-release ] || {
+		fail os "no /etc/os-release: Serendip installs on Ubuntu 22.04+ or Debian 12+"
+		return 0
+	}
+	os_id=$(. /etc/os-release && echo "${ID:-}")
+	os_ver=$(. /etc/os-release && echo "${VERSION_ID:-}")
+	os_name=$(. /etc/os-release && echo "${PRETTY_NAME:-$os_id $os_ver}")
+	major=${os_ver%%.*}
+	case "$major" in '' | *[!0-9]*) major=0 ;; esac
+	case "$os_id" in
+	ubuntu) min=22 ;;
+	debian) min=12 ;;
+	*)
+		fail os "this is $os_name: Serendip installs on Ubuntu 22.04+ or Debian 12+"
+		return 0
+		;;
+	esac
+	if [ "$major" -lt "$min" ]; then
+		fail os "this is $os_name: Serendip installs on Ubuntu 22.04+ or Debian 12+"
+	else
+		pass os "$os_name"
+	fi
+}
+
+check_arch() {
+	case "$(uname -m)" in
+	x86_64 | amd64) ARCH=amd64 ;;
+	aarch64 | arm64) ARCH=arm64 ;;
+	*)
+		ARCH=''
+		fail arch "this machine is $(uname -m): Serendip runs on amd64 or arm64"
+		return 0
+		;;
+	esac
+	pass arch "$ARCH"
+}
+
+# memory_kib prints the memory this machine (or its container's cgroup
+# limit, whichever is less) has, in KiB.
+memory_kib() {
+	mem=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || true)
+	[ -n "$mem" ] || mem=0
+	for f in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes; do
+		[ -r "$f" ] || continue
+		lim=$(cat "$f" 2>/dev/null || true)
+		case "$lim" in '' | max | *[!0-9]*) continue ;; esac
+		lim=$((lim / 1024))
+		[ "$lim" -lt "$mem" ] && mem=$lim
+	done
+	echo "$mem"
+}
+
+check_memory() {
+	mem=$(memory_kib)
+	mib=$((mem / 1024))
+	if [ "$mem" -lt "$MEM_REFUSE_KIB" ]; then
+		fail memory "$mib MiB: Serendip needs a machine with at least 4 GB"
+	elif [ "$mem" -lt "$MEM_WARN_KIB" ]; then
+		pass memory "$mib MiB"
+		warn "$mib MiB of memory: it installs, but edge-1 wants about 8 GB"
+	else
+		pass memory "$mib MiB"
+	fi
+}
+
+check_disk() {
+	d=/var/lib
+	[ -d "$d" ] || d=/
+	free=$(df -Pk "$d" 2>/dev/null | awk 'NR == 2 { print $4 }')
+	case "$free" in '' | *[!0-9]*) free=0 ;; esac
+	gb=$((free / 1000000))
+	if [ "$free" -lt "$DISK_KIB" ]; then
+		fail disk "$gb GB free on $d: Serendip needs 20 GB"
+	else
+		pass disk "$gb GB free on $d"
+	fi
+}
+
+check_tools() {
+	missing=''
+	if command -v curl >/dev/null 2>&1; then
+		FETCH=curl
+	elif command -v wget >/dev/null 2>&1; then
+		FETCH=wget
+	else
+		missing="$missing curl-or-wget"
+	fi
+	for t in sha256sum tar awk sed cmp install mktemp; do
+		command -v "$t" >/dev/null 2>&1 || missing="$missing $t"
+	done
+	if [ -n "$missing" ]; then
+		fail tools "missing:$missing"
+	else
+		pass tools "$FETCH"
+	fi
+}
+
+check_systemd() {
+	if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+		pass systemd
+	else
+		fail systemd "systemd isn't running as this machine's init system"
+	fi
+}
+
+# listening_ports prints every TCP port something listens on, in hex.
+listening_ports() {
+	cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | awk '$4 == "0A" { n = split($2, a, ":"); print a[n] }' | sort -u
+}
+
+check_ports() {
+	if [ "$INSTALLED" = 1 ]; then
+		say "check ports: skipped (this install's K3s and serendipd hold them)"
+		return 0
+	fi
+	if [ ! -r /proc/net/tcp ]; then
+		fail ports "can't read /proc/net/tcp to see which ports are in use"
+		return 0
+	fi
+	open=$(listening_ports)
+	busy=''
+	for p in 6443 "$PORT" 10250; do
+		hex=$(printf '%04X' "$p")
+		if printf '%s\n' "$open" | grep -qx "$hex"; then
+			busy="$busy $p"
+		fi
+	done
+	if [ -n "$busy" ]; then
+		fail ports "in use:$busy (K3s needs 6443 and 10250, serendipd $PORT)"
+	else
+		pass ports "6443, $PORT and 10250 free"
+	fi
+}
+
+# check_ours refuses a machine where a Serendip or a K3s this script
+# didn't install is in the places it would use. INSTALLED says whether
+# this script's own install (this release's) is there.
+check_ours() {
+	INSTALLED=0
+	if [ -f "$MARKER" ]; then
+		had=$(marker_get tag)
+		if [ "$had" != "$TAG" ]; then
+			fail installed "this machine has Serendip ${had:-of an unknown release}, installed by this script; this is $TAG, and upgrades aren't supported by the script yet"
+			return 0
+		fi
+		INSTALLED=1
+		pass installed "$TAG, by this script: steps already done are skipped"
+		return 0
+	fi
+	found=''
+	for f in /usr/local/bin/k3s /etc/rancher/k3s "$STATE_DIR" "$ETC_DIR" "$UNIT" \
+		"$BIN_DIR/serendipd" "$BIN_DIR/serendip" "$BIN_DIR/serendip-agent"; do
+		[ -e "$f" ] && found="$found $f"
+	done
+	if [ -n "$found" ]; then
+		fail installed "found$found, not installed by this script: remove that install first (see operations.md, \"Uninstalling K3s\")"
+	else
+		pass installed "nothing there yet"
+	fi
+}
+
+# ---- downloads ------------------------------------------------------------
+
+fetch() {
+	if [ "$FETCH" = curl ]; then
+		curl -fsSL --proto '=https,http' -o "$2" "$1" </dev/null
+	else
+		wget -q -O "$2" "$1" </dev/null
+	fi
+}
+
+# download fetches every file into TMP and checks each one's SHA-256.
+download() {
+	for bin in{{range .Binaries}} {{.}}{{end}}; do
+		name="$bin-linux-$ARCH"
+		want=$(expected_sum "$name") || die "no SHA-256 for $name in this script"
+		fetch "$BASE/$name" "$TMP/$name" || {
+			fail download "the download of $name from $BASE failed"
+			return 0
+		}
+		got=$(sum_of "$TMP/$name")
+		if [ "$got" != "$want" ]; then
+			fail checksum "$name's SHA-256 is $got, not $want"
+			return 0
+		fi
+		pass checksum "$name"
+	done
+	helm_tgz="helm-$HELM_VERSION-linux-$ARCH.tar.gz"
+	case "$ARCH" in
+	amd64) want='{{.HelmSHA256AMD64}}' ;;
+	arm64) want='{{.HelmSHA256ARM64}}' ;;
+	esac
+	fetch "$HELM_BASE/$helm_tgz" "$TMP/$helm_tgz" || {
+		fail download "the download of $helm_tgz from $HELM_BASE failed"
+		return 0
+	}
+	got=$(sum_of "$TMP/$helm_tgz")
+	if [ "$got" != "$want" ]; then
+		fail checksum "$helm_tgz's SHA-256 is $got, not $want (helm's own published sum)"
+		return 0
+	fi
+	tar -xzf "$TMP/$helm_tgz" -C "$TMP" "linux-$ARCH/helm" </dev/null || {
+		fail checksum "$helm_tgz holds no linux-$ARCH/helm"
+		return 0
+	}
+	pass checksum "$helm_tgz"
+}
+
+# ---- steps ----------------------------------------------------------------
+
+# Each step checks before it acts; with --dry-run it says what it would do.
+step() { say "step $*"; }
+would() { say "  would $*"; }
+
+# write_marker STATE [ENV_SHA256] writes the install marker, keeping the
+# env file's recorded SHA-256 unless a new one is given. The same marker is
+# left as it is (no file is written), so running again changes nothing.
+write_marker() {
+	env_sum=${2:-}
+	if [ -z "$env_sum" ]; then
+		env_sum=$(marker_get env_sha256)
+	fi
+	if [ -f "$MARKER" ] && marker_content "$1" "$env_sum" | cmp -s - "$MARKER"; then
+		return 0
+	fi
+	marker_content "$1" "$env_sum" >"$MARKER.new"
+	chmod 0644 "$MARKER.new"
+	mv -f "$MARKER.new" "$MARKER"
+}
+
+# marker_content STATE ENV_SHA256 prints the marker's lines.
+marker_content() {
+	echo "tag=$TAG"
+	echo "state=$1"
+	if [ -n "$2" ]; then
+		echo "env_sha256=$2"
+	fi
+}
+
+step_user() {
+	step "1: the $SVC_USER system user, $STATE_DIR (0700) and the install marker"
+	if [ "$DRY" = 1 ]; then
+		id "$SVC_USER" >/dev/null 2>&1 || would "add the system user $SVC_USER (home $STATE_DIR, no login shell)"
+		[ -d "$STATE_DIR" ] || would "make $STATE_DIR, 0700, owned by $SVC_USER"
+		[ -f "$MARKER" ] || would "write $MARKER (tag=$TAG)"
+		return 0
+	fi
+	if id "$SVC_USER" >/dev/null 2>&1; then
+		say "  the user $SVC_USER is there"
+	else
+		useradd --system --home-dir "$STATE_DIR" --no-create-home --shell /usr/sbin/nologin "$SVC_USER" </dev/null
+		say "  added the system user $SVC_USER"
+	fi
+	install -d -m 0700 -o "$SVC_USER" -g "$SVC_USER" "$STATE_DIR"
+	# Written before anything else changes, so a run cut short can run
+	# again over what it left.
+	[ -f "$MARKER" ] || write_marker installing
+}
+
+# put_binary SRC DEST installs SRC as DEST unless DEST is that file already.
+put_binary() {
+	if [ ! -f "$1" ]; then
+		# Only a dry run gets here: its download failed a check.
+		would "install $2 (not downloaded: see the checks above)"
+		return 0
+	fi
+	if [ -f "$2" ]; then
+		if [ "$(sum_of "$2")" = "$(sum_of "$1")" ]; then
+			say "  $2 is there"
+			return 0
+		fi
+		if [ "$DRY" = 1 ]; then
+			would "leave $2 as it is: it differs from $TAG's"
+		else
+			warn "$2 differs from $TAG's; left as it is"
+		fi
+		return 0
+	fi
+	if [ "$DRY" = 1 ]; then
+		would "install $2"
+		return 0
+	fi
+	install -d -m 0755 "$(dirname "$2")"
+	install -m 0755 "$1" "$2.new"
+	mv -f "$2.new" "$2"
+	say "  installed $2"
+}
+
+step_binaries() {
+	step "2: the binaries in $BIN_DIR, and helm $HELM_VERSION in $LIB_DIR/bin (only on serendipd's PATH)"
+	for bin in{{range .Binaries}} {{.}}{{end}}; do
+		put_binary "$TMP/$bin-linux-$ARCH" "$BIN_DIR/$bin"
+	done
+	put_binary "$TMP/linux-$ARCH/helm" "$LIB_DIR/bin/helm"
+}
+
+step_k3s() {
+	step "3: K3s, through serendip-agent bootstrap --cni $CNI"
+	if [ -x /usr/local/bin/k3s ]; then
+		say "  K3s is there"
+		return 0
+	fi
+	if [ "$DRY" = 1 ]; then
+		would "run: $BIN_DIR/serendip-agent bootstrap --confirm --cni $CNI (it waits for the node to be Ready)"
+		return 0
+	fi
+	"$BIN_DIR/serendip-agent" bootstrap --confirm --cni "$CNI" </dev/null
+}
+
+step_env() {
+	step "4: $ETC_DIR (0700, owned by $SVC_USER) and $ENV_FILE (0600)"
+	if [ "$DRY" = 1 ]; then
+		[ -d "$ETC_DIR" ] || would "make $ETC_DIR"
+		if [ -f "$ENV_FILE" ]; then
+			say "  $ENV_FILE is there"
+		else
+			would "write $ENV_FILE:"
+			env_content | sed 's/^/    | /'
+		fi
+		return 0
+	fi
+	install -d -m 0700 -o "$SVC_USER" -g "$SVC_USER" "$ETC_DIR"
+	if [ -f "$ENV_FILE" ]; then
+		if [ "$(sum_of "$ENV_FILE")" = "$(marker_get env_sha256)" ]; then
+			say "  $ENV_FILE is there"
+		else
+			say "  $ENV_FILE was changed since this script wrote it: left as it is"
+		fi
+		return 0
+	fi
+	env_content >"$ENV_FILE.new"
+	chown "$SVC_USER:$SVC_USER" "$ENV_FILE.new"
+	chmod 0600 "$ENV_FILE.new"
+	mv -f "$ENV_FILE.new" "$ENV_FILE"
+	write_marker installing "$(sum_of "$ENV_FILE")"
+	say "  wrote $ENV_FILE"
+}
+
+step_unit() {
+	step "5: the serendipd service ($UNIT), enabled and started"
+	if [ "$DRY" = 1 ]; then
+		if [ -f "$UNIT" ] && unit_content | cmp -s - "$UNIT"; then
+			say "  $UNIT is there"
+		else
+			would "write $UNIT:"
+			unit_content | sed 's/^/    | /'
+		fi
+		would "enable and start serendipd"
+		return 0
+	fi
+	changed=0
+	if [ -f "$UNIT" ] && unit_content | cmp -s - "$UNIT"; then
+		say "  $UNIT is there"
+	else
+		unit_content >"$UNIT.new"
+		chmod 0644 "$UNIT.new"
+		mv -f "$UNIT.new" "$UNIT"
+		changed=1
+		say "  wrote $UNIT"
+	fi
+	systemctl daemon-reload </dev/null
+	systemctl enable serendipd.service </dev/null >/dev/null 2>&1
+	if [ "$changed" = 1 ] && systemctl is-active --quiet serendipd.service; then
+		systemctl restart serendipd.service </dev/null
+		say "  restarted serendipd"
+	elif ! systemctl is-active --quiet serendipd.service; then
+		systemctl start serendipd.service </dev/null
+		say "  started serendipd"
+	else
+		say "  serendipd is running"
+	fi
+}
+
+get_setup() {
+	if [ "$FETCH" = curl ]; then
+		curl -fsS --max-time 5 "http://127.0.0.1:$PORT/v1/setup" </dev/null 2>/dev/null
+	else
+		wget -q -T 5 -O - "http://127.0.0.1:$PORT/v1/setup" </dev/null 2>/dev/null
+	fi
+}
+
+step_wait() {
+	step "6: wait for serendipd to answer, then the address and the setup code"
+	if [ "$DRY" = 1 ]; then
+		would "wait up to 3 minutes for http://127.0.0.1:$PORT/v1/setup, then print the address, the code and the SSH tunnel"
+		return 0
+	fi
+	i=0
+	answer=''
+	while [ "$i" -lt 90 ]; do
+		answer=$(get_setup || true)
+		[ -n "$answer" ] && break
+		sleep 2
+		i=$((i + 1))
+	done
+	[ -n "$answer" ] || die "serendipd didn't answer on 127.0.0.1:$PORT within 3 minutes: see journalctl -u serendipd"
+	state=$(printf '%s' "$answer" | sed -n 's/.*"state" *: *"\([^"]*\)".*/\1/p')
+	write_marker installed
+	host=$(hostname -I 2>/dev/null | awk '{ print $1 }')
+	who=${SUDO_USER:-you}
+	echo
+	say "serendipd $TAG is running ($state)."
+	say "Open http://localhost:$PORT/ in a browser on this machine. From another machine,"
+	say "tunnel to it first, then open the same address there:"
+	say "  ssh -L $PORT:127.0.0.1:$PORT -L $GATEWAY_PORT:127.0.0.1:$GATEWAY_PORT $who@${host:-<this machine>}"
+	if [ "$state" = notSetUp ] || [ "$state" = restoring ]; then
+		if [ -r "$CODE_FILE" ]; then
+			say "The setup code: $(cat "$CODE_FILE")"
+		else
+			say "The setup code is in $CODE_FILE (readable by root and $SVC_USER)."
+		fi
+	else
+		say "Setup is $state: sign in at that address."
+	fi
+}
+
+# ---- uninstall ------------------------------------------------------------
+
+do_uninstall() {
+	[ "$(id -u)" -eq 0 ] || die "run it as root (sudo sh -s -- --uninstall)"
+	there=''
+	for f in "$UNIT" /usr/local/bin/k3s-uninstall.sh "$BIN_DIR/serendipd" "$BIN_DIR/serendip" \
+		"$BIN_DIR/serendip-agent" "$LIB_DIR" "$STATE_DIR" "$ETC_DIR"; do
+		[ -e "$f" ] && there=1
+	done
+	if [ -z "$there" ]; then
+		say "nothing to remove: no Serendip or K3s is installed here"
+		return 0
+	fi
+	aside="$STATE_DIR.removed-$(date +%Y%m%d-%H%M%S)"
+	say "This removes serendipd's service, $BIN_DIR/serendipd, serendip and serendip-agent,"
+	say "$LIB_DIR, and K3s (K3s's own k3s-uninstall.sh: every workload and volume on it)."
+	say "The store, the setup code and $ETC_DIR are moved to $aside, not deleted."
+	if [ "$YES" != 1 ]; then
+		(: </dev/tty) 2>/dev/null || die "nothing removed: there's no terminal to ask on; add --yes to go on without asking"
+		printf 'serendip-install: type "uninstall" to go on: ' >/dev/tty
+		read -r reply </dev/tty || reply=''
+		[ "$reply" = uninstall ] || die "nothing removed"
+	fi
+	if [ -f "$UNIT" ]; then
+		systemctl disable --now serendipd.service </dev/null >/dev/null 2>&1 || true
+		rm -f "$UNIT"
+		systemctl daemon-reload </dev/null
+		say "removed the serendipd service"
+	fi
+	if [ -x /usr/local/bin/k3s-uninstall.sh ]; then
+		/usr/local/bin/k3s-uninstall.sh </dev/null || warn "k3s-uninstall.sh failed: see above"
+		# What K3s's uninstall leaves of Cilium (operations.md, "Uninstalling
+		# K3s with Cilium"); the reboot clears the rest.
+		rm -f /etc/cni/net.d/05-cilium.conflist /opt/cni/bin/cilium-cni /opt/cni/bin/loopback
+		say "removed K3s"
+	fi
+	for f in "$BIN_DIR/serendipd" "$BIN_DIR/serendip" "$BIN_DIR/serendip-agent"; do
+		[ -e "$f" ] && rm -f "$f" && say "removed $f"
+	done
+	[ -d "$LIB_DIR" ] && rm -rf "$LIB_DIR" && say "removed $LIB_DIR"
+	if [ -d "$STATE_DIR" ] || [ -d "$ETC_DIR" ]; then
+		install -d -m 0700 "$aside"
+		[ -d "$STATE_DIR" ] && mv "$STATE_DIR" "$aside/var-lib-serendip"
+		[ -d "$ETC_DIR" ] && mv "$ETC_DIR" "$aside/etc-serendip"
+		say "moved the store, the setup code and $ETC_DIR to $aside"
+	fi
+	say "Done. The $SVC_USER user stays. Reboot to clear what Cilium leaves in the kernel (links, BPF maps, rules)."
+}
+
+# ---- main -----------------------------------------------------------------
+
+usage() {
+	cat <<'SERENDIP_USAGE'
+Serendip's one-command install. Run it as root on Ubuntu 22.04+ or Debian 12+:
+
+  curl -fsSL <release>/install.sh | sudo sh
+  curl -fsSL <release>/install.sh | sudo sh -s -- [--dry-run] [--cni cilium|default]
+  curl -fsSL <release>/install.sh | sudo sh -s -- --uninstall [--yes]
+
+  --dry-run    runs every check, prints every step and file, changes nothing
+  --cni NAME   K3s's pod network: cilium (the default) or default (Flannel)
+  --uninstall  removes the service, the binaries and K3s, after asking;
+               the store and the setup code are moved aside, not deleted
+  --yes        with --uninstall: don't ask
+
+SERENDIP_DOWNLOAD_BASE changes where Serendip's files are downloaded from,
+never the SHA-256 they must have.
+SERENDIP_USAGE
+}
+
+main() {
+	DRY=0
+	UNINSTALL=0
+	YES=0
+	CNI=cilium
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--dry-run) DRY=1 ;;
+		--uninstall) UNINSTALL=1 ;;
+		--yes) YES=1 ;;
+		--cni)
+			[ $# -ge 2 ] || die "--cni needs cilium or default"
+			CNI=$2
+			shift
+			;;
+		--cni=*) CNI=${1#--cni=} ;;
+		-h | --help)
+			usage
+			return 0
+			;;
+		*) die "unknown option $1 (see the header of this script)" ;;
+		esac
+		shift
+	done
+	case "$CNI" in cilium | default) ;; *) die "--cni is cilium or default, not $CNI" ;; esac
+
+	if [ "$UNINSTALL" = 1 ]; then
+		[ "$DRY" = 0 ] || die "--dry-run and --uninstall don't go together"
+		do_uninstall
+		return 0
+	fi
+
+	if [ "$DRY" = 1 ]; then
+		say "Serendip $TAG, a dry run: nothing changes"
+	else
+		say "Serendip $TAG"
+	fi
+	FETCH=''
+	ARCH=''
+	check_root
+	check_os
+	check_arch
+	check_memory
+	check_disk
+	check_tools
+	check_systemd
+	check_ours
+	check_ports
+
+	TMP=$(mktemp -d)
+	trap 'rm -rf "$TMP"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	if [ -n "$ARCH" ] && [ -n "$FETCH" ]; then
+		say "downloading from $BASE and $HELM_BASE"
+		download
+	else
+		say "check checksum: skipped (no architecture or no download tool)"
+	fi
+
+	if [ -n "$FAILED" ]; then
+		say "a dry run: these checks failed, and a real run would stop at the first:$FAILED"
+		say "the steps a real run takes:"
+	fi
+	step_user
+	step_binaries
+	step_k3s
+	step_env
+	step_unit
+	step_wait
+	if [ "$DRY" = 1 ]; then
+		say "a dry run: nothing was changed"
+		[ -z "$FAILED" ] || exit 1
+	fi
+}
+
+main "$@"

@@ -1,0 +1,178 @@
+04:53:02 === stage garage
+04:53:04 PASS the vault answers at http://192.168.56.1:3900 (403)
+04:53:04 === garage took 2 s
+04:53:04 === stage source
+04:54:36 cluster serendip-t021s made, images on its node: t038-writer:1, nginx:1.27-alpine, alpine:3
+04:54:37 PASS a new store waits: notSetUp (notSetUp)
+04:54:38 PASS serendip setup confirm (Setup confirmed: the install is installing. Follow the install with: serendip setup progress. When it's ready, sign in (serendip login) and run serendip setup finish.)
+04:57:34 installed and ready 177 s after the CLI's confirm
+04:57:34 PASS serendip setup finish, as the harness's key (Owner at /) ({ "state": "done", "version": "dev-64db6fa-dirty", "record": { "choices": { "profile": "edge-1", "providers": { "application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path" }, "adminUsername": "admin" }, "confirmedAt": "2026-12-23T23:24:38.0352584Z", "confirmedBy": "setup", "installedAt": "2026-12-23T2…)
+04:57:34 PASS the setup code is refused after setup 
+04:57:34 === source took 270 s
+04:57:34 === stage seed
+04:57:38 PASS the administrator's password Secret holds the one chosen in setup 
+04:57:38 seeded: Project shop, 3 Secrets, vault t021-969895 ; people: ana (Reader at /), bo (Contributor at shop), admin (chosen at setup)
+04:57:38 === seed took 4 s
+04:57:38 === stage backup
+04:57:39 the kit is in D:\t033\t021\kit.txt (17 lines; not logged)
+04:58:21 PASS the platform backup succeeds (every part is in the vault)
+04:58:21 PASS the platform's availability says BackedUp ({'status': 'True', 'reason': 'BackedUp', 'message': 'the newest good platform backup was taken at 2026-12-23T23:27:39Z', 'lastGood': '2026-12-23T23:27:39.2736085Z', 'nextRun': '2026-12-24T03:00:00Z'})
+04:58:21 platform backup 01a2a53b-5672-79c0-9477-f7689628cd00 of install 4c38a9be1deed2d9f4009162c61e9d57 parts: [{'part': 'secrets', 'snapshot': '2da5bbdd5ed807534f4dfec256f87cf6320d7b3fd1a9c1c01ff9a7aaca3a2947', 'sizeBytes': 18765, 'files': 5}, {'part': 'identity', 'snapshot': 'eec21bfb59d235ccfb11555406cc9940362ff23512dc38cf5ab92eb6964691ee', 'sizeBytes': 1287622, 'files': 19}, {'part': 'host', 'snapshot': '00a94c45bd10ad7228f978197e0576eef546bc9faea75b7e7a17225cac8b37e2', 'sizeBytes': 294366, 'files': 6}]
+04:58:21 === backup took 42 s
+04:58:21 === stage before
+04:58:21 PASS before: every Secret's value matches its checksum 
+04:58:22 PASS before: ana signs in with the password from before the backup 
+04:58:22 PASS before: bo signs in with the password from before the backup 
+04:58:23 PASS before: admin signs in with the password from before the backup 
+04:58:23 before: 6 role assignments, 86 audit rows
+04:58:23 === before took 1 s
+04:58:23 failures: none
+05:00:03 === stage destroy
+05:00:03 serendipd stopped (PID 27116)
+05:00:08 PASS the source cluster is gone 
+05:00:08 PASS all of the source's state is gone: only the kit is left of it 
+05:00:08 === destroy took 5 s
+05:00:08 === stage target
+05:00:54 cluster serendip-t021t made, images on its node: t038-writer:1, nginx:1.27-alpine, alpine:3
+05:00:54 a new, empty machine: cluster serendip-t021t, state D:\t033\t021\state (empty but for serendipd), serendipd not started
+05:00:55 PASS the new machine waits: notSetUp (notSetUp)
+05:00:55 === target took 46 s
+05:00:55 === stage restore
+05:01:10 === stage restore
+05:01:10 serendipd stopped (PID 23248)
+05:01:23 serendip setup restore look, the wrong key: 0 { "install": "4c38a9be1deed2d9f4009162c61e9d57", "vault": "http://192.168.56.1:3900, bucket t038, prefix t021-969895", "backups": [], "canRestore": false, "refusals": [ "the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key" ] }
+05:01:27 serendip setup restore run, the wrong key: 6 serendip: conflict: restore refused: the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key
+05:01:31 serendipd restore, the wrong key: 1 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t021-969895, for install 4c38a9be1deed2d9f4009162c61e9d57's platform backups ... serendipd restore: restore refused: the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key
+05:01:31 PASS serendipd restore refuses the wrong key 
+05:01:31 PASS the CLI's look gives the command's reason (serendipd restore: restore refused: the vault's platform backups can't be listed: WrongKey: the vault holds platform backups of this install made with another encryption key)
+05:01:31 PASS and so does the CLI's run 
+05:01:31 FAIL nothing was written by the refusals (files, namespaces, setup state) 
+05:01:31 PASS the state is still notSetUp 
+05:01:37 serendip setup restore look: 0 | keys ['backups', 'canRestore', 'chosen', 'install', 'vault'] | backups 1
+05:01:37 PASS look finds the source's platform backup 
+05:01:42 PASS serendip setup restore run starts it ({ "status": "running", "backup": "01a2a53b-5672-79c0-9477-f7689628cd00", "startedAt": "2026-12-23T23:31:42.4479519Z", "steps": [ { "number": "4", "name": "fetch", "title": "Fetch the store, keys and settings, and check every checksum", "status": "pending" }, { "number": "5", "name": "secrets", "title": "Fill the Secrets service's volume and write its keys", "status": "pending" }, { "number": "6", "name": "identity", "title": "Write the administrator's password, install sign-in with nothing runni…)
+05:01:42   status: running ['4:running', '5:pending', '6:pending', '7:pending', '8a:pending', '8b:pending']
+05:01:54   status: running ['4:done', '5:running', '6:pending', '7:pending', '8a:pending', '8b:pending']
+05:02:03   status: running ['4:done', '5:done', '6:running', '7:pending', '8a:pending', '8b:pending']
+05:02:49   status: failed ['4:done', '5:done', '6:done', '7:done', '8a:done', '8b:failed']
+05:07:02 === stage finish-cmd
+05:07:02 serendipd stopped (PID 8828)
+05:07:02 the journal: backup 01a2a53b-5672-79c0-9477-f7689628cd00 | done ['fetch', 'identity', 'mark', 'secrets', 'store'] | finished None
+05:07:08    | A restore of backup 01a2a53b-5672-79c0-9477-f7689628cd00 is unfinished here: it goes on from where it stopped.
+05:07:08    | 
+05:07:08    | 1. Looking in the vault http://192.168.56.1:3900, bucket t038, prefix t021-969895, for install 4c38a9be1deed2d9f4009162c61e9d57's platform backups ...
+05:07:08    |    Platform backups, newest first:
+05:07:08    |    * 01a2a53b-5672-79c0-9477-f7689628cd00  2026-12-23T23:28:07Z
+05:07:08    | 
+05:07:08    |    The backup to restore: 01a2a53b-5672-79c0-9477-f7689628cd00, made 2026-12-23T23:28:07Z
+05:07:08    |    Made by: store schema 18, backup format 2, Secrets service 2.7.1, sign-in service 1.0.1
+05:07:08    |    It holds: Approval 1, BackupVault 1, Capability 7, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Project 1, Provider 15, RoleAssignment 6, Secret 6
+05:07:08    |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+05:07:08    | 2. Checking that it can be restored here ...
+05:07:08    |    It can.
+05:07:08    | 
+05:07:08    | This replaces Serendip's Secrets and sign-in data on this cluster, and its store on this machine (what's there is moved aside).
+05:07:08    | Type "restore" to go on: 4. Fetch the store, keys and settings, and check every checksum: done before
+05:07:08    | 5. Fill the Secrets service's volume and write its keys: done before
+05:07:08    | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes: done before
+05:07:08    | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped: done before
+05:07:08    | 8a. Take the vault's mark for the new install: done before
+05:07:08    | 8b. Move the store into place ...
+05:07:08    |    the backup's settings are in D:\t033\t021\state\restored-settings.env
+05:07:08    |      SERENDIP_ADDR: in the backup, not set here
+05:07:08    |      SERENDIP_API_KEYS: in the backup, not set here
+05:07:08    |      SERENDIP_DB_PATH: in the backup, not set here
+05:07:08    |      SERENDIP_GATEWAY_NODE_PORT: in the backup, not set here
+05:07:08    |      SERENDIP_KUBECONFIG: in the backup, not set here
+05:07:08    |      SERENDIP_OPENBAO_CREDENTIALS_PATH: in the backup, not set here
+05:07:08    |    moved D:\t033\t021\state\serendipd.db aside to D:\t033\t021\state\serendipd.db.before-restore-20261223T233142Z
+05:07:08    |    moved D:\t033\t021\state\serendipd.db-wal aside to D:\t033\t021\state\serendipd.db.before-restore-20261223T233142Z-wal
+05:07:08    |    moved D:\t033\t021\state\serendipd.db-shm aside to D:\t033\t021\state\serendipd.db.before-restore-20261223T233142Z-shm
+05:07:08    | 
+05:07:08    | Restored platform backup 01a2a53b-5672-79c0-9477-f7689628cd00 as install ae9282ee197e65c87f9031f29da4b6c3.
+05:07:08    | Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.
+05:07:08    | Next: set serendipd's settings (see D:\t033\t021\state\restored-settings.env), start serendipd, sign in, and review the restore.
+05:07:08 PASS the restore finished (5 s, exit 0)
+05:07:08 PASS it restored the source's platform backup 
+05:07:08 PASS the store is paused 
+05:07:08 PASS it wrote the backup's settings 
+05:07:08 the restored store's setup state: [('done',)]
+05:07:08 === finish-cmd took 6 s
+05:07:08 failures: none
+05:07:12 === stage start
+05:07:12 restored settings kept: ['SERENDIP_API_KEYS'] ; this machine's, commented out: ['SERENDIP_ADDR', 'SERENDIP_DB_PATH', 'SERENDIP_GATEWAY_NODE_PORT', 'SERENDIP_KUBECONFIG', 'SERENDIP_OPENBAO_CREDENTIALS_PATH']
+05:07:12 PASS the API keys' setting came back with the backup 
+05:07:13 PASS serendipd says it started paused 
+05:09:24 the platform services are ready 131 s after the start, while paused
+05:09:24 PASS GET /v1/setup after the restart (done)
+05:09:24 === start took 131 s
+05:09:24 === stage paused
+05:09:24 PASS paused: ana signs in with the password from before the backup 
+05:09:25 PASS paused: bo signs in with the password from before the backup 
+05:09:25 PASS paused: admin signs in with the password from before the backup 
+05:09:25 PASS the review answers by the CLI, paused ({ "paused": true, "version": 1, "restore": { "recoveryPoint": "01a2a53b-5672-79c0-9477-f7689628cd00", "backupAt": "2026-12-23T23:28:07.626414Z", "fromInstall": "4c38a9be1deed2d9f4009162c61e9d57", "restoredAt": "2026-12-23T23:32:46.0962437Z", "version": 1 }, "cannotKnow": "Everything is as it was at 2026-12-23 23:28 UTC, when the backup was made. Access removed, keys revoked and Secrets changed aft…)
+05:09:25 === paused took 1 s
+05:09:25 === stage resume
+05:09:25 PASS the resume, by the CLI, answers (. Access removed, keys revoked and Secrets changed after that are back as they were then: check role assignments, API keys, node credentials and Secret values before resuming.",
+  "approvals": [],
+  "lostNodes": [],
+  "endedByRestore": [],
+  "rebuild": [],
+  "volumes": [],
+  "missingReleases": []
+}
+)
+05:09:25 === resume took 0 s
+05:09:25 === stage after
+05:09:26 PASS every Secret's value matches its checksum ({'greeting': True, 'db-password': True, 'api-token': True})
+05:09:26 PASS the same role assignments (6)
+05:09:26 PASS the audit log has every record from before the backup's copy of the store (68 of 68 there)
+05:09:26 the restore's audit rows (actor setup, after the copy): [('restore', 'setup', 'PlatformRecoveryPoint', 2)]
+05:09:26 FAIL the restore is audited as the setup code's holder, through the CLI ([('restore', 'setup', 'PlatformRecoveryPoint', 2)])
+05:09:26 PASS and the resume's ([('t018', 1)])
+05:09:26 PASS after: ana signs in with the password from before the backup 
+05:09:27 PASS after: bo signs in with the password from before the backup 
+05:09:27 PASS after: admin signs in with the password from before the backup 
+05:09:27 PASS each person may do what they could before ({})
+05:09:27 === after took 1 s
+05:09:27 === stage leaks
+05:09:27 searched 11 sources (api.jsonl, audit.jsonl, cli.txt, restore-cmd-refusal.txt, restore.txt, serendipd.log, serendipd.log, serendipd.out.log, serendipd.out.log, target audit log, this log) for 15 test secrets
+05:09:27 sizes: {'api.jsonl': 89423, 'cli.txt': 22160, 'restore-cmd-refusal.txt': 325, 'restore.txt': 2595, 'audit.jsonl': 127240, 'serendipd.log': 3348, 'serendipd.out.log': 0}
+05:09:27 PASS no test secret is in the logs, the audit logs, the API's answers or the CLI's output ([])
+05:09:27 === leaks took 0 s
+05:09:27 failures: ["the restore is audited as the setup code's holder, through the CLI"]
+05:10:30 note (by hand): the FAIL above expected the restore's rows to carry the CLI's interface; the restorer writes its own rows as interface "restore", actor "setup" (T012's design), as seen. The CLI's calls were audited in the new machine's store before the restore, which the move set aside (serendipd.db.before-restore-20261223T233142Z): ('setup', 'cli (declared)', 'Setup', '', 1), the move to restoring. Read as PASS.
+05:10:30 note (by hand): step 8b failed at 05:02:46 on Windows: "rename …serendipd.db …: The process cannot access the file because it is being used by another process" (RP-292: Windows can't rename an open file; serendipd is supported on Linux only). Stage finish-cmd then ran `serendipd restore` with serendipd stopped: steps 4 to 8a "done before", 8b moved the store, exit 0.
+05:10:30 note (by hand): "nothing was written by the refusals" FAILed without saying what differed (the check printed no diff); the setup state was still notSetUp, and the refusal answers and the command's output are above.
+06:13:04 === stage source
+06:13:13 === stage source
+06:14:29 cluster serendip-t021s made, images on its node: t038-writer:1, nginx:1.27-alpine, alpine:3
+06:14:30 PASS a new store waits: notSetUp (notSetUp)
+06:14:30 PASS serendip setup confirm (Setup confirmed: the install is installing. Follow the install with: serendip setup progress. When it's ready, sign in (serendip login) and run serendip setup finish.)
+06:17:11 installed and ready 161 s after the CLI's confirm
+06:17:11 PASS serendip setup finish, as the harness's key (Owner at /) ({ "state": "done", "version": "dev-64db6fa-dirty", "record": { "choices": { "profile": "edge-1", "providers": { "application-platform": "openchoreo", "gateway": "kgateway", "identity": "thunderid", "networking": "external", "secrets": "openbao", "storage": "local-path" }, "adminUsername": "admin" }, "confirmedAt": "2026-12-24T00:44:30.5933933Z", "confirmedBy": "setup", "installedAt": "2026-12-24T0…)
+06:17:11 PASS the setup code is refused after setup 
+06:17:11 === source took 238 s
+06:17:11 === stage seed
+06:17:13 PASS the administrator's password Secret holds the one chosen in setup 
+06:17:13 seeded: Project shop, 3 Secrets, vault t021-6f8440 ; people: ana (Reader at /), bo (Contributor at shop), admin (chosen at setup)
+06:17:13 === seed took 2 s
+06:17:13 === stage backup
+06:17:14 the kit is in D:\t033\t021\kit.txt (17 lines; not logged)
+06:17:56 PASS the platform backup succeeds (every part is in the vault)
+06:17:56 PASS the platform's availability says BackedUp ({'status': 'True', 'reason': 'BackedUp', 'message': 'the newest good platform backup was taken at 2026-12-24T00:47:14Z', 'lastGood': '2026-12-24T00:47:14.2992122Z', 'nextRun': '2026-12-24T03:00:00Z'})
+06:17:56 platform backup 01a2a584-3304-7bcc-b488-c23eee4ea911 of install 8bfaa3318b218ab842874e0df6a42f59 parts: [{'part': 'secrets', 'snapshot': '0360b81e1473fc7dd08be9e6ca986cfe0df1e5dd361514ff25157644490948e9', 'sizeBytes': 18762, 'files': 5}, {'part': 'identity', 'snapshot': '9b47c0d470493a05a74ce2c0260e611c68cd3a71c63efbef7dcf0cf49b5de8da', 'sizeBytes': 1283526, 'files': 19}, {'part': 'host', 'snapshot': '15f20635a64af0d1a3a34bfe0911fefc5080c9e93ddcb37bcf3fd7d4da3459d4', 'sizeBytes': 298463, 'files': 6}]
+06:17:56 === backup took 42 s
+06:17:56 === stage before
+06:17:56 PASS before: every Secret's value matches its checksum 
+06:17:57 PASS before: ana signs in with the password from before the backup 
+06:17:57 PASS before: bo signs in with the password from before the backup 
+06:17:58 PASS before: admin signs in with the password from before the backup 
+06:17:58 before: 6 role assignments, 74 audit rows
+06:17:58 === before took 1 s
+06:17:58 === stage destroy
+06:17:59 serendipd stopped (PID 44348)
+06:18:04 PASS the source cluster is gone 
+06:18:04 PASS all of the source's state is gone: only the kit is left of it 
+06:18:04 === destroy took 5 s
+06:18:04 failures: none

@@ -1,0 +1,95 @@
+# spec 033 T015: build stamp and the release script (2026-12-23, Windows 11 desktop, Git Bash)
+
+## The script, from spec-033 at 8ebbaf1 plus T015's uncommitted files (--allow-dirty)
+
+$ GOCACHE=D:/t033/gocache GOTMPDIR=D:/t033/gotmp scripts/release-preview.sh --allow-dirty
+release-preview: building preview-20261223-8ebbaf1-dirty into dist/preview-20261223-8ebbaf1-dirty
+release-preview: console: pnpm install and build
+release-preview: built serendip-agent-linux-amd64
+release-preview: built serendipd-linux-amd64
+release-preview: built serendip-linux-amd64
+release-preview: built serendip-agent-linux-arm64
+release-preview: built serendipd-linux-arm64
+release-preview: built serendip-linux-arm64
+release-preview: built serendip-darwin-amd64
+release-preview: built serendip-darwin-arm64
+release-preview: built serendip-windows-amd64.exe
+release-preview: done: dist/preview-20261223-8ebbaf1-dirty
+-rwxr-xr-x     2491 install.sh
+-rw-r--r--  7053474 serendip-agent-linux-amd64
+-rw-r--r--  6488226 serendip-agent-linux-arm64
+-rw-r--r--  9953504 serendip-darwin-amd64
+-rw-r--r--  9213266 serendip-darwin-arm64
+-rw-r--r-- 33706146 serendipd-linux-amd64
+-rw-r--r-- 30605474 serendipd-linux-arm64
+-rw-r--r--  9748642 serendip-linux-amd64
+-rw-r--r--  9044130 serendip-linux-arm64
+-rwxr-xr-x 10099712 serendip-windows-amd64.exe
+-rw-r--r--      882 SHA256SUMS
+real 2m5.851s (console build included)
+
+## A second run (after the review's fixes to install.sh.tmpl and readSums)
+
+Run again from scratch (rm -rf dist): all nine binaries have the same SHA-256
+as the first run (the build is reproducible: -trimpath, no CGO, the stamp from
+the commit's date); only install.sh changed (its traps). The lines below are
+the second run's.
+
+$ cat SHA256SUMS
+0327949097ed985f07565808332714fdaf762fc9f885ade265eb5d75f920f896  serendip-agent-linux-amd64
+a3603a10cfb07a3a565a8232cb0ff5c8e7e846c1759df9650867c5d89a8a26b9  serendipd-linux-amd64
+023884b7a01c9ff1dfc6f74ad647c01eba71797eb881e331715cebe54520c87b  serendip-linux-amd64
+e883c5f4a81d4f3513265829c14e8db408fd339cee751a55c1a65875fccc13e0  serendip-agent-linux-arm64
+441b548929f098c988c75eb7ec75040a3f60cd8a4074665a7980e3cd17d6f79e  serendipd-linux-arm64
+1ece71a35ef5eef193b9ab0c6c65365504c8cac9a1da138f3dd7e0d16737e5fc  serendip-linux-arm64
+afaf7ea257e38cec65a4dda4819b669987c8b047c124c882a56bf05b96db6638  serendip-darwin-amd64
+e3e11c12e4786598b6f5914e28ce2eac3968152f6b411b0675a3b62d4548e3e3  serendip-darwin-arm64
+74308017432e2f9cf19c46c12b96777b8c8c240569d96b057dafeef18d65347a  serendip-windows-amd64.exe
+e969f636274c542c79ae8205a19347408e045cc85deb4f5eb60e2f48e602a709  install.sh
+
+## sha256sum -c SHA256SUMS
+
+$ cd dist/preview-20261223-8ebbaf1-dirty && sha256sum -c SHA256SUMS
+serendip-agent-linux-amd64: OK
+serendipd-linux-amd64: OK
+serendip-linux-amd64: OK
+serendip-agent-linux-arm64: OK
+serendipd-linux-arm64: OK
+serendip-linux-arm64: OK
+serendip-darwin-amd64: OK
+serendip-darwin-arm64: OK
+serendip-windows-amd64.exe: OK
+install.sh: OK
+
+## Each Linux binary's stamp in ubuntu:24.04 (arm64 under Docker Desktop's emulation)
+
+$ docker run --rm -v dist/...:/d:ro ubuntu:24.04 sh -c 'uname -m; /d/serendip-agent-linux-amd64 version; /d/serendipd-linux-amd64 version; /d/serendip-linux-amd64 version'
+x86_64
+serendip-agent preview-20261223-8ebbaf1-dirty
+serendipd preview-20261223-8ebbaf1-dirty
+serendip preview-20261223-8ebbaf1-dirty (CLI 0.29.0)
+
+$ docker run --rm --platform linux/arm64 -v dist/...:/d:ro ubuntu:24.04 sh -c '... -linux-arm64 ...'
+aarch64
+serendip-agent preview-20261223-8ebbaf1-dirty
+serendipd preview-20261223-8ebbaf1-dirty
+serendip preview-20261223-8ebbaf1-dirty (CLI 0.29.0)
+
+## Beyond the verify line: the rendered install.sh against a local file server (first run's script)
+
+The assets copied to D:/t033/t015/srv, served by `python -I -m http.server 8915`
+(stopped after). curlimages/curl has curl and busybox sha256sum; T016 adds
+the OS checks, so this is the download-and-check step alone.
+
+$ docker run --rm -e SERENDIP_DOWNLOAD_BASE=http://host.docker.internal:8915 -v D:/t033/t015/srv:/s:ro curlimages/curl sh /s/install.sh
+serendip-install: Serendip preview-20261223-8ebbaf1-dirty for linux/amd64, from http://host.docker.internal:8915
+serendip-install: checked serendip-agent-linux-amd64
+serendip-install: checked serendipd-linux-amd64
+serendip-install: checked serendip-linux-amd64
+serendip-install: every download matches; nothing was installed
+exit=0
+
+# one byte appended to the served serendipd-linux-amd64:
+serendip-install: checked serendip-agent-linux-amd64
+serendip-install: serendipd-linux-amd64's SHA-256 is 42603b5a…, not a3603a10…: nothing was installed
+exit=1

@@ -1,0 +1,57 @@
+Serendip setup
+The machine
+Start fresh or restore
+Platform services
+Optional packages
+The first administrator
+Review
+Optional packages
+
+Packages add features beyond the platform. Each shows what it uses at idle, measured on reference hardware. Ones that fit and are recommended for this machine start ticked; they can also be installed later, from Packages.
+
+Packages
+llamacpp, 1.0 GiB idle
+
+A local model (llama.cpp, Gemma 4 E4B) for the built-in AI runner; offered only on a node with a GPU
+
+Can't be chosen: package llamacpp isn't offered here: no node has a GPU with 6 GiB free; use the Claude Code plugin or connect an endpoint on the AI page.
+
+openchoreo-observability-plane (recommended), 960 MiB idle
+
+Stored logs and metrics history; heavy on a 16 GB machine
+
+openchoreo-tracing, 420 MiB idle
+
+Traces Components send, kept in the observability package's store; needs that package
+
+openchoreo-workflow-plane, 453 MiB idle
+
+Builds container images from source in the cluster
+
+replicatedstorage, 506 MiB idle
+
+Keeps 2 copies of a volume on different nodes (Longhorn), so an app with one can start again on another node when its own is lost. Each volume chooses it; local storage stays the default
+
+Can't be chosen: package replicatedstorage isn't offered here: it needs 3 ready nodes that take workloads, and this cluster has 1. With fewer, a lost node leaves nowhere to make the second copy again; use local storage with backups.
+
+secretfiles, 35 MiB idle
+
+Mounts Secret values as files in a Deployment's pods, read by the pod's node through the Deployment's identity, and refreshes them when a value changes (the Secrets Store CSI driver and OpenBao's provider); no value is kept in the cluster
+
+Memory with these packages
+Memory for workloads
+7.8 GiB
+Serendip's platform
+1.9 GiB idle
+Optional packages
+960 MiB idle
+Left for apps
+4.9 GiB (at least 1.0 GiB is kept)
+Fits
+Yes
+
+An estimate from idle figures measured on reference hardware, not a promise: apps' real use can still run the machine out of memory.
+
+Next
+Back
+Same request through the API

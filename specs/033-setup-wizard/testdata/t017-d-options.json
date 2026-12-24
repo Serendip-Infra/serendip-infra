@@ -1,0 +1,379 @@
+{
+ "machine": {
+  "nodes": [
+   {
+    "name": "t033-d",
+    "ready": true,
+    "controlPlane": true,
+    "cpuMillicores": 2000,
+    "memoryMiB": 7950,
+    "allocatableMiB": 7950,
+    "diskGiB": 48,
+    "os": "Debian GNU/Linux 12 (bookworm)",
+    "kernel": "6.1.0-58-cloud-amd64",
+    "arch": "amd64",
+    "kubernetesVersion": "v1.36.4+k3s1"
+   },
+   {
+    "name": "t033-n2.asia-southeast1-b.c.serendip-test-517008.internal",
+    "ready": true,
+    "controlPlane": false,
+    "cpuMillicores": 2000,
+    "memoryMiB": 3908,
+    "allocatableMiB": 3908,
+    "diskGiB": 28,
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "7.0.0-1022-gcp",
+    "arch": "amd64",
+    "kubernetesVersion": "v1.36.4+k3s1"
+   },
+   {
+    "name": "t033-n3.asia-southeast1-b.c.serendip-test-517008.internal",
+    "ready": true,
+    "controlPlane": false,
+    "cpuMillicores": 2000,
+    "memoryMiB": 3908,
+    "allocatableMiB": 3908,
+    "diskGiB": 28,
+    "os": "Ubuntu 24.04.5 LTS",
+    "kernel": "7.0.0-1022-gcp",
+    "arch": "amd64",
+    "kubernetesVersion": "v1.36.4+k3s1"
+   }
+  ],
+  "profile": {
+   "name": "small-3",
+   "minNodes": 3,
+   "minControlPlanes": 3,
+   "summary": "Three machines: the Kubernetes control plane survives one machine's loss",
+   "lacks": [
+    "a second Serendip: if the primary machine stops, apps keep running but nothing can be managed",
+    "one instance of each platform service, on the primary",
+    "virtual machines"
+   ],
+   "recommendedPackages": [
+    "openchoreo-observability-plane"
+   ]
+  },
+  "notes": [
+   "Only 1 of these machines runs the Kubernetes control plane, so it doesn't survive a machine's loss yet: small-3 needs 3."
+  ]
+ },
+ "capabilities": [
+  {
+   "name": "compute",
+   "title": "Kubernetes",
+   "chosenAt": "bootstrap",
+   "default": "k3s",
+   "recommendation": "Light and single-binary; runs on one laptop and grows to three or more machines without a reinstall (ADR 0001)",
+   "found": "k3s",
+   "change": "chosen when the machine was installed (serendip-agent bootstrap); changing it is a reinstall",
+   "providers": [
+    {
+     "name": "k3s",
+     "summary": "K3s, installed by serendip-agent bootstrap",
+     "availability": "built",
+     "choosable": true,
+     "recommended": true
+    },
+    {
+     "name": "rke2",
+     "summary": "RKE2, for hardened installs",
+     "availability": "planned",
+     "choosable": false,
+     "recommended": false
+    }
+   ]
+  },
+  {
+   "name": "networking",
+   "title": "Pod network",
+   "chosenAt": "bootstrap",
+   "default": "cilium",
+   "recommendation": "Request metrics, flows and network policy need it (ADR 0023)",
+   "found": "cilium",
+   "change": "chosen when the machine was installed (serendip-agent bootstrap); changing it is a reinstall",
+   "providers": [
+    {
+     "name": "cilium",
+     "summary": "Cilium, chosen by serendip-agent bootstrap --cni cilium",
+     "availability": "built",
+     "choosable": true,
+     "recommended": true
+    },
+    {
+     "name": "external",
+     "summary": "Any other network (Flannel, kindnet): facts only, no flows or request metrics",
+     "availability": "built",
+     "choosable": true,
+     "recommended": false
+    }
+   ]
+  },
+  {
+   "name": "storage",
+   "title": "Storage",
+   "chosenAt": "setup",
+   "default": "local-path",
+   "recommendation": "Uses the machine's own disk with no extra services; replicated storage is an optional package from three machines (ADR 0002)",
+   "providers": [
+    {
+     "name": "local-path",
+     "summary": "Volumes on the machine's own disk",
+     "availability": "built",
+     "choosable": true,
+     "recommended": true
+    },
+    {
+     "name": "external-csi",
+     "summary": "Bring your own CSI driver",
+     "availability": "planned",
+     "choosable": false,
+     "recommended": false
+    }
+   ]
+  },
+  {
+   "name": "secrets",
+   "title": "Secrets",
+   "chosenAt": "setup",
+   "default": "openbao",
+   "recommendation": "A full secrets engine in about 20 MiB, run inside the cluster (ADR 0009)",
+   "providers": [
+    {
+     "name": "openbao",
+     "summary": "OpenBao, installed and unsealed by Serendip",
+     "availability": "built",
+     "choosable": true,
+     "recommended": true
+    },
+    {
+     "name": "external-secrets",
+     "summary": "External Secrets Operator with a vault you already run",
+     "availability": "planned",
+     "choosable": false,
+     "recommended": false
+    }
+   ]
+  },
+  {
+   "name": "gateway",
+   "title": "Gateway",
+   "chosenAt": "setup",
+   "default": "kgateway",
+   "recommendation": "The Kubernetes Gateway API in about 50 MiB (ADR 0011)",
+   "providers": [
+    {
+     "name": "kgateway",
+     "summary": "kgateway, an Envoy-based Gateway API implementation",
+     "availability": "built",
+     "choosable": true,
+     "recommended": true
+    },
+    {
+     "name": "wso2-apim",
+     "summary": "WSO2 API Manager, for full API management",
+     "availability": "planned",
+     "choosable": false,
+     "recommended": false
+    }
+   ]
+  },
+  {
+   "name": "application-platform",
+   "title": "Application platform",
+   "chosenAt": "setup",
+   "default": "openchoreo",
+   "recommendation": "Projects, Components, Environments and builds in about 60 MiB (ADR 0005)",
+   "providers": [
+    {
+     "name": "openchoreo",
+     "summary": "OpenChoreo, its control and data planes",
+     "availability": "built",
+     "choosable": true,
+     "recommended": true
+    },
+    {
+     "name": "kubevela",
+     "summary": "KubeVela with Crossplane and Argo",
+     "availability": "rejected",
+     "reason": "evaluated and not selected (ADR 0005)",
+     "choosable": false,
+     "recommended": false
+    }
+   ]
+  },
+  {
+   "name": "identity",
+   "title": "Sign-in",
+   "chosenAt": "setup",
+   "default": "thunderid",
+   "recommendation": "Lightweight and written in Go; fits a single laptop (ADR 0006)",
+   "providers": [
+    {
+     "name": "thunderid",
+     "summary": "ThunderID, installed by Serendip",
+     "availability": "built",
+     "choosable": true,
+     "recommended": true
+    },
+    {
+     "name": "keycloak",
+     "summary": "Keycloak: mature, heavier (JVM); a better fit from three machines up",
+     "availability": "planned",
+     "choosable": false,
+     "recommended": false
+    },
+    {
+     "name": "external-oidc",
+     "summary": "Bring your own OIDC provider (Entra ID, an existing Keycloak)",
+     "availability": "planned",
+     "choosable": false,
+     "recommended": false
+    }
+   ]
+  }
+ ],
+ "packages": [
+  {
+   "name": "llamacpp",
+   "capability": "inference",
+   "description": "A local model (llama.cpp, Gemma 4 E4B) for the built-in AI runner; offered only on a node with a GPU",
+   "requirements": {
+    "idleMemoryMiB": 1070,
+    "idleCPUMillicores": 10,
+    "peakMemoryMiB": 2960,
+    "peakCPUMillicores": 2850,
+    "measuredOn": "the desktop's kind (serendip-t018, Docker VM 7.76 GiB, Ryzen 7 7840HS), CPU build, 2026-12-03",
+    "results": "profiles/edge-1/bench/results/2026-12-03-spec029-llamacpp-kind",
+    "note": "Needs a GPU with 6 GiB free; offered nowhere else. With the model unloaded (after 10 idle minutes) it adds about 1 GiB to the node; while it works, about 2.9 GiB and up to ~3 cores on CPU (less host memory on a GPU, where the weights live). It keeps a 10 GiB volume for the 5.4 GB model, downloaded on first start, and wakes in about 12 seconds."
+   },
+   "recommended": false,
+   "fit": {
+    "name": "llamacpp",
+    "tickable": false,
+    "reason": "package llamacpp isn't offered here: no node has a GPU with 6 GiB free; use the Claude Code plugin or connect an endpoint on the AI page",
+    "ticked": false
+   }
+  },
+  {
+   "name": "openchoreo-observability-plane",
+   "capability": "observability",
+   "description": "Stored logs and metrics history; heavy on a 16 GB machine",
+   "requirements": {
+    "idleMemoryMiB": 960,
+    "idleCPUMillicores": 120,
+    "peakMemoryMiB": 1960,
+    "peakCPUMillicores": 670,
+    "measuredOn": "the L480 (ThinkPad L480, i5-8250U, 8 GB; K3s with Cilium), 2026-11-29; disk on the edge-1 simulated T470, 2026-11-14",
+    "results": "profiles/edge-1/bench/results/2026-11-29-l480-packages/run1",
+    "note": "Idle, the observability package adds about 950 MiB to the node: ~270 MiB for its own pods (OpenObserve and Prometheus the largest) and the rest in the API server and the container runtime. Under an hour of steady logging and queries it peaks near 2 GiB (with tracing on), its pods taking up to ~0.3 of a core. Its stores grow about 500 MiB a day and keep 3 days, so expect ~1.5 GiB of disk in use.",
+    "disk": {
+     "growthMiBPerDay": 496,
+     "retentionDays": 3,
+     "budgetMiB": 8192
+    }
+   },
+   "recommended": true,
+   "fit": {
+    "name": "openchoreo-observability-plane",
+    "tickable": true,
+    "ticked": true
+   }
+  },
+  {
+   "name": "openchoreo-tracing",
+   "capability": "tracing",
+   "description": "Traces Components send, kept in the observability package's store; needs that package",
+   "requirements": {
+    "idleMemoryMiB": 420,
+    "idleCPUMillicores": 25,
+    "peakMemoryMiB": 480,
+    "peakCPUMillicores": 200,
+    "measuredOn": "the L480 (ThinkPad L480, i5-8250U, 8 GB; K3s with Cilium), 2026-11-29; peak CPU and disk on the edge-1 simulated T470, 2026-11-23",
+    "results": "profiles/edge-1/bench/results/2026-11-29-l480-packages/run1",
+    "note": "Tracing adds about 420 MiB to the node: ~50 MiB for its collector and the rest in the store keeping traces and the API server. It uses little CPU at 10 traced requests a second (~25 mcores, peaks near 0.2 of a core). Traces go in the observability package's logs store: at that rate about 730 MiB a day, kept 3 days, so ~2.2 GiB of the logs store's 5 GiB; more traffic means more.",
+    "disk": {
+     "growthMiBPerDay": 730,
+     "retentionDays": 3,
+     "budgetMiB": 5120
+    }
+   },
+   "recommended": false,
+   "fit": {
+    "name": "openchoreo-tracing",
+    "tickable": true,
+    "ticked": false
+   }
+  },
+  {
+   "name": "openchoreo-workflow-plane",
+   "capability": "build",
+   "description": "Builds container images from source in the cluster",
+   "requirements": {
+    "idleMemoryMiB": 453,
+    "idleCPUMillicores": 19,
+    "peakMemoryMiB": 1129,
+    "peakCPUMillicores": 1787,
+    "measuredOn": "edge-1 simulated T470 (kind, 2 CPUs of quota on 4 threads), 2026-11-09",
+    "results": "profiles/edge-1/bench/results/2026-11-06-spec022-simulated-t470/package",
+    "note": "Idle, the builds package adds about 450 MiB to the node: ~35 MiB for its own pods, ~50 MiB in kube-apiserver for Argo's CRDs, and ~320 MiB of container-runtime memory and cache once builds have pulled their images. A build takes both cores of a T470 for 2\u20134 minutes and peaks at about 1.1 GiB on the node, so other workloads slow down while one runs."
+   },
+   "recommended": false,
+   "fit": {
+    "name": "openchoreo-workflow-plane",
+    "tickable": true,
+    "ticked": false
+   }
+  },
+  {
+   "name": "replicatedstorage",
+   "capability": "replicatedstorage",
+   "description": "Keeps 2 copies of a volume on different nodes (Longhorn), so an app with one can start again on another node when its own is lost. Each volume chooses it; local storage stays the default",
+   "requirements": {
+    "idleMemoryMiB": 506,
+    "idleCPUMillicores": 180,
+    "peakMemoryMiB": 578,
+    "peakCPUMillicores": 1402,
+    "measuredOn": "three Google Cloud VMs (e2-standard-2: 2 vCPUs, 8 GB), 2026-12-19 and 2026-12-20",
+    "results": "profiles/small-3/bench/longhorn",
+    "note": "Every node pays this, whether or not an app uses replicated storage: up to 506 MiB of memory and 4.5% of a 4-thread CPU while idle, more than Serendip's own marks for it (400 MiB and 3%). It needs 3 ready nodes, and a topology plan you apply after installing it sets each one up. Every write goes over the network to a second node, so it's slower than local storage. It isn't a backup."
+   },
+   "recommended": false,
+   "fit": {
+    "name": "replicatedstorage",
+    "tickable": true,
+    "ticked": false
+   }
+  },
+  {
+   "name": "secretfiles",
+   "capability": "secretfiles",
+   "description": "Mounts Secret values as files in a Deployment's pods, read by the pod's node through the Deployment's identity, and refreshes them when a value changes (the Secrets Store CSI driver and OpenBao's provider); no value is kept in the cluster",
+   "requirements": {
+    "idleMemoryMiB": 35,
+    "idleCPUMillicores": 5,
+    "peakMemoryMiB": 40,
+    "peakCPUMillicores": 10,
+    "measuredOn": "the L480 (ThinkPad L480, i5-8250U, 8 GB; K3s 1.36 with Cilium), 2026-12-13",
+    "results": "profiles/edge-1/bench/results/2026-12-13-l480-secretfiles",
+    "note": "Each node runs two small pods for secret files, about 35 MiB with what the container runtime keeps for them and about 5 millicores while idle; with two pods' files refreshing every minute, about 40 MiB and up to 10 millicores. Each refresh reads every mounted pod's values from OpenBao once, so its cost grows with the number of pods with secret files. Installing it pulls about 123 MiB of images, and starting takes about a third of a core for some 15 seconds. The driver's pod requests 70 millicores and 140 MiB (its chart's defaults), which the scheduler sets aside on each node."
+   },
+   "recommended": false,
+   "fit": {
+    "name": "secretfiles",
+    "tickable": true,
+    "ticked": false
+   }
+  }
+ ],
+ "fit": {
+  "estimate": true,
+  "allocatableMiB": 15767,
+  "platformMiB": 5443,
+  "packagesMiB": 960,
+  "appsMiB": 9364,
+  "headroomMiB": 1024,
+  "fits": true
+ }
+}

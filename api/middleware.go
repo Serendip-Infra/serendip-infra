@@ -70,7 +70,7 @@ func RequestIDFromContext(ctx context.Context) string {
 // It looks up no agent sponsors: use it for people and API keys. NewServer
 // wires the full middleware, which records an agent's sponsor (spec 018).
 func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) func(http.Handler) http.Handler {
-	return authMiddleware(apiKeys, authn, nil, nil, nil, nil, nil)
+	return authMiddleware(apiKeys, authn, nil, nil, nil, nil, nil, nil, nil)
 }
 
 // authMiddleware is AuthMiddleware plus, when console is non-nil, the
@@ -103,7 +103,7 @@ func AuthMiddleware(apiKeys map[string]string, authn identity.Authenticator) fun
 // node:<name>. It's read on every request, so a revoked one is 401 at
 // once; a node token never goes on to the identity provider. nodeGate
 // then keeps it to its own Node's agent routes.
-func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error), runs *runSessions, nodes nodeResolver) func(http.Handler) http.Handler {
+func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, console *Console, principals *sqlite.PrincipalRegistry, sponsorOf func(ctx context.Context, agentID string) (string, error), runs *runSessions, nodes nodeResolver, setup *setupCodes, recordRefused dbForAudit) func(http.Handler) http.Handler {
 	person := func(ctx context.Context, p identity.Principal) (context.Context, error) {
 		if p.Kind == identity.KindAgent {
 			id := identity.AgentID(p)
@@ -157,6 +157,21 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 					"send either a bearer token or the console session cookie, not both", reqID)
 				return
 			}
+			// The setup code (spec 033): its own scheme, so it's never taken
+			// for a token.
+			if code, ok := setupToken(r); ok {
+				// A live session and a setup code together are refused; a
+				// cookie whose session is gone (an earlier install at the
+				// same address) is ignored, since the browser can't drop it.
+				if setup == nil || (sessionID != "" && console.Sessions.lookup(sessionID) != nil) {
+					WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid setup code", reqID)
+					return
+				}
+				if ctx, ok := setup.authenticate(w, r, recordRefused, code); ok {
+					next.ServeHTTP(w, r.WithContext(ctx))
+				}
+				return
+			}
 			if sessionID != "" {
 				p, ctx, ok := console.authenticateCookie(w, r, sessionID)
 				if !ok {
@@ -166,6 +181,10 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 				return
 			}
 			if !hasBearer {
+				if setup != nil && strings.HasPrefix(r.URL.Path, "/v1/setup/") {
+					setup.refuseMissing(w, r, recordRefused)
+					return
+				}
 				WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid bearer token", reqID)
 				return
 			}

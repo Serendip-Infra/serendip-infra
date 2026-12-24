@@ -1,0 +1,119 @@
+{
+  "capabilities": [
+    {
+      "name": "compute",
+      "title": "Kubernetes",
+      "chosenAt": "bootstrap",
+      "default": "k3s",
+      "recommendation": "Light and single-binary; runs on one laptop and grows to three or more machines without a reinstall (ADR 0001)",
+      "providers": [
+        {"name": "k3s", "summary": "K3s, installed by serendip-agent bootstrap", "availability": "built"},
+        {"name": "rke2", "summary": "RKE2, for hardened installs", "availability": "planned"}
+      ]
+    },
+    {
+      "name": "networking",
+      "title": "Pod network",
+      "chosenAt": "bootstrap",
+      "default": "cilium",
+      "recommendation": "Request metrics, flows and network policy need it (ADR 0023)",
+      "providers": [
+        {"name": "cilium", "summary": "Cilium, chosen by serendip-agent bootstrap --cni cilium", "availability": "built"},
+        {"name": "external", "summary": "Any other network (Flannel, kindnet): facts only, no flows or request metrics", "availability": "built"}
+      ]
+    },
+    {
+      "name": "storage",
+      "title": "Storage",
+      "chosenAt": "setup",
+      "default": "local-path",
+      "recommendation": "Uses the machine's own disk with no extra services; replicated storage is an optional package from three machines (ADR 0002)",
+      "providers": [
+        {"name": "local-path", "summary": "Volumes on the machine's own disk", "availability": "built"},
+        {"name": "external-csi", "summary": "Bring your own CSI driver", "availability": "planned"}
+      ]
+    },
+    {
+      "name": "secrets",
+      "title": "Secrets",
+      "chosenAt": "setup",
+      "default": "openbao",
+      "recommendation": "A full secrets engine in about 20 MiB, run inside the cluster (ADR 0009)",
+      "providers": [
+        {"name": "openbao", "summary": "OpenBao, installed and unsealed by Serendip", "availability": "built"},
+        {"name": "external-secrets", "summary": "External Secrets Operator with a vault you already run", "availability": "planned"}
+      ]
+    },
+    {
+      "name": "gateway",
+      "title": "Gateway",
+      "chosenAt": "setup",
+      "default": "kgateway",
+      "recommendation": "The Kubernetes Gateway API in about 50 MiB (ADR 0011)",
+      "providers": [
+        {"name": "kgateway", "summary": "kgateway, an Envoy-based Gateway API implementation", "availability": "built"},
+        {"name": "wso2-apim", "summary": "WSO2 API Manager, for full API management", "availability": "planned"}
+      ]
+    },
+    {
+      "name": "application-platform",
+      "title": "Application platform",
+      "chosenAt": "setup",
+      "default": "openchoreo",
+      "recommendation": "Projects, Components, Environments and builds in about 60 MiB (ADR 0005)",
+      "providers": [
+        {"name": "openchoreo", "summary": "OpenChoreo, its control and data planes", "availability": "built"},
+        {"name": "kubevela", "summary": "KubeVela with Crossplane and Argo", "availability": "rejected", "reason": "evaluated and not selected (ADR 0005)"}
+      ]
+    },
+    {
+      "name": "identity",
+      "title": "Sign-in",
+      "chosenAt": "setup",
+      "default": "thunderid",
+      "recommendation": "Lightweight and written in Go; fits a single laptop (ADR 0006)",
+      "providers": [
+        {"name": "thunderid", "summary": "ThunderID, installed by Serendip", "availability": "built"},
+        {"name": "keycloak", "summary": "Keycloak: mature, heavier (JVM); a better fit from three machines up", "availability": "planned"},
+        {"name": "external-oidc", "summary": "Bring your own OIDC provider (Entra ID, an existing Keycloak)", "availability": "planned"}
+      ]
+    }
+  ],
+  "profiles": [
+    {
+      "name": "edge-1",
+      "minNodes": 1,
+      "summary": "One machine runs everything",
+      "lacks": [
+        "high availability: if the machine stops, everything stops",
+        "replicated storage: a volume lives on one disk",
+        "virtual machines"
+      ],
+      "recommendedPackages": ["openchoreo-observability-plane"]
+    },
+    {
+      "name": "small-3",
+      "minNodes": 3,
+      "minControlPlanes": 3,
+      "summary": "Three machines: the Kubernetes control plane survives one machine's loss",
+      "lacks": [
+        "a second Serendip: if the primary machine stops, apps keep running but nothing can be managed",
+        "one instance of each platform service, on the primary",
+        "virtual machines"
+      ],
+      "recommendedPackages": ["openchoreo-observability-plane"]
+    },
+    {
+      "name": "standard-5",
+      "minNodes": 5,
+      "minControlPlanes": 3,
+      "summary": "Three control-plane machines and two or more for workloads (partly built: no placement bias yet)",
+      "lacks": [
+        "a second Serendip: if the primary machine stops, apps keep running but nothing can be managed",
+        "placing workloads on the worker machines only",
+        "virtual machines"
+      ],
+      "recommendedPackages": ["openchoreo-observability-plane"]
+    }
+  ]
+}

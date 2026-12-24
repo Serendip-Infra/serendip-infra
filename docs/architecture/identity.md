@@ -237,7 +237,7 @@ redirect URIs exactly and imports its client definition on first install
 only.
 
 The bootstrap administrator:
-- The username is `admin`. The password is in the Kubernetes Secret
+- The password is in the Kubernetes Secret
   `serendip-identity/serendip-identity-admin`, key `password`: readable by
   a cluster admin, never logged, never in the API. That's the same custody
   tier as OpenBao's init file.
@@ -246,6 +246,39 @@ The bootstrap administrator:
   admin's. `serendipd` logs that instead.
 - Add more people in ThunderID's own console for now. There's no
   Serendip-level user management yet.
+
+### The first administrator (spec 033)
+
+Since spec 033 the setup wizard asks for the bootstrap administrator's name
+and password (`operations.md`, "Installing"), so nobody reads the Secret
+with `kubectl` to sign in the first time. An install from before spec 033
+keeps `admin`.
+
+- **`core/identity.FirstAdmin`**, an optional interface of the identity
+  provider: `SetFirstAdmin(ctx, username, password)` stores the password
+  where the provider's install reads it, and refuses with
+  `ErrFirstAdminExists` once the provider is installed.
+  `ValidateAdminUsername` (3–32 of `a-z 0-9 . _ -`),
+  `ValidateAdminPassword` (12 characters to 128 bytes, UTF-8, no control
+  characters; the error never holds it) and `GeneratePassword` (20
+  characters with no look-alikes, about 116 bits) are the rules, shared by
+  the API, the console and the CLI.
+- **ThunderID's `Deployer`** implements it: it writes the Secret above
+  before ThunderID's first install, and keeps the name. The name goes to
+  the chart's `setup.admin.username`, which ThunderID imports on its first
+  install only, so setup is the only place that sets it (RP-300). `serendipd`'s own
+  sign-in to ThunderID's management channel, the live directory and the
+  console's redirect URIs use the same name (`choices.adminUsername` in
+  the setup record, read at every start).
+- **The subject stays fixed** (`AdminSubject`), so the bootstrap Owner and
+  Secrets Officer assignments (`authorization.md`, "Bootstrap, lockout and
+  recovery") and spec 038's restore don't depend on the name.
+- **Confirm** writes the password before the platform installs, and its
+  audit row holds no password. A generated password is shown once. The
+  write is made from the request, a bounded exception to constitution 3
+  like a Secret's value (ADR 0033, Amendment 1).
+  If confirm then fails, the stored one stays until the next confirm
+  (RP-291).
 
 ### In a platform backup (spec 038)
 
@@ -256,7 +289,8 @@ administrator's password.
 
 - **Stopped for the copy:** nobody can sign in for about 12 seconds. Tokens
   already issued keep verifying; a console session that refreshes then waits.
-- **Restored** by `serendipd restore`: the administrator's password Secret is
+- **Restored** by a platform restore (`serendipd restore` or the setup
+  wizard): the administrator's password Secret is
   written, ThunderID is installed with no replicas, and its volumes are
   filled before it first starts. People keep their IDs (`sub`), passwords and
   groups, so their role assignments still match, and tokens are signed with

@@ -657,6 +657,7 @@ var operations = func() []Operation {
 	ops = append(ops, incidentOperations()...)
 	ops = append(ops, investigationOperations()...)
 	ops = append(ops, nodeOperations()...)
+	ops = append(ops, setupOperations()...)
 	return append(ops, conversationOperations()...)
 }()
 
@@ -897,6 +898,10 @@ var excluded = func() map[string]Exclusion {
 		policyWrites         = "a backup policy is saved by people: keeping fewer deletes backups, and its schedule may stop the app; read through resources_list and resources_get"
 		costWrites           = "expenses and budgets are entered by people (spec 030: MCP reads cost, it doesn't write it); read through resources_list and resources_get"
 	)
+	const (
+		setupKitNoModel  = "it needs the setup code and the recovery kit, which opens every Secret in the backups: neither passes through a model (spec 033)"
+		setupCodeNoModel = "it needs the setup code, which never passes through a model (spec 033); an assistant reads the state with setup_get"
+	)
 	e := map[string]Exclusion{
 		"/":                                      {CLI: catchAll, MCP: catchAll},
 		"POST /v1/authorization/roleDefinitions": {MCP: agentsNoAccess},
@@ -928,7 +933,20 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/platformbackup/backups":                     {MCP: platformBackupPerson},
 		"DELETE /v1/platformbackup/backups/{id}":              {MCP: platformBackupPerson},
 		"POST /v1/platform/restore/approvals/{id}/cancel":     {MCP: "only a person decides what runs after a restore (spec 038)"},
-		"POST /v1/platform/restore/resume":                    {MCP: "only a person reviews a restore and resumes (spec 038)"},
+		"GET /v1/setup/session": {
+			CLI: "the console's check of a typed setup code; the CLI sends the code with each setup call instead",
+			MCP: "the setup code never passes through a model (spec 033); an assistant reads the state with setup_get"},
+		"POST /v1/platform/restore/resume": {MCP: "only a person reviews a restore and resumes (spec 038)"},
+		// The CLI's setup commands send the code in place of a token (spec
+		// 033 plan decision 11); only setup_get is a tool.
+		"GET /v1/setup/options":       {MCP: setupCodeNoModel},
+		"POST /v1/setup/review":       {MCP: setupCodeNoModel},
+		"POST /v1/setup/confirm":      {MCP: setupCodeNoModel},
+		"GET /v1/setup/progress":      {MCP: setupCodeNoModel},
+		"POST /v1/setup/restore/look": {MCP: setupKitNoModel},
+		"POST /v1/setup/restore":      {MCP: setupKitNoModel},
+		"GET /v1/setup/restore":       {MCP: setupCodeNoModel},
+		"POST /v1/setup/finish":       {MCP: "an assistant reads setup (setup_get) and doesn't end it: a person finishes setting up, or it ends on its own after 24 h"},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
 	// calls them, a person doesn't. serendip mcp --investigate offers
