@@ -36,7 +36,7 @@ that). **Next: T002 and T004** on `serendip-t034`, then T005.
   test-only args (self-check on BIND), BIND in `t034-dns` (zone
   `t034.test`, TSIG in `D:\t034\t003\tsig.secret`), Pebble in
   `cert-manager`, the Issuer `serendip-acme` in `serendip-system`. The full
-  platform was installing through a `serendipd` built from this branch
+  platform is installed (setup state `installed`, 2026-12-24) through a `serendipd` built from this branch
   (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
   127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
   setup confirmed with default providers, no packages). If that
