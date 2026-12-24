@@ -161,6 +161,16 @@ secret scrubbed):
 - **Verify:** the ADR names every rejected option in the plan and cites
   the spikes' testdata.
 
+**Done as** (2026-12-24): `docs/decisions/0034-https-naming-and-certificates.md`.
+It names the plan's eight rejected options, plus three from the spikes and
+decisions (BackendTLSPolicy re-encryption, webhook DNS solvers, trusting
+both issuers for a while), and cites ten testdata files from T001–T004,
+each checked to exist. `docs/build-vs-adopt.md`: adopted cert-manager's
+ACME with DNS-01, sslip.io (optional), Gateway API TLS passthrough on
+kgateway, and Pebble with BIND (test-only); rejected Tailscale's
+certificates, external-dns, a DNS server for the LAN, HTTP-01 and webhook
+solvers. The plan's ADR section points at the file.
+
 ## T006: Core: types, interfaces, store
 
 - **Do:** `core/resource/https.go` (types, validation of the valid

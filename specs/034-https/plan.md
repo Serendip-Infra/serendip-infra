@@ -506,6 +506,13 @@ internet to reach the node); Tailscale certificates (no wildcard); writing
 DNS records (external-dns: another controller, and the operator's DNS);
 running a DNS server (constitution 10); a CLI flag to skip verification.
 
+**Written in T005** as `docs/decisions/0034-https-naming-and-certificates.md`,
+with T001–T004's findings and their testdata. It also records three
+rejections that came out of the spikes and decisions: Envoy
+re-encrypting to `serendipd` (BackendTLSPolicy, not needed after T001),
+cert-manager's webhook DNS solvers (decision 2), and trusting both issuers
+for a while (RP-306, T004).
+
 ## Risks (go to `risk-register.md` as they're confirmed)
 
 - **RP-301** The DNS token, ACME account key and uploaded keys are
