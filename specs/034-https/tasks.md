@@ -226,6 +226,61 @@ tests also with `-race`), `go vet` and `check-imports.sh` are clean, and
   (T003's real objects as fixtures) pass; deleting the package leaves
   `go build ./core/... ./api/...` working.
 
+**Done as** (2026-12-24): `go test -race ./providers/certificates/...` and
+`./cmd/serendipd` pass; with the package moved away, `go build ./core/...
+./api/...` passes; `check-imports.sh` is clean; `contract-guardian` passed
+with no blocking finding.
+- `providers/certificates/certmanager`: `provider.go` (`SecretRef`,
+  `CACertificate`, which decodes only `tls.crt`), `issuers.go` (the eight
+  built-in DNS-01 solvers, field names read from the installed Issuer CRD;
+  Cloudflare and RFC2136 marked tested), `certificates.go`, `material.go`
+  (the key pair and DNS credentials; only Secrets labelled
+  `serendip.dev/certificate-material` are replaced, removed or read for a
+  check), `dnscheck.go`, `VERSIONS.md`. Registered under
+  `reconcile.CapabilityCertificates` in `wiring.go`; the test-only
+  `SERENDIP_ACME_CA_FILE` gives the ACME Issuer Pebble's CA.
+- **Fixtures** (`testdata/`) are real objects from `serendip-t034`: T003's
+  issued console certificate and ACME Issuer, plus three made for T007 (a
+  pending challenge with its Order, an order the CA refused, an IP
+  certificate from the internal CA); keys replaced. T003's own testdata
+  held summaries only.
+- **Live** (`live_test.go`, `SERENDIP_CERTS_LIVE=1`): on `serendip-t034`
+  the rendered objects passed cert-manager's webhook, the agent channel's
+  certificate was issued for `192.168.65.254` and chains to
+  `CACertificate()`, a second apply kept the `resourceVersion`, the ACME
+  Issuer registered with Pebble, and a wrong directory came back as
+  `ErrRegisterACMEAccount`. The bed's `serendip-acme` Issuer was re-applied
+  afterwards and the test objects removed.
+- **Found:** a registered ACME Issuer keeps its account when only the
+  directory's path changes on the same host (staging → production changes
+  the host, so it's unaffected); a Challenge has no annotations, so its
+  Certificate is found through its Order's; cert-manager leaves a
+  Certificate's Secret behind; **the platform's Helm upgrade of cert-manager
+  dropped T003's test-only `extraArgs`** (RP-302).
+- **Decided:** the Cloudflare check reads only (the zone, as cert-manager
+  finds it, then its TXT records), so it can't tell a token that may only
+  read (RP-311). RP-301 and RP-302 are in the register.
+- From the reviews (`go-reviewer`, `contract-guardian`), fixed: failing to
+  list challenges, or an unreadable `tls.crt`, degrades the observation
+  (no reason; `SecretInvalid`) instead of failing it; challenges are listed
+  only for an ACME issue; a stale `Issuing` condition is ignored; a failed
+  `EnsureIssuer` leaves no platform issuer, so certificates aren't pointed
+  at the source being left; stored credentials are trimmed, as the check
+  trims them; `per_page=5` on the records list (the docs say 1 is allowed,
+  the review recalled 5). Tests inject API failures. Left as they are: the
+  apply on every pass (server-side apply stores nothing unchanged), errors
+  that start with a product's name (the repo's style; no staticcheck in CI).
+- **For T008:** the check's copy must not say the token can write
+  (RP-311); `CheckDNSCredentials` with no credentials checks the stored
+  ones; `DNSProviders()` gives the form's fields.
+- **For T009:** `EnsureIssuer` must run before the certificates on every
+  pass (the platform's issuer is held in memory); an observation's names
+  are the requested ones until the first issue.
+- **For T018:** don't rely on cert-manager's `extraArgs` (the platform
+  resets them); make `t034.test` resolve through the cluster's DNS (a
+  CoreDNS forward to BIND), and start `serendipd` with
+  `SERENDIP_ACME_CA_FILE=D:\t034\t007\pebble-ca.pem`.
+
 ## T008: API, RBAC, audit, the check [P]
 
 - **Do:** the routes in plan decision 13, the new actions in the

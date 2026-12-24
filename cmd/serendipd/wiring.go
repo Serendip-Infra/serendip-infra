@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -31,6 +32,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/application/openchoreo"
 	"github.com/serendip-infra/serendip-infra/providers/backup/restic"
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
+	"github.com/serendip-infra/serendip-infra/providers/certificates/certmanager"
 	computekube "github.com/serendip-infra/serendip-infra/providers/compute/kubernetes"
 	"github.com/serendip-infra/serendip-infra/providers/gateway/kgateway"
 	"github.com/serendip-infra/serendip-infra/providers/identity/oidc"
@@ -227,6 +229,14 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		}
 	}
 	gateway := kgateway.NewProvider(client, envOr("SERENDIP_GATEWAY_HOST", "localhost"), nodePort, openchoreo.GatewayProxyLabels())
+	// Spec 034: the Certificates capability. cert-manager comes with the
+	// application platform's setup (RP-302), so its calls fail until then,
+	// and the HTTPS reconciler retries them.
+	certificates, err := newCertificates(os.Getenv("SERENDIP_ACME_CA_FILE"), client)
+	if err != nil {
+		return nil, err
+	}
+	registry.Register(reconcile.CapabilityCertificates, certificates)
 	credentialsPath := envOr("SERENDIP_OPENBAO_CREDENTIALS_PATH", defaultOpenBaoCredentialsPath)
 
 	storage, secrets, platform, authn := &lazyStorage{}, &lazySecrets{}, &lazyPlatform{}, &lazyAuthenticator{}
@@ -818,6 +828,26 @@ func parseNodePort(raw string) (int32, error) {
 		return 0, fmt.Errorf("SERENDIP_GATEWAY_NODE_PORT=%q: must be a port in the NodePort range 30000-32767", raw)
 	}
 	return int32(n), nil
+}
+
+// newCertificates is the Certificates provider. caFile is
+// SERENDIP_ACME_CA_FILE, a test-only setting (spec 034's kind bed): the PEM
+// root of a test ACME CA (Pebble) that the ACME Issuer trusts. Unset for a
+// public CA.
+func newCertificates(caFile string, client *kubernetes.Client) (*certmanager.Provider, error) {
+	p := certmanager.NewProvider(client)
+	if caFile == "" {
+		return p, nil
+	}
+	caPEM, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("SERENDIP_ACME_CA_FILE: %w", err)
+	}
+	if !x509.NewCertPool().AppendCertsFromPEM(caPEM) {
+		return nil, fmt.Errorf("SERENDIP_ACME_CA_FILE=%q: no PEM certificate in it (test only; unset for a public ACME CA)", caFile)
+	}
+	log.Printf("serendipd: the ACME Issuer trusts the test CA in %s (SERENDIP_ACME_CA_FILE, test only)", caFile)
+	return p.WithACMECABundle(caPEM), nil
 }
 
 // parseCostRollupAfter reads SERENDIP_COST_ROLLUP_AFTER, a test-only

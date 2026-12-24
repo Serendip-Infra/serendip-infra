@@ -1,0 +1,43 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Certificate",
+  "metadata": {
+    "creationTimestamp": "2026-12-24T05:38:29Z",
+    "generation": 1,
+    "name": "t007-pending",
+    "namespace": "serendip-system",
+    "resourceVersion": "37868",
+    "uid": "5c86a7fe-cc2b-4e9a-b0cb-08bd8048ff1c"
+  },
+  "spec": {
+    "dnsNames": [
+      "pending.t034.test"
+    ],
+    "issuerRef": {
+      "kind": "Issuer",
+      "name": "t007-badkey"
+    },
+    "secretName": "t007-pending"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-24T05:38:29Z",
+        "message": "Issuing certificate as Secret does not exist",
+        "observedGeneration": 1,
+        "reason": "DoesNotExist",
+        "status": "False",
+        "type": "Ready"
+      },
+      {
+        "lastTransitionTime": "2026-12-24T05:38:29Z",
+        "message": "Issuing certificate as Secret does not exist",
+        "observedGeneration": 1,
+        "reason": "DoesNotExist",
+        "status": "True",
+        "type": "Issuing"
+      }
+    ],
+    "nextPrivateKeySecretName": "t007-pending-mcgln"
+  }
+}

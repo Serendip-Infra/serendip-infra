@@ -1,0 +1,37 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Certificate",
+  "metadata": {
+    "creationTimestamp": "2026-12-24T02:09:12Z",
+    "generation": 1,
+    "name": "serendip-console",
+    "namespace": "serendip-system",
+    "resourceVersion": "3106",
+    "uid": "59385e82-1b89-4533-98d1-d58d9c4c79d1"
+  },
+  "spec": {
+    "dnsNames": [
+      "t034.test"
+    ],
+    "issuerRef": {
+      "kind": "Issuer",
+      "name": "serendip-acme"
+    },
+    "secretName": "serendip-console"
+  },
+  "status": {
+    "conditions": [
+      {
+        "message": "Certificate is up to date and has not expired",
+        "observedGeneration": 1,
+        "reason": "Ready",
+        "status": "True",
+        "type": "Ready"
+      }
+    ],
+    "notAfter": "2027-03-24T02:14:47Z",
+    "notBefore": "2026-12-24T02:14:48Z",
+    "renewalTime": "2027-02-22T02:14:47Z",
+    "revision": 2
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "apiVersion": "acme.cert-manager.io/v1",
+      "kind": "Order",
+      "metadata": {
+        "annotations": {
+          "cert-manager.io/certificate-name": "serendip-console",
+          "cert-manager.io/certificate-revision": "2",
+          "cert-manager.io/private-key-secret-name": "serendip-console-vs9jz"
+        },
+        "creationTimestamp": "2026-12-24T02:11:40Z",
+        "generation": 1,
+        "name": "serendip-console-2-696621638",
+        "namespace": "serendip-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "cert-manager.io/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "CertificateRequest",
+            "name": "serendip-console-2",
+            "uid": "77e8e057-a1d2-436c-b2b9-b33969c585d1"
+          }
+        ],
+        "resourceVersion": "3097",
+        "uid": "c45e2672-d741-436e-8b51-c0eadd153e84"
+      },
+      "spec": {
+        "dnsNames": [
+          "t034.test"
+        ],
+        "issuerRef": {
+          "kind": "Issuer",
+          "name": "serendip-acme"
+        }
+      },
+      "status": {
+        "state": "valid"
+      }
+    },
+    {
+      "apiVersion": "acme.cert-manager.io/v1",
+      "kind": "Order",
+      "metadata": {
+        "annotations": {
+          "cert-manager.io/certificate-name": "serendip-wildcard",
+          "cert-manager.io/certificate-revision": "1",
+          "cert-manager.io/private-key-secret-name": "serendip-wildcard-rdd9z"
+        },
+        "creationTimestamp": "2026-12-24T02:09:29Z",
+        "generation": 1,
+        "name": "serendip-wildcard-1-3603849778",
+        "namespace": "serendip-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "cert-manager.io/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "CertificateRequest",
+            "name": "serendip-wildcard-1",
+            "uid": "c4960da8-8e49-4eac-8b97-65cfcf396461"
+          }
+        ],
+        "resourceVersion": "2427",
+        "uid": "e0b97b0d-3ada-48ff-aee2-cf1ad74ec76b"
+      },
+      "spec": {
+        "dnsNames": [
+          "*.t034.test"
+        ],
+        "issuerRef": {
+          "kind": "Issuer",
+          "name": "serendip-acme"
+        }
+      },
+      "status": {
+        "state": "valid"
+      }
+    },
+    {
+      "apiVersion": "acme.cert-manager.io/v1",
+      "kind": "Order",
+      "metadata": {
+        "annotations": {
+          "cert-manager.io/certificate-name": "t007-pending",
+          "cert-manager.io/certificate-revision": "1",
+          "cert-manager.io/private-key-secret-name": "t007-pending-mcgln"
+        },
+        "creationTimestamp": "2026-12-24T05:38:29Z",
+        "generation": 1,
+        "name": "t007-pending-1-3482696220",
+        "namespace": "serendip-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "cert-manager.io/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "CertificateRequest",
+            "name": "t007-pending-1",
+            "uid": "fc285d61-4509-440d-ae0f-9e9ccecbec7b"
+          }
+        ],
+        "resourceVersion": "37909",
+        "uid": "deb29928-da49-48b3-8560-8145fe3f003d"
+      },
+      "spec": {
+        "dnsNames": [
+          "pending.t034.test"
+        ],
+        "issuerRef": {
+          "kind": "Issuer",
+          "name": "t007-badkey"
+        }
+      },
+      "status": {
+        "state": "pending"
+      }
+    },
+    {
+      "apiVersion": "acme.cert-manager.io/v1",
+      "kind": "Order",
+      "metadata": {
+        "annotations": {
+          "cert-manager.io/certificate-name": "t007-refused",
+          "cert-manager.io/certificate-revision": "1",
+          "cert-manager.io/private-key-secret-name": "t007-refused-ntc2t"
+        },
+        "creationTimestamp": "2026-12-24T05:38:29Z",
+        "generation": 1,
+        "name": "t007-refused-1-539378640",
+        "namespace": "serendip-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "cert-manager.io/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "CertificateRequest",
+            "name": "t007-refused-1",
+            "uid": "64b41f0e-60fb-4669-a6e4-e7a5921e7ac8"
+          }
+        ],
+        "resourceVersion": "37900",
+        "uid": "e6372911-17f7-47be-bd60-5c6f8fd87854"
+      },
+      "spec": {
+        "dnsNames": [
+          "blocked-domain.example"
+        ],
+        "issuerRef": {
+          "kind": "Issuer",
+          "name": "serendip-acme"
+        }
+      },
+      "status": {
+        "failureTime": "2026-12-24T05:38:29Z",
+        "reason": "Failed to create Order: 400 urn:ietf:params:acme:error:rejectedIdentifier: Order included an identifier for which issuance is forbidden by policy: \"blocked-domain.example\"; subproblems:\n\turn:ietf:params:acme:error:rejectedIdentifier: [dns: blocked-domain.example] blocked-domain.example is a forbidden domain",
+        "state": "errored"
+      }
+    }
+  ],
+  "kind": "List",
+  "metadata": {
+    "resourceVersion": ""
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Issuer",
+  "metadata": {
+    "creationTimestamp": "2026-12-24T02:09:12Z",
+    "generation": 1,
+    "name": "serendip-acme",
+    "namespace": "serendip-system",
+    "resourceVersion": "2245",
+    "uid": "61c150c6-5e5c-48ec-a175-64c848595179"
+  },
+  "spec": {
+    "acme": {
+      "email": "t034@t034.test",
+      "privateKeySecretRef": {
+        "name": "serendip-acme-account"
+      },
+      "server": "https://pebble:14000/dir",
+      "solvers": [
+        {
+          "dns01": {
+            "rfc2136": {
+              "nameserver": "10.96.201.39:53",
+              "tsigAlgorithm": "HMACSHA256",
+              "tsigKeyName": "t034-key",
+              "tsigSecretSecretRef": {
+                "key": "tsig-secret",
+                "name": "serendip-acme-dns"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "status": {
+    "acme": {
+      "lastPrivateKeyHash": "2bD7RbzA5gZjeYk/ZL6PTlsHW6c0VhXmksXm8049MGI=",
+      "lastRegisteredEmail": "t034@t034.test",
+      "uri": "https://pebble:14000/my-account/17a3fab152a47124"
+    },
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-24T02:09:29Z",
+        "message": "The ACME account was registered with the ACME server",
+        "observedGeneration": 1,
+        "reason": "ACMEAccountRegistered",
+        "status": "True",
+        "type": "Ready"
+      }
+    ]
+  }
+}

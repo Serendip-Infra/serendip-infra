@@ -154,9 +154,10 @@ type DNSProviderInfo struct {
 type DNSValidator interface {
 	DNSProviders() []DNSProviderInfo
 	// CheckDNSCredentials checks that credentials can write records for
-	// domain through dns's provider, without issuing anything. nil is a
-	// pass; ErrDNSCheckUnsupported says it can't tell; any other error
-	// says what's wrong.
+	// domain through dns's provider, without issuing anything. With no
+	// credentials given, the stored ones in dns.CredentialsSecret are
+	// checked. nil is a pass; ErrDNSCheckUnsupported says it can't tell;
+	// any other error says what's wrong.
 	CheckDNSCredentials(ctx context.Context, dns resource.ACMEDNS, credentials map[string][]byte, domain string) error
 }
 

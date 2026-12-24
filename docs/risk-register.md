@@ -321,7 +321,10 @@ purpose), **Closed** (fixed).
 | RP-298 | Root or serendipd's user can set up a new install with the code's file | Security | Accepted | Spec 033 plan, T020, 2026-12-24 |
 | RP-299 | A restore through the wizard needs systemd, or a person, to start serendipd again | Availability | Accepted | Spec 033 plan, T020, 2026-12-24 |
 | RP-300 | The first administrator's name is set once, at ThunderID's first install | Behaviour | Accepted | Spec 033 plan, T020, 2026-12-24 |
+| RP-301 | The DNS token, ACME account key and uploaded keys are Secrets in `serendip-system` | Security | Accepted | Spec 034 plan, T007, 2026-12-24 |
+| RP-302 | The Certificates provider depends on the cert-manager that the application platform installs | Coupling | Accepted | Spec 034 plan, T007, 2026-12-24 |
 | RP-306 | Changing the identity issuer signs everyone out once | Behaviour | Accepted | Spec 034 plan, T004, 2026-12-24 |
+| RP-311 | The DNS check can't tell whether a Cloudflare token may write records | Behaviour | Accepted | Spec 034 T007, 2026-12-24 |
 
 ---
 
@@ -7310,6 +7313,43 @@ The text below is the T013 record.
 - **Revisit:** with Serendip-level user management, or if renaming the first
   administrator is asked for.
 
+## RP-301 — The DNS token, ACME account key and uploaded keys are Secrets in `serendip-system`
+
+- **Kind:** security. **Status:** Accepted, 2026-12-24 (spec 034 plan
+  decision 2; built in T007).
+- **What:** cert-manager reads its issuers' secrets from Kubernetes Secrets
+  beside the Issuer, so the Certificates provider keeps them there: the DNS
+  provider's credentials (`PutDNSCredentials`), the ACME account's key
+  (`serendip-acme-account`, made by cert-manager) and an uploaded key pair
+  (`PutKeyPair`, `serendip-imported`), next to the internal CA's key
+  (RP-208). Whoever can read Secrets in `serendip-system` can read them; with
+  the DNS token they can get certificates for the domain. The store keeps
+  only names, fingerprints and dates.
+- **What holds it:** the token is scoped to one zone and DNS edits ("Network
+  safety"); the provider only replaces, removes or reads for a check the
+  Secrets it labelled (`serendip.dev/certificate-material`), so a wrong name
+  can't overwrite or send out another Secret; API answers and audit diffs
+  show `"<set>"` (T008).
+- **Revisit:** with RP-208, if Secrets in `serendip-system` move behind the
+  Secrets capability (OpenBao) or the cluster's encryption changes.
+
+## RP-302 — The Certificates provider depends on the cert-manager that the application platform installs
+
+- **Kind:** coupling. **Status:** Accepted, 2026-12-24 (spec 034 plan
+  decision 6; seen in T007).
+- **What:** the provider installs nothing. cert-manager comes with the
+  application platform's setup, which also owns its Helm values: its upgrade
+  (Helm revision 6 on the kind bed) dropped values set by hand, T003's
+  test-only `extraArgs`. Until that setup has run, every call of the
+  provider answers an error; an upgrade of the platform's chart can move
+  cert-manager's version under it.
+- **Why accepted:** one cert-manager per cluster, already there and already
+  running OpenBao's certificate (spec 036); a second install would fight it.
+  `VERSIONS.md` lists what to re-check on an upgrade.
+- **Revisit:** when the application platform is optional or replaced, or
+  cert-manager's version moves: then the Certificates capability installs
+  it itself.
+
 ## RP-306 — Changing the identity issuer signs everyone out once
 
 - **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 plan
@@ -7330,3 +7370,18 @@ The text below is the T013 record.
   nothing but the sessions is lost.
 - **Revisit:** if issuer changes become routine (several domains, a
   domain per environment), then accept both issuers for a grace period.
+
+## RP-311 — The DNS check can't tell whether a Cloudflare token may write records
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 T007).
+- **What:** the check before anything is applied (plan decision 1) finds the
+  zone the way cert-manager does and lists its TXT records: that proves the
+  token is valid, sees the zone and can read its records. Cloudflare has no
+  call that shows a token its own permissions (that needs API Tokens Read),
+  so a token with DNS Read but not DNS Edit passes the check and fails at the
+  first issue, which shows as `RenewalFailed` with Cloudflare's reason.
+- **Why accepted:** proving write access means writing a record to the
+  operator's DNS from a check that promises to change nothing; the token the
+  docs ask for (the "Edit zone DNS" template) has both permissions.
+- **Revisit:** if people hit it, offer an explicit "test write" (a TXT
+  record under `_acme-challenge.D`, removed at once) the person asks for.

@@ -1,0 +1,66 @@
+{
+  "apiVersion": "v1",
+  "items": [
+    {
+      "apiVersion": "acme.cert-manager.io/v1",
+      "kind": "Challenge",
+      "metadata": {
+        "creationTimestamp": "2026-12-24T05:38:29Z",
+        "finalizers": [
+          "acme.cert-manager.io/finalizer"
+        ],
+        "generation": 1,
+        "name": "t007-pending-1-3482696220-1260876806",
+        "namespace": "serendip-system",
+        "ownerReferences": [
+          {
+            "apiVersion": "acme.cert-manager.io/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "Order",
+            "name": "t007-pending-1-3482696220",
+            "uid": "deb29928-da49-48b3-8560-8145fe3f003d"
+          }
+        ],
+        "resourceVersion": "37934",
+        "uid": "2f8ee16e-d5fe-433a-bd94-308fcaef2ddb"
+      },
+      "spec": {
+        "authorizationURL": "https://pebble:14000/authZ/7_qoBqxsda0vr9o-f6lytSh2DllIkN4mWTUIRIzAcCA",
+        "dnsName": "pending.t034.test",
+        "issuerRef": {
+          "kind": "Issuer",
+          "name": "t007-badkey"
+        },
+        "key": "UTaQmNUzbUmrXD_r8z7EYdqCoU3sqmNWQMp6le9NqXg",
+        "solver": {
+          "dns01": {
+            "rfc2136": {
+              "nameserver": "10.96.201.39:53",
+              "tsigAlgorithm": "HMACSHA256",
+              "tsigKeyName": "t034-key",
+              "tsigSecretSecretRef": {
+                "key": "tsig-secret",
+                "name": "t007-badkey-dns"
+              }
+            }
+          }
+        },
+        "token": "HXB4QAV8DGu6i5YOjQ2P63AlEzdfbx1NOGL0cDJC9G0",
+        "type": "DNS-01",
+        "url": "https://pebble:14000/chalZ/5wWc8bdrrpVp6F5ZFF93lsoBP43IRSfnxniP9QLPVr4",
+        "wildcard": false
+      },
+      "status": {
+        "presented": false,
+        "processing": true,
+        "reason": "When querying the SOA record for the domain '_acme-challenge.pending.t034.test.' using nameservers [10.96.0.10:53], rcode was expected to be 'NOERROR' or 'NXDOMAIN', but got 'SERVFAIL'",
+        "state": "pending"
+      }
+    }
+  ],
+  "kind": "List",
+  "metadata": {
+    "resourceVersion": ""
+  }
+}

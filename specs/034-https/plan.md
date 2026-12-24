@@ -498,7 +498,8 @@ become `https://<env>-<org>.D/<component>-<port>`.
   JSON).
 - `api/https_handler.go`, `api/certificates_handler.go`.
 - `providers/certificates/certmanager/`: `provider.go`, `issuers.go`,
-  `certificates.go`, `dnscheck.go`, `VERSIONS.md`.
+  `certificates.go`, `material.go` (added in T007), `dnscheck.go`,
+  `VERSIONS.md`.
 - `cmd/serendipd/https.go`: the TLS listener, the key-pair watcher,
   wiring.
 - `agent/client`: a pinned-CA transport; `api/agent_channel.go`: TLS,

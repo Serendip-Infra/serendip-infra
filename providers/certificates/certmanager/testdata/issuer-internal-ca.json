@@ -1,0 +1,29 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Issuer",
+  "metadata": {
+    "creationTimestamp": "2026-12-24T02:21:33Z",
+    "generation": 1,
+    "name": "serendip-internal-ca",
+    "namespace": "serendip-system",
+    "resourceVersion": "4101",
+    "uid": "1c4bd13b-bcdd-41d9-b59f-b0642dc38bc7"
+  },
+  "spec": {
+    "ca": {
+      "secretName": "serendip-internal-ca"
+    }
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-24T02:21:33Z",
+        "message": "Signing CA verified",
+        "observedGeneration": 1,
+        "reason": "KeyPairVerified",
+        "status": "True",
+        "type": "Ready"
+      }
+    ]
+  }
+}
