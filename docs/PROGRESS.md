@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 034: T001–T009 done; T010 next)
+Last updated: 2026-12-24 (spec 034: T001–T010 done; T011 next)
 
 ## Current phase
 
@@ -49,10 +49,20 @@ unfinished pass and every re-ensure, only reads the certificates between
 (RP-316); console listener, apps and identity are core interfaces, nil
 until T010–T012 (`NotSupported`); events logged once per change plus a new
 alert condition `certificateHealth`, since `core/event` carries only store
-events; plan decision 5 "As built in T009"). **Next: T010** (gateway
-listeners, apps over HTTPS): T009's "Done as" has notes for T010–T013 and
-T016 (answer within the engine's 10 s bound; wire `ConsoleBackend` and
-`Apps`).
+events; plan decision 5 "As built in T009"), and T010 (`6be4194`: kgateway's
+`EnsureHTTPS` (443 `https` `*.D` + `console` passthrough to a selector-less
+Service, 80 `from: Same` with a 301 redirect, LoadBalancer by default and
+ready only once it has an address) and `openchoreo.DataPlane`
+(`EnsureAppsHTTPS`, https URLs read first); core's `ConsoleBackend` is a
+lookup (`SERENDIP_CONSOLE_BACKEND_ADDR` or the Node with this machine's
+address); after a restart a serving shape waits for the reconciler
+(RP-318); each switch rolls every app and the proxy (RP-317); fields
+another manager owns survive an apply (RP-319); live on t034 and on a
+throwaway K3s; plan decisions 7 and 8 "As built in T010"). **Next: T011**
+(`serendipd`'s console over TLS): T010's "Done as" has notes for T011,
+T012, T016, T018 and T019 (HSTS on the console is `serendipd`'s, and
+identity's is on its route in T012; `SERENDIP_TLS_ADDR` is already parsed;
+add a risk entry for the TLS port being on the LAN).
 - **Before running a T009+ `serendipd` on `serendip-t034`:** with the
   setting at `localhost`, its first pass removes the ACME Issuer
   `serendip-acme` and T003's `serendip-wildcard` and `serendip-console`
@@ -61,7 +71,7 @@ T016 (answer within the engine's 10 s bound; wire `ConsoleBackend` and
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#629 (T001–T009) are
+- **Task issues** #621–#642 are linked to #75; #621–#630 (T001–T010) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
@@ -79,19 +89,38 @@ T016 (answer within the engine's 10 s bound; wire `ConsoleBackend` and
   platform is installed (setup state `installed`, 2026-12-24) through a `serendipd` built from this branch
   (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
   127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
-  setup confirmed with default providers, no packages). It runs as a
-  background task with `SERENDIP_REENSURE_INTERVAL=24h` too, so hand
-  changes survive; if it isn't running after a `/clear`, start it again
-  (from `D:\t034\state`) with `SERENDIP_KUBECONFIG`, `SERENDIP_DB_PATH` (as
-  above), `SERENDIP_ADDR=127.0.0.1:8098`, `SERENDIP_OPENBAO_CREDENTIALS_PATH=
+  setup confirmed with default providers, no packages). Since T010 the
+  bed runs T010's build, `D:\t034\serendipd-t010.exe`, as a background
+  task, logging to `D:\t034\state\serendipd.log`. If it isn't running
+  after a `/clear`, start it again (from `D:\t034\state`) with
+  `SERENDIP_KUBECONFIG`, `SERENDIP_DB_PATH` (as above),
+  `SERENDIP_ADDR=127.0.0.1:8098`, `SERENDIP_OPENBAO_CREDENTIALS_PATH=
   D:\t034\state\openbao.json`, `SERENDIP_GATEWAY_NODE_PORT=30080`,
-  `SERENDIP_REENSURE_INTERVAL=24h`. Scripted sign-in (no browser): the
-  helpers in `specs/034-https/testdata/t002-spike.py` and `t004-spike.py`.
-  **Left by the spikes:** the gateway's 443 (NodePort 30443) and an HTTPS
-  listener `*.t034.test` on T001's test wildcard, owned by field manager
-  `t034-spike` (each `serendipd` start resets GatewayParameters to port 80:
-  re-apply `t004-spike.py`'s `gateway_443`); the DataPlane and ThunderID
-  are back as `serendipd` made them.
+  `SERENDIP_REENSURE_INTERVAL=24h`, `SERENDIP_GATEWAY_SERVICE=NodePort`,
+  `SERENDIP_CONSOLE_BACKEND_ADDR=192.168.65.254` and
+  `SERENDIP_ACME_CA_FILE=D:\t034\t007\pebble-ca.pem`. Build T011's
+  binary next to it rather than over it.
+  - **The HTTPS setting is on** (`t034.test`, own domain, internal CA).
+    CertificatesReady is True; the console's step stops at NotSupported
+    until T011.
+  - The gateway and DataPlane are plain. T010's
+    `testdata/t010-live.py` drives them on and off by hand, and lists its
+    stages.
+  - Scripted sign-in (no browser): the helpers in
+    `specs/034-https/testdata/t002-spike.py`, `t004-spike.py`, and
+    `t010-live.py`'s `signin`. Port 80 closes to sign-in's route once the
+    gateway step runs with HTTPS on, until T012; then use `signin` before
+    `on`, or `signin-forwarded`.
+  - The spikes' field ownership (`t034-spike` on the Gateway and its
+    parameters, `kubectl-patch` on the DataPlane's http block) was
+    released in T010 (RP-319).
+  - T010's first pass at `localhost` removed T003's ACME Issuer and
+    certificates, as designed; restore them from
+    `D:\t034\t007\acme-issuer-restore.json` if a test needs them.
+  - cert-manager's controller restarts about hourly here (11 in 10 h):
+    its clockHealth liveness check fails when the Docker Desktop VM's
+    wall clock drifts more than 5 min from its monotonic clock. It's a
+    test-bed artifact; the L480's cert-manager has no such restarts.
 - **`serendip-t018` is stopped** while `serendip-t034`'s platform runs (the
   user, 2026-12-24: it was stopped for t034's memory, so it stays stopped
   until spec 034's kind work, T018, is done and t034 is deleted; it was
