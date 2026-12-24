@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"slices"
 	"strings"
@@ -152,7 +153,9 @@ func (h *setupHandler) facts(ctx context.Context) (setupFacts, error) {
 	var allocatable, largest int64
 	unknown := len(nodes) == 0
 	if err != nil {
-		f.machine.NodesError = "the machines can't be read: " + err.Error()
+		// The provider's error can name the API server: logged, not answered.
+		log.Printf("api: setup: read the machines: %v", err)
+		f.machine.NodesError = "the cluster didn't answer; serendipd's log has why"
 	}
 	for _, n := range nodes {
 		f.machine.Nodes = append(f.machine.Nodes, SetupNode{Name: n.Name, Ready: n.Ready, ControlPlane: n.ControlPlane,
@@ -267,6 +270,9 @@ func (h *setupHandler) capabilityOptions(ctx context.Context) ([]SetupCapability
 	var foundErr error
 	if h.sources.Found != nil {
 		found, foundErr = h.sources.Found(ctx)
+		if foundErr != nil {
+			log.Printf("api: setup: read what bootstrap chose: %v", foundErr)
+		}
 	} else {
 		foundErr = errors.New("it can't be read here")
 	}
@@ -284,7 +290,7 @@ func (h *setupHandler) capabilityOptions(ctx context.Context) ([]SetupCapability
 			o.Change = changeAtBootstrap
 			switch {
 			case foundErr != nil:
-				o.FoundError = foundErr.Error()
+				o.FoundError = "it couldn't be read; serendipd's log has why"
 			case found[o.Name] == "":
 				o.FoundError = "it couldn't be told"
 			default:

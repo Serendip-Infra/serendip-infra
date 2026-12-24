@@ -160,7 +160,10 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 			// The setup code (spec 033): its own scheme, so it's never taken
 			// for a token.
 			if code, ok := setupToken(r); ok {
-				if setup == nil || sessionID != "" {
+				// A live session and a setup code together are refused; a
+				// cookie whose session is gone (an earlier install at the
+				// same address) is ignored, since the browser can't drop it.
+				if setup == nil || (sessionID != "" && console.Sessions.lookup(sessionID) != nil) {
 					WriteProblem(w, http.StatusUnauthorized, "unauthorized", "missing or invalid setup code", reqID)
 					return
 				}

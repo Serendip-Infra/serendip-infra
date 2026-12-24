@@ -34,6 +34,18 @@ func TestDecideSetup(t *testing.T) {
 	yes := func(context.Context) (bool, error) { return true, nil }
 	no := func(context.Context) (bool, error) { return false, nil }
 	broken := func(context.Context) (bool, error) { return false, errors.New("connection refused") }
+	// late answers only on its third read: an API server still starting.
+	late := func() clusterHasAdmin {
+		n := 0
+		return func(context.Context) (bool, error) {
+			if n++; n < 3 {
+				return false, errors.New("connection refused")
+			}
+			return false, nil
+		}
+	}
+	defer func(after time.Duration) { adminAskAfter = after }(adminAskAfter)
+	adminAskAfter = time.Millisecond
 	tests := []struct {
 		name        string
 		project     bool
@@ -46,6 +58,7 @@ func TestDecideSetup(t *testing.T) {
 		{"a store with a Project, the cluster unreachable", true, broken, resource.SetupDone, true},
 		{"an empty store on a cluster with the administrator", false, yes, resource.SetupDone, true},
 		{"an empty store, the cluster unreachable", false, broken, "", false},
+		{"an empty store, the cluster answering on its third read", false, late(), resource.SetupNotSetUp, false},
 		{"an empty store, no cluster", false, nil, "", false},
 	}
 	for _, tt := range tests {

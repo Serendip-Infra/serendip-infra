@@ -373,3 +373,42 @@ func TestRestoreAtStart(t *testing.T) {
 		})
 	}
 }
+
+// A restore stopped between moving the old store aside and the restored one
+// in leaves no store: serendipd refuses to start rather than make an empty
+// one there; with a store in place, or no restore, it starts.
+func TestCheckNoStoreMidMove(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "serendipd.db")
+	if err := checkNoStoreMidMove(dbPath); err != nil {
+		t.Fatalf("no journal, no store: %v", err)
+	}
+	r := &restorer{dbPath: dbPath}
+	j := &restoreJournal{Backup: "b1", Install: "i1", StartedAt: time.Now().UTC()}
+	if err := r.saveJournal(j); err != nil {
+		t.Fatal(err)
+	}
+	err := checkNoStoreMidMove(dbPath)
+	if err == nil || !strings.Contains(err.Error(), "serendipd restore") || !strings.Contains(err.Error(), "b1") {
+		t.Fatalf("an unfinished restore with no store: %v", err)
+	}
+	if _, statErr := os.Stat(dbPath); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("a store was made: %v", statErr)
+	}
+	if err := os.WriteFile(dbPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkNoStoreMidMove(dbPath); err != nil {
+		t.Fatalf("a store in place: %v", err)
+	}
+	if err := os.Remove(dbPath); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC()
+	j.FinishedAt = &at
+	if err := r.saveJournal(j); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkNoStoreMidMove(dbPath); err != nil {
+		t.Fatalf("a finished restore: %v", err)
+	}
+}

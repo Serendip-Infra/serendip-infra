@@ -152,7 +152,9 @@ the interface (console, CLI, API).
   (code) runs the same checks, then writes the admin Secret, the registry
   defaults, the package instances (through the packages store, as `PUT
   /v1/packages/{name}` does), `choices`, and the state `installing`, and opens
-  the gate. All of it is audited.
+  the gate. All of it is audited. (The Secret's write from the handler is a
+  bounded exception to constitution 3, written down at the close: ADR 0033,
+  Amendment 1.)
 - `GET /v1/setup` while installing (public): the state and each required
   capability's readiness, plus the ticked packages' phases, as reason codes.
   Failures show the existing readiness reason and message (criterion 11):

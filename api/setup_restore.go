@@ -222,7 +222,10 @@ func (h *setupHandler) restoreStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// One start at a time against confirm and finish: each sees the
-	// other's state.
+	// other's state, since each sets the view (Saved) before unlocking.
+	// The restore's own later moves (restoring back to notSetUp) run
+	// outside h.mu, safely: they're versioned saves, and confirm needs
+	// notSetUp.
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if !h.restoreReady(w, r) {
@@ -259,6 +262,9 @@ func (h *setupHandler) restoreFailed(w http.ResponseWriter, r *http.Request, err
 	default:
 		reqID := audit.RequestIDFrom(r.Context())
 		log.Printf("api: setup restore (request %s): %v", reqID, err)
-		WriteProblem(w, http.StatusBadGateway, "restore failed", err.Error(), reqID)
+		// The error can name the cluster's address or a path: the log has
+		// it, the answer doesn't (a 5xx never carries internal text).
+		WriteProblem(w, http.StatusBadGateway, "restore failed",
+			"the restore couldn't go on; serendipd's log has why, under this request's ID", reqID)
 	}
 }

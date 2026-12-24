@@ -47,9 +47,7 @@ func decideSetup(ctx context.Context, db *sql.DB, hasAdmin clusterHasAdmin) (*re
 			log.Print("serendipd: setup: no cluster configured, so whether this install was set up can't be told; nothing is held back")
 			return nil, nil
 		}
-		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		found, err := hasAdmin(cctx)
-		cancel()
+		found, err := askAdmin(ctx, hasAdmin)
 		if err != nil {
 			log.Printf("serendipd: setup: can't tell whether this install was set up, the cluster can't be read (%v); nothing is held back, the next start decides", err)
 			return nil, nil
@@ -70,6 +68,39 @@ func decideSetup(ctx context.Context, db *sql.DB, hasAdmin clusterHasAdmin) (*re
 		log.Printf("serendipd: setup: this install was set up before setup was recorded (%s)", reason)
 	}
 	return &saved, nil
+}
+
+// adminAsks bounds askAdmin: how many reads, and the wait after a failed one.
+var (
+	adminAsks     = 4
+	adminAskAfter = 10 * time.Second
+)
+
+// askAdmin asks the cluster whether it holds the sign-in administrator,
+// again after a failure, for about a minute in all: an API server still
+// starting beside serendipd (a boot) mustn't let a new install skip setup
+// (RP-288). It answers the last error if no read succeeds.
+func askAdmin(ctx context.Context, hasAdmin clusterHasAdmin) (bool, error) {
+	var err error
+	for i := 0; i < adminAsks; i++ {
+		if i > 0 {
+			t := time.NewTimer(adminAskAfter)
+			select {
+			case <-ctx.Done():
+				t.Stop()
+				return false, ctx.Err()
+			case <-t.C:
+			}
+		}
+		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		var found bool
+		found, err = hasAdmin(cctx)
+		cancel()
+		if err == nil {
+			return found, nil
+		}
+	}
+	return false, err
 }
 
 // installHeld says why the store already holds an install, or "" if it
@@ -107,9 +138,15 @@ type setupView struct {
 	s  *resource.Setup
 }
 
+// set keeps s unless the view already holds a later version: two writers
+// (a person's finish, serendipd's move to installed) each set what they
+// saved, in either order.
 func (v *setupView) set(s *resource.Setup) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if s != nil && v.s != nil && s.Version < v.s.Version {
+		return
+	}
 	v.s = s
 }
 
@@ -189,6 +226,10 @@ func ensureSetupCode(ctx context.Context, db *sql.DB, s *resource.Setup, path st
 		return nil, "", fmt.Errorf("setup: record the setup code: %w", err)
 	}
 	tmp := path + ".tmp"
+	// A leftover temp file would keep its own mode: start from none.
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, "", fmt.Errorf("setup: write the setup code: %w", err)
+	}
 	if err := os.WriteFile(tmp, []byte(code+"\n"), 0o600); err != nil {
 		return nil, "", fmt.Errorf("setup: write the setup code: %w", err)
 	}
@@ -214,6 +255,36 @@ func removeSetupCode(path string) {
 	}
 }
 
+// storeJobs runs the setup goroutines that write the store (markInstalled,
+// finishLater), so shutdown can wait for them before the store closes. Once
+// wait has begun, go starts nothing more.
+type storeJobs struct {
+	mu     sync.Mutex
+	closed bool
+	wg     sync.WaitGroup
+}
+
+func (j *storeJobs) goRun(f func()) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.closed {
+		return
+	}
+	j.wg.Add(1)
+	go func() {
+		defer j.wg.Done()
+		f()
+	}()
+}
+
+// wait waits for the jobs started; they end with serendipd's context.
+func (j *storeJobs) wait() {
+	j.mu.Lock()
+	j.closed = true
+	j.mu.Unlock()
+	j.wg.Wait()
+}
+
 // installedRetry is how long markInstalled waits after a failed write.
 var installedRetry = 5 * time.Second
 
@@ -229,10 +300,12 @@ func markInstalled(ctx context.Context, db *sql.DB, view *setupView, codePath st
 			return
 		}
 		log.Printf("serendipd: setup: record that the install is done (retrying in %s): %v", installedRetry, err)
+		t := time.NewTimer(installedRetry)
 		select {
 		case <-ctx.Done():
+			t.Stop()
 			return
-		case <-time.After(installedRetry):
+		case <-t.C:
 		}
 	}
 }

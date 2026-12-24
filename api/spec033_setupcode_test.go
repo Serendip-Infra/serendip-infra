@@ -140,3 +140,22 @@ func TestSpec033_SetupCodeLockout(t *testing.T) {
 		t.Errorf("audit rows after 20 more tries while locked = %d (%v), want 5", n, err)
 	}
 }
+
+// Spec 033 T021 (/code-review): once the code no longer works, calls with a
+// code or none are bounded the same way: five rows, then a lock.
+func TestSpec033_SetupCodeAfterSetupIsBounded(t *testing.T) {
+	w := newSetupWorld(t)
+	w.state.Store(resource.SetupInstalled)
+	w.hash.Store("")
+	for i := 0; i < 50; i++ {
+		code := testSetupCode
+		if i%2 == 1 {
+			code = ""
+		}
+		w.withCode(code, http.MethodGet, "/v1/setup/options")
+	}
+	var n int
+	if err := w.db.QueryRow(`SELECT count(*) FROM audit_log WHERE kind = 'Setup'`).Scan(&n); err != nil || n != 5 {
+		t.Errorf("audit rows after 50 calls with a dead code = %d (%v), want 5", n, err)
+	}
+}

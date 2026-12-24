@@ -102,6 +102,9 @@
     cookie with its CSRF header (`stateHandler`), where a Reader at "/" also
     gets the record. Never put the record, the code's hash or a backend's
     message in the public answer.
+    `setup_confirm.go`'s `SetFirstAdmin` is a bounded exception to
+    constitution 3 (ADR 0033, Amendment 1): the only provider call in the
+    setup handlers, before the gate opens. Don't add others.
   - Unsilencing and similar undo actions are POSTs, never DELETE routes:
     every DELETE is a delete with an Approval.
   - Agents (spec 018): `core/policy` denies them access management and

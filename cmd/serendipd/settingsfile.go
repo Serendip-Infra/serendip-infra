@@ -83,6 +83,10 @@ func mergeSettings(current []byte, backup map[string]string, header string) []by
 		}
 		value := backup[name]
 		switch {
+		case !validSettingName(name):
+			// A name that isn't one could add a line of its own: left out,
+			// and not repeated here.
+			added.WriteString("# a setting with a name that can't be one is left out\n")
 		case strings.ContainsAny(value, "\r\n"):
 			fmt.Fprintf(&added, "# %s spans lines in the backup, and is left out\n", name)
 		case machineSetting(name):
@@ -125,4 +129,21 @@ func mergeSettingsFile(path string, backup map[string]string, header string) (ke
 		return keptAs, err
 	}
 	return keptAs, nil
+}
+
+// validSettingName reports whether name can be an environment file's name:
+// [A-Za-z_][A-Za-z0-9_]*.
+func validSettingName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i, r := range name {
+		switch {
+		case r == '_', r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z':
+		case i > 0 && r >= '0' && r <= '9':
+		default:
+			return false
+		}
+	}
+	return true
 }

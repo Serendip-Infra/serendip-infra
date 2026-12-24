@@ -111,6 +111,12 @@ func run() error {
 	defer unlock()
 	// A restore cut short no longer stops serendipd while the install waits
 	// for setup (spec 033): restoreAtStart, below, makes it restoring.
+	// Except when it stopped inside the store's move, with no store in place:
+	// opening would make an empty one there, which the move's journal doesn't
+	// know. Only the command finishes that (as before spec 033).
+	if err := checkNoStoreMidMove(dbPath); err != nil {
+		return err
+	}
 
 	db, err := sqlite.Open(ctx, dbPath)
 	if err != nil {
@@ -208,9 +214,15 @@ func run() error {
 	}
 	setup := &setupView{}
 	setup.set(setupState)
+	// Setup's own goroutines write the store: shutdown waits for them.
+	setupJobs := &storeJobs{}
+	defer func() {
+		stop() // they end with ctx, on every way out of run
+		setupJobs.wait()
+	}()
 	// Setup is done on its own 24 h after it's installed, if nobody finishes.
 	if setupState != nil && setupState.State != resource.SetupDone {
-		go finishLater(ctx, db, setup, time.Now)
+		setupJobs.goRun(func() { finishLater(ctx, db, setup, time.Now) })
 	}
 	// The chosen administrator's name, for an install confirmed before this
 	// start: the identity setup, its sign-in and the directory use it.
@@ -455,7 +467,8 @@ func run() error {
 		// The cost collector (spec 030) writes the cost tables.
 		alertsDone = bothDone(alertsDone, held(ctx, running, func() { kube.costs.Run(ctx) }))
 		// Setup goroutines touch only the cluster API and the registry,
-		// never the store, so shutdown doesn't wait for them. The platform
+		// never the store, so shutdown doesn't wait for them; the move to
+		// installed, which writes the store, runs in setupJobs. The platform
 		// services start while paused, but not the networking loop, which
 		// acts on apps' traffic; it still closes network.done when ctx ends.
 		if networking := kube.plan.networking; networking != nil {
@@ -470,7 +483,9 @@ func run() error {
 		startPlatform := func() {
 			t := newTracker(registry, setupBackoff, platformCaps...)
 			// Spec 033: an install being set up is installed once all are ready.
-			t.onAllReady = func() { markInstalled(ctx, db, setup, setupCodePath(dbPath), time.Now) }
+			t.onAllReady = func() {
+				setupJobs.goRun(func() { markInstalled(ctx, db, setup, setupCodePath(dbPath), time.Now) })
+			}
 			kube.plan.start(ctx, t)
 		}
 		if setupGate.Shut() {

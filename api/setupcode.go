@@ -106,7 +106,13 @@ func (s *setupCodes) check(code string) (actor string, status int, reason string
 	}
 	want := s.access.CodeHash()
 	if want == "" {
-		return "", http.StatusUnauthorized, "deny: the setup code no longer works", 0
+		// Counted like a wrong code, so its rows are bounded the same way
+		// after setup as before it (RP-289).
+		reason = "deny: the setup code no longer works"
+		if locked := s.countWrong(now); locked > 0 {
+			reason += fmt.Sprintf("; setup locked for %v", locked)
+		}
+		return "", http.StatusUnauthorized, reason, 0
 	}
 	got := SetupCodeHash(code)
 	if code != "" && subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1 {

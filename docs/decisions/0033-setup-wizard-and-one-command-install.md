@@ -114,6 +114,37 @@ paused, as after `serendipd restore`.
 - A restore through the wizard depends on the service manager (or a person)
   to start `serendipd` again (RP-299).
 
+## Amendment 1 (2026-12-24, spec 033 T021): two bounded exceptions, written down
+
+`contract-guardian`'s close-of-spec review asked for both to be explicit.
+
+**The first administrator's password is written from the confirm handler**
+(constitution 3). `POST /v1/setup/confirm` calls `identity.FirstAdmin.SetFirstAdmin`
+in the request, which writes the password Secret in the cluster, then records
+the confirm in one store transaction. This is the same shape as
+`SecretHandler.WriteValue`'s exception (`secrets.md`, "A deliberate, bounded
+exception to constitution rule 3"): a password has no desired state that
+Serendip may keep. Putting it in the store for a reconciler to write later
+would keep a plaintext password in SQLite and in every platform backup, which
+is worse than the side channel. The bounds:
+
+- It's the only provider call in the setup handlers, made only while the
+  state is `notSetUp`, and only before the gate opens, so nothing installs
+  from it before the confirm is recorded. `SetFirstAdmin` refuses once the
+  identity provider is installed (`ErrFirstAdminExists`). The restore's
+  routes start spec 038's restorer, which is under ADR 0032's own
+  constitution 3 exception, not this one.
+- The confirm's audit row names the username and whether the password was
+  chosen or generated, never the password. If the transaction fails after the
+  write, the Secret holds a password nothing has used, and the next confirm
+  replaces it (RP-291).
+- Another handler doesn't get this by precedent: it must make its own case.
+
+**Setup is a record, not a resource** (constitution 3's conditions). The setup
+state is one row with a state machine (`core/resource/setup.go`), with no
+status subresource. Progress is reported per required capability and package
+as their own Ready conditions (reason and message), which are resources'.
+
 ## Revisit
 
 - At v1 GA: versioned, signed releases, and upgrades through the script.

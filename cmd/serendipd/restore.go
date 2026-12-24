@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -100,6 +101,21 @@ func checkNoUnfinishedRestore(dbPath string) error {
 		return fmt.Errorf("a restore of platform backup %s is unfinished (%s): run \"serendipd restore --kit <file>\" again to finish it", j.Backup, journalPath(dbPath))
 	}
 	return nil
+}
+
+// checkNoStoreMidMove refuses to start when a restore is unfinished and no
+// store is at dbPath: the restore stopped between moving the old store aside
+// and the restored one in. Opening would make a new, empty store there.
+func checkNoStoreMidMove(dbPath string) error {
+	if fileExists(dbPath) {
+		return nil
+	}
+	j, err := readJournal(dbPath)
+	if err != nil || j == nil || j.FinishedAt != nil {
+		return err
+	}
+	return fmt.Errorf("a restore of platform backup %s stopped while moving the store into place, so there's no store at %s: "+
+		"stop serendipd and run \"serendipd restore --kit <file>\" to finish it (%s)", j.Backup, dbPath, journalPath(dbPath))
 }
 
 // restoreVault is what a restore asks of the backup capability.
@@ -1021,7 +1037,11 @@ func (r *restorer) saveJournal(j *restoreJournal) error {
 // run at a time.
 func writeFileSynced(path string, data []byte, mode os.FileMode) error {
 	tmp := path + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	// A leftover temp file would keep its own mode: start from none.
+	if err := os.Remove(tmp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}

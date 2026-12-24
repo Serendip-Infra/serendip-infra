@@ -120,7 +120,8 @@ func (h *setupHandler) confirm(w http.ResponseWriter, r *http.Request) {
 	// installed, and nothing installs it until the gate opens below.
 	if err := h.firstAdmin.SetFirstAdmin(ctx, rv.Choices.AdminUsername, password); err != nil {
 		if errors.Is(err, identity.ErrFirstAdminExists) {
-			conflict(w, r, "the sign-in service is already installed with its administrator: this install can't be set up afresh")
+			conflict(w, r, "the sign-in service is already installed with its administrator, so this install can't be set up afresh: "+
+				"a fresh setup needs a new cluster (uninstall and install again, operations.md \"Installing\")")
 			return
 		}
 		log.Printf("api: setup: store the first administrator (request %s): %v", reqID, err)

@@ -308,11 +308,15 @@ func TestSpec033_Review(t *testing.T) {
 	if ru.OK || len(ru.Failures) != 1 || ru.Failures[0].Field != "providers.networking" {
 		t.Errorf("naming an unknown network: %+v", ru)
 	}
-	// A machine whose memory can't be read: named, and nothing fits.
+	// A machine whose memory can't be read: named, and nothing fits. The
+	// provider's error is logged, never answered (it can name the API server).
 	w0 := newSetupWorld(t, api.WithSetupSources(api.SetupSources{
-		Nodes: func(context.Context) ([]reconcile.ClusterNode, error) { return nil, errors.New("cluster down") }}))
+		Nodes: func(context.Context) ([]reconcile.ClusterNode, error) {
+			return nil, errors.New("dial tcp 10.0.0.9:6443: refused")
+		}}))
 	r0 := decodeAs[api.SetupReview](t, w0.setupCall(http.MethodPost, "/v1/setup/review", map[string]any{"admin": map[string]any{"generate": true}}))
-	if r0.OK || len(r0.Failures) == 0 || r0.Failures[0].Field != "machine" || !strings.Contains(r0.Failures[0].Reason, "cluster down") {
+	if r0.OK || len(r0.Failures) == 0 || r0.Failures[0].Field != "machine" || !strings.Contains(r0.Failures[0].Reason, "didn't answer") ||
+		strings.Contains(r0.Failures[0].Reason, "10.0.0.9") {
 		t.Errorf("unread machine: %+v", r0)
 	}
 }

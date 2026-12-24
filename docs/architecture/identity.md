@@ -274,7 +274,9 @@ keeps `admin`.
   Secrets Officer assignments (`authorization.md`, "Bootstrap, lockout and
   recovery") and spec 038's restore don't depend on the name.
 - **Confirm** writes the password before the platform installs, and its
-  audit row holds no password. A generated password is shown once.
+  audit row holds no password. A generated password is shown once. The
+  write is made from the request, a bounded exception to constitution 3
+  like a Secret's value (ADR 0033, Amendment 1).
   If confirm then fails, the stored one stays until the next confirm
   (RP-291).
 

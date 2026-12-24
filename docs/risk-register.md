@@ -7057,6 +7057,10 @@ The text below is the T013 record.
 - **Revisit:** if a new install is seen to skip setup this way in practice;
   then hold back only when the binary was installed by `install.sh` (its
   marker file).
+- **Update, 2026-12-24 (T021, `go-reviewer`):** a first read that fails is
+  tried again, four reads 10 s apart (about 70 s at most), before the start
+  goes ahead undecided, so an API server still starting at boot no longer
+  skips setup (`askAdmin`, `TestDecideSetup`).
 
 ## RP-289 — Anyone who can reach a new install can keep its setup locked
 
@@ -7119,6 +7123,12 @@ The text below is the T013 record.
   it.
 - **Revisit:** if a reason ever carries backend text, or the progress is
   shown after `installed`.
+- **Also (T021, `go-reviewer`):** each public `GET /v1/setup` while installing
+  lists the capabilities and packages from the store, with no rate limit
+  beyond the API's hardening. Accepted for the same window, and because
+  `serendipd` listens on 127.0.0.1 by default (RP-294). The setup answers
+  no longer carry a provider's error text (the machines, what bootstrap
+  chose, a restore's 502): it's logged instead.
 
 ## RP-292 — The wizard's restore moves the store under a running serendipd
 
@@ -7146,6 +7156,13 @@ The text below is the T013 record.
   today.
 - **Revisit:** if a restored store ever keeps a WAL file, if serendipd runs on
   Windows, or when install.sh (T016) lays out `/etc/serendip`.
+- **Also (T021, `go-reviewer`):** between the move and the exit (a few
+  seconds of shutdown), the API still answers the setup routes and readiness
+  (the gate is shut), and an audit row written then (a refused call) lands in
+  the store moved aside, which is kept but not read again. A SIGTERM during
+  the restore's steps isn't waited for: the journal makes it go on, given
+  the kit again (criterion 14). A backup's setting whose name can't be one
+  is left out of the settings file, so it can't add a line.
 
 ## RP-293 — The console keeps the setup code in sessionStorage
 
