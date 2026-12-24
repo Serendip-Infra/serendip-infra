@@ -25,12 +25,12 @@ passthrough for `D` and an HTTPS `*.D` share 443 on kgateway 2.4.6; curl's
 RFC2136 on Pebble + BIND; a wrong DNS token never fails a Certificate, it
 stays Issuing with a pending Challenge's reason, so plan decision 5 reads
 that). **Next: T002 and T004** on `serendip-t034`, then T005.
-- **Task issues:** `bash /d/t034/gh/run.sh` (resumable from `state.json`,
-  one write per 65 s, log `run.log`) opens #621–#642 and links them to #75,
-  then writes the epic's body. If `run.log` doesn't end in `DONE`, run it
-  again. **After it's DONE:** close #621 (T001) and #623 (T003) with
-  `D:\t034\gh\close_task.sh <issue> "<msg>"` (closes and ticks the epic),
-  one at a time; never while `run.sh` runs.
+- **Task issues** #621–#642 are open and linked to #75 (the run finished
+  2026-12-24); #621 (T001) and #623 (T003) are closed and ticked. Close
+  each next task with `D:\t034\gh\close_task.sh <issue> "Done in <sha> on
+  spec-034."` (closes, then ticks epic #75; paced), one at a time.
+- **Spec 039, the pre-GA tightening** (epic #643, "v1 GA"): planned after
+  035; its list is `docs/hardening-backlog.md`.
 - **`serendip-t034`** (kind, throwaway, host 80/443 → node 30080/30443;
   kubeconfig `D:\t034\state\kubeconfig`): cert-manager 1.21.2 with
   test-only args (self-check on BIND), BIND in `t034-dns` (zone
@@ -191,7 +191,7 @@ The L480 has the startup sweep since T018.
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Storage (#73), 038 Serendip's own
 backup (#576), **033 Setup wizard (#74)**, 034 HTTPS (#75), 035 Hardening and console gaps (#76),
-then **039 Pre-GA tightening** (the user, 2026-12-24: a separate spec
+then **039 Pre-GA tightening (#643)** (the user, 2026-12-24: a separate spec
 after 035; its list is `docs/hardening-backlog.md`).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.

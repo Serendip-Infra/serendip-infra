@@ -1,7 +1,7 @@
 # Hardening backlog (best-practices review, 2026-12-24)
 
 Status: **the list of what needs fixing before v1 GA.** It becomes **spec
-039, the pre-GA tightening**, a separate spec after spec 035 (Hardening
+039, the pre-GA tightening** (epic #643), a separate spec after spec 035 (Hardening
 and console gaps). Spec 035's scope doesn't change (the user,
 2026-12-24). When 039 starts, these items feed its spec → plan → tasks as
 usual. Anything left out of 039 goes to the risk register with its
@@ -96,6 +96,7 @@ All in `.github/workflows/ci.yml` unless noted.
 | P9 | **Backoff without jitter:** the engine goes 2→8 s, the agent polls a fixed 30 s, and its report retries double (`engine.go:286-310`, `agent/run/loop.go:443-481`) | Add jitter, so a node pool's agents don't poll in step |
 | P10 | **HTTP shuts down last** (`main.go:531`), so writes after the engine stops wait for the next start's resync | Stop taking requests first |
 | P11 | **serendipd has no request log or levels** (`log.Printf`), no `/metrics` and no tracing | Belongs to the open "Serendip's own logging" item: `slog` plus a request log (method, path, status, duration, request ID), then opt-in metrics on loopback |
+| P12 | **Loading is the text "Loading X…"** (`States.tsx:34-39`), so a table's space jumps when the data arrives | A static skeleton (rows in the table's shape) in `LoadingState`, with no shimmer, so it keeps `ui/DESIGN.md`'s rule that only the spinner moves |
 
 ## 6. Later, on a trigger
 
@@ -152,6 +153,10 @@ All in `.github/workflows/ci.yml` unless noted.
 - **Password hashing, bcrypt's 72 bytes, reset links, MFA:** serendipd
   stores no passwords. Thunder owns them (S10 checks its settings).
 - **SAML, GraphQL alias brute force, card data:** not used.
-- **Motion and marketing effects:** an admin console favours speed. Of
-  the UX rules, keep "the more used, the less animated" and the 400 ms
-  target.
+- **Motion, transitions and marketing effects:** `ui/DESIGN.md` already
+  decides this: the console is "an operator's tool", and its only motion
+  is the progress spinner, with none under `prefers-reduced-motion`. Of the
+  UX rules, the 400 ms target applies (P2, P12). There are no modals, so
+  "stage the focus" has nothing to apply to. Fitts's and Hick's laws need
+  a look at the screens themselves, not the code: a candidate for spec
+  035's console gaps.
