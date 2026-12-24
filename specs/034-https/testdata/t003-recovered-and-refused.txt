@@ -1,0 +1,10 @@
+== the console's renewal, 120 s after the right key is back
+{'notBefore': '2026-12-24T02:14:48Z', 'notAfter': '2027-03-24T02:14:47Z', 'renewalTime': '2027-02-22T02:14:47Z', 'revision': 2, 'lastFailureTime': None}
+    Ready True Ready
+== an order the CA refuses (Pebble's blocklist)
+{'revision': None, 'lastFailureTime': '2026-12-24T02:13:37Z', 'failedIssuanceAttempts': 1, 'notAfter': None}
+    Issuing False Failed | The certificate request has failed to complete and will be retried: Failed to wait for order resource "t003-refused-1-539378640" to become ready: order is in "errored" state: Failed to create Order: 400 urn:ietf:params:acme:error:rejectedId
+    Ready False DoesNotExist | Issuing certificate as Secret does not exist
+   CR t003-refused-1 Approved True cert-manager.io | Certificate request has been approved by cert-manager.io
+   CR t003-refused-1 Ready False Failed | Failed to wait for order resource "t003-refused-1-539378640" to become ready: order is in "errored" state: Failed to create Order: 400 urn:ietf:params:acme:error:rejectedIdentifier: Order included an identifier for which issuance is forbidd
+   CR failureTime 2026-12-24T02:13:37Z

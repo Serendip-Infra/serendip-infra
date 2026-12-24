@@ -1,0 +1,19 @@
+== after a renewal with a wrong TSIG key (100 s)
+certificate {'notAfter': '2027-03-24T02:11:22Z', 'renewalTime': '2027-02-22T02:11:22Z', 'revision': 1, 'lastFailureTime': None, 'failedIssuanceAttempts': None}
+    Ready True Ready | Certificate is up to date and has not expired
+    Issuing True ManuallyTriggered | Certificate re-issuance manually triggered
+certificaterequest serendip-console-2 state=None reason=
+    Approved True cert-manager.io | Certificate request has been approved by cert-manager.io
+    Ready False Pending | Waiting on certificate issuance from order serendip-system/serendip-console-2-696621638: "pending"
+certificaterequest serendip-wildcard-1 state=None reason=
+    Approved True cert-manager.io | Certificate request has been approved by cert-manager.io
+    Ready True Issued | Certificate fetched from issuer successfully
+order serendip-console-2-696621638 state=pending reason=
+order serendip-wildcard-1-3603849778 state=valid reason=
+challenge serendip-console-2-696621638-2420291317 state=pending reason=DNS update failed: dns: bad authentication
+== cert-manager log
+E1224 02:11:41.712226       1 controller.go:155] "re-queuing item due to error processing" err="DNS update failed: dns: bad authentication" logger="cert-manager.controller"
+E1224 02:11:41.717099       1 controller.go:155] "re-queuing item due to error processing" err="DNS update failed: dns: bad authentication" logger="cert-manager.controller"
+E1224 02:11:46.216969       1 controller.go:155] "re-queuing item due to error processing" err="DNS update failed: dns: bad authentication" logger="cert-manager.controller"
+E1224 02:12:04.218162       1 controller.go:155] "re-queuing item due to error processing" err="DNS update failed: dns: bad authentication" logger="cert-manager.controller"
+E1224 02:12:40.716753       1 controller.go:155] "re-queuing item due to error processing" err="DNS update failed: dns: bad authentication" logger="cert-manager.controller"

@@ -77,6 +77,28 @@ needed.
   Certificate's `notAfter`/`renewalTime`, the exact conditions and reasons
   after the failed renewal, and the confirmed Cloudflare Issuer shape.
 
+**Done as** (2026-12-24, on `serendip-t034`: Pebble (digest pinned in the
+manifests) and BIND 9.20 as test-only deployments in `cert-manager` and
+`t034-dns`; cert-manager's self-check pointed at BIND with
+`--dns01-recursive-nameservers-only`; evidence in `testdata/t003-*`, the TSIG
+secret scrubbed):
+- An ACME Issuer (RFC2136, Pebble's CA in `caBundle`) issued
+  `*.t034.test` and `t034.test` as two Certificates, each with only its own
+  name; `renewalTime` sits at two thirds of the life.
+- **A wrong DNS credential doesn't fail anything:** the forced renewal
+  stayed `Issuing=True`, its Challenge `pending` with the reason "DNS update
+  failed: dns: bad authentication", retried without end. With the key
+  back, the same renewal finished on its own (revision 2).
+- **A refused order** (`rejectedIdentifier`): `Issuing=False`, reason
+  `Failed`, `lastFailureTime`, `failedIssuanceAttempts: 1`, and
+  `Ready=False DoesNotExist` with no earlier certificate.
+- The installed CRD lists the built-in solvers (ACME-DNS was missing from
+  the plan). Cloudflare, from the docs (researcher): `apiTokenSecretRef`,
+  no `email`, Zone - DNS - Edit and Zone - Zone - Read; Let's Encrypt's
+  limits (5 duplicates a week, 5 failed validations an hour) make staging
+  the first step.
+- Plan decisions 2 and 5 updated with these.
+
 ## T004: Spike: ThunderID's issuer over HTTPS [P]
 
 - **Do:** on the same cluster: change ThunderID's public URL to

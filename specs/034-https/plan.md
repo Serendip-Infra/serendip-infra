@@ -64,12 +64,24 @@ ThunderID's issuer change).
 - `acme`: an ACME Issuer `serendip-acme` with a DNS-01 solver. Fields: the
   directory URL (default Let's Encrypt production; staging offered), the
   account email, the DNS provider and its credentials. Providers offered:
-  cert-manager's built-in DNS-01 solvers (Cloudflare, Route 53, Cloud DNS,
-  Azure DNS, DigitalOcean, Akamai, RFC2136); **Cloudflare is the one tested
-  live**, the others are labelled "supported, not tested here". RFC2136 is
-  also how the kind test bed runs. No webhook solvers (each is a new
-  deployment to run). T003 confirms the Issuer shape and token permissions
-  for 1.21.2.
+  cert-manager 1.21.2's built-in DNS-01 solvers (Cloudflare, Route 53,
+  Cloud DNS, Azure DNS, DigitalOcean, Akamai, RFC2136, ACME-DNS; read from
+  the installed CRD in T003); **Cloudflare is the one tested live**, the
+  others are labelled "supported, not tested here". RFC2136 is also how
+  the kind test bed runs. No webhook solvers (each is a new deployment to
+  run).
+  - **Cloudflare** (T003, cert-manager's docs): `dns01.cloudflare.
+    apiTokenSecretRef {name, key}`, no `email` (that's for the legacy API
+    key, not offered). The token needs Zone - DNS - Edit and Zone - Zone -
+    Read; the docs show "All zones", Serendip asks for the one zone. The
+    Secret sits beside the Issuer in `serendip-system`.
+  - **Staging first:** the directory list offers Let's Encrypt's staging
+    (`https://acme-staging-v02.api.letsencrypt.org/directory`) beside
+    production. Production allows 5 certificates for the same names a week
+    and 5 failed validations an hour per name, so a person tries staging,
+    then switches (the switch re-issues both certificates once).
+  - Renewal runs at two thirds of a certificate's life (cert-manager's
+    default; 60 days into Let's Encrypt's 90).
 - `imported`: a certificate and key the operator uploads, kept as a TLS
   Secret. It must cover `D` and `*.D` (one wildcard with both names, or
   refused with the missing name), match its key, and be valid for at least
@@ -139,7 +151,19 @@ one's dates) into `CertificateStatus`. Conditions: `Ready`, `Renewing`,
 A change of condition emits one event (`CertificateRenewed`,
 `CertificateRenewalFailed`, `CertificateExpiring`, `CertificateExpired`) on
 the existing event bus, which spec 024's alert rules match by reason.
-T003 records cert-manager 1.21.2's exact reasons for a failed issuance.
+
+**How a failure shows in cert-manager 1.21.2** (T003), so `RenewalFailed`
+reads two shapes:
+- **The CA refuses** (an order or a validation fails): the Certificate has
+  `Issuing=False`, reason `Failed`, `lastFailureTime` and
+  `failedIssuanceAttempts`; cert-manager retries with back-off.
+- **The DNS provider refuses** (a wrong or revoked token): nothing fails.
+  The Certificate stays `Issuing=True` while its Challenge stays `pending`
+  with `status.reason` (`DNS update failed: dns: bad authentication`), and
+  retries without end. `RenewalFailed` is set when issuance has run over
+  10 minutes and a Challenge carries a reason; the message is that reason.
+  Fixing the credential lets the same renewal finish with no one acting
+  (T003: about a minute).
 
 ### 6. The Certificates capability in core (constitution 1, 2)
 
