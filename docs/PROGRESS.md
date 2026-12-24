@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 034: the four spikes T001–T004 done; T005 next)
+Last updated: 2026-12-24 (spec 034: T001–T005 done; T006 next)
 
 ## Current phase
 
@@ -29,9 +29,12 @@ Pebble + BIND; a wrong DNS token leaves a renewal Issuing, never Failed)
 and T004 (`b44475a`: `publicUrl` alone moves ThunderID to https; old
 tokens die everywhere, RP-306 in the register; **the `CONSOLE` client
 keeps its install-time redirect, so the management sign-in breaks after a
-switch**: plan decision 10 has T012 add the new URI first). **Next: T005**
-(ADR 0034 and build-vs-adopt, docs only), then T006 (core).
-- **Task issues** #621–#642 are linked to #75; #621–#624 (T001–T004) are
+switch**: plan decision 10 has T012 add the new URI first), and T005
+(`3b23532`: ADR 0034, `docs/decisions/0034-https-naming-and-certificates.md`,
+and spec 034's build-vs-adopt rows). **Next: T006** (core: types,
+interfaces, migration `0019_https.sql`, store; `contract-guardian` before
+its commit), then T007–T009.
+- **Task issues** #621–#642 are linked to #75; #621–#625 (T001–T005) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
