@@ -1,0 +1,482 @@
+# Plan: spec 034, HTTPS
+
+Status: Approved, 2026-12-24, with "Network safety" and the Tailscale
+address for the L480's records added at the user's request.
+
+Spec: `spec.md` (approved 2026-12-24; the user bought `serendipinfra.com`
+for the live run). Read with `docs/constitution.md`, `gateway.md`,
+`identity.md` ("Console sessions"), `secrets.md` ("TLS"), `operations.md`
+("Turning on the agent channel"), ADR 0011, ADR 0013, ADR 0015, ADR 0029 and
+ADR 0032.
+
+## Approach in one paragraph
+
+An administrator (or the setup wizard) stores **one HTTPS setting**: the
+platform domain `D`, where it came from, and the certificate source. A new
+**HTTPS reconciler** turns it into cert-manager objects through a new
+**Certificates provider** (the capability's first Go interface in `core/`),
+then into **gateway listeners on 80 and 443**, OpenChoreo's `https` ingress,
+the identity provider's **https issuer** and redirect URIs, and a **TLS
+listener of `serendipd`** for the console. The console lives at the bare
+domain `https://D/` and is passed through by SNI to `serendipd`, which holds
+its own certificate; sign-in (`identity.D`) and apps (`<env>-<org>.D`) are
+terminated by Envoy under one wildcard `*.D`. The **agent channel is always
+TLS** on Serendip's internal CA, pinned by the invitation. Certificate status
+becomes conditions and events. Loopback `http://127.0.0.1:8088` stays as the
+way back in. Spikes first, because three upstream facts are unconfirmed
+(passthrough beside a wildcard on one port, OpenChoreo's https URLs,
+ThunderID's issuer change).
+
+## Decisions
+
+### 1. Names (spec 1–3)
+
+- From `D`: the console and API at `D` itself, sign-in at `identity.D`,
+  apps at `<env>-<org>.D`. **Changed from the draft** (console at
+  `console.D`): a TLS passthrough listener for `console.D` overlaps the
+  HTTPS listener's `*.D` on the same port, which Gateway API reports as
+  `Conflicted` (research, 2026-12-24); `*.D` doesn't cover `D`, so the two
+  listeners don't overlap. T001 confirms it on kgateway 2.4.6.
+- **Domain sources** (`domainSource`):
+  - `localhost`: today's behaviour, HTTP on 30080, nothing changes. The
+    value for every install until someone chooses.
+  - `addressName`: `D = <a-b-c-d>.sslip.io` from an address of the
+    primary Node chosen by the person (LAN or Tailscale). Internal CA only
+    (ACME through DNS can't prove a name in sslip.io's zone).
+  - `ownDomain`: any name the operator controls; for the live run
+    `lab.serendipinfra.com`.
+- **DNS records the operator makes** (shown by the API and wizard): `D` and
+  `*.D` as A (or AAAA) records to one of the primary Node's addresses.
+- **The check** (`POST /v1/platform/https/check`, no change made) resolves
+  `D`, `identity.D` and a sample app name with `serendipd`'s resolver and
+  compares the answers with **every address of the primary Node**
+  (Tailscale's included, so a tailnet-only record passes). A name that
+  doesn't resolve, or resolves elsewhere, is reported with the likely
+  cause (the record is missing; the router's DNS-rebinding protection drops
+  public names that resolve to private addresses).
+
+### 2. Certificate sources (spec 4)
+
+`certificateSource`, applied by the Certificates provider (decision 6):
+
+- `internalCA`: spec 036's `serendip-internal-ca` CA Issuer in
+  `serendip-system`, unchanged (RP-208 stays).
+- `acme`: an ACME Issuer `serendip-acme` with a DNS-01 solver. Fields: the
+  directory URL (default Let's Encrypt production; staging offered), the
+  account email, the DNS provider and its credentials. Providers offered:
+  cert-manager's built-in DNS-01 solvers (Cloudflare, Route 53, Cloud DNS,
+  Azure DNS, DigitalOcean, Akamai, RFC2136); **Cloudflare is the one tested
+  live**, the others are labelled "supported, not tested here". RFC2136 is
+  also how the kind test bed runs. No webhook solvers (each is a new
+  deployment to run). T003 confirms the Issuer shape and token permissions
+  for 1.21.2.
+- `imported`: a certificate and key the operator uploads, kept as a TLS
+  Secret. It must cover `D` and `*.D` (one wildcard with both names, or
+  refused with the missing name), match its key, and be valid for at least
+  7 more days. Serendip doesn't renew it; it raises `Expiring` like the
+  others.
+- **Secrets stay out of the store.** The DNS token, the ACME account key
+  and an uploaded key are Kubernetes Secrets in `serendip-system`, where
+  cert-manager reads them (RP-301). The store keeps names, fingerprints and
+  dates. API answers, logs and audit diffs show `"<set>"` for a secret
+  field, never its value.
+
+### 3. Certificates the platform serves
+
+From one issuer, three Certificates in `serendip-system`:
+
+| Certificate | Names | Served by |
+|---|---|---|
+| `serendip-wildcard` | `*.D` | Envoy (sign-in, apps) |
+| `serendip-console` | `D` | `serendipd`'s TLS listener (decision 7) |
+| `serendip-agent-channel` | the agent address's IP | `serendipd`'s agent channel (decision 9); always the internal CA |
+
+Two certificates rather than one wildcard (a change from the draft) so the
+key the console holds isn't the one in Envoy, which apps' traffic passes
+through. With `imported`, the one uploaded certificate serves both.
+
+### 4. The setting and its status (constitution 3)
+
+- Migration `0019_https.sql`: one row, `platform_https`: `domain`,
+  `domain_source`, `certificate_source`, the ACME fields (directory,
+  email, DNS provider, credentials Secret name), an imported
+  certificate's fingerprint, names and `not_after`, `generation`,
+  `observed_generation`, `conditions` (JSON), `updated_by`, `updated_at`.
+- `PUT /v1/platform/https` validates and stores the desired state, bumps
+  `generation`, writes the audit record and returns 202. It applies
+  nothing. The HTTPS reconciler (decision 5) applies it.
+- Conditions on the setting: `Ready` (everything below is serving),
+  `CertificatesReady`, `GatewayReady`, `IdentityReady`,
+  `ConsoleListening`; each with a reason and message. Plus
+  `SingleNodeEndpoints` (spec 16: more than one Node, names point at one)
+  and `PublicDNSName` (spec 2: the address name depends on sslip.io and
+  the address), both informational.
+- **Valid combinations:** `localhost` with no source; `addressName` with
+  `internalCA`; `ownDomain` with any of the three. Anything else is a 400
+  naming the rule.
+- Going back to `localhost` is allowed. The certificates and listeners are
+  removed, and the issuer goes back to the http one.
+
+### 5. The HTTPS reconciler (`core/reconcile/https.go`)
+
+On a change of generation, and every re-ensure interval:
+
+1. Issuer for the source (decision 2).
+2. The three Certificates (decision 3); waits for `Ready`.
+3. Gateway listeners and routes (decision 7).
+4. OpenChoreo's DataPlane `gateway.ingress.external.https` (decision 8).
+5. Identity: issuer and redirect URIs (decision 10).
+6. Writes conditions and `observed_generation`. A step that fails sets its
+   condition and the loop retries; nothing later runs on a failed step.
+
+Idempotent: a pass with nothing changed applies nothing (server-side
+apply with no drift stores nothing, as `EnsureGateway` already does).
+
+**Certificate status** (spec 6): each pass reads the three Certificates'
+`notBefore`, `notAfter`, `renewalTime` and conditions (and the imported
+one's dates) into `CertificateStatus`. Conditions: `Ready`, `Renewing`,
+`RenewalFailed`, `Expiring` (under 21 days and not renewing), `Expired`.
+A change of condition emits one event (`CertificateRenewed`,
+`CertificateRenewalFailed`, `CertificateExpiring`, `CertificateExpired`) on
+the existing event bus, which spec 024's alert rules match by reason.
+T003 records cert-manager 1.21.2's exact reasons for a failed issuance.
+
+### 6. The Certificates capability in core (constitution 1, 2)
+
+- `core/reconcile/certificates.go`:
+  ```go
+  type CertificateProvider interface {
+      EnsureIssuer(ctx context.Context, spec IssuerSpec) error
+      EnsureCertificate(ctx context.Context, spec CertificateSpec) error
+      RemoveCertificate(ctx context.Context, name string) error
+      Certificate(ctx context.Context, name string) (resource.CertificateStatus, error)
+      SecretRef(name string) SecretRef // where the served key pair is
+      CACertificate(ctx context.Context) ([]byte, error)
+  }
+  ```
+  `IssuerSpec` names the source with neutral fields (`ACME{Directory,
+  Email, DNS{Provider, CredentialsSecret, Extra map[string]string}}`,
+  `Imported{SecretName}`). No product name in `core/`.
+- `providers/certificates/certmanager/`: the implementation, registered in
+  the provider registry for the Certificates capability, with
+  `VERSIONS.md` (cert-manager 1.21.2, the CRD versions) and
+  `requirements` (none beyond cert-manager, which the application
+  platform already installs; RP-302 notes the coupling). The Cloudflare
+  token check (decision 1's check) lives here too, behind a neutral
+  `CheckDNSCredentials`.
+- Spec 036's `providers/secrets/openbao/tls.go` keeps applying its own CA
+  objects; the new provider reads that CA, it doesn't re-own it.
+
+### 7. Gateway: 80, 443 and the console's passthrough (spec 7, 9)
+
+In `providers/gateway/kgateway`, `EnsureHTTPS(ctx, GatewayTLS)` (a new
+method on the gateway interface in `core/reconcile/gateway.go`):
+
+- **Listeners** on the existing Gateway:
+  - `https`: HTTPS, port 443, hostname `*.D`, Terminate,
+    `certificateRefs` to `serendip-wildcard` (a ReferenceGrant if the
+    Gateway's namespace differs), `allowedRoutes` as today.
+  - `console`: TLS, port 443, hostname `D`, Passthrough, routes from the
+    gateway's own namespace only.
+  - `http`: HTTP, port 80, `allowedRoutes.namespaces.from: Same`, so only
+    Serendip's redirect HTTPRoute (`/` → `https`, 301) attaches. **Apps'
+    routes can't attach to port 80**, so no app is served in clear (an app
+    route's longer path would otherwise win over the redirect).
+  - The old `http` listener on 30080 stays only in `localhost` mode.
+- **The console's backend:** a TLSRoute for `D` to a Service without a
+  selector, `serendip-console`, and an EndpointSlice with the primary
+  Node's address and `serendipd`'s TLS port (`SERENDIP_TLS_ADDR`, default
+  `:8443`). On kind the address is Docker's host gateway (T001 finds it).
+- **Service type:** `LoadBalancer` on K3s (ServiceLB, ports 80 and 443 on
+  every node, RP-303); `NodePort` with 80→30080 and 443→30443 on kind
+  (`SERENDIP_GATEWAY_SERVICE=NodePort`), the kind cluster mapping host 80
+  and 443 to them.
+- **HSTS:** `Strict-Transport-Security: max-age=31536000` on `identity.D`
+  and the console, without `includeSubDomains` or preload.
+- **Fallback if T001 finds passthrough doesn't work beside the wildcard:**
+  Envoy terminates `D` too, with `serendip-console`, and re-encrypts to
+  `serendipd` (BackendTLSPolicy, Standard in Gateway API 1.6.1, kgateway
+  support unconfirmed). If neither works, the plan comes back to the user
+  before T010: the console would need its own port (a spec change).
+
+### 8. Apps (spec 9)
+
+`EnsureDataPlane` gains `https: {listenerName: https, port: 443, host: D}`
+and drops `http` once HTTPS is on (the route's hostnames are built from
+both, and the port-80 listener refuses app routes anyway). Reported URLs
+become `https://<env>-<org>.D/<component>-<port>`. T002 confirms that
+OpenChoreo 1.3.1 reports `externalURLs.https` and that routes attach to
+the named listener; if it doesn't report https, the provider builds the
+URL from the DataPlane's https block, as it already assembles http URLs.
+
+### 9. The agent channel (spec 10; RP-170, RP-175, RP-179)
+
+- **Always TLS**, whatever the domain, from the internal CA:
+  `serendip-agent-channel` names the IP in `SERENDIP_AGENT_ADDR`. Until
+  the certificate exists (a fresh install before setup), the channel
+  doesn't listen and `GET /v1/readiness` says why.
+- **The printed command pins the server's key:**
+  `curl -fsSL --insecure --pinnedpubkey 'sha256//<base64 SPKI>'
+  https://<addr>/agent/install.sh | sudo sh -s -- <code>`. curl checks the
+  pin even with `--insecure` (T001 confirms on curl 8.x), so nothing is
+  read before the key matches. `--insecure` only drops the chain check the
+  pin replaces; docs say so (RP-304).
+- **The install script carries the CA** (embedded, and its SHA-256), the
+  agent stores it as its trust root for the channel and never trusts the
+  system roots for it. Every later call verifies the chain and the IP.
+- **Agents joined before** (spec 10): the channel sniffs the first byte
+  of each connection (`0x16` is TLS) and keeps answering plain HTTP **only
+  for the node routes with a node credential**, never the install script,
+  downloads or redemption. A new agent build talking plain HTTP asks
+  `GET /agent/v1/ca` with its credential, stores the CA and switches to
+  `https://`. Each Node records when it first used TLS; once every Node
+  has, plain HTTP is refused on the channel for good and an event says so.
+  The one CA fetch over plain HTTP is a trust-on-first-use (RP-305).
+- The agent binary itself is replaced as now (the operator, or a re-run of
+  the install script); `serendip node list` shows each Node's channel as
+  `tls` or `plain`.
+
+### 10. Identity over HTTPS (spec 5, 8)
+
+- The issuer becomes `https://identity.D` (`thunderid.Issuer` gains the
+  scheme and drops the port at 443); `SERENDIP_IDENTITY_ISSUER` still
+  overrides. ThunderID's `publicUrl` and its sign-in page's scheme follow
+  through the chart values, then a rollout. T004 finds the exact keys and
+  what else checks `iss` (OpenChoreo's API, the CLI's stored issuer).
+- **Redirect URIs registered by `serendipd`** with the existing
+  `UpdateClient` (ADR 0015's channel): `https://D/auth/callback` and the
+  logout URI, beside the loopback ones. Replaces the manual step in
+  `identity.md`.
+- `serendipd`'s verifier switches its expected issuer when the identity
+  step is done; tokens with the old `iss` are refused, so people sign in
+  again once (RP-306). JWKS keeps coming through the port-forward
+  (`JWKSProxyURL`), so `serendipd` never depends on resolving `D`.
+
+### 11. `serendipd`'s console listener (spec 7, 11)
+
+- A second listener on `SERENDIP_TLS_ADDR` (default `:8443`), opened only
+  when the setting isn't `localhost`, serving the same handler with
+  `serendip-console`'s key pair. `GetCertificate` returns the current pair;
+  a watcher reloads it within a minute of the Secret changing (as
+  `secretfiles` does for OpenBao), so renewal needs no restart and keeps
+  sessions (spec 5).
+- **Origins:** the console accepts both `http://127.0.0.1:8088` (loopback)
+  and `https://D`; the CSRF Origin check matches either exactly.
+- **The session cookie** on the TLS listener is `__Host-serendip_session`:
+  `Secure`, host-only, `Path=/`. The prefix stops an app on `<env>-<org>.D`
+  (same site as `D`) from planting a cookie that shadows it (RP-307).
+  Loopback keeps `serendip_session` without `Secure`.
+- **Loopback stays plain HTTP and is never offered to other machines**
+  (criterion 13). `SERENDIP_ADDR` must stay a loopback address while the
+  TLS listener is on; startup refuses otherwise.
+- **RP-294:** once the TLS listener is on, `GET /v1/setup` answers
+  `version` on loopback only.
+
+### 12. Trust for the CLI, MCP and browsers (spec 12; criteria 1, 15)
+
+- `GET /v1/platform/https/ca` (no sign-in, both listeners) returns the CA
+  certificate (PEM) and its SHA-256 for `internalCA`.
+- **`serendip login --server https://D`:** if the chain doesn't verify with
+  the system roots, the CLI shows the root's SHA-256 and asks once
+  (`--ca-sha256` for scripts); the CA is stored beside the CLI config and
+  used as the only extra root for that server. A different root later is
+  refused, naming both fingerprints and `serendip login --reset-trust`.
+  No flag turns verification off. MCP (`serendip mcp`) uses the same
+  config.
+- **Browsers:** the console's settings page and the wizard's last page
+  offer the CA download with steps for Windows, macOS, Linux (Firefox
+  separately), Android and iOS, and the fingerprint to compare.
+
+### 13. API, RBAC, audit, MCP (spec 16; constitution 7, 8)
+
+| Route | Who |
+|---|---|
+| `GET /v1/platform/https` | Reader at `/` |
+| `PUT /v1/platform/https` | Owner or Contributor at `/` |
+| `POST /v1/platform/https/check` | Owner or Contributor at `/` |
+| `GET /v1/platform/https/ca` | anyone |
+| `GET /v1/platform/certificates` | Reader at `/` |
+| `PUT /v1/platform/certificates/imported` | Owner or Contributor at `/` |
+| `DELETE /v1/platform/certificates/imported` | Owner or Contributor at `/`; refused while the source is `imported` |
+
+- New actions in the built-in catalogue:
+  `Serendip/platform/https/read`, `/write`;
+  `Serendip/platform/certificates/read`, `/write` (Azure analogue: App
+  Service's `Microsoft.Web/certificates/*` and
+  `Microsoft.Web/sites/hostNameBindings/*`).
+- Every PUT and DELETE writes an audit record (actor, interface, diff with
+  secrets as `"<set>"`). No approval: none of these is in constitution 5's
+  destructive list.
+- **CLI:** `serendip https show | set | check | ca [--out FILE]`,
+  `serendip certificates list | import --cert F --key F | remove`.
+- **MCP:** `https_show`, `https_check`, `certificates_list` (read);
+  `https_set`, `certificate_import`, `certificate_remove` (writes, under the
+  agent guardrails like other MCP writes). A key file is read by the CLI
+  locally and sent in the request body; it's never an MCP argument (the key
+  would sit in the model's context), so MCP's import takes a path on the
+  CLI's machine.
+
+### 14. Setup wizard and console (spec 13)
+
+- **A wizard page "Domain and certificates"** after the packages page: the
+  three domain sources and three certificate sources with the recommended
+  one labelled (`ownDomain` + `acme` if the person has a domain, otherwise
+  `addressName` + `internalCA`), the DNS records to make, **Check** (decision
+  1), then the review page lists it. On confirm it's stored like any other
+  setting; the reconciler applies it once cert-manager is up. The last page
+  shows the new address, the CA download and its fingerprint.
+- **`localhost`** is offered as "decide later". The setup code and the
+  tunnel work as in spec 033.
+- **Console: Settings › Domain and certificates**: the same form, the
+  certificates table with conditions, a banner while a certificate is
+  `Expiring`, `RenewalFailed` or `Expired`, and the two informational
+  conditions.
+- **`install.sh`** checks that ports 80, 443 and 8443 are free and its last
+  lines mention that HTTPS is set in the wizard.
+
+### 15. Backup and restore (spec 15)
+
+- The platform backup's host part (spec 038) gains `https-secrets.json`:
+  the internal CA's key pair, the ACME account key, the DNS credentials and
+  an uploaded key pair, as they are in their Secrets. It's encrypted with
+  the rest of the backup.
+- A restore writes those Secrets back **before** the reconciler's first
+  pass, so the same CA signs the new machine's certificates and clients'
+  trust holds (criterion 14). The setting comes back with the store; if the
+  new machine's addresses differ, `PublicDNSName`/the check say the
+  records need updating.
+
+## Network safety (the user, 2026-12-24)
+
+- **Nothing inbound.** No router port forwarding, no public IP, no
+  tunnel: the records point at a private or Tailscale address, which the
+  internet can't connect to. DNS-01 needs only outbound calls (cert-manager
+  to the DNS provider's API; the ACME CA reads public DNS). The docs say
+  so, and say that exposing the platform to the internet is out of scope
+  until spec 035's hardening.
+- **Serendip is never a DNS server, router or proxy for anyone else.**
+  Records under the platform domain change only names under it.
+- **Spoofing on the network:** someone who answers for `D` on the LAN has
+  no certificate key for it; the browser refuses, and HSTS (decision 7)
+  stops a click-through.
+- **The DNS account is the trust anchor** (who controls `D`'s DNS can get
+  certificates for it). The docs and the wizard ask for, and the live run
+  uses:
+  - two-factor sign-in on the DNS provider's account;
+  - a token limited to editing DNS in that one zone (Cloudflare:
+    Zone:DNS:Edit and Zone:Zone:Read on `serendipinfra.com` only), entered
+    into Serendip from a file or the console, never pasted into a chat or
+    a command line;
+  - a **CAA record** on the domain allowing only the chosen ACME CA
+    (`0 issue "letsencrypt.org"`). The check (decision 1) reads `D`'s CAA
+    records and warns when there are none, or when they don't allow the
+    chosen CA (then issuance would fail).
+- **What becomes public, and is accepted (RP-308, RP-310):** the domain's
+  names in DNS and certificate transparency logs (the wildcard hides each
+  app's name) and the address the records point at.
+
+## Interfaces and types
+
+- `core/resource/https.go`: `HTTPSSettings`, `DomainSource`,
+  `CertificateSource`, `ACMESettings`, `ImportedCertificate`,
+  `CertificateStatus`, condition and reason constants, `Validate()`.
+- `core/reconcile/certificates.go`: `CertificateProvider`, `IssuerSpec`,
+  `CertificateSpec`, `SecretRef`.
+- `core/reconcile/gateway.go`: `GatewayTLS`, `EnsureHTTPS` on the gateway
+  interface.
+- `core/reconcile/https.go`: `HTTPSReconciler`.
+- `core/store`: `GetHTTPS`, `PutHTTPS`, `SetHTTPSStatus`; migration 0019.
+- `api/https_handler.go`, `api/certificates_handler.go`.
+- `providers/certificates/certmanager/`: `provider.go`, `issuers.go`,
+  `certificates.go`, `dnscheck.go`, `VERSIONS.md`.
+- `cmd/serendipd/https.go`: the TLS listener, the key-pair watcher,
+  wiring.
+- `agent/client`: a pinned-CA transport; `api/agent_channel.go`: TLS,
+  the sniffing listener, `GET /agent/v1/ca`.
+
+## Files touched (beyond the new ones above)
+
+`cmd/serendipd/main.go`, `wiring.go`, `restore_wiring.go`;
+`providers/gateway/kgateway/gateway.go`;
+`providers/application/openchoreo/dataplane.go`, `provider.go`;
+`providers/identity/thunderid/route.go`, `values.go`, `clients.go`;
+`providers/backup/restic/platform.go`, `platformrestore.go`;
+`api/console.go`, `server.go`, `agent_channel.go`, `setup*.go`;
+`agent/client/agent.go`, `agent/install/install.go`, `cmd/serendip-agent`;
+`cmd/serendip/login.go`, `client.go`, `commands.go`, `mcp.go`;
+`ui/src/` (the wizard page, the settings page);
+`scripts/install.sh`; the role catalogue.
+
+## ADR
+
+**ADR 0034, the naming and certificate model:** one platform domain, three
+domain sources and three certificate sources; the console at the bare
+domain by passthrough and everything else under a wildcard; the agent
+channel always on the internal CA with a pinned key; the setting
+reconciled, secrets in Secrets. Rejected: one wildcard for everything
+(the console's key in Envoy); `console.D` (overlaps the wildcard);
+`serendipd` on 443 itself (ServiceLB holds it); ACME over HTTP (needs the
+internet to reach the node); Tailscale certificates (no wildcard); writing
+DNS records (external-dns: another controller, and the operator's DNS);
+running a DNS server (constitution 10); a CLI flag to skip verification.
+
+## Risks (go to `risk-register.md` as they're confirmed)
+
+- **RP-301** The DNS token, ACME account key and uploaded keys are
+  Secrets in `serendip-system` (as RP-208): reading Secrets there reaches
+  them.
+- **RP-302** The Certificates provider depends on cert-manager that the
+  application platform's setup installs.
+- **RP-303** ServiceLB holds 80 and 443 on every node, not only the
+  primary.
+- **RP-304** The invitation command uses `--insecure` with a key pin; a
+  certificate renewed within an invitation's hour breaks that invitation
+  (make a new one).
+- **RP-305** A joined agent's first CA fetch runs over plain HTTP,
+  authenticated by its node credential (trust on first use).
+- **RP-306** Changing the issuer (turning HTTPS on, changing the domain)
+  signs everyone out once and needs `serendip login` again.
+- **RP-307** Apps are the same site as the console; CSRF needs the header
+  and Origin checks, not SameSite alone, and the `__Host-` cookie.
+- **RP-308** The address name depends on sslip.io (public DNS), puts the
+  LAN address in public queries, and changes with the address.
+- **RP-309** The names point at one node: no failover (constitution 6),
+  reported by `SingleNodeEndpoints`.
+- **RP-310** With `ownDomain`, the domain's names and the address its
+  records point at are public (DNS, certificate transparency); whoever
+  controls the DNS account can get certificates for it ("Network safety").
+- RP-170 and RP-179 close (TLS on the channel); RP-175 and RP-208 are
+  revisited; RP-294 is fixed (decision 11).
+
+## Explicitly not done
+
+- Custom domains per Component; certificates for workloads; mTLS and
+  in-cluster encryption; writing DNS records; a DNS server; ACME over
+  HTTP; reaching the platform from the internet; Tailscale certificates;
+  replacing the internal CA's key; revocation; HSTS preload; endpoint
+  failover across nodes; Serendip Cloud (spec "Out").
+- Webhook DNS solvers for cert-manager (each is another deployment).
+- Re-joining agents automatically after a CA change; the CA doesn't change
+  in this spec.
+- HTTPS on loopback.
+
+## Test beds
+
+- **Kind `serendip-t034`** (new, throwaway, deleted at the end): host ports
+  80 and 443 mapped to node ports 30080 and 30443. Pebble (ACME test
+  server) and BIND 9 with a TSIG key (RFC2136) as **test-only** deployments,
+  for the domain `t034.test`; cert-manager points its DNS-01 self-check at
+  that BIND (`--dns01-recursive-nameservers`, test values only). The
+  desktop resolves names with `curl --resolve` or a hosts entry. Never on
+  `serendip-t018` or the L480.
+- **The L480** with `lab.serendipinfra.com`: A records `lab` and `*.lab`
+  to the L480's **Tailscale address `100.80.135.53`** (the user's choice,
+  2026-12-24): only devices on the user's tailnet can reach it, the same at
+  home and at the office. Decision 1's check accepts it; a LAN address
+  (`192.168.1.22`) stays possible for other installs. Let's Encrypt
+  staging, then production. The user makes the records and the token and
+  runs every `sudo` step (see "Network safety").
+- **No domain on the Google Cloud VMs.** They join through the agent
+  channel by IP and pinned key (T020); nothing in DNS points at them.
+- **Google Cloud VMs** (as spec 031) for joining over TLS and the
+  more-than-one-node condition; deleted after use.

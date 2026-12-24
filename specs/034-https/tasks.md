@@ -1,0 +1,263 @@
+# Tasks: Spec 034, HTTPS
+
+Status: Approved, 2026-12-24, with `plan.md`.
+
+- **[P]** means the task can run in parallel with the task before it.
+- **[A]** means a subagent can do it.
+- Run `contract-guardian` before each commit that touches `core/` or
+  `providers/`.
+- Spikes and destructive live checks use the throwaway kind cluster
+  `serendip-t034` or Google Cloud VMs, never `serendip-t018` or the L480.
+- Each task's commit closes its issue (`Closes #N`) and is pushed to
+  `spec-034`.
+
+## T001: Spike: the gateway's 443 and 80, and curl's key pin
+
+- **Do:** on `serendip-t034` (new, ports 80/443 mapped), by hand: on the
+  existing Gateway, an HTTPS listener `*.t034.test` (a cert-manager
+  self-signed wildcard) and a TLS Passthrough listener `t034.test` on 443,
+  with kgateway's experimental flag still false; a TLSRoute to a
+  selector-less Service and EndpointSlice pointing at a TLS server on the
+  Windows host (find the address the node reaches it on); an HTTP listener
+  on 80 with `allowedRoutes: Same`, a redirect HTTPRoute, and an app-like
+  HTTPRoute from another namespace that must **not** attach to 80. Then
+  check `curl --insecure --pinnedpubkey` refuses a wrong key before any
+  bytes are read (curl 8.x, as on Ubuntu 24.04).
+- **Files:** `specs/034-https/testdata/t001-*`, `plan.md` (decisions 7 and
+  9 if they change).
+- **Verify:** testdata shows both 443 listeners `Accepted` and not
+  `Conflicted`, the console name answered by the host's server (its
+  certificate, not the wildcard), an app name by Envoy, `http://` → 301,
+  the foreign route refused on 80, and curl's refusal with a wrong pin. If
+  passthrough conflicts, test the BackendTLSPolicy fallback; if that fails
+  too, stop and report before T010.
+
+## T002: Spike: OpenChoreo's https ingress [P]
+
+- **Do:** on the same cluster with the platform installed, set the
+  DataPlane's `gateway.ingress.external.https` (`listenerName: https`,
+  443, `t034.test`) and drop `http`; deploy an exposed Component.
+- **Files:** `specs/034-https/testdata/t002-*`, `plan.md` (decision 8).
+- **Verify:** testdata shows the HTTPRoute attached to the `https`
+  listener only, what `ReleaseBinding.status.endpoints[]` reports
+  (`externalURLs.https` or not), and the app answering over HTTPS.
+
+## T003: Spike: cert-manager's ACME through DNS [P]
+
+- **Do:** on the same cluster: Pebble and BIND 9 (TSIG) as test-only
+  deployments; an ACME Issuer with the RFC2136 solver and Pebble's CA in
+  `caBundle`; a wildcard plus apex Certificate. Then break the TSIG key and
+  force a renewal. Read cert-manager 1.21.2's Cloudflare solver docs for
+  the Issuer shape and the token permissions.
+- **Files:** `specs/034-https/testdata/t003-*` (the manifests kept for
+  T018), `plan.md` (decisions 2 and 5).
+- **Verify:** testdata shows the issued certificate's names and dates, the
+  Certificate's `notAfter`/`renewalTime`, the exact conditions and reasons
+  after the failed renewal, and the confirmed Cloudflare Issuer shape.
+
+## T004: Spike: ThunderID's issuer over HTTPS [P]
+
+- **Do:** on the same cluster: change ThunderID's public URL to
+  `https://identity.t034.test` through the chart values; find the keys for
+  the sign-in page's scheme; sign in through Envoy's HTTPS; try an old
+  token; find what else checks `iss` (OpenChoreo's API, the CLI).
+- **Files:** `specs/034-https/testdata/t004-*`, `plan.md` (decision 10),
+  `providers/identity/thunderid/VERSIONS.md`.
+- **Verify:** testdata shows the values used, a sign-in with `iss` =
+  the https URL, the old token's refusal, and the list of `iss` checkers.
+
+## T005: Docs first: ADR 0034, build-vs-adopt, the spec's status
+
+- **Do:** ADR 0034 (plan "ADR"), with T001–T004's findings. Add to
+  `docs/build-vs-adopt.md`: cert-manager's ACME and DNS-01 (adopted),
+  sslip.io (adopted, optional), Pebble and BIND (test-only), Tailscale
+  certificates and external-dns (considered, not adopted).
+- **Files:** `docs/decisions/0034-*.md`, `docs/build-vs-adopt.md`,
+  `specs/034-https/plan.md`.
+- **Verify:** the ADR names every rejected option in the plan and cites
+  the spikes' testdata.
+
+## T006: Core: types, interfaces, store
+
+- **Do:** `core/resource/https.go` (types, validation of the valid
+  combinations and domain syntax), `core/reconcile/certificates.go`,
+  `GatewayTLS` and `EnsureHTTPS` on the gateway interface, migration
+  `0019_https.sql` and the store methods. Table-driven tests.
+- **Files:** `core/resource/https*.go`, `core/reconcile/certificates.go`,
+  `core/reconcile/gateway.go`, `core/store/**`,
+  `core/store/sqlite/migrations/0019_https.sql`.
+- **Verify:** `go test ./core/...` passes; `check-imports.sh` clean;
+  `contract-guardian` has no blocking finding.
+
+## T007: The Certificates provider (cert-manager)
+
+- **Do:** `providers/certificates/certmanager`: the three issuer kinds,
+  the three Certificates, the imported Secret, status into
+  `CertificateStatus`, `CACertificate`, `CheckDNSCredentials`
+  (Cloudflare's token check), registry registration, `VERSIONS.md`.
+- **Files:** `providers/certificates/certmanager/**`,
+  `cmd/serendipd/wiring.go`.
+- **Verify:** unit tests over the rendered objects and status mapping
+  (T003's real objects as fixtures) pass; deleting the package leaves
+  `go build ./core/... ./api/...` working.
+
+## T008: API, RBAC, audit, the check [P]
+
+- **Do:** the routes in plan decision 13, the new actions in the
+  catalogue, the check (decision 1: resolve against every primary Node
+  address; the ACME directory; the DNS credentials; CAA records, plan
+  "Network safety"), the CA route,
+  secrets as `"<set>"` in answers and audit diffs, RP-294's fix.
+- **Files:** `api/https_handler.go`, `api/certificates_handler.go`,
+  `api/server.go`, the role catalogue, `api/setup*.go`.
+- **Verify:** API tests: each role's allow/deny, a 400 per invalid
+  combination, an audit row per write with no secret in it, the check's
+  answers for a missing record, a wrong address and a missing or
+  disallowing CAA record, `version` absent off
+  loopback.
+
+## T009: The HTTPS reconciler, conditions and events
+
+- **Do:** `core/reconcile/https.go` (plan decision 5) with fakes; the
+  certificate conditions and their events; wiring in `serendipd`.
+- **Files:** `core/reconcile/https*.go`, `cmd/serendipd/wiring.go`,
+  `core/event` (reasons).
+- **Verify:** table-driven tests: a second pass with nothing changed
+  applies nothing; a failed step stops the later ones and sets its
+  condition; each condition change emits one event; going back to
+  `localhost` removes what was made.
+
+## T010: Gateway listeners, the console's route, apps over HTTPS
+
+- **Do:** `EnsureHTTPS` in the kgateway provider (plan decision 7, as T001
+  left it), the Service type setting, the redirect, HSTS; the DataPlane's
+  https block and https URLs (decision 8, as T002 left it).
+- **Files:** `providers/gateway/kgateway/**`,
+  `providers/application/openchoreo/dataplane.go`, `provider.go`,
+  `VERSIONS.md` files.
+- **Verify:** unit tests over the rendered Gateway, routes and DataPlane;
+  on `serendip-t034`, an exposed Component answers at its https URL and
+  `http://` gets 301 (testdata).
+
+## T011: `serendipd`'s console over TLS
+
+- **Do:** the TLS listener, the key-pair watcher, both origins, the
+  `__Host-` cookie and `Secure`, the loopback rule at startup (plan
+  decision 11).
+- **Files:** `cmd/serendipd/https.go`, `main.go`, `api/console.go`.
+- **Verify:** tests: a replaced key pair is served without a restart and
+  an existing session keeps working; the Origin check takes exactly the two
+  origins; startup refuses a non-loopback `SERENDIP_ADDR` with TLS on.
+
+## T012: Identity over HTTPS
+
+- **Do:** the https issuer, the chart values (T004), redirect URIs
+  registered by `serendipd`, the verifier's switch (plan decision 10).
+- **Files:** `providers/identity/thunderid/route.go`, `values.go`,
+  `clients.go`, `cmd/serendipd/wiring.go`, `restore_wiring.go`.
+- **Verify:** unit tests; on `serendip-t034`, the console signs in through
+  `https://t034.test` with no manual step, and an old token is refused
+  (testdata).
+
+## T013: The agent channel over TLS
+
+- **Do:** the channel's certificate, TLS on the listener with first-byte
+  sniffing, plain HTTP limited to node routes with a credential, the
+  pinned command, the CA in the install script, the agent's pinned
+  transport (plan decision 9).
+- **Files:** `api/agent_channel.go`, `api/node_handler.go`,
+  `agent/client/**`, `agent/install/**`, `cmd/serendip-agent/**`,
+  `cmd/serendipd/main.go`.
+- **Verify:** tests: the install script, downloads and redemption are
+  refused over plain HTTP; a client with the wrong pin or CA is refused
+  before sending anything; the printed command carries the current key's
+  pin.
+
+## T014: Moving joined agents to TLS
+
+- **Do:** `GET /agent/v1/ca`, the agent's switch, each Node's first TLS
+  use recorded, plain HTTP closed once all have, the event, `tls`/`plain`
+  in `serendip node list`.
+- **Files:** `api/agent_channel.go`, `agent/**`, `core/store/**` (a
+  column on nodes), `cmd/serendip/commands.go`.
+- **Verify:** tests: an agent on `http://` switches and keeps its
+  credential; plain HTTP is refused once every Node has used TLS, and
+  stays open while one hasn't.
+
+## T015: CLI and MCP
+
+- **Do:** `serendip https …`, `serendip certificates …`, login trust by
+  fingerprint and `--reset-trust`, the MCP tools (plan decisions 12, 13).
+- **Files:** `cmd/serendip/**`.
+- **Verify:** CLI tests: the first login stores the root after the yes, a
+  different root later is refused naming both fingerprints, there's no
+  flag that skips verification, and MCP's import never takes key material
+  as an argument.
+
+## T016: Console and the wizard page [P] [A]
+
+- **Do:** the wizard's "Domain and certificates" page (with the check and
+  the review), Settings › Domain and certificates, the certificates table,
+  the banner, the CA download with per-OS steps (plan decision 14);
+  `install.sh`'s port checks and last lines.
+- **Files:** `ui/src/**`, `scripts/install.sh`.
+- **Verify:** `vitest run` and `tsc` pass; testdata screenshots of each
+  page on `serendip-t034`.
+
+## T017: Backup and restore
+
+- **Do:** `https-secrets.json` in the platform backup's host part, written
+  back before the reconciler's first pass on restore (plan decision 15).
+- **Files:** `providers/backup/restic/platform.go`, `platformrestore.go`,
+  `cmd/serendipd/restore_wiring.go`.
+- **Verify:** tests; on `serendip-t034`, a backup, then a restore onto a
+  fresh throwaway cluster serves a certificate from the same CA (same
+  root SHA-256 in testdata).
+
+## T018: Live check on kind
+
+- **Do:** on `serendip-t034`, with Pebble and BIND: criteria 2 (on the
+  test CA), 3, 4, 6, 7 (a short lifetime), 8, 11 (an install from before
+  this spec, upgraded), 12, 13, 15, 16.
+- **Files:** `specs/034-https/verification.md`, `testdata/t018-*`.
+- **Verify:** each criterion PASS with its evidence in `verification.md`,
+  or a finding fixed in the same task.
+
+## T019: Live check on the L480 (`lab.serendipinfra.com`)
+
+- **Do:** with the user's DNS records and token: the setting through the
+  console, Let's Encrypt staging, then production; the desktop as the
+  other machine; the L480's agent moving to TLS; idle footprint before and
+  after (criteria 1, 2, 5, 10, 17, 18).
+- **Files:** `verification.md`, `testdata/t019-*`,
+  `docs/risk-register.md` (footprint), `profiles/edge-1/bench/results/`.
+- **Verify:** each criterion PASS with evidence; footprint recorded, an RP
+  entry if over 10 MiB or 1% CPU.
+
+## T020: Live check on Google Cloud: joining over TLS
+
+- **Do:** a primary and two VMs: join one with the printed command, show a
+  channel with another certificate refused before any code is sent, and
+  the `SingleNodeEndpoints` condition (criteria 9, 17). Delete the VMs.
+- **Files:** `verification.md`, `testdata/t020-*`.
+- **Verify:** criteria 9 and 17 PASS with evidence; no VM left running.
+
+## T021: Docs [A]
+
+- **Do:** `gateway.md`, `identity.md`, `operations.md` (turning HTTPS on,
+  DNS records, rebinding protection, the CA per OS, recovery over
+  loopback, the agent channel), `secrets.md`, `deployment-profiles.md`,
+  `capability-model.md`; the RP entries in plan "Risks"; RP-170/179 closed,
+  RP-175/208/294 updated.
+- **Files:** `docs/architecture/*.md`, `docs/risk-register.md`.
+- **Verify:** every RP in the plan is in the register; no doc still says
+  "HTTP only" or "until spec 034".
+
+## T022: Close: reviews and verification
+
+- **Do:** `go-reviewer`, `contract-guardian` and `/security-review` over
+  the branch; fix what they find (or record why not); `verification.md`
+  complete; PROGRESS.md; the epic's body.
+- **Files:** any, `specs/034-https/verification.md`, `docs/PROGRESS.md`.
+- **Verify:** every criterion PASS in `verification.md`; `go test ./...`,
+  `go vet`, `vitest run` pass; every task issue closed.

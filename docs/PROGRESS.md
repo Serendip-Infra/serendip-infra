@@ -14,9 +14,20 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 033: all 21 tasks done, the PR open; merge on the user's yes)
+Last updated: 2026-12-24 (spec 034 approved; T001 next)
 
 ## Current phase
+
+**Spec 034, HTTPS: spec, plan and tasks approved 2026-12-24** (epic #75,
+branch `spec-034`, 22 tasks; task issues opened by the paced run in
+`D:\t034\gh`). **Next: T001**, the gateway spike on a new throwaway kind
+cluster `serendip-t034` (ports 80/443 mapped). The user bought
+`serendipinfra.com` (Cloudflare); the L480's records will be `lab` and
+`*.lab` to its Tailscale address `100.80.135.53` (plan "Network safety":
+nothing inbound, 2FA, a zone-scoped token, a CAA record). The user makes the
+records and the token at T019, never pasted into a chat. The console moves
+to the bare domain (`https://lab.serendipinfra.com/`), passed through to
+`serendipd`; sign-in and apps sit under the wildcard.
 
 **Spec 036 merged** (PR #550, `8aa3ef4`, 2026-12-14, by `serendipinfra`
 with a merge commit; epic #382 and all 16 task issues closed). Specs 031
@@ -27,10 +38,9 @@ the PRD, its place in the order undecided.
 **Spec 038 merged** (PR #598, `76124f4`, 2026-12-22, by `serendipinfra` with
 a merge commit; epic #576 and all 21 task issues closed).
 
-**Spec 033, the Setup wizard: all 21 tasks done, the PR open** (epic #74,
+**Spec 033 merged** (PR #620, `c2c2bed`, 2026-12-24, by `serendipinfra` with a merge commit; epic #74,
 tasks #599–#619, branch `spec-033`). `specs/033-setup-wizard/verification.md`
-has every criterion PASS. Waiting on: CI green on the PR, then the user's
-yes to merge (as `serendipinfra`, a merge commit). What it built: a new store
+has every criterion PASS; epic #74 and all 21 task issues closed. What it built: a new store
 waits for setup behind a one-time code (`<store>.setup-code`), the wizard in
 the console, `serendip setup …` and the API (`/v1/setup*`), the catalogue in
 the provider registry, the first administrator's name and password chosen at
