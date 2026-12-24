@@ -293,6 +293,51 @@ become `https://<env>-<org>.D/<component>-<port>`.
   again once (RP-306). JWKS keeps coming through the port-forward
   (`JWKSProxyURL`), so `serendipd` never depends on resolving `D`.
 
+**What T004 found** (ThunderID 1.0.1 on `serendip-t034`, `testdata/t004-*`):
+- **One chart value is enough:** `configuration.server.publicUrl`. It sets
+  `iss`, every discovery endpoint, the sign-in page's scheme and host
+  (`gate_client` defaults them from the public URL, and `gate-config.js`
+  follows), and the admin console's resource identifier. `jwt.issuer`
+  stays empty, `httpOnly: true` stays (Envoy terminates TLS), and `helm
+  upgrade` restarts the pod by itself (a config checksum). authorize
+  redirects to `https://identity.D:443/gate/signin` (an explicit default
+  port, same origin). ThunderID sends no HSTS: decision 7's gateway header
+  is needed.
+- **The `CONSOLE` client keeps its install-time redirect URI**
+  (`<public URL at install>/console`; the shipped bootstrap is imported
+  once, and an upgrade with a restart left it unchanged). `serendipd`'s management sign-in sends `<issuer>/console`, so
+  after the switch ThunderID refuses it ("Invalid redirect URI") while the
+  old URI keeps working. Seen live: the directory fell back to signed-in
+  principals, and `UpdateClient` would fail the same way. **So the identity
+  step, before it changes `publicUrl`,** signs in with the redirect under
+  the current issuer and adds `<new issuer>/console` to `CONSOLE` (and
+  `https://D/auth/callback` to `serendip`) through `UpdateClient`; then it
+  switches the chart; the management sign-in tries `<issuer>/console`
+  first, then the previous issuer's (known from the stored setting).
+  Going back to `localhost` works the same way in reverse. T012 tests both.
+- **Tokens under the old issuer stop working everywhere:** ThunderID's
+  userinfo answers 401 `invalid_token`, its token exchange refuses the
+  subject token ("issuer is not registered as a trusted token exchange
+  issuer"), and a refresh token minted under the https issuer was
+  `invalid_grant` back under the old one (the other direction wasn't
+  tried; T012's live check does it). So console sessions and CLI sessions don't carry over:
+  everyone signs in once (RP-306, confirmed).
+- **What checks `iss`:** `serendipd`'s verifier (exact match; live: before
+  the switch the new token got 401, after `serendipd` took the https issuer
+  the old one did), the console's relying party (discovery's issuer and
+  the ID token, through the back channel), the token router with
+  `SERENDIP_AGENT_ISSUERS` (an agent issuer may not equal the people's),
+  ThunderID itself (above), and the CLI (discovery's issuer must equal the
+  one `serendipd` names, endpoints on its origin; `confirmIssuer` asks again
+  for a changed issuer, `--yes` skips it). **OpenChoreo's API doesn't:**
+  its chart runs with `security.enabled: false` and Serendip talks to the
+  Kubernetes API; only the deferred occ escape hatch would set its
+  `security.oidc.issuer`. People are keyed by `sub`, so role assignments
+  don't depend on the issuer; agents use their issuer's alias.
+- `SERENDIP_IDENTITY_ISSUER` already moves the chart value and serendipd's
+  own HTTPRoute hostname; that route has no `sectionName`, which decision
+  7's port 80 (`from: Same`) handles as for apps (T002).
+
 ### 11. `serendipd`'s console listener (spec 7, 11)
 
 - A second listener on `SERENDIP_TLS_ADDR` (default `:8443`), opened only

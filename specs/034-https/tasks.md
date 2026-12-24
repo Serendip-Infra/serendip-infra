@@ -128,6 +128,28 @@ secret scrubbed):
 - **Verify:** testdata shows the values used, a sign-in with `iss` =
   the https URL, the old token's refusal, and the list of `iss` checkers.
 
+**Done as** (2026-12-24, on `serendip-t034`; script and evidence in
+`testdata/t004-*`, tokens kept out of them): a hand HTTPRoute for
+`identity.t034.test` on the `https` listener, then `helm upgrade
+--reuse-values` with only `configuration.server.publicUrl` changed; then
+`serendipd` restarted with `SERENDIP_IDENTITY_ISSUER` set to it, and back.
+- One value moved `iss`, discovery, the sign-in page's scheme
+  (`gate_client` defaults to the public URL) and the console's resource
+  identifier; the pod restarted by itself. A sign-in through Envoy's HTTPS
+  gave `iss` = `https://identity.t034.test`.
+- The old token: ThunderID's userinfo 401, its token exchange refused (the
+  issuer isn't trusted), and `serendipd` refused it once it took the https
+  issuer (401; the new token 200). A refresh token minted under the https
+  issuer was `invalid_grant` back under the old one.
+- **Found:** the `CONSOLE` client's redirect stays the install-time
+  `…/console`, so the management sign-in with `<new issuer>/console` is
+  refused and the directory fell back to signed-in principals. Plan
+  decision 10 now has the identity step add the new URI before it
+  switches; T012 does it.
+- The `iss` checkers are listed in plan decision 10; OpenChoreo's API
+  isn't one (`security.enabled: false`). `VERSIONS.md` has the facts;
+  RP-306 is in the register.
+
 ## T005: Docs first: ADR 0034 and build-vs-adopt
 
 - **Do:** ADR 0034 (plan "ADR"), with T001–T004's findings. Add to
@@ -214,12 +236,15 @@ secret scrubbed):
 ## T012: Identity over HTTPS
 
 - **Do:** the https issuer, the chart values (T004), redirect URIs
-  registered by `serendipd`, the verifier's switch (plan decision 10).
+  registered by `serendipd` (the `CONSOLE` client's `<new issuer>/console`
+  added before the chart switches, T004), the verifier's switch (plan
+  decision 10).
 - **Files:** `providers/identity/thunderid/route.go`, `values.go`,
   `clients.go`, `cmd/serendipd/wiring.go`, `restore_wiring.go`.
 - **Verify:** unit tests; on `serendip-t034`, the console signs in through
-  `https://t034.test` with no manual step, and an old token is refused
-  (testdata).
+  `https://t034.test` with no manual step, an old token is refused, and the
+  directory still answers from ThunderID after the switch and after going
+  back to `localhost` (testdata).
 
 ## T013: The agent channel over TLS
 

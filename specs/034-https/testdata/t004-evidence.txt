@@ -1,0 +1,319 @@
+# ---- before: discovery at the old issuer (reached through host port 80) (2026-12-24 09:28:53)
+{
+ "status": 200,
+ "issuer": "http://identity.localhost:30080",
+ "authorization_endpoint": "http://identity.localhost:30080/oauth2/authorize",
+ "token_endpoint": "http://identity.localhost:30080/oauth2/token",
+ "jwks_uri": "http://identity.localhost:30080/oauth2/jwks",
+ "userinfo_endpoint": "http://identity.localhost:30080/oauth2/userinfo",
+ "end_session_endpoint": "http://identity.localhost:30080/oauth2/logout"
+}
+
+# ---- before: authorize's redirect to the sign-in page (2026-12-24 09:28:53)
+{
+ "status": 302,
+ "location": "http://identity.localhost:30080/gate/signin?\u2026"
+}
+
+# ---- before: token A's claims (signed in at the old issuer) (2026-12-24 09:28:53)
+{
+ "iss": "http://identity.localhost:30080",
+ "aud": "serendip",
+ "client_id": "serendip",
+ "sub": "01900000-0000-7000-8000-000000000030",
+ "exp": 1798088324
+}
+
+# ---- before: serendipd with token A (2026-12-24 09:28:53)
+{
+ "status": 200,
+ "detail": "ok"
+}
+
+# ---- before: management sign-in with redirect <old issuer>/console (2026-12-24 09:28:55)
+{
+ "redirect_uri": "http://identity.localhost:30080/console",
+ "token": 200
+}
+
+# ---- before: the clients' redirect URIs (2026-12-24 09:28:55)
+{
+ "Console": {
+  "clientId": "CONSOLE",
+  "redirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "Serendip": {
+  "clientId": "serendip",
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback"
+  ]
+ },
+ "Serendip AI assistants": {
+  "clientId": "serendip-mcp",
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback"
+  ]
+ }
+}
+
+# ---- switch: what helm rendered (pod restarted by the upgrade itself) (2026-12-24 09:29:17)
+deployment.yaml:
+server:
+  hostname: "0.0.0.0"
+  port: 8090
+  http_only: true
+  public_url: "https://identity.t034.test"
+  security:
+    # The setup job generates the secret into config/secrets/direct_auth_secret on a shared volume;
+    # the server reads it from there at load time via this file:// reference.
+    direct_auth_secret: "file://config/secrets/direct_auth_secret"
+gate_client:
+  # hostname/port/scheme default to the server's public URL. Required only when Gate is hosted separately.
+  path: "/gate"
+jwt:
+  issuer: ""
+  validity_period: 3600
+  audience: "application"
+  preferred_key_id: "default-key"
+passkey:
+  allowed_origins:
+    - "https://localhost:8090"
+gate-config.js server: server: {
+    public_url: "https://identity.t034.test",
+  },
+console-config.js: resource_identifier: "https://identity.t034.test/mcp",
+
+# ---- after: discovery over HTTPS through Envoy (2026-12-24 09:29:17)
+{
+ "status": 200,
+ "issuer": "https://identity.t034.test",
+ "authorization_endpoint": "https://identity.t034.test/oauth2/authorize",
+ "token_endpoint": "https://identity.t034.test/oauth2/token",
+ "jwks_uri": "https://identity.t034.test/oauth2/jwks",
+ "userinfo_endpoint": "https://identity.t034.test/oauth2/userinfo",
+ "end_session_endpoint": "https://identity.t034.test/oauth2/logout"
+}
+
+# ---- after: discovery at the old name (route serendip-identity, port 80) (2026-12-24 09:29:17)
+{
+ "status": 200,
+ "issuer": "https://identity.t034.test",
+ "authorization_endpoint": "https://identity.t034.test/oauth2/authorize",
+ "token_endpoint": "https://identity.t034.test/oauth2/token",
+ "jwks_uri": "https://identity.t034.test/oauth2/jwks",
+ "userinfo_endpoint": "https://identity.t034.test/oauth2/userinfo",
+ "end_session_endpoint": "https://identity.t034.test/oauth2/logout"
+}
+
+# ---- after: authorize's redirect to the sign-in page (its scheme) (2026-12-24 09:29:17)
+{
+ "status": 302,
+ "location": "https://identity.t034.test:443/gate/signin?\u2026"
+}
+
+# ---- after: the sign-in page over HTTPS (2026-12-24 09:29:17)
+{
+ "status": 200,
+ "content-type": "text/html; charset=utf-8",
+ "csp": "default-src 'none'; script-src 'self' 'nonce-bLJtuEuzoGQPheG5v2eG1Q'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; font-src 'self' data:; style-src-attr 'self' 'unsafe-inline'; style-src-elem 'self' 'nonce-bLJtuEuzoGQPheG5v2eG1Q'",
+ "strict-transport-security": null
+}
+
+# ---- after: token B's claims (signed in through Envoy's HTTPS) (2026-12-24 09:29:17)
+{
+ "iss": "https://identity.t034.test",
+ "aud": "serendip",
+ "client_id": "serendip",
+ "sub": "01900000-0000-7000-8000-000000000030",
+ "exp": 1798088348
+}
+
+# ---- after: ThunderID's userinfo with token A (old iss) / token B (2026-12-24 09:29:17)
+{
+ "A": {
+  "status": 401,
+  "body": {
+   "error": "invalid_token",
+   "error_description": "The access token is invalid, expired, or malformed"
+  }
+ },
+ "B": {
+  "status": 200,
+  "body": [
+   "name",
+   "sub"
+  ]
+ }
+}
+
+# ---- after: ThunderID's token exchange (serendip-mcp) of token A / token B (2026-12-24 09:29:17)
+{
+ "A": {
+  "status": 400,
+  "body": {
+   "error": "invalid_request",
+   "error_description": "The subject_token issuer is not registered as a trusted token exchange issuer"
+  }
+ },
+ "B": {
+  "status": 200,
+  "exchanged": {
+   "iss": "https://identity.t034.test",
+   "aud": "serendip-mcp",
+   "client_id": "serendip-mcp",
+   "sub": "01900000-0000-7000-8000-000000000030",
+   "exp": 1798085048
+  }
+ }
+}
+
+# ---- after: management sign-in with redirect <https://identity.t034.test>/console (2026-12-24 09:29:19)
+{
+ "redirect_uri": "https://identity.t034.test/console",
+ "authorize": 302,
+ "location": "https://identity.t034.test:443/gate/error",
+ "error": null,
+ "error_description": null,
+ "body": "<a href=\"https://identity.t034.test:443/gate/error?errorCode=invalid_request&amp;errorMessage=Invalid+redirect+URI\">Found</a>.\n\n"
+}
+
+# ---- after: management sign-in with redirect <http://identity.localhost:30080>/console (2026-12-24 09:29:19)
+{
+ "redirect_uri": "http://identity.localhost:30080/console",
+ "token": 200
+}
+
+# ---- after: the clients' redirect URIs (2026-12-24 09:29:19)
+{
+ "Console": {
+  "clientId": "CONSOLE",
+  "redirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "Serendip": {
+  "clientId": "serendip",
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback"
+  ]
+ },
+ "Serendip AI assistants": {
+  "clientId": "serendip-mcp",
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback"
+  ]
+ }
+}
+
+# ---- after: serendipd (still expecting http://identity.localhost:30080) with token A / token B (2026-12-24 09:29:19)
+{
+ "A": {
+  "status": 200,
+  "detail": "ok"
+ },
+ "B": {
+  "status": 401,
+  "detail": "missing or invalid bearer token"
+ }
+}
+
+# ---- after: a sign-in under the https issuer that keeps its refresh token R (for restore's check) (2026-12-24 09:30:17)
+{
+ "refresh token": true,
+ "access token": {
+  "iss": "https://identity.t034.test",
+  "aud": "serendip",
+  "client_id": "serendip",
+  "sub": "01900000-0000-7000-8000-000000000030",
+  "exp": 1798088408
+ }
+}
+
+# ---- after: serendipd's directory search (its management token is cached up to an hour) (2026-12-24 09:30:17)
+{
+ "status": 200,
+ "body": [
+  "ok",
+  [
+   "source",
+   "truncated",
+   "items"
+  ]
+ ]
+}
+
+# ---- verifier: serendipd restarted with SERENDIP_IDENTITY_ISSUER=https://identity.t034.test: its identity log lines (2026-12-24 09:31:19)
+2026/12/24 09:30:46 serendipd: console login enabled (callback http://localhost:8098/auth/callback)
+2026/12/24 09:30:46 serendipd: kubernetes: identity provider (thunderid) active, issuer https://identity.t034.test, client "serendip"; admin user "admin", password in Secret serendip-identity/serendip-identity-admin
+2026/12/24 09:30:46 serendipd: identity directory not reachable yet (lookups fall back to signed-in principals): reconcile: capability provider not ready: thunderid directory: thunderid: management login: authorize did not start a flow
+
+# ---- verifier: serendipd's own identity route now (2026-12-24 09:31:19)
+{
+ "hostnames": [
+  "identity.t034.test"
+ ],
+ "parentRefs": [
+  {
+   "group": "gateway.networking.k8s.io",
+   "kind": "Gateway",
+   "name": "serendip-external",
+   "namespace": "kgateway-system"
+  }
+ ]
+}
+
+# ---- verifier: serendipd with token A (old iss) / token B (https iss) (2026-12-24 09:31:19)
+{
+ "A": {
+  "status": 401,
+  "detail": "missing or invalid bearer token"
+ },
+ "B": {
+  "status": 200,
+  "detail": "ok"
+ }
+}
+
+# ---- verifier: serendipd's directory search (a fresh management sign-in at <new issuer>/console) (2026-12-24 09:31:19)
+{
+ "status": 200,
+ "body": "ok"
+}
+
+# ---- verifier: the directory search's source (it falls back when the management sign-in fails) (2026-12-24 09:31:29)
+{
+ "status": 200,
+ "source": "signedIn",
+ "truncated": false,
+ "items": 1
+}
+
+# ---- restore: serendipd back on the default issuer; the hand route deleted (2026-12-24 09:32:21)
+2026/12/24 09:32:06 serendipd: console login enabled (callback http://localhost:8098/auth/callback)
+2026/12/24 09:32:06 serendipd: kubernetes: identity provider (thunderid) active, issuer http://identity.localhost:30080, client "serendip"; admin user "admin", password in Secret serendip-identity/serendip-identity-admin
+2026/12/24 09:32:07 serendipd: identity directory reachable through the API server's port-forward (1 groups)
+
+# ---- restore: discovery at the old issuer (2026-12-24 09:32:21)
+{
+ "status": 200,
+ "issuer": "http://identity.localhost:30080",
+ "authorization_endpoint": "http://identity.localhost:30080/oauth2/authorize",
+ "token_endpoint": "http://identity.localhost:30080/oauth2/token",
+ "jwks_uri": "http://identity.localhost:30080/oauth2/jwks",
+ "userinfo_endpoint": "http://identity.localhost:30080/oauth2/userinfo",
+ "end_session_endpoint": "http://identity.localhost:30080/oauth2/logout"
+}
+
+# ---- restore: refresh token R (from the https issuer) at the old issuer's token endpoint (2026-12-24 09:32:21)
+{
+ "status": 400,
+ "body": {
+  "error": "invalid_grant",
+  "error_description": "Invalid refresh token"
+ }
+}
+

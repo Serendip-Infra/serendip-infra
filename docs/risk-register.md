@@ -321,6 +321,7 @@ purpose), **Closed** (fixed).
 | RP-298 | Root or serendipd's user can set up a new install with the code's file | Security | Accepted | Spec 033 plan, T020, 2026-12-24 |
 | RP-299 | A restore through the wizard needs systemd, or a person, to start serendipd again | Availability | Accepted | Spec 033 plan, T020, 2026-12-24 |
 | RP-300 | The first administrator's name is set once, at ThunderID's first install | Behaviour | Accepted | Spec 033 plan, T020, 2026-12-24 |
+| RP-306 | Changing the identity issuer signs everyone out once | Behaviour | Accepted | Spec 034 plan, T004, 2026-12-24 |
 
 ---
 
@@ -7308,3 +7309,24 @@ The text below is the T013 record.
   name. Other people are added in ThunderID as before.
 - **Revisit:** with Serendip-level user management, or if renaming the first
   administrator is asked for.
+
+## RP-306 — Changing the identity issuer signs everyone out once
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 plan
+  decision 10, confirmed by T004).
+- **What:** turning HTTPS on, changing the domain or going back to
+  `localhost` changes ThunderID's issuer (`https://identity.<domain>`).
+  Every token from the old issuer stops working at once: `serendipd`'s
+  verifier refuses it, ThunderID's userinfo and token exchange refuse it,
+  and a refresh token from one issuer was `invalid_grant` under the other
+  (T004 tried one minted under the https issuer, back under the old). Console
+  sessions end, CLI sessions need `serendip login` again (which asks to
+  confirm the new issuer), and AI assistants signed in through the CLI
+  start again with it.
+- **Why accepted:** the issuer is what tokens are checked against; trusting
+  both issuers for a while would mean two verifiers for one ThunderID and a
+  token router that takes either, for a change made once or twice in an
+  install's life. People and role assignments are keyed by `sub`, so
+  nothing but the sessions is lost.
+- **Revisit:** if issuer changes become routine (several domains, a
+  domain per environment), then accept both issuers for a grace period.

@@ -1,0 +1,116 @@
+# ---- the hand route (serendip-identity's rules, the https listener, the new name)
+{
+ "apiVersion": "gateway.networking.k8s.io/v1",
+ "kind": "HTTPRoute",
+ "metadata": {
+  "name": "t004-identity",
+  "namespace": "serendip-identity"
+ },
+ "spec": {
+  "parentRefs": [
+   {
+    "name": "serendip-external",
+    "namespace": "kgateway-system",
+    "sectionName": "https"
+   }
+  ],
+  "hostnames": [
+   "identity.t034.test"
+  ],
+  "rules": [
+   {
+    "backendRefs": [
+     {
+      "group": "",
+      "kind": "Service",
+      "name": "thunderid-service",
+      "port": 8090,
+      "weight": 1
+     }
+    ],
+    "matches": [
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/oauth2/authorize"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/oauth2/token"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/oauth2/jwks"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/oauth2/userinfo"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/oauth2/revoke"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/oauth2/auth/callback"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/oauth2/logout"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/oauth2/logout/callback"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/flow/execute"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/flow/meta"
+      }
+     },
+     {
+      "path": {
+       "type": "Exact",
+       "value": "/design/resolve"
+      }
+     },
+     {
+      "path": {
+       "type": "PathPrefix",
+       "value": "/.well-known"
+      }
+     },
+     {
+      "path": {
+       "type": "PathPrefix",
+       "value": "/gate"
+      }
+     }
+    ]
+   }
+  ]
+ }
+}
+# ---- helm, only the public URL changed
+# helm upgrade thunderid oci://ghcr.io/thunder-id/helm-charts/thunderid --version 1.0.1 -n serendip-identity --reuse-values --set configuration.server.publicUrl=https://identity.t034.test --wait
