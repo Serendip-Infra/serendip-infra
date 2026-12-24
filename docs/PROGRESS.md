@@ -58,11 +58,15 @@ switch**: plan decision 10 has T012 add the new URI first). **Next: T005**
   `t034-spike` (each `serendipd` start resets GatewayParameters to port 80:
   re-apply `t004-spike.py`'s `gateway_443`); the DataPlane and ThunderID
   are back as `serendipd` made them.
-- **`serendip-t018` runs again** (restarted 2026-12-24 after T002 and T004;
-  kubectl's default context is `kind-serendip-t018`). Both clusters use
-  about 5.7 of Docker's 7.8 GiB. Its three crash-looping app pods in
-  `dp-openchoreo-co-app-f833c685a-…` were failing before (about 2,640
-  restarts over 20 days).
+- **`serendip-t018` is stopped** while `serendip-t034`'s platform runs (the
+  user, 2026-12-24: it was stopped for t034's memory, so it stays stopped
+  until spec 034's kind work, T018, is done and t034 is deleted; it was
+  briefly started after T004 by mistake). The dev `serendipd` (PID 44060)
+  logs errors meanwhile. Afterwards: `docker start
+  serendip-t018-control-plane`; kubectl's default context should stay
+  `kind-serendip-t018`. Its three crash-looping app pods in
+  `dp-openchoreo-co-app-f833c685a-…` fail from before (about 2,640 restarts
+  over 20 days).
 - **Spec 034's H1–H4** in `docs/hardening-backlog.md` are checked during
   its tasks (H1: the passthrough puts every browser in one sign-in
   rate-limit bucket; H4: the user's no-mail DNS records at T019).
