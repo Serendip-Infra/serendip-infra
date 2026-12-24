@@ -229,10 +229,26 @@ method on the gateway interface in `core/reconcile/gateway.go`):
 `EnsureDataPlane` gains `https: {listenerName: https, port: 443, host: D}`
 and drops `http` once HTTPS is on (the route's hostnames are built from
 both, and the port-80 listener refuses app routes anyway). Reported URLs
-become `https://<env>-<org>.D/<component>-<port>`. T002 confirms that
-OpenChoreo 1.3.1 reports `externalURLs.https` and that routes attach to
-the named listener; if it doesn't report https, the provider builds the
-URL from the DataPlane's https block, as it already assembles http URLs.
+become `https://<env>-<org>.D/<component>-<port>`.
+
+**What T002 found** (OpenChoreo 1.3.1, `testdata/t002-*`):
+- **`externalURLs.https` is reported** (`scheme: https`, `host:
+  <env>-<org>.D`, `port: 443`, the path) once the DataPlane has only the
+  https block, and the route's hostname moves to `<env>-<org>.D`. The
+  provider reads only `externalURLs.http` today, so with https on a
+  Deployment stays "waiting for the external URL" (seen); T010 reads
+  `https` first, then `http`.
+- **`listenerName` doesn't reach the route:** the HTTPRoute's parentRef
+  has no `sectionName`, so the route attaches to every listener that
+  admits it. With port 80 as today (`from: All`) the app answered **200 in
+  clear on port 80** beside 200 over HTTPS. With decision 7's port 80
+  (`from: Same`) the same route is `Accepted` through `https` only, port 80
+  has no app route attached and answers 404 for it. So `from: Same` on
+  port 80 is what keeps apps off plain HTTP, not just the redirect's
+  order; T010 tests it.
+- Identity's HTTPRoute (`serendip-identity`) is on port 80 today and loses
+  it under `from: Same`: it moves to the `https` listener with the issuer
+  (decision 10), and `http://identity.D` gets the redirect.
 
 ### 9. The agent channel (spec 10; RP-170, RP-175, RP-179)
 

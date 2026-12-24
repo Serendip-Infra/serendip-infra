@@ -1,0 +1,105 @@
+# ---- ReleaseBinding status.endpoints, before (http, as serendipd made it) (2026-12-24 08:57:19)
+[
+ {
+  "namespace": "openchoreo-control-plane",
+  "name": "cmp-b1f0f12a7d-env-a62e5b7c56",
+  "status.endpoints": [
+   {
+    "externalURLs": {
+     "http": {
+      "host": "env-a62e5b7c56-openchoreo-control-plane.localhost",
+      "path": "/cmp-b1f0f12a7d-http",
+      "port": 30080,
+      "scheme": "http"
+     }
+    },
+    "name": "http",
+    "serviceURL": {
+     "host": "cmp-b1f0f12a7d.dp-openchoreo-co-app-4c943d15f-env-a62e5b7c-61d32908.svc.cluster.local",
+     "port": 80,
+     "scheme": "http"
+    },
+    "type": "HTTP"
+   }
+  ]
+ }
+]
+
+# ---- the Deployment's endpoints in Serendip, before (http, as serendipd made it) (2026-12-24 08:57:20)
+[
+ {
+  "name": "http",
+  "url": "http://env-a62e5b7c56-openchoreo-control-plane.localhost:30080/cmp-b1f0f12a7d-http"
+ }
+]
+
+# ---- ReleaseBinding status.endpoints, after the DataPlane's https block (2026-12-24 08:59:06)
+[
+ {
+  "namespace": "openchoreo-control-plane",
+  "name": "cmp-b1f0f12a7d-env-a62e5b7c56",
+  "status.endpoints": [
+   {
+    "externalURLs": {
+     "https": {
+      "host": "env-a62e5b7c56-openchoreo-control-plane.t034.test",
+      "path": "/cmp-b1f0f12a7d-http",
+      "port": 443,
+      "scheme": "https"
+     }
+    },
+    "name": "http",
+    "serviceURL": {
+     "host": "cmp-b1f0f12a7d.dp-openchoreo-co-app-4c943d15f-env-a62e5b7c-61d32908.svc.cluster.local",
+     "port": 80,
+     "scheme": "http"
+    },
+    "type": "HTTP"
+   }
+  ]
+ }
+]
+
+# ---- the Deployment's endpoints in Serendip, after the DataPlane's https block (2026-12-24 08:59:06)
+null
+
+# ---- ReleaseBinding status.endpoints, port 80 limited to from: Same (plan decision 7) (2026-12-24 09:00:45)
+[
+ {
+  "namespace": "openchoreo-control-plane",
+  "name": "cmp-b1f0f12a7d-env-a62e5b7c56",
+  "status.endpoints": [
+   {
+    "externalURLs": {
+     "https": {
+      "host": "env-a62e5b7c56-openchoreo-control-plane.t034.test",
+      "path": "/cmp-b1f0f12a7d-http",
+      "port": 443,
+      "scheme": "https"
+     }
+    },
+    "name": "http",
+    "serviceURL": {
+     "host": "cmp-b1f0f12a7d.dp-openchoreo-co-app-4c943d15f-env-a62e5b7c-61d32908.svc.cluster.local",
+     "port": 80,
+     "scheme": "http"
+    },
+    "type": "HTTP"
+   }
+  ]
+ }
+]
+
+# ---- the Deployment's status in Serendip, https only (2026-12-24 09:01:14): the provider reads externalURLs.http only
+{
+ "conditions": [
+  {
+   "type": "Ready",
+   "status": "True",
+   "reason": "Deployed",
+   "message": "running; endpoints not reachable yet: waiting for the external URL of port \"http\"",
+   "lastTransitionTime": "2026-12-24T08:57:37.8238075+05:30"
+  }
+ ],
+ "endpoints": null
+}

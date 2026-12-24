@@ -1,0 +1,315 @@
+# ---- the Component's HTTPRoute, before (http, as serendipd made it) (2026-12-24 08:57:19)
+[
+ {
+  "namespace": "dp-openchoreo-co-app-4c943d15f-env-a62e5b7c-61d32908",
+  "name": "cmp-b1f0f12a7d-http-3fb8f10f",
+  "generation": 1,
+  "labels": {
+   "openchoreo.dev/component": "cmp-b1f0f12a7d",
+   "openchoreo.dev/component-uid": "c3a5cc1a-3335-4c8a-a876-d362f96329d8",
+   "openchoreo.dev/endpoint-name": "http",
+   "openchoreo.dev/endpoint-visibility": "external",
+   "openchoreo.dev/environment": "env-a62e5b7c56",
+   "openchoreo.dev/environment-uid": "65877d97-1132-47f5-852f-aaebb4f9ae74",
+   "openchoreo.dev/managed-by": "renderedrelease-controller",
+   "openchoreo.dev/namespace": "openchoreo-control-plane",
+   "openchoreo.dev/project": "app-4c943d15f9",
+   "openchoreo.dev/project-uid": "d5b730fc-dca6-4fd9-b68f-fe94781ce72d",
+   "openchoreo.dev/rendered-release-name": "cmp-b1f0f12a7d-env-a62e5b7c56",
+   "openchoreo.dev/rendered-release-namespace": "openchoreo-control-plane",
+   "openchoreo.dev/rendered-release-resource-id": "httproute-cmp-b1f0f12a7d-http-3fb8f10f",
+   "openchoreo.dev/rendered-release-uid": "0bb42804-257c-4a3b-b88f-c8d9ba3b1e28"
+  },
+  "parentRefs": [
+   {
+    "group": "gateway.networking.k8s.io",
+    "kind": "Gateway",
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  ],
+  "hostnames": [
+   "env-a62e5b7c56-openchoreo-control-plane.localhost"
+  ],
+  "rules": [
+   {
+    "backendRefs": [
+     {
+      "group": "",
+      "kind": "Service",
+      "name": "cmp-b1f0f12a7d",
+      "port": 80,
+      "weight": 1
+     }
+    ],
+    "filters": [
+     {
+      "type": "URLRewrite",
+      "urlRewrite": {
+       "path": {
+        "replacePrefixMatch": "/",
+        "type": "ReplacePrefixMatch"
+       }
+      }
+     }
+    ],
+    "matches": [
+     {
+      "path": {
+       "type": "PathPrefix",
+       "value": "/cmp-b1f0f12a7d-http"
+      }
+     }
+    ]
+   }
+  ],
+  "status.parents": [
+   {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-24T03:21:39Z",
+      "message": "Successfully accepted Route",
+      "observedGeneration": 1,
+      "reason": "Accepted",
+      "status": "True",
+      "type": "Accepted"
+     },
+     {
+      "lastTransitionTime": "2026-12-24T03:21:39Z",
+      "message": "Successfully resolved all references",
+      "observedGeneration": 1,
+      "reason": "ResolvedRefs",
+      "status": "True",
+      "type": "ResolvedRefs"
+     },
+     {
+      "lastTransitionTime": "2026-12-24T03:21:39Z",
+      "message": "Successfully programmed Route",
+      "observedGeneration": 1,
+      "reason": "Programmed",
+      "status": "True",
+      "type": "kgateway.dev/Programmed"
+     }
+    ],
+    "controllerName": "kgateway.dev/kgateway",
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   }
+  ]
+ }
+]
+
+# ---- the Component's HTTPRoute, after the DataPlane's https block (2026-12-24 08:59:06)
+[
+ {
+  "namespace": "dp-openchoreo-co-app-4c943d15f-env-a62e5b7c-61d32908",
+  "name": "cmp-b1f0f12a7d-http-3fb8f10f",
+  "generation": 2,
+  "labels": {
+   "openchoreo.dev/component": "cmp-b1f0f12a7d",
+   "openchoreo.dev/component-uid": "c3a5cc1a-3335-4c8a-a876-d362f96329d8",
+   "openchoreo.dev/endpoint-name": "http",
+   "openchoreo.dev/endpoint-visibility": "external",
+   "openchoreo.dev/environment": "env-a62e5b7c56",
+   "openchoreo.dev/environment-uid": "65877d97-1132-47f5-852f-aaebb4f9ae74",
+   "openchoreo.dev/managed-by": "renderedrelease-controller",
+   "openchoreo.dev/namespace": "openchoreo-control-plane",
+   "openchoreo.dev/project": "app-4c943d15f9",
+   "openchoreo.dev/project-uid": "d5b730fc-dca6-4fd9-b68f-fe94781ce72d",
+   "openchoreo.dev/rendered-release-name": "cmp-b1f0f12a7d-env-a62e5b7c56",
+   "openchoreo.dev/rendered-release-namespace": "openchoreo-control-plane",
+   "openchoreo.dev/rendered-release-resource-id": "httproute-cmp-b1f0f12a7d-http-3fb8f10f",
+   "openchoreo.dev/rendered-release-uid": "0bb42804-257c-4a3b-b88f-c8d9ba3b1e28"
+  },
+  "parentRefs": [
+   {
+    "group": "gateway.networking.k8s.io",
+    "kind": "Gateway",
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  ],
+  "hostnames": [
+   "env-a62e5b7c56-openchoreo-control-plane.t034.test"
+  ],
+  "rules": [
+   {
+    "backendRefs": [
+     {
+      "group": "",
+      "kind": "Service",
+      "name": "cmp-b1f0f12a7d",
+      "port": 80,
+      "weight": 1
+     }
+    ],
+    "filters": [
+     {
+      "type": "URLRewrite",
+      "urlRewrite": {
+       "path": {
+        "replacePrefixMatch": "/",
+        "type": "ReplacePrefixMatch"
+       }
+      }
+     }
+    ],
+    "matches": [
+     {
+      "path": {
+       "type": "PathPrefix",
+       "value": "/cmp-b1f0f12a7d-http"
+      }
+     }
+    ]
+   }
+  ],
+  "status.parents": [
+   {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-24T03:21:39Z",
+      "message": "Successfully accepted Route",
+      "observedGeneration": 2,
+      "reason": "Accepted",
+      "status": "True",
+      "type": "Accepted"
+     },
+     {
+      "lastTransitionTime": "2026-12-24T03:21:39Z",
+      "message": "Successfully resolved all references",
+      "observedGeneration": 2,
+      "reason": "ResolvedRefs",
+      "status": "True",
+      "type": "ResolvedRefs"
+     },
+     {
+      "lastTransitionTime": "2026-12-24T03:21:39Z",
+      "message": "Successfully programmed Route",
+      "observedGeneration": 2,
+      "reason": "Programmed",
+      "status": "True",
+      "type": "kgateway.dev/Programmed"
+     }
+    ],
+    "controllerName": "kgateway.dev/kgateway",
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   }
+  ]
+ }
+]
+
+# ---- the Component's HTTPRoute, port 80 limited to from: Same (plan decision 7) (2026-12-24 09:00:45)
+[
+ {
+  "namespace": "dp-openchoreo-co-app-4c943d15f-env-a62e5b7c-61d32908",
+  "name": "cmp-b1f0f12a7d-http-3fb8f10f",
+  "generation": 2,
+  "labels": {
+   "openchoreo.dev/component": "cmp-b1f0f12a7d",
+   "openchoreo.dev/component-uid": "c3a5cc1a-3335-4c8a-a876-d362f96329d8",
+   "openchoreo.dev/endpoint-name": "http",
+   "openchoreo.dev/endpoint-visibility": "external",
+   "openchoreo.dev/environment": "env-a62e5b7c56",
+   "openchoreo.dev/environment-uid": "65877d97-1132-47f5-852f-aaebb4f9ae74",
+   "openchoreo.dev/managed-by": "renderedrelease-controller",
+   "openchoreo.dev/namespace": "openchoreo-control-plane",
+   "openchoreo.dev/project": "app-4c943d15f9",
+   "openchoreo.dev/project-uid": "d5b730fc-dca6-4fd9-b68f-fe94781ce72d",
+   "openchoreo.dev/rendered-release-name": "cmp-b1f0f12a7d-env-a62e5b7c56",
+   "openchoreo.dev/rendered-release-namespace": "openchoreo-control-plane",
+   "openchoreo.dev/rendered-release-resource-id": "httproute-cmp-b1f0f12a7d-http-3fb8f10f",
+   "openchoreo.dev/rendered-release-uid": "0bb42804-257c-4a3b-b88f-c8d9ba3b1e28"
+  },
+  "parentRefs": [
+   {
+    "group": "gateway.networking.k8s.io",
+    "kind": "Gateway",
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  ],
+  "hostnames": [
+   "env-a62e5b7c56-openchoreo-control-plane.t034.test"
+  ],
+  "rules": [
+   {
+    "backendRefs": [
+     {
+      "group": "",
+      "kind": "Service",
+      "name": "cmp-b1f0f12a7d",
+      "port": 80,
+      "weight": 1
+     }
+    ],
+    "filters": [
+     {
+      "type": "URLRewrite",
+      "urlRewrite": {
+       "path": {
+        "replacePrefixMatch": "/",
+        "type": "ReplacePrefixMatch"
+       }
+      }
+     }
+    ],
+    "matches": [
+     {
+      "path": {
+       "type": "PathPrefix",
+       "value": "/cmp-b1f0f12a7d-http"
+      }
+     }
+    ]
+   }
+  ],
+  "status.parents": [
+   {
+    "conditions": [
+     {
+      "lastTransitionTime": "2026-12-24T03:30:21Z",
+      "message": "Successfully accepted Route",
+      "observedGeneration": 2,
+      "reason": "Accepted",
+      "status": "True",
+      "type": "Accepted"
+     },
+     {
+      "lastTransitionTime": "2026-12-24T03:21:39Z",
+      "message": "Successfully resolved all references",
+      "observedGeneration": 2,
+      "reason": "ResolvedRefs",
+      "status": "True",
+      "type": "ResolvedRefs"
+     },
+     {
+      "lastTransitionTime": "2026-12-24T03:21:39Z",
+      "message": "Successfully programmed Route",
+      "observedGeneration": 2,
+      "reason": "Programmed",
+      "status": "True",
+      "type": "kgateway.dev/Programmed"
+     }
+    ],
+    "controllerName": "kgateway.dev/kgateway",
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   }
+  ]
+ }
+]
+

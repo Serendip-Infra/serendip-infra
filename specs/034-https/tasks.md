@@ -64,6 +64,24 @@ needed.
   listener only, what `ReleaseBinding.status.endpoints[]` reports
   (`externalURLs.https` or not), and the app answering over HTTPS.
 
+**Done as** (2026-12-24, on `serendip-t034` with the platform installed;
+`serendipd` run with `SERENDIP_REENSURE_INTERVAL=24h` so its foundations
+pass didn't undo the hand changes; script and evidence in
+`testdata/t002-*`): an nginx Component with port 80 exposed, then by hand
+the gateway's 443 (NodePort 30443, HTTPS `*.t034.test` on T001's test
+wildcard) and the DataPlane's `https` block in place of `http`.
+- `ReleaseBinding.status.endpoints[]` reports `externalURLs.https`
+  (`https`, `env-…-openchoreo-control-plane.t034.test`, 443, the path);
+  the route's hostname moved to the domain. Serendip's Deployment then
+  showed "waiting for the external URL" (the provider reads only `http`).
+- **The route has no `sectionName`**: `listenerName` isn't used for
+  parentRefs, so the route attached to both listeners and the app
+  answered 200 on port 80 too. With port 80 on `from: Same` (plan decision
+  7) the route stays `Accepted` through `https` alone (`https` 1 attached,
+  `http` 0): 200 over HTTPS, verified against the test CA, and 404 on 80.
+- Plan decision 8 updated. The app, the DataPlane's https block and port
+  80's `Same` were undone afterwards; the gateway's 443 stays for T004.
+
 ## T003: Spike: cert-manager's ACME through DNS [P]
 
 - **Do:** on the same cluster: Pebble and BIND 9 (TSIG) as test-only

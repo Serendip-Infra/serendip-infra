@@ -1,0 +1,56 @@
+# ---- applied server-side, field manager t034-spike (--force-conflicts for the ports list)
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: GatewayParameters
+metadata: {name: serendip-external, namespace: kgateway-system}
+spec:
+  kube:
+    service:
+      type: NodePort
+      ports: [{port: 80, nodePort: 30080}, {port: 443, nodePort: 30443}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: serendip-external, namespace: kgateway-system}
+spec:
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+    hostname: "*.t034.test"
+    tls: {mode: Terminate, certificateRefs: [{kind: Secret, name: serendip-wildcard}]}
+    allowedRoutes: {namespaces: {from: All}}
+
+# ---- the DataPlane, a merge patch (drops http, adds https)
+# kubectl patch dataplane default -n openchoreo-control-plane --type merge -p '{"spec": {"gateway": {"ingress": {"external": {"http": null, "https": {"listenerName": "https", "port": 443, "host": "t034.test"}}}}}}'
+
+
+# ---- port 80 with from: Same, https kept (server-side, t034-spike, --force-conflicts)
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: serendip-external, namespace: kgateway-system}
+spec:
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+    hostname: "*.t034.test"
+    tls: {mode: Terminate, certificateRefs: [{kind: Secret, name: serendip-wildcard}]}
+    allowedRoutes: {namespaces: {from: All}}
+  - {name: http, protocol: HTTP, port: 80, allowedRoutes: {namespaces: {from: Same}}}
+
+# ---- port 80 with from: All, https kept (server-side, t034-spike, --force-conflicts)
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: serendip-external, namespace: kgateway-system}
+spec:
+  listeners:
+  - name: https
+    protocol: HTTPS
+    port: 443
+    hostname: "*.t034.test"
+    tls: {mode: Terminate, certificateRefs: [{kind: Secret, name: serendip-wildcard}]}
+    allowedRoutes: {namespaces: {from: All}}
+  - {name: http, protocol: HTTP, port: 80, allowedRoutes: {namespaces: {from: All}}}
+
+# ---- after the spike, the DataPlane back as serendipd made it (merge patch)
+# {"spec":{"gateway":{"ingress":{"external":{"https":null,"http":{"host":"localhost","port":30080}}}}}}
