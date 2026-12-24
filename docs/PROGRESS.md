@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 034: T001–T006 done; T007 next)
+Last updated: 2026-12-24 (spec 034: T001–T007 done; T008 next)
 
 ## Current phase
 
@@ -35,19 +35,27 @@ and spec 034's build-vs-adopt rows), and T006 (core: `resource/https.go`,
 `reconcile/certificates.go`, `GatewayTLS`/`EnsureHTTPS` (kgateway answers
 `NotSupported` until T010), `store.HTTPSStore`, migration
 `0019_https.sql`; the plan's interface changes are in decision 6 "As
-built in T006"). **Next: T007** (the cert-manager Certificates provider),
-then T008–T009 (T009 must keep a no-change pass from writing status).
-- **Task issues** #621–#642 are linked to #75; #621–#626 (T001–T006) are
+built in T006"), and T007 (`6f872ea`: `providers/certificates/certmanager`,
+registered in `serendipd`; fixtures are real objects from the bed; a live
+test, `SERENDIP_CERTS_LIVE=1`, passed there; RP-301, RP-302, RP-311; notes
+for T008, T009 and T018 in its "Done as"). **Next: T008** (API, RBAC,
+audit, the check), then T009 (it must run `EnsureIssuer` first every pass
+and keep a no-change pass from writing status).
+- **Task issues** #621–#642 are linked to #75; #621–#627 (T001–T007) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
 - **Spec 039, the pre-GA tightening** (epic #643, "v1 GA"): planned after
   035; its list is `docs/hardening-backlog.md`.
 - **`serendip-t034`** (kind, throwaway, host 80/443 → node 30080/30443;
-  kubeconfig `D:\t034\state\kubeconfig`): cert-manager 1.21.2 with
-  test-only args (self-check on BIND), BIND in `t034-dns` (zone
-  `t034.test`, TSIG in `D:\t034\t003\tsig.secret`), Pebble in
-  `cert-manager`, the Issuer `serendip-acme` in `serendip-system`. The full
+  kubeconfig `D:\t034\state\kubeconfig`): cert-manager 1.21.2 (T003's
+  test-only args are gone: the platform's Helm upgrade reset them, so
+  T018 makes `t034.test` resolve through CoreDNS instead), BIND in
+  `t034-dns` (zone `t034.test`, TSIG in `D:\t034\t003\tsig.secret`),
+  Pebble in `cert-manager` (its CA in `D:\t034\t007\pebble-ca.pem`, for
+  `SERENDIP_ACME_CA_FILE`), the Issuer `serendip-acme` in
+  `serendip-system` (T003's, re-applied after T007's live test from
+  `D:\t034\t007\acme-issuer-restore.json`). The full
   platform is installed (setup state `installed`, 2026-12-24) through a `serendipd` built from this branch
   (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
   127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
