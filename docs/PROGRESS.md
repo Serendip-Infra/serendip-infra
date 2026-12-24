@@ -14,21 +14,27 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 034: T001 and T003 done; T002 and T004 next)
+Last updated: 2026-12-24 (spec 034: the four spikes T001–T004 done; T005 next)
 
 ## Current phase
 
 **Spec 034, HTTPS: spec, plan and tasks approved 2026-12-24** (epic #75,
-branch `spec-034`, 22 tasks). **Done:** T001 (`e76d574`: a TLS
-passthrough for `D` and an HTTPS `*.D` share 443 on kgateway 2.4.6; curl's
-`--pinnedpubkey` refuses before sending) and T003 (`15adcb4`: ACME through
-RFC2136 on Pebble + BIND; a wrong DNS token never fails a Certificate, it
-stays Issuing with a pending Challenge's reason, so plan decision 5 reads
-that). **Next: T002 and T004** on `serendip-t034`, then T005.
-- **Task issues** #621–#642 are open and linked to #75 (the run finished
-  2026-12-24); #621 (T001) and #623 (T003) are closed and ticked. Close
-  each next task with `D:\t034\gh\close_task.sh <issue> "Done in <sha> on
-  spec-034."` (closes, then ticks epic #75; paced), one at a time.
+branch `spec-034`, 22 tasks). **Done, the four spikes:** T001
+(`e76d574`: a TLS passthrough for `D` and an HTTPS `*.D` share 443 on
+kgateway 2.4.6; curl's `--pinnedpubkey` refuses before sending), T002
+(`bfd70c9`: OpenChoreo reports `externalURLs.https`, but its route has no
+`sectionName`, so only port 80's `from: Same` keeps apps off plain HTTP;
+the provider must read `https`), T003 (`15adcb4`: ACME through RFC2136 on
+Pebble + BIND; a wrong DNS token leaves a renewal Issuing, never Failed)
+and T004 (`b44475a`: `publicUrl` alone moves ThunderID to https; old
+tokens die everywhere, RP-306 in the register; **the `CONSOLE` client
+keeps its install-time redirect, so the management sign-in breaks after a
+switch**: plan decision 10 has T012 add the new URI first). **Next: T005**
+(ADR 0034 and build-vs-adopt, docs only), then T006 (core).
+- **Task issues** #621–#642 are linked to #75; #621–#624 (T001–T004) are
+  closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
+  <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
+  paced), one at a time.
 - **Spec 039, the pre-GA tightening** (epic #643, "v1 GA"): planned after
   035; its list is `docs/hardening-backlog.md`.
 - **`serendip-t034`** (kind, throwaway, host 80/443 → node 30080/30443;
@@ -39,18 +45,24 @@ that). **Next: T002 and T004** on `serendip-t034`, then T005.
   platform is installed (setup state `installed`, 2026-12-24) through a `serendipd` built from this branch
   (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
   127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
-  setup confirmed with default providers, no packages). If that
-  `serendipd` isn't running after a `/clear`, start it again (from
-  `D:\t034\state`) with `SERENDIP_KUBECONFIG`, `SERENDIP_DB_PATH` (as above),
-  `SERENDIP_ADDR=127.0.0.1:8098`, `SERENDIP_OPENBAO_CREDENTIALS_PATH=
-  D:\t034\state\openbao.json`, `SERENDIP_GATEWAY_NODE_PORT=30080`; then
-  `SERENDIP_SERVER=http://127.0.0.1:8098 serendip setup status`.
-- **`serendip-t018` is stopped** (the user's yes, 2026-12-24) to free
-  Docker memory for t034's platform; the dev `serendipd` (PID 44060) logs
-  errors meanwhile. Start it again (`docker start
-  serendip-t018-control-plane`) once T002 and T004 are done, and set
-  kubectl's default context back if kind changed it (it should be
-  `kind-serendip-t018`).
+  setup confirmed with default providers, no packages). It runs as a
+  background task with `SERENDIP_REENSURE_INTERVAL=24h` too, so hand
+  changes survive; if it isn't running after a `/clear`, start it again
+  (from `D:\t034\state`) with `SERENDIP_KUBECONFIG`, `SERENDIP_DB_PATH` (as
+  above), `SERENDIP_ADDR=127.0.0.1:8098`, `SERENDIP_OPENBAO_CREDENTIALS_PATH=
+  D:\t034\state\openbao.json`, `SERENDIP_GATEWAY_NODE_PORT=30080`,
+  `SERENDIP_REENSURE_INTERVAL=24h`. Scripted sign-in (no browser): the
+  helpers in `specs/034-https/testdata/t002-spike.py` and `t004-spike.py`.
+  **Left by the spikes:** the gateway's 443 (NodePort 30443) and an HTTPS
+  listener `*.t034.test` on T001's test wildcard, owned by field manager
+  `t034-spike` (each `serendipd` start resets GatewayParameters to port 80:
+  re-apply `t004-spike.py`'s `gateway_443`); the DataPlane and ThunderID
+  are back as `serendipd` made them.
+- **`serendip-t018` runs again** (restarted 2026-12-24 after T002 and T004;
+  kubectl's default context is `kind-serendip-t018`). Both clusters use
+  about 5.7 of Docker's 7.8 GiB. Its three crash-looping app pods in
+  `dp-openchoreo-co-app-f833c685a-…` were failing before (about 2,640
+  restarts over 20 days).
 - **Spec 034's H1–H4** in `docs/hardening-backlog.md` are checked during
   its tasks (H1: the passthrough puts every browser in one sign-in
   rate-limit bucket; H4: the user's no-mail DNS records at T019).
