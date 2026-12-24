@@ -51,9 +51,9 @@ that). **Next: T002 and T004** on `serendip-t034`, then T005.
   serendip-t018-control-plane`) once T002 and T004 are done, and set
   kubectl's default context back if kind changed it (it should be
   `kind-serendip-t018`).
-- **The user has a prompt waiting** for after the `/clear`: a file of best
-  practices, hardening and performance tips to read thoroughly and take
-  what applies here, kept as a separate reusable `.md`.
+- **Spec 034's H1–H4** in `docs/hardening-backlog.md` are checked during
+  its tasks (H1: the passthrough puts every browser in one sign-in
+  rate-limit bucket; H4: the user's no-mail DNS records at T019).
 - The user bought
 `serendipinfra.com` (Cloudflare); the L480's records will be `lab` and
 `*.lab` to its Tailscale address `100.80.135.53` (plan "Network safety":
@@ -190,7 +190,9 @@ The L480 has the startup sweep since T018.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Storage (#73), 038 Serendip's own
-backup (#576), **033 Setup wizard (#74)**, 034 HTTPS (#75), 035 Hardening and console gaps (#76).
+backup (#576), **033 Setup wizard (#74)**, 034 HTTPS (#75), 035 Hardening and console gaps (#76),
+then **039 Pre-GA tightening** (the user, 2026-12-24: a separate spec
+after 035; its list is `docs/hardening-backlog.md`).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.
 
