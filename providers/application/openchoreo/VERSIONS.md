@@ -153,3 +153,27 @@ On `serendip-t018` with a probe copy (`t036-service`) of `serendip-service`; det
   Serendip in the data-plane namespace (not rendered by OpenChoreo). Unit-tested in T007, live in T009.
 - **Re-check on an upgrade:** the deprecated `serviceAccount` behaviour (both fields cleared when
   omitted), and the `oc_merge` and `dyn()` forms.
+
+## HTTPS ingress (spec 034 T002 and T010, verified on 1.3.1, 2026-12-24)
+
+- The DataPlane's `spec.gateway.ingress.external.https` (`listenerName`,
+  `port`, `host`) alone, with no `http` block: app routes take hosts under
+  `host`, and `ReleaseBinding.status.endpoints[].externalURLs.https`
+  carries the URL (scheme `https`, the host, 443, the path). The provider
+  reads `https` before `http`.
+- The rendered HTTPRoute has no `sectionName`: `listenerName` isn't used
+  for parentRefs, so a route attaches to every listener that allows it.
+  The gateway's port 80 on `from: Same` keeps app routes off it.
+- OpenChoreo stamps a hash of the DataPlane
+  (`openchoreo.dev/dp-resource-hash`) on every app's pod template, so a
+  DataPlane change rolls every app once (risk register RP-317).
+- The DataPlane's `status.observedGeneration` is set, and
+  `EnsureAppsHTTPS` reads it. It says the controller has taken the change,
+  not that every route has been rendered again. Each Deployment's URL
+  switched 10–22 s after the switch (`testdata/t010-serendip.txt`).
+- The status heartbeat (`status.agentConnection.lastHeartbeatTime`, from
+  the `manager` field manager) moves the DataPlane's resourceVersion every
+  few seconds. Compare generations, not resourceVersions.
+- **Re-check on an upgrade:** the https block's fields, `externalURLs.https`,
+  routes without `sectionName`, and the hash on pod templates.
+

@@ -5,9 +5,15 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -17,6 +23,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 	"github.com/serendip-infra/serendip-infra/providers/certificates/certmanager"
+	"github.com/serendip-infra/serendip-infra/providers/gateway/kgateway"
 )
 
 // addressNameZone is the wildcard DNS service the address names are in
@@ -82,19 +89,22 @@ func wireHTTPS(db *sql.DB, certs *certmanager.Provider, caFile string) (httpsWir
 // registerHTTPS registers the HTTPS reconciler (spec 034 T009) with the
 // engine: one setting, one ref. A change through the API or setup wakes
 // it, and so does the engine's start. Before the engine runs. The
-// console's TLS listener, apps and identity join as T010 to T013 build
-// them; until then a setting that turns HTTPS on stops at the first step
-// that can't serve it (NotSupported).
+// gateway and apps are wired (T010); the console's TLS listener and
+// identity join as T011 and T012 build them, and until then a setting
+// that turns HTTPS on stops at the first step that can't serve it
+// (NotSupported).
 func registerHTTPS(engine *reconcile.Engine, db *sql.DB, settings *reconcile.HTTPSSettings, kube *kubeWiring,
 	nodes store.Store[resource.NodeSpec, resource.NodeStatus]) {
 	r := reconcile.NewHTTPSReconciler(reconcile.HTTPSReconcilerOptions{
-		Store:        sqlite.NewHTTPS(db),
-		Settings:     settings,
-		Certificates: kube.certificates,
-		Material:     kube.certificates,
-		Gateway:      kube.gatewayHTTPS,
-		Nodes:        joinedNodes(nodes),
-		Reensure:     kube.plan.reensureEvery,
+		Store:          sqlite.NewHTTPS(db),
+		Settings:       settings,
+		Certificates:   kube.certificates,
+		Material:       kube.certificates,
+		Gateway:        kube.gatewayHTTPS,
+		ConsoleBackend: kube.consoleBackend,
+		Apps:           kube.apps,
+		Nodes:          joinedNodes(nodes),
+		Reensure:       kube.plan.reensureEvery,
 	})
 	engine.Register(resource.KindHTTPS, r, func(context.Context) ([]graph.ResourceRef, error) {
 		return []graph.ResourceRef{reconcile.HTTPSRef}, nil
@@ -124,4 +134,112 @@ func joinedNodes(nodes store.Store[resource.NodeSpec, resource.NodeStatus]) func
 		}
 		return n, nil
 	}
+}
+
+// defaultTLSAddr is where serendipd's console listens over TLS (plan
+// decision 11): every interface, since the gateway's proxy reaches it
+// from the cluster.
+const defaultTLSAddr = ":8443"
+
+// consoleTLSPort is the port of SERENDIP_TLS_ADDR (default :8443), the
+// console's TLS listener that the gateway passes D through to.
+func consoleTLSPort(raw string) (int32, error) {
+	if raw == "" {
+		raw = defaultTLSAddr
+	}
+	_, port, err := net.SplitHostPort(raw)
+	if err != nil {
+		return 0, fmt.Errorf("SERENDIP_TLS_ADDR=%q: want host:port, such as :8443: %w", raw, err)
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return 0, fmt.Errorf("SERENDIP_TLS_ADDR=%q: %q isn't a port", raw, port)
+	}
+	return int32(n), nil
+}
+
+// gatewayExposure reads how the gateway is exposed with HTTPS on (plan
+// decision 7): SERENDIP_GATEWAY_SERVICE, LoadBalancer (the default: K3s's
+// ServiceLB holds 80 and 443 on every node) or NodePort (kind, which maps
+// the host's ports to node ports), and SERENDIP_GATEWAY_TLS_NODE_PORT,
+// 443's node port (default 30443), which must differ from 80's.
+func gatewayExposure(service, tlsNodePort string, nodePort int32) (kgateway.HTTPSExposure, error) {
+	e := kgateway.HTTPSExposure{ServiceType: kgateway.ServiceLoadBalancer, TLSNodePort: kgateway.DefaultTLSNodePort}
+	switch {
+	case service == "":
+	case strings.EqualFold(service, kgateway.ServiceLoadBalancer):
+	case strings.EqualFold(service, kgateway.ServiceNodePort):
+		e.ServiceType = kgateway.ServiceNodePort
+	default:
+		return e, fmt.Errorf("SERENDIP_GATEWAY_SERVICE=%q: want %s or %s", service, kgateway.ServiceLoadBalancer, kgateway.ServiceNodePort)
+	}
+	if tlsNodePort != "" {
+		n, err := strconv.Atoi(tlsNodePort)
+		if err != nil || n < 30000 || n > 32767 {
+			return e, fmt.Errorf("SERENDIP_GATEWAY_TLS_NODE_PORT=%q: must be a port in the NodePort range 30000-32767", tlsNodePort)
+		}
+		e.TLSNodePort = int32(n)
+	}
+	if e.TLSNodePort == nodePort {
+		return e, fmt.Errorf("SERENDIP_GATEWAY_TLS_NODE_PORT and SERENDIP_GATEWAY_NODE_PORT are both %d: 80 and 443 need their own node ports", nodePort)
+	}
+	return e, nil
+}
+
+// consoleBackend finds where the gateway reaches the console's TLS
+// listener on port (plan decision 7): override
+// (SERENDIP_CONSOLE_BACKEND_ADDR, an IP address) if set, or else the
+// address of the cluster Node serendipd runs on, the one whose address is
+// one of this machine's. Asked on each pass that applies, so a Node that
+// joins or changes address is seen. On kind serendipd runs outside the
+// cluster, so there it's set (Docker Desktop's host address,
+// 192.168.65.254).
+func consoleBackend(nodes func(context.Context) ([]reconcile.ClusterNode, error), local func() ([]netip.Addr, error),
+	override string, port int32) (func(context.Context) (reconcile.ConsoleBackend, error), error) {
+	if override != "" {
+		a, err := netip.ParseAddr(override)
+		if err != nil {
+			return nil, fmt.Errorf("SERENDIP_CONSOLE_BACKEND_ADDR=%q: want an IP address: %w", override, err)
+		}
+		b := reconcile.ConsoleBackend{Address: a.Unmap().String(), Port: port}
+		return func(context.Context) (reconcile.ConsoleBackend, error) { return b, nil }, nil
+	}
+	return func(ctx context.Context) (reconcile.ConsoleBackend, error) {
+		mine, err := local()
+		if err != nil {
+			return reconcile.ConsoleBackend{}, fmt.Errorf("read this machine's addresses: %w", err)
+		}
+		list, err := nodes(ctx)
+		if err != nil {
+			return reconcile.ConsoleBackend{}, fmt.Errorf("read the cluster's Nodes: %w", err)
+		}
+		for _, n := range list {
+			// The Compute provider lists a Node's InternalIP addresses
+			// before its ExternalIP ones: what the cluster's own traffic
+			// uses comes first.
+			for _, s := range n.Addresses {
+				a, err := netip.ParseAddr(s)
+				if err == nil && slices.Contains(mine, a.Unmap()) {
+					return reconcile.ConsoleBackend{Address: a.Unmap().String(), Port: port}, nil
+				}
+			}
+		}
+		return reconcile.ConsoleBackend{}, errors.New("no cluster Node has one of this machine's addresses (serendipd runs outside the cluster, as on kind): " +
+			"set SERENDIP_CONSOLE_BACKEND_ADDR to the address the cluster reaches this machine at")
+	}, nil
+}
+
+// localAddresses are this machine's interfaces' addresses.
+func localAddresses() ([]netip.Addr, error) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Addr
+	for _, a := range addrs {
+		if p, err := netip.ParsePrefix(a.String()); err == nil {
+			out = append(out, p.Addr().Unmap())
+		}
+	}
+	return out, nil
 }

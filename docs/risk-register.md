@@ -330,6 +330,9 @@ purpose), **Closed** (fixed).
 | RP-314 | The wizard's DNS token and uploaded key wait in memory until the HTTPS reconciler writes them | Availability | Accepted | Spec 034 T008, 2026-12-24 |
 | RP-315 | A store failure after a secret is written leaves the Secret ahead of the setting | Correctness | Accepted | Spec 034 T008, 2026-12-24 |
 | RP-316 | The HTTPS reconciler reads the served certificates on every resync | Performance | Accepted | Spec 034 T009, 2026-12-24 |
+| RP-317 | Turning HTTPS on or off restarts every app and the gateway's proxy | Availability | Accepted | Spec 034 T010, 2026-12-24 |
+| RP-318 | After a restart, a gateway or DataPlane already serving HTTPS waits for the HTTPS reconciler | Behaviour | Accepted | Spec 034 T010, 2026-12-24 |
+| RP-319 | Fields another field manager also owns survive Serendip's apply | Correctness | Watch | Spec 034 T010, 2026-12-24 |
 
 ---
 
@@ -7492,3 +7495,67 @@ The text below is the T013 record.
   with HTTPS on, or if the engine's resync gets longer. Reading only while
   a renewal is near or a certificate isn't Ready would cut it to the
   re-ensure interval.
+
+## RP-317 — Turning HTTPS on or off restarts every app and the gateway's proxy
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-24 (spec 034 T010).
+- **What:** each switch changes the DataPlane's ingress block and the
+  GatewayParameters' ports. OpenChoreo stamps a hash of the DataPlane
+  (`openchoreo.dev/dp-resource-hash`) on every app's pod template, so every
+  app rolls once; kgateway rolls its Envoy Deployment when the Service's
+  ports change. On `serendip-t034` the app answered 503 for a few seconds
+  after the switch, and the K3s run's first LoadBalancer switch left port
+  80 refusing for 1m24s while ServiceLB's pods started (the provider now
+  reports the gateway ready only once the Service has its address:
+  `testdata/t010-k3s.txt`). An app with one replica is down for its own
+  start time.
+- **Why accepted:** the switch is rare (set up once, or moving between
+  domains), both rolls are the upstream projects' own behaviour on a
+  config change, and the alternative (keeping 443 open with HTTPS off, or
+  an http block beside the https one) leaves a listener or a plain-HTTP
+  route that the plan's decisions 7 and 8 close on purpose.
+- **Revisit:** if OpenChoreo stops hashing the DataPlane into app pods, or
+  when T019 times the switch on the L480 with real apps. The wizard (T016)
+  should say the apps restart once.
+
+## RP-318 — After a restart, a gateway or DataPlane already serving HTTPS waits for the HTTPS reconciler
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 T010).
+- **What:** the foundations loop's `EnsureGateway` and the DataPlane's
+  `Ensure` apply the plain shape unless the HTTPS reconciler has told them
+  otherwise since the process started. So that a restart doesn't flap the
+  gateway and roll every app (RP-317) twice, a Gateway that has the
+  console's listener, or a DataPlane with the https block, is left as it is
+  until the HTTPS reconciler's gateway or apps step runs. Until then, drift
+  in those objects isn't repaired, and a setting turned off while serendipd
+  was down isn't undone, if a step before them (the certificates, the
+  console's listener) keeps failing.
+- **Why accepted:** the HTTPS reconciler's first pass runs at the engine's
+  start, and the steps before the gateway's answer within the engine's
+  bound; with HTTPS off they remove, which rarely fails. Verified live:
+  across a restart the Gateway's and GatewayParameters' resourceVersions and
+  the DataPlane's generation didn't move (`testdata/t010-restart.txt`).
+- **Revisit:** if a step before the gateway's can stay failed for long
+  with HTTPS off. Skipping only when the live object already equals the
+  HTTPS shape, or bounding the wait, would narrow it.
+
+## RP-319 — Fields another field manager also owns survive Serendip's apply
+
+- **Kind:** correctness. **Status:** Watch, 2026-12-24 (spec 034 T010).
+- **What:** Serendip applies the Gateway, GatewayParameters and DataPlane
+  server-side as field manager `serendip`, with force. A field that
+  another manager also owns (a hand `kubectl apply`, `kubectl patch` or
+  `kubectl edit`) isn't removed when Serendip's shape leaves it out: the
+  apply only gives up Serendip's own claim. On `serendip-t034` the spikes'
+  listeners and 443 port (manager `t034-spike`) and T002's `http` block
+  (`kubectl-patch`) stayed after T010's first apply, and OpenChoreo kept
+  the `.localhost` host; `t010-live.py`'s `release` and
+  `release-dataplane` stages removed those claims.
+- **Why accepted:** it's how server-side apply works, and only hand
+  changes to Serendip's objects cause it. Taking every field over (a
+  replace, or clearing managedFields) would also undo what other
+  controllers own on purpose.
+- **Revisit:** if a user reports a listener or block that won't go away.
+  A doctor check listing other managers on Serendip's objects would find
+  it.
+

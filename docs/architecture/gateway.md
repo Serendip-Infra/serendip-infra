@@ -133,12 +133,39 @@ for example
 - `SERENDIP_GATEWAY_HOST` defaults to `localhost`. `*.localhost` resolves to
   loopback, so the URL works **only on the node itself**. For other machines,
   set `<node-ip>.nip.io` or a name under a real wildcard DNS record.
-- HTTP only. No TLS.
+- HTTP only until HTTPS is set (spec 034, below).
 - Serendip reports the URL OpenChoreo itself publishes in
   `ReleaseBinding.status.endpoints[]`. OpenChoreo 1.3.1 fills
   `externalURLs.http {scheme, host, port, path}` rather than `invokeURL`, so
   the provider assembles the URL from those reported parts (default ports
   omitted); `invokeURL` is used if present.
+
+### HTTPS (spec 034; T021 completes this section)
+
+With the HTTPS setting on, the HTTPS reconciler calls `EnsureHTTPS` and
+`EnsureAppsHTTPS`. The design is in spec 034's plan, decisions 7 and 8,
+with what was built in T010.
+
+- **Listeners on 443:**
+  - `https`: `*.D`, terminated with the wildcard key pair. A
+    ReferenceGrant in the key pair's namespace lets the Gateway read it.
+  - `console`: `D`, TLS passthrough to `serendipd`'s TLS listener, through
+    the selector-less Service `serendip-console`.
+- **Port 80** takes Serendip's routes alone (`from: Same`): a 301 redirect
+  to https for `D` and `*.D`.
+- **Apps' URLs** become `https://<env>-<org>.D/<component>-<port name>`,
+  read from `externalURLs.https`.
+- **Settings:**
+  - `SERENDIP_GATEWAY_SERVICE`: the Service type with HTTPS on,
+    `LoadBalancer` (the default; K3s's ServiceLB) or `NodePort`.
+  - `SERENDIP_GATEWAY_TLS_NODE_PORT`: 443's node port (default 30443).
+  - `SERENDIP_TLS_ADDR`: `serendipd`'s TLS listener (default `:8443`).
+  - `SERENDIP_CONSOLE_BACKEND_ADDR`: the address the gateway reaches it at.
+    The default is the cluster Node that has one of this machine's
+    addresses; on kind, Docker's host gateway `192.168.65.254`.
+- **With HTTPS off**, the Service is the NodePort above with 80 alone.
+- **Each switch restarts every app and the proxy once** (risk register
+  RP-317).
 
 ### The identity provider's route (specs 015 and 018)
 

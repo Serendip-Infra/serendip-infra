@@ -1,0 +1,3508 @@
+# ---- release: Gateway applied empty as t034-spike (gateway.gateway.networking.k8s.io/serendip-external serverside-applied) (2026-12-24 18:10:23)
+{
+ "managers": [
+  "serendip",
+  "kgateway"
+ ],
+ "spec": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  }
+ ]
+}
+
+# ---- release: GatewayParameters applied empty as t034-spike (gatewayparameters.gateway.kgateway.dev/serendip-external serverside-applied) (2026-12-24 18:10:23)
+{
+ "managers": [
+  "serendip"
+ ],
+ "spec": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ }
+}
+
+# ---- after on: the Gateway (2026-12-24 18:11:01)
+{
+ "generation": 7,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard",
+      "namespace": "serendip-system"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  },
+  {
+   "allowedRoutes": {
+    "kinds": [
+     {
+      "group": "gateway.networking.k8s.io",
+      "kind": "TLSRoute"
+     }
+    ],
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "hostname": "t034.test",
+   "name": "console",
+   "port": 443,
+   "protocol": "TLS",
+   "tls": {
+    "mode": "Passthrough"
+   }
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "console",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after on: GatewayParameters and the Service (2026-12-24 18:11:01)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     },
+     {
+      "nodePort": 30443,
+      "port": 443
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP,443:30443/TCP   10h"
+}
+
+# ---- after on: what the HTTPS shape adds (2026-12-24 18:11:02)
+{
+ "tlsroute": {
+  "spec": {
+   "hostnames": [
+    "t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    }
+   ],
+   "rules": [
+    {
+     "backendRefs": [
+      {
+       "group": "",
+       "kind": "Service",
+       "name": "serendip-console",
+       "port": 8443,
+       "weight": 1
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "httproute": {
+  "spec": {
+   "hostnames": [
+    "t034.test",
+    "*.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    }
+   ],
+   "rules": [
+    {
+     "filters": [
+      {
+       "requestRedirect": {
+        "scheme": "https",
+        "statusCode": 301
+       },
+       "type": "RequestRedirect"
+      }
+     ],
+     "matches": [
+      {
+       "path": {
+        "type": "PathPrefix",
+        "value": "/"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "service": {
+  "spec": {
+   "clusterIP": "10.96.2.252",
+   "clusterIPs": [
+    "10.96.2.252"
+   ],
+   "internalTrafficPolicy": "Cluster",
+   "ipFamilies": [
+    "IPv4"
+   ],
+   "ipFamilyPolicy": "SingleStack",
+   "ports": [
+    {
+     "name": "tls",
+     "port": 8443,
+     "protocol": "TCP",
+     "targetPort": 8443
+    }
+   ],
+   "sessionAffinity": "None",
+   "type": "ClusterIP"
+  }
+ },
+ "endpointslice": {
+  "addressType": "IPv4",
+  "endpoints": [
+   {
+    "addresses": [
+     "192.168.65.254"
+    ],
+    "conditions": {}
+   }
+  ],
+  "ports": [
+   {
+    "name": "tls",
+    "port": 8443,
+    "protocol": "TCP"
+   }
+  ]
+ },
+ "referencegrant": {
+  "spec": {
+   "from": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "to": [
+    {
+     "group": "",
+     "kind": "Secret",
+     "name": "serendip-wildcard"
+    }
+   ]
+  }
+ }
+}
+
+# ---- after on: the DataPlane's gateway and the app's route (2026-12-24 18:11:02)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "http": {
+     "host": "localhost",
+     "port": 30080
+    },
+    "https": {
+     "host": "t034.test",
+     "listenerName": "https",
+     "port": 443
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-9ac68ca45f-openchoreo-control-plane.localhost",
+    "env-9ac68ca45f-openchoreo-control-plane.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:40:48Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 2,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 2,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 2,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- release: the DataPlane's http block, owned by T002's kubectl-patch, removed by hand (dataplane.openchoreo.dev/default patched) (2026-12-24 18:11:36)
+{
+ "before": {
+  "managers": {
+   "serendip": [
+    "f:https",
+    "f:name",
+    "f:namespace"
+   ],
+   "manager": [],
+   "kubectl-patch": [
+    "f:http"
+   ]
+  },
+  "spec.gateway": {
+   "ingress": {
+    "external": {
+     "http": {
+      "host": "localhost",
+      "port": 30080
+     },
+     "https": {
+      "host": "t034.test",
+      "listenerName": "https",
+      "port": 443
+     },
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   }
+  }
+ },
+ "after": {
+  "managers": {
+   "serendip": [
+    "f:https",
+    "f:name",
+    "f:namespace"
+   ],
+   "manager": []
+  },
+  "spec.gateway": {
+   "ingress": {
+    "external": {
+     "https": {
+      "host": "t034.test",
+      "listenerName": "https",
+      "port": 443
+     },
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   }
+  }
+ }
+}
+
+# ---- after off: the Gateway (2026-12-24 18:11:45)
+{
+ "generation": 8,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 2,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after off: GatewayParameters and the Service (2026-12-24 18:11:45)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP   10h"
+}
+
+# ---- after off: what the HTTPS shape adds (2026-12-24 18:11:46)
+{
+ "tlsroute": "Error from server (NotFound): tlsroutes.gateway.networking.k8s.io \"serendip-console\" not found",
+ "httproute": "Error from server (NotFound): httproutes.gateway.networking.k8s.io \"serendip-https-redirect\" not found",
+ "service": "Error from server (NotFound): services \"serendip-console\" not found",
+ "endpointslice": "Error from server (NotFound): endpointslices.discovery.k8s.io \"serendip-console\" not found",
+ "referencegrant": "Error from server (NotFound): referencegrants.gateway.networking.k8s.io \"serendip-external-certificates\" not found"
+}
+
+# ---- after off: the DataPlane's gateway and the app's route (2026-12-24 18:11:46)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "http": {
+     "host": "localhost",
+     "port": 30080
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-9ac68ca45f-openchoreo-control-plane.localhost"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:40:48Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 4,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 4,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 4,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after on: the Gateway (2026-12-24 18:11:53)
+{
+ "generation": 9,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard",
+      "namespace": "serendip-system"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  },
+  {
+   "allowedRoutes": {
+    "kinds": [
+     {
+      "group": "gateway.networking.k8s.io",
+      "kind": "TLSRoute"
+     }
+    ],
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "hostname": "t034.test",
+   "name": "console",
+   "port": 443,
+   "protocol": "TLS",
+   "tls": {
+    "mode": "Passthrough"
+   }
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "console",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after on: GatewayParameters and the Service (2026-12-24 18:11:53)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     },
+     {
+      "nodePort": 30443,
+      "port": 443
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP,443:30443/TCP   10h"
+}
+
+# ---- after on: what the HTTPS shape adds (2026-12-24 18:11:53)
+{
+ "tlsroute": {
+  "spec": {
+   "hostnames": [
+    "t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    }
+   ],
+   "rules": [
+    {
+     "backendRefs": [
+      {
+       "group": "",
+       "kind": "Service",
+       "name": "serendip-console",
+       "port": 8443,
+       "weight": 1
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "httproute": {
+  "spec": {
+   "hostnames": [
+    "t034.test",
+    "*.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    }
+   ],
+   "rules": [
+    {
+     "filters": [
+      {
+       "requestRedirect": {
+        "scheme": "https",
+        "statusCode": 301
+       },
+       "type": "RequestRedirect"
+      }
+     ],
+     "matches": [
+      {
+       "path": {
+        "type": "PathPrefix",
+        "value": "/"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "service": {
+  "spec": {
+   "clusterIP": "10.96.62.209",
+   "clusterIPs": [
+    "10.96.62.209"
+   ],
+   "internalTrafficPolicy": "Cluster",
+   "ipFamilies": [
+    "IPv4"
+   ],
+   "ipFamilyPolicy": "SingleStack",
+   "ports": [
+    {
+     "name": "tls",
+     "port": 8443,
+     "protocol": "TCP",
+     "targetPort": 8443
+    }
+   ],
+   "sessionAffinity": "None",
+   "type": "ClusterIP"
+  }
+ },
+ "endpointslice": {
+  "addressType": "IPv4",
+  "endpoints": [
+   {
+    "addresses": [
+     "192.168.65.254"
+    ],
+    "conditions": {}
+   }
+  ],
+  "ports": [
+   {
+    "name": "tls",
+    "port": 8443,
+    "protocol": "TCP"
+   }
+  ]
+ },
+ "referencegrant": {
+  "spec": {
+   "from": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "to": [
+    {
+     "group": "",
+     "kind": "Secret",
+     "name": "serendip-wildcard"
+    }
+   ]
+  }
+ }
+}
+
+# ---- after on: the DataPlane's gateway and the app's route (2026-12-24 18:11:54)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "https": {
+     "host": "t034.test",
+     "listenerName": "https",
+     "port": 443
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-9ac68ca45f-openchoreo-control-plane.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:41:39Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 5,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 5,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 5,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after check: the Gateway (2026-12-24 18:12:17)
+{
+ "generation": 9,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard",
+      "namespace": "serendip-system"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  },
+  {
+   "allowedRoutes": {
+    "kinds": [
+     {
+      "group": "gateway.networking.k8s.io",
+      "kind": "TLSRoute"
+     }
+    ],
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "hostname": "t034.test",
+   "name": "console",
+   "port": 443,
+   "protocol": "TLS",
+   "tls": {
+    "mode": "Passthrough"
+   }
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "console",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after check: GatewayParameters and the Service (2026-12-24 18:12:18)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     },
+     {
+      "nodePort": 30443,
+      "port": 443
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP,443:30443/TCP   10h"
+}
+
+# ---- after check: what the HTTPS shape adds (2026-12-24 18:12:18)
+{
+ "tlsroute": {
+  "spec": {
+   "hostnames": [
+    "t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    }
+   ],
+   "rules": [
+    {
+     "backendRefs": [
+      {
+       "group": "",
+       "kind": "Service",
+       "name": "serendip-console",
+       "port": 8443,
+       "weight": 1
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "httproute": {
+  "spec": {
+   "hostnames": [
+    "t034.test",
+    "*.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    }
+   ],
+   "rules": [
+    {
+     "filters": [
+      {
+       "requestRedirect": {
+        "scheme": "https",
+        "statusCode": 301
+       },
+       "type": "RequestRedirect"
+      }
+     ],
+     "matches": [
+      {
+       "path": {
+        "type": "PathPrefix",
+        "value": "/"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "service": {
+  "spec": {
+   "clusterIP": "10.96.62.209",
+   "clusterIPs": [
+    "10.96.62.209"
+   ],
+   "internalTrafficPolicy": "Cluster",
+   "ipFamilies": [
+    "IPv4"
+   ],
+   "ipFamilyPolicy": "SingleStack",
+   "ports": [
+    {
+     "name": "tls",
+     "port": 8443,
+     "protocol": "TCP",
+     "targetPort": 8443
+    }
+   ],
+   "sessionAffinity": "None",
+   "type": "ClusterIP"
+  }
+ },
+ "endpointslice": {
+  "addressType": "IPv4",
+  "endpoints": [
+   {
+    "addresses": [
+     "192.168.65.254"
+    ],
+    "conditions": {}
+   }
+  ],
+  "ports": [
+   {
+    "name": "tls",
+    "port": 8443,
+    "protocol": "TCP"
+   }
+  ]
+ },
+ "referencegrant": {
+  "spec": {
+   "from": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "to": [
+    {
+     "group": "",
+     "kind": "Secret",
+     "name": "serendip-wildcard"
+    }
+   ]
+  }
+ }
+}
+
+# ---- after check: the DataPlane's gateway and the app's route (2026-12-24 18:12:18)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "https": {
+     "host": "t034.test",
+     "listenerName": "https",
+     "port": 443
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-9ac68ca45f-openchoreo-control-plane.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:41:39Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 5,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 5,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 5,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after off: the Gateway (2026-12-24 18:13:09)
+{
+ "generation": 10,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 2,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after off: GatewayParameters and the Service (2026-12-24 18:13:09)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP   10h"
+}
+
+# ---- after off: what the HTTPS shape adds (2026-12-24 18:13:10)
+{
+ "tlsroute": "Error from server (NotFound): tlsroutes.gateway.networking.k8s.io \"serendip-console\" not found",
+ "httproute": "Error from server (NotFound): httproutes.gateway.networking.k8s.io \"serendip-https-redirect\" not found",
+ "service": "Error from server (NotFound): services \"serendip-console\" not found",
+ "endpointslice": "Error from server (NotFound): endpointslices.discovery.k8s.io \"serendip-console\" not found",
+ "referencegrant": "Error from server (NotFound): referencegrants.gateway.networking.k8s.io \"serendip-external-certificates\" not found"
+}
+
+# ---- after off: the DataPlane's gateway and the app's route (2026-12-24 18:13:10)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "http": {
+     "host": "localhost",
+     "port": 30080
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-9ac68ca45f-openchoreo-control-plane.localhost"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:41:39Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 6,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 6,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 6,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after on: the Gateway (2026-12-24 18:13:17)
+{
+ "generation": 11,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard",
+      "namespace": "serendip-system"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  },
+  {
+   "allowedRoutes": {
+    "kinds": [
+     {
+      "group": "gateway.networking.k8s.io",
+      "kind": "TLSRoute"
+     }
+    ],
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "hostname": "t034.test",
+   "name": "console",
+   "port": 443,
+   "protocol": "TLS",
+   "tls": {
+    "mode": "Passthrough"
+   }
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "console",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after on: GatewayParameters and the Service (2026-12-24 18:13:17)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     },
+     {
+      "nodePort": 30443,
+      "port": 443
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP,443:30443/TCP   10h"
+}
+
+# ---- after on: what the HTTPS shape adds (2026-12-24 18:13:18)
+{
+ "tlsroute": {
+  "spec": {
+   "hostnames": [
+    "t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    }
+   ],
+   "rules": [
+    {
+     "backendRefs": [
+      {
+       "group": "",
+       "kind": "Service",
+       "name": "serendip-console",
+       "port": 8443,
+       "weight": 1
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "httproute": {
+  "spec": {
+   "hostnames": [
+    "t034.test",
+    "*.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    }
+   ],
+   "rules": [
+    {
+     "filters": [
+      {
+       "requestRedirect": {
+        "scheme": "https",
+        "statusCode": 301
+       },
+       "type": "RequestRedirect"
+      }
+     ],
+     "matches": [
+      {
+       "path": {
+        "type": "PathPrefix",
+        "value": "/"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "service": {
+  "spec": {
+   "clusterIP": "10.96.79.116",
+   "clusterIPs": [
+    "10.96.79.116"
+   ],
+   "internalTrafficPolicy": "Cluster",
+   "ipFamilies": [
+    "IPv4"
+   ],
+   "ipFamilyPolicy": "SingleStack",
+   "ports": [
+    {
+     "name": "tls",
+     "port": 8443,
+     "protocol": "TCP",
+     "targetPort": 8443
+    }
+   ],
+   "sessionAffinity": "None",
+   "type": "ClusterIP"
+  }
+ },
+ "endpointslice": {
+  "addressType": "IPv4",
+  "endpoints": [
+   {
+    "addresses": [
+     "192.168.65.254"
+    ],
+    "conditions": {}
+   }
+  ],
+  "ports": [
+   {
+    "name": "tls",
+    "port": 8443,
+    "protocol": "TCP"
+   }
+  ]
+ },
+ "referencegrant": {
+  "spec": {
+   "from": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "to": [
+    {
+     "group": "",
+     "kind": "Secret",
+     "name": "serendip-wildcard"
+    }
+   ]
+  }
+ }
+}
+
+# ---- after on: the DataPlane's gateway and the app's route (2026-12-24 18:13:18)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "https": {
+     "host": "t034.test",
+     "listenerName": "https",
+     "port": 443
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-9ac68ca45f-openchoreo-control-plane.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:43:04Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 7,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 7,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 7,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after check: the Gateway (2026-12-24 18:19:43)
+{
+ "generation": 11,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard",
+      "namespace": "serendip-system"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  },
+  {
+   "allowedRoutes": {
+    "kinds": [
+     {
+      "group": "gateway.networking.k8s.io",
+      "kind": "TLSRoute"
+     }
+    ],
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "hostname": "t034.test",
+   "name": "console",
+   "port": 443,
+   "protocol": "TLS",
+   "tls": {
+    "mode": "Passthrough"
+   }
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "console",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after check: GatewayParameters and the Service (2026-12-24 18:19:44)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     },
+     {
+      "nodePort": 30443,
+      "port": 443
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP,443:30443/TCP   10h"
+}
+
+# ---- after check: what the HTTPS shape adds (2026-12-24 18:19:44)
+{
+ "tlsroute": {
+  "spec": {
+   "hostnames": [
+    "t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    }
+   ],
+   "rules": [
+    {
+     "backendRefs": [
+      {
+       "group": "",
+       "kind": "Service",
+       "name": "serendip-console",
+       "port": 8443,
+       "weight": 1
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "httproute": {
+  "spec": {
+   "hostnames": [
+    "t034.test",
+    "*.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    }
+   ],
+   "rules": [
+    {
+     "filters": [
+      {
+       "requestRedirect": {
+        "scheme": "https",
+        "statusCode": 301
+       },
+       "type": "RequestRedirect"
+      }
+     ],
+     "matches": [
+      {
+       "path": {
+        "type": "PathPrefix",
+        "value": "/"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "service": {
+  "spec": {
+   "clusterIP": "10.96.79.116",
+   "clusterIPs": [
+    "10.96.79.116"
+   ],
+   "internalTrafficPolicy": "Cluster",
+   "ipFamilies": [
+    "IPv4"
+   ],
+   "ipFamilyPolicy": "SingleStack",
+   "ports": [
+    {
+     "name": "tls",
+     "port": 8443,
+     "protocol": "TCP",
+     "targetPort": 8443
+    }
+   ],
+   "sessionAffinity": "None",
+   "type": "ClusterIP"
+  }
+ },
+ "endpointslice": {
+  "addressType": "IPv4",
+  "endpoints": [
+   {
+    "addresses": [
+     "192.168.65.254"
+    ],
+    "conditions": {}
+   }
+  ],
+  "ports": [
+   {
+    "name": "tls",
+    "port": 8443,
+    "protocol": "TCP"
+   }
+  ]
+ },
+ "referencegrant": {
+  "spec": {
+   "from": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "to": [
+    {
+     "group": "",
+     "kind": "Secret",
+     "name": "serendip-wildcard"
+    }
+   ]
+  }
+ }
+}
+
+# ---- after check: the DataPlane's gateway and the app's route (2026-12-24 18:19:45)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "https": {
+     "host": "t034.test",
+     "listenerName": "https",
+     "port": 443
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-9ac68ca45f-openchoreo-control-plane.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:43:04Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 7,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 7,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 7,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after off: the Gateway (2026-12-24 18:20:01)
+{
+ "generation": 12,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 2,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after off: GatewayParameters and the Service (2026-12-24 18:20:01)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP   10h"
+}
+
+# ---- after off: what the HTTPS shape adds (2026-12-24 18:20:02)
+{
+ "tlsroute": "Error from server (NotFound): tlsroutes.gateway.networking.k8s.io \"serendip-console\" not found",
+ "httproute": "Error from server (NotFound): httproutes.gateway.networking.k8s.io \"serendip-https-redirect\" not found",
+ "service": "Error from server (NotFound): services \"serendip-console\" not found",
+ "endpointslice": "Error from server (NotFound): endpointslices.discovery.k8s.io \"serendip-console\" not found",
+ "referencegrant": "Error from server (NotFound): referencegrants.gateway.networking.k8s.io \"serendip-external-certificates\" not found"
+}
+
+# ---- after off: the DataPlane's gateway and the app's route (2026-12-24 18:20:02)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "http": {
+     "host": "localhost",
+     "port": 30080
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-9ac68ca45f-openchoreo-control-plane.localhost"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:43:04Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 8,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 8,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:40:19Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 8,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after on: the Gateway (2026-12-24 18:21:11)
+{
+ "generation": 13,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard",
+      "namespace": "serendip-system"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  },
+  {
+   "allowedRoutes": {
+    "kinds": [
+     {
+      "group": "gateway.networking.k8s.io",
+      "kind": "TLSRoute"
+     }
+    ],
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "hostname": "t034.test",
+   "name": "console",
+   "port": 443,
+   "protocol": "TLS",
+   "tls": {
+    "mode": "Passthrough"
+   }
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "console",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after on: GatewayParameters and the Service (2026-12-24 18:21:11)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     },
+     {
+      "nodePort": 30443,
+      "port": 443
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP,443:30443/TCP   10h"
+}
+
+# ---- after on: what the HTTPS shape adds (2026-12-24 18:21:12)
+{
+ "tlsroute": {
+  "spec": {
+   "hostnames": [
+    "t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    }
+   ],
+   "rules": [
+    {
+     "backendRefs": [
+      {
+       "group": "",
+       "kind": "Service",
+       "name": "serendip-console",
+       "port": 8443,
+       "weight": 1
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "httproute": {
+  "spec": {
+   "hostnames": [
+    "t034.test",
+    "*.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    }
+   ],
+   "rules": [
+    {
+     "filters": [
+      {
+       "requestRedirect": {
+        "scheme": "https",
+        "statusCode": 301
+       },
+       "type": "RequestRedirect"
+      }
+     ],
+     "matches": [
+      {
+       "path": {
+        "type": "PathPrefix",
+        "value": "/"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "service": {
+  "spec": {
+   "clusterIP": "10.96.169.214",
+   "clusterIPs": [
+    "10.96.169.214"
+   ],
+   "internalTrafficPolicy": "Cluster",
+   "ipFamilies": [
+    "IPv4"
+   ],
+   "ipFamilyPolicy": "SingleStack",
+   "ports": [
+    {
+     "name": "tls",
+     "port": 8443,
+     "protocol": "TCP",
+     "targetPort": 8443
+    }
+   ],
+   "sessionAffinity": "None",
+   "type": "ClusterIP"
+  }
+ },
+ "endpointslice": {
+  "addressType": "IPv4",
+  "endpoints": [
+   {
+    "addresses": [
+     "192.168.65.254"
+    ],
+    "conditions": {}
+   }
+  ],
+  "ports": [
+   {
+    "name": "tls",
+    "port": 8443,
+    "protocol": "TCP"
+   }
+  ]
+ },
+ "referencegrant": {
+  "spec": {
+   "from": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "to": [
+    {
+     "group": "",
+     "kind": "Secret",
+     "name": "serendip-wildcard"
+    }
+   ]
+  }
+ }
+}
+
+# ---- after on: the DataPlane's gateway and the app's route (2026-12-24 18:21:12)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "https": {
+     "host": "t034.test",
+     "listenerName": "https",
+     "port": 443
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-d355971370-openchoreo-control-plane.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:50:58Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 2,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:50:38Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 2,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:50:38Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 2,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after off: the Gateway (2026-12-24 18:21:27)
+{
+ "generation": 14,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 2,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after off: GatewayParameters and the Service (2026-12-24 18:21:27)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP   10h"
+}
+
+# ---- after off: what the HTTPS shape adds (2026-12-24 18:21:28)
+{
+ "tlsroute": "Error from server (NotFound): tlsroutes.gateway.networking.k8s.io \"serendip-console\" not found",
+ "httproute": "Error from server (NotFound): httproutes.gateway.networking.k8s.io \"serendip-https-redirect\" not found",
+ "service": "Error from server (NotFound): services \"serendip-console\" not found",
+ "endpointslice": "Error from server (NotFound): endpointslices.discovery.k8s.io \"serendip-console\" not found",
+ "referencegrant": "Error from server (NotFound): referencegrants.gateway.networking.k8s.io \"serendip-external-certificates\" not found"
+}
+
+# ---- after off: the DataPlane's gateway and the app's route (2026-12-24 18:21:28)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "http": {
+     "host": "localhost",
+     "port": 30080
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-d355971370-openchoreo-control-plane.localhost"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T12:50:58Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 3,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:50:38Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 3,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T12:50:38Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 3,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- rerun with the code as committed (after the review fixes), 2026-12-24
+# ---- after on: the Gateway (2026-12-24 19:07:30)
+{
+ "generation": 15,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard",
+      "namespace": "serendip-system"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  },
+  {
+   "allowedRoutes": {
+    "kinds": [
+     {
+      "group": "gateway.networking.k8s.io",
+      "kind": "TLSRoute"
+     }
+    ],
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "hostname": "t034.test",
+   "name": "console",
+   "port": 443,
+   "protocol": "TLS",
+   "tls": {
+    "mode": "Passthrough"
+   }
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "console",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after on: GatewayParameters and the Service (2026-12-24 19:07:30)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     },
+     {
+      "nodePort": 30443,
+      "port": 443
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP,443:30443/TCP   11h"
+}
+
+# ---- after on: what the HTTPS shape adds (2026-12-24 19:07:31)
+{
+ "tlsroute": {
+  "spec": {
+   "hostnames": [
+    "t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    }
+   ],
+   "rules": [
+    {
+     "backendRefs": [
+      {
+       "group": "",
+       "kind": "Service",
+       "name": "serendip-console",
+       "port": 8443,
+       "weight": 1
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "httproute": {
+  "spec": {
+   "hostnames": [
+    "t034.test",
+    "*.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    }
+   ],
+   "rules": [
+    {
+     "filters": [
+      {
+       "requestRedirect": {
+        "scheme": "https",
+        "statusCode": 301
+       },
+       "type": "RequestRedirect"
+      }
+     ],
+     "matches": [
+      {
+       "path": {
+        "type": "PathPrefix",
+        "value": "/"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "service": {
+  "spec": {
+   "clusterIP": "10.96.51.90",
+   "clusterIPs": [
+    "10.96.51.90"
+   ],
+   "internalTrafficPolicy": "Cluster",
+   "ipFamilies": [
+    "IPv4"
+   ],
+   "ipFamilyPolicy": "SingleStack",
+   "ports": [
+    {
+     "name": "tls",
+     "port": 8443,
+     "protocol": "TCP",
+     "targetPort": 8443
+    }
+   ],
+   "sessionAffinity": "None",
+   "type": "ClusterIP"
+  }
+ },
+ "endpointslice": {
+  "addressType": "IPv4",
+  "endpoints": [
+   {
+    "addresses": [
+     "192.168.65.254"
+    ],
+    "conditions": {}
+   }
+  ],
+  "ports": [
+   {
+    "name": "tls",
+    "port": 8443,
+    "protocol": "TCP"
+   }
+  ]
+ },
+ "referencegrant": {
+  "spec": {
+   "from": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "to": [
+    {
+     "group": "",
+     "kind": "Secret",
+     "name": "serendip-wildcard"
+    }
+   ]
+  }
+ }
+}
+
+# ---- after on: the DataPlane's gateway and the app's route (2026-12-24 19:07:31)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "https": {
+     "host": "t034.test",
+     "listenerName": "https",
+     "port": 443
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-2ab138e164-openchoreo-control-plane.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T13:37:16Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 2,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T13:36:55Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 2,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T13:36:54Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 2,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after check: the Gateway (2026-12-24 19:09:14)
+{
+ "generation": 15,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard",
+      "namespace": "serendip-system"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  },
+  {
+   "allowedRoutes": {
+    "kinds": [
+     {
+      "group": "gateway.networking.k8s.io",
+      "kind": "TLSRoute"
+     }
+    ],
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "hostname": "t034.test",
+   "name": "console",
+   "port": 443,
+   "protocol": "TLS",
+   "tls": {
+    "mode": "Passthrough"
+   }
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "console",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after check: GatewayParameters and the Service (2026-12-24 19:09:14)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     },
+     {
+      "nodePort": 30443,
+      "port": 443
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP,443:30443/TCP   11h"
+}
+
+# ---- after check: what the HTTPS shape adds (2026-12-24 19:09:15)
+{
+ "tlsroute": {
+  "spec": {
+   "hostnames": [
+    "t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    }
+   ],
+   "rules": [
+    {
+     "backendRefs": [
+      {
+       "group": "",
+       "kind": "Service",
+       "name": "serendip-console",
+       "port": 8443,
+       "weight": 1
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "console"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "httproute": {
+  "spec": {
+   "hostnames": [
+    "t034.test",
+    "*.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    }
+   ],
+   "rules": [
+    {
+     "filters": [
+      {
+       "requestRedirect": {
+        "scheme": "https",
+        "statusCode": 301
+       },
+       "type": "RequestRedirect"
+      }
+     ],
+     "matches": [
+      {
+       "path": {
+        "type": "PathPrefix",
+        "value": "/"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "status.parents": [
+   {
+    "parentRef": {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "sectionName": "http"
+    },
+    "conditions": {
+     "Accepted": "True Accepted",
+     "ResolvedRefs": "True ResolvedRefs",
+     "kgateway.dev/Programmed": "True Programmed"
+    }
+   }
+  ]
+ },
+ "service": {
+  "spec": {
+   "clusterIP": "10.96.51.90",
+   "clusterIPs": [
+    "10.96.51.90"
+   ],
+   "internalTrafficPolicy": "Cluster",
+   "ipFamilies": [
+    "IPv4"
+   ],
+   "ipFamilyPolicy": "SingleStack",
+   "ports": [
+    {
+     "name": "tls",
+     "port": 8443,
+     "protocol": "TCP",
+     "targetPort": 8443
+    }
+   ],
+   "sessionAffinity": "None",
+   "type": "ClusterIP"
+  }
+ },
+ "endpointslice": {
+  "addressType": "IPv4",
+  "endpoints": [
+   {
+    "addresses": [
+     "192.168.65.254"
+    ],
+    "conditions": {}
+   }
+  ],
+  "ports": [
+   {
+    "name": "tls",
+    "port": 8443,
+    "protocol": "TCP"
+   }
+  ]
+ },
+ "referencegrant": {
+  "spec": {
+   "from": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "to": [
+    {
+     "group": "",
+     "kind": "Secret",
+     "name": "serendip-wildcard"
+    }
+   ]
+  }
+ }
+}
+
+# ---- after check: the DataPlane's gateway and the app's route (2026-12-24 19:09:15)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "https": {
+     "host": "t034.test",
+     "listenerName": "https",
+     "port": 443
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-2ab138e164-openchoreo-control-plane.t034.test"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T13:37:16Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 2,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T13:36:55Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 2,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T13:36:54Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 2,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+
+# ---- after off: the Gateway (2026-12-24 19:09:19)
+{
+ "generation": 16,
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  }
+ ],
+ "status.conditions": {
+  "Accepted": "True Accepted",
+  "Programmed": "True Programmed",
+  "ResolvedRefs": "True ResolvedRefs"
+ },
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 2,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- after off: GatewayParameters and the Service (2026-12-24 19:09:20)
+{
+ "parameters": {
+  "kube": {
+   "service": {
+    "ports": [
+     {
+      "nodePort": 30080,
+      "port": 80
+     }
+    ],
+    "type": "NodePort"
+   }
+  }
+ },
+ "service": "serendip-external   NodePort   10.96.48.215   <none>   80:30080/TCP   11h"
+}
+
+# ---- after off: what the HTTPS shape adds (2026-12-24 19:09:20)
+{
+ "tlsroute": "Error from server (NotFound): tlsroutes.gateway.networking.k8s.io \"serendip-console\" not found",
+ "httproute": "Error from server (NotFound): httproutes.gateway.networking.k8s.io \"serendip-https-redirect\" not found",
+ "service": "Error from server (NotFound): services \"serendip-console\" not found",
+ "endpointslice": "Error from server (NotFound): endpointslices.discovery.k8s.io \"serendip-console\" not found",
+ "referencegrant": "Error from server (NotFound): referencegrants.gateway.networking.k8s.io \"serendip-external-certificates\" not found"
+}
+
+# ---- after off: the DataPlane's gateway and the app's route (2026-12-24 19:09:21)
+{
+ "dataplane": {
+  "ingress": {
+   "external": {
+    "http": {
+     "host": "localhost",
+     "port": 30080
+    },
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  }
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-2ab138e164-openchoreo-control-plane.localhost"
+   ],
+   "parentRefs": [
+    {
+     "group": "gateway.networking.k8s.io",
+     "kind": "Gateway",
+     "name": "serendip-external",
+     "namespace": "kgateway-system"
+    }
+   ],
+   "status.parents": [
+    {
+     "conditions": [
+      {
+       "lastTransitionTime": "2026-12-24T13:37:16Z",
+       "message": "Successfully accepted Route",
+       "observedGeneration": 3,
+       "reason": "Accepted",
+       "status": "True",
+       "type": "Accepted"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T13:36:55Z",
+       "message": "Successfully resolved all references",
+       "observedGeneration": 3,
+       "reason": "ResolvedRefs",
+       "status": "True",
+       "type": "ResolvedRefs"
+      },
+      {
+       "lastTransitionTime": "2026-12-24T13:36:54Z",
+       "message": "Successfully programmed Route",
+       "observedGeneration": 3,
+       "reason": "Programmed",
+       "status": "True",
+       "type": "kgateway.dev/Programmed"
+      }
+     ],
+     "controllerName": "kgateway.dev/kgateway",
+     "parentRef": {
+      "group": "gateway.networking.k8s.io",
+      "kind": "Gateway",
+      "name": "serendip-external",
+      "namespace": "kgateway-system"
+     }
+    }
+   ]
+  }
+ ]
+}
+

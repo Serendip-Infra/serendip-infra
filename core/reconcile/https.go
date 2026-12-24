@@ -164,9 +164,12 @@ type HTTPSReconcilerOptions struct {
 	Apps     ApplicationHTTPS
 	Identity IdentityHTTPS
 	Console  ConsoleTLS
-	// ConsoleBackend is where the gateway reaches the console's TLS
-	// listener; the zero value is unknown.
-	ConsoleBackend ConsoleBackend
+	// ConsoleBackend says where the gateway reaches the console's TLS
+	// listener, asked on each pass that applies with HTTPS on: it's
+	// found in the cluster (where serendipd runs), not configured. Nil,
+	// an error or an answer without an address and port is unknown, and
+	// the error's text is the condition's message.
+	ConsoleBackend func(context.Context) (ConsoleBackend, error)
 	// AgentChannel is the agent channel's address (an IP address, or a
 	// name), whose certificate comes from the internal CA whatever the
 	// setting (plan decision 9); "" issues none.
@@ -618,16 +621,33 @@ func (r *HTTPSReconciler) gateway(ctx context.Context, s resource.HTTPSSetting) 
 	on := s.Spec.On()
 	tls := GatewayTLS{}
 	if on {
-		if r.o.ConsoleBackend.Address == "" || r.o.ConsoleBackend.Port == 0 {
-			return stepFalse(ReasonHTTPSConsoleBackendUnknown, "where the gateway reaches the console's TLS listener isn't known")
+		backend, why := r.consoleBackend(ctx)
+		if why != "" {
+			return stepFalse(ReasonHTTPSConsoleBackendUnknown, "where the gateway reaches the console's TLS listener isn't known: "+why)
 		}
-		tls = GatewayTLS{Domain: s.Spec.Domain, Wildcard: r.keyPair(s, resource.CertificateWildcard), Console: r.o.ConsoleBackend}
+		tls = GatewayTLS{Domain: s.Spec.Domain, Wildcard: r.keyPair(s, resource.CertificateWildcard), Console: backend}
 	}
 	if r.o.Gateway == nil {
 		return stepError("gateway", ErrProviderNotReady)
 	}
 	ready, reason, message, err := r.o.Gateway.EnsureHTTPS(ctx, tls)
 	return stepAnswer("gateway", ready, reason, message, err, on, "the gateway serves https on 443 and redirects 80")
+}
+
+// consoleBackend asks where the console's TLS listener is; why is set
+// when it isn't known.
+func (r *HTTPSReconciler) consoleBackend(ctx context.Context) (b ConsoleBackend, why string) {
+	if r.o.ConsoleBackend == nil {
+		return b, "nothing finds it"
+	}
+	b, err := r.o.ConsoleBackend(ctx)
+	switch {
+	case err != nil:
+		return b, err.Error()
+	case b.Address == "" || b.Port == 0:
+		return b, "no address or port"
+	}
+	return b, ""
 }
 
 // apps is the application platform's step.

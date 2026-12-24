@@ -111,6 +111,11 @@ type kubeWiring struct {
 	// gatewayHTTPS is the gateway's HTTPS part once its setup finished,
 	// for the HTTPS reconciler (spec 034).
 	gatewayHTTPS *lazyGatewayHTTPS
+	// consoleBackend finds where the gateway reaches the console's TLS
+	// listener, and apps is the application platform's part of HTTPS
+	// (spec 034 T010).
+	consoleBackend func(context.Context) (reconcile.ConsoleBackend, error)
+	apps           reconcile.ApplicationHTTPS
 	// clusterRanges reads the cluster's own address ranges, which
 	// notifications never reach (spec 024), with the network layer's pod
 	// ranges (spec 025).
@@ -233,7 +238,23 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return nil, fmt.Errorf("SERENDIP_IDENTITY_ISSUER: %w", err)
 		}
 	}
-	gateway := kgateway.NewProvider(client, envOr("SERENDIP_GATEWAY_HOST", "localhost"), nodePort, openchoreo.GatewayProxyLabels())
+	exposure, err := gatewayExposure(os.Getenv("SERENDIP_GATEWAY_SERVICE"), os.Getenv("SERENDIP_GATEWAY_TLS_NODE_PORT"), nodePort)
+	if err != nil {
+		return nil, err
+	}
+	tlsPort, err := consoleTLSPort(os.Getenv("SERENDIP_TLS_ADDR"))
+	if err != nil {
+		return nil, err
+	}
+	findConsole, err := consoleBackend(compute.Nodes, localAddresses, os.Getenv("SERENDIP_CONSOLE_BACKEND_ADDR"), tlsPort)
+	if err != nil {
+		return nil, err
+	}
+	gateway := kgateway.NewProvider(client, envOr("SERENDIP_GATEWAY_HOST", "localhost"), nodePort, openchoreo.GatewayProxyLabels()).
+		WithHTTPSExposure(exposure)
+	// The one DataPlane: the foundations apply it, and the HTTPS
+	// reconciler moves apps to https through it (spec 034 T010).
+	dataPlane := openchoreo.NewDataPlane(client)
 	// Spec 034: the Certificates capability. cert-manager comes with the
 	// application platform's setup (RP-302), so its calls fail until then,
 	// and the HTTPS reconciler retries them.
@@ -368,7 +389,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			if err := platformDeployer.Ensure(ctx); err != nil {
 				return fmt.Errorf("deploy: %w", err)
 			}
-			if err := ensurePlatformFoundations(ctx, client, ep); err != nil {
+			if err := ensurePlatformFoundations(ctx, client, dataPlane, ep); err != nil {
 				return err
 			}
 			if err := openchoreo.CheckReady(ctx, client); err != nil {
@@ -465,7 +486,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return err
 		},
 		platformFoundations: func(ctx context.Context, ep reconcile.GatewayEndpoint) error {
-			return ensurePlatformFoundations(ctx, client, ep)
+			return ensurePlatformFoundations(ctx, client, dataPlane, ep)
 		},
 		networking:    network.run,
 		reensureEvery: reensureEvery,
@@ -514,7 +535,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, issuer: issuer,
+	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }
@@ -651,8 +672,8 @@ func ensureGatewayReady(ctx context.Context, gp reconcile.GatewayProvider) (reco
 // defaults. All server-side applies, so a no-drift pass stores nothing. The
 // Gateway API CRDs the platform's routes need belong to the gateway's
 // foundations, which always run first.
-func ensurePlatformFoundations(ctx context.Context, client *kubernetes.Client, ep reconcile.GatewayEndpoint) error {
-	if err := openchoreo.EnsureDataPlane(ctx, client, ep); err != nil {
+func ensurePlatformFoundations(ctx context.Context, client *kubernetes.Client, dataPlane *openchoreo.DataPlane, ep reconcile.GatewayEndpoint) error {
+	if err := dataPlane.Ensure(ctx, ep); err != nil {
 		return fmt.Errorf("data plane: %w", err)
 	}
 	if err := openchoreo.EnsurePlatformDefaults(ctx, client); err != nil {

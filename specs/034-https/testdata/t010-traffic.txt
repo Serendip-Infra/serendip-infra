@@ -1,0 +1,206 @@
+# ---- SERENDIP_HTTPS_LIVE=on go test ./cmd/serendipd -run Live -v (exit 1) (2026-12-24 18:11:01)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:88: the gateway's shape: not ready: NotProgrammed: the gateway hasn't reported Programmed for its current shape yet <nil>
+    https_live_test.go:89: gateway: EnsureHTTPS("t034.test") ready after 2s
+    https_live_test.go:94: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:95: apps: EnsureAppsHTTPS("t034.test") ready after 2s
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): https://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http
+    https_live_test.go:105: GET https://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http: Get "https://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http": EOF
+    https_live_test.go:106: GET https://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http: 0, served for [], ""
+    https_live_test.go:108: the app over https: 0 for [], want 200 under *.t034.test
+    https_live_test.go:279: the stand-in console: GET / from 127.0.0.1:58690
+    https_live_test.go:112: GET https://t034.test/: 200, served for [t034.test], "serendip console stand-in (T010)"
+    https_live_test.go:120: GET http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http: 404, Location ""
+    https_live_test.go:122: GET http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http: 404 to "", want 301 to https://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http
+    https_live_test.go:120: GET http://t034.test/x?y=1: 301, Location "https://t034.test/x?y=1"
+    https_live_test.go:128: GET http://identity.localhost/.well-known/openid-configuration: 404 (sign-in's route waits for T012)
+--- FAIL: TestHTTPSGatewayAndApps_Live (4.27s)
+FAIL
+FAIL	github.com/serendip-infra/serendip-infra/cmd/serendipd	4.576s
+FAIL
+
+
+# ---- SERENDIP_HTTPS_LIVE=off go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 18:11:45)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:89: gateway: EnsureHTTPS("") ready after 0s
+    https_live_test.go:94: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:95: apps: EnsureAppsHTTPS("") ready after 2s
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http
+    https_live_test.go:132: GET http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http: 200, "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:137: GET https://t034.test/: Get "https://t034.test/": EOF
+--- PASS: TestHTTPSGatewayAndApps_Live (2.23s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	2.524s
+
+
+# ---- SERENDIP_HTTPS_LIVE=on go test ./cmd/serendipd -run Live -v (exit 1) (2026-12-24 18:11:52)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:88: the gateway's shape: not ready: NotProgrammed: the gateway hasn't reported Programmed for its current shape yet <nil>
+    https_live_test.go:89: gateway: EnsureHTTPS("t034.test") ready after 2s
+    https_live_test.go:94: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:95: apps: EnsureAppsHTTPS("t034.test") ready after 2s
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http
+    https_live_test.go:106: GET https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http: 503, served for [*.t034.test], "upstream connect error or disconnect/reset before headers. reset reason: remote connection failure"
+    https_live_test.go:108: the app over https: 503 for [*.t034.test], want 200 under *.t034.test
+    https_live_test.go:279: the stand-in console: GET / from 127.0.0.1:58751
+    https_live_test.go:112: GET https://t034.test/: 200, served for [t034.test], "serendip console stand-in (T010)"
+    https_live_test.go:120: GET http://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http: 301, Location "https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http"
+    https_live_test.go:120: GET http://t034.test/x?y=1: 301, Location "https://t034.test/x?y=1"
+    https_live_test.go:128: GET http://identity.localhost/.well-known/openid-configuration: 404 (sign-in's route waits for T012)
+--- FAIL: TestHTTPSGatewayAndApps_Live (4.29s)
+FAIL
+FAIL	github.com/serendip-infra/serendip-infra/cmd/serendipd	4.605s
+FAIL
+
+
+# ---- SERENDIP_HTTPS_LIVE=check go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 18:12:17)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http
+    https_live_test.go:106: GET https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http: 200, served for [*.t034.test], "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:279: the stand-in console: GET / from 127.0.0.1:58826
+    https_live_test.go:112: GET https://t034.test/: 200, served for [t034.test], "serendip console stand-in (T010)"
+    https_live_test.go:120: GET http://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http: 301, Location "https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http"
+    https_live_test.go:120: GET http://t034.test/x?y=1: 301, Location "https://t034.test/x?y=1"
+    https_live_test.go:128: GET http://identity.localhost/.well-known/openid-configuration: 404 (sign-in's route waits for T012)
+--- PASS: TestHTTPSGatewayAndApps_Live (0.05s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	0.387s
+
+
+# ---- SERENDIP_HTTPS_LIVE=off go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 18:13:09)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:89: gateway: EnsureHTTPS("") ready after 0s
+    https_live_test.go:94: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:95: apps: EnsureAppsHTTPS("") ready after 2s
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http
+    https_live_test.go:135: GET http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http: 200, "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:140: GET https://t034.test/: Get "https://t034.test/": EOF
+--- PASS: TestHTTPSGatewayAndApps_Live (2.20s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	2.540s
+
+
+# ---- SERENDIP_HTTPS_LIVE=on go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 18:13:17)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:88: the gateway's shape: not ready: NotProgrammed: the gateway hasn't reported Programmed for its current shape yet <nil>
+    https_live_test.go:89: gateway: EnsureHTTPS("t034.test") ready after 2s
+    https_live_test.go:94: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:95: apps: EnsureAppsHTTPS("t034.test") ready after 2s
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http
+    https_live_test.go:109: GET https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http: 200, served for [*.t034.test], "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:310: the stand-in console: GET / from 127.0.0.1:64613
+    https_live_test.go:115: GET https://t034.test/: 200, served for [t034.test], "serendip console stand-in (T010)"
+    https_live_test.go:123: GET http://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http: 301, Location "https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http"
+    https_live_test.go:123: GET http://t034.test/x?y=1: 301, Location "https://t034.test/x?y=1"
+    https_live_test.go:131: GET http://identity.localhost/.well-known/openid-configuration: 404 (sign-in's route waits for T012)
+--- PASS: TestHTTPSGatewayAndApps_Live (4.27s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	4.570s
+
+
+# ---- SERENDIP_HTTPS_LIVE=check go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 18:19:43)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http
+    https_live_test.go:109: GET https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http: 200, served for [*.t034.test], "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:310: the stand-in console: GET / from 127.0.0.1:53739
+    https_live_test.go:115: GET https://t034.test/: 200, served for [t034.test], "serendip console stand-in (T010)"
+    https_live_test.go:123: GET http://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http: 301, Location "https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http"
+    https_live_test.go:123: GET http://t034.test/x?y=1: 301, Location "https://t034.test/x?y=1"
+    https_live_test.go:131: GET http://identity.localhost/.well-known/openid-configuration: 404 (sign-in's route waits for T012)
+--- PASS: TestHTTPSGatewayAndApps_Live (0.05s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	0.406s
+
+
+# ---- SERENDIP_HTTPS_LIVE=off go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 18:20:01)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:89: gateway: EnsureHTTPS("") ready after 0s
+    https_live_test.go:94: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:95: apps: EnsureAppsHTTPS("") ready after 2s
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http
+    https_live_test.go:134: GET http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http after 0s: 503 <nil> "upstream connect error or disconnect/reset before headers. reset reason: remote "
+    https_live_test.go:134: GET http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http: 200 after 3s
+    https_live_test.go:135: GET http://env-9ac68ca45f-openchoreo-control-plane.localhost/cmp-f4ad139434-http: 200, "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:140: GET https://t034.test/: Get "https://t034.test/": EOF
+--- PASS: TestHTTPSGatewayAndApps_Live (5.18s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	5.521s
+
+
+# ---- SERENDIP_HTTPS_LIVE=on go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 18:21:11)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:88: the gateway's shape: not ready: NotProgrammed: the gateway hasn't reported Programmed for its current shape yet <nil>
+    https_live_test.go:89: gateway: EnsureHTTPS("t034.test") ready after 2s
+    https_live_test.go:94: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:95: apps: EnsureAppsHTTPS("t034.test") ready after 2s
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): https://env-d355971370-openchoreo-control-plane.t034.test/cmp-df4be8842b-http
+    https_live_test.go:109: GET https://env-d355971370-openchoreo-control-plane.t034.test/cmp-df4be8842b-http: 200, served for [*.t034.test], "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:310: the stand-in console: GET / from 127.0.0.1:50936
+    https_live_test.go:115: GET https://t034.test/: 200, served for [t034.test], "serendip console stand-in (T010)"
+    https_live_test.go:123: GET http://env-d355971370-openchoreo-control-plane.t034.test/cmp-df4be8842b-http: 301, Location "https://env-d355971370-openchoreo-control-plane.t034.test/cmp-df4be8842b-http"
+    https_live_test.go:123: GET http://t034.test/x?y=1: 301, Location "https://t034.test/x?y=1"
+    https_live_test.go:131: GET http://identity.localhost/.well-known/openid-configuration: 404 (sign-in's route waits for T012)
+--- PASS: TestHTTPSGatewayAndApps_Live (4.26s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	4.591s
+
+
+# ---- SERENDIP_HTTPS_LIVE=off go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 18:21:27)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:89: gateway: EnsureHTTPS("") ready after 0s
+    https_live_test.go:94: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:95: apps: EnsureAppsHTTPS("") ready after 2s
+    https_live_test.go:100: the app's URL, as the platform reports it (after 0s): http://env-d355971370-openchoreo-control-plane.localhost/cmp-df4be8842b-http
+    https_live_test.go:135: GET http://env-d355971370-openchoreo-control-plane.localhost/cmp-df4be8842b-http: 200, "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:140: GET https://t034.test/: Get "https://t034.test/": EOF
+--- PASS: TestHTTPSGatewayAndApps_Live (2.20s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	2.556s
+
+
+# ---- rerun with the code as committed (after the review fixes), 2026-12-24
+# ---- SERENDIP_HTTPS_LIVE=on go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 19:07:29)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:94: the gateway's shape: not ready: NotProgrammed: the gateway hasn't reported Programmed for its current shape yet <nil>
+    https_live_test.go:95: gateway: EnsureHTTPS("t034.test") ready after 2s
+    https_live_test.go:100: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:101: apps: EnsureAppsHTTPS("t034.test") ready after 2s
+    https_live_test.go:106: the app's URL, as the platform reports it (after 0s): https://env-2ab138e164-openchoreo-control-plane.t034.test/cmp-993221acda-http
+    https_live_test.go:115: GET https://env-2ab138e164-openchoreo-control-plane.t034.test/cmp-993221acda-http: 200, served for [*.t034.test], "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:316: the stand-in console: GET / from 127.0.0.1:60688
+    https_live_test.go:121: GET https://t034.test/: 200, served for [t034.test], "serendip console stand-in (T010)"
+    https_live_test.go:129: GET http://env-2ab138e164-openchoreo-control-plane.t034.test/cmp-993221acda-http: 301, Location "https://env-2ab138e164-openchoreo-control-plane.t034.test/cmp-993221acda-http"
+    https_live_test.go:129: GET http://t034.test/x?y=1: 301, Location "https://t034.test/x?y=1"
+    https_live_test.go:137: GET http://identity.localhost/.well-known/openid-configuration: 404 (sign-in's route waits for T012)
+--- PASS: TestHTTPSGatewayAndApps_Live (4.25s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	4.555s
+
+
+# ---- SERENDIP_HTTPS_LIVE=check go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 19:09:14)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:106: the app's URL, as the platform reports it (after 0s): https://env-2ab138e164-openchoreo-control-plane.t034.test/cmp-993221acda-http
+    https_live_test.go:115: GET https://env-2ab138e164-openchoreo-control-plane.t034.test/cmp-993221acda-http: 200, served for [*.t034.test], "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:316: the stand-in console: GET / from 127.0.0.1:60659
+    https_live_test.go:121: GET https://t034.test/: 200, served for [t034.test], "serendip console stand-in (T010)"
+    https_live_test.go:129: GET http://env-2ab138e164-openchoreo-control-plane.t034.test/cmp-993221acda-http: 301, Location "https://env-2ab138e164-openchoreo-control-plane.t034.test/cmp-993221acda-http"
+    https_live_test.go:129: GET http://t034.test/x?y=1: 301, Location "https://t034.test/x?y=1"
+    https_live_test.go:137: GET http://identity.localhost/.well-known/openid-configuration: 404 (sign-in's route waits for T012)
+--- PASS: TestHTTPSGatewayAndApps_Live (0.04s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	0.307s
+
+
+# ---- SERENDIP_HTTPS_LIVE=off go test ./cmd/serendipd -run Live -v (exit 0) (2026-12-24 19:09:19)
+=== RUN   TestHTTPSGatewayAndApps_Live
+    https_live_test.go:95: gateway: EnsureHTTPS("") ready after 0s
+    https_live_test.go:100: the DataPlane: not ready: DataPlaneNotObserved: the application platform hasn't taken the DataPlane's change yet <nil>
+    https_live_test.go:101: apps: EnsureAppsHTTPS("") ready after 2s
+    https_live_test.go:106: the app's URL, as the platform reports it (after 0s): http://env-2ab138e164-openchoreo-control-plane.localhost/cmp-993221acda-http
+    https_live_test.go:141: GET http://env-2ab138e164-openchoreo-control-plane.localhost/cmp-993221acda-http: 200, "<!DOCTYPE html>\n<html>\n<head>\n<title>Welcome to nginx!</title>\n<style>\nhtml { color-scheme: light dark; }\nbody { width: 35em; margin: 0 auto;\nfont-family: Tahoma, Verdana, Arial, sans-serif; }\n</style"
+    https_live_test.go:146: GET https://t034.test/: Get "https://t034.test/": EOF
+--- PASS: TestHTTPSGatewayAndApps_Live (2.18s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	2.467s
+
+

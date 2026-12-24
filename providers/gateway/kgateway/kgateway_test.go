@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -124,6 +125,8 @@ type fakeAPI struct {
 	// applies is every server-side apply body, keyed by path, in order;
 	// writes counts the applies that changed a stored spec.
 	applies map[string][]kubernetes.Object
+	// raw is the last apply body by path, for kinds with top-level fields.
+	raw     map[string]json.RawMessage
 	queries []string
 	writes  int
 }
@@ -152,7 +155,27 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	switch r.Method {
+	case http.MethodDelete:
+		if _, ok := f.objects[r.URL.Path]; !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		delete(f.objects, r.URL.Path)
+		f.writes++
+		w.Write([]byte(`{}`))
 	case http.MethodGet:
+		if r.URL.Path == grantsPath {
+			// The cluster-wide list, by the one label selector sent.
+			sel := strings.SplitN(r.URL.Query().Get("labelSelector"), "=", 2)
+			var items []kubernetes.Object
+			for path, obj := range f.objects {
+				if strings.Contains(path, "/referencegrants/") && len(sel) == 2 && obj.Metadata.Labels[sel[0]] == sel[1] {
+					items = append(items, obj)
+				}
+			}
+			json.NewEncoder(w).Encode(map[string]any{"items": items})
+			return
+		}
 		obj, ok := f.objects[r.URL.Path]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
@@ -178,10 +201,17 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Server-side apply, modeled for this package's objects: the
 		// applied spec replaces the stored one (Serendip owns all of it),
 		// generation moves only on a real change, status is kept.
+		body, _ := io.ReadAll(r.Body)
 		var in kubernetes.Object
-		json.NewDecoder(r.Body).Decode(&in)
+		json.Unmarshal(body, &in)
 		if f.applies == nil {
 			f.applies = map[string][]kubernetes.Object{}
+			f.raw = map[string]json.RawMessage{}
+		}
+		f.raw[r.URL.Path] = body
+		if in.Spec == nil {
+			// A kind whose fields are top-level: compare the whole body.
+			in.Spec = body
 		}
 		f.applies[r.URL.Path] = append(f.applies[r.URL.Path], in)
 		f.queries = append(f.queries, r.URL.RawQuery)

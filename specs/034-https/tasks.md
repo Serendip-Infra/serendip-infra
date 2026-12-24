@@ -469,6 +469,110 @@ runs); `go vet` and `check-imports.sh` are clean.
   on `serendip-t034`, an exposed Component answers at its https URL and
   `http://` gets 301 (testdata).
 
+**Done as** (2026-12-24). Checks:
+- `go test ./core/... ./api/... ./cmd/... ./providers/...`, `go vet`,
+  gofmt and `check-imports.sh` all pass.
+- `-race` passes on `core/reconcile`, both providers and `cmd/serendipd`.
+- New unit tests: the exact JSON of the parameters, grant, Service,
+  TLSRoute and redirect; NodePort and IPv6; on, off and on; the grant
+  following the key pair; readiness, including stale and missing
+  generations; a failure at each apply; the slice's family changing; both
+  locks under concurrent calls; the restart rule; and the console
+  backend's lookup.
+
+Live on `serendip-t034`, with `testdata/t010-live.py` driving the providers
+through `TestHTTPSGatewayAndApps_Live` (evidence in `testdata/t010-*`; run
+once, then again on the final code):
+- **With HTTPS on:**
+  - The gateway and the DataPlane were ready in 2 s.
+  - The nginx Component answered 200 at
+    `https://env-…-openchoreo-control-plane.t034.test/…` with the wildcard
+    certificate, trusted through the internal CA alone.
+  - `https://t034.test/` reached a stand-in console TLS listener, through
+    passthrough, with the console's own certificate.
+  - `http://` for the app and for `D` both answered 301 to `https://`, with
+    the path and query kept.
+  - Serendip reported the https URL 10–20 s later.
+- **Across a serendipd restart**, the Gateway and GatewayParameters kept
+  their resourceVersions and the DataPlane kept its generation.
+  OpenChoreo's heartbeat moves the DataPlane's resourceVersion. `check`
+  passed afterwards.
+- **With HTTPS off,** the app answered 200 on http, 443 closed, and
+  Serendip reported the http URL 12–22 s later.
+
+On a throwaway K3s v1.36.4 (ServiceLB on, Traefik off),
+`TestHTTPSLoadBalancer_Live` checked the default LoadBalancer exposure
+that kind can't (`testdata/t010-k3s.txt`):
+- The first run found kgateway reporting Programmed while the Service had
+  no address yet. Port 80 refused connections for 1m24s.
+- So `EnsureHTTPS` now also waits for the LoadBalancer's address. On the
+  rerun it was ready in 3 s, and 80 and 443 answered at once.
+
+What was built is in plan decisions 7 and 8 ("As built in T010"):
+- The console backend is a lookup, not a setting.
+- HSTS isn't the gateway's (below).
+- After a restart, a gateway or DataPlane already serving HTTPS is left
+  alone until the HTTPS reconciler reaches its step (RP-318).
+
+Also done:
+- Risk register: RP-317 (each switch rolls every app and the proxy),
+  RP-318, and RP-319 (fields another manager also owns survive an apply,
+  found when the spikes' and T002's `kubectl patch` ownership kept old
+  listeners and the http block).
+- Both `VERSIONS.md` files, `gateway.md` (a short HTTPS section for T021
+  to complete), and `build-vs-adopt.md`.
+
+Reviews:
+- **contract-guardian:** passed with no blockers.
+- **go-reviewer:** no blockers. Fixed:
+  - the console EndpointSlice is removed and remade when its address
+    changes family (`addressType` can't change);
+  - a condition without an observed generation no longer counts as
+    current, here and in `waitProgrammed` (kgateway 2.4.6 sets it);
+  - both providers' apply locks now honour the caller's context, and
+    `EnsureHTTPS` holds its lock across all its applies;
+  - turning off removes once a process, not on every re-ensure;
+  - the DataPlane's readiness notes OpenChoreo's version;
+  - added tests: concurrency and a failure at each apply.
+- **Left as they are:**
+  - a pass with HTTPS on costs five no-op applies, a list and three reads:
+    the reconciler applies only on a new generation, an unfinished pass,
+    or each re-ensure (5 min);
+  - the shape is kept when its apply fails, because the reconciler asked
+    for it only after the steps before it were ready;
+  - the restart rule's gap is RP-318;
+  - the grants' cluster-wide list needs cluster-wide ReferenceGrant list
+    and delete permission, which serendipd has today; the code notes it.
+
+- **For T011:**
+  - HSTS on the console is `serendipd`'s: set
+    `Strict-Transport-Security: max-age=31536000` on the TLS listener's
+    answers.
+  - `SERENDIP_TLS_ADDR` is already parsed (`consoleTLSPort`, default
+    `:8443`), and the gateway's backend uses its port.
+  - Wire `Console` and implement `reconcile.ConsoleTLS`.
+  - The listener binds every interface so the gateway can reach it, which
+    puts the console's TLS port on the LAN: add a risk entry for it.
+  - On the bed, serendipd runs with
+    `SERENDIP_CONSOLE_BACKEND_ADDR=192.168.65.254` and
+    `SERENDIP_GATEWAY_SERVICE=NodePort`. The HTTPS setting is on
+    (`t034.test`, internal CA) and stops at the console's step.
+  - Once T011 lands, the gateway step runs and port 80 closes to sign-in's
+    route until T012.
+- **For T012:**
+  - Identity's route (`serendip-identity`) must move to the `https`
+    listener with the issuer, with a ResponseHeaderModifier adding HSTS.
+  - Until it does, with HTTPS on, `http://identity.D` gets 404, because
+    port 80 is `from: Same`. Sign-in on the bed then needs
+    `t010-live.py`'s `signin` before `on`, or `signin-forwarded`.
+- **For T016:** the wizard should say each switch restarts every app and
+  the gateway's proxy once (RP-317).
+- **For T018 and T019:**
+  - Time the switch with real apps.
+  - On K3s, check the Gateway's `status.addresses` (the node's address
+    with ServiceLB).
+  - Check 443 from another machine.
+
 ## T011: `serendipd`'s console over TLS
 
 - **Do:** the TLS listener, the key-pair watcher, both origins, the

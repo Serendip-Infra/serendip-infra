@@ -1,0 +1,64 @@
+# T010 on K3s: the gateway's HTTPS shape behind a LoadBalancer Service
+
+Bed: a throwaway K3s v1.36.4+k3s1 in Docker (`rancher/k3s`, `server
+--disable traefik`, ServiceLB on, as Serendip's bootstrap leaves K3s), its
+node's 80 and 443 published on the host's 18080 and 18443. kind has no
+load balancer, so this is where the default exposure (LoadBalancer) is
+checked. kgateway v2.4.6 installed by Serendip's own deployer; the wildcard
+key pair is a test CA's, in serendip-system (so the ReferenceGrant is
+made); no console backend runs (10.0.0.1:8443), so only 80 and 443's
+wildcard listener are checked.
+
+Run: `SERENDIP_HTTPS_LIVE_K3S=1 SERENDIP_KUBECONFIG=<k3s kubeconfig> go test
+./cmd/serendipd -run TestHTTPSLoadBalancer_Live -v` (2026-12-24).
+
+## Run 1: readiness before the address wait
+
+EnsureHTTPS reported ready after 2 s, when kgateway had programmed the
+Gateway, but the Service's status was still `{"loadBalancer":{}}`:
+ServiceLB's pods weren't serving yet. Port 80 refused connections (EOF)
+for 1m24s, then answered (the retries are left out below). So the
+provider now also waits, with a LoadBalancer, for the Service's address
+(reason AddressNotAssigned).
+
+```
+=== RUN   TestHTTPSLoadBalancer_Live
+    https_live_test.go:358: kgateway v2.4.6 installed in 2m11s
+    https_live_test.go:367: the gateway's shape: not ready: NotProgrammed: the gateway hasn't reported Programmed for its current shape yet <nil>
+    https_live_test.go:368: EnsureHTTPS("t010.test") with a LoadBalancer ready after 2s
+    https_live_test.go:373: the gateway's Service: spec {"ports":[{"name":"listener-80","protocol":"TCP","port":80,"targetPort":80,"nodePort":30080},{"name":"listener-443","protocol":"TCP","port":443,"targetPort":443,"nodePort":30443}],"selector":{"app.kubernetes.io/instance":"serendip-external","app.kubernetes.io/name":"serendip-external","gateway.networking.k8s.io/gateway-name":"serendip-external"},"clusterIP":"10.43.188.76","clusterIPs":["10.43.188.76"],"type":"LoadBalancer","sessionAffinity":"None","externalTrafficPolicy":"Cluster","ipFamilies":["IPv4"],"ipFamilyPolicy":"SingleStack","allocateLoadBalancerNodePorts":true,"internalTrafficPolicy":"Cluster"} status {"loadBalancer":{}}
+    https_live_test.go:379: the Gateway's addresses: []
+    https_live_test.go:382: GET http://app.t010.test/x: 301 after 1m24s
+    https_live_test.go:383: GET http://app.t010.test/x through ServiceLB's 80: 301, Location "https://app.t010.test/x"
+    https_live_test.go:387: GET https://app.t010.test/x: 404 after 0s
+    https_live_test.go:388: GET https://app.t010.test/x through ServiceLB's 443: 404, served for [*.t010.test] (no app route here)
+    https_live_test.go:395: back to plain HTTP: the gateway's Service: spec {"ports":[{"name":"listener-80","protocol":"TCP","port":80,"targetPort":80,"nodePort":30080},{"name":"listener-443","protocol":"TCP","port":443,"targetPort":443,"nodePort":30443}],"selector":{"app.kubernetes.io/instance":"serendip-external","app.kubernetes.io/name":"serendip-external","gateway.networking.k8s.io/gateway-name":"serendip-external"},"clusterIP":"10.43.188.76","clusterIPs":["10.43.188.76"],"type":"NodePort","sessionAffinity":"None","externalTrafficPolicy":"Cluster","ipFamilies":["IPv4"],"ipFamilyPolicy":"SingleStack","internalTrafficPolicy":"Cluster"}
+--- PASS: TestHTTPSLoadBalancer_Live (219.74s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	220.058s
+```
+
+## Run 2: with the address wait (the code as committed)
+
+EnsureHTTPS reported ready after 3 s, with the Gateway's address
+172.17.0.2 (ServiceLB's) in its status; 80 and 443 answered on the first
+try. Back to plain HTTP, the Service is a NodePort again; the read just
+after still lists 443, which kgateway drops as it rolls the proxy (after
+run 1, `kubectl get svc` 90 s later showed `80:30080/TCP` alone).
+
+```
+=== RUN   TestHTTPSLoadBalancer_Live
+    https_live_test.go:358: kgateway v2.4.6 installed in 12s
+    https_live_test.go:367: the gateway's shape: not ready: NotProgrammed: the gateway hasn't reported Programmed for its current shape yet <nil>
+    https_live_test.go:368: EnsureHTTPS("t010.test") with a LoadBalancer ready after 3s
+    https_live_test.go:373: the gateway's Service: spec {"ports":[{"name":"listener-80","protocol":"TCP","port":80,"targetPort":80,"nodePort":30080},{"name":"listener-443","protocol":"TCP","port":443,"targetPort":443,"nodePort":30443}],"selector":{"app.kubernetes.io/instance":"serendip-external","app.kubernetes.io/name":"serendip-external","gateway.networking.k8s.io/gateway-name":"serendip-external"},"clusterIP":"10.43.188.76","clusterIPs":["10.43.188.76"],"type":"LoadBalancer","sessionAffinity":"None","externalTrafficPolicy":"Cluster","ipFamilies":["IPv4"],"ipFamilyPolicy":"SingleStack","allocateLoadBalancerNodePorts":true,"internalTrafficPolicy":"Cluster"} status {"loadBalancer":{"ingress":[{"ip":"172.17.0.2","ipMode":"VIP"}]}}
+    https_live_test.go:379: the Gateway's addresses: [map[type:IPAddress value:172.17.0.2]]
+    https_live_test.go:382: GET http://app.t010.test/x: 301 after 0s
+    https_live_test.go:383: GET http://app.t010.test/x through ServiceLB's 80: 301, Location "https://app.t010.test/x"
+    https_live_test.go:387: GET https://app.t010.test/x: 404 after 0s
+    https_live_test.go:388: GET https://app.t010.test/x through ServiceLB's 443: 404, served for [*.t010.test] (no app route here)
+    https_live_test.go:395: back to plain HTTP: the gateway's Service: spec {"ports":[{"name":"listener-80","protocol":"TCP","port":80,"targetPort":80,"nodePort":30080},{"name":"listener-443","protocol":"TCP","port":443,"targetPort":443,"nodePort":30443}],"selector":{"app.kubernetes.io/instance":"serendip-external","app.kubernetes.io/name":"serendip-external","gateway.networking.k8s.io/gateway-name":"serendip-external"},"clusterIP":"10.43.188.76","clusterIPs":["10.43.188.76"],"type":"NodePort","sessionAffinity":"None","externalTrafficPolicy":"Cluster","ipFamilies":["IPv4"],"ipFamilyPolicy":"SingleStack","internalTrafficPolicy":"Cluster"}
+--- PASS: TestHTTPSLoadBalancer_Live (15.21s)
+PASS
+ok  	github.com/serendip-infra/serendip-infra/cmd/serendipd	15.531s
+```

@@ -78,6 +78,9 @@ type routeOpt struct {
 	noURL           bool
 	bindingNotReady bool
 	noCellNamespace bool
+	// externalURLs, when set, is what the binding reports for the
+	// endpoint in place of an invokeURL.
+	externalURLs map[string]any
 }
 
 // deployedExposed builds the cluster state of a deployed, exposed
@@ -93,7 +96,10 @@ func deployedExposed(t *testing.T, o routeOpt) (reconcile.Reachability, *fakeAPI
 		status = "False"
 	}
 	var endpoints []any
-	if !o.noURL {
+	switch {
+	case o.externalURLs != nil:
+		endpoints = []any{map[string]any{"name": "http", "externalURLs": o.externalURLs}}
+	case !o.noURL:
 		endpoints = []any{map[string]any{"name": "http", "invokeURL": testInvokeURL}}
 	}
 	api.put(nsItem("releasebindings", releaseBindingName(testCompID)), kubernetes.Object{
@@ -213,6 +219,27 @@ func TestEnsureComponent_NotExposedMakesNoRouteCalls(t *testing.T) {
 	for _, c := range api.calls {
 		if strings.Contains(c, "httproutes") || strings.Contains(c, "projectreleasebindings") {
 			t.Errorf("unexpected call %s for a component with nothing exposed", c)
+		}
+	}
+}
+
+// With HTTPS on the binding reports externalURLs.https alone (spec 034
+// T002); it's read before http.
+func TestObserveReachability_HTTPSURLFirst(t *testing.T) {
+	https := map[string]any{"scheme": "https", "host": "development-org1.t034.test", "port": 443, "path": "/cmp-x-http"}
+	http := map[string]any{"scheme": "http", "host": "development-org1.localhost", "port": 30080, "path": "/cmp-x-http"}
+	for name, c := range map[string]struct {
+		urls map[string]any
+		want string
+	}{
+		"https alone":   {map[string]any{"https": https}, "https://development-org1.t034.test/cmp-x-http"},
+		"both":          {map[string]any{"https": https, "http": http}, "https://development-org1.t034.test/cmp-x-http"},
+		"http alone":    {map[string]any{"http": http}, "http://development-org1.localhost:30080/cmp-x-http"},
+		"https no host": {map[string]any{"https": map[string]any{"scheme": "https"}, "http": http}, "http://development-org1.localhost:30080/cmp-x-http"},
+	} {
+		reach, _ := deployedExposed(t, routeOpt{externalURLs: c.urls})
+		if !reach.Reachable || len(reach.Endpoints) != 1 || reach.Endpoints[0].URL != c.want {
+			t.Errorf("%s: = %+v, want %s", name, reach, c.want)
 		}
 	}
 }

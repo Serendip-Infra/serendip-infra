@@ -176,10 +176,12 @@ func newHTTPSWorld(t *testing.T, opts ...func(*reconcile.HTTPSReconcilerOptions)
 	o := reconcile.HTTPSReconcilerOptions{
 		Store: w.store, Settings: settings, Certificates: w.certs, Material: m,
 		Gateway: w.gateway, Apps: w.apps, Identity: w.identity, Console: w.console,
-		ConsoleBackend: reconcile.ConsoleBackend{Address: "192.168.65.254", Port: 8443},
-		Nodes:          func(context.Context) (int, error) { return w.nodes, nil },
-		Events:         func(_ context.Context, e reconcile.CertificateEvent) { w.events = append(w.events, e) },
-		Now:            func() time.Time { return w.now },
+		ConsoleBackend: func(context.Context) (reconcile.ConsoleBackend, error) {
+			return reconcile.ConsoleBackend{Address: "192.168.65.254", Port: 8443}, nil
+		},
+		Nodes:  func(context.Context) (int, error) { return w.nodes, nil },
+		Events: func(_ context.Context, e reconcile.CertificateEvent) { w.events = append(w.events, e) },
+		Now:    func() time.Time { return w.now },
 	}
 	for _, f := range opts {
 		f(&o)
@@ -628,9 +630,34 @@ func TestHTTPSReconciler_NotSupported(t *testing.T) {
 	}
 	wantStatus(t, w.cond(resource.HTTPSConsoleListening), resource.ConditionFalse, reconcile.ReasonHTTPSNotSupported)
 
-	w = newHTTPSWorld(t, func(o *reconcile.HTTPSReconcilerOptions) { o.ConsoleBackend = reconcile.ConsoleBackend{} })
-	w.turnOnUntil(resource.HTTPSGatewayReady)
-	wantStatus(t, w.cond(resource.HTTPSGatewayReady), resource.ConditionFalse, reconcile.ReasonHTTPSConsoleBackendUnknown)
+	// Where the console's listener is: not found, a lookup's failure (its
+	// text is the message), an answer without a port.
+	for _, c := range []struct {
+		name string
+		find func(context.Context) (reconcile.ConsoleBackend, error)
+		want string
+	}{
+		{"none", nil, "nothing finds it"},
+		{"failed", func(context.Context) (reconcile.ConsoleBackend, error) {
+			return reconcile.ConsoleBackend{}, errors.New("no Node has this machine's address")
+		}, "no Node has this machine's address"},
+		{"no port", func(context.Context) (reconcile.ConsoleBackend, error) {
+			return reconcile.ConsoleBackend{Address: "10.0.0.5"}, nil
+		}, "no address or port"},
+	} {
+		w = newHTTPSWorld(t, func(o *reconcile.HTTPSReconcilerOptions) { o.ConsoleBackend = c.find })
+		w.turnOnUntil(resource.HTTPSGatewayReady)
+		got := w.cond(resource.HTTPSGatewayReady)
+		wantStatus(t, got, resource.ConditionFalse, reconcile.ReasonHTTPSConsoleBackendUnknown)
+		if !strings.HasSuffix(got.Message, ": "+c.want) {
+			t.Errorf("%s: message = %q, want it to end with %q", c.name, got.Message, c.want)
+		}
+		for _, a := range w.gateway.asked {
+			if !strings.HasPrefix(a, "|") {
+				t.Errorf("%s: the gateway was asked for %q without a backend", c.name, a)
+			}
+		}
+	}
 }
 
 // turnOnUntil stores the address name and runs until the passes stop at

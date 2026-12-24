@@ -306,6 +306,61 @@ method on the gateway interface in `core/reconcile/gateway.go`):
   support unconfirmed). If neither works, the plan comes back to the user
   before T010: the console would need its own port (a spec change).
 
+**As built in T010** (`providers/gateway/kgateway/https.go`,
+`cmd/serendipd/https.go`; evidence in `testdata/t010-*`):
+- **The console's backend is found, not configured.** Core's option
+  became a lookup, `ConsoleBackend func(ctx) (ConsoleBackend, error)`,
+  asked on each applying pass. serendipd answers with
+  `SERENDIP_CONSOLE_BACKEND_ADDR` (an IP) if it's set. Otherwise it uses
+  the cluster Node that has one of this machine's addresses (InternalIP
+  first), on the port of `SERENDIP_TLS_ADDR`. If neither gives an answer,
+  the step is `ConsoleBackendUnknown` and the message says why. kind needs
+  the override, `192.168.65.254`: its node is a container, not this
+  machine.
+- **Service type:** `SERENDIP_GATEWAY_SERVICE`, `LoadBalancer` by default
+  or `NodePort`. 443's node port is `SERENDIP_GATEWAY_TLS_NODE_PORT`
+  (default 30443; it must differ from 80's). With HTTPS off the Service
+  stays as it was before spec 034: a NodePort with 80 alone. With a
+  LoadBalancer, the gateway counts as ready only once the Service has an
+  address. On K3s, kgateway reported Programmed while ServiceLB's pods were
+  still starting, and port 80 refused connections for 1m24s
+  (`testdata/t010-k3s.txt`).
+- **The redirect** is an HTTPRoute on the `http` listener for `D` and
+  `*.D` alone (301 to https, the path and query kept). Any other name on 80
+  gets 404.
+- **The ReferenceGrant** lives in the wildcard key pair's namespace. It is
+  labelled `gateway.serendip.dev/grant` and found by that label, so it
+  follows the key pair and goes when HTTPS goes off.
+- **The order:**
+  - When turning on: the grant, the console's Service, EndpointSlice and
+    TLSRoute, the redirect, then the listeners.
+  - When turning off: the listeners first, then the removals. The
+    removals run once a process, not on every re-ensure.
+- An EndpointSlice's `addressType` can't change, so the slice is removed
+  and made again when the console's address changes between IPv4 and
+  IPv6.
+- **`EnsureHTTPS` doesn't wait.** It is ready when, for the current
+  generation:
+  - the Gateway is Programmed;
+  - each listener is Accepted, ResolvedRefs and Programmed, and not
+    Conflicted;
+  - with HTTPS on, the TLSRoute and the redirect are Accepted and
+    ResolvedRefs, plus the LoadBalancer's address.
+- **`EnsureGateway` keeps the shape `EnsureHTTPS` last set.** Both take
+  one apply lock, and a wait for it honours the caller's context. After a
+  restart, a Gateway that already has the console's listener is left as it
+  is until the HTTPS reconciler reaches its gateway step (RP-318).
+  Verified live: the Gateway's resourceVersion didn't move across a
+  restart.
+- **HSTS isn't the gateway's.** Envoy can't add a header to passthrough
+  TLS, because it never sees the HTTP inside. So the console's HSTS comes
+  from serendipd's TLS listener (T011). Identity's route belongs to the
+  identity provider, so `identity.D` gets HSTS from a
+  ResponseHeaderModifier on that route when it moves to `https` (T012).
+  Apps get none, as planned.
+- **Each switch rolls the Envoy proxy** (Service ports): a few seconds of
+  503s (RP-317).
+
 ### 8. Apps (spec 9)
 
 `EnsureDataPlane` gains `https: {listenerName: https, port: 443, host: D}`
@@ -331,6 +386,26 @@ become `https://<env>-<org>.D/<component>-<port>`.
 - Identity's HTTPRoute (`serendip-identity`) is on port 80 today and loses
   it under `from: Same`: it moves to the `https` listener with the issuer
   (decision 10), and `http://identity.D` gets the redirect.
+
+**As built in T010** (`providers/application/openchoreo/dataplane.go`,
+`provider.go`):
+- **`EnsureDataPlane` became `openchoreo.DataPlane`.** `Ensure` is the
+  foundations loop's call, with the gateway's endpoint. `EnsureAppsHTTPS`
+  is the HTTPS reconciler's (`reconcile.ApplicationHTTPS`). With a domain,
+  the DataPlane has the https block alone (`{listenerName: https, port:
+  443, host: D}`); without one, the http block as before. It's ready once
+  the DataPlane's `status.observedGeneration` reaches its generation.
+- **The same keep-and-restart rule as the gateway's** (RP-318): `Ensure`
+  keeps the domain last set, and after a restart it leaves a DataPlane
+  with the https block alone until it's told. Verified live: the
+  generation held across a restart.
+- **URLs:** the provider reads `invokeURL`, then `externalURLs.https` with
+  a host, then `externalURLs.http`. On `serendip-t034`, the app answered
+  200 at `https://<env>-<org>.t034.test/…` and `http://` got 301. Serendip
+  reported the https URL 10–20 s after the switch, and the http one 12–22 s
+  after switching back.
+- **Each switch rolls every app once.** OpenChoreo hashes the DataPlane
+  into app pod templates (RP-317).
 
 ### 9. The agent channel (spec 10; RP-170, RP-175, RP-179)
 

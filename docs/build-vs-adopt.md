@@ -218,6 +218,8 @@ Last updated: 2026-12-24.
 | ACME over HTTP (HTTP-01) | DNS-01 | The CA must reach the node from the internet, and nothing inbound is allowed | Spec 034 plan, ADR 0034 |
 | cert-manager's webhook DNS solvers | Its built-in solvers | Each is another deployment to run and update | Spec 034 plan decision 2, ADR 0034 |
 | A DNS library (`miekg/dns` and the like) for the check's CAA lookup | A CAA question and answer parser of Serendip's own, standard library only | A new dependency for one record type the check reads, never writes | Spec 034 T008 |
+| HSTS added by the gateway (a kgateway policy or a route filter on the console) | `serendipd`'s TLS listener sets it for the console (T011); identity's route sets it for `identity.D` (T012) | The console is TLS passthrough, so Envoy never sees its HTTP; one place per name is simpler than a kgateway-specific policy | Spec 034 T010, plan decision 7 |
+| Envoy terminating the console's name too and re-encrypting to `serendipd` (BackendTLSPolicy) | Passthrough (`TLSRoute`) | The fallback in case passthrough couldn't share 443; T001 found it could, and passthrough keeps the console's key with `serendipd` alone | Spec 034 T001, T010 |
 
 ## Open (decided later)
 
