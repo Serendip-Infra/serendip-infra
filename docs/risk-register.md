@@ -7786,3 +7786,24 @@ The text below is the T013 record.
   the backup again works.
 - **Revisit:** if it's seen in practice, make the identity step wait while
   a platform backup copies.
+
+## RP-325 — A policy decision waits for a reload of the role index
+
+- **Kind:** performance (and a security fix behind it). **Status:**
+  Accepted, 2026-12-25 (found in spec 034 T014; fixed outside the spec in
+  PR #644, `fix-policy-refresh`).
+- **What:** `core/policy`'s engine cleared its stale mark as a reload began,
+  so a decision arriving while another decision reloaded after a change read
+  the index from before it: for that moment a revoked role assignment could
+  still allow, and a new one be refused. T014's test saw agents' heartbeats
+  refused right after their Node Agent assignments were written. Now the
+  engine counts changes, and a decision that saw a change the index doesn't
+  hold reloads or waits for the reload running (giving up, refusing, when
+  its request ends).
+- **Cost accepted:** a decision made during a reload waits for it instead of
+  reading the older index. Reloads happen on each assignment or role change
+  and every 30 s (`PolicyRebuildInterval`), and read a few small tables
+  over SQLite's one connection: milliseconds on the L480.
+- **Revisit:** if decisions show reload waits in practice (many
+  assignments, or frequent changes): then reload incrementally, or swap in
+  a new index without readers waiting for changes they didn't see.
