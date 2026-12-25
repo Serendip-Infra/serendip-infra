@@ -145,6 +145,9 @@ type agentChannel struct {
 	trust       func() (AgentTrust, bool)
 	hashes      *binaryHashes
 	now         func() time.Time
+	// plain is whether plain HTTP is still served for agents that joined
+	// before spec 034 (T014).
+	plain plainHTTP
 }
 
 func newAgentChannel(db *sql.DB, bus event.Bus, c *AgentChannel) *agentChannel {
@@ -165,6 +168,7 @@ func newAgentChannel(db *sql.DB, bus event.Bus, c *AgentChannel) *agentChannel {
 	if ch.heartbeats == nil {
 		ch.heartbeats = reconcile.NewNodeHeartbeats()
 	}
+	ch.loadPlain()
 	return ch
 }
 
@@ -176,6 +180,7 @@ func (ch *agentChannel) register(m Mux) {
 	m.HandleFunc("POST "+agentRoutePrefix+"operations/{opId}/claim", ch.claim)
 	m.HandleFunc("POST "+agentRoutePrefix+"operations/{opId}/progress", ch.progress)
 	m.HandleFunc("POST "+agentRoutePrefix+"operations/{opId}/result", ch.result)
+	m.HandleFunc("GET "+agentRoutePrefix+"ca", ch.channelCA)
 }
 
 // handler is the agent listener's top handler: v1 is the authenticated
@@ -189,9 +194,16 @@ func (ch *agentChannel) handler(v1 http.Handler) http.Handler {
 	top.Handle("/v1/agent/", v1)
 	top.HandleFunc("/", notFoundHandler)
 	return RequestIDMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.TLS == nil && !plainServed(r) {
+		switch {
+		case r.TLS != nil:
+		case !plainServed(r):
 			WriteProblem(w, http.StatusForbidden, "TLS required", "the agent channel serves this only over TLS: a new machine joins "+
 				"at https:// with the command a new invitation prints", audit.RequestIDFrom(r.Context()))
+			return
+		case ch.plain.closed.Load():
+			WriteProblem(w, http.StatusForbidden, "TLS required", "the agent channel no longer serves plain HTTP: every joined agent "+
+				"moved to TLS. An agent still on http:// is older than spec 034 or lost its state: run the command a new invitation "+
+				"prints on its machine, which moves it to TLS", audit.RequestIDFrom(r.Context()))
 			return
 		}
 		top.ServeHTTP(w, r.WithContext(audit.WithInterface(r.Context(), AgentInterfaceName)))
@@ -443,6 +455,9 @@ func (ch *agentChannel) redeem(w http.ResponseWriter, r *http.Request) {
 		report := in.Report
 		st := resource.NodeStatus{Phase: resource.NodeRequested, Report: &report, InvitationID: inv.Metadata.ID,
 			AgentVersion: report.AgentVersion, LastHeartbeat: now}
+		if r.TLS != nil { // always, since spec 034: a redemption is served over TLS only
+			st.AgentTLSSince = now
+		}
 		in.Hardware.ApplyTo(&st)
 		node, err := ch.nodes.Nodes.CreateIn(ctx, tx, resource.Node{Metadata: resource.Metadata{Name: in.Name}, Status: st})
 		if err != nil {
@@ -553,8 +568,10 @@ func (ch *agentChannel) heartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, now := r.PathValue("id"), ch.now().UTC()
+	var first bool
 	err := ch.updateNode(r.Context(), id, func(n *resource.Node) bool {
 		before := n.Status
+		first = noteTLS(r, n, now)
 		if in.AgentVersion != "" {
 			n.Status.AgentVersion = in.AgentVersion
 		}
@@ -581,6 +598,7 @@ func (ch *agentChannel) heartbeat(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only a Node that exists is remembered (T021 forgets a removed one).
 	ch.heartbeats.Seen(id, now)
+	ch.closePlainOnceDone(r, first)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -609,7 +627,9 @@ func (ch *agentChannel) report(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	id, now := r.PathValue("id"), ch.now().UTC()
+	var first bool
 	err := ch.updateNode(r.Context(), id, func(n *resource.Node) bool {
+		first = noteTLS(r, n, now)
 		rep := *in.Report
 		n.Status.Report = &rep
 		in.Hardware.ApplyTo(&n.Status)
@@ -625,6 +645,7 @@ func (ch *agentChannel) report(w http.ResponseWriter, r *http.Request) {
 	}
 	// Only a Node that exists is remembered (T021 forgets a removed one).
 	ch.heartbeats.Seen(id, now)
+	ch.closePlainOnceDone(r, first)
 	w.WriteHeader(http.StatusNoContent)
 }
 

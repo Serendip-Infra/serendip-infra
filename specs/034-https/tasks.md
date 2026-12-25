@@ -878,6 +878,61 @@ Checks:
   credential; plain HTTP is refused once every Node has used TLS, and
   stays open while one hasn't.
 
+**Done as** (2026-12-25). What was built is in plan decision 9, "As built in
+T014": the CA is the node route `GET /v1/agent/nodes/{id}/ca`, each Node's
+first TLS use is `status.agentTlsSince`, the closing is the `agent_channel`
+table (migration 0020), and the agent's move is `cmd/serendip-agent/move.go`.
+
+Checks:
+- `go test ./core/... ./api/... ./cmd/... ./agent/... ./providers/...
+  ./mcp/...`, `go vet`, gofmt and `check-imports.sh` pass. `-race` passes on
+  `cmd/serendip-agent`, `cmd/serendipd`, `agent/client` and the agent
+  channel's `api` tests.
+- **An agent on `http://` switches and keeps its credential:**
+  `TestMove_AnAgentOnHTTPMovesToTLSAndKeepsItsCredential` (a plain server
+  and a TLS one: the CA asked with the credential, one check over TLS, the
+  state saved with the TLS address, `ca.pem` and the same credential, then
+  every call over TLS), `TestJoin_RunAgainMovesAnAgentOnPlainHTTP` (the
+  install script run again moves it with the script's CA and redeems
+  nothing; a refused credential joins again; an unreachable TLS side keeps
+  the state), and through the real one-port listener,
+  `TestAgentChannel_JoinedAgentsMoveToTLSAndPlainCloses` (the real client
+  asks for the CA over plain HTTP and heartbeats over TLS).
+- **Refused once every Node has used TLS, open while one hasn't:**
+  `TestAgentChannel_PlainHTTPClosesOnceEveryNodeUsedTLS` (open while b
+  hasn't moved; a plain Node removed is noticed within a minute; then 403,
+  one audit row; a restarted channel refuses at once; a later plain Node
+  doesn't reopen it), `TestClosePlainAgentChannel_OnceEveryLiveCredentialUsedTLS`
+  (a Node without a credential, a revoked credential and a Rejected or
+  Removed Node don't hold it open; the first closing time is kept),
+  `TestAgentChannel_AgentsMovingAtOnceClosePlainHTTPOnce` (six at once
+  close it at once, audited once; with the old `TryLock` for a first use it
+  failed 24 runs in 30), and the real-listener test above.
+- Also: `TestAgentChannel_EachNodeRecordsItsFirstTLSUse`,
+  `TestAgentChannel_CAForAnAgentMovingToTLS` (only the Node's own
+  credential; 503 without a host or a certificate; the console's listener
+  404s), `TestMove_StaysOnPlainHTTPUnlessTLSWorks` (404, 503, another CA, a
+  plain or absent server, a wrong SHA-256, no CA: nothing saved, nothing
+  else over TLS), `TestMove_RunTriesAgainAndLogsEachReasonOnce`,
+  `TestMove_TakesTheStateJoinMoved`, `TestMove_PlainHTTPClosedSaysWhatToRun`,
+  `TestDescribeNodeShowsItsAgentChannel`.
+- Not live: T014's Verify is tests. Criterion 10 (an agent joined over HTTP
+  moves on the L480) is T019's.
+- From the reviews (`contract-guardian`: pass; `go-reviewer`: no blocker),
+  fixed: the closing isn't cancelled by an agent hanging up; a first TLS use
+  waits for a check in progress instead of skipping it (the closing could
+  slip a minute); `run` takes a state `join` moved rather than replacing
+  its pinned CA; a 403 once plain HTTP is closed says to run a new
+  invitation's command; the Nodes keeping plain HTTP open are logged when
+  the list changes and daily (a machine switched off and never removed
+  holds it open, RP-305); `run` waits for the mover on shutdown. Left as
+  is: the closed flag isn't re-read after a platform restore, since
+  `serendipd` exits 75 and starts again once the store is in place; the
+  closing's read-then-write transaction can't contend in-process (one
+  connection, `busy_timeout` 5 s).
+- For T016: the console's Nodes screen can show the channel from
+  `status.agentTlsSince` (`tls`/`plain`, as the CLI does).
+
 ## T015: CLI and MCP
 
 - **Do:** `serendip https …`, `serendip certificates …`, login trust by

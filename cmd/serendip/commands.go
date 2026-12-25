@@ -776,6 +776,8 @@ func describe(item map[string]any) (id, name, status string) {
 		return id, name, backupStatus(item)
 	case "PlatformRecoveryPoint":
 		return id, name, platformBackupStatus(item)
+	case "Node":
+		return id, name, nodeStatus(item)
 	}
 	// An Alert's status is its state: firing or resolved.
 	status = cmpOr(str(item, "status", "phase"), str(item, "status", "state"))
@@ -801,6 +803,26 @@ func describe(item map[string]any) (id, name, status string) {
 
 // volumeStatus says whether a Volume's storage is there and, for an app's,
 // whether a Deployment uses it and when it was last backed up (spec 032).
+// nodeStatus is a Node's phase and how its agent reaches the agent
+// channel (spec 034 T014): tls once it has used TLS, plain while it speaks
+// plain HTTP, which the channel serves until every Node has moved. A
+// Rejected or Removed Node's agent reaches nothing.
+func nodeStatus(item map[string]any) string {
+	st, _ := item["status"].(map[string]any)
+	phase, _ := st["phase"].(string)
+	if phase == "Rejected" || phase == "Removed" {
+		return clean(phase)
+	}
+	channel := "plain"
+	if since, _ := st["agentTlsSince"].(string); since != "" {
+		channel = "tls"
+	}
+	if phase == "" {
+		return "channel " + channel
+	}
+	return clean(phase) + ", channel " + channel
+}
+
 func volumeStatus(item map[string]any) string {
 	spec, _ := item["spec"].(map[string]any)
 	st, _ := item["status"].(map[string]any)

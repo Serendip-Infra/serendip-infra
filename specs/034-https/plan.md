@@ -470,6 +470,46 @@ become `https://<env>-<org>.D/<component>-<port>`.
 - **Not done here:** `GET /agent/v1/ca`, the switch of agents joined before,
   and closing plain HTTP are T014.
 
+**As built in T014** (`api/agent_channel_plain.go`,
+`core/store/sqlite/agentchannel.go`, migration `0020_agent_channel.sql`,
+`cmd/serendip-agent/move.go`):
+- **The CA is a node route, `GET /v1/agent/nodes/{id}/ca`**, not the plan's
+  `/agent/v1/ca`: under `/v1/agent/nodes/` it goes through the middleware,
+  the authorizing mux (`serendip/nodes/agent/ca/read`, which Node Agent
+  holds) and `nodeGate`, so only the Node's own credential reads it, and
+  `plainServed` needs no exception. It answers `{server, ca, caSha256}`:
+  the `https://` address from `SERENDIP_AGENT_ADDR` (the name the
+  certificate holds, which may differ from the address an older agent
+  stored) and the internal CA; 503 without a certificate or a host.
+- **Each Node's first TLS use is `status.agentTlsSince`**, not a SQL column:
+  a heartbeat or report over TLS sets it inside its own Node write (audited
+  like the rest of the status; the write happens even within the
+  heartbeat's 5-minute quiet window), and a redemption sets it, since it's
+  TLS only. Reading the CA records nothing.
+- **Closing:** `sqlite.ClosePlainAgentChannel` checks, in one transaction,
+  that no live credential (not revoked, its Node neither Rejected nor
+  Removed) belongs to a Node without `agentTlsSince`, then writes the
+  one-row `agent_channel` table and an `AgentChannel` audit row as the call
+  that found nothing left. It runs at a Node's first TLS use (which waits
+  for a check in progress) and at most once a minute on other TLS
+  heartbeats, so a plain Node removed meanwhile is noticed. Closed is read
+  at startup and kept; plain HTTP is then a 403 naming the fix (a new
+  invitation's command). The "event" is `serendipd`'s log line with the
+  audit row, as T009's are; while open, the log names the Nodes keeping it
+  open when that list changes and daily.
+- **The agent's move** lives in `cmd/serendip-agent` (agent/install's tests
+  import agent/run, so agent/run can't use install's checks). `run` on an
+  `http://` state wraps the client (`moving`): it asks for the CA, checks
+  the address (`install.CheckServer`) and the CA (`install.CACertificate`),
+  makes one call over TLS with the credential trusting that CA alone,
+  saves the state, then swaps the client; it retries every 5 minutes,
+  logging a failure once per reason. `join`, run again by the install
+  script on an `http://` state, moves with the script's CA instead of
+  redeeming (no trust on first use); a 401 there joins again with the code.
+  `run` never replaces a state `join` already moved.
+- **`serendip node list`** shows `<phase>, channel tls|plain`; a Rejected or
+  Removed Node shows its phase only.
+
 ### 10. Identity over HTTPS (spec 5, 8)
 
 - The issuer becomes `https://identity.D` (`thunderid.Issuer` gains the

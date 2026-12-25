@@ -111,7 +111,26 @@ func runJoin(args []string) error {
 	defer cancel()
 
 	if st, credential, err := agentrun.Load(*stateDir); err == nil {
-		if !credentialRefused(ctx, st, credential) {
+		var refused bool
+		if !strings.HasPrefix(st.Server, "https://") {
+			// Joined before spec 034 (plan decision 9, T014): the install
+			// script, run again, moves the agent to TLS with the CA it was
+			// handed; the credential stays.
+			_, moved, err := moveToTLS(ctx, *stateDir, st, credential, base, ca, "")
+			switch {
+			case err == nil:
+				fmt.Printf("join: this machine joined already, as %s (Node %s); its agent now reaches %s over TLS, trusting the CA the install script handed over\n",
+					moved.Name, moved.NodeID, moved.Server)
+				return nil
+			case errors.Is(err, client.ErrUnauthorized):
+				refused = true
+			default:
+				return fmt.Errorf("join: this machine joined already, as %s (Node %s) at %s, and its agent couldn't move to TLS at %s: %w", st.Name, st.NodeID, st.Server, base, err)
+			}
+		} else {
+			refused = credentialRefused(ctx, st, credential)
+		}
+		if !refused {
 			// The install script may run again: joining twice isn't an error.
 			fmt.Printf("join: this machine joined already, as %s (Node %s) at %s; to join again, remove %s first\n", st.Name, st.NodeID, st.Server, *stateDir)
 			return nil
@@ -249,10 +268,20 @@ func runResident(args []string) error {
 		return err
 	}
 	log.Printf("serendip-agent: running as %s (Node %s), control plane %s, version %s", st.Name, st.NodeID, st.Server, buildinfo.Version())
+	var channel agentrun.API = api
+	if api.Plain() {
+		// Joined before spec 034: it moves to TLS (T014).
+		m := newMoving(*stateDir, st, credential, api, log.Printf)
+		mctx, stopMoving := context.WithCancel(ctx)
+		moved := make(chan struct{})
+		go func() { defer close(moved); m.run(mctx) }()
+		defer func() { stopMoving(); <-moved }()
+		channel = m
+	}
 	host := agentops.NewHost()
 	err = agentrun.Run(ctx, agentrun.Config{
 		NodeID:     st.NodeID,
-		API:        api,
+		API:        channel,
 		Executor:   agentops.Ops(host),
 		Version:    buildinfo.Version(),
 		Machine:    reportFor(st.Server),

@@ -246,6 +246,26 @@ func (a *Agent) Finish(ctx context.Context, nodeID, opID string, r Result) error
 	return a.do(ctx, http.MethodPost, a.op(nodeID, opID, "result"), true, r, http.StatusNoContent, nil)
 }
 
+// ChannelTLS is where the agent channel serves TLS and the CA its
+// certificate chains to (spec 034 plan decision 9).
+type ChannelTLS struct {
+	Server   string `json:"server"`
+	CA       string `json:"ca"`
+	CASHA256 string `json:"caSha256"`
+}
+
+// ChannelCA asks the channel, with the node's credential, for its TLS
+// address and CA: an agent that joined over plain HTTP moves with them.
+func (a *Agent) ChannelCA(ctx context.Context, nodeID string) (ChannelTLS, error) {
+	var out ChannelTLS
+	err := a.do(ctx, http.MethodGet, a.node(nodeID, "ca"), true, nil, http.StatusOK, &out)
+	return out, err
+}
+
+// Plain reports whether the client speaks plain HTTP: an agent that
+// joined before spec 034.
+func (a *Agent) Plain() bool { return strings.HasPrefix(a.base, "http://") }
+
 func (a *Agent) node(nodeID, rest string) string {
 	return "/v1/agent/nodes/" + url.PathEscape(nodeID) + "/" + rest
 }

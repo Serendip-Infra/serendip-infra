@@ -222,6 +222,15 @@
     that takes a code, a script or a binary. The printed command pins the
     key (`joinCommand`); its parts are checked (`install.CheckServer`,
     `validPin`) before they reach the shell line.
+    Since T014 (`agent_channel_plain.go`) an agent that joined before
+    moves: `GET /v1/agent/nodes/{id}/ca` (a node route, so `nodeGate` and
+    the credential hold it) answers the channel's `https://` address and
+    CA. A heartbeat or report over TLS records `status.agentTlsSince`
+    inside its own Node write (`noteTLS`); a redemption sets it. Then
+    `closePlainOnceDone` asks `sqlite.ClosePlainAgentChannel`, which closes
+    plain HTTP for good (audited) once every Node with a live credential
+    has it; `plainHTTP.closed` is read at startup. Never reopen it, and
+    never record TLS use outside a Node write that's audited.
 
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API

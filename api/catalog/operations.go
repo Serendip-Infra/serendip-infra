@@ -974,6 +974,8 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/agent/nodes/{id}/operations/{opId}/claim",
 		"POST /v1/agent/nodes/{id}/operations/{opId}/progress",
 		"POST /v1/agent/nodes/{id}/operations/{opId}/result",
+		// Spec 034 T014: the channel's CA, for an agent moving to TLS.
+		"GET /v1/agent/nodes/{id}/ca",
 	} {
 		e[r] = Exclusion{CLI: nodeAgentOnly, MCP: nodeAgentOnly}
 	}

@@ -39,4 +39,12 @@ Hard rules:
   (`client.NewAgent`'s `ca`), never the system's roots, and never turns
   verification off. `join` takes https only and checks `--ca-sha256` before
   it sends anything; the CA is kept in `ca.pem` beside the credential. A
-  plain `http://` server is only an agent that joined before (until T014).
+  plain `http://` server is only an agent that joined before spec 034.
+- Such an agent moves to TLS (T014, `cmd/serendip-agent/move.go`) and keeps
+  its credential: `run` asks `GET /v1/agent/nodes/{id}/ca` over plain HTTP
+  (a trust on first use, RP-305), and `join`, run again by the install
+  script, uses the CA it was handed. Either way a call over TLS trusting
+  that CA alone must pass before the state is saved, and the state is
+  saved before any other call goes over TLS (the server counts the Node as
+  moved at its first TLS heartbeat). `run` never replaces a state `join`
+  already moved.

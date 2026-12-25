@@ -8,12 +8,10 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"reflect"
 	"time"
 
-	"github.com/serendip-infra/serendip-infra/agent/install"
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/policy"
@@ -387,15 +385,15 @@ func joinCommand(addr string, trust func() (AgentTrust, bool), code string) (com
 	if addr == "" {
 		return "", "the agent channel is off: set SERENDIP_AGENT_ADDR on serendipd to an address the new machine reaches"
 	}
-	host, _, err := net.SplitHostPort(addr)
-	if ip := net.ParseIP(host); err != nil || host == "" || (ip != nil && ip.IsUnspecified()) || install.CheckServer("https://"+addr) != nil {
+	server, ok := channelServer(addr)
+	if !ok {
 		return "", "the agent channel's address (" + addr + ") names no host a new machine reaches: set SERENDIP_AGENT_ADDR to that address (the channel's certificate names it)"
 	}
 	t, ok := trust()
 	if !ok || !validPin(t.Pin) {
 		return "", "the agent channel doesn't serve TLS now (its certificate isn't issued, read or current; GET /v1/readiness says why): make a new invitation once it does"
 	}
-	return "curl -fsSL --insecure --pinnedpubkey 'sha256//" + t.Pin + "' https://" + addr + "/agent/install.sh | sudo sh -s -- " + code, ""
+	return "curl -fsSL --insecure --pinnedpubkey 'sha256//" + t.Pin + "' " + server + "/agent/install.sh | sudo sh -s -- " + code, ""
 }
 
 // validPin is a SHA-256 in standard base64, all a shell line may hold.

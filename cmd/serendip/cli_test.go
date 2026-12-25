@@ -612,8 +612,38 @@ func TestDescribeShowsFirstConditionWithoutReady(t *testing.T) {
 	}
 }
 
+// serendip node list shows how each Node's agent reaches the agent
+// channel: tls once it used TLS, plain until then (spec 034 T014).
+func TestDescribeNodeShowsItsAgentChannel(t *testing.T) {
+	node := func(status map[string]any) map[string]any {
+		return map[string]any{"metadata": map[string]any{"id": "n1", "name": "worker-1", "kind": "Node"}, "status": status}
+	}
+	for _, c := range []struct {
+		status map[string]any
+		want   string
+	}{
+		{map[string]any{"phase": "Joined", "agentTlsSince": "2026-12-25T10:00:00Z"}, "Joined, channel tls"},
+		{map[string]any{"phase": "Joined"}, "Joined, channel plain"},
+		{map[string]any{"phase": "Requested", "agentTlsSince": "2026-12-25T10:00:00Z"}, "Requested, channel tls"},
+		{map[string]any{"phase": "Removed", "agentTlsSince": "2026-12-25T10:00:00Z"}, "Removed"},
+		{map[string]any{"phase": "Rejected"}, "Rejected"},
+		{map[string]any{}, "channel plain"},
+		{map[string]any{"phase": "Joined\x1b[31m"}, "Joined[31m, channel plain"},
+	} {
+		if _, _, got := describe(node(c.status)); got != c.want {
+			t.Errorf("status %v: %q, want %q", c.status, got, c.want)
+		}
+	}
+	var out bytes.Buffer
+	printHuman([]byte(`[{"metadata":{"id":"n1","name":"worker-1","kind":"Node"},"status":{"phase":"Joined"}}]`), &out)
+	if !strings.Contains(out.String(), "Joined, channel plain") {
+		t.Errorf("table = %q", out.String())
+	}
+}
+
 func TestDescribeHandlesEveryListShape(t *testing.T) {
 	for _, item := range []map[string]any{
+		{"metadata": map[string]any{"kind": "Node"}, "status": "not an object"},
 		{"id": "Owner", "roleName": "Owner"},
 		{"metadata": map[string]any{"id": "a1", "name": "shop"}},
 		{"metadata": map[string]any{"id": "a1", "name": "shop"}, "status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}}},

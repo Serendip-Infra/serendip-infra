@@ -4723,6 +4723,12 @@ The text below is the T013 record.
   moves them and closes it (RP-305). Each new connection waits up to 10 s
   for its first byte on its own goroutine, unbounded in number, as
   `http.Server`'s own connections are; the port is on the LAN.
+- **Spec 034 T014 (2026-12-25), closed once every agent moves:** a joined
+  agent built since spec 034 asks for the CA with its credential and moves
+  to TLS, keeping its credential; each Node records its first TLS use
+  (`status.agentTlsSince`), and once every Node with a live credential has,
+  plain HTTP is refused for good, audited and logged. An agent older than
+  spec 034 keeps it open until its binary is replaced (RP-305).
 
 ## RP-179 — The agent channel's redemption: what it reveals and keeps
 
@@ -7418,6 +7424,42 @@ The text below is the T013 record.
   printed commands valid but never rotate that key.
 - **Revisit:** if invitations last longer than a day, or a renewal breaks an
   install in practice: then keep the agent channel's key across renewals.
+
+## RP-305 — An agent that joined before spec 034 trusts the CA it first fetched over plain HTTP; an agent never updated keeps plain HTTP open
+
+- **Kind:** security / behaviour. **Status:** Accepted, 2026-12-25 (spec 034
+  plan decision 9; T014).
+- **What:** an agent that joined over plain HTTP (spec 031) moves to TLS by
+  asking `GET /v1/agent/nodes/{id}/ca` with its node credential, over the
+  same plain HTTP. The answer (the channel's `https://` address and the
+  internal CA) isn't protected: a machine on the path could hand it another
+  CA and address, and the agent would trust them from then on. That machine
+  could already read the credential and answer the agent's calls before the
+  move (RP-170), so the move adds no new exposure; once moved, nothing
+  crosses in the clear. The agent moves only after a call over TLS with its
+  credential passed, so a channel it can't verify leaves it on plain HTTP
+  with its state as it was.
+- **Also:** plain HTTP stays served (for node routes with a node credential
+  only, T013) until every Node with a live credential has used TLS. An agent
+  older than spec 034 never asks for the CA, so its Node keeps plain HTTP
+  open for every agent until its binary is replaced; `serendip node list`
+  shows each Node's channel as `tls` or `plain`, and `serendipd` logs the
+  Nodes keeping it open when that list changes and daily. A machine
+  switched off and never removed keeps it open too, until it's removed.
+  Once closed, plain HTTP is refused for good (`agent_channel`, migration
+  0020, audited), and an agent still on `http://` then gets 403s (its log
+  names the fix) until someone runs a new invitation's command on its
+  machine.
+- **Mitigated by:** a re-run install script moves the agent with the CA the
+  script carried, behind the printed command's key pin (RP-304), with no
+  trust on first use; the CA answer goes only to a node credential, through
+  `nodeGate` to its own Node; the agent trusts that CA alone afterwards
+  (never the system's roots).
+- **Why accepted:** spec 034 promises that agents joined before move without
+  a new invitation (criterion 10), and the only material they hold is the
+  credential, which proves the server to nobody.
+- **Revisit:** if a Node stays on `plain` for long in practice: then show it
+  in the console and the readiness entry, not only in the node list.
 
 ## RP-306 — Changing the identity issuer signs everyone out once
 

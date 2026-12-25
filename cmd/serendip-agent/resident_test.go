@@ -84,6 +84,23 @@ func joinPlane(t *testing.T, states map[string]string) (*httptest.Server, *[]str
 	return srv, &bodies
 }
 
+// caOfOtherCA is a CA certificate, PEM, that no test server's certificate
+// chains to (every httptest server has the same certificate).
+func caOfOtherCA(t *testing.T) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "another CA"}, IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
 // caOf is srv's certificate, PEM: the channel's CA as the install script
 // hands it over.
 func caOf(srv *httptest.Server) []byte {
@@ -137,9 +154,9 @@ func TestJoin_SavesTheStateAndIsIdempotent(t *testing.T) {
 
 	// An unreachable server keeps the state too: only a refusal shows
 	// the credential is dead.
-	down := httptest.NewServer(http.NotFoundHandler())
+	down := httptest.NewTLSServer(http.NotFoundHandler())
 	down.Close()
-	if err := agentrun.Save(dir, agentrun.State{NodeID: "node-7", Name: "worker-1", Server: down.URL}, "snode_secret"); err != nil {
+	if err := agentrun.Save(dir, agentrun.State{NodeID: "node-7", Name: "worker-1", Server: down.URL, CA: caOf(srv)}, "snode_secret"); err != nil {
 		t.Fatal(err)
 	}
 	if err := runJoin(joinArgs(t, srv, goodCode, dir)); err != nil {
@@ -236,18 +253,7 @@ func TestJoin_Arguments(t *testing.T) {
 func TestJoin_TrustsOnlyTheCAItWasHanded(t *testing.T) {
 	fakeHost(t)
 	srv, bodies := joinPlane(t, nil)
-	// Another CA (every httptest server has the same certificate).
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "another CA"}, IsCA: true, BasicConstraintsValid: true,
-		KeyUsage: x509.KeyUsageCertSign, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	other := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	other := caOfOtherCA(t)
 	wrongSum := caArgs(t, caOf(srv))
 	wrongSum[3] = strings.Repeat("0", 64)
 	plain := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("a plain http server was asked") }))

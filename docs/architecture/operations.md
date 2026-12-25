@@ -975,9 +975,21 @@ The console stays on 127.0.0.1. Agents on other machines reach
   curl is required on the new machine. A certificate renewal changes the
   key, so a command printed just before one fails with curl's pin error:
   make a new invitation.
-- Agents that joined before spec 034 keep plain HTTP on the same port for
-  their own node routes, with their credential, until they move to TLS;
-  plain HTTP serves nothing else (RP-170).
+- **Agents that joined before spec 034** keep plain HTTP on the same port
+  for their own node routes, with their credential, until they move to TLS;
+  plain HTTP serves nothing else (RP-170). Replace the agent's binary with a
+  build from spec 034 on and it moves by itself, keeping its credential: it
+  asks `GET /v1/agent/nodes/{id}/ca` over plain HTTP (a trust on first use,
+  RP-305), checks a call over TLS works, keeps the CA in `ca.pem` and saves
+  the `https://` address. Running a new invitation's command on the machine
+  does the same with the CA the script carries, behind the command's pin,
+  and doesn't spend the code. `serendip node list` shows each Node's channel
+  as `tls` or `plain`. Once every Node with a live credential has used TLS,
+  plain HTTP is refused for good (logged, and audited as `AgentChannel`); an
+  agent still on `http://` after that gets 403s until a new invitation's
+  command is run on its machine. A machine switched off and never removed
+  keeps plain HTTP open: `serendipd` logs the Nodes holding it open when
+  the list changes and daily; remove a machine that's gone for good.
 - **Ports between nodes** (open them on any host firewall; nodes have
   none by default, RP-167): TCP 6443 to control-plane members, TCP
   2379–2380 between members, TCP 10250 between all, UDP 8472 (Cilium
