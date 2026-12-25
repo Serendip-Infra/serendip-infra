@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-25 (spec 034: T001–T011 done; T012 next)
+Last updated: 2026-12-25 (spec 034: T001–T012 done; T013 next)
 
 ## Current phase
 
@@ -57,11 +57,21 @@ Origin per listener; the key pair re-read every 30 s; HSTS; served from the
 stored setting at startup; a change that turns HTTPS on is refused while
 `SERENDIP_ADDR` isn't loopback, and startup refuses too; notification links
 follow the console; RP-307, RP-320 to RP-322; hardening H1 decided as
-RP-321, H2 and H3 done; plan decision 11 "As built in T011"). **Next: T012**
-(identity over HTTPS): T011's "Done as" has notes for T012 (the console's
-login needs its redirect URI from the request's origin: today `/auth/login`
-over TLS sends the browser back to the loopback callback), T015, T016 and
-T019.
+RP-321, H2 and H3 done; plan decision 11 "As built in T011"), and T012
+(`e81724a`: identity over HTTPS, `providers/identity/thunderid/https.go`: a
+background switch registers both clients' redirect URIs through the
+management API first, then the chart's `publicUrl`, then the route and
+`serendipd` (verifier, both console logins, directory); the previous
+domain's URIs are removed after; setup keeps an https issuer already
+installed; the console over TLS signs in through its own relying party
+(`Console.TLSLogin`); `serendipd` registers the plain console's URIs
+itself (identity.md's manual step is gone); RP-323, RP-324; plan decision
+10 "As built in T012"). **Next: T013** (the agent channel over TLS, plan
+decision 9). T011's "Done as" still has notes for T015, T016 and T019.
+T012's for later tasks: T015's MCP resource metadata follows the
+issuer; T016 shows the identity step's `Switching` and `SwitchFailed`
+reasons; T017's restore installs the install's issuer, and the HTTPS
+reconciler moves it after.
 - **Before running a T009+ `serendipd` on `serendip-t034`:** with the
   setting at `localhost`, its first pass removes the ACME Issuer
   `serendip-acme` and T003's `serendip-wildcard` and `serendip-console`
@@ -70,7 +80,7 @@ T019.
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#631 (T001–T011) are
+- **Task issues** #621–#642 are linked to #75; #621–#632 (T001–T012) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
@@ -88,8 +98,8 @@ T019.
   platform is installed (setup state `installed`, 2026-12-24) through a `serendipd` built from this branch
   (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
   127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
-  setup confirmed with default providers, no packages). Since T011 the
-  bed runs T011's build, `D:\t034\serendipd-t011.exe` (PID 8776 on
+  setup confirmed with default providers, no packages). Since T012 the
+  bed runs T012's build, `D:\t034\serendipd-t012.exe` (PID 13396 on
   2026-12-25), as a background task, logging to
   `D:\t034\state\serendipd.log`. If it isn't running after a `/clear`,
   start it again (from `D:\t034\state`) with
@@ -101,19 +111,20 @@ T019.
   `SERENDIP_ACME_CA_FILE=D:\t034\t007\pebble-ca.pem` and
   `SERENDIP_TLS_ADDR=127.0.0.1:8443` (Docker Desktop delivers the gateway's
   192.168.65.254:8443 there; no firewall prompt, nothing on the LAN).
-  `testdata/t011-live.py` holds the same list (`bed_env`). Build T012's
-  binary next to it rather than over it.
-  - **The HTTPS setting is on** (`t034.test`, own domain, internal CA).
-    Certificates, the console's listener, the gateway and apps are ready;
-    identity stops at NotSupported until T012. So the gateway serves 443
-    (`https://t034.test` is the console through passthrough) and port 80
-    redirects, closed to sign-in's route.
+  `testdata/t011-live.py` holds the same list (`bed_env`). Build the next
+  task's binary next to it rather than over it.
+  - **The HTTPS setting is on** (`t034.test`, own domain, internal CA)
+    and every step is ready. Sign-in is at `https://identity.t034.test`
+    (ThunderID's chart has that `publicUrl`; helm revision 20), so tokens
+    from `http://identity.localhost:30080` are refused. The gateway serves
+    443 (`https://t034.test` is the console through passthrough), and
+    port 80 redirects.
   - `serendip-console` was renewed once by hand (T011's renew stage).
-  - Scripted sign-in (no browser): the helpers in
-    `specs/034-https/testdata/t002-spike.py`, `t004-spike.py`, and
-    `t010-live.py`'s `signin`. Port 80 closes to sign-in's route once the
-    gateway step runs with HTTPS on, until T012; then use `signin` before
-    `on`, or `signin-forwarded`.
+  - Scripted sign-in (no browser): `testdata/t012-live.py` signs in
+    through `https://identity.t034.test` (its `tokens` and `console`
+    stages: a token, and the console as a browser), built on the helpers
+    in `t002-spike.py`, `t004-spike.py` and `t010-live.py`. With the
+    setting at `localhost`, port 80 sign-in works again.
   - The spikes' field ownership (`t034-spike` on the Gateway and its
     parameters, `kubectl-patch` on the DataPlane's http block) was
     released in T010 (RP-319).
