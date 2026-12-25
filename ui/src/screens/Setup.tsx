@@ -18,6 +18,7 @@ import {
   type SetupState,
   type SetupStateView,
 } from "../api/setup";
+import type { HTTPSCheckReport, HTTPSSpecRecord, SetupHTTPS } from "../api/https";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
 import { TextAreaField, TextField } from "../components/Field";
@@ -41,6 +42,8 @@ import {
   wizardState,
   type FreshPage,
 } from "../lib/setup";
+import { addressOf, draftErrors, draftFrom, setupBodyOf, shownBody, specSummary, type HTTPSDraft } from "../lib/https";
+import { CATrust, CheckReport, HTTPSChoiceForm, useCheck } from "./HTTPSForm";
 
 // The setup wizard (spec 033 Parts B and C, plan decision 12). It runs before
 // anyone can sign in, so it has no rail and no session: every call but
@@ -58,7 +61,9 @@ export function SetupWizard({ initial }: { initial: SetupStateView }) {
   const [code, setCode] = useState(savedSetupCode);
   const [checked, setChecked] = useState(false);
   const [refused, setRefused] = useState<string>();
-
+  // The HTTPS choice confirm answered (spec 034), for the installed page's
+  // address and CA. Memory only: a reload leaves the page without them.
+  const [chosen, setChosen] = useState<HTTPSSpecRecord>();
 
   const forget = useCallback((reason?: string) => {
     clearSetupCode();
@@ -70,7 +75,10 @@ export function SetupWizard({ initial }: { initial: SetupStateView }) {
   /** A setup call answered 401: the code stopped working (setup moved on) or never did. */
   const onRefused = useCallback(() => forget("The setup code was refused. If setup has moved on, reload the page."), [forget]);
   const onCodeGone = useCallback(() => forget(), [forget]);
-  const onInstalling = useCallback(() => setState("installing"), []);
+  const onInstalling = useCallback((https?: HTTPSSpecRecord) => {
+    if (https) setChosen(https);
+    setState("installing");
+  }, []);
 
   // A code kept from before a reload is checked once before it's used.
   useEffect(() => {
@@ -89,7 +97,7 @@ export function SetupWizard({ initial }: { initial: SetupStateView }) {
   }, [code, checked, forget]);
 
   if (state === "installing" || state === "installed" || state === "done") {
-    return <InstallProgress code={checked ? code : ""} onCodeGone={onCodeGone} />;
+    return <InstallProgress code={checked ? code : ""} onCodeGone={onCodeGone} chosen={chosen} />;
   }
   if (!code) {
     return (
@@ -178,12 +186,13 @@ const pageTitles: Record<FreshPage, string> = {
   path: "Start fresh or restore",
   capabilities: "Platform services",
   packages: "Optional packages",
+  domain: "Domain and certificates",
   admin: "The first administrator",
   review: "Review",
 };
 const stepNames = freshPages.map((p) => pageTitles[p]);
 
-function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused: () => void; onInstalling: () => void }) {
+function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused: () => void; onInstalling: (https?: HTTPSSpecRecord) => void }) {
   const [options, setOptions] = useState<SetupOptions>();
   const [loadFailure, setLoadFailure] = useState<Failure>();
   const [draft, setDraft] = useState<SetupDraft>();
@@ -191,6 +200,10 @@ function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused:
   const [page, setPage] = useState<FreshPage>("machine");
   const [restore, setRestore] = useState(false);
   const [generated, setGenerated] = useState<string>();
+  // The domain page's form (spec 034): its DNS credentials and an uploaded
+  // key live only here until confirm sends them.
+  const [https, setHTTPS] = useState<HTTPSDraft>();
+  const [confirmedHTTPS, setConfirmedHTTPS] = useState<HTTPSSpecRecord>();
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -198,6 +211,7 @@ function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused:
       .then((o) => {
         setOptions(o);
         setDraft((d) => d ?? initialDraft(o));
+        setHTTPS((h) => h ?? draftFrom(o.https?.recommended, o.https));
       })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) return;
@@ -207,7 +221,7 @@ function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused:
     return () => ctrl.abort();
   }, [code, onRefused]);
 
-  if (generated !== undefined) return <GeneratedPassword password={generated} username={draft?.admin.username || "admin"} onSaved={onInstalling} />;
+  if (generated !== undefined) return <GeneratedPassword password={generated} username={draft?.admin.username || "admin"} onSaved={() => onInstalling(confirmedHTTPS)} />;
   if (restore) return <RestoreFlow code={code} resumed={false} onRefused={onRefused} onBack={() => setRestore(false)} />;
   if (loadFailure) {
     return (
@@ -216,7 +230,10 @@ function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused:
       </SetupFrame>
     );
   }
-  if (!options || !draft) return <SetupFrame title="Set up Serendip"><LoadingState what="what Serendip found" /></SetupFrame>;
+  if (!options || !draft || !https) return <SetupFrame title="Set up Serendip"><LoadingState what="what Serendip found" /></SetupFrame>;
+  // The draft review and confirm take: the HTTPS choice left out keeps localhost.
+  const httpsChoice = setupBodyOf(https, options.https);
+  const full: SetupDraft = httpsChoice ? { ...draft, https: httpsChoice } : draft;
 
   const i = freshPages.indexOf(page);
   const next = () => setPage(freshPages[i + 1] ?? page);
@@ -236,6 +253,8 @@ function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused:
       return frame(<CapabilitiesPage caps={options.capabilities} draft={draft} setDraft={setDraft} onNext={next} onBack={back} />);
     case "packages":
       return frame(<PackagesPage o={options} code={code} draft={draft} setDraft={setDraft} onNext={next} onBack={back} />);
+    case "domain":
+      return frame(<DomainPage o={options} code={code} draft={https} setDraft={setHTTPS} choice={httpsChoice} onRefused={onRefused} onNext={next} onBack={back} />);
     case "admin":
       return frame(<AdminPage draft={draft} setDraft={setDraft} again={again} setAgain={setAgain} onNext={next} onBack={back} />);
     case "review":
@@ -243,15 +262,18 @@ function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused:
         <ReviewPage
           code={code}
           o={options}
-          draft={draft}
+          draft={full}
           goTo={setPage}
           onRefused={onRefused}
           onConfirmed={(c) => {
-            // The draft held the password: drop it now it's sent.
+            // The draft held the password, and the HTTPS form the DNS
+            // credentials and a key: drop them now they're sent.
             setDraft({ ...draft, admin: { username: draft.admin.username } });
             setAgain("");
+            setHTTPS({ ...https, credentials: {}, key: "" });
+            setConfirmedHTTPS(c.choices.https);
             if (c.password) setGenerated(c.password);
-            else onInstalling();
+            else onInstalling(c.choices.https);
           }}
         />,
       );
@@ -504,9 +526,9 @@ function useReview(code: string, draft: SetupDraft, delayMs: number) {
   return { review, failure };
 }
 
-/** A draft as the "Same request" box shows it: the password hidden. */
+/** A draft as the "Same request" box shows it: the password, DNS credentials and a key hidden. */
 function shownDraft(d: SetupDraft): SetupDraft {
-  return { ...d, admin: { ...d.admin, ...(d.admin.password ? { password: hidden } : {}) } };
+  return { ...d, admin: { ...d.admin, ...(d.admin.password ? { password: hidden } : {}) }, ...(d.https ? { https: shownBody(d.https, hidden) } : {}) };
 }
 
 function PackagesPage({
@@ -563,6 +585,83 @@ function PackagesPage({
       </section>
       <Nav onNext={onNext} onBack={onBack} disabled={review !== undefined && !review.fit.fits && draft.packages.length > 0} />
       <ApiEquivalent request={{ method: "POST", path: "/v1/setup/review", body: { providers: draft.providers, packages: draft.packages, admin: { username: "", generate: true } } }} />
+    </>
+  );
+}
+
+/**
+ * DomainPage is spec 034's "Domain and certificates": the recommended
+ * choice starts selected, Check asks serendipd (with the setup code) and
+ * changes nothing, and the choice is checked again by review.
+ */
+function DomainPage({
+  o,
+  code,
+  draft,
+  setDraft,
+  choice,
+  onRefused,
+  onNext,
+  onBack,
+}: {
+  o: SetupOptions;
+  code: string;
+  draft: HTTPSDraft;
+  setDraft: (d: HTTPSDraft) => void;
+  choice: SetupHTTPS | undefined;
+  onRefused: () => void;
+  onNext: () => void;
+  onBack: (() => void) | undefined;
+}) {
+  const [tried, setTried] = useState(false);
+  const h = o.https;
+  const errors = draftErrors(draft, h, { upload: true });
+  const checking = useCheck((signal) => setupFetch<HTTPSCheckReport>("POST", "/v1/setup/https/check", code, choice, signal, 60_000), JSON.stringify(choice ?? null));
+  useEffect(() => {
+    if (checking.failure instanceof ApiError && checking.failure.status === 401) onRefused();
+  }, [checking.failure, onRefused]);
+  if (!h) {
+    return (
+      <>
+        <p className="state-body">This serendipd offers no HTTPS choice at setup: the install stays on plain HTTP on this machine.</p>
+        <Nav onNext={onNext} onBack={onBack} />
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="state-body">
+        How people and machines reach this Serendip: the console at the domain, sign-in at identity.&lt;domain&gt; and apps at names under it, all over HTTPS. Serendip applies it once the
+        platform is installed. It can be changed later, under Settings › Domain and certificates.
+      </p>
+      <HTTPSChoiceForm idPrefix="setup-https" o={h} draft={draft} setDraft={setDraft} mode="setup" recommendedWithDomain={h.recommendedWithDomain} errors={tried ? errors : {}} />
+      {choice && (
+        <section className="section rows" aria-labelledby="setup-https-check">
+          <h2 id="setup-https-check" className="section-title">
+            Check
+          </h2>
+          <p className="field-hint">
+            Looks the names up from this machine and compares them with its addresses, asks the CA's directory and tries the DNS provider's credentials. It changes nothing; the DNS records
+            to make are shown with the results.
+          </p>
+          <div className="form-actions">
+            <button type="button" className="button" onClick={checking.check} disabled={checking.busy || Object.keys(errors).length > 0}>
+              {checking.busy ? "Checking…" : "Check"}
+            </button>
+          </div>
+          {checking.failure && !(checking.failure instanceof ApiError && checking.failure.status === 401) && <FormFailure error={checking.failure} />}
+          {checking.report && <CheckReport report={checking.report} />}
+        </section>
+      )}
+      {tried && Object.keys(errors).length > 0 && <Notice tone="danger">Some fields need attention.</Notice>}
+      <Nav
+        onNext={() => {
+          setTried(true);
+          if (Object.keys(errors).length === 0) onNext();
+        }}
+        onBack={onBack}
+      />
+      {choice && <ApiEquivalent request={{ method: "POST", path: "/v1/setup/https/check", body: shownBody(choice, hidden) }} />}
     </>
   );
 }
@@ -687,6 +786,7 @@ function ReviewPage({
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([cap, p]): [string, React.ReactNode] => [title(cap), <span key={cap} className="mono">{p}</span>]),
           ["Optional packages", ch.packages?.length ? ch.packages.join(", ") : "none"],
+          ["Domain and certificates", specSummary(ch.https)],
           ["Administrator", <span key="u" className="mono">{ch.adminUsername || "admin"}</span>],
           ["Password", review.password === "generated" ? "generated, shown once when setup starts" : "chosen"],
         ]}
@@ -760,7 +860,7 @@ function GeneratedPassword({ password, username, onSaved }: { password: string; 
 
 // ---- Progress, then sign-in ----
 
-function InstallProgress({ code, onCodeGone }: { code: string; onCodeGone: () => void }) {
+function InstallProgress({ code, onCodeGone, chosen }: { code: string; onCodeGone: () => void; chosen?: HTTPSSpecRecord | undefined }) {
   const [view, setView] = useState<SetupStateView>();
   const [failure, setFailure] = useState<Failure>();
 
@@ -817,6 +917,19 @@ function InstallProgress({ code, onCodeGone }: { code: string; onCodeGone: () =>
             Sign in
           </a>
         </div>
+        {chosen && addressOf(chosen) && (
+          <section className="section rows" aria-labelledby="setup-https-done">
+            <h2 id="setup-https-done" className="section-title">
+              The platform's address
+            </h2>
+            <p>
+              The console will be at <span className="mono">{addressOf(chosen)}</span>, sign-in at <span className="mono">{`https://identity.${chosen.domain}/`}</span>. They answer once the
+              certificates are issued and the gateway serves them, usually within a few minutes: Settings › Domain and certificates shows each step. The address you're using now keeps
+              working on this machine.
+            </p>
+            {chosen.certificateSource === "internalCA" && chosen.domain && <CATrust domain={chosen.domain} idPrefix="setup-ca" />}
+          </section>
+        )}
       </SetupFrame>
     );
   }

@@ -1,0 +1,75 @@
+Serendip setup
+The machine
+Start fresh or restore
+Platform services
+Optional packages
+Domain and certificates
+The first administrator
+Review
+Domain and certificates
+
+How people and machines reach this Serendip: the console at the domain, sign-in at identity.<domain> and apps at names under it, all over HTTPS. Serendip applies it once the platform is installed. It can be changed later, under Settings › Domain and certificates.
+
+The domain
+An address name for this machine (recommended)
+
+A name under sslip.io that resolves to one of the machine's addresses, so nothing needs registering. With Serendip's internal CA only. It depends on sslip.io's public DNS and on the address staying the same.
+
+Your own domain (recommended if you have one)
+
+A name you control, such as lab.example.com. You make two DNS records for it, pointing at this machine.
+
+Decide later: plain HTTP on this machine
+
+As before: the console on this machine's port, sign-in and apps on the gateway's port 30080. HTTPS can be set at any time under Settings › Domain and certificates.
+
+Domain
+The console at it, sign-in at identity.<domain>, apps at names under it.
+The certificates
+Serendip's internal CA
+
+Works now, with no account anywhere. Each browser and device trusts the CA once, compared by its fingerprint: the download and the steps are on the last page of setup.
+
+A public CA by ACME, such as Let's Encrypt (recommended)
+
+Trusted by every browser. The CA checks that you control the domain through DNS records, written by your DNS provider's API with a token you give.
+
+A certificate you upload
+
+One certificate naming both the domain and *.domain, with its key, valid for at least 7 more days. Serendip doesn't renew it.
+
+The ACME CA
+
+Whoever controls the domain's DNS can get certificates for it, so guard that account: two-factor sign-in on it, a token that edits DNS in this one zone only, and a CAA record that lets only this CA issue (for Let's Encrypt, 0 issue "letsencrypt.org"). The check warns when there's no CAA record.
+
+Directory
+Let's Encrypt
+Let's Encrypt (staging): test certificates
+Another ACME directory
+Try the staging directory first: its certificates aren't trusted by browsers, and its limits are wider. Let's Encrypt's production allows 5 certificates for the same names a week, so switch once staging works (the switch issues both certificates again).
+Account email
+Optional. The CA may write about the account to it.
+DNS provider
+Choose…
+Cloudflare
+Amazon Route 53 (supported, not tested here)
+Google Cloud DNS (supported, not tested here)
+Azure DNS (supported, not tested here)
+DigitalOcean (supported, not tested here)
+Akamai Edge DNS (supported, not tested here)
+RFC 2136 (BIND and other DNS servers)
+ACME-DNS (supported, not tested here)
+Where the domain's zone is. The CA asks for a TXT record under it; Serendip writes it through the provider's API.
+apiToken
+An API token with Zone - DNS - Edit and Zone - Zone - Read on the zone that holds the domain, and no other zone Kept in a Kubernetes Secret, never in Serendip's store, and never shown again.
+
+Sign-in will be at identity.lab.example.com. Changing the domain later, under Settings › Domain and certificates, restarts every app and the gateway's proxy once, and everyone signs in again.
+
+Check
+
+Looks the names up from this machine and compares them with its addresses, asks the CA's directory and tries the DNS provider's credentials. It changes nothing; the DNS records to make are shown with the results.
+
+Check
+Next
+Back
+Same request through the API

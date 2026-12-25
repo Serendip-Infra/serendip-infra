@@ -43,6 +43,10 @@ export function bellLabel(s: AlertSummary | undefined): string {
 const metricWord = { cpu: "CPU", memory: "Memory" } as const;
 const minutes = (n: number) => (n === 1 ? "1 minute" : `${n} minutes`);
 
+/** Conditions that watch the platform, not an app: their rules have no owner and no Environment. */
+export const platformConditions: ReadonlyArray<AlertCondition["type"]> = ["nodeHealth", "platformBackupHealth", "certificateHealth"];
+export const isPlatformCondition = (t: AlertCondition["type"]) => platformConditions.includes(t);
+
 /** The value's unit for a condition: millicores, MiB or a percentage. */
 export function valueUnit(c: AlertCondition | undefined): string {
   if (!c) return "";
@@ -95,6 +99,10 @@ export function conditionText(c: AlertCondition, nodeNames?: Map<string, string>
     }
     case "backupHealth":
       return `${c.backupHealth?.volume ? `The backup of volume ${c.backupHealth.volume}` : "A volume's backup"} failed or is overdue`;
+    case "platformBackupHealth":
+      return "Serendip's own backup failed, is overdue, or needs a person";
+    case "certificateHealth":
+      return "A certificate the platform serves can't be renewed, is near its end, or has ended";
     default:
       return String((c as { type: string }).type);
   }

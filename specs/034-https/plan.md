@@ -834,6 +834,31 @@ evidence in `testdata/t011-*`):
   conditions.
 - **`install.sh`** checks that ports 80, 443 and 8443 are free and its last
   lines mention that HTTPS is set in the wizard.
+- **As built in T016:**
+  - The wizard page (`ui/src/screens/Setup.tsx`'s `DomainPage`) and the
+    settings page (`HTTPSSettings.tsx`) share one form (`HTTPSForm.tsx`).
+    The rules are in `lib/https.ts`; only the banner's
+    (`lib/certificateBanner.ts`) are in the first load.
+  - The settings page shows the setting, its five steps with each reason
+    explained, the informational conditions as notices, the DNS records,
+    the certificates table (each with its SHA-256 and conditions), the
+    uploaded certificate (upload, replace, and remove through its
+    approval, refused while it's the source), and the CA with its steps.
+  - The form says what a save restarts. A new domain or HTTPS turned on
+    restarts every app and the gateway's proxy once and moves sign-in
+    (RP-317); certificates alone restart nothing. It saves against the
+    generation it opened on, so a change made meanwhile is a 409.
+  - The CA downloads as DER (`.cer`), whose file hash is the fingerprint,
+    and as PEM (`.crt`) for Linux. Steps for Windows, macOS, Linux, Firefox,
+    Android, iPhone and iPad, and the copyable `serendip login --ca-sha256`
+    (RP-326). The wizard's last page shows it when the choice is the
+    internal CA.
+  - The banner: every signed-in page polls `GET /v1/platform/certificates`
+    once a minute and names each certificate under its own state.
+  - `install.sh` warns, without refusing, when 80, 443 or 8443 are in use.
+    Plain HTTP uses none of them, and the warning says to keep it until
+    they're free. Its last lines say HTTPS is chosen in the wizard or
+    under Settings.
 
 ### 15. Backup and restore (spec 15)
 

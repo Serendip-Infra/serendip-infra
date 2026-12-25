@@ -1,0 +1,83 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Alerts
+
+Updated now
+
+State
+Firing
+Resolved
+Any
+Severity
+Any
+Critical
+Warning
+Info
+Nothing firing
+
+Alerts you can read appear here, from the rules on components' Observability tabs and the packages' built-in rules.
+
+Same request through the API
+Platform health
+New platform rule
+
+Alerts when a machine stays unhealthy, Serendip's own backup fails, or a certificate can't be renewed. They work without the observability package.
+
+Name
+Lowercase letters, digits and hyphens.
+Summary
+The notification's headline, for example “web is using most of its memory”.
+Severity
+Critical
+Warning
+Info
+Condition
+A node stays unhealthy
+Serendip's own backup fails or is overdue
+A certificate can't be renewed or nears its end
+
+Fires while any certificate the platform serves can't be renewed, has under 21 days left and isn't renewing, or has ended.
+
+Checked every, minutes
+Notify
+
+No channels you can use. Set one up in Settings › Notifications.
+
+With none chosen, the Project's and the platform's default channels are notified.
+
+Incidents
+Open incidents
+Default (no: only critical rules do)
+Yes
+No
+Group Alerts
+No: one incident each
+Same application and environment
+Same rule
+
+An Alert in an incident doesn't notify by itself: the incident does, once for the group.
+
+Evaluated (turn off to stop the rule without deleting it)
+Create rule
+Cancel
+Same request through the API
+
+No alert rules yet.

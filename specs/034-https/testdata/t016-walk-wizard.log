@@ -1,0 +1,19 @@
+15:47:04 PASS t016-21-wizard-domain: none of the machine's addresses on the page
+15:47:04 PASS t016-21-wizard-domain: no password, token or key on the page
+15:47:08 shot t016-21-wizard-domain
+15:47:08 PASS the recommended address name starts selected
+15:47:09 PASS t016-22-wizard-check: none of the machine's addresses on the page
+15:47:09 PASS t016-22-wizard-check: no password, token or key on the page
+15:47:13 shot t016-22-wizard-check
+15:47:13 PASS the check names an sslip.io name
+15:47:15 PASS the request shown hides the token
+15:47:15 PASS t016-23-wizard-acme: none of the machine's addresses on the page
+15:47:15 PASS t016-23-wizard-acme: no password, token or key on the page
+15:47:18 shot t016-23-wizard-acme
+15:47:20 PASS t016-24-wizard-review: none of the machine's addresses on the page
+15:47:20 PASS t016-24-wizard-review: no password, token or key on the page
+15:47:24 shot t016-24-wizard-review
+15:47:24 PASS review lists the choice
+15:47:24 PASS review's request hides the token
+15:47:24 PASS the setup code isn't in the page
+15:47:24 ALL PASS

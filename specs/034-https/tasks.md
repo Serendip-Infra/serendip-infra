@@ -1071,6 +1071,98 @@ and the machine's trust store are a Rejected one.
 - **Verify:** `vitest run` and `tsc` pass; testdata screenshots of each
   page on `serendip-t034`.
 
+**Done as** (2026-12-25). What was built is in plan decision 14, "As built
+in T016". The installer is `install/install.sh.tmpl` (there is no
+`scripts/install.sh`).
+
+Checks:
+- `corepack pnpm typecheck` and `corepack pnpm test` pass: 31 files, 490
+  tests. 28 are new: 11 in `ui/src/lib/https.test.ts`, 14 in
+  `ui/src/screens/https.test.tsx`, and 3 in `nodes.test.tsx` (the platform
+  rules and the agent channel).
+  `corepack pnpm build` passes: first load 171.4 KiB gz of the 176 budget
+  (170.4 before). The HTTPS screens load on demand: the settings page 4.3,
+  the shared form 6.2, its rules 2.9 KiB gz. The banner's rules
+  (`lib/certificateBanner.ts`) are the only first-load part.
+- `go test ./install/...` passes. The rendered `install.sh` passes `sh -n`.
+  Its port check, run against seven sets of ports in use: 80, 443 or 8443
+  in use give a warning and an ok; 6443, the API's port or 10250 still
+  refuse.
+- Live on `serendip-t034` (`testdata/t016-walk.mjs`, headless Chrome,
+  `t016-NN-*-{light,dark}.png`, each page's text in `t016-text/`, the logs
+  `t016-walk-{settings,wizard}.log`; all checks pass):
+  - **Settings › Domain and certificates** (01 to 11), on T016's
+    `serendipd` against the bed's store. The setting, its five steps, the
+    two certificates, and the CA with its SHA-256 as `GET
+    /v1/platform/https/ca` gives it, plus the copyable `serendip login
+    --server https://t034.test --ca-sha256 …`. Each system's steps, with
+    Windows' `--ssl-no-revoke`. A check of the stored setting. The form on
+    ACME (staging, Cloudflare) with the token shown as `(hidden)`.
+  - **An upload of a test certificate** valid 8 days, for `t034.test` and
+    `*.t034.test`, from a throwaway CA: its form (the key `(hidden)`), then
+    the record, not in use. Then a `certificateHealth` rule, the switch to
+    the upload (4 s), and the certificate `Expiring`. The banner showed on
+    the overview and the alert fired within 20 s. The switch back to the
+    internal CA took 7 s, and removing the upload went through its
+    approval. Sign-in stayed at `https://identity.t034.test` throughout (no
+    move in the log). The banner went, and the walk's rule went with its
+    Alert (`?cascade=true`). The bed ends on the internal CA, generation
+    and observed generation equal, every step `Applied`.
+  - **The wizard** (21 to 24) can't be shown on the bed, which is set up.
+    It ran on a fresh store against a new, empty kind cluster
+    `serendip-t016w`: the Domain page with the address name recommended,
+    its check passing for the machine's sslip.io name, own domain on ACME
+    with the token `(hidden)`, and the review listing "https://lab.example.com/,
+    a public CA, by ACME". It was never confirmed, and the cluster was
+    deleted after. The installed page's CA section is covered by
+    `https.test.tsx` (the bed's CA section is in 01).
+  - Nothing secret in any screenshot or page text: before each shot, the
+    walk empties password and key fields and checks that the page holds
+    neither the admin password, the setup code, the test key nor the typed
+    token. This machine's own addresses (LAN, Tailscale) are masked as
+    documentation addresses (192.0.2.x, 2001:db8::x, so in sslip.io names),
+    and each shot checks that none is left. The repo is public.
+  - The Nodes screen's channel column isn't in the shots: kind has no
+    agent, so the bed has no Node records. `nodes.test.tsx` covers it.
+  - Headless Chrome ran with `--ignore-certificate-errors` on a throwaway
+    profile. Pinning the CA's SPKI doesn't take, because the console sends
+    its leaf alone (as T015 found).
+- **A mistake on the way, and what it showed.** The first wizard run used
+  a fresh store against the bed's own cluster. Spec 033's `decideSetup`
+  saw the cluster's sign-in administrator and recorded the install as set
+  up before spec 033 (`done`), so it started its platform setup: an OpenBao
+  bootstrap, which refused (already initialized, no credentials), and
+  `helm upgrade --install kgateway-crds`, which failed fetching the chart.
+  It was stopped after about 8 s. The bed was checked after: its
+  Certificates, Secrets, Gateway, helm revisions (17 is the bed's own
+  restart), identity and console were all as before. `t016-bed.sh`'s
+  wizard mode now refuses any cluster but `serendip-t016w`.
+- Review (code-review, high): four findings, all fixed. (1) The change
+  form saved against the generation polled last, not the one it opened
+  on, so a change saved meanwhile was overwritten silently. It now keeps
+  the spec and generation it opened with, and so does the upload form;
+  a test shows the 409. (2) A check that answered after the form changed
+  showed the old domain's report. `useCheck` now aborts and drops an answer
+  for a form that has changed; tested. (3) The banner gave every troubled
+  certificate the worst one's state: it now names each under its own.
+  (4) The installer refused a machine with 80, 443 or 8443 in use, though
+  plain HTTP uses none of them: now a warning that says to keep plain HTTP
+  until they're free. The two new tests fail on the old code.
+- Also fixed after looking at the shots: a certificate-only change said
+  it restarts every app and moves sign-in. It restarts nothing, because
+  the DataPlane takes only the domain (`EnsureAppsHTTPS`) and the gateway's
+  ports stay the same, so the notice now says so (RP-317). The wizard says
+  where sign-in will be, and that a later change of domain restarts the
+  apps once. The ACME form now asks for the DNS account's guards (plan,
+  network safety): two-factor sign-in, a one-zone token and a CAA record.
+- Decisions: the CA downloads as DER (`.cer`), so `certutil -hashfile` and
+  `shasum -a 256` print the API's fingerprint, with PEM (`.crt`) for Linux.
+  The banner polls `GET /v1/platform/certificates` once a minute: one store
+  row, no cluster call. It says nothing to someone who can't read it. The
+  alert form offers `platformBackupHealth` beside `certificateHealth`,
+  since both are platform-wide. Finish links to the new page. RP-317 and
+  RP-326 have T016 notes.
+
 ## T017: Backup and restore
 
 - **Do:** `https-secrets.json` in the platform backup's host part, written

@@ -83,6 +83,18 @@ export function hardwareText(n: NodeResource): string {
 }
 
 /**
+ * channelWords: how a Node's agent reaches the agent channel (spec 034 T014),
+ * as the CLI says it: TLS once it has used TLS, plain HTTP while it speaks
+ * plain HTTP (served until every Node has moved). A Rejected or Removed
+ * Node's agent reaches nothing.
+ */
+export function channelWords(n: NodeResource): { kind: StatusKind; word: string; detail: string } | undefined {
+  if (n.status.phase === "Rejected" || n.status.phase === "Removed") return undefined;
+  if (n.status.agentTlsSince) return { kind: "ok", word: "TLS", detail: `TLS, since ${new Date(n.status.agentTlsSince).toLocaleString()}` };
+  return { kind: "warn", word: "Plain HTTP", detail: "Plain HTTP: its agent hasn't used TLS yet, and the channel keeps plain HTTP open until every machine's agent has" };
+}
+
+/**
  * Whether a Node counts as one of the cluster's machines: joined, or on
  * its way out. A request, a rejection, a removed record or a join that
  * never got in doesn't. A record with no phase (made before spec 031)

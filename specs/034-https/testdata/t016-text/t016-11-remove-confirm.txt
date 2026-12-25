@@ -1,0 +1,120 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Settings
+Notifications
+AI
+Secrets
+Domain and certificates
+Domain and certificates
+Serving
+Console
+https://t034.test/
+Sign-in and apps
+https://identity.t034.test/, https://<app>.t034.test/
+Domain
+Your own domain
+Certificates
+Serendip's internal CA
+Changed
+now by person:admin
+Steps
+Step	State	Detail
+Certificates	
+Ready	the certificates for t034.test and *.t034.test are issued
+The console over TLS	
+Ready	the console listens over TLS for t034.test
+The gateway	
+Ready	the gateway serves https on 443 and redirects 80
+Apps	
+Ready	apps are served over https under t034.test
+Sign-in	
+Ready	sign-in is at https://identity.t034.test
+Every condition
+Change
+Change the domain or certificates
+
+Make these records at your DNS provider (any one of the addresses will do; for a machine reached over Tailscale, its Tailscale address):
+
+Name	Type	Value
+t034.test	A	192.0.2.10, 192.0.2.11, 192.0.2.12, 192.0.2.13
+t034.test	AAAA	2001:db8::1
+*.t034.test	A	192.0.2.10, 192.0.2.11, 192.0.2.12, 192.0.2.13
+*.t034.test	AAAA	2001:db8::1
+Certificates
+
+What the platform serves, as last observed: renewed automatically, except an uploaded one.
+
+Certificate	For	From	Valid until	Renews	State
+serendip-wildcard	*.t034.test	Serendip's internal CA	3/25/2027 (in 90 days)	2/23/2027 (in 60 days)	
+Served
+serendip-console	t034.test	Serendip's internal CA	3/25/2027 (in 90 days)	2/23/2027 (in 60 days)	
+Served
+serendip-wildcard: conditions and fingerprint
+serendip-console: conditions and fingerprint
+Same request through the API
+Uploaded certificate
+Names
+t034.test, *.t034.test
+Issuer
+CN=T016 test upload CA
+Valid until
+1/2/2027 (in 8 days)
+SHA-256
+742f8196d6d711f4b44e3a9b029b58547dc425c6a37406ec201b33c5f3b5720f
+Uploaded
+1 min. ago by person:admin
+In use
+No
+
+Delete uploaded certificate t034.test, *.t034.test? This removes it from Serendip. The delete is recorded as an approval, decided by your roles, and can't be undone.
+
+What deleting t034.test, *.t034.test removes
+Kind	Name	ID
+ImportedCertificate	t034.test, *.t034.test	742f8196d6d711f4b44e3a9b029b58547dc425c6a37406ec201b33c5f3b5720f
+
+Its key pair's Secret is removed too. It isn't served now, so nothing stops working.
+
+Delete uploaded certificate
+Cancel
+Same request through the API
+Trust the internal CA
+
+Browsers, phones and the CLI trust the platform's addresses once they trust this CA. Before you trust it, compare its SHA-256 fingerprint with the one your system shows for the file: it's the same on every page that offers it, and in serendip https ca on the node.
+
+SHA-256 fingerprint
+b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387
+Download the CA (.cer)
+Download as PEM (.crt, for Linux)
+Copy fingerprint
+
+The .cer file is the certificate itself (DER), so its file hash is the fingerprint above.
+
+The CLI, on any machine, trusts it by the fingerprint at sign-in:
+
+serendip login --server https://t034.test --ca-sha256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387
+Copy command
+Windows (Edge, Chrome)
+macOS (Safari, Chrome)
+Linux (the system and Chrome)
+Firefox (every system)
+Android
+iPhone and iPad
+Same request through the API

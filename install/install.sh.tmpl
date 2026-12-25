@@ -249,10 +249,26 @@ check_ports() {
 			busy="$busy $p"
 		fi
 	done
+	# HTTPS (spec 034) needs 80 and 443 for the gateway (K3s's ServiceLB
+	# binds them on the host) and 8443 for serendipd's console over TLS.
+	# Plain HTTP, until the wizard or Settings turns HTTPS on, uses none of
+	# them, so a busy one is a warning, not a refusal.
+	https_busy=''
+	for p in 80 443 8443; do
+		hex=$(printf '%04X' "$p")
+		if printf '%s\n' "$open" | grep -qx "$hex"; then
+			https_busy="$https_busy $p"
+		fi
+	done
+	if [ -n "$https_busy" ]; then
+		warn "in use:$https_busy. HTTPS needs 80, 443 and 8443 free: until they are, choose \"Decide later\" in the setup wizard and keep plain HTTP"
+	fi
 	if [ -n "$busy" ]; then
 		fail ports "in use:$busy (K3s needs 6443 and 10250, serendipd $PORT)"
-	else
+	elif [ -n "$https_busy" ]; then
 		pass ports "6443, $PORT and 10250 free"
+	else
+		pass ports "80, 443, 6443, $PORT, 8443 and 10250 free"
 	fi
 }
 
@@ -536,6 +552,8 @@ step_wait() {
 	else
 		say "Setup is $state: sign in at that address."
 	fi
+	say "HTTPS (a domain and its certificates) is chosen in the setup wizard, or later"
+	say "under Settings > Domain and certificates. Until then it's plain HTTP on this machine."
 }
 
 # ---- uninstall ------------------------------------------------------------

@@ -7,7 +7,7 @@ import type { SetupDraft, SetupOptions, SetupProgressItem, SetupRestoreStep } fr
 export { wizardState } from "./setupState";
 
 /** The wizard's pages, in order, for a fresh install. */
-export const freshPages = ["machine", "path", "capabilities", "packages", "admin", "review"] as const;
+export const freshPages = ["machine", "path", "capabilities", "packages", "domain", "admin", "review"] as const;
 export type FreshPage = (typeof freshPages)[number];
 
 /** A typed code as the server compares it: upper case, hyphens and spaces gone. */
@@ -31,6 +31,7 @@ export function initialDraft(o: SetupOptions): SetupDraft {
 
 /** What a review failure is about, in words: the capability's title for "providers.x". */
 export function failureSubject(field: string, titles: Record<string, string>): string | undefined {
+  if (field === "https" || field.startsWith("https.")) return "Domain and certificates";
   const m = /^providers\.(.+)$/.exec(field);
   return m ? (titles[m[1]!] ?? m[1]) : undefined;
 }
@@ -41,6 +42,7 @@ export function pageOfField(field: string): FreshPage {
   if (field.startsWith("providers")) return "capabilities";
   if (field.startsWith("packages")) return "packages";
   if (field.startsWith("admin")) return "admin";
+  if (field === "https" || field.startsWith("https.")) return "domain";
   return "review";
 }
 

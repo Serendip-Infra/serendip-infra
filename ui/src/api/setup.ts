@@ -1,6 +1,7 @@
 // Spec 033's setup API, as the console's wizard reads it (api/setup_*.go).
 // GET /v1/setup answers without sign-in; the rest need the setup code that
 // serendipd printed, sent as "Authorization: Setup <code>" (setupFetch).
+import type { HTTPSSpecRecord, SetupHTTPS, SetupHTTPSOptions } from "./https";
 
 export type SetupState = "notSetUp" | "restoring" | "installing" | "installed" | "done";
 
@@ -20,6 +21,8 @@ export interface SetupChoices {
   providers?: Record<string, string>;
   packages?: string[];
   adminUsername?: string;
+  /** Spec 034: the domain and certificates chosen; left out for localhost. */
+  https?: HTTPSSpecRecord;
 }
 export interface SetupRecord {
   choices?: SetupChoices;
@@ -123,6 +126,8 @@ export interface SetupOptions {
   capabilities: SetupCapabilityOption[];
   packages: SetupPackageOption[];
   fit: SetupFit;
+  /** Spec 034's "Domain and certificates" page; absent from a server before it. */
+  https?: SetupHTTPSOptions;
 }
 
 export interface SetupAdmin {
@@ -135,6 +140,8 @@ export interface SetupDraft {
   providers: Record<string, string>;
   packages: string[];
   admin: SetupAdmin;
+  /** Spec 034: left out keeps localhost. */
+  https?: SetupHTTPS;
 }
 export interface SetupFailure {
   field: string;

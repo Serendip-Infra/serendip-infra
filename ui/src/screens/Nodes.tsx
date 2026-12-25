@@ -26,6 +26,7 @@ import {
   joinChoices,
   nodeActions,
   phaseWords,
+  channelWords,
   planActionWord,
   planGoalWord,
   planPhaseWords,
@@ -151,6 +152,7 @@ function NodeTable({ nodes, now, caption }: { nodes: NodeResource[]; now: Date; 
             <th scope="col">Health</th>
             <th scope="col">New pods</th>
             <th scope="col">Hardware</th>
+            <th scope="col">Agent channel</th>
             <th scope="col">Last heard from</th>
           </tr>
         </thead>
@@ -158,6 +160,7 @@ function NodeTable({ nodes, now, caption }: { nodes: NodeResource[]; now: Date; 
           {nodes.map((n) => {
             const p = phaseWords(n);
             const h = healthWords(n);
+            const ch = channelWords(n);
             return (
               <tr key={n.metadata.id}>
                 <td>
@@ -173,6 +176,7 @@ function NodeTable({ nodes, now, caption }: { nodes: NodeResource[]; now: Date; 
                 </td>
                 <td>{isCordoned(n) ? "Cordoned" : "Allowed"}</td>
                 <td>{hardwareText(n)}</td>
+                <td>{ch ? <StatusText kind={ch.kind}>{ch.word}</StatusText> : ""}</td>
                 <td>
                   {n.status.lastHeartbeat ? (
                     <time dateTime={n.status.lastHeartbeat} title={n.status.lastHeartbeat}>
@@ -850,6 +854,7 @@ export function NodeDetail({ id }: { id: string }) {
               ["Cluster version", s.clusterVersion ?? "Not reported"],
               ...(s.datastore ? [["Datastore", s.datastore === "replicated" ? "Replicated (shared by control-plane members)" : "Embedded (this machine's own)"] as [string, string]] : []),
               ["Agent", s.agentVersion ?? "Not reported"],
+              ...(channelWords(n) ? [["Agent channel", channelWords(n)!.detail] as [string, string]] : []),
               ["Last heard from", s.lastHeartbeat ? formatAge(s.lastHeartbeat, now) : "Never"],
             ]}
           />

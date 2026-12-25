@@ -7646,8 +7646,16 @@ The text below is the T013 record.
   an http block beside the https one) leaves a listener or a plain-HTTP
   route that the plan's decisions 7 and 8 close on purpose.
 - **Revisit:** if OpenChoreo stops hashing the DataPlane into app pods, or
-  when T019 times the switch on the L480 with real apps. The wizard (T016)
-  should say the apps restart once.
+  when T019 times the switch on the L480 with real apps.
+- **Since T016** (2026-12-25) the console says so before a save: turning
+  HTTPS on or changing the domain "restarts every app and the gateway's
+  proxy once" and moves sign-in. A change of certificates alone says it
+  restarts no app: the DataPlane takes only the domain
+  (`EnsureAppsHTTPS`), and the gateway's ports stay the same (only its
+  listener's Secret changes). On `serendip-t034` the switch to an uploaded
+  certificate and back each took about 4 s, with sign-in staying put. The
+  wizard says where sign-in will be, and that changing the domain later
+  restarts the apps once.
 
 ## RP-318 — After a restart, a gateway or DataPlane already serving HTTPS waits for the HTTPS reconciler
 
@@ -7831,8 +7839,17 @@ The text below is the T013 record.
     SHA-256s;
   - the kept root holds for `D` and its names only;
   - nothing turns verification off.
-- **Revisit:** if the console can hand the CLI its fingerprint directly (a
-  copyable login command with `--ca-sha256` on the CA page, T016).
+- **Since T016** (2026-12-25) the console's Settings › Domain and
+  certificates page shows the CA's SHA-256 and a copyable `serendip login
+  --server https://D --ca-sha256 <sha256>`, as do the wizard's last page and
+  the CA's download steps. That page is as trustworthy as the connection the
+  browser loaded it over. With the CA already trusted by the browser, the
+  command carries that trust to the CLI. On a first visit through the
+  browser's warning, it's the same leap as the CLI's prompt, so the page
+  says to compare with `serendip https ca` on the node.
+- **Revisit:** if a way to reach the node's fingerprint without a
+  first-visit leap appears (a QR code on the node's screen, or the setup
+  code's channel carrying it).
 
 ## RP-327 — On the node, the CLI over `http://127.0.0.1:8088` can't sign in through an https issuer from the platform's own CA
 

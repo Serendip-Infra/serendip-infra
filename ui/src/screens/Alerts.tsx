@@ -20,6 +20,7 @@ import {
   conditionText,
   deliveryWords,
   formatValue,
+  isPlatformCondition,
   resolvedWords,
   ruleStateWords,
   severities,
@@ -291,7 +292,7 @@ function RuleList({ rules, envNames, access, channels, owner, envs, nodes, onCha
             items={[
               ["Condition", conditionText(r.spec.condition, nodeNames(nodes))],
               ["Severity", <SeverityText severity={r.spec.severity} />],
-              ["Environment", r.spec.environmentId ? (envNames.get(r.spec.environmentId) ?? r.spec.environmentId) : r.spec.condition.type === "nodeHealth" ? "None: it watches the platform's machines" : "The package"],
+              ["Environment", r.spec.environmentId ? (envNames.get(r.spec.environmentId) ?? r.spec.environmentId) : isPlatformCondition(r.spec.condition.type) ? "None: it watches the platform" : "The package"],
               ["Last value", r.status.lastValue !== undefined ? `${formatValue(r.status.lastValue, r.spec.condition)}${r.status.lastEvaluated ? `, ${formatAge(r.status.lastEvaluated, now)}` : ""}` : "Not evaluated yet"],
               ["Notifies", channelNames(r.spec.channelIds, channels)],
             ]}
@@ -410,6 +411,10 @@ function toCondition(s: RuleState): AlertCondition {
       return { type: "nodeHealth", nodeHealth: { ...(s.nodeId ? { nodeId: s.nodeId } : {}), forMinutes: mins } };
     case "backupHealth":
       return { type: "backupHealth", backupHealth: s.volume.trim() ? { volume: s.volume.trim() } : {} };
+    case "platformBackupHealth":
+      return { type: "platformBackupHealth", platformBackupHealth: {} };
+    case "certificateHealth":
+      return { type: "certificateHealth", certificateHealth: {} };
   }
 }
 
@@ -431,8 +436,8 @@ export function validateRule(s: RuleState, creating: boolean): Record<string, st
   if (s.summary.trim() === "") e.summary = "Enter a summary: it's the notification's headline.";
   else if (s.summary.length > 200) e.summary = "At most 200 characters.";
   const above = Number(s.above);
-  if (s.type === "nodeHealth" || s.type === "backupHealth") {
-    // No threshold: the server decides what unhealthy and overdue mean.
+  if (s.type === "nodeHealth" || s.type === "backupHealth" || s.type === "platformBackupHealth" || s.type === "certificateHealth") {
+    // No threshold: the server decides what unhealthy, overdue and expiring mean.
   } else if (s.above.trim() === "" || !Number.isFinite(above) || above < 0) e.above = "Enter a number, 0 or more.";
   else if ((s.type === "restarts" || s.type === "logMatch" || s.type === "traceErrors") && (!Number.isInteger(above) || above > 999)) e.above = "A whole number up to 999.";
   else if (s.type === "requestErrorRate" && above >= 100) e.above = "A percentage of requests, under 100.";
@@ -442,7 +447,7 @@ export function validateRule(s: RuleState, creating: boolean): Record<string, st
     const v = dnsLabelError(s.volume.trim(), "volume");
     if (v) e.volume = v;
   }
-  if (s.type !== "packageDisk") {
+  if (s.type !== "packageDisk" && s.type !== "platformBackupHealth" && s.type !== "certificateHealth") {
     const m = Number(s.minutes);
     if (s.type !== "backupHealth" && (!Number.isInteger(m) || m < 1 || m > 60)) e.minutes = "Whole minutes, 1 to 60.";
     if (s.environmentId === "" && s.type !== "nodeHealth") e.environmentId = "Choose an Environment.";
@@ -528,6 +533,8 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
     traceErrors: "More than, traces with an error",
     nodeHealth: "",
     backupHealth: "",
+    platformBackupHealth: "",
+    certificateHealth: "",
   };
   return (
     <form className="panel form" onSubmit={submit} noValidate aria-label={creating ? "New alert rule" : `Edit ${rule.metadata.name}`}>
@@ -547,7 +554,22 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
           />
         )}
       </div>
-      {platform && (
+      {platform && !builtIn && creating && (
+        <SelectField
+          id={id("type")}
+          label="Condition"
+          value={s.type}
+          onChange={(e) => update({ type: e.target.value as RuleState["type"] })}
+          options={[
+            { value: "nodeHealth", label: "A node stays unhealthy" },
+            { value: "platformBackupHealth", label: "Serendip's own backup fails or is overdue" },
+            { value: "certificateHealth", label: "A certificate can't be renewed or nears its end" },
+          ]}
+        />
+      )}
+      {platform && s.type === "certificateHealth" && <p className="field-hint">Fires while any certificate the platform serves can't be renewed, has under 21 days left and isn't renewing, or has ended.</p>}
+      {platform && s.type === "platformBackupHealth" && <p className="field-hint">Fires while Serendip's own backup failed, is overdue, or needs a person to save its recovery kit.</p>}
+      {platform && s.type === "nodeHealth" && (
         <SelectField
           id={id("node")}
           label="Node"
@@ -609,8 +631,8 @@ export function RuleForm({ owner, envs, nodes, channels, rule, idPrefix, onDone,
       {s.type === "logMatch" && <TextField id={id("text")} label="Containing" hint="Plain text, matched as a phrase. Alerts record the count, never the lines." value={s.text} maxLength={200} onChange={(e) => update({ text: e.target.value })} {...err("text")} />}
       {s.type === "backupHealth" && <TextField id={id("volume")} label="Volume" hint="Its name in the component. Empty: any of them." value={s.volume} maxLength={63} onChange={(e) => update({ volume: e.target.value })} {...err("volume")} />}
       <div className="form-row">
-        {s.type !== "nodeHealth" && s.type !== "backupHealth" && <TextField id={id("above")} label={aboveLabel[s.type]} inputMode="decimal" value={s.above} onChange={(e) => update({ above: e.target.value })} {...err("above")} />}
-        {s.type !== "packageDisk" && s.type !== "backupHealth" && (
+        {s.type !== "nodeHealth" && s.type !== "backupHealth" && s.type !== "platformBackupHealth" && s.type !== "certificateHealth" && <TextField id={id("above")} label={aboveLabel[s.type]} inputMode="decimal" value={s.above} onChange={(e) => update({ above: e.target.value })} {...err("above")} />}
+        {s.type !== "packageDisk" && s.type !== "backupHealth" && s.type !== "platformBackupHealth" && s.type !== "certificateHealth" && (
           <TextField id={id("minutes")} label={s.type === "nodeHealth" ? "Unhealthy for, minutes" : s.type === "metric" ? "For, minutes" : "Within, minutes"} inputMode="numeric" value={s.minutes} onChange={(e) => update({ minutes: e.target.value })} {...err("minutes")} />
         )}
         {s.type === "requestErrorRate" && (
@@ -805,7 +827,7 @@ export function AlertsPage({ query }: { query: URLSearchParams }) {
   const alerts = usePoll((s) => apiList<Alert>(path, s), 15_000, `alerts-${path}`);
   const rules = usePoll((s) => apiList<AlertRule>("/v1/alertrules", s), 60_000, "alerts-rules");
   const builtIn = rules.data?.filter((r) => r.spec.builtIn);
-  const nodeRules = rules.data?.filter((r) => r.spec.condition.type === "nodeHealth");
+  const nodeRules = rules.data?.filter((r) => isPlatformCondition(r.spec.condition.type));
   const nodes = usePoll((s) => apiList<NodeResource>("/v1/nodes", s), 60_000, "alerts-nodes");
   const [creatingNodeRule, setCreatingNodeRule] = useState(false);
   const channels = useChannels();
@@ -858,22 +880,22 @@ export function AlertsPage({ query }: { query: URLSearchParams }) {
       <section className="section" aria-labelledby="alerts-nodes">
         <div className="pipeline-head">
           <h2 id="alerts-nodes" className="section-title">
-            Node health
+            Platform health
           </h2>
-          <Guarded allowed={rootAccess.can(alertActions.ruleWrite)} label="New node rule" reason="Your roles at the platform don't allow creating alert rules.">
+          <Guarded allowed={rootAccess.can(alertActions.ruleWrite)} label="New platform rule" reason="Your roles at the platform don't allow creating alert rules.">
             <button type="button" className="button" onClick={() => setCreatingNodeRule(true)} disabled={creatingNodeRule}>
-              New node rule
+              New platform rule
             </button>
           </Guarded>
         </div>
-        <p className="field-hint">Alerts when a machine stays unhealthy. They work without the observability package.</p>
+        <p className="field-hint">Alerts when a machine stays unhealthy, Serendip's own backup fails, or a certificate can't be renewed. They work without the observability package.</p>
         {creatingNodeRule && (
           <RuleForm idPrefix="node-rule-new" owner={null} envs={[]} nodes={nodes.data} channels={channels.data} onDone={() => (setCreatingNodeRule(false), rules.refresh())} onCancel={() => setCreatingNodeRule(false)} />
         )}
         {rules.error ? (
           <RequestError error={rules.error} what="alert rules" />
         ) : !nodeRules ? (
-          <LoadingState what="node rules" />
+          <LoadingState what="platform rules" />
         ) : (
           <RuleList idPrefix="node-rule" rules={nodeRules} envNames={new Map()} access={rootAccess} channels={channels.data} owner={null} envs={[]} nodes={nodes.data} onChanged={rules.refresh} />
         )}

@@ -1,0 +1,50 @@
+Serendip setup
+The machine
+Start fresh or restore
+Platform services
+Optional packages
+Domain and certificates
+The first administrator
+Review
+Review
+
+Nothing is installed until you confirm. Then Serendip installs the platform, which takes a few minutes, and you sign in as the administrator.
+
+Profile
+edge-1
+Application platform
+openchoreo
+Gateway
+kgateway
+Sign-in
+thunderid
+Pod network
+external
+Secrets
+openbao
+Storage
+local-path
+Optional packages
+openchoreo-observability-plane
+Domain and certificates
+https://lab.example.com/, a public CA, by ACME
+Administrator
+admin
+Password
+generated, shown once when setup starts
+Memory for workloads
+7.8 GiB
+Serendip's platform
+1.9 GiB idle
+Optional packages
+960 MiB idle
+Left for apps
+4.9 GiB (at least 1.0 GiB is kept)
+Fits
+Yes
+
+An estimate from idle figures measured on reference hardware, not a promise: apps' real use can still run the machine out of memory.
+
+Set up Serendip
+Back
+Same request through the API
