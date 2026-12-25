@@ -51,7 +51,7 @@ until T010–T012 (`NotSupported`); events logged once per change plus a new
 alert condition `certificateHealth`, since `core/event` carries only store
 events; plan decision 5 "As built in T009"), and T010 (`6be4194`: kgateway's `EnsureHTTPS`, the DataPlane's https;
 RP-317 to RP-319; plan decisions 7 and 8 "As built in T010"), and T011
-(`serendipd`'s console over TLS, `cmd/serendipd/consoletls.go`: one handler
+(`ffe75a8`: `serendipd`'s console over TLS, `cmd/serendipd/consoletls.go`: one handler
 on both listeners, told apart by the connection; `__Host-` cookies and an
 Origin per listener; the key pair re-read every 30 s; HSTS; served from the
 stored setting at startup; a change that turns HTTPS on is refused while
