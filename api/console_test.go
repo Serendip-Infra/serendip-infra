@@ -287,12 +287,17 @@ func TestConsole_AuditActorIsThePerson(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
-	var actor string
-	if err := db.QueryRowContext(context.Background(), "SELECT actor FROM audit_log ORDER BY at DESC LIMIT 1").Scan(&actor); err != nil {
+	var actor, iface string
+	if err := db.QueryRowContext(context.Background(), "SELECT actor, interface FROM audit_log ORDER BY at DESC LIMIT 1").Scan(&actor, &iface); err != nil {
 		t.Fatal(err)
 	}
 	if actor != "person:admin" {
 		t.Errorf("audit actor = %q, want person:admin", actor)
+	}
+	// The session cookie is the console's own credential: its requests are
+	// the console's, and say so (a declared X-Serendip-Client can't change it).
+	if iface != api.ConsoleInterface {
+		t.Errorf("audit interface = %q, want %q", iface, api.ConsoleInterface)
 	}
 }
 

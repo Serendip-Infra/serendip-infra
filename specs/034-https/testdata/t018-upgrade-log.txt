@@ -1,0 +1,46 @@
+03:06:16 == upgrade stage cluster
+03:06:54 cluster serendip-t034u made; kubeconfig D:\t034\t018\upgrade\state\kubeconfig
+03:06:54 == upgrade stage install
+03:06:55 serendipd started: serendipd-main.exe PID 51528 
+03:06:55 review: 200 True
+03:06:55 confirm: 202
+03:10:25 wrote t018-upgrade-install.txt - main's serendipd (c0478da) on a new store, set up through the API; installed after 210 s
+03:12:04 == upgrade stage app
+03:12:24 wrote t018-upgrade-app.txt - the Deployment hello-dev (Project t018), Ready after 20 s: its endpoints
+03:12:24 == upgrade stage before
+03:12:29 wrote t018-upgrade-before.txt - what main serves (before the upgrade)
+03:12:51 == upgrade stage upgrade
+03:12:51 serendipd stopped: PID 51528
+03:12:52 serendipd started: serendipd-t018f.exe PID 15388 
+03:13:22 wrote t018-upgrade-upgrade.txt - main's serendipd stopped; this branch's (serendipd-t018f.exe) started on the same store, same environment
+03:13:22 == upgrade stage after
+03:13:27 wrote t018-upgrade-after.txt - what this branch serves after the upgrade: the differences from before
+03:13:27 wrote t018-upgrade-after.txt - GET /v1/platform/https and /v1/platform/certificates after the upgrade
+03:13:27 PASS after the upgrade it serves as before (the console on 8098 over HTTP, its sign-in, the app's http URL, the gateway, routes) ([])
+03:13:27 PASS the HTTPS setting is the default: localhost, nothing to serve ({'domainSource': 'localhost'})
+03:13:27 PASS no TLS listener for the console (['127.0.0.1:8098'])
+03:14:02 == upgrade stage domain
+03:14:04 serendipd stopped: PID 15388
+03:14:05 serendipd started: serendipd-t018f.exe PID 48628 (tls listener)
+03:14:35 wrote t018-upgrade-domain.txt - PUT /v1/platform/https: t034.test with the internal CA (the answer's clientUpdates)
+03:15:00 Ready after 25 s
+03:15:05 wrote t018-upgrade-domain.txt - the upgraded install on t034.test (through the API) against the bed (through the wizard): the differences
+03:15:05 FAIL choosing the domain through the API gives what the wizard gave ([{'path': '/app/endpoints', 'before': [{'name': 'http', 'url': 'https://env-<id>-openchoreo-control-plane.t034.test/cmp-<id>-http', 'visibility': None}], 'after': [{'name': 'http', 'url': 'http://env-<id>-openchoreo-control-plane.localhost:30080/cmp-<id>-http', 'visibility': None}]}, {'path': '/routes', 'before': [{'hostnames': ['env-<id>-openchoreo-control-plane.t034.test'], 'kind': 'HTTPRoute', 'name': 'dp-openchoreo-co-app-1ca282bf9-env-ce28d6d4-b39bea70/cmp-<id>-http-3f8add35', 'parents': [['kgateway-system', 'serendip-external', None]]}, {'hostnames': ['identity.t034.test'], 'kind': 'HTTPRoute', 'name': 'serendip-identity/serendip-identity', 'parents': [['kgateway-system', 'serendip-external', None]]}, {'hostnames': ['t034.test', '*.t034.test'], 'kind': 'HTTPRoute', 'name': 'kgateway-system/serendip-https-redirect', 'parents': [[None, 'serendip-external', 'http']]}, {'hostnames': ['t034.test'], 'kind': 'TLSRoute', 'name': 'kgateway-system/serendip-console', 'parents': [[None, 'serendip-external', 'console']]}], 'after': [{'hostnames': ['env-<id>-openchoreo-control-plane.t034.test'], 'kind': 'HTTPRoute', 'name': 'dp-openchoreo-co-app-c2603fc34-env-6257a5bd-33b14ace/cmp-<id>-http-767475ef', 'parents': [['kgateway-system', 'serendip-external', None]]}, {'hostnames': ['identity.t034.test'], 'kind': 'HTTPRoute', 'name': 'serendip-identity/serendip-identity', 'parents': [['kgateway-system', 'serendip-external', None]]}, {'hostnames': ['t034.test', '*.t034.test'], 'kind': 'HTTPRoute', 'name': 'kgateway-system/serendip-https-redirect', 'parents': [[None, 'serendip-external', 'http']]}, {'hostnames': ['t034.test'], 'kind': 'TLSRoute', 'name': 'kgateway-system/serendip-console', 'parents': [[None, 'serendip-external', 'console']]}]}])
+03:15:05 PASS the console signs in over https
+03:15:05 wrote t018-upgrade-domain.txt - the app: https://env-6257a5bda2-openchoreo-control-plane.t034.test/cmp-f5ecc60504-http -> 200; http -> 301 https://env-6257a5bda2-openchoreo-control-plane.t034.test/cmp-f5ecc60504-http
+03:15:05 PASS the app answers over https, and http redirects ((200, 301))
+03:15:05 FAILED: choosing the domain through the API gives what the wizard gave
+03:15:58 == upgrade stage domain
+03:16:01 serendipd stopped: PID 48628
+03:16:01 serendipd started: serendipd-t018f.exe PID 46756 (tls listener)
+03:16:42 back on localhost through the API, Ready after 16 s
+03:16:46 wrote t018-upgrade-domain.txt - PUT /v1/platform/https: t034.test with the internal CA (the answer's clientUpdates)
+03:17:11 wrote t018-upgrade-domain.txt - timings from the change
+03:17:16 wrote t018-upgrade-domain.txt - the upgraded install on t034.test (through the API) against the bed (through the wizard): the differences
+03:17:16 PASS choosing the domain through the API gives what the wizard gave ([])
+03:17:16 PASS the console signs in over https
+03:17:16 wrote t018-upgrade-domain.txt - the app: https://env-6257a5bda2-openchoreo-control-plane.t034.test/cmp-f5ecc60504-http -> 200; http -> 301 https://env-6257a5bda2-openchoreo-control-plane.t034.test/cmp-f5ecc60504-http
+03:17:16 PASS the app answers over https, and http redirects ((200, 301))
+03:17:28 == upgrade stage clean
+03:17:28 serendipd stopped: PID 46756
+03:17:33 cluster serendip-t034u deleted

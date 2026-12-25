@@ -1,0 +1,22 @@
+# ---- what this branch serves after the upgrade: the differences from before (2026-12-26 03:13:27)
+none
+
+# ---- GET /v1/platform/https and /v1/platform/certificates after the upgrade (2026-12-26 03:13:27)
+{
+ "spec": {
+  "domainSource": "localhost"
+ },
+ "generation": 0,
+ "conditions": {
+  "Ready": "True Ready",
+  "CertificatesReady": "True HTTPSOff",
+  "ConsoleListening": "True HTTPSOff",
+  "GatewayReady": "True HTTPSOff",
+  "AppsReady": "True HTTPSOff",
+  "IdentityReady": "True HTTPSOff",
+  "SingleNodeEndpoints": "False HTTPSOff",
+  "PublicDNSName": "False HTTPSOff"
+ },
+ "certificates": []
+}
+

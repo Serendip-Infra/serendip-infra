@@ -1,0 +1,72 @@
+# ---- serendip login --server https://t034.test --no-browser, first time (exit 0) (2026-12-26 00:40:47)
+t034.test's certificate is signed by a root this machine doesn't trust:
+
+  CN=Serendip internal CA
+  SHA-256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387
+
+Compare that SHA-256 with the one the console shows (Settings, Domain and certificates), or with
+serendip https ca --server http://127.0.0.1:8088 run on the platform's node.
+Trust this root for t034.test and the names under it? [y/N]: 
+
+Trusted the root SHA-256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387 for t034.test.
+https://t034.test signs people in with the identity provider https://identity.t034.test.
+Signing in sends your sign-in for that account to https://t034.test. Continue only if you expect that. [y/N]: Open this link in a browser, on any device, and sign in:
+
+  https://identity.t034.test/oauth2/authorize?<query>
+
+The browser then goes to an address starting with http://127.0.0.1:8250/callback that won't load.
+Paste that whole address here: Signed in to https://t034.test.
+
+
+# ---- trusted-roots.json, as kept (2026-12-26 00:40:47)
+{
+ "t034.test": {
+  "sha256": "b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387",
+  "certificate": "-----BEGIN CERTIFICATE-----\nMIIBgjCCASigAwIBAgIUNgPDoVPgOqWBvbuO3asUyyAeaHwwCgYIKoZIzj0EAwIw\nHzEdMBsGA1UEAxMUU2VyZW5kaXAgaW50ZXJuYWwgQ0EwHhcNMjYxMjI0MDIyMTMz\nWhcNMzYxMjIxMDIyMTMzWjAfMR0wGwYDVQQDExRTZXJlbmRpcCBpbnRlcm5hbCBD\nQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABMxG6NW0AfWgcujOu5tKjqI/y/mz\nf/TcH8A2aigKHSzBWc7ToYcdRui6wLvbTdzCgoA7n5HaKOzJ/MGthIgGR/WjQjBA\nMA4GA1UdDwEB/wQEAwICpDAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBQZ7MRS\nKVVGrnUsRmv6VXMQmkptOjAKBggqhkjOPQQDAgNIADBFAiBzA1UJp5jv97Y
+
+# ---- serendip login again (exit 0) (2026-12-26 00:40:47)
+Open this link in a browser, on any device, and sign in:
+
+  https://identity.t034.test/oauth2/authorize?<query>
+
+The browser then goes to an address starting with http://127.0.0.1:8250/callback that won't load.
+Paste that whole address here: Signed in to https://t034.test.
+
+
+# ---- every flag in serendip --help (none turns verification off; --insecure is plain http to another machine) (2026-12-26 00:40:47)
+--access --auto-start --ca-sha256 --certificate --code-file --confirm --consistency --conversation --dry-run --emails --file --help --insecure --investigate --json --key --kit --name --no-browser --no-secret-values --out --parameter --plugin-dir --project --public-ips --reason --reset-trust --rotation --rotation-poll-interval --run-token-stdin --scope --server --show-value --title --tokens --watch --workload-audit --yes
+
+# ---- serendip https show after the console moved to Pebble's certificate (exit 1) (2026-12-26 01:19:43)
+serendip: Get "https://t034.test/v1/platform/https": t034.test's certificate (issued by "CN=Pebble Intermediate CA 2989b6") isn't from the root this CLI trusts for https://t034.test, SHA-256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387, and the server doesn't name its root. If the platform's certificates changed on purpose, run serendip login --reset-trust; otherwise don't
+
+# ---- serendip login --server https://t034.test --reset-trust, as the change's clientUpdates said (exit 1) (2026-12-26 01:34:57)
+Forgot the root trusted for t034.test.
+serendip: sign-in failed: t034.test's certificate (issued by "CN=Pebble Intermediate CA 2989b6") isn't signed by a root this machine trusts, and the server doesn't name its root (x509: certificate signed by unknown authority). Install the CA that signed it in this machine's trust store, or use the address the platform's certificate names
+
+
+# ---- trusted-roots.json, before and after (2026-12-26 01:34:57)
+{
+ "before": {
+  "t034.test": {
+   "sha256": "b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387",
+   "certificate": "-----BEGIN CERTIFICATE-----\nMIIBgjCCASigAwIBAgIUNgPDoVPgOqWBvbuO3asUyyAeaHwwCgYIKoZIzj0EAwIw\nHzEdMBsGA1UEAxMUU2VyZW5kaXAgaW50ZXJuYWwgQ0EwHhcNMjYxMjI0MDIyMTMz\nWhcNMzYxMjIxMDIyMTMzWjAfMR0wGwYDVQQDExRTZXJlbmRpcCBpbnRlcm5hbCBD\nQTBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABMxG6NW0AfWgcujOu5tKjqI/y/mz\nf/TcH8A2aigKHSzBWc7ToYcdRui6wLvbTdzCgoA7n5HaKOzJ/MGthIgGR/WjQjBA\nMA4GA1UdDwEB/wQEAwICpDAPBgNVHRMBAf8EBTADAQH/MB0GA1UdDgQWBBQZ7MRS\nKVVGrnUsRmv6VXMQmkptOjAKBggqhkjOPQQDAgNIADBFAiBzA1UJp5jv97Y44yGG\nvVgSOLrO7qzT112GWDMgBPKtZgIhAJ4V6JhvJAafjYjOiXL3OCIVJFEjquUz+ipY\nkPaMnSz6\n-----END CERTIFICATE-----\n",
+   "trustedAt": "2026-12-25T19:10:46Z"
+  }
+ },
+ "after": {}
+}
+
+# ---- serendip login --server https://t034.test --reset-trust --ca-sha256 <the internal CA's>, as clientUpdates say for the internal CA (exit 0) (2026-12-26 02:48:41)
+Forgot the root trusted for t034.test.
+Trusted the root SHA-256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387 for t034.test.
+Open this link in a browser, on any device, and sign in:
+
+  https://identity.t034.test/oauth2/authorize?<query>
+
+The browser then goes to an address starting with http://127.0.0.1:8250/callback that won't load.
+Paste that whole address here: Signed in to https://t034.test.
+
+
+# ---- serendip https show with our CA's certificate on the console (exit 1) (2026-12-26 02:50:52)
+serendip: Get "https://t034.test/v1/platform/https": t034.test now presents a certificate from another root: SHA-256 fc61a67647222084ca178b1e34260deff5d101e969489edf3135b57e5e14d57a, but this CLI trusts SHA-256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387 for https://t034.test. If the platform's CA was replaced on purpose, run serendip login --reset-trust to trust the new one; otherwise don't
+

@@ -407,7 +407,7 @@ func TestCertificateObservation(t *testing.T) {
 			api.put(secretPath(resource.CertificateConsole), fixture(t, "secret-issued"))
 		}, check: func(t *testing.T, o reconcile.CertificateObservation) {
 			want := reconcile.CertificateObservation{Found: true, DNSNames: []string{"t034.test"}, IPAddresses: []string{},
-				SHA256: fingerprint(issuedLeaf), NotBefore: at("2026-12-24T02:14:48Z"), NotAfter: at("2027-03-24T02:14:47Z"),
+				SHA256: fingerprint(issuedLeaf), Issuer: "CN=Pebble Intermediate CA 58c325", NotBefore: at("2026-12-24T02:14:48Z"), NotAfter: at("2027-03-24T02:14:47Z"),
 				RenewalTime: at("2027-02-22T02:14:47Z"), Ready: true, ReadyReason: "Ready", ReadyMessage: "Certificate is up to date and has not expired"}
 			if !reflect.DeepEqual(o, want) {
 				t.Errorf("observation =\n%+v\nwant\n%+v", o, want)
@@ -453,7 +453,7 @@ func TestCertificateObservation(t *testing.T) {
 			api.put(certificatePath(resource.CertificateAgentChannel), renamed(t, fixture(t, "certificate-ip"), "t007-ip", resource.CertificateAgentChannel))
 			api.put(secretPath(resource.CertificateAgentChannel), renamed(t, fixture(t, "secret-ip"), "t007-ip", resource.CertificateAgentChannel))
 		}, check: func(t *testing.T, o reconcile.CertificateObservation) {
-			if !o.Ready || !slices.Equal(o.IPAddresses, []string{"192.168.65.254"}) || len(o.DNSNames) != 0 || o.SHA256 != fingerprint(ipLeaf) {
+			if !o.Ready || !slices.Equal(o.IPAddresses, []string{"192.168.65.254"}) || len(o.DNSNames) != 0 || o.SHA256 != fingerprint(ipLeaf) || o.Issuer != "CN=Serendip internal CA" {
 				t.Errorf("observation = %+v, want ready for 192.168.65.254", o)
 			}
 		}},
@@ -568,8 +568,12 @@ func TestMaterial(t *testing.T) {
 
 	// Secrets this package didn't store are left alone.
 	api.put(secretPath("openbao-tls"), map[string]any{"apiVersion": "v1", "kind": "Secret", "metadata": map[string]any{"name": "openbao-tls"}, "type": secretTypeTLS})
-	if err := p.PutKeyPair(ctx, "openbao-tls", certPEM, keyPEM); err == nil {
-		t.Error("PutKeyPair() over another Secret = nil")
+	var fm *reconcile.ForeignMaterialError
+	if err := p.PutKeyPair(ctx, "openbao-tls", certPEM, keyPEM); !errors.As(err, &fm) || fm.Secret != (reconcile.SecretRef{Namespace: Namespace, Name: "openbao-tls"}) {
+		t.Errorf("PutKeyPair() over another Secret = %v, want a ForeignMaterialError naming it", err)
+	}
+	if err := p.PutDNSCredentials(ctx, "openbao-tls", map[string][]byte{"apiToken": []byte("t")}); !errors.Is(err, reconcile.ErrForeignMaterial) {
+		t.Errorf("PutDNSCredentials() over another Secret = %v, want ErrForeignMaterial", err)
 	}
 	if err := p.RemoveSecret(ctx, "openbao-tls"); err == nil {
 		t.Error("RemoveSecret() of another Secret = nil")

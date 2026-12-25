@@ -1,0 +1,6 @@
+# ---- main's serendipd (c0478da) on a new store, set up through the API; installed after 210 s (2026-12-26 03:10:25)
+{
+ "state": "installed",
+ "version": "dev"
+}
+

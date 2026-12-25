@@ -1273,6 +1273,44 @@ one. `VERSIONS.md` has what cert-manager did.
 - **Verify:** each criterion PASS with its evidence in `verification.md`,
   or a finding fixed in the same task.
 
+**Done as** (2026-12-26). Criteria 2 (on Pebble), 3, 4, 6, 7, 8, 11, 12,
+13, 15 and 16 are PASS in `verification.md`, each with its evidence in
+`testdata/t018-*`. The live script is staged (`t018-live.py <work> <stage>…`,
+its log `t018-live.txt`); the console walks are `t018-walk.mjs`; criterion
+11 ran on its own cluster through `t018-upgrade.py` (main's `c0478da`
+installed, then this branch on the same store). The log keeps the FAIL lines
+of the test's own wrong expectations, each corrected and run again
+(`verification.md` names them).
+
+Findings fixed in this task:
+- An unlabelled Secret in the way of the DNS credentials or an uploaded
+  pair answered 500. Now `reconcile.ErrForeignMaterial` (a
+  `ForeignMaterialError` naming the Secret) → 409, worded in core: which
+  Secret, and remove it.
+- A certificate's status had no issuer: `CertificateStatus.issuer`, from
+  the leaf, shown by the API, CLI, MCP and the console ("From").
+- Nothing listed what clients must update after a change: `PUT
+  /v1/platform/https` answers `clientUpdates`
+  (`core/reconcile/https_clients.go`), shown by the CLI, MCP and the
+  console ("What clients must update").
+- The CLI showed `<`, `>`, `&` as `\u003c`…: `indentJSON` in its output.
+- The console's changes were audited as `http`: a session-cookie request
+  is now `console` (`api.ConsoleInterface`).
+- `https.test.tsx` read the certificates table before its own request had
+  answered, failing now and then under a full run; it waits for it.
+
+Accepted, in the register: RP-330 (fixed DNS credentials wait for
+cert-manager's next challenge retry, 732 s here) and RP-331 (an app's
+reported URL can trail the setting's Ready by one 30 s resync).
+
+Checks: `go test ./core/... ./providers/certificates/... ./api/...
+./cmd/...` (29 packages), `go vet`, gofmt, `check-imports.sh`, `tsc
+--noEmit` and `vitest run` (491 tests) pass; `contract-guardian` PASS twice
+(its four first findings fixed: the JSON-escaped placeholders, the
+clientUpdates logic moved from `api/` to core, the setting before a change
+read under the lock, the CLI's wording; then the Secret's namespace in the
+refusal and a comment).
+
 ## T019: Live check on the L480 (`lab.serendipinfra.com`)
 
 - **Do:** with the user's DNS records and token: the setting through the

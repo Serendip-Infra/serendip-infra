@@ -231,6 +231,7 @@ func withLeaf(obs *reconcile.CertificateObservation, leaf *x509.Certificate, inv
 	}
 	sum := sha256.Sum256(leaf.Raw)
 	obs.SHA256 = hex.EncodeToString(sum[:])
+	obs.Issuer = leaf.Issuer.String()
 	obs.DNSNames = slices.Clone(leaf.DNSNames)
 	obs.IPAddresses = make([]string, len(leaf.IPAddresses))
 	for i, ip := range leaf.IPAddresses {

@@ -1,0 +1,118 @@
+# ---- before: the right credentials, both renewed from Pebble as it is now, healthy, no alert firing (2026-12-26 02:11:37)
+[
+ {
+  "name": "serendip-wildcard",
+  "dnsNames": [
+   "*.t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=Pebble Intermediate CA 19484f",
+  "sha256": "7819521f8654fcf2795586cf1e4a6838c663303b27103b7a284b6a1693765aff",
+  "notBefore": "2026-12-25T20:41:03Z",
+  "notAfter": "2026-12-31T20:41:02Z",
+  "renewalTime": "2026-12-29T20:41:02Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ },
+ {
+  "name": "serendip-console",
+  "dnsNames": [
+   "t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=Pebble Intermediate CA 19484f",
+  "sha256": "e1c3ec6946f5152daf9834d24f7933683917e893d8fc4bd765f527bd2fcb623e",
+  "notBefore": "2026-12-25T20:40:06Z",
+  "notAfter": "2027-03-25T20:40:05Z",
+  "renewalTime": "2027-02-23T20:40:05Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ }
+]
+
+# ---- serendip-wildcard once RenewalFailed (1217 s after the forced renewal) (2026-12-26 02:32:02)
+[
+ {
+  "name": "serendip-wildcard",
+  "dnsNames": [
+   "*.t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=Pebble Intermediate CA 19484f",
+  "sha256": "7819521f8654fcf2795586cf1e4a6838c663303b27103b7a284b6a1693765aff",
+  "notBefore": "2026-12-25T20:41:03Z",
+  "notAfter": "2026-12-31T20:41:02Z",
+  "renewalTime": "2026-12-29T20:41:02Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "True Issuing",
+   "RenewalFailed": "True ChallengeFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ },
+ {
+  "RenewalFailed": {
+   "type": "RenewalFailed",
+   "status": "True",
+   "reason": "ChallengeFailing",
+   "message": "issuing since 2026-12-25T20:41:46Z, and the DNS challenge fails: DNS update failed: dns: bad authentication; it's retried, and finishes once that's fixed",
+   "lastTransitionTime": "2026-12-25T21:01:50.0168604Z"
+  }
+ }
+]
+
+# ---- the t018-certificates alert (2026-12-26 02:32:42)
+[
+ {
+  "rule": "01a2ae41-3b75-79b2-8b19-b6ad0a18080d",
+  "state": "firing",
+  "summary": "A platform certificate isn't healthy",
+  "detail": null
+ }
+]
+
+# ---- what the webhook received (first delivery) (2026-12-26 02:32:42)
+2026-12-25T21:02:34.915034+00:00 /t018 {"version":"serendip.alert.v1","event":"firing","alert":{"id":"01a2af03-3d9d-7cee-a9d7-a0c6baa739e2","rule":"t018-certificates","severity":"warning","summary":"A platform certificate isn't healthy","state":"firing","startedAt":"2026-12-25T21:02:34.9098476Z","value":1,"threshold":0,"consoleUrl":"https://t034.test/alerts/01a2af03-3d9d-7cee-a9d7-a0c6baa739e2"}}
+
+# ---- serendipd's log about it (its event lines) (2026-12-26 02:32:42)
+2026/12/26 01:53:20 serendipd: CertificateRenewalFailed: certificate serendip-wildcard: the CA refused it at 2026-12-25T20:23:08Z (attempt 1): The certificate request has failed to complete and will be retried: Failed to wait for order resource "serendip-wildcard-11-348195163" to become ready: order is in "errored" state: Failed to create Order: 400 urn:ietf:params:acme:error:malformed: Key ID (kid) in JWS header missing expected URL prefix; it's retried
+2026/12/26 02:31:50 serendipd: CertificateRenewalFailed: certificate serendip-wildcard: issuing since 2026-12-25T20:41:46Z, and the DNS challenge fails: DNS update failed: dns: bad authentication; it's retried, and finishes once that's fixed
+
+# ---- serendip-wildcard after the right credentials (732 s) (2026-12-26 02:44:54)
+[
+ {
+  "name": "serendip-wildcard",
+  "dnsNames": [
+   "*.t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=Pebble Intermediate CA 19484f",
+  "sha256": "5bac19b3d81c4290daa7294ea8b65d9ea7976ed5466ca3f5f2d73cee592ead96",
+  "notBefore": "2026-12-25T21:14:29Z",
+  "notAfter": "2027-03-25T21:14:28Z",
+  "renewalTime": "2027-02-23T21:14:28Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ }
+]
+

@@ -102,7 +102,7 @@ const view = (over: Partial<HTTPSView> = {}): HTTPSView => ({
       cond("PublicDNSName", "False", "OwnName", "t034.test is a name the operator controls"),
     ],
     certificates: [
-      { name: "serendip-wildcard", dnsNames: ["*.t034.test"], source: "internalCA", sha256: "bf69", notBefore: at, notAfter: later, renewalTime: "2027-02-23T06:30:05Z", conditions: certConds(true) },
+      { name: "serendip-wildcard", dnsNames: ["*.t034.test"], source: "internalCA", sha256: "bf69", issuer: "CN=Serendip internal CA", notBefore: at, notAfter: later, renewalTime: "2027-02-23T06:30:05Z", conditions: certConds(true) },
       { name: "serendip-console", dnsNames: ["t034.test"], source: "internalCA", sha256: SHA, notBefore: at, notAfter: later, renewalTime: "2027-02-23T06:30:05Z", conditions: certConds() },
     ],
   },
@@ -155,10 +155,13 @@ describe("Settings › Domain and certificates", () => {
     expect(screen.getByText(/Every name points at one machine/)).toBeTruthy();
     expect(screen.queryByText(/sslip.io's public DNS answers/)).toBeNull();
     // The certificates, the expiring one first in trouble.
-    const certs = screen.getByRole("table", { name: "Certificates" });
-    const wild = within(certs).getByText("serendip-wildcard").closest("tr") as HTMLElement;
+    // (Their own request: under a loaded test run it can answer after the setting's.)
+    const certs = await screen.findByRole("table", { name: "Certificates" });
+    const wild = (await within(certs).findByText("serendip-wildcard")).closest("tr") as HTMLElement;
     expect(within(wild).getByText("Expiring")).toBeTruthy();
     expect(within(wild).getByText(/12 days left/)).toBeTruthy();
+    // The CA that signed it (a staging CA says so in its name).
+    expect(within(wild).getByText("CN=Serendip internal CA")).toBeTruthy();
     expect(within(within(certs).getByText("serendip-console").closest("tr") as HTMLElement).getByText("Served")).toBeTruthy();
     // The stored domain's records.
     expect(screen.getByRole("table", { name: "DNS records to make" })).toBeTruthy();
@@ -217,6 +220,26 @@ describe("Settings › Domain and certificates", () => {
     });
     // The token is in no page text and no request shown.
     expect(document.body.textContent).not.toContain("cf-secret-token");
+  });
+
+  it("lists what clients must update from the change's answer, until done", async () => {
+    const updates = [
+      { client: "signIn", action: "Everyone signs in again, once: sign-in moves to https://identity.t035.test, and tokens issued before stop working." },
+      { client: "cli", action: "On each machine with the CLI: serendip login --server https://t035.test --ca-sha256 " + SHA },
+      { client: "agents", action: "Nothing: agents reach serendipd at its agent address, not the domain, and the channel keeps the internal CA." },
+    ];
+    mockFetch(settingsRoutes(view(), (url, init) => (url === "/v1/platform/https" && init.method === "PUT" ? json(202, { ...view(), clientUpdates: updates }) : undefined)));
+    open("/settings/domain");
+    await click("Change the domain or certificates");
+    const form = await screen.findByRole("form", { name: "Change the domain and certificates" });
+    fireEvent.change(within(form).getByLabelText("Domain"), { target: { value: "t035.test" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save" }));
+    const list = await screen.findByRole("region", { name: "What clients must update" });
+    expect(within(list).getByText("The CLI")).toBeTruthy();
+    expect(within(list).getByText(updates[1]!.action)).toBeTruthy();
+    expect(within(list).getByText("Agents")).toBeTruthy();
+    fireEvent.click(within(list).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("region", { name: "What clients must update" })).toBeNull();
   });
 
   it("says a change of certificates alone restarts nothing", async () => {

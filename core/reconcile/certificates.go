@@ -63,7 +63,10 @@ type CertificateObservation struct {
 	IPAddresses []string
 	// SHA256 is the served leaf's fingerprint, lower-case hex; empty
 	// before the first issue.
-	SHA256      string
+	SHA256 string
+	// Issuer is the served leaf's issuer, its distinguished name (as
+	// crypto/x509 writes it): which CA, so a staging CA shows as one.
+	Issuer      string
 	NotBefore   *time.Time
 	NotAfter    *time.Time
 	RenewalTime *time.Time
@@ -126,6 +129,23 @@ type CertificateMaterial interface {
 	// before it applies the issuer that reads them (RP-314).
 	HasMaterial(ctx context.Context, name string) (bool, error)
 }
+
+// ErrForeignMaterial is a Certificates provider's answer when the object it
+// would keep certificate material in (the DNS credentials, an uploaded key
+// pair) is there already and it didn't store it: that object is left as it
+// is, and the change waits until someone removes it. The API answers 409:
+// sending the change again can't help.
+var ErrForeignMaterial = errors.New("Serendip didn't store it, so it's left as it is")
+
+// ForeignMaterialError is ErrForeignMaterial with where the object is, so
+// the refusal can say which one to remove.
+type ForeignMaterialError struct{ Secret SecretRef }
+
+func (e *ForeignMaterialError) Error() string {
+	return fmt.Sprintf("Secret %s/%s: %v", e.Secret.Namespace, e.Secret.Name, ErrForeignMaterial)
+}
+
+func (e *ForeignMaterialError) Unwrap() error { return ErrForeignMaterial }
 
 // ErrDNSCheckUnsupported is CheckDNSCredentials' answer for a DNS provider
 // whose credentials it can't check without issuing.

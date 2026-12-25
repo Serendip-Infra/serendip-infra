@@ -7923,3 +7923,41 @@ The text below is the T013 record.
   HTTPS reconciler already reports it.
 - **Revisit:** if a broken Secret is ever seen outside a test; the platform
   backup's availability entry could then name it.
+
+## RP-330 — Fixed DNS credentials take effect at cert-manager's next retry of the challenge
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-26 (spec 034 T018).
+- **What:** when a renewal's DNS challenge fails (wrong DNS credentials, a
+  zone that refuses the update), cert-manager retries presenting it with a
+  growing back-off. After the right credentials are saved, the renewal
+  finishes only at the next retry: 732 s on kind (T018, RFC2136 with BIND),
+  during which `RenewalFailed` stays True and its alert keeps firing. The
+  certificate being renewed is still served meanwhile.
+- **Why accepted:** the wait is bounded by cert-manager's back-off and the
+  condition already says the renewal is retried and finishes once the
+  problem is fixed; a renewal starts at two thirds of the life, so weeks
+  remain. Nudging cert-manager (deleting the pending Challenge when the
+  credentials change, so a new one is made at once) would be a second
+  writer on cert-manager's own objects.
+- **Revisit:** if people wait on it in practice (an expiring certificate
+  whose credentials were fixed late); the provider's `PutDNSCredentials`
+  could then remove Serendip's pending Challenges.
+
+## RP-331 — After a domain change, an app's reported URL can trail the setting's Ready by one resync
+
+- **Kind:** usability. **Status:** Accepted, 2026-12-26 (spec 034 T018).
+- **What:** a Deployment's reported URL (`status.endpoints`) is what the
+  platform reports when the Deployment is reconciled. After
+  `PUT /v1/platform/https` the app answers at the new name once the platform
+  moves its route, but a Deployment that's already Ready is only reconciled
+  again on the engine's 30 s resync. On kind (T018's upgrade run) the URL
+  showed `http://…localhost:30080` 30 s after the change, 5 s after the
+  setting was Ready, and the new name by 48 s; on another try it followed at
+  once (24.7 s, Ready at 24.6 s).
+- **Why accepted:** it is bounded by one resync (30 s), the app already
+  answers at the new name, and the change's `clientUpdates` give the new
+  pattern meanwhile. Waking every Deployment on a domain change would add a
+  cross-kind trigger to the engine for a 30 s gain.
+- **Revisit:** if a domain change is ever scripted against the reported URL;
+  the HTTPS reconciler could then enqueue Deployments once the apps' names
+  have moved.

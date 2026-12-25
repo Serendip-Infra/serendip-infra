@@ -108,10 +108,14 @@ func TestHTTPSSettings_Put(t *testing.T) {
 	ctx := audit.WithActor(context.Background(), "person:admin")
 	h, m, _ := newSettings(t)
 
-	// Credentials go to their Secret, trimmed; the spec names it.
-	s, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("Lab.Example.com."), Credentials: map[string][]byte{"apiToken": []byte("tok-1\n")}})
+	// Credentials go to their Secret, trimmed; the spec names it. The spec
+	// it replaced is answered: the default, HTTPS off.
+	s, before, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("Lab.Example.com."), Credentials: map[string][]byte{"apiToken": []byte("tok-1\n")}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if before.On() {
+		t.Errorf("the spec replaced = %+v, want the default (off)", before)
 	}
 	if s.Generation != 1 || s.Spec.Domain != "lab.example.com" || s.Spec.ACME.DNS.CredentialsSecret != resource.CertificateDNSCredentials {
 		t.Fatalf("stored %+v", s)
@@ -125,9 +129,12 @@ func TestHTTPSSettings_Put(t *testing.T) {
 
 	// Sent back as "<set>", the stored token stays and nothing changes.
 	m.creds = map[string]map[string][]byte{}
-	s, err = h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte(resource.SecretSet)}, Generation: gen(1)})
+	s, before, err = h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte(resource.SecretSet)}, Generation: gen(1)})
 	if err != nil || s.Generation != 1 || len(m.creds) != 0 || s.Spec.ACME.DNS.CredentialsSecret != resource.CertificateDNSCredentials {
 		t.Fatalf("round trip = %+v, %v (creds %v)", s, err, m.creds)
+	}
+	if before.Domain != "lab.example.com" {
+		t.Errorf("the spec replaced = %+v, want the one stored first", before)
 	}
 
 	refused := []struct {
@@ -160,7 +167,7 @@ func TestHTTPSSettings_Put(t *testing.T) {
 				DNS: resource.ACMEDNS{Provider: "rfc2136", Settings: map[string]string{"nameserver": "10.0.0.53:53", "tsigKeyName": "t034"}}}}}, resource.ErrValidation},
 	}
 	for _, tt := range refused {
-		if _, err := h.Put(ctx, tt.c); !errors.Is(err, tt.want) {
+		if _, _, err := h.Put(ctx, tt.c); !errors.Is(err, tt.want) {
 			t.Errorf("%s: %v, want %v", tt.name, err, tt.want)
 		}
 	}
@@ -170,7 +177,7 @@ func TestHTTPSSettings_Put(t *testing.T) {
 
 	// RFC2136 with a TSIG key: its secret shows as set; without the key's
 	// name, it isn't read.
-	s, err = h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com",
+	s, _, err = h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com",
 		CertificateSource: resource.CertificateACME, ACME: &resource.ACMESettings{Directory: "https://pebble:14000/dir",
 			DNS: resource.ACMEDNS{Provider: "rfc2136", Settings: map[string]string{"nameserver": "10.0.0.53:53", "tsigKeyName": "t034"}}}},
 		Credentials: map[string][]byte{"tsigSecret": []byte("c2VjcmV0")}})
@@ -192,28 +199,36 @@ func TestHTTPSSettings_PutWithoutTheProvider(t *testing.T) {
 	ctx := context.Background()
 	h, m, st := newSettings(t)
 	m.err = errors.New("the cluster is away")
-	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}}); err == nil || !strings.Contains(err.Error(), m.err.Error()) {
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}}); err == nil || !strings.Contains(err.Error(), m.err.Error()) {
 		t.Fatalf("a failed Secret write = %v", err)
 	}
 	// A provider's refusal never answers as a validation error: its text
 	// might quote what it was given.
 	m.err = fmt.Errorf("%w: the cluster refused value tok-quoted", resource.ErrValidation)
-	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("tok-quoted")}}); err == nil || errors.Is(err, resource.ErrValidation) {
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("tok-quoted")}}); err == nil || errors.Is(err, resource.ErrValidation) {
 		t.Fatalf("a refused Secret write = %v, want an opaque error", err)
 	}
+	// A Secret of that name that Serendip didn't store: refused in core's
+	// words (which Secret, and what to do), not the provider's.
+	m.err = fmt.Errorf("provider: %w (no label)", &reconcile.ForeignMaterialError{Secret: reconcile.SecretRef{Namespace: "ns-x", Name: "serendip-acme-dns"}})
+	_, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}})
+	if !errors.Is(err, reconcile.ErrForeignMaterial) || !strings.Contains(err.Error(), "a Secret ns-x/serendip-acme-dns") ||
+		!strings.Contains(err.Error(), "remove it, then send the change again") || strings.Contains(err.Error(), "provider:") {
+		t.Fatalf("a Secret in the way = %v", err)
+	}
 	m.err = reconcile.ErrProviderNotReady
-	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}}); !errors.Is(err, reconcile.ErrProviderNotReady) {
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}}); !errors.Is(err, reconcile.ErrProviderNotReady) {
 		t.Fatalf("a provider not ready = %v", err)
 	}
 	if s, _ := st.GetHTTPS(ctx); s.Generation != 0 {
 		t.Fatalf("stored after a failed Secret write: %+v", s)
 	}
 	none := reconcile.NewHTTPSSettings(reconcile.HTTPSSettingsOptions{Store: st})
-	if _, err := none.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}}); !errors.Is(err, reconcile.ErrProviderNotReady) {
+	if _, _, err := none.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}}); !errors.Is(err, reconcile.ErrProviderNotReady) {
 		t.Fatalf("without a provider = %v, want ErrProviderNotReady", err)
 	}
 	// What needs no provider is stored without one.
-	if s, err := none.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainAddressName, Domain: "192-168-1-22.sslip.io",
+	if s, _, err := none.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainAddressName, Domain: "192-168-1-22.sslip.io",
 		CertificateSource: resource.CertificateInternalCA}}); err != nil || s.Generation != 1 {
 		t.Fatalf("address name = %+v, %v", s, err)
 	}
@@ -229,7 +244,7 @@ func TestHTTPSSettings_CanServe(t *testing.T) {
 	h := reconcile.NewHTTPSSettings(reconcile.HTTPSSettingsOptions{Store: st, Material: m, DNS: fakeDNSProviders{},
 		CanServe: func() error { return why }})
 	on := resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com", CertificateSource: resource.CertificateInternalCA}
-	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: on}); !errors.Is(err, resource.ErrValidation) || !strings.Contains(err.Error(), why.Error()) {
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: on}); !errors.Is(err, resource.ErrValidation) || !strings.Contains(err.Error(), why.Error()) {
 		t.Fatalf("on = %v, want a validation error naming why", err)
 	}
 	if _, err := h.Prepare(reconcile.HTTPSChange{Spec: on}, resource.DefaultHTTPS()); !errors.Is(err, resource.ErrValidation) {
@@ -238,7 +253,7 @@ func TestHTTPSSettings_CanServe(t *testing.T) {
 	if s, _ := st.GetHTTPS(ctx); s.Generation != 0 {
 		t.Fatalf("stored after the refusal: %+v", s)
 	}
-	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: resource.DefaultHTTPS().Spec}); err != nil {
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: resource.DefaultHTTPS().Spec}); err != nil {
 		t.Fatalf("localhost = %v, want it taken", err)
 	}
 }
@@ -276,7 +291,7 @@ func TestHTTPSSettings_ImportAndRemove(t *testing.T) {
 		string(m.pairs[resource.CertificateImportedKeyPair][0]) != string(cert) {
 		t.Fatalf("imported %+v", s.Imported)
 	}
-	if s, err = h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com",
+	if s, _, err = h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com",
 		CertificateSource: resource.CertificateImported}}); err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +320,7 @@ func TestHTTPSSettings_ImportAndRemove(t *testing.T) {
 	if _, err := h.RemoveImported(approved); !errors.Is(err, store.ErrInUse) {
 		t.Fatalf("remove in use = %v", err)
 	}
-	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}}); err != nil {
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}}); err != nil {
 		t.Fatal(err)
 	}
 	// A key pair that won't go is logged: the record is what counts.
@@ -346,7 +361,7 @@ func TestHTTPSSettings_Staged(t *testing.T) {
 	// A change's newer token isn't overwritten with the wizard's.
 	m.creds = map[string]map[string][]byte{}
 	h.Stage(reconcile.StagedMaterial{DNSCredentials: map[string][]byte{"apiToken": []byte("wizard")}})
-	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("newer")}}); err != nil {
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("newer")}}); err != nil {
 		t.Fatal(err)
 	}
 	if wrote, err := h.WriteStaged(ctx); wrote || err != nil {
@@ -375,7 +390,7 @@ func TestHTTPSSettings_StoreFailsAfterTheSecret(t *testing.T) {
 	ctx := context.Background()
 	_, m, st := newSettings(t)
 	h := reconcile.NewHTTPSSettings(reconcile.HTTPSSettingsOptions{Store: failingStore{st}, Material: m, DNS: fakeDNSProviders{}})
-	_, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}})
+	_, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}})
 	if !errors.Is(err, errDisk) || !strings.Contains(err.Error(), "credentials are written") {
 		t.Errorf("put = %v", err)
 	}
@@ -384,7 +399,7 @@ func TestHTTPSSettings_StoreFailsAfterTheSecret(t *testing.T) {
 		t.Errorf("import = %v", err)
 	}
 	// Without credentials, the store's error is as it was.
-	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}}); !errors.Is(err, errDisk) || strings.Contains(err.Error(), "written") {
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}}); !errors.Is(err, errDisk) || strings.Contains(err.Error(), "written") {
 		t.Errorf("put without credentials = %v", err)
 	}
 }

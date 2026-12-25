@@ -436,19 +436,33 @@ func TestSpec034_Invalid(t *testing.T) {
 // answered "<set>".
 func TestSpec034_AuditWithoutSecrets(t *testing.T) {
 	w := newHTTPSWorld(t)
-	w.expect("tok-owner", http.MethodPut, httpsPath, w.acmeBody("Lab.Example.com", map[string]any{"apiToken": dnsToken}), http.StatusAccepted)
+	// The change's answer says what clients must update; GET doesn't.
+	put := w.do("tok-owner", http.MethodPut, httpsPath, w.acmeBody("Lab.Example.com", map[string]any{"apiToken": dnsToken}))
+	var answered api.HTTPSView
+	if put.Code != http.StatusAccepted || json.Unmarshal(put.Body.Bytes(), &answered) != nil {
+		t.Fatalf("PUT: %d %s", put.Code, put.Body)
+	}
+	if raw := put.Body.String(); strings.Contains(raw[strings.Index(raw, `"clientUpdates"`):], `\u003c`) {
+		t.Errorf("clientUpdates carry an escaped angle bracket, as the CLI and MCP would show it: %s", raw)
+	}
+	if n := len(answered.ClientUpdates); n != 6 || answered.ClientUpdates[2].Client != "cli" ||
+		!strings.HasPrefix(answered.ClientUpdates[2].Action, "On each machine with the CLI: serendip login --server https://lab.example.com (") {
+		t.Errorf("clientUpdates = %+v", answered.ClientUpdates)
+	}
 	if got := string(w.material.creds[resource.CertificateDNSCredentials]["apiToken"]); got != dnsToken {
 		t.Fatalf("the token wasn't written to its Secret: %q", got)
 	}
 	v := w.view("tok-reader")
 	if v.Generation != 1 || v.Spec.Domain != "lab.example.com" || v.Spec.ACME == nil || v.Spec.ACME.DNS.Credentials["apiToken"] != resource.SecretSet ||
-		len(v.Options.Records) != 2 || v.UpdatedBy != "person:owner" {
+		len(v.Options.Records) != 2 || v.UpdatedBy != "person:owner" || v.ClientUpdates != nil {
 		t.Errorf("view = %+v", v)
 	}
-	// Sent back as read: no change, no row.
+	// Sent back as read: no change, no row, and nothing for clients to do.
 	same := w.acmeBody("lab.example.com", map[string]any{"apiToken": resource.SecretSet})
 	same["generation"] = 1
-	w.expect("tok-contrib", http.MethodPut, httpsPath, same, http.StatusAccepted)
+	if got := w.do("tok-contrib", http.MethodPut, httpsPath, same); got.Code != http.StatusAccepted || strings.Contains(got.Body.String(), "clientUpdates") {
+		t.Errorf("the same setting again: %d %s", got.Code, got.Body)
+	}
 	// The token again: a change, its own row.
 	w.expect("tok-contrib", http.MethodPut, httpsPath, w.acmeBody("lab.example.com", map[string]any{"apiToken": dnsToken}), http.StatusAccepted)
 	cert, key := selfSigned034(t, 90, "lab.example.com", "*.lab.example.com")

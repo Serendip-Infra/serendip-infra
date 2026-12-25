@@ -1,0 +1,8 @@
+# ---- the Deployment hello-dev (Project t018), Ready after 15 s: its endpoints (2026-12-25 23:00:55)
+[
+ {
+  "name": "http",
+  "url": "https://env-ce28d6d462-openchoreo-control-plane.t034.test/cmp-5b6e3ffb07-http"
+ }
+]
+

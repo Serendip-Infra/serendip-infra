@@ -105,6 +105,9 @@ type HTTPSView struct {
 	Imported   *resource.ImportedCertificate `json:"imported,omitempty"`
 	Status     resource.HTTPSStatus          `json:"status"`
 	Options    HTTPSFormOptions              `json:"options"`
+	// ClientUpdates are what people and machines must do after the change
+	// just made: answered by PUT only, empty when nothing they use changed.
+	ClientUpdates []reconcile.ClientUpdate `json:"clientUpdates,omitempty"`
 }
 
 // HTTPSFormOptions are the form's choices.
@@ -244,12 +247,20 @@ func (h *httpsHandler) put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	s, err := h.o.Settings.Put(ctx, changeOf(body))
+	s, before, err := h.o.Settings.Put(ctx, changeOf(body))
 	if err != nil {
 		writeStoreErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, h.view(ctx, s))
+	v := h.view(ctx, s)
+	fp := ""
+	if s.Spec.CertificateSource == resource.CertificateInternalCA {
+		if ca := h.caView(ctx, audit.RequestIDFrom(ctx)); ca != nil {
+			fp = ca.SHA256
+		}
+	}
+	v.ClientUpdates = reconcile.ClientUpdates(before, s.Spec, fp)
+	writeJSON(w, http.StatusAccepted, v)
 }
 
 // check checks a draft against the stored setting and writes nothing.

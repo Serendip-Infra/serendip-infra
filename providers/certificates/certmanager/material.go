@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
@@ -118,7 +119,7 @@ func (p *Provider) material(ctx context.Context, name string) (*secretObject, er
 		return nil, fmt.Errorf("cert-manager: decode Secret %s: %w", name, err)
 	}
 	if s.Metadata.Labels[materialLabel] != "true" {
-		return nil, fmt.Errorf("cert-manager: Secret %s/%s wasn't stored for certificates (no %s label); it's left as it is", Namespace, name, materialLabel)
+		return nil, fmt.Errorf("cert-manager: %w (it has no %s label)", &reconcile.ForeignMaterialError{Secret: reconcile.SecretRef{Namespace: Namespace, Name: name}}, materialLabel)
 	}
 	return &s, nil
 }

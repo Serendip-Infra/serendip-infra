@@ -180,24 +180,25 @@ func (h *HTTPSSettings) Prepare(c HTTPSChange, cur resource.HTTPSSetting) (Prepa
 // refuse the change (the generation, the spec, the provider's fields) is
 // checked before the Secret is written; a store failure after it leaves
 // the new credentials in their Secret, said in the error (RP-315), and the
-// same change sent again stores it.
-func (h *HTTPSSettings) Put(ctx context.Context, c HTTPSChange) (resource.HTTPSSetting, error) {
+// same change sent again stores it. It also answers the spec it replaced,
+// as read under its lock, for what clients must update (ClientUpdates).
+func (h *HTTPSSettings) Put(ctx context.Context, c HTTPSChange) (resource.HTTPSSetting, resource.HTTPSSpec, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	cur, err := h.current(ctx, c.Generation)
 	if err != nil {
-		return resource.HTTPSSetting{}, err
+		return resource.HTTPSSetting{}, resource.HTTPSSpec{}, err
 	}
 	p, err := h.Prepare(c, cur)
 	if err != nil {
-		return resource.HTTPSSetting{}, err
+		return resource.HTTPSSetting{}, resource.HTTPSSpec{}, err
 	}
 	if len(p.Credentials) > 0 {
 		if h.material == nil {
-			return resource.HTTPSSetting{}, fmt.Errorf("%w: the Certificates provider isn't set up to keep the DNS credentials", ErrProviderNotReady)
+			return resource.HTTPSSetting{}, resource.HTTPSSpec{}, fmt.Errorf("%w: the Certificates provider isn't set up to keep the DNS credentials", ErrProviderNotReady)
 		}
 		if err := h.material.PutDNSCredentials(ctx, resource.CertificateDNSCredentials, p.Credentials); err != nil {
-			return resource.HTTPSSetting{}, opaque("write the DNS credentials", err)
+			return resource.HTTPSSetting{}, resource.HTTPSSpec{}, opaque("write the DNS credentials", resource.CertificateDNSCredentials, err)
 		}
 		// Newer than anything setup staged: the reconciler mustn't write
 		// the wizard's over them.
@@ -206,12 +207,12 @@ func (h *HTTPSSettings) Put(ctx context.Context, c HTTPSChange) (resource.HTTPSS
 	s, err := h.store.PutHTTPS(ctx, p.Spec, cur.Generation, p.CredentialNames())
 	if err != nil && len(p.Credentials) > 0 {
 		log.Printf("https: the DNS credentials are written, but the setting wasn't stored (send the change again): %v", err)
-		return resource.HTTPSSetting{}, fmt.Errorf("https: the DNS credentials are written, but the setting wasn't stored: %w", err)
+		return resource.HTTPSSetting{}, resource.HTTPSSpec{}, fmt.Errorf("https: the DNS credentials are written, but the setting wasn't stored: %w", err)
 	}
 	if err == nil {
 		h.changed()
 	}
-	return s, err
+	return s, cur.Spec, err
 }
 
 // Import checks an uploaded certificate and key (resource.
@@ -241,7 +242,7 @@ func (h *HTTPSSettings) Import(ctx context.Context, certPEM, keyPEM []byte, gene
 		return resource.HTTPSSetting{}, fmt.Errorf("%w: the Certificates provider isn't set up to keep the key pair", ErrProviderNotReady)
 	}
 	if err := h.material.PutKeyPair(ctx, rec.SecretName, certPEM, keyPEM); err != nil {
-		return resource.HTTPSSetting{}, opaque("write the uploaded key pair", err)
+		return resource.HTTPSSetting{}, opaque("write the uploaded key pair", resource.CertificateImportedKeyPair, err)
 	}
 	h.dropStaged(func(m *StagedMaterial) { m.CertPEM, m.KeyPEM = nil, nil })
 	s, err := h.store.SetImportedCertificate(ctx, rec, cur.Generation)
@@ -317,9 +318,18 @@ func (h *HTTPSSettings) RemoveOrphans(ctx context.Context) error {
 // it: ErrProviderNotReady stays itself (503); anything else loses its
 // kind, so its text, which might quote what it was given, is never a
 // 400's body, only logged with a 500.
-func opaque(what string, err error) error {
+func opaque(what, name string, err error) error {
 	if errors.Is(err, ErrProviderNotReady) {
 		return err
+	}
+	if errors.Is(err, ErrForeignMaterial) {
+		log.Printf("https: %s: %v", what, err)
+		where := name
+		var fm *ForeignMaterialError
+		if errors.As(err, &fm) {
+			where = fm.Secret.Namespace + "/" + fm.Secret.Name
+		}
+		return fmt.Errorf("https: %s: the cluster already has a Secret %s: %w: remove it, then send the change again", what, where, ErrForeignMaterial)
 	}
 	return fmt.Errorf("https: %s: %v", what, err)
 }

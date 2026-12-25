@@ -1,0 +1,6 @@
+# ---- main's serendipd stopped; this branch's (serendipd-t018f.exe) started on the same store, same environment (2026-12-26 03:13:22)
+[
+ "2026/12/26 03:12:51 serendipd: https: not ready (GatewayReady): the gateway capability isn't ready: still being set up, or unavailable",
+ "2026/12/26 03:13:05 serendipd: https: not ready (AppsReady): the application platform capability isn't ready: still being set up, or unavailable"
+]
+

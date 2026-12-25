@@ -1,0 +1,312 @@
+# Verification: Spec 034, HTTPS
+
+Status after T018: criteria 2 (on a test CA), 3, 4, 6, 7, 8, 11, 12, 13, 15
+and 16 are **PASS** on kind (T018), and 14 passed in T017. T019 (the L480:
+1, 2 on a public CA, 5, 10, 17, 18) and T020 (Google Cloud: 9, 17) follow.
+Six findings were fixed in T018 (listed under criteria 2, 8, 12, 15 and 16).
+
+The live runs so far were on:
+
+- **kind:** `serendip-t034`, one node, Kubernetes 1.34, cert-manager 1.21.2,
+  kgateway 2.4.6, OpenChoreo 1.3.1 and ThunderID, the full platform installed
+  through the setup wizard from this branch (2026-12-24), its `serendipd` on
+  the desktop (`127.0.0.1:8098`, the TLS listener at `127.0.0.1:8443`, which
+  Docker Desktop delivers the gateway's passthrough to). The host's ports 80
+  and 443 are the gateway's 30080 and 30443, on loopback only. The desktop's
+  hosts file maps `t034.test` and `identity.t034.test` to 127.0.0.1 (other
+  names under it are mapped by the scripts). A test ACME CA, Pebble, and a DNS
+  server, BIND with the zone `t034.test` and a TSIG key for RFC2136 updates,
+  run in the cluster; CoreDNS forwards `t034.test` to BIND (T018's
+  `prep-dns`, `testdata/t018-dns.txt`).
+- T017's restore ran on a second kind cluster, `serendip-t034r`, deleted
+  after; T018's upgrade (criterion 11) on a third, `serendip-t034u`, also
+  deleted after.
+- For T018 the bed changed in four ways, each the test CA's or the test's:
+  Pebble's `PEBBLE_AUTHZREUSE=0` (it reuses a valid authorization for half
+  its orders by default, so a renewal could skip DNS-01), which restarted it
+  with a new root; cert-manager's ACME account Secret removed once, after
+  that restart dropped the account; T003's hand-made `serendip-acme-dns`
+  removed (finding under criterion 2); and, for criterion 12, a relay
+  (`t018-forward.py`) from `192.168.56.1:80/443` to the gateway, since the
+  address name resolves to that address and the gateway listens on
+  loopback.
+
+The evidence files are in `testdata/`: `t018-live.py` and `t018-walk.mjs`
+wrote the `t018-*` files (`t018-live.txt` is the run's log; `t018-NN-*.png`
+are the console in both themes, `t018-text/` their text). Secrets (the
+admin's password, the TSIG key, tokens, keys) never reach them: the scripts
+replace any that would with `<secret>`, and the machine's LAN and Tailscale
+addresses are written as documentation addresses (192.0.2.x, 2001:db8::x).
+`192.168.56.1` is VirtualBox's default host-only address, the same on every
+machine with it. Each task's "Done as" in `tasks.md` has the detail.
+
+## Criteria
+
+1. **Setup with an address name and Serendip's CA:** T019 (the L480).
+
+2. **Setup with your own domain and ACME:** on the test CA **PASS**
+   (`t018-acme.txt`; Let's Encrypt staging and production are T019's).
+   `serendip https set --spec @acme.json`, signed in over
+   `https://t034.test`, moved the install from the internal CA to ACME:
+   Pebble's directory, DNS-01 through RFC2136 to BIND with a TSIG key, the
+   key sent once and shown back as `<set>`. The setting was Ready 139 s
+   later. Both certificates came from Pebble (`issuer: CN=Pebble Intermediate
+   CA …` in their status), and the console (`t034.test`), sign-in
+   (`identity.t034.test`) and the app's name each verified with Pebble's root
+   alone (a client holding no other CA) and loaded (200). The console's leaf
+   was issued for 6 days and the wildcard's for 90 (Pebble's choice of
+   profile); `Expiring` stayed False on the 6-day one, as plan decision 11
+   wants (under 21 days *and* the renewal due), which is what Let's
+   Encrypt's 6-day certificates need too. Found and fixed in T018: the change through the CLI was first answered
+   500 "internal error … retry later". The DNS credentials' Secret
+   (`serendip-acme-dns`) was already in the cluster, made by hand in T003
+   without Serendip's label, and the provider rightly leaves such a Secret
+   alone, but the refusal reached the API as an unknown error. Retrying can't
+   help, and nothing said why. Now the provider wraps
+   `reconcile.ErrForeignMaterial` (as a `ForeignMaterialError` naming the
+   Secret), core words the refusal itself (which Secret, and what to do),
+   and the API answers 409: "https: write the DNS credentials: the cluster
+   already has a Secret serendip-system/serendip-acme-dns: Serendip didn't
+   store it, so it's left as it is: remove it, then send the change again"
+   (`t018-acme.txt`'s last block, with a Secret made by hand again for it,
+   `testdata/t018-foreign.py`; nothing changed, and the Secret was removed
+   after). The same holds for an uploaded key pair's Secret.
+
+   Also found and fixed: the CLI showed the masked key as `\u003cset\u003e`
+   (and the change's `clientUpdates` placeholders likewise), since Go's JSON
+   encoder escapes `<`, `>` and `&` for HTML. The CLI now shows them as the
+   characters in its output, `--json` included (`indentJSON`), and the
+   placeholders are written `{environment}`, `{port}`.
+
+3. **Bring your own certificate: PASS** (`t018-imported.txt`, the console's
+   switch `t018-21-client-updates`, `t018-22-settings-imported`). Leaves from
+   a test CA of the run's own (`CN=T018 test CA`, made with openssl):
+   - the good pair (`t034.test` and `*.t034.test`, 10 days) was uploaded
+     through MCP (`certificate_import`, as the person signed in to the CLI),
+     and the console switched the source to it ("A certificate you upload",
+     Save). Every name (the console, sign-in, the app) then served it, and
+     each verified with the test CA alone;
+   - refused with the reason, nothing changed (the generation, the record,
+     the certificates): a key that isn't the certificate's ("don't load as a
+     pair: tls: private key does not match public key"), an expired one
+     ("ends 2025-12-01T00:00:00Z; it must be valid for at least 7 more
+     days"), and, while the upload is served, one for `other.test` ("it
+     doesn't name t034.test or *.t034.test; it must name both …") and one for
+     `*.t034.test` alone ("it doesn't name t034.test");
+   - an upload that nothing serves yet is kept without the domain check (so
+     a domain and its certificate can be changed together), and switching
+     to one that doesn't cover the domain is refused with the same reason.
+     (The test first expected a refusal at upload while the internal CA
+     served; that was the test's error, as `HTTPSSettings.Import` documents.)
+
+4. **The wizard checks before it applies: PASS.** Through the API
+   (`t018-check.txt`) and on the page (`t018-01-check-norecord`,
+   `t018-02-check-token`, `t018-03-check-directory`; Settings › Domain and
+   certificates shares the wizard's form, `HTTPSForm.tsx`):
+   - a name that doesn't resolve (`t018-norecord.test`): each of the three
+     names (the console, sign-in, a sample app name) "doesn't resolve. Make
+     the record (below); …DNS-rebinding protection…";
+   - a name that resolves elsewhere (`t034.test` is 127.0.0.1 on the
+     desktop): "resolves to 127.0.0.1, which isn't an address of the primary
+     Node (…): change the record to one of them";
+   - a wrong DNS token: a made-up token of a Cloudflare token's shape, which
+     Cloudflare's own API refuses: "Cloudflare refused the token while
+     looking for the zone t034.test (…): Cloudflare answered HTTP 403: 9109
+     Invalid access token". RFC2136's credentials can't be checked before
+     issuing, and the check says so (Unknown: "a wrong one shows as a
+     challenge that stays pending"), as plan decision 2 expects;
+   - an ACME directory that can't be reached (`https://acme.t018.invalid/…`):
+     "the directory didn't answer in time".
+
+   The setting's generation (21), spec and certificates were the same after
+   every check, and the walk's Cancel saved nothing. Two answers are the test
+   bed's, not faults: Let's Encrypt staging's directory "isn't trusted here",
+   because the bed's `SERENDIP_ACME_CA_FILE` (test only) makes the check trust
+   Pebble's CA alone, as cert-manager's CA bundle on the Issuer does then;
+   and CAA "can't be looked up on this machine" because `serendipd` runs on
+   Windows here, which has no `/etc/resolv.conf` (it ships for Linux only).
+
+5. **Sign-in over HTTPS:** T019 (the L480); on kind, T012 (`t012-*`).
+
+6. **Apps over HTTPS: PASS** (`t018-apps.txt`). The Component `hello`
+   (nginx, port 80 exposed, deployed by `prep-app`): its reported URL is
+   `https://env-ce28d6d462-openchoreo-control-plane.t034.test/cmp-5b6e3ffb07-http`,
+   which answered 200 on 443 with the wildcard from Pebble (verified with
+   Pebble's root alone); `http://` on port 80 answered 301 to that URL.
+
+7. **Renewal:** on the internal CA **PASS** (`t018-renew.txt`, T018
+   `shortlife`): both certificates were given a one-hour life (`duration: 1h`,
+   `renewBefore: 58m`, under a field manager of the test's own, which the
+   provider's apply leaves alone) and one issuance was forced, so cert-manager
+   renewed each every two minutes on its own. Three renewals of each, the
+   seconds until each name served the new leaf:
+
+   | Renewal | `identity.t034.test` | the app's name | `t034.test` (the console) |
+   |---|---|---|---|
+   | 1 | 0.8 | 1.0 | 20.6 |
+   | 2 | 0.6 | 0.8 | 19.1 |
+   | 3 | 0.6 | 0.8 | 19.2 |
+
+   The gateway takes a renewed Secret at once; `serendipd` re-reads the
+   console's every 30 s (plan decision 11 says within a minute). A console
+   session over TLS (the `__Host-` cookie) and a bearer token worked after
+   every renewal; `serendipd`'s PID, the gateway's proxy and sign-in's pods
+   (start times, restart counts) were the same after. Then the test's fields
+   were removed and one more issuance forced: 90-day leaves again. Note: a
+   change of `duration` alone doesn't re-issue (cert-manager only moves the
+   renewal time), hence the forced issuance. On ACME **PASS** too: a forced
+   renewal of each (`Issuing` set as `cmctl renew` does) was issued by
+   Pebble through DNS-01 and served in 17.1 s (the console), 0.5 s (sign-in)
+   and 0.8 s (the app), with no restart. (A first run counted no wildcard
+   renewal: Pebble issued it before the test took its baseline. The test
+   now takes the baseline before forcing and requires a renewal of each.)
+
+8. **Status and alerts: PASS.**
+   - **Every interface shows names, issuer, dates and conditions**
+     (`t018-status.txt`): `GET /v1/platform/certificates`, `serendip
+     certificates list`, MCP's `certificates_list` (through `serendip mcp`,
+     once the CLI trusted the served root again), and the console's table
+     (`t018-11-certificates`, the issuer under "From": `CN=Pebble
+     Intermediate CA …` on ACME).
+   - **A failed renewal** (`t018-failrenew.txt`): with the RFC2136 key
+     replaced by a wrong one, a forced renewal's DNS challenge failed ("DNS
+     update failed: dns: bad authentication"); after 10 minutes the
+     wildcard showed `RenewalFailed` (ChallengeFailing): "issuing since …,
+     and the DNS challenge fails: DNS update failed: dns: bad
+     authentication; it's retried, and finishes once that's fixed". The
+     event `CertificateRenewalFailed` was logged, the alert rule
+     `t018-certificates` (`certificateHealth`) fired, and the webhook
+     channel received it. With the right key again, the renewal finished
+     (732 s later: cert-manager backs off retrying a failing challenge,
+     RP-330) and the alert resolved.
+   - **Near expiry** (`t018-imported.txt`): the 10-day upload showed
+     `Expiring` (an upload isn't renewed, so its renewal is always due) and
+     the alert fired for it.
+   - The bed needed three repairs on the way, none Serendip's: Pebble reuses
+     a valid authorization for half its orders, so a renewal could skip
+     DNS-01 entirely (`PEBBLE_AUTHZREUSE=0` set on the bed); its restart
+     dropped cert-manager's ACME account (the order failed with "Key ID
+     (kid) in JWS header missing expected URL prefix", which Serendip
+     reported as `RenewalFailed` IssuerRefused; the account key was removed
+     so cert-manager registered again); and the test's forced renewal left
+     out the generation that `cmctl renew` stamps on the `Issuing`
+     condition, which the provider rightly ignores.
+
+   Found and fixed in T018: a served certificate's status had no issuer, so
+   the API, CLI, MCP and console couldn't say which CA signed it (Let's
+   Encrypt's staging and production would have looked alike in T019). The
+   provider now reports the leaf's issuer (`CertificateObservation.Issuer`,
+   `CertificateStatus.issuer`), and the console's certificates table shows
+   it under "From".
+
+9. **The agent channel over TLS:** T020 (Google Cloud).
+
+10. **Agents joined before move over:** T019 (the L480).
+
+11. **An old install isn't changed by the upgrade: PASS**
+    (`testdata/t018-upgrade.py`, `t018-upgrade-*.txt`). A new kind cluster,
+    `serendip-t034u` (the bed stopped meanwhile, for memory), on the same
+    ports. `main`'s `serendipd` (`c0478da`, before this spec) installed it on
+    a new store, set up through the API (210 s), and the same app was
+    deployed (`hello`, its URL `http://env-…localhost:30080/cmp-…-http`).
+    What it served was recorded (`t018-upgrade-before.txt`): the gateway's
+    listeners, every route, the certificates and issuers, the console on
+    `http://localhost:8098` and where its sign-in sends a browser, sign-in's
+    discovery, the app's URL and answer. Then `main`'s `serendipd` stopped
+    and this branch's started on the same store and environment: nothing
+    differed (`t018-upgrade-after.txt`, "none"), the HTTPS setting was the
+    default (`localhost`, generation 0, every condition `HTTPSOff`), and no
+    TLS listener opened. Then, with `SERENDIP_TLS_ADDR` as the bed has it,
+    `PUT /v1/platform/https` (t034.test, the internal CA) made it what the
+    wizard made the bed: the same listeners, routes (the app's, sign-in's,
+    the redirect, the console's passthrough), certificates, issuers,
+    sign-in issuer and endpoints, and redirect URIs, compared field by field
+    with names that differ per install as placeholders
+    (`t018-upgrade-domain.txt`, "none"). The console signed in over https,
+    the app answered over https (200), and http redirected (301). The
+    setting was Ready 24.6 s after the change and the app's reported URL
+    followed at 24.7 s; on the first try (the run made the change twice,
+    the second from `localhost` again) the URL still showed `http://` at
+    30 s and the new name by 48 s, so the comparison now waits for it.
+
+12. **Changing the domain: PASS** (`t018-domain.txt`). Through the API:
+    `t034.test` → `192-168-56-1.sslip.io` (the address name, resolved by
+    public DNS to the desktop's VirtualBox host-only address, where
+    `t018-forward.py` relayed 80 and 443 to the gateway) → `t034.test`, the
+    second being the criterion's direction. Each way: the check passed first
+    (all three names resolve to one of this machine's addresses); the
+    change's answer listed what clients must update (six items, the CLI's
+    line with `--ca-sha256 b548fdb4…`); both certificates named the new
+    domain; sign-in's issuer was `https://identity.<new>`; the app answered
+    at `https://env-…<new>/…` 28.7 s after the change (it doesn't answer at
+    either name in between), when the setting was Ready too; a token from
+    before was refused (401) and a new sign-in worked; the console session
+    from before had ended. Found and fixed in T018: nothing listed what clients must update after a change (the form
+    only warned that everyone signs in again). `PUT /v1/platform/https` now
+    answers `clientUpdates` (`core/reconcile/https_clients.go`, `ClientUpdates`), computed from the
+    setting before and after: sign-in, browsers and devices (the address and
+    the CA to trust), the CLI's `serendip login` line (with `--ca-sha256` on
+    the internal CA, `--reset-trust` when the root changes), MCP, apps, and
+    agents (nothing: the channel is named by its address and keeps the
+    internal CA). The CLI and MCP show it in the change's answer; the
+    console lists it after a save ("What clients must update").
+
+13. **Loopback recovery: PASS** (`t018-recovery.txt`). The served upload's
+    Secret was replaced by hand, first with an expired pair, then with one
+    for `other.test`. Expired: `t034.test` and `identity.t034.test` served it
+    and failed verification ("certificate has expired"). Another name: the
+    gateway served it for `identity.t034.test` ("Hostname mismatch"), while
+    `serendipd` refused to load it for the console ("doesn't name
+    t034.test") and kept the pair it had. Both times
+    `http://127.0.0.1:8098/` answered (a 307 to `http://localhost:8098/`, the
+    console's loopback origin), which served the console's page, and the API
+    answered there with a token. From another machine (the L480, over
+    Tailscale) both 8098 and 8443 timed out: they listen on 127.0.0.1 only
+    (netstat). The fix went through the loopback: the internal CA again,
+    verified.
+
+14. **Backup and restore: PASS** (T017, `t017-live.txt`).
+
+15. **The CLI trusts by fingerprint:** first half **PASS**
+    (`t018-cli.txt`): `serendip login --server https://t034.test` showed the
+    internal CA's root (`CN=Serendip internal CA`, SHA-256
+    `b548fdb4…14656387`) once, asked, and kept it in `trusted-roots.json`
+    for `t034.test`; a command afterwards and a second sign-in asked nothing.
+    No flag turns verification off (`--insecure` is plain http to another
+    machine, and says so), and the CLI's code has no `InsecureSkipVerify`
+    outside the test that forbids it. Second half **PASS** on ACME
+    (`t018-cli.txt`): once the console served Pebble's certificate,
+    `serendip https show` stopped: "t034.test's certificate (issued by
+    "CN=Pebble Intermediate CA …") isn't from the root this CLI trusts for
+    https://t034.test, SHA-256 b548fdb4…". Then, as the change's
+    `clientUpdates` said, `serendip login --reset-trust` forgot the old
+    root and stopped, because the server shows no root of its own to offer
+    for a CA other than the internal one: "isn't signed by a root this
+    machine trusts, and the server doesn't name its root … Install the CA
+    that signed it in this machine's trust store". That is the design
+    (a public CA verifies as usual, so only a test or staging CA needs it);
+    the clientUpdates' CLI line now says so for ACME and uploads. (The run
+    log's FAIL at 01:34:57 is the test's first expectation, which was
+    wrong; `acme-cli` checks what the CLI does.)
+
+16. **Interfaces and audit: PASS** (`t018-audit.txt`, `t018-remove.txt`).
+    Changes went through each interface: the API (the domain, the source,
+    uploads, the removal with its Approval, 204), the CLI (`https set` to
+    ACME), MCP (`certificate_import`) and the console (the switch to the
+    upload); the CLI and MCP reach every route through the same catalogue
+    (their parity tests), so each change is open to each. A Reader at `/`
+    (`t018-reader`, an API key) read the setting and the certificates (200)
+    and was refused every change, each 403 naming the missing action
+    (`serendip/platform/https/write`, `…/https/check/action`,
+    `serendip/platform/certificates/write`, `…/certificates/delete`); a
+    Contributor at `/` is in `TestSpec034_*`. Every change has an audit row
+    with actor, diff and interface, and no secret (the TSIG key, tokens, the
+    password, a key's text) is in an audit row or `serendipd`'s log. Found
+    and fixed in T018: the console's changes were recorded as `http`, like
+    any API call; the console's session cookie now marks its requests
+    `console` (authoritative, set from the credential; the CLI and MCP stay
+    `cli (declared)`, `mcp (declared)`).
+
+17. **Honest reporting:** T019, T020.
+
+18. **Footprint:** T019 (the L480).

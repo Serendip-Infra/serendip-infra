@@ -1,0 +1,40 @@
+# ---- PUT /v1/platform/https: t034.test with the internal CA (the answer's clientUpdates) (2026-12-26 03:16:46)
+[
+ {
+  "client": "signIn",
+  "action": "Everyone signs in again, once: sign-in moves to https://identity.t034.test, and tokens issued before stop working."
+ },
+ {
+  "client": "browsers",
+  "action": "The console is at https://t034.test/: update bookmarks. Each device trusts the internal CA (SHA-256 01ea40da474309e3c13e82758706c6f01cf0b53e0ded5d1cb74112b7fb499749) once: download it from Settings \u203a Domain and certificates, or GET /v1/platform/https/ca."
+ },
+ {
+  "client": "cli",
+  "action": "On each machine with the CLI: serendip login --server https://t034.test --ca-sha256 01ea40da474309e3c13e82758706c6f01cf0b53e0ded5d1cb74112b7fb499749"
+ },
+ {
+  "client": "mcp",
+  "action": "Assistants that run serendip mcp follow the CLI's sign-in; one that reaches /mcp itself moves to https://t034.test/mcp and signs in again."
+ },
+ {
+  "client": "apps",
+  "action": "Apps answer at https://{environment}-{organization}.t034.test (under *.t034.test), and plain http redirects there: update links and the clients that call them by name."
+ },
+ {
+  "client": "agents",
+  "action": "Nothing: agents reach serendipd at its agent address, not the domain, and the channel keeps the internal CA."
+ }
+]
+
+# ---- timings from the change (2026-12-26 03:17:11)
+{
+ "setting Ready (s)": 24.6,
+ "the app's reported URL on the new name (s)": 24.7
+}
+
+# ---- the upgraded install on t034.test (through the API) against the bed (through the wizard): the differences (2026-12-26 03:17:16)
+none
+
+# ---- the app: https://env-6257a5bda2-openchoreo-control-plane.t034.test/cmp-f5ecc60504-http -> 200; http -> 301 https://env-6257a5bda2-openchoreo-control-plane.t034.test/cmp-f5ecc60504-http (2026-12-26 03:17:16)
+
+

@@ -297,7 +297,7 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 				fmt.Fprintln(stdout, "(body with the Secret's value, hidden; add --show-value to print it)")
 			} else if hidesBody(op) && !g.showValue {
 				fmt.Fprintln(stdout, "(body with the password or the recovery kit, hidden; add --show-value to print it)")
-			} else if json.Indent(&pretty, req.Body, "", "  ") == nil {
+			} else if indentJSON(&pretty, req.Body) == nil {
 				fmt.Fprintln(stdout, pretty.String())
 			}
 		}
@@ -447,7 +447,7 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		}
 	case g.json:
 		var pretty bytes.Buffer
-		if json.Indent(&pretty, body, "", "  ") == nil {
+		if indentJSON(&pretty, body) == nil {
 			fmt.Fprintln(stdout, pretty.String())
 		} else {
 			stdout.Write(append(body, '\n'))
@@ -597,12 +597,43 @@ func printHuman(body []byte, out io.Writer) {
 		return
 	}
 	var pretty bytes.Buffer
-	if json.Indent(&pretty, body, "", "  ") == nil {
+	if indentJSON(&pretty, body) == nil {
 		fmt.Fprintln(out, pretty.String())
 		return
 	}
 	out.Write(append(body, '\n'))
 }
+
+// indentJSON is json.Indent, then the escapes Go's encoder writes for <, >
+// and & (\u003c, \u003e, \u0026) shown as the characters: a person reads
+// "<set>", not "\u003cset\u003e". The JSON means the same; any other escape,
+// an escaped backslash included, is left as it is. dst is untouched when src
+// isn't JSON.
+func indentJSON(dst *bytes.Buffer, src []byte) error {
+	var b bytes.Buffer
+	if err := json.Indent(&b, src, "", "  "); err != nil {
+		return err
+	}
+	in := b.Bytes()
+	for i := 0; i < len(in); i++ {
+		if in[i] != '\\' || i+1 >= len(in) {
+			dst.WriteByte(in[i])
+			continue
+		}
+		if in[i+1] == 'u' && i+6 <= len(in) {
+			if c, ok := htmlEscapes[strings.ToLower(string(in[i+2:i+6]))]; ok {
+				dst.WriteByte(c)
+				i += 5
+				continue
+			}
+		}
+		dst.Write(in[i : i+2])
+		i++
+	}
+	return nil
+}
+
+var htmlEscapes = map[string]byte{"003c": '<', "003e": '>', "0026": '&'}
 
 // packageRow is a package as GET /v1/packages answers it.
 type packageRow struct {

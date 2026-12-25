@@ -79,7 +79,7 @@ func (f *fakeCerts) CACertificate(context.Context) ([]byte, error) { return nil,
 // serve marks name as issued and served until notAfter.
 func (f *fakeCerts) serve(name, sha string, notAfter time.Time) {
 	nb, rt := notAfter.Add(-90*24*time.Hour), notAfter.Add(-30*24*time.Hour)
-	f.obs[name] = reconcile.CertificateObservation{Found: true, SHA256: sha, Ready: true, ReadyReason: "Ready",
+	f.obs[name] = reconcile.CertificateObservation{Found: true, SHA256: sha, Issuer: "CN=Test CA", Ready: true, ReadyReason: "Ready",
 		DNSNames: f.applied[name].DNSNames, IPAddresses: f.applied[name].IPAddresses, NotBefore: &nb, NotAfter: &notAfter, RenewalTime: &rt}
 }
 
@@ -245,7 +245,7 @@ func (w *httpsWorld) certCond(name, typ string) resource.Condition {
 
 func (w *httpsWorld) put(spec resource.HTTPSSpec, creds map[string][]byte) {
 	w.t.Helper()
-	if _, err := w.settings.Put(audit.WithActor(context.Background(), "person:admin"), reconcile.HTTPSChange{Spec: spec, Credentials: creds}); err != nil {
+	if _, _, err := w.settings.Put(audit.WithActor(context.Background(), "person:admin"), reconcile.HTTPSChange{Spec: spec, Credentials: creds}); err != nil {
 		w.t.Fatal(err)
 	}
 }
@@ -367,8 +367,9 @@ func TestHTTPSReconciler_TurnOn(t *testing.T) {
 	wantStatus(t, w.cond(resource.HTTPSReady), resource.ConditionTrue, "Ready")
 	wantStatus(t, w.cond(resource.HTTPSPublicDNSName), resource.ConditionTrue, reconcile.ReasonHTTPSAddressName)
 	wantStatus(t, w.cond(resource.HTTPSSingleNodeEndpoints), resource.ConditionFalse, reconcile.ReasonHTTPSOneNode)
-	if len(s.Status.Certificates) != 2 || s.Status.Certificates[0].Source != resource.CertificateInternalCA {
-		t.Errorf("certificates = %+v", s.Status.Certificates)
+	if len(s.Status.Certificates) != 2 || s.Status.Certificates[0].Source != resource.CertificateInternalCA ||
+		s.Status.Certificates[0].Issuer != "CN=Test CA" {
+		t.Errorf("certificates = %+v, want the internal CA's, with the leaf's issuer", s.Status.Certificates)
 	}
 
 	// A second pass with nothing changed applies nothing and writes no
@@ -975,7 +976,7 @@ func TestHTTPSSettings_OnChange(t *testing.T) {
 	n := 0
 	settings.OnChange(func() { n++ })
 	ctx := audit.WithActor(context.Background(), "person:admin")
-	if _, err := settings.Put(ctx, reconcile.HTTPSChange{Spec: addressNameSpec()}); err != nil {
+	if _, _, err := settings.Put(ctx, reconcile.HTTPSChange{Spec: addressNameSpec()}); err != nil {
 		t.Fatal(err)
 	}
 	certPEM, keyPEM := selfSigned(t, 90, testDomain, "*."+testDomain)
@@ -987,7 +988,7 @@ func TestHTTPSSettings_OnChange(t *testing.T) {
 		t.Errorf("OnChange ran %d times, want 3", n)
 	}
 	// A refused change wakes nothing.
-	if _, err := settings.Put(ctx, reconcile.HTTPSChange{Spec: addressNameSpec(), Generation: gen(99)}); err == nil {
+	if _, _, err := settings.Put(ctx, reconcile.HTTPSChange{Spec: addressNameSpec(), Generation: gen(99)}); err == nil {
 		t.Fatal("a stale generation was taken")
 	}
 	if n != 3 {
@@ -1000,7 +1001,7 @@ func TestHTTPSSettings_OnChange(t *testing.T) {
 func TestHTTPSSettings_RemoveOrphans(t *testing.T) {
 	settings, m, _ := newSettings(t)
 	ctx := audit.WithActor(context.Background(), "person:admin")
-	if _, err := settings.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}}); err != nil {
+	if _, _, err := settings.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("t")}}); err != nil {
 		t.Fatal(err)
 	}
 	certPEM, keyPEM := selfSigned(t, 90, "lab.example.com", "*.lab.example.com")
@@ -1014,7 +1015,7 @@ func TestHTTPSSettings_RemoveOrphans(t *testing.T) {
 		t.Errorf("removed %v while both are in use", m.removed)
 	}
 	// Staged material isn't removed even when nothing uses it yet.
-	if _, err := settings.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}}); err != nil {
+	if _, _, err := settings.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}}); err != nil {
 		t.Fatal(err)
 	}
 	settings.Stage(reconcile.StagedMaterial{DNSCredentials: map[string][]byte{"apiToken": []byte("t")}})

@@ -1,0 +1,90 @@
+# ---- the uploaded pair broken by hand in its Secret serendip-imported (2026-12-26 02:55:27)
+[
+ {
+  "broken": "expired",
+  "served": {
+   "t034.test": {
+    "broken pair": true,
+    "verified": false,
+    "why": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1032)",
+    "cert": "subject=CN=t034.test | issuer=CN=T018 test CA | notBefore=Nov  1 00:00:00 2025 GMT | notAfter=Dec  1 00:00:00 2025 GMT | DNS:t034.test, DNS:*.t034.test"
+   },
+   "identity.t034.test": {
+    "broken pair": true,
+    "verified": false,
+    "why": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1032)",
+    "cert": "subject=CN=t034.test | issuer=CN=T018 test CA | notBefore=Nov  1 00:00:00 2025 GMT | notAfter=Dec  1 00:00:00 2025 GMT | DNS:t034.test, DNS:*.t034.test"
+   }
+  },
+  "http://127.0.0.1:8098/": 307,
+  "http://localhost:8098/": [
+   200,
+   "console page"
+  ],
+  "GET http://localhost:8098/v1/platform/https": 200,
+  "serendipd's log": [
+   "the console's key pair reads again",
+   "CertificateRenewed: certificate serendip-imported: a new certificate is served, until 2025-12-01T00:00:00Z",
+   "CertificateExpired: certificate serendip-imported: ended 2025-12-01T00:00:00Z",
+   "https: not ready (CertificatesReady): serendip-imported: the served key pair (sha256 e2592403628e7381) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again"
+  ]
+ },
+ {
+  "broken": "another name",
+  "served": {
+   "t034.test": {
+    "broken pair": false,
+    "verified": false,
+    "why": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1032)",
+    "cert": "subject=CN=t034.test | issuer=CN=T018 test CA | notBefore=Nov  1 00:00:00 2025 GMT | notAfter=Dec  1 00:00:00 2025 GMT | DNS:t034.test, DNS:*.t034.test"
+   },
+   "identity.t034.test": {
+    "broken pair": true,
+    "verified": false,
+    "why": "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'identity.t034.test'. (_ssl.c:1032)",
+    "cert": "subject=CN=other.test | issuer=CN=T018 test CA | notBefore=Dec 25 21:19:35 2026 GMT | notAfter=Feb 23 21:19:35 2027 GMT | DNS:other.test, DNS:*.other.test"
+   }
+  },
+  "http://127.0.0.1:8098/": 307,
+  "http://localhost:8098/": [
+   200,
+   "console page"
+  ],
+  "GET http://localhost:8098/v1/platform/https": 200,
+  "serendipd's log": [
+   "the console's key pair wasn't read again (the one served, sha256 e2592403628e7381, stays): the console's certificate (Secret serendip-system/serendip-imported) doesn't name t034.test",
+   "https: not ready (CertificatesReady): serendip-imported: the served key pair (sha256 e4fc626a45a6defe) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again"
+  ]
+ }
+]
+
+# ---- listeners on 8098 and 8443 (netstat) (2026-12-26 02:55:27)
+TCP    127.0.0.1:8098         0.0.0.0:0              LISTENING       14876
+TCP    127.0.0.1:8443         0.0.0.0:0              LISTENING       14876
+
+# ---- from another machine (the L480, over Tailscale) to this machine's 8098 and 8443 (2026-12-26 02:55:38)
+000 exit 28
+000 exit 28
+curl: (28) Connection timed out after 5002 milliseconds
+curl: (28) Connection timed out after 5002 milliseconds
+
+# ---- fixed through http://127.0.0.1:8098: the internal CA again (3 s) (2026-12-26 02:55:42)
+{
+ "served": {
+  "sha256": "34f3b8772805cb8ae81b7dbd1dd8f65bc7134ba44e79c2a393283971a5fc143d",
+  "cert": "subject= | issuer=CN=Serendip internal CA | notBefore=Dec 25 21:25:39 2026 GMT | notAfter=Mar 25 21:25:39 2027 GMT | DNS:t034.test",
+  "verified": true,
+  "why": ""
+ },
+ "conditions": {
+  "Ready": "True Ready",
+  "CertificatesReady": "True Applied",
+  "ConsoleListening": "True Applied",
+  "GatewayReady": "True Applied",
+  "AppsReady": "True Applied",
+  "IdentityReady": "True Applied",
+  "SingleNodeEndpoints": "False OneNode",
+  "PublicDNSName": "False OwnName"
+ }
+}
+

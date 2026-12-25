@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -1000,5 +1001,28 @@ func TestBuildsCommands(t *testing.T) {
 	// The builds of a Component that doesn't exist: not found.
 	if r := w.cli(ops, "", "builds", "list", "no-such-component"); r.code != exitNotFound {
 		t.Errorf("list: %d %q %s", r.code, r.stdout, r.stderr)
+	}
+}
+
+// The server's HTML escapes read as the characters; the JSON means the same.
+func TestIndentJSONShowsAngleBrackets(t *testing.T) {
+	in := []byte(`{"credential":"\u003cset\u003e","literal":"a\\u003cb","and":"x \u0026 y","quote":"say \"hi\"","tail":"\\"}`)
+	var out bytes.Buffer
+	if err := indentJSON(&out, in); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{`"<set>"`, `"a\\u003cb"`, `"x & y"`, `"say \"hi\""`, `"tail": "\\"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
+	}
+	var a, b map[string]any
+	if json.Unmarshal(in, &a) != nil || json.Unmarshal(out.Bytes(), &b) != nil || !reflect.DeepEqual(a, b) {
+		t.Errorf("the JSON changed meaning:\n%v\n%v", a, b)
+	}
+	out.Reset()
+	if indentJSON(&out, []byte("not json")) == nil || out.Len() != 0 {
+		t.Errorf("not JSON: %q", out.String())
 	}
 }

@@ -1,0 +1,597 @@
+# ---- serendip https set --spec @acme.json (as signed in, over https://t034.test; exit 6) (2026-12-26 01:16:03)
+serendip: already exists: https: write the DNS credentials: the cluster already has a Secret named serendip-acme-dns: Serendip didn't store it, so it's left as it is: remove it, then send the change again
+
+# ---- T003's hand-made Secret removed (kubectl delete secret serendip-acme-dns); the same change again (2026-12-26 01:16:03)
+
+
+# ---- serendip https set --spec @acme.json, again (exit 0) (2026-12-26 01:16:03)
+{
+  "spec": {
+    "domainSource": "ownDomain",
+    "domain": "t034.test",
+    "certificateSource": "acme",
+    "acme": {
+      "directory": "https://pebble:14000/dir",
+      "email": "t018@t034.test",
+      "dns": {
+        "provider": "rfc2136",
+        "settings": {
+          "nameserver": "10.96.201.39:53",
+          "tsigAlgorithm": "HMACSHA256",
+          "tsigKeyName": "t034-key"
+        },
+        "credentials": {
+          "tsigSecret": "\u003cset\u003e"
+        }
+      }
+    }
+  },
+  "generation": 22,
+  "updatedBy": "person:admin",
+  "updatedAt": "2026-12-25T19:46:03.3663773Z",
+  "status": {
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "reason": "Ready",
+        "message": "https://t034.test/ is served",
+        "lastTransitionTime": "2026-12-25T19:44:49.9120845Z"
+      },
+      {
+        "type": "CertificatesReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "the certificates for t034.test and *.t034.test are issued",
+        "lastTransitionTime": "2026-12-25T16:39:53.174168Z"
+      },
+      {
+        "type": "ConsoleListening",
+        "status": "True",
+        "reason": "Applied",
+        "message": "the console listens over TLS for t034.test",
+        "lastTransitionTime": "2026-12-25T16:39:53.174168Z"
+      },
+      {
+        "type": "GatewayReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "the gateway serves https on 443 and redirects 80",
+        "lastTransitionTime": "2026-12-25T19:44:34.0341586Z"
+      },
+      {
+        "type": "AppsReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "apps are served over https under t034.test",
+        "lastTransitionTime": "2026-12-25T19:44:49.9120845Z"
+      },
+      {
+        "type": "IdentityReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "sign-in is at https://identity.t034.test",
+        "lastTransitionTime": "2026-12-25T19:44:49.9120845Z"
+      },
+      {
+        "type": "SingleNodeEndpoints",
+        "status": "False",
+        "reason": "OneNode",
+        "message": "one Node runs",
+        "lastTransitionTime": "2026-12-24T12:38:42.6846438Z"
+      },
+      {
+        "type": "PublicDNSName",
+        "status": "False",
+        "reason": "OwnName",
+        "message": "t034.test is a name the operator controls",
+        "lastTransitionTime": "2026-12-24T12:38:42.6846438Z"
+      }
+    ],
+    "observedGeneration": 21,
+    "certificates": [
+      {
+        "name": "serendip-wildcard",
+        "dnsNames": [
+          "*.t034.test"
+        ],
+        "source": "internalCA",
+        "sha256": "fd861f8a0ec56c68df5b1d4ee5ec0a74e9b4b763c5be18394ef0205a6f218190",
+        "issuer": "CN=Serendip internal CA",
+        "notBefore": "2026-12-25T19:37:09Z",
+        "notAfter": "2027-03-25T19:37:09Z",
+        "renewalTime": "2027-02-23T19:37:09Z",
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "Served",
+            "message": "served",
+            "lastTransitionTime": "2026-12-25T15:49:09.3146857Z"
+          },
+          {
+            "type": "Renewing",
+            "status": "False",
+            "reason": "NotIssuing",
+            "message": "not issuing",
+            "lastTransitionTime": "2026-12-25T15:49:09.3146857Z"
+          },
+          {
+            "type": "RenewalFailed",
+            "status": "False",
+            "reason": "NotFailing",
+            "message": "no failure",
+            "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+          },
+          {
+            "type": "Expired",
+            "status": "False",
+            "reason": "InDate",
+            "message": "in date",
+            "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+          },
+          {
+            "type": "Expiring",
+            "status": "False",
+            "reason": "InDate",
+            "message": "not near its end",
+            "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+          }
+        ]
+      },
+      {
+        "name": "serendip-console",
+        "dnsNames": [
+          "t034.test"
+        ],
+        "source": "internalCA",
+        "sha256": "9c7d826b9f47e8c9eca2cb04ba48df8d2c5552be014753ab8a62db3465b3482a",
+        "issuer": "CN=Serendip internal CA",
+        "notBefore": "2026-12-25T19:37:09Z",
+        "notAfter": "2027-03-25T19:37:09Z",
+        "renewalTime": "2027-02-23T19:37:09Z",
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "Served",
+            "message": "served",
+            "lastTransitionTime": "2026-12-25T15:49:09.3146857Z"
+          },
+          {
+            "type": "Renewing",
+            "status": "False",
+            "reason": "NotIssuing",
+            "message": "not issuing",
+            "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+          },
+          {
+            "type": "RenewalFailed",
+            "status": "False",
+            "reason": "NotFailing",
+            "message": "no failure",
+            "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+          },
+          {
+            "type": "Expired",
+            "status": "False",
+            "reason": "InDate",
+            "message": "in date",
+            "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+          },
+          {
+            "type": "Expiring",
+            "status": "False",
+            "reason": "InDate",
+            "message": "not near its end",
+            "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+          }
+        ]
+      }
+    ],
+    "issuer": "https://identity.t034.test"
+  },
+  "options": {
+    "combinations": {
+      "addressName": [
+        "internalCA"
+      ],
+      "localhost": [
+        ""
+      ],
+      "ownDomain": [
+        "internalCA",
+        "acme",
+        "imported"
+      ]
+    },
+    "dnsProviders": [
+      {
+        "name": "cloudflare",
+        "title": "Cloudflare",
+        "tested": true,
+        "fields": [
+          {
+            "name": "apiToken",
+            "secret": true,
+            "required": true,
+            "description": "An API token with Zone - DNS - Edit and Zone - Zone - Read on the zone that holds the domain, and no other zone"
+          }
+        ]
+      },
+      {
+        "name": "route53",
+        "title": "Amazon Route 53",
+        "tested": false,
+        "fields": [
+          {
+            "name": "region",
+            "description": "The AWS region, such as us-east-1"
+          },
+          {
+            "name": "hostedZoneID",
+            "description": "The hosted zone's ID; found from the domain when empty"
+          },
+          {
+            "name": "role",
+            "description": "An IAM role's ARN to assume, if the keys are for another account"
+          },
+          {
+            "name": "accessKeyID",
+            "secret": true,
+            "required": true,
+            "description": "An access key ID allowed to change records in the hosted zone"
+          },
+          {
+            "name": "secretAccessKey",
+            "secret": true,
+            "required": true,
+            "description": "The access key's secret"
+          }
+        ]
+      },
+      {
+        "name": "cloudDNS",
+        "title": "Google Cloud DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "project",
+            "required": true,
+            "description": "The Google Cloud project that holds the zone"
+          },
+          {
+            "name": "hostedZoneName",
+            "description": "The managed zone's name; found from the domain when empty"
+          },
+          {
+            "name": "serviceAccountKey",
+            "secret": true,
+            "required": true,
+            "description": "A service account's JSON key with the DNS Administrator role"
+          }
+        ]
+      },
+      {
+        "name": "azureDNS",
+        "title": "Azure DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "subscriptionID",
+            "required": true,
+            "description": "The subscription that holds the zone"
+          },
+          {
+            "name": "resourceGroupName",
+            "required": true,
+            "description": "The zone's resource group"
+          },
+          {
+            "name": "tenantID",
+            "required": true,
+            "description": "The service principal's tenant"
+          },
+          {
+            "name": "clientID",
+            "required": true,
+            "description": "The service principal's application (client) ID"
+          },
+          {
+            "name": "hostedZoneName",
+            "description": "The zone's name; found from the domain when empty"
+          },
+          {
+            "name": "environment",
+            "description": "AzurePublicCloud (the default), AzureChinaCloud, AzureGermanCloud or AzureUSGovernmentCloud"
+          },
+          {
+            "name": "clientSecret",
+            "secret": true,
+            "required": true,
+            "description": "The service principal's client secret, with DNS Zone Contributor on the zone"
+          }
+        ]
+      },
+      {
+        "name": "digitalocean",
+        "title": "DigitalOcean",
+        "tested": false,
+        "fields": [
+          {
+            "name": "token",
+            "secret": true,
+            "required": true,
+            "description": "A personal access token with write access to the domain"
+          }
+        ]
+      },
+      {
+        "name": "akamai",
+        "title": "Akamai Edge DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "serviceConsumerDomain",
+            "required": true,
+            "description": "The API client's host, such as akab-….luna.akamaiapis.net"
+          },
+          {
+            "name": "clientToken",
+            "secret": true,
+            "required": true,
+            "description": "The API client's client token"
+          },
+          {
+            "name": "clientSecret",
+            "secret": true,
+            "required": true,
+            "description": "The API client's client secret"
+          },
+          {
+            "name": "accessToken",
+            "secret": true,
+            "required": true,
+            "description": "The API client's access token"
+          }
+        ]
+      },
+      {
+        "name": "rfc2136",
+        "title": "RFC 2136 (BIND and other DNS servers)",
+        "tested": true,
+        "fields": [
+          {
+            "name": "nameserver",
+            "required": true,
+            "description": "The primary DNS server's address and port, such as 192.0.2.53:53"
+          },
+          {
+            "name": "tsigKeyName",
+            "description": "The TSIG key's name, when updates are signed"
+          },
+          {
+            "name": "tsigAlgorithm",
+            "description": "The TSIG algorithm, such as HMACSHA256"
+          },
+          {
+            "name": "protocol",
+            "description": "TCP or UDP (the default)"
+          },
+          {
+            "name": "tsigSecret",
+            "secret": true,
+            "with": "tsigKeyName",
+            "description": "The TSIG key's secret, base64, as in the server's key file"
+          }
+        ]
+      },
+      {
+        "name": "acmeDNS",
+        "title": "ACME-DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "host",
+            "required": true,
+            "description": "The ACME-DNS server's URL"
+          },
+          {
+            "name": "account",
+            "secret": true,
+            "required": true,
+            "description": "The JSON with the accounts registered for the domain"
+          }
+        ]
+      }
+    ],
+    "acmeDirectories": [
+      {
+        "name": "Let's Encrypt",
+        "url": "https://acme-v02.api.letsencrypt.org/directory"
+      },
+      {
+        "name": "Let's Encrypt (staging)",
+        "url": "https://acme-staging-v02.api.letsencrypt.org/directory",
+        "staging": true
+      }
+    ],
+    "addresses": [
+      "2001:db8::1",
+      "192.0.2.10",
+      "192.168.56.1",
+      "192.0.2.11",
+      "172.23.176.1"
+    ],
+    "addressesFrom": "thisMachine",
+    "addressNames": [
+      "192-0-2-10.sslip.io",
+      "192-168-56-1.sslip.io",
+      "192-0-2-11.sslip.io",
+      "172-23-176-1.sslip.io"
+    ],
+    "records": [
+      {
+        "name": "t034.test",
+        "type": "A",
+        "values": [
+          "192.0.2.10",
+          "192.168.56.1",
+          "192.0.2.11",
+          "172.23.176.1"
+        ]
+      },
+      {
+        "name": "t034.test",
+        "type": "AAAA",
+        "values": [
+          "2001:db8::1"
+        ]
+      },
+      {
+        "name": "*.t034.test",
+        "type": "A",
+        "values": [
+          "192.0.2.10",
+          "192.168.56.1",
+          "192.0.2.11",
+          "172.23.176.1"
+        ]
+      },
+      {
+        "name": "*.t034.test",
+        "type": "AAAA",
+        "values": [
+          "2001:db8::1"
+        ]
+      }
+    ]
+  },
+  "clientUpdates": [
+    {
+      "client": "browsers",
+      "action": "Nothing to install when the ACME CA is a public one that systems already trust; a staging or test CA's root must be trusted by hand, if at all."
+    },
+    {
+      "client": "cli",
+      "action": "A CLI that trusted a root for t034.test refuses another: on each such machine, serendip login --server https://t034.test --reset-trust"
+    },
+    {
+      "client": "mcp",
+      "action": "Assistants that run serendip mcp follow the CLI's trust: nothing more once the CLI trusts the new root."
+    },
+    {
+      "client": "agents",
+      "action": "Nothing: agents reach serendipd at its agent address, not the domain, and the channel keeps the internal CA."
+    }
+  ]
+}
+
+# ---- the setting once Ready (139 s after the change) (2026-12-26 01:18:22)
+{
+ "generation": 22,
+ "spec": {
+  "domainSource": "ownDomain",
+  "domain": "t034.test",
+  "certificateSource": "acme",
+  "acme": {
+   "directory": "https://pebble:14000/dir",
+   "email": "t018@t034.test",
+   "dns": {
+    "provider": "rfc2136",
+    "settings": {
+     "nameserver": "10.96.201.39:53",
+     "tsigAlgorithm": "HMACSHA256",
+     "tsigKeyName": "t034-key"
+    },
+    "credentials": {
+     "tsigSecret": "<set>"
+    }
+   }
+  }
+ },
+ "conditions": {
+  "Ready": "True Ready",
+  "CertificatesReady": "True Applied",
+  "ConsoleListening": "True Applied",
+  "GatewayReady": "True Applied",
+  "AppsReady": "True Applied",
+  "IdentityReady": "True Applied",
+  "SingleNodeEndpoints": "False OneNode",
+  "PublicDNSName": "False OwnName"
+ }
+}
+
+# ---- the certificates (2026-12-26 01:19:42)
+[
+ {
+  "name": "serendip-wildcard",
+  "dnsNames": [
+   "*.t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=Pebble Intermediate CA 2989b6",
+  "sha256": "f424feb91ab3be268fb6a3c7d86a4e8a579136c65dbbd1f1f1d9ac837f6bc67d",
+  "notBefore": "2026-12-25T19:47:02Z",
+  "notAfter": "2027-03-25T19:47:01Z",
+  "renewalTime": "2027-02-23T19:47:01Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ },
+ {
+  "name": "serendip-console",
+  "dnsNames": [
+   "t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=Pebble Intermediate CA 2989b6",
+  "sha256": "d6d0756f3fb2acc3884232ed24fea0a1028968510195569183189369bf846a34",
+  "notBefore": "2026-12-25T19:48:02Z",
+  "notAfter": "2026-12-31T19:48:01Z",
+  "renewalTime": "2026-12-29T19:48:01Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ }
+]
+
+# ---- what each name serves, verified with Pebble's root alone (the client holds no other CA) (2026-12-26 01:19:43)
+{
+ "t034.test": {
+  "sha256": "d6d0756f3fb2acc3884232ed24fea0a1028968510195569183189369bf846a34",
+  "cert": "subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 19:48:02 2026 GMT | notAfter=Dec 31 19:48:01 2026 GMT | DNS:t034.test",
+  "verified": true,
+  "why": ""
+ },
+ "identity.t034.test": {
+  "sha256": "f424feb91ab3be268fb6a3c7d86a4e8a579136c65dbbd1f1f1d9ac837f6bc67d",
+  "cert": "subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 19:47:02 2026 GMT | notAfter=Mar 25 19:47:01 2027 GMT | DNS:*.t034.test",
+  "verified": true,
+  "why": ""
+ },
+ "env-ce28d6d462-openchoreo-control-plane.t034.test": {
+  "sha256": "f424feb91ab3be268fb6a3c7d86a4e8a579136c65dbbd1f1f1d9ac837f6bc67d",
+  "cert": "subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 19:47:02 2026 GMT | notAfter=Mar 25 19:47:01 2027 GMT | DNS:*.t034.test",
+  "verified": true,
+  "why": ""
+ }
+}
+
+# ---- again with the final build: the change to ACME over a Secret serendip-acme-dns made by hand (no Serendip label); the setting before and after (2026-12-26 03:19:16)
+{
+ "status": 409,
+ "detail": "https: write the DNS credentials: the cluster already has a Secret serendip-system/serendip-acme-dns: Serendip didn't store it, so it's left as it is: remove it, then send the change again",
+ "unchanged": true
+}
+

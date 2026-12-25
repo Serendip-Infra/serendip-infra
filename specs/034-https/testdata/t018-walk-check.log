@@ -1,0 +1,16 @@
+19:29:27 PASS sign-in is at https://identity.t034.test
+19:29:29 signed in at https://t034.test/settings/domain
+19:29:43 PASS the page reports the console's name doesn't resolve
+19:29:43 PASS t018-01-check-norecord: none of the machine's addresses on the page
+19:29:43 PASS t018-01-check-norecord: no password, token or key on the page
+19:29:46 shot t018-01-check-norecord
+19:29:53 PASS the page reports Cloudflare refusing the token
+19:29:54 PASS t018-02-check-token: none of the machine's addresses on the page
+19:29:54 PASS t018-02-check-token: no password, token or key on the page
+19:29:57 shot t018-02-check-token
+19:30:04 PASS the page reports the directory unreachable
+19:30:04 PASS t018-03-check-directory: none of the machine's addresses on the page
+19:30:04 PASS t018-03-check-directory: no password, token or key on the page
+19:30:08 shot t018-03-check-directory
+19:30:09 PASS nothing was saved (the generation is unchanged)  21 -> 21
+19:30:09 all passed

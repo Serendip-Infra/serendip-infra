@@ -21,6 +21,11 @@ import (
 // mutation that goes through this package.
 const InterfaceName = "http"
 
+// ConsoleInterface is the audit interface of a request made with the
+// console's session cookie. The server sets it from the credential, so it
+// is authoritative, unlike a client's declared interface.
+const ConsoleInterface = "console"
+
 // RequestIDMiddleware assigns a UUIDv7 request ID (reusing core/id, the
 // same generator spec 001 uses for resource IDs) to every request,
 // setting it as a response header and injecting it into the request
@@ -177,7 +182,10 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 				if !ok {
 					return
 				}
-				serve(w, r, next, ctx, p)
+				// Only the console holds a session cookie (spec 016): its
+				// requests are recorded as the console's, whatever a
+				// declared client header says.
+				serve(w, r, next, audit.WithInterface(ctx, ConsoleInterface), p)
 				return
 			}
 			if !hasBearer {

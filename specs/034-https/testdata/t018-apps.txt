@@ -1,0 +1,26 @@
+# ---- the Deployment's endpoints as Serendip reports them (2026-12-26 01:32:41)
+[
+ {
+  "name": "http",
+  "url": "https://env-ce28d6d462-openchoreo-control-plane.t034.test/cmp-5b6e3ffb07-http"
+ }
+]
+
+# ---- https://env-ce28d6d462-openchoreo-control-plane.t034.test: 200, served subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 20:02:33 2026 GMT | notAfter=Mar 25 20:02:32 2027 GMT | DNS:*.t034.test; http://env-ce28d6d462-openchoreo-control-plane.t034.test: 301 Location https://env-ce28d6d462-openchoreo-control-plane.t034.test/cmp-5b6e3ffb07-http (2026-12-26 01:32:42)
+[
+ {
+  "name": "cmp-5b6e3ffb07-http-3f8add35",
+  "parentRefs": [
+   {
+    "group": "gateway.networking.k8s.io",
+    "kind": "Gateway",
+    "name": "serendip-external",
+    "namespace": "kgateway-system"
+   }
+  ],
+  "hostnames": [
+   "env-ce28d6d462-openchoreo-control-plane.t034.test"
+  ]
+ }
+]
+

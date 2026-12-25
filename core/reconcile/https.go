@@ -801,7 +801,7 @@ func publicDNSName(s resource.HTTPSSetting) stepResult {
 // this pass's failure to apply it, shown while it isn't served.
 func certificateStatus(c servedCert, obs CertificateObservation, imported *resource.ImportedCertificate, prev *resource.CertificateStatus, applyErr error, now time.Time) resource.CertificateStatus {
 	st := resource.CertificateStatus{
-		Name: c.name, Source: c.source, SHA256: obs.SHA256,
+		Name: c.name, Source: c.source, SHA256: obs.SHA256, Issuer: obs.Issuer,
 		DNSNames: obs.DNSNames, IPAddresses: obs.IPAddresses,
 		NotBefore: utc(obs.NotBefore), NotAfter: utc(obs.NotAfter), RenewalTime: utc(obs.RenewalTime),
 	}

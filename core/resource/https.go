@@ -202,11 +202,14 @@ type CertificateStatus struct {
 	DNSNames    []string `json:"dnsNames,omitempty"`
 	IPAddresses []string `json:"ipAddresses,omitempty"`
 	// Source is where it came from: a CertificateSource.
-	Source      CertificateSource `json:"source,omitempty"`
-	SHA256      string            `json:"sha256,omitempty"`
-	NotBefore   *time.Time        `json:"notBefore,omitempty"`
-	NotAfter    *time.Time        `json:"notAfter,omitempty"`
-	RenewalTime *time.Time        `json:"renewalTime,omitempty"`
+	Source CertificateSource `json:"source,omitempty"`
+	SHA256 string            `json:"sha256,omitempty"`
+	// Issuer is the served leaf's issuer, a distinguished name: the CA
+	// that signed it (a staging CA says so in its name).
+	Issuer      string     `json:"issuer,omitempty"`
+	NotBefore   *time.Time `json:"notBefore,omitempty"`
+	NotAfter    *time.Time `json:"notAfter,omitempty"`
+	RenewalTime *time.Time `json:"renewalTime,omitempty"`
 	Status
 }
 

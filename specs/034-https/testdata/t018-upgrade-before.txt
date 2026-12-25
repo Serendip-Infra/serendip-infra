@@ -1,0 +1,131 @@
+# ---- what main serves (before the upgrade) (2026-12-26 03:12:29)
+{
+ "/auth/login on http://localhost:8098": {
+  "client_id": [
+   "serendip"
+  ],
+  "redirect_uri": [
+   "http://localhost:8098/auth/callback"
+  ],
+  "status": 302,
+  "to": "http://identity.localhost:30080/oauth2/authorize"
+ },
+ "app": {
+  "endpoints": [
+   {
+    "name": "http",
+    "url": "http://env-<id>-openchoreo-control-plane.localhost:30080/cmp-<id>-http",
+    "visibility": null
+   }
+  ]
+ },
+ "certificates": {
+  "openbao-tls": {
+   "commonName": null,
+   "dnsNames": [
+    "openbao",
+    "openbao.serendip-system",
+    "openbao.serendip-system.svc",
+    "openbao.serendip-system.svc.cluster.local"
+   ],
+   "duration": "8760h",
+   "ipAddresses": [
+    "127.0.0.1"
+   ],
+   "isCA": null,
+   "issuerRef": {
+    "group": "cert-manager.io",
+    "kind": "Issuer",
+    "name": "serendip-internal-ca"
+   },
+   "privateKey": {
+    "algorithm": "ECDSA",
+    "rotationPolicy": "Always",
+    "size": 256
+   },
+   "renewBefore": "720h",
+   "secretName": "openbao-tls"
+  },
+  "serendip-internal-ca": {
+   "commonName": "Serendip internal CA",
+   "dnsNames": null,
+   "duration": "87600h",
+   "ipAddresses": null,
+   "isCA": true,
+   "issuerRef": {
+    "group": "cert-manager.io",
+    "kind": "Issuer",
+    "name": "serendip-selfsigned"
+   },
+   "privateKey": {
+    "algorithm": "ECDSA",
+    "rotationPolicy": "Never",
+    "size": 256
+   },
+   "renewBefore": null,
+   "secretName": "serendip-internal-ca"
+  }
+ },
+ "gateways": {
+  "kgateway-system/serendip-external": [
+   {
+    "hostname": null,
+    "name": "http",
+    "port": 80,
+    "protocol": "HTTP",
+    "tls": null
+   }
+  ]
+ },
+ "http://127.0.0.1:8098/": [
+  307,
+  "http://localhost:8098/"
+ ],
+ "http://localhost:8098/": [
+  200,
+  "the console's page"
+ ],
+ "issuers": {
+  "serendip-internal-ca": [
+   "ca"
+  ],
+  "serendip-selfsigned": [
+   "selfSigned"
+  ]
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-<id>-openchoreo-control-plane.localhost"
+   ],
+   "kind": "HTTPRoute",
+   "name": "dp-openchoreo-co-app-c2603fc34-env-6257a5bd-33b14ace/cmp-<id>-http-767475ef",
+   "parents": [
+    [
+     "kgateway-system",
+     "serendip-external",
+     null
+    ]
+   ]
+  },
+  {
+   "hostnames": [
+    "identity.localhost"
+   ],
+   "kind": "HTTPRoute",
+   "name": "serendip-identity/serendip-identity",
+   "parents": [
+    [
+     "kgateway-system",
+     "serendip-external",
+     null
+    ]
+   ]
+  }
+ ],
+ "serendipd listens on": [
+  "127.0.0.1:8098"
+ ],
+ "the app answers": 200
+}
+

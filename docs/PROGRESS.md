@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-25 (spec 034: T001–T017 done; T018 next)
+Last updated: 2026-12-26 (spec 034: T001–T018 done; T019 next)
 
 ## Current phase
 
@@ -110,13 +110,18 @@ so the restore's store preparation now makes its conditions Unknown
 (`RestoredFrom`). Live on kind twice (`testdata/t017-live.*`): the same CA
 `b548fdb4…` through two restores, both names verified with only the
 source's CA; RP-328, RP-329; plan decision 15 "As built in T017").
-**Next: T018** (live check on kind: criteria 2, 3, 4, 6, 7, 8, 11, 12, 13,
-15, 16 into `verification.md`). Notes for T018 in "Done as": T003's
-(don't rely on cert-manager's `extraArgs`; make `t034.test` resolve
-through a CoreDNS forward to BIND), T008's (time the switch with real
-apps), T017's (sign-in's route has exact paths only, so check
-`https://identity.D/.well-known/openid-configuration`, not `/`, which is
-404 by design). T011's also has notes for T019.
+T018 (2026-12-26): the live check on kind. Criteria 2 (on Pebble), 3, 4, 6,
+7, 8, 11, 12, 13, 15 and 16 are PASS in `verification.md` (evidence
+`testdata/t018-*`; scripts `t018-live.py` by stage, `t018-walk.mjs`,
+`t018-upgrade.py` for 11 on its own cluster, `t018-foreign.py`). Six
+findings fixed: the 409 for a Secret Serendip didn't store
+(`ErrForeignMaterial`, naming it), a certificate's issuer, the change's
+`clientUpdates`, the CLI's `\u003c` escapes, the console audited as
+`console`, a UI test that raced. RP-330, RP-331.
+**Next: T019** (the L480, `lab.serendipinfra.com`: criteria 1, 2 on Let's
+Encrypt staging then production, 5, 10, 17, 18; the user's DNS records and
+token). T011's "Done as" has notes for T019. Then T020 (Google Cloud: 9,
+17), T021 (docs), T022 (reviews, close).
 **Never point a fresh-store `serendipd` at the bed's cluster**: it records
 the install as set up before spec 033 and starts installing (T016's
 "Done as"; `testdata/t016-bed.sh`'s wizard mode refuses any cluster but
@@ -132,7 +137,7 @@ with the internal CA (T015's "Done as", for T016 and T021).
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#637 (T001–T017) are
+- **Task issues** #621–#642 are linked to #75; #621–#638 (T001–T018) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
@@ -159,8 +164,10 @@ with the internal CA (T015's "Done as", for T016 and T021).
   (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
   127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
   setup confirmed with default providers, no packages). Since T017 the
-  bed runs T017's build, `D:\t034\serendipd-t017b.exe` (PID 46256 on
-  2026-12-25), as a background task, logging to
+  bed runs T018's final build, `D:\t034\serendipd-t018f.exe` (started
+  2026-12-26 03:17, with `SERENDIP_API_KEYS="$(cat
+  D:/t034/t018/reader.key):t018-reader"` for T018's Reader), as a
+  background task, logging to
   `D:\t034\state\serendipd.log`. If it isn't running after a `/clear`,
   start it again with `bash specs/034-https/testdata/t016-bed.sh
   'D:\t034\serendipd-t0NN.exe'` (the bed's environment, from
@@ -182,6 +189,18 @@ with the internal CA (T015's "Done as", for T016 and T021).
     443 (`https://t034.test` is the console through passthrough), and
     port 80 redirects.
   - `serendip-console` was renewed once by hand (T011's renew stage).
+  - T018 changed the bed: Pebble runs with `PEBBLE_AUTHZREUSE=0` (so every
+    renewal does DNS-01; its restart made a new root, so the Pebble CA in
+    `D:\t034\t007\pebble-ca.pem` may be stale: `t018-live.py` fetches it
+    live), cert-manager's ACME account re-registered, T003's hand-made
+    `serendip-acme-dns` removed (the change to ACME writes its own),
+    CoreDNS forwards `t034.test` to BIND (zone serial 2, an `ns` record).
+    In the store: Project `t018` (dev, web, hello, the Deployment
+    `hello-dev`), the role assignment `t018-reader` (Reader at `/`, an API
+    key), the channel `t018-hook` and rule `t018-certificates`. The setting
+    is back on `t034.test` with the internal CA, Ready, no upload.
+    T018's work files are in `D:\t034\t018` (`facts.json`, the CLI's
+    config under `cli\`); the webhook receiver and the relay are stopped.
   - From T017, the bed's store keeps the backup vault `t017-eacbcc` and
     its two Secrets: the vault lists the platform backup made into it, so
     it can't be removed, and its S3 store (Garage) is gone. The platform

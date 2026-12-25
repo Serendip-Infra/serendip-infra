@@ -75,6 +75,8 @@ export interface CertificateStatus {
   ipAddresses?: string[];
   source?: CertificateSource;
   sha256?: string;
+  /** The served leaf's issuer, a distinguished name: which CA signed it. */
+  issuer?: string;
   notBefore?: string;
   notAfter?: string;
   renewalTime?: string;
@@ -105,6 +107,13 @@ export interface HTTPSView {
   imported?: ImportedCertificate;
   status: HTTPSStatus;
   options: HTTPSFormOptions;
+  /** What people and machines must do after the change just made: PUT's answer only. */
+  clientUpdates?: ClientUpdate[];
+}
+/** One thing a client must do after a change: who (signIn, browsers, cli, mcp, apps, agents) and what. */
+export interface ClientUpdate {
+  client: string;
+  action: string;
 }
 /** GET /v1/platform/certificates. */
 export interface CertificatesView {

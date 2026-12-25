@@ -1,0 +1,136 @@
+# ---- a name that doesn't resolve (2026-12-26 00:42:05)
+{
+ "ok": false,
+ "checks": [
+  {
+   "name": "name",
+   "target": "t018-norecord.test",
+   "result": "Failed",
+   "message": "t018-norecord.test (the console) doesn't resolve. Make the record (below); if it's made, a router or resolver with DNS-rebinding protection may drop public names that resolve to private addresses: allow t018-norecord.test there."
+  },
+  {
+   "name": "name",
+   "target": "identity.t018-norecord.test",
+   "result": "Failed",
+   "message": "identity.t018-norecord.test (sign-in) doesn't resolve. Make the record (below); if it's made, a router or resolver with DNS-rebinding protection may drop public names that resolve to private addresses: allow t018-norecord.test there."
+  },
+  {
+   "name": "name",
+   "target": "serendip-check-16a62ea8.t018-norecord.test",
+   "result": "Failed",
+   "message": "serendip-check-16a62ea8.t018-norecord.test (an app's name (*.t018-norecord.test)) doesn't resolve. Make the record (below); if it's made, a router or resolver with DNS-rebinding protection may drop public names that resolve to private addresses: allow t018-norecord.test there."
+  }
+ ]
+}
+
+# ---- a name that resolves elsewhere (t034.test is 127.0.0.1 here) (2026-12-26 00:42:11)
+{
+ "ok": false,
+ "checks": [
+  {
+   "name": "name",
+   "target": "t034.test",
+   "result": "Failed",
+   "message": "t034.test (the console) resolves to 127.0.0.1, which isn't an address of the primary Node (2001:db8::1, 192.0.2.10, 192.168.56.1, 192.0.2.11, 172.23.176.1): change the record to one of them."
+  },
+  {
+   "name": "name",
+   "target": "identity.t034.test",
+   "result": "Failed",
+   "message": "identity.t034.test (sign-in) resolves to 127.0.0.1, which isn't an address of the primary Node (2001:db8::1, 192.0.2.10, 192.168.56.1, 192.0.2.11, 172.23.176.1): change the record to one of them."
+  },
+  {
+   "name": "name",
+   "target": "serendip-check-e41d1503.t034.test",
+   "result": "Failed",
+   "message": "serendip-check-e41d1503.t034.test (an app's name (*.t034.test)) doesn't resolve. Make the record (below); if it's made, a router or resolver with DNS-rebinding protection may drop public names that resolve to private addresses: allow t034.test there."
+  }
+ ]
+}
+
+# ---- a wrong DNS token (Cloudflare) (2026-12-26 00:42:17)
+{
+ "ok": false,
+ "checks": [
+  {
+   "name": "name",
+   "target": "t034.test",
+   "result": "Failed",
+   "message": "t034.test (the console) resolves to 127.0.0.1, which isn't an address of the primary Node (2001:db8::1, 192.0.2.10, 192.168.56.1, 192.0.2.11, 172.23.176.1): change the record to one of them."
+  },
+  {
+   "name": "name",
+   "target": "identity.t034.test",
+   "result": "Failed",
+   "message": "identity.t034.test (sign-in) resolves to 127.0.0.1, which isn't an address of the primary Node (2001:db8::1, 192.0.2.10, 192.168.56.1, 192.0.2.11, 172.23.176.1): change the record to one of them."
+  },
+  {
+   "name": "name",
+   "target": "serendip-check-e65c3a4a.t034.test",
+   "result": "Failed",
+   "message": "serendip-check-e65c3a4a.t034.test (an app's name (*.t034.test)) doesn't resolve. Make the record (below); if it's made, a router or resolver with DNS-rebinding protection may drop public names that resolve to private addresses: allow t034.test there."
+  },
+  {
+   "name": "acmeDirectory",
+   "target": "https://acme-staging-v02.api.letsencrypt.org/directory",
+   "result": "Failed",
+   "message": "the directory's TLS certificate isn't trusted here (a private CA's root must be trusted by this machine)."
+  },
+  {
+   "name": "caa",
+   "target": "t034.test",
+   "result": "Unknown",
+   "message": "CAA records can't be looked up on this machine: open /etc/resolv.conf: The system cannot find the path specified.: check that t034.test's CAA records, if any, allow your CA's domain."
+  },
+  {
+   "name": "dnsCredentials",
+   "target": "cloudflare",
+   "result": "Failed",
+   "message": "Cloudflare refused the token while looking for the zone t034.test (it needs Zone - Zone - Read on the zone): Cloudflare answered HTTP 403: 9109 Invalid access token"
+  }
+ ]
+}
+
+# ---- an ACME directory that can't be reached (2026-12-26 00:42:29)
+{
+ "ok": false,
+ "checks": [
+  {
+   "name": "name",
+   "target": "t034.test",
+   "result": "Failed",
+   "message": "t034.test (the console) resolves to 127.0.0.1, which isn't an address of the primary Node (2001:db8::1, 192.0.2.10, 192.168.56.1, 192.0.2.11, 172.23.176.1): change the record to one of them."
+  },
+  {
+   "name": "name",
+   "target": "identity.t034.test",
+   "result": "Failed",
+   "message": "identity.t034.test (sign-in) resolves to 127.0.0.1, which isn't an address of the primary Node (2001:db8::1, 192.0.2.10, 192.168.56.1, 192.0.2.11, 172.23.176.1): change the record to one of them."
+  },
+  {
+   "name": "name",
+   "target": "serendip-check-75b88f3c.t034.test",
+   "result": "Failed",
+   "message": "serendip-check-75b88f3c.t034.test (an app's name (*.t034.test)) doesn't resolve. Make the record (below); if it's made, a router or resolver with DNS-rebinding protection may drop public names that resolve to private addresses: allow t034.test there."
+  },
+  {
+   "name": "acmeDirectory",
+   "target": "https://acme.t018.invalid/directory",
+   "result": "Failed",
+   "message": "the directory's host doesn't resolve."
+  },
+  {
+   "name": "caa",
+   "target": "t034.test",
+   "result": "Unknown",
+   "message": "CAA records can't be looked up on this machine: open /etc/resolv.conf: The system cannot find the path specified.: check that t034.test's CAA records, if any, allow your CA's domain."
+  },
+  {
+   "name": "dnsCredentials",
+   "target": "rfc2136",
+   "result": "Unknown",
+   "message": "rfc2136's credentials can't be checked before issuing; a wrong one shows as a challenge that stays pending."
+  }
+ ]
+}
+

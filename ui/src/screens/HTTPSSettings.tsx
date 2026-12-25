@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { apiFetch, isShown, type ApiError, type NetworkError } from "../api/client";
-import type { CertificateStatus, CertificatesView, HTTPSCheckReport, HTTPSPut, HTTPSView, ImportedCertificate } from "../api/https";
+import type { CertificateStatus, CertificatesView, ClientUpdate, HTTPSCheckReport, HTTPSPut, HTTPSView, ImportedCertificate } from "../api/https";
 import type { Condition } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList, SafeLink } from "../components/Data";
@@ -52,6 +52,9 @@ export function HTTPSSettingsPage() {
   const view = usePoll((s) => apiFetch<HTTPSView>("GET", path, undefined, s), 10_000, "https-settings");
   const access = usePermissions({});
   const [editing, setEditing] = useState(false);
+  // What clients must update after the change just saved, from its answer;
+  // shown until the person is done with it.
+  const [updates, setUpdates] = useState<ClientUpdate[]>([]);
   const v = view.data;
   return (
     <>
@@ -64,6 +67,7 @@ export function HTTPSSettingsPage() {
       ) : (
         <>
           <Summary v={v} now={now} />
+          {updates.length > 0 && <ClientUpdates updates={updates} onDone={() => setUpdates([])} />}
           <section className="section" aria-labelledby="https-change">
             <div className="pipeline-head">
               <h2 id="https-change" className="section-title">
@@ -81,8 +85,9 @@ export function HTTPSSettingsPage() {
               <ChangeForm
                 v={v}
                 canCheck={access.can(actions.check)}
-                onDone={() => {
+                onDone={(u) => {
                   setEditing(false);
+                  setUpdates(u);
                   view.refresh();
                 }}
                 onCancel={() => setEditing(false)}
@@ -234,7 +239,34 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
   );
 }
 
-function ChangeForm({ v, canCheck, onDone, onCancel }: { v: HTTPSView; canCheck: boolean | undefined; onDone: () => void; onCancel: () => void }) {
+const clientWords: Record<string, string> = {
+  signIn: "Sign-in",
+  browsers: "Browsers and devices",
+  cli: "The CLI",
+  mcp: "Assistants (MCP)",
+  apps: "Apps",
+  agents: "Agents",
+};
+
+/** ClientUpdates: what clients must update after the change just saved (the PUT's answer). */
+function ClientUpdates({ updates, onDone }: { updates: ClientUpdate[]; onDone: () => void }) {
+  return (
+    <section className="section" aria-labelledby="https-clients">
+      <h2 id="https-clients" className="section-title">
+        What clients must update
+      </h2>
+      <p className="field-hint">The change is saved and is being applied. Once it's ready:</p>
+      <KeyValueList items={updates.map((u) => [clientWords[u.client] ?? u.client, u.action] as [string, string])} />
+      <div className="form-actions">
+        <button type="button" className="button" onClick={onDone}>
+          Done
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function ChangeForm({ v, canCheck, onDone, onCancel }: { v: HTTPSView; canCheck: boolean | undefined; onDone: (updates: ClientUpdate[]) => void; onCancel: () => void }) {
   // The draft is the setting as it was when the form opened, and so is the
   // generation it's saved against: the page polls on, and a change someone
   // else saves meanwhile makes the PUT a 409, never a silent overwrite.
@@ -257,8 +289,8 @@ function ChangeForm({ v, canCheck, onDone, onCancel }: { v: HTTPSView; canCheck:
     setBusy(true);
     setFailure(undefined);
     try {
-      await apiFetch<HTTPSView>("PUT", path, body);
-      onDone();
+      const answer = await apiFetch<HTTPSView>("PUT", path, body);
+      onDone(answer.clientUpdates ?? []);
     } catch (err) {
       if (isShown(err)) setFailure(err);
       setBusy(false);
@@ -341,7 +373,10 @@ function Certificates({ certs, now }: { certs: CertificateStatus[]; now: Date })
                     <tr key={c.name}>
                       <td className="mono">{c.name}</td>
                       <td className="mono">{[...(c.dnsNames ?? []), ...(c.ipAddresses ?? [])].join(", ")}</td>
-                      <td>{c.source ? certificateSourceWords[c.source] : ""}</td>
+                      <td>
+                        {c.source ? certificateSourceWords[c.source] : ""}
+                        {c.issuer ? <span className="field-hint mono"> {c.issuer}</span> : null}
+                      </td>
                       <td>{dateText(c.notAfter, now)}</td>
                       <td>{c.source === "imported" ? "Not renewed: upload a new one" : c.renewalTime ? dateText(c.renewalTime, now) : "unknown"}</td>
                       <td>

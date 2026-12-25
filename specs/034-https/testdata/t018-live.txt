@@ -1,0 +1,305 @@
+22:59:07 == stage prep-dns
+22:59:08 CoreDNS: t034.test forwarded to BIND 10.96.201.39:53
+22:59:11 BIND: ns.t034.test is its Service address now
+23:00:12 wrote t018-dns.txt - the cluster's DNS for t034.test, asked of CoreDNS (10.96.0.10) from BIND's pod
+23:00:12 == stage prep-reader
+23:00:27 == stage prep-reader
+23:00:35 == stage prep-reader
+23:00:36 PASS t018-reader holds Reader at / only (['0190d1c0-0000-7000-8000-000000000003'])
+23:00:36 == stage prep-alerts
+23:00:40 the webhook receiver runs on http://192.168.56.1:8765/t018
+23:00:40 wrote t018-alerts.txt - the channel and the rule
+23:00:40 == stage prep-app
+23:00:55 wrote t018-app.txt - the Deployment hello-dev (Project t018), Ready after 15 s: its endpoints
+23:01:04 == stage login
+23:01:05 wrote t018-cli.txt - serendip login --server https://t034.test --no-browser, first time (exit 0)
+23:01:05 FAIL login shows the internal CA's root SHA-256 once and keeps it
+23:01:05 wrote t018-cli.txt - trusted-roots.json, as kept
+23:01:05 PASS a command afterwards asks nothing and verifies ({
+  "spec": {
+    "domainSource": "ownDomain",
+    "domain": "t034.test",
+    "certificateSource": "internalCA"
+  },
+  ")
+23:01:06 wrote t018-cli.txt - serendip login again (exit 0)
+23:01:06 PASS a second sign-in shows no root
+23:01:06 wrote t018-cli.txt - every flag in serendip --help (none turns verification off; --insecure is plain http to another machine)
+23:01:06 FAIL the CLI has no InsecureSkipVerify (cmd/serendip/trust_test.go:313:// InsecureSkipVerify.
+cmd/serendip/trust_test.go:343:		if strings.Contains(string(b), "InsecureSkipVerify") {
+cmd/serendip/trust_test.go:344:			t.Errorf("%s sets InsecureSkipVerify", f))
+23:01:06 FAILED: login shows the internal CA's root SHA-256 once and keeps it; the CLI has no InsecureSkipVerify
+00:40:46 == stage login
+00:40:47 wrote t018-cli.txt - serendip login --server https://t034.test --no-browser, first time (exit 0)
+00:40:47 PASS login shows the internal CA's root SHA-256 once and keeps it
+00:40:47 wrote t018-cli.txt - trusted-roots.json, as kept
+00:40:47 PASS a command afterwards asks nothing and verifies ({
+  "spec": {
+    "domainSource": "ownDomain",
+    "domain": "t034.test",
+    "certificateSource": "internalCA"
+  },
+  ")
+00:40:47 wrote t018-cli.txt - serendip login again (exit 0)
+00:40:47 PASS a second sign-in shows no root
+00:40:47 wrote t018-cli.txt - every flag in serendip --help (none turns verification off; --insecure is plain http to another machine)
+00:40:48 PASS the CLI has no InsecureSkipVerify
+00:40:54 == stage check
+00:41:01 wrote t018-check.txt - a name that doesn't resolve
+00:41:01 PASS check: a name that doesn't resolve is reported (name t018-norecord.test; name identity.t018-norecord.test; name serendip-check-b0a4bebe.t018-norecord.test)
+00:41:07 wrote t018-check.txt - a name that resolves elsewhere (t034.test is 127.0.0.1 here)
+00:41:07 PASS check: a name that resolves elsewhere (t034.test is 127.0.0.1 here) is reported (name t034.test; name identity.t034.test; name serendip-check-80958a79.t034.test)
+00:41:13 wrote t018-check.txt - a wrong DNS token (Cloudflare)
+00:41:13 PASS check: a wrong DNS token (Cloudflare) is reported (name t034.test; name identity.t034.test; name serendip-check-c70e6c2a.t034.test; acmeDirectory https://acme-staging-v02.api.letsencrypt.org/directory; dnsCredentials cloudflare)
+00:41:23 wrote t018-check.txt - an ACME directory that can't be reached
+00:41:23 PASS check: an ACME directory that can't be reached is reported (name t034.test; name identity.t034.test; name serendip-check-ad613d2d.t034.test; acmeDirectory https://acme.t018.invalid/directory)
+00:41:23 PASS the checks changed nothing (generation, spec, certificates) (21)
+00:41:59 == stage check
+00:42:05 wrote t018-check.txt - a name that doesn't resolve
+00:42:05 PASS check: a name that doesn't resolve is reported (name t018-norecord.test; name identity.t018-norecord.test; name serendip-check-16a62ea8.t018-norecord.test)
+00:42:11 wrote t018-check.txt - a name that resolves elsewhere (t034.test is 127.0.0.1 here)
+00:42:11 PASS check: a name that resolves elsewhere (t034.test is 127.0.0.1 here) is reported (name t034.test; name identity.t034.test; name serendip-check-e41d1503.t034.test)
+00:42:17 wrote t018-check.txt - a wrong DNS token (Cloudflare)
+00:42:17 PASS check: a wrong DNS token (Cloudflare) is reported (name t034.test; name identity.t034.test; name serendip-check-e65c3a4a.t034.test; acmeDirectory https://acme-staging-v02.api.letsencrypt.org/directory; dnsCredentials cloudflare)
+00:42:29 wrote t018-check.txt - an ACME directory that can't be reached
+00:42:29 PASS check: an ACME directory that can't be reached is reported (name t034.test; name identity.t034.test; name serendip-check-75b88f3c.t034.test; acmeDirectory https://acme.t018.invalid/directory)
+00:42:29 PASS the checks changed nothing (generation, spec, certificates) (21)
+00:42:38 == stage shortlife
+00:42:39 wrote t018-renew.txt - short life: duration 1h, renewBefore 58m on both (field manager t018), so cert-manager renews each every ~2 minutes
+00:57:40 wrote t018-renew.txt - each renewal: when its Secret changed, and how long until each name served the new leaf (s)
+00:57:40 FAIL every renewal was served by every name within the bound (60 s) ({'serendip-console': 0, 'serendip-wildcard': 0}; pending [])
+00:57:40 FAIL the console session and the token held through every renewal ([])
+00:57:41 PASS nothing restarted (serendipd, the gateway's proxy, sign-in) (45908)
+00:58:01 wrote t018-renew.txt - after the short life: the certificates' life again
+00:58:01 FAILED: every renewal was served by every name within the bound (60 s); the console session and the token held through every renewal
+01:00:46 == stage shortlife
+01:00:47 wrote t018-renew.txt - short life: duration 1h, renewBefore 58m on both (field manager t018); one issuance forced, so the leaf has the short life and cert-manager renews each every ~2 minutes after it
+01:02:48 renewal of serendip-wildcard served by every name: {'identity.t034.test': 0.8, 'env-ce28d6d462-openchoreo-control-plane.t034.test': 1.0}
+01:03:08 renewal of serendip-console served by every name: {'t034.test': 20.6}
+01:04:50 renewal of serendip-wildcard served by every name: {'identity.t034.test': 0.6, 'env-ce28d6d462-openchoreo-control-plane.t034.test': 0.8}
+01:05:08 renewal of serendip-console served by every name: {'t034.test': 19.1}
+01:06:49 renewal of serendip-wildcard served by every name: {'identity.t034.test': 0.6, 'env-ce28d6d462-openchoreo-control-plane.t034.test': 0.8}
+01:07:08 renewal of serendip-console served by every name: {'t034.test': 19.2}
+01:07:09 wrote t018-renew.txt - each renewal: when its Secret changed, and how long until each name served the new leaf (s)
+01:07:09 PASS every renewal was served by every name within the bound (60 s) ({'serendip-console': 3, 'serendip-wildcard': 3}; pending [])
+01:07:09 PASS the console session and the token held through every renewal ([{'console session': True, 'token': True}, {'console session': True, 'token': True}, {'console session': True, 'token': True}])
+01:07:09 PASS nothing restarted (serendipd, the gateway's proxy, sign-in) (45908)
+01:07:40 wrote t018-renew.txt - after the short life: the fields removed and one issuance forced, the usual life again
+01:09:18 == stage acme
+01:09:18 wrote t018-acme.txt - serendip https set --spec @acme.json (as signed in, over https://t034.test; exit 7)
+01:09:18 FAIL the CLI's change was taken (serendip: internal error: the request couldn't be completed; retry later, quoting the request ID)
+01:09:18 Ready on ACME after 0 s (from the CLI's change)
+01:09:18 wrote t018-acme.txt - the setting once Ready (0 s after the change)
+01:09:18 wrote t018-acme.txt - the certificates
+01:09:19 PASS the served certificates come from Pebble (issuer named) (['CN=Serendip internal CA', 'CN=Serendip internal CA'])
+01:09:19 FAIL t034.test verifies with Pebble's root alone (no internal CA) ([SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1032))
+01:09:19 FAIL identity.t034.test verifies with Pebble's root alone (no internal CA) ([SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1032))
+01:09:19 FAIL env-ce28d6d462-openchoreo-control-plane.t034.test verifies with Pebble's root alone (no internal CA) ([SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1032))
+01:09:19 wrote t018-acme.txt - what each name serves, verified with Pebble's root alone (the client holds no other CA)
+01:16:02 == stage acme
+01:16:03 wrote t018-acme.txt - serendip https set --spec @acme.json (as signed in, over https://t034.test; exit 6)
+01:16:03 PASS a Secret Serendip didn't store, in the way: refused, saying which and what to do, not a 500 (serendip: already exists: https: write the DNS credentials: the cluster already has a Secret named serendip-acme-dns: Serendip didn't store it, so it's left as it is: remove it, then send the change again)
+01:16:03 wrote t018-acme.txt - T003's hand-made Secret removed (kubectl delete secret serendip-acme-dns); the same change again
+01:16:03 wrote t018-acme.txt - serendip https set --spec @acme.json, again (exit 0)
+01:16:03 PASS the CLI's change was taken ({
+  "spec": {
+    "domainSource": "ownDomain",
+    "domain": "t034.test",
+    "certificateSource": "acme",
+    "acme": {
+      "directory": "https://pebble:14000/dir",
+      "email": "t018@t034.test",)
+01:18:22 Ready on ACME after 139 s (from the CLI's change)
+01:18:22 wrote t018-acme.txt - the setting once Ready (139 s after the change)
+01:18:22 wrote t018-acme.txt - the certificates
+01:18:22 PASS the served certificates come from Pebble (issuer named) ([('serendip-wildcard', 'acme', 'CN=Pebble Intermediate CA 2989b6'), ('serendip-console', 'acme', 'CN=Pebble Intermediate CA 2989b6')])
+01:18:23 PASS t034.test verifies with Pebble's root alone (no internal CA) (subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 19:48:02 2026 GMT | notAfter=Dec 31 19:48:01 2026 GMT | DNS:t034.test)
+01:18:23 PASS identity.t034.test verifies with Pebble's root alone (no internal CA) (subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 19:47:02 2026 GMT | notAfter=Mar 25 19:47:01 2027 GMT | DNS:*.t034.test)
+01:18:23 PASS env-ce28d6d462-openchoreo-control-plane.t034.test verifies with Pebble's root alone (no internal CA) (subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 19:47:02 2026 GMT | notAfter=Mar 25 19:47:01 2027 GMT | DNS:*.t034.test)
+01:18:23 wrote t018-acme.txt - what each name serves, verified with Pebble's root alone (the client holds no other CA)
+01:19:42 == stage acme-after
+01:19:42 wrote t018-acme.txt - the certificates
+01:19:42 PASS the served certificates come from Pebble (issuer named) ([('serendip-wildcard', 'acme', 'CN=Pebble Intermediate CA 2989b6'), ('serendip-console', 'acme', 'CN=Pebble Intermediate CA 2989b6')])
+01:19:43 PASS t034.test verifies with Pebble's root alone (no internal CA) (subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 19:48:02 2026 GMT | notAfter=Dec 31 19:48:01 2026 GMT | DNS:t034.test)
+01:19:43 PASS identity.t034.test verifies with Pebble's root alone (no internal CA) (subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 19:47:02 2026 GMT | notAfter=Mar 25 19:47:01 2027 GMT | DNS:*.t034.test)
+01:19:43 PASS env-ce28d6d462-openchoreo-control-plane.t034.test verifies with Pebble's root alone (no internal CA) (subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 19:47:02 2026 GMT | notAfter=Mar 25 19:47:01 2027 GMT | DNS:*.t034.test)
+01:19:43 wrote t018-acme.txt - what each name serves, verified with Pebble's root alone (the client holds no other CA)
+01:19:43 PASS the console, sign-in and the app load over it ((200, 200, 200))
+01:19:43 wrote t018-cli.txt - serendip https show after the console moved to Pebble's certificate (exit 1)
+01:19:43 PASS criterion 15: the CLI refuses the new root, saying so (serendip: Get "https://t034.test/v1/platform/https": t034.test's certificate (issued by "CN=Pebble Intermediate CA 2989b6") isn't from the root this CLI trusts for https://t034.test, SHA-256 b548fdb45)
+01:20:51 renewal of serendip-console served by every name: {'t034.test': 9.8}
+01:29:45 wrote t018-renew.txt - a forced renewal from Pebble: when each name served the new leaf (s)
+01:29:45 PASS the forced renewal from ACME was served by every name within 60 s ({'serendip-console': 1, 'serendip-wildcard': 0})
+01:29:45 PASS nothing restarted for it
+01:30:33 == stage acme-renew
+01:31:51 renewal of serendip-console served by every name: {'t034.test': 17.1}
+01:32:34 renewal of serendip-wildcard served by every name: {'identity.t034.test': 0.5, 'env-ce28d6d462-openchoreo-control-plane.t034.test': 0.8}
+01:32:35 wrote t018-renew.txt - a forced renewal from Pebble: when each name served the new leaf (s; counted from when the test saw the Secret change)
+01:32:35 PASS the forced renewal from ACME was served by every name within 60 s ({'serendip-console': 1, 'serendip-wildcard': 1})
+01:32:36 PASS nothing restarted for it
+01:32:41 == stage apps
+01:32:41 wrote t018-apps.txt - the Deployment's endpoints as Serendip reports them
+01:32:41 PASS the reported URL is https (https://env-ce28d6d462-openchoreo-control-plane.t034.test/cmp-5b6e3ffb07-http)
+01:32:41 PASS the app answers at its https URL on 443 with a valid certificate (200)
+01:32:41 PASS http:// on port 80 redirects to it (301 https://env-ce28d6d462-openchoreo-control-plane.t034.test/cmp-5b6e3ffb07-http)
+01:32:42 wrote t018-apps.txt - https://env-ce28d6d462-openchoreo-control-plane.t034.test: 200, served subject= | issuer=CN=Pebble Intermediate CA 2989b6 | notBefore=Dec 25 20:02:33 2026 GMT | notAfter=Mar 25 20:02:32 2027 GMT | DNS:*.t034.test; http://env-ce28d6d462-openchoreo-control-plane.t034.test: 301 Location https://env-ce28d6d462-openchoreo-control-plane.t034.test/cmp-5b6e3ffb07-http
+01:32:52 == stage status
+01:32:52 wrote t018-status.txt - GET /v1/platform/certificates
+01:32:52 PASS API: every served certificate has names, issuer, dates and a condition
+01:32:52 wrote t018-status.txt - serendip certificates list (exit 0)
+01:32:52 PASS CLI: the same
+01:34:56 == stage status
+01:34:56 wrote t018-status.txt - GET /v1/platform/certificates
+01:34:56 PASS API: every served certificate has names, issuer, dates and a condition
+01:34:57 wrote t018-status.txt - serendip certificates list (exit 0)
+01:34:57 PASS CLI: the same
+01:34:57 wrote t018-cli.txt - serendip login --server https://t034.test --reset-trust, as the change's clientUpdates said (exit 1)
+01:34:57 wrote t018-cli.txt - trusted-roots.json, before and after
+01:34:57 FAIL --reset-trust shows the new root once, asks, and keeps it in place of the old one (rtificate (issued by "CN=Pebble Intermediate CA 2989b6") isn't signed by a root this machine trusts, and the server doesn't name its root (x509: certificate signed by unknown authority). Install the CA that signed it in this machine's trust store, or use the address the platform's certificate names
+)
+01:34:57 FAIL a command afterwards verifies against the new root (serendip: Get "https://t034.test/v1/platform/https": t034.test's certificate (issued by "CN=Pebble Intermediate CA 2989b6") isn't signed by a root this machine trusts, and the server doesn't name its )
+01:37:03 == stage failrenew
+01:37:06 forced a renewal of serendip-wildcard with wrong DNS credentials; RenewalFailed is due after 10 minutes
+01:53:04 == stage failrenew
+01:53:08 forced a renewal of serendip-wildcard with wrong DNS credentials; RenewalFailed is due after 10 minutes
+01:53:23 wrote t018-failrenew.txt - serendip-wildcard once RenewalFailed (15 s after the forced renewal)
+01:53:23 PASS a failed renewal shows RenewalFailed with the DNS server's refusal (the CA refused it at 2026-12-25T20:23:08Z (attempt 1): The certificate request has failed to complete and will be retried: Failed to wait for order resource "serendip-wildcard-11-348195163" to become ready: order is in "errored" state: Failed to create Order: 400 urn:ietf:params:acme:error:malformed: Key ID (kid) in JWS header missing expected URL prefix; it's retried)
+01:53:43 wrote t018-failrenew.txt - the t018-certificates alert
+01:53:43 wrote t018-failrenew.txt - what the webhook received (first delivery)
+01:53:43 PASS the alert fired and notified the channel
+01:53:43 wrote t018-failrenew.txt - serendipd's log about it (its event lines)
+02:09:05 == stage acme-heal
+02:11:37 wrote t018-failrenew.txt - before: the right credentials, both renewed from Pebble as it is now, healthy, no alert firing
+02:11:42 == stage failrenew
+02:11:46 forced a renewal of serendip-wildcard with wrong DNS credentials; RenewalFailed is due after 10 minutes
+02:32:02 wrote t018-failrenew.txt - serendip-wildcard once RenewalFailed (1217 s after the forced renewal)
+02:32:02 PASS a failed renewal shows RenewalFailed (ChallengeFailing) with the DNS server's refusal, after 10 minutes (issuing since 2026-12-25T20:41:46Z, and the DNS challenge fails: DNS update failed: dns: bad authentication; it's retried, and finishes once that's fixed)
+02:32:42 wrote t018-failrenew.txt - the t018-certificates alert
+02:32:42 wrote t018-failrenew.txt - what the webhook received (first delivery)
+02:32:42 PASS the alert fired and notified the channel
+02:32:42 wrote t018-failrenew.txt - serendipd's log about it (its event lines)
+02:44:54 wrote t018-failrenew.txt - serendip-wildcard after the right credentials (732 s)
+02:45:39 PASS the renewal finished and the alert resolved
+02:47:09 == stage internal
+02:47:12 wrote t018-status.txt - back on the internal CA (through the API), Ready after 3 s
+02:47:12 PASS both certificates from the internal CA again (['CN=Serendip internal CA', 'CN=Serendip internal CA'])
+02:48:40 == stage internal
+02:48:41 wrote t018-status.txt - back on the internal CA (through the API), Ready after 0 s
+02:48:41 PASS both certificates from the internal CA again (['CN=Serendip internal CA', 'CN=Serendip internal CA'])
+02:48:41 wrote t018-cli.txt - serendip login --server https://t034.test --reset-trust --ca-sha256 <the internal CA's>, as clientUpdates say for the internal CA (exit 0)
+02:48:41 PASS the CLI trusts the internal CA's root by the SHA-256 given, without asking (ty.t034.test/oauth2/authorize?<query>
+
+The browser then goes to an address starting with http://127.0.0.1:8250/callback that won't load.
+Paste that whole address here: Signed in to https://t034.test.
+)
+02:48:41 wrote t018-status.txt - MCP certificates_list (serendip mcp, as the person signed in to the CLI)
+02:48:41 PASS MCP: every served certificate's names, issuer, dates and conditions
+02:48:49 == stage imported
+02:48:51 wrote t018-imported.txt - upload refused: a certificate for another domain
+02:48:51 FAIL upload of a certificate for another domain refused with its reason
+02:48:51 wrote t018-imported.txt - upload refused: one missing t034.test
+02:48:51 FAIL upload of one missing t034.test refused with its reason
+02:48:51 wrote t018-imported.txt - upload refused: a key that isn't the certificate's
+02:48:51 PASS upload of a key that isn't the certificate's refused with its reason (resource: validation failed: imported certificate refused: the certificate and key don't load as a pair: tls: private key does not match public key)
+02:48:51 wrote t018-imported.txt - upload refused: an expired one
+02:48:51 PASS upload of an expired one refused with its reason (resource: validation failed: imported certificate refused: the certificate ends 2025-12-01T00:00:00Z; it must be valid for at least 7 more days)
+02:48:51 FAIL the refusals changed nothing
+02:48:51 wrote t018-imported.txt - MCP certificate_import (serendip mcp), the good pair (10 days: Expiring)
+02:48:51 PASS the upload through MCP is on record (60054c1f47531dfc09532daa82a4f11e4bf8e9fc7c4faac9de856abb298dc26d)
+02:48:51 wrote t018-imported.txt - the record
+02:48:51 FAILED: upload of a certificate for another domain refused with its reason; upload of one missing t034.test refused with its reason; the refusals changed nothing
+02:49:34 == stage imported
+02:49:36 wrote t018-imported.txt - upload of a certificate for other.test while the internal CA serves t034.test: kept, not served (checked when it would be)
+02:49:36 PASS an upload that isn't in use is kept, and nothing served changes (200)
+02:49:36 wrote t018-imported.txt - switching to the upload for other.test: refused
+02:49:36 PASS switching to an upload that doesn't cover the domain is refused with its reason (sqlite: put https: resource: validation failed: imported certificate: it doesn't name t034.test or *.t034.test; it must name both t034.test and *.t034.test)
+02:49:36 wrote t018-imported.txt - upload refused: a key that isn't the certificate's
+02:49:36 PASS upload of a key that isn't the certificate's refused with its reason (resource: validation failed: imported certificate refused: the certificate and key don't load as a pair: tls: private key does not match public key)
+02:49:36 wrote t018-imported.txt - upload refused: an expired one
+02:49:36 PASS upload of an expired one refused with its reason (resource: validation failed: imported certificate refused: the certificate ends 2025-12-01T00:00:00Z; it must be valid for at least 7 more days)
+02:49:36 PASS the refusals changed nothing
+02:49:36 wrote t018-imported.txt - MCP certificate_import (serendip mcp, as the person signed in to the CLI), the good pair (10 days: Expiring)
+02:49:36 PASS the upload through MCP is on record (41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca)
+02:49:36 wrote t018-imported.txt - the record
+02:50:23 == stage imported-served
+02:50:23 PASS the source is imported (imported)
+02:50:24 wrote t018-imported.txt - what each name serves, verified with our test CA alone
+02:50:24 PASS every name serves the uploaded certificate, verified
+02:50:24 wrote t018-imported.txt - the certificates: the upload is Expiring (10 days < 21)
+02:50:24 PASS Expiring is shown
+02:50:34 wrote t018-imported.txt - the alert for the near expiry
+02:50:34 wrote t018-imported.txt - while the upload is served: upload refused: a certificate for another domain
+02:50:34 PASS while served: upload of a certificate for another domain refused with its reason (resource: validation failed: imported certificate: it doesn't name t034.test or *.t034.test; it must name both t034.test and *.t034.test)
+02:50:34 wrote t018-imported.txt - while the upload is served: upload refused: one missing t034.test
+02:50:34 PASS while served: upload of one missing t034.test refused with its reason (resource: validation failed: imported certificate: it doesn't name t034.test; it must name both t034.test and *.t034.test)
+02:50:34 PASS those refusals changed nothing
+02:50:34 wrote t018-cli.txt - serendip https show with our CA's certificate on the console (exit 1)
+02:50:34 FAIL criterion 15: a different root is refused, naming both (serendip: Get "https://t034.test/v1/platform/https": t034.test now presents a certificate from another root: SHA-256 fc61a67647222084ca178b1e34260deff5d101e969489edf3135b57e5e14d57a, but this CLI trusts SHA-256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387 for https://t034.test. I)
+02:50:34 FAILED: criterion 15: a different root is refused, naming both
+02:50:52 == stage imported-cli
+02:50:52 wrote t018-cli.txt - serendip https show with our CA's certificate on the console (exit 1)
+02:50:52 PASS criterion 15: a different root is refused, naming both by SHA-256, and what to do (serendip: Get "https://t034.test/v1/platform/https": t034.test now presents a certificate from another root: SHA-256 fc61a67647222084ca178b1e34260deff5d101e969489edf3135b57e5e14d57a, but this CLI trusts SHA-256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387 for https://t034.test. I)
+02:51:05 == stage recovery
+02:51:13 FAIL broken (expired): https://t034.test fails verification, the loopback serves the console and the API ([SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1032))
+02:54:05 == stage recovery
+02:54:47 PASS broken (expired): where it's served (t034.test, identity.t034.test) https fails verification; the loopback serves the console and the API (['[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1032)', '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: certificate has expired (_ssl.c:1032)'])
+02:55:27 PASS broken (another name): where it's served (identity.t034.test) https fails verification; the loopback serves the console and the API (["[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismatch, certificate is not valid for 'identity.t034.test'. (_ssl.c:1032)"])
+02:55:27 wrote t018-recovery.txt - the uploaded pair broken by hand in its Secret serendip-imported
+02:55:27 wrote t018-recovery.txt - listeners on 8098 and 8443 (netstat)
+02:55:38 wrote t018-recovery.txt - from another machine (the L480, over Tailscale) to this machine's 8098 and 8443
+02:55:38 PASS another machine can't reach the loopback listener (000 exit 28
+000 exit 28)
+02:55:42 wrote t018-recovery.txt - fixed through http://127.0.0.1:8098: the internal CA again (3 s)
+02:55:42 PASS recovered through the loopback
+02:55:48 == stage remove
+02:55:49 wrote t018-remove.txt - DELETE /v1/platform/certificates/imported as the admin (the source is the internal CA again)
+02:55:49 PASS the upload is removed, with its Approval (204)
+02:55:49 wrote t018-remove.txt - t018-reader (Reader at /): read the setting
+02:55:49 PASS Reader: read the setting -> 200
+02:55:49 wrote t018-remove.txt - t018-reader (Reader at /): read the certificates
+02:55:49 PASS Reader: read the certificates -> 200
+02:55:49 wrote t018-remove.txt - t018-reader (Reader at /): change the setting
+02:55:49 PASS Reader: change the setting -> 403
+02:55:49 wrote t018-remove.txt - t018-reader (Reader at /): run the check
+02:55:49 PASS Reader: run the check -> 403
+02:55:49 wrote t018-remove.txt - t018-reader (Reader at /): upload
+02:55:49 PASS Reader: upload -> 403
+02:55:49 wrote t018-remove.txt - t018-reader (Reader at /): remove the upload
+02:55:49 PASS Reader: remove the upload -> 403
+02:56:11 == stage domain
+02:56:13 the relay runs on 192.168.56.1:80 and :443
+02:56:14 wrote t018-domain.txt - the check for the address name (public DNS: 192.168.56.1, one of this machine's addresses)
+02:56:14 wrote t018-domain.txt - PUT t034.test -> 192-168-56-1.sslip.io: the change's clientUpdates
+02:56:14 PASS t034.test -> 192-168-56-1.sslip.io: the change lists what clients must update
+02:56:43 wrote t018-domain.txt - t034.test -> 192-168-56-1.sslip.io: timings (the app's names change with the domain)
+02:56:43 PASS every certificate names 192-168-56-1.sslip.io ([['*.192-168-56-1.sslip.io'], ['192-168-56-1.sslip.io']])
+02:56:43 PASS the token from before is refused, a new sign-in taken ((401, 200))
+02:56:43 PASS the console session from before has ended (signed in once more)
+02:56:43 wrote t018-domain.txt - 192-168-56-1.sslip.io: the issuer, certificates and app URL now
+02:56:43 PASS sign-in's issuer is https://identity.192-168-56-1.sslip.io
+02:56:43 wrote t018-domain.txt - PUT 192-168-56-1.sslip.io -> t034.test: the change's clientUpdates
+02:56:43 PASS 192-168-56-1.sslip.io -> t034.test: the change lists what clients must update
+02:57:12 wrote t018-domain.txt - 192-168-56-1.sslip.io -> t034.test: timings (the app's names change with the domain)
+02:57:12 PASS every certificate names t034.test ([['*.t034.test'], ['t034.test']])
+02:57:12 PASS the token from before is refused, a new sign-in taken ((401, 200))
+02:57:12 wrote t018-domain.txt - t034.test: the issuer, certificates and app URL now
+02:57:12 PASS sign-in's issuer is https://identity.t034.test
+02:57:32 == stage audit
+02:57:32 wrote t018-audit.txt - audit rows for the setting and the upload since T018 began
+02:57:32 FAIL changes through the API, CLI, console and MCP are each audited with their interface (['cli (declared)', 'http', 'mcp (declared)', 'reconcile'])
+02:57:32 PASS no secret (TSIG, tokens, the password, a key) in an audit row or serendipd's log ([])
+02:57:32 FAILED: changes through the API, CLI, console and MCP are each audited with their interface
+03:02:59 the good pair uploaded again through the API, for the console's switch: 200
+03:03:42 after the console's switch: the internal CA again through the API (Ready after 9 s), the upload removed (204)
+03:03:43 == stage audit
+03:03:43 wrote t018-audit.txt - audit rows for the setting and the upload since T018 began
+03:03:43 PASS changes through the API, CLI, console and MCP are each audited with their interface (['cli (declared)', 'console', 'http', 'mcp (declared)', 'reconcile'])
+03:03:43 PASS no secret (TSIG, tokens, the password, a key) in an audit row or serendipd's log ([])
+03:03:50 == stage bed-snapshot
+03:03:52 wrote t018-upgrade.txt - the bed on t034.test with the internal CA (made by the wizard; what the upgraded install's API change is compared with)
+03:04:12 == stage bed-snapshot
+03:04:18 wrote t018-upgrade.txt - the bed on t034.test with the internal CA (made by the wizard; what the upgraded install's API change is compared with)
+03:19:16 wrote t018-acme.txt - again with the final build: the change to ACME over a Secret serendip-acme-dns made by hand (no Serendip label); the setting before and after
+03:19:16 PASS the refusal is 409 and names the Secret with its namespace ((409, "https: write the DNS credentials: the cluster already has a Secret serendip-system/serendip-acme-dns: Serendip didn't store it, so it's left as it is: remove it, then send the change again"))
+03:19:16 PASS nothing changed
+03:19:17 the hand-made Secret removed
