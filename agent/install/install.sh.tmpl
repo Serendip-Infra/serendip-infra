@@ -1,13 +1,16 @@
 #!/bin/sh
 # Serendip node agent installer, served by serendipd's agent channel
-# (spec 031). Run it as root with an invitation code:
+# (spec 031). Run it as root with an invitation code, through the command
+# the invitation printed, which pins the channel's key (spec 034):
 #
-#   curl -fsSL {{.Server}}/agent/install.sh | sudo sh -s -- <code>
+#   curl -fsSL --insecure --pinnedpubkey 'sha256//<pin>' {{.Server}}/agent/install.sh | sudo sh -s -- <code>
 #
 # It downloads serendip-agent for this machine's architecture from the
-# same server, checks its SHA-256, installs it, asks to join with the
-# code, and only then installs and starts the serendip-agent service.
-# Nothing joins the cluster until a person approves the join.
+# same server, trusting the channel's CA below and nothing else, checks
+# its SHA-256, installs it, asks to join with the code (the agent keeps
+# the CA as the channel's only trust root), and only then installs and
+# starts the serendip-agent service. Nothing joins the cluster until a
+# person approves the join.
 #
 # Everything runs from main, called on the last line: a download cut
 # short runs nothing.
@@ -16,6 +19,7 @@ set -eu
 SERVER='{{.Server}}'
 SHA256_AMD64='{{.SHA256AMD64}}'
 SHA256_ARM64='{{.SHA256ARM64}}'
+CA_SHA256='{{.CASHA256}}'
 BIN=/usr/local/bin/serendip-agent
 UNIT=/etc/systemd/system/serendip-agent.service
 
@@ -26,7 +30,7 @@ die() {
 
 main() {
 	code="${1:-}"
-	[ -n "$code" ] || die "the invitation code is required: curl -fsSL $SERVER/agent/install.sh | sudo sh -s -- <code>"
+	[ -n "$code" ] || die "the invitation code is required: run the command the invitation printed (... | sudo sh -s -- <code>)"
 	case "$code" in
 	-*) die "the invitation code comes first: sh -s -- <code>" ;;
 	esac
@@ -34,6 +38,7 @@ main() {
 	[ "$(uname -s)" = Linux ] || die "only Linux is supported"
 	systemctl show-environment </dev/null >/dev/null 2>&1 || die "systemd is required, running as the init system"
 	command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required (coreutils)"
+	command -v curl >/dev/null 2>&1 || die "curl is required"
 
 	case "$(uname -m)" in
 	x86_64 | amd64)
@@ -52,14 +57,16 @@ main() {
 	trap 'rm -rf "$tmp"' EXIT
 	trap 'exit 1' INT TERM
 
+	# The channel's CA: this script came through the key the command
+	# pinned, so the CA is the server's; every later call checks the
+	# channel's certificate against it alone, and its address. The agent
+	# checks the certificate's SHA-256 before it keeps it.
+	cat >"$tmp/ca.pem" <<'SERENDIP_CA'
+{{.CAPEM}}SERENDIP_CA
+	echo "serendip install: trusting the agent channel's CA (SHA-256 of its certificate $CA_SHA256)"
+
 	echo "serendip install: downloading serendip-agent ($arch)"
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL -o "$tmp/serendip-agent" "$SERVER/agent/download/$arch" </dev/null || die "the download failed"
-	elif command -v wget >/dev/null 2>&1; then
-		wget -q -O "$tmp/serendip-agent" "$SERVER/agent/download/$arch" </dev/null || die "the download failed"
-	else
-		die "curl or wget is required"
-	fi
+	curl -fsSL --proto '=https' --cacert "$tmp/ca.pem" -o "$tmp/serendip-agent" "$SERVER/agent/download/$arch" </dev/null || die "the download failed"
 
 	got=$(sha256sum "$tmp/serendip-agent" | cut -d ' ' -f 1)
 	[ "$got" = "$want" ] || die "checksum mismatch for serendip-agent ($arch): expected $want, got $got; nothing was installed"
@@ -69,7 +76,7 @@ main() {
 
 	# Ask to join first: if the code is refused, no service is installed.
 	# A machine that joined already says so and carries on.
-	"$BIN" join "$code" --server "$SERVER" </dev/null
+	"$BIN" join "$code" --server "$SERVER" --ca-file "$tmp/ca.pem" --ca-sha256 "$CA_SHA256" </dev/null
 
 	cat >"$UNIT" <<'SERENDIP_UNIT'
 {{.Unit}}SERENDIP_UNIT

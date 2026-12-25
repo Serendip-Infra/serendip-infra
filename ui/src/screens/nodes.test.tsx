@@ -210,7 +210,7 @@ describe("nodes page", () => {
     const created = {
       invitation: { metadata: meta("i1", "invitation-1", "JoinInvitation"), spec: { expiresAt: "2026-12-11T11:00:00Z" }, status: { phase: "Active" } },
       code: "sjoin_secretcode",
-      command: "curl -fsSL http://192.168.1.22:8089/agent/install.sh | sudo sh -s -- sjoin_secretcode",
+      command: "curl -fsSL --insecure --pinnedpubkey 'sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' https://192.168.1.22:8089/agent/install.sh | sudo sh -s -- sjoin_secretcode",
     };
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });

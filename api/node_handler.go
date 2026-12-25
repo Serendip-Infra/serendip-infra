@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/agent/install"
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/policy"
@@ -330,10 +332,15 @@ type InvitationHandler struct {
 	now         func() time.Time
 	// agentAddr is the agent channel's host:port; empty when it's off.
 	agentAddr string
+	// trust is what the channel's TLS serves now (the key's pin).
+	trust func() (AgentTrust, bool)
 }
 
-func newInvitationHandler(stores sqlite.NodeStores, now func() time.Time, agentAddr string) *InvitationHandler {
-	h := &InvitationHandler{invitations: stores.Invitations, now: now, agentAddr: agentAddr}
+func newInvitationHandler(stores sqlite.NodeStores, now func() time.Time, channel *AgentChannel) *InvitationHandler {
+	h := &InvitationHandler{invitations: stores.Invitations, now: now, trust: channel.trusted}
+	if channel != nil {
+		h.agentAddr = channel.Addr
+	}
 	h.ResourceHandler = NewResourceHandler[resource.JoinInvitationSpec, resource.JoinInvitationStatus](stores.Invitations, "joininvitations").
 		WithView(func(_ context.Context, i resource.JoinInvitation) (any, error) { return h.view(i), nil })
 	return h
@@ -362,24 +369,39 @@ type invitationCreated struct {
 	Invitation resource.JoinInvitation `json:"invitation"`
 	Code       string                  `json:"code"`
 	// Command is the line to run on the new machine, as root: the
-	// install script from the agent channel, given the code. Empty when
-	// the channel is off or listens on every address (it can't name the
-	// one a machine reaches); CommandNote then says why.
+	// install script from the agent channel, given the code, fetched
+	// through the channel's key pinned (spec 034 plan decision 9). Empty
+	// when the channel is off, names no host, or has no certificate yet;
+	// CommandNote then says why.
 	Command     string `json:"command,omitempty"`
 	CommandNote string `json:"commandNote,omitempty"`
 }
 
 // joinCommand is the one-line command for code on the agent channel at
-// addr, or a note saying why there's none.
-func joinCommand(addr, code string) (command, note string) {
+// addr, pinned to the key it serves now, or a note saying why there's
+// none. curl checks the pin before it sends anything, even with
+// --insecure, which drops only the chain check the pin replaces (RP-304).
+// The key changes when the certificate renews: a command printed before
+// then is refused, and a new invitation prints the new pin.
+func joinCommand(addr string, trust func() (AgentTrust, bool), code string) (command, note string) {
 	if addr == "" {
 		return "", "the agent channel is off: set SERENDIP_AGENT_ADDR on serendipd to an address the new machine reaches"
 	}
 	host, _, err := net.SplitHostPort(addr)
-	if ip := net.ParseIP(host); err != nil || host == "" || (ip != nil && ip.IsUnspecified()) {
-		return "", "the agent channel listens on every address (" + addr + "); run: curl -fsSL http://<this server's address and port>/agent/install.sh | sudo sh -s -- " + code
+	if ip := net.ParseIP(host); err != nil || host == "" || (ip != nil && ip.IsUnspecified()) || install.CheckServer("https://"+addr) != nil {
+		return "", "the agent channel's address (" + addr + ") names no host a new machine reaches: set SERENDIP_AGENT_ADDR to that address (the channel's certificate names it)"
 	}
-	return "curl -fsSL http://" + addr + "/agent/install.sh | sudo sh -s -- " + code, ""
+	t, ok := trust()
+	if !ok || !validPin(t.Pin) {
+		return "", "the agent channel doesn't serve TLS now (its certificate isn't issued, read or current; GET /v1/readiness says why): make a new invitation once it does"
+	}
+	return "curl -fsSL --insecure --pinnedpubkey 'sha256//" + t.Pin + "' https://" + addr + "/agent/install.sh | sudo sh -s -- " + code, ""
+}
+
+// validPin is a SHA-256 in standard base64, all a shell line may hold.
+func validPin(pin string) bool {
+	b, err := base64.StdEncoding.DecodeString(pin)
+	return err == nil && len(b) == sha256.Size
 }
 
 // create makes an invitation: 32 random bytes, stored as their SHA-256
@@ -414,7 +436,7 @@ func (h *InvitationHandler) create(w http.ResponseWriter, r *http.Request) {
 		h.writeStoreError(w, r, err)
 		return
 	}
-	command, note := joinCommand(h.agentAddr, code)
+	command, note := joinCommand(h.agentAddr, h.trust, code)
 	writeJSON(w, http.StatusCreated, invitationCreated{Invitation: h.view(created), Code: code, Command: command, CommandNote: note})
 }
 

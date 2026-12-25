@@ -225,7 +225,11 @@ func startWith(t *testing.T, srv *httptest.Server, exec Executor, machine func(c
 	if machine == nil {
 		machine = func(context.Context) client.Report { return client.Report{Hostname: "n1"} }
 	}
-	cfg := Config{NodeID: testNode, API: client.NewAgent(srv.URL, testCred), Executor: exec,
+	api, err := client.NewAgent(srv.URL, testCred, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{NodeID: testNode, API: api, Executor: exec,
 		Version: "v0.1.0", Machine: machine, Hardware: &client.Hardware{CPUCores: 4}, HeartbeatEvery: 20 * time.Millisecond,
 		BusyPoll: 10 * time.Millisecond, IdlePoll: 15 * time.Millisecond, ProgressEvery: time.Millisecond,
 		StopGrace: 5 * time.Second, FinishFor: 5 * time.Second, Logf: logs.printf}

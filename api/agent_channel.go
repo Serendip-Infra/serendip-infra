@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -23,6 +24,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/agent/install"
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
+	"github.com/serendip-infra/serendip-infra/core/provider"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
@@ -35,10 +37,30 @@ import (
 // status, and the /v1/agent/nodes/{id}/… routes, the last through the
 // same middleware and authorizing mux as every /v1 route. The console's
 // listener serves none of /agent/* nor /v1/agent/*.
+//
+// Since spec 034 (plan decision 9) the channel is TLS, with a certificate
+// from the internal CA naming its address. serendipd's listener tells a
+// TLS connection from a plain one by its first byte, and plain HTTP is
+// served only for a joined agent's own node routes with its credential
+// (plainServed): an agent that joined before moves to TLS later.
 
 // AgentInterfaceName is the audit interface of every call on the agent
 // channel.
 const AgentInterfaceName = "agent"
+
+// AgentChannelCapability is the agent channel's entry in GET
+// /v1/readiness.
+const AgentChannelCapability = "agentChannel"
+
+// AgentTrust is what the channel's TLS serves now.
+type AgentTrust struct {
+	// Pin is the served key's SHA-256 over its SubjectPublicKeyInfo,
+	// base64: curl's --pinnedpubkey 'sha256//<Pin>'.
+	Pin string
+	// CA is the internal CA's certificate, PEM, which issued the
+	// channel's certificate: the install script hands it to the agent.
+	CA []byte
+}
 
 // AgentChannel is the agent listener's handler, filled by NewServer when
 // given through WithAgentChannel.
@@ -52,9 +74,24 @@ type AgentChannel struct {
 	// Heartbeats, when set, is shared with the Node reconciler; otherwise
 	// the channel keeps its own.
 	Heartbeats *reconcile.NodeHeartbeats
+	// Trust answers the key and CA the channel's TLS serves now; false
+	// while it serves none (no certificate yet). Nil serves none: then no
+	// invitation prints a command and no install script is served.
+	Trust func() (AgentTrust, bool)
+	// Readiness, when set, is the channel's entry in GET /v1/readiness:
+	// whether it serves, and why not.
+	Readiness func(context.Context) provider.Readiness
 
 	handler http.Handler
 	ch      *agentChannel
+}
+
+// trusted is c's Trust, false without one.
+func (c *AgentChannel) trusted() (AgentTrust, bool) {
+	if c == nil || c.Trust == nil {
+		return AgentTrust{}, false
+	}
+	return c.Trust()
 }
 
 // Handler is the agent listener's whole handler (request IDs included),
@@ -105,6 +142,7 @@ type agentChannel struct {
 	limiter     *rateLimiter
 	binaries    string
 	addr        string
+	trust       func() (AgentTrust, bool)
 	hashes      *binaryHashes
 	now         func() time.Time
 }
@@ -119,6 +157,7 @@ func newAgentChannel(db *sql.DB, bus event.Bus, c *AgentChannel) *agentChannel {
 	}
 	ch.tokens = newJoinTokens(func() time.Time { return ch.now() })
 	ch.limiter = newRateLimiter(redeemPerMinute, redeemBurst, func() time.Time { return ch.now() })
+	ch.trust = c.trusted
 	if c != nil {
 		ch.binaries, ch.heartbeats, ch.addr = c.Binaries, c.Heartbeats, c.Addr
 	}
@@ -150,16 +189,37 @@ func (ch *agentChannel) handler(v1 http.Handler) http.Handler {
 	top.Handle("/v1/agent/", v1)
 	top.HandleFunc("/", notFoundHandler)
 	return RequestIDMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil && !plainServed(r) {
+			WriteProblem(w, http.StatusForbidden, "TLS required", "the agent channel serves this only over TLS: a new machine joins "+
+				"at https:// with the command a new invitation prints", audit.RequestIDFrom(r.Context()))
+			return
+		}
 		top.ServeHTTP(w, r.WithContext(audit.WithInterface(r.Context(), AgentInterfaceName)))
 	}))
 }
 
+// plainServed says whether a request that came over plain HTTP is served
+// (spec 034 plan decision 9): only a joined agent's node routes, with a
+// node credential (which nodeGate then holds to its own Node). The
+// install script, the binaries, a redemption and its status are TLS only,
+// so no script, binary or invitation code crosses the network in the
+// clear; a code sent in the clear by an older agent is refused unread.
+func plainServed(r *http.Request) bool {
+	token, ok := bearerToken(r)
+	return ok && strings.HasPrefix(token, sqlite.NodeTokenPrefix) && strings.HasPrefix(path.Clean(r.URL.Path), "/v1/agent/nodes/")
+}
+
 // installScript is GET /agent/install.sh (T016): the script rendered
-// with this channel's address and the SHA-256 of each binary served
-// (empty for one that isn't).
+// with this channel's address, the SHA-256 of each binary served (empty
+// for one that isn't) and the channel's CA (spec 034).
 func (ch *agentChannel) installScript(w http.ResponseWriter, r *http.Request) {
 	reqID := audit.RequestIDFrom(r.Context())
-	text, err := ch.renderInstall(scheme(r), r.Host)
+	trust, ok := ch.trust()
+	if !ok {
+		WriteProblem(w, http.StatusServiceUnavailable, "not serving TLS", "the agent channel has no certificate to serve yet; GET /v1/readiness says why", reqID)
+		return
+	}
+	text, err := ch.renderInstall(r.Host, trust.CA)
 	if err != nil {
 		log.Printf("api: agent install script (request %s): %v", reqID, err)
 		WriteProblem(w, http.StatusInternalServerError, "internal error", "the install script couldn't be made; serendipd's log says why", reqID)
@@ -170,11 +230,12 @@ func (ch *agentChannel) installScript(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, text)
 }
 
-// renderInstall renders the script. Its server is the channel's
-// configured address when that names a host, as the join command does;
-// on a channel listening on every address, the one the machine used (its
-// Host header, checked by install.Render).
-func (ch *agentChannel) renderInstall(scheme, host string) (string, error) {
+// renderInstall renders the script with the channel's CA. Its server is
+// the channel's configured address when that names a host, as the join
+// command does; otherwise the one the machine used (its Host header,
+// checked by install.Render). serendipd always names a host: the
+// channel's certificate names it.
+func (ch *agentChannel) renderInstall(host string, ca []byte) (string, error) {
 	amd64, err := ch.hashes.sum(agentArchs["linux-amd64"])
 	if err != nil {
 		return "", err
@@ -188,14 +249,7 @@ func (ch *agentChannel) renderInstall(scheme, host string) (string, error) {
 			host = ch.addr
 		}
 	}
-	return install.Render(install.Params{Server: scheme + "://" + host, SHA256AMD64: amd64, SHA256ARM64: arm64})
-}
-
-func scheme(r *http.Request) string {
-	if r.TLS != nil {
-		return "https"
-	}
-	return "http"
+	return install.Render(install.Params{Server: "https://" + host, SHA256AMD64: amd64, SHA256ARM64: arm64, CA: ca})
 }
 
 // binaryHashes caches each binary's SHA-256 by its size and modification

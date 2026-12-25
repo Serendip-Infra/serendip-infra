@@ -57,8 +57,8 @@ func TestAgentChannelConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := []struct {
-		name, addr, bins string
-		off, fails       bool
+		name, addr, bins, host string
+		off, fails             bool
 	}{
 		{name: "off", off: true},
 		{name: "binaries without an address", bins: dir, fails: true},
@@ -66,8 +66,15 @@ func TestAgentChannelConfig(t *testing.T) {
 		{name: "the console's address", addr: "127.0.0.1:8088", fails: true},
 		{name: "binaries not a directory", addr: "192.168.1.22:8089", bins: file, fails: true},
 		{name: "binaries missing", addr: "192.168.1.22:8089", bins: filepath.Join(dir, "nope"), fails: true},
-		{name: "address only", addr: "192.168.1.22:8089"},
-		{name: "with binaries", addr: ":8089", bins: dir},
+		// Spec 034: the certificate names the host, so it must be one.
+		{name: "every address", addr: ":8089", bins: dir, fails: true},
+		{name: "every IPv4 address", addr: "0.0.0.0:8089", fails: true},
+		{name: "every IPv6 address", addr: "[::]:8089", fails: true},
+		{name: "a zone", addr: "[fe80::1%eth0]:8089", fails: true},
+		{name: "address only", addr: "192.168.1.22:8089", host: "192.168.1.22"},
+		{name: "with binaries", addr: "192.168.1.22:8089", bins: dir, host: "192.168.1.22"},
+		{name: "IPv6", addr: "[fd00::22]:8089", host: "fd00::22"},
+		{name: "a name", addr: "node-1.lan:8089", host: "node-1.lan"},
 	}
 	for _, c := range cases {
 		got, err := agentChannelConfig(c.addr, c.bins, "127.0.0.1:8088")
@@ -78,8 +85,11 @@ func TestAgentChannelConfig(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 		case !c.fails && (got == nil) != c.off:
 			t.Errorf("%s: config %+v", c.name, got)
-		case got != nil && (got.addr != c.addr || got.binaries != c.bins):
+		case got != nil && (got.addr != c.addr || got.binaries != c.bins || got.certificateName() != c.host):
 			t.Errorf("%s: config %+v", c.name, got)
 		}
+	}
+	if (*agentListenConfig)(nil).certificateName() != "" {
+		t.Error("the channel off names a certificate")
 	}
 }

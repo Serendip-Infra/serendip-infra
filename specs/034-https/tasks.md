@@ -812,6 +812,61 @@ while is a Rejected one.
   before sending anything; the printed command carries the current key's
   pin.
 
+**Done as** (2026-12-25). What was built is in plan decision 9, "As built in
+T013". The listener's TLS is `cmd/serendipd/agenttls.go`.
+
+Checks:
+- `go test ./core/... ./api/... ./cmd/... ./agent/... ./providers/...`,
+  `go vet`, gofmt and `check-imports.sh` pass. `-race` passes on
+  `agent/client`, `agent/run`, `cmd/serendip-agent`, `cmd/serendipd` and
+  `api`.
+- **Refused over plain HTTP**
+  (`TestAgentChannel_PlainHTTPServesOnlyNodeRoutesWithACredential`): the
+  install script, a download, a redemption and its status are each a 403,
+  with or without a node credential, and through `..`, `%2e%2e` and `//`
+  paths. The code isn't spent and no Node is made. A lower-case `bearer`
+  and an API key are refused too, and a made-up `snode_` token gets the
+  middleware's 401. A joined agent's own node routes are served. The same
+  holds through the real listener (`TestAgentChannel_TLSAndPlainOnOnePort`:
+  TLS and plain HTTP on one port; a silent client, one that hangs up, and a
+  stalled handshake hold no one up and are closed).
+- **Wrong pin or CA refused before anything is sent:**
+  - `TestJoinCommand_PinIsCheckedBeforeAnythingIsSent` runs the printed
+    command's curl (8.14.1, Schannel, here). With another key's pin curl
+    fails and the server sees no request; with the served pin it gets the
+    script.
+  - `TestAgent_TLSTrustsTheChannelsCAAlone`: another CA, a certificate that
+    doesn't name the address, or a server outside the CA fails in the
+    handshake with no request reaching the server; https without a CA is
+    refused.
+  - `TestJoin_TrustsOnlyTheCAItWasHanded`: another CA, a CA whose SHA-256
+    isn't the one named, a plain `http://` server or a file that isn't a CA
+    sends nothing and keeps no state.
+  - `TestAgentChannel_TLSAndPlainOnOnePort`: the real agent client trusting
+    another CA gets a verification error, and its invitation stays active.
+- **The current key's pin** (`TestJoinCommand_CarriesTheCurrentPin`,
+  `TestInvitations_JoinCommand`): the command carries the served key's pin,
+  a renewal prints the new one only, and with no key served, no host, or an
+  unchecked address or pin, there's no command and a note says why.
+- Also: `TestAgentTLS_ServesOnlyAKeyPairForItsHostFromTheCA` (another host,
+  another CA, a key that isn't the certificate's, the CA unreadable, a
+  renewal, a read failing after serving), `TestAgentTLS_EndsBundlesAndVersions`,
+  the install script's tests (the CA in a quoted heredoc, re-encoded; the
+  download through `--cacert`; join given the CA; the order), the state's
+  `ca.pem`, and `SERENDIP_AGENT_ADDR`'s rule.
+- Not live: T013's Verify is tests. T007 issued `serendip-agent-channel`
+  for an IP on `serendip-t034` and found it chains to `CACertificate()`;
+  a machine joining through the printed command is criterion 9, at T019.
+- From the review (`go-reviewer`: no blocker), fixed: the leaf is verified
+  against the one CA certificate handed out (not the whole Secret's PEM);
+  an ended certificate isn't ready and prints no pin; a Secret without a
+  resourceVersion isn't served anew each read; `CloseWrite` passes through
+  the sniffed connection; without a cluster the port closes at once; the
+  agent uses no proxy; tests for the path tricks, the bundle, the expiry and
+  the stalled connections. Left as it is: sniffing isn't bounded in number
+  (each connection holds a goroutine for up to 10 s, as `http.Server`'s
+  own; the port is on the LAN, RP-170).
+
 ## T014: Moving joined agents to TLS
 
 - **Do:** `GET /agent/v1/ca`, the agent's switch, each Node's first TLS

@@ -434,6 +434,42 @@ become `https://<env>-<org>.D/<component>-<port>`.
   the install script); `serendip node list` shows each Node's channel as
   `tls` or `plain`.
 
+**As built in T013** (`cmd/serendipd/agenttls.go`, `api/agent_channel.go`,
+`api/node_handler.go`, `agent/install/`, `agent/client/agent.go`,
+`agent/run/state.go`, `cmd/serendip-agent/resident.go`):
+- **`SERENDIP_AGENT_ADDR` must name a host.** The certificate names it (an
+  IP SAN, or a DNS SAN for a name), so `0.0.0.0`, `::`, `:8089` and a zoned
+  address stop `serendipd` at startup; before, they printed a command with a
+  placeholder. The HTTPS reconciler gets the host as `AgentChannel`.
+- **The listener** is bound at startup, as before, and serves only once it
+  has resumed and read a key pair: `serendipd` reads `serendip-agent-channel`
+  every 30 s (as the console's, RP-322), checks it names the host and
+  verifies against the first certificate in the internal CA's Secret, and
+  serves it. A pair that later can't be read stays served; an ended one stays
+  served but isn't ready and prints no pin. Without a cluster the port is
+  closed at once. The readiness is a new `agentChannel` entry in `GET
+  /v1/readiness` (`Starting`, `NoCluster`, `CertificateNotIssued`,
+  `KeyPairInvalid`, `ReadFailed`, `CertificateExpired`, `Serving`).
+- **One port:** each connection's first byte, read on its own goroutine
+  within 10 s, picks TLS (`0x16`) or plain HTTP; TLS 1.2 and up, HTTP/1.1
+  only. Over plain HTTP the API serves only `/v1/agent/nodes/…` with a
+  `Bearer snode_…` token (the cleaned path); everything else is a 403 "TLS
+  required" read unseen, so a code an older agent sends in the clear isn't
+  spent.
+- **The printed command** is built only from checked parts (the address
+  through `install.CheckServer`, the pin as base64 of 32 bytes); without a
+  served key pair there's no command, and the note sends the person to the
+  readiness entry.
+- **The install script** re-encodes the CA from its parsed certificate into
+  a quoted heredoc, downloads with `curl --proto '=https' --cacert` (curl is
+  required; the wget fallback is gone), and runs `serendip-agent join …
+  --ca-file … --ca-sha256 …`. `join` takes https only and checks the CA's
+  SHA-256 (of its DER, as `GET /v1/platform/https/ca` gives it) before it
+  sends anything. The agent keeps the CA in `ca.pem` (0600) and trusts it
+  alone, without a proxy or redirects.
+- **Not done here:** `GET /agent/v1/ca`, the switch of agents joined before,
+  and closing plain HTTP are T014.
+
 ### 10. Identity over HTTPS (spec 5, 8)
 
 - The issuer becomes `https://identity.D` (`thunderid.Issuer` gains the

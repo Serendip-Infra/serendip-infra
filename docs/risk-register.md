@@ -4621,6 +4621,10 @@ The text below is the T013 record.
   running `serendipd` and a server join with an empty token.
 - **Revisit:** spec 034 (TLS on the channel, RP-170); signed operations
   if the agent ever takes work from more than one control plane.
+- **Spec 034 T013 (2026-12-25):** an agent that joins now trusts only the
+  internal CA for the channel and checks the channel's address in its
+  certificate, so a machine on the path can't hand it an operation. Agents
+  joined before keep plain HTTP until T014 moves them.
 
 ## RP-176 — Heartbeats and the Node reconciler's reads cost CPU per node
 
@@ -4708,6 +4712,17 @@ The text below is the T013 record.
   `sudo` also logs the command line, code included, to the auth log;
   single-use and expiring, it's refused there as in shell history.
 - **Revisit:** spec 034 (HTTPS), which puts the channel behind TLS.
+- **Spec 034 T013 (2026-12-25), partly closed:** the channel is TLS, its
+  certificate from the internal CA naming `SERENDIP_AGENT_ADDR`'s host (so
+  that address must name one; every address is refused at startup). The
+  install script, the binaries, redemption and its status are served over
+  TLS only: over plain HTTP they're a 403 read unseen, so a code an older
+  agent sends in the clear is refused, not spent, and expires within its
+  hour. Plain HTTP stays only for joined agents' own node routes with their
+  credential, on the same port (the first byte tells TLS apart), until T014
+  moves them and closes it (RP-305). Each new connection waits up to 10 s
+  for its first byte on its own goroutine, unbounded in number, as
+  `http.Server`'s own connections are; the port is on the LAN.
 
 ## RP-179 — The agent channel's redemption: what it reveals and keeps
 
@@ -4729,6 +4744,9 @@ The text below is the T013 record.
     token. Nothing joins with a half-received token.
 - **Revisit:** if audit rows from refused codes ever show up in numbers
   (a noisy or hostile LAN), sample them per address; with spec 034's TLS.
+- **Spec 034 T013 (2026-12-25):** redemption, its status and the claim's
+  join token now cross the network inside TLS only (the claim once an agent
+  has moved, T014); what the status answer reveals is unchanged.
 
 ## RP-180 — The resident agent: when it stops, and what a stop does to an operation
 
@@ -7372,6 +7390,34 @@ The text below is the T013 record.
 - **Revisit:** when the application platform is optional or replaced, or
   cert-manager's version moves: then the Certificates capability installs
   it itself.
+
+## RP-304 — The invitation command pins a key with `--insecure`; a renewal breaks commands printed before it
+
+- **Kind:** security / behaviour. **Status:** Accepted, 2026-12-25 (spec 034
+  plan decision 9; T013).
+- **What:** a new invitation prints `curl -fsSL --insecure --pinnedpubkey
+  'sha256//<pin>' https://<addr>/agent/install.sh | sudo sh -s -- <code>`.
+  `--insecure` drops curl's chain and name check, and the pin replaces it:
+  curl compares the channel's key with the pin before it sends the request
+  (T001 on curl 8.5.0; `TestJoinCommand_PinIsCheckedBeforeAnythingIsSent`
+  on curl 8.14 with Schannel), so a channel answering with another key never
+  sees the request or the code. Someone reading the command may take
+  `--insecure` for "no check"; the operations guide says what it means. The
+  key changes at each renewal (cert-manager's `rotationPolicy: Always`; the
+  internal CA's certificates renew about every 60 days), so a command printed
+  shortly before one fails with curl's pin error inside its invitation's
+  hour. A new invitation prints the new pin; `serendipd` logs each change.
+- **Also:** the script that comes through the pin carries the internal CA,
+  and from then on the download (`curl --proto '=https' --cacert`) and the
+  agent trust only that CA for the channel, never the system's roots. curl
+  is now required on the new machine (the wget fallback is gone: the command
+  is curl anyway).
+- **Why accepted:** one line carries the trust, as kubeadm's join does with
+  its CA hash, and there's no file to copy to the new machine. Keeping the
+  agent channel's key across renewals (`rotationPolicy: Never`) would keep
+  printed commands valid but never rotate that key.
+- **Revisit:** if invitations last longer than a day, or a renewal breaks an
+  install in practice: then keep the agent channel's key across renewals.
 
 ## RP-306 — Changing the identity issuer signs everyone out once
 

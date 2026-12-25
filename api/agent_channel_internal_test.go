@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"log"
 	"net/http"
 	"net/http/httptest"
@@ -32,12 +33,15 @@ type channelWorld struct {
 	db         *sql.DB
 	stores     sqlite.NodeStores
 	console    http.Handler // the 127.0.0.1 listener, with the web console
-	agent      http.Handler // the agent listener
+	agent      http.Handler // the agent listener, over TLS
+	agentPlain http.Handler // the agent listener, over plain HTTP
 	heartbeats *reconcile.NodeHeartbeats
 	binaries   string
 	clock      time.Time
 	ch         *agentChannel
 	public     *AgentChannel
+	// trust is what the channel's TLS serves; nil serves nothing.
+	trust *channelCA
 }
 
 func newChannelWorld(t *testing.T) *channelWorld {
@@ -57,9 +61,16 @@ func newChannelWorld(t *testing.T) *channelWorld {
 	origin, _ := url.Parse("http://localhost:8088")
 	shell := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { rw.Write([]byte("<html>console</html>")) })
 	console := &Console{Handler: shell, Origin: origin, Sessions: NewSessions(SessionConfig{})}
-	c := &AgentChannel{Binaries: w.binaries, Heartbeats: w.heartbeats}
+	ca := newChannelCA(t, "192.168.1.22")
+	w.trust = &ca
+	c := &AgentChannel{Binaries: w.binaries, Heartbeats: w.heartbeats, Trust: func() (AgentTrust, bool) {
+		if w.trust == nil {
+			return AgentTrust{}, false
+		}
+		return w.trust.trust()
+	}}
 	srv := NewServer(db, bus, map[string]string{"key-owner": "owner"}, nil, nil, nil, console, WithAgentChannel(c))
-	w.console, w.agent = srv.Handler, c.Handler()
+	w.console, w.agent, w.agentPlain = srv.Handler, viaTLS(c.Handler()), c.Handler()
 	// The channel's clock, for expiry and the heartbeat's persistence.
 	w.ch, w.public = c.ch, c
 	w.ch.now = func() time.Time { return w.clock }
@@ -78,6 +89,23 @@ func (w *channelWorld) invite(t *testing.T, code string, phase resource.Invitati
 	}
 	return inv
 }
+
+// sendPlain sends to the agent listener over plain HTTP.
+func (w *channelWorld) sendPlain(t *testing.T, token, method, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	return w.send(t, w.agentPlain, token, method, path, body)
+}
+
+// write puts a binary in the channel's binaries directory.
+func (w *channelWorld) write(t *testing.T, name, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(w.binaries, name), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// storeAll lists everything.
+var storeAll = store.ListOptions{}
 
 func (w *channelWorld) send(t *testing.T, h http.Handler, token, method, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
@@ -683,9 +711,10 @@ func TestResult_RepeatIsIdempotentAndATokenIsNeverEchoed(t *testing.T) {
 	}
 }
 
-// Spec 031 T016: the install script names the address the machine used
-// and the SHA-256 of each binary served.
-func TestInstallScript_RenderedWithTheAddressAndHashes(t *testing.T) {
+// Spec 031 T016: the install script names the channel's address and the
+// SHA-256 of each binary served; since spec 034 T013 over https, with the
+// channel's CA.
+func TestInstallScript_RenderedWithTheAddressHashesAndCA(t *testing.T) {
 	w := newChannelWorld(t)
 	w.ch.addr = "192.168.1.22:8089"
 	get := func(host string) *httptest.ResponseRecorder {
@@ -699,33 +728,35 @@ func TestInstallScript_RenderedWithTheAddressAndHashes(t *testing.T) {
 	// machine with its own message.
 	rec := get("192.168.1.22:8089")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "SHA256_AMD64=''") ||
-		!strings.Contains(rec.Body.String(), "SERVER='http://192.168.1.22:8089'") {
+		!strings.Contains(rec.Body.String(), "SERVER='https://192.168.1.22:8089'") {
 		t.Fatalf("no binaries = %d %s", rec.Code, rec.Body)
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/x-shellscript") {
 		t.Errorf("Content-Type %q", ct)
 	}
-	write := func(body string) {
-		if err := os.WriteFile(filepath.Join(w.binaries, "serendip-agent-linux-amd64"), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
+	// The channel's CA, and its SHA-256 for the agent to check.
+	block, _ := pem.Decode(w.trust.caPEM)
+	caSum := sha256.Sum256(block.Bytes)
+	if body := rec.Body.String(); !strings.Contains(body, string(w.trust.caPEM)+"SERENDIP_CA\n") ||
+		!strings.Contains(body, "CA_SHA256='"+hex.EncodeToString(caSum[:])+"'") {
+		t.Errorf("the script lacks the channel's CA: %s", body)
 	}
-	write("ELF-amd64")
+	w.write(t, "serendip-agent-linux-amd64", "ELF-amd64")
 	// A configured host wins over the Host header, as in the join command.
 	rec = get("10.0.0.5:8089")
 	amd64 := "SHA256_AMD64='" + hexSum("ELF-amd64") + "'"
 	if body := rec.Body.String(); !strings.Contains(body, amd64) || !strings.Contains(body, "SHA256_ARM64=''") ||
-		!strings.Contains(body, "SERVER='http://192.168.1.22:8089'") {
+		!strings.Contains(body, "SERVER='https://192.168.1.22:8089'") {
 		t.Fatalf("amd64 served = %s", body)
 	}
-	if body := get("evil';id;'").Body.String(); !strings.Contains(body, "SERVER='http://192.168.1.22:8089'") || strings.Contains(body, "evil") {
+	if body := get("evil';id;'").Body.String(); !strings.Contains(body, "SERVER='https://192.168.1.22:8089'") || strings.Contains(body, "evil") {
 		t.Errorf("bad host = %s", body)
 	}
-	// Listening on every address (or no address known): the Host the
-	// machine used, and a Host that can't go into the script is a 500.
+	// No address known: the Host the machine used, and a Host that can't
+	// go into the script is a 500.
 	for _, addr := range []string{"0.0.0.0:8089", ":8089", "[::]:8089", ""} {
 		w.ch.addr = addr
-		if body := get("10.0.0.5:8089").Body.String(); !strings.Contains(body, "SERVER='http://10.0.0.5:8089'") {
+		if body := get("10.0.0.5:8089").Body.String(); !strings.Contains(body, "SERVER='https://10.0.0.5:8089'") {
 			t.Errorf("addr %q: script = %s", addr, body)
 		}
 		if rec := get("evil';id;'"); rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "evil") {
@@ -734,7 +765,7 @@ func TestInstallScript_RenderedWithTheAddressAndHashes(t *testing.T) {
 	}
 	w.ch.addr = "192.168.1.22:8089"
 	// A replaced binary gets its new hash (the cache keys on size and time).
-	write("ELF-amd64, a newer build")
+	w.write(t, "serendip-agent-linux-amd64", "ELF-amd64, a newer build")
 	future := time.Now().Add(time.Hour)
 	_ = os.Chtimes(filepath.Join(w.binaries, "serendip-agent-linux-amd64"), future, future)
 	if body := get("192.168.1.22:8089").Body.String(); !strings.Contains(body, hexSum("ELF-amd64, a newer build")) {

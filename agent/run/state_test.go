@@ -6,6 +6,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/agent/bootstrap"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ func TestState_SaveAndLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, cred, err := Load(dir)
-	if err != nil || got != want || cred != "snode_abc" {
+	if err != nil || !reflect.DeepEqual(got, want) || cred != "snode_abc" {
 		t.Fatalf("Load = %+v, %q, %v", got, cred, err)
 	}
 	raw, _ := os.ReadFile(filepath.Join(dir, nodeFile))
@@ -48,6 +49,57 @@ func TestState_SaveAndLoad(t *testing.T) {
 func TestState_SaveRefusesAnEmptyCredential(t *testing.T) {
 	if err := Save(t.TempDir(), State{NodeID: "n", Server: "http://x:1"}, ""); err == nil {
 		t.Error("saved a state with no credential")
+	}
+}
+
+// Spec 034 T013: over https the channel's CA is kept beside the
+// credential, and read back with the state.
+func TestState_KeepsTheChannelsCA(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	ca := []byte("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")
+	for _, bad := range []State{
+		{NodeID: "n", Server: "https://x:1"},
+		{NodeID: "n", Server: "http://x:1", CA: ca},
+	} {
+		if err := Save(dir, bad, "snode_abc"); err == nil {
+			t.Errorf("saved %+v", bad)
+		}
+	}
+	want := State{NodeID: "n-1", Name: "worker-1", Server: "https://10.0.0.1:8089", CA: ca}
+	if err := Save(dir, want, "snode_abc"); err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := Load(dir)
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("Load = %+v, %v", got, err)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, nodeFile)); strings.Contains(string(raw), "CERTIFICATE") {
+		t.Error("node.json holds the CA")
+	}
+	if runtime.GOOS != "windows" {
+		if fi, err := os.Stat(filepath.Join(dir, caFile)); err != nil || fi.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v, %v; want 0600", caFile, fi, err)
+		}
+	}
+	// A state over https without its CA isn't loaded.
+	if err := os.Remove(filepath.Join(dir, caFile)); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "CA") {
+		t.Errorf("Load without the CA = %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, caFile), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Load(dir); err == nil {
+		t.Error("loaded an empty CA")
+	}
+	// Saved again over plain http (no CA), the old CA goes.
+	if err := Save(dir, State{NodeID: "n-1", Server: "http://10.0.0.1:8089"}, "snode_abc"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, caFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("an earlier CA stayed: %v", err)
 	}
 }
 

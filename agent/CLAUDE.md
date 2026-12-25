@@ -33,3 +33,10 @@ Hard rules:
   piped into `sh` as root: keep its body in `main`, called last; give
   every child `</dev/null`; only values `install.Render` checks go into
   it; `join` runs before the unit is installed.
+- The agent channel is TLS (spec 034 T013): the script came through the
+  printed command's key pin and carries the internal CA. Every later call
+  (the script's download, `join`, `run`) trusts that CA alone
+  (`client.NewAgent`'s `ca`), never the system's roots, and never turns
+  verification off. `join` takes https only and checks `--ca-sha256` before
+  it sends anything; the CA is kept in `ca.pem` beside the credential. A
+  plain `http://` server is only an agent that joined before (until T014).

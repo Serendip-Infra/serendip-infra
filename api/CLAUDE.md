@@ -215,6 +215,13 @@
     A join token lives only in `joinTokens` (memory, 30 min) and leaves
     only in the joining Node's claim answer, once: never log a request
     body there, never put a token in a status, result or error.
+    Since spec 034 T013 the channel is TLS (`AgentChannel.Trust`: the
+    key's pin and the CA). Over plain HTTP (`r.TLS == nil`) `plainServed`
+    lets through only `/v1/agent/nodes/…` with a node token; everything
+    else is a 403 read unseen. Never add a route reachable over plain HTTP
+    that takes a code, a script or a binary. The printed command pins the
+    key (`joinCommand`); its parts are checked (`install.CheckServer`,
+    `validPin`) before they reach the shell line.
 
   Outcomes: an invalid token gets 401 with a generic message, and
   `reconcile.ErrProviderNotReady` gets 503. A nil authenticator means API

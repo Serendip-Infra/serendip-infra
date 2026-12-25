@@ -951,14 +951,33 @@ The console stays on 127.0.0.1. Agents on other machines reach
 `serendipd` through a second listener, off unless set:
 
 - `SERENDIP_AGENT_ADDR=<the primary's LAN address>:8089` (not the
-  console's `SERENDIP_ADDR`). With an address of `0.0.0.0` or `:8089`
-  the invitation can't name the one a machine reaches, so it prints the
-  command with a placeholder.
+  console's `SERENDIP_ADDR`). It must name the address new machines reach
+  (an IP address or a name): the channel's certificate names it, so
+  `0.0.0.0`, `::` or `:8089` stop `serendipd` at startup.
 - `SERENDIP_AGENT_BINARIES=<a directory>` holding
   `serendip-agent-linux-amd64` and/or `-arm64`, served to new machines
   with their SHA-256 in the install script.
-- The channel is plain HTTP until spec 034 (RP-170): use it only on a
-  LAN you trust.
+- **The channel is TLS** (spec 034), whatever the HTTPS setting, with the
+  certificate `serendip-agent-channel` from the internal CA. The HTTPS
+  reconciler issues it once setup is done; until `serendipd` has read it,
+  the port is bound but serves nothing, and `GET /v1/readiness`'s
+  `agentChannel` entry says why. The invitation's command pins the
+  channel's key:
+
+  ```
+  curl -fsSL --insecure --pinnedpubkey 'sha256//<pin>' https://<addr>/agent/install.sh | sudo sh -s -- <code>
+  ```
+
+  `--insecure` only turns off the chain check that the pin replaces: curl
+  checks the key before it sends anything, and refuses another (RP-304).
+  The script carries the internal CA; the download and the agent trust
+  only that CA for the channel from then on, never the system's roots.
+  curl is required on the new machine. A certificate renewal changes the
+  key, so a command printed just before one fails with curl's pin error:
+  make a new invitation.
+- Agents that joined before spec 034 keep plain HTTP on the same port for
+  their own node routes, with their credential, until they move to TLS;
+  plain HTTP serves nothing else (RP-170).
 - **Ports between nodes** (open them on any host firewall; nodes have
   none by default, RP-167): TCP 6443 to control-plane members, TCP
   2379–2380 between members, TCP 10250 between all, UDP 8472 (Cilium
@@ -977,8 +996,9 @@ tokens).
 ### Joining
 
 1. `serendip node invite create [--role worker|controlPlane]` (or Nodes ›
-   Invitations) prints the command once: `curl -fsSL
-   http://<addr>/agent/install.sh | sudo sh -s -- <code>`. The code is
+   Invitations) prints the command once: `curl -fsSL --insecure
+   --pinnedpubkey 'sha256//<pin>' https://<addr>/agent/install.sh | sudo
+   sh -s -- <code>` (the pin is the channel's key, see above). The code is
    single-use and expires in an hour; `serendip node invite revoke <id>`
    ends it early.
 2. Run it on the new machine (Ubuntu 24.04 or another Linux with
