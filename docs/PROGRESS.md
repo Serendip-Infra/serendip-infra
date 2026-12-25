@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-25 (spec 034: T001–T014 done; T015 next)
+Last updated: 2026-12-25 (spec 034: T001–T015 done; T016 next)
 
 ## Current phase
 
@@ -80,15 +80,25 @@ script carries the CA, `join --ca-file --ca-sha256`, the agent keeps
 live credential has it (`agent_channel`, migration 0020, audited); the
 agent's move is `cmd/serendip-agent/move.go` (`run` by trust on first use,
 RP-305; `join` re-run with the script's CA); `serendip node list` shows
-`tls`/`plain`; plan decision 9 "As built in T014"). **Next: T015** (CLI and
-MCP: `serendip https …`, `serendip certificates …`, login trust by
-fingerprint, the MCP tools; plan decisions 12, 13). T011's "Done as" still
-has notes for T015, T016 and T019; T014's has one for T016 (the console's
-Nodes screen can show the channel).
-T012's for later tasks: T015's MCP resource metadata follows the
-issuer; T016 shows the identity step's `Switching` and `SwitchFailed`
-reasons; T017's restore installs the install's issuer, and the HTTPS
-reconciler moves it after.
+`tls`/`plain`; plan decision 9 "As built in T014"), and T015 (`da33620`: `cmd/serendip/trust.go`:
+`serendip login` to `https://D` with the internal CA shows the root's
+SHA-256 once and keeps it in `trusted-roots.json` for `D` and the names
+under it; `--ca-sha256`, `--reset-trust`; a different root later is
+refused by every command, naming both; no `InsecureSkipVerify` anywhere;
+`serendip https ca`; `serendip mcp`'s `certificate_import` takes two
+absolute paths and sends only the parsed pair; RFC 9728's document names
+`https://D` over TLS; RP-326, RP-327; plan decisions 12 and 13 "As built in
+T015"). **Next: T016** (the console's "Domain and certificates" wizard page
+and settings, the certificates table, the banner, the CA download with
+per-OS steps; `install.sh`'s port checks; plan decision 14). Notes for T016
+in "Done as": T011's (`ConsoleListening`'s reasons), T012's (the identity
+step's `Switching`, `SwitchFailed`), T014's (the Nodes screen's channel),
+T015's (a copyable `serendip login --ca-sha256` beside the CA download;
+the SHA-256 as lower-case hex). T011's also has notes for T019; T012's
+for T017 (the restore installs the install's issuer, and the HTTPS
+reconciler moves it after). T015's for T018: running the CLI against the
+bed needs `t034.test` and `identity.t034.test` in the desktop's hosts file
+(the user, as administrator).
 - **Before running a T009+ `serendipd` on `serendip-t034`:** with the
   setting at `localhost`, its first pass removes the ACME Issuer
   `serendip-acme` and T003's `serendip-wildcard` and `serendip-console`
@@ -97,7 +107,7 @@ reconciler moves it after.
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#634 (T001–T014) are
+- **Task issues** #621–#642 are linked to #75; #621–#635 (T001–T015) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
