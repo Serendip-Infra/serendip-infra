@@ -1173,6 +1173,97 @@ Checks:
   fresh throwaway cluster serves a certificate from the same CA (same
   root SHA-256 in testdata).
 
+**Done as** (2026-12-25). What was built is in plan decision 15, "As
+built in T017". The files differ from the list: the restic provider needed
+no change (its host files are any plain name), and the save and the
+write-back are the Certificates provider's
+(`providers/certificates/certmanager/backup.go`), called by
+`cmd/serendipd/platformbackup.go` (the host file) and
+`cmd/serendipd/restore_wiring.go` (the restore's Secrets step).
+
+Checks:
+- `go test ./core/store/sqlite/ ./core/reconcile/ ./cmd/serendipd/
+  ./providers/certificates/... ./api/`, `go vet`, gofmt and
+  `check-imports.sh` pass.
+- Unit tests (`backup_test.go`, against the fake API with generated CAs):
+  what's saved (the four Secrets, cert-manager's metadata kept, server
+  fields and others' labels dropped, an unlabelled DNS or key pair Secret
+  left out, a broken CA failing the save); a restore on a new cluster, and
+  again with nothing written; replacing another install's CA (its
+  Certificate, then its Secret, then the restored one; what it signed
+  removed, what the restored CA or another issuer signed kept, a missing
+  `ca.crt` counted as another's); a run failing at the account's write or
+  at the old CA's removal, then run again to the same end; the same data
+  with cert-manager's annotations missing written again; a type change;
+  refusals (format, twice, another Secret, not a CA, no account key,
+  another type, a DNS Secret Serendip didn't store) with nothing written or
+  removed and no key in the error. `TestRestore_HTTPSSecretsFileNeeded`
+  (format 3 without the file refused, format 2 restored),
+  `TestRestoreCertificates` (what the step says), and the store
+  preparation's `https` subtest.
+
+Live on kind (`testdata/t017-live.py`, `t017-live.txt`), twice:
+- **Round 1:** T017's build on the bed: the internal CA
+  `b548fdb4…14656387`, OpenBao's certificate from it, `https://t034.test`
+  and `https://identity.t034.test` verified with that CA alone. A vault on
+  Garage, then a platform backup: format 3, the host part 7 files (6
+  before). The bed stopped (memory), a new kind cluster `serendip-t034r` on
+  the same ports, wired to the registry caches. `serendipd restore`: "the
+  certificates' Secrets are back: serendip-internal-ca,
+  serendip-acme-account" (T003's hand-made DNS Secret has no Serendip label,
+  so it wasn't saved), and the new cluster's CA was the source's, with the
+  same key, before `serendipd` ran there. Started paused: OpenBao's new
+  certificate from the restored CA; the CA's Certificate Ready with no
+  CertificateRequest and the same SHA-256. After the resume, both names
+  served new leaves that a client holding only the source's CA verified
+  (Python's `ssl` and `curl --cacert`); without it curl refused (exit 60).
+- **Found in round 1, fixed:** the restored HTTPS setting said Ready on the
+  new cluster through the whole paused review and for ~20 s after the
+  resume: the old cluster's status, restored with the store (the script's
+  first check ran early because of it). The restore's store preparation now
+  makes every condition Unknown (`RestoredFrom`), as it does a Deployment's
+  Ready (`core/store/sqlite/restoreprep.go`, `httpsNotApplied`).
+- **Round 2,** with the fixed build: as operations.md says after a resume,
+  a new kit and a platform backup of the restored install, restored onto
+  another new cluster: the same CA through two restores; while paused every
+  HTTPS condition read Unknown/`RestoredFrom`; Ready 25 s after the resume;
+  every check of round 1 again PASS.
+- Cleaned up: both target clusters, Garage and the registry caches are
+  gone; the bed runs `D:\t034\serendipd-t017b.exe` again. The bed's store
+  keeps the test vault `t017-eacbcc` (it lists the backup made into it, and
+  its S3 store is gone); its policy is removed, so nothing is scheduled.
+
+Reviews:
+- **contract-guardian:** pass, no blockers. Taken: the restore's question
+  now says the internal CA is replaced too (CLI and wizard); a broken
+  certificate Secret failing every backup is RP-329. Left as is: a
+  Certificate removed and the write then failing can't let cert-manager
+  issue a new CA, since `serendipd` refuses to start while a restore is
+  unfinished.
+- **go-reviewer:** no blockers. Fixed: the "already there" check also
+  compares the saved labels and annotations (cert-manager's adoption rests
+  on them); a replaced CA's old Secret is removed before the write, so no
+  owner reference or stale metadata stays; the step prints what it wrote
+  even when a later write fails; comments on the JSON error without its
+  cause (it could quote keys) and on the one-page list. New tests for each.
+  Left as is: a `ca.crt` that can't be read counts as another CA's (the
+  Secret is cert-manager's and is issued again; now in the doc comment).
+- **contract-guardian, again** (the store preparation's change and the
+  fixes above): pass, no blockers. Its notes were already covered: the
+  preparation can't run twice on one store (a rerun for the same backup
+  stops at `AlreadyDone` before anything is written), and the "audited"
+  subtest counts the HTTPS row. Left as is: a CA Secret with the same data
+  but other metadata is applied over, keeping any owner reference
+  (cert-manager adds none by default).
+- **oss-researcher:** cert-manager's trigger checks, read from its
+  `release-1.21` source, back the replacement order (`VERSIONS.md`).
+
+Risk register: RP-328 (the restore relies on cert-manager taking the
+restored CA as issued), RP-329 (a broken certificate Secret fails every
+platform backup); RP-281, RP-285 and RP-287 updated. Build vs adopt: the
+save and write-back are a Built row; Velero or a `kubectl` dump a Rejected
+one. `VERSIONS.md` has what cert-manager did.
+
 ## T018: Live check on kind
 
 - **Do:** on `serendip-t034`, with Pebble and BIND: criteria 2 (on the

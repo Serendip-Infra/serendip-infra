@@ -60,6 +60,18 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(map[string]any{"items": items})
 			return
 		}
+		if strings.HasSuffix(r.URL.Path, "/secrets") { // a list, by one label
+			key, value, _ := strings.Cut(r.URL.Query().Get("labelSelector"), "=")
+			items := []any{}
+			for p, o := range f.objects {
+				labels, _ := meta(o)["labels"].(map[string]any)
+				if strings.HasPrefix(p, r.URL.Path+"/") && (key == "" || labels[key] == value) {
+					items = append(items, o)
+				}
+			}
+			json.NewEncoder(w).Encode(map[string]any{"items": items})
+			return
+		}
 		obj, ok := f.objects[r.URL.Path]
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)

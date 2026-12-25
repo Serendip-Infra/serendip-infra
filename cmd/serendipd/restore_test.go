@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -154,6 +155,7 @@ func newRestoreBed(t *testing.T) *restoreBed {
 		reconcile.StoreFile: store, secretsKeysFile: []byte(`{"root_token":"r","unseal_key":"u"}`),
 		adminPasswordFile: []byte("old-admin-password"), settingsFile: settings,
 		reconcile.ReleasesFile: []byte(`[{"component":"c1","name":"cmp-a-1","created":"2026-12-01T00:00:00Z","content":{"owner":"a"}}]`),
+		httpsSecretsFile:       []byte(`{"format":1,"secrets":[]}`),
 	}
 	at := time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)
 	versions := resource.PlatformVersions{Format: reconcile.PlatformFormat, StoreSchema: schema, Secrets: "2.7.1", Identity: "1.0.1"}
@@ -538,6 +540,32 @@ func TestRestore_ReleasesFileNeeded(t *testing.T) {
 	e.vault.host[reconcile.ManifestFile], _ = json.Marshal(m)
 	if err := e.restorer("restore\n").run(context.Background()); err == nil || !strings.Contains(err.Error(), "the backup has no releases.json") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// A format 3 backup without the certificates' Secrets isn't restored: an
+// install restored without its internal CA would break every client that
+// trusts it. A format 2 one, from before HTTPS, has none and is restored.
+func TestRestore_HTTPSSecretsFileNeeded(t *testing.T) {
+	for _, format := range []int{2, 3} {
+		t.Run(fmt.Sprint("format ", format), func(t *testing.T) {
+			e := newRestoreBed(t)
+			e.setVersions(func(v *resource.PlatformVersions) { v.Format = format })
+			delete(e.vault.host, httpsSecretsFile)
+			var m reconcile.PlatformManifest
+			if err := json.Unmarshal(e.vault.host[reconcile.ManifestFile], &m); err != nil {
+				t.Fatal(err)
+			}
+			delete(m.Host, httpsSecretsFile)
+			e.vault.host[reconcile.ManifestFile], _ = json.Marshal(m)
+			err := e.restorer("restore\n").run(context.Background())
+			if format == 3 && (err == nil || !strings.Contains(err.Error(), "the backup has no https-secrets.json")) {
+				t.Fatalf("err = %v", err)
+			}
+			if format == 2 && err != nil {
+				t.Fatalf("restore: %v\n%s", err, e.out)
+			}
+		})
 	}
 }
 

@@ -120,6 +120,17 @@ func newOldCluster(t *testing.T) oldCluster {
 		d, err := deployments.Create(ctx, resource.Deployment{Metadata: resource.Metadata{Name: "dep-" + name}, Status: st})
 		keep("dep/"+name, d.Metadata.ID, err)
 	}
+	// HTTPS on, and Ready on the old cluster.
+	https := sqlite.NewHTTPS(db)
+	set, err := https.PutHTTPS(ctx, resource.HTTPSSpec{Domain: "t034.test", DomainSource: resource.DomainOwn, CertificateSource: resource.CertificateInternalCA}, 0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := https.SetHTTPSStatus(ctx, resource.HTTPSStatus{ObservedGeneration: set.Generation, Issuer: "https://identity.t034.test",
+		Status: resource.Status{Conditions: []resource.Condition{{Type: resource.HTTPSReady, Status: resource.ConditionTrue, Reason: "Ready"},
+			{Type: resource.HTTPSCertificatesReady, Status: resource.ConditionTrue, Reason: "Applied"}}}}); err != nil {
+		t.Fatal(err)
+	}
 	a, err := sqlite.NewStore[resource.ApprovalSpec, resource.ApprovalStatus](db, resource.KindApproval).Create(ctx,
 		resource.Approval{Metadata: resource.Metadata{Name: "pending"}, Status: resource.ApprovalStatus{Phase: resource.ApprovalPending}})
 	keep("approval", a.Metadata.ID, err)
@@ -183,7 +194,7 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 		t.Fatalf("prep = %+v, want a new install, not %s", got, c.install)
 	}
 	wantCounts := map[string]int{"nodes": 6, "nodeCredentials": 6, "invitations": 1, "nodeOperations": 2,
-		"topologyPlans": 3, "backups": 3, "platformBackups": 3, "volumeRestores": 3, "deployments": 2}
+		"topologyPlans": 3, "backups": 3, "platformBackups": 3, "volumeRestores": 3, "deployments": 2, "https": 1}
 	for k, v := range wantCounts {
 		if got.Changed[k] != v {
 			t.Errorf("changed %s = %d, want %d (all %v)", k, got.Changed[k], v, got.Changed)
@@ -344,6 +355,21 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 			if d.Status.Release != "rel-"+name {
 				t.Errorf("%s: release %q", name, d.Status.Release)
 			}
+		}
+	})
+	t.Run("https", func(t *testing.T) {
+		h, err := sqlite.NewHTTPS(db).GetHTTPS(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Until its reconciler runs after the resume, nothing of it is served here; the setting and the issuer stay.
+		for _, c := range h.Status.Conditions {
+			if c.Status != resource.ConditionUnknown || c.Reason != resource.ReasonRestoredFrom {
+				t.Errorf("condition %+v, want Unknown (%s)", c, resource.ReasonRestoredFrom)
+			}
+		}
+		if len(h.Status.Conditions) != 2 || h.Spec.Domain != "t034.test" || h.Status.Issuer != "https://identity.t034.test" || h.Status.ObservedGeneration != h.Generation {
+			t.Errorf("setting = %+v", h)
 		}
 	})
 	t.Run("approvals unchanged", func(t *testing.T) {

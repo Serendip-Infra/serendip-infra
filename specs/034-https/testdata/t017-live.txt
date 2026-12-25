@@ -1,0 +1,225 @@
+21:50:44 #### stage garage
+21:50:46 PASS the vault's store answers at http://192.168.56.1:3900 (403)
+21:50:46 #### stage source
+21:50:46 == source: the bed, before
+21:50:46 the internal CA's certificate SHA-256: b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387
+21:50:46 PASS OpenBao's certificate is from that CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+21:50:47 the HTTPS setting: t034.test ownDomain internalCA Ready True
+21:50:47 served at https://t034.test: leaf f72bc11846fdd11b; 
+21:50:47 PASS https://t034.test verifies against the internal CA alone
+21:50:47 served at https://identity.t034.test: leaf 0fc635eeab5a2516; 
+21:50:47 PASS https://identity.t034.test verifies against the internal CA alone
+21:50:47 == source: a vault on t034-garage
+21:50:47 Secrets Officer for admin at /: 409
+21:50:47 PASS the vault is Ready
+21:50:47 failures: none
+21:51:12 #### stage backup
+21:51:12 == backup
+21:51:12 the kit is in D:\t034\t017\kit.txt (not logged)
+21:51:55 PASS the platform backup succeeds (every part is in the vault)
+21:51:55 parts and their files: {'secrets': 5, 'identity': 21, 'host': 7} format 3
+21:51:55 PASS the backup is of format 3
+21:51:55 failures: none
+21:52:19 #### stage target
+21:52:29 #### stage target
+21:53:17 PASS the new cluster holds none of Serendip's Secrets (secret/bootstrap-token-abcdef)
+21:53:17 cluster serendip-t034r made; state folder D:\t034\t017\target is empty but for kind.yaml and the kubeconfig
+21:53:17 failures: none
+21:53:29 #### stage restore
+21:53:29 == restore
+21:54:46    | 1. Looking in the vault http://192.168.56.1:3900, bucket t034-backups, prefix t017-eacbcc, for install 8b946deed1b4a9b31cd33cb2cc32e5be's platform backups ...
+21:54:46    |    Platform backups, newest first:
+21:54:46    |    * 01a2ae01-a42c-741f-b7d4-4b7d6cd1c1ce  2026-12-25T16:21:41Z
+21:54:46    | 
+21:54:46    |    The backup to restore: 01a2ae01-a42c-741f-b7d4-4b7d6cd1c1ce, made 2026-12-25T16:21:41Z
+21:54:46    |    Made by: store schema 20, backup format 3, Secrets service 2.7.1, sign-in service 1.0.1
+21:54:46    |    It holds: Approval 29, BackupVault 1, Capability 7, PlatformBackupPolicy 1, PlatformRecoveryPoint 1, Provider 15, RoleAssignment 2, Secret 3
+21:54:46    |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+21:54:46    | 2. Checking that it can be restored here ...
+21:54:46    |    It can.
+21:54:46    | 
+21:54:46    | This replaces Serendip's Secrets and sign-in data on this cluster, and its store on this machine (what's there is moved aside).
+21:54:46    | Type "restore" to go on: 4. Fetch the store, keys and settings, and check every checksum ...
+21:54:46    |    6 files, each matching the manifest
+21:54:46    | 5. Fill the Secrets service's volume and write its keys ...
+21:54:46    |    the certificates' Secrets are back: serendip-internal-ca, serendip-acme-account
+21:54:46    |    5 files, each matching the manifest
+21:54:46    |    the Secrets service's keys are at D:\t034\t017\target\openbao.json
+21:54:46    | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+21:54:46    |    21 files, each matching the manifest
+21:54:46    | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped ...
+21:54:46    |    schema 20 to 20, new install d5316eacf8980b52aa25440ef1aa4f15; changed: platformBackups 1
+21:54:46    | 8a. Take the vault's mark for the new install ...
+21:54:46    | 8b. Move the store into place ...
+21:54:46    |    the backup's settings are in D:\t034\t017\target\restored-settings.env
+21:54:46    |      SERENDIP_ACME_CA_FILE: in the backup, not set here
+21:54:46    |      SERENDIP_ADDR: in the backup, not set here
+21:54:46    |      SERENDIP_CONSOLE_BACKEND_ADDR: in the backup, not set here
+21:54:46    |      SERENDIP_DB_PATH: in the backup, not set here
+21:54:46    |      SERENDIP_GATEWAY_NODE_PORT: in the backup, not set here
+21:54:46    |      SERENDIP_GATEWAY_SERVICE: in the backup, not set here
+21:54:46    |      SERENDIP_KUBECONFIG: in the backup, not set here
+21:54:46    |      SERENDIP_OPENBAO_CREDENTIALS_PATH: in the backup, not set here
+21:54:46    |      SERENDIP_REENSURE_INTERVAL: in the backup, not set here
+21:54:46    |      SERENDIP_TLS_ADDR: in the backup, not set here
+21:54:46    | 
+21:54:46    | Restored platform backup 01a2ae01-a42c-741f-b7d4-4b7d6cd1c1ce as install d5316eacf8980b52aa25440ef1aa4f15.
+21:54:46    | Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.
+21:54:46    | Next: set serendipd's settings (see D:\t034\t017\target\restored-settings.env), start serendipd, sign in, and review the restore.
+21:54:46 PASS the restore finished (76 s, exit 0)
+21:54:46 PASS it restored the source's backup
+21:54:46 PASS it says the certificates' Secrets are back
+21:54:46 PASS the DNS credentials T003 made by hand (no Serendip label) weren't saved
+21:54:46 PASS the new cluster's internal CA is the source's, before serendipd ran there (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+21:54:46 PASS with the same key
+21:54:46 its type, cert-manager's certificate-name annotation and labels: kubernetes.io/tls serendip-internal-ca {"controller.cert-manager.io/fao":"true"}
+21:54:46 failures: none
+21:55:00 #### stage start
+21:55:00 == start
+21:55:00 restored settings kept: ['SERENDIP_GATEWAY_SERVICE', 'SERENDIP_REENSURE_INTERVAL']
+21:55:00 PASS serendipd started paused
+21:56:16 #### stage start
+21:56:16 == start
+21:56:16 restored settings kept: ['SERENDIP_GATEWAY_SERVICE', 'SERENDIP_REENSURE_INTERVAL']
+21:56:16 this machine's own settings set: ['SERENDIP_ACME_CA_FILE', 'SERENDIP_ADDR', 'SERENDIP_CONSOLE_BACKEND_ADDR', 'SERENDIP_DB_PATH', 'SERENDIP_GATEWAY_NODE_PORT', 'SERENDIP_KUBECONFIG', 'SERENDIP_OPENBAO_CREDENTIALS_PATH', 'SERENDIP_TLS_ADDR']
+21:56:16 PASS serendipd started paused
+21:57:37 the platform services are ready 81 s after the start, while paused
+21:57:37 PASS OpenBao's new certificate is from the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+21:57:37 PASS the CA's certificate is the same, byte for byte, once cert-manager ran (not issued again) (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+21:57:37 the CA's Certificate: True Certificate is up to date and has not expired revision=
+21:57:37 CertificateRequests: certificaterequest.cert-manager.io/openbao-tls-1
+21:57:37 PASS cert-manager made no request for the CA
+21:57:37 failures: none
+21:58:16 #### stage resume
+21:58:16 == resume
+21:58:16 review: paused True version 1 keys ['approvals', 'cannotKnow', 'endedByRestore', 'lostNodes', 'missingReleases', 'paused', 'rebuild', 'restore', 'version', 'volumes']
+21:58:16 PASS the resume answers, not paused
+21:58:16 HTTPS Ready 0 s after the resume: [('Ready', 'True', 'Ready'), ('CertificatesReady', 'True', 'Applied'), ('ConsoleListening', 'True', 'Applied'), ('GatewayReady', 'True', 'Applied'), ('AppsReady', 'True', 'Applied'), ('IdentityReady', 'True', 'Applied'), ('SingleNodeEndpoints', 'False', 'OneNode'), ('PublicDNSName', 'False', 'OwnName')]
+21:58:16 #### stage check
+21:58:16 == check
+21:58:16 PASS serendip-console was issued on the new cluster by the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+21:58:16 PASS serendip-wildcard was issued on the new cluster by the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:01:16 #### stage check
+22:01:16 == check
+22:01:16 PASS serendip-console was issued on the new cluster by the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:01:16 PASS serendip-wildcard was issued on the new cluster by the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:01:16 served at https://t034.test: leaf 323c3983205cf442; issuer=CN=Serendip internal CA subject= notAfter=Mar 25 16:28:15 2027 GMT
+22:01:16 PASS https://t034.test verifies against the source's CA alone (a client that trusted it before)
+22:01:16 PASS its leaf is a new one, issued on the new cluster
+22:01:16 served at https://identity.t034.test: leaf 1eea435cdefe257c; issuer=CN=Serendip internal CA subject= notAfter=Mar 25 16:28:16 2027 GMT
+22:01:16 PASS https://identity.t034.test verifies against the source's CA alone (a client that trusted it before)
+22:01:16 PASS its leaf is a new one, issued on the new cluster
+22:01:16 PASS curl --cacert <the source's CA> https://t034.test/healthz answers (200)
+22:01:16 FAIL curl --cacert <the source's CA> https://identity.t034.test/ answers (404)
+22:01:16 without the CA, curl answers 000 (exit 60): the machine's own roots don't trust it
+22:01:16 failures: ["curl --cacert <the source's CA> https://identity.t034.test/ answers"]
+22:02:10 #### stage check
+22:02:10 == check
+22:02:10 PASS serendip-console was issued on the new cluster by the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:02:10 PASS serendip-wildcard was issued on the new cluster by the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:02:11 served at https://t034.test: leaf 323c3983205cf442; issuer=CN=Serendip internal CA subject= notAfter=Mar 25 16:28:15 2027 GMT
+22:02:11 PASS https://t034.test verifies against the source's CA alone (a client that trusted it before)
+22:02:11 PASS its leaf is a new one, issued on the new cluster
+22:02:11 served at https://identity.t034.test: leaf 1eea435cdefe257c; issuer=CN=Serendip internal CA subject= notAfter=Mar 25 16:28:16 2027 GMT
+22:02:11 PASS https://identity.t034.test verifies against the source's CA alone (a client that trusted it before)
+22:02:11 PASS its leaf is a new one, issued on the new cluster
+22:02:11 PASS curl --cacert <the source's CA> https://t034.test/healthz answers (200)
+22:02:11 PASS curl --cacert <the source's CA> https://identity.t034.test/.well-known/openid-configuration answers (200)
+22:02:11 without the CA, curl answers 000 (exit 60): the machine's own roots don't trust it
+22:02:11 failures: none
+22:02:24 #### stage rebackup
+22:02:24 == rebackup: the restored install's own backup
+22:03:01 PASS the restored install's platform backup succeeds (every part is in the vault)
+22:03:01 parts and their files: {'secrets': 7, 'identity': 21, 'host': 7}
+22:03:01 failures: none
+#### round 2: the restored install's backup, restored by the fixed build (serendipd-t017b.exe)
+22:03:20 #### stage target
+22:04:00 PASS the new cluster holds none of Serendip's Secrets (secret/bootstrap-token-abcdef)
+22:04:00 cluster serendip-t034r made; state folder D:\t034\t017\target is empty but for kind.yaml and the kubeconfig
+22:04:00 #### stage restore
+22:04:00 == restore
+22:05:12    | 1. Looking in the vault http://192.168.56.1:3900, bucket t034-backups, prefix t017-eacbcc, for install d5316eacf8980b52aa25440ef1aa4f15's platform backups ...
+22:05:12    |    Platform backups, newest first:
+22:05:12    |    * 01a2ae0b-e5c4-7161-9c33-ca3ffee51ac9  2026-12-25T16:32:45Z
+22:05:12    | 
+22:05:12    |    The backup to restore: 01a2ae0b-e5c4-7161-9c33-ca3ffee51ac9, made 2026-12-25T16:32:45Z
+22:05:12    |    Made by: store schema 20, backup format 3, Secrets service 2.7.1, sign-in service 1.0.1
+22:05:12    |    It holds: Approval 30, BackupVault 1, Capability 7, PlatformBackupPolicy 1, PlatformRecoveryPoint 2, Provider 15, RoleAssignment 2, Secret 3
+22:05:12    |    What changed after it was made (access removed, keys revoked, Secrets changed) comes back as it was then.
+22:05:12    | 2. Checking that it can be restored here ...
+22:05:12    |    It can.
+22:05:12    | 
+22:05:12    | This replaces Serendip's Secrets, sign-in data and internal CA on this cluster (certificates another CA signed here are issued again), and its store on this machine (what's there is moved aside).
+22:05:12    | Type "restore" to go on: 4. Fetch the store, keys and settings, and check every checksum ...
+22:05:12    |    6 files, each matching the manifest
+22:05:12    | 5. Fill the Secrets service's volume and write its keys ...
+22:05:12    |    the certificates' Secrets are back: serendip-internal-ca, serendip-acme-account
+22:05:12    |    7 files, each matching the manifest
+22:05:12    |    the Secrets service's keys are at D:\t034\t017\target\openbao.json
+22:05:12    | 6. Write the administrator's password, install sign-in with nothing running, and fill its volumes ...
+22:05:12    |    21 files, each matching the manifest
+22:05:12    | 7. Prepare the store: migrations, a new install ID, paused, the old cluster's claims dropped ...
+22:05:12    |    schema 20 to 20, new install c48ef95a9b477a0077fac948105d880e; changed: https 1, platformBackups 1
+22:05:12    | 8a. Take the vault's mark for the new install ...
+22:05:12    | 8b. Move the store into place ...
+22:05:12    |    the backup's settings are in D:\t034\t017\target\restored-settings.env
+22:05:12    |      SERENDIP_ACME_CA_FILE: in the backup, not set here
+22:05:12    |      SERENDIP_ADDR: in the backup, not set here
+22:05:12    |      SERENDIP_CONSOLE_BACKEND_ADDR: in the backup, not set here
+22:05:12    |      SERENDIP_DB_PATH: in the backup, not set here
+22:05:12    |      SERENDIP_GATEWAY_NODE_PORT: in the backup, not set here
+22:05:12    |      SERENDIP_GATEWAY_SERVICE: in the backup, not set here
+22:05:12    |      SERENDIP_KUBECONFIG: in the backup, not set here
+22:05:12    |      SERENDIP_OPENBAO_CREDENTIALS_PATH: in the backup, not set here
+22:05:12    |      SERENDIP_REENSURE_INTERVAL: in the backup, not set here
+22:05:12    |      SERENDIP_TLS_ADDR: in the backup, not set here
+22:05:12    | 
+22:05:12    | Restored platform backup 01a2ae0b-e5c4-7161-9c33-ca3ffee51ac9 as install c48ef95a9b477a0077fac948105d880e.
+22:05:12    | Serendip starts paused: nothing is deployed, deleted, backed up or sent until an Owner reviews the restore and resumes.
+22:05:12    | Next: set serendipd's settings (see D:\t034\t017\target\restored-settings.env), start serendipd, sign in, and review the restore.
+22:05:12 PASS the restore finished (71 s, exit 0)
+22:05:12 PASS it restored the source's backup
+22:05:12 PASS it says the certificates' Secrets are back
+22:05:12 PASS the DNS credentials T003 made by hand (no Serendip label) weren't saved
+22:05:12 PASS the new cluster's internal CA is the source's, before serendipd ran there (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:05:12 PASS with the same key
+22:05:12 its type, cert-manager's certificate-name annotation and labels: kubernetes.io/tls serendip-internal-ca {"controller.cert-manager.io/fao":"true"}
+22:05:12 failures: none
+22:05:18 #### stage start
+22:05:18 == start
+22:05:18 restored settings kept: ['SERENDIP_GATEWAY_SERVICE', 'SERENDIP_REENSURE_INTERVAL']
+22:05:18 this machine's own settings set: ['SERENDIP_ACME_CA_FILE', 'SERENDIP_ADDR', 'SERENDIP_CONSOLE_BACKEND_ADDR', 'SERENDIP_DB_PATH', 'SERENDIP_GATEWAY_NODE_PORT', 'SERENDIP_KUBECONFIG', 'SERENDIP_OPENBAO_CREDENTIALS_PATH', 'SERENDIP_TLS_ADDR']
+22:05:19 PASS serendipd started paused
+22:07:57 the platform services are ready 158 s after the start, while paused
+22:07:57 PASS OpenBao's new certificate is from the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:07:57 PASS the CA's certificate is the same, byte for byte, once cert-manager ran (not issued again) (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:07:57 the CA's Certificate: True Certificate is up to date and has not expired revision=
+22:07:57 CertificateRequests: certificaterequest.cert-manager.io/openbao-tls-1
+22:07:57 PASS cert-manager made no request for the CA
+22:07:57 #### stage paused
+22:07:57 while paused, the HTTPS setting's conditions: [('Ready', 'Unknown', 'RestoredFrom'), ('CertificatesReady', 'Unknown', 'RestoredFrom'), ('ConsoleListening', 'Unknown', 'RestoredFrom'), ('GatewayReady', 'Unknown', 'RestoredFrom'), ('AppsReady', 'Unknown', 'RestoredFrom'), ('IdentityReady', 'Unknown', 'RestoredFrom'), ('SingleNodeEndpoints', 'Unknown', 'RestoredFrom'), ('PublicDNSName', 'Unknown', 'RestoredFrom')]
+22:07:57 PASS while paused, no condition says how the old cluster served it
+22:07:57 failures: none
+22:08:15 #### stage resume
+22:08:15 == resume
+22:08:15 review: paused True version 3 keys ['approvals', 'cannotKnow', 'endedByRestore', 'lostNodes', 'missingReleases', 'paused', 'rebuild', 'restore', 'version', 'volumes']
+22:08:15 PASS the resume answers, not paused
+22:08:40 HTTPS Ready 25 s after the resume: [('Ready', 'True', 'Ready'), ('CertificatesReady', 'True', 'Applied'), ('ConsoleListening', 'True', 'Applied'), ('GatewayReady', 'True', 'Applied'), ('AppsReady', 'True', 'Applied'), ('IdentityReady', 'True', 'Applied'), ('SingleNodeEndpoints', 'False', 'OneNode'), ('PublicDNSName', 'False', 'OwnName')]
+22:08:40 #### stage check
+22:08:40 == check
+22:08:41 PASS serendip-console was issued on the new cluster by the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:08:41 PASS serendip-wildcard was issued on the new cluster by the restored CA (b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387)
+22:08:41 served at https://t034.test: leaf 1588535f85efb98c; issuer=CN=Serendip internal CA subject= notAfter=Mar 25 16:38:15 2027 GMT
+22:08:41 PASS https://t034.test verifies against the source's CA alone (a client that trusted it before)
+22:08:41 PASS its leaf is a new one, issued on the new cluster
+22:08:41 served at https://identity.t034.test: leaf dc490ec0632180e8; issuer=CN=Serendip internal CA subject= notAfter=Mar 25 16:38:15 2027 GMT
+22:08:41 PASS https://identity.t034.test verifies against the source's CA alone (a client that trusted it before)
+22:08:41 PASS its leaf is a new one, issued on the new cluster
+22:08:41 PASS curl --cacert <the source's CA> https://t034.test/healthz answers (200)
+22:08:41 PASS curl --cacert <the source's CA> https://identity.t034.test/.well-known/openid-configuration answers (200)
+22:08:41 without the CA, curl answers 000 (exit 60): the machine's own roots don't trust it
+22:08:41 failures: none
+22:08:53 #### stage cleanup
+22:08:57 PASS the target cluster is gone
+22:08:57 PASS t034-garage is gone
+22:08:57 failures: none

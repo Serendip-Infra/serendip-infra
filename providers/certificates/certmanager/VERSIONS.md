@@ -4,7 +4,8 @@ cert-manager **1.21.2** (`quay.io/jetstack/cert-manager-controller:v1.21.2`),
 installed by the application platform's setup (RP-302). APIs used:
 `cert-manager.io/v1` (Issuer, Certificate) and `acme.cert-manager.io/v1`
 (Order, Challenge, read only). Spec 036's internal CA (`serendip-internal-ca`,
-its Issuer and Secret in `serendip-system`) is read, never written.
+its Issuer and Secret in `serendip-system`) is read, and written only by
+`serendipd restore`, before `serendipd` starts (T017 below).
 
 ## Spec 034, T003 (2026-12-24)
 
@@ -101,8 +102,46 @@ From developers.cloudflare.com/api and cert-manager's solver source
   platform's issuer refuses until `EnsureIssuer` has succeeded in this
   process, so the reconciler runs the issuer step first on every pass.
 
+## Spec 034, T017 (2026-12-25)
+
+Checked on kind, twice: a platform backup of `serendip-t034`, restored onto a
+new cluster (`specs/034-https/testdata/t017-live.*`).
+
+- **A restored Secret is taken as issued:** with the CA's Secret written back
+  (data, type, cert-manager's `cert-manager.io/*` annotations and the
+  `controller.cert-manager.io/fao` label) before its Certificate exists, the
+  Certificate went Ready ("Certificate is up to date and has not expired")
+  with no CertificateRequest and no `status.revision`: the certificate stayed
+  the same byte for byte. From the source (`release-1.21`,
+  `internal/controller/certificates/policies/checks.go`, read by
+  oss-researcher): the certificate-name annotation triggers only when it's
+  there and differs (`SecretCertificateNameAnnotationsMismatch`); the
+  issuer annotations' check says the same in its doc comment; with no
+  request for the current revision, `CurrentCertificateRequestMismatchesSpec`
+  falls back to the Secret's names against the spec
+  (`FuzzyX509AltNamesMatchSpec`).
+- **A replaced key would be issued again:** `SecretPublicKeyDiffersFromCurrentCertificateRequest`
+  (in the default trigger chain) issues anew when the Secret's key doesn't
+  match the CSR of the Certificate's current request (reason
+  `SecretMismatch`). So where another CA is there, the restore removes the
+  CA's Certificate before replacing its Secret (from the source and unit
+  tests; not seen live).
+- **No owner references by default:** the chart's
+  `enableCertificateOwnerRef` is `false`, so an issued Secret outlives its
+  Certificate's removal, and the restore removes the Secret itself.
+- **The secrets list by label:** every Secret cert-manager issues carries
+  `controller.cert-manager.io/fao: "true"` and `cert-manager.io/issuer-name`
+  / `issuer-kind`; the restore finds what another CA signed by those and
+  `ca.crt`.
+- **The ACME account's Secret** (`serendip-acme-account`) is Opaque with
+  `tls.key` and `app.kubernetes.io/managed-by: cert-manager`; a DNS Secret
+  made by hand (T003's, no `serendip.dev/certificate-material` label) is left
+  out of the backup.
+
 ## Re-check on an upgrade
 
 The solver field names (the CRD), the Order annotations, the two failure
-shapes (T003), the account kept on a directory change, and whether the
-platform's chart still installs cert-manager.
+shapes (T003), the account kept on a directory change, whether the
+platform's chart still installs cert-manager, and that a restored Secret is
+still taken as issued (T017: no CertificateRequest for the CA after a
+restore; RP-328).

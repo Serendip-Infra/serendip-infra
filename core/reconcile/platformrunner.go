@@ -10,8 +10,10 @@ import (
 
 // PlatformFormat is the layout of the platform backups this Serendip makes.
 // A restore refuses one with a higher number. Format 2 adds the apps'
-// releases (ReleasesFile; spec 038 plan decision 13).
-const PlatformFormat = 2
+// releases (ReleasesFile; spec 038 plan decision 13), and format 3 the
+// Secrets the certificates come from, the internal CA's among them (spec 034
+// plan decision 15), which a restore by an older Serendip would leave out.
+const PlatformFormat = 3
 
 // PlatformRun is one platform backup's work on the platform. ID is the
 // PlatformRecoveryPoint's, and Install the install it's a backup of.

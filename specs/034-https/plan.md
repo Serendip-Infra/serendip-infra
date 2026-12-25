@@ -871,6 +871,27 @@ evidence in `testdata/t011-*`):
   trust holds (criterion 14). The setting comes back with the store; if the
   new machine's addresses differ, `PublicDNSName`/the check say the
   records need updating.
+- **As built in T017:**
+  - `https-secrets.json` is `certmanager.Provider.SaveSecrets`: the four
+    Secrets with their type, data and cert-manager's and Serendip's labels
+    and annotations (server fields left out). A DNS credentials or key pair
+    Secret without Serendip's material label is left out; one that can't be
+    used (a CA whose key doesn't match) fails the backup (RP-329). The
+    platform backup's format is 3, and a restore requires the file from
+    format 3 on (an older Serendip refuses the backup rather than restore
+    it without its CA).
+  - The restore writes them back in its Secrets step, after OpenBao is
+    stopped (`RestoreSecrets`): each by server-side apply unless it's there
+    as saved. cert-manager then takes the CA's Secret as issued when
+    `serendipd`'s setup applies its Certificate: the certificate stays the
+    same byte for byte (RP-328). Where an empty install's own CA is there,
+    its Certificate and Secret are removed first, and the Secrets of what it
+    signed after, for cert-manager to issue again.
+  - The restore's store preparation makes the HTTPS setting's conditions
+    Unknown (`RestoredFrom`) until its reconciler's first pass after the
+    resume (found live: they said Ready, about the old cluster).
+  - Live on kind twice: the same CA through two restores, both names
+    verified by a client holding only the source's CA.
 
 ## Network safety (the user, 2026-12-24)
 

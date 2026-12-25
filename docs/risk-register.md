@@ -342,6 +342,8 @@ purpose), **Closed** (fixed).
 | RP-325 | A policy decision waits for a reload of the role index | Performance | Accepted | Spec 034 T014, PR #644, 2026-12-25 |
 | RP-326 | The CLI's first login trusts the platform's own root on the person's word | Security | Accepted | Spec 034 plan decision 12, T015, 2026-12-25 |
 | RP-327 | On the node, the CLI over `http://127.0.0.1:8088` can't sign in through an https issuer from the platform's own CA | Behaviour | Accepted | Spec 034 T015, 2026-12-25 |
+| RP-328 | A restore relies on cert-manager taking the restored internal CA for its own | Compatibility | Accepted | Spec 034 T017, 2026-12-25 |
+| RP-329 | A certificate Secret that can't be used fails every platform backup | Availability | Accepted | Spec 034 T017, 2026-12-25 |
 
 ---
 
@@ -6976,7 +6978,10 @@ The text below is the T013 record.
   key. A platform backup holds OpenBao's data with its unseal key and root
   token, and ThunderID's data with every password's hash and the signing
   keys. Whoever has the kit and can reach the vault can read every Secret and
-  mint tokens that Serendip trusts.
+  mint tokens that Serendip trusts. Since spec 034 (T017) it also holds the
+  internal CA's key, the ACME account's key, the DNS token and an uploaded
+  key pair: with them, certificates for `D` that the agents, the CLI and
+  browsers trusting the CA accept, and records in the operator's zone.
 - **What holds it:** the kit is shown once, to an Owner at `/` who may also
   read the vault's Secrets; Serendip keeps no copy or hash of it, only when
   and for whom it was shown. The docs, the CLI and the console say to keep it
@@ -7046,7 +7051,9 @@ The text below is the T013 record.
 - **What:** a restore puts back the state at the backup's time. A role
   assignment removed, an API key or agent revoked, a person removed or a
   Secret's value rotated after it is back as it was, until someone removes or
-  rotates it again.
+  rotates it again. Since spec 034 (T017) that includes the DNS token and an
+  uploaded key pair: a token replaced after the backup comes back, so
+  replacing one means revoking the old one at the DNS provider too.
 - **What holds it:** the restore starts paused, and the review gives the
   backup's time and says to check these before resuming (criterion 8, live
   in T013). A daily schedule keeps the window to a day.
@@ -7077,7 +7084,10 @@ The text below is the T013 record.
   traces. On the machine, the kubeconfig and `serendipd`'s service unit aren't
   restored; its settings come back as a file (`restored-settings.env`) that a
   person puts in place, with the machine's own paths and addresses commented
-  out. Settings that span lines are left out of the file.
+  out. Settings that span lines are left out of the file. The certificates
+  themselves are issued again on the new cluster; since spec 034 (T017) the
+  Secrets they come from (the internal CA, the ACME account, the DNS token, an
+  uploaded pair) are in the backup (RP-328).
 - **Why accepted:** a datastore copy would bring back the old machines' names
   and addresses and wouldn't restore onto other hardware. The unit file isn't
   Serendip's to write.
@@ -7866,3 +7876,50 @@ The text below is the T013 record.
   login over loopback could offer the server's CA for the issuer's host, as
   it does for an https server.
 
+## RP-328 — A restore relies on cert-manager taking the restored internal CA for its own
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-25 (spec 034 plan
+  decision 15, T017).
+- **What:** the platform backup carries the internal CA's Secret
+  (`https-secrets.json`), and `serendipd restore` writes it back, with
+  cert-manager's labels and annotations, before `serendipd` first starts on
+  the new cluster. When `serendipd`'s setup then applies the CA's
+  Certificate, cert-manager finds a valid Secret whose annotations name that
+  Certificate and issuer, and takes it as issued: no CertificateRequest, the
+  same certificate byte for byte. The agents' `ca.pem`, the CLI's pinned
+  SHA-256 (`trusted-roots.json`) and browsers that installed the CA need
+  exactly that. Where an empty install ran on the cluster first, its own CA
+  is there: the restore removes that CA's Certificate, then its Secret, then
+  writes the restored one, and removes the Secrets of what the other CA
+  signed (OpenBao's certificate, the platform's), which cert-manager issues
+  again. Without the Certificate's removal, cert-manager would see a key that
+  doesn't match its last request and issue a new certificate for the same
+  key, with a new fingerprint.
+- **What holds it:** cert-manager 1.21.2 on kind, twice (T017): the CA's
+  Certificate Ready with no request, the same SHA-256, OpenBao's and the
+  platform's certificates issued by it, and a client holding only the
+  source's CA verifying both names. The replacement path has unit tests,
+  including a run cut short at each step and run again; `serendipd` refuses
+  to start while a restore is unfinished, so a half-done replacement is
+  never seen by cert-manager with the Certificate back.
+- **Why accepted:** making the CA in Serendip instead would rebuild what
+  cert-manager's CA issuer does, and the key would still have to be restored.
+- **Revisit:** on every cert-manager upgrade (its trigger policies are in
+  `providers/certificates/certmanager/VERSIONS.md`).
+
+## RP-329 — A certificate Secret that can't be used fails every platform backup
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-25 (spec 034 T017).
+- **What:** a platform backup checks each certificate Secret it saves: the
+  internal CA's and an uploaded pair's key must match the certificate, the
+  CA's must be a CA's, the ACME account's key and the DNS credentials must be
+  there. One that fails stops the backup before the services stop ("its keys
+  and settings can't be read"; `serendipd`'s log names the Secret), and every
+  backup after it, until the Secret is fixed.
+- **Why accepted:** the restore would refuse that Secret, so the backup
+  couldn't be restored; reporting it as good would be the worse failure. A
+  DNS credentials or key pair Secret Serendip didn't store (no
+  `serendip.dev/certificate-material` label) is left out instead, since the
+  HTTPS reconciler already reports it.
+- **Revisit:** if a broken Secret is ever seen outside a test; the platform
+  backup's availability entry could then name it.
