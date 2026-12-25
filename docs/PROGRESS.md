@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-25 (spec 034: T001–T016 done; T017 next)
+Last updated: 2026-12-25 (spec 034: T001–T017 done; T018 next)
 
 ## Current phase
 
@@ -99,11 +99,24 @@ warns on 80/443/8443 in use; the form saves against the generation it
 opened on; 490 UI tests; live walk `testdata/t016-walk.mjs`, 15 pages in
 both themes with the machine's addresses masked (the repo is public);
 the wizard ran on a throwaway kind cluster, deleted after; RP-317 and
-RP-326 notes; plan decision 14 "As built in T016"). **Next: T017**
-(`https-secrets.json` in the platform backup's host part, written back
-before the reconciler's first pass on a restore; plan decision 15). Notes
-for T017 in "Done as": T012's (the restore installs the install's issuer,
-and the HTTPS reconciler moves it after). T011's also has notes for T019.
+RP-326 notes; plan decision 14 "As built in T016"), and T017 (`421089c`:
+the certificates' Secrets in the platform backup. `https-secrets.json` in
+the host part, format 3, from `certmanager.Provider.SaveSecrets`;
+`serendipd restore` writes them back in its Secrets step, so cert-manager
+takes the restored CA as issued, same certificate byte for byte; an empty
+install's CA, its Certificate and what it signed are removed first. Found
+live and fixed: a restored HTTPS setting said Ready about the old cluster,
+so the restore's store preparation now makes its conditions Unknown
+(`RestoredFrom`). Live on kind twice (`testdata/t017-live.*`): the same CA
+`b548fdb4…` through two restores, both names verified with only the
+source's CA; RP-328, RP-329; plan decision 15 "As built in T017").
+**Next: T018** (live check on kind: criteria 2, 3, 4, 6, 7, 8, 11, 12, 13,
+15, 16 into `verification.md`). Notes for T018 in "Done as": T003's
+(don't rely on cert-manager's `extraArgs`; make `t034.test` resolve
+through a CoreDNS forward to BIND), T008's (time the switch with real
+apps), T017's (sign-in's route has exact paths only, so check
+`https://identity.D/.well-known/openid-configuration`, not `/`, which is
+404 by design). T011's also has notes for T019.
 **Never point a fresh-store `serendipd` at the bed's cluster**: it records
 the install as set up before spec 033 and starts installing (T016's
 "Done as"; `testdata/t016-bed.sh`'s wizard mode refuses any cluster but
@@ -119,7 +132,7 @@ with the internal CA (T015's "Done as", for T016 and T021).
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#636 (T001–T016) are
+- **Task issues** #621–#642 are linked to #75; #621–#637 (T001–T017) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
@@ -145,8 +158,8 @@ with the internal CA (T015's "Done as", for T016 and T021).
   platform is installed (setup state `installed`, 2026-12-24) through a `serendipd` built from this branch
   (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
   127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
-  setup confirmed with default providers, no packages). Since T016 the
-  bed runs T016's build, `D:\t034\serendipd-t016.exe` (PID 52112 on
+  setup confirmed with default providers, no packages). Since T017 the
+  bed runs T017's build, `D:\t034\serendipd-t017b.exe` (PID 46256 on
   2026-12-25), as a background task, logging to
   `D:\t034\state\serendipd.log`. If it isn't running after a `/clear`,
   start it again with `bash specs/034-https/testdata/t016-bed.sh
@@ -169,6 +182,11 @@ with the internal CA (T015's "Done as", for T016 and T021).
     443 (`https://t034.test` is the console through passthrough), and
     port 80 redirects.
   - `serendip-console` was renewed once by hand (T011's renew stage).
+  - From T017, the bed's store keeps the backup vault `t017-eacbcc` and
+    its two Secrets: the vault lists the platform backup made into it, so
+    it can't be removed, and its S3 store (Garage) is gone. The platform
+    backup policy is removed, so nothing runs. The bed's internal CA is
+    `b548fdb4…14656387` (SHA-256 of the root).
   - Scripted sign-in (no browser): `testdata/t012-live.py` signs in
     through `https://identity.t034.test` (its `tokens` and `console`
     stages: a token, and the console as a browser), built on the helpers
