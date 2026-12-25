@@ -101,14 +101,14 @@ reconciler moves it after.
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
-- **A policy engine race, found in T014, fixed outside spec 034 in PR #644**
-  (`fix-policy-refresh` on the fork, `50c54d7`; opened 2026-12-25, not
-  merged yet: ask the user before merging): `core/policy`'s refresh cleared
-  its stale mark as a reload began, so a decision during that reload read
-  the index from before a change (a revoked grant could allow). Now it
-  counts changes and a decision waits for the reload (RP-325). After the
-  merge: sync local `main` and the fork, delete the branch; spec-034 picks
-  it up when it merges `main`.
+- **A policy engine race, found in T014, fixed outside spec 034:** PR #644
+  merged 2026-12-25 by `serendipinfra` (`c0478da`, merge commit; local
+  `main` and the fork synced, branch deleted). `core/policy`'s refresh
+  cleared its stale mark as a reload began, so a decision during that
+  reload read the index from before a change (a revoked grant could
+  allow); now it counts changes and a decision waits for the reload
+  (RP-325, on spec-034). spec-034 doesn't touch `engine.go`, so its PR
+  merges without a conflict there.
 - **Spec 039, the pre-GA tightening** (epic #643, "v1 GA"): planned after
   035; its list is `docs/hardening-backlog.md`.
 - **`serendip-t034`** (kind, throwaway, host 80/443 → node 30080/30443;
