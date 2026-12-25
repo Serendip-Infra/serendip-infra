@@ -515,6 +515,58 @@ become `https://<env>-<org>.D/<component>-<port>`.
 - **RP-294:** once the TLS listener is on, `GET /v1/setup` answers
   `version` on loopback only.
 
+**As built in T011** (`cmd/serendipd/consoletls.go`, `api/console.go`;
+evidence in `testdata/t011-*`):
+- **One handler, two listeners.** The console tells them apart by the
+  connection (`r.TLS != nil`): the plain listener never serves TLS.
+  - Each listener takes its own origin: `Origin` on the plain one,
+    `https://D` on the TLS one (`Console.SetTLSOrigin`). So together the
+    Origin check takes exactly the two.
+  - A request over TLS with another `Host` (the address, `:8443`) is
+    redirected to `https://D`. While the listener closes (no TLS origin),
+    browser routes answer 503.
+- **Cookies:** over TLS, `__Host-serendip_session` and also
+  `__Host-serendip_login` (its path becomes `/`, which the prefix needs),
+  so a planted pre-login cookie can't log a browser into someone else's
+  account either. Each listener reads only its own names (RP-307).
+- **The key pair** is read from its Secret at the reconciler's `SecretRef`
+  (`reconcile.HTTPSKeyPair`), checked to name `D`, and served through
+  `GetCertificate`.
+  - It's read again every 30 s and parsed only on a new resourceVersion
+    (RP-322). A missing or wrong pair leaves the served one in place,
+    logged once.
+  - Live, a renewal was served 13 s after cert-manager rewrote the Secret,
+    with no restart.
+  - A listener whose Serve ends on its own is opened again by that watcher,
+    or by the reconciler's next pass.
+- **HSTS** (`max-age=31536000`) on every answer over TLS, from the API's
+  top handler. The listener also has a TLS 1.2 minimum and no curve
+  preferences (hardening backlog H2), and offers HTTP/2.
+- **At startup** the stored setting is served before the engine's first
+  pass, so a restore's review or a slow start doesn't take the console off
+  `D`. It retries with backoff, and stands back once the reconciler has
+  asked. Live: served about 1 s after a restart.
+- **The loopback rule is checked three times:**
+  - A change that turns HTTPS on is refused (400) while `SERENDIP_ADDR`
+    isn't loopback. This is `HTTPSSettingsOptions.CanServe`, so it covers
+    setup's confirm too. Turning HTTPS off is always taken.
+  - With a cluster wired, startup refuses with the stored setting on.
+  - The console step answers `PlainListenerNotLoopback`.
+- **RP-294:** nothing that came over TLS counts as this machine. On kind,
+  Docker Desktop delivers the gateway's connections from 127.0.0.1.
+- **The TLS port binds every interface by default** (RP-320). The test bed
+  sets `SERENDIP_TLS_ADDR=127.0.0.1:8443`.
+- **The sign-in limit is one shared bucket over TLS** (RP-321): PROXY
+  protocol v2 is deferred until T019 shows Envoy sees real client
+  addresses.
+- **Notification links** follow the console to `https://D`
+  (`DeliveryOptions.ConsoleURL` is now a function).
+- **Not here:**
+  - Signing in through `https://D` is T012's. The console's login still
+    sends the loopback callback as its redirect URI, so the login client
+    needs the request's origin.
+  - MCP's resource metadata still names the loopback origin (T015).
+
 ### 12. Trust for the CLI, MCP and browsers (spec 12; criteria 1, 15)
 
 - `GET /v1/platform/https/ca` (no sign-in, both listeners) returns the CA

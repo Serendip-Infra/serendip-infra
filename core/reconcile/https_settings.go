@@ -30,6 +30,7 @@ type HTTPSSettings struct {
 	material CertificateMaterial
 	dns      DNSValidator
 	now      func() time.Time
+	canServe func() error
 	// mu serialises changes, so a secret written for one change is never
 	// stored with another's spec.
 	mu sync.Mutex
@@ -50,6 +51,11 @@ type HTTPSSettingsOptions struct {
 	Material CertificateMaterial
 	DNS      DNSValidator
 	Now      func() time.Time
+	// CanServe, when set, says why this process couldn't serve HTTPS (nil
+	// when it can): a change that turns HTTPS on is refused then, when it's
+	// made rather than at the next start (spec 034 plan decision 11). A
+	// change to localhost is always taken.
+	CanServe func() error
 }
 
 // NewHTTPSSettings returns the setting's writer.
@@ -57,7 +63,7 @@ func NewHTTPSSettings(o HTTPSSettingsOptions) *HTTPSSettings {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &HTTPSSettings{store: o.Store, material: o.Material, dns: o.DNS, now: o.Now}
+	return &HTTPSSettings{store: o.Store, material: o.Material, dns: o.DNS, now: o.Now, canServe: o.CanServe}
 }
 
 // HTTPSChange is a change to the setting, as a client sends it.
@@ -151,6 +157,11 @@ func (h *HTTPSSettings) Prepare(c HTTPSChange, cur resource.HTTPSSetting) (Prepa
 	}
 	if err := spec.Validate(); err != nil {
 		return out, err
+	}
+	if spec.On() && h.canServe != nil {
+		if err := h.canServe(); err != nil {
+			return out, fmt.Errorf("%w: %v", resource.ErrValidation, err)
+		}
 	}
 	if spec.ACME != nil {
 		if h.dns == nil {

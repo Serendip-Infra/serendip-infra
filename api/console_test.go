@@ -123,6 +123,13 @@ func newConsole(t testing.TB) (http.Handler, *clock, *fakeLogin, *api.Sessions) 
 
 func newConsoleWith(t testing.TB, authn identity.Authenticator) (http.Handler, *clock, *fakeLogin, *api.Sessions) {
 	t.Helper()
+	h, clk, fl, sessions, _ := newConsoleParts(t, authn)
+	return h, clk, fl, sessions
+}
+
+// newConsoleParts is newConsoleWith, and the console itself.
+func newConsoleParts(t testing.TB, authn identity.Authenticator) (http.Handler, *clock, *fakeLogin, *api.Sessions, *api.Console) {
+	t.Helper()
 	clk := &clock{t: time.Unix(1_800_000_000, 0)}
 	fl := &fakeLogin{clk: clk}
 	origin, err := api.ParseOrigin(testOrigin, false)
@@ -136,7 +143,7 @@ func newConsoleWith(t testing.TB, authn identity.Authenticator) (http.Handler, *
 	// The console's signed-in person (consoleAuthn's sub-1) is Owner.
 	grant(t, db, resource.PrincipalPerson, "sub-1", policy.OwnerRoleID, resource.RootScope)
 	srv := api.NewServer(db, event.NewInProcessBus(), map[string]string{"key-alice": "alice"}, authn, nil, nil, c)
-	return srv.Handler, clk, fl, sessions
+	return srv.Handler, clk, fl, sessions, c
 }
 
 // req builds a request to the console's own host.

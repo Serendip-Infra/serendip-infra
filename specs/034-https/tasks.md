@@ -583,6 +583,110 @@ Reviews:
   an existing session keeps working; the Origin check takes exactly the two
   origins; startup refuses a non-loopback `SERENDIP_ADDR` with TLS on.
 
+**Done as** (2026-12-25). What was built is in plan decision 11, "As
+built in T011". The listener is `cmd/serendipd/consoletls.go`.
+
+Checks:
+- `go test ./core/... ./api/... ./cmd/... ./providers/...`, `go vet`,
+  gofmt and `check-imports.sh` pass. `-race` passes on `core/reconcile`,
+  `api` and `cmd/serendipd` (`core/reconcile` needs `-timeout 30m` under
+  `-race` here: it ran 12 min).
+- The verify's three tests:
+  - `TestConsoleListener_ReplacedKeyPairKeepsSessions`: a browser signs in
+    over the TLS listener, cert-manager's Secret gets a new key pair, new
+    connections get it on the same bound address, and the session still
+    answers 200.
+  - `TestConsoleTLS_OriginCheckTakesExactlyTheTwoOrigins`: the loopback
+    origin on the plain listener and `https://D` on the TLS one, nothing
+    else (`http://D`, `:8443`, a sibling name, a lookalike).
+  - `TestCheckPlainListener` and `TestConsoleListener_RefusesAPlainListenerOnTheNetwork`.
+- Also tested:
+  - `__Host-` cookies, and each listener reading only its own names;
+  - the redirect to `D`, and 503 while closing;
+  - HSTS over TLS only, and no build stamp over TLS from loopback;
+  - off and on, and reopening after Serve dies (by the watcher and by a
+    pass);
+  - no origin when it can't listen;
+  - a problem with the key pair leaving the served one;
+  - the bring-up at startup standing back;
+  - the lock honouring the context;
+  - `HTTPSSettingsOptions.CanServe` (core).
+
+Live on `serendip-t034`, with T011's build (`D:\t034\serendipd-t011.exe`,
+`SERENDIP_TLS_ADDR=127.0.0.1:8443`) and `testdata/t011-live.py`:
+- **Startup** with `SERENDIP_ADDR=0.0.0.0:8098` and the setting on exited
+  1 with the reason (`t011-startup.txt`).
+- **Status** (`t011-status.txt`): CertificatesReady, ConsoleListening,
+  GatewayReady and AppsReady are True. IdentityReady is NotSupported until
+  T012.
+- **Traffic** through the host's 443 (`t011-traffic.txt`):
+  - `/healthz` answered 200 over TLS 1.3 with `serendip-console`'s own
+    certificate and HSTS.
+  - Another Host got 307 to `https://t034.test/...`.
+  - `GET /v1/setup` over TLS had no `version`; on loopback it did.
+  - A bearer token worked over TLS.
+  - `http://t034.test/...` answered 301 to https.
+  - netstat showed the gateway's connections arriving from 127.0.0.1
+    (Docker Desktop), which is why `fromLoopback` now refuses TLS.
+- **Renewal** (`t011-renew.txt`): cert-manager renewed `serendip-console`
+  (an Issuing condition, as `cmctl renew` sets). The new pair was served
+  13.2 s after the Secret changed, with no restart.
+- **Restart** (`t011-restart.txt`): stopped, 443 closed each handshake.
+  Started again, it served the renewed pair about 1 s later.
+
+Beyond the task's list (cheap, found on the way):
+- A change that turns HTTPS on is refused while `SERENDIP_ADDR` isn't
+  loopback (`HTTPSSettingsOptions.CanServe`, setup's confirm included),
+  rather than failing at the next start.
+- The pre-login cookie is `__Host-` over TLS too.
+- Notification links follow the console to `https://D`
+  (`DeliveryOptions.ConsoleURL` is a function).
+
+Hardening backlog:
+- **H1** is decided as RP-321: kgateway 2.4.6 can send PROXY v2 through a
+  `BackendConfigPolicy`, but behind K3s's ServiceLB (klipper-lb
+  MASQUERADEs) or a NodePort, Envoy sees only the node's address.
+- **H2 and H3** are done.
+
+Risk register: RP-307 (confirmed and as built), RP-320 (the TLS port on
+the LAN), RP-321 (the shared sign-in bucket), RP-322 (the 30 s read), and
+a T011 note on RP-294. `build-vs-adopt.md` has the listener (built) and
+PROXY v2 (deferred).
+
+Reviews:
+- **contract-guardian:** passed, no blockers. Its nits were taken: a
+  comment on `Close`'s wait that can't be cancelled, and RP-307 and RP-320
+  now in the register.
+- **go-reviewer:** no blockers. Fixed:
+  - the TLS origin is set only while something listens;
+  - a dead listener is reopened by the watcher within 30 s;
+  - closing honours the caller's context;
+  - the unused `run.err` is gone;
+  - the startup rule runs only with a cluster, and a change is refused up
+    front (above).
+  - Left as it is: its "startup refusal bricks" point. The plan says
+    startup refuses, and the fix is an environment change that the message
+    names, not a store edit.
+
+- **For T012:**
+  - Sign-in through `https://D` needs the login's redirect URI from the
+    request's origin. Today the login client has one fixed redirect URI
+    (`consoleURIs`, the loopback callback), so `/auth/login` over TLS
+    sends the browser back to loopback. Its pre-login cookie wouldn't be
+    there.
+  - On the bed, the setting is on and the console, gateway and apps steps
+    are ready, so port 80 is closed to sign-in's route: use
+    `t010-live.py`'s `signin-forwarded`.
+- **For T015:** MCP's protected-resource metadata
+  (`resourceMetadataURL(origin)`) names the loopback origin. Over
+  `https://D` it should name `D`.
+- **For T016:** the console can show `ConsoleListening`'s reasons
+  (`PlainListenerNotLoopback`, `KeyPairInvalid`, `ListenFailed`).
+- **For T019:**
+  - Read the client address Envoy sees in its access log (RP-321).
+  - Consider binding `SERENDIP_TLS_ADDR` to the Node's address (RP-320).
+  - Run H2's `openssl -groups X25519MLKEM768` check.
+
 ## T012: Identity over HTTPS
 
 - **Do:** the https issuer, the chart values (T004), redirect URIs

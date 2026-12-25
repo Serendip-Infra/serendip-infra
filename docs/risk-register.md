@@ -324,6 +324,7 @@ purpose), **Closed** (fixed).
 | RP-301 | The DNS token, ACME account key and uploaded keys are Secrets in `serendip-system` | Security | Accepted | Spec 034 plan, T007, 2026-12-24 |
 | RP-302 | The Certificates provider depends on the cert-manager that the application platform installs | Coupling | Accepted | Spec 034 plan, T007, 2026-12-24 |
 | RP-306 | Changing the identity issuer signs everyone out once | Behaviour | Accepted | Spec 034 plan, T004, 2026-12-24 |
+| RP-307 | Apps are the same site as the console | Security | Accepted | Spec 034 T011, 2026-12-25 |
 | RP-311 | The DNS check can't tell whether a Cloudflare token may write records | Behaviour | Accepted | Spec 034 T007, 2026-12-24 |
 | RP-312 | The HTTPS check fetches the ACME directory URL its caller gives | Security | Accepted | Spec 034 T008, 2026-12-24 |
 | RP-313 | The check looks CAA records up on Linux only | Behaviour | Accepted | Spec 034 T008, 2026-12-24 |
@@ -333,6 +334,9 @@ purpose), **Closed** (fixed).
 | RP-317 | Turning HTTPS on or off restarts every app and the gateway's proxy | Availability | Accepted | Spec 034 T010, 2026-12-24 |
 | RP-318 | After a restart, a gateway or DataPlane already serving HTTPS waits for the HTTPS reconciler | Behaviour | Accepted | Spec 034 T010, 2026-12-24 |
 | RP-319 | Fields another field manager also owns survive Serendip's apply | Correctness | Watch | Spec 034 T010, 2026-12-24 |
+| RP-320 | The console's TLS port listens on every interface | Security | Accepted | Spec 034 T011, 2026-12-25 |
+| RP-321 | Over the TLS listener every browser shares one sign-in rate-limit bucket | Security | Accepted | Spec 034 T011, 2026-12-25 |
+| RP-322 | The console's key pair is read again every 30 s | Performance | Accepted | Spec 034 T011, 2026-12-25 |
 
 ---
 
@@ -7207,6 +7211,10 @@ The text below is the T013 record.
   SSH tunnel to it). A proxy's `X-Forwarded-For` isn't believed. A caller
   signed in, or holding the setup code, gets it as before; off loopback the
   field is left out (`api/setup_handler.go`, `fromLoopback`).
+  Spec 034 T011: nothing that came over the console's TLS listener counts
+  as this machine. On kind, Docker Desktop delivers the gateway's
+  connections from 127.0.0.1, so the address alone would have answered the
+  stamp to every machine reaching `https://D` (`testdata/t011-traffic.txt`).
 - **What:** `GET /v1/setup` answers without sign-in, and it now carries
   `version`, serendipd's build stamp (`preview-YYYYMMDD-<sha7>` or `dev-…`).
   Anyone who reaches the address learns the exact commit, which makes
@@ -7384,6 +7392,29 @@ The text below is the T013 record.
 - **Revisit:** if issuer changes become routine (several domains, a
   domain per environment), then accept both issuers for a grace period.
 
+## RP-307 — Apps are the same site as the console
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 plan
+  decision 11, T011).
+- **What:** apps are served under the console's domain
+  (`<env>-<org>.D`), so to a browser they're the same site as `https://D`.
+  `SameSite=Strict` then doesn't keep the console's cookie off a request an
+  app's page sends to the console, and an app's page can set cookies for
+  `D` itself (`Domain=D`).
+- **As built:** a cookie-authenticated request needs the
+  `X-Serendip-Csrf` header (another origin can't add it without a CORS
+  preflight, which the console never approves), and a change needs an
+  `Origin` equal to the listener's own origin exactly: `https://D` on the
+  TLS listener, the loopback origin on the plain one. Over TLS the session
+  and pre-login cookies are `__Host-serendip_session` and
+  `__Host-serendip_login` (Secure, `Path=/`, no `Domain`): another name
+  can't set them, and a cookie planted under the plain name is never read
+  there (`api/console_tls_test.go`).
+- **Why accepted:** a separate registrable domain for apps would need a
+  second domain to buy and manage (plan decision 1).
+- **Revisit:** if a console route ever takes a cookie without the CSRF
+  checks, or if apps get a domain of their own (after GA).
+
 ## RP-311 — The DNS check can't tell whether a Cloudflare token may write records
 
 - **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 T007).
@@ -7559,3 +7590,59 @@ The text below is the T013 record.
   A doctor check listing other managers on Serendip's objects would find
   it.
 
+## RP-320 — The console's TLS port listens on every interface
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 T011).
+- **What:** with HTTPS on, `serendipd` opens `SERENDIP_TLS_ADDR` (default
+  `:8443`, every interface), because the gateway's proxy reaches it from the
+  cluster at the Node's address. So any machine on the LAN or tailnet can
+  reach the console's TLS listener directly, around the gateway.
+- **Why accepted:** it serves the same handler as `https://D`: TLS only,
+  the same sign-in, `__Host-` cookies and HSTS, and a browser that reaches
+  it at an address is redirected to `https://D`. The gateway adds nothing
+  the listener lacks (it passes TLS through unopened). The plain listener
+  stays loopback only (serendipd refuses to start otherwise, criterion
+  13).
+- **Revisit:** at T019 on the L480. `SERENDIP_TLS_ADDR` can be set to the
+  Node's own address (the console backend's), or a firewall can allow 8443
+  from the cluster only; the installer could bind it to the Node's
+  InternalIP by default.
+
+## RP-321 — Over the TLS listener every browser shares one sign-in rate-limit bucket
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 T011;
+  hardening backlog H1).
+- **What:** the gateway passes the console's TLS through unopened, so it
+  can't add `X-Forwarded-For`, and every connection reaches `serendipd`
+  from the gateway's side (on kind, Docker Desktop's proxy at 127.0.0.1).
+  The sign-in limit (10 a minute, burst 20, per address) becomes one bucket
+  for everyone, so anyone who can reach `D` can hold sign-ins at 429. Audit
+  rows' source addresses all read the same address too.
+- **Why accepted:** the real fix doesn't reach the client today. kgateway
+  2.4.6 can send PROXY protocol v2 to one backend (`BackendConfigPolicy`,
+  `spec.upstreamProxyProtocol.version: V2`, experimental; TLSRoute not
+  confirmed), but Envoy itself doesn't see the browser's address: K3s's
+  ServiceLB (klipper-lb) DNATs and MASQUERADEs on its hostPort path, and a
+  NodePort with `externalTrafficPolicy: Cluster` SNATs too. A wait of a few
+  seconds is the worst a sign-in sees; the loopback listener (an SSH
+  tunnel) isn't limited by the shared bucket.
+- **Revisit:** at T019, read the address Envoy sees on the L480 (its
+  access log). If a real client address arrives (for example with
+  `externalTrafficPolicy: Local` or Cilium's load balancer instead of
+  ServiceLB), add the PROXY v2 policy on `serendip-console` and parse the
+  header on the TLS listener, trusted from the cluster's ranges only.
+
+## RP-322 — The console's key pair is read again every 30 s
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-25 (spec 034 T011).
+- **What:** while the console is served over TLS, `serendipd` reads its key
+  pair's Secret every 30 s (one GET through the API server, about 2,900 a
+  day), so a renewal is served within a minute without a restart (plan
+  decision 11). The key pair is parsed only when the Secret's
+  resourceVersion changes. Live, a renewal was served 13 s after
+  cert-manager rewrote the Secret (`testdata/t011-renew.txt`).
+- **Why accepted:** one small read on the resync's scale (RP-316's twelve a
+  minute already read the same Secret's Certificate); a watch would need a
+  streaming client and reconnect handling for one object.
+- **Revisit:** with RP-316, if T019's measurements on the L480 show the API
+  server's load from serendipd matters.

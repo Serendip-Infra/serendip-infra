@@ -50,9 +50,10 @@ type httpsWiring struct {
 // nil without a cluster: then a change that writes a secret answers 503,
 // and the check can't try DNS credentials. caFile is
 // SERENDIP_ACME_CA_FILE, a test-only CA the check's directory fetch trusts
-// too.
-func wireHTTPS(db *sql.DB, certs *certmanager.Provider, caFile string) (httpsWiring, error) {
-	o := reconcile.HTTPSSettingsOptions{Store: sqlite.NewHTTPS(db)}
+// too. plain is SERENDIP_ADDR: a change that turns HTTPS on is refused
+// while it isn't loopback (plan decision 11).
+func wireHTTPS(db *sql.DB, certs *certmanager.Provider, caFile, plain string) (httpsWiring, error) {
+	o := reconcile.HTTPSSettingsOptions{Store: sqlite.NewHTTPS(db), CanServe: plainListenerLoopback(plain)}
 	opts := api.HTTPSOptions{AddressNameZone: addressNameZone, ACMEDirectories: acmeDirectories,
 		Checker: httpscheck.Checker{Resolver: httpscheck.SystemResolver{}}}
 	if certs != nil {
@@ -86,20 +87,31 @@ func wireHTTPS(db *sql.DB, certs *certmanager.Provider, caFile string) (httpsWir
 	return w, nil
 }
 
+// plainListenerLoopback answers why HTTPS can't be on while the plain
+// listener (SERENDIP_ADDR, addr) reaches other machines.
+func plainListenerLoopback(addr string) func() error {
+	return func() error {
+		if !loopbackAddr(addr) {
+			return errors.New(plainNotLoopback(addr))
+		}
+		return nil
+	}
+}
+
 // registerHTTPS registers the HTTPS reconciler (spec 034 T009) with the
 // engine: one setting, one ref. A change through the API or setup wakes
 // it, and so does the engine's start. Before the engine runs. The
-// gateway and apps are wired (T010); the console's TLS listener and
-// identity join as T011 and T012 build them, and until then a setting
-// that turns HTTPS on stops at the first step that can't serve it
-// (NotSupported).
+// console's TLS listener (T011), the gateway and apps (T010) are wired;
+// identity joins as T012 builds it, and until then a setting that turns
+// HTTPS on stops at its step (NotSupported).
 func registerHTTPS(engine *reconcile.Engine, db *sql.DB, settings *reconcile.HTTPSSettings, kube *kubeWiring,
-	nodes store.Store[resource.NodeSpec, resource.NodeStatus]) {
+	nodes store.Store[resource.NodeSpec, resource.NodeStatus], console reconcile.ConsoleTLS) {
 	r := reconcile.NewHTTPSReconciler(reconcile.HTTPSReconcilerOptions{
 		Store:          sqlite.NewHTTPS(db),
 		Settings:       settings,
 		Certificates:   kube.certificates,
 		Material:       kube.certificates,
+		Console:        console,
 		Gateway:        kube.gatewayHTTPS,
 		ConsoleBackend: kube.consoleBackend,
 		Apps:           kube.apps,

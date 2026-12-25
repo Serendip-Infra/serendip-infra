@@ -148,7 +148,7 @@ func authMiddleware(apiKeys map[string]string, authn identity.Authenticator, con
 			token, hasBearer := bearerToken(r)
 			var sessionID string
 			if console != nil {
-				if ck, err := r.Cookie(SessionCookie); err == nil && ck.Value != "" {
+				if ck, err := r.Cookie(sessionCookieName(r)); err == nil && ck.Value != "" {
 					sessionID = ck.Value
 				}
 			}

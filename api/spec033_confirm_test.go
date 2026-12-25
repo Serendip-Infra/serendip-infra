@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -296,5 +297,15 @@ func TestSpec033_Progress(t *testing.T) {
 		if raw := rec.Body.String(); !strings.HasPrefix(got, "dev") && strings.Contains(raw, `"version"`) {
 			t.Errorf("from %s: the answer names a version field: %s", from, raw)
 		}
+	}
+	// Nothing on the console's TLS listener is this machine (spec 034
+	// T011): the gateway passes other machines through to it, and a local
+	// port proxy (Docker Desktop's) makes them look like loopback.
+	req = httptest.NewRequest(http.MethodGet, "/v1/setup", nil)
+	req.RemoteAddr, req.TLS = "127.0.0.1:50000", &tls.ConnectionState{ServerName: "console.test"}
+	rec = httptest.NewRecorder()
+	w.h.ServeHTTP(rec, req)
+	if got := decodeAs[api.SetupStateView](t, rec).Version; got != "" {
+		t.Errorf("over TLS from loopback: version %q, want none", got)
 	}
 }

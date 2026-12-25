@@ -146,7 +146,7 @@ func (h *setupHandler) stateHandler(signedIn http.Handler, console *Console) htt
 		if console != nil && r.Header.Get(CSRFHeader) != "" {
 			// An ended session gets the public answer, not a 401: the
 			// console asks this before it knows whether to sign in.
-			if ck, err := r.Cookie(SessionCookie); err == nil && ck.Value != "" && console.Sessions.lookup(ck.Value) != nil {
+			if ck, err := r.Cookie(sessionCookieName(r)); err == nil && ck.Value != "" && console.Sessions.lookup(ck.Value) != nil {
 				cookie = true
 			}
 		}

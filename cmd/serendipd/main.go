@@ -131,6 +131,20 @@ func run() error {
 	if err := sqlite.Migrate(ctx, db); err != nil {
 		return fmt.Errorf("migrate: %w", err)
 	}
+	// With HTTPS on, the plain listener must be loopback only (spec 034
+	// plan decision 11): the console is then served to other machines over
+	// TLS alone. A change that turns HTTPS on is refused before that
+	// (wireHTTPS); this catches a SERENDIP_ADDR changed since, or a store
+	// restored from a backup. Without a cluster nothing serves HTTPS.
+	if os.Getenv("SERENDIP_KUBECONFIG") != "" {
+		httpsAtStart, err := sqlite.NewHTTPS(db).GetHTTPS(ctx)
+		if err != nil {
+			return fmt.Errorf("read the HTTPS setting: %w", err)
+		}
+		if err := checkPlainListener(addr, httpsAtStart); err != nil {
+			return err
+		}
+	}
 	// After a restore Serendip starts paused (spec 038 plan decision 9):
 	// the platform services start, the API answers reads, and nothing that
 	// acts on apps runs until a person resumes. A store that can't say
@@ -303,7 +317,7 @@ func run() error {
 	// sender; started below with the other loops.
 	var alerts *alerting
 	if kube != nil {
-		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
+		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, publicConsoleURL(webConsole), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
 		// A backup deleted by name is deleted from its vault too.
 		forgetBackup, forgetPlatform, platformBackups := registerBackups(db, dbPath, bus, engine, alerts, kube)
 		approvals.UseTargetCleanup(resource.KindRecoveryPoint, forgetBackup)
@@ -364,14 +378,11 @@ func run() error {
 	if kube != nil {
 		certs = kube.certificates
 	}
-	https, err := wireHTTPS(db, certs, os.Getenv("SERENDIP_ACME_CA_FILE"))
+	https, err := wireHTTPS(db, certs, os.Getenv("SERENDIP_ACME_CA_FILE"), addr)
 	if err != nil {
 		return err
 	}
 	serverOpts = append(serverOpts, api.WithHTTPS(https.options))
-	if kube != nil {
-		registerHTTPS(engine, db, https.settings, kube, nodeStores.Nodes)
-	}
 	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
 	// store is in place, and serendipd then stops to start on it.
 	var wizardRestored <-chan struct{}
@@ -397,6 +408,20 @@ func run() error {
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr
+	// The console over TLS (spec 034 T011): the same handler on
+	// SERENDIP_TLS_ADDR, opened by the HTTPS reconciler's console step, and
+	// at startup from the stored setting so a restart doesn't take the
+	// console off its domain until the engine runs.
+	var consoleTLS *consoleListener
+	if kube != nil {
+		consoleTLS = newConsoleListener(os.Getenv("SERENDIP_TLS_ADDR"), addr, srv.Handler, webConsole, kube.keyPairs)
+		defer consoleTLS.Close()
+		registerHTTPS(engine, db, https.settings, kube, nodeStores.Nodes, consoleTLS)
+		httpsStore := sqlite.NewHTTPS(db)
+		go consoleTLS.serveStored(ctx, httpsStore.GetHTTPS, func(s resource.HTTPSSetting) reconcile.SecretRef {
+			return reconcile.HTTPSKeyPair(s, resource.CertificateConsole, kube.certificates)
+		})
+	}
 	var agentSrv *http.Server
 	var agentLn net.Listener
 	if channel != nil {
@@ -540,6 +565,9 @@ func run() error {
 		<-runnerStarted
 		if runner != nil {
 			runner.waitIdle()
+		}
+		if consoleTLS != nil {
+			consoleTLS.Close()
 		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()

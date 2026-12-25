@@ -35,7 +35,7 @@ func newIncidentFixture(t *testing.T) *incidentFixture {
 			return sqlite.NextSequence(ctx, f.db, "incident")
 		},
 		Now: func() time.Time { return f.now },
-	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: "http://localhost:8080"})
+	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: func() string { return "http://localhost:8080" }})
 	return f
 }
 
@@ -281,7 +281,7 @@ func TestAlertIncidents_AutomaticInvestigationNotifies(t *testing.T) {
 		Installed:    func(context.Context) (bool, error) { return true, nil },
 		NextIncident: func(ctx context.Context) (int64, error) { return sqlite.NextSequence(ctx, f.db, "incident") },
 		Now:          func() time.Time { return f.now },
-	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: "http://localhost:8080"})
+	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: func() string { return "http://localhost:8080" }})
 	web := f.component("web")
 	r := f.grouped("web-cpu", web)
 	r.Spec.Incidents.Investigate = true

@@ -43,6 +43,24 @@ func setSecurityHeaders(h http.Header) {
 	h.Set("X-Frame-Options", "DENY")
 }
 
+// HSTS is the Strict-Transport-Security every answer over the console's
+// TLS listener carries (spec 034 plan decisions 7 and 11): a year, without
+// includeSubDomains (apps under the domain are theirs) or preload. The
+// gateway can't add it, since it passes the console's TLS through
+// unopened.
+const HSTS = "max-age=31536000"
+
+// hstsOverTLS sets HSTS on every answer to a request that came over TLS:
+// the console's TLS listener serves the same handler as the plain one.
+func hstsOverTLS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if overTLS(r) {
+			w.Header().Set("Strict-Transport-Security", HSTS)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // apiHardening wraps the /v1 subtree: no caching of any response, and
 // request bodies capped at MaxBodyBytes.
 func apiHardening(next http.Handler) http.Handler {

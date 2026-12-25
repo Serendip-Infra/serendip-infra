@@ -219,6 +219,30 @@ func TestHTTPSSettings_PutWithoutTheProvider(t *testing.T) {
 	}
 }
 
+// A process that couldn't serve HTTPS refuses a change that turns it on,
+// before anything is written (spec 034 plan decision 11), and still takes
+// localhost.
+func TestHTTPSSettings_CanServe(t *testing.T) {
+	ctx := context.Background()
+	_, m, st := newSettings(t)
+	why := errors.New("SERENDIP_ADDR=:8080 isn't a loopback address")
+	h := reconcile.NewHTTPSSettings(reconcile.HTTPSSettingsOptions{Store: st, Material: m, DNS: fakeDNSProviders{},
+		CanServe: func() error { return why }})
+	on := resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com", CertificateSource: resource.CertificateInternalCA}
+	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: on}); !errors.Is(err, resource.ErrValidation) || !strings.Contains(err.Error(), why.Error()) {
+		t.Fatalf("on = %v, want a validation error naming why", err)
+	}
+	if _, err := h.Prepare(reconcile.HTTPSChange{Spec: on}, resource.DefaultHTTPS()); !errors.Is(err, resource.ErrValidation) {
+		t.Errorf("setup's prepare = %v, want the same refusal", err)
+	}
+	if s, _ := st.GetHTTPS(ctx); s.Generation != 0 {
+		t.Fatalf("stored after the refusal: %+v", s)
+	}
+	if _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: resource.DefaultHTTPS().Spec}); err != nil {
+		t.Fatalf("localhost = %v, want it taken", err)
+	}
+}
+
 // selfSigned is a PEM certificate and key for names, valid for days.
 func selfSigned(t *testing.T, days int, names ...string) ([]byte, []byte) {
 	t.Helper()

@@ -156,7 +156,7 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	}
 
 	srv := &http.Server{
-		Handler:           RequestIDMiddleware(topMux),
+		Handler:           hstsOverTLS(RequestIDMiddleware(topMux)),
 		ReadHeaderTimeout: ReadHeaderTimeout,
 		ReadTimeout:       ReadTimeout,
 		WriteTimeout:      WriteTimeout,

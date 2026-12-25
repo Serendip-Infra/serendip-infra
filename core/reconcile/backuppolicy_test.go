@@ -351,7 +351,7 @@ func TestBackupHealthAlert(t *testing.T) {
 		Stores: f.stores, Provider: f.provider,
 		Installed: func(context.Context) (bool, error) { return f.installed, nil },
 		Now:       func() time.Time { return f.now },
-	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: "http://localhost:8080"})
+	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: func() string { return "http://localhost:8080" }})
 	comp := mustV(f.comps.Create(f.ctx, resource.Component{Metadata: resource.Metadata{Name: "files", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindApplication, ID: f.app.Metadata.ID}}}}))
 	vol := mustV(vols.Create(f.ctx, resource.NewComponentVolume(comp.Metadata, f.env.Metadata.ID, resource.ComponentVolume{Name: "data", MountPath: "/data", SizeBytes: 1 << 30})))
 	mark := func(s resource.ConditionStatus) {

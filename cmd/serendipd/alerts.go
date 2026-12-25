@@ -41,7 +41,7 @@ type alerting struct {
 // and tracing reads traces while the tracing package is Ready; request
 // and trace conditions are refused while either is nil. nodes are the
 // Node records nodeHealth rules watch (spec 031).
-func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider, secrets *reconcile.SecretReconciler, consoleURL string,
+func wireAlerting(db *sql.DB, bus event.Bus, obs reconcile.ObservabilityProvider, secrets *reconcile.SecretReconciler, consoleURL func() string,
 	ranges func(context.Context) ([]netip.Prefix, error),
 	requests func(context.Context) (bool, string), tracing *lazyTracing,
 	nodes store.Store[resource.NodeSpec, resource.NodeStatus],

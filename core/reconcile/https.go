@@ -590,13 +590,20 @@ func (r *HTTPSReconciler) observe(ctx context.Context, s resource.HTTPSSetting, 
 	return stepTrue(ReasonHTTPSApplied, "the certificates for "+s.Spec.Domain+" and *."+s.Spec.Domain+" are issued"), out
 }
 
-// keyPair is where the key pair for name's names is: the uploaded one
-// serves both with the imported source.
+// keyPair is where the key pair for name's names is.
 func (r *HTTPSReconciler) keyPair(s resource.HTTPSSetting, name string) SecretRef {
+	return HTTPSKeyPair(s, name, r.o.Certificates)
+}
+
+// HTTPSKeyPair is where s serves the key pair for the platform certificate
+// name (resource.CertificateConsole or CertificateWildcard): the uploaded
+// one serves both with the imported source. serendipd's console listener
+// reads it as it starts, before the reconciler's first pass.
+func HTTPSKeyPair(s resource.HTTPSSetting, name string, certs CertificateProvider) SecretRef {
 	if s.Spec.CertificateSource == resource.CertificateImported {
 		name = resource.CertificateImportedKeyPair
 	}
-	return r.o.Certificates.SecretRef(name)
+	return certs.SecretRef(name)
 }
 
 // console is the console listener's step.

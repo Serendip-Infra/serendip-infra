@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -25,7 +26,16 @@ import (
 // Cookie and header names (specs/016-ui-mvp plan.md decisions 3 and 6).
 const (
 	SessionCookie = "serendip_session"
-	loginCookie   = "serendip_login"
+	// TLSSessionCookie is the session cookie on the TLS listener (spec 034
+	// plan decision 11). The __Host- prefix makes a browser take it only
+	// from the console's own https origin, Secure, with Path=/ and no
+	// Domain, so an app under the console's domain (the same site) can't
+	// plant one that shadows it (RP-307).
+	TLSSessionCookie = "__Host-serendip_session"
+	loginCookie      = "serendip_login"
+	// tlsLoginCookie is the pre-login cookie on the TLS listener: __Host-
+	// for the same reason, so its path is / (the prefix requires it).
+	tlsLoginCookie = "__Host-serendip_login"
 	// CSRFHeader must accompany every cookie-authenticated request. A
 	// cross-site page can't add a custom header without a CORS preflight,
 	// which this server never approves.
@@ -51,9 +61,10 @@ const (
 type Console struct {
 	// Handler serves the built console (cmd/serendipd/console).
 	Handler http.Handler
-	// Origin is the console's public origin, from ParseOrigin. Browsers are
-	// redirected to it, cookies are scoped to it, and Origin headers must
-	// equal it.
+	// Origin is the console's public origin on the plain listener, from
+	// ParseOrigin. Browsers there are redirected to it, cookies are scoped
+	// to it, and Origin headers must equal it. The TLS listener has its own
+	// (SetTLSOrigin).
 	Origin *url.URL
 	// Login returns the identity provider's login client, or nil while the
 	// provider isn't ready yet.
@@ -71,6 +82,10 @@ type Console struct {
 	pending   map[string]pendingLogin
 
 	limiter *rateLimiter
+
+	// tlsOrigin is the TLS listener's origin, https://<domain>; nil while
+	// the console isn't served over TLS.
+	tlsOrigin atomic.Pointer[url.URL]
 }
 
 // pendingLogin is what /auth/login remembers until its callback.
@@ -125,7 +140,61 @@ func (c *Console) now() time.Time {
 	return time.Now()
 }
 
-func (c *Console) secure() bool { return c.Origin.Scheme == "https" }
+// SetTLSOrigin sets the origin the console is served under on the TLS
+// listener (spec 034 plan decision 11), https://<domain>, or none with "".
+// A request that came over TLS is held to it (its host, its Origin header,
+// its __Host- cookies), and one on the plain listener to Origin: each
+// listener takes its own origin, so together exactly the two.
+func (c *Console) SetTLSOrigin(domain string) error {
+	if domain == "" {
+		c.tlsOrigin.Store(nil)
+		return nil
+	}
+	o, err := ParseOrigin("https://"+domain, false)
+	if err != nil {
+		return err
+	}
+	c.tlsOrigin.Store(o)
+	return nil
+}
+
+// TLSOrigin is the TLS listener's origin, or nil.
+func (c *Console) TLSOrigin() *url.URL { return c.tlsOrigin.Load() }
+
+// overTLS says whether r came through the console's TLS listener. The
+// plain listener never serves TLS (and is loopback only while the TLS one
+// is on), so the connection itself says which.
+func overTLS(r *http.Request) bool { return r.TLS != nil }
+
+// originFor is the origin r's listener serves: the TLS origin over TLS
+// (nil while the console has none), Origin otherwise.
+func (c *Console) originFor(r *http.Request) *url.URL {
+	if overTLS(r) {
+		return c.tlsOrigin.Load()
+	}
+	return c.Origin
+}
+
+// secure says whether cookies set on r's listener are Secure.
+func (c *Console) secure(r *http.Request) bool { return overTLS(r) || c.Origin.Scheme == "https" }
+
+// sessionCookieName is the session cookie on r's listener: the TLS
+// listener reads only the __Host- one, so a cookie planted under the plain
+// name by a sibling name is never taken there.
+func sessionCookieName(r *http.Request) string {
+	if overTLS(r) {
+		return TLSSessionCookie
+	}
+	return SessionCookie
+}
+
+// loginCookieFor is the pre-login cookie's name and path on r's listener.
+func loginCookieFor(r *http.Request) (name, path string) {
+	if overTLS(r) {
+		return tlsLoginCookie, "/"
+	}
+	return loginCookie, "/auth"
+}
 
 func (c *Console) init(authn identity.Authenticator) {
 	c.authn = authn
@@ -149,10 +218,19 @@ func (c *Console) register(top *http.ServeMux) {
 // host, security headers, and no caching of /auth responses.
 func (c *Console) browserRoute(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.EqualFold(r.Host, c.Origin.Host) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-			// e.g. 127.0.0.1 vs localhost: cookies set under one host
-			// aren't sent to the other, which would half-log people in.
-			http.Redirect(w, r, c.Origin.String()+r.URL.RequestURI(), http.StatusTemporaryRedirect)
+		origin := c.originFor(r)
+		if origin == nil {
+			// Over TLS while the listener is being closed: there's no
+			// origin to serve under.
+			WriteProblem(w, http.StatusServiceUnavailable, "not served over TLS", "the console isn't served over TLS now", audit.RequestIDFrom(r.Context()))
+			return
+		}
+		if !strings.EqualFold(r.Host, origin.Host) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			// e.g. 127.0.0.1 vs localhost, or the TLS listener reached at
+			// a machine's address instead of the domain: cookies set under
+			// one host aren't sent to the other, which would half-log
+			// people in.
+			http.Redirect(w, r, origin.String()+r.URL.RequestURI(), http.StatusTemporaryRedirect)
 			return
 		}
 		setSecurityHeaders(w.Header())
@@ -203,19 +281,21 @@ func (c *Console) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.putPending(state, pendingLogin{verifier: verifier, nonce: nonce, ret: safeReturn(r.URL.Query().Get("return")), created: c.now()})
-	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: state, Path: "/auth", MaxAge: int(pendingLoginTTL.Seconds()),
-		HttpOnly: true, Secure: c.secure(), SameSite: http.SameSiteLaxMode})
+	name, path := loginCookieFor(r)
+	http.SetCookie(w, &http.Cookie{Name: name, Value: state, Path: path, MaxAge: int(pendingLoginTTL.Seconds()),
+		HttpOnly: true, Secure: c.secure(r), SameSite: http.SameSiteLaxMode})
 	http.Redirect(w, r, target, http.StatusFound)
 }
 
 func (c *Console) callback(w http.ResponseWriter, r *http.Request) {
 	reqID := audit.RequestIDFrom(r.Context())
 	// The pre-login cookie is single-use whatever happens next.
-	http.SetCookie(w, &http.Cookie{Name: loginCookie, Value: "", Path: "/auth", MaxAge: -1, HttpOnly: true, Secure: c.secure(), SameSite: http.SameSiteLaxMode})
+	name, path := loginCookieFor(r)
+	http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: path, MaxAge: -1, HttpOnly: true, Secure: c.secure(r), SameSite: http.SameSiteLaxMode})
 
 	q := r.URL.Query()
 	state := q.Get("state")
-	ck, err := r.Cookie(loginCookie)
+	ck, err := r.Cookie(name)
 	if state == "" || err != nil || subtle.ConstantTimeCompare([]byte(ck.Value), []byte(state)) != 1 {
 		// No pending entry is consumed: the state may belong to a login
 		// another tab of this browser is still finishing.
@@ -267,7 +347,7 @@ func (c *Console) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tokens.Expiry = c.expiryOf(tokens)
-	if old, err := r.Cookie(SessionCookie); err == nil && old.Value != "" {
+	if old, err := r.Cookie(sessionCookieName(r)); err == nil && old.Value != "" {
 		// The same browser logging in again: its previous session ends.
 		c.Sessions.remove(old.Value)
 	}
@@ -276,7 +356,7 @@ func (c *Console) callback(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, http.StatusInternalServerError, "internal error", "could not create a session", reqID)
 		return
 	}
-	http.SetCookie(w, c.sessionCookie(id))
+	http.SetCookie(w, c.sessionCookie(r, id))
 	log.Printf("api: %s signed in to the console (request %s)", identity.Actor(principal), reqID)
 	http.Redirect(w, r, p.ret, http.StatusSeeOther)
 }
@@ -299,8 +379,10 @@ func (c *Console) expiryOf(t identity.Tokens) time.Time {
 	return t.Expiry
 }
 
-func (c *Console) sessionCookie(id string) *http.Cookie {
-	return &http.Cookie{Name: SessionCookie, Value: id, Path: "/", HttpOnly: true, Secure: c.secure(), SameSite: http.SameSiteStrictMode}
+// sessionCookie is the session cookie for r's listener: on the TLS one,
+// __Host- (Secure, host-only, Path=/).
+func (c *Console) sessionCookie(r *http.Request, id string) *http.Cookie {
+	return &http.Cookie{Name: sessionCookieName(r), Value: id, Path: "/", HttpOnly: true, Secure: c.secure(r), SameSite: http.SameSiteStrictMode}
 }
 
 // logout ends the session here, revokes its refresh token at the provider
@@ -312,9 +394,11 @@ func (c *Console) logout(w http.ResponseWriter, r *http.Request) {
 	if !c.csrfOK(w, r) {
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: SessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: c.secure(), SameSite: http.SameSiteStrictMode})
+	gone := c.sessionCookie(r, "")
+	gone.MaxAge = -1
+	http.SetCookie(w, gone)
 	location := "/"
-	ck, err := r.Cookie(SessionCookie)
+	ck, err := r.Cookie(sessionCookieName(r))
 	if err == nil {
 		if sess := c.Sessions.remove(ck.Value); sess != nil {
 			location = c.endProviderSession(r.Context(), sess, reqID)
@@ -358,11 +442,13 @@ func (c *Console) endProviderSession(ctx context.Context, sess *session, reqID s
 }
 
 // csrfOK enforces plan.md decision 6 on a cookie-authenticated request,
-// writing a 403 and returning false when it fails.
+// writing a 403 and returning false when it fails. A change needs the
+// Origin of the listener it came through (spec 034 plan decision 11).
 func (c *Console) csrfOK(w http.ResponseWriter, r *http.Request) bool {
 	ok := r.Header.Get(CSRFHeader) == "1"
 	if ok && r.Method != http.MethodGet && r.Method != http.MethodHead {
-		ok = r.Header.Get("Origin") == c.Origin.String()
+		origin := c.originFor(r)
+		ok = origin != nil && r.Header.Get("Origin") == origin.String()
 	}
 	if !ok {
 		WriteProblem(w, http.StatusForbidden, "cross-site request rejected",

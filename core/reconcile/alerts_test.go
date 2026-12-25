@@ -178,7 +178,7 @@ func newAlertFixture(t *testing.T) *alertFixture {
 		Stores: f.stores, Provider: f.provider,
 		Installed: func(context.Context) (bool, error) { return true, nil },
 		Now:       func() time.Time { return f.now },
-	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: "http://localhost:8080"})
+	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: func() string { return "http://localhost:8080" }})
 	return f
 }
 

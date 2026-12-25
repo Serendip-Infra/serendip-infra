@@ -1,0 +1,3 @@
+# ---- SERENDIP_ADDR=0.0.0.0:8098 with the setting on: exit 1 (2026-12-25 07:46:36)
+serendipd: HTTPS is on (https://t034.test): SERENDIP_ADDR=0.0.0.0:8098 isn't a loopback address: with HTTPS on, the plain listener would serve the console in clear to other machines (spec 034 criterion 13). Set SERENDIP_ADDR=127.0.0.1:<port> and restart serendipd
+

@@ -1,0 +1,16 @@
+# ---- serendip-console renewed by cert-manager while served (2026-12-25 07:48:42)
+{
+ "before": "97c9b605d10b8d0f6e548fb31435bb74b04b08062731e78118bebc62ae015e73",
+ "after": "0235bbbb68bb20f68164cbe79bda074a19695d1f57557509069b5a37c19fdf5c",
+ "the Secret changed after (s)": 0.4,
+ "served after the Secret changed (s)": 13.2,
+ "served after the request (s)": 13.6,
+ "healthz after": 200,
+ "the Secret's sha256 now": "0235bbbb68bb20f68164cbe79bda074a19695d1f57557509069b5a37c19fdf5c",
+ "serendipd's log": [
+  "2026/12/24 18:10:25 serendipd: https: not ready (ConsoleListening): serendipd's console doesn't listen over TLS yet",
+  "2026/12/25 07:46:41 serendipd: the console listens over TLS on 127.0.0.1:8443 for https://t034.test (certificate sha256 97c9b605d10b8d0f, HSTS on)",
+  "2026/12/25 07:48:41 serendipd: the console's TLS key pair changed (sha256 0235bbbb68bb20f6, was 97c9b605d10b8d0f): new connections get it"
+ ]
+}
+

@@ -1,0 +1,78 @@
+# ---- the HTTPS setting's status with T011's serendipd (2026-12-25 07:48:12)
+{
+ "spec": {
+  "domainSource": "ownDomain",
+  "domain": "t034.test",
+  "certificateSource": "internalCA"
+ },
+ "generation": 1,
+ "observedGeneration": 1,
+ "conditions": {
+  "Ready": "False IdentityReady: the identity provider doesn't sign in over HTTPS yet",
+  "CertificatesReady": "True Applied: the certificates for t034.test and *.t034.test are issued",
+  "ConsoleListening": "True Applied: the console listens over TLS for t034.test",
+  "GatewayReady": "True Applied: the gateway serves https on 443 and redirects 80",
+  "AppsReady": "True Applied: apps are served over https under t034.test",
+  "IdentityReady": "False NotSupported: the identity provider doesn't sign in over HTTPS yet",
+  "SingleNodeEndpoints": "False OneNode: one Node runs",
+  "PublicDNSName": "False OwnName: t034.test is a name the operator controls"
+ },
+ "certificates": [
+  {
+   "name": "serendip-wildcard",
+   "dnsNames": [
+    "*.t034.test"
+   ],
+   "source": "internalCA",
+   "notAfter": "2027-03-24T12:40:13Z"
+  },
+  {
+   "name": "serendip-console",
+   "dnsNames": [
+    "t034.test"
+   ],
+   "source": "internalCA",
+   "notAfter": "2027-03-24T12:40:13Z"
+  }
+ ]
+}
+
+# ---- the HTTPS setting's status with T011's serendipd (2026-12-25 07:50:21)
+{
+ "spec": {
+  "domainSource": "ownDomain",
+  "domain": "t034.test",
+  "certificateSource": "internalCA"
+ },
+ "generation": 1,
+ "observedGeneration": 1,
+ "conditions": {
+  "Ready": "False IdentityReady: the identity provider doesn't sign in over HTTPS yet",
+  "CertificatesReady": "True Applied: the certificates for t034.test and *.t034.test are issued",
+  "ConsoleListening": "True Applied: the console listens over TLS for t034.test",
+  "GatewayReady": "True Applied: the gateway serves https on 443 and redirects 80",
+  "AppsReady": "True Applied: apps are served over https under t034.test",
+  "IdentityReady": "False NotSupported: the identity provider doesn't sign in over HTTPS yet",
+  "SingleNodeEndpoints": "False OneNode: one Node runs",
+  "PublicDNSName": "False OwnName: t034.test is a name the operator controls"
+ },
+ "certificates": [
+  {
+   "name": "serendip-wildcard",
+   "dnsNames": [
+    "*.t034.test"
+   ],
+   "source": "internalCA",
+   "notAfter": "2027-03-24T12:40:13Z"
+  },
+  {
+   "name": "serendip-console",
+   "dnsNames": [
+    "t034.test"
+   ],
+   "source": "internalCA",
+   "notAfter": "2027-03-25T02:18:28Z"
+  }
+ ]
+}
+

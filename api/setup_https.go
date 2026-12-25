@@ -162,8 +162,13 @@ func (h *setupHandler) writeHTTPSChoice(ctx context.Context, tx store.Tx, p prep
 
 // fromLoopback says whether r came from this machine itself: through the
 // loopback listener, or an SSH tunnel to it (RP-294). A proxy's headers
-// aren't believed.
+// aren't believed, and nothing on the console's TLS listener is: the
+// gateway passes other machines through to it, and a local port proxy (as
+// on Docker Desktop) can make them look like loopback (spec 034 T011).
 func fromLoopback(r *http.Request) bool {
+	if overTLS(r) {
+		return false
+	}
 	ap, err := netip.ParseAddrPort(r.RemoteAddr)
 	return err == nil && ap.Addr().Unmap().IsLoopback()
 }
