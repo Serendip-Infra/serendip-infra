@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-25 (spec 034: T001–T015 done; T016 next)
+Last updated: 2026-12-25 (spec 034: T001–T016 done; T017 next)
 
 ## Current phase
 
@@ -88,15 +88,26 @@ refused by every command, naming both; no `InsecureSkipVerify` anywhere;
 `serendip https ca`; `serendip mcp`'s `certificate_import` takes two
 absolute paths and sends only the parsed pair; RFC 9728's document names
 `https://D` over TLS; RP-326, RP-327; plan decisions 12 and 13 "As built in
-T015"). **Next: T016** (the console's "Domain and certificates" wizard page
-and settings, the certificates table, the banner, the CA download with
-per-OS steps; `install.sh`'s port checks; plan decision 14). Notes for T016
-in "Done as": T011's (`ConsoleListening`'s reasons), T012's (the identity
-step's `Switching`, `SwitchFailed`), T014's (the Nodes screen's channel),
-T015's (a copyable `serendip login --ca-sha256` beside the CA download;
-the SHA-256 as lower-case hex). T011's also has notes for T019; T012's
-for T017 (the restore installs the install's issuer, and the HTTPS
-reconciler moves it after). T015's for T018: the desktop's hosts file maps `t034.test` and
+T015"), and T016 (`bd2a2d2`: the console. The wizard's "Domain and
+certificates" page (`Setup.tsx`'s `DomainPage`) and Settings › Domain and
+certificates (`HTTPSSettings.tsx`) share `HTTPSForm.tsx`; certificates
+table, uploaded certificate, the CA as DER/PEM with per-system steps and a
+copyable `serendip login --ca-sha256`, the banner (`lib/certificateBanner.ts`,
+first load 171.4 of 176 KiB gz), `certificateHealth` and
+`platformBackupHealth` rules, the Nodes screen's channel; `install.sh`
+warns on 80/443/8443 in use; the form saves against the generation it
+opened on; 490 UI tests; live walk `testdata/t016-walk.mjs`, 15 pages in
+both themes with the machine's addresses masked (the repo is public);
+the wizard ran on a throwaway kind cluster, deleted after; RP-317 and
+RP-326 notes; plan decision 14 "As built in T016"). **Next: T017**
+(`https-secrets.json` in the platform backup's host part, written back
+before the reconciler's first pass on a restore; plan decision 15). Notes
+for T017 in "Done as": T012's (the restore installs the install's issuer,
+and the HTTPS reconciler moves it after). T011's also has notes for T019.
+**Never point a fresh-store `serendipd` at the bed's cluster**: it records
+the install as set up before spec 033 and starts installing (T016's
+"Done as"; `testdata/t016-bed.sh`'s wizard mode refuses any cluster but
+its own). T015's for T018: the desktop's hosts file maps `t034.test` and
 `identity.t034.test` to 127.0.0.1 (added by the user, 2026-12-25; remove
 it once `serendip-t034` is deleted). Windows' curl needs `--ssl-no-revoke`
 with the internal CA (T015's "Done as", for T016 and T021).
@@ -108,7 +119,7 @@ with the internal CA (T015's "Done as", for T016 and T021).
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#635 (T001–T015) are
+- **Task issues** #621–#642 are linked to #75; #621–#636 (T001–T016) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
@@ -134,11 +145,13 @@ with the internal CA (T015's "Done as", for T016 and T021).
   platform is installed (setup state `installed`, 2026-12-24) through a `serendipd` built from this branch
   (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
   127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
-  setup confirmed with default providers, no packages). Since T012 the
-  bed runs T012's build, `D:\t034\serendipd-t012.exe` (PID 13396 on
+  setup confirmed with default providers, no packages). Since T016 the
+  bed runs T016's build, `D:\t034\serendipd-t016.exe` (PID 52112 on
   2026-12-25), as a background task, logging to
   `D:\t034\state\serendipd.log`. If it isn't running after a `/clear`,
-  start it again (from `D:\t034\state`) with
+  start it again with `bash specs/034-https/testdata/t016-bed.sh
+  'D:\t034\serendipd-t0NN.exe'` (the bed's environment, from
+  `D:\t034\state`), or by hand (from `D:\t034\state`) with
   `SERENDIP_KUBECONFIG`, `SERENDIP_DB_PATH` (as above),
   `SERENDIP_ADDR=127.0.0.1:8098`, `SERENDIP_OPENBAO_CREDENTIALS_PATH=
   D:\t034\state\openbao.json`, `SERENDIP_GATEWAY_NODE_PORT=30080`,
