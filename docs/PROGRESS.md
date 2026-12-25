@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-25 (spec 034: T001–T012 done; T013 next)
+Last updated: 2026-12-25 (spec 034: T001–T013 done; T014 next)
 
 ## Current phase
 
@@ -66,8 +66,19 @@ domain's URIs are removed after; setup keeps an https issuer already
 installed; the console over TLS signs in through its own relying party
 (`Console.TLSLogin`); `serendipd` registers the plain console's URIs
 itself (identity.md's manual step is gone); RP-323, RP-324; plan decision
-10 "As built in T012"). **Next: T013** (the agent channel over TLS, plan
-decision 9). T011's "Done as" still has notes for T015, T016 and T019.
+10 "As built in T012"), and T013 (`a970d07`: the agent channel over TLS,
+`cmd/serendipd/agenttls.go`: `serendip-agent-channel` from the internal CA
+naming `SERENDIP_AGENT_ADDR`'s host, which must now be one (startup refuses
+`0.0.0.0`/`::`/`:port`); one port, the first byte picks TLS or plain; plain
+HTTP serves only `/v1/agent/nodes/…` with a `snode_` token (`api.plainServed`);
+the command pins the key (`curl --insecure --pinnedpubkey`, RP-304); the
+script carries the CA, `join --ca-file --ca-sha256`, the agent keeps
+`ca.pem` and trusts it alone; readiness entry `agentChannel`; plan decision
+9 "As built in T013"). **Next: T014** (moving joined agents to TLS):
+`GET /agent/v1/ca` is outside `/v1/agent/nodes/`, so `plainServed` must let
+it through with a node token; `client.NewAgent(base, cred, ca)` refuses
+http with a CA, so the switch saves `State{Server: https…, CA}` and builds
+a new client. T011's "Done as" still has notes for T015, T016 and T019.
 T012's for later tasks: T015's MCP resource metadata follows the
 issuer; T016 shows the identity step's `Switching` and `SwitchFailed`
 reasons; T017's restore installs the install's issuer, and the HTTPS
@@ -80,7 +91,7 @@ reconciler moves it after.
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#632 (T001–T012) are
+- **Task issues** #621–#642 are linked to #75; #621–#633 (T001–T013) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
@@ -274,6 +285,10 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   name (`EverAssigned`). It runs `main`'s console fixes only after a
   rebuild from `main`.
 - **Kind state:** the currency is EUR, with no expenses or budgets.
+- **Drive D: is 93% full** (3.7 GB free on 2026-12-25; a full `go test`
+  filled it and failed). `D:\t033\gocache` holds 8.2 GB of build cache.
+  Run tests with Go's default cache on C: (unset `GOCACHE`/`GOTMPDIR`; C:
+  had 64 GB free).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.
@@ -397,8 +412,8 @@ auth login`).
 - **The user does these** (the permission classifier refuses them):
   starting Docker Desktop, editing `.claude/settings*.json`, and
   `dev-up.ps1 -Restart` (the user types `!` first, with no space).
-- **Disk:** C: runs full. If `go test` fails for space, set `GOTMPDIR`
-  and `GOCACHE` under `D:\gotmp`.
+- **Disk:** D: is nearly full now (see above); C: has room. Use Go's
+  default cache on C:.
 
 ## GitHub
 
