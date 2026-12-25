@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-25 (spec 034: T001–T013 done; T014 next)
+Last updated: 2026-12-25 (spec 034: T001–T014 done; T015 next)
 
 ## Current phase
 
@@ -74,11 +74,17 @@ HTTP serves only `/v1/agent/nodes/…` with a `snode_` token (`api.plainServed`)
 the command pins the key (`curl --insecure --pinnedpubkey`, RP-304); the
 script carries the CA, `join --ca-file --ca-sha256`, the agent keeps
 `ca.pem` and trusts it alone; readiness entry `agentChannel`; plan decision
-9 "As built in T013"). **Next: T014** (moving joined agents to TLS):
-`GET /agent/v1/ca` is outside `/v1/agent/nodes/`, so `plainServed` must let
-it through with a node token; `client.NewAgent(base, cred, ca)` refuses
-http with a CA, so the switch saves `State{Server: https…, CA}` and builds
-a new client. T011's "Done as" still has notes for T015, T016 and T019.
+9 "As built in T013"), and T014 (`01f1c89`: joined agents move to TLS:
+`GET /v1/agent/nodes/{id}/ca`, a node route; each Node's first TLS use is
+`status.agentTlsSince`; plain HTTP closes for good once every Node with a
+live credential has it (`agent_channel`, migration 0020, audited); the
+agent's move is `cmd/serendip-agent/move.go` (`run` by trust on first use,
+RP-305; `join` re-run with the script's CA); `serendip node list` shows
+`tls`/`plain`; plan decision 9 "As built in T014"). **Next: T015** (CLI and
+MCP: `serendip https …`, `serendip certificates …`, login trust by
+fingerprint, the MCP tools; plan decisions 12, 13). T011's "Done as" still
+has notes for T015, T016 and T019; T014's has one for T016 (the console's
+Nodes screen can show the channel).
 T012's for later tasks: T015's MCP resource metadata follows the
 issuer; T016 shows the identity step's `Switching` and `SwitchFailed`
 reasons; T017's restore installs the install's issuer, and the HTTPS
@@ -91,10 +97,16 @@ reconciler moves it after.
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#633 (T001–T013) are
+- **Task issues** #621–#642 are linked to #75; #621–#634 (T001–T014) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
+- **A policy engine race, found in T014 (not fixed, outside spec 034):**
+  `core/policy/engine.go`'s `refresh` clears `stale` before reloading, so a
+  decision made during another's reload reads the old index: a new grant
+  can be refused and a revoked one allowed, for that moment. T014's test
+  warms the engine first. The user decides how to fix it (a `fix-*` branch
+  and PR, or a bug issue).
 - **Spec 039, the pre-GA tightening** (epic #643, "v1 GA"): planned after
   035; its list is `docs/hardening-backlog.md`.
 - **`serendip-t034`** (kind, throwaway, host 80/443 → node 30080/30443;
