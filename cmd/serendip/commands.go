@@ -1074,9 +1074,13 @@ func usage(out io.Writer) {
 	fmt.Fprint(out, `Usage: serendip [flags] <command> [arguments] [--parameter value ...]
 
 Sign in:
-  login [--no-browser] [--yes]
+  login [--no-browser] [--yes] [--ca-sha256 SHA256] [--reset-trust]
                           sign in through the identity provider (the first time, confirm
-                          the provider the server names; --yes confirms without asking)
+                          the provider the server names; --yes confirms without asking).
+                          A server whose certificate comes from the platform's own CA shows
+                          its root's SHA-256 once, to trust; --ca-sha256 trusts that root
+                          without asking, and --reset-trust forgets the root trusted before
+  https ca [--out FILE]   the platform's own CA certificate and its SHA-256, without sign-in
   logout                  sign out, revoking the session
   whoami                  who you are signed in as
   version                 this CLI's build

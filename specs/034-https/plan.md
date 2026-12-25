@@ -711,6 +711,37 @@ evidence in `testdata/t011-*`):
 - **Browsers:** the console's settings page and the wizard's last page
   offer the CA download with steps for Windows, macOS, Linux (Firefox
   separately), Android and iOS, and the fingerprint to compare.
+- **As built in T015** (`cmd/serendip/trust.go`):
+  - **Finding the root.** It's the chain's last certificate when that's a
+    self-signed CA. Otherwise it's the server's `GET /v1/platform/https/ca`,
+    asked over a connection whose only root is the leaf just seen. Either
+    must verify the chain for the name on its own. The console sends its
+    leaf alone (seen on the bed), so in practice it's the CA route. No code
+    in the CLI sets `InsecureSkipVerify`, and a test reads its sources to
+    keep it so.
+  - **Keeping it.** The root goes in `trusted-roots.json` beside
+    `credentials.json` (owner-only), keyed by host (any port). It verifies the
+    server's host and the names under it only, so sign-in at `identity.D`
+    is covered. A `VerifyConnection` refuses a chain to it for any other
+    name. Every command, `serendip mcp` and the watcher's long poll use it.
+  - **Flags.** `--yes` never trusts a root. `--ca-sha256` trusts it
+    without asking (colons and either case accepted) and refuses any other.
+    Both it and `--reset-trust` are refused for an http server.
+  - **A different root later** is refused by every command, by MCP and by
+    login, naming both SHA-256s and `serendip login --reset-trust`. For a
+    name under the server, the server's CA route is asked through the
+    certificate the server presents. When the new root can't be found, the
+    message names the kept root and the certificate's issuer.
+  - **`serendip https ca [--out FILE] [--json]`** is the CLI's own command,
+    not a catalogue operation, since its route is outside `/v1`'s route
+    table. It works out the SHA-256 itself.
+  - **The RFC 9728 document and `/mcp`'s challenge** name the listener's
+    origin (`https://D` over TLS; T011's note), so login to `https://D`
+    accepts the document.
+  - **Not done:** on the node, the CLI over `http://127.0.0.1:8088` can't
+    verify an https issuer from the internal CA (RP-327). Use `--server
+    https://D` or an API key there. The first yes is trust on first use
+    (RP-326).
 
 ### 13. API, RBAC, audit, MCP (spec 16; constitution 7, 8)
 
@@ -766,6 +797,25 @@ evidence in `testdata/t011-*`):
     RP-313; a guarded directory fetch, RP-312). The CLI and MCP operations
     are in `api/catalog` already (the parity test needs every route);
     T015 adds login trust, `https ca` and MCP's import from a path.
+- **As built in T015:**
+  - **MCP's import** is `serendip mcp`'s own tool, `certificate_import`
+    (`catalog.CertificateImportTool`, given through `mcp.Options.Extra`,
+    which now applies outside investigate mode). Its arguments are
+    `certificateFile`, `keyFile` (absolute paths to regular files) and
+    `generation`. `serendip mcp` reads the files, and only if
+    `tls.X509KeyPair` takes them as a pair does it send the certificate
+    file's certificates and the key file's private key, encoded anew. Text
+    around them, headers and any other block stay on the machine. A refusal
+    never carries the files' contents. The tool's description asks the
+    model to ask the person first, and it's marked destructive (it replaces
+    the uploaded pair). `serendipd`'s `/mcp` has no import, and its
+    exclusion says why.
+  - **`certificate_remove` stays off MCP.** T008 made removal a person's
+    (`personOnly`), so an assistant would only ever get a 403. Criterion
+    16's "through MCP" holds for changes and uploads, not for removal
+    (T022's verification says so).
+  - **The CLI's flags** stay as T008's catalogue has them: `certificates
+    import --certificate F --key F`, not the plan's `--cert`.
 
 ### 14. Setup wizard and console (spec 13)
 

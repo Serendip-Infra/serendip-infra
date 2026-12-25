@@ -115,7 +115,6 @@ func runWith(ctx context.Context, args []string, e env) int {
 		fmt.Fprintln(e.stderr, "serendip:", err)
 		return exitError
 	}
-	hc := newHTTPClient()
 	stored, err := loadCredentials(dir)
 	if err != nil {
 		fmt.Fprintln(e.stderr, "serendip:", err)
@@ -126,6 +125,15 @@ func runWith(ctx context.Context, args []string, e env) int {
 		fmt.Fprintln(e.stderr, "serendip: server:", err)
 		return exitUsage
 	}
+	// Login reads the kept root itself: it may forget it (--reset-trust).
+	var trust *serverTrust
+	if rest[0] != "login" {
+		if trust, err = loadTrust(dir, server); err != nil {
+			fmt.Fprintln(e.stderr, "serendip:", err)
+			return exitError
+		}
+	}
+	hc := newHTTPClient(trust)
 
 	if g.codeFile != "" && (slices.Contains([]string{"login", "logout", "mcp", "investigate"}, rest[0]) ||
 		len(rest) >= 2 && rest[0] == "incidents" && rest[1] == "chat") {
@@ -137,18 +145,30 @@ func runWith(ctx context.Context, args []string, e env) int {
 		o := e.login
 		o.insecure = g.insecure
 		o.dir = dir
-		for _, a := range rest[1:] {
-			switch a {
-			case "--no-browser":
+		args := rest[1:]
+		for i := 0; i < len(args); i++ {
+			switch a := args[i]; {
+			case a == "--no-browser":
 				o.noBrowser = true
-			case "--yes":
+			case a == "--yes":
 				o.yes = true
+			case a == "--reset-trust":
+				o.trust.reset = true
+			case a == "--ca-sha256" && i+1 < len(args):
+				i++
+				o.trust.caSHA256 = args[i]
+			case strings.HasPrefix(a, "--ca-sha256="):
+				o.trust.caSHA256 = strings.TrimPrefix(a, "--ca-sha256=")
 			default:
 				fmt.Fprintf(e.stderr, "serendip: login has no %s\n", a)
 				return exitUsage
 			}
 		}
-		c, err := login(ctx, hc, server, o)
+		if o.trust.caSHA256 != "" && !validFingerprint(o.trust.caSHA256) {
+			fmt.Fprintln(e.stderr, "serendip: --ca-sha256 takes a SHA-256: 64 hex digits, colons allowed")
+			return exitUsage
+		}
+		c, err := login(ctx, server, o)
 		if err != nil {
 			fmt.Fprintln(e.stderr, "serendip: sign-in failed:", err)
 			return exitError
@@ -214,6 +234,13 @@ func runWith(ctx context.Context, args []string, e env) int {
 			return exitOK
 		}
 		return runWatch(ctx, e, server, hc, dir, rest[1:])
+	}
+	if len(rest) >= 2 && rest[0] == "https" && rest[1] == "ca" {
+		if g.help {
+			httpsCAHelp(e.stdout)
+			return exitOK
+		}
+		return runHTTPSCA(ctx, hc, server, rest[2:], g, e.stdout, e.stderr)
 	}
 	if len(rest) >= 2 && rest[0] == "incidents" && rest[1] == "chat" {
 		if g.help {

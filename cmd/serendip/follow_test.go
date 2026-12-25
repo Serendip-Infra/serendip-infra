@@ -18,7 +18,7 @@ func followClient(t *testing.T, h http.HandlerFunc) *apiClient {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &apiClient{server: srv.URL, hc: newHTTPClient(), clientName: "cli",
+	return &apiClient{server: srv.URL, hc: newHTTPClient(nil), clientName: "cli",
 		bearer: func(context.Context) (string, error) { return "tok", nil }}
 }
 

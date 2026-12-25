@@ -943,6 +943,117 @@ Checks:
   flag that skips verification, and MCP's import never takes key material
   as an argument.
 
+**Done as** (2026-12-25). What was built is in plan decisions 12 and 13,
+"As built in T015". The trust is `cmd/serendip/trust.go`; `https ca` and
+MCP's import from files are `cmd/serendip/https.go`.
+
+Checks:
+- `go test ./cmd/... ./api/... ./mcp/...`, `go vet`, gofmt pass. `-race`
+  passes on `cmd/serendip`, `mcp` and `api/catalog`.
+- The verify's four (`cmd/serendip/trust_test.go`, against the CLI's test
+  world served over TLS as `https://serendip.localhost`, with sign-in at
+  `https://identity.serendip.localhost`, both from a CA of the test's own
+  that the world's `GET /v1/platform/https/ca` names):
+  - **The first login keeps the root after the yes**
+    (`TestLogin_KeepsThePlatformsRootAfterTheYes`): a no keeps nothing and
+    signs nobody in. The yes shows the CA's name and SHA-256, keeps the root
+    in `trusted-roots.json`, and signs in through the issuer under the host.
+    A command, a renewal at the issuer, a second login (no question) and
+    `serendip mcp` then verify with it.
+  - **A different root later is refused naming both**
+    (`TestLogin_ADifferentRootLaterIsRefusedNamingBoth`): a command signed
+    in, one with an API key, login and login with the new root's
+    `--ca-sha256` all fail. Each names both SHA-256s and `serendip login
+    --reset-trust`, and the kept root doesn't change. `serendip mcp` refuses
+    at start, naming them too. `--reset-trust` forgets the root and asks
+    again.
+  - **No flag skips verification** (`TestNoFlagSkipsVerification`):
+    `--insecure` over TLS still refuses, curl's and kubectl's skip flags
+    are unknown to login, and no non-test file in the package says
+    `InsecureSkipVerify`.
+  - **MCP's import never takes key material**
+    (`TestMCP_CertificateImportTakesPathsNeverTheKey`): the tool's arguments
+    are the two paths and `generation`, and the files' contents are what
+    reached the API. A key that doesn't match, a file that isn't PEM, a
+    missing file, a `key` argument and the CLI's own arguments are each
+    refused, and only the matching pair is sent. No answer carries a file's
+    contents, and `serendipd`'s `/mcp` has no import.
+- Also: `TestLogin_CASHA256ForScripts` (`--yes` alone refuses, naming the
+  SHA-256 to give; another SHA-256 is refused naming both; a malformed one
+  is a usage error; colons and upper case are accepted; both flags are
+  refused for an http server), `TestTrust_RootHoldsOnlyForTheServersNames`
+  (the host and `identity.` under it verify; `other.localhost` and
+  `evilserendip.localhost`, from the same CA, don't), `TestTrust_DamagedRootIsRefused`
+  (a SHA-256 that isn't the certificate's, or an unreadable file, refuses
+  every command; `--reset-trust` clears it),
+  `TestTrust_ANameUnderTheServerFromAnotherRootIsRefused` (sign-in from
+  another root is refused naming the kept root; the server's CA route is
+  asked over TLS), `TestHTTPSCA` (prints, `--out`, `--json`, the API's
+  503 reason) and `TestResourceMetadata_FollowsTheListenersOrigin` (api:
+  the document and `/mcp`'s challenge name `https://D` over TLS and the
+  plain origin on loopback).
+- A mutation check: with the host rule accepting any name,
+  `TestTrust_RootHoldsOnlyForTheServersNames` fails.
+- From the review: `TestImportFromFiles_SendsOnlyThePair` (junk around the
+  blocks, a key in the cert file, a combined file given twice, a block's
+  headers: only the certificates and the one key are sent; a relative path,
+  a directory, a file too large, a missing file and a key alone are
+  refused), `TestFetchCA_ChecksTheAnswer` (a SHA-256 that isn't the
+  certificate's, an answer that isn't PEM, a refusal's reason),
+  `TestPresentedRoot_TakesOnlyACAThatVerifies` (a self-signed root that
+  isn't a CA, a CA that didn't sign, the leaf alone, another name) and
+  `TestTrust_RepeatedFailureAsksTheServerOnce`.
+- Not live: T015's Verify is tests. On the bed the console sends its leaf
+  alone and `GET /v1/platform/https/ca` answers the internal CA (checked
+  with openssl and curl), which is the path the tests take. Criterion 15
+  live is T018's. Running the CLI there needs `t034.test` and
+  `identity.t034.test` to resolve to 127.0.0.1 on the desktop (the hosts
+  file: an administrator's edit).
+
+Beyond the task's list (cheap, found on the way):
+- RFC 9728's document and `/mcp`'s `WWW-Authenticate` name the listener's
+  origin (T011's note for T015). Without it, `serendip login --server
+  https://D` refused the document as describing another server.
+- RP-325 was missing from the register's summary table; it's there now.
+
+Reviews:
+- **go-reviewer:** no blockers. Fixed:
+  - MCP's import sent the files whole once they held a matching pair:
+    other blocks, a block's headers, and text around them went too (a
+    combined file given as both sent the key in the certificate field). It
+    now sends the parsed certificates and the one key, encoded anew. The
+    tool's description asks the model to ask the person first, and it's
+    marked destructive.
+  - The files must be absolute paths to regular files (a pipe could hold
+    the read open; `serendip mcp`'s working directory is its client's). An
+    open's reason is read with `errors.As`, never `errors.Unwrap` alone.
+  - A failure repeated by every call (`serendip mcp`, the watcher) asked
+    the server's CA route each time; the presented root is now kept 5
+    minutes per name and certificate.
+  - `trustingTransport` passes `CloseIdleConnections` through. Writes of
+    `trusted-roots.json` hold the CLI's lock and are synced before the
+    rename.
+  - The fallback when `SystemCertPool` fails is explained in a comment: a
+    machine with no roots verifies nothing by default either.
+  - Left as it is: trust is per host, not per port (documented: a
+    certificate names hosts, not ports).
+- `contract-guardian` isn't needed: nothing under `core/` or `providers/`
+  changed.
+- `docs/cli-and-mcp.md` describes the trust, the HTTPS and certificates
+  commands, and MCP's import.
+
+Risk register: RP-326 (the first yes is trust on first use), RP-327 (the
+CLI on the node over loopback can't verify an https issuer from the
+internal CA). Build vs adopt: the trust is a Built row; a skip-verify flag
+and the machine's trust store are a Rejected one.
+
+- **For T016:** the CA page could offer a copyable `serendip login --server
+  https://D --ca-sha256 <sha256>` beside the download (RP-326's revisit).
+  Show the SHA-256 as the API gives it (lower-case hex), as the CLI does.
+- **For T021:** operations.md: `serendip login` against `https://D` (the
+  question, `--ca-sha256`, `--reset-trust`), `serendip https ca` on the
+  node, and RP-327's way round.
+
 ## T016: Console and the wizard page [P] [A]
 
 - **Do:** the wizard's "Domain and certificates" page (with the check and

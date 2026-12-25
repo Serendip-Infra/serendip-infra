@@ -339,6 +339,9 @@ purpose), **Closed** (fixed).
 | RP-322 | The console's key pair is read again every 30 s | Performance | Accepted | Spec 034 T011, 2026-12-25 |
 | RP-323 | serendipd edits ThunderID's clients' redirect URIs as the first administrator | Security | Accepted | Spec 034 T012, 2026-12-25 |
 | RP-324 | Moving sign-in restarts ThunderID, which fails a platform backup copying then | Availability | Accepted | Spec 034 T012, 2026-12-25 |
+| RP-325 | A policy decision waits for a reload of the role index | Performance | Accepted | Spec 034 T014, PR #644, 2026-12-25 |
+| RP-326 | The CLI's first login trusts the platform's own root on the person's word | Security | Accepted | Spec 034 plan decision 12, T015, 2026-12-25 |
+| RP-327 | On the node, the CLI over `http://127.0.0.1:8088` can't sign in through an https issuer from the platform's own CA | Behaviour | Accepted | Spec 034 T015, 2026-12-25 |
 
 ---
 
@@ -7807,3 +7810,42 @@ The text below is the T013 record.
 - **Revisit:** if decisions show reload waits in practice (many
   assignments, or frequent changes): then reload incrementally, or swap in
   a new index without readers waiting for changes they didn't see.
+
+## RP-326 — The CLI's first login trusts the platform's own root on the person's word
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 plan
+  decision 12, T015).
+- **What:** with Serendip's own CA, `serendip login --server https://D`
+  can't verify the certificate with the machine's roots, so it shows the
+  root's SHA-256 and asks once, as SSH does. The root comes from the chain
+  or from the server's own `GET /v1/platform/https/ca`, which needs no
+  sign-in. Whoever sits between the machine and `D` at that first login can
+  offer their own root, and a person who answers yes without comparing
+  trusts it. After that the root is kept for `D` and the names under it.
+- **Why accepted:** it's the plan's choice, and nothing safer works without
+  a CA the machine already trusts. It's bounded:
+  - the prompt names what to compare with: the console's page, or `serendip
+    https ca` on the node over loopback;
+  - `--yes` never trusts a root; a script names it with `--ca-sha256`;
+  - a different root later is refused by every command, naming both
+    SHA-256s;
+  - the kept root holds for `D` and its names only;
+  - nothing turns verification off.
+- **Revisit:** if the console can hand the CLI its fingerprint directly (a
+  copyable login command with `--ca-sha256` on the CA page, T016).
+
+## RP-327 — On the node, the CLI over `http://127.0.0.1:8088` can't sign in through an https issuer from the platform's own CA
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-25 (spec 034 T015).
+- **What:** with HTTPS on, sign-in is `https://identity.D` on both of
+  `serendipd`'s listeners (T012). The CLI keeps a trusted root per server
+  host, and `127.0.0.1` isn't `D`, so `serendip login --server
+  http://127.0.0.1:8088` on the node can't verify the issuer's certificate
+  from the internal CA. It refuses, saying the root isn't trusted.
+- **Why accepted:** the node's loopback is for setup, restore and recovery
+  (spec item 11). An API key works there, and `serendip login --server
+  https://D` works from the node as from any machine.
+- **Revisit:** if people sign in to the CLI on the node in practice. Then
+  login over loopback could offer the server's CA for the issuer's host, as
+  it does for an https server.
+

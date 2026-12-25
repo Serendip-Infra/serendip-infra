@@ -1,16 +1,42 @@
 package catalog
 
-// The HTTPS setting and certificates (spec 034 plan decision 13). The
-// operations exist here as soon as their routes do (the catalogue's
-// parity test); T015 adds what the CLI needs around them: trust by
-// fingerprint at login, `https ca`, and MCP's import from a path on the
-// CLI's machine. Until then the key never passes through a model: the
-// import is the CLI's only.
+// The HTTPS setting and certificates (spec 034 plan decision 13). The CLI
+// adds what isn't a catalogue operation around them (T015): trust by
+// fingerprint at login, and `https ca`, which reads GET
+// /v1/platform/https/ca outside sign-in. The private key never passes
+// through a model: the CLI reads it from a file, and serendip mcp offers
+// CertificateImportTool, which takes paths on the person's machine.
 
 const (
 	certificateKeyNoModel   = "the private key never passes through a model (spec 034 plan decision 13); a person imports it with the CLI or the console"
+	certificateImportMCP    = "the private key never passes through a model (spec 034 plan decision 13): serendip mcp's certificate_import reads the files on the person's machine; serendipd's /mcp, elsewhere, has none"
 	certificateRemovePerson = "removing the uploaded certificate takes its key pair away: a person's, as agents are refused it (spec 034)"
 )
+
+// CertificateImportedPath is the uploaded certificate's route.
+const CertificateImportedPath = "/v1/platform/certificates/imported"
+
+// CertificateImportPath is the path a call of CertificateImportTool is
+// built with. It's no API route: serendip mcp answers it itself.
+const CertificateImportPath = "/local/certificates/import"
+
+// CertificateImportTool is serendip mcp's import (spec 034 T015): it takes
+// the paths of the certificate and key files on the machine serendip mcp
+// runs on, which reads them, checks they're a certificate chain and its
+// matching key, and sends them as PUT CertificateImportedPath. The key
+// never passes through the model, and nothing but a certificate and its
+// key leaves the machine.
+func CertificateImportTool() Operation {
+	return Operation{Name: "certificate_import", MCP: true,
+		Summary: "Upload a certificate and its private key from files on the machine serendip mcp runs on, replacing the uploaded one; ask the person first, naming the files. " +
+			"serendip mcp reads the files and sends only the certificates and the matching key in them; their contents never come back to you. While the imported source is in use, it must name the domain and *.domain",
+		Method: "PUT", Path: CertificateImportPath,
+		Params: []Param{
+			{Name: "certificateFile", In: InField, Required: true, Description: "Absolute path of the certificate chain file, PEM: the server's certificate first, then its intermediates"},
+			{Name: "keyFile", In: InField, Required: true, Description: "Absolute path of its private key file, PEM"},
+			httpsGeneration,
+		}, Hints: Hints{Destructive: true, Idempotent: true}}
+}
 
 var (
 	httpsSpec = Param{Name: "spec", In: InBody, Type: Object, Required: true,
@@ -38,7 +64,7 @@ func httpsOperations() []Operation {
 			Method:  "GET", Path: "/v1/platform/certificates", Hints: Hints{ReadOnly: true, Idempotent: true}},
 		{Name: "certificate_import", CLI: []string{"certificates", "import"},
 			Summary: "Upload a certificate (--certificate cert.pem, the server's first, then its intermediates) and its key (--key key.pem), read from files. While the imported source is in use, it must name the domain and *.domain",
-			Method:  "PUT", Path: "/v1/platform/certificates/imported",
+			Method:  "PUT", Path: CertificateImportedPath,
 			Params: []Param{
 				{Name: "certificate", In: InField, Required: true, FromFile: true, Description: "The certificate chain, PEM, read from this file"},
 				{Name: "key", In: InField, Required: true, FromFile: true, CLIOnly: certificateKeyNoModel, Description: "The private key, PEM, read from this file (- for standard input); never the command line"},
@@ -46,6 +72,6 @@ func httpsOperations() []Operation {
 			}, Hints: Hints{Idempotent: true}},
 		{Name: "certificate_remove", CLI: []string{"certificates", "remove"},
 			Summary: "Remove the uploaded certificate and its key pair. Refused while the imported source is in use",
-			Method:  "DELETE", Path: "/v1/platform/certificates/imported", Hints: Hints{Destructive: true, Idempotent: true}},
+			Method:  "DELETE", Path: CertificateImportedPath, Hints: Hints{Destructive: true, Idempotent: true}},
 	}
 }

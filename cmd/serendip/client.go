@@ -27,7 +27,9 @@ const maxBody = 8 << 20
 // the loopback address, as RFC 6761 allows and browsers and curl do (Go's
 // resolver doesn't on Windows, and a local install's identity provider is
 // identity.localhost), and never sends such a request through a proxy.
-func newHTTPClient() *http.Client {
+// It verifies every certificate with this machine's roots and the root
+// kept for the server in trust, if any (spec 034 plan decision 12).
+func newHTTPClient(trust *serverTrust) *http.Client {
 	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	tr := &http.Transport{
 		Proxy: func(r *http.Request) (*url.URL, error) {
@@ -51,10 +53,11 @@ func newHTTPClient() *http.Client {
 		// the CLI, followed streams included.
 		ResponseHeaderTimeout: 30 * time.Second,
 		ExpectContinueTimeout: time.Second,
+		TLSClientConfig:       trust.tlsConfig(),
 	}
 	return &http.Client{
 		Timeout:   30 * time.Second,
-		Transport: tr,
+		Transport: &trustingTransport{base: tr, trust: trust},
 		// Never follow a redirect with a bearer token on it.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}

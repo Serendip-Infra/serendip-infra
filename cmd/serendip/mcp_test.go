@@ -19,8 +19,8 @@ import (
 func (w *world) signIn(t *testing.T) {
 	t.Helper()
 	if err := saveCredentials(w.dir, &credentials{
-		Server: w.api.URL, Issuer: w.issuer.srv.URL, ClientID: "serendip", AssistantID: "serendip-mcp",
-		TokenURL: w.issuer.srv.URL + "/oauth2/token", RevocationURL: w.issuer.srv.URL + "/oauth2/revoke",
+		Server: w.serverURL(), Issuer: w.issuer.url(), ClientID: "serendip", AssistantID: "serendip-mcp",
+		TokenURL: w.issuer.url() + "/oauth2/token", RevocationURL: w.issuer.url() + "/oauth2/revoke",
 		AccessToken: "at-1", RefreshToken: "rt-1", Expiry: time.Now().Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ func (w *world) sessionAfter(t *testing.T, extraEnv map[string]string, args []st
 		case "SERENDIP_CONFIG_DIR":
 			return w.dir
 		case "SERENDIP_SERVER":
-			return w.api.URL
+			return w.serverURL()
 		}
 		return extraEnv[k]
 	}

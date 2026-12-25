@@ -139,21 +139,30 @@ type loginOptions struct {
 	in      io.Reader
 	out     io.Writer
 	timeout time.Duration
+	// trust is --ca-sha256 and --reset-trust (spec 034).
+	trust trustOptions
 }
 
 // login signs a person in with the authorization code flow and PKCE:
 // through the browser and the loopback redirect, or, when the loopback
 // can't be used or there's no browser, by having the person open the link
 // anywhere and paste back the address it lands on (plan decision 2).
-func login(ctx context.Context, hc *http.Client, server string, o loginOptions) (*credentials, error) {
-	m, e, err := discover(ctx, hc, server, o.insecure)
-	if err != nil {
-		return nil, err
-	}
+// Before anything else, the server's certificate must verify, by a root
+// the person may be asked to trust by its fingerprint (ensureTrusted).
+func login(ctx context.Context, server string, o loginOptions) (*credentials, error) {
 	// One reader for every answer the person types, so none is lost to
 	// another's buffer.
 	in := bufio.NewReader(o.in)
 	o.in = in
+	trust, err := ensureTrusted(ctx, server, o)
+	if err != nil {
+		return nil, err
+	}
+	hc := newHTTPClient(trust)
+	m, e, err := discover(ctx, hc, server, o.insecure)
+	if err != nil {
+		return nil, err
+	}
 	issuer := strings.TrimSuffix(m.Issuers[0], "/")
 	if err := confirmIssuer(o, server, issuer); err != nil {
 		return nil, err

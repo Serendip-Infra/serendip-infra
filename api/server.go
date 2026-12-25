@@ -110,14 +110,22 @@ func NewServer(db *sql.DB, bus event.Bus, apiKeys map[string]string, authn ident
 	// would make of the path.
 	topMux.HandleFunc("/agent/", notFoundHandler)
 	topMux.HandleFunc("/v1/agent/", notFoundHandler)
-	origin := ""
-	if console != nil && console.Origin != nil {
-		origin = console.Origin.String()
+	// The console's origin on a request's listener: the plain one's, or
+	// https://<domain> over TLS (spec 034 T015), so a client that came over
+	// TLS is told to sign in to the resource it reached; "" when unknown.
+	originOf := func(*http.Request) string { return "" }
+	if console != nil {
+		originOf = func(r *http.Request) string {
+			if u := console.originFor(r); u != nil {
+				return u.String()
+			}
+			return ""
+		}
 	}
 	var metadataURL func(*http.Request) string
 	if o.metadata != nil {
-		topMux.HandleFunc("GET "+resourceMetadataPath, resourceMetadataHandler(*o.metadata, origin))
-		metadataURL = resourceMetadataURL(origin)
+		topMux.HandleFunc("GET "+resourceMetadataPath, resourceMetadataHandler(*o.metadata, originOf))
+		metadataURL = resourceMetadataURL(originOf)
 	}
 	// Everything under /v1/ requires a resolved actor; /healthz doesn't
 	// go through AuthMiddleware at all -- it's mounted directly on

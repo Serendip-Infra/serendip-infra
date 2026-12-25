@@ -200,7 +200,10 @@ func newWatcher(ctx context.Context, e env, server string, hc *http.Client, conf
 func longPollClient(hc *http.Client) *http.Client {
 	c := *hc
 	c.Timeout = watchPollLimit
-	if tr, ok := hc.Transport.(*http.Transport); ok {
+	switch tr := hc.Transport.(type) {
+	case *trustingTransport:
+		c.Transport = tr.withHeaderTimeout(watchPollLimit)
+	case *http.Transport:
 		tr = tr.Clone()
 		tr.ResponseHeaderTimeout = watchPollLimit
 		c.Transport = tr

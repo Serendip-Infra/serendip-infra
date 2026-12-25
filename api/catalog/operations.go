@@ -950,7 +950,7 @@ var excluded = func() map[string]Exclusion {
 		"POST /v1/setup/finish":       {MCP: "an assistant reads setup (setup_get) and doesn't end it: a person finishes setting up, or it ends on its own after 24 h"},
 		"POST /v1/setup/https/check":  {MCP: setupCodeNoModel},
 		// The uploaded certificate (spec 034).
-		"PUT /v1/platform/certificates/imported":    {MCP: certificateKeyNoModel},
+		"PUT /v1/platform/certificates/imported":    {MCP: certificateImportMCP},
 		"DELETE /v1/platform/certificates/imported": {MCP: certificateRemovePerson},
 	}
 	// A run's own routes (spec 029 plan decisions 6 and 11): a runner
