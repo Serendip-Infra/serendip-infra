@@ -96,9 +96,10 @@ step's `Switching`, `SwitchFailed`), T014's (the Nodes screen's channel),
 T015's (a copyable `serendip login --ca-sha256` beside the CA download;
 the SHA-256 as lower-case hex). T011's also has notes for T019; T012's
 for T017 (the restore installs the install's issuer, and the HTTPS
-reconciler moves it after). T015's for T018: running the CLI against the
-bed needs `t034.test` and `identity.t034.test` in the desktop's hosts file
-(the user, as administrator).
+reconciler moves it after). T015's for T018: the desktop's hosts file maps `t034.test` and
+`identity.t034.test` to 127.0.0.1 (added by the user, 2026-12-25; remove
+it once `serendip-t034` is deleted). Windows' curl needs `--ssl-no-revoke`
+with the internal CA (T015's "Done as", for T016 and T021).
 - **Before running a T009+ `serendipd` on `serendip-t034`:** with the
   setting at `localhost`, its first pass removes the ACME Issuer
   `serendip-acme` and T003's `serendip-wildcard` and `serendip-console`

@@ -1053,6 +1053,13 @@ and the machine's trust store are a Rejected one.
 - **For T021:** operations.md: `serendip login` against `https://D` (the
   question, `--ca-sha256`, `--reset-trust`), `serendip https ca` on the
   node, and RP-327's way round.
+- **For T016 and T021** (found after the commit, on the bed through the
+  desktop's hosts entries): Windows' own curl (Schannel) refuses the
+  internal CA's certificates even with `--cacert`, because the CA publishes
+  no revocation list (`CERT_TRUST_REVOCATION_STATUS_UNKNOWN`). With
+  `--ssl-no-revoke`, both `https://t034.test/healthz` and
+  `https://identity.t034.test/` answered 200. The CLI (Go) doesn't check
+  revocation. The CA page's Windows steps should say so.
 
 ## T016: Console and the wizard page [P] [A]
 
