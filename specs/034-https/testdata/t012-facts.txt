@@ -1,0 +1,345 @@
+# ---- before: ThunderID, its route and its clients (2026-12-25 10:36:04)
+{
+ "discovery issuer (through the API server)": "http://identity.localhost:30080",
+ "chart publicUrl": "http://identity.localhost:30080",
+ "chart revision": 11,
+ "route hostnames": [
+  "identity.localhost"
+ ],
+ "management sign-in with http://identity.localhost:30080/console": "ok",
+ "CONSOLE client": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip client": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/"
+  ]
+ }
+}
+
+# ---- switch: ThunderID, its route and its clients (2026-12-25 10:37:57)
+{
+ "discovery issuer (through the API server)": "https://identity.t034.test",
+ "chart publicUrl": "https://identity.t034.test",
+ "chart revision": 13,
+ "route hostnames": [
+  "identity.t034.test"
+ ],
+ "management sign-in with https://identity.t034.test/console": "ok",
+ "CONSOLE client": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console",
+   "https://identity.t034.test/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip client": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback",
+   "https://t034.test/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/",
+   "https://t034.test/"
+  ]
+ }
+}
+
+# ---- switch: discovery over https through the gateway (2026-12-25 10:38:11)
+{
+ "status": 200,
+ "issuer": "https://identity.t034.test",
+ "authorization_endpoint": "https://identity.t034.test/oauth2/authorize"
+}
+
+# ---- off: ThunderID, its route and its clients (2026-12-25 10:49:19)
+{
+ "discovery issuer (through the API server)": "http://identity.localhost:30080",
+ "chart publicUrl": "http://identity.localhost:30080",
+ "chart revision": 14,
+ "route hostnames": [
+  "identity.localhost"
+ ],
+ "management sign-in with http://identity.localhost:30080/console": "ok",
+ "CONSOLE client": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip client": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/"
+  ]
+ }
+}
+
+# ---- on again: ThunderID, its route and its clients (2026-12-25 10:49:56)
+{
+ "discovery issuer (through the API server)": "https://identity.t034.test",
+ "chart publicUrl": "https://identity.t034.test",
+ "chart revision": 15,
+ "route hostnames": [
+  "identity.t034.test"
+ ],
+ "management sign-in with https://identity.t034.test/console": "ok",
+ "CONSOLE client": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console",
+   "https://identity.t034.test/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip client": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback",
+   "https://t034.test/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/",
+   "https://t034.test/"
+  ]
+ }
+}
+
+# ---- after a restart with the setting on: ThunderID's pod before and after (the same one: no new publicUrl) (2026-12-25 11:15:45)
+{
+ "before": [
+  {
+   "name": "thunderid-deployment-5c67bf6bfd-f5xfw",
+   "uid": "bc9d262a-7732-4fc5-ac86-43a85804bc0a",
+   "started": "2026-12-25T05:19:48Z"
+  }
+ ],
+ "after": [
+  {
+   "name": "thunderid-deployment-5c67bf6bfd-f5xfw",
+   "uid": "bc9d262a-7732-4fc5-ac86-43a85804bc0a",
+   "started": "2026-12-25T05:19:48Z"
+  }
+ ],
+ "same pod": true
+}
+
+# ---- after a restart with the setting on: ThunderID, its route and its clients (2026-12-25 11:15:47)
+{
+ "discovery issuer (through the API server)": "https://identity.t034.test",
+ "chart publicUrl": "https://identity.t034.test",
+ "chart revision": 16,
+ "route hostnames": [
+  "identity.t034.test"
+ ],
+ "management sign-in with https://identity.t034.test/console": "ok",
+ "CONSOLE client": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console",
+   "https://identity.t034.test/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip client": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback",
+   "https://t034.test/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/",
+   "https://t034.test/"
+  ]
+ }
+}
+
+# ---- after a restart with the setting on: ThunderID's pod before and after (the same one: no new publicUrl) (2026-12-25 11:18:34)
+{
+ "before": [
+  {
+   "name": "thunderid-deployment-5c67bf6bfd-f5xfw",
+   "uid": "bc9d262a-7732-4fc5-ac86-43a85804bc0a",
+   "started": "2026-12-25T05:19:48Z"
+  }
+ ],
+ "after": [
+  {
+   "name": "thunderid-deployment-5c67bf6bfd-f5xfw",
+   "uid": "bc9d262a-7732-4fc5-ac86-43a85804bc0a",
+   "started": "2026-12-25T05:19:48Z"
+  }
+ ],
+ "same pod": true
+}
+
+# ---- after a restart with the setting on: ThunderID, its route and its clients (2026-12-25 11:18:36)
+{
+ "discovery issuer (through the API server)": "https://identity.t034.test",
+ "chart publicUrl": "https://identity.t034.test",
+ "chart revision": 17,
+ "route hostnames": [
+  "identity.t034.test"
+ ],
+ "management sign-in with https://identity.t034.test/console": "ok",
+ "CONSOLE client": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console",
+   "https://identity.t034.test/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip client": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback",
+   "https://t034.test/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/",
+   "https://t034.test/"
+  ]
+ }
+}
+
+# ==== re-run with the review fixes (tidy serialized, useIssuer all-or-nothing), 2026-12-25 11:34:47 ====
+
+# ---- after a restart with the setting on: ThunderID's pod before and after (the same one: no new publicUrl) (2026-12-25 11:36:05)
+{
+ "before": [
+  {
+   "name": "thunderid-deployment-5c67bf6bfd-f5xfw",
+   "uid": "bc9d262a-7732-4fc5-ac86-43a85804bc0a",
+   "started": "2026-12-25T05:19:48Z"
+  }
+ ],
+ "after": [
+  {
+   "name": "thunderid-deployment-5c67bf6bfd-f5xfw",
+   "uid": "bc9d262a-7732-4fc5-ac86-43a85804bc0a",
+   "started": "2026-12-25T05:19:48Z"
+  }
+ ],
+ "same pod": true
+}
+
+# ---- after a restart with the setting on: ThunderID, its route and its clients (2026-12-25 11:36:06)
+{
+ "discovery issuer (through the API server)": "https://identity.t034.test",
+ "chart publicUrl": "https://identity.t034.test",
+ "chart revision": 18,
+ "route hostnames": [
+  "identity.t034.test"
+ ],
+ "management sign-in with https://identity.t034.test/console": "ok",
+ "CONSOLE client": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console",
+   "https://identity.t034.test/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip client": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback",
+   "https://t034.test/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/",
+   "https://t034.test/"
+  ]
+ }
+}
+
+# ---- off: ThunderID, its route and its clients (2026-12-25 11:36:24)
+{
+ "discovery issuer (through the API server)": "http://identity.localhost:30080",
+ "chart publicUrl": "http://identity.localhost:30080",
+ "chart revision": 19,
+ "route hostnames": [
+  "identity.localhost"
+ ],
+ "management sign-in with http://identity.localhost:30080/console": "ok",
+ "CONSOLE client": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip client": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/"
+  ]
+ }
+}
+
+# ---- on again: ThunderID, its route and its clients (2026-12-25 12:00:32)
+{
+ "discovery issuer (through the API server)": "https://identity.t034.test",
+ "chart publicUrl": "https://identity.t034.test",
+ "chart revision": 20,
+ "route hostnames": [
+  "identity.t034.test"
+ ],
+ "management sign-in with https://identity.t034.test/console": "ok",
+ "CONSOLE client": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console",
+   "https://identity.t034.test/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip client": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/auth/callback",
+   "https://t034.test/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8098/",
+   "https://t034.test/"
+  ]
+ }
+}
+

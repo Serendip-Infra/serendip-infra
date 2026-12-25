@@ -700,6 +700,104 @@ Reviews:
   directory still answers from ThunderID after the switch and after going
   back to `localhost` (testdata).
 
+**Done as** (2026-12-25). What was built is in plan decision 10, "As
+built in T012". The switch is `providers/identity/thunderid/https.go`.
+
+Checks:
+- `go test ./core/... ./api/... ./cmd/... ./providers/...`, `go vet`,
+  gofmt and `check-imports.sh` pass. `-race` passes on `api`,
+  `cmd/serendipd` and `providers/identity/...`.
+- Unit tests (`https_test.go`, against a fake ThunderID whose `CONSOLE`
+  client refuses unregistered redirects as 1.0.1 does, a fake helm and a
+  fake cluster):
+  - a switch registers both clients' URIs, then upgrades, then moves the
+    route and `serendipd`, in that order;
+  - going back to `localhost`, and a new domain, remove the old domain's
+    URIs and keep the install's and loopback's;
+  - after a restart nothing moves (no upgrade, no write);
+  - with the override only the console's URIs follow;
+  - the management sign-in falls back to the previous issuer, and with
+    neither registered nothing changes;
+  - a failure is reported, retried after a minute, and one after the
+    upgrade doesn't upgrade again;
+  - a change mid-switch waits for it; an agent issuer is refused before
+    anything changes;
+  - removals that failed are retried while the step stays ready, and a
+    switch asked for during that removal waits for it;
+  - Foundations follow the current issuer.
+- `TestConsoleTLS_EachListenerSignsInThroughItsOwnClient`: each listener
+  signs in and out through its own client; over TLS without one, sign-in
+  isn't offered there while loopback's works.
+
+Before the code, a probe on `serendip-t034` confirmed that ThunderID's
+`CONSOLE` application takes a PUT with an added redirect, and that a
+management sign-in with it works before the chart moves (the probe put it
+back).
+
+Live on `serendip-t034` with T012's build (`D:\t034\serendipd-t012.exe`) and
+`testdata/t012-live.py` (`t012-status.txt`, `-facts.txt`, `-tokens.txt`,
+`-console.txt`, `-log.txt`):
+- **Switch:** sign-in moved to `https://identity.t034.test` 8 s after the
+  step started it; `IdentityReady` was True at the next resync. `CONSOLE`
+  got `https://identity.t034.test/console` and `serendip` got
+  `https://t034.test/auth/callback` and `https://t034.test/` before the
+  upgrade.
+- **The verify's three:**
+  - The console signed in through `https://t034.test` as a browser does
+    (login, ThunderID's page at `https://identity.t034.test`, the callback,
+    `/v1/session` as `person:admin` with the `__Host-` cookie), with no
+    manual step.
+  - Token A, from the old issuer, got 401. Token B, from the new one, got
+    200.
+  - The directory answered `live` after the switch, and again after going
+    back to `localhost`.
+- **Refresh:** a refresh token minted under the old issuer was
+  `invalid_grant` at the new one (RP-306: both directions now).
+- **Off:** back in 7 s. The chart and route were the install's again,
+  `t034.test`'s URIs were removed from both clients, token B got 401, and a
+  sign-in through port 80 worked.
+- **On again:** 25 s, the certificates issued again; the console signed in.
+- **Restart:** the first try showed `Switching` for about 30 s while only the
+  console's login over TLS was added back. Fixed: setup keeps the https
+  issuer's domain too. Then `IdentityReady` was True at the first pass, the
+  login over TLS was back 17 s after start, and ThunderID kept its pod.
+  Every start still adds a helm revision, as before T012: setup's
+  `helm upgrade` is idempotent, and with the same values the pod stays.
+
+Reviews:
+- contract-guardian: pass, no blockers. Two notes taken: why removing
+  URIs isn't destructive under constitution rule 5 (now in RP-323), and
+  the tidy racing a switch (below).
+- go-reviewer, three fixed:
+  - The removal of leftovers ran beside a new switch, and both PUT whole
+    client documents. Now a switch waits for it (`tidying`; new test).
+  - `useIssuer` could fail after moving the verifier (the relying party
+    over TLS was built last). Now everything that can fail comes first,
+    so a failure changes nothing and the switch is tried again whole.
+  - Registering the plain console's URIs, when it failed, retried a
+    management sign-in on every foundations pass. Now at most once a
+    minute.
+- The `SetUp` note (called once, before the first pass) is now a comment.
+- The cmd test world's console gained a TLS login: over TLS, sign-in now
+  needs its own relying party.
+- Re-run on the bed with these fixes, behind a marker line in each
+  evidence file: a restart, off and on again. The same results as above.
+
+Beyond the task's list (cheap, found on the way):
+- The previous HTTPS domain's redirects are removed once sign-in has moved
+  (the plan said "only adds"), so a given-up domain can't receive sign-in
+  codes (RP-323).
+- The plain console's URIs are registered by `serendipd` when missing,
+  which replaces identity.md's manual step (updated).
+- Setup keeps an https issuer the release already has, so a restart
+  doesn't flip ThunderID back to http and sign everyone out twice.
+
+Risk register: RP-306 (as built), RP-323 (`serendipd` edits ThunderID's
+clients as the administrator), RP-324 (the restart fails a platform backup
+copying then).
+Build vs adopt: the switch is a Built row; trusting both issuers for a
+while is a Rejected one.
+
 ## T013: The agent channel over TLS
 
 - **Do:** the channel's certificate, TLS on the listener with first-byte

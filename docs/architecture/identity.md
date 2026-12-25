@@ -402,43 +402,34 @@ cookie would then cross a network in clear.
   to confirm that both URIs are accepted. It logs `console login enabled`
   once they are.
 - **An install that predates the console, or after changing
-  `SERENDIP_PUBLIC_URL`: a one-time step by an operator.** `serendipd`
-  doesn't make this change itself yet. The Service proxy strips the
-  `Authorization` header the management API needs, and spec 018's
-  channel (ADR 0015) is so far used only for reads. Until
-  the step is done, the console reports the identity provider as
-  unavailable and `serendipd` logs the missing URIs. API keys and bearer
-  tokens are unaffected. The steps:
-
-  ```sh
-  # 1. A tunnel that keeps headers (leave it running).
-  kubectl -n serendip-identity port-forward svc/thunderid-service 18090:8090
-
-  # 2. In another shell: the admin password, then the registration.
-  export SERENDIP_IDENTITY_ADMIN_PASSWORD="$(kubectl -n serendip-identity \
-    get secret serendip-identity-admin -o jsonpath='{.data.password}' | base64 -d)"
-  go run ./cmd/serendip-identity-redirects --public-url http://localhost:8080
-  unset SERENDIP_IDENTITY_ADMIN_PASSWORD
-  ```
-
-  - `--public-url` is the new `SERENDIP_PUBLIC_URL`.
-  - `--issuer` defaults to `http://identity.localhost:30080`; pass the
-    issuer `serendipd` logs if it differs.
-  - The command adds only missing URIs and never removes one. It prints
-    the result, never the password or a token.
-  - Within one re-ensure interval, `serendipd` logs `console login
-    enabled`.
-
-  Since spec 018, `serendipd` has a channel that could make this change
-  itself (ADR 0015). Using it for the console URIs is left to the HTTPS
-  spec, which changes the public URL anyway.
+  `SERENDIP_PUBLIC_URL`: registered by `serendipd` (since spec 034
+  T012).** When the check finds a URI missing, `serendipd` signs in to the
+  management API through spec 018's port-forward (ADR 0015; the Service
+  proxy strips the `Authorization` header) and adds it, then logs
+  `registered the console's URIs`. It only adds. Until that works, the
+  console reports the identity provider as unavailable; API keys and
+  bearer tokens are unaffected. `cmd/serendip-identity-redirects` stays
+  as an operator's tool for the rest of what a fresh install's client
+  has (token attributes, the logo, the `serendip-mcp` client).
+- **HTTPS (spec 034 plan decision 10).** Turning HTTPS on moves the
+  issuer to `https://identity.<D>`, and the console gets a second login
+  client, under `https://<D>`. The identity step registers, before the
+  chart changes, `<new issuer>/console` on ThunderID's `CONSOLE` client
+  (it keeps the redirect it was installed with, and `serendipd` signs in
+  to the management API through it) and `https://<D>/auth/callback` and
+  `https://<D>/` on the `serendip` client. Then the chart takes the new
+  `publicUrl`, and the route, the verifier, both logins and the directory
+  follow. Once that's done, what the previous HTTPS domain registered is
+  removed, so a domain given up leaves no redirect behind; the install's
+  URIs and loopback's stay. Tokens under the old issuer are refused from
+  then on, so people sign in once (RP-306).
 
 ### Limits
 
 - **No RBAC** (as of spec 015). Since spec 017, roles at scopes decide
   what each person can do; see `authorization.md`.
 - **Plain HTTP works only for a browser on the same machine.** Remote
-  browsers need the HTTPS spec.
+  browsers use `https://<D>` once HTTPS is on (spec 034).
 - **Sign-in and sign-out are logged with the actor** but aren't audit
   records yet. The audit log covers mutations.
 

@@ -101,9 +101,8 @@ func plainListenerLoopback(addr string) func() error {
 // registerHTTPS registers the HTTPS reconciler (spec 034 T009) with the
 // engine: one setting, one ref. A change through the API or setup wakes
 // it, and so does the engine's start. Before the engine runs. The
-// console's TLS listener (T011), the gateway and apps (T010) are wired;
-// identity joins as T012 builds it, and until then a setting that turns
-// HTTPS on stops at its step (NotSupported).
+// console's TLS listener (T011), the gateway and apps (T010) and identity
+// (T012) are wired.
 func registerHTTPS(engine *reconcile.Engine, db *sql.DB, settings *reconcile.HTTPSSettings, kube *kubeWiring,
 	nodes store.Store[resource.NodeSpec, resource.NodeStatus], console reconcile.ConsoleTLS) {
 	r := reconcile.NewHTTPSReconciler(reconcile.HTTPSReconcilerOptions{
@@ -115,6 +114,7 @@ func registerHTTPS(engine *reconcile.Engine, db *sql.DB, settings *reconcile.HTT
 		Gateway:        kube.gatewayHTTPS,
 		ConsoleBackend: kube.consoleBackend,
 		Apps:           kube.apps,
+		Identity:       kube.identityHTTPS,
 		Nodes:          joinedNodes(nodes),
 		Reensure:       kube.plan.reensureEvery,
 	})

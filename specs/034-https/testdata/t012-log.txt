@@ -1,0 +1,73 @@
+# ---- switch: serendipd's log (2026-12-25 10:38:11)
+2026/12/25 10:36:25 serendipd: the ACME Issuer trusts the test CA in D:\t034\t007\pebble-ca.pem (SERENDIP_ACME_CA_FILE, test only)
+2026/12/25 10:36:40 serendipd: console login enabled (callback http://localhost:8098/auth/callback, issuer http://identity.localhost:30080)
+2026/12/25 10:36:40 serendipd: kubernetes: identity provider (thunderid) active, issuer http://identity.localhost:30080, client "serendip"; admin user "admin", password in Secret serendip-identity/serendip-identity-admin
+2026/12/25 10:36:40 serendipd: identity directory reachable through the API server's port-forward (1 groups)
+2026/12/25 10:37:25 thunderid: moving sign-in from http://identity.localhost:30080 to https://identity.t034.test
+2026/12/25 10:37:25 serendipd: https: not ready (IdentityReady): moving sign-in to https://identity.t034.test
+2026/12/25 10:37:33 serendipd: console login enabled (callback http://localhost:8098/auth/callback, issuer https://identity.t034.test)
+2026/12/25 10:37:33 serendipd: console login over TLS enabled (callback https://t034.test/auth/callback, issuer https://identity.t034.test)
+2026/12/25 10:37:33 thunderid: sign-in is at https://identity.t034.test
+2026/12/25 10:37:34 api: bearer token rejected (request 01a2ab98-e84e-78f6-a23a-c86c7752dda2): identity: invalid credential: issuer "http://identity.localhost:30080"
+
+# ---- off: serendipd's log (2026-12-25 10:49:19)
+2026/12/25 10:38:51 thunderid: moving sign-in from https://identity.t034.test to http://identity.localhost:30080
+2026/12/25 10:38:51 serendipd: https: not ready (IdentityReady): moving sign-in to http://identity.localhost:30080
+2026/12/25 10:38:55 serendipd: https: not ready (IdentityReady): giving the identity provider its new issuer, http://identity.localhost:30080, and waiting for its restart
+2026/12/25 10:38:58 serendipd: console login enabled (callback http://localhost:8098/auth/callback, issuer http://identity.localhost:30080)
+2026/12/25 10:38:58 thunderid: sign-in is at http://identity.localhost:30080
+2026/12/25 10:39:01 api: bearer token rejected (request 01a2ab9a-3a01-7269-bb61-fc63afff3be4): identity: invalid credential: issuer "https://identity.t034.test"
+2026/12/25 10:49:19 api: bearer token rejected (request 01a2aba3-a917-7d00-a68b-96dd20d4899b): identity: invalid credential: issuer "https://identity.t034.test"
+
+# ---- on again: serendipd's log (2026-12-25 10:49:57)
+2026/12/25 10:49:44 thunderid: moving sign-in from http://identity.localhost:30080 to https://identity.t034.test
+2026/12/25 10:49:44 serendipd: https: not ready (IdentityReady): moving sign-in to https://identity.t034.test
+2026/12/25 10:49:52 serendipd: console login enabled (callback http://localhost:8098/auth/callback, issuer https://identity.t034.test)
+2026/12/25 10:49:52 serendipd: console login over TLS enabled (callback https://t034.test/auth/callback, issuer https://identity.t034.test)
+2026/12/25 10:49:52 thunderid: sign-in is at https://identity.t034.test
+2026/12/25 10:49:55 api: bearer token rejected (request 01a2aba4-3630-79a0-bb8d-35059c3ec43a): identity: invalid credential: issuer "http://identity.localhost:30080"
+
+# ---- after a restart: serendipd's log since it started (2026-12-25 11:15:47)
+2026/12/25 11:14:13 serendipd: the ACME Issuer trusts the test CA in D:\t034\t007\pebble-ca.pem (SERENDIP_ACME_CA_FILE, test only)
+2026/12/25 11:14:27 thunderid: sign-in stays at https://identity.t034.test, where HTTPS moved it; the HTTPS setting moves it from here
+2026/12/25 11:14:31 serendipd: console login enabled (callback http://localhost:8098/auth/callback, issuer https://identity.t034.test)
+2026/12/25 11:14:31 serendipd: kubernetes: identity provider (thunderid) active, issuer https://identity.t034.test, client "serendip"; admin user "admin", password in Secret serendip-identity/serendip-identity-admin
+2026/12/25 11:14:31 serendipd: identity directory reachable through the API server's port-forward (1 groups)
+2026/12/25 11:15:14 serendipd: https: not ready (IdentityReady): moving sign-in to https://identity.t034.test
+2026/12/25 11:15:14 serendipd: console login over TLS enabled (callback https://t034.test/auth/callback, issuer https://identity.t034.test)
+
+# ---- after a restart: serendipd's log since it started (2026-12-25 11:18:36)
+2026/12/25 11:17:31 serendipd: the ACME Issuer trusts the test CA in D:\t034\t007\pebble-ca.pem (SERENDIP_ACME_CA_FILE, test only)
+2026/12/25 11:17:44 thunderid: sign-in stays at https://identity.t034.test, where HTTPS moved it; the HTTPS setting moves it from here
+2026/12/25 11:17:48 serendipd: console login enabled (callback http://localhost:8098/auth/callback, issuer https://identity.t034.test)
+2026/12/25 11:17:48 serendipd: console login over TLS enabled (callback https://t034.test/auth/callback, issuer https://identity.t034.test)
+2026/12/25 11:17:48 serendipd: kubernetes: identity provider (thunderid) active, issuer https://identity.t034.test, client "serendip"; admin user "admin", password in Secret serendip-identity/serendip-identity-admin
+2026/12/25 11:17:49 serendipd: identity directory reachable through the API server's port-forward (1 groups)
+
+# ==== re-run with the review fixes (tidy serialized, useIssuer all-or-nothing), 2026-12-25 11:34:47 ====
+
+# ---- after a restart: serendipd's log since it started (2026-12-25 11:36:06)
+2026/12/25 11:35:02 serendipd: the ACME Issuer trusts the test CA in D:\t034\t007\pebble-ca.pem (SERENDIP_ACME_CA_FILE, test only)
+2026/12/25 11:35:17 thunderid: sign-in stays at https://identity.t034.test, where HTTPS moved it; the HTTPS setting moves it from here
+2026/12/25 11:35:21 serendipd: console login enabled (callback http://localhost:8098/auth/callback, issuer https://identity.t034.test)
+2026/12/25 11:35:21 serendipd: console login over TLS enabled (callback https://t034.test/auth/callback, issuer https://identity.t034.test)
+2026/12/25 11:35:21 serendipd: kubernetes: identity provider (thunderid) active, issuer https://identity.t034.test, client "serendip"; admin user "admin", password in Secret serendip-identity/serendip-identity-admin
+2026/12/25 11:35:21 serendipd: identity directory reachable through the API server's port-forward (1 groups)
+
+# ---- off: serendipd's log (2026-12-25 11:36:25)
+2026/12/25 11:36:09 thunderid: moving sign-in from https://identity.t034.test to http://identity.localhost:30080
+2026/12/25 11:36:09 serendipd: https: not ready (IdentityReady): moving sign-in to http://identity.localhost:30080
+2026/12/25 11:36:13 serendipd: https: not ready (IdentityReady): giving the identity provider its new issuer, http://identity.localhost:30080, and waiting for its restart
+2026/12/25 11:36:17 serendipd: console login enabled (callback http://localhost:8098/auth/callback, issuer http://identity.localhost:30080)
+2026/12/25 11:36:18 thunderid: sign-in is at http://identity.localhost:30080
+2026/12/25 11:36:19 api: bearer token rejected (request 01a2abce-b2b6-7699-925c-1a24103a741b): identity: invalid credential: issuer "https://identity.t034.test"
+2026/12/25 11:36:24 api: bearer token rejected (request 01a2abce-c5e1-760d-a3cf-c2c86817327e): identity: invalid credential: issuer "https://identity.t034.test"
+
+# ---- on again: serendipd's log (2026-12-25 12:00:33)
+2026/12/25 12:00:21 thunderid: moving sign-in from http://identity.localhost:30080 to https://identity.t034.test
+2026/12/25 12:00:21 serendipd: https: not ready (IdentityReady): moving sign-in to https://identity.t034.test
+2026/12/25 12:00:29 serendipd: console login enabled (callback http://localhost:8098/auth/callback, issuer https://identity.t034.test)
+2026/12/25 12:00:29 serendipd: console login over TLS enabled (callback https://t034.test/auth/callback, issuer https://identity.t034.test)
+2026/12/25 12:00:29 thunderid: sign-in is at https://identity.t034.test
+2026/12/25 12:00:30 api: bearer token rejected (request 01a2abe4-d74c-778a-baa6-c34bd9994cd1): identity: invalid credential: issuer "http://identity.localhost:30080"
+

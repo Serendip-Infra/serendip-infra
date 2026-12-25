@@ -495,6 +495,60 @@ become `https://<env>-<org>.D/<component>-<port>`.
   own HTTPRoute hostname; that route has no `sectionName`, which decision
   7's port 80 (`from: Same`) handles as for apps (T002).
 
+**As built in T012** (`providers/identity/thunderid/https.go`,
+`cmd/serendipd/wiring.go`, `api/console.go`; evidence in `testdata/t012-*`):
+- **`thunderid.HTTPS` is the identity step.** It answers at once. A switch
+  runs in the background, in four steps:
+  1. Sign in to the management API under the issuer served now (then the
+     previous one, then the new one), and add `<new issuer>/console` to
+     `CONSOLE` and `https://D/auth/callback` and `https://D/` to `serendip`.
+  2. Give the chart the new `publicUrl` (skipped if the release has it).
+  3. Move the route's hostname, and `serendipd`'s verifier (with the
+     registry and the authenticator), both console logins and the
+     directory (`Use`).
+  4. Remove what the previous HTTPS domain registered.
+
+  While it runs the step answers `Switching` with the phase. A failure is
+  `SwitchFailed` with its message, tried again after a minute. A change of
+  setting mid-switch waits for it.
+- **The probe:** ThunderID's `CONSOLE` application takes a PUT with an added
+  redirect, in the `serendip` client's shape, and a management sign-in with
+  it works before the chart moves.
+- `thunderid.Issuer(ep, override, domain)`. With the override set the
+  issuer never moves, and only the console's URIs follow the domain.
+- **Removal, beyond "only adds":** once sign-in has moved, the previous
+  domain's `https://identity.<old>/console`, `https://<old>/auth/callback`
+  and `https://<old>/` are removed, so whoever gets a given-up domain later
+  can't receive sign-in codes. The install's URIs and loopback's are never
+  removed. A removal that fails is retried on a later pass (RP-323).
+- **At start,** identity's setup reads the release's `publicUrl` (`helm
+  get values`). An https one is kept, with its domain, since only a switch
+  moves it: a restart doesn't restart ThunderID or sign anyone out, and the
+  console's login over TLS is back at setup. Live: the same pod, and the
+  login over TLS 17 s after start.
+- **The console's login over TLS** is a second relying party
+  (`Console.TLSLogin`: callback `https://D/auth/callback`, post-logout
+  `https://D/`), picked by the connection, as cookies are. A refresh uses
+  either.
+- **The foundations loop** re-ensures the route under the current issuer,
+  under the lock the switch's step 3 holds, so it never puts the old
+  hostname back.
+- **The plain console's URIs** are added by `serendipd` when the check
+  finds them missing, which replaces identity.md's manual step.
+- **The restore** installs the install's issuer, as before; the HTTPS
+  reconciler moves sign-in once the store is back.
+- **Live on `serendip-t034`:**
+  - **On:** sign-in moved in 8 s; the step reported it at the next resync.
+  - **Tokens:** token A (the old issuer) was refused, token B taken, and a
+    refresh token from the old issuer was `invalid_grant` at the new one
+    (RP-306, both directions now).
+  - **Directory and console:** the directory answered `live`, and the
+    console signed in through `https://t034.test` as a browser does.
+  - **Off:** back in 7 s. `t034.test`'s URIs were removed, sign-in through
+    port 80 worked again, and the directory answered `live`.
+  - **On again:** 25 s, with the certificates issued again.
+  - **Restart:** the same ThunderID pod.
+
 ### 11. `serendipd`'s console listener (spec 7, 11)
 
 - A second listener on `SERENDIP_TLS_ADDR` (default `:8443`), opened only

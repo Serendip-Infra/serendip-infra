@@ -66,9 +66,14 @@ type Console struct {
 	// to it, and Origin headers must equal it. The TLS listener has its own
 	// (SetTLSOrigin).
 	Origin *url.URL
-	// Login returns the identity provider's login client, or nil while the
-	// provider isn't ready yet.
+	// Login returns the identity provider's login client for the plain
+	// listener's origin, or nil while the provider isn't ready yet.
 	Login func() identity.LoginClient
+	// TLSLogin returns the login client for the TLS listener's origin
+	// (its callback and post-logout page under https://<domain>, spec 034
+	// plan decision 10), or nil while sign-in there isn't ready. Nil is
+	// never ready.
+	TLSLogin func() identity.LoginClient
 	// Sessions holds the logged-in browsers.
 	Sessions *Sessions
 	// Now is the clock; defaults to time.Now. For tests.
@@ -203,6 +208,19 @@ func (c *Console) init(authn identity.Authenticator) {
 	if c.Login == nil {
 		c.Login = func() identity.LoginClient { return nil }
 	}
+	if c.TLSLogin == nil {
+		c.TLSLogin = func() identity.LoginClient { return nil }
+	}
+}
+
+// loginFor is the login client for r's listener: the provider sends the
+// browser back to the origin it signed in from, whose cookies hold the
+// pending login.
+func (c *Console) loginFor(r *http.Request) identity.LoginClient {
+	if overTLS(r) {
+		return c.TLSLogin()
+	}
+	return c.Login()
 }
 
 // register mounts the console and its login routes on top (the outer mux,
@@ -259,7 +277,7 @@ func (c *Console) signinError(w http.ResponseWriter, r *http.Request, reason str
 }
 
 func (c *Console) login(w http.ResponseWriter, r *http.Request) {
-	lc := c.Login()
+	lc := c.loginFor(r)
 	if lc == nil {
 		c.signinError(w, r, "provider_unavailable")
 		return
@@ -316,7 +334,7 @@ func (c *Console) callback(w http.ResponseWriter, r *http.Request) {
 		c.signinError(w, r, "invalid_request")
 		return
 	}
-	lc := c.Login()
+	lc := c.loginFor(r)
 	if lc == nil || c.authn == nil {
 		c.signinError(w, r, "provider_unavailable")
 		return
@@ -401,14 +419,14 @@ func (c *Console) logout(w http.ResponseWriter, r *http.Request) {
 	ck, err := r.Cookie(sessionCookieName(r))
 	if err == nil {
 		if sess := c.Sessions.remove(ck.Value); sess != nil {
-			location = c.endProviderSession(r.Context(), sess, reqID)
+			location = c.endProviderSession(r.Context(), c.loginFor(r), sess, reqID)
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"location": location})
 }
 
-func (c *Console) endProviderSession(ctx context.Context, sess *session, reqID string) string {
+func (c *Console) endProviderSession(ctx context.Context, lc identity.LoginClient, sess *session, reqID string) string {
 	// The session is already gone from the table; finish the provider side
 	// even if the browser stops waiting, so the refresh token is revoked.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), providerCallTimeout)
@@ -418,7 +436,6 @@ func (c *Console) endProviderSession(ctx context.Context, sess *session, reqID s
 	}
 	tokens, principal := sess.tokens, sess.principal
 	sess.release()
-	lc := c.Login()
 	if lc == nil {
 		return "/"
 	}
@@ -505,7 +522,11 @@ func (c *Console) ensureFresh(ctx context.Context, sess *session) (identity.Prin
 	if c.now().Add(refreshMargin).Before(sess.tokens.Expiry) {
 		return sess.principal, nil
 	}
+	// Any of the two refreshes: a refresh names no redirect URI.
 	lc := c.Login()
+	if lc == nil {
+		lc = c.TLSLogin()
+	}
 	if lc == nil || c.authn == nil {
 		return identity.Principal{}, reconcile.ErrProviderNotReady
 	}

@@ -337,6 +337,8 @@ purpose), **Closed** (fixed).
 | RP-320 | The console's TLS port listens on every interface | Security | Accepted | Spec 034 T011, 2026-12-25 |
 | RP-321 | Over the TLS listener every browser shares one sign-in rate-limit bucket | Security | Accepted | Spec 034 T011, 2026-12-25 |
 | RP-322 | The console's key pair is read again every 30 s | Performance | Accepted | Spec 034 T011, 2026-12-25 |
+| RP-323 | serendipd edits ThunderID's clients' redirect URIs as the first administrator | Security | Accepted | Spec 034 T012, 2026-12-25 |
+| RP-324 | Moving sign-in restarts ThunderID, which fails a platform backup copying then | Availability | Accepted | Spec 034 T012, 2026-12-25 |
 
 ---
 
@@ -7391,6 +7393,13 @@ The text below is the T013 record.
   nothing but the sessions is lost.
 - **Revisit:** if issuer changes become routine (several domains, a
   domain per environment), then accept both issuers for a grace period.
+- **As built (T012, `testdata/t012-*`):** confirmed in the other direction
+  too: a refresh token minted under `http://identity.localhost:30080` was
+  `invalid_grant` at `https://identity.t034.test`. So a console session from
+  before the switch ends at its next refresh, within its token's hour. On
+  the bed the switch itself took 7 to 8 s (the chart's upgrade and
+  ThunderID's restart). A token ThunderID mints in the seconds between its
+  restart and `serendipd` taking the new issuer is refused until then.
 
 ## RP-307 — Apps are the same site as the console
 
@@ -7646,3 +7655,46 @@ The text below is the T013 record.
   streaming client and reconnect handling for one object.
 - **Revisit:** with RP-316, if T019's measurements on the L480 show the API
   server's load from serendipd matters.
+
+## RP-323 — serendipd edits ThunderID's clients' redirect URIs as the first administrator
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 T012).
+- **What:** until T012, `serendipd` used the first administrator's password
+  (the Secret `serendip-identity-admin`) only to read the directory. Now it
+  also writes, through the same port-forward (ADR 0015):
+  - it adds `<issuer>/console` to ThunderID's own `CONSOLE` client and the
+    console's `https://<D>` URIs to the `serendip` client before moving
+    the issuer;
+  - it removes what a previous HTTPS domain registered once sign-in has
+    moved;
+  - it adds the plain console's URIs on an install that lacks them, which
+    was a manual step.
+
+  A removal that fails is retried on a later pass, but only from memory: a
+  restart in between leaves the old domain's URIs registered, which the log
+  says, until someone removes them in ThunderID's console.
+- **Why accepted:** it's the credential `serendipd` already holds and
+  deploys ThunderID with, so no new privilege. It touches only redirect URI
+  lists, and removes only URIs it derives from the previous HTTPS domain,
+  never the install's or loopback's. Leaving a given-up domain's redirects
+  registered would be worse: whoever gets that domain later could receive
+  sign-in codes. Removing them isn't a destructive operation under the
+  constitution (rule 5): it deletes no data and stops nothing that
+  runs, comes after the new issuer serves, and setting the domain again
+  puts them back.
+- **Revisit:** if ThunderID offers a role limited to editing applications,
+  sign in with that instead of the administrator.
+
+## RP-324 — Moving sign-in restarts ThunderID, which fails a platform backup copying then
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-25 (spec 034 T012).
+- **What:** the identity step gives ThunderID's chart its new `publicUrl`,
+  and the upgrade restarts ThunderID. That's 7 to 8 s without sign-in on
+  the bed. If a platform backup is copying ThunderID's data just then, the
+  restart starts the service it stopped. The backup notices ("a service was
+  started during the copy") and fails rather than keep an inconsistent copy.
+- **Why accepted:** the setting changes once or twice in an install's life,
+  a copy takes seconds, and the failure is reported, never silent. Running
+  the backup again works.
+- **Revisit:** if it's seen in practice, make the identity step wait while
+  a platform backup copies.

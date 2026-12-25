@@ -480,13 +480,21 @@ func TestIssuer(t *testing.T) {
 		{"https://user:pw@login.example.com", "", true},
 	}
 	for _, tt := range tests {
-		got, err := Issuer(ep, tt.override)
+		got, err := Issuer(ep, tt.override, "")
 		if (err != nil) != tt.wantErr || got != tt.want {
 			t.Errorf("Issuer(%q) = (%q, %v), want (%q, err=%v)", tt.override, got, err, tt.want, tt.wantErr)
 		}
 	}
-	if got, _ := Issuer(reconcile.GatewayEndpoint{Host: "10.0.0.5.nip.io", Port: 31000}, ""); got != "http://identity.10.0.0.5.nip.io:31000" {
+	if got, _ := Issuer(reconcile.GatewayEndpoint{Host: "10.0.0.5.nip.io", Port: 31000}, "", ""); got != "http://identity.10.0.0.5.nip.io:31000" {
 		t.Errorf("default issuer = %q", got)
+	}
+	// HTTPS (spec 034): the identity name under the domain, on 443, so no
+	// port; an override still wins.
+	if got, _ := Issuer(ep, "", "lab.example.com"); got != "https://identity.lab.example.com" {
+		t.Errorf("https issuer = %q", got)
+	}
+	if got, _ := Issuer(ep, "https://login.example.com", "lab.example.com"); got != "https://login.example.com" {
+		t.Errorf("override with HTTPS on = %q", got)
 	}
 }
 

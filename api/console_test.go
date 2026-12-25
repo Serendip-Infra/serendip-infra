@@ -41,6 +41,9 @@ func (c *clock) Advance(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.U
 // fakeLogin is an identity.LoginClient whose provider is simulated.
 type fakeLogin struct {
 	clk *clock
+	// idp is where its authorize and logout pages are; "" is
+	// http://idp.test.
+	idp string
 
 	mu        sync.Mutex
 	challenge string
@@ -58,7 +61,7 @@ func (f *fakeLogin) AuthCodeURL(_ context.Context, state, nonce, challenge strin
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.challenge, f.nonce = challenge, nonce
-	return "http://idp.test/authorize?state=" + url.QueryEscape(state), nil
+	return f.base() + "/authorize?state=" + url.QueryEscape(state), nil
 }
 
 func (f *fakeLogin) Exchange(_ context.Context, code, verifier string) (identity.Tokens, error) {
@@ -91,7 +94,14 @@ func (f *fakeLogin) Revoke(_ context.Context, rt string) error {
 }
 
 func (f *fakeLogin) EndSessionURL(_ context.Context, hint string) (string, error) {
-	return "http://idp.test/logout?id_token_hint=" + url.QueryEscape(hint), nil
+	return f.base() + "/logout?id_token_hint=" + url.QueryEscape(hint), nil
+}
+
+func (f *fakeLogin) base() string {
+	if f.idp != "" {
+		return f.idp
+	}
+	return "http://idp.test"
 }
 
 func (f *fakeLogin) VerifyIDToken(_ context.Context, raw, nonce string) (string, error) {

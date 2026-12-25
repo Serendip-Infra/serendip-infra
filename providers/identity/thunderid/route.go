@@ -76,12 +76,21 @@ func EnsureRoute(ctx context.Context, client *kubernetes.Client, ep reconcile.Ga
 	return nil
 }
 
-// Issuer is the issuer URL: override when set, otherwise
-// http://identity.<gateway host>:<gateway port> (decision 5). It becomes
-// ThunderID's publicUrl, which is exactly what tokens carry as "iss", so it
-// never has a trailing slash.
-func Issuer(ep reconcile.GatewayEndpoint, override string) (string, error) {
+// httpsIssuerPrefix starts the issuer HTTPS gives sign-in: the identity
+// name under the platform domain, on the gateway's 443 (spec 034 plan
+// decision 10).
+const httpsIssuerPrefix = "https://identity."
+
+// Issuer is the issuer URL: override when set; otherwise
+// https://identity.<domain> with HTTPS on (domain isn't "", spec 034),
+// and http://identity.<gateway host>:<gateway port> as installed
+// (decision 5). It becomes ThunderID's publicUrl, which is exactly what
+// tokens carry as "iss", so it never has a trailing slash.
+func Issuer(ep reconcile.GatewayEndpoint, override, domain string) (string, error) {
 	if override == "" {
+		if domain != "" {
+			return httpsIssuerPrefix + domain, nil
+		}
 		return fmt.Sprintf("http://identity.%s:%d", ep.Host, ep.Port), nil
 	}
 	u, err := url.Parse(override)

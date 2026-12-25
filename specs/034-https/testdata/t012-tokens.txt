@@ -1,0 +1,81 @@
+# ---- before: token A and refresh token R, signed in under the install's issuer (2026-12-25 10:36:05)
+{
+ "token A": {
+  "iss": "http://identity.localhost:30080",
+  "aud": "serendip",
+  "client_id": "serendip"
+ },
+ "serendipd with token A": 200,
+ "refresh token R": true
+}
+
+# ---- after the switch: old and new tokens, and the directory (2026-12-25 10:38:12)
+{
+ "serendipd with token A (http://identity.localhost:30080)": {
+  "status": 401,
+  "detail": "missing or invalid bearer token"
+ },
+ "serendipd with token B (https://identity.t034.test), signed in through https://identity.t034.test": 200,
+ "refresh token R (minted under the install's issuer) at https://identity.t034.test/oauth2/token": {
+  "status": 400,
+  "error": "invalid_grant"
+ },
+ "the directory with token B": {
+  "status": 200,
+  "source": "live",
+  "items": [
+   null
+  ]
+ }
+}
+
+# ---- off: tokens and the directory (2026-12-25 10:49:19)
+{
+ "serendipd with token B (https://identity.t034.test)": 401,
+ "serendipd with token C (http://identity.localhost:30080), signed in through http://identity.localhost (port 80)": 200,
+ "the directory with token C": {
+  "status": 200,
+  "source": "live",
+  "items": [
+   "admin"
+  ]
+ }
+}
+
+# ---- on again: the directory (2026-12-25 10:49:57)
+{
+ "the directory": {
+  "status": 200,
+  "source": "live",
+  "items": [
+   "admin"
+  ]
+ }
+}
+
+# ==== re-run with the review fixes (tidy serialized, useIssuer all-or-nothing), 2026-12-25 11:34:47 ====
+
+# ---- off: tokens and the directory (2026-12-25 11:36:25)
+{
+ "serendipd with token B (https://identity.t034.test)": 401,
+ "serendipd with token C (http://identity.localhost:30080), signed in through http://identity.localhost (port 80)": 200,
+ "the directory with token C": {
+  "status": 200,
+  "source": "live",
+  "items": [
+   "admin"
+  ]
+ }
+}
+
+# ---- on again: the directory (2026-12-25 12:00:33)
+{
+ "the directory": {
+  "status": 200,
+  "source": "live",
+  "items": [
+   "admin"
+  ]
+ }
+}
+

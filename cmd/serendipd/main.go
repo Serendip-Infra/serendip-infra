@@ -311,6 +311,7 @@ func run() error {
 	webConsole := &api.Console{Handler: console.Handler(), Origin: origin, Sessions: api.NewSessions(api.SessionConfig{})}
 	if kube != nil {
 		webConsole.Login = kube.login.client
+		webConsole.TLSLogin = kube.tlsLogin.client
 	}
 	var serverOpts []api.ServerOption
 	// Alerts (spec 024), built before the API so test sends share their

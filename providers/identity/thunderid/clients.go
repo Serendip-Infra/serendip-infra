@@ -40,22 +40,23 @@ func ProxyBaseURL(client *kubernetes.Client) string {
 	return client.ProxyURL(Namespace, ServiceName, ServicePort)
 }
 
+// ErrRedirectsMissing says the serendip client doesn't accept a URI the
+// console needs: HTTPS.AddRedirects registers it.
+var ErrRedirectsMissing = errors.New("thunderid: the console's URIs aren't registered")
+
 // EnsureClientRedirects makes sure the serendip client accepts the
 // console's login callback and post-logout page.
 //
-// It first asks the provider's public endpoints, with no credentials,
-// whether both URIs are already accepted. A fresh install registers them
-// through the bootstrap file (Deployer.SetConsoleRedirects), so this is the
+// It asks the provider's public endpoints, with no credentials, whether
+// both URIs are already accepted. A fresh install registers them through
+// the bootstrap file (Deployer.SetConsoleRedirects), so this is the
 // normal path, and it needs no privilege at all.
 //
 // When a URI is missing (an install that predates the console, or a
-// changed public URL), it returns an error naming the URIs and the
-// documented one-time procedure. It does not try the management API: that
-// needs the administrator's token, and the Kubernetes Service proxy strips
-// the Authorization header (spec 016 T010), so every attempt would be an
-// admin login for nothing, repeated by the foundations loop.
-// The update itself is UpdateClient, run by an operator
-// through a tunnel that preserves headers (plan.md "T010 finding").
+// changed public URL), it returns an error wrapping ErrRedirectsMissing
+// and naming the URIs. It doesn't write: the Kubernetes Service proxy
+// strips the Authorization header (spec 016 T010), so the caller adds
+// them through the port-forward (HTTPS.AddRedirects, spec 034).
 func EnsureClientRedirects(ctx context.Context, client *kubernetes.Client, redirectURI, postLogoutURI string) error {
 	base, hc := ProxyBaseURL(client), noRedirects(client.HTTPClient())
 	ok, err := redirectsAccepted(ctx, base, hc, redirectURI, postLogoutURI)
@@ -65,8 +66,7 @@ func EnsureClientRedirects(ctx context.Context, client *kubernetes.Client, redir
 	if ok {
 		return nil
 	}
-	return fmt.Errorf("thunderid: the %s client doesn't accept the console's URIs (%s, %s); register them once, "+
-		"as docs/architecture/identity.md, section \"Console sessions\", describes", ClientID, redirectURI, postLogoutURI)
+	return fmt.Errorf("%w: the %s client doesn't accept %s and %s", ErrRedirectsMissing, ClientID, redirectURI, postLogoutURI)
 }
 
 // redirectsAccepted probes the provider's public authorize and logout
@@ -149,9 +149,10 @@ func noRedirects(hc *http.Client) *http.Client {
 // predates either change needs this once. baseURL must reach ThunderID
 // without stripping the Authorization header, such as a kubectl
 // port-forward; the Kubernetes Service proxy does strip it. serendipd
-// itself never calls it (docs/architecture/identity.md "Console
-// sessions"). It only ever adds, and writes once, or not at all when
-// nothing is missing.
+// doesn't call it: it registers the console's URIs itself through its own
+// port-forward (HTTPS, spec 034), and this is the operator's tool
+// (cmd/serendip-identity-redirects) for the rest. It only ever adds, and
+// writes once, or not at all when nothing is missing.
 func UpdateClient(ctx context.Context, baseURL string, hc *http.Client, issuer, adminUsername, adminPassword, redirectURI, postLogoutURI string) error {
 	return ensureClient(ctx, strings.TrimSuffix(baseURL, "/"), noRedirects(hc), issuer, adminUsername, adminPassword, redirectURI, postLogoutURI)
 }
@@ -240,6 +241,24 @@ func oauthConfig(app map[string]any) (map[string]any, error) {
 	return nil, fmt.Errorf("thunderid: the %s client has no oauth2 configuration", ClientID)
 }
 
+// removeURI takes every uri out of cfg[key], and reports whether it took
+// any.
+func removeURI(cfg map[string]any, key string, uris []string) bool {
+	list, _ := cfg[key].([]any)
+	kept := list[:0:0]
+	for _, v := range list {
+		if s, _ := v.(string); slices.Contains(uris, s) {
+			continue
+		}
+		kept = append(kept, v)
+	}
+	if len(kept) == len(list) {
+		return false
+	}
+	cfg[key] = kept
+	return true
+}
+
 // addURI appends uri to cfg[key] unless it is already there, and reports
 // whether it did.
 func addURI(cfg map[string]any, key, uri string) bool {
@@ -252,6 +271,38 @@ func addURI(cfg map[string]any, key, uri string) bool {
 	}
 	cfg[key] = append(list, uri)
 	return true
+}
+
+// errRedirectRefused is the management sign-in's authorize refusing
+// <issuer>/console: the CONSOLE client doesn't have it (T004: after the
+// issuer changes, until it's added).
+var errRedirectRefused = errors.New("the CONSOLE client doesn't accept this redirect URI")
+
+// managementTokenFirst signs in as managementToken does, with the redirect
+// under each of issuers in turn until one isn't refused (spec 034 plan
+// decision 10: the issuer serendipd uses, then the one before it). Empty
+// and repeated issuers are skipped.
+func managementTokenFirst(ctx context.Context, base string, hc *http.Client, issuers []string, username, password string) (string, error) {
+	var errs []error
+	seen := map[string]bool{}
+	for _, issuer := range issuers {
+		if issuer == "" || seen[issuer] {
+			continue
+		}
+		seen[issuer] = true
+		tok, _, err := managementToken(ctx, base, hc, issuer, username, password)
+		if err == nil {
+			return tok, nil
+		}
+		if !errors.Is(err, errRedirectRefused) {
+			return "", err
+		}
+		errs = append(errs, fmt.Errorf("%s/console: %w", issuer, err))
+	}
+	if len(errs) == 0 {
+		return "", errors.New("thunderid: management login: no issuer to sign in under")
+	}
+	return "", fmt.Errorf("thunderid: management login: %w", errors.Join(errs...))
 }
 
 // managementToken logs in as the administrator username through the console client,
@@ -282,6 +333,10 @@ func managementToken(ctx context.Context, base string, hc *http.Client, issuer, 
 	loc, err := url.Parse(resp.Header.Get("Location"))
 	if resp.StatusCode != http.StatusFound || err != nil {
 		return "", 0, fmt.Errorf("thunderid: management login: authorize: %s", resp.Status)
+	}
+	if strings.HasSuffix(loc.Path, "/gate/error") {
+		// 1.0.1 sends a refused redirect URI to its error page (T004).
+		return "", 0, fmt.Errorf("thunderid: management login: authorize: %w", errRedirectRefused)
 	}
 	execID, authID := loc.Query().Get("executionId"), loc.Query().Get("authId")
 	if execID == "" || authID == "" {
@@ -434,4 +489,117 @@ func ensureDelegateClient(ctx context.Context, base string, hc *http.Client, tok
 		return fmt.Errorf("thunderid: create the %s client: %w", DelegateClientID, err)
 	}
 	return nil
+}
+
+// Redirects are redirect URIs serendipd registers with ThunderID (spec 034
+// plan decision 10): on its management console's client (CONSOLE), which
+// serendipd signs in to as <issuer>/console, and on the serendip client,
+// which the web console signs people in through.
+type Redirects struct {
+	// Console are the CONSOLE client's redirect URIs.
+	Console []string
+	// Callback and PostLogout are the serendip client's redirect and
+	// post-logout redirect URIs.
+	Callback, PostLogout []string
+}
+
+// empty says r names no URI.
+func (r Redirects) empty() bool {
+	return len(r.Console) == 0 && len(r.Callback) == 0 && len(r.PostLogout) == 0
+}
+
+// without is r less what keep names: a URI asked to be both added and
+// removed is kept.
+func (r Redirects) without(keep Redirects) Redirects {
+	drop := func(list, keep []string) []string {
+		var out []string
+		for _, u := range list {
+			if u != "" && !slices.Contains(keep, u) {
+				out = append(out, u)
+			}
+		}
+		return out
+	}
+	return Redirects{Console: drop(r.Console, keep.Console), Callback: drop(r.Callback, keep.Callback), PostLogout: drop(r.PostLogout, keep.PostLogout)}
+}
+
+// updateRedirects adds add's URIs and takes remove's out (one asked for
+// both stays), with one PUT per client that changes and none for a client
+// already as asked.
+func updateRedirects(ctx context.Context, base string, hc *http.Client, token string, add, remove Redirects) error {
+	remove = remove.without(add)
+	if len(add.Console) > 0 || len(remove.Console) > 0 {
+		id, err := applicationID(ctx, base, hc, token, consoleClientID)
+		if err != nil {
+			return err
+		}
+		if err := editClient(ctx, base, hc, token, id, consoleClientID, func(cfg map[string]any) bool {
+			changed := removeURI(cfg, "redirectUris", remove.Console)
+			for _, u := range add.Console {
+				changed = addURI(cfg, "redirectUris", u) || changed
+			}
+			return changed
+		}); err != nil {
+			return err
+		}
+	}
+	if len(add.Callback)+len(add.PostLogout)+len(remove.Callback)+len(remove.PostLogout) == 0 {
+		return nil
+	}
+	return editClient(ctx, base, hc, token, clientAppID, ClientID, func(cfg map[string]any) bool {
+		changed := removeURI(cfg, "redirectUris", remove.Callback)
+		changed = removeURI(cfg, "postLogoutRedirectUris", remove.PostLogout) || changed
+		for _, u := range add.Callback {
+			changed = addURI(cfg, "redirectUris", u) || changed
+		}
+		for _, u := range add.PostLogout {
+			changed = addURI(cfg, "postLogoutRedirectUris", u) || changed
+		}
+		return changed
+	})
+}
+
+// editClient reads application id, checks it's clientID, lets edit change
+// its OAuth configuration, and writes it back only if edit reports a
+// change. PUT replaces the whole document, so everything read is sent
+// back (spec 016 T001 spike finding 1; T012: the CONSOLE application too).
+func editClient(ctx context.Context, base string, hc *http.Client, token, id, clientID string, edit func(cfg map[string]any) bool) error {
+	appURL := base + "/applications/" + url.PathEscape(id)
+	var app map[string]any
+	if err := callJSON(ctx, hc, http.MethodGet, appURL, token, nil, &app); err != nil {
+		return fmt.Errorf("thunderid: read the %s client: %w", clientID, err)
+	}
+	cfg, err := oauthConfig(app)
+	if err != nil {
+		return err
+	}
+	if got, _ := cfg["clientId"].(string); got != clientID {
+		return fmt.Errorf("thunderid: application %s is client %q, want %q", id, got, clientID)
+	}
+	if !edit(cfg) {
+		return nil
+	}
+	if err := callJSON(ctx, hc, http.MethodPut, appURL, token, app, nil); err != nil {
+		return fmt.Errorf("thunderid: update the %s client: %w", clientID, err)
+	}
+	return nil
+}
+
+// applicationID finds the application whose client ID is clientID.
+func applicationID(ctx context.Context, base string, hc *http.Client, token, clientID string) (string, error) {
+	var list struct {
+		Applications []struct {
+			ID       string `json:"id"`
+			ClientID string `json:"clientId"`
+		} `json:"applications"`
+	}
+	if err := callJSON(ctx, hc, http.MethodGet, base+"/applications", token, nil, &list); err != nil {
+		return "", fmt.Errorf("thunderid: list applications: %w", err)
+	}
+	for _, a := range list.Applications {
+		if a.ClientID == clientID && a.ID != "" {
+			return a.ID, nil
+		}
+	}
+	return "", fmt.Errorf("thunderid: no application has client ID %q", clientID)
 }

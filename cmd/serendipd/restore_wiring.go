@@ -39,7 +39,9 @@ func wireRestore(ctx context.Context, kubeconfigPath, credentialsPath, dbPath st
 	}
 	// The issuer and the console's addresses as serendipd will start with.
 	// Its first start installs the chart again with them, so these only
-	// need to be well formed.
+	// need to be well formed. The install's issuer, even if the restored
+	// store has HTTPS on: the HTTPS reconciler moves sign-in to https once
+	// the redirects it needs are registered (spec 034 plan decision 10).
 	origin, err := consoleOrigin(envOr("SERENDIP_ADDR", ":8080"))
 	if err != nil {
 		return restoreDeps{}, err
@@ -49,7 +51,7 @@ func wireRestore(ctx context.Context, kubeconfigPath, credentialsPath, dbPath st
 	if err != nil {
 		return restoreDeps{}, err
 	}
-	issuer, err := thunderid.Issuer(reconcile.GatewayEndpoint{Host: envOr("SERENDIP_GATEWAY_HOST", "localhost"), Port: port}, os.Getenv("SERENDIP_IDENTITY_ISSUER"))
+	issuer, err := thunderid.Issuer(reconcile.GatewayEndpoint{Host: envOr("SERENDIP_GATEWAY_HOST", "localhost"), Port: port}, os.Getenv("SERENDIP_IDENTITY_ISSUER"), "")
 	if err != nil {
 		return restoreDeps{}, err
 	}

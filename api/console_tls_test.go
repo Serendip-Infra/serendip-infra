@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/serendip-infra/serendip-infra/api"
+	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 )
 
@@ -28,12 +30,18 @@ func tlsReq(method, target string, body []byte) *http.Request {
 	return r
 }
 
+// tlsIDP is the TLS listener's login client's provider: its redirects
+// are https://D's (spec 034 T012).
+const tlsIDP = "https://identity." + tlsDomain
+
 func newTLSConsole(t *testing.T) (http.Handler, *api.Console) {
 	t.Helper()
-	h, _, _, _, c := newConsoleParts(t, consoleAuthn{})
+	h, clk, _, _, c := newConsoleParts(t, consoleAuthn{})
 	if err := c.SetTLSOrigin(tlsDomain); err != nil {
 		t.Fatal(err)
 	}
+	tl := &fakeLogin{clk: clk, idp: tlsIDP}
+	c.TLSLogin = func() identity.LoginClient { return tl }
 	return h, c
 }
 
@@ -211,5 +219,43 @@ func TestConsoleTLS_HSTS(t *testing.T) {
 		if got := serve(h, req("GET", path, nil)).Header().Get("Strict-Transport-Security"); got != "" {
 			t.Errorf("GET %s on the plain listener: HSTS %q", path, got)
 		}
+	}
+}
+
+// Each listener signs in through its own login client (spec 034 T012):
+// the provider sends the browser back to the origin it came from, whose
+// cookies hold the pending login. Over TLS with no TLS client yet (the
+// identity step hasn't run), sign-in there isn't offered while loopback's
+// still works.
+func TestConsoleTLS_EachListenerSignsInThroughItsOwnClient(t *testing.T) {
+	h, c := newTLSConsole(t)
+	w := serve(h, tlsReq("GET", "/auth/login", nil))
+	if loc := w.Header().Get("Location"); w.Code != http.StatusFound || !strings.HasPrefix(loc, tlsIDP+"/authorize?") {
+		t.Errorf("login over TLS: %d to %q, want the TLS client's", w.Code, loc)
+	}
+	w = serve(h, req("GET", "/auth/login", nil))
+	if loc := w.Header().Get("Location"); w.Code != http.StatusFound || !strings.HasPrefix(loc, "http://idp.test/authorize?") {
+		t.Errorf("login on loopback: %d to %q, want the plain client's", w.Code, loc)
+	}
+	// Logging out over TLS ends the provider session through the TLS
+	// client, whose post-logout page is https://D's.
+	sc := signInTLS(t, h)
+	r := tlsReq("POST", "/auth/logout", nil)
+	r.AddCookie(sc)
+	r.Header.Set(api.CSRFHeader, "1")
+	r.Header.Set("Origin", tlsOrigin)
+	var out struct {
+		Location string `json:"location"`
+	}
+	if err := json.Unmarshal(serve(h, r).Body.Bytes(), &out); err != nil || !strings.HasPrefix(out.Location, tlsIDP+"/logout") {
+		t.Errorf("logout over TLS: location %q (%v), want the TLS client's", out.Location, err)
+	}
+	c.TLSLogin = func() identity.LoginClient { return nil }
+	w = serve(h, tlsReq("GET", "/auth/login", nil))
+	if loc := w.Header().Get("Location"); w.Code != http.StatusSeeOther || loc != "/signin?error=provider_unavailable" {
+		t.Errorf("login over TLS without its client: %d to %q", w.Code, loc)
+	}
+	if w = serve(h, req("GET", "/auth/login", nil)); w.Code != http.StatusFound {
+		t.Errorf("login on loopback without the TLS client: %d", w.Code)
 	}
 }

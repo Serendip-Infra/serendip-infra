@@ -1,6 +1,7 @@
 package thunderid
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -9,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -147,6 +149,32 @@ func (d *Deployer) Ensure(ctx context.Context, issuer string) error {
 		return fmt.Errorf("thunderid: install: %w", err)
 	}
 	return nil
+}
+
+// InstalledIssuer is the issuer the installed release was given (its
+// configuration.server.publicUrl), or "" with no release. HTTPS moves it
+// (spec 034 plan decision 10), so a start reads it rather than assume
+// the install's.
+func (d *Deployer) InstalledIssuer(ctx context.Context) (string, error) {
+	out, err := d.run(ctx, "get", "values", Release, "--namespace", Namespace, "-o", "json")
+	if err != nil {
+		if strings.Contains(string(out)+err.Error(), "release: not found") {
+			return "", nil
+		}
+		return "", fmt.Errorf("thunderid: read the release's values: %w", err)
+	}
+	var v struct {
+		Configuration struct {
+			Server struct {
+				PublicURL string `json:"publicUrl"`
+			} `json:"server"`
+		} `json:"configuration"`
+	}
+	start := bytes.IndexByte(out, '{')
+	if start < 0 || json.Unmarshal(out[start:], &v) != nil {
+		return "", fmt.Errorf("thunderid: read the release's values: %.200s", out)
+	}
+	return v.Configuration.Server.PublicURL, nil
 }
 
 const (

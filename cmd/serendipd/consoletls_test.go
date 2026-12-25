@@ -189,9 +189,12 @@ func newConsoleWorld(t *testing.T, plain string) *consoleWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// One fake for both listeners' logins (spec 034 T012: over TLS the
+	// console signs in through its own relying party).
 	login := &fakeLogin{}
 	c := &api.Console{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("shell")) }),
-		Origin: origin, Login: func() identity.LoginClient { return login }, Sessions: api.NewSessions(api.SessionConfig{})}
+		Origin: origin, Login: func() identity.LoginClient { return login }, TLSLogin: func() identity.LoginClient { return login },
+		Sessions: api.NewSessions(api.SessionConfig{})}
 	srv := api.NewServer(db, event.NewInProcessBus(), nil, fakeAuthn{}, nil, nil, c)
 	w := &consoleWorld{console: c, secrets: &fakeSecrets{}, ca: newTestCA(t)}
 	w.listener = newConsoleListener("127.0.0.1:0", plain, srv.Handler, c, w.secrets.read)
