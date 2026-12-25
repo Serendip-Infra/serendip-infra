@@ -735,3 +735,80 @@ func TestWorkloadRoles(t *testing.T) {
 		t.Error("the workload reads a Secret it holds no role on")
 	}
 }
+
+// stallingAssignments lists through its store, then waits, once, until
+// release closes: a reload that has read the assignments and hasn't yet
+// put them in place.
+type stallingAssignments struct {
+	store.Store[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus]
+	read    chan struct{} // closed once the stalled listing has read
+	release chan struct{}
+	armed   chan struct{} // holds one token while the next listing stalls
+}
+
+func (s stallingAssignments) List(ctx context.Context, o store.ListOptions) ([]resource.RoleAssignment, error) {
+	as, err := s.Store.List(ctx, o)
+	select {
+	case <-s.armed:
+		close(s.read)
+		<-s.release
+	default:
+	}
+	return as, err
+}
+
+// A decision made after a change never reads the index from before it,
+// even while another decision is reloading for that change: it waits for
+// the reload. Before, the reload cleared the stale mark as it began, so a
+// decision arriving meanwhile went ahead on the old index, allowing a
+// revoked assignment (and refusing a new one) until the reload finished.
+func TestADecisionAfterAChangeNeverReadsTheIndexFromBefore(t *testing.T) {
+	w := newWorld(t)
+	stall := stallingAssignments{Store: w.assign, read: make(chan struct{}), release: make(chan struct{}), armed: make(chan struct{}, 1)}
+	engine := policy.NewEngine(stall, w.defs, graph.NewSQLiteGraph(w.db).Owners)
+	t.Cleanup(engine.Watch(w.bus))
+	read := policy.Action{Name: "serendip/components/read"}
+	decide := func() policy.Effect {
+		d, err := engine.Decide(w.ctx, alice, read, web)
+		if err != nil {
+			t.Error(err)
+		}
+		return d.Effect
+	}
+	id := w.grant(alice, policy.ReaderRoleID, web, nil)
+	if decide() != policy.Allow {
+		t.Fatal("the grant doesn't allow")
+	}
+
+	// The grant is revoked; the next decision reloads, and its reload
+	// stalls once it has read.
+	if err := w.assign.Delete(storetest.Approved(w.ctx, resource.KindRoleAssignment, id, false), id, false); err != nil {
+		t.Fatal(err)
+	}
+	stall.armed <- struct{}{}
+	first := make(chan policy.Effect, 1)
+	go func() { first <- decide() }()
+	<-stall.read
+
+	// Another decision, also after the revocation, must not answer from
+	// the index from before it.
+	later := make(chan policy.Effect, 1)
+	go func() { later <- decide() }()
+	select {
+	case got := <-later:
+		t.Fatalf("a decision after the revocation answered %v while the index from before it was still in place", got)
+	case <-time.After(100 * time.Millisecond):
+	}
+	// One whose request ends while it waits gives up, refusing.
+	cctx, cancel := context.WithTimeout(w.ctx, 50*time.Millisecond)
+	defer cancel()
+	if d, err := engine.Decide(cctx, alice, read, web); err == nil || d.Effect != policy.Deny {
+		t.Errorf("a decision whose request ended while it waited = %+v, %v; want Deny with an error", d, err)
+	}
+	close(stall.release)
+	for name, ch := range map[string]chan policy.Effect{"the reloading decision": first, "the later decision": later} {
+		if got := <-ch; got != policy.Deny {
+			t.Errorf("%s = %v, want Deny", name, got)
+		}
+	}
+}

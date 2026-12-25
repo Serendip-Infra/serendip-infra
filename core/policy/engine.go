@@ -140,11 +140,19 @@ type Engine struct {
 	ownerCache map[graph.ResourceRef][]graph.ResourceRef
 	ownerGen   uint64
 
-	stale atomic.Bool
+	// gen counts the changes that make the index stale (an event, Run's
+	// tick, Invalidate); loaded is the count the index was read after. A
+	// decision that saw gen above loaded reloads, or waits for the reload
+	// running, so it never decides on an index older than a change made
+	// before it began.
+	gen    atomic.Uint64
+	loaded atomic.Uint64
 
-	// loadMu serialises reloads; the store reads happen under it, outside
-	// mu, so decisions keep reading the current index meanwhile.
-	loadMu sync.Mutex
+	// load holds one token while a reload runs, serialising reloads; the
+	// store reads happen under it, outside mu. A decision waiting for it
+	// gives up with its context. Decisions that need nothing newer than
+	// the index keep reading it meanwhile.
+	load chan struct{}
 
 	mu        sync.RWMutex
 	byID      map[string]resource.RoleAssignment
@@ -166,8 +174,9 @@ type Engine struct {
 // periodic tick and Invalidate.
 func NewEngine(assignments store.Store[resource.RoleAssignmentSpec, resource.RoleAssignmentStatus],
 	definitions store.Store[resource.RoleDefinitionSpec, resource.RoleDefinitionStatus], owners OwnersFunc) *Engine {
-	e := &Engine{assignments: assignments, definitions: definitions, owners: owners, ownerCache: map[graph.ResourceRef][]graph.ResourceRef{}}
-	e.stale.Store(true)
+	e := &Engine{assignments: assignments, definitions: definitions, owners: owners, ownerCache: map[graph.ResourceRef][]graph.ResourceRef{},
+		load: make(chan struct{}, 1)}
+	e.gen.Store(1) // loaded is 0: the first decision loads
 	return e
 }
 
@@ -176,7 +185,7 @@ func NewEngine(assignments store.Store[resource.RoleAssignmentSpec, resource.Rol
 // the next decision sees the change. It returns a function that stops
 // watching.
 func (e *Engine) Watch(bus event.Bus) (stop func()) {
-	invalidate := func(event.Event) { e.stale.Store(true) }
+	invalidate := func(event.Event) { e.gen.Add(1) }
 	stopA := bus.Subscribe(resource.KindRoleAssignment, invalidate)
 	stopD := bus.Subscribe(resource.KindRoleDefinition, invalidate)
 	stopO := bus.Subscribe("", func(ev event.Event) { e.forgetOwnersOf(graph.ResourceRef{Kind: ev.Kind, ID: ev.ID}) })
@@ -195,7 +204,7 @@ func (e *Engine) Run(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			e.stale.Store(true)
+			e.gen.Add(1)
 			e.forgetOwners()
 		}
 	}
@@ -203,7 +212,7 @@ func (e *Engine) Run(ctx context.Context, interval time.Duration) {
 
 // Invalidate marks the index stale and forgets cached ownership.
 func (e *Engine) Invalidate() {
-	e.stale.Store(true)
+	e.gen.Add(1)
 	e.forgetOwners()
 }
 
@@ -222,26 +231,32 @@ func (e *Engine) forgetOwners() {
 	e.ownerMu.Unlock()
 }
 
-// refresh rebuilds the index from the stores if it's stale.
+// refresh rebuilds the index from the stores if a change came since it
+// was read. A caller that finds a reload running waits for it, then
+// reloads again only if that reload began before the caller's change.
 func (e *Engine) refresh(ctx context.Context) error {
-	if !e.stale.Load() {
+	want := e.gen.Load()
+	if e.loaded.Load() >= want {
 		return nil
 	}
-	e.loadMu.Lock()
-	defer e.loadMu.Unlock()
-	if !e.stale.Load() {
-		return nil // another caller reloaded while this one waited
+	select {
+	case e.load <- struct{}{}:
+	case <-ctx.Done():
+		return fmt.Errorf("policy: waiting for the index to reload: %w", ctx.Err())
 	}
-	// Clear first: a change landing during the reload marks it stale again.
-	e.stale.Store(false)
+	defer func() { <-e.load }()
+	if e.loaded.Load() >= want {
+		return nil // a reload that began after the change finished meanwhile
+	}
+	// Read the count first: a change landing during the reload leaves gen
+	// above what's stored, so the next decision reloads again.
+	at := e.gen.Load()
 	as, err := e.assignments.List(ctx, store.ListOptions{})
 	if err != nil {
-		e.stale.Store(true)
 		return fmt.Errorf("policy: load role assignments: %w", err)
 	}
 	ds, err := e.definitions.List(ctx, store.ListOptions{})
 	if err != nil {
-		e.stale.Store(true)
 		return fmt.Errorf("policy: load role definitions: %w", err)
 	}
 	byID := make(map[string]resource.RoleAssignment, len(as))
@@ -264,6 +279,7 @@ func (e *Engine) refresh(ctx context.Context) error {
 	e.mu.Lock()
 	e.byID, e.customDef, e.sponsors = byID, defs, sponsors
 	e.mu.Unlock()
+	e.loaded.Store(at)
 	return nil
 }
 
