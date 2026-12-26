@@ -51,11 +51,10 @@ export function IncidentChat({ i, access, target, now }: { i: Incident; access: 
           </Guarded>
         )}
       </div>
-      <p className="field-hint">Only you see your conversations. Answers read what you may read, change nothing, and cite the reads they made.</p>
       {create.failure && <Failure error={create.failure} what="The conversation didn't start." />}
       {convs.error && <Failure error={convs.error} what="Your conversations couldn't be read." />}
       {!convs.data && !convs.error && <LoadingState what="your conversations" />}
-      {convs.data && list.length === 0 && <p className="state-body">No conversations yet. Start one to ask a question about this incident in your own words.</p>}
+      {convs.data && list.length === 0 && <p className="state-body">Ask anything about it. Only you see the answers, and they change nothing.</p>}
       {list.length > 1 && (
         <nav aria-label="Your conversations">
           <ul className="rows">

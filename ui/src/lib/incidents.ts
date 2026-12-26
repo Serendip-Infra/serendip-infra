@@ -41,8 +41,8 @@ export const isOpen = (s: IncidentState): boolean => s === "new" || s === "activ
 
 export const firingAlerts = (i: Incident) => (i.status.alerts ?? []).filter((a) => a.state === "firing");
 
-/** A principal subject without its type prefix, for reading. */
-export const who = (subject: string | undefined): string => (subject ?? "").replace(/^person:/, "");
+/** A subject for reading: a person's or an agent's without its type, and Serendip's own parts as Serendip. */
+export const who = (subject: string | undefined): string => (/^(serendipd$|system:)/.test(subject ?? "") ? "Serendip" : (subject ?? "").replace(/^(person|agent):/, ""));
 
 /** The highest Incident severity an Alert severity maps to (plan decision 2). */
 export const severityOfAlert: Record<Severity, IncidentSeverity> = { critical: "high", warning: "medium", info: "low" };

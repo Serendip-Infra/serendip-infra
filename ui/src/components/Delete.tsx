@@ -78,7 +78,7 @@ export function countOf(kind: string, n: number): string {
 }
 
 /** What goes, by kind, in the order it was found: "2 environments: dev, prod". The whole list, with IDs, is one click away. */
-function RemovedSummary({ refs, caption }: { refs: ApprovalRef[]; caption: string }) {
+export function RemovedSummary({ refs, caption }: { refs: ApprovalRef[]; caption: string }) {
   const kinds = new Map<string, ApprovalRef[]>();
   for (const r of refs) kinds.set(r.kind, [...(kinds.get(r.kind) ?? []), r]);
   return (
@@ -108,7 +108,7 @@ function RemovedSummary({ refs, caption }: { refs: ApprovalRef[]; caption: strin
  * read aren't listed (the server hides them), and deleting them needs
  * delete there anyway, which the server checks.
  */
-function useRemoved(target: ApprovalRef, cascade: boolean): { refs?: ApprovalRef[]; error?: ApiError | NetworkError } {
+export function useRemoved(target: ApprovalRef, cascade: boolean): { refs?: ApprovalRef[]; error?: ApiError | NetworkError } {
   const [state, setState] = useState<{ refs?: ApprovalRef[]; error?: ApiError | NetworkError }>({});
   useEffect(() => {
     const ctl = new AbortController();
@@ -118,6 +118,8 @@ function useRemoved(target: ApprovalRef, cascade: boolean): { refs?: ApprovalRef
       const seen = new Set([`${target.kind}/${target.id}`]);
       for (let i = 0; i < out.length; i++) {
         const node = out[i]!;
+        // An app's old Alerts can be many: they're counted, and hold nothing.
+        if (node.kind === "Alert") continue;
         const children = (await apiFetch<GraphRef[] | null>("GET", `/v1/graph/${encodeURIComponent(node.kind)}/${encodeURIComponent(node.id)}/children`, undefined, ctl.signal)) ?? [];
         // A Component's Deployments and Volumes go with it (the server's
         // resource.GoesWithDependency), though its Environment owns them.
@@ -130,7 +132,7 @@ function useRemoved(target: ApprovalRef, cascade: boolean): { refs?: ApprovalRef
           if (seen.has(key)) continue;
           seen.add(key);
           let name: string | undefined;
-          if (isKnown(c.Kind)) {
+          if (isKnown(c.Kind) && c.Kind !== "Alert") {
             const r = await apiFetch<{ metadata: Metadata }>("GET", resourcePath(c.Kind, c.ID), undefined, ctl.signal).catch(() => undefined);
             name = r?.metadata.name;
           }

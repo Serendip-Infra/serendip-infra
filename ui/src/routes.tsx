@@ -23,9 +23,13 @@ const projectSettings = area(() => import("./screens/project/Settings"));
 const ProjectSettings = projectSettings.page((m) => m.ProjectSettings);
 const insights = area(() => import("./screens/Insights"));
 const ProjectInsights = insights.page((m) => m.ProjectInsights);
-const alerts = area(() => import("./screens/Alerts"));
+const alerts = area(() => import("./screens/alerts/List"));
 const AlertsPage = alerts.page((m) => m.AlertsPage);
-const AlertDetail = alerts.page((m) => m.AlertDetail);
+const ProjectAlerts = alerts.page((m) => m.ProjectAlerts);
+const alert = area(() => import("./screens/alerts/Alert"));
+const AlertDetail = alert.page((m) => m.AlertDetail);
+const alertRules = area(() => import("./screens/Alerts"));
+const PlatformRules = alertRules.page((m) => m.PlatformRules);
 const apps = area(() => import("./screens/application/pages"));
 const ApplicationPage = apps.page((m) => m.ApplicationPage);
 const ApplicationList = apps.page((m) => m.ApplicationList);
@@ -53,9 +57,12 @@ const CostsPage = costs.page((m) => m.CostsPage);
 const ProjectCosts = costs.page((m) => m.ProjectCosts);
 const https = area(() => import("./screens/HTTPSSettings"));
 const HTTPSSettingsPage = https.page((m) => m.HTTPSSettingsPage);
-const incidents = area(() => import("./screens/Incidents"));
+const incidents = area(() => import("./screens/incidents/List"));
 const IncidentsPage = incidents.page((m) => m.IncidentsPage);
-const IncidentDetail = incidents.page((m) => m.IncidentDetail);
+const ProjectIncidents = incidents.page((m) => m.ProjectIncidents);
+const ApplicationIncidents = incidents.page((m) => m.ApplicationIncidents);
+const incident = area(() => import("./screens/Incidents"));
+const IncidentDetail = incident.page((m) => m.IncidentDetail);
 const nodes = area(() => import("./screens/Nodes"));
 const NodesPage = nodes.page((m) => m.NodesPage);
 const NodeDetail = nodes.page((m) => m.NodeDetail);
@@ -142,8 +149,11 @@ export const routes: Route[] = [
   { at: `${app}/components/new`, area: newApp, show: making },
   { at: `${app}/logs`, area: appLogs, show: (p, q) => <ApplicationLogs project={p.p!} id={p.a!} env={q.get("env") ?? undefined} /> },
   { at: `${app}/alerts`, area: appAlerts, show: (p) => <ApplicationAlertsPage project={p.p!} id={p.a!} /> },
+  { at: `${app}/incidents`, area: incidents, show: (p) => <ApplicationIncidents project={p.p!} id={p.a!} /> },
   { at: `${app}/delivery`, area: appDelivery, show: (p) => <ApplicationDelivery project={p.p!} id={p.a!} /> },
   { at: `${app}/costs`, area: appCosts, show: (p) => <ApplicationCosts project={p.p!} id={p.a!} /> },
+  { at: "/projects/:p/alerts", area: alerts, show: (p, q) => <ProjectAlerts project={p.p!} env={q.get("env") ?? undefined} /> },
+  { at: "/projects/:p/incidents", area: incidents, show: (p) => <ProjectIncidents project={p.p!} /> },
   {
     at: "/projects/:p/costs",
     area: costs,
@@ -226,10 +236,11 @@ export const routes: Route[] = [
   { at: "/nodes/:id", area: nodes, show: (p) => <NodeDetail id={p.id!} /> },
   { at: "/approvals", area: approvals, show: () => <ApprovalList /> },
   { at: "/approvals/:id", area: approvals, show: (p) => <ApprovalDetail id={p.id!} /> },
-  { at: "/alerts", area: alerts, show: (_p, q) => <AlertsPage query={q} /> },
-  { at: "/alerts/:id", area: alerts, show: (p) => <AlertDetail id={p.id!} /> },
-  { at: "/incidents", area: incidents, show: (_p, q) => <IncidentsPage query={q} /> },
-  { at: "/incidents/:id", area: incidents, show: (p) => <IncidentDetail id={p.id!} /> },
+  { at: "/alerts", area: alerts, show: () => <AlertsPage /> },
+  { at: "/alerts/rules", area: alertRules, show: () => <PlatformRules /> },
+  { at: "/alerts/:id", area: alert, show: (p) => <AlertDetail id={p.id!} /> },
+  { at: "/incidents", area: incidents, show: () => <IncidentsPage /> },
+  { at: "/incidents/:id", area: incident, show: (p) => <IncidentDetail id={p.id!} /> },
   { at: "/settings/notifications", area: notifications, show: () => <NotificationsPage /> },
   { at: "/settings/ai", area: ai, show: () => <AISettingsPage /> },
   { at: "/settings/secrets", area: secretsSettings, show: () => <SecretsSettingsPage /> },

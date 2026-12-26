@@ -173,7 +173,7 @@ describe("the chat card", () => {
     mockFetch(page({ [C]: [], [`POST ${C}`]: conv("c9", "About INC-7") }));
     render(<App />);
     const c = await card();
-    await within(c).findByText(/No conversations yet/);
+    await within(c).findByText(/Ask anything about it/);
     fireEvent.click(within(c).getByRole("button", { name: "New conversation" }));
     await waitFor(() => expect(sent("POST", C)).toBeTruthy());
   });

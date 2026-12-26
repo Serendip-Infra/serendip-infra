@@ -380,12 +380,12 @@ describe("node verbs on approvals", () => {
 
 describe("platform health rules", () => {
   it("creates a platform rule with no owner and no Environment", async () => {
-    goTo("/alerts");
+    goTo("/alerts/rules");
     mockFetch({ "/v1/session": session, "/v1/nodes": [primary, worker, asking] }, () => owner, (url, init) =>
       init.method === "POST" && url === "/v1/alertrules" ? json(201, {}) : undefined,
     );
     render(<App />);
-    fireEvent.click(await enabled("New platform rule"));
+    fireEvent.click(await enabled("New rule"));
     const form = await screen.findByRole("form", { name: "New alert rule" });
     expect(within(form).queryByLabelText("Environment")).toBeNull();
     // Platform conditions only, a node's health first.
@@ -408,10 +408,10 @@ describe("platform health rules", () => {
   });
 
   it("creates a certificate rule with no settings, no Node and no minutes (spec 034)", async () => {
-    goTo("/alerts");
+    goTo("/alerts/rules");
     mockFetch({ "/v1/session": session, "/v1/nodes": [primary] }, () => owner, (url, init) => (init.method === "POST" && url === "/v1/alertrules" ? json(201, {}) : undefined));
     render(<App />);
-    fireEvent.click(await enabled("New platform rule"));
+    fireEvent.click(await enabled("New rule"));
     const form = await screen.findByRole("form", { name: "New alert rule" });
     fireEvent.change(within(form).getByLabelText("Condition"), { target: { value: "certificateHealth" } });
     expect(within(form).queryByLabelText("Node")).toBeNull();
@@ -428,7 +428,7 @@ describe("platform health rules", () => {
   });
 
   it("lists certificate and platform backup rules among the platform's", async () => {
-    goTo("/alerts");
+    goTo("/alerts/rules");
     const rule = (id: string, type: string, summary: string) => ({ metadata: meta(id, id, "AlertRule"), spec: { condition: { type, [type]: {} }, severity: "warning", summary }, status: { active: true } });
     mockFetch({ "/v1/session": session, "/v1/nodes": [primary], "/v1/alertrules": [rule("c1", "certificateHealth", "Certs"), rule("b1", "platformBackupHealth", "Backup")] });
     render(<App />);
@@ -438,7 +438,7 @@ describe("platform health rules", () => {
   });
 
   it("lists node rules with the Node's name", async () => {
-    goTo("/alerts");
+    goTo("/alerts/rules");
     const rule = {
       metadata: meta("r1", "any-node", "AlertRule"),
       spec: { condition: { type: "nodeHealth", nodeHealth: { forMinutes: 5 } }, severity: "critical", summary: "A machine is down" },

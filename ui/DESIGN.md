@@ -152,6 +152,22 @@ review; "Start empty" is never preselected there.
 | `Icon` | One set of stroke icons (Lucide, and the menus' own on the same grid), inline SVG, `aria-hidden`. |
 | `SetupFrame` | The setup wizard's page (spec 033): no rail, since nobody is signed in yet, the steps as a list with the current one marked `aria-current="step"`, and a title. Used only by the wizard (`/setup`, loaded on demand); Finish setting up is an ordinary page in the `Shell`. |
 
+### Lists that are gone through
+
+Alerts, incidents, approvals, builds and activity: things looked at one after
+another. `ItemTable` is the list (at most four columns; what qualifies a row
+goes in its muted second line), `WithPanel` and `SidePanel` show the chosen one.
+
+- The item is in the address (`?item=`), set with `openItem`. Filters are too,
+  set with `narrow`.
+- The panel reads its item by itself: it stays, and stays right, when the item
+  leaves the list.
+- What the panel shows and what the item's own page shows is one component.
+- A small change that can be undone shows at once ("You're on it"), and is
+  taken back with the reason if it's refused. A deploy, a delete or a decision
+  waits for the server.
+- A list that's cut says so, with the number it stops at.
+
 ## Writing
 
 - Sentence case everywhere, including buttons ("Create project").

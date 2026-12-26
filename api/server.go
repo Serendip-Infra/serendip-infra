@@ -696,6 +696,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 		alerts: alertStore,
 		rules:  ruleStore,
 		comps:  compStore,
+		apps:   appStore,
 		now:    time.Now,
 		// The rule actions' answers show the live time too (RP-080).
 		evaluated: opts.evaluated,

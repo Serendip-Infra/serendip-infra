@@ -335,6 +335,32 @@ condition as stored, so the console keeps its one mapping to words.
   since asked); from an alert's address to its app's logs in three clicks; the
   console checks.
 
+**Done as** (2026-12-26):
+
+- **One list, one panel.** `ItemTable` with `WithPanel` and `SidePanel` is used
+  for all three, and the same component is the item beside the list and on its
+  own page. Each file was split: `screens/alerts/`, `screens/incidents/`; the
+  platform's own alert rules moved from the alerts list to `/alerts/rules`.
+- **Inside a Project:** alerts (they follow the environment switch) and
+  incidents; an Application has its incidents too. Approvals stay
+  platform-wide, as in the plan's address table. Home inside a Project now
+  leads to the Project's own lists.
+- **API:** `GET /v1/alerts` takes `projectId` (CLI and MCP through the
+  catalogue), as filtering in the browser would miss alerts past the limit.
+- **From an alert's address to its app's logs is two clicks**, with the
+  environment kept.
+- **An approval says what changed since it was asked for.** The server deletes
+  nothing when the target has grown, so Approve is held and what's new is
+  listed. Found on the way: one more alert since the request is enough to make
+  it fail (RP-341).
+- An incident's page has its next step as the one main action; editing, closing
+  without resolving and deleting are under More. The timeline is newest first,
+  ten at first.
+- Looked at on real data (firing alerts and a waiting request added by a
+  read-only stand-in, as the dev server had none) at 1366 and 390 px, light
+  and dark. Deleting something with many old alerts asks for far less: they're
+  counted, not read one by one (136 requests to 49).
+
 ### T013: Costs
 
 - **Do:** `?component=` and daily amounts per group in `GET /v1/costs` (CLI and

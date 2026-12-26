@@ -72,6 +72,42 @@ func (w *alertsWorld) list(token, query string) []string {
 	return out
 }
 
+// TestAlerts_OfAProject: a Project's Alerts are its Components', found
+// through their Applications, and only those the caller may read.
+func TestAlerts_OfAProject(t *testing.T) {
+	w := newAlertsWorld(t)
+	ctx := context.Background()
+	comp, err := sqlite.NewStore[resource.ComponentSpec, resource.ComponentStatus](w.db, resource.KindComponent).Create(ctx, resource.Component{
+		Metadata: resource.Metadata{Name: "api-b", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindApplication, ID: w.id["appB"]}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlite.NewStore[resource.AlertSpec, resource.AlertStatus](w.db, resource.KindAlert).Create(ctx, resource.Alert{
+		Metadata: resource.Metadata{Name: "b-api", OwnerRefs: []resource.OwnerRef{{Kind: resource.KindAlertRule, ID: w.ruleB}}},
+		Spec:     resource.AlertSpec{RuleID: w.ruleB, ComponentID: comp.Metadata.ID, Severity: resource.SeverityWarning, Summary: "b-api", Fingerprint: "b-api"},
+		Status:   resource.AlertStatus{State: resource.AlertFiring, StartedAt: time.Date(2026, 11, 15, 10, 0, 0, 0, time.UTC)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	inB := "?projectId=" + w.id["projB"]
+	for _, tt := range []struct {
+		token, query string
+		want         []string
+	}{
+		{"key-ci", inB, []string{"b-api"}},
+		{"key-ci", inB + "&state=firing&applicationId=" + w.id["appB"], []string{"b-api"}},
+		{"key-ci", inB + "&state=resolved", []string{}},
+		{"key-ci", inB + "&applicationId=" + w.id["app"], []string{}},
+		{"key-ci", "?projectId=" + w.id["projA"] + "&applicationId=" + w.id["appB"], []string{}},
+		{"key-ci", "?projectId=missing", []string{}},
+		{"tok-reader", inB, []string{}},
+	} {
+		if got := w.list(tt.token, tt.query); !slices.Equal(got, tt.want) {
+			t.Errorf("%s %q: %v, want %v", tt.token, tt.query, got, tt.want)
+		}
+	}
+}
+
 func TestAlerts_ScopedToTheCallersProjects(t *testing.T) {
 	w := newAlertsWorld(t)
 	all := []string{"b-critical", "a-critical", "a-warning", "a-resolved"}

@@ -770,6 +770,7 @@ func alertingOperations() []Operation {
 			Params: []Param{
 				{Name: "componentId", In: InQuery, Description: "Only this Component's Alerts"},
 				{Name: "applicationId", In: InQuery, Description: "Only Alerts of this Application's Components"},
+				{Name: "projectId", In: InQuery, Description: "Only Alerts of this Project's Components"},
 				{Name: "environmentId", In: InQuery, Description: "Only Alerts in this Environment"},
 				{Name: "state", In: InQuery, Enum: []string{"firing", "resolved"}, Description: "Only firing or only resolved Alerts"},
 				{Name: "severity", In: InQuery, Enum: severities, Description: "Only this severity"},

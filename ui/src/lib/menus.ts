@@ -53,7 +53,7 @@ export const menus: Record<MenuKind, Entry[][]> = {
   project: [
     [{ ...start[0]!, follows: true }, start[1]!, { ...start[2]!, follows: true }],
     [{ label: "Applications", icon: "app", to: "applications" }, secrets, volumes],
-    [alerts, incidents, delivery, costs],
+    [{ ...alerts, follows: true }, incidents, delivery, costs],
     [settings],
   ],
   application: [start, [{ label: "Topology", icon: "network", to: "topology" }, secrets], [{ label: "Logs", icon: "list", to: "logs", follows: true }, alerts, incidents, delivery, costs], [settings]],

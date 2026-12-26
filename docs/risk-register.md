@@ -361,6 +361,7 @@ purpose), **Closed** (fixed).
 | RP-338 | A join code an old agent sends over plain HTTP is refused unread, so it stays redeemable | Security | Accepted | Spec 034 T022, 2026-12-26 |
 | RP-339 | Replacing the internal CA isn't handled: the agent channel hands out the old CA until its own certificate is reissued | Correctness | Watch | Spec 034 T022, 2026-12-26 |
 | RP-340 | Version numbers given to releases from before the upgrade are a best effort, and permanent | Correctness | Accepted | Spec 035 T006, 2026-12-26 |
+| RP-341 | An alert that fires while a delete waits for approval makes that approval fail | Correctness | Watch | Spec 035 T012, 2026-12-26 |
 
 ---
 
@@ -8356,3 +8357,20 @@ The text below is the T013 record.
   first run after the upgrade are numbered as they run.
 - **Revisit:** if someone reports a confusing order: the platform's own
   release list has creation times, but only while the release exists.
+
+## RP-341 — An alert that fires while a delete waits for approval makes that approval fail
+
+- **Kind:** correctness. **Status:** Watch, 2026-12-26 (found in spec 035
+  T012).
+- **What:** before an approved delete runs, the store compares everything it
+  would remove with what was reviewed (`checkReviewed`). The Alerts of the
+  target's rules count, so one more Alert since the request makes it fail as
+  stale, and nothing is deleted. An agent's request to delete an app that
+  keeps failing may never go through.
+- **Why watch:** it fails safely, and the console now says so before anyone
+  approves. Leaving Alerts out of the comparison changes what an Approval
+  covers (constitution 5), so it isn't changed in a console task. A person
+  allowed to delete it can do so directly.
+- **Revisit:** with the next change to approvals: treat Alerts as role
+  assignments are, removed and listed but not part of the comparison
+  (bug #549).

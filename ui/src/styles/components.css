@@ -676,6 +676,20 @@ a.board-cell:hover {
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 600px) {
+  .table th,
+  .table td {
+    padding-inline: var(--space-2);
+  }
+}
+
+/* The second line of a row, under what it's called. */
+.cell-detail {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
 /* A row that opens something: the whole row is the target, the link or
    button inside it is what the keyboard reaches. */
 .table .row-link {
@@ -686,7 +700,7 @@ a.board-cell:hover {
   background: var(--surface-sunken);
 }
 
-.table .row-link[aria-selected="true"] td {
+.table .row-link[aria-current="true"] td {
   background: var(--selection);
 }
 
@@ -1391,6 +1405,18 @@ legend {
   flex: 0 1 260px;
 }
 
+/* What narrows a list: three fit beside an open panel. */
+.filters > .field {
+  flex: 0 1 180px;
+}
+
+/* A state and what qualifies it, apart from each other. */
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
 .plain-list {
   display: grid;
   gap: var(--space-2);
@@ -1503,11 +1529,16 @@ legend {
   grid-template-columns: minmax(0, 1fr) var(--panel-width);
 }
 
+.with-panel .section > .section + .section {
+  margin-top: var(--space-6);
+}
+
 .side-panel {
   position: sticky;
   top: 0;
   max-height: calc(100dvh - 76px);
   overflow-y: auto;
+  scrollbar-width: thin;
   padding: 0 0 var(--space-8) var(--space-6);
   border-left: 1px solid var(--border);
   animation: panel-in var(--quick);
@@ -1655,6 +1686,12 @@ legend {
 }
 
 /* ---- Who: people round, agents and Serendip square (spec 035) ---- */
+.actor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 .initials {
   display: inline-grid;
   place-items: center;

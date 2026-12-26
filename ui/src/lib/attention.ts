@@ -172,7 +172,7 @@ export function projectNeeds(o: ProjectOverview, env?: string): Need[] {
   if (!env) {
     const high = incidents.some((i) => i.severity === "high");
     if (openIncidents > eachUpTo)
-      out.push({ key: "incidents", kind: high ? "error" : "warn", title: `${openIncidents} open incidents`, detail: `Worst: ${incidents[0]!.title}`, at: incidents[0]!.openedAt, to: "/incidents", rank: high ? 0 : 2 });
+      out.push({ key: "incidents", kind: high ? "error" : "warn", title: `${openIncidents} open incidents`, detail: `Worst: ${incidents[0]!.title}`, at: incidents[0]!.openedAt, to: projectPath(o.id, "incidents"), rank: high ? 0 : 2 });
     else
       for (const i of incidents)
         out.push({ key: `inc-${i.id}`, kind: i.severity === "high" ? "error" : "warn", title: i.title, detail: `INC-${i.number}`, at: i.openedAt, to: `/incidents/${encodeURIComponent(i.id)}`, rank: i.severity === "high" ? 0 : 2 });
@@ -182,7 +182,7 @@ export function projectNeeds(o: ProjectOverview, env?: string): Need[] {
   const count = !env && firingAlerts > alerts.length ? firingAlerts : alone.length;
   const critical = alone.some((a) => a.severity === "critical");
   if (count > eachUpTo && alone[0])
-    out.push({ key: "alerts", kind: critical ? "error" : "warn", title: `${count} firing alerts`, detail: `Worst: ${alone[0].summary}`, at: alone[0].startedAt, to: "/alerts?state=firing", rank: critical ? 0 : 2 });
+    out.push({ key: "alerts", kind: critical ? "error" : "warn", title: `${count} firing alerts`, detail: `Worst: ${alone[0].summary}`, at: alone[0].startedAt, to: projectPath(o.id, "alerts"), rank: critical ? 0 : 2 });
   else
     for (const a of alone)
       out.push({ key: `alert-${a.id}`, kind: a.severity === "critical" ? "error" : "warn", title: a.summary, detail: "Alert", at: a.startedAt, to: `/alerts/${encodeURIComponent(a.id)}`, rank: a.severity === "critical" ? 0 : 2 });

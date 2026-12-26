@@ -1,6 +1,68 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Link } from "../lib/router";
+import { withQuery } from "../lib/oldAddresses";
+import { Link, navigate } from "../lib/router";
 import { Icon } from "./Icon";
+
+/** Shows id beside the list being looked at, or closes the panel. It's in the address (?item=), so it can be sent, and Back undoes it. */
+export function openItem(id: string | undefined) {
+  const q = new URLSearchParams(window.location.search);
+  if (id) q.set("item", id);
+  else q.delete("item");
+  navigate(withQuery(window.location.pathname, q));
+}
+
+/** Narrows the list by a filter kept in the address, "" for none. The panel closes: its item may not be in the list any more. */
+export function narrow(filter: string, value: string) {
+  const q = new URLSearchParams(window.location.search);
+  if (value) q.set(filter, value);
+  else q.delete(filter);
+  q.delete("item");
+  navigate(withQuery(window.location.pathname, q), { replace: true });
+}
+
+export interface ItemRow {
+  id: string;
+  title: ReactNode;
+  /** One muted line under the title. */
+  detail?: ReactNode;
+  /** The other columns, under headings after the first. */
+  cells: ReactNode[];
+}
+
+/** ItemTable lists what a side panel shows: the whole row opens it, and the title in it is the button. */
+export function ItemTable({ caption, headings, rows, current }: { caption: string; headings: string[]; rows: ItemRow[]; current: string | undefined }) {
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <caption className="visually-hidden">{caption}</caption>
+        <thead>
+          <tr>
+            {headings.map((h) => (
+              <th key={h} scope="col">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} className="row-link" aria-current={r.id === current ? "true" : undefined} onClick={() => openItem(r.id)}>
+              <td>
+                <button type="button" className="link-button" aria-pressed={r.id === current}>
+                  {r.title}
+                </button>
+                {r.detail && <span className="cell-detail">{r.detail}</span>}
+              </td>
+              {r.cells.map((c, i) => (
+                <td key={i}>{c}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 /** WithPanel lays a list and its side panel out: the list stays visible, except on a small screen. */
 export function WithPanel({ panel, children }: { panel: ReactNode; children: ReactNode }) {

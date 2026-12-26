@@ -53,14 +53,16 @@ const secret = {
   status: { conditions: [{ type: "Reachable", status: "True", reason: "ValueExists", lastTransitionTime: "2026-10-19T00:00:00Z" }] },
 };
 
+/** Asked an hour ago, and good for another day. */
+const hours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString();
 const pendingApproval = {
   metadata: meta("ap1", "delete Component/web", "Approval"),
   spec: { action: { verb: "delete", target: { kind: "Component", id: "c1" } }, reason: "retired" },
   status: {
     phase: "Pending",
     requestedBy: { actor: "agent:am-dev/agent-1", principal: { type: "agent", id: "am-dev/agent-1" }, sponsor: "sub-owner" },
-    requestedAt: "2026-10-19T00:00:00Z",
-    expiresAt: "2026-10-20T00:00:00Z",
+    requestedAt: hours(-1),
+    expiresAt: hours(23),
     targetName: "web",
     blastRadius: [{ kind: "Component", id: "c1", name: "web" }],
     conditions: [{ type: "Decided", status: "False", reason: "AwaitingDecision", lastTransitionTime: "2026-10-19T00:00:00Z" }],
@@ -194,28 +196,32 @@ describe("secrets", () => {
 });
 
 describe("approvals", () => {
-  it("lists what's waiting first, and says so in the rail", async () => {
+  const signedIn = { "/v1/session": { actor: "person:pat", method: "session" }, [perms("Component/c1")]: owner };
+  const project = { metadata: meta("p1", "shop", "Project"), spec: {}, status: {} };
+
+  it("lists what's waiting first, says so in the menu, and shows one beside the list", async () => {
     goTo("/approvals");
-    mockFetch(
-      { "/v1/session": { actor: "person:pat", method: "session" } },
-      (url) => (url.startsWith("/v1/approvals?phase=Pending") ? json(200, [pendingApproval]) : undefined),
-    );
+    const inShop = { ...pendingApproval, status: { ...pendingApproval.status, ownerChain: [{ kind: "Application", id: "app1" }, { kind: "Project", id: "p1" }] } };
+    mockFetch({ ...signedIn, "/v1/approvals/ap1": inShop, "/v1/applications/app1": app, "/v1/projects/p1": project }, (url) => (url.startsWith("/v1/approvals?phase=Pending") ? json(200, [inShop]) : undefined));
     render(<App />);
-    const waiting = await screen.findByRole("region", { name: "Waiting for a decision" }).catch(() => screen.findByText("Waiting for a decision"));
-    expect(waiting).toBeTruthy();
-    expect(await screen.findByRole("link", { name: "Delete component web" })).toBeTruthy();
-    expect(screen.getByText("retired")).toBeTruthy();
+    const waiting = await screen.findByRole("region", { name: "Waiting" });
     expect(await screen.findByRole("link", { name: "Approvals, 1 waiting" })).toBeTruthy();
+    fireEvent.click(await within(waiting).findByRole("button", { name: "Delete app web" }));
+    const panel = await screen.findByRole("complementary", { name: "Request" });
+    // Who asks, why, where and what goes with it, before the decision.
+    expect(within(panel).getByText("am-dev/agent-1, an AI agent, for sub-owner")).toBeTruthy();
+    expect(within(panel).getByText("retired")).toBeTruthy();
+    expect(await within(panel).findByText("shop / storefront")).toBeTruthy();
+    expect(within(panel).getByText("Nothing else goes with it.")).toBeTruthy();
+    await waitFor(() => expect((within(panel).getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false));
   });
 
   it("lets a person allowed the delete approve, with a comment, sending what it shows", async () => {
     goTo("/approvals/ap1");
-    mockFetch(
-      { "/v1/session": { actor: "person:pat", method: "session" }, [perms("Component/c1")]: owner, "/v1/approvals/ap1": pendingApproval },
-      (_url, init) => (init.method === "POST" ? json(200, { ...pendingApproval, status: { ...pendingApproval.status, phase: "Approved" } }) : undefined),
+    mockFetch({ ...signedIn, "/v1/approvals/ap1": pendingApproval }, (_url, init) =>
+      init.method === "POST" ? json(200, { ...pendingApproval, status: { ...pendingApproval.status, phase: "Approved" } }) : undefined,
     );
     render(<App />);
-    expect(await screen.findByText("Sponsor")).toBeTruthy();
     // Disabled until the caller's access is known, then offered.
     await waitFor(() => expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
@@ -230,13 +236,64 @@ describe("approvals", () => {
     expect(shown).toBe(formatRequest({ method: "POST", path: "/v1/approvals/ap1/approve", body: { comment: "checked with the team" } }));
   });
 
-  it("never offers the requester their own decision", async () => {
+  it("says why it failed, in the server's words", async () => {
     goTo("/approvals/ap1");
-    mockFetch({ "/v1/session": { actor: "agent:am-dev/agent-1", method: "bearer" }, [perms("Component/c1")]: owner, "/v1/approvals/ap1": pendingApproval });
+    const message = "the target changed since the request, so nothing was deleted: it's at version 3";
+    mockFetch({ ...signedIn, "/v1/approvals/ap1": { ...pendingApproval, status: { ...pendingApproval.status, phase: "Failed", conditions: [{ type: "Executed", status: "False", reason: "StaleTarget", message, lastTransitionTime: hours(0) }] } } });
     render(<App />);
-    const approve = await screen.findByRole("button", { name: "Approve" });
-    await waitFor(() => expect(screen.getAllByText("You asked for this, so someone else decides it.").length).toBeGreaterThan(0));
-    expect((approve as HTMLButtonElement).disabled).toBe(true);
+    expect(await screen.findByText("The target changed since the request, so nothing was deleted: it's at version 3.")).toBeTruthy();
+  });
+
+  // The checks of journey 6 (testdata/t001-checks.md).
+  it("never offers the requester their own decision (J6-1)", async () => {
+    goTo("/approvals/ap1");
+    mockFetch({ ...signedIn, "/v1/session": { actor: "agent:am-dev/agent-1", method: "bearer" }, "/v1/approvals/ap1": pendingApproval });
+    render(<App />);
+    expect(await screen.findByText("You asked for this, so someone else decides it.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+  });
+
+  it("says someone else decided first, and who (J6-2)", async () => {
+    goTo("/approvals/ap1");
+    let decided = false;
+    const rejected = { ...pendingApproval, status: { ...pendingApproval.status, phase: "Rejected", decision: { by: { actor: "person:sam" }, at: hours(0), comment: "still used" } } };
+    mockFetch(signedIn, (url, init) => {
+      if (init.method === "POST") return (decided = true), json(409, { title: "conflict", status: 409, detail: "the approval is Rejected; only a pending approval can be decided" });
+      return url === "/v1/approvals/ap1" ? json(200, decided ? rejected : pendingApproval) : undefined;
+    });
+    render(<App />);
+    await waitFor(() => expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Confirm approving" })).getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText("Someone else decided first.")).toBeTruthy();
+    expect(screen.getByText(/Rejected by sam/)).toBeTruthy();
+    expect(screen.getByText("still used")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+  });
+
+  it("offers nothing once it ran out, even before the server has marked it (J6-3)", async () => {
+    goTo("/approvals/ap1");
+    mockFetch({ ...signedIn, "/v1/approvals/ap1": { ...pendingApproval, status: { ...pendingApproval.status, requestedAt: hours(-25), expiresAt: hours(-1) } } });
+    render(<App />);
+    expect(await screen.findByText(/Nobody decided in time/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reject" })).toBeNull();
+  });
+
+  it("says what's new in it since it was asked for, and holds the approval (J6-4)", async () => {
+    goTo("/approvals/ap1");
+    mockFetch({
+      ...signedIn,
+      "/v1/approvals/ap1": pendingApproval,
+      "/v1/graph/Component/c1/dependents": [{ Kind: "Deployment", ID: "d1" }],
+      "/v1/deployments/d1": { metadata: meta("d1", "web-production", "Deployment"), spec: { component: "c1" }, status: {} },
+    });
+    render(<App />);
+    expect(await screen.findByText(/It holds more now than when it was asked for/)).toBeTruthy();
+    expect(screen.getByRole("list", { name: "New since it was asked for" }).textContent).toBe("1 deployment: web-production");
+    await waitFor(() => expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false));
+    expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 

@@ -202,11 +202,11 @@ describe("the Investigation panel", () => {
     mockFetch(page(incident(), [], { "POST /v1/incidents/i1/investigations": diagnosis({ state: "pending" }) }), responder);
     goTo("/incidents/i1");
     render(<App />);
-    await screen.findByText(/Not investigated yet/);
+    await screen.findByText(/AI can read the logs/);
     fireEvent.click(await enabled("Investigate"));
     const form = screen.getByRole("form", { name: "Start an investigation" });
     fireEvent.change(within(form).getByLabelText("Notes for the investigation"), { target: { value: "It started after the 10:00 release." } });
-    fireEvent.click(within(form).getByLabelText(/With cluster access/));
+    fireEvent.click(within(form).getByLabelText(/Let it also read live state/));
     fireEvent.click(within(form).getByRole("button", { name: "Investigate" }));
     await waitFor(() => expect(sent("POST", "/v1/incidents/i1/investigations")?.body).toEqual({ notes: "It started after the 10:00 release.", access: "cluster" }));
   });
@@ -218,7 +218,7 @@ describe("the Investigation panel", () => {
     render(<App />);
     fireEvent.click(await enabled("Investigate"));
     const form = screen.getByRole("form", { name: "Start an investigation" });
-    await waitFor(() => expect(within(form).queryByLabelText(/With cluster access/)).toBeNull());
+    await waitFor(() => expect(within(form).queryByLabelText(/Let it also read live state/)).toBeNull());
   });
 
   it("offers Continue with cluster access when the server marked it, and cancels a running one", async () => {

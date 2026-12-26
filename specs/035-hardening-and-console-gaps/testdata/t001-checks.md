@@ -29,12 +29,12 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 
 | Check | Case | Where |
 |---|---|---|
-| J3-1 | On a phone | |
-| J3-2 | The component has since been deleted | |
+| J3-1 | On a phone | Looked at 390 px wide on real data (`testdata/pages.mjs --width=390`): the panel takes the list's place, nothing scrolls sideways |
+| J3-2 | The component has since been deleted | `alerts.test.tsx`: says the app has since been deleted |
 | J3-3 | No permission for logs | `platform.test.tsx`, `observability.test.tsx`: logs need the Log Reader role, and aren't read; `app.test.tsx`: the overview neither |
 | J3-4 | The logs package isn't installed | `observability.test.tsx`: the newest lines still show, and "Search older" names the package |
-| J3-5 | The alert resolved while being read | |
-| J3-6 | Many alerts at once | |
+| J3-5 | The alert resolved while being read | `alerts.test.tsx`: stays open, and says so, when it resolves while it's being read |
+| J3-6 | Many alerts at once | `alerts.test.tsx`: goes through many without leaving the list, and says when there are more |
 
 ## J4. "Who changed this?" (Must)
 
@@ -60,10 +60,10 @@ covers it closes: a test's name, or a recorded check (criterion 31).
 
 | Check | Case | Where |
 |---|---|---|
-| J6-1 | My own request | |
-| J6-2 | Already decided by someone else | |
-| J6-3 | Expired | |
-| J6-4 | What it removes has grown since it was asked | |
+| J6-1 | My own request | `approvals.test.tsx`: never offers the requester their own decision; the refusal itself: `api` approval tests |
+| J6-2 | Already decided by someone else | `approvals.test.tsx`: says someone else decided first, and who |
+| J6-3 | Expired | `approvals.test.tsx`: offers nothing once it ran out, even before the server has marked it |
+| J6-4 | What it removes has grown since it was asked | `approvals.test.tsx`: says what's new in it since it was asked for, and holds the approval |
 
 ## J7. Give someone access (Must)
 
