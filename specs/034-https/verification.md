@@ -159,7 +159,10 @@ task's "Done as" in `tasks.md` has the detail.
    the console, sign-in and an app's name
    (`https://env-…lab.serendipinfra.com/cmp-…-http`) verified with the
    desktop's own trust store and loaded (200), and with the L480's (Ubuntu's
-   CA bundle, `curl` result 0).
+   CA bundle, `curl` result 0). That run's desktop still trusted the
+   internal CA (installed for criterion 17), so it ran again (10:54) after
+   the person removed it from the user store (`certutil -user -store Root
+   "Serendip internal CA"`: not found): the same result, no CA installed.
 
    Found and fixed in T019 (`0dabcd3`): the first change to production was
    Ready in 5 s and kept serving staging's certificates. cert-manager

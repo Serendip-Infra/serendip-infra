@@ -153,3 +153,16 @@ Paste that whole address here: Signed in to https://lab.serendipinfra.com.
 10:42:53 PASS the public IPv6 address is left out of the records and listed apart ((['192.0.2.22', '192.0.2.53', '2001:db8::7a', '192.0.2.22', '192.0.2.53', '2001:db8::7a'], ['2001:db8::22']))
 10:42:53 PASS the check passes (the records name the Tailscale address) ([('name', 'Passed'), ('name', 'Passed'), ('name', 'Passed'), ('acmeDirectory', 'Passed'), ('caa', 'Passed'), ('dnsCredentials', 'Passed')])
 10:42:53 failures: none
+10:54:04 ==== stage clients
+10:54:04 wrote t019-production.txt - https://lab.serendipinfra.com/: this machine's own trust store
+10:54:04 PASS lab.serendipinfra.com verified with this machine's trust store, no CA installed
+10:54:04 wrote t019-production.txt - https://identity.lab.serendipinfra.com/: this machine's own trust store
+10:54:04 PASS identity.lab.serendipinfra.com verified with this machine's trust store, no CA installed
+10:54:04 PASS the console loads (https://lab.serendipinfra.com/), this machine's trust store (200)
+10:54:04 PASS sign-in answers (https://identity.lab.serendipinfra.com/oauth2/jwks), this machine's trust store (200)
+10:54:05 PASS the app loads at its https URL (200 https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http)
+10:54:06 wrote t019-production.txt - the same from the L480 (Ubuntu's CA bundle): status, verify result, URL
+10:54:06 PASS the L480's own curl verifies each name (result 0) (200 0 https://lab.serendipinfra.com/healthz
+200 0 https://identity.lab.serendipinfra.com/oauth2/jwks
+200 0 https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http)
+10:54:06 failures: none

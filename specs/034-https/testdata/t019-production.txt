@@ -810,3 +810,25 @@ serendip-selfsigned        <none>
 200 0 https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http
 
 
+# ---- https://lab.serendipinfra.com/: this machine's own trust store (2026-12-26 10:54:04)
+{
+ "sha256": "ea4d7e99e25bc5488221ee50cf8d9d0fbc72c911774f677d8a6c5296f198e306",
+ "cert": "subject=CN=lab.serendipinfra.com | issuer=CN=YE2,O=Let's Encrypt,C=US | notBefore=Dec 26 03:46:58 2026 GMT | notAfter=Mar 26 03:46:57 2027 GMT | DNS:lab.serendipinfra.com",
+ "tls": "TLSv1.3",
+ "verified": true
+}
+
+# ---- https://identity.lab.serendipinfra.com/: this machine's own trust store (2026-12-26 10:54:04)
+{
+ "sha256": "028d343d7edd51fa0561ca61732132cdbe3b84df9e22f79a907ed4072bdc7945",
+ "cert": "subject=CN=*.lab.serendipinfra.com | issuer=CN=YE2,O=Let's Encrypt,C=US | notBefore=Dec 26 03:45:39 2026 GMT | notAfter=Mar 26 03:45:38 2027 GMT | DNS:*.lab.serendipinfra.com",
+ "tls": "TLSv1.3",
+ "verified": true
+}
+
+# ---- the same from the L480 (Ubuntu's CA bundle): status, verify result, URL (2026-12-26 10:54:06)
+200 0 https://lab.serendipinfra.com/healthz
+200 0 https://identity.lab.serendipinfra.com/oauth2/jwks
+200 0 https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http
+
+
