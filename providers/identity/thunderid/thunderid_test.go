@@ -376,6 +376,50 @@ func TestEnsureAdminSecret_NotRecreatedForExistingInstall(t *testing.T) {
 	}
 }
 
+// routeFilter is an HTTPRoute rule's filter, as far as the route sets one.
+type routeFilter struct {
+	Type                   string `json:"type"`
+	ResponseHeaderModifier struct {
+		Set []struct{ Name, Value string } `json:"set"`
+	} `json:"responseHeaderModifier"`
+}
+
+// TestEnsureRoute_HSTSOverHTTPS: with an https issuer, sign-in's answers
+// carry HSTS (spec 034 plan decision 7), the same value as the console's,
+// without includeSubDomains, which would bind apps' names too.
+func TestEnsureRoute_HSTSOverHTTPS(t *testing.T) {
+	f, client := newFake(t)
+	ep := reconcile.GatewayEndpoint{Name: "serendip-external", Namespace: "kgateway-system", Host: "t034.test", Port: 443}
+	if err := EnsureRoute(t.Context(), client, ep, "https://identity.t034.test"); err != nil {
+		t.Fatal(err)
+	}
+	applied := f.applies[routePath]
+	if len(applied) != 1 {
+		t.Fatalf("applies to %s = %d, want 1", routePath, len(applied))
+	}
+	var spec struct {
+		Hostnames []string `json:"hostnames"`
+		Rules     []struct {
+			Filters []routeFilter `json:"filters"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal(applied[0].Spec, &spec); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(spec.Hostnames, []string{"identity.t034.test"}) {
+		t.Errorf("hostnames = %v", spec.Hostnames)
+	}
+	if len(spec.Rules) != 1 || len(spec.Rules[0].Filters) != 1 {
+		t.Fatalf("rules = %+v, want one rule with one filter", spec.Rules)
+	}
+	f0 := spec.Rules[0].Filters[0]
+	set := f0.ResponseHeaderModifier.Set
+	if f0.Type != "ResponseHeaderModifier" || len(set) != 1 ||
+		set[0].Name != "Strict-Transport-Security" || set[0].Value != "max-age=31536000" {
+		t.Errorf("filter = %+v, want Strict-Transport-Security: max-age=31536000 set", f0)
+	}
+}
+
 func TestEnsureRoute(t *testing.T) {
 	f, client := newFake(t)
 	ep := reconcile.GatewayEndpoint{Name: "serendip-external", Namespace: "kgateway-system", Host: "localhost", Port: 30080}
@@ -397,6 +441,7 @@ func TestEnsureRoute(t *testing.T) {
 				Name string `json:"name"`
 				Port int    `json:"port"`
 			} `json:"backendRefs"`
+			Filters []routeFilter `json:"filters"`
 		} `json:"rules"`
 	}
 	if err := json.Unmarshal(applied[0].Spec, &spec); err != nil {
@@ -411,6 +456,9 @@ func TestEnsureRoute(t *testing.T) {
 	if len(spec.Rules) != 1 || len(spec.Rules[0].BackendRefs) != 1 ||
 		spec.Rules[0].BackendRefs[0].Name != ServiceName || spec.Rules[0].BackendRefs[0].Port != ServicePort {
 		t.Fatalf("rules = %+v", spec.Rules)
+	}
+	if len(spec.Rules[0].Filters) != 0 {
+		t.Errorf("filters over plain http = %+v, want none (HSTS only over https)", spec.Rules[0].Filters)
 	}
 	var exact, prefixes []string
 	for _, m := range spec.Rules[0].Matches {

@@ -33,6 +33,11 @@ var routePrefixes = []string{"/.well-known", "/gate"}
 
 const routePath = "/apis/gateway.networking.k8s.io/v1/namespaces/" + Namespace + "/httproutes/" + RouteName
 
+// hsts is the Strict-Transport-Security sign-in sends over https: the
+// console's own (api.HSTS), without includeSubDomains or preload, which
+// would bind apps' names under the platform domain too.
+const hsts = "max-age=31536000"
+
 // EnsureRoute server-side-applies the HTTPRoute that attaches ThunderID's
 // login endpoints to the shared gateway ep under issuer's hostname. A
 // no-drift pass changes nothing; an older route's rules are replaced, since
@@ -49,13 +54,26 @@ func EnsureRoute(ctx context.Context, client *kubernetes.Client, ep reconcile.Ga
 	for _, p := range routePrefixes {
 		matches = append(matches, map[string]any{"path": map[string]string{"type": "PathPrefix", "value": p}})
 	}
+	rule := map[string]any{
+		"matches":     matches,
+		"backendRefs": []any{map[string]any{"name": ServiceName, "port": ServicePort}},
+	}
+	if u.Scheme == "https" {
+		// ThunderID sends no HSTS (VERSIONS.md), and the route is the
+		// identity provider's, so the header is added here (spec 034 plan
+		// decision 7): a browser that once reached sign-in over TLS
+		// refuses a click-through past a certificate warning there.
+		rule["filters"] = []any{map[string]any{
+			"type": "ResponseHeaderModifier",
+			"responseHeaderModifier": map[string]any{
+				"set": []any{map[string]string{"name": "Strict-Transport-Security", "value": hsts}},
+			},
+		}}
+	}
 	spec, err := json.Marshal(map[string]any{
 		"parentRefs": []any{map[string]string{"name": ep.Name, "namespace": ep.Namespace}},
 		"hostnames":  []string{u.Hostname()},
-		"rules": []any{map[string]any{
-			"matches":     matches,
-			"backendRefs": []any{map[string]any{"name": ServiceName, "port": ServicePort}},
-		}},
+		"rules":      []any{rule},
 	})
 	if err != nil {
 		return fmt.Errorf("thunderid: route: %w", err)

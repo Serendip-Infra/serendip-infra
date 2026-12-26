@@ -92,7 +92,8 @@ idle. The simulated-T470 figure is about 10.7 MiB and 0.2 mcores (spec 015 T008)
   and `jwt.issuer` stays empty, so `iss` follows too. `httpOnly: true`
   stays when Envoy terminates TLS. `helm upgrade` restarts the pod itself.
 - authorize redirects to `https://<host>:443/gate/signin`: the default
-  port is written out. ThunderID sends no `Strict-Transport-Security`.
+  port is written out. ThunderID sends no `Strict-Transport-Security`:
+  the route `serendip-identity` adds it over https (spec 034 T021).
 - **The `CONSOLE` client's redirect URI stays `<publicUrl at
   install>/console`**: a later `publicUrl`, with the pod restarted, left it
   unchanged (bootstrap files are pre-install hooks, imported once, see

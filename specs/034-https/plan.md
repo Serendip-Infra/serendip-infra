@@ -359,7 +359,8 @@ method on the gateway interface in `core/reconcile/gateway.go`):
   from serendipd's TLS listener (T011). Identity's route belongs to the
   identity provider, so `identity.D` gets HSTS from a
   ResponseHeaderModifier on that route when it moves to `https` (T012).
-  Apps get none, as planned.
+  Apps get none, as planned. (T012 left it out; T021 added it, found
+  while writing `gateway.md`: `testdata/t021-hsts.txt`.)
 - **Each switch rolls the Envoy proxy** (Service ports): a few seconds of
   503s (RP-317).
 
