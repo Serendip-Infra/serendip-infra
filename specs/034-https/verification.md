@@ -1,12 +1,13 @@
 # Verification: Spec 034, HTTPS
 
-Status after T019's run on the L480: criteria 3, 4, 6, 7, 8, 11, 12, 13, 15
-and 16 are **PASS** on kind (T018), 14 passed in T017, and 1 (a new install
-through the wizard, on the L480 reinstalled from scratch), 2 (on Let's
-Encrypt staging and production), 5, 10, 17's address-name half and 18 are
-**PASS** on the L480 (T019). T020 (Google Cloud: 9, 17's more-than-one-Node
-half) follows. Six findings were fixed in T018 (under criteria 2, 8, 12, 15 and
-16) and three in T019 (under criteria 2 and 17, and "T019's findings").
+Status after T020's run on Google Cloud: **every criterion is PASS**.
+Criteria 3, 4, 6, 7, 8, 11, 12, 13, 15 and 16 on kind (T018), 14 in T017, 1
+(a new install through the wizard, on the L480 reinstalled from scratch), 2
+(on Let's Encrypt staging and production), 5, 10, 17's address-name half and
+18 on the L480 (T019), and 9 and 17's more-than-one-Node half on Google Cloud
+VMs (T020). Six findings were fixed in T018 (under criteria 2, 8, 12, 15 and
+16), three in T019 (under criteria 2 and 17, and "T019's findings") and one
+in T020 (the console's wording, under criterion 17). T022's reviews follow.
 
 The live runs so far were on:
 
@@ -50,6 +51,17 @@ The live runs so far were on:
   for criterion 1, the L480 was reinstalled from scratch and set up through
   the wizard (`t019-reinstall.sh`, `t019-install.txt`, `t019-wizard.txt`).
 
+- **Google Cloud** (T020): four VMs in the trial project (zone
+  asia-southeast1-b, the default network, Ubuntu 24.04.5, curl 8.5.0,
+  OpenSSL 3.0.13), reached over IAP (`t020-vms.sh`, `t020-tunnel.sh`):
+  `t034-p` (e2-standard-2, 7.7 GiB) the primary, installed by `install.sh`
+  from `preview-20261226-e8c6c42` (built from this branch, code as T019's
+  `7cb8224`; served on its own loopback at the base URL baked in) and set up
+  through the CLI; `t034-n2` and `t034-n3` (e2-medium) joined as workers;
+  `t034-n4` (e2-small) only met the impostor. K3s v1.36.4+k3s1 with Cilium
+  1.20.5, as `install.sh` installs it. All four were deleted after
+  (`t020-vms-gone.txt`: no instance, disk or address left).
+
 The evidence files are in `testdata/`: `t018-live.py` and `t018-walk.mjs`
 wrote the `t018-*` files (`t018-live.txt` is the run's log; `t018-NN-*.png`
 are the console in both themes, `t018-text/` their text). Secrets (the
@@ -59,7 +71,12 @@ addresses are written as documentation addresses (192.0.2.x, 2001:db8::x).
 `192.168.56.1` is VirtualBox's default host-only address, the same on every
 machine with it. T019's files are `t019-*`, written by `t019-live.py` (the
 same rules; the ACME account's email is written `<email>` too), with the
-footprint in `profiles/edge-1/bench/results/2026-12-26-spec034-l480/`. Each
+footprint in `profiles/edge-1/bench/results/2026-12-26-spec034-l480/`.
+T020's are `t020-*`, written by `t020-live.py` by stage (`t020-live.txt` is
+the log) and `t020-walk.mjs` (`t020-NN-*.png`, `t020-text/`, `t020-walk.log`);
+the impostor is `t020-impostor.py`. The same rules, and the VMs' public
+addresses are written as documentation ones (198.51.100.x); their private
+`10.148.0.0/20` addresses, gone with the VMs, are left as they are. Each
 task's "Done as" in `tasks.md` has the detail.
 
 ## Criteria
@@ -313,7 +330,66 @@ task's "Done as" in `tasks.md` has the detail.
    `CertificateStatus.issuer`), and the console's certificates table shows
    it under "From".
 
-9. **The agent channel over TLS:** T020 (Google Cloud).
+9. **The agent channel over TLS: PASS** on Google Cloud (T020). The primary,
+   `t034-p`, was installed by `install.sh` (96 s, `t020-install.txt`) and set
+   up through the CLI with setup's recommended HTTPS choice: the address name
+   of its address, `10-148-0-10.sslip.io`, with Serendip's CA (the check
+   passed for the console's, sign-in's and an app's name; installed 172 s
+   after confirm, the setting Ready 55 s later; `t020-setup.txt`). The agent
+   channel was turned on as `operations.md` says (`SERENDIP_AGENT_ADDR=
+   10.148.0.10:8089`, `SERENDIP_AGENT_BINARIES`, a restart) and served TLS 31 s
+   later. From another VM its certificate names the address and verifies
+   against the internal CA alone, and plain HTTP serves no install script
+   (403; `t020-channel.txt`). The primary then joined itself through an
+   invitation, approved as the control plane: adopted, nothing installed
+   (`t020-adopt.txt`).
+   - **A new machine joins with the printed command** (`t034-n2`,
+     `t020-join.txt`). The pin in the command `serendip node invite create`
+     printed is the SHA-256 of the key n2 sees on the channel. Run as
+     printed, the command (3 s) said which CA it trusts by its SHA-256,
+     downloaded the agent through that CA alone, and asked to join. The
+     agent keeps `ca.pem`, whose SHA-256 is the one `GET
+     /v1/platform/https/ca` gives (`d96c7b93…`), and `https://10.148.0.10:8089`
+     (files 0600 in a 0700 folder). Approved as a worker, it was Joined 110 s
+     later, its first TLS use recorded, and `serendip node list` shows
+     `channel tls`.
+   - **A channel answering with another certificate is refused before
+     anything is downloaded or any code sent** (`t034-n4`, a fresh machine
+     that never joined; `t020-refusal.txt`). On n4 the channel's address was
+     redirected (iptables) to an impostor (`t020-impostor.py`) serving a
+     look-alike: the real certificate's empty subject, its issuer name
+     `CN=Serendip internal CA` and its critical IP SAN for the address, with
+     another key from another CA. Three tries with one invitation:
+     1. **The printed command:** curl exited 90, "SSL: public key does not
+        match pinned public key". The impostor saw the handshake complete
+        (curl's OpenSSL checks the pin right after it) and curl close without
+        one byte of HTTP. `sh` was handed nothing.
+     2. **The install script**, fetched through the real channel with the
+        command's pin, then run with the code against the impostor: its
+        download, trusting the script's CA alone, failed in the handshake
+        (unknown CA). "the download failed", nothing installed.
+     3. **`serendip-agent join`** with the script's CA and SHA-256, straight
+        at the address: "x509: certificate signed by unknown authority" in
+        the handshake (bad certificate), and no state kept.
+
+     No request reached the impostor in any try. The machine had no marker
+     (the file the impostor's script would have made), no agent, no state
+     and no unit afterwards, and the invitation was still Active and unused.
+     It was revoked after.
+   - **The code is sent only once the channel checks out** (`t034-n3`,
+     `t020-impostor.txt`): the same three tries, then the redirect removed
+     and **the same printed command** joined n3, since its invitation was
+     still unspent. Approved as a worker, it was Joined 121 s later, over
+     TLS. This first run has three FAIL lines that are the harness's, not
+     the product's. Its own look at what answered (`echo | openssl
+     s_client`) sent a newline, logged as the only request (07:15:05, before
+     the invitation existed). And its look-alike check also compared the
+     SAN's `critical` flag (the impostor's wasn't critical then) and missed a
+     lower-case fingerprint label. Hence the second run on n4, with the
+     harness's looks sending nothing and each try in its own section of the
+     impostor's log.
+   - No invitation code, setup code or password is in `serendipd`'s or the
+     agents' journals on the three machines (`leaks`).
 
 10. **Agents joined before move over: PASS** on the L480
     (`t019-agent.txt`). The L480's agent had joined over plain HTTP
@@ -432,9 +508,10 @@ task's "Done as" in `tasks.md` has the detail.
     `console` (authoritative, set from the credential; the CLI and MCP stay
     `cli (declared)`, `mcp (declared)`).
 
-17. **Honest reporting:** the address-name half **PASS** on the L480
-    (`t019-address.txt`); the more-than-one-Node half is T020's. Set through
-    the API to the address name `100-80-135-53.sslip.io` (the Tailscale
+17. **Honest reporting: PASS.** The address-name half on the L480
+    (`t019-address.txt`), the more-than-one-Node half on Google Cloud (below).
+
+    **The address name: PASS** on the L480. Set through the API to the address name `100-80-135-53.sslip.io` (the Tailscale
     address; written `192-0-2-53` in the files) with Serendip's CA, Ready in
     36 s: `PublicDNSName` says "… is an address name: it resolves through a
     public wildcard DNS service, and stops working if the address changes",
@@ -456,6 +533,35 @@ task's "Done as" in `tasks.md` has the detail.
     gateway's Service as `externalIPs` (RP-332: deprecated in Kubernetes 1.36,
     to replace before 1.40). Live: the Service lists the Tailscale address and
     `GatewayReady` says "it takes connections on … itself".
+
+    **More than one Node: PASS** on Google Cloud (T020, `t020-report.txt`,
+    `t020-01-domain-*.png`, `t020-02-nodes-*.png`). Through the run,
+    `SingleNodeEndpoints` was False (`OneNode`, "one Node runs") with no Node
+    joined and with the primary adopted, then True 16 s after n2 joined: "2
+    Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at
+    one machine's address: if it stops, so does HTTPS (no failover)". It said
+    the same with three Nodes after n3. The API and `serendip https show` say
+    it, and so does the console's Domain and certificates page, signed in at
+    `https://10-148-0-10.sslip.io/` through `https://identity.10-148-0-10.sslip.io`
+    by `t020-walk.mjs`. The walk ran through an SSH SOCKS proxy on `t034-p`,
+    so the names resolved as on the VMs' network, and its Chrome accepted only
+    the console's and the wildcard's keys. The page shows the address name's
+    notice beside it; its Nodes page shows the three machines, each on the TLS
+    channel.
+
+    Fixed after the walk: the notice's second sentence repeated the
+    condition's message ("Every name points at one machine: if it stops, the
+    platform's addresses stop answering, whatever the other machines do."). It
+    now says what goes through that machine: "The console, sign-in and every
+    app are reached through that machine alone, whatever the other machines
+    run." (`ui/src/screens/HTTPSSettings.tsx`, its test; the screenshots show
+    the build that ran.)
+
+    Seen on the way, logged rather than changed (RP-336): after `serendipd`'s
+    restart to turn the agent channel on, the setting read not Ready for
+    about a minute (07:09:14 to 07:10:13), while the gateway and application
+    platform capabilities re-checked the installed stack, as RP-036 describes
+    for apps. Nothing stopped serving.
 
 18. **Footprint: PASS**, recorded, with RP-335
     (`profiles/edge-1/bench/results/2026-12-26-spec034-l480/summary.md`).

@@ -1,0 +1,122 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+Platform
+Nodes
+
+Updated now
+
+The machines in the cluster. 3 machines. What each layer survives is below.
+
+Join requests
+
+No machine is asking to join. Create an invitation below and run its command on the new machine.
+
+Machines
+Name	Role	State	Health	New pods	Hardware	Agent channel	Last heard from
+t034-p.asia-southeast1-b.c.serendip-test-517008.internal Primary	Control plane	
+Joined	
+Healthy	Allowed	2 cores, 7.7 GiB memory	
+TLS	5 min. ago
+t034-n2.asia-southeast1-b.c.serendip-test-517008.internal	Worker	
+Joined	
+Healthy	Allowed	2 cores, 3.8 GiB memory	
+TLS	2 min. ago
+t034-n3.asia-southeast1-b.c.serendip-test-517008.internal	Worker	
+Joined	
+Healthy	Allowed	2 cores, 3.8 GiB memory	
+TLS	2 min. ago
+Same request through the API
+Availability
+Read again
+
+Read from the cluster now.
+
+Environments: 
+Single instance not every layer survives losing a machine: clusterControlPlane, serendipControlPlane, platformServices, storage
+
+Cluster control plane
+Single instance
+
+single member on t034-p.asia-southeast1-b.c.serendip-test-517008.internal, tolerates 0 failures Losing one machine can stop it.
+
+Serendip's control plane
+Single instance
+
+single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal Losing one machine can stop it.
+
+Platform services
+Single instance
+
+16 of 16 workloads single instance Losing one machine can stop it.
+
+application-platform (cert-manager/cert-manager): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+application-platform (cert-manager/cert-manager-cainjector): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+application-platform (cert-manager/cert-manager-webhook): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+application-platform (openchoreo-control-plane/cluster-gateway): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+application-platform (openchoreo-control-plane/controller-manager): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+application-platform (openchoreo-control-plane/event-forwarder): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+application-platform (openchoreo-control-plane/openchoreo-api): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+application-platform (openchoreo-data-plane/cluster-agent-dataplane): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+cluster (kube-system/cilium-operator): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+cluster (kube-system/coredns): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+cluster (kube-system/local-path-provisioner): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+cluster (kube-system/metrics-server): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+gateway (kgateway-system/kgateway): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+gateway (kgateway-system/serendip-external): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+identity (serendip-identity/thunderid-deployment): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+secrets, storage (serendip-system/openbao): single instance on t034-p.asia-southeast1-b.c.serendip-test-517008.internal
+Workloads
+Survives losing a machine
+
+can run on 3 nodes Survives losing 2 machines.
+
+Storage
+Single instance
+
+local, tied to one node Losing one machine can stop it.
+
+Serendip's own backup
+Never backed up: there's no platform backup policy
+
+Never backed up. Serendip's own backup
+
+Same request through the API
+Invitations
+Create invitation
+
+An invitation lets one machine ask to join. Its code works once, until it expires; the join still waits for your approval.
+
+Name	State	Expires	Note	Used by	
+Actions
+
+t020-p	
+Used	in 45 min.		t034-p.asia-southeast1-b.c.serendip-test-517008.internal	
+t020-n2	
+Used	in 46 min.		t034-n2.asia-southeast1-b.c.serendip-test-517008.internal	
+t020-n3	
+Used	in 50 min.		t034-n3.asia-southeast1-b.c.serendip-test-517008.internal	
+t020-n4	
+Revoked	in 57 min.			
+Same request through the API
+Topology plans
+
+Serendip proposes a plan when the machines could do better together, such as three control-plane members for high availability. Nothing changes until a person approves it.
+
+No plans proposed.
+
+Same request through the API

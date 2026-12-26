@@ -350,6 +350,7 @@ purpose), **Closed** (fixed).
 | RP-333 | An ACME directory change removes the old directory's Issuer while an issue against it may be in flight | Correctness | Watch | Spec 034 T019, 2026-12-26 |
 | RP-334 | The suggested records prefer any address that isn't public, even one no other machine reaches | Usability | Accepted | Spec 034 T019, 2026-12-26 |
 | RP-335 | HTTPS on costs about 11.6 MiB of idle memory on the L480 | Performance | Accepted | Spec 034 T019, 2026-12-26 |
+| RP-336 | Right after a restart, the HTTPS setting reads not Ready for about a minute | Honesty, noise | Accepted | Spec 034 T020, 2026-12-26 |
 
 ---
 
@@ -8076,3 +8077,28 @@ The text below is the T013 record.
   isn't attributed to HTTPS.
 - **Revisit:** on the T470 benchmark, or if cert-manager's memory grows with
   the number of Orders it keeps.
+
+## RP-336 — Right after a restart, the HTTPS setting reads not Ready for about a minute
+
+- **Kind:** honesty and noise. **Status:** Accepted, 2026-12-26 (spec 034
+  T020).
+- **What:** when `serendipd` starts, the HTTPS reconciler's first pass runs
+  before the capabilities it depends on have re-checked the installed stack.
+  So the setting's `Ready` goes False with the waiting step's reason ("the
+  gateway capability isn't ready: still being set up, or unavailable", then
+  the same for the application platform), and `serendipd` logs "https: not
+  ready" once per change, until they answer. On a Google Cloud VM
+  (e2-standard-2) it lasted 59 s, 07:09:14 to 07:10:13
+  (`specs/034-https/verification.md`, criterion 17). The gateway, the
+  console's TLS listener and sign-in kept serving throughout. The
+  certificates step stayed Ready (its condition's transition time is from
+  before the restart), and `certificateHealth` rules and the console's banner
+  read only the certificates' conditions, so neither reacts. The settings
+  page and `serendip https show` say not Ready meanwhile.
+- **Why accepted:** it's RP-036's case for the HTTPS setting: while the
+  capabilities can't be read, "can't confirm right now" is the honest state,
+  and it clears without anyone acting. RP-318 already keeps the gateway and
+  the DataPlane from being changed meanwhile, so nothing flaps.
+- **Revisit:** with RP-036: if people take the flicker for an outage, keep
+  the last observed steps with a "not re-checked since the restart" note
+  instead of going not Ready.

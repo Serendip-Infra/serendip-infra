@@ -1,0 +1,204 @@
+# ---- on t034-n3: the impostor's look-alike certificate made, the impostor started, 10.148.0.10:8089 redirected to it (iptables) (2026-12-26 12:45:05)
+-A OUTPUT -d 10.148.0.10/32 -p tcp -m tcp --dport 8089 -j REDIRECT --to-ports 18089
+
+# ---- the channel's certificate as t034-n3 saw it before the redirect, and what answers there now (2026-12-26 12:45:08)
+{
+ "real": "subject=\nissuer=CN=Serendip internal CA\nnotBefore=Dec 26 07:09:14 2026 GMT\nnotAfter=Mar 26 07:09:14 2027 GMT\nX509v3 Subject Alternative Name: critical\n    IP Address:10.148.0.10\nsha256 Fingerprint=3F:F9:8D:63:A1:EB:B9:C0:70:6F:42:13:FD:EB:29:B8:7A:72:0D:0C:BC:04:73:D0:33:A4:BF:A4:76:B6:AB:96",
+ "impostor": "subject=\nissuer=CN=Serendip internal CA\nnotBefore=Dec 26 07:15:00 2026 GMT\nnotAfter=Jan 25 07:15:00 2027 GMT\nX509v3 Subject Alternative Name: \n    IP Address:10.148.0.10\nsha256 Fingerprint=89:43:47:15:10:C5:77:0A:89:BE:3B:16:69:F1:F2:A1:10:5A:15:8A:A0:2C:C1:71:DE:8C:D6:71:26:FE:ED:E7"
+}
+
+# ---- t034-n3 before: no agent, no state, no unit (2026-12-26 12:45:11)
+ls: cannot access '/var/lib/serendip-agent': No such file or directory
+ls: cannot access '/usr/local/bin/serendip-agent': No such file or directory
+ls: cannot access '/etc/systemd/system/serendip-agent.service': No such file or directory
+
+# ---- serendip node invite create --name t020-n3 --role worker: the printed command (2026-12-26 12:45:12)
+Invitation t020-n3 (01a2b134-10db-79b9-9f99-20d1c252e1e0), usable once until 2026-12-26T08:15:09.147540501Z.
+Run this on the new machine (it's shown only now):
+
+  curl -fsSL --insecure --pinnedpubkey 'sha256//+6Fg682QfSaSQ+hS/Ikvf4ZRCVfP+KhxNDsOcf8J0Q4=' https://10.148.0.10:8089/agent/install.sh | sudo sh -s -- <secret>
+
+The machine then asks to join; approve it with: serendip node approve-join <node> --role ... --address ...
+
+# ---- 1. the printed command, run on t034-n3 as it is, with the impostor answering (2026-12-26 12:45:15)
+exit statuses: curl 90, sh 0
+curl: (90) SSL: public key does not match pinned public key
+
+# ---- 1. the impostor's log, the marker, the agent's files afterwards (2026-12-26 12:45:18)
+07:15:01 listening on 127.0.0.1:18089 with /home/ubuntu/t020/chain.pem
+07:15:05 #1 connection from 10.148.0.12 - first record: a TLS handshake record (ClientHello)
+07:15:05 #1 handshake completed (TLSv1.3); waiting up to 15 s for a request
+07:15:05 #1 REQUEST RECEIVED: b'\n' (1 bytes with headers; body not logged)
+07:15:12 #2 connection from 10.148.0.12 - first record: a TLS handshake record (ClientHello)
+07:15:12 #2 handshake completed (TLSv1.3); waiting up to 15 s for a request
+07:15:12 #2 NO REQUEST: the client sent no byte of HTTP and closed
+
+ls: cannot access '/tmp/t020-impostor-ran': No such file or directory
+ls: cannot access '/var/lib/serendip-agent': No such file or directory
+ls: cannot access '/usr/local/bin/serendip-agent': No such file or directory
+
+# ---- 2. the install script (from the real channel) run on t034-n3 with the code, the impostor answering (2026-12-26 12:45:27)
+serendip install: trusting the agent channel's CA (SHA-256 of its certificate d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f)
+serendip install: downloading serendip-agent (linux-amd64)
+install script ended with 1
+curl: (60) SSL certificate problem: self-signed certificate in certificate chain
+More details here: https://curl.se/docs/sslcerts.html
+
+curl failed to verify the legitimacy of the server and therefore could not
+establish a secure connection to it. To learn more about this situation and
+how to fix it, please visit the web page mentioned above.
+serendip install: the download failed
+
+# ---- 3. serendip-agent join with the script's CA, straight at the channel's address (the impostor answering) (2026-12-26 12:45:43)
+the script's CA: d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f, named d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f
+join ended with 1
+ls: cannot access '/home/ubuntu/t020/state': No such file or directory
+serendip-agent: join: client: POST /agent/join: Post "https://10.148.0.10:8089/agent/join": tls: failed to verify certificate: x509: certificate signed by unknown authority
+
+# ---- the impostor's whole log after the three tries, the marker, the agent's files (2026-12-26 12:45:46)
+07:15:01 listening on 127.0.0.1:18089 with /home/ubuntu/t020/chain.pem
+07:15:05 #1 connection from 10.148.0.12 - first record: a TLS handshake record (ClientHello)
+07:15:05 #1 handshake completed (TLSv1.3); waiting up to 15 s for a request
+07:15:05 #1 REQUEST RECEIVED: b'\n' (1 bytes with headers; body not logged)
+07:15:12 #2 connection from 10.148.0.12 - first record: a TLS handshake record (ClientHello)
+07:15:12 #2 handshake completed (TLSv1.3); waiting up to 15 s for a request
+07:15:12 #2 NO REQUEST: the client sent no byte of HTTP and closed
+
+---- 2. the install script run against the impostor
+07:15:24 #3 connection from 10.148.0.12 - first record: a TLS handshake record (ClientHello)
+07:15:24 #3 handshake NOT completed: the client ended it (SSLError: [SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1001)); no request can have been sent
+
+---- 3. the agent join against the impostor
+07:15:40 #4 connection from 10.148.0.12 - first record: a TLS handshake record (ClientHello)
+07:15:40 #4 handshake NOT completed: the client ended it (SSLError: [SSL: SSLV3_ALERT_BAD_CERTIFICATE] sslv3 alert bad certificate (_ssl.c:1001)); no request can have been sent
+
+ls: cannot access '/tmp/t020-impostor-ran': No such file or directory
+ls: cannot access '/var/lib/serendip-agent': No such file or directory
+ls: cannot access '/usr/local/bin/serendip-agent': No such file or directory
+
+# ---- serendipd's log lines about joins in the last 15 minutes (2026-12-26 12:45:49)
+2026/12/26 07:09:43 serendipd: agent channel listening on 10.148.0.10:8089 over TLS; plain HTTP only for joined agents' own node routes
+2026/12/26 07:10:15 api: node t034-p.asia-southeast1-b.c.serendip-test-517008.internal (01a2b12f-9748-76af-8852-a8686f1a5641) redeemed an invitation and waits for approval (request 01a2b12f-9742-7ad8-bcf0-18dbe15a011e)
+2026/12/26 07:10:16 serendipd: node t034-p.asia-southeast1-b.c.serendip-test-517008.internal (01a2b12f-9748-76af-8852-a8686f1a5641) asks to join as a control-plane member on 10.148.0.10; approval 01a2b12f-9a02-753e-ac5d-6e32ee941c1d waits for a person
+2026/12/26 07:10:58 serendipd: node t034-p.asia-southeast1-b.c.serendip-test-517008.internal (01a2b12f-9748-76af-8852-a8686f1a5641) joined as a control-plane member (t034-p.asia-southeast1-b.c.serendip-test-517008.internal)
+2026/12/26 07:11:26 api: node t034-n2.asia-southeast1-b.c.serendip-test-517008.internal (01a2b130-a937-70c8-bf2e-f9c5d52558ba) redeemed an invitation and waits for approval (request 01a2b130-a936-7499-aff1-0142e54f1391)
+2026/12/26 07:11:26 serendipd: node t034-n2.asia-southeast1-b.c.serendip-test-517008.internal (01a2b130-a937-70c8-bf2e-f9c5d52558ba) asks to join as a worker on 10.148.0.11; approval 01a2b130-aaf2-71d3-bb14-b7297986b50c waits for a person
+2026/12/26 07:13:19 serendipd: node t034-n2.asia-southeast1-b.c.serendip-test-517008.internal (01a2b130-a937-70c8-bf2e-f9c5d52558ba) joined as a worker (t034-n2.asia-southeast1-b.c.serendip-test-517008.internal)
+
+# ---- the same printed command again, the real channel answering (2026-12-26 12:45:57)
+serendip install: trusting the agent channel's CA (SHA-256 of its certificate d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f)
+serendip install: downloading serendip-agent (linux-amd64)
+serendip install: installed /usr/local/bin/serendip-agent (serendip-agent preview-20261226-e8c6c42)
+join: asked to join as t034-n3.asia-southeast1-b.c.serendip-test-517008.internal (Node 01a2b134-bbb4-79d0-a20b-c41c3e423b7e). A person approves or rejects the join in Serendip; `serendip-agent run` waits for it.
+serendip install: serendip-agent is running. Approve the join in Serendip; follow it here with: journalctl -u serendip-agent -f
+exit statuses: curl 0, sh 0
+Created symlink /etc/systemd/system/multi-user.target.wants/serendip-agent.service → /etc/systemd/system/serendip-agent.service.
+
+# ---- what the agent kept on t034-n3 (the credential file not read) (2026-12-26 12:45:59)
+total 20
+drwx------  2 root root 4096 Dec 26 07:15 .
+drwxr-xr-x 43 root root 4096 Dec 26 07:15 ..
+-rw-------  1 root root  587 Dec 26 07:15 ca.pem
+-rw-------  1 root root   50 Dec 26 07:15 credential
+-rw-------  1 root root  166 Dec 26 07:15 node.json
+
+d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f  -
+subject=CN=Serendip internal CA
+issuer=CN=Serendip internal CA
+node.json:
+{
+  "nodeId": "01a2b134-bbb4-79d0-a20b-c41c3e423b7e",
+  "name": "t034-n3.asia-southeast1-b.c.serendip-test-517008.internal",
+  "server": "https://10.148.0.10:8089"
+}
+
+active
+
+# ---- serendip node approve-join (t034-n3) --role worker --address <its address> (exit 0) (2026-12-26 12:46:00)
+{
+  "metadata": {
+    "id": "01a2b134-bbc0-713a-9240-e9f64a8566e3",
+    "name": "join Node/t034-n3.asia-southeast1-b.c.serendip-test-517008.internal",
+    "kind": "Approval",
+    "createdAt": "2026-12-26T07:15:52.896199107Z",
+    "updatedAt": "2026-12-26T07:15:57.261347116Z",
+    "resourceVersion": 2
+  },
+  "spec": {
+    "action": {
+      "verb": "join",
+      "target": {
+        "kind": "Node",
+        "id": "01a2b134-bbb4-79d0-a20b-c41c3e423b7e"
+      },
+      "role": "worker",
+      "address": "10.148.0.12"
+    },
+    "reason": "t034-n3.asia-southeast1-b.c.serendip-test-517008.internal asks to join as a worker on 10.148.0.12. Recommended: a control-plane member (with three machines, three control-plane members keep the cluster running when any one is lost; the plan converts the primary's datastore, joins this machine to the control plane and promotes a worker; choosing worker only keeps one member; joining as a worker only is offered now; the plan is offered for approval separately)"
+  },
+  "status": {
+    "conditions": [
+      {
+        "type": "Decided",
+        "status": "True",
+        "reason": "ApprovedByPerson",
+        "message": "decided by person:admin",
+        "lastTransitionTime": "2026-12-26T07:15:57.261013817Z"
+      }
+    ],
+    "phase": "Approved",
+    "requestedBy": {
+      "actor": "system:reconciler"
+    },
+    "requestedAt": "2026-12-26T07:15:52.890692761Z",
+    "requestDecision": "needsApproval: filed by the reconciler for node:t034-n3.asia-southeast1-b.c.serendip-test-517008.internal after it redeemed its invitation; every join waits for a person (spec 031 decision 2)",
+    "targetName": "t034-n3.asia-southeast1-b.c.serendip-test-517008.internal",
+    "blastRadius": [
+      {
+        "kind": "Node",
+        "id": "01a2b134-bbb4-79d0-a20b-c41c3e423b7e",
+        "name": "t034-n3.asia-southeast1-b.c.serendip-test-517008.internal"
+      }
+    ],
+    "preview": {
+      "consequence": "t034-n3.asia-southeast1-b.c.serendip-test-517008.internal joins as a worker: the control plane is unchanged",
+      "controlPlaneMembers": 1,
+      "faultTolerance": 0
+    },
+    "decision": {
+      "by": {
+        "actor": "person:admin",
+        "principal": {
+          "type": "person",
+          "id": "01900000-0000-7000-8000-000000000030"
+        },
+        "subject": "01900000-0000-7000-8000-000000000030"
+      },
+      "at": "2026-12-26T07:15:57.261013817Z",
+      "evidence": "allow: Owner (01a2b124-d9c2-737e-9b71-7500b990f59b) at /"
+    }
+  }
+}
+
+Approved approval 01a2b134-bbc0-713a-9240-e9f64a8566e3, which the server had filed for this.
+
+# ---- the Node, 121 s after the approval (2026-12-26 12:48:01)
+{
+ "id": "01a2b134-bbb4-79d0-a20b-c41c3e423b7e",
+ "name": "t034-n3.asia-southeast1-b.c.serendip-test-517008.internal",
+ "phase": "Joined",
+ "role": "worker",
+ "primary": null,
+ "agentTlsSince": "2026-12-26T07:15:52.883947412Z",
+ "lastHeartbeat": "2026-12-26T07:17:53.779227679Z"
+}
+
+# ---- SingleNodeEndpoints with three Nodes (2026-12-26 12:48:22)
+{
+ "type": "SingleNodeEndpoints",
+ "status": "True",
+ "reason": "OneMachine",
+ "message": "3 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover)",
+ "lastTransitionTime": "2026-12-26T07:13:44.249966341Z"
+}
+

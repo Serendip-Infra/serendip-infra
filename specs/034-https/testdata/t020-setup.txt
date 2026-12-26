@@ -1,0 +1,382 @@
+# ---- serendip setup options: the HTTPS choices (the rest left out) (2026-12-26 12:29:19)
+{
+ "combinations": {
+  "addressName": [
+   "internalCA"
+  ],
+  "localhost": [
+   ""
+  ],
+  "ownDomain": [
+   "internalCA",
+   "acme",
+   "imported"
+  ]
+ },
+ "dnsProviders": [
+  {
+   "name": "cloudflare",
+   "title": "Cloudflare",
+   "tested": true,
+   "fields": [
+    {
+     "name": "apiToken",
+     "secret": true,
+     "required": true,
+     "description": "An API token with Zone - DNS - Edit and Zone - Zone - Read on the zone that holds the domain, and no other zone"
+    }
+   ]
+  },
+  {
+   "name": "route53",
+   "title": "Amazon Route 53",
+   "tested": false,
+   "fields": [
+    {
+     "name": "region",
+     "description": "The AWS region, such as us-east-1"
+    },
+    {
+     "name": "hostedZoneID",
+     "description": "The hosted zone's ID; found from the domain when empty"
+    },
+    {
+     "name": "role",
+     "description": "An IAM role's ARN to assume, if the keys are for another account"
+    },
+    {
+     "name": "accessKeyID",
+     "secret": true,
+     "required": true,
+     "description": "An access key ID allowed to change records in the hosted zone"
+    },
+    {
+     "name": "secretAccessKey",
+     "secret": true,
+     "required": true,
+     "description": "The access key's secret"
+    }
+   ]
+  },
+  {
+   "name": "cloudDNS",
+   "title": "Google Cloud DNS",
+   "tested": false,
+   "fields": [
+    {
+     "name": "project",
+     "required": true,
+     "description": "The Google Cloud project that holds the zone"
+    },
+    {
+     "name": "hostedZoneName",
+     "description": "The managed zone's name; found from the domain when empty"
+    },
+    {
+     "name": "serviceAccountKey",
+     "secret": true,
+     "required": true,
+     "description": "A service account's JSON key with the DNS Administrator role"
+    }
+   ]
+  },
+  {
+   "name": "azureDNS",
+   "title": "Azure DNS",
+   "tested": false,
+   "fields": [
+    {
+     "name": "subscriptionID",
+     "required": true,
+     "description": "The subscription that holds the zone"
+    },
+    {
+     "name": "resourceGroupName",
+     "required": true,
+     "description": "The zone's resource group"
+    },
+    {
+     "name": "tenantID",
+     "required": true,
+     "description": "The service principal's tenant"
+    },
+    {
+     "name": "clientID",
+     "required": true,
+     "description": "The service principal's application (client) ID"
+    },
+    {
+     "name": "hostedZoneName",
+     "description": "The zone's name; found from the domain when empty"
+    },
+    {
+     "name": "environment",
+     "description": "AzurePublicCloud (the default), AzureChinaCloud, AzureGermanCloud or AzureUSGovernmentCloud"
+    },
+    {
+     "name": "clientSecret",
+     "secret": true,
+     "required": true,
+     "description": "The service principal's client secret, with DNS Zone Contributor on the zone"
+    }
+   ]
+  },
+  {
+   "name": "digitalocean",
+   "title": "DigitalOcean",
+   "tested": false,
+   "fields": [
+    {
+     "name": "token",
+     "secret": true,
+     "required": true,
+     "description": "A personal access token with write access to the domain"
+    }
+   ]
+  },
+  {
+   "name": "akamai",
+   "title": "Akamai Edge DNS",
+   "tested": false,
+   "fields": [
+    {
+     "name": "serviceConsumerDomain",
+     "required": true,
+     "description": "The API client's host, such as akab-\u2026.luna.akamaiapis.net"
+    },
+    {
+     "name": "clientToken",
+     "secret": true,
+     "required": true,
+     "description": "The API client's client token"
+    },
+    {
+     "name": "clientSecret",
+     "secret": true,
+     "required": true,
+     "description": "The API client's client secret"
+    },
+    {
+     "name": "accessToken",
+     "secret": true,
+     "required": true,
+     "description": "The API client's access token"
+    }
+   ]
+  },
+  {
+   "name": "rfc2136",
+   "title": "RFC 2136 (BIND and other DNS servers)",
+   "tested": true,
+   "fields": [
+    {
+     "name": "nameserver",
+     "required": true,
+     "description": "The primary DNS server's address and port, such as 192.0.2.53:53"
+    },
+    {
+     "name": "tsigKeyName",
+     "description": "The TSIG key's name, when updates are signed"
+    },
+    {
+     "name": "tsigAlgorithm",
+     "description": "The TSIG algorithm, such as HMACSHA256"
+    },
+    {
+     "name": "protocol",
+     "description": "TCP or UDP (the default)"
+    },
+    {
+     "name": "tsigSecret",
+     "secret": true,
+     "with": "tsigKeyName",
+     "description": "The TSIG key's secret, base64, as in the server's key file"
+    }
+   ]
+  },
+  {
+   "name": "acmeDNS",
+   "title": "ACME-DNS",
+   "tested": false,
+   "fields": [
+    {
+     "name": "host",
+     "required": true,
+     "description": "The ACME-DNS server's URL"
+    },
+    {
+     "name": "account",
+     "secret": true,
+     "required": true,
+     "description": "The JSON with the accounts registered for the domain"
+    }
+   ]
+  }
+ ],
+ "acmeDirectories": [
+  {
+   "name": "Let's Encrypt",
+   "url": "https://acme-v02.api.letsencrypt.org/directory"
+  },
+  {
+   "name": "Let's Encrypt (staging)",
+   "url": "https://acme-staging-v02.api.letsencrypt.org/directory",
+   "staging": true
+  }
+ ],
+ "addresses": [
+  "10.148.0.10"
+ ],
+ "addressesFrom": "thisMachine",
+ "addressNames": [
+  "10-148-0-10.sslip.io"
+ ],
+ "recommended": {
+  "domainSource": "addressName",
+  "domain": "10-148-0-10.sslip.io",
+  "certificateSource": "internalCA"
+ },
+ "recommendedWithDomain": {
+  "domainSource": "ownDomain",
+  "certificateSource": "acme",
+  "acme": {
+   "directory": "https://acme-v02.api.letsencrypt.org/directory",
+   "dns": {
+    "provider": ""
+   }
+  }
+ }
+}
+
+# ---- serendip setup https check --file https.json (exit 0) (2026-12-26 12:29:19)
+{
+  "domain": "10-148-0-10.sslip.io",
+  "ok": true,
+  "nodeAddresses": [
+    "10.148.0.10"
+  ],
+  "checks": [
+    {
+      "name": "name",
+      "target": "10-148-0-10.sslip.io",
+      "result": "Passed",
+      "message": "10-148-0-10.sslip.io (the console) resolves to 10.148.0.10, the primary Node.",
+      "addresses": [
+        "10.148.0.10"
+      ]
+    },
+    {
+      "name": "name",
+      "target": "identity.10-148-0-10.sslip.io",
+      "result": "Passed",
+      "message": "identity.10-148-0-10.sslip.io (sign-in) resolves to 10.148.0.10, the primary Node.",
+      "addresses": [
+        "10.148.0.10"
+      ]
+    },
+    {
+      "name": "name",
+      "target": "serendip-check-95fa82d5.10-148-0-10.sslip.io",
+      "result": "Passed",
+      "message": "serendip-check-95fa82d5.10-148-0-10.sslip.io (an app's name (*.10-148-0-10.sslip.io)) resolves to 10.148.0.10, the primary Node.",
+      "addresses": [
+        "10.148.0.10"
+      ]
+    }
+  ],
+  "addressesFrom": "thisMachine"
+}
+
+# ---- serendip setup review (the draft: default providers, no packages, admin, the recommended HTTPS) (2026-12-26 12:29:19)
+{
+ "ok": true,
+ "choices": {
+  "profile": "edge-1",
+  "providers": {
+   "application-platform": "openchoreo",
+   "compute": "k3s",
+   "gateway": "kgateway",
+   "identity": "thunderid",
+   "networking": "cilium",
+   "secrets": "openbao",
+   "storage": "local-path"
+  },
+  "adminUsername": "admin",
+  "https": {
+   "domainSource": "addressName",
+   "domain": "10-148-0-10.sslip.io",
+   "certificateSource": "internalCA"
+  }
+ },
+ "password": "chosen",
+ "fit": {
+  "estimate": true,
+  "allocatableMiB": 7934,
+  "platformMiB": 1981,
+  "packagesMiB": 0,
+  "appsMiB": 5953,
+  "headroomMiB": 1024,
+  "fits": true
+ },
+ "failures": []
+}
+
+# ---- serendip setup confirm (exit 0) (2026-12-26 12:29:19)
+Setup confirmed: the install is installing.
+
+Follow the install with: serendip setup progress. When it's ready, sign in (serendip login) and run serendip setup finish.
+
+# ---- the HTTPS setting once Ready (55 s after the install was) (2026-12-26 12:33:20)
+{
+ "generation": 1,
+ "spec": {
+  "domainSource": "addressName",
+  "domain": "10-148-0-10.sslip.io",
+  "certificateSource": "internalCA"
+ },
+ "conditions": {
+  "Ready": "True Ready: https://10-148-0-10.sslip.io/ is served",
+  "CertificatesReady": "True Applied: the certificates for 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io are issued",
+  "ConsoleListening": "True Applied: the console listens over TLS for 10-148-0-10.sslip.io",
+  "GatewayReady": "True Applied: the gateway serves https on 443 and redirects 80; it takes connections on 10.148.0.10 itself",
+  "AppsReady": "True Applied: apps are served over https under 10-148-0-10.sslip.io",
+  "IdentityReady": "True Applied: sign-in is at https://identity.10-148-0-10.sslip.io",
+  "SingleNodeEndpoints": "False OneNode: one Node runs",
+  "PublicDNSName": "True AddressName: 10-148-0-10.sslip.io is an address name: it resolves through a public wildcard DNS service, and stops working if the address changes"
+ },
+ "gatewayAddresses": [
+  "10.148.0.10"
+ ]
+}
+
+# ---- serendip setup finish (exit 0) (2026-12-26 12:33:21)
+{
+  "state": "done",
+  "version": "preview-20261226-e8c6c42",
+  "record": {
+    "choices": {
+      "profile": "edge-1",
+      "providers": {
+        "application-platform": "openchoreo",
+        "compute": "k3s",
+        "gateway": "kgateway",
+        "identity": "thunderid",
+        "networking": "cilium",
+        "secrets": "openbao",
+        "storage": "local-path"
+      },
+      "adminUsername": "admin",
+      "https": {
+        "domainSource": "addressName",
+        "domain": "10-148-0-10.sslip.io",
+        "certificateSource": "internalCA"
+      }
+    },
+    "confirmedAt": "2026-12-26T06:59:16.756603793Z",
+    "confirmedBy": "setup",
+    "installedAt": "2026-12-26T07:02:06.839004784Z",
+    "finishedAt": "2026-12-26T07:03:17.898399407Z",
+    "finishedBy": "person:admin"
+  }
+}
+

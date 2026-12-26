@@ -153,7 +153,7 @@ describe("Settings › Domain and certificates", () => {
     expect(within(row("Sign-in")).getByText("In progress")).toBeTruthy();
     expect(within(row("Sign-in")).getByText(/Everyone signs in again/)).toBeTruthy();
     // An informational condition that holds is said; one that doesn't isn't.
-    expect(screen.getByText(/Every name points at one machine/)).toBeTruthy();
+    expect(screen.getByText(/The console, sign-in and every app are reached through that machine alone/)).toBeTruthy();
     expect(screen.queryByText(/sslip.io's public DNS answers/)).toBeNull();
     // The certificates, the expiring one first in trouble.
     // (Their own request: under a loaded test run it can answer after the setting's.)

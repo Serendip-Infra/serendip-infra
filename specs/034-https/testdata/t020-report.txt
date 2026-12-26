@@ -1,0 +1,497 @@
+# ---- GET /v1/platform/https: the spec and conditions (2026-12-26 12:53:28)
+{
+ "spec": {
+  "domainSource": "addressName",
+  "domain": "10-148-0-10.sslip.io",
+  "certificateSource": "internalCA"
+ },
+ "conditions": {
+  "Ready": "True Ready: https://10-148-0-10.sslip.io/ is served",
+  "CertificatesReady": "True Applied: the certificates for 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io are issued",
+  "ConsoleListening": "True Applied: the console listens over TLS for 10-148-0-10.sslip.io",
+  "GatewayReady": "True Applied: the gateway serves https on 443 and redirects 80; it takes connections on 10.148.0.10 itself",
+  "AppsReady": "True Applied: apps are served over https under 10-148-0-10.sslip.io",
+  "IdentityReady": "True Applied: sign-in is at https://identity.10-148-0-10.sslip.io",
+  "SingleNodeEndpoints": "True OneMachine: 3 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover)",
+  "PublicDNSName": "True AddressName: 10-148-0-10.sslip.io is an address name: it resolves through a public wildcard DNS service, and stops working if the address changes"
+ }
+}
+
+# ---- serendip https show (exit 0) (2026-12-26 12:53:29)
+{
+  "spec": {
+    "domainSource": "addressName",
+    "domain": "10-148-0-10.sslip.io",
+    "certificateSource": "internalCA"
+  },
+  "generation": 1,
+  "updatedBy": "setup",
+  "updatedAt": "2026-12-26T06:59:16.757274531Z",
+  "status": {
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "reason": "Ready",
+        "message": "https://10-148-0-10.sslip.io/ is served",
+        "lastTransitionTime": "2026-12-26T07:10:13.910029367Z"
+      },
+      {
+        "type": "CertificatesReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "the certificates for 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io are issued",
+        "lastTransitionTime": "2026-12-26T07:01:16.771014003Z"
+      },
+      {
+        "type": "ConsoleListening",
+        "status": "True",
+        "reason": "Applied",
+        "message": "the console listens over TLS for 10-148-0-10.sslip.io",
+        "lastTransitionTime": "2026-12-26T07:01:16.771014003Z"
+      },
+      {
+        "type": "GatewayReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "the gateway serves https on 443 and redirects 80; it takes connections on 10.148.0.10 itself",
+        "lastTransitionTime": "2026-12-26T07:09:30.569411641Z"
+      },
+      {
+        "type": "AppsReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "apps are served over https under 10-148-0-10.sslip.io",
+        "lastTransitionTime": "2026-12-26T07:10:13.910029367Z"
+      },
+      {
+        "type": "IdentityReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "sign-in is at https://identity.10-148-0-10.sslip.io",
+        "lastTransitionTime": "2026-12-26T07:10:13.910029367Z"
+      },
+      {
+        "type": "SingleNodeEndpoints",
+        "status": "True",
+        "reason": "OneMachine",
+        "message": "3 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover)",
+        "lastTransitionTime": "2026-12-26T07:13:44.249966341Z"
+      },
+      {
+        "type": "PublicDNSName",
+        "status": "True",
+        "reason": "AddressName",
+        "message": "10-148-0-10.sslip.io is an address name: it resolves through a public wildcard DNS service, and stops working if the address changes",
+        "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+      }
+    ],
+    "observedGeneration": 1,
+    "certificates": [
+      {
+        "name": "serendip-wildcard",
+        "dnsNames": [
+          "*.10-148-0-10.sslip.io"
+        ],
+        "source": "internalCA",
+        "sha256": "d123d5dfdfd1587e7a1eb0330ac1eb4a9c7e1688a8d812743495d32d1b74324f",
+        "issuer": "CN=Serendip internal CA",
+        "notBefore": "2026-12-26T07:00:47Z",
+        "notAfter": "2027-03-26T07:00:47Z",
+        "renewalTime": "2027-02-24T07:00:47Z",
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "Served",
+            "message": "served",
+            "lastTransitionTime": "2026-12-26T07:01:16.771014003Z"
+          },
+          {
+            "type": "Renewing",
+            "status": "False",
+            "reason": "NotIssuing",
+            "message": "not issuing",
+            "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+          },
+          {
+            "type": "RenewalFailed",
+            "status": "False",
+            "reason": "NotFailing",
+            "message": "no failure",
+            "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+          },
+          {
+            "type": "Expired",
+            "status": "False",
+            "reason": "InDate",
+            "message": "in date",
+            "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+          },
+          {
+            "type": "Expiring",
+            "status": "False",
+            "reason": "InDate",
+            "message": "not near its end",
+            "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+          }
+        ]
+      },
+      {
+        "name": "serendip-console",
+        "dnsNames": [
+          "10-148-0-10.sslip.io"
+        ],
+        "source": "internalCA",
+        "sha256": "65df8af57b652adbd8029b57b7ecb3dc9063456e409b3102e78812b99062ed6e",
+        "issuer": "CN=Serendip internal CA",
+        "notBefore": "2026-12-26T07:00:47Z",
+        "notAfter": "2027-03-26T07:00:47Z",
+        "renewalTime": "2027-02-24T07:00:47Z",
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "Served",
+            "message": "served",
+            "lastTransitionTime": "2026-12-26T07:01:16.771014003Z"
+          },
+          {
+            "type": "Renewing",
+            "status": "False",
+            "reason": "NotIssuing",
+            "message": "not issuing",
+            "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+          },
+          {
+            "type": "RenewalFailed",
+            "status": "False",
+            "reason": "NotFailing",
+            "message": "no failure",
+            "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+          },
+          {
+            "type": "Expired",
+            "status": "False",
+            "reason": "InDate",
+            "message": "in date",
+            "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+          },
+          {
+            "type": "Expiring",
+            "status": "False",
+            "reason": "InDate",
+            "message": "not near its end",
+            "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+          }
+        ]
+      },
+      {
+        "name": "serendip-agent-channel",
+        "ipAddresses": [
+          "10.148.0.10"
+        ],
+        "source": "internalCA",
+        "sha256": "3ff98d63a1ebb9c0706f4213fdeb29b87a720d0cbc0473d033a4bfa476b6ab96",
+        "issuer": "CN=Serendip internal CA",
+        "notBefore": "2026-12-26T07:09:14Z",
+        "notAfter": "2027-03-26T07:09:14Z",
+        "renewalTime": "2027-02-24T07:09:14Z",
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "Served",
+            "message": "served",
+            "lastTransitionTime": "2026-12-26T07:09:16.5998691Z"
+          },
+          {
+            "type": "Renewing",
+            "status": "False",
+            "reason": "NotIssuing",
+            "message": "not issuing",
+            "lastTransitionTime": "2026-12-26T07:09:16.5998691Z"
+          },
+          {
+            "type": "RenewalFailed",
+            "status": "False",
+            "reason": "NotFailing",
+            "message": "no failure",
+            "lastTransitionTime": "2026-12-26T07:09:13.899550012Z"
+          },
+          {
+            "type": "Expired",
+            "status": "False",
+            "reason": "InDate",
+            "message": "in date",
+            "lastTransitionTime": "2026-12-26T07:09:13.899550012Z"
+          },
+          {
+            "type": "Expiring",
+            "status": "False",
+            "reason": "InDate",
+            "message": "not near its end",
+            "lastTransitionTime": "2026-12-26T07:09:13.899550012Z"
+          }
+        ]
+      }
+    ],
+    "issuer": "https://identity.10-148-0-10.sslip.io",
+    "gatewayAddresses": [
+      "10.148.0.10"
+    ],
+    "gatewayDomain": "10-148-0-10.sslip.io"
+  },
+  "options": {
+    "combinations": {
+      "addressName": [
+        "internalCA"
+      ],
+      "localhost": [
+        ""
+      ],
+      "ownDomain": [
+        "internalCA",
+        "acme",
+        "imported"
+      ]
+    },
+    "dnsProviders": [
+      {
+        "name": "cloudflare",
+        "title": "Cloudflare",
+        "tested": true,
+        "fields": [
+          {
+            "name": "apiToken",
+            "secret": true,
+            "required": true,
+            "description": "An API token with Zone - DNS - Edit and Zone - Zone - Read on the zone that holds the domain, and no other zone"
+          }
+        ]
+      },
+      {
+        "name": "route53",
+        "title": "Amazon Route 53",
+        "tested": false,
+        "fields": [
+          {
+            "name": "region",
+            "description": "The AWS region, such as us-east-1"
+          },
+          {
+            "name": "hostedZoneID",
+            "description": "The hosted zone's ID; found from the domain when empty"
+          },
+          {
+            "name": "role",
+            "description": "An IAM role's ARN to assume, if the keys are for another account"
+          },
+          {
+            "name": "accessKeyID",
+            "secret": true,
+            "required": true,
+            "description": "An access key ID allowed to change records in the hosted zone"
+          },
+          {
+            "name": "secretAccessKey",
+            "secret": true,
+            "required": true,
+            "description": "The access key's secret"
+          }
+        ]
+      },
+      {
+        "name": "cloudDNS",
+        "title": "Google Cloud DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "project",
+            "required": true,
+            "description": "The Google Cloud project that holds the zone"
+          },
+          {
+            "name": "hostedZoneName",
+            "description": "The managed zone's name; found from the domain when empty"
+          },
+          {
+            "name": "serviceAccountKey",
+            "secret": true,
+            "required": true,
+            "description": "A service account's JSON key with the DNS Administrator role"
+          }
+        ]
+      },
+      {
+        "name": "azureDNS",
+        "title": "Azure DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "subscriptionID",
+            "required": true,
+            "description": "The subscription that holds the zone"
+          },
+          {
+            "name": "resourceGroupName",
+            "required": true,
+            "description": "The zone's resource group"
+          },
+          {
+            "name": "tenantID",
+            "required": true,
+            "description": "The service principal's tenant"
+          },
+          {
+            "name": "clientID",
+            "required": true,
+            "description": "The service principal's application (client) ID"
+          },
+          {
+            "name": "hostedZoneName",
+            "description": "The zone's name; found from the domain when empty"
+          },
+          {
+            "name": "environment",
+            "description": "AzurePublicCloud (the default), AzureChinaCloud, AzureGermanCloud or AzureUSGovernmentCloud"
+          },
+          {
+            "name": "clientSecret",
+            "secret": true,
+            "required": true,
+            "description": "The service principal's client secret, with DNS Zone Contributor on the zone"
+          }
+        ]
+      },
+      {
+        "name": "digitalocean",
+        "title": "DigitalOcean",
+        "tested": false,
+        "fields": [
+          {
+            "name": "token",
+            "secret": true,
+            "required": true,
+            "description": "A personal access token with write access to the domain"
+          }
+        ]
+      },
+      {
+        "name": "akamai",
+        "title": "Akamai Edge DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "serviceConsumerDomain",
+            "required": true,
+            "description": "The API client's host, such as akab-….luna.akamaiapis.net"
+          },
+          {
+            "name": "clientToken",
+            "secret": true,
+            "required": true,
+            "description": "The API client's client token"
+          },
+          {
+            "name": "clientSecret",
+            "secret": true,
+            "required": true,
+            "description": "The API client's client secret"
+          },
+          {
+            "name": "accessToken",
+            "secret": true,
+            "required": true,
+            "description": "The API client's access token"
+          }
+        ]
+      },
+      {
+        "name": "rfc2136",
+        "title": "RFC 2136 (BIND and other DNS servers)",
+        "tested": true,
+        "fields": [
+          {
+            "name": "nameserver",
+            "required": true,
+            "description": "The primary DNS server's address and port, such as 192.0.2.53:53"
+          },
+          {
+            "name": "tsigKeyName",
+            "description": "The TSIG key's name, when updates are signed"
+          },
+          {
+            "name": "tsigAlgorithm",
+            "description": "The TSIG algorithm, such as HMACSHA256"
+          },
+          {
+            "name": "protocol",
+            "description": "TCP or UDP (the default)"
+          },
+          {
+            "name": "tsigSecret",
+            "secret": true,
+            "with": "tsigKeyName",
+            "description": "The TSIG key's secret, base64, as in the server's key file"
+          }
+        ]
+      },
+      {
+        "name": "acmeDNS",
+        "title": "ACME-DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "host",
+            "required": true,
+            "description": "The ACME-DNS server's URL"
+          },
+          {
+            "name": "account",
+            "secret": true,
+            "required": true,
+            "description": "The JSON with the accounts registered for the domain"
+          }
+        ]
+      }
+    ],
+    "acmeDirectories": [
+      {
+        "name": "Let's Encrypt",
+        "url": "https://acme-v02.api.letsencrypt.org/directory"
+      },
+      {
+        "name": "Let's Encrypt (staging)",
+        "url": "https://acme-staging-v02.api.letsencrypt.org/directory",
+        "staging": true
+      }
+    ],
+    "addresses": [
+      "10.148.0.10"
+    ],
+    "addressesFrom": "primaryNode",
+    "addressNames": [
+      "10-148-0-10.sslip.io"
+    ]
+  }
+}
+
+# ---- serendip node list (2026-12-26 12:53:29)
+ID                                    NAME                                                       STATUS
+01a2b12f-9748-76af-8852-a8686f1a5641  t034-p.asia-southeast1-b.c.serendip-test-517008.internal   Joined, channel tls
+01a2b130-a937-70c8-bf2e-f9c5d52558ba  t034-n2.asia-southeast1-b.c.serendip-test-517008.internal  Joined, channel tls
+01a2b134-bbb4-79d0-a20b-c41c3e423b7e  t034-n3.asia-southeast1-b.c.serendip-test-517008.internal  Joined, channel tls
+
+# ---- kubectl get nodes -o wide (on t034-p) (2026-12-26 12:53:32)
+NAME                                                        STATUS   ROLES           AGE     VERSION        INTERNAL-IP   EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION           CONTAINER-RUNTIME
+t034-n2.asia-southeast1-b.c.serendip-test-517008.internal   Ready    <none>          10m     v1.36.4+k3s1   10.148.0.11   <none>        Ubuntu 24.04.5 LTS   7.0.0-1022-gcp (amd64)   containerd://2.3.4-k3s1.36
+t034-n3.asia-southeast1-b.c.serendip-test-517008.internal   Ready    <none>          6m24s   v1.36.4+k3s1   10.148.0.12   <none>        Ubuntu 24.04.5 LTS   7.0.0-1022-gcp (amd64)   containerd://2.3.4-k3s1.36
+t034-p.asia-southeast1-b.c.serendip-test-517008.internal    Ready    control-plane   26m     v1.36.4+k3s1   10.148.0.10   <none>        Ubuntu 24.04.5 LTS   7.0.0-1022-gcp (amd64)   containerd://2.3.4-k3s1.36
+
+# ---- the keys the console walk accepts (SHA-256 of each key, base64): the console's, the wildcard's (sign-in) (2026-12-26 12:55:23)
+[
+ "GaRoNMkmNbxU9ryqRt7PkculPmHucX76aWBMNPFlkPE=",
+ "IIgIGd3CU+dnxKxt8if7KYsRMLhz01GxH0TyLb50/lE="
+]
+

@@ -1370,6 +1370,57 @@ in `~/old-serendip-2026-12-26-t034-reinstall`, the agent's state in
 - **Files:** `verification.md`, `testdata/t020-*`.
 - **Verify:** criteria 9 and 17 PASS with evidence; no VM left running.
 
+**Done as** (2026-12-26). Criteria 9 and 17's more-than-one-Node half are
+PASS in `verification.md`; the VMs are gone (`testdata/t020-vms-gone.txt`: no
+instance, disk or address in the project).
+
+- **The bed:** four VMs in the trial project (asia-southeast1-b, Ubuntu
+  24.04.5, over IAP): `t020-vms.sh`, `t020-tunnel.sh`, SSH through
+  `D:\t034\t020\ssh_config`. `t034-p` was installed by `install.sh` from
+  `preview-20261226-e8c6c42`, built from this branch's HEAD in the release
+  worktree (`D:\t033\wt`, now at `e8c6c42`) with `--base-url
+  http://127.0.0.1:8099` and served on the VM's loopback. Set up through the
+  release's Windows CLI with the setup code (`setup options`, `https check`,
+  `review`, `confirm` with setup's recommended HTTPS choice, then `finish`
+  signed in); the agent channel turned on as `operations.md` says.
+- **Harness:** `t020-live.py` by stage (`serve install setup setup-after
+  channel adopt join impostor refusal report walk leaks`, log
+  `t020-live.txt`), `t020-impostor.py` (the impostor, on the VM being
+  tested), `t020-walk.mjs` (the console, through `ssh -D` on `t034-p`, its
+  Chrome accepting only the console's and the wildcard's keys with
+  `--ignore-certificate-errors-spki-list`: no blanket
+  `--ignore-certificate-errors`). Sign-in for the API is ThunderID's flow
+  through an SSH forward to its Service, as in T019. Work files and test
+  values are in `D:\t034\t020\work`.
+- **Times:** install.sh 96 s; installed 172 s after confirm; the setting
+  Ready 55 s later; the channel serving 31 s after the restart; the primary
+  adopted in 37 s; n2 and n3 Joined 110 s and 121 s after their approvals;
+  `SingleNodeEndpoints` True 16 s after n2 joined (the setting resyncs every
+  30 s).
+- **The impostor ran twice.** First on n3, which then joined with the same
+  command. Three of that run's checks failed on the harness itself (its own
+  `echo | openssl s_client` look sent a newline, logged as a request; its
+  look-alike check compared the SAN's `critical` flag and missed a
+  lower-case label). So it ran again on a fourth VM, `t034-n4` (e2-small,
+  never joined), with the looks sending nothing (`</dev/null`), the SAN
+  critical like the real one, each try in its own section of the impostor's
+  log: every check passed (`t020-refusal.txt`). The invitation was revoked
+  after.
+- **Harness bugs fixed on the way (not the product's):** scp read a
+  one-letter host (`p:`) as a Windows drive (now `ubuntu@p:`); a script sent
+  to bash through Python's text-mode stdin arrived with CRLF line endings
+  (now bytes), which stopped the first `channel` try at its first line with
+  nothing changed; an unprivileged glob couldn't list the agent's 0700
+  folder (the `kept` check reads `node.json` with sudo, re-run as its own
+  stage).
+- **Fixed:** the console's one-machine notice repeated the condition's
+  message in its second sentence; it now says the console, sign-in and every
+  app are reached through that machine alone
+  (`ui/src/screens/HTTPSSettings.tsx`, `https.test.tsx`: 20 tests pass,
+  typecheck clean).
+- **Logged:** RP-336, the setting not Ready for about a minute after a
+  restart while the capabilities re-check (RP-036's case).
+
 ## T021: Docs [A]
 
 - **Do:** `gateway.md`, `identity.md`, `operations.md` (turning HTTPS on,

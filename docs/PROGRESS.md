@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-26 (spec 034: T001–T019 done; next T020 on Google Cloud)
+Last updated: 2026-12-26 (spec 034: T001–T020 done, every criterion PASS; next T021, docs)
 
 ## Current phase
 
@@ -125,8 +125,23 @@ PASS (evidence `testdata/t019-*`, `t019-live.py` by stage; "Done as" in
 `externalIPs`, replace before Kubernetes 1.40), `0dabcd3` (RP-333),
 `2e8fff9` (RP-334); footprint RP-335. Criterion 1 reinstalled the L480
 from scratch (the user's choice; see "L480 state" below).
-**Next: T020** (Google Cloud: criteria 9 and 17's more-than-one-Node half;
-GCP is `D:\t032\env.sh`, IAP tunnels), then T021 (docs), T022 (reviews,
+T020 (2026-12-26, #640): Google Cloud. Criteria 9 and 17's
+more-than-one-Node half PASS, so **every criterion is PASS** in
+`verification.md` (evidence `testdata/t020-*`; `t020-live.py` by stage,
+`t020-impostor.py`, `t020-walk.mjs`, `t020-vms.sh`, `t020-tunnel.sh`). A
+primary installed by `install.sh` from `preview-20261226-e8c6c42` (built in
+`D:\t033\wt`, now at `e8c6c42`; assets in its `dist/`), set up through the
+CLI on the address name with the internal CA; n2 joined with the printed
+command; an impostor with a look-alike certificate was refused by curl's pin,
+the script's CA and the agent's CA with no request sent and the invitation
+unspent (rerun clean on a fourth VM after harness bugs), then n3 joined with
+the same command; `SingleNodeEndpoints` through API, CLI and console. Fixed:
+the console's one-machine notice repeated its message. Logged: RP-336 (not
+Ready for a minute after a restart). All four VMs deleted (no instance, disk
+or address left).
+**Next: T021** (docs: `gateway.md`, `identity.md`, `operations.md`,
+`secrets.md`, `deployment-profiles.md`, `capability-model.md`; the plan's RP
+entries; RP-170/179 closed, RP-175/208/294 updated), then T022 (reviews,
 close).
 **Open from T019:** the L480's admin password reached the chat through the
 editor selection (the old install's too, now gone). It was the T019
@@ -152,7 +167,7 @@ with the internal CA (T015's "Done as", for T016 and T021).
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#638 (T001–T018) are
+- **Task issues** #621–#642 are linked to #75; #621–#640 (T001–T020) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.

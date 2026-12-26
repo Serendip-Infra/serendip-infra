@@ -1,0 +1,97 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+Settings
+Notifications
+AI
+Secrets
+Domain and certificates
+Domain and certificates
+Serving
+Console
+https://10-148-0-10.sslip.io/
+Sign-in and apps
+https://identity.10-148-0-10.sslip.io/, https://<app>.10-148-0-10.sslip.io/
+Domain
+An address name
+Certificates
+Serendip's internal CA
+Changed
+26 min. ago by setup
+Steps
+Step	State	Detail
+Certificates	
+Ready	the certificates for 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io are issued
+The console over TLS	
+Ready	the console listens over TLS for 10-148-0-10.sslip.io
+The gateway	
+Ready	the gateway serves https on 443 and redirects 80; it takes connections on 10.148.0.10 itself
+Apps	
+Ready	apps are served over https under 10-148-0-10.sslip.io
+Sign-in	
+Ready	sign-in is at https://identity.10-148-0-10.sslip.io
+
+3 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover). Every name points at one machine: if it stops, the platform's addresses stop answering, whatever the other machines do.
+
+10-148-0-10.sslip.io is an address name: it resolves through a public wildcard DNS service, and stops working if the address changes. sslip.io's public DNS answers this name: if it's unreachable, or the machine's address changes, the names stop working. A domain of your own avoids both.
+
+Every condition
+Change
+Change the domain or certificates
+Certificates
+
+What the platform serves, as last observed: renewed automatically, except an uploaded one.
+
+Certificate	For	From	Valid until	Renews	State
+serendip-wildcard	*.10-148-0-10.sslip.io	Serendip's internal CA CN=Serendip internal CA	3/26/2027 (in 90 days)	2/24/2027 (in 60 days)	
+Served
+serendip-console	10-148-0-10.sslip.io	Serendip's internal CA CN=Serendip internal CA	3/26/2027 (in 90 days)	2/24/2027 (in 60 days)	
+Served
+serendip-agent-channel	10.148.0.10	Serendip's internal CA CN=Serendip internal CA	3/26/2027 (in 90 days)	2/24/2027 (in 60 days)	
+Served
+serendip-wildcard: conditions and fingerprint
+serendip-console: conditions and fingerprint
+serendip-agent-channel: conditions and fingerprint
+Same request through the API
+Uploaded certificate
+Upload a certificate
+
+None. Upload one to use your own certificate for the domain.
+
+Trust the internal CA
+
+Browsers, phones and the CLI trust the platform's addresses once they trust this CA. Before you trust it, compare its SHA-256 fingerprint with the one your system shows for the file: it's the same on every page that offers it, and in serendip https ca on the node.
+
+SHA-256 fingerprint
+d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f
+Download the CA (.cer)
+Download as PEM (.crt, for Linux)
+Copy fingerprint
+
+The .cer file is the certificate itself (DER), so its file hash is the fingerprint above.
+
+The CLI, on any machine, trusts it by the fingerprint at sign-in:
+
+serendip login --server https://10-148-0-10.sslip.io --ca-sha256 d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f
+Copy command
+Windows (Edge, Chrome)
+macOS (Safari, Chrome)
+Linux (the system and Chrome)
+Firefox (every system)
+Android
+iPhone and iPad
+Same request through the API

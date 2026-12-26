@@ -223,7 +223,7 @@ function Summary({ v, now }: { v: HTTPSView; now: Date }) {
                 <p>
                   {c.message ? `${c.message}. ` : ""}
                   {t === "SingleNodeEndpoints"
-                    ? "Every name points at one machine: if it stops, the platform's addresses stop answering, whatever the other machines do."
+                    ? "The console, sign-in and every app are reached through that machine alone, whatever the other machines run."
                     : "sslip.io's public DNS answers this name: if it's unreachable, or the machine's address changes, the names stop working. A domain of your own avoids both."}
                 </p>
               </Notice>
