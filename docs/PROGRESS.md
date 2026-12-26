@@ -237,7 +237,13 @@ with the internal CA (T015's "Done as", for T016 and T021).
 `serendipinfra.com` (Cloudflare); the L480's records will be `lab` and
 `*.lab` to its Tailscale address `100.80.135.53` (plan "Network safety":
 nothing inbound, 2FA, a zone-scoped token, a CAA record). The user makes the
-records and the token at T019, never pasted into a chat. The console moves
+records and the token at T019, never pasted into a chat. **The records are
+made** (2026-12-26, checked on Cloudflare's and Google's public resolvers):
+`lab` and `*.lab` A to the L480's Tailscale address (DNS only), CAA `0 issue
+"letsencrypt.org"` on the apex, and H4's no-mail records (`v=spf1 -all`,
+`_dmarc` `v=DMARC1; p=reject`, null MX). The token (Zone:DNS:Edit and
+Zone:Zone:Read on `serendipinfra.com` only) is in a file on the desktop,
+entered through the console at T019. The console moves
 to the bare domain (`https://lab.serendipinfra.com/`), passed through to
 `serendipd`; sign-in and apps sit under the wildcard.
 
