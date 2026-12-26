@@ -54,10 +54,10 @@ merge commit). `specs/034-https/verification.md` has every criterion and
   `docker start serendip-t018-control-plane` and start the dev `serendipd`
   with `scripts/dev-up.ps1` (stopped since 2026-12-26 for the L480's
   wizard; its store is at migration 0016, a copy in
-  `~\.serendip-t018\before-0016`). Change the L480's admin password (it
-  reached a chat in T019; it needs ThunderID *and* the Secret
-  `serendip-identity/serendip-identity-admin` together, hardening S12, so
-  do both by hand or wait for spec 039). The L480 runs T019's build
+  `~\.serendip-t018\before-0016`). The L480's admin password (it reached a
+  chat in T019) waits for spec 039's supported change, hardening S12
+  (decided 2026-12-26: ThunderID's console isn't reachable on an HTTPS
+  install, and the risk is LAN and Tailscale only). The L480 runs T019's build
   (`7cb8224`), without T021's HSTS fix or T022's fixes: give it the
   merged build when convenient.
 - **Next spec: 035, Hardening and console gaps (#76)**, then 039 (pre-GA
