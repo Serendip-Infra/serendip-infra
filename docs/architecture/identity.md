@@ -217,7 +217,9 @@ The install:
   restart still verifies.
 - **Issuer**: `http://identity.<SERENDIP_GATEWAY_HOST>:<gateway NodePort>`,
   by default `http://identity.localhost:30080`; override with
-  `SERENDIP_IDENTITY_ISSUER`.
+  `SERENDIP_IDENTITY_ISSUER`. With HTTPS on, `https://identity.<D>`
+  ("HTTPS", under "The console's address at the identity provider"); with
+  the override set, the issuer never moves.
   - It must equal what tokens carry, so changing it (including the
     gateway NodePort) invalidates tokens issued under the old one.
   - `serendipd` fetches keys through the Kubernetes Service proxy, so the
@@ -306,8 +308,9 @@ administrator's password.
 
 - **No authorization (as of spec 015).** Since spec 017, what a person
   can do depends on their role assignments; see `authorization.md`.
-- **Plain HTTP.** Fine for a browser on `localhost`; anywhere else needs
-  TLS first (a later spec). Browsers won't do OIDC over plain HTTP on other
+- **Plain HTTP until a domain is chosen.** Fine for a browser on
+  `localhost`; other machines sign in at `https://identity.<D>` once HTTPS
+  is on (spec 034, below). Browsers won't do OIDC over plain HTTP on other
   hosts anyway.
 - **No revocation before expiry for bearer tokens.** They're verified
   offline, so a token stays valid until it expires (1 h by default). The
@@ -328,7 +331,11 @@ Detail and evidence: `specs/016-ui-mvp/`.
 
 - **Only an opaque session ID**, in the cookie `serendip_session`
   (`HttpOnly`, `SameSite=Strict`, `Path=/`, host-only; `Secure` once the
-  public URL is https).
+  public URL is https). Over the console's TLS listener (`https://<D>`,
+  spec 034) the session and pre-login cookies are `__Host-serendip_session`
+  and `__Host-serendip_login`: `Secure`, `Path=/`, no `Domain`, so no other
+  name under `D` (an app) can set them, and a cookie planted under the plain
+  name is never read there (RP-307).
 - **Tokens stay in `serendipd`'s memory.** The access, refresh and ID
   tokens never reach page JavaScript, browser storage, URLs or logs, so
   an XSS or a compromised npm package has no token to steal.
@@ -359,8 +366,12 @@ Login routes are rate limited per client address. Errors go to
   audit rows look the same whichever way a person came in.
 - **CSRF protection.** Every cookie request must carry
   `X-Serendip-Csrf: 1`. Anything that changes state must also send an
-  `Origin` exactly equal to the public URL. No CORS headers are ever sent.
-  A request carrying both a bearer token and the cookie is refused.
+  `Origin` exactly equal to the listener's own origin: the public URL on
+  the plain listener, `https://<D>` on the TLS one. No CORS headers are
+  ever sent. A request carrying both a bearer token and the cookie is
+  refused. Apps under `*.D` are the same site as the console, so these
+  checks, not `SameSite`, are what keep an app's page from acting as a
+  signed-in person (RP-307).
 - **`GET /v1/session`** says who the caller is and when the session ends.
   It never returns a credential.
 
@@ -423,6 +434,28 @@ cookie would then cross a network in clear.
   removed, so a domain given up leaves no redirect behind; the install's
   URIs and loopback's stay. Tokens under the old issuer are refused from
   then on, so people sign in once (RP-306).
+  - **The switch runs in the background** (`providers/identity/thunderid/
+    https.go`): the step answers `Switching` with its phase, and a failure
+    is `SwitchFailed`, tried again after a minute. On the kind bed it took
+    7 to 8 s; ThunderID restarts once (the chart's upgrade), which fails a
+    platform backup copying at that moment (RP-324). It edits the clients
+    as the first administrator (RP-323).
+  - **The route** moves to `identity.<D>` on the gateway's `https`
+    listener; `http://identity.<D>` gets the gateway's redirect. ThunderID
+    sends no HSTS, so the route adds `Strict-Transport-Security:
+    max-age=31536000` (a ResponseHeaderModifier, only over https; added in
+    T021, `testdata/t021-hsts.txt`).
+  - **Two relying parties:** the plain console's, and the TLS listener's
+    (`Console.TLSLogin`: callback `https://<D>/auth/callback`,
+    post-logout `https://<D>/`), picked by the connection as the cookies
+    are. A refresh uses either.
+  - **At start,** an https `publicUrl` already in the release is kept
+    with its domain, so a restart neither restarts ThunderID nor signs
+    anyone out.
+  - **The CLI** signs in at `https://<D>`; with the internal CA it trusts
+    the root by its fingerprint (`cli-and-mcp.md`, RP-326). On the node,
+    `serendip login --server http://127.0.0.1:8088` can't verify the
+    https issuer and refuses: use an API key there (RP-327).
 
 ### Limits
 

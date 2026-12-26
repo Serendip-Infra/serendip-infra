@@ -143,6 +143,211 @@ only (`setup_get`): setup carries a password and the recovery kit.
   from `<store>.setup-code`. A restore through the wizard then needs a
   person to start `serendipd` again after it exits with 75 (RP-299).
 
+## HTTPS (spec 034, ADR 0034)
+
+Every install starts on plain HTTP at `localhost`, and an upgrade never
+changes that. Choosing a domain `D` serves everything on 443: the console
+and API at `https://D`, sign-in at `https://identity.D`, apps at
+`https://<env>-<org>.D/<component>-<port>`. Port 80 only redirects. The
+node's own `http://127.0.0.1:8088` stays, for recovery. Design:
+`gateway.md` and `identity.md` ("HTTPS"), ADR 0034, spec 034's plan.
+
+**Nothing inbound.** The records point at a private or Tailscale address,
+which the internet can't connect to, and ACME through DNS needs only
+outbound calls. Forward no router port and open no tunnel: reaching the
+platform from the internet waits for spec 035's hardening.
+
+### Choosing a domain and certificates
+
+- **The domain:**
+  - **An address name**, `<a-b-c-d>.sslip.io` for one of the primary
+    Node's addresses (LAN or Tailscale): nothing to buy, no records to make,
+    the internal CA only. It depends on sslip.io's public DNS and changes
+    with the address (RP-308), so give the machine a fixed address (a DHCP
+    reservation).
+  - **Your own domain**: any name you control. You make the records below.
+  - **`localhost`**: back to plain HTTP.
+- **The certificates:**
+  - **Serendip's internal CA**: works at once; each browser and device
+    trusts it once (below), the CLI by its fingerprint.
+  - **A public CA by ACME**, such as Let's Encrypt, with your own domain:
+    cert-manager proves the name with DNS-01 records it writes through your
+    DNS provider's API with a token. Cloudflare is tested; cert-manager's
+    other built-in solvers are offered as "supported, not tested here". Try
+    Let's Encrypt's staging directory first: its certificates aren't
+    trusted, but its limits are loose. A change of directory issues every
+    certificate again.
+  - **Your own certificate**: a key pair covering `D` and `*.D`, valid at
+    least 7 more days. Serendip doesn't renew it, and says so 21 days before
+    it ends.
+- **Where:** the wizard's "Domain and certificates" page; afterwards
+  Settings › Domain and certificates; `serendip https show`, `check` and
+  `set --file setting.json`; `PUT /v1/platform/https`. Changing it takes an
+  Owner or Contributor at `/` (`authorization.md`, "HTTPS and
+  certificates").
+- **Check first.** `serendip https check --file setting.json` (`POST
+  /v1/platform/https/check`, which the console runs before saving) changes
+  nothing: it looks up `D`, `identity.D` and an app's name and compares them
+  with the primary Node's addresses, fetches the ACME directory, tries the
+  DNS token, reads `D`'s CAA records and checks an uploaded certificate.
+  Each finding names its likely cause.
+- **What a change does:** it's applied in the background. The setting's
+  conditions follow each step (`CertificatesReady`, `GatewayReady`,
+  `AppsReady`, `IdentityReady`, `ConsoleListening`, then `Ready`).
+  - Every app and the gateway's proxy restart once: a few seconds of 503s
+    (RP-317).
+  - Sign-in moves, so everyone signs in once more (RP-306).
+  - The answer lists what clients must update (`clientUpdates`): browsers'
+    address and the CA to trust, the CLI's `serendip login` line (with
+    `--ca-sha256` on the internal CA), AI assistants, apps' URLs. Agents
+    need nothing.
+  - On the kind bed an app answered at its new address 29 s after a
+    domain change, the setting Ready with it.
+- **Two informational conditions:** `PublicDNSName` (an address name,
+  RP-308) and `SingleNodeEndpoints` (more than one Node, but the names
+  point at one: no failover, RP-309). Both show on the console's page.
+- **Cost:** about 11.6 MiB of idle memory on the L480 (RP-335).
+
+### The DNS records (your own domain)
+
+- **`D` and `*.D`**, A (or AAAA) records to one address of the primary
+  Node, the one the check and the form suggest (they prefer addresses that
+  aren't public, RP-334). With Cloudflare, "DNS only", not proxied. The
+  gateway takes connections on the addresses the records name (RP-332).
+- **CAA** on the domain allowing only your CA, such as `0 issue
+  "letsencrypt.org"`. The check warns when there's none, and when it
+  doesn't allow the chosen CA.
+- **If the domain sends no mail:** `TXT "v=spf1 -all"` on it, `_dmarc`
+  `TXT "v=DMARC1; p=reject"`, and a null MX (`MX 0 .`), so nobody can send
+  mail as it.
+- **The DNS account is the trust anchor:** whoever controls it can get
+  certificates for `D` (RP-310). Turn on two-factor sign-in there. Give
+  Serendip a token limited to editing DNS in this one zone (Cloudflare:
+  Zone:DNS:Edit and Zone:Zone:Read), entered through the console or from a
+  file, never pasted into a chat or a command line. It's kept as a Secret in
+  `serendip-system` (RP-301) and answered as `"<set>"`.
+- **What becomes public:** the names and the address in DNS, and with ACME
+  `D` and `*.D` in certificate transparency logs. The wildcard keeps each
+  app's name out of them.
+
+### DNS-rebinding protection
+
+Some routers and resolvers drop answers to public names that resolve to
+private addresses, to stop DNS rebinding. Then `D` resolves everywhere but
+on your network, and the check says the name doesn't resolve, naming this
+as a likely cause. Allow the domain there rather than turning the
+protection off:
+- dnsmasq (OpenWrt and many home routers): `rebind-domain-ok=/D/`
+  (OpenWrt: `list rebind_domain 'D'` in `/etc/config/dhcp`);
+- Unbound (pfSense, OPNsense): `private-domain: "D"`;
+- other routers: look for "DNS rebind protection" and add `D` as an
+  exception.
+
+An address name (`sslip.io`) needs `sslip.io` allowed the same way.
+
+### Trusting the internal CA
+
+- **Get it** from Settings › Domain and certificates (DER `.cer` or PEM
+  `.crt`), `serendip https ca --out ca.crt`, or `GET /v1/platform/https/ca`
+  (no sign-in). Compare its SHA-256 with the one the console shows, or
+  with `serendip https ca --server http://127.0.0.1:8088` on the node.
+- **Windows** (Edge, Chrome): open the `.cer`, Install Certificate ›
+  Current User › Trusted Root Certification Authorities; restart the
+  browser. `certutil -hashfile ca.cer SHA256` prints the fingerprint.
+  Windows' own curl also needs `--ssl-no-revoke`: the CA publishes no
+  revocation list.
+- **macOS:** open the `.cer` (Keychain Access, login keychain), then
+  Trust › Always Trust. `shasum -a 256 ca.cer`.
+- **Linux:** Debian and Ubuntu, `sudo cp ca.crt
+  /usr/local/share/ca-certificates/ && sudo update-ca-certificates`;
+  Fedora and RHEL, `sudo trust anchor ca.crt`. Chrome: Settings › Privacy
+  and security › Security › Manage certificates, as an authority for
+  websites.
+- **Firefox** (every system) keeps its own list: Settings › Privacy &
+  Security › Certificates › View Certificates › Authorities › Import, and
+  tick "Trust this CA to identify websites".
+- **Android:** Settings › Security › Encryption & credentials › Install a
+  certificate › CA certificate (the path differs between makers). Chrome
+  trusts it then; other apps only if they choose to.
+- **iPhone and iPad:** download it in Safari, install the profile under
+  Settings › General › VPN & Device Management, then turn on full trust
+  under General › About › Certificate Trust Settings.
+- **The CLI** doesn't use the machine's store: `serendip login --server
+  https://D` shows the root's SHA-256 once and keeps it for `D` and the
+  names under it; `--ca-sha256` gives it in a script, `--reset-trust`
+  forgets it (`cli-and-mcp.md`, RP-326). Nothing turns verification off.
+- **Agents** need nothing: the install script carried the CA.
+
+The console's page has the same steps for each system. Trusting the CA
+trusts it for every name, so install it only on devices you manage (RP-208:
+its key is a Secret in `serendip-system`).
+
+### Certificates and renewal
+
+- **`serendip certificates list`** (`GET /v1/platform/certificates`, the
+  console's table) shows each served certificate: the console's
+  (`serendip-console`, `D`), the wildcard (`serendip-wildcard`, `*.D`), the
+  agent channel's (always the internal CA), or the uploaded one, with its
+  issuer, dates and conditions: `Ready`, `Renewing`, `RenewalFailed`
+  (issuing for 10 minutes with a challenge failing), `Expiring` (21 days
+  left and not renewing) and `Expired`.
+- **Renewal** is cert-manager's, for the internal CA and ACME; `serendipd`
+  reads the console's key pair again every 30 s (RP-322). A DNS token that
+  stops working leaves a renewal issuing, then `RenewalFailed`; fixed
+  credentials take effect at cert-manager's next retry (RP-330).
+- **Alerts:** the `certificateHealth` rule ("Alerts", above) and a banner in
+  the console when a certificate is failing, expiring or expired.
+- **Your own certificate** is replaced with `serendip certificates import`
+  (or the console) before it ends. Removing it takes an Approval and is a
+  person's only, and is refused while it's the source.
+- **Backup:** the certificates' Secrets (the internal CA, the ACME account,
+  the DNS token, an upload) go into Serendip's own backup, so a restore
+  serves the same names with the same CA ("Serendip's own backup"; RP-328).
+
+### Recovering over loopback
+
+When a certificate is broken (expired, the wrong name) or `D` stops
+resolving, `https://D` fails but the node's own listener doesn't:
+`http://127.0.0.1:8088` keeps serving the API and the console, and other
+machines can't reach it.
+
+1. On the node, or through `ssh -L 8088:127.0.0.1:8088 <node>`, open
+   `http://localhost:8088`. A session or token you already hold works
+   there.
+2. Sign-in itself is at `https://identity.D`, so with the wildcard broken a
+   browser can't sign in. Use an API key instead: add
+   `SERENDIP_API_KEYS=<a long random key>:recovery` to
+   `/etc/serendip/serendipd.env` and `sudo systemctl restart serendipd`
+   (a key that never had a role assignment becomes Owner at `/`).
+3. Put the setting back on a source that works, such as the internal CA
+   (`{"domainSource": "ownDomain", "domain": "D", "certificateSource":
+   "internalCA"}`) or plain HTTP (`{"domainSource": "localhost"}`):
+   `SERENDIP_API_KEY=<key> serendip --server http://127.0.0.1:8088 https
+   set --file setting.json`.
+4. Take the key's line out of the file and restart again: the key loses
+   its assignment at the next start.
+
+### The agent channel
+
+The channel is TLS from the internal CA whatever the HTTPS setting, and
+agents that joined before spec 034 move to it by themselves: "Nodes",
+"Turning on the agent channel", below.
+
+### Where to use it
+
+- **API:** `GET`, `PUT /v1/platform/https`, `POST
+  /v1/platform/https/check`, `GET /v1/platform/https/ca` (public), `GET
+  /v1/platform/certificates`, `PUT` and `DELETE
+  /v1/platform/certificates/imported`; during setup, `POST
+  /v1/setup/https/check`.
+- **CLI and MCP:** `serendip https show|check|set|ca`, `serendip
+  certificates list|import|remove`; MCP `https_show`, `https_check`,
+  `https_set`, `certificates_list`, and `certificate_import` in `serendip
+  mcp` (`cli-and-mcp.md`, "HTTPS and certificates").
+- **Console:** the wizard's "Domain and certificates" page, Settings ›
+  Domain and certificates, the certificate banner, each Node's channel on
+  the Nodes screen.
+
 ## Incident lifecycle
 
 ```

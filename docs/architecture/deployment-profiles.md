@@ -27,6 +27,10 @@ OpenTelemetry, local-path storage, OpenChoreo, lightweight observability
 backend. K3s's bundled Traefik is off (spec 037; about 20–24 MiB at idle
 in `profiles/edge-1/bench/002-edge1-footprint.md`): external routes go
 through kgateway, and K3s's ServiceLB stays for LoadBalancer Services.
+With HTTPS on (spec 034), the gateway's LoadBalancer takes 80 and 443 and
+`serendipd` adds its console TLS listener (`:8443`, behind the gateway's
+passthrough), for about 11.6 MiB more at idle on the L480 (RP-335). The
+console's loopback HTTP stays.
 
 Explicitly **not** available: HA of any kind, distributed storage, VM
 infrastructure. The UI reports this honestly (constitution 6) — e.g. a
@@ -55,6 +59,12 @@ What it doesn't add yet (spec 031's Out):
   on another node (`storage.md`). PostgreSQL HA comes later.
 - So **no Environment is `ha`**: availability is reported per layer
   (below) and every Environment says `single-instance` with the reason.
+- **The platform's names point at the primary** (spec 034): `D` and `*.D`
+  are records to one of its addresses, so if it stops, the console,
+  sign-in and every app stop answering by name, whatever the other nodes
+  run. The HTTPS setting's `SingleNodeEndpoints` condition says so once a
+  second node runs (RP-309). Under ServiceLB every node answers on 80 and
+  443 too, not only the primary (RP-303); nothing names them.
 
 ### standard-5 — what it enables (partly built)
 
@@ -107,7 +117,8 @@ and a cluster can go back to one node. It stays on etcd then (Out 8).
 
 ```
 Owner (or Node Onboarding) creates an invitation → one-line command on the machine
-  → install script fetches serendip-agent from the primary (SHA-256 checked)
+  → curl checks the agent channel's key against the pin in the command (spec 034)
+  → install script fetches serendip-agent from the primary over TLS (SHA-256 checked)
   → agent redeems the code: a Node in Requested, a per-node credential
   → agent reports hardware, environment and preflight results
   → compatibility + recommended role (core/topology)
@@ -134,6 +145,12 @@ Owner (or Node Onboarding) creates an invitation → one-line command on the mac
   automatically.
 - **Address:** the person approving confirms the address the node joins
   on (the LAN address is recommended; nodes across a WAN are out).
+- **The channel is TLS** (spec 034), from the internal CA whatever the
+  HTTPS setting: the command pins the channel's key (RP-304), the script
+  carries the CA, and the agent trusts that CA alone. A channel with any
+  other certificate is refused before the code is sent (T020 on Google
+  Cloud). Agents that joined before move by themselves (RP-305;
+  `operations.md`, "Turning on the agent channel").
 
 ## Topology planner behavior
 
@@ -240,7 +257,8 @@ the MCP tool `availability_get`) answers each layer on its own:
 
 A layer that couldn't be read is `unknown`, never guessed. Each
 Environment's `availability` is `single-instance`, with the reason in its
-`HighlyAvailable` condition.
+`HighlyAvailable` condition. The platform's HTTPS names are reported on
+the HTTPS setting instead (`SingleNodeEndpoints`, RP-309).
 
 ## Open questions
 

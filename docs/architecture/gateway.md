@@ -133,39 +133,106 @@ for example
 - `SERENDIP_GATEWAY_HOST` defaults to `localhost`. `*.localhost` resolves to
   loopback, so the URL works **only on the node itself**. For other machines,
   set `<node-ip>.nip.io` or a name under a real wildcard DNS record.
-- HTTP only until HTTPS is set (spec 034, below).
+- Plain HTTP while the HTTPS setting is `localhost`. With a domain, `D`
+  replaces `SERENDIP_GATEWAY_HOST` and everything moves to 443 ("HTTPS",
+  below).
 - Serendip reports the URL OpenChoreo itself publishes in
   `ReleaseBinding.status.endpoints[]`. OpenChoreo 1.3.1 fills
   `externalURLs.http {scheme, host, port, path}` rather than `invokeURL`, so
   the provider assembles the URL from those reported parts (default ports
   omitted); `invokeURL` is used if present.
 
-### HTTPS (spec 034; T021 completes this section)
+### HTTPS (spec 034, ADR 0034)
 
-With the HTTPS setting on, the HTTPS reconciler calls `EnsureHTTPS` and
-`EnsureAppsHTTPS`. The design is in spec 034's plan, decisions 7 and 8,
-with what was built in T010.
+With a domain chosen (`operations.md`, "HTTPS"), the HTTPS reconciler calls
+the gateway's `EnsureHTTPS` (`providers/gateway/kgateway/https.go`) and the
+application platform's `EnsureAppsHTTPS`
+(`providers/application/openchoreo/dataplane.go`). The names: the console
+and API at `D`, sign-in at `identity.D`, apps at `<env>-<org>.D`. The
+detail is in spec 034's plan, decisions 7 and 8 ("As built in T010").
 
-- **Listeners on 443:**
-  - `https`: `*.D`, terminated with the wildcard key pair. A
-    ReferenceGrant in the key pair's namespace lets the Gateway read it.
-  - `console`: `D`, TLS passthrough to `serendipd`'s TLS listener, through
-    the selector-less Service `serendip-console`.
-- **Port 80** takes Serendip's routes alone (`from: Same`): a 301 redirect
-  to https for `D` and `*.D`.
-- **Apps' URLs** become `https://<env>-<org>.D/<component>-<port name>`,
-  read from `externalURLs.https`.
-- **Settings:**
-  - `SERENDIP_GATEWAY_SERVICE`: the Service type with HTTPS on,
-    `LoadBalancer` (the default; K3s's ServiceLB) or `NodePort`.
-  - `SERENDIP_GATEWAY_TLS_NODE_PORT`: 443's node port (default 30443).
-  - `SERENDIP_TLS_ADDR`: `serendipd`'s TLS listener (default `:8443`).
-  - `SERENDIP_CONSOLE_BACKEND_ADDR`: the address the gateway reaches it at.
-    The default is the cluster Node that has one of this machine's
-    addresses; on kind, Docker's host gateway `192.168.65.254`.
-- **With HTTPS off**, the Service is the NodePort above with 80 alone.
-- **Each switch restarts every app and the proxy once** (risk register
-  RP-317).
+- **Listeners on the one Gateway:**
+  - `https`: HTTPS on 443 for `*.D`, terminated with the wildcard key pair
+    (`serendip-wildcard`, or the uploaded `serendip-imported`). A
+    ReferenceGrant in the key pair's namespace lets the Gateway read it;
+    it's labelled `gateway.serendip.dev/grant`, follows the key pair and
+    goes when HTTPS goes off.
+  - `console`: TLS on 443 for `D`, passed through unopened to
+    `serendipd`'s TLS listener by a TLSRoute to the selector-less Service
+    `serendip-console` and its EndpointSlice, so the console's key never
+    sits in the gateway. `*.D` doesn't cover `D`, so the two listeners
+    share 443 without a conflict (T001, kgateway 2.4.6).
+  - `http`: port 80 takes routes from the gateway's own namespace only
+    (`from: Same`). Serendip's redirect is the only one: a 301 to https for
+    `D` and `*.D`, path and query kept; any other name gets 404.
+    OpenChoreo's app routes name no `sectionName`, so this, not the
+    redirect's order, keeps apps off plain HTTP (T002).
+- **The console's backend is found, not configured:**
+  `SERENDIP_CONSOLE_BACKEND_ADDR` (an IP) if set, otherwise the cluster
+  Node that has one of this machine's addresses (InternalIP first), on the
+  port of `SERENDIP_TLS_ADDR` (default `:8443`). Without either,
+  `GatewayReady` is False with `ConsoleBackendUnknown`. kind needs the
+  override, Docker's host gateway `192.168.65.254`: its Node is a
+  container. When the address changes between IPv4 and IPv6, the
+  EndpointSlice is made again (its `addressType` can't change).
+- **The Service:** `SERENDIP_GATEWAY_SERVICE` is `LoadBalancer` (the
+  default: K3s's ServiceLB) or `NodePort` (kind, whose cluster maps host
+  80 and 443 to the node ports). 443's node port is
+  `SERENDIP_GATEWAY_TLS_NODE_PORT` (default 30443; it must differ from
+  80's). With a LoadBalancer the gateway counts as ready only once the
+  Service has an address: on K3s, kgateway said Programmed while
+  ServiceLB's pods were still starting, and port 80 refused connections
+  for 1m24s.
+- **The records' addresses (T019):** core finds the primary Node's
+  addresses that `D`'s and `identity.D`'s records name
+  (`reconcile.RecordAddresses`; the setting's status keeps them as
+  `gatewayAddresses`), and the provider puts them on the Service as
+  `externalIPs` through GatewayParameters' `serviceOverlay`, so kube-proxy
+  takes 80 and 443 on each to Envoy. Without it, on K3s with Cilium (no
+  pod `hostPort` is served), the gateway answered only at the Node's
+  InternalIP, and a record naming its Tailscale address reached nothing.
+  `externalIPs` is deprecated in Kubernetes 1.36: replace it before K3s
+  1.40 (RP-332). A cluster with the `DenyServiceExternalIPs` admission
+  plugin leaves the gateway not ready, and `GatewayReady` says why.
+- **Every Node answers** on 80 and 443 under ServiceLB, not only the
+  primary (RP-303). The names point at the primary alone, and the setting's
+  `SingleNodeEndpoints` condition says so once there's a second Node
+  (RP-309).
+- **HSTS isn't the gateway's.** Envoy never sees the HTTP inside a
+  passthrough, so `serendipd`'s TLS listener sets
+  `Strict-Transport-Security: max-age=31536000` for the console, and
+  identity's route sets it for `identity.D` (a ResponseHeaderModifier; planned
+  for T012, built in T021).
+  Apps get none. No `includeSubDomains`, no preload.
+- **Apps' URLs** become `https://<env>-<org>.D/<component>-<port name>`.
+  The DataPlane gets the https block alone (`{listenerName: https, port:
+  443, host: D}`; ready once its `status.observedGeneration` catches up),
+  and the provider reads `invokeURL`, then `externalURLs.https` with a
+  host, then `externalURLs.http`. After a domain change the reported URL
+  can trail the setting's Ready by one resync (RP-331).
+- **The order:** turning on, the grant, the console's Service,
+  EndpointSlice and TLSRoute, the redirect, then the listeners. Turning
+  off, the listeners first, then the removals (once a process, not on
+  every re-ensure).
+- **Ready** when, for the current generation, the Gateway is Programmed;
+  each listener is Accepted, ResolvedRefs and Programmed, and not
+  Conflicted; and with HTTPS on, the TLSRoute and the redirect are Accepted
+  and ResolvedRefs and the LoadBalancer has its address. `EnsureHTTPS`
+  doesn't wait: the reconciler looks again on its next pass.
+- **Restarts don't flap it.** `EnsureGateway` (the foundations loop) keeps
+  the shape `EnsureHTTPS` last set, under one apply lock. After a restart a
+  Gateway with the console's listener, and a DataPlane with the https block,
+  are left as they are until the HTTPS reconciler reaches them (RP-318).
+  Fields another field manager also owns survive Serendip's apply (RP-319).
+- **Each switch restarts every app and the proxy once** (RP-317): the
+  Service's ports roll Envoy (a few seconds of 503s), and OpenChoreo hashes
+  the DataPlane into apps' pod templates.
+- **With HTTPS off** (`localhost`, every install until someone chooses),
+  nothing differs from before spec 034: the NodePort with 80 alone and
+  `SERENDIP_GATEWAY_HOST` for names.
+- **Cost:** HTTPS on adds about 11.6 MiB idle on the L480, kgateway's
+  controller +5 Mi and ServiceLB's pod +2 Mi of it, with the Envoy proxy
+  7.9 Mi lower (RP-335).
 
 ### The identity provider's route (specs 015 and 018)
 
@@ -317,14 +384,16 @@ server (spec 037 T008, T009; RP-194).
 
 ## Not done / deferred
 
-- TLS/HTTPS; custom domains and per-Component friendly paths or hostnames.
+- Custom domains and per-Component friendly paths or hostnames. (HTTPS on
+  the platform's domain: spec 034, above.)
 - `internal`/`namespace` visibility (`expose` is a bool; an enum can be added
   additively).
 - API management (auth, rate limiting, analytics); multiple Gateways,
   per-Application or per-Environment gateways; a bring-your-own (`external`)
   gateway provider; non-HTTP (TCP/UDP) exposure; gateway HA.
-- Serving on 80/443 through a LoadBalancer Service (spec 034, HTTPS).
-  Traefik, which held them, is off since spec 037; ServiceLB stays.
+- ~~Serving on 80/443 through a LoadBalancer Service~~: done in spec 034
+  (HTTPS, above). Traefik, which held them, is off since spec 037;
+  ServiceLB serves them.
 - A `Gateway` resource kind. (~~Live repair~~: since spec 014 the
   foundations loop restores a deleted or edited Gateway within the re-ensure
   interval.)

@@ -43,6 +43,8 @@ what `edge-1` needs: about 8 GB.
 | TCP 4240 | all ↔ all | Cilium health |
 | TCP 4244 | all ↔ all | Hubble |
 | TCP 8089 (or the chosen port) | nodes → primary | Serendip's agent channel (`SERENDIP_AGENT_ADDR` on `serendipd`; TLS since spec 034) |
+| TCP 8443 (`SERENDIP_TLS_ADDR`) | the gateway's proxy (any node) → primary | The console over TLS, passed through by the gateway (spec 034, HTTPS on) |
+| TCP 80, 443 | browsers, the CLI → the address the domain's records name | The gateway with HTTPS on: the console, sign-in and apps; 80 only redirects. Under ServiceLB every node answers too (RP-303) |
 
 Etcd's metrics stay on 127.0.0.1:2381; the node's own agent reads them.
 

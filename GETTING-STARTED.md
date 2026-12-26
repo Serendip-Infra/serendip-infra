@@ -21,7 +21,10 @@ address, an SSH tunnel command for another machine, and a setup code:
    `ssh -L 8088:127.0.0.1:8088 -L 30080:127.0.0.1:30080 <you>@<machine>`.
 2. Give the setup code. The wizard shows the machine, each capability's
    recommended provider and the alternatives, the optional packages that
-   fit, and asks for the first administrator's name and password.
+   fit, a domain and certificates for HTTPS (or plain HTTP on this machine
+   alone, to choose later), and asks for the first administrator's name
+   and password. With HTTPS on, the console is at `https://<domain>` from
+   any machine on your network; the tunnel above still works.
 3. Confirm. When the platform is up, sign in as that administrator, then
    choose the cost currency and Serendip's own backup, and **Finish**.
 
@@ -58,9 +61,10 @@ It listens on http://localhost:8088, not 8080. `-Restart` rebuilds and
 restarts `serendipd`, and `-BuildUI` rebuilds the console first.
 
 Without a cluster the console still loads, but sign-in reports the identity
-provider as unavailable; API keys work as always. Details, and the
-one-time step for installs that predate the console:
-`docs/architecture/identity.md` "Console sessions".
+provider as unavailable; API keys work as always. Details:
+`docs/architecture/identity.md` "Console sessions" (since spec 034
+`serendipd` registers the console's sign-in addresses itself). HTTPS:
+`docs/architecture/operations.md`, "HTTPS".
 
 ## CodeRabbit (PR review)
 

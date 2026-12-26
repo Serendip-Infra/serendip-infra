@@ -1432,6 +1432,54 @@ instance, disk or address in the project).
 - **Verify:** every RP in the plan is in the register; no doc still says
   "HTTP only" or "until spec 034".
 
+**Done as** (2026-12-26). Every RP that `plan.md`, `tasks.md` and
+`verification.md` name (45) has an index row and an entry in
+`docs/risk-register.md`; no doc says "HTTP only" or "until spec 034" but as
+history (ADR 0034's context, RP-170's closed title, ADR 0029's note).
+
+- **Register:** RP-303, RP-308, RP-309 and RP-310 written (the four were
+  in the plan only); RP-304 and RP-305 had entries but no index rows.
+  RP-170 and RP-179 closed; RP-175 and RP-208 updated (RP-208: the same CA
+  now signs a certificate for `D`, and is in the backup); RP-294 was
+  already fixed (T008). RP-303 is the plan's "ServiceLB holds 80 and 443
+  on every node", rewritten for what T019 found: every Node answers through
+  kube-proxy, not ServiceLB's pods; not measured with more than one Node.
+- **`gateway.md`:** the HTTPS section completed from plan decisions 7 and
+  8 as built (listeners, the console's backend, the Service and
+  `externalIPs`, every Node answering, HSTS, apps' URLs, order, readiness,
+  restarts, cost); the NodePort section and "Not done" brought up to date.
+- **`identity.md`:** the issuer with HTTPS, `__Host-` cookies, the Origin
+  per listener, the switch in the background, the route and its HSTS, the
+  two relying parties, the CLI on the node (RP-327).
+- **`operations.md`:** a new "HTTPS" section: choosing a domain and
+  certificates, the check, what a change does, the DNS records (CAA,
+  no-mail records, the DNS account as trust anchor), DNS-rebinding
+  protection (dnsmasq, OpenWrt, Unbound), trusting the internal CA per
+  system (the console's steps), certificates and renewal, recovery over
+  loopback with an API key, the agent channel, where to use it.
+- **Also:** `secrets.md` (the internal CA for the platform's names;
+  platform credentials as Kubernetes Secrets, not OpenBao; the
+  certificates in the platform backup), `deployment-profiles.md` (the names
+  point at the primary, TLS joins, edge-1's cost), `capability-model.md`
+  (the Certificates row), ADRs 0011 and 0029 (done notes),
+  `profiles/small-3/README.md` (ports 80/443 and 8443),
+  `GETTING-STARTED.md` (the wizard's HTTPS page; the console's URIs are
+  registered by `serendipd` now).
+- **Found and fixed (`bfdce48`):** sign-in at `identity.D` sent no HSTS.
+  Plan decision 7 had it from a ResponseHeaderModifier on identity's route,
+  T010 left a note for T012, and T012 moved the route to https without it,
+  so a browser could click past a certificate warning at sign-in.
+  `providers/identity/thunderid/route.go` adds `max-age=31536000` when the
+  issuer is https; a unit test and a live test (`SERENDIP_IDENTITY_LIVE`).
+  Applied to `serendip-t034` through the provider and checked with curl and
+  the bed's CA (`testdata/t021-hsts.txt`): sign-in now answers with it, as
+  the console does. The bed's `serendipd` still runs T018's build, which
+  puts the old route back at its next re-ensure (24 h); T022's build
+  carries the fix. contract-guardian: pass (its notes fixed: the task
+  attributions in `gateway.md`, `build-vs-adopt.md`,
+  `hardening-backlog.md` H3 and `plan.md`; the live test asserts the
+  filter).
+
 ## T022: Close: reviews and verification
 
 - **Do:** `go-reviewer`, `contract-guardian` and `/security-review` over
