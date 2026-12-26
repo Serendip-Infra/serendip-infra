@@ -1,0 +1,4 @@
+# ---- after T020: every instance in the trial project (2026-12-26 07:28:24 UTC)
+$ gcloud compute instances list --project serendip-test-517008
+Listed 0 items.
+(the list is empty: t034-p, t034-n2, t034-n3 and t034-n4 are deleted)

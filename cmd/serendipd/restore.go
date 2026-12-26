@@ -217,7 +217,7 @@ func (r *restorer) restore(ctx context.Context) error {
 	}
 	// 3. Ask.
 	if !r.yes {
-		fmt.Fprint(r.out, "\nThis replaces Serendip's Secrets and sign-in data on this cluster, and its store on this machine (what's there is moved aside).\nType \"restore\" to go on: ")
+		fmt.Fprint(r.out, "\nThis replaces Serendip's Secrets, sign-in data and internal CA on this cluster (certificates another CA signed here are issued again), and its store on this machine (what's there is moved aside).\nType \"restore\" to go on: ")
 		line, err := r.in.ReadString('\n')
 		if err != nil && !errors.Is(err, io.EOF) {
 			return err
@@ -709,6 +709,9 @@ func (r *restorer) fetch(ctx context.Context, b reconcile.FoundPlatformBackup, _
 	need := []string{reconcile.StoreFile, secretsKeysFile, adminPasswordFile, settingsFile}
 	if m.Versions.Format >= 2 {
 		need = append(need, reconcile.ReleasesFile)
+	}
+	if m.Versions.Format >= 3 {
+		need = append(need, httpsSecretsFile)
 	}
 	for _, need := range need {
 		if !got[need] {

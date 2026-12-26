@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -128,6 +129,8 @@ type SetupOptions struct {
 	// Fit is the platform with the packages that start ticked: an estimate
 	// from costs measured on reference hardware.
 	Fit topology.Fit `json:"fit"`
+	// HTTPS is the domain and certificates page's choices (spec 034).
+	HTTPS SetupHTTPSOptions `json:"https"`
 }
 
 // changeAtBootstrap is how to change a capability chosen before Serendip.
@@ -140,10 +143,13 @@ type setupFacts struct {
 	caps     []SetupCapabilityOption
 	packages []SetupPackageOption
 	costs    []topology.PackageCost
+	// https checks the HTTPS choice (spec 034), as of now.
+	https *reconcile.HTTPSSettings
+	now   time.Time
 }
 
 func (h *setupHandler) facts(ctx context.Context) (setupFacts, error) {
-	var f setupFacts
+	f := setupFacts{https: h.https.o.Settings, now: h.now().UTC()}
 	src := h.sources
 	nodes, err := []reconcile.ClusterNode(nil), errors.New("the Compute provider isn't set up")
 	if src.Nodes != nil {
@@ -324,7 +330,7 @@ func (h *setupHandler) options(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, SetupOptions{Machine: f.machine, Capabilities: f.caps, Packages: f.packages,
-		Fit: topology.Check(f.machines, f.costs, ticked)})
+		Fit: topology.Check(f.machines, f.costs, ticked), HTTPS: h.httpsOptions(r)})
 }
 
 // SetupDraft is the wizard's choices, as review and confirm take them.
@@ -335,6 +341,9 @@ type SetupDraft struct {
 	// Packages are the optional packages chosen, by name.
 	Packages []string   `json:"packages"`
 	Admin    SetupAdmin `json:"admin"`
+	// HTTPS is the domain and certificate source (spec 034); nil keeps
+	// localhost.
+	HTTPS *SetupHTTPS `json:"https,omitempty"`
 }
 
 // SetupAdmin is the first administrator: a username ("" is admin) and
@@ -460,6 +469,7 @@ func review(f setupFacts, d SetupDraft) SetupReview {
 			out.Password = "chosen"
 		}
 	}
+	reviewHTTPS(f, d.HTTPS, &out)
 	out.OK = len(out.Failures) == 0
 	return out
 }

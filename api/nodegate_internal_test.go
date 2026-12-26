@@ -61,7 +61,7 @@ func newNodeWorld(t *testing.T, names ...string) *nodeWorld {
 	}
 	ch := &AgentChannel{}
 	w.h = NewServer(db, bus, map[string]string{"key-owner": "owner"}, nil, nil, nil, nil, WithAgentChannel(ch)).Handler
-	w.agent = ch.Handler()
+	w.agent = viaTLS(ch.Handler())
 	return w
 }
 

@@ -17,7 +17,7 @@ func TestEveryDeleteRouteCanNameItsApprovalTarget(t *testing.T) {
 		case targetResource, targetAssignment, targetRole:
 		case targetSingleton:
 			// The singleton's ID is found by kind (the heartbeat).
-			if ru.kind == "" || !singletonKinds[ru.kind] {
+			if ru.kind == "" || !singletonKinds[ru.kind] && !personSingletons[ru.kind] {
 				t.Errorf("%s: kind %q isn't a singleton kind", pattern, ru.kind)
 			}
 			continue

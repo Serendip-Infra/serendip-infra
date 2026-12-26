@@ -1,0 +1,44 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Certificate",
+  "metadata": {
+    "creationTimestamp": "2026-12-24T05:38:29Z",
+    "generation": 1,
+    "name": "t007-refused",
+    "namespace": "serendip-system",
+    "resourceVersion": "37922",
+    "uid": "7714eba7-f1fd-412b-9b67-c1f4e516068d"
+  },
+  "spec": {
+    "dnsNames": [
+      "blocked-domain.example"
+    ],
+    "issuerRef": {
+      "kind": "Issuer",
+      "name": "serendip-acme"
+    },
+    "secretName": "t007-refused"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-24T05:38:29Z",
+        "message": "Issuing certificate as Secret does not exist",
+        "observedGeneration": 1,
+        "reason": "DoesNotExist",
+        "status": "False",
+        "type": "Ready"
+      },
+      {
+        "lastTransitionTime": "2026-12-24T05:38:29Z",
+        "message": "The certificate request has failed to complete and will be retried: Failed to wait for order resource \"t007-refused-1-539378640\" to become ready: order is in \"errored\" state: Failed to create Order: 400 urn:ietf:params:acme:error:rejectedIdentifier: Order included an identifier for which issuance is forbidden by policy: \"blocked-domain.example\"; subproblems:\n\turn:ietf:params:acme:error:rejectedIdentifier: [dns: blocked-domain.example] blocked-domain.example is a forbidden domain",
+        "observedGeneration": 1,
+        "reason": "Failed",
+        "status": "False",
+        "type": "Issuing"
+      }
+    ],
+    "failedIssuanceAttempts": 1,
+    "lastFailureTime": "2026-12-24T05:38:29Z"
+  }
+}

@@ -107,6 +107,11 @@ const (
 	// own backup failed, is overdue, or needs a person. Like nodeHealth it
 	// watches the platform, so it has no owner and no Environment.
 	ConditionTypePlatformBackupHealth = "platformBackupHealth"
+	// ConditionTypeCertificateHealth (spec 034) fires while a certificate
+	// the platform serves failed to renew, is near its end, or has ended
+	// (its RenewalFailed, Expiring or Expired condition). It reads the
+	// HTTPS setting's status, and watches the platform.
+	ConditionTypeCertificateHealth = "certificateHealth"
 )
 
 // MaxLatencyAboveMs bounds a latency threshold: ten minutes.
@@ -138,7 +143,14 @@ type AlertCondition struct {
 	BackupHealth     *BackupHealthCondition     `json:"backupHealth,omitempty"`
 	// PlatformBackupHealth has no settings: "{}".
 	PlatformBackupHealth *PlatformBackupHealthCondition `json:"platformBackupHealth,omitempty"`
+	// CertificateHealth has no settings: "{}".
+	CertificateHealth *CertificateHealthCondition `json:"certificateHealth,omitempty"`
 }
+
+// CertificateHealthCondition fires while any certificate the platform
+// serves has RenewalFailed, Expiring or Expired True, as GET
+// /v1/platform/certificates shows.
+type CertificateHealthCondition struct{}
 
 // PlatformBackupHealthCondition fires while the platform's backups aren't
 // good and on time, as GET /v1/availability says.
@@ -147,7 +159,7 @@ type PlatformBackupHealthCondition struct{}
 // PlatformWide reports whether a condition watches the platform, not an
 // app: its rule has no owner and no Environment.
 func (c AlertCondition) PlatformWide() bool {
-	return c.Type == ConditionTypeNodeHealth || c.Type == ConditionTypePlatformBackupHealth
+	return c.Type == ConditionTypeNodeHealth || c.Type == ConditionTypePlatformBackupHealth || c.Type == ConditionTypeCertificateHealth
 }
 
 // BackupHealthCondition fires when the last backup of a volume failed, or
@@ -674,13 +686,13 @@ func ValidateHost(field, h string) error {
 func ValidateCondition(c AlertCondition, builtIn bool) error {
 	set := 0
 	for _, p := range []bool{c.Metric != nil, c.Restarts != nil, c.LogMatch != nil, c.PackageDisk != nil,
-		c.RequestErrorRate != nil, c.RequestLatency != nil, c.TraceErrors != nil, c.NodeHealth != nil, c.BackupHealth != nil, c.PlatformBackupHealth != nil} {
+		c.RequestErrorRate != nil, c.RequestLatency != nil, c.TraceErrors != nil, c.NodeHealth != nil, c.BackupHealth != nil, c.PlatformBackupHealth != nil, c.CertificateHealth != nil} {
 		if p {
 			set++
 		}
 	}
 	if set != 1 {
-		return invalid("condition: set exactly one of metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth, backupHealth, platformBackupHealth or packageDisk, matching condition.type")
+		return invalid("condition: set exactly one of metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth, backupHealth, platformBackupHealth, certificateHealth or packageDisk, matching condition.type")
 	}
 	switch c.Type {
 	case ConditionTypeMetric:
@@ -797,13 +809,18 @@ func ValidateCondition(c AlertCondition, builtIn bool) error {
 			return invalid("condition.platformBackupHealth is required for type platformBackupHealth")
 		}
 		return nil
+	case ConditionTypeCertificateHealth:
+		if c.CertificateHealth == nil {
+			return invalid("condition.certificateHealth is required for type certificateHealth")
+		}
+		return nil
 	}
-	return invalid("condition.type: metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth, backupHealth or platformBackupHealth")
+	return invalid("condition.type: metric, restarts, logMatch, requestErrorRate, requestLatency, traceErrors, nodeHealth, backupHealth, platformBackupHealth or certificateHealth")
 }
 
 // ValidateAlertRule checks a rule's owner and spec. A rule is owned by
 // one Component or Application; a built-in rule by its ProviderInstance;
-// a nodeHealth or platformBackupHealth rule by nothing (it watches the
+// a nodeHealth, platformBackupHealth or certificateHealth rule by nothing (it watches the
 // platform).
 func ValidateAlertRule(m Metadata, s AlertRuleSpec) error {
 	if s.Condition.PlatformWide() {

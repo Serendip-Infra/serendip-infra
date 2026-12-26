@@ -286,6 +286,50 @@ func PrepareRestoredStore(ctx context.Context, path string, b RestoredBackup) (o
 	return out, err
 }
 
+// httpsNotApplied makes the HTTPS setting's conditions unknown: they said
+// how the old cluster served it, and nothing of it is served here until
+// its reconciler runs after the resume (spec 034 T017). The old machine's
+// addresses the gateway took connections on go too: the reconciler would
+// otherwise keep them through a failed first look (T022's review). The
+// setting itself, and the issuer sign-in last moved to, stay: the
+// reconciler reads them.
+func (p restorePrep) httpsNotApplied() error {
+	s, exists, err := readHTTPS(p.ctx, p.tx)
+	if err != nil || !exists || (len(s.Status.Conditions) == 0 && len(s.Status.GatewayAddresses) == 0 && s.Status.GatewayDomain == "") {
+		return err
+	}
+	before, err := json.Marshal(s.Status)
+	if err != nil {
+		return fmt.Errorf("https: %w", err)
+	}
+	s.Status.GatewayAddresses, s.Status.GatewayDomain = nil, ""
+	for i := range s.Status.Conditions {
+		c := &s.Status.Conditions[i]
+		c.Status, c.Reason, c.LastTransitionTime = resource.ConditionUnknown, resource.ReasonRestoredFrom, p.now
+		c.Message = "restored from a platform backup, and not applied on this cluster yet: it's applied after the resume"
+	}
+	after, err := json.Marshal(s.Status)
+	if err != nil {
+		return fmt.Errorf("https: %w", err)
+	}
+	if _, err := p.tx.ExecContext(p.ctx, `UPDATE platform_https SET status = ? WHERE id = 1`, string(after)); err != nil {
+		return fmt.Errorf("https: %w", err)
+	}
+	beforeAudit, err := json.Marshal(map[string]any{"status": json.RawMessage(before)})
+	if err != nil {
+		return fmt.Errorf("https: %w", err)
+	}
+	afterAudit, err := json.Marshal(map[string]any{"status": json.RawMessage(after)})
+	if err != nil {
+		return fmt.Errorf("https: %w", err)
+	}
+	if err := writeAudit(p.ctx, p.tx, httpsAuditRecord(p.ctx, httpsAuditSetting, beforeAudit, afterAudit, p.now)); err != nil {
+		return err
+	}
+	p.changed["https"]++
+	return nil
+}
+
 type restorePrep struct {
 	ctx     context.Context
 	t       store.Tx
@@ -463,6 +507,9 @@ func (p restorePrep) dropOldCluster() error {
 			"restored from a platform backup, and not running on this cluster yet: it's deployed after the resume", p.now)
 		return true
 	}); err != nil {
+		return err
+	}
+	if err := p.httpsNotApplied(); err != nil {
 		return err
 	}
 	volumes := NewStore[resource.VolumeSpec, resource.VolumeStatus](p.db, resource.KindVolume)

@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -33,6 +34,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
 	"github.com/serendip-infra/serendip-infra/core/topology"
+	"github.com/serendip-infra/serendip-infra/providers/certificates/certmanager"
 	"github.com/serendip-infra/serendip-infra/providers/identity/oidc"
 	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 )
@@ -129,6 +131,20 @@ func run() error {
 	}()
 	if err := sqlite.Migrate(ctx, db); err != nil {
 		return fmt.Errorf("migrate: %w", err)
+	}
+	// With HTTPS on, the plain listener must be loopback only (spec 034
+	// plan decision 11): the console is then served to other machines over
+	// TLS alone. A change that turns HTTPS on is refused before that
+	// (wireHTTPS); this catches a SERENDIP_ADDR changed since, or a store
+	// restored from a backup. Without a cluster nothing serves HTTPS.
+	if os.Getenv("SERENDIP_KUBECONFIG") != "" {
+		httpsAtStart, err := sqlite.NewHTTPS(db).GetHTTPS(ctx)
+		if err != nil {
+			return fmt.Errorf("read the HTTPS setting: %w", err)
+		}
+		if err := checkPlainListener(addr, httpsAtStart); err != nil {
+			return err
+		}
 	}
 	// After a restore Serendip starts paused (spec 038 plan decision 9):
 	// the platform services start, the API answers reads, and nothing that
@@ -260,10 +276,18 @@ func run() error {
 	if kube != nil {
 		compute = kube.compute
 	}
-	// The agent channel: its own listener, off unless set.
+	// The agent channel: its own listener, off unless set, over TLS from
+	// the internal CA (spec 034 T013).
 	var channel *api.AgentChannel
+	var channelTLS *agentTLS
 	if agentListen != nil {
-		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: heartbeats}
+		if kube != nil {
+			channelTLS = newAgentTLS(agentListen.host, kube.certificates.SecretRef(resource.CertificateAgentChannel), kube.keyPairs, kube.certificates.CACertificate)
+		} else {
+			channelTLS = newAgentTLS(agentListen.host, reconcile.SecretRef{}, nil, nil)
+		}
+		channel = &api.AgentChannel{Addr: agentListen.addr, Binaries: agentListen.binaries, Heartbeats: heartbeats,
+			Trust: channelTLS.Trust, Readiness: channelTLS.Readiness}
 	}
 	nodeStores := sqlite.NewNodeStores(db, bus)
 	var copies reconcile.VolumeCopies
@@ -296,13 +320,14 @@ func run() error {
 	webConsole := &api.Console{Handler: console.Handler(), Origin: origin, Sessions: api.NewSessions(api.SessionConfig{})}
 	if kube != nil {
 		webConsole.Login = kube.login.client
+		webConsole.TLSLogin = kube.tlsLogin.client
 	}
 	var serverOpts []api.ServerOption
 	// Alerts (spec 024), built before the API so test sends share their
 	// sender; started below with the other loops.
 	var alerts *alerting
 	if kube != nil {
-		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, origin.String(), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
+		alerts = wireAlerting(db, bus, kube.observability, secretReconciler, publicConsoleURL(webConsole), kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodeStores.Nodes)
 		// A backup deleted by name is deleted from its vault too.
 		forgetBackup, forgetPlatform, platformBackups := registerBackups(db, dbPath, bus, engine, alerts, kube)
 		approvals.UseTargetCleanup(resource.KindRecoveryPoint, forgetBackup)
@@ -357,6 +382,22 @@ func run() error {
 		return err
 	}
 	serverOpts = append(serverOpts, api.WithSetupSources(sources))
+	// Spec 034: the HTTPS setting and certificates. The HTTPS reconciler
+	// (T009) shares https.settings: it writes what setup stages.
+	var certs *certmanager.Provider
+	if kube != nil {
+		certs = kube.certificates
+	}
+	https, err := wireHTTPS(db, certs, os.Getenv("SERENDIP_ACME_CA_FILE"), addr)
+	if err != nil {
+		return err
+	}
+	if kube != nil {
+		// The pod network's addresses on the Node aren't for a record
+		// (T019 found one offered).
+		https.options.ClusterRanges = kube.clusterRanges
+	}
+	serverOpts = append(serverOpts, api.WithHTTPS(https.options))
 	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
 	// store is in place, and serendipd then stops to start on it.
 	var wizardRestored <-chan struct{}
@@ -382,6 +423,20 @@ func run() error {
 	srv := api.NewServer(db, bus, apiKeys, authn, secretReconciler, registry, webConsole, serverOpts...)
 	srv.RegisterOnShutdown(stopPolicy)
 	srv.Addr = addr
+	// The console over TLS (spec 034 T011): the same handler on
+	// SERENDIP_TLS_ADDR, opened by the HTTPS reconciler's console step, and
+	// at startup from the stored setting so a restart doesn't take the
+	// console off its domain until the engine runs.
+	var consoleTLS *consoleListener
+	if kube != nil {
+		consoleTLS = newConsoleListener(os.Getenv("SERENDIP_TLS_ADDR"), addr, srv.Handler, webConsole, kube.keyPairs)
+		defer consoleTLS.Close()
+		registerHTTPS(engine, db, https.settings, kube, nodeStores.Nodes, consoleTLS, agentListen.certificateName())
+		httpsStore := sqlite.NewHTTPS(db)
+		go consoleTLS.serveStored(ctx, httpsStore.GetHTTPS, func(s resource.HTTPSSetting) reconcile.SecretRef {
+			return reconcile.HTTPSKeyPair(s, resource.CertificateConsole, kube.certificates)
+		})
+	}
 	var agentSrv *http.Server
 	var agentLn net.Listener
 	if channel != nil {
@@ -413,14 +468,29 @@ func run() error {
 	agentErrCh := make(chan error, 1)
 	if agentSrv != nil {
 		go func() {
-			// While paused the port is bound but nothing is served: an
-			// agent waits, as for a stopped serendipd, until the resume.
+			// While paused, and until its key pair is read, the port is
+			// bound but nothing is served: an agent waits, as for a stopped
+			// serendipd. GET /v1/readiness says why.
 			if !afterResume(ctx, running) {
 				agentLn.Close()
 				return
 			}
-			log.Printf("serendipd: agent channel listening on %s (plain HTTP, RP-170)", agentSrv.Addr)
-			if err := agentSrv.Serve(agentLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			go channelTLS.watch(ctx)
+			if !channelTLS.canServe() {
+				// No cluster, no certificate: refuse connections at once
+				// rather than leave agents waiting on a bound port.
+				log.Printf("serendipd: the agent channel on %s doesn't serve: its certificate comes from the cluster's internal CA, and serendipd runs without a cluster", agentSrv.Addr)
+				agentLn.Close()
+				return
+			}
+			select {
+			case <-channelTLS.served():
+			case <-ctx.Done():
+				agentLn.Close()
+				return
+			}
+			log.Printf("serendipd: agent channel listening on %s over TLS; plain HTTP only for joined agents' own node routes", agentSrv.Addr)
+			if err := agentSrv.Serve(newSniffListener(agentLn, channelTLS.config(), sniffTimeout)); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				agentErrCh <- err
 			}
 		}()
@@ -525,6 +595,9 @@ func run() error {
 		<-runnerStarted
 		if runner != nil {
 			runner.waitIdle()
+		}
+		if consoleTLS != nil {
+			consoleTLS.Close()
 		}
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -743,12 +816,25 @@ func consoleOrigin(addr string) (*url.URL, error) {
 // decision 6).
 type agentListenConfig struct {
 	addr, binaries string
+	// host is addr's host, which the channel's certificate names.
+	host string
+}
+
+// certificateName is the name the agent channel's certificate carries,
+// "" with the channel off (spec 034 plan decision 9).
+func (c *agentListenConfig) certificateName() string {
+	if c == nil {
+		return ""
+	}
+	return c.host
 }
 
 // agentChannelConfig reads SERENDIP_AGENT_ADDR (host:port; empty leaves
 // the channel off) and SERENDIP_AGENT_BINARIES (a directory, optional:
 // without it no binary is served). The channel never shares the
-// console's address.
+// console's address, and its host is the one new machines reach: since
+// spec 034 its TLS certificate names it, so every address (0.0.0.0, ::,
+// none) is refused.
 func agentChannelConfig(addr, binaries, consoleAddr string) (*agentListenConfig, error) {
 	if addr == "" {
 		if binaries != "" {
@@ -756,8 +842,13 @@ func agentChannelConfig(addr, binaries, consoleAddr string) (*agentListenConfig,
 		}
 		return nil, nil
 	}
-	if _, port, err := net.SplitHostPort(addr); err != nil || port == "" {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || port == "" {
 		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q: want host:port, such as 192.168.1.22:8089", addr)
+	}
+	if ip, err := netip.ParseAddr(host); host == "" || (err == nil && (ip.IsUnspecified() || ip.Zone() != "")) {
+		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q: name the address new machines reach, such as 192.168.1.22:8089: "+
+			"the agent channel's TLS certificate names it (spec 034), so it can't listen on every address", addr)
 	}
 	if addr == consoleAddr {
 		return nil, fmt.Errorf("SERENDIP_AGENT_ADDR %q is the console's own address (SERENDIP_ADDR); the agent channel needs its own", addr)
@@ -768,7 +859,7 @@ func agentChannelConfig(addr, binaries, consoleAddr string) (*agentListenConfig,
 			return nil, fmt.Errorf("SERENDIP_AGENT_BINARIES %q: not a directory", binaries)
 		}
 	}
-	return &agentListenConfig{addr: addr, binaries: binaries}, nil
+	return &agentListenConfig{addr: addr, binaries: binaries, host: host}, nil
 }
 
 func envOr(key, fallback string) string {

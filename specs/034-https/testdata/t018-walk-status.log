@@ -1,0 +1,8 @@
+20:02:55 PASS sign-in is at https://identity.t034.test
+20:02:58 signed in at https://t034.test/settings/domain
+20:02:58 PASS t018-11-certificates: none of the machine's addresses on the page
+20:02:58 PASS t018-11-certificates: no password, token or key on the page
+20:03:02 shot t018-11-certificates
+20:03:02 PASS serendip-wildcard: its issuer is on the page  CN=Pebble Intermediate CA 2989b6
+20:03:02 PASS serendip-console: its issuer is on the page  CN=Pebble Intermediate CA 2989b6
+20:03:02 all passed

@@ -1,0 +1,89 @@
+# ---- generations and resourceVersions (2026-12-24 18:13:19)
+{
+ "gateway": {
+  "generation": 11,
+  "resourceVersion": "108083"
+ },
+ "gatewayparameters": {
+  "generation": 12,
+  "resourceVersion": "108032"
+ },
+ "dataplane": {
+  "generation": 9,
+  "resourceVersion": "108080"
+ },
+ "serendipd started": [
+  "2026/12/24 18:08:42 serendipd: listening on 127.0.0.1:8098 (db: D:\\t034\\state\\serendip.db)",
+  "2026/12/24 18:09:30 serendipd: all capabilities ready"
+ ]
+}
+
+# ---- generations and resourceVersions (2026-12-24 18:19:19)
+{
+ "gateway": {
+  "generation": 11,
+  "resourceVersion": "108083"
+ },
+ "gatewayparameters": {
+  "generation": 12,
+  "resourceVersion": "108032"
+ },
+ "dataplane": {
+  "generation": 9,
+  "resourceVersion": "109102"
+ },
+ "serendipd started": [
+  "2026/12/24 18:13:49 serendipd: listening on 127.0.0.1:8098 (db: D:\\t034\\state\\serendip.db)",
+  "2026/12/24 18:14:24 serendipd: all capabilities ready"
+ ]
+}
+
+# ---- rerun with the code as committed (after the review fixes), 2026-12-24
+# ---- generations and resourceVersions (2026-12-24 19:07:51)
+{
+ "gateway": {
+  "generation": 15,
+  "resourceVersion": "117902"
+ },
+ "gatewayparameters": {
+  "generation": 16,
+  "resourceVersion": "117845"
+ },
+ "dataplane": {
+  "generation": 13,
+  "resourceVersion": "117890"
+ },
+ "serendipd started": [
+  "2026/12/24 19:06:19 serendipd: listening on 127.0.0.1:8098 (db: D:\\t034\\state\\serendip.db)",
+  "2026/12/24 19:06:56 serendipd: all capabilities ready"
+ ]
+}
+
+# ---- generations and resourceVersions (2026-12-24 19:09:12)
+{
+ "gateway": {
+  "generation": 15,
+  "resourceVersion": "117902"
+ },
+ "gatewayparameters": {
+  "generation": 16,
+  "resourceVersion": "117845"
+ },
+ "dataplane": {
+  "generation": 13,
+  "resourceVersion": "118118"
+ },
+ "serendipd started": [
+  "2026/12/24 19:08:01 serendipd: listening on 127.0.0.1:8098 (db: D:\\t034\\state\\serendip.db)",
+  "2026/12/24 19:08:37 serendipd: all capabilities ready"
+ ]
+}
+
+# ---- reading the rerun (2026-12-24)
+Across the restart (19:06:56 to 19:08:37), the Gateway (generation 15, rv
+117902) and GatewayParameters (16, 117845) are unchanged, and the
+DataPlane keeps generation 13. Its resourceVersion moved (117890 to
+118118) because of OpenChoreo's status heartbeat: the `manager` status
+updates rewrite status.agentConnection.lastHeartbeatTime. serendipd did
+not change the spec, or the generation would have gone up and the http
+block would be back. `check` after the restart passed over https.

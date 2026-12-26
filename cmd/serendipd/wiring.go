@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"maps"
@@ -31,6 +33,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/providers/application/openchoreo"
 	"github.com/serendip-infra/serendip-infra/providers/backup/restic"
 	buildplane "github.com/serendip-infra/serendip-infra/providers/build/openchoreo"
+	"github.com/serendip-infra/serendip-infra/providers/certificates/certmanager"
 	computekube "github.com/serendip-infra/serendip-infra/providers/compute/kubernetes"
 	"github.com/serendip-infra/serendip-infra/providers/gateway/kgateway"
 	"github.com/serendip-infra/serendip-infra/providers/identity/oidc"
@@ -92,9 +95,15 @@ type kubeWiring struct {
 	// and the node routes read and drain machines through it (T018-T021).
 	compute reconcile.NodeCluster
 	// copies is the replicated storage package's, for drains and removals.
-	copies    reconcile.VolumeCopies
-	login     *lazyLogin
+	copies reconcile.VolumeCopies
+	login  *lazyLogin
+	// tlsLogin is the console's login over TLS, under https://<domain>
+	// (spec 034 T012).
+	tlsLogin  *lazyLogin
 	directory *lazyDirectory
+	// identityHTTPS is the identity provider's part of HTTPS (spec 034
+	// T012).
+	identityHTTPS *thunderid.HTTPS
 	// issuer is the human issuer once identity is set up, or "".
 	issuer func() string
 	plan   setupPlan
@@ -104,6 +113,23 @@ type kubeWiring struct {
 	// firstAdmin is the Identity provider's first administrator, which
 	// setup's confirm sets before the provider installs (spec 033).
 	firstAdmin *thunderid.Deployer
+	// certificates is the Certificates provider (spec 034).
+	certificates *certmanager.Provider
+	// gatewayHTTPS is the gateway's HTTPS part once its setup finished,
+	// for the HTTPS reconciler (spec 034).
+	gatewayHTTPS *lazyGatewayHTTPS
+	// consoleBackend finds where the gateway reaches the console's TLS
+	// listener, and apps is the application platform's part of HTTPS
+	// (spec 034 T010).
+	consoleBackend func(context.Context) (reconcile.ConsoleBackend, error)
+	// gatewayAddresses are this machine's addresses D's records name, for
+	// the gateway's Service (spec 034 T019); nil when serendipd runs
+	// outside the cluster (SERENDIP_CONSOLE_BACKEND_ADDR set, as on kind).
+	gatewayAddresses func(context.Context, string) ([]string, error)
+	apps             reconcile.ApplicationHTTPS
+	// keyPairs reads a key pair from its Secret, for the console's TLS
+	// listener (spec 034 T011).
+	keyPairs func(context.Context, reconcile.SecretRef) (keyPairSecret, error)
 	// clusterRanges reads the cluster's own address ranges, which
 	// notifications never reach (spec 024), with the network layer's pod
 	// ranges (spec 025).
@@ -222,36 +248,104 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	// gateway is up, but a malformed override is a config error: fail now.
 	issuerOverride := os.Getenv("SERENDIP_IDENTITY_ISSUER")
 	if issuerOverride != "" {
-		if _, err := thunderid.Issuer(reconcile.GatewayEndpoint{}, issuerOverride); err != nil {
+		if _, err := thunderid.Issuer(reconcile.GatewayEndpoint{}, issuerOverride, ""); err != nil {
 			return nil, fmt.Errorf("SERENDIP_IDENTITY_ISSUER: %w", err)
 		}
 	}
-	gateway := kgateway.NewProvider(client, envOr("SERENDIP_GATEWAY_HOST", "localhost"), nodePort, openchoreo.GatewayProxyLabels())
+	exposure, err := gatewayExposure(os.Getenv("SERENDIP_GATEWAY_SERVICE"), os.Getenv("SERENDIP_GATEWAY_TLS_NODE_PORT"), nodePort)
+	if err != nil {
+		return nil, err
+	}
+	tlsPort, err := consoleTLSPort(os.Getenv("SERENDIP_TLS_ADDR"))
+	if err != nil {
+		return nil, err
+	}
+	findConsole, err := consoleBackend(compute.Nodes, localAddresses, os.Getenv("SERENDIP_CONSOLE_BACKEND_ADDR"), tlsPort)
+	if err != nil {
+		return nil, err
+	}
+	gwAddresses := gatewayAddresses(os.Getenv("SERENDIP_CONSOLE_BACKEND_ADDR"), localAddresses, systemLookup)
+	gateway := kgateway.NewProvider(client, envOr("SERENDIP_GATEWAY_HOST", "localhost"), nodePort, openchoreo.GatewayProxyLabels()).
+		WithHTTPSExposure(exposure)
+	// The one DataPlane: the foundations apply it, and the HTTPS
+	// reconciler moves apps to https through it (spec 034 T010).
+	dataPlane := openchoreo.NewDataPlane(client)
+	// Spec 034: the Certificates capability. cert-manager comes with the
+	// application platform's setup (RP-302), so its calls fail until then,
+	// and the HTTPS reconciler retries them.
+	certificates, err := newCertificates(os.Getenv("SERENDIP_ACME_CA_FILE"), client)
+	if err != nil {
+		return nil, err
+	}
+	registry.Register(reconcile.CapabilityCertificates, certificates)
 	credentialsPath := envOr("SERENDIP_OPENBAO_CREDENTIALS_PATH", defaultOpenBaoCredentialsPath)
 
 	storage, secrets, platform, authn := &lazyStorage{}, &lazySecrets{}, &lazyPlatform{}, &lazyAuthenticator{}
 	deployments, runtime, schemas, platformView := &lazyDeployments{}, &lazyRuntime{}, &lazySchemas{}, &lazyPlatformView{}
 	directory := &lazyDirectory{}
-	login := &lazyLogin{}
+	gatewayHTTPS := &lazyGatewayHTTPS{}
+	login, tlsLogin := &lazyLogin{}, &lazyLogin{}
 	builds := &lazyBuilds{}
 	observability := &lazyObservability{}
 	tracing := &lazyTracing{}
 	// verifier is the identity setup's token verifier, shared with the
 	// console's relying party (one key cache).
 	var verifier atomic.Pointer[oidc.Verifier]
-	// ensureConsoleLogin registers the console's URIs with the provider and
-	// then enables the console's login. Its failure never blocks API
-	// authentication; the foundations loop retries it.
+	// checkIssuer refuses a human issuer that is also an agent issuer,
+	// which would let people's tokens be routed as agents, or the reverse.
+	checkIssuer := func(issuer string) error {
+		if isAgentIssuer != nil && isAgentIssuer(issuer) {
+			return fmt.Errorf("identity issuer %s is also listed in SERENDIP_AGENT_ISSUERS; an issuer is for people or for agents, not both", issuer)
+		}
+		return nil
+	}
+	// consoleTLS are the console's URIs over TLS under domain (spec 034
+	// plan decision 10), when a console is served.
+	var consoleTLS func(domain string) thunderid.ConsoleRedirects
+	if console.callback != "" {
+		consoleTLS = func(domain string) thunderid.ConsoleRedirects {
+			return thunderid.ConsoleRedirects{Callback: "https://" + domain + "/auth/callback", PostLogout: "https://" + domain + "/"}
+		}
+	}
+	// identityHTTPS moves sign-in to https and back (spec 034 T012); set
+	// below, once useIssuer exists.
+	var identityHTTPS *thunderid.HTTPS
+	// registerFailedAt is when registering the console's URIs last failed
+	// (UnixNano, 0 for never): a management sign-in through the
+	// port-forward, tried again at most once a minute.
+	var registerFailedAt atomic.Int64
+	// ensureConsoleLogin makes the console's login (on the plain listener)
+	// sign in under issuer: its URIs registered with the provider, then
+	// the relying party. Its failure never blocks API authentication; the
+	// foundations loop retries it.
 	ensureConsoleLogin := func(ctx context.Context, issuer string) {
 		v := verifier.Load()
 		if console.callback == "" || v == nil {
 			return
 		}
-		if err := thunderid.EnsureClientRedirects(ctx, client, console.callback, console.postLogout); err != nil {
-			log.Printf("serendipd: console login not available yet: %v", err)
+		if rp, ok := login.client().(interface{ Issuer() string }); ok && rp.Issuer() == issuer {
 			return
 		}
-		if login.client() != nil {
+		// Another issuer's login would send browsers where sign-in isn't.
+		login.clear()
+		err := thunderid.EnsureClientRedirects(ctx, client, console.callback, console.postLogout)
+		if errors.Is(err, thunderid.ErrRedirectsMissing) {
+			// An install from before the console (or a changed public URL):
+			// registered through the port-forward, which replaces the
+			// manual step in identity.md (spec 034 T012).
+			if at := registerFailedAt.Load(); at != 0 && time.Since(time.Unix(0, at)) < time.Minute {
+				return // the last try failed moments ago, and said why
+			}
+			err = identityHTTPS.AddRedirects(ctx, issuer, thunderid.Redirects{Callback: []string{console.callback}, PostLogout: []string{console.postLogout}})
+			if err != nil {
+				registerFailedAt.Store(time.Now().UnixNano())
+			} else {
+				registerFailedAt.Store(0)
+				log.Printf("serendipd: registered the console's URIs (%s, %s) with the identity provider", console.callback, console.postLogout)
+			}
+		}
+		if err != nil {
+			log.Printf("serendipd: console login not available yet: %v", err)
 			return
 		}
 		rp, err := oidc.NewRelyingParty(oidc.RPConfig{
@@ -264,8 +358,62 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return
 		}
 		login.set(rp)
-		log.Printf("serendipd: console login enabled (callback %s)", console.callback)
+		log.Printf("serendipd: console login enabled (callback %s, issuer %s)", console.callback, issuer)
 	}
+	// useIssuer makes serendipd take issuer, once the provider serves it:
+	// the token verifier (tokens under another issuer are refused from
+	// here on, RP-306), the console's logins (over TLS under domain, ""
+	// for none) and the directory. Everything that can fail comes first,
+	// so a failure changes nothing and the switch is tried again whole.
+	useIssuer := func(ctx context.Context, issuer, domain string) error {
+		if err := checkIssuer(issuer); err != nil {
+			return err
+		}
+		// Keys come through the Service proxy; the issuer check is still
+		// against the public issuer URL tokens carry (plan.md decision 9).
+		v, err := oidc.NewVerifier(oidc.Config{
+			Issuer:   issuer,
+			Audience: thunderid.ClientID,
+			// A person's AI assistant, through token exchange (spec 021).
+			DelegateClients: []string{thunderid.DelegateClientID},
+			JWKSURL:         thunderid.JWKSProxyURL(client),
+			HTTPClient:      client.HTTPClient(),
+		})
+		if err != nil {
+			return err
+		}
+		if err := v.Warm(ctx); err != nil {
+			return fmt.Errorf("signing keys: %w", err)
+		}
+		var tlsRP *oidc.RelyingParty
+		var tls thunderid.ConsoleRedirects
+		if domain != "" && consoleTLS != nil {
+			tls = consoleTLS(domain)
+			if tlsRP, err = oidc.NewRelyingParty(oidc.RPConfig{
+				Issuer: issuer, BackChannelURL: thunderid.ProxyBaseURL(client), ClientID: thunderid.ClientID,
+				RedirectURL: tls.Callback, PostLogoutRedirectURL: tls.PostLogout,
+				Verifier: v, HTTPClient: client.HTTPClient(),
+			}); err != nil {
+				return fmt.Errorf("console login over TLS: %w", err)
+			}
+		}
+		registry.Register(capIdentity, v)
+		authn.set(v)
+		verifier.Store(v)
+		// Its failure never fails the switch: the foundations loop retries.
+		ensureConsoleLogin(ctx, issuer)
+		if tlsRP == nil {
+			tlsLogin.clear()
+		} else {
+			tlsLogin.set(tlsRP)
+			log.Printf("serendipd: console login over TLS enabled (callback %s, issuer %s)", tls.Callback, issuer)
+		}
+		directory.set(thunderid.NewDirectory(client, issuer, identityDeployer.AdminUsername()))
+		return nil
+	}
+	identityHTTPS = thunderid.NewHTTPS(identityDeployer, thunderid.HTTPSOptions{
+		Override: issuerOverride, Console: consoleTLS, Use: useIssuer, Check: checkIssuer,
+	})
 	// Spec 036: a workload identity that's turned off or deleted loses its
 	// access and its role assignments (plan decision 8).
 	revoke := reconcile.IdentityRevoker(secrets, func(ctx context.Context, principalID, reason string) (int, error) {
@@ -344,6 +492,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 				return reconcile.GatewayEndpoint{}, err
 			}
 			registry.Register(capGateway, gateway)
+			gatewayHTTPS.set(gateway)
 			log.Printf("serendipd: kubernetes: gateway provider (kgateway) active, external routes on %s:%d", ep.Host, ep.Port)
 			return ep, nil
 		},
@@ -351,7 +500,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			if err := platformDeployer.Ensure(ctx); err != nil {
 				return fmt.Errorf("deploy: %w", err)
 			}
-			if err := ensurePlatformFoundations(ctx, client, ep); err != nil {
+			if err := ensurePlatformFoundations(ctx, client, dataPlane, ep); err != nil {
 				return err
 			}
 			if err := openchoreo.CheckReady(ctx, client); err != nil {
@@ -370,14 +519,16 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return nil
 		},
 		identity: func(ctx context.Context, ep reconcile.GatewayEndpoint) error {
-			issuer, err := thunderid.Issuer(ep, issuerOverride)
+			// The install's issuer, or the https one a switch left the chart
+			// with (spec 034 T012): only the HTTPS reconciler moves it. The
+			// console's sign-in over TLS comes back with it, under the
+			// domain that switch registered.
+			issuer, domain, err := identityHTTPS.SetupIssuer(ctx, ep)
 			if err != nil {
 				return err
 			}
-			// A human issuer that is also an agent issuer would let people's
-			// tokens be routed as agents, or the reverse.
-			if isAgentIssuer != nil && isAgentIssuer(issuer) {
-				return fmt.Errorf("identity issuer %s is also listed in SERENDIP_AGENT_ISSUERS; an issuer is for people or for agents, not both", issuer)
+			if err := checkIssuer(issuer); err != nil {
+				return err
 			}
 			if err := identityDeployer.Ensure(ctx, issuer); err != nil {
 				return fmt.Errorf("deploy: %w", err)
@@ -388,36 +539,18 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			if err := thunderid.EnsureRoute(ctx, client, ep, issuer); err != nil {
 				return err
 			}
-			// Keys come through the Service proxy; the issuer check is still
-			// against the public issuer URL tokens carry (plan.md decision 9).
-			v, err := oidc.NewVerifier(oidc.Config{
-				Issuer:   issuer,
-				Audience: thunderid.ClientID,
-				// A person's AI assistant, through token exchange (spec 021).
-				DelegateClients: []string{thunderid.DelegateClientID},
-				JWKSURL:         thunderid.JWKSProxyURL(client),
-				HTTPClient:      client.HTTPClient(),
-			})
-			if err != nil {
+			if err := useIssuer(ctx, issuer, domain); err != nil {
 				return err
 			}
-			if err := v.Warm(ctx); err != nil {
-				return fmt.Errorf("signing keys: %w", err)
-			}
-			registry.Register(capIdentity, v)
-			authn.set(v)
-			verifier.Store(v)
-			ensureConsoleLogin(ctx, issuer)
+			identityHTTPS.SetUp(ctx, ep, issuer, domain)
 			// The directory is optional: if a read fails, lookups fall back to
 			// principals seen at sign-in, and later calls retry. One read in
 			// the background reports whether it works, without holding up
 			// setup.
-			dir := thunderid.NewDirectory(client, issuer, identityDeployer.AdminUsername())
-			directory.set(dir)
 			go func() {
 				ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
 				defer cancel()
-				if groups, err := dir.Groups(ctx, ""); err != nil {
+				if groups, err := directory.Groups(ctx, ""); err != nil {
 					log.Printf("serendipd: identity directory not reachable yet (lookups fall back to signed-in principals): %v", err)
 				} else {
 					log.Printf("serendipd: identity directory reachable through the API server's port-forward (%d groups)", len(groups.Items))
@@ -428,15 +561,8 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return nil
 		},
 		identityFoundations: func(ctx context.Context, ep reconcile.GatewayEndpoint) error {
-			issuer, err := thunderid.Issuer(ep, issuerOverride)
-			if err != nil {
-				return err
-			}
-			if err := thunderid.EnsureRoute(ctx, client, ep, issuer); err != nil {
-				return err
-			}
-			ensureConsoleLogin(ctx, issuer)
-			return nil
+			// Under the current issuer, which a switch may have moved.
+			return identityHTTPS.Foundations(ctx, ensureConsoleLogin)
 		},
 		gatewayFoundations: func(ctx context.Context) error {
 			// The CRDs are the gateway's foundation; ensuring them here
@@ -448,7 +574,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 			return err
 		},
 		platformFoundations: func(ctx context.Context, ep reconcile.GatewayEndpoint) error {
-			return ensurePlatformFoundations(ctx, client, ep)
+			return ensurePlatformFoundations(ctx, client, dataPlane, ep)
 		},
 		networking:    network.run,
 		reensureEvery: reensureEvery,
@@ -497,7 +623,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, directory: directory, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, issuer: issuer,
+	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }
@@ -634,8 +760,8 @@ func ensureGatewayReady(ctx context.Context, gp reconcile.GatewayProvider) (reco
 // defaults. All server-side applies, so a no-drift pass stores nothing. The
 // Gateway API CRDs the platform's routes need belong to the gateway's
 // foundations, which always run first.
-func ensurePlatformFoundations(ctx context.Context, client *kubernetes.Client, ep reconcile.GatewayEndpoint) error {
-	if err := openchoreo.EnsureDataPlane(ctx, client, ep); err != nil {
+func ensurePlatformFoundations(ctx context.Context, client *kubernetes.Client, dataPlane *openchoreo.DataPlane, ep reconcile.GatewayEndpoint) error {
+	if err := dataPlane.Ensure(ctx, ep); err != nil {
 		return fmt.Errorf("data plane: %w", err)
 	}
 	if err := openchoreo.EnsurePlatformDefaults(ctx, client); err != nil {
@@ -818,6 +944,26 @@ func parseNodePort(raw string) (int32, error) {
 		return 0, fmt.Errorf("SERENDIP_GATEWAY_NODE_PORT=%q: must be a port in the NodePort range 30000-32767", raw)
 	}
 	return int32(n), nil
+}
+
+// newCertificates is the Certificates provider. caFile is
+// SERENDIP_ACME_CA_FILE, a test-only setting (spec 034's kind bed): the PEM
+// root of a test ACME CA (Pebble) that the ACME Issuer trusts. Unset for a
+// public CA.
+func newCertificates(caFile string, client *kubernetes.Client) (*certmanager.Provider, error) {
+	p := certmanager.NewProvider(client)
+	if caFile == "" {
+		return p, nil
+	}
+	caPEM, err := os.ReadFile(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("SERENDIP_ACME_CA_FILE: %w", err)
+	}
+	if !x509.NewCertPool().AppendCertsFromPEM(caPEM) {
+		return nil, fmt.Errorf("SERENDIP_ACME_CA_FILE=%q: no PEM certificate in it (test only; unset for a public ACME CA)", caFile)
+	}
+	log.Printf("serendipd: the ACME Issuer trusts the test CA in %s (SERENDIP_ACME_CA_FILE, test only)", caFile)
+	return p.WithACMECABundle(caPEM), nil
 }
 
 // parseCostRollupAfter reads SERENDIP_COST_ROLLUP_AFTER, a test-only

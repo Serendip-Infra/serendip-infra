@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -614,16 +615,28 @@ func TestNodes_RejectJoin(t *testing.T) {
 }
 
 // T012: a new invitation's answer carries the one-line command for the
-// agent channel's address, or says why there's none.
+// agent channel's address, or says why there's none. Spec 034 T013: over
+// https, pinned to the key the channel serves now.
 func TestInvitations_JoinCommand(t *testing.T) {
-	for _, tc := range []struct{ addr, command, note string }{
-		{"192.168.1.22:8089", "curl -fsSL http://192.168.1.22:8089/agent/install.sh | sudo sh -s -- sjoin_", ""},
-		{"0.0.0.0:8089", "", "every address"},
-		{"", "", "SERENDIP_AGENT_ADDR"},
+	pin := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	serving := func() (api.AgentTrust, bool) { return api.AgentTrust{Pin: pin}, true }
+	none := func() (api.AgentTrust, bool) { return api.AgentTrust{}, false }
+	for _, tc := range []struct {
+		addr          string
+		trust         func() (api.AgentTrust, bool)
+		command, note string
+	}{
+		{"192.168.1.22:8089", serving, "curl -fsSL --insecure --pinnedpubkey 'sha256//" + pin + "' https://192.168.1.22:8089/agent/install.sh | sudo sh -s -- sjoin_", ""},
+		{"[fd00::22]:8089", serving, "curl -fsSL --insecure --pinnedpubkey 'sha256//" + pin + "' https://[fd00::22]:8089/agent/install.sh | sudo sh -s -- sjoin_", ""},
+		{"192.168.1.22:8089", none, "", "doesn't serve TLS now"},
+		{"192.168.1.22:8089", nil, "", "doesn't serve TLS now"},
+		{"0.0.0.0:8089", serving, "", "names no host"},
+		{"bad;host:8089", serving, "", "names no host"},
+		{"", serving, "", "SERENDIP_AGENT_ADDR"},
 	} {
 		var opts []api.ServerOption
 		if tc.addr != "" {
-			opts = append(opts, api.WithAgentChannel(&api.AgentChannel{Addr: tc.addr}))
+			opts = append(opts, api.WithAgentChannel(&api.AgentChannel{Addr: tc.addr, Trust: tc.trust}))
 		}
 		w := newNodeWorld(t, opts...)
 		got := w.do("tok-owner", http.MethodPost, "/v1/joininvitations", map[string]any{"spec": map[string]any{}})

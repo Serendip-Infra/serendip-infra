@@ -1,0 +1,44 @@
+# ---- DataPlane spec.gateway, before (http, as serendipd made it) (2026-12-24 08:57:19)
+{
+ "ingress": {
+  "external": {
+   "http": {
+    "host": "localhost",
+    "port": 30080
+   },
+   "name": "serendip-external",
+   "namespace": "kgateway-system"
+  }
+ }
+}
+
+# ---- DataPlane spec.gateway, after the DataPlane's https block (2026-12-24 08:59:06)
+{
+ "ingress": {
+  "external": {
+   "https": {
+    "host": "t034.test",
+    "listenerName": "https",
+    "port": 443
+   },
+   "name": "serendip-external",
+   "namespace": "kgateway-system"
+  }
+ }
+}
+
+# ---- DataPlane spec.gateway, port 80 limited to from: Same (plan decision 7) (2026-12-24 09:00:45)
+{
+ "ingress": {
+  "external": {
+   "https": {
+    "host": "t034.test",
+    "listenerName": "https",
+    "port": 443
+   },
+   "name": "serendip-external",
+   "namespace": "kgateway-system"
+  }
+ }
+}
+

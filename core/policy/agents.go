@@ -43,10 +43,17 @@ var accessManagementActions = []string{
 // Serendip's own backups are a person's alone, but for reading them (spec
 // 038 item 13): one holds every Secret, the kit shows the keys to it, and
 // making one locks people out for a few seconds.
+//
+// Removing an uploaded certificate takes its key pair away (spec 034): a
+// person's, with no approval for an agent to ask for, as for a backup.
+// Changing the HTTPS setting and uploading one are an Owner's (builtins.go)
+// but not a person's alone: an Owner's assistant may, as for the AI
+// connection, so MCP keeps them (criterion 16; T022's contract review).
 var personOnly = []string{ActionInvestigationsAccess, ActionNodeRevokeCredential, ActionNodeRejectJoin,
 	ActionBackupVaultCreateKey, ActionBackupVaultConfirmKey, ActionBackupVaultSearch, ActionBackupPoliciesWrite,
 	ActionPlatformBackupPolicyWrite, ActionPlatformBackupPolicyDelete, ActionPlatformBackupCreateKit, ActionPlatformBackupConfirmKit,
-	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume}
+	ActionPlatformRecoveryPointsWrite, ActionPlatformRecoveryPointsDelete, ActionPlatformRestoreCancelApproval, ActionPlatformRestoreResume,
+	ActionCertificatesDelete}
 
 // isPersonOnly reports whether a is one of them.
 func isPersonOnly(a Action) bool {

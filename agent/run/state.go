@@ -17,6 +17,7 @@ const DefaultStateDir = "/var/lib/serendip-agent"
 const (
 	nodeFile       = "node.json"
 	credentialFile = "credential"
+	caFile         = "ca.pem"
 )
 
 // ErrNotJoined is a state directory with no node in it: run `join` first.
@@ -29,14 +30,21 @@ type State struct {
 	Name   string `json:"name"`
 	// Server is the agent channel's base URL.
 	Server string `json:"server"`
+	// CA is the channel's CA certificate (PEM), its only trust root over
+	// https (spec 034 plan decision 9). It's kept in its own file,
+	// ca.pem; a plain http:// server has none.
+	CA []byte `json:"-"`
 }
 
-// Save writes the state and the credential, each 0600 in a 0700
-// directory, the credential first: a node.json never names a node whose
-// credential wasn't kept.
+// Save writes the state, the credential and the CA, each 0600 in a 0700
+// directory, node.json last: a node.json never names a node whose
+// credential or CA wasn't kept.
 func Save(dir string, s State, credential string) error {
 	if s.NodeID == "" || s.Server == "" || credential == "" {
 		return errors.New("run: save: node ID, server and credential are required")
+	}
+	if tlsServer(s.Server) != (len(s.CA) > 0) {
+		return errors.New("run: save: an https server needs its CA, and a plain http one has none")
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("run: create %s: %w", dir, err)
@@ -47,6 +55,13 @@ func Save(dir string, s State, credential string) error {
 	if err := writePrivate(filepath.Join(dir, credentialFile), []byte(credential+"\n")); err != nil {
 		return err
 	}
+	if len(s.CA) > 0 {
+		if err := writePrivate(filepath.Join(dir, caFile), s.CA); err != nil {
+			return err
+		}
+	} else if err := os.Remove(filepath.Join(dir, caFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("run: remove an earlier CA: %w", err)
+	}
 	raw, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return fmt.Errorf("run: encode state: %w", err)
@@ -54,8 +69,8 @@ func Save(dir string, s State, credential string) error {
 	return writePrivate(filepath.Join(dir, nodeFile), append(raw, '\n'))
 }
 
-// Load reads the state and the credential; ErrNotJoined when there's no
-// node.json.
+// Load reads the state (with the CA for an https server) and the
+// credential; ErrNotJoined when there's no node.json.
 func Load(dir string) (State, string, error) {
 	raw, err := os.ReadFile(filepath.Join(dir, nodeFile))
 	if errors.Is(err, os.ErrNotExist) {
@@ -79,8 +94,19 @@ func Load(dir string) (State, string, error) {
 	if c == "" {
 		return State{}, "", fmt.Errorf("run: %s is empty", filepath.Join(dir, credentialFile))
 	}
+	if tlsServer(s.Server) {
+		if s.CA, err = os.ReadFile(filepath.Join(dir, caFile)); err != nil {
+			return State{}, "", fmt.Errorf("run: read the agent channel's CA: %w", err)
+		}
+		if len(s.CA) == 0 {
+			return State{}, "", fmt.Errorf("run: %s is empty", filepath.Join(dir, caFile))
+		}
+	}
 	return s, c, nil
 }
+
+// tlsServer says whether server is the channel over TLS.
+func tlsServer(server string) bool { return strings.HasPrefix(server, "https://") }
 
 // writePrivate writes a 0600 file through a temporary one and a rename,
 // so a crash leaves the old file or the new, never half of one.

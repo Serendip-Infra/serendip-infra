@@ -1,0 +1,54 @@
+15:47:46 PASS sign-in is at https://identity.t034.test
+15:47:48 signed in at https://t034.test/settings/domain
+15:47:48 PASS t016-01-settings: none of the machine's addresses on the page
+15:47:48 PASS t016-01-settings: no password, token or key on the page
+15:47:53 shot t016-01-settings
+15:47:53 PASS the console's address is https://t034.test/
+15:47:53 PASS each step is listed
+15:47:53 PASS the CA's fingerprint is shown as the API gives it
+15:47:53 PASS the CLI's sign-in line is shown
+15:47:53 PASS t016-02-ca-steps: none of the machine's addresses on the page
+15:47:53 PASS t016-02-ca-steps: no password, token or key on the page
+15:47:56 shot t016-02-ca-steps
+15:47:56 PASS Windows' steps mention --ssl-no-revoke
+15:48:03 PASS t016-03-change-check: none of the machine's addresses on the page
+15:48:03 PASS t016-03-change-check: no password, token or key on the page
+15:48:05 shot t016-03-change-check
+15:48:05 PASS the check reports on t034.test
+15:48:07 PASS the request shown hides the token
+15:48:07 PASS t016-04-change-acme: none of the machine's addresses on the page
+15:48:07 PASS t016-04-change-acme: no password, token or key on the page
+15:48:11 shot t016-04-change-acme
+15:48:13 PASS t016-05-upload-form: none of the machine's addresses on the page
+15:48:13 PASS t016-05-upload-form: no password, token or key on the page
+15:48:17 shot t016-05-upload-form
+15:48:17 PASS the request shown hides the key
+15:48:18 PASS t016-06-uploaded: none of the machine's addresses on the page
+15:48:18 PASS t016-06-uploaded: no password, token or key on the page
+15:48:22 shot t016-06-uploaded
+15:48:22 PASS the upload is on record, not in use
+15:48:25 PASS t016-07-rule-form: none of the machine's addresses on the page
+15:48:25 PASS t016-07-rule-form: no password, token or key on the page
+15:48:28 shot t016-07-rule-form
+15:48:29 PASS the certificate rule is created
+15:48:36 switched to the upload in 4 s
+15:48:36 PASS the uploaded certificate is Expiring  serendip-imported
+15:48:37 PASS t016-08-banner: none of the machine's addresses on the page
+15:48:37 PASS t016-08-banner: no password, token or key on the page
+15:48:42 shot t016-08-banner
+15:48:42 PASS the banner says so on the overview
+15:48:44 PASS t016-09-settings-imported: none of the machine's addresses on the page
+15:48:44 PASS t016-09-settings-imported: no password, token or key on the page
+15:48:48 shot t016-09-settings-imported
+15:48:58 PASS the certificateHealth alert fires
+15:49:00 PASS t016-10-alert-firing: none of the machine's addresses on the page
+15:49:00 PASS t016-10-alert-firing: no password, token or key on the page
+15:49:04 shot t016-10-alert-firing
+15:49:04 removed the walk's rule t016-certificates: 204 
+15:49:14 switched back to the internal CA in 7 s
+15:49:16 PASS t016-11-remove-confirm: none of the machine's addresses on the page
+15:49:16 PASS t016-11-remove-confirm: no password, token or key on the page
+15:49:20 shot t016-11-remove-confirm
+15:49:25 PASS the banner is gone
+15:49:25 no Node records on the bed: the channel column is nodes.test.tsx's
+15:49:25 ALL PASS

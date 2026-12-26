@@ -225,6 +225,12 @@ type NodeStatus struct {
 	ClusterVersion string          `json:"clusterVersion,omitempty"`
 	LastHeartbeat  time.Time       `json:"lastHeartbeat,omitzero"`
 	AgentVersion   string          `json:"agentVersion,omitempty"`
+	// AgentTLSSince is when the machine's agent first reached the agent
+	// channel over TLS (spec 034 plan decision 9): its redemption, or the
+	// first heartbeat after an agent that joined before spec 034 moved.
+	// Zero while it speaks plain HTTP. The channel refuses plain HTTP for
+	// good once every Node with a live credential has it.
+	AgentTLSSince time.Time `json:"agentTlsSince,omitzero"`
 }
 
 type Node = Resource[NodeSpec, NodeStatus]

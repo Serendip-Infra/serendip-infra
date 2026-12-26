@@ -28,6 +28,11 @@ const (
 	adminPasswordFile = "admin-password"
 	// settingsFile is every SERENDIP_ setting serendipd was started with.
 	settingsFile = "settings.json"
+	// httpsSecretsFile is the Secrets the certificates come from: the
+	// internal CA's key pair, the ACME account's key, the DNS credentials
+	// and an uploaded key pair (spec 034 plan decision 15). It's in every
+	// backup of format 3 on.
+	httpsSecretsFile = "https-secrets.json"
 )
 
 // platformHost is reconcile.PlatformHost for this machine.
@@ -36,7 +41,9 @@ type platformHost struct {
 	dbPath          string
 	credentialsPath string
 	adminPassword   func(ctx context.Context) ([]byte, error)
-	environ         func() []string
+	// httpsSecrets reads httpsSecretsFile's content.
+	httpsSecrets func(ctx context.Context) ([]byte, error)
+	environ      func() []string
 }
 
 var _ reconcile.PlatformHost = platformHost{}
@@ -60,7 +67,11 @@ func (h platformHost) PrivateFiles(ctx context.Context) (map[string][]byte, erro
 	if err != nil {
 		return nil, fmt.Errorf("the settings: %w", err)
 	}
-	return map[string][]byte{secretsKeysFile: keys, adminPasswordFile: password, settingsFile: b}, nil
+	certs, err := h.httpsSecrets(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the certificates' Secrets: %w", err)
+	}
+	return map[string][]byte{secretsKeysFile: keys, adminPasswordFile: password, settingsFile: b, httpsSecretsFile: certs}, nil
 }
 
 // copyPath is beside the store, which has the space and the same
@@ -132,7 +143,8 @@ func registerPlatformBackups(db *sql.DB, dbPath string, bus event.Bus, engine *r
 		Provider:  provider,
 		Keepers:   stateKeepers(kube),
 		Host: platformHost{db: db, dbPath: dbPath, credentialsPath: envOr("SERENDIP_OPENBAO_CREDENTIALS_PATH", defaultOpenBaoCredentialsPath),
-			adminPassword: func(ctx context.Context) ([]byte, error) { return thunderid.AdminPassword(ctx, kube.client) }, environ: os.Environ},
+			adminPassword: func(ctx context.Context) ([]byte, error) { return thunderid.AdminPassword(ctx, kube.client) },
+			httpsSecrets:  kube.certificates.SaveSecrets, environ: os.Environ},
 		Unsettled: func(ctx context.Context) ([]resource.Approval, error) {
 			return sqlite.ListApprovals(ctx, db, sqlite.ApprovalQuery{Unsettled: true})
 		},

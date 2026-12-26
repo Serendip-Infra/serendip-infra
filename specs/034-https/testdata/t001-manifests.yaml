@@ -1,0 +1,132 @@
+# ---- kind.yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+- role: control-plane
+  extraPortMappings:
+  - {containerPort: 30080, hostPort: 80, listenAddress: "127.0.0.1"}
+  - {containerPort: 30443, hostPort: 443, listenAddress: "127.0.0.1"}
+
+# ---- certs.yaml
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: selfsigned, namespace: kgateway-system}
+spec: {selfSigned: {}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: t034-ca, namespace: kgateway-system}
+spec: {isCA: true, commonName: t034 test CA, secretName: t034-ca, privateKey: {algorithm: ECDSA, size: 256}, issuerRef: {name: selfsigned, kind: Issuer}}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: t034-ca, namespace: kgateway-system}
+spec: {ca: {secretName: t034-ca}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: serendip-wildcard, namespace: kgateway-system}
+spec: {secretName: serendip-wildcard, dnsNames: ["*.t034.test"], issuerRef: {name: t034-ca, kind: Issuer}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: serendip-console, namespace: kgateway-system}
+spec: {secretName: serendip-console, dnsNames: ["t034.test"], issuerRef: {name: t034-ca, kind: Issuer}}
+
+# ---- gateway.yaml
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: GatewayParameters
+metadata: {name: serendip-external, namespace: kgateway-system}
+spec:
+  kube:
+    service:
+      type: NodePort
+      ports: [{port: 80, nodePort: 30080}, {port: 443, nodePort: 30443}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata: {name: serendip-external, namespace: kgateway-system}
+spec:
+  gatewayClassName: kgateway
+  infrastructure: {parametersRef: {group: gateway.kgateway.dev, kind: GatewayParameters, name: serendip-external}}
+  listeners:
+  - name: http
+    protocol: HTTP
+    port: 80
+    allowedRoutes: {namespaces: {from: Same}}
+  - name: https
+    protocol: HTTPS
+    port: 443
+    hostname: "*.t034.test"
+    tls: {mode: Terminate, certificateRefs: [{name: serendip-wildcard}]}
+    allowedRoutes: {namespaces: {from: All}}
+  - name: console
+    protocol: TLS
+    port: 443
+    hostname: "t034.test"
+    tls: {mode: Passthrough}
+    allowedRoutes: {namespaces: {from: Same}, kinds: [{kind: TLSRoute}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: serendip-https-redirect, namespace: kgateway-system}
+spec:
+  parentRefs: [{name: serendip-external, sectionName: http}]
+  rules:
+  - filters: [{type: RequestRedirect, requestRedirect: {scheme: https, statusCode: 301}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: serendip-console, namespace: kgateway-system}
+spec: {ports: [{name: tls, port: 8443, targetPort: 8443, protocol: TCP}]}
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata: {name: serendip-console-1, namespace: kgateway-system, labels: {kubernetes.io/service-name: serendip-console}}
+addressType: IPv4
+ports: [{name: tls, port: 8443, protocol: TCP}]
+endpoints: [{addresses: ["192.168.65.254"]}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: TLSRoute
+metadata: {name: serendip-console, namespace: kgateway-system}
+spec:
+  parentRefs: [{name: serendip-external, sectionName: console}]
+  hostnames: ["t034.test"]
+  rules: [{backendRefs: [{name: serendip-console, port: 8443}]}]
+
+# ---- app.yaml
+apiVersion: v1
+kind: Namespace
+metadata: {name: app1}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: app1}
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec: {containers: [{name: web, image: "nginx:1.27-alpine", ports: [{containerPort: 80}]}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: web, namespace: app1}
+spec: {selector: {app: web}, ports: [{port: 80, targetPort: 80}]}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: web, namespace: app1}
+spec:
+  parentRefs: [{name: serendip-external, namespace: kgateway-system}]
+  hostnames: ["development-org1.t034.test"]
+  rules: [{matches: [{path: {type: PathPrefix, value: /web-http}}], backendRefs: [{name: web, port: 80}], filters: [{type: URLRewrite, urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /}}}]}]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: web-on-80, namespace: app1}
+spec:
+  parentRefs: [{name: serendip-external, namespace: kgateway-system, sectionName: http}]
+  hostnames: ["development-org1.t034.test"]
+  rules: [{backendRefs: [{name: web, port: 80}]}]
+

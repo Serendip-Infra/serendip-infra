@@ -81,7 +81,33 @@ idle. The simulated-T470 figure is about 10.7 MiB and 0.2 mcores (spec 015 T008)
 
 - The RSA signing certificate is valid for 365 days. What ThunderID does at
   expiry is unknown.
-- Plain HTTP (`httpOnly: true`) is acceptable only on `localhost`.
+- Plain HTTP (`httpOnly: true`) is acceptable only on `localhost`, or
+  behind the gateway's TLS (spec 034).
+
+## An https issuer (spec 034 T004, verified on 1.0.1)
+
+- **`configuration.server.publicUrl` is the only value to change.**
+  `gate_client`'s scheme, host and port default to it, `gate-config.js`
+  and `console-config.js` (`resource_identifier: <publicUrl>/mcp`) follow,
+  and `jwt.issuer` stays empty, so `iss` follows too. `httpOnly: true`
+  stays when Envoy terminates TLS. `helm upgrade` restarts the pod itself.
+- authorize redirects to `https://<host>:443/gate/signin`: the default
+  port is written out. ThunderID sends no `Strict-Transport-Security`:
+  the route `serendip-identity` adds it over https (spec 034 T021).
+- **The `CONSOLE` client's redirect URI stays `<publicUrl at
+  install>/console`**: a later `publicUrl`, with the pod restarted, left it
+  unchanged (bootstrap files are pre-install hooks, imported once, see
+  above). A sign-in with `<new publicUrl>/console` is refused ("Invalid
+  redirect URI") and the old one keeps working. Adding the new URI through
+  `PUT /applications/{id}`, as for the `serendip` client, is expected to
+  fix it; not yet tried (spec 034 T012 does).
+- **ThunderID refuses tokens from another issuer:** userinfo answers 401
+  `invalid_token`; token exchange answers "The subject_token issuer is not
+  registered as a trusted token exchange issuer"; a refresh token minted
+  under the https `publicUrl` was `invalid_grant` once `publicUrl` was back
+  to the old one (that direction only was tried).
+- `passkey.allowed_origins` stays the chart's `https://localhost:8090`;
+  passkeys aren't used.
 
 ## Console redirect URIs (spec 016, verified on 1.0.1 by the T001 spike)
 

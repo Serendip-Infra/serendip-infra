@@ -1,0 +1,28 @@
+# ---- the channel and the rule (2026-12-25 23:00:40)
+{
+ "channel": {
+  "type": "webhook",
+  "webhook": {
+   "url": "http://192.168.56.1:8765/t018"
+  },
+  "allowPrivateDestination": {
+   "reason": "spec 034 T018: a receiver on the desktop's host-only adapter"
+  },
+  "allowPlainHTTP": {
+   "reason": "spec 034 T018: a test receiver"
+  }
+ },
+ "rule": {
+  "condition": {
+   "type": "certificateHealth",
+   "certificateHealth": {}
+  },
+  "severity": "warning",
+  "summary": "A platform certificate isn't healthy",
+  "channelIds": [
+   "01a2ae41-3b4d-7413-ac9e-4910442893d8"
+  ],
+  "intervalMinutes": 1
+ }
+}
+

@@ -1,0 +1,294 @@
+# ---- the bed on t034.test with the internal CA (made by the wizard; what the upgraded install's API change is compared with) (2026-12-26 03:04:18)
+{
+ "/auth/login on http://localhost:8098": {
+  "client_id": [
+   "serendip"
+  ],
+  "redirect_uri": [
+   "http://localhost:8098/auth/callback"
+  ],
+  "status": 302,
+  "to": "https://identity.t034.test/oauth2/authorize"
+ },
+ "/auth/login on https://t034.test": {
+  "client_id": [
+   "serendip"
+  ],
+  "redirect_uri": [
+   "https://t034.test/auth/callback"
+  ],
+  "status": 302,
+  "to": "https://identity.t034.test/oauth2/authorize"
+ },
+ "app": {
+  "endpoints": [
+   {
+    "name": "http",
+    "url": "https://env-<id>-openchoreo-control-plane.t034.test/cmp-<id>-http",
+    "visibility": null
+   }
+  ]
+ },
+ "certificates": {
+  "openbao-tls": {
+   "commonName": null,
+   "dnsNames": [
+    "openbao",
+    "openbao.serendip-system",
+    "openbao.serendip-system.svc",
+    "openbao.serendip-system.svc.cluster.local"
+   ],
+   "duration": "8760h",
+   "ipAddresses": [
+    "127.0.0.1"
+   ],
+   "isCA": null,
+   "issuerRef": {
+    "group": "cert-manager.io",
+    "kind": "Issuer",
+    "name": "serendip-internal-ca"
+   },
+   "privateKey": {
+    "algorithm": "ECDSA",
+    "rotationPolicy": "Always",
+    "size": 256
+   },
+   "renewBefore": "720h",
+   "secretName": "openbao-tls"
+  },
+  "serendip-console": {
+   "commonName": null,
+   "dnsNames": [
+    "t034.test"
+   ],
+   "duration": null,
+   "ipAddresses": null,
+   "isCA": null,
+   "issuerRef": {
+    "group": "cert-manager.io",
+    "kind": "Issuer",
+    "name": "serendip-internal-ca"
+   },
+   "privateKey": {
+    "algorithm": "ECDSA",
+    "rotationPolicy": "Always",
+    "size": 256
+   },
+   "renewBefore": null,
+   "secretName": "serendip-console"
+  },
+  "serendip-internal-ca": {
+   "commonName": "Serendip internal CA",
+   "dnsNames": null,
+   "duration": "87600h",
+   "ipAddresses": null,
+   "isCA": true,
+   "issuerRef": {
+    "group": "cert-manager.io",
+    "kind": "Issuer",
+    "name": "serendip-selfsigned"
+   },
+   "privateKey": {
+    "algorithm": "ECDSA",
+    "rotationPolicy": "Never",
+    "size": 256
+   },
+   "renewBefore": null,
+   "secretName": "serendip-internal-ca"
+  },
+  "serendip-wildcard": {
+   "commonName": null,
+   "dnsNames": [
+    "*.t034.test"
+   ],
+   "duration": null,
+   "ipAddresses": null,
+   "isCA": null,
+   "issuerRef": {
+    "group": "cert-manager.io",
+    "kind": "Issuer",
+    "name": "serendip-internal-ca"
+   },
+   "privateKey": {
+    "algorithm": "ECDSA",
+    "rotationPolicy": "Always",
+    "size": 256
+   },
+   "renewBefore": null,
+   "secretName": "serendip-wildcard"
+  }
+ },
+ "certificates (API)": [
+  {
+   "conditions": {
+    "Expired": "False InDate",
+    "Expiring": "False InDate",
+    "Ready": "True Served",
+    "RenewalFailed": "False NotFailing",
+    "Renewing": "False NotIssuing"
+   },
+   "dnsNames": [
+    "*.t034.test"
+   ],
+   "ipAddresses": null,
+   "issuer": "CN=Serendip internal CA",
+   "name": "serendip-wildcard",
+   "source": "internalCA"
+  },
+  {
+   "conditions": {
+    "Expired": "False InDate",
+    "Expiring": "False InDate",
+    "Ready": "True Served",
+    "RenewalFailed": "False NotFailing",
+    "Renewing": "False NotIssuing"
+   },
+   "dnsNames": [
+    "t034.test"
+   ],
+   "ipAddresses": null,
+   "issuer": "CN=Serendip internal CA",
+   "name": "serendip-console",
+   "source": "internalCA"
+  }
+ ],
+ "gateways": {
+  "kgateway-system/serendip-external": [
+   {
+    "hostname": null,
+    "name": "http",
+    "port": 80,
+    "protocol": "HTTP",
+    "tls": null
+   },
+   {
+    "hostname": "*.t034.test",
+    "name": "https",
+    "port": 443,
+    "protocol": "HTTPS",
+    "tls": {
+     "certificateRefs": [
+      {
+       "group": "",
+       "kind": "Secret",
+       "name": "serendip-wildcard",
+       "namespace": "serendip-system"
+      }
+     ],
+     "mode": "Terminate"
+    }
+   },
+   {
+    "hostname": "t034.test",
+    "name": "console",
+    "port": 443,
+    "protocol": "TLS",
+    "tls": {
+     "mode": "Passthrough"
+    }
+   }
+  ]
+ },
+ "http://127.0.0.1:8098/": [
+  307,
+  "http://localhost:8098/"
+ ],
+ "http://localhost:8098/": [
+  200,
+  "the console's page"
+ ],
+ "issuers": {
+  "serendip-internal-ca": [
+   "ca"
+  ],
+  "serendip-selfsigned": [
+   "selfSigned"
+  ]
+ },
+ "routes": [
+  {
+   "hostnames": [
+    "env-<id>-openchoreo-control-plane.t034.test"
+   ],
+   "kind": "HTTPRoute",
+   "name": "dp-openchoreo-co-app-1ca282bf9-env-ce28d6d4-b39bea70/cmp-<id>-http-3f8add35",
+   "parents": [
+    [
+     "kgateway-system",
+     "serendip-external",
+     null
+    ]
+   ]
+  },
+  {
+   "hostnames": [
+    "identity.t034.test"
+   ],
+   "kind": "HTTPRoute",
+   "name": "serendip-identity/serendip-identity",
+   "parents": [
+    [
+     "kgateway-system",
+     "serendip-external",
+     null
+    ]
+   ]
+  },
+  {
+   "hostnames": [
+    "t034.test",
+    "*.t034.test"
+   ],
+   "kind": "HTTPRoute",
+   "name": "kgateway-system/serendip-https-redirect",
+   "parents": [
+    [
+     null,
+     "serendip-external",
+     "http"
+    ]
+   ]
+  },
+  {
+   "hostnames": [
+    "t034.test"
+   ],
+   "kind": "TLSRoute",
+   "name": "kgateway-system/serendip-console",
+   "parents": [
+    [
+     null,
+     "serendip-external",
+     "console"
+    ]
+   ]
+  }
+ ],
+ "serendipd listens on": [
+  "127.0.0.1:8098",
+  "127.0.0.1:8443"
+ ],
+ "setting": {
+  "conditions": {
+   "AppsReady": "True Applied",
+   "CertificatesReady": "True Applied",
+   "ConsoleListening": "True Applied",
+   "GatewayReady": "True Applied",
+   "IdentityReady": "True Applied",
+   "PublicDNSName": "False OwnName",
+   "Ready": "True Ready",
+   "SingleNodeEndpoints": "False OneNode"
+  },
+  "spec": {
+   "certificateSource": "internalCA",
+   "domain": "t034.test",
+   "domainSource": "ownDomain"
+  }
+ },
+ "sign-in": {
+  "authorization_endpoint": "https://identity.t034.test/oauth2/authorize",
+  "issuer": "https://identity.t034.test",
+  "token_endpoint": "https://identity.t034.test/oauth2/token"
+ }
+}
+

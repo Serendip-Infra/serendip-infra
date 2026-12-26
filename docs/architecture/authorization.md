@@ -708,7 +708,8 @@ code (`operations.md`, "Installing").
 - **Finish:** `POST /v1/setup/finish` needs `serendip/setup/finish/action` at
   `/`. It's in Contributor's NotActions, so only an Owner holds it, like
   Azure's role-assignment writes.
-- **The record:** `GET /v1/setup` is public (the state and the build).
+- **The record:** `GET /v1/setup` is public (the state; the build only to a
+  caller on this machine, RP-294).
   With a bearer token or a live console session, a caller with
   `serendip/setup/read` at `/` (Reader's `*/read`) also gets the choices and
   who confirmed and finished. The code's hash is never in it.
@@ -716,8 +717,63 @@ code (`operations.md`, "Installing").
 | Route | Authorization |
 |---|---|
 | `GET /v1/setup` | none; the record needs `serendip/setup/read` at `/` |
-| `GET /v1/setup/session`, `/options`, `/progress`, `/restore`; `POST /v1/setup/review`, `/confirm`, `/restore/look`, `/restore` | the setup code only (`setupOnly`), until `installed` |
+| `GET /v1/setup/session`, `/options`, `/progress`, `/restore`; `POST /v1/setup/review`, `/confirm`, `/https/check`, `/restore/look`, `/restore` | the setup code only (`setupOnly`), until `installed` |
 | `POST /v1/setup/finish` | `serendip/setup/finish/action` at `/`: Owner only |
+
+## HTTPS and certificates (spec 034, ADR 0034)
+
+`api/https_handler.go`, `api/certificates_handler.go`, `api/setup_https.go`;
+plan decision 13. The platform's HTTPS setting is one setting at `/`, like
+App Service's custom domains and certificates (Azure's
+`Microsoft.Web/sites/hostNameBindings/*` and `Microsoft.Web/certificates/*`).
+A Reader at `/` reads it; a Contributor checks a draft; only an Owner
+changes it (spec 034 T022's security review). The domain also says where
+sign-in sends its codes: the identity switch registers
+`https://D/auth/callback` on the public `serendip` client and moves the
+issuer to `https://identity.D`, so whoever chooses `D` could receive an
+Owner's sign-in. So `serendip/platform/https/write` and
+`…/certificates/write` and `/delete` are in Contributor's NotActions, as
+the AI connection is, which says where incident data goes. As for the AI
+connection, an Owner's assistant may change it through MCP with the
+Owner's roles, audited as `agent:serendip-mcp/<sub>` with the Owner as
+sponsor (criterion 16); no agent can hold Owner, so
+another agent only through a custom role an Owner grants. Removing the
+uploaded certificate stays a person's (below). (Azure splits the same way:
+App Service's `hostNameBindings` are a Contributor's, but the redirect
+URIs of an Entra app registration take its owner or an Application
+Administrator.)
+Credentials and keys are written to their Secrets and answered as
+`"<set>"`, never their value; audit rows name the credential fields
+written, as `"<set>"`. Stored DNS credentials are kept only while the DNS
+provider and its settings stay the same: a change of either needs every
+credential again, so a changer can't send the stored ones to a server a
+setting newly names (`acmeDNS`'s `host`, Akamai's
+`serviceConsumerDomain`), as `smtpSecrets` does for a channel's SMTP
+server.
+
+- **Removing the uploaded certificate** is a delete: it records an Approval
+  naming the certificate by its SHA-256 (constitution 5; the plan had said
+  none, and the constitution wins). It's a person's only (`personOnly`):
+  an agent is refused with a plain 403 and can't ask for an approval,
+  since taking a key pair away isn't something an agent asks for, as for a
+  backup. It's refused (409) while `imported` is the certificate source.
+- **The check** changes nothing but makes outbound lookups and one request
+  from serendipd's network, so it's an action (`…/https/check/action`), not
+  a read: a Reader can't make serendipd fetch a URL (RP-312). It's let
+  through while paused.
+- **The internal CA's certificate** (`GET /v1/platform/https/ca`) is public,
+  on the outer mux: clients are asked to trust it before they can sign in.
+
+| Route | Action |
+|---|---|
+| `GET /v1/platform/https` | `serendip/platform/https/read` (Reader at `/`) |
+| `PUT /v1/platform/https` | `serendip/platform/https/write`: Owner at `/`. 202; the HTTPS reconciler applies it |
+| `POST /v1/platform/https/check` | `serendip/platform/https/check/action`: Owner or Contributor at `/` |
+| `GET /v1/platform/https/ca` | none |
+| `GET /v1/platform/certificates` | `serendip/platform/certificates/read` (Reader at `/`) |
+| `PUT /v1/platform/certificates/imported` | `serendip/platform/certificates/write`: Owner at `/` |
+| `DELETE /v1/platform/certificates/imported` | `serendip/platform/certificates/delete`: Owner at `/`, a person only, with an Approval |
+| `POST /v1/setup/https/check` | the setup code only (`setupOnly`), until `installed` |
 
 ## The console
 

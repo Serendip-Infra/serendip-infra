@@ -75,6 +75,9 @@ func MapStoreError(err error) (status int, title string) {
 		return http.StatusConflict, "already exists"
 	case errors.Is(err, resource.ErrValidation):
 		return http.StatusBadRequest, "validation failed"
+	case errors.Is(err, reconcile.ErrForeignMaterial):
+		// Something Serendip didn't make is in the way: retrying can't help.
+		return http.StatusConflict, "already exists"
 	case errors.Is(err, reconcile.ErrProviderNotReady):
 		// The capability is still being set up in the background
 		// (cmd/serendipd retries it); "try again", not a server fault.

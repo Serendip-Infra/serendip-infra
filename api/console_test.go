@@ -41,6 +41,9 @@ func (c *clock) Advance(d time.Duration) { c.mu.Lock(); c.t = c.t.Add(d); c.mu.U
 // fakeLogin is an identity.LoginClient whose provider is simulated.
 type fakeLogin struct {
 	clk *clock
+	// idp is where its authorize and logout pages are; "" is
+	// http://idp.test.
+	idp string
 
 	mu        sync.Mutex
 	challenge string
@@ -58,7 +61,7 @@ func (f *fakeLogin) AuthCodeURL(_ context.Context, state, nonce, challenge strin
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.challenge, f.nonce = challenge, nonce
-	return "http://idp.test/authorize?state=" + url.QueryEscape(state), nil
+	return f.base() + "/authorize?state=" + url.QueryEscape(state), nil
 }
 
 func (f *fakeLogin) Exchange(_ context.Context, code, verifier string) (identity.Tokens, error) {
@@ -91,7 +94,14 @@ func (f *fakeLogin) Revoke(_ context.Context, rt string) error {
 }
 
 func (f *fakeLogin) EndSessionURL(_ context.Context, hint string) (string, error) {
-	return "http://idp.test/logout?id_token_hint=" + url.QueryEscape(hint), nil
+	return f.base() + "/logout?id_token_hint=" + url.QueryEscape(hint), nil
+}
+
+func (f *fakeLogin) base() string {
+	if f.idp != "" {
+		return f.idp
+	}
+	return "http://idp.test"
 }
 
 func (f *fakeLogin) VerifyIDToken(_ context.Context, raw, nonce string) (string, error) {
@@ -123,6 +133,13 @@ func newConsole(t testing.TB) (http.Handler, *clock, *fakeLogin, *api.Sessions) 
 
 func newConsoleWith(t testing.TB, authn identity.Authenticator) (http.Handler, *clock, *fakeLogin, *api.Sessions) {
 	t.Helper()
+	h, clk, fl, sessions, _ := newConsoleParts(t, authn)
+	return h, clk, fl, sessions
+}
+
+// newConsoleParts is newConsoleWith, and the console itself.
+func newConsoleParts(t testing.TB, authn identity.Authenticator) (http.Handler, *clock, *fakeLogin, *api.Sessions, *api.Console) {
+	t.Helper()
 	clk := &clock{t: time.Unix(1_800_000_000, 0)}
 	fl := &fakeLogin{clk: clk}
 	origin, err := api.ParseOrigin(testOrigin, false)
@@ -136,7 +153,7 @@ func newConsoleWith(t testing.TB, authn identity.Authenticator) (http.Handler, *
 	// The console's signed-in person (consoleAuthn's sub-1) is Owner.
 	grant(t, db, resource.PrincipalPerson, "sub-1", policy.OwnerRoleID, resource.RootScope)
 	srv := api.NewServer(db, event.NewInProcessBus(), map[string]string{"key-alice": "alice"}, authn, nil, nil, c)
-	return srv.Handler, clk, fl, sessions
+	return srv.Handler, clk, fl, sessions, c
 }
 
 // req builds a request to the console's own host.
@@ -270,12 +287,17 @@ func TestConsole_AuditActorIsThePerson(t *testing.T) {
 	if w.Code != http.StatusCreated {
 		t.Fatalf("create: %d %s", w.Code, w.Body)
 	}
-	var actor string
-	if err := db.QueryRowContext(context.Background(), "SELECT actor FROM audit_log ORDER BY at DESC LIMIT 1").Scan(&actor); err != nil {
+	var actor, iface string
+	if err := db.QueryRowContext(context.Background(), "SELECT actor, interface FROM audit_log ORDER BY at DESC LIMIT 1").Scan(&actor, &iface); err != nil {
 		t.Fatal(err)
 	}
 	if actor != "person:admin" {
 		t.Errorf("audit actor = %q, want person:admin", actor)
+	}
+	// The session cookie is the console's own credential: its requests are
+	// the console's, and say so (a declared X-Serendip-Client can't change it).
+	if iface != api.ConsoleInterface {
+		t.Errorf("audit interface = %q, want %q", iface, api.ConsoleInterface)
 	}
 }
 

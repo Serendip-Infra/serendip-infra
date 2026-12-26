@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -144,9 +146,38 @@ type Agent struct {
 }
 
 // NewAgent returns a client for the agent channel at base
-// (http://host:port).
-func NewAgent(base, credential string) *Agent {
-	return &Agent{base: strings.TrimRight(base, "/"), credential: credential, http: &http.Client{Timeout: 30 * time.Second}}
+// (https://host:port). Over https (spec 034 plan decision 9) ca, the
+// channel's CA certificate (PEM), is the only root it trusts, and the
+// channel's certificate must name base's host: the system's roots never
+// count, and nothing is sent before both check. A plain http:// base
+// takes no CA: an agent that joined before spec 034 speaks it until it
+// moves to TLS. Neither follows a redirect or uses a proxy.
+func NewAgent(base, credential string, ca []byte) (*Agent, error) {
+	base = strings.TrimRight(base, "/")
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("client: the agent channel %q isn't a URL with a host", base)
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// The channel is on the LAN: never through a proxy from the
+	// environment.
+	transport.Proxy = nil
+	switch {
+	case u.Scheme == "https" && len(ca) == 0:
+		return nil, errors.New("client: the agent channel over TLS needs its CA (the install script hands it to `serendip-agent join`)")
+	case u.Scheme == "https":
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(ca) {
+			return nil, errors.New("client: the agent channel's CA holds no PEM certificate")
+		}
+		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}
+	case u.Scheme == "http" && len(ca) != 0:
+		return nil, errors.New("client: a CA was given for a plain http:// agent channel")
+	case u.Scheme != "http":
+		return nil, fmt.Errorf("client: the agent channel %q isn't http(s)", base)
+	}
+	return &Agent{base: base, credential: credential, http: &http.Client{Timeout: 30 * time.Second, Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 // Join redeems an invitation (POST /agent/join).
@@ -214,6 +245,26 @@ func (a *Agent) Progress(ctx context.Context, nodeID, opID, message string) erro
 func (a *Agent) Finish(ctx context.Context, nodeID, opID string, r Result) error {
 	return a.do(ctx, http.MethodPost, a.op(nodeID, opID, "result"), true, r, http.StatusNoContent, nil)
 }
+
+// ChannelTLS is where the agent channel serves TLS and the CA its
+// certificate chains to (spec 034 plan decision 9).
+type ChannelTLS struct {
+	Server   string `json:"server"`
+	CA       string `json:"ca"`
+	CASHA256 string `json:"caSha256"`
+}
+
+// ChannelCA asks the channel, with the node's credential, for its TLS
+// address and CA: an agent that joined over plain HTTP moves with them.
+func (a *Agent) ChannelCA(ctx context.Context, nodeID string) (ChannelTLS, error) {
+	var out ChannelTLS
+	err := a.do(ctx, http.MethodGet, a.node(nodeID, "ca"), true, nil, http.StatusOK, &out)
+	return out, err
+}
+
+// Plain reports whether the client speaks plain HTTP: an agent that
+// joined before spec 034.
+func (a *Agent) Plain() bool { return strings.HasPrefix(a.base, "http://") }
 
 func (a *Agent) node(nodeID, rest string) string {
 	return "/v1/agent/nodes/" + url.PathEscape(nodeID) + "/" + rest

@@ -1,0 +1,16 @@
+07:25:30 PASS sign-in is at https://identity.10-148-0-10.sslip.io
+07:25:33 signed in at https://10-148-0-10.sslip.io/settings/domain
+07:25:33 PASS t020-01-domain: none of the VMs' public addresses on the page
+07:25:33 PASS t020-01-domain: no password on the page
+07:25:37 shot t020-01-domain
+07:25:37 PASS the API (read by the console's session) says SingleNodeEndpoints True with three Nodes  3 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover)
+07:25:37 PASS the page shows that message and what it means
+07:25:37 PASS the page shows the address name's notice too
+07:25:40 PASS t020-02-nodes: none of the VMs' public addresses on the page
+07:25:40 PASS t020-02-nodes: no password on the page
+07:25:43 shot t020-02-nodes
+07:25:43 PASS the Nodes page lists t034-p
+07:25:43 PASS the Nodes page lists t034-n2
+07:25:43 PASS the Nodes page lists t034-n3
+07:25:43 PASS each of the three is on the TLS agent channel  7 rows
+07:25:43 all passed

@@ -1,0 +1,102 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Settings
+Notifications
+AI
+Secrets
+Domain and certificates
+Domain and certificates
+Applying the change (generation 42)
+Console
+https://t034.test/
+Sign-in and apps
+https://identity.t034.test/, https://<app>.t034.test/
+Domain
+Your own domain
+Certificates
+A certificate you upload
+Changed
+now by person:admin
+Steps
+Step	State	Detail
+Certificates	
+Ready	the certificates for t034.test and *.t034.test are issued
+The console over TLS	
+Ready	the console listens over TLS for t034.test
+The gateway	
+Ready	the gateway serves https on 443 and redirects 80
+Apps	
+Ready	apps are served over https under t034.test
+Sign-in	
+Ready	sign-in is at https://identity.t034.test
+Every condition
+What clients must update
+
+The change is saved and is being applied. Once it's ready:
+
+Browsers and devices
+Each device must trust the CA that signed the uploaded certificate (nothing to install when it's a public one).
+The CLI
+A CLI that trusted a root for t034.test refuses another: on each such machine, serendip login --server https://t034.test --reset-trust (a CA the machine doesn't trust already, such as a staging or test one, goes in its trust store first)
+Assistants (MCP)
+Assistants that run serendip mcp follow the CLI's trust: nothing more once the CLI trusts the new root.
+Agents
+Nothing: agents reach serendipd at its agent address, not the domain, and the channel keeps the internal CA.
+Done
+Change
+Change the domain or certificates
+
+Make these records at your DNS provider (any one of the addresses will do; for a machine reached over Tailscale, its Tailscale address):
+
+Name	Type	Value
+t034.test	A	192.0.2.10, 192.0.2.11, 192.0.2.12, 192.0.2.13
+t034.test	AAAA	2001:db8::1
+*.t034.test	A	192.0.2.10, 192.0.2.11, 192.0.2.12, 192.0.2.13
+*.t034.test	AAAA	2001:db8::1
+Certificates
+
+What the platform serves, as last observed: renewed automatically, except an uploaded one.
+
+Certificate	For	From	Valid until	Renews	State
+serendip-wildcard	*.t034.test	Serendip's internal CA CN=Serendip internal CA	3/26/2027 (in 90 days)	2/24/2027 (in 60 days)	
+Served
+serendip-console	t034.test	Serendip's internal CA CN=Serendip internal CA	3/26/2027 (in 90 days)	2/24/2027 (in 60 days)	
+Served
+serendip-wildcard: conditions and fingerprint
+serendip-console: conditions and fingerprint
+Same request through the API
+Uploaded certificate
+Replace it
+Remove it
+It's the certificates' source: choose another source first.
+Names
+t034.test, *.t034.test
+Issuer
+CN=T018 test CA
+Valid until
+1/5/2027 (in 10 days)
+SHA-256
+41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca
+Uploaded
+now by person:admin
+In use
+Yes: it serves the domain
+Same request through the API

@@ -1,0 +1,152 @@
+# ---- GET /v1/platform/https: the form's addresses, address names, records and public addresses (2026-12-26 10:42:51)
+{
+ "addresses": [
+  "192.0.2.22",
+  "2001:db8::22",
+  "192.0.2.53",
+  "2001:db8::7a"
+ ],
+ "addressesFrom": "primaryNode",
+ "addressNames": [
+  "192-0-2-22.sslip.io",
+  "192-0-2-53.sslip.io"
+ ],
+ "records": [
+  {
+   "name": "lab.serendipinfra.com",
+   "type": "A",
+   "values": [
+    "192.0.2.22",
+    "192.0.2.53"
+   ]
+  },
+  {
+   "name": "lab.serendipinfra.com",
+   "type": "AAAA",
+   "values": [
+    "2001:db8::7a"
+   ]
+  },
+  {
+   "name": "*.lab.serendipinfra.com",
+   "type": "A",
+   "values": [
+    "192.0.2.22",
+    "192.0.2.53"
+   ]
+  },
+  {
+   "name": "*.lab.serendipinfra.com",
+   "type": "AAAA",
+   "values": [
+    "2001:db8::7a"
+   ]
+  }
+ ],
+ "publicAddresses": [
+  "2001:db8::22"
+ ]
+}
+
+# ---- POST /v1/platform/https/check (no change made) (2026-12-26 10:42:53)
+{
+ "domain": "lab.serendipinfra.com",
+ "ok": true,
+ "nodeAddresses": [
+  "192.0.2.22",
+  "2001:db8::22",
+  "192.0.2.53",
+  "2001:db8::7a"
+ ],
+ "records": [
+  {
+   "name": "lab.serendipinfra.com",
+   "type": "A",
+   "values": [
+    "192.0.2.22",
+    "192.0.2.53"
+   ]
+  },
+  {
+   "name": "lab.serendipinfra.com",
+   "type": "AAAA",
+   "values": [
+    "2001:db8::7a"
+   ]
+  },
+  {
+   "name": "*.lab.serendipinfra.com",
+   "type": "A",
+   "values": [
+    "192.0.2.22",
+    "192.0.2.53"
+   ]
+  },
+  {
+   "name": "*.lab.serendipinfra.com",
+   "type": "AAAA",
+   "values": [
+    "2001:db8::7a"
+   ]
+  },
+  {
+   "name": "lab.serendipinfra.com",
+   "type": "CAA",
+   "values": [
+    "0 issue \"letsencrypt.org\""
+   ]
+  }
+ ],
+ "publicAddresses": [
+  "2001:db8::22"
+ ],
+ "checks": [
+  {
+   "name": "name",
+   "target": "lab.serendipinfra.com",
+   "result": "Passed",
+   "message": "lab.serendipinfra.com (the console) resolves to 192.0.2.53, the primary Node.",
+   "addresses": [
+    "192.0.2.53"
+   ]
+  },
+  {
+   "name": "name",
+   "target": "identity.lab.serendipinfra.com",
+   "result": "Passed",
+   "message": "identity.lab.serendipinfra.com (sign-in) resolves to 192.0.2.53, the primary Node.",
+   "addresses": [
+    "192.0.2.53"
+   ]
+  },
+  {
+   "name": "name",
+   "target": "serendip-check-1e8dccc3.lab.serendipinfra.com",
+   "result": "Passed",
+   "message": "serendip-check-1e8dccc3.lab.serendipinfra.com (an app's name (*.lab.serendipinfra.com)) resolves to 192.0.2.53, the primary Node.",
+   "addresses": [
+    "192.0.2.53"
+   ]
+  },
+  {
+   "name": "acmeDirectory",
+   "target": "https://acme-v02.api.letsencrypt.org/directory",
+   "result": "Passed",
+   "message": "the ACME directory answers."
+  },
+  {
+   "name": "caa",
+   "target": "lab.serendipinfra.com",
+   "result": "Passed",
+   "message": "the CAA records at serendipinfra.com allow letsencrypt.org."
+  },
+  {
+   "name": "dnsCredentials",
+   "target": "cloudflare",
+   "result": "Passed",
+   "message": "cloudflare accepted the credentials for the zone that holds lab.serendipinfra.com; whether they may write its records shows at the first issue."
+  }
+ ],
+ "addressesFrom": "primaryNode"
+}
+

@@ -1,10 +1,14 @@
 import type { ReactNode } from "react";
 import type { Condition } from "../api/types";
 import { formatAge } from "../lib/time";
-import { conditionKind, StatusText } from "./Status";
+import { conditionKind, StatusText, type StatusKind } from "./Status";
 
-/** Conditions exactly as the API reports them: type, status, reason, message, since. */
-export function ConditionsTable({ conditions, now }: { conditions: Condition[] | undefined; now: Date }) {
+/**
+ * Conditions exactly as the API reports them: type, status, reason,
+ * message, since. kindOf colours a status where True isn't good news (a
+ * certificate's Expiring); the default is conditionKind.
+ */
+export function ConditionsTable({ conditions, now, kindOf = conditionKind }: { conditions: Condition[] | undefined; now: Date; kindOf?: (c: Condition) => StatusKind }) {
   if (!conditions || conditions.length === 0) {
     return <p className="state-body">No conditions reported yet. The reconciler hasn't processed this resource.</p>;
   }
@@ -25,7 +29,7 @@ export function ConditionsTable({ conditions, now }: { conditions: Condition[] |
             <tr key={c.type}>
               <td>{c.type}</td>
               <td>
-                <StatusText kind={conditionKind(c)}>{c.status}</StatusText>
+                <StatusText kind={kindOf(c)}>{c.status}</StatusText>
               </td>
               <td className="mono">{c.reason ?? ""}</td>
               <td>{c.message ?? ""}</td>

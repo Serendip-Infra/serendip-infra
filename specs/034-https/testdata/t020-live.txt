@@ -1,0 +1,181 @@
+12:26:01 ==== stage serve
+12:26:35 wrote t020-install.txt - the preview's Linux assets on t034-p, checked against its SHA256SUMS (preview-20261226-e8c6c42)
+12:26:41 PASS the release's install.sh is served at 127.0.0.1:8099 on t034-p (preview-20261226-e8c6c42)
+12:27:00 VMs: {'p': '10.148.0.10', 'n2': '10.148.0.11', 'n3': '10.148.0.12'}
+12:27:00 ==== stage install
+12:28:40 wrote t020-install.txt - curl -fsSL http://127.0.0.1:8099/install.sh | sudo sh on t034-p (96 s)
+12:29:02 ==== stage install
+12:29:02 PASS install.sh ended with 0 (['install.sh ended with 0'])
+12:29:05 wrote t020-install.txt - what install.sh left: the marker, the services, the environment file, the binaries' SHA-256, the TCP listeners
+12:29:05 PASS /usr/local/bin/serendipd is the preview's
+12:29:05 PASS /usr/local/bin/serendip is the preview's
+12:29:05 PASS /usr/local/bin/serendip-agent is the preview's
+12:29:08 PASS serendipd waits for setup ({'state': 'notSetUp', 'version': 'preview-20261226-e8c6c42'})
+12:29:08 failures: none
+12:29:13 ==== stage setup
+12:29:19 wrote t020-setup.txt - serendip setup options: the HTTPS choices (the rest left out)
+12:29:19 PASS the recommended HTTPS choice is the address name of t034-p's address with Serendip's CA ({'domainSource': 'addressName', 'domain': '10-148-0-10.sslip.io', 'certificateSource': 'internalCA'})
+12:29:19 wrote t020-setup.txt - serendip setup https check --file https.json (exit 0)
+12:29:19 PASS the check passes ({)
+12:29:19 wrote t020-setup.txt - serendip setup review (the draft: default providers, no packages, admin, the recommended HTTPS)
+12:29:19 PASS the review passes ([])
+12:29:19 wrote t020-setup.txt - serendip setup confirm (exit 0)
+12:29:19 PASS confirmed
+12:29:20 setup state: installing after 0 s
+12:32:11 setup state: installed after 172 s
+12:32:11 PASS the platform installed (172 s after confirm)
+12:32:11 failures: none
+12:32:18 ==== stage setup-after
+12:33:20 wrote t020-setup.txt - the HTTPS setting once Ready (55 s after the install was)
+12:33:20 PASS the setting is Ready on the address name with Serendip's CA (10-148-0-10.sslip.io)
+12:33:20 PASS no Node joined yet: SingleNodeEndpoints False ({'type': 'SingleNodeEndpoints', 'status': 'False', 'reason': 'OneNode', 'message': 'one Node runs', 'lastTransitionTime': '2026-12-26T06:59:16.76674413Z'})
+12:33:21 wrote t020-setup.txt - serendip setup finish (exit 0)
+12:33:21 PASS setup is done ({'state': 'done', 'version': 'preview-20261226-e8c6c42'})
+12:33:21 failures: none
+12:33:25 ==== stage channel
+12:33:35 wrote t020-channel.txt - the agent channel turned on (operations.md, "Turning on the agent channel"): two lines in the environment file, a restart
+12:39:07 ==== stage channel
+12:39:16 wrote t020-channel.txt - the agent channel turned on (operations.md, "Turning on the agent channel"): two lines in the environment file, a restart
+12:39:48 wrote t020-channel.txt - GET /v1/readiness: the agentChannel entry (31 s after the restart)
+12:39:48 PASS the agent channel serves (TLS for 10.148.0.10 (pin sha256//+6Fg682QfSaSQ+hS/Ikvf4ZRCVfP+KhxNDsOcf8J0Q4=); plain HTTP only for joined agents' own node routes)
+12:39:55 wrote t020-channel.txt - the channel's certificate as t034-n2 sees it (openssl s_client)
+12:39:58 wrote t020-channel.txt - verified from t034-n2 with the internal CA alone and the address
+12:39:58 PASS the channel's certificate names the address and verifies with the internal CA alone (Verify return code: 0 (ok)
+    Verify return code: 0 (ok))
+12:40:01 PASS over plain HTTP the channel serves no install script (403)
+12:40:01 PASS no Node yet: SingleNodeEndpoints False (one Node runs)
+12:40:01 failures: none
+12:40:05 ==== stage adopt
+12:40:15 wrote t020-adopt.txt - serendip node invite create --name t020-p --role controlPlane
+12:40:26 wrote t020-adopt.txt - the printed command, run on t034-p itself
+12:40:26 PASS t034-p asked to join ((0, 0))
+12:40:26 wrote t020-adopt.txt - serendip node approve-join (t034-p) --role controlPlane --address <its address> (exit 0)
+12:41:03 wrote t020-adopt.txt - the Node, 37 s after the approval
+12:41:03 PASS t034-p Joined, its first use of the channel over TLS recorded ({'id': '01a2b12f-9748-76af-8852-a8686f1a5641', 'name': 't034-p.asia-southeast1-b.c.serendip-test-517008.internal', 'phase': 'Joined', 'role': 'controlPlane', 'primary': True, 'agentTlsSince': '2026-12-26T07:10:15.879088227Z', 'lastHeartbeat': '2026-12-26T07:10:23.223241738Z'})
+12:41:03 wrote t020-adopt.txt - SingleNodeEndpoints with one Node
+12:41:03 PASS one Node: SingleNodeEndpoints False (OneNode) (one Node runs)
+12:41:03 failures: none
+12:41:11 ==== stage join
+12:41:21 wrote t020-join.txt - t034-n2 before: no agent, no state, no unit
+12:41:23 wrote t020-join.txt - serendip node invite create --name t020-n2 --role worker: the printed command
+12:41:26 wrote t020-join.txt - the pin in the command, and the SHA-256 of the key t034-n2 sees on the channel
+12:41:26 PASS the printed command pins the key the channel answers with (+6Fg682QfSaSQ+hS/Ikvf4ZRCVfP+KhxNDsOcf8J0Q4=)
+12:41:26 PASS the command is curl with the pin, then sh with the code (curl -fsSL --insecure --pinnedpubkey 'sha256//+6Fg682QfSaSQ+hS/Ikvf4ZRCVfP+KhxNDsOcf8J0Q4=' https://10.148.0.10:8089/agent/install.sh | sudo sh -s -- <secret>)
+12:41:30 wrote t020-join.txt - the printed command, run on t034-n2 as it is (3 s)
+12:41:30 PASS curl and the install script succeeded on t034-n2 ((0, 0))
+12:41:30 PASS the script said which CA it trusts, by its SHA-256 (d96c7b932c14564b)
+12:41:33 wrote t020-join.txt - what the agent kept on t034-n2 (the credential scrubbed)
+12:41:33 FAIL the agent kept the channel's CA (ca.pem, the one the API serves) and the https address (d96c7b932c14564b)
+12:41:33 PASS the invitation is used, by the new Node ({'phase': 'Used', 'usedBy': '01a2b130-a937-70c8-bf2e-f9c5d52558ba', 'usedAt': '2026-12-26T07:11:26.006429081Z'})
+12:41:33 wrote t020-join.txt - serendip node approve-join (t034-n2) --role worker --address <its address> (exit 0)
+12:43:23 wrote t020-join.txt - the Node, 110 s after the approval
+12:43:23 PASS t034-n2 Joined as a worker, over TLS ({'id': '01a2b130-a937-70c8-bf2e-f9c5d52558ba', 'name': 't034-n2.asia-southeast1-b.c.serendip-test-517008.internal', 'phase': 'Joined', 'role': 'worker', 'primary': None, 'agentTlsSince': '2026-12-26T07:11:26.006429081Z', 'lastHeartbeat': '2026-12-26T07:12:56.878897749Z'})
+12:43:23 wrote t020-join.txt - serendip node list
+12:43:23 PASS serendip node list shows both Nodes on tls (2)
+12:43:27 wrote t020-join.txt - kubectl get nodes -o wide (on t034-p)
+12:43:31 wrote t020-join.txt - t034-n2's agent log (the last 25 lines)
+12:43:47 wrote t020-join.txt - SingleNodeEndpoints with two Nodes (16 s after the join)
+12:43:47 PASS two Nodes: SingleNodeEndpoints True, naming the domain and the count (2 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover))
+12:43:47 failures: ["the agent kept the channel's CA (ca.pem, the one the API serves) and the https address"]
+12:44:03 ==== stage kept
+12:44:13 wrote t020-join.txt - what the agent kept on t034-n2 (the credential file not read)
+12:44:13 PASS t034-n2's agent kept the channel's CA (ca.pem, the one the API serves) and the https address (https://10.148.0.10:8089)
+12:44:13 failures: none
+12:44:36 ==== stage impostor
+12:45:05 wrote t020-impostor.txt - on t034-n3: the impostor's look-alike certificate made, the impostor started, 10.148.0.10:8089 redirected to it (iptables)
+12:45:08 wrote t020-impostor.txt - the channel's certificate as t034-n3 saw it before the redirect, and what answers there now
+12:45:08 FAIL the impostor's certificate names the same address, subject and issuer as the real one, with another key (['subject=', 'issuer=CN=Serendip internal CA', 'X509v3 Subject Alternative Name: ', '    IP Address:10.148.0.10', 'sha256 Fingerprint=89:43:47:15:10:C5:77:0A:89:BE:3B:16:69:F1:F2:A1:10:5A:15:8A:A0:2C:C1:71:DE:8C:D6:71:26:FE:ED:E7'])
+12:45:11 wrote t020-impostor.txt - t034-n3 before: no agent, no state, no unit
+12:45:12 wrote t020-impostor.txt - serendip node invite create --name t020-n3 --role worker: the printed command
+12:45:15 wrote t020-impostor.txt - 1. the printed command, run on t034-n3 as it is, with the impostor answering
+12:45:15 PASS 1. curl refused the impostor's key (exit 90: the pinned key doesn't match) ((90, 0))
+12:45:18 wrote t020-impostor.txt - 1. the impostor's log, the marker, the agent's files afterwards
+12:45:18 FAIL 1. nothing reached the impostor but a handshake: no request
+12:45:18 PASS 1. nothing was downloaded or run: no marker, no agent, no state (3)
+12:45:18 PASS 1. the invitation is unspent ({'phase': 'Active', 'usedBy': None, 'usedAt': None})
+12:45:21 PASS 2. the install script fetched through the real channel, with the command's pin (redirect lifted, then put back) (124)
+12:45:27 wrote t020-impostor.txt - 2. the install script (from the real channel) run on t034-n3 with the code, the impostor answering
+12:45:27 PASS 2. its download trusting the channel's CA alone refused the impostor: nothing installed (serendip install: the download failed)
+12:45:43 wrote t020-impostor.txt - 3. serendip-agent join with the script's CA, straight at the channel's address (the impostor answering)
+12:45:43 PASS 3. the agent refused the impostor's certificate (another CA) and kept no state (['join ended with 1', "ls: cannot access '/home/ubuntu/t020/state': No such file or directory", 'serendip-agent: join: client: POST /agent/join: Post "https://10.148.0.10:8089/agent/join": tls: failed to verify certificate: x509: certificate signed by unknown authority'])
+12:45:46 wrote t020-impostor.txt - the impostor's whole log after the three tries, the marker, the agent's files
+12:45:46 FAIL 2 and 3: the handshake didn't complete, so no request reached the impostor (2)
+12:45:46 PASS nothing was installed or run on t034-n3
+12:45:46 PASS the invitation is still unspent after the three tries ({'phase': 'Active', 'usedBy': None, 'usedAt': None})
+12:45:49 wrote t020-impostor.txt - serendipd's log lines about joins in the last 15 minutes
+12:45:53 PASS the redirect removed and the impostor stopped (0)
+12:45:57 wrote t020-impostor.txt - the same printed command again, the real channel answering
+12:45:57 PASS the same command joins: the code had never been sent ((0, 0))
+12:45:59 wrote t020-impostor.txt - what the agent kept on t034-n3 (the credential file not read)
+12:45:59 PASS t034-n3's agent kept the channel's CA (ca.pem, the one the API serves) and the https address (https://10.148.0.10:8089)
+12:46:00 PASS the invitation is used now ({'phase': 'Used', 'usedBy': '01a2b134-bbb4-79d0-a20b-c41c3e423b7e', 'usedAt': '2026-12-26T07:15:52.883947412Z'})
+12:46:00 wrote t020-impostor.txt - serendip node approve-join (t034-n3) --role worker --address <its address> (exit 0)
+12:48:01 wrote t020-impostor.txt - the Node, 121 s after the approval
+12:48:01 PASS t034-n3 Joined as a worker, over TLS ({'id': '01a2b134-bbb4-79d0-a20b-c41c3e423b7e', 'name': 't034-n3.asia-southeast1-b.c.serendip-test-517008.internal', 'phase': 'Joined', 'role': 'worker', 'primary': None, 'agentTlsSince': '2026-12-26T07:15:52.883947412Z', 'lastHeartbeat': '2026-12-26T07:17:53.779227679Z'})
+12:48:22 wrote t020-impostor.txt - SingleNodeEndpoints with three Nodes
+12:48:22 PASS three Nodes: SingleNodeEndpoints True (3 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover))
+12:48:22 failures: ["the impostor's certificate names the same address, subject and issuer as the real one, with another key", '1. nothing reached the impostor but a handshake: no request', "2 and 3: the handshake didn't complete, so no request reached the impostor"]
+12:51:25 ==== stage refusal
+12:52:02 wrote t020-refusal.txt - on t034-n4: the impostor's look-alike certificate made, the impostor started, 10.148.0.10:8089 redirected to it (iptables)
+12:52:11 wrote t020-refusal.txt - the channel's certificate as t034-n4 saw it before the redirect, and what answers there now
+12:52:11 PASS the impostor's certificate has the real one's subject, issuer name and address, with another key (['subject=', 'issuer=CN=Serendip internal CA', 'X509v3 Subject Alternative Name: critical', '    IP Address:10.148.0.10'])
+12:52:14 wrote t020-refusal.txt - t034-n4 before: no marker, no agent, no state, no unit
+12:52:14 PASS t034-n4 has no agent, state or unit before
+12:52:15 wrote t020-refusal.txt - serendip node invite create --name t020-n4 --role worker: the printed command
+12:52:21 wrote t020-refusal.txt - 1. the printed command, run on t034-n4 as it is, with the impostor answering
+12:52:21 PASS 1. curl refused the impostor's key (exit 90: the pinned key doesn't match); sh was handed nothing ((90, 0))
+12:52:24 wrote t020-refusal.txt - 1. the impostor's log for this try
+12:52:24 PASS 1. curl ended the connection after the handshake without one byte of HTTP: no request reached the impostor (1)
+12:52:27 PASS 1. nothing was downloaded or run: no marker, no agent, no state, no unit (4)
+12:52:27 PASS 1. the invitation is unspent ({'phase': 'Active', 'usedBy': None, 'usedAt': None})
+12:52:30 PASS 2. the install script fetched through the real channel with the command's pin (the redirect lifted, then put back) (124)
+12:52:36 wrote t020-refusal.txt - 2. the install script (from the real channel) run on t034-n4 with the code, the impostor answering
+12:52:36 PASS 2. its download, trusting the channel's CA alone, refused the impostor (serendip install: the download failed)
+12:52:38 PASS 2. the handshake didn't complete: no request reached the impostor (t ended it (SSLError: [SSL: TLSV1_ALERT_UNKNOWN_CA] tlsv1 alert unknown ca (_ssl.c:1001)); no request can have been sent)
+12:52:55 wrote t020-refusal.txt - 3. serendip-agent join with the script's CA, straight at the channel's address (the impostor answering)
+12:52:55 PASS 3. the agent refused the impostor's certificate (another CA) and kept no state (['join ended with 1', "ls: cannot access '/home/ubuntu/t020/state': No such file or directory", 'serendip-agent: join: client: POST /agent/join: Post "https://10.148.0.10:8089/agent/join": tls: failed to verify certificate: x509: certificate signed by unknown authority'])
+12:52:58 PASS 3. the handshake didn't complete: no request reached the impostor ( (SSLError: [SSL: SSLV3_ALERT_BAD_CERTIFICATE] sslv3 alert bad certificate (_ssl.c:1001)); no request can have been sent)
+12:53:03 wrote t020-refusal.txt - the impostor's whole log after the three tries, then the marker and the agent's files
+12:53:03 PASS no request reached the impostor in any try
+12:53:03 PASS nothing was installed or run on t034-n4
+12:53:04 PASS the invitation is still unspent after the three tries ({'phase': 'Active', 'usedBy': None, 'usedAt': None})
+12:53:07 wrote t020-refusal.txt - serendipd's log lines about joins in the last 15 minutes
+12:53:10 PASS the redirect removed and the impostor stopped (0)
+12:53:10 wrote t020-refusal.txt - serendip node invite revoke (t020-n4) (exit 0)
+12:53:11 PASS the unspent invitation revoked ({'phase': 'Revoked', 'usedBy': None, 'usedAt': None})
+12:53:11 failures: none
+12:53:20 ==== stage report
+12:53:28 wrote t020-report.txt - GET /v1/platform/https: the spec and conditions
+12:53:28 PASS API: SingleNodeEndpoints True, the names on one machine (OneMachine) (3 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover))
+12:53:29 wrote t020-report.txt - serendip https show (exit 0)
+12:53:29 PASS CLI: serendip https show says so
+12:53:29 wrote t020-report.txt - serendip node list
+12:53:29 PASS three Nodes, each on tls (3)
+12:53:32 wrote t020-report.txt - kubectl get nodes -o wide (on t034-p)
+12:53:32 failures: none
+12:55:10 ==== stage walk
+12:55:23 wrote t020-report.txt - the keys the console walk accepts (SHA-256 of each key, base64): the console's, the wildcard's (sign-in)
+12:55:43 t020-walk.mjs:
+07:25:30 PASS sign-in is at https://identity.10-148-0-10.sslip.io
+07:25:33 signed in at https://10-148-0-10.sslip.io/settings/domain
+07:25:33 PASS t020-01-domain: none of the VMs' public addresses on the page
+07:25:33 PASS t020-01-domain: no password on the page
+07:25:37 shot t020-01-domain
+07:25:37 PASS the API (read by the console's session) says SingleNodeEndpoints True with three Nodes  3 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover)
+07:25:37 PASS the page shows that message and what it means
+07:25:37 PASS the page shows the address name's notice too
+07:25:40 PASS t020-02-nodes: none of the VMs' public addresses on the page
+07:25:40 PASS t020-02-nodes: no password on the page
+07:25:43 shot t020-02-nodes
+07:25:43 PASS the Nodes page lists t034-p
+07:25:43 PASS the Nodes page lists t034-n2
+07:25:43 PASS the Nodes page lists t034-n3
+07:25:43 PASS each of the three is on the TLS agent channel  7 rows
+07:25:43 all passed
+12:55:43 PASS the console walk passed (t020-walk.log) (07:25:43 all passed)
+12:55:43 failures: none
+12:56:34 ==== stage leaks
+12:56:48 PASS no test secret in t034-p's journal (serendipd serendip-agent) (0 of 85 lines)
+12:56:55 PASS no test secret in t034-n2's journal (serendip-agent) (0 of 4 lines)
+12:57:03 PASS no test secret in t034-n3's journal (serendip-agent) (0 of 4 lines)
+12:57:03 failures: none

@@ -1,0 +1,203 @@
+# ---- audit rows for the setting and the agent channel since T019 began (2026-12-26 10:17:01)
+[
+ {
+  "at": "2026-12-26T03:46:17.622301619Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off: no certificates for a domain\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"GatewayReady\",\"status\":\"False\",\"reason\":\"ProviderNotRe"
+ },
+ {
+  "at": "2026-12-26T03:46:31.797548739Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off: no certificates for a domain\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"HTTP"
+ },
+ {
+  "at": "2026-12-26T03:46:49.720980692Z",
+  "actor": "node:serendip-l480",
+  "interface": "agent",
+  "kind": "AgentChannel",
+  "after": "{\"plainClosedAt\":\"2026-12-26T03:46:49.720980692Z\",\"plainHTTP\":\"closed\"}"
+ },
+ {
+  "at": "2026-12-26T03:47:17.738835433Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"HTTPS is off: plain HTTP on the gateway's node port, as installed\",\"lastTransitionTime\":\"2026-12-26T03:47:17.615565184Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off: no certificates for a domain\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS "
+ },
+ {
+  "at": "2026-12-26T04:16:30.788346670Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-26T04:16:30.75574605Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off: no certificates for a domain\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"GatewayReady\",\"status\":\"False\",\"reason\":\"ProviderNotRea"
+ },
+ {
+  "at": "2026-12-26T04:16:44.885273303Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-26T04:16:30.75574605Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off: no certificates for a domain\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"HTTPSOff\",\"message\":\"HTTPS is off\",\"lastTransitionTime\":\"2026-12-26T03:46:17.590792116Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"HTTPS"
+ },
+ {
+  "at": "2026-12-26T04:16:59.103342207Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"addressName\",\"domain\":\"192-0-2-53.sslip.io\",\"certificateSource\":\"internalCA\"},\"generation\":1}"
+ },
+ {
+  "at": "2026-12-26T04:16:59.196105292Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at it yet; serendip-console: cert-manager hasn't looked at it yet\",\"lastTransitionTime\":\"2026-12-26T04:16:30.75574605Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at it yet; serendip-console: cert-manager hasn't looked at it yet\",\"lastTransitionTime\":\"2026-12-26T04:16:59.109615044Z\"},{\"type\":\"ConsoleListening\",\"status\":\"Unknown\",\"reason\":\"Waiting\",\"message\":\"waits for Certif"
+ },
+ {
+  "at": "2026-12-26T04:17:00.913726902Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway hasn't reported Programmed for its current shape yet\",\"lastTransitionTime\":\"2026-12-26T04:16:30.75574605Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-0-2-53.sslip.io and *.192-0-2-53.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-26T04:17:00.797313755Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for 192-0-2-53.sslip.io\",\"lastTransitionTime\":\"2026-12-26T04:17:00.7"
+ },
+ {
+  "at": "2026-12-26T04:17:01.211736393Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway's LoadBalancer Service has no address yet: the cluster's load balancer gives it one (on K3s, ServiceLB); a cluster without one exposes the gateway on node ports instead\",\"lastTransitionTime\":\"2026-12-26T04:16:30.75574605Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-0-2-53.sslip.io and *.192-0-2-53.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-26T04:17:00.797313755Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Appl"
+ },
+ {
+  "at": "2026-12-26T04:17:05.428590818Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-26T04:16:30.75574605Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-0-2-53.sslip.io and *.192-0-2-53.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-26T04:17:00.797313755Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for 192-0-2-53.sslip.io\",\"lastTransitionTime\":\"2026-"
+ },
+ {
+  "at": "2026-12-26T04:17:13.656197114Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform hasn't taken the DataPlane's change yet\",\"lastTransitionTime\":\"2026-12-26T04:16:30.75574605Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-0-2-53.sslip.io and *.192-0-2-53.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-26T04:17:00.797313755Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for 192-0-2-53.sslip.io\",\"lastTransitionTime\":\"2026-12-26T04:17:00.7973"
+ },
+ {
+  "at": "2026-12-26T04:17:21.883867940Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"IdentityReady\",\"message\":\"moving sign-in to https://identity.192-0-2-53.sslip.io\",\"lastTransitionTime\":\"2026-12-26T04:16:30.75574605Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-0-2-53.sslip.io and *.192-0-2-53.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-26T04:17:00.797313755Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for 192-0-2-53.sslip.io\",\"lastTransitionTime\":\"2026-12-26T04:17:00.7973137"
+ },
+ {
+  "at": "2026-12-26T04:17:30.225501444Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://192-0-2-53.sslip.io/ is served\",\"lastTransitionTime\":\"2026-12-26T04:17:29.890143052Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-0-2-53.sslip.io and *.192-0-2-53.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-26T04:17:00.797313755Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for 192-0-2-53.sslip.io\",\"lastTransitionTime\":\"2026-12-26T04:17:00.797313755Z\"},{\"type\":\"GatewayRe"
+ },
+ {
+  "at": "2026-12-26T04:28:13.883471567Z",
+  "actor": "person:admin",
+  "interface": "console",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"lab.serendipinfra.com\",\"certificateSource\":\"acme\",\"acme\":{\"directory\":\"https://acme-staging-v02.api.letsencrypt.org/directory\",\"email\":\"<email>\",\"dns\":{\"provider\":\"cloudflare\",\"credentialsSecret\":\"serendip-acme-dns\"}}},\"generation\":2,\"credentials\":{\"apiToken\":\"\\u003cset\\u003e\"}}"
+ },
+ {
+  "at": "2026-12-26T04:28:14.007350635Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"; serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"\",\"lastTransitionTime\":\"2026-12-26T04:28:13.890657575Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"CertificateNotReady\",\"message\":\"serendip-wildcard: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-interna"
+ },
+ {
+  "at": "2026-12-26T04:28:16.115724634Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"; serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"\",\"lastTransitionTime\":\"2026-12-26T04:28:13.890657575Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"; sere"
+ },
+ {
+  "at": "2026-12-26T04:30:01.006094963Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"\",\"lastTransitionTime\":\"2026-12-26T04:28:13.890657575Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"\",\"lastTransitionTime\":\"2026-12-26T04:28:13.890657575Z\"},{\"type\":\"ConsoleListening\",\"status\":\"Unknown\",\"reason\":\"Waiting\",\"message"
+ },
+ {
+  "at": "2026-12-26T04:31:31.388653739Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway hasn't reported Programmed for its current shape yet\",\"lastTransitionTime\":\"2026-12-26T04:28:13.890657575Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for lab.serendipinfra.com and *.lab.serendipinfra.com are issued\",\"lastTransitionTime\":\"2026-12-26T04:31:30.88696447Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for lab.serendipinfra.com\",\"lastTransitionTime\":\"2026-12-26T04:31:30.8869"
+ },
+ {
+  "at": "2026-12-26T04:32:01.034493525Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform hasn't taken the DataPlane's change yet\",\"lastTransitionTime\":\"2026-12-26T04:28:13.890657575Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for lab.serendipinfra.com and *.lab.serendipinfra.com are issued\",\"lastTransitionTime\":\"2026-12-26T04:31:30.88696447Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for lab.serendipinfra.com\",\"lastTransitionTime\":\"2026-12-26T04:31:30.8869644"
+ },
+ {
+  "at": "2026-12-26T04:32:31.023927298Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"IdentityReady\",\"message\":\"moving sign-in to https://identity.lab.serendipinfra.com\",\"lastTransitionTime\":\"2026-12-26T04:28:13.890657575Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for lab.serendipinfra.com and *.lab.serendipinfra.com are issued\",\"lastTransitionTime\":\"2026-12-26T04:31:30.88696447Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for lab.serendipinfra.com\",\"lastTransitionTime\":\"2026-12-26T04:31:30.88696447Z\"}"
+ },
+ {
+  "at": "2026-12-26T04:33:01.001577550Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://lab.serendipinfra.com/ is served\",\"lastTransitionTime\":\"2026-12-26T04:33:00.848405425Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for lab.serendipinfra.com and *.lab.serendipinfra.com are issued\",\"lastTransitionTime\":\"2026-12-26T04:31:30.88696447Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for lab.serendipinfra.com\",\"lastTransitionTime\":\"2026-12-26T04:31:30.88696447Z\"},{\"type\":\"GatewayReady\",\""
+ },
+ {
+  "at": "2026-12-26T04:33:40.318386956Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"lab.serendipinfra.com\",\"certificateSource\":\"acme\",\"acme\":{\"directory\":\"https://acme-v02.api.letsencrypt.org/directory\",\"email\":\"<email>\",\"dns\":{\"provider\":\"cloudflare\",\"credentialsSecret\":\"serendip-acme-dns\"}}},\"generation\":3}"
+ },
+ {
+  "at": "2026-12-26T04:33:40.500567242Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://lab.serendipinfra.com/ is served\",\"lastTransitionTime\":\"2026-12-26T04:33:00.848405425Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for lab.serendipinfra.com and *.lab.serendipinfra.com are issued\",\"lastTransitionTime\":\"2026-12-26T04:31:30.88696447Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for lab.serendipinfra.com\",\"lastTransitionTime\":\"2026-12-26T04:31:30.88696447Z\"},{\"type\":\"GatewayReady\",\""
+ },
+ {
+  "at": "2026-12-26T04:42:43.445202049Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at its latest change yet; serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-acme\\\"\",\"lastTransitionTime\":\"2026-12-26T04:42:43.3323423Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"CertificateNotReady\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at its latest change yet; serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/seren"
+ },
+ {
+  "at": "2026-12-26T04:42:45.626023740Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-acme\\\"; serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-acme\\\"\",\"lastTransitionTime\":\"2026-12-26T04:42:43.3323423Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-acme\\\"; serendip-console: Issuing c"
+ },
+ {
+  "at": "2026-12-26T04:44:13.698137292Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-acme\\\"\",\"lastTransitionTime\":\"2026-12-26T04:42:43.3323423Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-acme\\\"\",\"lastTransitionTime\":\"2026-12-26T04:42:43.3323423Z\"},{\"type\":\"ConsoleListening\",\"status\":\"Unknown\",\"reason\":\"Waiting\",\"message\":\"waits for Certi"
+ },
+ {
+  "at": "2026-12-26T04:45:43.743605278Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://lab.serendipinfra.com/ is served\",\"lastTransitionTime\":\"2026-12-26T04:45:43.508212228Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for lab.serendipinfra.com and *.lab.serendipinfra.com are issued\",\"lastTransitionTime\":\"2026-12-26T04:45:43.508212228Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for lab.serendipinfra.com\",\"lastTransitionTime\":\"2026-12-26T04:45:43.508212228Z\"},{\"type\":\"GatewayReady\""
+ }
+]
+
+# ---- the DNS token's Secret: its labels and key names (its value is never read) (2026-12-26 10:17:02)
+app.kubernetes.io/managed-by=serendip serendip.dev/certificate-material=true | keys: apiToken 
+

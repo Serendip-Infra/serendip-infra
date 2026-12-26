@@ -408,6 +408,13 @@ func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) 
 					Body: []byte(`{"title":"Conflict","status":409,"detail":"this session already runs a claimed investigation; submit it before starting another"}`)}, nil
 			}
 		}
+		if run == nil && r.Method == http.MethodPut && r.Path == catalog.CertificateImportPath {
+			req, refused := importFromFiles(r.Body)
+			if refused != nil {
+				return *refused, nil
+			}
+			r = req
+		}
 		resp, err := api.do(ctx, r)
 		if err != nil {
 			return mcp.Response{}, err
@@ -421,8 +428,12 @@ func serveMCP(api *apiClient, run *runCredential, o mcpOptions, logs io.Writer) 
 	// Standard output carries the protocol; logs go to standard error.
 	logger := slog.New(closedQuiet{slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})})
 	var extra []catalog.Operation
-	if run != nil && run.chat {
+	switch {
+	case run != nil && run.chat:
 		extra = []catalog.Operation{catalog.AnswerActionTool()}
+	case run == nil:
+		// The import from files on this machine (spec 034 T015).
+		extra = []catalog.Operation{catalog.CertificateImportTool()}
 	}
 	return mcp.NewServer(call, mcp.Options{Version: cliVersion, NoSecretValues: o.noSecretValues, Investigate: o.investigate, AutoStart: o.autoStart, Extra: extra, Logger: logger})
 }

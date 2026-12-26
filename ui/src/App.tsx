@@ -1,12 +1,14 @@
 import { Suspense, useEffect, useState } from "react";
 import { apiFetch, apiList, apiPage, isShown, onSessionEnded, signOut, type ApiError, type NetworkError } from "./api/client";
 import type { AlertSummary, Approval, NodeResource, RestoreReview, SessionInfo } from "./api/types";
+import type { CertificatesView } from "./api/https";
 import { RequestError } from "./components/RequestError";
 import { Shell } from "./components/Shell";
 import { Banner, LoadingState } from "./components/States";
 import { usePoll } from "./hooks/usePoll";
 import { Link, match, useLocation } from "./lib/router";
 import { platformRestorePath, resumedEvent } from "./lib/platformbackup";
+import { certificateTrouble, troubleSentence } from "./lib/certificateBanner";
 import { isMember } from "./lib/nodes";
 import { isSingleNode, topologySentence } from "./lib/topology";
 import { ApplicationDetail, ApplicationList, NewApplication } from "./screens/Applications";
@@ -44,6 +46,7 @@ const PlatformBackupPage = lazyNamed(() => import("./screens/PlatformBackup").th
 const PlatformBackupDetail = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformBackupDetail));
 const PlatformRestorePage = lazyNamed(() => import("./screens/PlatformBackup").then((m) => m.PlatformRestorePage));
 const CostsPage = lazyNamed(() => import("./screens/Costs").then((m) => m.CostsPage));
+const HTTPSSettingsPage = lazyNamed(() => import("./screens/HTTPSSettings").then((m) => m.HTTPSSettingsPage));
 // Spec 033: the wizard runs once per install, so it's never in the first load.
 const SetupWizard = lazyNamed(() => import("./screens/Setup").then((m) => m.SetupWizard));
 const SetupFinishPage = lazyNamed(() => import("./screens/SetupFinish").then((m) => m.SetupFinishPage));
@@ -137,8 +140,17 @@ function SignedIn({ path, actor, onSignOut, unfinished, children }: { path: stri
     window.addEventListener(resumedEvent, refreshRestore);
     return () => window.removeEventListener(resumedEvent, refreshRestore);
   }, [refreshRestore]);
+  // A served certificate in trouble (spec 034): said on every page while
+  // it lasts. Anyone who can't read the certificates gets nothing here.
+  const certs = usePoll((s) => apiFetch<CertificatesView>("GET", "/v1/platform/certificates", undefined, s).catch(() => null), 60_000, "certificates");
+  const trouble = certificateTrouble(certs.data);
   const banner = (
     <>
+      {trouble && path !== "/settings/domain" && (
+        <Banner tone={trouble.worst === "expiring" ? "warn" : "danger"}>
+          {troubleSentence(trouble)} <Link to="/settings/domain">Domain and certificates</Link>
+        </Banner>
+      )}
       {unfinished && path !== "/setup/finish" && (
         <Banner>
           Serendip is installed, and setup isn't finished: the currency and Serendip's own backup are left. <Link to="/setup/finish">Finish setting up</Link>
@@ -216,6 +228,7 @@ function Routes({ path, query }: { path: string; query: URLSearchParams }) {
   if (path === "/settings/notifications") return <NotificationsPage />;
   if (path === "/settings/ai") return <AISettingsPage />;
   if (path === "/settings/secrets") return <SecretsSettingsPage />;
+  if (path === "/settings/domain") return <HTTPSSettingsPage />;
   if ((p = match("/approvals/:id", path))) return <ApprovalDetail id={p.id!} />;
   return <NotFound />;
 }

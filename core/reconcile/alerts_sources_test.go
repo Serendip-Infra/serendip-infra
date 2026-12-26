@@ -34,7 +34,7 @@ func (f *alertFixture) withSources(tr reconcile.TracingProvider, requests func(c
 		Stores: f.stores, Provider: f.provider, Tracing: tr, RequestMetrics: requests,
 		Installed: func(context.Context) (bool, error) { return true, nil },
 		Now:       func() time.Time { return f.now },
-	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: "http://localhost:8080"})
+	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: func() string { return "http://localhost:8080" }})
 }
 
 func (f *alertFixture) ruleWith(name, comp string, c resource.AlertCondition) resource.AlertRule {

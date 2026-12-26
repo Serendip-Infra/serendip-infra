@@ -40,6 +40,8 @@ func agentRouteRules() map[string]rule {
 		"POST " + agentRoutePrefix + "operations/{opId}/claim":    r("operations/claim/action"),
 		"POST " + agentRoutePrefix + "operations/{opId}/progress": r("operations/progress/action"),
 		"POST " + agentRoutePrefix + "operations/{opId}/result":   r("operations/result/action"),
+		// Spec 034 T014: the channel's CA, for an agent moving to TLS.
+		"GET " + agentRoutePrefix + "ca": r("ca/read"),
 	}
 }
 

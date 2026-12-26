@@ -284,6 +284,30 @@ const (
 	ActionSetupFinish = "serendip/setup/finish/action"
 )
 
+// HTTPS and certificate actions (specs/034-https plan decision 13), under
+// serendip/platform/https/* and serendip/platform/certificates/* like the
+// API's paths, and decided at "/". Reader reads both through "*/read";
+// Contributor checks a draft. Changing either is an Owner's: the domain
+// also says where sign-in sends its codes, so choosing it would let a
+// Contributor reach an Owner's session (T022's security review), as the AI
+// connection, which says where incident data goes, is an Owner's. An
+// Owner's assistant may change them; no agent can hold Owner, so another
+// agent only through a custom role an Owner grants. Removing an uploaded
+// certificate is a delete with an Approval, a person's alone (agents.go). (Azure: App Service's Microsoft.Web/certificates/*
+// and Microsoft.Web/sites/hostNameBindings/*, for the gateway; for the
+// redirect URIs sign-in moves to, Entra's app registrations, which take the
+// application's owner or an Application Administrator.)
+const (
+	ActionHTTPSRead  = "serendip/platform/https/read"
+	ActionHTTPSWrite = "serendip/platform/https/write"
+	// ActionHTTPSCheck checks a draft setting (its names resolve, the ACME
+	// directory answers, the DNS credentials work) and changes nothing.
+	ActionHTTPSCheck         = "serendip/platform/https/check/action"
+	ActionCertificatesRead   = "serendip/platform/certificates/read"
+	ActionCertificatesWrite  = "serendip/platform/certificates/write"
+	ActionCertificatesDelete = "serendip/platform/certificates/delete"
+)
+
 // builtInRoles mirror Azure's built-in roles of the same names and meaning
 // (spec.md "Built-in roles").
 var builtInRoles = map[string]resource.RoleDefinitionSpec{
@@ -294,14 +318,15 @@ var builtInRoles = map[string]resource.RoleDefinitionSpec{
 	},
 	ContributorRoleID: {
 		RoleName:    "Contributor",
-		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, or change nodes, topology plans, backup vaults or the platform's own backups, or finish the first setup.",
+		Description: "Create, change and delete resources at the scope. Can't assign roles, read Secret values, let a notification channel reach a private address, change the AI connection or AI settings, change the insights settings, the secrets settings or expenses, change nodes, topology plans, backup vaults or the platform's own backups, change the domain and certificates, or finish the first setup.",
 		Permissions: []resource.Permission{{
 			Actions: []string{"*"},
 			NotActions: []string{"serendip/authorization/*/write", "serendip/authorization/*/delete", ActionAllowPrivateDestination, ActionAIConnectionWrite, ActionAISettingsWrite,
 				ActionInsightsSettingsWrite, ActionSecretsSettingsWrite, ActionExpensesWrite, ActionExpensesDelete,
 				ActionNodesWrite, ActionNodesDelete, ActionNodeActions, ActionNodeAgent, ActionTopologyPlansWrite, ActionTopologyPlansDelete, ActionTopologyPlanActions,
 				ActionBackupVaultsWrite, ActionBackupVaultsDelete, ActionBackupVaultActions,
-				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions, ActionSetupFinish},
+				actionPlatformBackupsWrite, actionPlatformBackupsDelete, actionPlatformBackupsActions, ActionSetupFinish,
+				ActionHTTPSWrite, ActionCertificatesWrite, ActionCertificatesDelete},
 		}},
 	},
 	ReaderRoleID: {

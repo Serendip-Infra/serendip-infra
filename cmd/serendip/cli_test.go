@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -44,23 +45,40 @@ func (a tokenAuthn) Authenticate(_ context.Context, token string) (identity.Prin
 // fakeIssuer is an identity provider's discovery, token and revocation
 // endpoints, as ThunderID answers them.
 type fakeIssuer struct {
-	srv     *httptest.Server
+	srv *httptest.Server
+	// base is the issuer's URL when it isn't srv's own (a TLS issuer
+	// under a name).
+	base    string
 	mu      sync.Mutex
 	revoked []string
 	grants  []string
 }
 
+// url is the issuer.
+func (f *fakeIssuer) url() string {
+	if f.base != "" {
+		return f.base
+	}
+	return f.srv.URL
+}
+
 func newFakeIssuer(t *testing.T) *fakeIssuer {
 	f := &fakeIssuer{}
-	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.srv = httptest.NewServer(f.handler())
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakeIssuer) handler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/.well-known/openid-configuration":
 			json.NewEncoder(w).Encode(map[string]string{
-				"issuer": f.srv.URL, "authorization_endpoint": f.srv.URL + "/oauth2/authorize",
-				"token_endpoint": f.srv.URL + "/oauth2/token", "revocation_endpoint": f.srv.URL + "/oauth2/revoke",
+				"issuer": f.url(), "authorization_endpoint": f.url() + "/oauth2/authorize",
+				"token_endpoint": f.url() + "/oauth2/token", "revocation_endpoint": f.url() + "/oauth2/revoke",
 			})
 		case "/oauth2/token":
 			r.ParseForm()
@@ -87,23 +105,40 @@ func newFakeIssuer(t *testing.T) *fakeIssuer {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	t.Cleanup(f.srv.Close)
-	return f
+	})
 }
 
 // world is an in-process serendipd API with a little data, and a record of
 // the requests it received.
 type world struct {
-	t        *testing.T
-	api      *httptest.Server
-	issuer   *fakeIssuer
-	db       *sql.DB
-	dir      string
-	envID    string
-	appID    string
+	t      *testing.T
+	api    *httptest.Server
+	issuer *fakeIssuer
+	db     *sql.DB
+	dir    string
+	envID  string
+	appID  string
+	// server is the CLI's address for the API when it isn't api.URL (a
+	// TLS world's name).
+	server   string
 	mu       sync.Mutex
-	requests []string // "METHOD path client"
+	requests []string          // "METHOD path client"
+	bodies   map[string][]byte // "METHOD path": the last body sent
+}
+
+// serverURL is the address the CLI is given.
+func (w *world) serverURL() string {
+	if w.server != "" {
+		return w.server
+	}
+	return w.api.URL
+}
+
+// body is the last body sent with method and path.
+func (w *world) body(methodPath string) []byte {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.bodies[methodPath]
 }
 
 func newWorld(t *testing.T) *world {
@@ -152,11 +187,17 @@ func newWorldWith(t *testing.T, providers *provider.Registry, opts ...api.Server
 	authn := tokenAuthn{"at-1": owner, "at-2": owner, "tok-ai": assistant}
 	srv := api.NewServer(db, event.NewInProcessBus(), map[string]string{"key-ops": "ops"}, authn, &reconcile.SecretReconciler{}, providers, nil,
 		append([]api.ServerOption{api.WithResourceMetadata(api.ResourceMetadata{
-			Issuer: func() string { return w.issuer.srv.URL }, CLIClient: "serendip", AssistantClient: "serendip-mcp",
+			Issuer: func() string { return w.issuer.url() }, CLIClient: "serendip", AssistantClient: "serendip-mcp",
 		})}, opts...)...)
 	w.api = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		w.mu.Lock()
 		w.requests = append(w.requests, r.Method+" "+r.URL.Path+" "+r.Header.Get("X-Serendip-Client"))
+		if w.bodies == nil {
+			w.bodies = map[string][]byte{}
+		}
+		w.bodies[r.Method+" "+r.URL.Path] = body
 		w.mu.Unlock()
 		srv.Handler.ServeHTTP(rw, r)
 	}))
@@ -188,7 +229,7 @@ func (w *world) cliWith(env map[string]string, stdin io.Reader, lo loginOptions,
 		case "SERENDIP_CONFIG_DIR":
 			return w.dir
 		case "SERENDIP_SERVER":
-			return w.api.URL
+			return w.serverURL()
 		}
 		return env[k]
 	}
@@ -485,7 +526,7 @@ func TestDeleteThatNeedsApproval(t *testing.T) {
 
 func TestServerResourceMetadata(t *testing.T) {
 	w := newWorld(t)
-	m, e, err := discover(context.Background(), newHTTPClient(), w.api.URL, false)
+	m, e, err := discover(context.Background(), newHTTPClient(nil), w.api.URL, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +539,7 @@ func TestLocalhostNamesResolveToLoopback(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, r.Host) }))
 	defer srv.Close()
 	_, port, _ := net.SplitHostPort(strings.TrimPrefix(srv.URL, "http://"))
-	resp, err := newHTTPClient().Get("http://identity.localhost:" + port + "/")
+	resp, err := newHTTPClient(nil).Get("http://identity.localhost:" + port + "/")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,7 +625,7 @@ func TestDiscoverRefusesEndpointsElsewhere(t *testing.T) {
 				json.NewEncoder(w).Encode(map[string]any{"resource": rs.URL, "authorization_servers": []string{idp.URL}, "serendip_cli_client_id": "serendip"})
 			}))
 			defer rs.Close()
-			if _, _, err := discover(context.Background(), newHTTPClient(), rs.URL, false); err == nil {
+			if _, _, err := discover(context.Background(), newHTTPClient(nil), rs.URL, false); err == nil {
 				t.Error("accepted")
 			}
 		})
@@ -612,8 +653,38 @@ func TestDescribeShowsFirstConditionWithoutReady(t *testing.T) {
 	}
 }
 
+// serendip node list shows how each Node's agent reaches the agent
+// channel: tls once it used TLS, plain until then (spec 034 T014).
+func TestDescribeNodeShowsItsAgentChannel(t *testing.T) {
+	node := func(status map[string]any) map[string]any {
+		return map[string]any{"metadata": map[string]any{"id": "n1", "name": "worker-1", "kind": "Node"}, "status": status}
+	}
+	for _, c := range []struct {
+		status map[string]any
+		want   string
+	}{
+		{map[string]any{"phase": "Joined", "agentTlsSince": "2026-12-25T10:00:00Z"}, "Joined, channel tls"},
+		{map[string]any{"phase": "Joined"}, "Joined, channel plain"},
+		{map[string]any{"phase": "Requested", "agentTlsSince": "2026-12-25T10:00:00Z"}, "Requested, channel tls"},
+		{map[string]any{"phase": "Removed", "agentTlsSince": "2026-12-25T10:00:00Z"}, "Removed"},
+		{map[string]any{"phase": "Rejected"}, "Rejected"},
+		{map[string]any{}, "channel plain"},
+		{map[string]any{"phase": "Joined\x1b[31m"}, "Joined[31m, channel plain"},
+	} {
+		if _, _, got := describe(node(c.status)); got != c.want {
+			t.Errorf("status %v: %q, want %q", c.status, got, c.want)
+		}
+	}
+	var out bytes.Buffer
+	printHuman([]byte(`[{"metadata":{"id":"n1","name":"worker-1","kind":"Node"},"status":{"phase":"Joined"}}]`), &out)
+	if !strings.Contains(out.String(), "Joined, channel plain") {
+		t.Errorf("table = %q", out.String())
+	}
+}
+
 func TestDescribeHandlesEveryListShape(t *testing.T) {
 	for _, item := range []map[string]any{
+		{"metadata": map[string]any{"kind": "Node"}, "status": "not an object"},
 		{"id": "Owner", "roleName": "Owner"},
 		{"metadata": map[string]any{"id": "a1", "name": "shop"}},
 		{"metadata": map[string]any{"id": "a1", "name": "shop"}, "status": map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}}},
@@ -744,7 +815,7 @@ func TestConcurrentRefreshHappensOnce(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if tok, err := freshToken(context.Background(), newHTTPClient(), w.dir, w.api.URL); err != nil || tok != "at-2" {
+			if tok, err := freshToken(context.Background(), newHTTPClient(nil), w.dir, w.api.URL); err != nil || tok != "at-2" {
 				t.Errorf("freshToken = %q, %v", tok, err)
 			}
 		}()
@@ -821,7 +892,7 @@ func TestDiscoverRefusesAnotherResource(t *testing.T) {
 		json.NewEncoder(w).Encode(map[string]any{"resource": "https://serendip.example", "authorization_servers": []string{"https://idp.example"}, "serendip_cli_client_id": "serendip"})
 	}))
 	defer rs.Close()
-	if _, _, err := discover(context.Background(), newHTTPClient(), rs.URL, false); err == nil || !strings.Contains(err.Error(), "describes itself") {
+	if _, _, err := discover(context.Background(), newHTTPClient(nil), rs.URL, false); err == nil || !strings.Contains(err.Error(), "describes itself") {
 		t.Errorf("discover = %v", err)
 	}
 }
@@ -930,5 +1001,28 @@ func TestBuildsCommands(t *testing.T) {
 	// The builds of a Component that doesn't exist: not found.
 	if r := w.cli(ops, "", "builds", "list", "no-such-component"); r.code != exitNotFound {
 		t.Errorf("list: %d %q %s", r.code, r.stdout, r.stderr)
+	}
+}
+
+// The server's HTML escapes read as the characters; the JSON means the same.
+func TestIndentJSONShowsAngleBrackets(t *testing.T) {
+	in := []byte(`{"credential":"\u003cset\u003e","literal":"a\\u003cb","and":"x \u0026 y","quote":"say \"hi\"","tail":"\\"}`)
+	var out bytes.Buffer
+	if err := indentJSON(&out, in); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, want := range []string{`"<set>"`, `"a\\u003cb"`, `"x & y"`, `"say \"hi\""`, `"tail": "\\"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
+	}
+	var a, b map[string]any
+	if json.Unmarshal(in, &a) != nil || json.Unmarshal(out.Bytes(), &b) != nil || !reflect.DeepEqual(a, b) {
+		t.Errorf("the JSON changed meaning:\n%v\n%v", a, b)
+	}
+	out.Reset()
+	if indentJSON(&out, []byte("not json")) == nil || out.Len() != 0 {
+		t.Errorf("not JSON: %q", out.String())
 	}
 }

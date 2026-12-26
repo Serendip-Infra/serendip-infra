@@ -1,0 +1,33 @@
+# ---- TLS versions and the post-quantum group, from this desktop (openssl OpenSSL 3.2.4 11 Feb 2025 (Library: OpenSSL 3.2.4 11 Feb 2025)) (2026-12-26 10:17:01)
+{
+ "lab.serendipinfra.com": {
+  "tls": "TLSv1.3",
+  "-tls1_1": "refused",
+  "-tls1_2": "accepted",
+  "-tls1_3": "accepted",
+  "X25519MLKEM768": "Call to SSL_CONF_cmd(-groups, X25519MLKEM768) failed\n34C60000:error:0A080106:SSL routines:gid_cb:passed invalid argument:../openssl-3.2.4/ssl/t1_lib.c:1073:group 'X25519MLKEM768' cannot be set"
+ },
+ "identity.lab.serendipinfra.com": {
+  "tls": "TLSv1.3",
+  "-tls1_1": "refused",
+  "-tls1_2": "accepted",
+  "-tls1_3": "accepted",
+  "X25519MLKEM768": "Call to SSL_CONF_cmd(-groups, X25519MLKEM768) failed\n3CB30000:error:0A080106:SSL routines:gid_cb:passed invalid argument:../openssl-3.2.4/ssl/t1_lib.c:1073:group 'X25519MLKEM768' cannot be set"
+ }
+}
+
+# ---- where serendipd listens (ss on the L480) (2026-12-26 10:17:01)
+LISTEN 0      4096                             192.0.2.22:8089  0.0.0.0:* users:(("serendipd",pid=202161,fd=10))
+LISTEN 0      4096                                127.0.0.1:8088  0.0.0.0:* users:(("serendipd",pid=202161,fd=11))
+LISTEN 0      4096                                        *:8443        *:* users:(("serendipd",pid=202161,fd=23))
+
+
+# ---- the post-quantum group with Go 1.24.5's TLS client (this desktop's OpenSSL 3.2.4 predates X25519MLKEM768): offering it alone, then Go's default list. Offered alone, a handshake that completes agreed to it. The console is serendipd's own TLS (passed through); identity and the app are Envoy's (2026-12-26 10:18:33)
+lab.serendipinfra.com, offering only X25519MLKEM768: agreed, TLS 1.3, verified with this machine's roots
+lab.serendipinfra.com, offering Go's default list: agreed, TLS 1.3, verified with this machine's roots
+identity.lab.serendipinfra.com, offering only X25519MLKEM768: refused: remote error: tls: handshake failure
+identity.lab.serendipinfra.com, offering Go's default list: agreed, TLS 1.3, verified with this machine's roots
+env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com, offering only X25519MLKEM768: refused: remote error: tls: handshake failure
+env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com, offering Go's default list: agreed, TLS 1.3, verified with this machine's roots
+
+

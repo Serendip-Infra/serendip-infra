@@ -1,0 +1,17 @@
+# ---- the Deployment nginx-dev's endpoints as Serendip reports them (2026-12-26 10:16:53)
+[
+ {
+  "name": "http",
+  "url": "https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http"
+ }
+]
+
+# ---- https: 200, served subject=CN=*.lab.serendipinfra.com | issuer=CN=YE2,O=Let's Encrypt,C=US | notBefore=Dec 26 03:45:39 2026 GMT | notAfter=Mar 26 03:45:38 2027 GMT | DNS:*.lab.serendipinfra.com; http: 301 Location https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http (2026-12-26 10:16:54)
+
+
+# ---- the app's access log line for one request from this desktop (over Tailscale): the address it saw, and X-Forwarded-For (2026-12-26 10:16:55)
+[
+ "2026/12/26 04:46:51 [error] 32#32: *4 open() \"/usr/share/nginx/html/t019-rp321-1f0d3fe4\" failed (2: No such file or directory), client: 10.42.0.214, server: localhost, request: \"GET /t019-rp321-1f0d3fe4 HTTP/1.1\", host: \"env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com\"",
+ "10.42.0.214 - - [26/Dec/2026:04:46:51 +0000] \"GET /t019-rp321-1f0d3fe4 HTTP/1.1\" 404 153 \"-\" \"Python-urllib/3.13\" \"10.42.0.214\""
+]
+

@@ -93,6 +93,9 @@ func NewRelyingParty(cfg RPConfig) (*RelyingParty, error) {
 	return &RelyingParty{cfg: cfg}, nil
 }
 
+// Issuer is the issuer the relying party signs people in with.
+func (rp *RelyingParty) Issuer() string { return rp.cfg.Issuer }
+
 // AuthCodeURL implements identity.LoginClient.
 func (rp *RelyingParty) AuthCodeURL(ctx context.Context, state, nonce, codeChallenge string) (string, error) {
 	if state == "" || nonce == "" || codeChallenge == "" {

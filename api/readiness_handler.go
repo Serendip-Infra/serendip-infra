@@ -16,6 +16,9 @@ type ReadinessHandler struct {
 	// inference, when set, adds the AI inference entry (spec 029 plan
 	// decision 14): the tier and whether a runner is connected.
 	inference func(ctx context.Context) provider.Readiness
+	// agentChannel, when set, adds the agent channel's entry (spec 034
+	// plan decision 9): whether it serves TLS, and why not.
+	agentChannel func(ctx context.Context) provider.Readiness
 }
 
 // NewReadinessHandler returns a handler over registry. A nil registry
@@ -37,6 +40,9 @@ func (h *ReadinessHandler) Get(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.inference != nil {
 		out[inferenceCapability] = h.inference(r.Context())
+	}
+	if h.agentChannel != nil {
+		out[AgentChannelCapability] = h.agentChannel(r.Context())
 	}
 	writeJSON(w, http.StatusOK, out)
 }

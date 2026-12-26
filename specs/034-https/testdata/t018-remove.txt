@@ -1,0 +1,42 @@
+# ---- DELETE /v1/platform/certificates/imported as the admin (the source is the internal CA again) (2026-12-26 02:55:49)
+{
+ "status": 204,
+ "answer": null
+}
+
+# ---- t018-reader (Reader at /): read the setting (2026-12-26 02:55:49)
+{
+ "status": 200,
+ "detail": null
+}
+
+# ---- t018-reader (Reader at /): read the certificates (2026-12-26 02:55:49)
+{
+ "status": 200,
+ "detail": null
+}
+
+# ---- t018-reader (Reader at /): change the setting (2026-12-26 02:55:49)
+{
+ "status": 403,
+ "detail": "missing serendip/platform/https/write at /"
+}
+
+# ---- t018-reader (Reader at /): run the check (2026-12-26 02:55:49)
+{
+ "status": 403,
+ "detail": "missing serendip/platform/https/check/action at /"
+}
+
+# ---- t018-reader (Reader at /): upload (2026-12-26 02:55:49)
+{
+ "status": 403,
+ "detail": "missing serendip/platform/certificates/write at /"
+}
+
+# ---- t018-reader (Reader at /): remove the upload (2026-12-26 02:55:49)
+{
+ "status": 403,
+ "detail": "missing serendip/platform/certificates/delete at /"
+}
+

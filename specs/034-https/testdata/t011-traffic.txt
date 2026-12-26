@@ -1,0 +1,45 @@
+# ---- the console through the gateway's 443 (passthrough to serendipd's TLS listener) (2026-12-25 07:48:13)
+{
+ "https://t034.test/healthz": {
+  "status": 200,
+  "tls": "TLSv1.3",
+  "served sha256": "97c9b605d10b8d0f6e548fb31435bb74b04b08062731e78118bebc62ae015e73",
+  "serendip-console's sha256": "97c9b605d10b8d0f6e548fb31435bb74b04b08062731e78118bebc62ae015e73",
+  "hsts": "max-age=31536000",
+  "body": "{\"instance\":\"8b946deed1b4a9b31cd33cb2cc32e5be\",\"status\":\"ok\"}"
+ },
+ "GET /applications?x=1 with Host 192.168.65.254:8443": {
+  "status": 307,
+  "location": "https://t034.test/applications?x=1"
+ },
+ "GET /v1/setup over TLS": {
+  "status": 200,
+  "body": {
+   "state": "installed"
+  }
+ },
+ "GET /v1/setup on loopback": {
+  "status": 200,
+  "version": "dev-61d9ae0-dirty"
+ },
+ "GET /v1/platform/https over TLS, bearer": {
+  "status": 200,
+  "spec.domain": "t034.test"
+ },
+ "GET / over TLS": {
+  "status": 200,
+  "csp": "default-src 'self'; script-src 'self'; s\u2026",
+  "hsts": "max-age=31536000"
+ },
+ "http://t034.test/applications?x=1": "301 https://t034.test/applications?x=1"
+}
+
+# ---- where the gateway's connections come from (2026-12-25 07:49)
+A TLS connection to the host's 443 (SNI t034.test), held open, seen by netstat:
+  TCP    127.0.0.1:8443         127.0.0.1:54914        ESTABLISHED     37992   (serendipd-t011.exe)
+  TCP    127.0.0.1:54914        127.0.0.1:8443         ESTABLISHED     45620   (Docker Desktop's proxy)
+Docker Desktop delivers 192.168.65.254:8443 from loopback, so RemoteAddr alone
+would have called every machine reaching https://t034.test "this machine"
+(GET /v1/setup's build stamp, RP-294). fromLoopback now refuses anything that
+came over TLS.
+

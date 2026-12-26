@@ -48,6 +48,25 @@ sent to the server. The answer is remembered per server
 (`trusted-servers.json`), and asked again if the provider changes. In a
 script, `serendip login --yes` confirms without asking.
 
+**A server whose certificate comes from the platform's own CA** (spec 034)
+can't be verified with your machine's roots:
+- The first `serendip login --server https://<domain>` shows the root's
+  SHA-256 and asks once, as SSH does. Compare it with the console's
+  (Settings, Domain and certificates), or with `serendip https ca --server
+  http://127.0.0.1:8088` run on the node.
+- The root is kept per server (`trusted-roots.json`), and trusted for that
+  server's name and the names under it only, such as its sign-in at
+  `identity.<domain>`. Every command and `serendip mcp` use it.
+- In a script, `--ca-sha256 <sha256>` trusts it without asking. `--yes`
+  never trusts a root.
+- If the server later shows another root, every command refuses, naming
+  both SHA-256s. `serendip login --reset-trust` forgets the kept root and
+  asks again.
+- Nothing turns verification off: `--insecure` is about plain http only.
+- On the node itself over `http://127.0.0.1:8088`, sign-in through
+  `https://identity.<domain>` can't be verified (RP-327). Use an API key
+  there, or `--server https://<domain>`.
+
 ## Scripts
 
 **Set a credential in the environment,** never on the command line, where
@@ -444,6 +463,28 @@ setup code. The console's wizard and `serendip setup …` do the same calls;
   call needs the code, the password or the kit, which never pass through a
   model.
 
+## HTTPS and certificates (spec 034)
+
+- **`serendip https show`** gives the setting, how far applying it got, the
+  DNS records to make and the choices. **`serendip https check --file
+  setting.json`** checks a setting and changes nothing; **`serendip https
+  set --file setting.json`** changes it (an Owner at `/`; a Contributor may
+  run the check). A DNS credential sent back as `"<set>"`
+  keeps the stored one while the DNS provider and its settings stay the
+  same; a change of either needs every credential again.
+- **`serendip https ca [--out FILE]`** prints the platform's own CA and its
+  SHA-256, without sign-in.
+- **`serendip certificates list`** shows each served certificate.
+  **`serendip certificates import --certificate cert.pem --key key.pem`**
+  uploads your own (`-` reads the key from standard input). **`serendip
+  certificates remove`** takes it away: a person's, recorded as an
+  Approval, and refused while the imported source is in use.
+- **An AI assistant** has `https_show`, `https_check`, `https_set` and
+  `certificates_list`. `serendip mcp` also offers `certificate_import`,
+  which takes the absolute paths of the two files. It reads them on your
+  machine and sends only the certificates and the matching key in them, so
+  the key never passes through the model. Removal isn't a tool.
+
 ## Packages and builds
 
 - **`serendip packages list`** shows each optional package's measured
@@ -767,6 +808,9 @@ tools.
 | `serendip capabilities update <id>` | — | `PUT /v1/capabilities/{id}` | Replace a Capability's spec (send the version read, for a conflict check) |
 | `serendip capabilities default get <name>` | `capability_default_get` | `GET /v1/capabilities/{name}/default` | A capability's default provider |
 | `serendip capabilities default set <name>` | — | `PUT /v1/capabilities/{name}/default` | Set a capability's default provider |
+| `serendip certificates import` | `certificate_import` (`serendip mcp` only, from files) | `PUT /v1/platform/certificates/imported` | Upload a certificate (--certificate cert.pem, the server's first, then its intermediates) and its key (--key key.pem), read from files. While the imported source is in use, it must name the domain and *.domain |
+| `serendip certificates list` | `certificates_list` | `GET /v1/platform/certificates` | The served certificates: each one's names, issuer, when it ends and renews, and the uploaded certificate, if any |
+| `serendip certificates remove` | — | `DELETE /v1/platform/certificates/imported` | Remove the uploaded certificate and its key pair. Refused while the imported source is in use. Recorded as an Approval; a person's only |
 | `serendip channels create` | — | `POST /v1/notificationchannels` | Create a NotificationChannel |
 | `serendip channels delete <id>` | — | `DELETE /v1/notificationchannels/{id}` | Delete a NotificationChannel. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
 | `serendip channels get <id>` | — | `GET /v1/notificationchannels/{id}` | Get one NotificationChannel |
@@ -817,6 +861,9 @@ tools.
 | `serendip heartbeat get` | — | `GET /v1/heartbeat` | The heartbeat to an outside monitor: where it goes (the URL is a Secret), how often, and its last result |
 | `serendip heartbeat set` | — | `PUT /v1/heartbeat` | Set the heartbeat: a request to an outside monitor every interval, sent only while Serendip can alert |
 | `serendip heartbeat test` | — | `POST /v1/heartbeat/test` | Send one heartbeat now, whatever Serendip's health, and record the result |
+| `serendip https check` | `https_check` | `POST /v1/platform/https/check` | Check a setting (--file setting.json) without changing anything: whether the names resolve to this platform, the CA's CAA records, the ACME directory and the DNS provider's credentials, each with what to fix |
+| `serendip https set` | `https_set` | `PUT /v1/platform/https` | Change the platform's HTTPS setting (--file setting.json). It's applied in the background: follow it with https show. Run https check first |
+| `serendip https show` | `https_show` | `GET /v1/platform/https` | The platform's HTTPS setting: the domain, the certificate source and its settings (credentials as "<set>"), how far applying it got, the served certificates, the DNS records to make, and the choices |
 | `serendip incidents alerts <id>` | `incidents_alerts` | `POST /v1/incidents/{id}/alerts` | Add Alerts to an Incident or remove them. An Alert already in another Incident that isn't closed is refused, naming it |
 | `serendip incidents comments add <id>` | `incidents_comments_add` | `POST /v1/incidents/{id}/comments` | Comment on an Incident (at most 100 comments an Incident) |
 | `serendip incidents comments delete <id> <commentId>` | `incidents_comments_delete` | `DELETE /v1/incidents/{id}/comments/{commentId}` | Delete a comment. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
@@ -936,6 +983,7 @@ tools.
 | `serendip setup confirm` | — | `POST /v1/setup/confirm` | Set up this install with a draft (--file draft.json): the first administrator, the providers and the packages. The platform then installs; follow it with setup progress. Done once. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
 | `serendip setup finish` | — | `POST /v1/setup/finish` | Finish setting up, once the install is ready: after this the setup is done and its record kept. Signed in, an Owner at /. It ends on its own 24 h after the install is ready |
 | `serendip setup status` | `setup_get` | `GET /v1/setup` | Whether this install is set up: its state (notSetUp, installing, installed, done, restoring) and, while installing, each required capability's and chosen package's readiness as reason codes. A Reader at / also gets the record: what was chosen, when and by whom |
+| `serendip setup https check` | — | `POST /v1/setup/https/check` | Check the draft's domain and certificate choice (--file https.json, the draft's https) without changing anything: whether the names resolve to this machine, the CA's CAA records, the ACME directory and the DNS provider's credentials. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
 | `serendip setup options` | — | `GET /v1/setup/options` | What can be chosen: each capability's providers, the optional packages with whether they fit this machine, and the machine itself. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
 | `serendip setup progress` | — | `GET /v1/setup/progress` | The install's progress, with each capability's and package's message. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |
 | `serendip setup restore look` | — | `POST /v1/setup/restore/look` | Look at what a restore would bring back, from the recovery kit (--kit kit.txt): the install, the vault, its platform backups and whether this machine can take them. Changes nothing. Needs the setup code (SERENDIP_SETUP_CODE or --code-file) |

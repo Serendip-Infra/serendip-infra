@@ -120,19 +120,24 @@ the API.
 Subcommands: `discover`, `register`, `bootstrap` (specs 004, 005, 025,
 026), and since spec 031 `join` and `run`.
 
-- **Install.** The invitation's one-line command (`curl -fsSL
-  http://<primary>:<port>/agent/install.sh | sudo sh -s -- <code>`) fetches
-  the script from `serendipd`'s agent channel (`SERENDIP_AGENT_ADDR`). It
-  downloads the agent for the machine's architecture, checks its SHA-256,
-  runs `serendip-agent join` with the code, then installs and starts
-  `serendip-agent.service` (`agent/install/`). Re-running the command
-  installs a newer agent and keeps the credential; there's no
-  self-update.
-- **`join`** redeems the code (`POST /agent/join`) and keeps the node's ID
-  and credential in `/var/lib/serendip-agent/` (0700; files 0600). It
-  changes nothing else on the host. A refused code is explained on the
-  machine (used, expired, revoked, unknown) through `/agent/join/status`,
-  which takes only the code's hash.
+- **Install.** The invitation's one-line command (`curl -fsSL --insecure
+  --pinnedpubkey 'sha256//<pin>' https://<primary>:<port>/agent/install.sh
+  | sudo sh -s -- <code>`) fetches the script from `serendipd`'s agent
+  channel (`SERENDIP_AGENT_ADDR`), over TLS with the channel's key pinned
+  (spec 034 plan decision 9, RP-304). The script carries the internal CA.
+  It downloads the agent for the machine's architecture trusting that CA
+  alone, checks its SHA-256, runs `serendip-agent join` with the code and
+  the CA, then installs and starts `serendip-agent.service`
+  (`agent/install/`). Re-running the command installs a newer agent and
+  keeps the credential; there's no self-update.
+- **`join`** checks the CA against the SHA-256 the script names
+  (`--ca-file`, `--ca-sha256`), redeems the code (`POST /agent/join`, https
+  only) and keeps the node's ID, credential and the CA (`ca.pem`) in
+  `/var/lib/serendip-agent/` (0700; files 0600). From then on the CA is the
+  channel's only trust root, and the channel's certificate must name its
+  address. It changes nothing else on the host. A refused code is explained
+  on the machine (used, expired, revoked, unknown) through
+  `/agent/join/status`, which takes only the code's hash.
 - **`run`** (the unit, as root, `Restart=always`): a heartbeat every 30 s
   (load, memory, disk, K3s's state, and on a control-plane member etcd's
   local metrics from `127.0.0.1:2381`); the first report (hardware,

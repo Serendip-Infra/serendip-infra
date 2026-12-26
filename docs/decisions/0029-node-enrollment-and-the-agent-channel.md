@@ -80,7 +80,9 @@ joins in 23 s; pods keep serving while K3s is stopped.
    redemption (`POST /agent/join` and `/agent/join/status`, limited to
    10 a minute per address) and `/v1/agent/nodes/{id}/…` behind the same authentication
    and authorization as `/v1`. The console's listener serves none of it.
-   Plain HTTP until spec 034 (RP-170).
+   Plain HTTP until spec 034 (RP-170). Since spec 034 it's TLS from the
+   internal CA, the invitation's command pinning its key (ADR 0034; its
+   plan, decision 9; RP-304, RP-305).
 5. **A resident agent pulls its work.** `serendip-agent run`
    (`serendip-agent.service`, root) heartbeats every 30 s, polls every
    10 s while busy and 30 s idle, runs one operation at a time and

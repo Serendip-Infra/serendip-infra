@@ -24,6 +24,39 @@ ADR 0011 records why these versions were chosen.
 - GatewayParameters `spec.kube.service.type` accepts `NodePort`, and
   `spec.kube.service.ports[]` takes `{port, nodePort}`.
 
+## HTTPS (spec 034 T001 and T010, checked live on kind and K3s, 2026-12-24)
+
+- Gateway API v1.6.1's standard channel serves TLSRoute and ReferenceGrant
+  at `gateway.networking.k8s.io/v1`; `https.go` applies both at v1.
+- An HTTPS listener (`*.D`, Terminate) and a TLS Passthrough listener
+  (`D`) share port 443: both Accepted and Programmed, `Conflicted=False`
+  (T001). A route from another namespace pinned to the `http` listener
+  under `from: Same` is refused with `NoMatchingParent`.
+- kgateway 2.4.6 reports `observedGeneration` on the Gateway's, each
+  listener's and each route parent's conditions. The readiness checks
+  treat a condition without it as not current.
+- A change to GatewayParameters' Service ports or type rolls kgateway's
+  Envoy Deployment: a few seconds of 503s on each HTTPS switch (risk
+  register RP-317). On the way back to plain HTTP, the Service drops 443
+  only as the proxy rolls.
+- With `spec.kube.service.type: LoadBalancer`, kgateway reports the
+  Gateway Programmed before the Service has an address. K3s's ServiceLB
+  gives it the node's address once its pods start (the first time on K3s,
+  port 80 refused connections for 1m24s after Programmed). `EnsureHTTPS`
+  also waits for `status.loadBalancer.ingress` (`testdata/t010-k3s.txt`).
+  The Gateway's `status.addresses` then lists the address.
+- `spec.kube.serviceOverlay` (v2.4.6's GatewayParameters; its `spec` takes a
+  partial ServiceSpec, strategic-merged into the Service kgateway makes)
+  carries the gateway's own addresses as the Service's `externalIPs` (spec
+  034 T019, RP-332): on K3s with Cilium and no kube-proxy replacement,
+  ServiceLB's host ports don't work. The field was confirmed with `kubectl
+  explain` on the L480; that kgateway carries the list onto the Service, and
+  takes it away again when the overlay goes, is checked live in T019
+  (`specs/034-https/testdata/t019-*`).
+- Re-check on an upgrade: the 443 listeners' coexistence, the conditions'
+  `observedGeneration`, the proxy's roll on a port change, and the Service
+  overlay's merge.
+
 ## Measured footprint (spec 012 T009, kind, dev machine; not the T470 benchmark)
 
 Controller about 50 MB, Envoy proxy about 19 MB, about 70 MB and about 1% CPU

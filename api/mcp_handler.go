@@ -113,10 +113,11 @@ func mcpEndpoint(v1 http.Handler, apiKeys map[string]string, authn identity.Auth
 }
 
 // resourceMetadataURL is where a client reads how to sign in: the
-// console's origin when known, or the address the client used.
-func resourceMetadataURL(origin string) func(*http.Request) string {
+// console's origin on the request's listener when known, or the address
+// the client used.
+func resourceMetadataURL(originOf func(*http.Request) string) func(*http.Request) string {
 	return func(r *http.Request) string {
-		if origin != "" {
+		if origin := originOf(r); origin != "" {
 			return origin + resourceMetadataPath
 		}
 		scheme := "http"

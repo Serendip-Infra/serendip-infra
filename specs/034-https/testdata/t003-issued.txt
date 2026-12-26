@@ -1,0 +1,19 @@
+== issued
+serendip-wildcard {'notBefore': '2026-12-24T02:10:27Z', 'notAfter': '2026-12-30T02:10:26Z', 'renewalTime': '2026-12-28T02:10:26Z', 'revision': 1, 'lastFailureTime': None, 'failedIssuanceAttempts': None}
+    Ready True Ready | Certificate is up to date and has not expired
+serendip-console {'notBefore': '2026-12-24T02:11:23Z', 'notAfter': '2027-03-24T02:11:22Z', 'renewalTime': '2027-02-22T02:11:22Z', 'revision': 1, 'lastFailureTime': None, 'failedIssuanceAttempts': None}
+    Ready True Ready | Certificate is up to date and has not expired
+subject=
+issuer=CN=Pebble Intermediate CA 58c325
+X509v3 Subject Alternative Name: critical
+    DNS:*.t034.test
+notBefore=Dec 24 02:10:27 2026 GMT
+notAfter=Dec 30 02:10:26 2026 GMT
+subject=
+issuer=CN=Pebble Intermediate CA 58c325
+X509v3 Subject Alternative Name: critical
+    DNS:t034.test
+notBefore=Dec 24 02:11:23 2026 GMT
+notAfter=Mar 24 02:11:22 2027 GMT
+Pebble 2026/12/24 02:10:25 Starting 3 validations.
+Pebble 2026/12/24 02:11:23 Starting 3 validations.

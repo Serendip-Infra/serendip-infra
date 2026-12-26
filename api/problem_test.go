@@ -26,6 +26,7 @@ func TestMapStoreError(t *testing.T) {
 		{"validation", resource.ErrValidation, 400},
 		{"wrapped validation", errWrap(resource.ErrValidation), 400},
 		{"provider not ready", fmt.Errorf("read value: %w", reconcile.ErrProviderNotReady), 503},
+		{"certificate material in the way", fmt.Errorf("write: %w", reconcile.ErrForeignMaterial), 409},
 		{"unrecognized", errors.New("boom"), 500},
 	}
 	for _, tt := range tests {

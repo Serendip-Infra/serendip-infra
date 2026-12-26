@@ -1,0 +1,119 @@
+# the route's hostname env-a62e5b7c56-openchoreo-control-plane.t034.test, path /cmp-b1f0f12a7d-http; node 30443 is the gateway Service's 443, 30080 its 80
+$ curl --connect-to env-a62e5b7c56-openchoreo-control-plane.t034.test:443:serendip-t034-control-plane:30443 --cacert /w/t034-ca.crt -o /dev/null -w %{http_code} verify=%{ssl_verify_result} %{scheme}\n https://env-a62e5b7c56-openchoreo-control-plane.t034.test/cmp-b1f0f12a7d-http
+exit 0
+200 verify=0 https
+
+$ curl --connect-to env-a62e5b7c56-openchoreo-control-plane.t034.test:443:serendip-t034-control-plane:30443 --cacert /w/t034-ca.crt https://env-a62e5b7c56-openchoreo-control-plane.t034.test/cmp-b1f0f12a7d-http
+exit 0
+<!DOCTYPE html>
+<html>
+<head>
+<title>Welcome to nginx!</title>
+<style>
+html { color-scheme: light dark; }
+body { width: 35em; margin: 0 auto;
+font-family: Tahoma, Verdana, Arial, sans-serif; }
+</style>
+</head>
+<body>
+<h1>Welcome to nginx!</h1>
+<p>If you see this page, the nginx web server is successfully installed and
+working. Further configuration is required.</p>
+
+<p>For online documentation and support please refer to
+<a href="http://nginx.org/">nginx.org</a>.<br/>
+Commercial support is available at
+<a href="http://nginx.com/">nginx.com</a>.</p>
+
+<p><em>Thank you for using nginx.</em></p>
+</body>
+</html>
+
+$ curl --connect-to env-a62e5b7c56-openchoreo-control-plane.t034.test:443:serendip-t034-control-plane:30443 --cacert /w/t034-ca.crt -v -o /dev/null https://env-a62e5b7c56-openchoreo-control-plane.t034.test/cmp-b1f0f12a7d-http
+exit 0
+* Host serendip-t034-control-plane:30443 was resolved.
+* IPv6: fc00:f853:ccd:e793::3
+* IPv4: 172.22.0.3
+*   Trying [fc00:f853:ccd:e793::3]:30443...
+* connect to fc00:f853:ccd:e793::3 port 30443 from fc00:f853:ccd:e793::2 port 36844 failed: Connection refused
+*   Trying 172.22.0.3:30443...
+* ALPN: curl offers h2,http/1.1
+} [5 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+} [1595 bytes data]
+* SSL Trust Anchors:
+*   CAfile: /w/t034-ca.crt
+{ [5 bytes data]
+* TLSv1.3 (IN), TLS handshake, Server hello (2):
+{ [122 bytes data]
+* TLSv1.3 (IN), TLS change cipher, Change cipher spec (1):
+{ [1 bytes data]
+* TLSv1.3 (IN), TLS handshake, Encrypted Extensions (8):
+{ [15 bytes data]
+* TLSv1.3 (IN), TLS handshake, Certificate (11):
+{ [594 bytes data]
+* TLSv1.3 (IN), TLS handshake, CERT verify (15):
+{ [264 bytes data]
+* TLSv1.3 (IN), TLS handshake, Finished (20):
+{ [52 bytes data]
+* TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
+} [1 bytes data]
+* TLSv1.3 (OUT), TLS handshake, Finished (20):
+} [52 bytes data]
+* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / x25519 / RSASSA-PSS
+* ALPN: server accepted h2
+* Server certificate:
+*   subject: 
+*   start date: Dec 24 02:02:42 2026 GMT
+*   expire date: Mar 24 02:02:42 2027 GMT
+*   issuer: CN=t034 test CA
+*   Certificate level 0: Public key type RSA (2048/112 Bits/secBits), signed using ecdsa-with-SHA256
+*   Certificate level 1: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA256
+*   subjectAltName: "env-a62e5b7c56-openchoreo-control-plane.t034.test" matches cert's "*.t034.test"
+* OpenSSL verify result: 0
+* SSL certificate verified via OpenSSL.
+* Established connection to serendip-t034-control-plane (172.22.0.3 port 30443) from 172.22.0.2 port 35606 
+* [HTTP/2] [1] OPENED stream for https://env-a62e5b7c56-openchoreo-control-plane.t034.test/cmp-b1f0f12a7d-http
+* [HTTP/2] [1] [:method: GET]
+* [HTTP/2] [1] [:scheme: https]
+* [HTTP/2] [1] [:authority: env-a62e5b7c56-openchoreo-control-plane.t034.test]
+* [HTTP/2] [1] [:path: /cmp-b1f0f12a7d-http]
+* [HTTP/2] [1] [user-agent: curl/8.24.0]
+* [HTTP/2] [1] [accept: */*]
+} [5 bytes data]
+> GET /cmp-b1f0f12a7d-http HTTP/2
+> Host: env-a62e5b7c56-openchoreo-control-plane.t034.test
+> User-Agent: curl/8.24.0
+> Accept: */*
+> 
+* Request completely sent off
+} [5 bytes data]
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+{ [230 bytes data]
+* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
+{ [230 bytes data]
+< HTTP/2 200 
+< server: envoy
+< date: Thu, 24 Dec 2026 03:29:01 GMT
+< content-type: text/html
+< content-length: 615
+< last-modified: Wed, 16 Apr 2025 12:55:34 GMT
+< etag: "67ffa8c6-267"
+< accept-ranges: bytes
+< x-envoy-upstream-service-time: 0
+< 
+{ [615 bytes data]
+* Connection #0 to host env-a62e5b7c56-openchoreo-control-plane.t034.test:443 left intact
+
+$ curl --connect-to env-a62e5b7c56-openchoreo-control-plane.t034.test:80:serendip-t034-control-plane:30080 -o /dev/null -w %{http_code}\n http://env-a62e5b7c56-openchoreo-control-plane.t034.test/cmp-b1f0f12a7d-http
+exit 0
+200
+
+# ---- port 80 limited to from: Same (Gateway generation 4)
+$ curl --connect-to env-a62e5b7c56-openchoreo-control-plane.t034.test:443:serendip-t034-control-plane:30443 --cacert /w/t034-ca.crt -o /dev/null -w %{http_code} verify=%{ssl_verify_result}\n https://env-a62e5b7c56-openchoreo-control-plane.t034.test/cmp-b1f0f12a7d-http
+exit 0
+200 verify=0
+
+$ curl --connect-to env-a62e5b7c56-openchoreo-control-plane.t034.test:80:serendip-t034-control-plane:30080 -o /dev/null -w %{http_code}\n http://env-a62e5b7c56-openchoreo-control-plane.t034.test/cmp-b1f0f12a7d-http
+exit 0
+404

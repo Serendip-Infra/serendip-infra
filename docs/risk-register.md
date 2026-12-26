@@ -190,7 +190,7 @@ purpose), **Closed** (fixed).
 | RP-167 | Nodes have no host firewall: the router is the only layer for IPv6 | Security | Open, fix later | L480 check, 2026-12-06 |
 | RP-168 | A deploy's Ready is up to about 30 s late, and only listed pod reasons read as failed | Behaviour | Accepted | Spec 030 T026 |
 | RP-169 | Hardware linked to a node that is gone keeps accruing until the link ends | Behaviour | Decided | Spec 030 T026 |
-| RP-170 | The agent channel is plain HTTP on the LAN until spec 034 | Security | Accepted | Spec 031 plan, T010 |
+| RP-170 | The agent channel was plain HTTP on the LAN until spec 034 | Security | Closed (spec 034 T013, T014; what stays is RP-305) | Spec 031 plan, T010 |
 | RP-171 | The primary is a single point of management | Availability | Accepted | Spec 031 plan |
 | RP-172 | The HA plan passes through two control-plane members | Availability | Accepted | Spec 031 plan |
 | RP-173 | Embedded etcd costs more than SQLite on the primary | Performance | Accepted, measured in T027 | Spec 031 plan |
@@ -199,7 +199,7 @@ purpose), **Closed** (fixed).
 | RP-176 | Heartbeats and the Node reconciler's reads cost CPU per node | Performance | Accepted, measured in T027 | Spec 031 plan |
 | RP-177 | NodeOperations and revoked node credentials are kept for ever | Performance | Accepted | Spec 031 T007 |
 | RP-178 | A Node's stored lastHeartbeat may lag its agent by up to 5 minutes | Performance | Accepted | Spec 031 T010 |
-| RP-179 | The agent channel's redemption: what it reveals and keeps | Security and performance | Accepted | Spec 031 T010 |
+| RP-179 | The agent channel's redemption: what it reveals and keeps | Security and performance | Closed (spec 034 T013: inside TLS) | Spec 031 T010 |
 | RP-180 | The resident agent: when it stops, and what a stop does to an operation | Availability and safety | Accepted | Spec 031 T013 |
 | RP-181 | The agent's host operations: what they trust, and what they leave | Security, correctness and safety | Accepted | Spec 031 T014 |
 | RP-182 | The agent's server join and datastore conversion | Security, correctness and safety | Accepted | Spec 031 T015 |
@@ -314,13 +314,52 @@ purpose), **Closed** (fixed).
 | RP-291 | Setup's progress is public while installing | Security | Accepted | Spec 033 T010, 2026-12-23 |
 | RP-292 | The wizard's restore moves the store under a running serendipd | Reliability, security | Accepted | Spec 033 T012, 2026-12-23 |
 | RP-293 | The console keeps the setup code in sessionStorage | Security | Accepted | Spec 033 T014, 2026-12-23 |
-| RP-294 | GET /v1/setup tells anyone which build answers | Security | Accepted | Spec 033 T015, 2026-12-23 |
+| RP-294 | GET /v1/setup tells anyone which build answers | Security | Fixed | Spec 033 T015, 2026-12-23; fixed in spec 034 T008, 2026-12-24 |
 | RP-295 | serendipd reads a copy of K3s's kubeconfig, taken at each start | Operational | Accepted | Spec 033 T016, 2026-12-23 |
 | RP-296 | serendipd's unit is sandboxed: a write outside its folders fails | Operational | Accepted | Spec 033 T016, 2026-12-23 |
 | RP-297 | The one-command install trusts GitHub's HTTPS and the repo's owners, with no signature | Security (supply chain) | Accepted | Spec 033 plan, T020, 2026-12-24 |
 | RP-298 | Root or serendipd's user can set up a new install with the code's file | Security | Accepted | Spec 033 plan, T020, 2026-12-24 |
 | RP-299 | A restore through the wizard needs systemd, or a person, to start serendipd again | Availability | Accepted | Spec 033 plan, T020, 2026-12-24 |
 | RP-300 | The first administrator's name is set once, at ThunderID's first install | Behaviour | Accepted | Spec 033 plan, T020, 2026-12-24 |
+| RP-301 | The DNS token, ACME account key and uploaded keys are Secrets in `serendip-system` | Security | Accepted | Spec 034 plan, T007, 2026-12-24 |
+| RP-302 | The Certificates provider depends on the cert-manager that the application platform installs | Coupling | Accepted | Spec 034 plan, T007, 2026-12-24 |
+| RP-303 | On K3s the gateway answers on 80 and 443 at every Node's address, not only the primary's | Security, exposure | Accepted | Spec 034 plan decision 7, T010, T019 |
+| RP-304 | The invitation command pins a key with `--insecure`; a renewal breaks commands printed before it | Security, behaviour | Accepted | Spec 034 plan decision 9, T013, 2026-12-25 |
+| RP-305 | An agent that joined before spec 034 trusts the CA it first fetched over plain HTTP; an agent never updated keeps plain HTTP open | Security, behaviour | Accepted | Spec 034 plan decision 9, T014, 2026-12-25 |
+| RP-306 | Changing the identity issuer signs everyone out once | Behaviour | Accepted | Spec 034 plan, T004, 2026-12-24 |
+| RP-307 | Apps are the same site as the console | Security | Accepted | Spec 034 T011, 2026-12-25 |
+| RP-308 | An address name depends on sslip.io, puts the address in public DNS queries, and changes with the address | Availability, privacy | Accepted | Spec 034 plan decision 1, T008, T019 |
+| RP-309 | The platform's names point at one Node: no failover | Availability | Accepted | Spec 034 plan decision 1, T009, T020 |
+| RP-310 | With your own domain, its names and the address its records name are public, and the DNS account can get certificates for it | Security, privacy | Accepted | Spec 034 plan "Network safety", T019 |
+| RP-311 | The DNS check can't tell whether a Cloudflare token may write records | Behaviour | Accepted | Spec 034 T007, 2026-12-24 |
+| RP-312 | The HTTPS check fetches the ACME directory URL its caller gives | Security | Accepted | Spec 034 T008, 2026-12-24 |
+| RP-313 | The check looks CAA records up on Linux only | Behaviour | Accepted | Spec 034 T008, 2026-12-24 |
+| RP-314 | The wizard's DNS token and uploaded key wait in memory until the HTTPS reconciler writes them | Availability | Accepted | Spec 034 T008, 2026-12-24 |
+| RP-315 | A store failure after a secret is written leaves the Secret ahead of the setting | Correctness | Accepted | Spec 034 T008, 2026-12-24 |
+| RP-316 | The HTTPS reconciler reads the served certificates on every resync | Performance | Accepted | Spec 034 T009, 2026-12-24 |
+| RP-317 | Turning HTTPS on or off restarts every app and the gateway's proxy | Availability | Accepted | Spec 034 T010, 2026-12-24 |
+| RP-318 | After a restart, a gateway or DataPlane already serving HTTPS waits for the HTTPS reconciler | Behaviour | Accepted | Spec 034 T010, 2026-12-24 |
+| RP-319 | Fields another field manager also owns survive Serendip's apply | Correctness | Watch | Spec 034 T010, 2026-12-24 |
+| RP-320 | The console's TLS port listens on every interface | Security | Accepted | Spec 034 T011, 2026-12-25 |
+| RP-321 | Over the TLS listener every browser shares one sign-in rate-limit bucket | Security | Accepted | Spec 034 T011, 2026-12-25 |
+| RP-322 | The console's key pair is read again every 30 s | Performance | Accepted | Spec 034 T011, 2026-12-25 |
+| RP-323 | serendipd edits ThunderID's clients' redirect URIs as the first administrator | Security | Accepted | Spec 034 T012, 2026-12-25 |
+| RP-324 | Moving sign-in restarts ThunderID, which fails a platform backup copying then | Availability | Accepted | Spec 034 T012, 2026-12-25 |
+| RP-325 | A policy decision waits for a reload of the role index | Performance | Accepted | Spec 034 T014, PR #644, 2026-12-25 |
+| RP-326 | The CLI's first login trusts the platform's own root on the person's word | Security | Accepted | Spec 034 plan decision 12, T015, 2026-12-25 |
+| RP-327 | On the node, the CLI over `http://127.0.0.1:8088` can't sign in through an https issuer from the platform's own CA | Behaviour | Accepted | Spec 034 T015, 2026-12-25 |
+| RP-328 | A restore relies on cert-manager taking the restored internal CA for its own | Compatibility | Accepted | Spec 034 T017, 2026-12-25 |
+| RP-329 | A certificate Secret that can't be used fails every platform backup | Availability | Accepted | Spec 034 T017, 2026-12-25 |
+| RP-330 | Fixed DNS credentials take effect at cert-manager's next retry of the challenge | Availability | Accepted | Spec 034 T018, 2026-12-26 |
+| RP-331 | After a domain change, an app's reported URL can trail the setting's Ready by one resync | Usability | Accepted | Spec 034 T018, 2026-12-26 |
+| RP-332 | The gateway takes connections on the records' addresses through Service `externalIPs`, deprecated in Kubernetes 1.36 | Compatibility | Accepted | Spec 034 T019, 2026-12-26 |
+| RP-333 | An ACME directory change removes the old directory's Issuer while an issue against it may be in flight | Correctness | Watch | Spec 034 T019, 2026-12-26 |
+| RP-334 | The suggested records prefer any address that isn't public, even one no other machine reaches | Usability | Accepted | Spec 034 T019, 2026-12-26 |
+| RP-335 | HTTPS on costs about 11.6 MiB of idle memory on the L480 | Performance | Accepted | Spec 034 T019, 2026-12-26 |
+| RP-336 | Right after a restart, the HTTPS setting reads not Ready for about a minute | Honesty, noise | Accepted | Spec 034 T020, 2026-12-26 |
+| RP-337 | The internal CA has no name constraints: an Owner's domain choice is what clients trusting it trust | Security | Accepted | Spec 034 T022, 2026-12-26 |
+| RP-338 | A join code an old agent sends over plain HTTP is refused unread, so it stays redeemable | Security | Accepted | Spec 034 T022, 2026-12-26 |
+| RP-339 | Replacing the internal CA isn't handled: the agent channel hands out the old CA until its own certificate is reissued | Correctness | Watch | Spec 034 T022, 2026-12-26 |
 
 ---
 
@@ -4601,8 +4640,20 @@ The text below is the T013 record.
   approved plan step; a per-node credential, revocable, that reads only
   its own Node's operations; the agent refuses `leave` on the machine
   running `serendipd` and a server join with an empty token.
-- **Revisit:** spec 034 (TLS on the channel, RP-170); signed operations
-  if the agent ever takes work from more than one control plane.
+- **Revisit:** signed operations if the agent ever takes work from more
+  than one control plane. (Spec 034's TLS on the channel, the other
+  trigger, is done: below.)
+- **Spec 034 T013 (2026-12-25):** an agent that joins now trusts only the
+  internal CA for the channel and checks the channel's address in its
+  certificate, so a machine on the path can't hand it an operation. Agents
+  joined before keep plain HTTP until T014 moves them.
+- **Spec 034 T014 to T020 (2026-12-26):** joined agents move to TLS with
+  their credential (RP-305), and once every Node has, plain HTTP is
+  refused. Live: the L480's agent moved (T019), and on Google Cloud an
+  impostor channel was refused before the code was sent (T020). What's left
+  is this entry's own risk: root on every node, bounded by typed
+  operations. Whoever controls `serendipd`, its store, or the internal CA's
+  key (RP-208) can still direct the agents.
 
 ## RP-176 — Heartbeats and the Node reconciler's reads cost CPU per node
 
@@ -4663,10 +4714,11 @@ The text below is the T013 record.
   to drop), or if a reader other than the reconciler needs an exact
   stored time.
 
-## RP-170 — The agent channel is plain HTTP on the LAN until spec 034
+## RP-170 — The agent channel was plain HTTP on the LAN until spec 034
 
-- **Kind:** security. **Status:** Accepted, 2026-12-07 (spec 031 plan;
-  the listener since T010).
+- **Kind:** security. **Status:** Closed, 2026-12-26 (spec 034 T013 and
+  T014, live in T019 and T020); accepted 2026-12-07 (spec 031 plan; the
+  listener since T010).
 - **What:** `SERENDIP_AGENT_ADDR` serves the install script, the agent's
   binaries, invitation redemption and the node routes without TLS. A
   machine on the same LAN could read an invitation code, a node
@@ -4690,11 +4742,38 @@ The text below is the T013 record.
   `sudo` also logs the command line, code included, to the auth log;
   single-use and expiring, it's refused there as in shell history.
 - **Revisit:** spec 034 (HTTPS), which puts the channel behind TLS.
+- **Spec 034 T013 (2026-12-25), partly closed:** the channel is TLS, its
+  certificate from the internal CA naming `SERENDIP_AGENT_ADDR`'s host (so
+  that address must name one; every address is refused at startup). The
+  install script, the binaries, redemption and its status are served over
+  TLS only: over plain HTTP they're a 403 read unseen, so a code an older
+  agent sends in the clear is refused, not spent, and expires within its
+  hour. Plain HTTP stays only for joined agents' own node routes with their
+  credential, on the same port (the first byte tells TLS apart), until T014
+  moves them and closes it (RP-305). Each new connection waits up to 10 s
+  for its first byte on its own goroutine, unbounded in number, as
+  `http.Server`'s own connections are; the port is on the LAN.
+- **Spec 034 T014 (2026-12-25), closed once every agent moves:** a joined
+  agent built since spec 034 asks for the CA with its credential and moves
+  to TLS, keeping its credential; each Node records its first TLS use
+  (`status.agentTlsSince`), and once every Node with a live credential has,
+  plain HTTP is refused for good, audited and logged. An agent older than
+  spec 034 keeps it open until its binary is replaced (RP-305).
+- **Closed (spec 034, 2026-12-26):** seen live. On the L480 an agent that
+  joined over plain HTTP moved to TLS with its credential and plain HTTP
+  closed (criterion 10, T019). On Google Cloud a machine joined with the
+  printed command, and an impostor with a look-alike certificate was
+  refused by the command's key pin, the script's CA and the agent's CA
+  before anything was sent, its invitation left unspent (criterion 9,
+  T020). Nothing in this entry crosses the network in clear any more; what
+  stays is RP-305's (a move by trust on first use, and plain HTTP kept open
+  by an agent never updated) and RP-304's (the pinned command).
 
 ## RP-179 — The agent channel's redemption: what it reveals and keeps
 
-- **Kind:** security / performance. **Status:** Accepted, 2026-12-07
-  (spec 031 T010, go-review findings 1, 5, 14).
+- **Kind:** security / performance. **Status:** Closed, 2026-12-26 (spec
+  034 T013: the revisit it named); accepted 2026-12-07 (spec 031 T010,
+  go-review findings 1, 5, 14).
 - **What:** three things, accepted together.
   - `POST /agent/join/status` tells anyone who holds a code's SHA-256
     whether it's active, used, expired, revoked or unknown (criterion 2:
@@ -4711,6 +4790,14 @@ The text below is the T013 record.
     token. Nothing joins with a half-received token.
 - **Revisit:** if audit rows from refused codes ever show up in numbers
   (a noisy or hostile LAN), sample them per address; with spec 034's TLS.
+- **Spec 034 T013 (2026-12-25):** redemption, its status and the claim's
+  join token now cross the network inside TLS only (the claim once an agent
+  has moved, T014); what the status answer reveals is unchanged.
+- **Closed (spec 034, 2026-12-26):** what's left is the design criterion 2
+  asked for: the status answer to a code's hash, and refused codes audited
+  at most 10 a minute per address. Neither can be read off the wire now. If
+  refused codes ever show up in numbers, sample them per address then; a
+  new entry would track it.
 
 ## RP-180 — The resident agent: when it stops, and what a stop does to an operation
 
@@ -5642,8 +5729,24 @@ The text below is the T013 record.
 - **The CA keeps its key when it renews** (`rotationPolicy: Never`,
   10 years), so certificates it signed earlier still chain. Replacing
   the key means re-issuing `openbao-tls` and pods getting the new CA.
-- **Revisit:** with spec 034's certificates (console and apps), or if
-  the CA should live outside the cluster.
+- **Revisit:** if the CA should live outside the cluster, or its key
+  should be replaced (not built: a new key means every client trusting
+  the CA again, and every agent joining again).
+- **Spec 034 (2026-12-26), revisited:** the same CA now signs the agent
+  channel's certificate always, and the console's and the wildcard's when
+  the platform's source is the internal CA (`certificateSource:
+  internalCA`, the only one an address name takes). So its key now also
+  lets someone who can read Secrets in `serendip-system` sign a
+  certificate for `D` that browsers trusting the CA, the CLI (which pins
+  this root, RP-326) and every agent (which trusts it alone) accept, and so
+  stand in for the console, sign-in or the agent channel to anyone whose
+  traffic they can
+  also redirect. The DNS token and an uploaded key sit beside it (RP-301).
+  The key also goes into Serendip's own backup, encrypted like OpenBao's
+  keys (`https-secrets.json`, T017), so a restore keeps the same root and
+  clients keep trusting it (RP-328). Accepted as before: reading Secrets in
+  `serendip-system` already reaches the identity provider's administrator
+  password, which is worth as much.
 
 ## RP-209 — Any role assignment change, or a Secret created or deleted, wakes every identity
 
@@ -6931,7 +7034,10 @@ The text below is the T013 record.
   key. A platform backup holds OpenBao's data with its unseal key and root
   token, and ThunderID's data with every password's hash and the signing
   keys. Whoever has the kit and can reach the vault can read every Secret and
-  mint tokens that Serendip trusts.
+  mint tokens that Serendip trusts. Since spec 034 (T017) it also holds the
+  internal CA's key, the ACME account's key, the DNS token and an uploaded
+  key pair: with them, certificates for `D` that the agents, the CLI and
+  browsers trusting the CA accept, and records in the operator's zone.
 - **What holds it:** the kit is shown once, to an Owner at `/` who may also
   read the vault's Secrets; Serendip keeps no copy or hash of it, only when
   and for whom it was shown. The docs, the CLI and the console say to keep it
@@ -7001,7 +7107,9 @@ The text below is the T013 record.
 - **What:** a restore puts back the state at the backup's time. A role
   assignment removed, an API key or agent revoked, a person removed or a
   Secret's value rotated after it is back as it was, until someone removes or
-  rotates it again.
+  rotates it again. Since spec 034 (T017) that includes the DNS token and an
+  uploaded key pair: a token replaced after the backup comes back, so
+  replacing one means revoking the old one at the DNS provider too.
 - **What holds it:** the restore starts paused, and the review gives the
   backup's time and says to check these before resuming (criterion 8, live
   in T013). A daily schedule keeps the window to a day.
@@ -7032,7 +7140,10 @@ The text below is the T013 record.
   traces. On the machine, the kubeconfig and `serendipd`'s service unit aren't
   restored; its settings come back as a file (`restored-settings.env`) that a
   person puts in place, with the machine's own paths and addresses commented
-  out. Settings that span lines are left out of the file.
+  out. Settings that span lines are left out of the file. The certificates
+  themselves are issued again on the new cluster; since spec 034 (T017) the
+  Secrets they come from (the internal CA, the ACME account, the DNS token, an
+  uploaded pair) are in the backup (RP-328).
 - **Why accepted:** a datastore copy would bring back the old machines' names
   and addresses and wouldn't restore onto other hardware. The unit file isn't
   Serendip's to write.
@@ -7188,8 +7299,17 @@ The text below is the T013 record.
 
 ## RP-294 — GET /v1/setup tells anyone which build answers
 
-- **Kind:** security. **Status:** Accepted, 2026-12-23 (spec 033 T015, plan
-  decision 14).
+- **Kind:** security. **Status:** Fixed, 2026-12-24 (spec 034 T008); accepted
+  2026-12-23 (spec 033 T015, plan decision 14).
+- **Fix:** the public answer carries `version` only to a caller on this
+  machine (`r.RemoteAddr` is a loopback address: the loopback listener or an
+  SSH tunnel to it). A proxy's `X-Forwarded-For` isn't believed. A caller
+  signed in, or holding the setup code, gets it as before; off loopback the
+  field is left out (`api/setup_handler.go`, `fromLoopback`).
+  Spec 034 T011: nothing that came over the console's TLS listener counts
+  as this machine. On kind, Docker Desktop delivers the gateway's
+  connections from 127.0.0.1, so the address alone would have answered the
+  stamp to every machine reaching `https://D` (`testdata/t011-traffic.txt`).
 - **What:** `GET /v1/setup` answers without sign-in, and it now carries
   `version`, serendipd's build stamp (`preview-YYYYMMDD-<sha7>` or `dev-…`).
   Anyone who reaches the address learns the exact commit, which makes
@@ -7308,3 +7428,915 @@ The text below is the T013 record.
   name. Other people are added in ThunderID as before.
 - **Revisit:** with Serendip-level user management, or if renaming the first
   administrator is asked for.
+
+## RP-301 — The DNS token, ACME account key and uploaded keys are Secrets in `serendip-system`
+
+- **Kind:** security. **Status:** Accepted, 2026-12-24 (spec 034 plan
+  decision 2; built in T007).
+- **What:** cert-manager reads its issuers' secrets from Kubernetes Secrets
+  beside the Issuer, so the Certificates provider keeps them there: the DNS
+  provider's credentials (`PutDNSCredentials`), the ACME account's key
+  (`serendip-acme-account`, made by cert-manager) and an uploaded key pair
+  (`PutKeyPair`, `serendip-imported`), next to the internal CA's key
+  (RP-208). Whoever can read Secrets in `serendip-system` can read them; with
+  the DNS token they can get certificates for the domain. The store keeps
+  only names, fingerprints and dates.
+- **What holds it:** the token is scoped to one zone and DNS edits ("Network
+  safety"); the provider only replaces, removes or reads for a check the
+  Secrets it labelled (`serendip.dev/certificate-material`), so a wrong name
+  can't overwrite or send out another Secret; API answers and audit diffs
+  show `"<set>"` (T008).
+- **Revisit:** with RP-208, if Secrets in `serendip-system` move behind the
+  Secrets capability (OpenBao) or the cluster's encryption changes.
+- **T022's security review (2026-12-26):** a change could keep the stored
+  DNS credentials while changing the provider's settings, and `acmeDNS`'s
+  `host` (Akamai's `serviceConsumerDomain`, partly) says where cert-manager
+  sends them: someone allowed to change the setting, but not to read
+  Secrets, could have them sent to a server they run. Fixed: stored
+  credentials are kept only while the provider and its settings stay the
+  same, and a change of either needs every credential again
+  (`HTTPSSettings.Prepare`); writing the setting is now an Owner's, too.
+
+## RP-302 — The Certificates provider depends on the cert-manager that the application platform installs
+
+- **Kind:** coupling. **Status:** Accepted, 2026-12-24 (spec 034 plan
+  decision 6; seen in T007).
+- **What:** the provider installs nothing. cert-manager comes with the
+  application platform's setup, which also owns its Helm values: its upgrade
+  (Helm revision 6 on the kind bed) dropped values set by hand, T003's
+  test-only `extraArgs`. Until that setup has run, every call of the
+  provider answers an error; an upgrade of the platform's chart can move
+  cert-manager's version under it.
+- **Why accepted:** one cert-manager per cluster, already there and already
+  running OpenBao's certificate (spec 036); a second install would fight it.
+  `VERSIONS.md` lists what to re-check on an upgrade.
+- **Revisit:** when the application platform is optional or replaced, or
+  cert-manager's version moves: then the Certificates capability installs
+  it itself.
+
+## RP-303 — On K3s the gateway answers on 80 and 443 at every Node's address, not only the primary's
+
+- **Kind:** security / exposure. **Status:** Accepted, 2026-12-26 (spec 034
+  plan decision 7; built in T010, changed in T019).
+- **What:** with HTTPS on, the gateway's Service is a `LoadBalancer`
+  (`SERENDIP_GATEWAY_SERVICE`, the default on K3s). K3s's ServiceLB runs a
+  pod on every Node that holds host ports 80 and 443 there, and lists each
+  Node's address as the Service's; kube-proxy then sends 80 and 443 at each
+  of those addresses to Envoy, on any Node, as it does the node ports (30080
+  and 30443) everywhere. Since T019 the primary's addresses that `D`'s records
+  name are on the Service too, as `externalIPs` (RP-332). So a machine that
+  can reach any Node's address reaches the console (passed through to
+  `serendipd`), sign-in and apps on 443 there, while the records name the
+  primary alone (RP-309). A workload can't take host port 80 or 443 on any
+  Node meanwhile.
+- **What holds it:** it's the same service on every address, behind the
+  same certificates, sign-in and RBAC: a browser that asks for `D` gets `D`'s
+  certificate wherever it lands, and nothing is served in clear but the
+  redirect. Nothing inbound from the internet ("Network safety" in spec
+  034's plan): the Nodes' addresses are private or Tailscale ones. The node
+  ports already answered on every Node since spec 011.
+- **Not measured** with more than one Node: T020's run on Google Cloud
+  checked the names, not the Service's addresses. On the L480 (one Node,
+  Cilium without kube-proxy replacement) ServiceLB's pods never received
+  80 and 443 (no `hostPort` is served there); kube-proxy's rule for the
+  Service's address did, at the Node's InternalIP.
+- **Revisit:** with the Node pools spec (proposed in the PRD): keep the
+  gateway on the platform's Nodes (ServiceLB's
+  `svccontroller.k3s.cattle.io/enablelb` label), or on the primary alone
+  while the names point at it. Also with RP-167 (no host firewall).
+
+## RP-304 — The invitation command pins a key with `--insecure`; a renewal breaks commands printed before it
+
+- **Kind:** security / behaviour. **Status:** Accepted, 2026-12-25 (spec 034
+  plan decision 9; T013).
+- **What:** a new invitation prints `curl -fsSL --insecure --pinnedpubkey
+  'sha256//<pin>' https://<addr>/agent/install.sh | sudo sh -s -- <code>`.
+  `--insecure` drops curl's chain and name check, and the pin replaces it:
+  curl compares the channel's key with the pin before it sends the request
+  (T001 on curl 8.5.0; `TestJoinCommand_PinIsCheckedBeforeAnythingIsSent`
+  on curl 8.14 with Schannel), so a channel answering with another key never
+  sees the request or the code. Someone reading the command may take
+  `--insecure` for "no check"; the operations guide says what it means. The
+  key changes at each renewal (cert-manager's `rotationPolicy: Always`; the
+  internal CA's certificates renew about every 60 days), so a command printed
+  shortly before one fails with curl's pin error inside its invitation's
+  hour. A new invitation prints the new pin; `serendipd` logs each change.
+- **Also:** the script that comes through the pin carries the internal CA,
+  and from then on the download (`curl --proto '=https' --cacert`) and the
+  agent trust only that CA for the channel, never the system's roots. curl
+  is now required on the new machine (the wget fallback is gone: the command
+  is curl anyway).
+- **Why accepted:** one line carries the trust, as kubeadm's join does with
+  its CA hash, and there's no file to copy to the new machine. Keeping the
+  agent channel's key across renewals (`rotationPolicy: Never`) would keep
+  printed commands valid but never rotate that key.
+- **Revisit:** if invitations last longer than a day, or a renewal breaks an
+  install in practice: then keep the agent channel's key across renewals.
+
+## RP-305 — An agent that joined before spec 034 trusts the CA it first fetched over plain HTTP; an agent never updated keeps plain HTTP open
+
+- **Kind:** security / behaviour. **Status:** Accepted, 2026-12-25 (spec 034
+  plan decision 9; T014).
+- **What:** an agent that joined over plain HTTP (spec 031) moves to TLS by
+  asking `GET /v1/agent/nodes/{id}/ca` with its node credential, over the
+  same plain HTTP. The answer (the channel's `https://` address and the
+  internal CA) isn't protected: a machine on the path could hand it another
+  CA and address, and the agent would trust them from then on. That machine
+  could already read the credential and answer the agent's calls before the
+  move (RP-170), so the move adds no new exposure; once moved, nothing
+  crosses in the clear. The agent moves only after a call over TLS with its
+  credential passed, so a channel it can't verify leaves it on plain HTTP
+  with its state as it was.
+- **Also:** plain HTTP stays served (for node routes with a node credential
+  only, T013) until every Node with a live credential has used TLS. An agent
+  older than spec 034 never asks for the CA, so its Node keeps plain HTTP
+  open for every agent until its binary is replaced; `serendip node list`
+  shows each Node's channel as `tls` or `plain`, and `serendipd` logs the
+  Nodes keeping it open when that list changes and daily. A machine
+  switched off and never removed keeps it open too, until it's removed.
+  Once closed, plain HTTP is refused for good (`agent_channel`, migration
+  0020, audited), and an agent still on `http://` then gets 403s (its log
+  names the fix) until someone runs a new invitation's command on its
+  machine.
+- **Mitigated by:** a re-run install script moves the agent with the CA the
+  script carried, behind the printed command's key pin (RP-304), with no
+  trust on first use; the CA answer goes only to a node credential, through
+  `nodeGate` to its own Node; the agent trusts that CA alone afterwards
+  (never the system's roots).
+- **Why accepted:** spec 034 promises that agents joined before move without
+  a new invitation (criterion 10), and the only material they hold is the
+  credential, which proves the server to nobody.
+- **Revisit:** if a Node stays on `plain` for long in practice: then show it
+  in the console and the readiness entry, not only in the node list.
+
+## RP-306 — Changing the identity issuer signs everyone out once
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 plan
+  decision 10, confirmed by T004).
+- **What:** turning HTTPS on, changing the domain or going back to
+  `localhost` changes ThunderID's issuer (`https://identity.<domain>`).
+  Every token from the old issuer stops working at once: `serendipd`'s
+  verifier refuses it, ThunderID's userinfo and token exchange refuse it,
+  and a refresh token from one issuer was `invalid_grant` under the other
+  (T004 tried one minted under the https issuer, back under the old). Console
+  sessions end, CLI sessions need `serendip login` again (which asks to
+  confirm the new issuer), and AI assistants signed in through the CLI
+  start again with it.
+- **Why accepted:** the issuer is what tokens are checked against; trusting
+  both issuers for a while would mean two verifiers for one ThunderID and a
+  token router that takes either, for a change made once or twice in an
+  install's life. People and role assignments are keyed by `sub`, so
+  nothing but the sessions is lost.
+- **Revisit:** if issuer changes become routine (several domains, a
+  domain per environment), then accept both issuers for a grace period.
+- **As built (T012, `testdata/t012-*`):** confirmed in the other direction
+  too: a refresh token minted under `http://identity.localhost:30080` was
+  `invalid_grant` at `https://identity.t034.test`. So a console session from
+  before the switch ends at its next refresh, within its token's hour. On
+  the bed the switch itself took 7 to 8 s (the chart's upgrade and
+  ThunderID's restart). A token ThunderID mints in the seconds between its
+  restart and `serendipd` taking the new issuer is refused until then.
+
+## RP-307 — Apps are the same site as the console
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 plan
+  decision 11, T011).
+- **What:** apps are served under the console's domain
+  (`<env>-<org>.D`), so to a browser they're the same site as `https://D`.
+  `SameSite=Strict` then doesn't keep the console's cookie off a request an
+  app's page sends to the console, and an app's page can set cookies for
+  `D` itself (`Domain=D`).
+- **As built:** a cookie-authenticated request needs the
+  `X-Serendip-Csrf` header (another origin can't add it without a CORS
+  preflight, which the console never approves), and a change needs an
+  `Origin` equal to the listener's own origin exactly: `https://D` on the
+  TLS listener, the loopback origin on the plain one. Over TLS the session
+  and pre-login cookies are `__Host-serendip_session` and
+  `__Host-serendip_login` (Secure, `Path=/`, no `Domain`): another name
+  can't set them, and a cookie planted under the plain name is never read
+  there (`api/console_tls_test.go`).
+- **Why accepted:** a separate registrable domain for apps would need a
+  second domain to buy and manage (plan decision 1).
+- **Revisit:** if a console route ever takes a cookie without the CSRF
+  checks, or if apps get a domain of their own (after GA).
+
+## RP-308 — An address name depends on sslip.io, puts the address in public DNS queries, and changes with the address
+
+- **Kind:** availability / privacy. **Status:** Accepted, 2026-12-26 (spec
+  034 plan decision 1; the check in T008, the notice in T016, seen live in
+  T019).
+- **What:** with `domainSource: addressName`, `D` is
+  `<a-b-c-d>.sslip.io`, an address of the primary Node written as a name.
+  sslip.io's public name servers answer every name under it with the
+  address it spells, so:
+  - if sslip.io is unreachable or gone, or a router's DNS-rebinding
+    protection drops public names that resolve to private addresses, the
+    console, sign-in and apps stop answering by name (the node's loopback
+    still serves the console and API);
+  - every lookup carries the address to sslip.io and the resolvers on the
+    way (for a LAN or Tailscale address, it says how the network is laid
+    out, nothing more);
+  - a new address is a new domain: the certificates, sign-in, browsers'
+    and the CLI's trust follow only when someone changes the domain
+    (criterion 12), and everyone signs in again (RP-306).
+- **Internal CA only:** an ACME CA can't be shown control of sslip.io's
+  zone, and nobody can buy a certificate for it.
+- **What holds it:** an upgrade never turns it on (criterion 11). The
+  wizard starts on it (it works with no domain to buy) and marks a domain
+  of your own "recommended if you have one". The check resolves the names
+  before anything is applied and names the rebinding cause. The setting's
+  `PublicDNSName` condition says "`D` is an address name: it resolves
+  through a public wildcard DNS service, and stops working if the address
+  changes", and the console's Domain and certificates page shows it as a
+  notice. Seen on the L480 (T019), where a DHCP reservation keeps the
+  address.
+- **Revisit:** if sslip.io becomes unreliable or changes its terms: then
+  offer a second service (nip.io answers the same pattern) or drop the
+  source.
+
+## RP-309 — The platform's names point at one Node: no failover
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-26 (spec 034 plan
+  decision 1; the condition in T009, seen with three Nodes in T020).
+- **What:** `D` and `*.D` are records to one address of the primary Node.
+  If that machine stops, the console, sign-in and every app stop answering
+  by name, whatever the other Nodes run (constitution 6: no failover is
+  claimed). Apps' pods on other Nodes keep running; they're reached through
+  the primary's gateway address alone.
+- **What holds it:** with more than one Node the setting's
+  `SingleNodeEndpoints` condition is True: "N Nodes run, but `D` and `*.D`
+  point at one machine's address: if it stops, so does HTTPS (no
+  failover)". The API, `serendip https show` and the console's page say it
+  (T020: True 16 s after a second Node joined). Losing the primary already
+  loses management (RP-171).
+- **Revisit:** with gateway HA (`gateway.md`, "Not done"): a virtual
+  address shared by the Nodes that run the gateway (kube-vip or Cilium's
+  L2 announcements), or records naming several Nodes.
+
+## RP-310 — With your own domain, its names and the address its records name are public, and the DNS account can get certificates for it
+
+- **Kind:** security / privacy. **Status:** Accepted, 2026-12-26 (spec 034
+  plan "Network safety"; the live run in T019).
+- **What:** with `domainSource: ownDomain`, `D`'s records are in public
+  DNS, so anyone can look up the address they name (a private or Tailscale
+  one: it can't be connected to from the internet, but it's known). With
+  ACME, every certificate is in the public certificate transparency logs,
+  naming `D` and `*.D`; the wildcard keeps each app's name out of them.
+  Whoever controls the domain's DNS account, or holds the DNS token, can get
+  certificates for `D` from any CA its CAA records allow.
+- **What holds it:** nothing inbound (no forwarded port, public address or
+  tunnel). The DNS account is the trust anchor, and the docs and the
+  wizard ask for two-factor sign-in on it, a token limited to DNS edits in
+  the one zone (Cloudflare: Zone:DNS:Edit and Zone:Zone:Read), entered from
+  a file or the console and never pasted into a chat or a command line, and
+  a CAA record naming only the chosen CA, which the check reads (missing
+  CAA records are a warning). The token sits in `serendip-system` (RP-301).
+  On the L480: `lab` and `*.lab` to its Tailscale address, a CAA record for
+  Let's Encrypt, and no-mail records (SPF `-all`, DMARC `reject`, a null
+  MX) so the domain can't be used to send mail.
+- **Revisit:** if the platform is ever reached from the internet (spec
+  035's hardening first), or a second domain for apps is added (RP-307).
+
+## RP-311 — The DNS check can't tell whether a Cloudflare token may write records
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 T007).
+- **What:** the check before anything is applied (plan decision 1) finds the
+  zone the way cert-manager does and lists its TXT records: that proves the
+  token is valid, sees the zone and can read its records. Cloudflare has no
+  call that shows a token its own permissions (that needs API Tokens Read),
+  so a token with DNS Read but not DNS Edit passes the check and fails at the
+  first issue, which shows as `RenewalFailed` with Cloudflare's reason.
+- **Why accepted:** proving write access means writing a record to the
+  operator's DNS from a check that promises to change nothing; the token the
+  docs ask for (the "Edit zone DNS" template) has both permissions.
+- **Revisit:** if people hit it, offer an explicit "test write" (a TXT
+  record under `_acme-challenge.D`, removed at once) the person asks for.
+
+## RP-312 — The HTTPS check fetches the ACME directory URL its caller gives
+
+- **Kind:** security. **Status:** Accepted, 2026-12-24 (spec 034 T008, plan
+  "Network safety").
+- **What:** `POST /v1/platform/https/check` (an Owner or Contributor at `/`)
+  and `POST /v1/setup/https/check` (the setup code's holder) GET the draft's
+  ACME directory from `serendipd`'s network: any `https://` URL, including an
+  address inside the network. It's a server-side request the caller chooses.
+- **Why accepted:** taking any directory is the point (a private CA's ACME
+  server, a test CA); the callers already change the platform's TLS. The
+  fetch is bounded: `https` only, no redirects followed, a 10 s timeout, a
+  64 KiB body read, and no loopback, link-local, unspecified or multicast
+  address, checked as it dials so a name can't rebind to one. The answer says
+  only whether it's a directory (its status code, never the body, and a
+  failed connection by category, never the dialer's text), so it can't be
+  used to read an internal page.
+- **Revisit:** if a role below Contributor ever gets the check, or if
+  directories should be limited to a list an Owner keeps. Private (RFC 1918)
+  addresses stay allowed: a LAN CA's ACME server is a real use.
+- **T022 (2026-12-26):** changing the setting became an Owner's, but the
+  check stays a Contributor's, so "the callers already change the
+  platform's TLS" no longer holds for a Contributor. The acceptance stands
+  on the rest: a Contributor at `/` already runs apps that make any
+  request from inside the cluster, and the fetch's bounds above keep the
+  answer to "a directory or not".
+
+## RP-313 — The check looks CAA records up on Linux only
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 T008).
+- **What:** Go's resolver has no CAA lookup, so `core/httpscheck` asks the
+  name servers in `/etc/resolv.conf` itself (DNS over UDP with EDNS0, TCP when
+  truncated). Where there's no `resolv.conf` (a `serendipd` on Windows or
+  macOS for development), the CAA check answers `Unknown`. A resolver that
+  drops unknown record types also answers `Unknown`, never `Passed`.
+- **Why accepted:** `serendipd` runs on Linux in every supported install;
+  the CA checks CAA itself at issue time, so a wrong answer here costs a
+  failed issue with the CA's reason, not a wrong certificate. A DNS library
+  would be a new dependency for one record type (`docs/build-vs-adopt.md`).
+- **Revisit:** if `serendipd` is supported on another OS, or a resolver in
+  the field is seen to mangle CAA answers.
+
+## RP-314 — The wizard's DNS token and uploaded key wait in memory until the HTTPS reconciler writes them
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-24 (spec 034 T008).
+- **What:** setup's handlers may call no provider but `SetFirstAdmin` (ADR
+  0033, Amendment 1), so the wizard's confirm stores the HTTPS choice in its
+  transaction and keeps its secrets (the DNS provider's credentials, an
+  uploaded key pair) in memory for the HTTPS reconciler's first pass
+  (`reconcile.HTTPSSettings.Stage`). If `serendipd` stops before that pass
+  writes them, they're gone: the setting names a Secret that isn't there.
+- **Why accepted:** the window is seconds (the reconciler's first pass runs
+  as soon as the Certificates capability answers); storing a key or token in
+  the store, even briefly, would put it in every platform backup; and what's
+  lost shows: the HTTPS reconciler reports the missing credentials or key
+  pair, and Settings › Domain and certificates takes them again.
+- **Revisit:** if the first pass is often far from confirm (the application
+  platform's install is slow on the lowest tier), or a restart in that window
+  is seen in the field.
+
+## RP-315 — A store failure after a secret is written leaves the Secret ahead of the setting
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-24 (spec 034 T008).
+- **What:** a change that carries a secret (`PUT /v1/platform/https` with
+  DNS credentials, `PUT /v1/platform/certificates/imported`) writes the
+  Secret first, then the store. If the store write fails after that (a
+  database error: the generation, the spec and the provider's fields are
+  all checked before the Secret is touched), the new credentials or key
+  pair are in their Secret while the stored setting, and its audit, are the
+  old ones. The answer is a 500, and the log says the Secret was written.
+- **Why accepted:** the other order is worse in the likely failure: the
+  cluster is far more often away than SQLite fails, and storing first would
+  audit a change whose secret never arrived. Sending the same change again
+  stores it. An uploaded key pair under the old record shows: the HTTPS
+  reconciler compares the served pair's fingerprint with the record's and
+  reports the difference (T009); removing the upload removes the record and
+  whatever pair the Secret holds.
+- **Revisit:** if the store gains a way to hold a pending write the
+  reconciler finishes, or this is seen in the field.
+
+## RP-316 — The HTTPS reconciler reads the served certificates on every resync
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-24 (spec 034 T009).
+- **What:** the HTTPS reconciler runs on the engine, so it's asked every
+  resync (30 s). Between its applying passes (a new generation, a pass that
+  didn't finish, and every re-ensure interval, 5 min) it applies nothing,
+  but it reads each served certificate to keep its status current: with
+  HTTPS on, two certificates (or the uploaded key pair), plus the agent
+  channel's once T013 wires it, each a Certificate and a Secret read, and
+  an ACME issue in progress adds its Orders and Challenges. About 12 reads a
+  minute against the API server, none of them writes. With HTTPS off and no
+  agent channel it reads nothing; its applying pass every 5 minutes is one
+  delete of an ACME Issuer that isn't there (404), and its first pass after
+  a start removes D's two certificates and the orphaned Secrets if any.
+- **Why accepted:** the status is what spec 6 and the certificateHealth
+  alert read, and Renewing, Expiring and a lost certificate should show
+  within a resync, not five minutes; a read of a small object is cheap next
+  to the Deployment reconcilers' reads on the same resync. A certificate
+  that stops being served makes the reconciler apply at once.
+- **Revisit:** when T019 measures serendipd and the API server on the L480
+  with HTTPS on, or if the engine's resync gets longer. Reading only while
+  a renewal is near or a certificate isn't Ready would cut it to the
+  re-ensure interval.
+
+## RP-317 — Turning HTTPS on or off restarts every app and the gateway's proxy
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-24 (spec 034 T010).
+- **What:** each switch changes the DataPlane's ingress block and the
+  GatewayParameters' ports. OpenChoreo stamps a hash of the DataPlane
+  (`openchoreo.dev/dp-resource-hash`) on every app's pod template, so every
+  app rolls once; kgateway rolls its Envoy Deployment when the Service's
+  ports change. On `serendip-t034` the app answered 503 for a few seconds
+  after the switch, and the K3s run's first LoadBalancer switch left port
+  80 refusing for 1m24s while ServiceLB's pods started (the provider now
+  reports the gateway ready only once the Service has its address:
+  `testdata/t010-k3s.txt`). An app with one replica is down for its own
+  start time.
+- **Why accepted:** the switch is rare (set up once, or moving between
+  domains), both rolls are the upstream projects' own behaviour on a
+  config change, and the alternative (keeping 443 open with HTTPS off, or
+  an http block beside the https one) leaves a listener or a plain-HTTP
+  route that the plan's decisions 7 and 8 close on purpose.
+- **Revisit:** if OpenChoreo stops hashing the DataPlane into app pods, or
+  when T019 times the switch on the L480 with real apps.
+- **Since T016** (2026-12-25) the console says so before a save: turning
+  HTTPS on or changing the domain "restarts every app and the gateway's
+  proxy once" and moves sign-in. A change of certificates alone says it
+  restarts no app: the DataPlane takes only the domain
+  (`EnsureAppsHTTPS`), and the gateway's ports stay the same (only its
+  listener's Secret changes). On `serendip-t034` the switch to an uploaded
+  certificate and back each took about 4 s, with sign-in staying put. The
+  wizard says where sign-in will be, and that changing the domain later
+  restarts the apps once.
+
+## RP-318 — After a restart, a gateway or DataPlane already serving HTTPS waits for the HTTPS reconciler
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-24 (spec 034 T010).
+- **What:** the foundations loop's `EnsureGateway` and the DataPlane's
+  `Ensure` apply the plain shape unless the HTTPS reconciler has told them
+  otherwise since the process started. So that a restart doesn't flap the
+  gateway and roll every app (RP-317) twice, a Gateway that has the
+  console's listener, or a DataPlane with the https block, is left as it is
+  until the HTTPS reconciler's gateway or apps step runs. Until then, drift
+  in those objects isn't repaired, and a setting turned off while serendipd
+  was down isn't undone, if a step before them (the certificates, the
+  console's listener) keeps failing.
+- **Why accepted:** the HTTPS reconciler's first pass runs at the engine's
+  start, and the steps before the gateway's answer within the engine's
+  bound; with HTTPS off they remove, which rarely fails. Verified live:
+  across a restart the Gateway's and GatewayParameters' resourceVersions and
+  the DataPlane's generation didn't move (`testdata/t010-restart.txt`).
+- **Revisit:** if a step before the gateway's can stay failed for long
+  with HTTPS off. Skipping only when the live object already equals the
+  HTTPS shape, or bounding the wait, would narrow it.
+
+## RP-319 — Fields another field manager also owns survive Serendip's apply
+
+- **Kind:** correctness. **Status:** Watch, 2026-12-24 (spec 034 T010).
+- **What:** Serendip applies the Gateway, GatewayParameters and DataPlane
+  server-side as field manager `serendip`, with force. A field that
+  another manager also owns (a hand `kubectl apply`, `kubectl patch` or
+  `kubectl edit`) isn't removed when Serendip's shape leaves it out: the
+  apply only gives up Serendip's own claim. On `serendip-t034` the spikes'
+  listeners and 443 port (manager `t034-spike`) and T002's `http` block
+  (`kubectl-patch`) stayed after T010's first apply, and OpenChoreo kept
+  the `.localhost` host; `t010-live.py`'s `release` and
+  `release-dataplane` stages removed those claims.
+- **Why accepted:** it's how server-side apply works, and only hand
+  changes to Serendip's objects cause it. Taking every field over (a
+  replace, or clearing managedFields) would also undo what other
+  controllers own on purpose.
+- **Revisit:** if a user reports a listener or block that won't go away.
+  A doctor check listing other managers on Serendip's objects would find
+  it.
+
+## RP-320 — The console's TLS port listens on every interface
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 T011).
+- **What:** with HTTPS on, `serendipd` opens `SERENDIP_TLS_ADDR` (default
+  `:8443`, every interface), because the gateway's proxy reaches it from the
+  cluster at the Node's address. So any machine on the LAN or tailnet can
+  reach the console's TLS listener directly, around the gateway.
+- **Why accepted:** it serves the same handler as `https://D`: TLS only,
+  the same sign-in, `__Host-` cookies and HSTS, and a browser that reaches
+  it at an address is redirected to `https://D`. The gateway adds nothing
+  the listener lacks (it passes TLS through unopened). The plain listener
+  stays loopback only (serendipd refuses to start otherwise, criterion
+  13).
+- **Revisit:** at T019 on the L480. `SERENDIP_TLS_ADDR` can be set to the
+  Node's own address (the console backend's), or a firewall can allow 8443
+  from the cluster only; the installer could bind it to the Node's
+  InternalIP by default.
+
+## RP-321 — Over the TLS listener every browser shares one sign-in rate-limit bucket
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 T011;
+  hardening backlog H1).
+- **What:** the gateway passes the console's TLS through unopened, so it
+  can't add `X-Forwarded-For`, and every connection reaches `serendipd`
+  from the gateway's side (on kind, Docker Desktop's proxy at 127.0.0.1).
+  The sign-in limit (10 a minute, burst 20, per address) becomes one bucket
+  for everyone, so anyone who can reach `D` can hold sign-ins at 429. Audit
+  rows' source addresses all read the same address too.
+- **Why accepted:** the real fix doesn't reach the client today. kgateway
+  2.4.6 can send PROXY protocol v2 to one backend (`BackendConfigPolicy`,
+  `spec.upstreamProxyProtocol.version: V2`, experimental; TLSRoute not
+  confirmed), but Envoy itself doesn't see the browser's address: K3s's
+  ServiceLB (klipper-lb) DNATs and MASQUERADEs on its hostPort path, and a
+  NodePort with `externalTrafficPolicy: Cluster` SNATs too. A wait of a few
+  seconds is the worst a sign-in sees; the loopback listener (an SSH
+  tunnel) isn't limited by the shared bucket.
+- **Revisit:** at T019, read the address Envoy sees on the L480 (its
+  access log). If a real client address arrives (for example with
+  `externalTrafficPolicy: Local` or Cilium's load balancer instead of
+  ServiceLB), add the PROXY v2 policy on `serendip-console` and parse the
+  header on the TLS listener, trusted from the cluster's ranges only.
+- **Read in T019 (2026-12-26):** no real client address arrives. A request
+  from the desktop over Tailscale reached the gateway through the Service's
+  `externalIPs` (RP-332), and the app's access log, and the
+  `X-Forwarded-For` Envoy added, both showed `10.42.0.214`, the L480's own
+  pod-network address (kube-proxy rewrites the source with
+  `externalTrafficPolicy: Cluster`). So the shared bucket stands. The next
+  step is `externalTrafficPolicy: Local` on the gateway's Service (one Node
+  holds Envoy here), then PROXY v2 as above
+  (`specs/034-https/testdata/t019-apps.txt`).
+
+## RP-322 — The console's key pair is read again every 30 s
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-25 (spec 034 T011).
+- **What:** while the console is served over TLS, `serendipd` reads its key
+  pair's Secret every 30 s (one GET through the API server, about 2,900 a
+  day), so a renewal is served within a minute without a restart (plan
+  decision 11). The key pair is parsed only when the Secret's
+  resourceVersion changes. Live, a renewal was served 13 s after
+  cert-manager rewrote the Secret (`testdata/t011-renew.txt`).
+- **Why accepted:** one small read on the resync's scale (RP-316's twelve a
+  minute already read the same Secret's Certificate); a watch would need a
+  streaming client and reconnect handling for one object.
+- **Revisit:** with RP-316, if T019's measurements on the L480 show the API
+  server's load from serendipd matters.
+
+## RP-323 — serendipd edits ThunderID's clients' redirect URIs as the first administrator
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 T012).
+- **What:** until T012, `serendipd` used the first administrator's password
+  (the Secret `serendip-identity-admin`) only to read the directory. Now it
+  also writes, through the same port-forward (ADR 0015):
+  - it adds `<issuer>/console` to ThunderID's own `CONSOLE` client and the
+    console's `https://<D>` URIs to the `serendip` client before moving
+    the issuer;
+  - it removes what a previous HTTPS domain registered once sign-in has
+    moved;
+  - it adds the plain console's URIs on an install that lacks them, which
+    was a manual step.
+
+  A removal that fails is retried on a later pass, but only from memory: a
+  restart in between leaves the old domain's URIs registered, which the log
+  says, until someone removes them in ThunderID's console.
+- **Why accepted:** it's the credential `serendipd` already holds and
+  deploys ThunderID with, so no new privilege. It touches only redirect URI
+  lists, and removes only URIs it derives from the previous HTTPS domain,
+  never the install's or loopback's. Leaving a given-up domain's redirects
+  registered would be worse: whoever gets that domain later could receive
+  sign-in codes. Removing them isn't a destructive operation under the
+  constitution (rule 5): it deletes no data and stops nothing that
+  runs, comes after the new issuer serves, and setting the domain again
+  puts them back.
+- **Revisit:** if ThunderID offers a role limited to editing applications,
+  sign in with that instead of the administrator.
+- **T022's reviews (2026-12-26):** a switch that failed after registering
+  its URIs left them registered even without a restart, and a switch back
+  to the issuer still current reported Ready at once though the chart had
+  moved. Fixed: a failed switch's URIs go to the leftovers a tidy removes
+  (less what's needed then), and until a switch has applied, asking for
+  the current issuer again runs a switch back. A restart still loses
+  pending removals, as above. Every edit of the clients is now one at a
+  time (`AddRedirects` included), and a failed switch back to the
+  install's issuer no longer queues the install's own `<issuer>/console`
+  for removal. Who may choose the domain these URIs follow is an Owner's
+  since T022 (`authorization.md`).
+
+## RP-324 — Moving sign-in restarts ThunderID, which fails a platform backup copying then
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-25 (spec 034 T012).
+- **What:** the identity step gives ThunderID's chart its new `publicUrl`,
+  and the upgrade restarts ThunderID. That's 7 to 8 s without sign-in on
+  the bed. If a platform backup is copying ThunderID's data just then, the
+  restart starts the service it stopped. The backup notices ("a service was
+  started during the copy") and fails rather than keep an inconsistent copy.
+- **Why accepted:** the setting changes once or twice in an install's life,
+  a copy takes seconds, and the failure is reported, never silent. Running
+  the backup again works.
+- **Revisit:** if it's seen in practice, make the identity step wait while
+  a platform backup copies.
+
+## RP-325 — A policy decision waits for a reload of the role index
+
+- **Kind:** performance (and a security fix behind it). **Status:**
+  Accepted, 2026-12-25 (found in spec 034 T014; fixed outside the spec in
+  PR #644, `fix-policy-refresh`).
+- **What:** `core/policy`'s engine cleared its stale mark as a reload began,
+  so a decision arriving while another decision reloaded after a change read
+  the index from before it: for that moment a revoked role assignment could
+  still allow, and a new one be refused. T014's test saw agents' heartbeats
+  refused right after their Node Agent assignments were written. Now the
+  engine counts changes, and a decision that saw a change the index doesn't
+  hold reloads or waits for the reload running (giving up, refusing, when
+  its request ends).
+- **Cost accepted:** a decision made during a reload waits for it instead of
+  reading the older index. Reloads happen on each assignment or role change
+  and every 30 s (`PolicyRebuildInterval`), and read a few small tables
+  over SQLite's one connection: milliseconds on the L480.
+- **Revisit:** if decisions show reload waits in practice (many
+  assignments, or frequent changes): then reload incrementally, or swap in
+  a new index without readers waiting for changes they didn't see.
+
+## RP-326 — The CLI's first login trusts the platform's own root on the person's word
+
+- **Kind:** security. **Status:** Accepted, 2026-12-25 (spec 034 plan
+  decision 12, T015).
+- **What:** with Serendip's own CA, `serendip login --server https://D`
+  can't verify the certificate with the machine's roots, so it shows the
+  root's SHA-256 and asks once, as SSH does. The root comes from the chain
+  or from the server's own `GET /v1/platform/https/ca`, which needs no
+  sign-in. Whoever sits between the machine and `D` at that first login can
+  offer their own root, and a person who answers yes without comparing
+  trusts it. After that the root is kept for `D` and the names under it.
+- **Why accepted:** it's the plan's choice, and nothing safer works without
+  a CA the machine already trusts. It's bounded:
+  - the prompt names what to compare with: the console's page, or `serendip
+    https ca` on the node over loopback;
+  - `--yes` never trusts a root; a script names it with `--ca-sha256`;
+  - a different root later is refused by every command, naming both
+    SHA-256s;
+  - the kept root holds for `D` and its names only;
+  - nothing turns verification off.
+- **Since T016** (2026-12-25) the console's Settings › Domain and
+  certificates page shows the CA's SHA-256 and a copyable `serendip login
+  --server https://D --ca-sha256 <sha256>`, as do the wizard's last page and
+  the CA's download steps. That page is as trustworthy as the connection the
+  browser loaded it over. With the CA already trusted by the browser, the
+  command carries that trust to the CLI. On a first visit through the
+  browser's warning, it's the same leap as the CLI's prompt, so the page
+  says to compare with `serendip https ca` on the node.
+- **Revisit:** if a way to reach the node's fingerprint without a
+  first-visit leap appears (a QR code on the node's screen, or the setup
+  code's channel carrying it).
+
+## RP-327 — On the node, the CLI over `http://127.0.0.1:8088` can't sign in through an https issuer from the platform's own CA
+
+- **Kind:** behaviour. **Status:** Accepted, 2026-12-25 (spec 034 T015).
+- **What:** with HTTPS on, sign-in is `https://identity.D` on both of
+  `serendipd`'s listeners (T012). The CLI keeps a trusted root per server
+  host, and `127.0.0.1` isn't `D`, so `serendip login --server
+  http://127.0.0.1:8088` on the node can't verify the issuer's certificate
+  from the internal CA. It refuses, saying the root isn't trusted.
+- **Why accepted:** the node's loopback is for setup, restore and recovery
+  (spec item 11). An API key works there, and `serendip login --server
+  https://D` works from the node as from any machine.
+- **Revisit:** if people sign in to the CLI on the node in practice. Then
+  login over loopback could offer the server's CA for the issuer's host, as
+  it does for an https server.
+
+## RP-328 — A restore relies on cert-manager taking the restored internal CA for its own
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-25 (spec 034 plan
+  decision 15, T017).
+- **What:** the platform backup carries the internal CA's Secret
+  (`https-secrets.json`), and `serendipd restore` writes it back, with
+  cert-manager's labels and annotations, before `serendipd` first starts on
+  the new cluster. When `serendipd`'s setup then applies the CA's
+  Certificate, cert-manager finds a valid Secret whose annotations name that
+  Certificate and issuer, and takes it as issued: no CertificateRequest, the
+  same certificate byte for byte. The agents' `ca.pem`, the CLI's pinned
+  SHA-256 (`trusted-roots.json`) and browsers that installed the CA need
+  exactly that. Where an empty install ran on the cluster first, its own CA
+  is there: the restore removes that CA's Certificate, then its Secret, then
+  writes the restored one, and removes the Secrets of what the other CA
+  signed (OpenBao's certificate, the platform's), which cert-manager issues
+  again. Without the Certificate's removal, cert-manager would see a key that
+  doesn't match its last request and issue a new certificate for the same
+  key, with a new fingerprint.
+- **What holds it:** cert-manager 1.21.2 on kind, twice (T017): the CA's
+  Certificate Ready with no request, the same SHA-256, OpenBao's and the
+  platform's certificates issued by it, and a client holding only the
+  source's CA verifying both names. The replacement path has unit tests,
+  including a run cut short at each step and run again; `serendipd` refuses
+  to start while a restore is unfinished, so a half-done replacement is
+  never seen by cert-manager with the Certificate back.
+- **Why accepted:** making the CA in Serendip instead would rebuild what
+  cert-manager's CA issuer does, and the key would still have to be restored.
+- **Revisit:** on every cert-manager upgrade (its trigger policies are in
+  `providers/certificates/certmanager/VERSIONS.md`).
+
+## RP-329 — A certificate Secret that can't be used fails every platform backup
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-25 (spec 034 T017).
+- **What:** a platform backup checks each certificate Secret it saves: the
+  internal CA's and an uploaded pair's key must match the certificate, the
+  CA's must be a CA's, the ACME account's key and the DNS credentials must be
+  there. One that fails stops the backup before the services stop ("its keys
+  and settings can't be read"; `serendipd`'s log names the Secret), and every
+  backup after it, until the Secret is fixed.
+- **Why accepted:** the restore would refuse that Secret, so the backup
+  couldn't be restored; reporting it as good would be the worse failure. A
+  DNS credentials or key pair Secret Serendip didn't store (no
+  `serendip.dev/certificate-material` label) is left out instead, since the
+  HTTPS reconciler already reports it.
+- **Revisit:** if a broken Secret is ever seen outside a test; the platform
+  backup's availability entry could then name it.
+
+## RP-330 — Fixed DNS credentials take effect at cert-manager's next retry of the challenge
+
+- **Kind:** availability. **Status:** Accepted, 2026-12-26 (spec 034 T018).
+- **What:** when a renewal's DNS challenge fails (wrong DNS credentials, a
+  zone that refuses the update), cert-manager retries presenting it with a
+  growing back-off. After the right credentials are saved, the renewal
+  finishes only at the next retry: 732 s on kind (T018, RFC2136 with BIND),
+  during which `RenewalFailed` stays True and its alert keeps firing. The
+  certificate being renewed is still served meanwhile.
+- **Why accepted:** the wait is bounded by cert-manager's back-off and the
+  condition already says the renewal is retried and finishes once the
+  problem is fixed; a renewal starts at two thirds of the life, so weeks
+  remain. Nudging cert-manager (deleting the pending Challenge when the
+  credentials change, so a new one is made at once) would be a second
+  writer on cert-manager's own objects.
+- **Revisit:** if people wait on it in practice (an expiring certificate
+  whose credentials were fixed late); the provider's `PutDNSCredentials`
+  could then remove Serendip's pending Challenges.
+
+## RP-331 — After a domain change, an app's reported URL can trail the setting's Ready by one resync
+
+- **Kind:** usability. **Status:** Accepted, 2026-12-26 (spec 034 T018).
+- **What:** a Deployment's reported URL (`status.endpoints`) is what the
+  platform reports when the Deployment is reconciled. After
+  `PUT /v1/platform/https` the app answers at the new name once the platform
+  moves its route, but a Deployment that's already Ready is only reconciled
+  again on the engine's 30 s resync. On kind (T018's upgrade run) the URL
+  showed `http://…localhost:30080` 30 s after the change, 5 s after the
+  setting was Ready, and the new name by 48 s; on another try it followed at
+  once (24.7 s, Ready at 24.6 s).
+- **Why accepted:** it is bounded by one resync (30 s), the app already
+  answers at the new name, and the change's `clientUpdates` give the new
+  pattern meanwhile. Waking every Deployment on a domain change would add a
+  cross-kind trigger to the engine for a 30 s gain.
+- **Revisit:** if a domain change is ever scripted against the reported URL;
+  the HTTPS reconciler could then enqueue Deployments once the apps' names
+  have moved.
+
+## RP-332 — The gateway takes connections on the records' addresses through Service `externalIPs`, deprecated in Kubernetes 1.36
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-26 (spec 034 T019;
+  the user's choice of fix).
+- **What:** on the L480 (K3s with Cilium, the default CNI, and no
+  kube-proxy replacement), a pod's `hostPort` isn't served on any of the
+  node's addresses: Cilium 1.19+ serves host ports only with kube-proxy
+  replacement, and Serendip's values don't chain the portmap plugin. So
+  K3s's ServiceLB pods never received 80 and 443, and the gateway's
+  LoadBalancer Service was reached only at the Node's InternalIP (kube-proxy's
+  rule for the LoadBalancer's address). A domain whose records name another of
+  the Node's addresses, such as its Tailscale address, reached nothing. Fixed
+  in T019: core finds the primary Node's addresses that `D`'s and
+  `identity.D`'s records name (`reconcile.RecordAddresses`, in the setting's
+  status as `gatewayAddresses` and in `GatewayReady`'s message), and the
+  kgateway provider sets them as the gateway Service's `externalIPs` through
+  GatewayParameters' `serviceOverlay`. kube-proxy then sends connections to
+  each, on any interface, to Envoy. Checked first with a throwaway Service on
+  the L480: both addresses answered, from the node and from the desktop.
+- **Why accepted:** `spec.externalIPs` is deprecated (KEP-5707): warnings in
+  1.36, kube-proxy's `AllowServiceExternalIPs` gate off by default around
+  1.40, removed around 1.43 (tentative). Serendip pins K3s at 1.36.4. The
+  alternatives were worse now: portmap chaining needs a `portmap` binary in
+  `/opt/cni/bin` (Cilium installs only `cilium-cni` and `loopback`; K3s keeps
+  its own elsewhere), placed before Cilium writes the chained configuration or
+  every new pod fails to start, a root step on installed clusters, and a change
+  to spec 025's pinned values; kube-proxy replacement means taking K3s's
+  kube-proxy out. A cluster with the `DenyServiceExternalIPs` admission plugin
+  leaves the gateway not ready (`GatewayReady` says the Service doesn't take
+  connections on the addresses).
+- **Revisit:** before moving K3s to 1.40 (or when kube-proxy turns the gate
+  off): chain portmap in Serendip's Cilium values (the bootstrap linking K3s's
+  `portmap` into `/opt/cni/bin` first), or move to kube-proxy replacement, and
+  drop the overlay.
+
+## RP-333 — An ACME directory change removes the old directory's Issuer while an issue against it may be in flight
+
+- **Kind:** correctness. **Status:** Watch, 2026-12-26 (spec 034 T019).
+- **What:** since T019 the ACME Issuer is named after its directory, so a
+  directory change (Let's Encrypt staging to production) is a new
+  `issuerRef` and cert-manager issues the Certificates again; before, one
+  name kept staging's certificates served and Ready. `EnsureIssuer` removes
+  the old directory's Issuer in the same pass, before `EnsureCertificate`
+  repoints the Certificates. The served leaf is untouched, so there's no
+  gap. But if an issue against the old directory is still in flight, its
+  Challenge's clean-up may need that Issuer to remove the DNS-01 TXT record
+  (contract-guardian's reading of cert-manager's challenge finalizer, not
+  checked against 1.21.2), so a stray `_acme-challenge` TXT record could stay
+  at the DNS provider.
+- **Why accepted:** a stray TXT record under `_acme-challenge` is harmless
+  (the next issue writes its own), the case needs a directory change during
+  an issue, and keeping the old Issuer until no Challenge names it would
+  need the provider to track Orders across passes.
+- **Revisit:** if a stray record or a Challenge stuck on its finalizer is
+  seen after a directory change; then remove old Issuers only once no
+  Challenge refers to them.
+
+## RP-334 — The suggested records prefer any address that isn't public, even one no other machine reaches
+
+- **Kind:** usability. **Status:** Accepted, 2026-12-26 (spec 034 T019).
+- **What:** T019's check on the L480 offered its public IPv6 address as an
+  AAAA value without a word, and its pod network's address (`cilium_host`)
+  as an A value. Now the cluster's own ranges are left out of the Node's
+  addresses (the API reads them, cached a minute), and the records, the
+  address names and a wrong-address message name only addresses that aren't
+  public (`httpscheck.ForRecords`) while one is left; the public ones are
+  listed apart with a note, and a record naming one is a `Warning`. A
+  public-only machine with another private interface (a container bridge
+  such as `172.17.0.1`, a cloud provider's internal network) is offered that
+  interface, which may be unreachable from where the person works.
+- **Why accepted:** the note under the records names the public address
+  that was left out, so the choice is visible, and the safe default for
+  "nothing inbound" is the private one. Telling a reachable private
+  interface from an unreachable one needs more than the addresses (the
+  interface's name or route), which the agent doesn't report.
+- **Revisit:** if a cloud-VM install is supported: have the agent report
+  each address's interface and leave container bridges out.
+
+## RP-335 — HTTPS on costs about 11.6 MiB of idle memory on the L480
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-26 (spec 034 T019,
+  criterion 18).
+- **What:** on the L480, ten one-minute samples with HTTPS off and ten with
+  it on (`lab.serendipinfra.com`, Let's Encrypt production) put what HTTPS
+  adds or changes at about +11.6 MiB: cert-manager's controller +8 Mi (it now
+  watches the ACME Issuer, Orders and Challenges), kgateway's controller
+  +5 Mi, `serendipd` +2.6 MiB (the TLS listener, the key pair read every 30 s,
+  RP-322), ServiceLB's pod for the LoadBalancer +2 Mi and ThunderID +2.1 Mi,
+  against the gateway's Envoy −7.9 Mi. CPU is about +0.5% of a core
+  (`serendipd` +0.21%). Spec 034's build with HTTPS off costs +0.95 MiB over
+  the release. `profiles/edge-1/bench/results/2026-12-26-spec034-l480/`.
+- **Why accepted:** each part is something HTTPS needs (issuing and renewing,
+  the TLS listeners, the gateway reachable at the records' addresses), the
+  biggest is cert-manager's own cache, and 11.6 MiB is about 0.15% of the
+  L480's 7.7 GiB. The node used 67 MiB more overall, but the samples are an
+  hour apart and the observability package grows as it ingests, so that part
+  isn't attributed to HTTPS.
+- **Revisit:** on the T470 benchmark, or if cert-manager's memory grows with
+  the number of Orders it keeps.
+
+## RP-336 — Right after a restart, the HTTPS setting reads not Ready for about a minute
+
+- **Kind:** honesty and noise. **Status:** Accepted, 2026-12-26 (spec 034
+  T020).
+- **What:** when `serendipd` starts, the HTTPS reconciler's first pass runs
+  before the capabilities it depends on have re-checked the installed stack.
+  So the setting's `Ready` goes False with the waiting step's reason ("the
+  gateway capability isn't ready: still being set up, or unavailable", then
+  the same for the application platform), and `serendipd` logs "https: not
+  ready" once per change, until they answer. On a Google Cloud VM
+  (e2-standard-2) it lasted 59 s, 07:09:14 to 07:10:13
+  (`specs/034-https/verification.md`, criterion 17). The gateway, the
+  console's TLS listener and sign-in kept serving throughout. The
+  certificates step stayed Ready (its condition's transition time is from
+  before the restart), and `certificateHealth` rules and the console's banner
+  read only the certificates' conditions, so neither reacts. The settings
+  page and `serendip https show` say not Ready meanwhile.
+- **Why accepted:** it's RP-036's case for the HTTPS setting: while the
+  capabilities can't be read, "can't confirm right now" is the honest state,
+  and it clears without anyone acting. RP-318 already keeps the gateway and
+  the DataPlane from being changed meanwhile, so nothing flaps.
+- **Revisit:** with RP-036: if people take the flicker for an outage, keep
+  the last observed steps with a "not re-checked since the restart" note
+  instead of going not Ready.
+
+## RP-337 — The internal CA has no name constraints: an Owner's domain choice is what clients trusting it trust
+
+- **Kind:** security. **Status:** Accepted, 2026-12-26 (spec 034 T022's
+  security review).
+- **What:** the internal CA (RP-208) signs whatever domain the HTTPS
+  setting names, and its root carries no name constraints. Spec 034's
+  console steps ask people to add that root to their machines' and phones'
+  trust stores, so a setting naming someone else's domain (`bank.example`,
+  internal CA) gets a certificate those clients accept for it. With control
+  of their DNS, whoever chose it could stand in for that site to them.
+- **What holds it:** since T022, choosing the domain is an Owner's at `/`
+  (`authorization.md`, "HTTPS and certificates"), or their assistant's
+  through MCP, audited as the assistant with the Owner as sponsor; a
+  Contributor can't. The change is audited and moves the console, so it's
+  seen. Reading the CA's key (RP-208) was already enough to sign any name.
+- **Why not constrained now:** a name constraint ties the root to one
+  domain, so a change of domain (decision 12 supports it, and the address
+  name can change with the LAN address) would need a new root, which every
+  browser, CLI and agent must trust again.
+- **Revisit:** before v1 GA (hardening backlog): a root constrained to the
+  install's domains, re-made only when the domain leaves them; or a
+  constrained intermediate per domain under an unconstrained offline root.
+
+## RP-338 — A join code an old agent sends over plain HTTP is refused unread, so it stays redeemable
+
+- **Kind:** security. **Status:** Accepted, 2026-12-26 (spec 034 T022's
+  security review, below its reporting bar).
+- **What:** since T013 plain HTTP serves only node routes with a node
+  token; `POST /agent/join` over plain HTTP is a 403 read unseen, so the
+  invitation's code isn't spent. If a person runs a pre-034 agent binary by
+  hand with a new code, it crosses the LAN in the clear, and someone
+  watching could redeem it over TLS within the invitation's life. The join
+  would still wait for a person's approval, showing the new machine.
+- **Why accepted:** it takes an old binary run by hand against the printed
+  command's advice, a passive listener on the path and an approval given
+  for a machine that isn't the one that failed. Before spec 034 every code
+  crossed in the clear (RP-170). Spending the code would mean reading a
+  body over plain HTTP, which `plainServed` exists to avoid.
+- **Revisit:** if invitations are used from scripts that may carry an old
+  agent: spend a code seen over plain HTTP (its hash only), or shorten an
+  invitation's life.
+
+## RP-339 — Replacing the internal CA isn't handled: the agent channel hands out the old CA until its own certificate is reissued
+
+- **Kind:** correctness. **Status:** Watch, 2026-12-26 (spec 034 T022's
+  review).
+- **What:** the agent channel re-reads the internal CA only when its own
+  certificate's Secret changes (`cmd/serendipd/agenttls.go`). If the CA's
+  Secret were replaced without the leaf being reissued, install scripts and
+  moving agents would keep getting the old CA until the leaf changes. Both
+  stay consistent with each other meanwhile, so nothing breaks.
+- **Why watch:** nothing replaces the CA today (RP-208: `rotationPolicy:
+  Never`, 10 years); a restore keeps it byte for byte (T017).
+- **Revisit:** with whichever spec adds CA rotation (RP-208, RP-337): watch
+  the CA's Secret too, and reissue every leaf it signed.

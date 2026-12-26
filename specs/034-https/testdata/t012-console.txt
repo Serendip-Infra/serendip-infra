@@ -1,0 +1,260 @@
+# ---- the console's sign-in through https://t034.test, as a browser (signed in) (2026-12-25 10:38:12)
+{
+ "1. GET https://t034.test/auth/login": {
+  "status": 302,
+  "to": "https://identity.t034.test/oauth2/authorize",
+  "redirect_uri": "https://t034.test/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. GET the authorize URL": {
+  "status": 302,
+  "to": "https://identity.t034.test:443/gate/signin"
+ },
+ "3. POST https://identity.t034.test/flow/execute (credentials)": {
+  "status": 200,
+  "flowStatus": "COMPLETE"
+ },
+ "4. POST https://identity.t034.test/oauth2/auth/callback": {
+  "status": 200,
+  "back to": "https://t034.test/auth/callback"
+ },
+ "5. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "cookies": [
+   "__Host-serendip_session"
+  ]
+ },
+ "6. GET https://t034.test/v1/session": {
+  "status": 200,
+  "name": null,
+  "hsts": "max-age=31536000"
+ }
+}
+
+# ---- the console's sign-in through https://t034.test, as a browser (signed in) (2026-12-25 10:38:41)
+{
+ "1. GET https://t034.test/auth/login": {
+  "status": 302,
+  "to": "https://identity.t034.test/oauth2/authorize",
+  "redirect_uri": "https://t034.test/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. GET the authorize URL": {
+  "status": 302,
+  "to": "https://identity.t034.test:443/gate/signin"
+ },
+ "3. POST https://identity.t034.test/flow/execute (credentials)": {
+  "status": 200,
+  "flowStatus": "COMPLETE"
+ },
+ "4. POST https://identity.t034.test/oauth2/auth/callback": {
+  "status": 200,
+  "back to": "https://t034.test/auth/callback"
+ },
+ "5. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "cookies": [
+   "__Host-serendip_session"
+  ]
+ },
+ "6. GET https://t034.test/v1/session": {
+  "status": 200,
+  "actor": "person:admin",
+  "method": "session",
+  "hsts": "max-age=31536000"
+ }
+}
+
+# ---- on again: the console's sign-in through https://t034.test (signed in) (2026-12-25 10:49:57)
+{
+ "1. GET https://t034.test/auth/login": {
+  "status": 302,
+  "to": "https://identity.t034.test/oauth2/authorize",
+  "redirect_uri": "https://t034.test/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. GET the authorize URL": {
+  "status": 302,
+  "to": "https://identity.t034.test:443/gate/signin"
+ },
+ "3. POST https://identity.t034.test/flow/execute (credentials)": {
+  "status": 200,
+  "flowStatus": "COMPLETE"
+ },
+ "4. POST https://identity.t034.test/oauth2/auth/callback": {
+  "status": 200,
+  "back to": "https://t034.test/auth/callback"
+ },
+ "5. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "cookies": [
+   "__Host-serendip_session"
+  ]
+ },
+ "6. GET https://t034.test/v1/session": {
+  "status": 200,
+  "actor": "person:admin",
+  "method": "session",
+  "hsts": "max-age=31536000"
+ }
+}
+
+# ---- after a restart: the console's sign-in through https://t034.test (signed in) (2026-12-25 11:15:47)
+{
+ "1. GET https://t034.test/auth/login": {
+  "status": 302,
+  "to": "https://identity.t034.test/oauth2/authorize",
+  "redirect_uri": "https://t034.test/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. GET the authorize URL": {
+  "status": 302,
+  "to": "https://identity.t034.test:443/gate/signin"
+ },
+ "3. POST https://identity.t034.test/flow/execute (credentials)": {
+  "status": 200,
+  "flowStatus": "COMPLETE"
+ },
+ "4. POST https://identity.t034.test/oauth2/auth/callback": {
+  "status": 200,
+  "back to": "https://t034.test/auth/callback"
+ },
+ "5. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "cookies": [
+   "__Host-serendip_session"
+  ]
+ },
+ "6. GET https://t034.test/v1/session": {
+  "status": 200,
+  "actor": "person:admin",
+  "method": "session",
+  "hsts": "max-age=31536000"
+ }
+}
+
+# ---- after a restart: the console's sign-in through https://t034.test (signed in) (2026-12-25 11:18:36)
+{
+ "1. GET https://t034.test/auth/login": {
+  "status": 302,
+  "to": "https://identity.t034.test/oauth2/authorize",
+  "redirect_uri": "https://t034.test/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. GET the authorize URL": {
+  "status": 302,
+  "to": "https://identity.t034.test:443/gate/signin"
+ },
+ "3. POST https://identity.t034.test/flow/execute (credentials)": {
+  "status": 200,
+  "flowStatus": "COMPLETE"
+ },
+ "4. POST https://identity.t034.test/oauth2/auth/callback": {
+  "status": 200,
+  "back to": "https://t034.test/auth/callback"
+ },
+ "5. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "cookies": [
+   "__Host-serendip_session"
+  ]
+ },
+ "6. GET https://t034.test/v1/session": {
+  "status": 200,
+  "actor": "person:admin",
+  "method": "session",
+  "hsts": "max-age=31536000"
+ }
+}
+
+# ==== re-run with the review fixes (tidy serialized, useIssuer all-or-nothing), 2026-12-25 11:34:47 ====
+
+# ---- after a restart: the console's sign-in through https://t034.test (signed in) (2026-12-25 11:36:06)
+{
+ "1. GET https://t034.test/auth/login": {
+  "status": 302,
+  "to": "https://identity.t034.test/oauth2/authorize",
+  "redirect_uri": "https://t034.test/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. GET the authorize URL": {
+  "status": 302,
+  "to": "https://identity.t034.test:443/gate/signin"
+ },
+ "3. POST https://identity.t034.test/flow/execute (credentials)": {
+  "status": 200,
+  "flowStatus": "COMPLETE"
+ },
+ "4. POST https://identity.t034.test/oauth2/auth/callback": {
+  "status": 200,
+  "back to": "https://t034.test/auth/callback"
+ },
+ "5. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "cookies": [
+   "__Host-serendip_session"
+  ]
+ },
+ "6. GET https://t034.test/v1/session": {
+  "status": 200,
+  "actor": "person:admin",
+  "method": "session",
+  "hsts": "max-age=31536000"
+ }
+}
+
+# ---- on again: the console's sign-in through https://t034.test (signed in) (2026-12-25 12:00:32)
+{
+ "1. GET https://t034.test/auth/login": {
+  "status": 302,
+  "to": "https://identity.t034.test/oauth2/authorize",
+  "redirect_uri": "https://t034.test/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. GET the authorize URL": {
+  "status": 302,
+  "to": "https://identity.t034.test:443/gate/signin"
+ },
+ "3. POST https://identity.t034.test/flow/execute (credentials)": {
+  "status": 200,
+  "flowStatus": "COMPLETE"
+ },
+ "4. POST https://identity.t034.test/oauth2/auth/callback": {
+  "status": 200,
+  "back to": "https://t034.test/auth/callback"
+ },
+ "5. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "cookies": [
+   "__Host-serendip_session"
+  ]
+ },
+ "6. GET https://t034.test/v1/session": {
+  "status": 200,
+  "actor": "person:admin",
+  "method": "session",
+  "hsts": "max-age=31536000"
+ }
+}
+

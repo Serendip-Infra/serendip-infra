@@ -143,6 +143,23 @@ ConfigMap `serendip-secrets-ca` (`ca.crt`) in another namespace, for the
 secret-files package's CSI provider. Its private key is a Secret in
 `serendip-system` (RP-208).
 
+**The same CA for the platform's own names (spec 034, ADR 0034).** The
+Certificates capability (`providers/certificates/certmanager`) only reads
+this Issuer, never makes it: the Secrets setup does. With HTTPS on, it
+signs the agent channel's certificate (`serendip-agent-channel`, always)
+and, when the platform's source is the internal CA, the console's
+(`serendip-console`, `D`) and the wildcard (`serendip-wildcard`, `*.D`).
+Browsers, the CLI (by the root's SHA-256) and agents trust it, so its key
+is now worth a certificate for `D` too (RP-208, revisited).
+
+**Platform credentials aren't Secrets of this capability.** cert-manager
+reads its issuers' material from Kubernetes Secrets beside the Issuer, so
+the DNS provider's token (labelled `serendip.dev/certificate-material`),
+the ACME account's key (`serendip-acme-account`) and an uploaded key pair
+(`serendip-imported`) live in `serendip-system`, next to the CA's key, not
+in OpenBao (RP-301). The API answers them as `"<set>"`, audit diffs name
+them the same way, and the store keeps only names, fingerprints and dates.
+
 ## Init/unseal lifecycle
 
 `providers/secrets/openbao.Bootstrap(ctx, client, credentialsPath)`
@@ -253,6 +270,13 @@ offline.
   `SERENDIP_OPENBAO_CREDENTIALS_PATH` (`--credentials`); a file already there
   is moved aside. Values changed after the backup come back as they were
   (RP-285).
+- **The certificates' Secrets (spec 034 T017):** the internal CA's key
+  pair, the ACME account's key, the DNS token and an uploaded pair go into
+  the same `host` part as `https-secrets.json`, encrypted the same way.
+  The restore writes them back before `serendipd` starts, so cert-manager
+  takes the restored CA as the one it issued and its certificate stays the
+  same byte for byte: agents' `ca.pem` and the CLI's pinned root keep
+  working (RP-328). A Secret that can't be read fails the backup (RP-329).
 
 ## KV v2 mount lifecycle
 

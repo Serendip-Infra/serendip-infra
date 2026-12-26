@@ -30,6 +30,59 @@ type fakeThunder struct {
 	// listStatus and createStatus, when set, fail those calls.
 	listStatus, createStatus int
 	touched                  []string // other applications' paths requested
+
+	// console, when set, is the CONSOLE application: its redirect URIs
+	// are checked at the management sign-in's authorize, as 1.0.1 does
+	// (spec 034 T004), and it can be read and written.
+	console map[string]any
+	// events records the writes, in order, with what notes add.
+	events []string
+	// consolePutStatus, when set, fails a write to CONSOLE.
+	consolePutStatus int
+	// consolePutHold, when set, holds a write to CONSOLE until it's closed.
+	consolePutHold chan struct{}
+}
+
+// consoleAppID is the CONSOLE application's ID in the shipped bootstrap.
+const consoleAppID = "01900000-0000-7000-8000-000000000060"
+
+// withConsole gives f a CONSOLE application with redirects.
+func (f *fakeThunder) withConsole(redirects ...string) *fakeThunder {
+	list := []any{}
+	for _, r := range redirects {
+		list = append(list, r)
+	}
+	f.console = map[string]any{"id": consoleAppID, "name": "Console", "clientId": consoleClientID, "url": "http://identity.localhost:30080/console",
+		"inboundAuthConfig": []any{map[string]any{"type": "oauth2", "config": map[string]any{"clientId": consoleClientID, "redirectUris": list}}}}
+	return f
+}
+
+// note adds to f's events.
+func (f *fakeThunder) note(e string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.events = append(f.events, e)
+}
+
+// consoleRedirects are the CONSOLE application's redirect URIs.
+func (f *fakeThunder) consoleRedirects() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, v := range f.console["inboundAuthConfig"].([]any)[0].(map[string]any)["config"].(map[string]any)["redirectUris"].([]any) {
+		out = append(out, v.(string))
+	}
+	return out
+}
+
+// uris are the serendip client's URIs under key.
+func (f *fakeThunder) uris(key string) []string {
+	var out []string
+	list, _ := f.config()[key].([]any)
+	for _, v := range list {
+		out = append(out, v.(string))
+	}
+	return out
 }
 
 func newFakeThunder(t *testing.T, redirects, postLogout []any) (*fakeThunder, *httptest.Server) {
@@ -50,6 +103,14 @@ func newFakeThunder(t *testing.T, redirects, postLogout []any) (*fakeThunder, *h
 }
 
 func (f *fakeThunder) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPut && r.URL.Path == "/applications/"+consoleAppID {
+		f.mu.Lock()
+		hold := f.consolePutHold
+		f.mu.Unlock()
+		if hold != nil {
+			<-hold
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	switch {
@@ -70,6 +131,13 @@ func (f *fakeThunder) serve(w http.ResponseWriter, r *http.Request) {
 		if q.Get("client_id") != consoleClientID || q.Get("resource") != systemResource || q.Get("scope") != systemScope {
 			http.Error(w, "invalid_target", http.StatusBadRequest)
 			return
+		}
+		if f.console != nil {
+			list := f.console["inboundAuthConfig"].([]any)[0].(map[string]any)["config"].(map[string]any)["redirectUris"].([]any)
+			if !slices.Contains(list, any(q.Get("redirect_uri"))) {
+				http.Redirect(w, r, "http://identity.localhost:30080/gate/error?errorCode=invalid_request&errorMessage=Invalid+redirect+URI", http.StatusFound)
+				return
+			}
 		}
 		http.Redirect(w, r, "http://identity.localhost:30080/gate/signin?executionId=ex1&authId=au1", http.StatusFound)
 	case r.URL.Path == "/flow/execute":
@@ -121,6 +189,9 @@ func (f *fakeThunder) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		apps := []any{map[string]any{"id": clientAppID, "clientId": ClientID}}
+		if f.console != nil {
+			apps = append(apps, map[string]any{"id": consoleAppID, "clientId": consoleClientID})
+		}
 		if !f.noDelegate {
 			apps = append(apps, map[string]any{"id": "other-id", "clientId": DelegateClientID})
 		}
@@ -135,8 +206,25 @@ func (f *fakeThunder) serve(w http.ResponseWriter, r *http.Request) {
 			json.NewDecoder(r.Body).Decode(&doc)
 			f.puts++
 			f.put, f.app = doc, doc
+			f.events = append(f.events, "PUT "+ClientID)
 		}
 		json.NewEncoder(w).Encode(f.app)
+	case r.URL.Path == "/applications/"+consoleAppID && f.console != nil:
+		if r.Header.Get("Authorization") != "Bearer mgmt-token" {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodPut && f.consolePutStatus != 0 {
+			http.Error(w, "update failed", f.consolePutStatus)
+			return
+		}
+		if r.Method == http.MethodPut {
+			var doc map[string]any
+			json.NewDecoder(r.Body).Decode(&doc)
+			f.console = doc
+			f.events = append(f.events, "PUT "+consoleClientID)
+		}
+		json.NewEncoder(w).Encode(f.console)
 	default:
 		if strings.HasPrefix(r.URL.Path, "/applications/") {
 			f.touched = append(f.touched, r.Method+" "+r.URL.Path)

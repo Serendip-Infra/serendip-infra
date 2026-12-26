@@ -1,0 +1,44 @@
+{
+  "apiVersion": "cert-manager.io/v1",
+  "kind": "Certificate",
+  "metadata": {
+    "creationTimestamp": "2026-12-24T05:38:29Z",
+    "generation": 1,
+    "name": "t007-ip",
+    "namespace": "serendip-system",
+    "resourceVersion": "37921",
+    "uid": "0a5d964c-723e-4cdd-a584-824c8f69851b"
+  },
+  "spec": {
+    "ipAddresses": [
+      "192.168.65.254"
+    ],
+    "issuerRef": {
+      "group": "cert-manager.io",
+      "kind": "Issuer",
+      "name": "serendip-internal-ca"
+    },
+    "privateKey": {
+      "algorithm": "ECDSA",
+      "rotationPolicy": "Always",
+      "size": 256
+    },
+    "secretName": "t007-ip"
+  },
+  "status": {
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-24T05:38:29Z",
+        "message": "Certificate is up to date and has not expired",
+        "observedGeneration": 1,
+        "reason": "Ready",
+        "status": "True",
+        "type": "Ready"
+      }
+    ],
+    "notAfter": "2027-03-24T05:38:29Z",
+    "notBefore": "2026-12-24T05:38:29Z",
+    "renewalTime": "2027-02-22T05:38:29Z",
+    "revision": 1
+  }
+}

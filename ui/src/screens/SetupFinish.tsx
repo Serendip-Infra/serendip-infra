@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, apiDocument, apiFetch, apiList, isShown, type NetworkError } from "../api/client";
 import type { SetupStateView } from "../api/setup";
+import type { HTTPSSpecRecord } from "../api/https";
 import type { AvailabilityAnswer, BackupVault, InsightsSettings, InsightsSettingsSpec, PlatformBackupPolicy, PlatformRecoveryPoint } from "../api/types";
 import { ApiEquivalent } from "../components/ApiEquivalent";
 import { KeyValueList } from "../components/Data";
@@ -13,6 +14,7 @@ import { StatusText } from "../components/Status";
 import { usePermissions } from "../hooks/usePermissions";
 import { useNow, usePoll } from "../hooks/usePoll";
 import { kitState } from "../lib/platformbackup";
+import { specSummary } from "../lib/https";
 import { Link } from "../lib/router";
 import { putSpec } from "../lib/specWrite";
 import { KitSection, PolicyForm } from "./PlatformBackup";
@@ -61,10 +63,10 @@ export function SetupFinishPage() {
       </>
     );
   }
-  return <Finish />;
+  return <Finish https={setup.data.record?.choices?.https} />;
 }
 
-function Finish() {
+function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
   const now = useNow();
   const policy = usePoll(readPolicy, 10_000, "finish-policy");
   const vaults = usePoll((s) => apiList<BackupVault>("/v1/backupvaults", s), 30_000, "finish-vaults");
@@ -189,6 +191,16 @@ function Finish() {
             )}
           </>
         )}
+      </section>
+
+      <section className="section" aria-labelledby="finish-https">
+        <h2 id="finish-https" className="section-title">
+          Domain and certificates
+        </h2>
+        <p>
+          {https ? `Chosen at setup: ${specSummary(https)}.` : "Plain HTTP on this machine for now."} Its steps, its certificates{https?.certificateSource === "internalCA" ? " and the internal CA to trust in browsers" : ""} are
+          under <Link to="/settings/domain">Settings › Domain and certificates</Link>, where HTTPS can be changed at any time. Nothing here is needed to finish.
+        </p>
       </section>
 
       <section className="section" aria-labelledby="finish-done">

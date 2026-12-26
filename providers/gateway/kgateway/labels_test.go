@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
 )
 
 func TestEnsureGateway_StampsProxyLabelsOnInfrastructure(t *testing.T) {
@@ -23,7 +25,7 @@ func TestEnsureGateway_StampsProxyLabelsOnInfrastructure(t *testing.T) {
 
 func TestEnsureGateway_NoProxyLabelsOmitsField(t *testing.T) {
 	p := NewProvider(nil, "localhost", 30080, nil)
-	raw, _ := json.Marshal(p.desiredGateway())
+	raw, _ := json.Marshal(p.desiredGateway(reconcile.GatewayTLS{}))
 	var m map[string]map[string]any
 	json.Unmarshal(raw, &m)
 	if _, ok := m["infrastructure"]["labels"]; ok {

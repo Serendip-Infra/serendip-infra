@@ -30,8 +30,9 @@ const resourceMetadataPath = "/.well-known/oauth-protected-resource"
 
 // resourceMetadataHandler answers the RFC 9728 document. It needs no
 // credential: it names public endpoints only. The resource is the
-// console's origin when known, or the address the client used.
-func resourceMetadataHandler(m ResourceMetadata, origin string) http.HandlerFunc {
+// console's origin on the request's listener when known (originOf), or
+// the address the client used.
+func resourceMetadataHandler(m ResourceMetadata, originOf func(*http.Request) string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		issuer := ""
 		if m.Issuer != nil {
@@ -42,7 +43,7 @@ func resourceMetadataHandler(m ResourceMetadata, origin string) http.HandlerFunc
 			WriteProblem(w, http.StatusServiceUnavailable, "not ready", "the identity provider isn't ready yet; retry later", "")
 			return
 		}
-		resource := origin
+		resource := originOf(r)
 		w.Header().Set("Cache-Control", "max-age=60")
 		if resource == "" {
 			// From the request's own Host: fine for the caller, never to be

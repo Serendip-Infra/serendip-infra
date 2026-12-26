@@ -297,7 +297,7 @@ func runOperation(ctx context.Context, c *apiClient, op catalog.Operation, args 
 				fmt.Fprintln(stdout, "(body with the Secret's value, hidden; add --show-value to print it)")
 			} else if hidesBody(op) && !g.showValue {
 				fmt.Fprintln(stdout, "(body with the password or the recovery kit, hidden; add --show-value to print it)")
-			} else if json.Indent(&pretty, req.Body, "", "  ") == nil {
+			} else if indentJSON(&pretty, req.Body) == nil {
 				fmt.Fprintln(stdout, pretty.String())
 			}
 		}
@@ -447,7 +447,7 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		}
 	case g.json:
 		var pretty bytes.Buffer
-		if json.Indent(&pretty, body, "", "  ") == nil {
+		if indentJSON(&pretty, body) == nil {
 			fmt.Fprintln(stdout, pretty.String())
 		} else {
 			stdout.Write(append(body, '\n'))
@@ -597,12 +597,43 @@ func printHuman(body []byte, out io.Writer) {
 		return
 	}
 	var pretty bytes.Buffer
-	if json.Indent(&pretty, body, "", "  ") == nil {
+	if indentJSON(&pretty, body) == nil {
 		fmt.Fprintln(out, pretty.String())
 		return
 	}
 	out.Write(append(body, '\n'))
 }
+
+// indentJSON is json.Indent, then the escapes Go's encoder writes for <, >
+// and & (\u003c, \u003e, \u0026) shown as the characters: a person reads
+// "<set>", not "\u003cset\u003e". The JSON means the same; any other escape,
+// an escaped backslash included, is left as it is. dst is untouched when src
+// isn't JSON.
+func indentJSON(dst *bytes.Buffer, src []byte) error {
+	var b bytes.Buffer
+	if err := json.Indent(&b, src, "", "  "); err != nil {
+		return err
+	}
+	in := b.Bytes()
+	for i := 0; i < len(in); i++ {
+		if in[i] != '\\' || i+1 >= len(in) {
+			dst.WriteByte(in[i])
+			continue
+		}
+		if in[i+1] == 'u' && i+6 <= len(in) {
+			if c, ok := htmlEscapes[strings.ToLower(string(in[i+2:i+6]))]; ok {
+				dst.WriteByte(c)
+				i += 5
+				continue
+			}
+		}
+		dst.Write(in[i : i+2])
+		i++
+	}
+	return nil
+}
+
+var htmlEscapes = map[string]byte{"003c": '<', "003e": '>', "0026": '&'}
 
 // packageRow is a package as GET /v1/packages answers it.
 type packageRow struct {
@@ -776,6 +807,8 @@ func describe(item map[string]any) (id, name, status string) {
 		return id, name, backupStatus(item)
 	case "PlatformRecoveryPoint":
 		return id, name, platformBackupStatus(item)
+	case "Node":
+		return id, name, nodeStatus(item)
 	}
 	// An Alert's status is its state: firing or resolved.
 	status = cmpOr(str(item, "status", "phase"), str(item, "status", "state"))
@@ -801,6 +834,26 @@ func describe(item map[string]any) (id, name, status string) {
 
 // volumeStatus says whether a Volume's storage is there and, for an app's,
 // whether a Deployment uses it and when it was last backed up (spec 032).
+// nodeStatus is a Node's phase and how its agent reaches the agent
+// channel (spec 034 T014): tls once it has used TLS, plain while it speaks
+// plain HTTP, which the channel serves until every Node has moved. A
+// Rejected or Removed Node's agent reaches nothing.
+func nodeStatus(item map[string]any) string {
+	st, _ := item["status"].(map[string]any)
+	phase, _ := st["phase"].(string)
+	if phase == "Rejected" || phase == "Removed" {
+		return clean(phase)
+	}
+	channel := "plain"
+	if since, _ := st["agentTlsSince"].(string); since != "" {
+		channel = "tls"
+	}
+	if phase == "" {
+		return "channel " + channel
+	}
+	return clean(phase) + ", channel " + channel
+}
+
 func volumeStatus(item map[string]any) string {
 	spec, _ := item["spec"].(map[string]any)
 	st, _ := item["status"].(map[string]any)
@@ -1052,9 +1105,13 @@ func usage(out io.Writer) {
 	fmt.Fprint(out, `Usage: serendip [flags] <command> [arguments] [--parameter value ...]
 
 Sign in:
-  login [--no-browser] [--yes]
+  login [--no-browser] [--yes] [--ca-sha256 SHA256] [--reset-trust]
                           sign in through the identity provider (the first time, confirm
-                          the provider the server names; --yes confirms without asking)
+                          the provider the server names; --yes confirms without asking).
+                          A server whose certificate comes from the platform's own CA shows
+                          its root's SHA-256 once, to trust; --ca-sha256 trusts that root
+                          without asking, and --reset-trust forgets the root trusted before
+  https ca [--out FILE]   the platform's own CA certificate and its SHA-256, without sign-in
   logout                  sign out, revoking the session
   whoami                  who you are signed in as
   version                 this CLI's build

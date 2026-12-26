@@ -1,0 +1,113 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Settings
+Notifications
+AI
+Secrets
+Domain and certificates
+Domain and certificates
+Serving
+Console
+https://t034.test/
+Sign-in and apps
+https://identity.t034.test/, https://<app>.t034.test/
+Domain
+Your own domain
+Certificates
+Serendip's internal CA
+Changed
+22 min. ago by person:admin
+Steps
+Step	State	Detail
+Certificates	
+Ready	the certificates for t034.test and *.t034.test are issued
+The console over TLS	
+Ready	the console listens over TLS for t034.test
+The gateway	
+Ready	the gateway serves https on 443 and redirects 80
+Apps	
+Ready	apps are served over https under t034.test
+Sign-in	
+Ready	sign-in is at https://identity.t034.test
+Every condition
+Change
+Change the domain or certificates
+
+Make these records at your DNS provider (any one of the addresses will do; for a machine reached over Tailscale, its Tailscale address):
+
+Name	Type	Value
+t034.test	A	192.0.2.10, 192.0.2.11, 192.0.2.12, 192.0.2.13
+t034.test	AAAA	2001:db8::1
+*.t034.test	A	192.0.2.10, 192.0.2.11, 192.0.2.12, 192.0.2.13
+*.t034.test	AAAA	2001:db8::1
+Certificates
+
+What the platform serves, as last observed: renewed automatically, except an uploaded one.
+
+Certificate	For	From	Valid until	Renews	State
+serendip-wildcard	*.t034.test	Serendip's internal CA	3/25/2027 (in 90 days)	2/23/2027 (in 60 days)	
+Served
+serendip-console	t034.test	Serendip's internal CA	3/25/2027 (in 90 days)	2/23/2027 (in 60 days)	
+Served
+serendip-wildcard: conditions and fingerprint
+serendip-console: conditions and fingerprint
+Same request through the API
+Uploaded certificate
+Upload a certificate
+
+None. Upload one to use your own certificate for the domain.
+
+Trust the internal CA
+
+Browsers, phones and the CLI trust the platform's addresses once they trust this CA. Before you trust it, compare its SHA-256 fingerprint with the one your system shows for the file: it's the same on every page that offers it, and in serendip https ca on the node.
+
+SHA-256 fingerprint
+b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387
+Download the CA (.cer)
+Download as PEM (.crt, for Linux)
+Copy fingerprint
+
+The .cer file is the certificate itself (DER), so its file hash is the fingerprint above.
+
+The CLI, on any machine, trusts it by the fingerprint at sign-in:
+
+serendip login --server https://t034.test --ca-sha256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387
+Copy command
+Windows (Edge, Chrome)
+Download the CA (.cer).
+Compare: in PowerShell, certutil -hashfile $HOME\Downloads\serendip-internal-ca.cer SHA256 prints the fingerprint (older Windows puts spaces in it).
+Double-click the file, then Install Certificate… › Current User › Place all certificates in the following store › Browse › Trusted Root Certification Authorities › Next › Finish, and Yes to the warning.
+Restart the browser.
+
+Windows' own curl also needs --ssl-no-revoke with these certificates, because this CA publishes no revocation list. The serendip CLI doesn't use Windows' store: it trusts the CA by its fingerprint at sign-in.
+
+macOS (Safari, Chrome)
+Linux (the system and Chrome)
+Firefox (every system)
+Android
+Download the CA (.cer) on the phone.
+Settings › Security › More security settings › Encryption & credentials › Install a certificate › CA certificate, then Install anyway and choose the file. The path differs a little between makers.
+Compare the fingerprint under Trusted credentials › User, where the certificate's details show its SHA-256.
+
+Chrome trusts it after this. Other apps trust certificates added by the user only if they choose to.
+
+iPhone and iPad
+Same request through the API

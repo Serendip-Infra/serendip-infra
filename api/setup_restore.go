@@ -217,7 +217,7 @@ func (h *setupHandler) restoreStart(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Confirm != "restore" {
 		writeFieldErrors(w, resource.FieldErrors{{Field: "confirm",
-			Detail: `type the word "restore": this replaces Serendip's Secrets and sign-in data on this cluster, and its store on this machine`}},
+			Detail: `type the word "restore": this replaces Serendip's Secrets, sign-in data and internal CA on this cluster, and its store on this machine`}},
 			audit.RequestIDFrom(r.Context()))
 		return
 	}

@@ -1,0 +1,146 @@
+# ---- Gateway listeners, before (http, as serendipd made it) (2026-12-24 08:57:19)
+{
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  }
+ ],
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 2,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- Gateway listeners, after the DataPlane's https block (2026-12-24 08:59:06)
+{
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  }
+ ],
+ "status.listeners": [
+  {
+   "name": "http",
+   "attachedRoutes": 2,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+
+# ---- Gateway listeners, port 80 limited to from: Same (plan decision 7) (2026-12-24 09:00:45)
+{
+ "spec.listeners": [
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "All"
+    }
+   },
+   "hostname": "*.t034.test",
+   "name": "https",
+   "port": 443,
+   "protocol": "HTTPS",
+   "tls": {
+    "certificateRefs": [
+     {
+      "group": "",
+      "kind": "Secret",
+      "name": "serendip-wildcard"
+     }
+    ],
+    "mode": "Terminate"
+   }
+  },
+  {
+   "allowedRoutes": {
+    "namespaces": {
+     "from": "Same"
+    }
+   },
+   "name": "http",
+   "port": 80,
+   "protocol": "HTTP"
+  }
+ ],
+ "status.listeners": [
+  {
+   "name": "https",
+   "attachedRoutes": 1,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  },
+  {
+   "name": "http",
+   "attachedRoutes": 0,
+   "conditions": {
+    "Accepted": "True Accepted",
+    "Conflicted": "False NoConflicts",
+    "ResolvedRefs": "True ResolvedRefs",
+    "Programmed": "True Programmed"
+   }
+  }
+ ]
+}
+

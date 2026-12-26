@@ -1,0 +1,241 @@
+# ---- GET /v1/platform/certificates (2026-12-26 01:34:56)
+[
+ {
+  "name": "serendip-wildcard",
+  "dnsNames": [
+   "*.t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=Pebble Intermediate CA 2989b6",
+  "sha256": "debd2d1cc3b620c0f83b4706f945c23abe8158025c8e7ebf201c66ea5c2d4d3f",
+  "notBefore": "2026-12-25T20:02:33Z",
+  "notAfter": "2027-03-25T20:02:32Z",
+  "renewalTime": "2027-02-23T20:02:32Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ },
+ {
+  "name": "serendip-console",
+  "dnsNames": [
+   "t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=Pebble Intermediate CA 2989b6",
+  "sha256": "f12216169f4b804bb9f6126db0d4cfa715040eb35e008ca771909ebfd30e5ddf",
+  "notBefore": "2026-12-25T20:01:33Z",
+  "notAfter": "2026-12-31T20:01:32Z",
+  "renewalTime": "2026-12-29T20:01:32Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ }
+]
+
+# ---- serendip certificates list (exit 0) (2026-12-26 01:34:57)
+{
+  "certificates": [
+    {
+      "name": "serendip-wildcard",
+      "dnsNames": [
+        "*.t034.test"
+      ],
+      "source": "acme",
+      "sha256": "debd2d1cc3b620c0f83b4706f945c23abe8158025c8e7ebf201c66ea5c2d4d3f",
+      "issuer": "CN=Pebble Intermediate CA 2989b6",
+      "notBefore": "2026-12-25T20:02:33Z",
+      "notAfter": "2027-03-25T20:02:32Z",
+      "renewalTime": "2027-02-23T20:02:32Z",
+      "conditions": [
+        {
+          "type": "Ready",
+          "status": "True",
+          "reason": "Served",
+          "message": "served",
+          "lastTransitionTime": "2026-12-25T19:47:20.0163266Z"
+        },
+        {
+          "type": "Renewing",
+          "status": "False",
+          "reason": "NotIssuing",
+          "message": "not issuing",
+          "lastTransitionTime": "2026-12-25T19:47:20.0163266Z"
+        },
+        {
+          "type": "RenewalFailed",
+          "status": "False",
+          "reason": "NotFailing",
+          "message": "no failure",
+          "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+        },
+        {
+          "type": "Expired",
+          "status": "False",
+          "reason": "InDate",
+          "message": "in date",
+          "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+        },
+        {
+          "type": "Expiring",
+          "status": "False",
+          "reason": "InDate",
+          "message": "not near its end",
+          "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+        }
+      ]
+    },
+    {
+      "name": "serendip-console",
+      "dnsNames": [
+        "t034.test"
+      ],
+      "source": "acme",
+      "sha256": "f12216169f4b804bb9f6126db0d4cfa715040eb35e008ca771909ebfd30e5ddf",
+      "issuer": "CN=Pebble Intermediate CA 2989b6",
+      "notBefore": "2026-12-25T20:01:33Z",
+      "notAfter": "2026-12-31T20:01:32Z",
+      "renewalTime": "2026-12-29T20:01:32Z",
+      "conditions": [
+        {
+          "type": "Ready",
+          "status": "True",
+          "reason": "Served",
+          "message": "served",
+          "lastTransitionTime": "2026-12-25T19:48:19.9759077Z"
+        },
+        {
+          "type": "Renewing",
+          "status": "False",
+          "reason": "NotIssuing",
+          "message": "not issuing",
+          "lastTransitionTime": "2026-12-25T19:48:19.9759077Z"
+        },
+        {
+          "type": "RenewalFailed",
+          "status": "False",
+          "reason": "NotFailing",
+          "message": "no failure",
+          "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+        },
+        {
+          "type": "Expired",
+          "status": "False",
+          "reason": "InDate",
+          "message": "in date",
+          "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+        },
+        {
+          "type": "Expiring",
+          "status": "False",
+          "reason": "InDate",
+          "message": "not near its end",
+          "lastTransitionTime": "2026-12-25T15:49:07.2651889Z"
+        }
+      ]
+    }
+  ],
+  "generation": 22,
+  "observedGeneration": 22
+}
+
+# ---- back on the internal CA (through the API), Ready after 3 s (2026-12-26 02:47:12)
+[
+ {
+  "name": "serendip-wildcard",
+  "dnsNames": [
+   "*.t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "internalCA",
+  "issuer": "CN=Serendip internal CA",
+  "sha256": "ece053b397177cd41493216fe318ab1ff0aaefb6affe9bf7b3269b2c06fa634a",
+  "notBefore": "2026-12-25T21:17:09Z",
+  "notAfter": "2027-03-25T21:17:09Z",
+  "renewalTime": "2027-02-23T21:17:09Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ },
+ {
+  "name": "serendip-console",
+  "dnsNames": [
+   "t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "internalCA",
+  "issuer": "CN=Serendip internal CA",
+  "sha256": "b068c8411039b9597044a1cffe14f6a65537b7e55960b67e640749e38f7440d9",
+  "notBefore": "2026-12-25T21:17:09Z",
+  "notAfter": "2027-03-25T21:17:09Z",
+  "renewalTime": "2027-02-23T21:17:09Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ }
+]
+
+# ---- back on the internal CA (through the API), Ready after 0 s (2026-12-26 02:48:41)
+[
+ {
+  "name": "serendip-wildcard",
+  "dnsNames": [
+   "*.t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "internalCA",
+  "issuer": "CN=Serendip internal CA",
+  "sha256": "ece053b397177cd41493216fe318ab1ff0aaefb6affe9bf7b3269b2c06fa634a",
+  "notBefore": "2026-12-25T21:17:09Z",
+  "notAfter": "2027-03-25T21:17:09Z",
+  "renewalTime": "2027-02-23T21:17:09Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ },
+ {
+  "name": "serendip-console",
+  "dnsNames": [
+   "t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "internalCA",
+  "issuer": "CN=Serendip internal CA",
+  "sha256": "b068c8411039b9597044a1cffe14f6a65537b7e55960b67e640749e38f7440d9",
+  "notBefore": "2026-12-25T21:17:09Z",
+  "notAfter": "2027-03-25T21:17:09Z",
+  "renewalTime": "2027-02-23T21:17:09Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ }
+]
+
+# ---- MCP certificates_list (serendip mcp, as the person signed in to the CLI) (2026-12-26 02:48:41)
+{"certificates":[{"name":"serendip-wildcard","dnsNames":["*.t034.test"],"source":"internalCA","sha256":"ece053b397177cd41493216fe318ab1ff0aaefb6affe9bf7b3269b2c06fa634a","issuer":"CN=Serendip internal CA","notBefore":"2026-12-25T21:17:09Z","notAfter":"2027-03-25T21:17:09Z","renewalTime":"2027-02-23T21:17:09Z","conditions":[{"type":"Ready","status":"True","reason":"Served","message":"served","lastTransitionTime":"2026-12-25T21:17:11.6002433Z"},{"type":"Renewing","status":"False","reason":"NotIssuing","message":"not issuing","lastTransitionTime":"2026-12-25T21:17:11.6002433Z"},{"type":"RenewalFailed","status":"False","reason":"NotFailing","message":"no failure","lastTransitionTime":"2026-12-25T21:14:49.9120135Z"},{"type":"Expired","status":"False","reason":"InDate","message":"in date","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"},{"type":"Expiring","status":"False","reason":"InDate","message":"not near its end","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"}]},{"name":"serendip-console","dnsNames":["t034.test"],"source":"internalCA","sha256":"b068c8411039b9597044a1cffe14f6a65537b7e55960b67e640749e38f7440d9","issuer":"CN=Serendip internal CA","notBefore":"2026-12-25T21:17:09Z","notAfter":"2027-03-25T21:17:09Z","renewalTime":"2027-02-23T21:17:09Z","conditions":[{"type":"Ready","status":"True","reason":"Served","message":"served","lastTransitionTime":"2026-12-25T21:17:11.6002433Z"},{"type":"Renewing","status":"False","reason":"NotIssuing","message":"not issuing","lastTransitionTime":"2026-12-25T19:48:19.9759077Z"},{"type":"RenewalFailed","status":"False","reason":"NotFailing","message":"no failure","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"},{"type":"Expired","status":"False","reason":"InDate","message":"in date","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"},{"type":"Expiring","status":"False","reason":"InDate","message":"not near its end","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"}]}],"generation":29,"observedGeneration":29}
+

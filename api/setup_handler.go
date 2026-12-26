@@ -31,8 +31,9 @@ type SetupStateView struct {
 	State    resource.SetupState `json:"state"`
 	Progress *SetupProgress      `json:"progress,omitempty"`
 	// Version is serendipd's build stamp (buildinfo), so the wizard and an
-	// install script can say which build answers.
-	Version string `json:"version"`
+	// install script can say which build answers. Without sign-in it's
+	// answered on loopback only (RP-294).
+	Version string `json:"version,omitempty"`
 	// Record is what setup chose, when and by whom: only for a signed-in
 	// caller who may read it (Reader at "/"), once it's confirmed.
 	Record *SetupRecord `json:"record,omitempty"`
@@ -82,6 +83,8 @@ func setupRoutes() map[string]rule {
 		"GET /v1/setup": {authOnly: true, target: targetRoot, kind: resource.KindSetup},
 		// Finish ends setup: an Owner at "/".
 		"POST /v1/setup/finish": {action: policy.Action{Name: policy.ActionSetupFinish}, target: targetRoot, kind: resource.KindSetup},
+		// The wizard's HTTPS check changes nothing (spec 034).
+		"POST /v1/setup/https/check": {setupOnly: true, target: targetRoot, kind: resource.KindSetup},
 	}
 }
 
@@ -102,7 +105,10 @@ type setupHandler struct {
 	registry   *provider.Registry
 	// restorer runs the wizard's restore; nil answers 503.
 	restorer SetupRestorer
-	now      func() time.Time
+	// https is the HTTPS routes' handler: the page's options, its check
+	// and the staging of confirm's secrets (spec 034).
+	https *httpsHandler
+	now   func() time.Time
 	// mu is held through confirm and finish, so each sees the other's state.
 	mu sync.Mutex
 }
@@ -111,7 +117,7 @@ type setupHandler struct {
 // registerAPI gives it.
 func newSetupHandler(db *sql.DB, registry *provider.Registry, o serverOptions) *setupHandler {
 	return &setupHandler{codes: o.setup, sources: o.setupSources, packages: o.packages, db: db, gate: o.setupGate,
-		firstAdmin: o.firstAdmin, registry: registry, restorer: o.setupRestorer, now: time.Now}
+		firstAdmin: o.firstAdmin, registry: registry, restorer: o.setupRestorer, https: o.httpsH, now: time.Now}
 }
 
 func (h *setupHandler) Register(mux Mux) {
@@ -122,6 +128,7 @@ func (h *setupHandler) Register(mux Mux) {
 	mux.HandleFunc("GET /v1/setup/progress", h.progressDetail)
 	mux.HandleFunc("GET /v1/setup", h.signedInState)
 	mux.HandleFunc("POST /v1/setup/finish", h.finish)
+	mux.HandleFunc("POST /v1/setup/https/check", h.httpsCheck)
 	mux.HandleFunc("POST /v1/setup/restore/look", h.restoreLook)
 	mux.HandleFunc("POST /v1/setup/restore", h.restoreStart)
 	mux.HandleFunc("GET /v1/setup/restore", h.restoreProgress)
@@ -139,7 +146,7 @@ func (h *setupHandler) stateHandler(signedIn http.Handler, console *Console) htt
 		if console != nil && r.Header.Get(CSRFHeader) != "" {
 			// An ended session gets the public answer, not a 401: the
 			// console asks this before it knows whether to sign in.
-			if ck, err := r.Cookie(SessionCookie); err == nil && ck.Value != "" && console.Sessions.lookup(ck.Value) != nil {
+			if ck, err := r.Cookie(sessionCookieName(r)); err == nil && ck.Value != "" && console.Sessions.lookup(ck.Value) != nil {
 				cookie = true
 			}
 		}
@@ -213,13 +220,20 @@ func (h *setupHandler) finish(w http.ResponseWriter, r *http.Request) {
 }
 
 // publicState is GET /v1/setup, mounted outside the authenticated subtree.
+// The build stamp goes only to a caller on this machine (RP-294): once the
+// console is served over HTTPS to other machines, they'd learn the exact
+// commit without signing in.
 func (h *setupHandler) publicState(w http.ResponseWriter, r *http.Request) {
 	p, err := h.progress(r.Context(), h.current(), false)
 	if err != nil {
 		writeStoreErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, SetupStateView{State: h.codes.state(), Progress: p, Version: buildinfo.Version()})
+	out := SetupStateView{State: h.codes.state(), Progress: p}
+	if fromLoopback(r) {
+		out.Version = buildinfo.Version()
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (h *setupHandler) session(w http.ResponseWriter, r *http.Request) {

@@ -12,6 +12,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/buildinfo"
 	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/identity"
+	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/core/store"
 	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
@@ -130,14 +131,38 @@ func (h *setupHandler) confirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The HTTPS choice's secrets, as review checked it (spec 034).
+	var httpsChoice *preparedSetupHTTPS
+	if d.HTTPS != nil && rv.Choices.HTTPS != nil {
+		p, err := prepareSetupHTTPS(h.https.o.Settings, d.HTTPS, h.now().UTC())
+		if err != nil {
+			writeStoreErr(w, r, err)
+			return
+		}
+		p.Spec = *rv.Choices.HTTPS
+		if p.imported != nil {
+			p.imported.ImportedBy = audit.ActorFrom(ctx)
+		}
+		httpsChoice = &p
+	}
+
 	now := h.now().UTC()
 	next := *cur
 	next.State = resource.SetupInstalling
 	next.Choices = &rv.Choices
 	next.ConfirmedAt = &now
 	next.ConfirmedBy = audit.ActorFrom(ctx)
+	var staged *reconcile.StagedMaterial
 	saved, err := sqlite.ConfirmSetup(ctx, h.db, next, rv.Password, func(tx store.Tx) error {
-		return h.writeChoices(ctx, tx, caps, rv.Choices)
+		if err := h.writeChoices(ctx, tx, caps, rv.Choices); err != nil {
+			return err
+		}
+		if httpsChoice == nil {
+			return nil
+		}
+		var err error
+		staged, err = h.writeHTTPSChoice(ctx, tx, *httpsChoice)
+		return err
 	})
 	if err != nil {
 		writeStoreErr(w, r, err)
@@ -145,6 +170,10 @@ func (h *setupHandler) confirm(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.codes != nil && h.codes.access.Saved != nil {
 		h.codes.access.Saved(saved)
+	}
+	// Before the gate opens: the HTTPS reconciler's first pass writes them.
+	if staged != nil {
+		h.https.o.Settings.Stage(*staged)
 	}
 	h.gate.Open()
 	out := SetupConfirmed{State: saved.State, Choices: *saved.Choices}

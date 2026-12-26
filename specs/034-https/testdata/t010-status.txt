@@ -1,0 +1,40 @@
+# ---- the HTTPS setting's status once its certificates are served (2026-12-24 18:10:28)
+{
+ "spec": {
+  "domainSource": "ownDomain",
+  "domain": "t034.test",
+  "certificateSource": "internalCA"
+ },
+ "generation": 1,
+ "observedGeneration": 1,
+ "conditions": {
+  "Ready": "False ConsoleListening: serendipd's console doesn't listen over TLS yet",
+  "CertificatesReady": "True Applied: the certificates for t034.test and *.t034.test are issued",
+  "ConsoleListening": "False NotSupported: serendipd's console doesn't listen over TLS yet",
+  "GatewayReady": "Unknown Waiting: waits for ConsoleListening",
+  "AppsReady": "Unknown Waiting: waits for ConsoleListening",
+  "IdentityReady": "Unknown Waiting: waits for ConsoleListening",
+  "SingleNodeEndpoints": "False OneNode: one Node runs",
+  "PublicDNSName": "False OwnName: t034.test is a name the operator controls"
+ },
+ "certificates": [
+  {
+   "name": "serendip-wildcard",
+   "dnsNames": [
+    "*.t034.test"
+   ],
+   "source": "internalCA",
+   "notAfter": "2027-03-24T12:40:13Z"
+  },
+  {
+   "name": "serendip-console",
+   "dnsNames": [
+    "t034.test"
+   ],
+   "source": "internalCA",
+   "notAfter": "2027-03-24T12:40:13Z"
+  }
+ ]
+}
+
+# ---- rerun with the code as committed (after the review fixes), 2026-12-24

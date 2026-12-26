@@ -84,6 +84,10 @@ type AlertStores struct {
 	// PlatformBackups answers how the platform's backups are doing, for
 	// platformBackupHealth rules (spec 038). Nil refuses them.
 	PlatformBackups func(context.Context) (PlatformBackupHealth, error)
+	// Certificates are the served certificates as the HTTPS reconciler
+	// last saw them, for certificateHealth rules (spec 034). Nil refuses
+	// them.
+	Certificates func(context.Context) ([]resource.CertificateStatus, error)
 }
 
 // alertWriter serialises the evaluator's and delivery loop's writes to
@@ -428,6 +432,15 @@ func (e *AlertEvaluator) Tick(ctx context.Context) error {
 			local = append(local, js...)
 			continue
 		}
+		if r.Spec.Condition.CertificateHealth != nil {
+			j, reason, msg := e.certificateJob(ctx, r)
+			if reason != "" {
+				e.setRule(ctx, r, true, "", resource.ConditionFalse, reason, msg, now)
+				continue
+			}
+			local = append(local, j)
+			continue
+		}
 		if r.Spec.Condition.PlatformBackupHealth != nil {
 			j, reason, msg := e.platformBackupJob(ctx, r)
 			if reason != "" {
@@ -765,6 +778,40 @@ func (e *AlertEvaluator) platformBackupJob(ctx context.Context, r resource.Alert
 	return j, "", ""
 }
 
+// certificateJob is a certificateHealth rule's one job, its answer
+// already in: how many served certificates failed to renew, are near
+// their end or have ended. None before HTTPS is on, so nothing fires.
+// reason is set when nothing can be watched.
+func (e *AlertEvaluator) certificateJob(ctx context.Context, r resource.AlertRule) (j *evalJob, reason, msg string) {
+	if e.s.Certificates == nil {
+		return nil, resource.ReasonConditionRefused, "this server serves no certificates"
+	}
+	j = &evalJob{rule: r, fp: resource.AlertFingerprint(r.Metadata.ID, "", "")} // one per rule, naming nothing
+	certs, err := e.s.Certificates(ctx)
+	if err != nil {
+		j.err = err
+		return j, "", ""
+	}
+	n := float64(len(CertificatesNeedingAttention(certs)))
+	j.value = ConditionValue{Value: n, Current: n}
+	return j, "", ""
+}
+
+// CertificatesNeedingAttention names the certificates whose
+// RenewalFailed, Expiring or Expired condition is True.
+func CertificatesNeedingAttention(certs []resource.CertificateStatus) []string {
+	var out []string
+	for _, c := range certs {
+		for _, typ := range []string{resource.CertificateRenewalFailed, resource.CertificateExpiring, resource.CertificateExpired} {
+			if cond := findCondition(c.Conditions, typ); cond != nil && cond.Status == resource.ConditionTrue {
+				out = append(out, c.Name)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // nodeLister reads the Node records at most once a tick, and only when a
 // nodeHealth rule asks. kept is false without a Node store.
 func (e *AlertEvaluator) nodeLister(ctx context.Context) func() (nodes []resource.Node, kept bool, err error) {
@@ -933,7 +980,7 @@ func Threshold(c resource.AlertCondition) float64 {
 		return float64(c.TraceErrors.Above)
 	case c.NodeHealth != nil:
 		return float64(c.NodeHealth.ForMinutes)
-	case c.BackupHealth != nil, c.PlatformBackupHealth != nil:
+	case c.BackupHealth != nil, c.PlatformBackupHealth != nil, c.CertificateHealth != nil:
 		return 0
 	}
 	return math.Inf(1)
@@ -1446,6 +1493,12 @@ func conditionDetail(c resource.AlertCondition, event string, current, threshold
 			return "Healthy again after " + lastedWords(lasted)
 		}
 		return fmt.Sprintf("Unhealthy for %s min (alerts after %d min)", num(current), c.NodeHealth.ForMinutes)
+	}
+	if c.CertificateHealth != nil {
+		if event == resource.DeliveryEventResolved {
+			return "Certificates good again after " + lastedWords(lasted)
+		}
+		return fmt.Sprintf("Certificates that failed to renew, are near their end or have ended: %s (GET /v1/platform/certificates says which)", num(current))
 	}
 	if c.PlatformBackupHealth != nil {
 		if event == resource.DeliveryEventResolved {

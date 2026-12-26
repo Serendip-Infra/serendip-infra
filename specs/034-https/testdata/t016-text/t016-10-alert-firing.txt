@@ -1,0 +1,61 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+1 warning
+
+The certificate serendip-imported is near its end and not renewing. Domain and certificates
+
+Single node. Nothing protects this install from a node failure.
+
+Alerts
+
+Updated now
+
+State
+Firing
+Resolved
+Any
+Severity
+Any
+Critical
+Warning
+Info
+Alerts
+Alert	Severity	State	Where	Value	Started	Acknowledge
+A certificate needs attention (T016)	
+Warning	
+Firing	Platform	1 (threshold 0)	now	Acknowledge
+Same request through the API
+Platform health
+New platform rule
+
+Alerts when a machine stays unhealthy, Serendip's own backup fails, or a certificate can't be renewed. They work without the observability package.
+
+A certificate needs attention (T016)
+Active
+Condition
+A certificate the platform serves can't be renewed, is near its end, or has ended
+Severity
+Warning
+Environment
+None: it watches the platform
+Last value
+1, now
+Notifies
+The default channels
+Silence
+Edit
+Delete

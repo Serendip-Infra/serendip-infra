@@ -147,7 +147,7 @@ func (w *world028e) wire(t *testing.T) {
 			return sqlite.PurgeClosedIncidents(ctx, db, bus, cutoff, limit)
 		},
 		Now: w.clock,
-	}, reconcile.DeliveryOptions{Notifier: w.sent, ConsoleURL: "http://localhost:8080"})
+	}, reconcile.DeliveryOptions{Notifier: w.sent, ConsoleURL: func() string { return "http://localhost:8080" }})
 	w.alerts = stores.Alerts
 	secrets := sqlite.NewStore[resource.SecretSpec, resource.SecretStatus](db, resource.KindSecret).SetBus(bus)
 	w.h = api.NewServer(db, bus, map[string]string{"key-ci": "ci"}, &fakeAuthn{tokens: people},

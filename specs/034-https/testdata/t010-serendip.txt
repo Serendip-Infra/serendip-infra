@@ -1,0 +1,73 @@
+# ---- the Deployment's endpoints and Ready in Serendip (2026-12-24 18:13:18)
+{
+ "endpoints": null,
+ "Ready": "False Progressing: ResourcesProgressing: Primary workload Deployment/cmp-f4ad139434-env-9ac68ca45f-8510448c is progressing"
+}
+
+# ---- the Deployment's endpoints and Ready in Serendip (2026-12-24 18:13:33)
+{
+ "endpoints": [
+  {
+   "name": "http",
+   "url": "https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http"
+  }
+ ],
+ "Ready": "True Deployed: Ready: ReleaseBinding is ready"
+}
+
+# ---- the Deployment's endpoints and Ready in Serendip (2026-12-24 18:20:02)
+{
+ "endpoints": [
+  {
+   "name": "http",
+   "url": "https://env-9ac68ca45f-openchoreo-control-plane.t034.test/cmp-f4ad139434-http"
+  }
+ ],
+ "Ready": "True Deployed: Ready: ReleaseBinding is ready"
+}
+
+# ---- the Deployment's endpoints and Ready in Serendip, 10 s after the stage started (2026-12-24 18:21:22)
+{
+ "endpoints": [
+  {
+   "name": "http",
+   "url": "https://env-d355971370-openchoreo-control-plane.t034.test/cmp-df4be8842b-http"
+  }
+ ],
+ "Ready": "True Deployed: Ready: ReleaseBinding is ready"
+}
+
+# ---- the Deployment's endpoints and Ready in Serendip, 22 s after the stage started (2026-12-24 18:21:50)
+{
+ "endpoints": [
+  {
+   "name": "http",
+   "url": "http://env-d355971370-openchoreo-control-plane.localhost:30080/cmp-df4be8842b-http"
+  }
+ ],
+ "Ready": "True Deployed: Ready: ReleaseBinding is ready"
+}
+
+# ---- rerun with the code as committed (after the review fixes), 2026-12-24
+# ---- the Deployment's endpoints and Ready in Serendip, 20 s after the stage started (2026-12-24 19:07:51)
+{
+ "endpoints": [
+  {
+   "name": "http",
+   "url": "https://env-2ab138e164-openchoreo-control-plane.t034.test/cmp-993221acda-http"
+  }
+ ],
+ "Ready": "True Deployed: Ready: ReleaseBinding is ready"
+}
+
+# ---- the Deployment's endpoints and Ready in Serendip, 12 s after the stage started (2026-12-24 19:09:33)
+{
+ "endpoints": [
+  {
+   "name": "http",
+   "url": "http://env-2ab138e164-openchoreo-control-plane.localhost:30080/cmp-993221acda-http"
+  }
+ ],
+ "Ready": "True Deployed: Ready: ReleaseBinding is ready"
+}
+

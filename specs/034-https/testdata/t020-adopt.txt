@@ -1,0 +1,105 @@
+# ---- serendip node invite create --name t020-p --role controlPlane (2026-12-26 12:40:15)
+Invitation t020-p (01a2b12f-87bb-798b-8d0a-6c05ff1a3b96), usable once until 2026-12-26T08:10:11.896971849Z.
+Run this on the new machine (it's shown only now):
+
+  curl -fsSL --insecure --pinnedpubkey 'sha256//+6Fg682QfSaSQ+hS/Ikvf4ZRCVfP+KhxNDsOcf8J0Q4=' https://10.148.0.10:8089/agent/install.sh | sudo sh -s -- <secret>
+
+The machine then asks to join; approve it with: serendip node approve-join <node> --role ... --address ...
+
+# ---- the printed command, run on t034-p itself (2026-12-26 12:40:26)
+serendip install: trusting the agent channel's CA (SHA-256 of its certificate d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f)
+serendip install: downloading serendip-agent (linux-amd64)
+serendip install: installed /usr/local/bin/serendip-agent (serendip-agent preview-20261226-e8c6c42)
+join: asked to join as t034-p.asia-southeast1-b.c.serendip-test-517008.internal (Node 01a2b12f-9748-76af-8852-a8686f1a5641). A person approves or rejects the join in Serendip; `serendip-agent run` waits for it.
+serendip install: serendip-agent is running. Approve the join in Serendip; follow it here with: journalctl -u serendip-agent -f
+exit statuses: curl 0, sh 0
+Created symlink /etc/systemd/system/multi-user.target.wants/serendip-agent.service → /etc/systemd/system/serendip-agent.service.
+
+# ---- serendip node approve-join (t034-p) --role controlPlane --address <its address> (exit 0) (2026-12-26 12:40:26)
+{
+  "metadata": {
+    "id": "01a2b12f-9a02-753e-ac5d-6e32ee941c1d",
+    "name": "join Node/t034-p.asia-southeast1-b.c.serendip-test-517008.internal",
+    "kind": "Approval",
+    "createdAt": "2026-12-26T07:10:16.580600399Z",
+    "updatedAt": "2026-12-26T07:10:23.3700977Z",
+    "resourceVersion": 2
+  },
+  "spec": {
+    "action": {
+      "verb": "join",
+      "target": {
+        "kind": "Node",
+        "id": "01a2b12f-9748-76af-8852-a8686f1a5641"
+      },
+      "role": "controlPlane",
+      "address": "10.148.0.10"
+    },
+    "reason": "t034-p.asia-southeast1-b.c.serendip-test-517008.internal asks to join as a control-plane member on 10.148.0.10. Recommended: a control-plane member (already in this cluster as a control-plane member (t034-p.asia-southeast1-b.c.serendip-test-517008.internal): adopted as it is, nothing is installed; it runs this Serendip control plane: it becomes the primary)"
+  },
+  "status": {
+    "conditions": [
+      {
+        "type": "Decided",
+        "status": "True",
+        "reason": "ApprovedByPerson",
+        "message": "decided by person:admin",
+        "lastTransitionTime": "2026-12-26T07:10:23.366144666Z"
+      }
+    ],
+    "phase": "Approved",
+    "requestedBy": {
+      "actor": "system:reconciler"
+    },
+    "requestedAt": "2026-12-26T07:10:15.909949273Z",
+    "requestDecision": "needsApproval: filed by the reconciler for node:t034-p.asia-southeast1-b.c.serendip-test-517008.internal after it redeemed its invitation; every join waits for a person (spec 031 decision 2)",
+    "targetName": "t034-p.asia-southeast1-b.c.serendip-test-517008.internal",
+    "blastRadius": [
+      {
+        "kind": "Node",
+        "id": "01a2b12f-9748-76af-8852-a8686f1a5641",
+        "name": "t034-p.asia-southeast1-b.c.serendip-test-517008.internal"
+      }
+    ],
+    "preview": {
+      "consequence": "t034-p.asia-southeast1-b.c.serendip-test-517008.internal joins the control plane: 1 member, which survive the loss of 0",
+      "controlPlaneMembers": 1,
+      "faultTolerance": 0
+    },
+    "decision": {
+      "by": {
+        "actor": "person:admin",
+        "principal": {
+          "type": "person",
+          "id": "01900000-0000-7000-8000-000000000030"
+        },
+        "subject": "01900000-0000-7000-8000-000000000030"
+      },
+      "at": "2026-12-26T07:10:23.366144666Z",
+      "evidence": "allow: Owner (01a2b124-d9c2-737e-9b71-7500b990f59b) at /"
+    }
+  }
+}
+
+Approved approval 01a2b12f-9a02-753e-ac5d-6e32ee941c1d, which the server had filed for this.
+
+# ---- the Node, 37 s after the approval (2026-12-26 12:41:03)
+{
+ "id": "01a2b12f-9748-76af-8852-a8686f1a5641",
+ "name": "t034-p.asia-southeast1-b.c.serendip-test-517008.internal",
+ "phase": "Joined",
+ "role": "controlPlane",
+ "primary": true,
+ "agentTlsSince": "2026-12-26T07:10:15.879088227Z",
+ "lastHeartbeat": "2026-12-26T07:10:23.223241738Z"
+}
+
+# ---- SingleNodeEndpoints with one Node (2026-12-26 12:41:03)
+{
+ "type": "SingleNodeEndpoints",
+ "status": "False",
+ "reason": "OneNode",
+ "message": "one Node runs",
+ "lastTransitionTime": "2026-12-26T06:59:16.76674413Z"
+}
+

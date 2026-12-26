@@ -384,7 +384,7 @@ func TestPlatformBackup_Good(t *testing.T) {
 		!got[1].Created.Equal(at.Add(time.Hour)) || string(got[2].Content) != `{"owner":"b"}` {
 		t.Errorf("releases sent = %s", w.run.releases)
 	}
-	if p.Status.Versions.Format != reconcile.PlatformFormat || reconcile.PlatformFormat != 2 {
+	if p.Status.Versions.Format != reconcile.PlatformFormat || reconcile.PlatformFormat != 3 {
 		t.Errorf("format = %d", p.Status.Versions.Format)
 	}
 	if p.Status.Phase != resource.PlatformBackupSucceeded || p.Status.AddedBytes != 9 || p.Status.Versions.StoreSchema != 16 || p.Status.Versions.Secrets != "1.2.3" {

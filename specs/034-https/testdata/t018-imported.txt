@@ -1,0 +1,148 @@
+# ---- upload of a certificate for other.test while the internal CA serves t034.test: kept, not served (checked when it would be) (2026-12-26 02:49:36)
+{
+ "status": 200,
+ "imported": {
+  "secretName": "serendip-imported",
+  "sha256": "e4fc626a45a6defe9488a4f4593fb34ffba72ea92042f1390731215788228494",
+  "names": [
+   "other.test",
+   "*.other.test"
+  ],
+  "issuer": "CN=T018 test CA",
+  "notBefore": "2026-12-25T21:19:35Z",
+  "notAfter": "2027-02-23T21:19:35Z",
+  "importedBy": "person:admin",
+  "importedAt": "2026-12-25T21:19:36.4434139Z"
+ }
+}
+
+# ---- switching to the upload for other.test: refused (2026-12-26 02:49:36)
+{
+ "status": 400,
+ "answer": {
+  "title": "validation failed",
+  "status": 400,
+  "detail": "sqlite: put https: resource: validation failed: imported certificate: it doesn't name t034.test or *.t034.test; it must name both t034.test and *.t034.test",
+  "instance": "01a2af12-d451-7482-a04b-d0f62b167da5"
+ }
+}
+
+# ---- upload refused: a key that isn't the certificate's (2026-12-26 02:49:36)
+{
+ "status": 400,
+ "answer": {
+  "title": "validation failed",
+  "status": 400,
+  "detail": "resource: validation failed: imported certificate refused: the certificate and key don't load as a pair: tls: private key does not match public key",
+  "instance": "01a2af12-d498-7e08-aba4-894aacd2a1d6"
+ }
+}
+
+# ---- upload refused: an expired one (2026-12-26 02:49:36)
+{
+ "status": 400,
+ "answer": {
+  "title": "validation failed",
+  "status": 400,
+  "detail": "resource: validation failed: imported certificate refused: the certificate ends 2025-12-01T00:00:00Z; it must be valid for at least 7 more days",
+  "instance": "01a2af12-d4d6-7b5e-b6a9-66213a968fcf"
+ }
+}
+
+# ---- MCP certificate_import (serendip mcp, as the person signed in to the CLI), the good pair (10 days: Expiring) (2026-12-26 02:49:36)
+{"certificates":[{"name":"serendip-wildcard","dnsNames":["*.t034.test"],"source":"internalCA","sha256":"ece053b397177cd41493216fe318ab1ff0aaefb6affe9bf7b3269b2c06fa634a","issuer":"CN=Serendip internal CA","notBefore":"2026-12-25T21:17:09Z","notAfter":"2027-03-25T21:17:09Z","renewalTime":"2027-02-23T21:17:09Z","conditions":[{"type":"Ready","status":"True","reason":"Served","message":"served","lastTransitionTime":"2026-12-25T21:17:11.6002433Z"},{"type":"Renewing","status":"False","reason":"NotIssuing","message":"not issuing","lastTransitionTime":"2026-12-25T21:17:11.6002433Z"},{"type":"RenewalFailed","status":"False","reason":"NotFailing","message":"no failure","lastTransitionTime":"2026-12-25T21:14:49.9120135Z"},{"type":"Expired","status":"False","reason":"InDate","message":"in date","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"},{"type":"Expiring","status":"False","reason":"InDate","message":"not near its end","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"}]},{"name":"serendip-console","dnsNames":["t034.test"],"source":"internalCA","sha256":"b068c8411039b9597044a1cffe14f6a65537b7e55960b67e640749e38f7440d9","issuer":"CN=Serendip internal CA","notBefore":"2026-12-25T21:17:09Z","notAfter":"2027-03-25T21:17:09Z","renewalTime":"2027-02-23T21:17:09Z","conditions":[{"type":"Ready","status":"True","reason":"Served","message":"served","lastTransitionTime":"2026-12-25T21:17:11.6002433Z"},{"type":"Renewing","status":"False","reason":"NotIssuing","message":"not issuing","lastTransitionTime":"2026-12-25T19:48:19.9759077Z"},{"type":"RenewalFailed","status":"False","reason":"NotFailing","message":"no failure","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"},{"type":"Expired","status":"False","reason":"InDate","message":"in date","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"},{"type":"Expiring","status":"False","reason":"InDate","message":"not near its end","lastTransitionTime":"2026-12-25T15:49:07.2651889Z"}]}],"imported":{"secretName":"serendip-imported","sha
+
+# ---- the record (2026-12-26 02:49:36)
+{
+ "secretName": "serendip-imported",
+ "sha256": "41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca",
+ "names": [
+  "t034.test",
+  "*.t034.test"
+ ],
+ "issuer": "CN=T018 test CA",
+ "notBefore": "2026-12-25T21:19:35Z",
+ "notAfter": "2027-01-04T21:19:35Z",
+ "importedBy": "agent:serendip-mcp/01900000-0000-7000-8000-000000000030",
+ "importedAt": "2026-12-25T21:19:36.8272786Z"
+}
+
+# ---- what each name serves, verified with our test CA alone (2026-12-26 02:50:24)
+{
+ "t034.test": {
+  "sha256": "41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca",
+  "cert": "subject=CN=t034.test | issuer=CN=T018 test CA | notBefore=Dec 25 21:19:35 2026 GMT | notAfter=Jan  4 21:19:35 2027 GMT | DNS:t034.test, DNS:*.t034.test",
+  "verified": true,
+  "why": ""
+ },
+ "identity.t034.test": {
+  "sha256": "41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca",
+  "cert": "subject=CN=t034.test | issuer=CN=T018 test CA | notBefore=Dec 25 21:19:35 2026 GMT | notAfter=Jan  4 21:19:35 2027 GMT | DNS:t034.test, DNS:*.t034.test",
+  "verified": true,
+  "why": ""
+ },
+ "env-ce28d6d462-openchoreo-control-plane.t034.test": {
+  "sha256": "41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca",
+  "cert": "subject=CN=t034.test | issuer=CN=T018 test CA | notBefore=Dec 25 21:19:35 2026 GMT | notAfter=Jan  4 21:19:35 2027 GMT | DNS:t034.test, DNS:*.t034.test",
+  "verified": true,
+  "why": ""
+ }
+}
+
+# ---- the certificates: the upload is Expiring (10 days < 21) (2026-12-26 02:50:24)
+[
+ {
+  "name": "serendip-imported",
+  "dnsNames": [
+   "t034.test",
+   "*.t034.test"
+  ],
+  "ipAddresses": null,
+  "source": "imported",
+  "issuer": "CN=T018 test CA",
+  "sha256": "41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca",
+  "notBefore": "2026-12-25T21:19:35Z",
+  "notAfter": "2027-01-04T21:19:35Z",
+  "renewalTime": null,
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotRenewed",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "True Expiring"
+  }
+ }
+]
+
+# ---- the alert for the near expiry (2026-12-26 02:50:34)
+[
+ {
+  "rule": "01a2ae41-3b75-79b2-8b19-b6ad0a18080d",
+  "state": "firing",
+  "summary": "A platform certificate isn't healthy",
+  "detail": null
+ }
+]
+
+# ---- while the upload is served: upload refused: a certificate for another domain (2026-12-26 02:50:34)
+{
+ "status": 400,
+ "answer": {
+  "title": "validation failed",
+  "status": 400,
+  "detail": "resource: validation failed: imported certificate: it doesn't name t034.test or *.t034.test; it must name both t034.test and *.t034.test",
+  "instance": "01a2af13-b70d-7b25-9bf4-847724958ebb"
+ }
+}
+
+# ---- while the upload is served: upload refused: one missing t034.test (2026-12-26 02:50:34)
+{
+ "status": 400,
+ "answer": {
+  "title": "validation failed",
+  "status": 400,
+  "detail": "resource: validation failed: imported certificate: it doesn't name t034.test; it must name both t034.test and *.t034.test",
+  "instance": "01a2af13-b720-7973-a39a-04e9c04ba975"
+ }
+}
+

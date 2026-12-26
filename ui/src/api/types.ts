@@ -233,6 +233,8 @@ export interface NodeStatus extends BaseStatus {
   clusterVersion?: string;
   lastHeartbeat?: string;
   agentVersion?: string;
+  /** Spec 034: when the agent first reached the agent channel over TLS; absent while it speaks plain HTTP. */
+  agentTlsSince?: string;
 }
 export type NodeResource = Resource<NodeSpec, NodeStatus>;
 
@@ -1178,7 +1180,7 @@ export interface CountCondition {
   windowMinutes: number;
 }
 export interface AlertCondition {
-  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors" | "nodeHealth" | "backupHealth";
+  type: "metric" | "restarts" | "logMatch" | "packageDisk" | "requestErrorRate" | "requestLatency" | "traceErrors" | "nodeHealth" | "backupHealth" | "platformBackupHealth" | "certificateHealth";
   metric?: MetricCondition;
   restarts?: CountCondition;
   logMatch?: CountCondition & { text: string };
@@ -1192,6 +1194,10 @@ export interface AlertCondition {
   nodeHealth?: { nodeId?: string; forMinutes: number };
   /** Spec 032: a volume's last backup failed or is overdue; with no volume, any of the app's. */
   backupHealth?: { volume?: string };
+  /** Spec 038: Serendip's own backup failed, is overdue, or needs a person. No settings. */
+  platformBackupHealth?: Record<string, never>;
+  /** Spec 034: a served certificate can't be renewed, nears its end or ended. No settings. */
+  certificateHealth?: Record<string, never>;
 }
 
 export interface AlertRuleSpec {

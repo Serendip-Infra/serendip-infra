@@ -1,0 +1,46 @@
+Serendip setup
+The machine
+Start fresh or restore
+Platform services
+Optional packages
+Domain and certificates
+The first administrator
+Review
+Domain and certificates
+
+How people and machines reach this Serendip: the console at the domain, sign-in at identity.<domain> and apps at names under it, all over HTTPS. Serendip applies it once the platform is installed. It can be changed later, under Settings › Domain and certificates.
+
+The domain
+An address name for this machine (recommended)
+
+A name under sslip.io that resolves to one of the machine's addresses, so nothing needs registering. With Serendip's internal CA only. It depends on sslip.io's public DNS and on the address staying the same.
+
+Your own domain (recommended if you have one)
+
+A name you control, such as lab.example.com. You make two DNS records for it, pointing at this machine.
+
+Decide later: plain HTTP on this machine
+
+As before: the console on this machine's port, sign-in and apps on the gateway's port 30080. HTTPS can be set at any time under Settings › Domain and certificates.
+
+Address name
+192-0-2-10.sslip.io
+192-0-2-11.sslip.io
+192-0-2-12.sslip.io
+192-0-2-13.sslip.io
+From this machine's addresses. Choose the one the people and machines that use Serendip can reach (a LAN or Tailscale address).
+The certificates
+Serendip's internal CA (recommended)
+
+Works now, with no account anywhere. Each browser and device trusts the CA once, compared by its fingerprint: the download and the steps are on the last page of setup.
+
+Sign-in will be at identity.192-0-2-10.sslip.io. Changing the domain later, under Settings › Domain and certificates, restarts every app and the gateway's proxy once, and everyone signs in again.
+
+Check
+
+Looks the names up from this machine and compares them with its addresses, asks the CA's directory and tries the DNS provider's credentials. It changes nothing; the DNS records to make are shown with the results.
+
+Check
+Next
+Back
+Same request through the API

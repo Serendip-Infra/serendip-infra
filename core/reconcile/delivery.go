@@ -50,11 +50,21 @@ type DeliveryOptions struct {
 	Notifier Notifier
 	// Secrets reads a channel's Secrets at send time.
 	Secrets notify.SecretReader
-	// ConsoleURL is the console's base URL, for "View in console"; empty
-	// leaves the link out.
-	ConsoleURL string
+	// ConsoleURL answers the console's base URL as people reach it now,
+	// for "View in console": with HTTPS on it's the console's domain (spec
+	// 034). Nil or "" leaves the link out.
+	ConsoleURL func() string
 	// Source names the install in a notification's footer.
 	Source string
+}
+
+// consoleURL is the console's base URL now, without a trailing slash; ""
+// leaves links out.
+func (d *DeliveryLoop) consoleURL() string {
+	if d.o.ConsoleURL == nil {
+		return ""
+	}
+	return strings.TrimRight(d.o.ConsoleURL(), "/")
 }
 
 // DeliveryLoop sends pending deliveries.
@@ -586,8 +596,8 @@ func (d *DeliveryLoop) message(ctx context.Context, it pendingItem) notify.Messa
 		Summary: a.Spec.Summary, Source: d.o.Source, StartedAt: a.Status.StartedAt, ResolvedAt: a.Status.ResolvedAt,
 		Value: a.Status.Value, Threshold: a.Status.Threshold,
 	}
-	if d.o.ConsoleURL != "" {
-		m.ConsoleURL = strings.TrimRight(d.o.ConsoleURL, "/") + "/alerts/" + a.Metadata.ID
+	if base := d.consoleURL(); base != "" {
+		m.ConsoleURL = base + "/alerts/" + a.Metadata.ID
 	}
 	d.names(ctx, a, &m)
 	lasted := time.Duration(0)
@@ -685,8 +695,8 @@ func (d *DeliveryLoop) digest(items []pendingItem, idx []int) notify.Message {
 		Summary: fmt.Sprintf("%d alerts firing, %d resolved", firing, resolved),
 		Detail:  strings.Join(lines, "; "),
 	}
-	if d.o.ConsoleURL != "" {
-		m.ConsoleURL = strings.TrimRight(d.o.ConsoleURL, "/") + "/alerts"
+	if base := d.consoleURL(); base != "" {
+		m.ConsoleURL = base + "/alerts"
 	}
 	return m
 }
@@ -714,8 +724,8 @@ func (d *DeliveryLoop) incidentMessage(ctx context.Context, it pendingItem) noti
 		},
 	}
 	m.Detail = fmt.Sprintf("%d alerts, %d firing", m.Incident.Alerts, m.Incident.Firing)
-	if d.o.ConsoleURL != "" {
-		m.ConsoleURL = strings.TrimRight(d.o.ConsoleURL, "/") + "/incidents/" + i.Metadata.ID
+	if base := d.consoleURL(); base != "" {
+		m.ConsoleURL = base + "/incidents/" + i.Metadata.ID
 	}
 	if it.d.Event == resource.DeliveryEventInvestigated {
 		d.investigated(ctx, it.d.Ref, &m)
@@ -802,8 +812,8 @@ func (d *DeliveryLoop) budgetMessage(ctx context.Context, it pendingItem) notify
 			}
 		}
 	}
-	if d.o.ConsoleURL != "" {
-		m.ConsoleURL = strings.TrimRight(d.o.ConsoleURL, "/") + path
+	if base := d.consoleURL(); base != "" {
+		m.ConsoleURL = base + path
 	}
 	m.Summary, m.Detail = notify.BudgetLines(*info)
 	return m

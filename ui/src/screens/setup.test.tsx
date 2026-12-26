@@ -252,6 +252,10 @@ describe("the wizard", () => {
     expect((screen.getByRole("checkbox", { name: /replicatedstorage/ }) as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText("Can't be chosen: it needs at least 3 machines.")).toBeTruthy();
     await click("Next");
+    // Domain and certificates: a server without the choice keeps localhost.
+    expect(await screen.findByRole("heading", { name: "Domain and certificates" })).toBeTruthy();
+    expect(screen.getByText(/offers no HTTPS choice at setup/)).toBeTruthy();
+    await click("Next");
     // The administrator: a chosen name and a generated password.
     expect(await screen.findByRole("heading", { name: "The first administrator" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Username"), { target: { value: "ops" } });
@@ -284,7 +288,7 @@ describe("the wizard", () => {
       return undefined;
     });
     open("/");
-    for (const h of ["The machine", "Start fresh or restore", "Platform services", "Optional packages"]) {
+    for (const h of ["The machine", "Start fresh or restore", "Platform services", "Optional packages", "Domain and certificates"]) {
       await screen.findByRole("heading", { name: h });
       await click("Next");
     }

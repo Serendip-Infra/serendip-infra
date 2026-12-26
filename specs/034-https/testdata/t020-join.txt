@@ -1,0 +1,167 @@
+# ---- t034-n2 before: no agent, no state, no unit (2026-12-26 12:41:21)
+ls: cannot access '/var/lib/serendip-agent': No such file or directory
+ls: cannot access '/usr/local/bin/serendip-agent': No such file or directory
+ls: cannot access '/etc/systemd/system/serendip-agent.service': No such file or directory
+
+# ---- serendip node invite create --name t020-n2 --role worker: the printed command (2026-12-26 12:41:23)
+Invitation t020-n2 (01a2b130-90a3-73bb-ad91-92a62918e4ae), usable once until 2026-12-26T08:11:19.715214164Z.
+Run this on the new machine (it's shown only now):
+
+  curl -fsSL --insecure --pinnedpubkey 'sha256//+6Fg682QfSaSQ+hS/Ikvf4ZRCVfP+KhxNDsOcf8J0Q4=' https://10.148.0.10:8089/agent/install.sh | sudo sh -s -- <secret>
+
+The machine then asks to join; approve it with: serendip node approve-join <node> --role ... --address ...
+
+# ---- the pin in the command, and the SHA-256 of the key t034-n2 sees on the channel (2026-12-26 12:41:26)
+{
+ "command": "+6Fg682QfSaSQ+hS/Ikvf4ZRCVfP+KhxNDsOcf8J0Q4=",
+ "seen from t034-n2": "+6Fg682QfSaSQ+hS/Ikvf4ZRCVfP+KhxNDsOcf8J0Q4="
+}
+
+# ---- the printed command, run on t034-n2 as it is (3 s) (2026-12-26 12:41:30)
+serendip install: trusting the agent channel's CA (SHA-256 of its certificate d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f)
+serendip install: downloading serendip-agent (linux-amd64)
+serendip install: installed /usr/local/bin/serendip-agent (serendip-agent preview-20261226-e8c6c42)
+join: asked to join as t034-n2.asia-southeast1-b.c.serendip-test-517008.internal (Node 01a2b130-a937-70c8-bf2e-f9c5d52558ba). A person approves or rejects the join in Serendip; `serendip-agent run` waits for it.
+serendip install: serendip-agent is running. Approve the join in Serendip; follow it here with: journalctl -u serendip-agent -f
+exit statuses: curl 0, sh 0
+Created symlink /etc/systemd/system/multi-user.target.wants/serendip-agent.service → /etc/systemd/system/serendip-agent.service.
+
+# ---- what the agent kept on t034-n2 (the credential scrubbed) (2026-12-26 12:41:33)
+total 20
+drwx------  2 root root 4096 Dec 26 07:11 .
+drwxr-xr-x 43 root root 4096 Dec 26 07:11 ..
+-rw-------  1 root root  587 Dec 26 07:11 ca.pem
+-rw-------  1 root root   50 Dec 26 07:11 credential
+-rw-------  1 root root  166 Dec 26 07:11 node.json
+
+d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f  -
+subject=CN=Serendip internal CA
+issuer=CN=Serendip internal CA
+/var/lib/serendip-agent/*.json:
+
+active
+
+# ---- serendip node approve-join (t034-n2) --role worker --address <its address> (exit 0) (2026-12-26 12:41:33)
+{
+  "metadata": {
+    "id": "01a2b130-aaf2-71d3-bb14-b7297986b50c",
+    "name": "join Node/t034-n2.asia-southeast1-b.c.serendip-test-517008.internal",
+    "kind": "Approval",
+    "createdAt": "2026-12-26T07:11:26.450168213Z",
+    "updatedAt": "2026-12-26T07:11:30.412110666Z",
+    "resourceVersion": 2
+  },
+  "spec": {
+    "action": {
+      "verb": "join",
+      "target": {
+        "kind": "Node",
+        "id": "01a2b130-a937-70c8-bf2e-f9c5d52558ba"
+      },
+      "role": "worker",
+      "address": "10.148.0.11"
+    },
+    "reason": "t034-n2.asia-southeast1-b.c.serendip-test-517008.internal asks to join as a worker on 10.148.0.11. Recommended: a worker (two control-plane members are worse than one: the cluster would stop if either machine were lost; with a third machine, three members keep the cluster running when any one is lost)"
+  },
+  "status": {
+    "conditions": [
+      {
+        "type": "Decided",
+        "status": "True",
+        "reason": "ApprovedByPerson",
+        "message": "decided by person:admin",
+        "lastTransitionTime": "2026-12-26T07:11:30.411731633Z"
+      }
+    ],
+    "phase": "Approved",
+    "requestedBy": {
+      "actor": "system:reconciler"
+    },
+    "requestedAt": "2026-12-26T07:11:26.012654444Z",
+    "requestDecision": "needsApproval: filed by the reconciler for node:t034-n2.asia-southeast1-b.c.serendip-test-517008.internal after it redeemed its invitation; every join waits for a person (spec 031 decision 2)",
+    "targetName": "t034-n2.asia-southeast1-b.c.serendip-test-517008.internal",
+    "blastRadius": [
+      {
+        "kind": "Node",
+        "id": "01a2b130-a937-70c8-bf2e-f9c5d52558ba",
+        "name": "t034-n2.asia-southeast1-b.c.serendip-test-517008.internal"
+      }
+    ],
+    "preview": {
+      "consequence": "t034-n2.asia-southeast1-b.c.serendip-test-517008.internal joins as a worker: the control plane is unchanged",
+      "controlPlaneMembers": 1,
+      "faultTolerance": 0
+    },
+    "decision": {
+      "by": {
+        "actor": "person:admin",
+        "principal": {
+          "type": "person",
+          "id": "01900000-0000-7000-8000-000000000030"
+        },
+        "subject": "01900000-0000-7000-8000-000000000030"
+      },
+      "at": "2026-12-26T07:11:30.411731633Z",
+      "evidence": "allow: Owner (01a2b124-d9c2-737e-9b71-7500b990f59b) at /"
+    }
+  }
+}
+
+Approved approval 01a2b130-aaf2-71d3-bb14-b7297986b50c, which the server had filed for this.
+
+# ---- the Node, 110 s after the approval (2026-12-26 12:43:23)
+{
+ "id": "01a2b130-a937-70c8-bf2e-f9c5d52558ba",
+ "name": "t034-n2.asia-southeast1-b.c.serendip-test-517008.internal",
+ "phase": "Joined",
+ "role": "worker",
+ "primary": null,
+ "agentTlsSince": "2026-12-26T07:11:26.006429081Z",
+ "lastHeartbeat": "2026-12-26T07:12:56.878897749Z"
+}
+
+# ---- serendip node list (2026-12-26 12:43:23)
+ID                                    NAME                                                       STATUS
+01a2b12f-9748-76af-8852-a8686f1a5641  t034-p.asia-southeast1-b.c.serendip-test-517008.internal   Joined, channel tls
+01a2b130-a937-70c8-bf2e-f9c5d52558ba  t034-n2.asia-southeast1-b.c.serendip-test-517008.internal  Joined, channel tls
+
+# ---- kubectl get nodes -o wide (on t034-p) (2026-12-26 12:43:27)
+NAME                                                        STATUS   ROLES           AGE   VERSION        INTERNAL-IP   EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION           CONTAINER-RUNTIME
+t034-n2.asia-southeast1-b.c.serendip-test-517008.internal   Ready    <none>          45s   v1.36.4+k3s1   10.148.0.11   <none>        Ubuntu 24.04.5 LTS   7.0.0-1022-gcp (amd64)   containerd://2.3.4-k3s1.36
+t034-p.asia-southeast1-b.c.serendip-test-517008.internal    Ready    control-plane   16m   v1.36.4+k3s1   10.148.0.10   <none>        Ubuntu 24.04.5 LTS   7.0.0-1022-gcp (amd64)   containerd://2.3.4-k3s1.36
+
+# ---- t034-n2's agent log (the last 25 lines) (2026-12-26 12:43:31)
+Started serendip-agent.service - Serendip node agent.
+2026/12/26 07:11:26 serendip-agent: running as t034-n2.asia-southeast1-b.c.serendip-test-517008.internal (Node 01a2b130-a937-70c8-bf2e-f9c5d52558ba), control plane https://10.148.0.10:8089, version preview-20261226-e8c6c42
+2026/12/26 07:12:26 serendip-agent: running operation 01a2b131-247f-7e49-bd3a-97b94fb6478e (joinWorker)
+2026/12/26 07:13:17 serendip-agent: operation 01a2b131-247f-7e49-bd3a-97b94fb6478e (joinWorker) succeeded
+
+# ---- SingleNodeEndpoints with two Nodes (16 s after the join) (2026-12-26 12:43:47)
+{
+ "type": "SingleNodeEndpoints",
+ "status": "True",
+ "reason": "OneMachine",
+ "message": "2 Nodes run, but 10-148-0-10.sslip.io and *.10-148-0-10.sslip.io point at one machine's address: if it stops, so does HTTPS (no failover)",
+ "lastTransitionTime": "2026-12-26T07:13:44.249966341Z"
+}
+
+# ---- what the agent kept on t034-n2 (the credential file not read) (2026-12-26 12:44:13)
+total 20
+drwx------  2 root root 4096 Dec 26 07:11 .
+drwxr-xr-x 46 root root 4096 Dec 26 07:13 ..
+-rw-------  1 root root  587 Dec 26 07:11 ca.pem
+-rw-------  1 root root   50 Dec 26 07:11 credential
+-rw-------  1 root root  166 Dec 26 07:11 node.json
+
+d96c7b932c14564baf93b210f00ee4363be1d2f6c566c021c31c4674f8b9853f  -
+subject=CN=Serendip internal CA
+issuer=CN=Serendip internal CA
+node.json:
+{
+  "nodeId": "01a2b130-a937-70c8-bf2e-f9c5d52558ba",
+  "name": "t034-n2.asia-southeast1-b.c.serendip-test-517008.internal",
+  "server": "https://10.148.0.10:8089"
+}
+
+active
+

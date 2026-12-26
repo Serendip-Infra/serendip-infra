@@ -210,7 +210,7 @@ describe("nodes page", () => {
     const created = {
       invitation: { metadata: meta("i1", "invitation-1", "JoinInvitation"), spec: { expiresAt: "2026-12-11T11:00:00Z" }, status: { phase: "Active" } },
       code: "sjoin_secretcode",
-      command: "curl -fsSL http://192.168.1.22:8089/agent/install.sh | sudo sh -s -- sjoin_secretcode",
+      command: "curl -fsSL --insecure --pinnedpubkey 'sha256//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=' https://192.168.1.22:8089/agent/install.sh | sudo sh -s -- sjoin_secretcode",
     };
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
@@ -252,6 +252,19 @@ describe("nodes page", () => {
     const requests = await screen.findByRole("list", { name: "Join requests" });
     await waitFor(() => expect(within(requests).getAllByText(/Your roles at the platform don't allow this|Only an Owner/).length).toBeGreaterThan(0));
     expect(within(requests).getAllByRole("button").every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+  });
+});
+
+describe("the agent channel (spec 034)", () => {
+  it("says which agents reach the channel over TLS and which still over plain HTTP", async () => {
+    goTo("/nodes");
+    const tls = { ...primary, status: { ...primary.status, agentTlsSince: at } };
+    mockFetch({ "/v1/session": session, "/v1/nodes": [tls, worker] });
+    render(<App />);
+    const table = await screen.findByRole("table", { name: "Machines" });
+    const row = (name: string) => within(table).getByText(name).closest("tr") as HTMLElement;
+    await waitFor(() => expect(within(row("l480")).getByText("TLS")).toBeTruthy());
+    expect(within(row("t470")).getByText("Plain HTTP")).toBeTruthy();
   });
 });
 
@@ -365,17 +378,20 @@ describe("node verbs on approvals", () => {
   });
 });
 
-describe("node health rules", () => {
+describe("platform health rules", () => {
   it("creates a platform rule with no owner and no Environment", async () => {
     goTo("/alerts");
     mockFetch({ "/v1/session": session, "/v1/nodes": [primary, worker, asking] }, () => owner, (url, init) =>
       init.method === "POST" && url === "/v1/alertrules" ? json(201, {}) : undefined,
     );
     render(<App />);
-    fireEvent.click(await enabled("New node rule"));
+    fireEvent.click(await enabled("New platform rule"));
     const form = await screen.findByRole("form", { name: "New alert rule" });
     expect(within(form).queryByLabelText("Environment")).toBeNull();
-    expect(within(form).queryByLabelText("Condition")).toBeNull();
+    // Platform conditions only, a node's health first.
+    const cond = within(form).getByLabelText("Condition") as HTMLSelectElement;
+    expect(cond.value).toBe("nodeHealth");
+    expect([...cond.options].map((o) => o.value)).toEqual(["nodeHealth", "platformBackupHealth", "certificateHealth"]);
     const node = within(form).getByLabelText("Node");
     // A machine asking to join isn't watched.
     expect(within(node).queryByText("zenbook")).toBeNull();
@@ -389,6 +405,36 @@ describe("node health rules", () => {
     expect(body.metadata).toEqual({ name: "t470-down" });
     expect(body.spec.environmentId).toBeUndefined();
     expect(body.spec.condition).toEqual({ type: "nodeHealth", nodeHealth: { nodeId: "n2", forMinutes: 3 } });
+  });
+
+  it("creates a certificate rule with no settings, no Node and no minutes (spec 034)", async () => {
+    goTo("/alerts");
+    mockFetch({ "/v1/session": session, "/v1/nodes": [primary] }, () => owner, (url, init) => (init.method === "POST" && url === "/v1/alertrules" ? json(201, {}) : undefined));
+    render(<App />);
+    fireEvent.click(await enabled("New platform rule"));
+    const form = await screen.findByRole("form", { name: "New alert rule" });
+    fireEvent.change(within(form).getByLabelText("Condition"), { target: { value: "certificateHealth" } });
+    expect(within(form).queryByLabelText("Node")).toBeNull();
+    expect(within(form).queryByLabelText("Unhealthy for, minutes")).toBeNull();
+    expect(within(form).getByText(/under 21 days left/)).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText("Name"), { target: { value: "certs" } });
+    fireEvent.change(within(form).getByLabelText("Summary"), { target: { value: "A certificate needs attention" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Create rule" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const body = JSON.parse(posts()[0]!.init.body as string);
+    expect(body.metadata).toEqual({ name: "certs" });
+    expect(body.spec.environmentId).toBeUndefined();
+    expect(body.spec.condition).toEqual({ type: "certificateHealth", certificateHealth: {} });
+  });
+
+  it("lists certificate and platform backup rules among the platform's", async () => {
+    goTo("/alerts");
+    const rule = (id: string, type: string, summary: string) => ({ metadata: meta(id, id, "AlertRule"), spec: { condition: { type, [type]: {} }, severity: "warning", summary }, status: { active: true } });
+    mockFetch({ "/v1/session": session, "/v1/nodes": [primary], "/v1/alertrules": [rule("c1", "certificateHealth", "Certs"), rule("b1", "platformBackupHealth", "Backup")] });
+    render(<App />);
+    expect(await screen.findByText("A certificate the platform serves can't be renewed, is near its end, or has ended")).toBeTruthy();
+    expect(screen.getByText("Serendip's own backup failed, is overdue, or needs a person")).toBeTruthy();
+    expect(screen.getAllByText("None: it watches the platform")).toHaveLength(2);
   });
 
   it("lists node rules with the Node's name", async () => {

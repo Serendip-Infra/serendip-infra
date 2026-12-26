@@ -1,0 +1,4 @@
+httproute/serendip-https-redirect http Accepted=True/Accepted ResolvedRefs=True/ResolvedRefs kgateway.dev/Programmed=True/Programmed
+tlsroute/serendip-console console Accepted=True/Accepted ResolvedRefs=True/ResolvedRefs kgateway.dev/Programmed=True/Programmed
+httproute/web - Accepted=True/Accepted ResolvedRefs=True/ResolvedRefs kgateway.dev/Programmed=True/Programmed
+httproute/web-on-80 http Accepted=False/NoMatchingParent ResolvedRefs=True/ResolvedRefs kgateway.dev/Programmed=True/Programmed

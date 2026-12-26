@@ -279,7 +279,7 @@ func TestPlatformBackupHealthAlert(t *testing.T) {
 		Stores: f.stores, Provider: f.provider,
 		Installed: func(context.Context) (bool, error) { return f.installed, nil },
 		Now:       func() time.Time { return f.now },
-	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: "http://localhost:8080"})
+	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: func() string { return "http://localhost:8080" }})
 	r := mustV(f.rules.Create(f.ctx, resource.AlertRule{
 		Metadata: resource.Metadata{Name: "platform"},
 		Spec: resource.AlertRuleSpec{Severity: resource.SeverityCritical, Summary: "Serendip's own backup needs a look", ChannelIDs: []string{f.channel},
@@ -306,7 +306,7 @@ func TestPlatformBackupHealthAlert(t *testing.T) {
 		Stores: f.stores, Provider: f.provider,
 		Installed: func(context.Context) (bool, error) { return true, nil },
 		Now:       func() time.Time { return f.now },
-	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: "http://localhost:8080"})
+	}, reconcile.DeliveryOptions{Notifier: f.notifier, ConsoleURL: func() string { return "http://localhost:8080" }})
 	f.tick(0)
 	f.tick(time.Minute)
 	if c := f.evaluating(r); c == nil || c.Reason != resource.ReasonConditionRefused {

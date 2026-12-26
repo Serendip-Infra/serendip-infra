@@ -1,0 +1,20 @@
+# spec 034 T021: sign-in's HSTS, found missing while writing gateway.md (plan decision 7)
+# before (2026-12-26 07:59Z): GET https://identity.t034.test/oauth2/jwks answered 200 with no Strict-Transport-Security; the route serendip-identity had no filters
+# fix: providers/identity/thunderid/route.go sets it through a ResponseHeaderModifier when the issuer is https
+# applied to serendip-t034 by TestEnsureRoute_Live (SERENDIP_IDENTITY_LIVE=https://identity.t034.test): generation 11, Accepted, ResolvedRefs, Programmed at 11
+# verified with curl --cacert <the bed's internal CA, sha256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387> (2026-12-26 08:01Z):
+== https://identity.t034.test/oauth2/jwks
+HTTP/1.1 200 OK
+strict-transport-security: max-age=31536000
+== https://identity.t034.test/.well-known/openid-configuration
+HTTP/1.1 200 OK
+strict-transport-security: max-age=31536000
+== https://identity.t034.test/gate/signin
+HTTP/1.1 200 OK
+strict-transport-security: max-age=31536000
+== http://identity.t034.test/oauth2/jwks
+HTTP/1.1 301 Moved Permanently
+location: https://identity.t034.test/oauth2/jwks
+== https://t034.test/
+HTTP/1.1 200 OK
+Strict-Transport-Security: max-age=31536000

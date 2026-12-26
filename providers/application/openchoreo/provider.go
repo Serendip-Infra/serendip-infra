@@ -337,7 +337,8 @@ func (p *Provider) observeReachability(ctx context.Context, prbName string, comp
 			Name         string `json:"name"`
 			InvokeURL    string `json:"invokeURL"`
 			ExternalURLs struct {
-				HTTP *endpointURL `json:"http"`
+				HTTPS *endpointURL `json:"https"`
+				HTTP  *endpointURL `json:"http"`
 			} `json:"externalURLs"`
 		} `json:"endpoints"`
 	}
@@ -351,6 +352,10 @@ func (p *Provider) observeReachability(ctx context.Context, prbName string, comp
 		switch {
 		case e.InvokeURL != "":
 			urls[e.Name] = e.InvokeURL
+		case e.ExternalURLs.HTTPS != nil && e.ExternalURLs.HTTPS.Host != "":
+			// With HTTPS on, the DataPlane has only the https block
+			// (spec 034 T002).
+			urls[e.Name] = e.ExternalURLs.HTTPS.String()
 		case e.ExternalURLs.HTTP != nil:
 			urls[e.Name] = e.ExternalURLs.HTTP.String()
 		}

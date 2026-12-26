@@ -1,0 +1,127 @@
+# Test-only: BIND 9 (zone t034.test, TSIG updates), Pebble, an ACME Issuer with RFC2136. The TSIG secret is replaced by <tsig>; Pebble's CA bundle by <pebble minica>.
+# ---- dns.yaml
+apiVersion: v1
+kind: Namespace
+metadata: {name: t034-dns}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: bind, namespace: t034-dns}
+data:
+  named.conf: |
+    include "/etc/bind/keys/t034-key.conf";
+    options { directory "/var/lib/bind"; listen-on { any; }; listen-on-v6 { none; }; allow-query { any; }; recursion no; dnssec-validation no; };
+    zone "t034.test" { type master; file "/var/lib/bind/t034.test.zone"; allow-update { key "t034-key"; }; };
+  t034.test.zone: |
+    $TTL 60
+    @ IN SOA ns.t034.test. admin.t034.test. 1 60 60 600 60
+    @ IN NS ns.t034.test.
+    ns IN A 127.0.0.1
+    @ IN A 10.0.0.1
+    * IN A 10.0.0.1
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: bind-key, namespace: t034-dns}
+stringData:
+  t034-key.conf: |
+    key "t034-key" { algorithm hmac-sha256; secret "<tsig>"; };
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: bind, namespace: t034-dns}
+spec:
+  selector: {matchLabels: {app: bind}}
+  template:
+    metadata: {labels: {app: bind}}
+    spec:
+      initContainers:
+      - {name: zone, image: "busybox:1.37", command: [sh, -c, "cp /cfg/t034.test.zone /zone/ && chmod -R 777 /zone"], volumeMounts: [{name: cfg, mountPath: /cfg}, {name: zone, mountPath: /zone}]}
+      containers:
+      - name: bind
+        image: "internetsystemsconsortium/bind9:9.20"
+        command: [/usr/sbin/named, -g, -c, /etc/bind/named.conf]
+        securityContext: {runAsUser: 0}
+        ports: [{containerPort: 53, protocol: UDP}, {containerPort: 53, protocol: TCP}]
+        volumeMounts:
+        - {name: cfg, mountPath: /etc/bind/named.conf, subPath: named.conf}
+        - {name: key, mountPath: /etc/bind/keys}
+        - {name: zone, mountPath: /var/lib/bind}
+      volumes:
+      - {name: cfg, configMap: {name: bind}}
+      - {name: key, secret: {secretName: bind-key}}
+      - {name: zone, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: bind, namespace: t034-dns}
+spec: {selector: {app: bind}, ports: [{name: dns-udp, port: 53, protocol: UDP}, {name: dns-tcp, port: 53, protocol: TCP}]}
+
+# ---- pebble.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: pebble, namespace: cert-manager}
+spec:
+  selector: {matchLabels: {app: pebble}}
+  template:
+    metadata: {labels: {app: pebble}}
+    spec:
+      containers:
+      - name: pebble
+        image: "ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef"
+        args: [-config, test/config/pebble-config.json, -dnsserver, "10.96.201.39:53"]
+        env:
+        - {name: PEBBLE_VA_NOSLEEP, value: "1"}
+        - {name: PEBBLE_WFE_NONCEREJECT, value: "0"}
+        ports: [{containerPort: 14000}, {containerPort: 15000}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pebble, namespace: cert-manager}
+spec: {selector: {app: pebble}, ports: [{name: acme, port: 14000}, {name: mgmt, port: 15000}]}
+
+# ---- acme.yaml
+apiVersion: v1
+kind: Namespace
+metadata: {name: serendip-system}
+---
+apiVersion: v1
+kind: Secret
+metadata: {name: serendip-acme-dns, namespace: serendip-system}
+stringData: {tsig-secret: "<tsig>"}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: serendip-acme, namespace: serendip-system}
+spec:
+  acme:
+    server: https://pebble:14000/dir
+    caBundle: <pebble minica, base64>
+    email: t034@t034.test
+    privateKeySecretRef: {name: serendip-acme-account}
+    solvers:
+    - dns01:
+        rfc2136:
+          nameserver: "10.96.201.39:53"
+          tsigKeyName: t034-key
+          tsigAlgorithm: HMACSHA256
+          tsigSecretSecretRef: {name: serendip-acme-dns, key: tsig-secret}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: serendip-wildcard, namespace: serendip-system}
+spec: {secretName: serendip-wildcard, dnsNames: ["*.t034.test"], issuerRef: {name: serendip-acme, kind: Issuer}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: serendip-console, namespace: serendip-system}
+spec: {secretName: serendip-console, dnsNames: ["t034.test"], issuerRef: {name: serendip-acme, kind: Issuer}}
+
+# ---- blocked.yaml
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: t003-refused, namespace: serendip-system}
+spec: {secretName: t003-refused, dnsNames: ["blocked-domain.example"], issuerRef: {name: serendip-acme, kind: Issuer}}
+
+# ---- cert-manager values (test only)
+# extraArgs: [--dns01-recursive-nameservers-only, --dns01-recursive-nameservers=<bind service IP>:53]

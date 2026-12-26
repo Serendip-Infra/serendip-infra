@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -15,7 +16,9 @@ import (
 // 16). A new invitation prints its one-line command; the shortcuts file
 // approval requests; reject-join turns a request down.
 func TestNodeCommands(t *testing.T) {
-	w := newWorldWith(t, nil, api.WithAgentChannel(&api.AgentChannel{Addr: "192.168.1.22:8089"}))
+	pin := base64.StdEncoding.EncodeToString(make([]byte, 32))
+	w := newWorldWith(t, nil, api.WithAgentChannel(&api.AgentChannel{Addr: "192.168.1.22:8089",
+		Trust: func() (api.AgentTrust, bool) { return api.AgentTrust{Pin: pin}, true }}))
 	owner := map[string]string{"SERENDIP_TOKEN": "at-1"}
 	ctx := context.Background()
 	nodes := sqlite.NewNodeStores(w.db, nil).Nodes
@@ -33,7 +36,7 @@ func TestNodeCommands(t *testing.T) {
 	other := mk("box-4", resource.NodeSpec{}, resource.NodeRequested)
 
 	r := w.cli(owner, "", "node", "invite", "create")
-	if r.code != exitOK || !strings.Contains(r.stdout, "\n  curl -fsSL http://192.168.1.22:8089/agent/install.sh | sudo sh -s -- sjoin_") {
+	if r.code != exitOK || !strings.Contains(r.stdout, "\n  curl -fsSL --insecure --pinnedpubkey 'sha256//"+pin+"' https://192.168.1.22:8089/agent/install.sh | sudo sh -s -- sjoin_") {
 		t.Errorf("node invite create: %d %q %s", r.code, r.stdout, r.stderr)
 	}
 	if r := w.cli(owner, "", "node", "list"); r.code != exitOK || !strings.Contains(r.stdout, "box-3") {

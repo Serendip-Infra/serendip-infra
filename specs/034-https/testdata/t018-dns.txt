@@ -1,0 +1,12 @@
+# ---- the cluster's DNS for t034.test, asked of CoreDNS (10.96.0.10) from BIND's pod (2026-12-25 23:00:12)
+SOA: ns.t034.test. admin.t034.test. 2 60 60 600 60
+ns.t034.test A: 10.96.201.39
+t034.test A: 127.0.0.1
+
+Corefile's first block:
+t034.test:53 {
+    errors
+    cache 30
+    forward . 10.96.201.39:53
+}
+

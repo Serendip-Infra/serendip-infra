@@ -69,17 +69,8 @@ func NewDirectory(client *kubernetes.Client, issuer, adminUsername string) *Dire
 		client:   client,
 		issuer:   issuer,
 		username: adminUsername,
-		hc: &http.Client{
-			Transport: &http.Transport{
-				DialContext: client.ServiceDialer(Namespace, ServiceName, ServicePort),
-				// Idle tunnels are dropped soon, so a restarted pod is picked up
-				// by the next connection's lookup.
-				IdleConnTimeout: 30 * time.Second,
-				MaxIdleConns:    2,
-			},
-			Timeout: 15 * time.Second,
-		},
-		now: time.Now,
+		hc:       managementClient(client),
+		now:      time.Now,
 	}
 }
 

@@ -54,7 +54,7 @@ users: [{name: u, user: {token: t}}]
 		t.Fatal(err)
 	}
 	nodes := sqlite.NewNodeStores(db, bus)
-	alerts := wireAlerting(db, bus, kube.observability, kube.secretReconciler, "http://localhost", kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodes.Nodes)
+	alerts := wireAlerting(db, bus, kube.observability, kube.secretReconciler, func() string { return "http://localhost" }, kube.clusterRanges, kube.network.RequestMetrics, kube.tracing, nodes.Nodes)
 	_, forgetPlatform, platform := registerBackups(db, filepath.Join(dir, "test.db"), bus, engine, alerts, kube)
 	platform.Close()
 

@@ -1,0 +1,26 @@
+21:20:05 PASS sign-in is at https://identity.t034.test
+21:20:07 signed in at https://t034.test/settings/domain
+21:20:10 PASS t018-21-client-updates: none of the machine's addresses on the page
+21:20:10 PASS t018-21-client-updates: no password, token or key on the page
+21:20:13 shot t018-21-client-updates
+21:20:13 PASS the page lists what clients must update after the change
+21:20:13 PASS the CLI's line says to trust the new root
+21:20:14 switched to the upload in 5 s
+21:20:16 PASS t018-22-settings-imported: none of the machine's addresses on the page
+21:20:16 PASS t018-22-settings-imported: no password, token or key on the page
+21:20:18 shot t018-22-settings-imported
+21:20:18 PASS the uploaded certificate is served and Expiring
+21:20:18 all passed
+21:33:08 PASS sign-in is at https://identity.t034.test
+21:33:11 signed in at https://t034.test/settings/domain
+21:33:13 PASS t018-21-client-updates: none of the machine's addresses on the page
+21:33:13 PASS t018-21-client-updates: no password, token or key on the page
+21:33:17 shot t018-21-client-updates
+21:33:17 PASS the page lists what clients must update after the change
+21:33:17 PASS the CLI's line says to trust the new root
+21:33:17 switched to the upload in 5 s
+21:33:20 PASS t018-22-settings-imported: none of the machine's addresses on the page
+21:33:20 PASS t018-22-settings-imported: no password, token or key on the page
+21:33:22 shot t018-22-settings-imported
+21:33:22 PASS the uploaded certificate is served and Expiring
+21:33:22 all passed

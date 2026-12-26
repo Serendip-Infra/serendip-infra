@@ -1,0 +1,211 @@
+# ---- the check for the address name (public DNS: 192.168.56.1, one of this machine's addresses) (2026-12-26 02:56:14)
+{
+ "ok": true,
+ "checks": [
+  {
+   "name": "name",
+   "target": "192-168-56-1.sslip.io",
+   "result": "Passed",
+   "message": "192-168-56-1.sslip.io (the console) resolves to 192.168.56.1, the primary Node."
+  },
+  {
+   "name": "name",
+   "target": "identity.192-168-56-1.sslip.io",
+   "result": "Passed",
+   "message": "identity.192-168-56-1.sslip.io (sign-in) resolves to 192.168.56.1, the primary Node."
+  },
+  {
+   "name": "name",
+   "target": "serendip-check-77d11a14.192-168-56-1.sslip.io",
+   "result": "Passed",
+   "message": "serendip-check-77d11a14.192-168-56-1.sslip.io (an app's name (*.192-168-56-1.sslip.io)) resolves to 192.168.56.1, the primary Node."
+  }
+ ]
+}
+
+# ---- PUT t034.test -> 192-168-56-1.sslip.io: the change's clientUpdates (2026-12-26 02:56:14)
+[
+ {
+  "client": "signIn",
+  "action": "Everyone signs in again, once: sign-in moves to https://identity.192-168-56-1.sslip.io, and tokens issued before stop working."
+ },
+ {
+  "client": "browsers",
+  "action": "The console is at https://192-168-56-1.sslip.io/: update bookmarks. Devices that trust the internal CA keep trusting it: it's the same root."
+ },
+ {
+  "client": "cli",
+  "action": "On each machine with the CLI: serendip login --server https://192-168-56-1.sslip.io --ca-sha256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387"
+ },
+ {
+  "client": "mcp",
+  "action": "Assistants that run serendip mcp follow the CLI's sign-in; one that reaches /mcp itself moves to https://192-168-56-1.sslip.io/mcp and signs in again."
+ },
+ {
+  "client": "apps",
+  "action": "Apps answer at https://{environment}-{organization}.192-168-56-1.sslip.io (under *.192-168-56-1.sslip.io), and plain http redirects there: update links and the clients that call them by name."
+ },
+ {
+  "client": "agents",
+  "action": "Nothing: agents reach serendipd at its agent address, not the domain, and the channel keeps the internal CA."
+ }
+]
+
+# ---- t034.test -> 192-168-56-1.sslip.io: timings (the app's names change with the domain) (2026-12-26 02:56:43)
+{
+ "first ok at the new name (s)": 28.7,
+ "url": "https://env-ce28d6d462-openchoreo-control-plane.192-168-56-1.sslip.io/cmp-5b6e3ffb07-http",
+ "setting Ready (s)": 28.8
+}
+
+# ---- 192-168-56-1.sslip.io: the issuer, certificates and app URL now (2026-12-26 02:56:43)
+{
+ "issuer": "https://identity.192-168-56-1.sslip.io",
+ "certificates": [
+  {
+   "name": "serendip-wildcard",
+   "dnsNames": [
+    "*.192-168-56-1.sslip.io"
+   ],
+   "ipAddresses": null,
+   "source": "internalCA",
+   "issuer": "CN=Serendip internal CA",
+   "sha256": "fbbe6a1fe72369f7cab94bc478841eb21a89deeac58f3e9137128ee3c30b2e19",
+   "notBefore": "2026-12-25T21:26:13Z",
+   "notAfter": "2027-03-25T21:26:13Z",
+   "renewalTime": "2027-02-23T21:26:13Z",
+   "conditions": {
+    "Ready": "True Served",
+    "Renewing": "False NotIssuing",
+    "RenewalFailed": "False NotFailing",
+    "Expired": "False InDate",
+    "Expiring": "False InDate"
+   }
+  },
+  {
+   "name": "serendip-console",
+   "dnsNames": [
+    "192-168-56-1.sslip.io"
+   ],
+   "ipAddresses": null,
+   "source": "internalCA",
+   "issuer": "CN=Serendip internal CA",
+   "sha256": "64d8b76fbcdbf78606aa955a0898bcaeef75cf854078e11b502622ab1b2f2577",
+   "notBefore": "2026-12-25T21:26:13Z",
+   "notAfter": "2027-03-25T21:26:13Z",
+   "renewalTime": "2027-02-23T21:26:13Z",
+   "conditions": {
+    "Ready": "True Served",
+    "Renewing": "False NotIssuing",
+    "RenewalFailed": "False NotFailing",
+    "Expired": "False InDate",
+    "Expiring": "False InDate"
+   }
+  }
+ ],
+ "app": "https://env-ce28d6d462-openchoreo-control-plane.192-168-56-1.sslip.io/cmp-5b6e3ffb07-http",
+ "conditions": {
+  "Ready": "True Ready",
+  "CertificatesReady": "True Applied",
+  "ConsoleListening": "True Applied",
+  "GatewayReady": "True Applied",
+  "AppsReady": "True Applied",
+  "IdentityReady": "True Applied",
+  "SingleNodeEndpoints": "False OneNode",
+  "PublicDNSName": "True AddressName"
+ }
+}
+
+# ---- PUT 192-168-56-1.sslip.io -> t034.test: the change's clientUpdates (2026-12-26 02:56:43)
+[
+ {
+  "client": "signIn",
+  "action": "Everyone signs in again, once: sign-in moves to https://identity.t034.test, and tokens issued before stop working."
+ },
+ {
+  "client": "browsers",
+  "action": "The console is at https://t034.test/: update bookmarks. Devices that trust the internal CA keep trusting it: it's the same root."
+ },
+ {
+  "client": "cli",
+  "action": "On each machine with the CLI: serendip login --server https://t034.test --ca-sha256 b548fdb45d95a5745e312ea5d941b36ee6a5bf8ba8223a8553da9b6714656387"
+ },
+ {
+  "client": "mcp",
+  "action": "Assistants that run serendip mcp follow the CLI's sign-in; one that reaches /mcp itself moves to https://t034.test/mcp and signs in again."
+ },
+ {
+  "client": "apps",
+  "action": "Apps answer at https://{environment}-{organization}.t034.test (under *.t034.test), and plain http redirects there: update links and the clients that call them by name."
+ },
+ {
+  "client": "agents",
+  "action": "Nothing: agents reach serendipd at its agent address, not the domain, and the channel keeps the internal CA."
+ }
+]
+
+# ---- 192-168-56-1.sslip.io -> t034.test: timings (the app's names change with the domain) (2026-12-26 02:57:12)
+{
+ "first ok at the new name (s)": 28.7,
+ "url": "https://env-ce28d6d462-openchoreo-control-plane.t034.test/cmp-5b6e3ffb07-http",
+ "setting Ready (s)": 28.7
+}
+
+# ---- t034.test: the issuer, certificates and app URL now (2026-12-26 02:57:12)
+{
+ "issuer": "https://identity.t034.test",
+ "certificates": [
+  {
+   "name": "serendip-wildcard",
+   "dnsNames": [
+    "*.t034.test"
+   ],
+   "ipAddresses": null,
+   "source": "internalCA",
+   "issuer": "CN=Serendip internal CA",
+   "sha256": "637987cd51c60a771b1c0e12c18f044cfe7f21373aae089f48a7a15452a3aebb",
+   "notBefore": "2026-12-25T21:26:42Z",
+   "notAfter": "2027-03-25T21:26:42Z",
+   "renewalTime": "2027-02-23T21:26:42Z",
+   "conditions": {
+    "Ready": "True Served",
+    "Renewing": "False NotIssuing",
+    "RenewalFailed": "False NotFailing",
+    "Expired": "False InDate",
+    "Expiring": "False InDate"
+   }
+  },
+  {
+   "name": "serendip-console",
+   "dnsNames": [
+    "t034.test"
+   ],
+   "ipAddresses": null,
+   "source": "internalCA",
+   "issuer": "CN=Serendip internal CA",
+   "sha256": "3188af3725cc1e026a51209e76493d2803af56c7acb59bb9ccffc476ae7d42e8",
+   "notBefore": "2026-12-25T21:26:42Z",
+   "notAfter": "2027-03-25T21:26:42Z",
+   "renewalTime": "2027-02-23T21:26:42Z",
+   "conditions": {
+    "Ready": "True Served",
+    "Renewing": "False NotIssuing",
+    "RenewalFailed": "False NotFailing",
+    "Expired": "False InDate",
+    "Expiring": "False InDate"
+   }
+  }
+ ],
+ "app": "https://env-ce28d6d462-openchoreo-control-plane.t034.test/cmp-5b6e3ffb07-http",
+ "conditions": {
+  "Ready": "True Ready",
+  "CertificatesReady": "True Applied",
+  "ConsoleListening": "True Applied",
+  "GatewayReady": "True Applied",
+  "AppsReady": "True Applied",
+  "IdentityReady": "True Applied",
+  "SingleNodeEndpoints": "False OneNode",
+  "PublicDNSName": "False OwnName"
+ }
+}
+

@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/serendip-infra/serendip-infra/core/notify"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
 	"github.com/serendip-infra/serendip-infra/providers/backup/restic"
+	"github.com/serendip-infra/serendip-infra/providers/certificates/certmanager"
 	"github.com/serendip-infra/serendip-infra/providers/identity/thunderid"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 	"github.com/serendip-infra/serendip-infra/providers/secrets/openbao"
@@ -39,7 +42,9 @@ func wireRestore(ctx context.Context, kubeconfigPath, credentialsPath, dbPath st
 	}
 	// The issuer and the console's addresses as serendipd will start with.
 	// Its first start installs the chart again with them, so these only
-	// need to be well formed.
+	// need to be well formed. The install's issuer, even if the restored
+	// store has HTTPS on: the HTTPS reconciler moves sign-in to https once
+	// the redirects it needs are registered (spec 034 plan decision 10).
 	origin, err := consoleOrigin(envOr("SERENDIP_ADDR", ":8080"))
 	if err != nil {
 		return restoreDeps{}, err
@@ -49,16 +54,17 @@ func wireRestore(ctx context.Context, kubeconfigPath, credentialsPath, dbPath st
 	if err != nil {
 		return restoreDeps{}, err
 	}
-	issuer, err := thunderid.Issuer(reconcile.GatewayEndpoint{Host: envOr("SERENDIP_GATEWAY_HOST", "localhost"), Port: port}, os.Getenv("SERENDIP_IDENTITY_ISSUER"))
+	issuer, err := thunderid.Issuer(reconcile.GatewayEndpoint{Host: envOr("SERENDIP_GATEWAY_HOST", "localhost"), Port: port}, os.Getenv("SERENDIP_IDENTITY_ISSUER"), "")
 	if err != nil {
 		return restoreDeps{}, err
 	}
 	bao := openbao.NewProvider(openbao.NewClient(client.HTTPSProxyURL(openbao.Namespace, openbao.ServiceName, openbao.ListenPort), client.HTTPClient())).WithCluster(client)
 	baoDeployer := openbao.NewDeployer(client)
+	certs := certmanager.NewProvider(client)
 	services := []restoreService{
 		{
 			step: stepSecrets, part: resource.PartSecrets, keeper: notFoundStopped{bao},
-			prepare: func(ctx context.Context, _ hostFiles) error {
+			prepare: func(ctx context.Context, host hostFiles) error {
 				if err := baoDeployer.EnsureStateVolume(ctx); err != nil {
 					return err
 				}
@@ -66,7 +72,7 @@ func wireRestore(ctx context.Context, kubeconfigPath, credentialsPath, dbPath st
 				if err := bao.StopState(ctx); err != nil && !errors.Is(err, kubernetes.ErrNotFound) {
 					return err
 				}
-				return nil
+				return restoreCertificates(ctx, certs, host, out)
 			},
 			filled: func(_ context.Context, host hostFiles) error {
 				keys, err := host(secretsKeysFile)
@@ -107,6 +113,44 @@ func wireRestore(ctx context.Context, kubeconfigPath, credentialsPath, dbPath st
 	sender := notify.NewClient(notify.Options{})
 	sender.Check.SetClusterRanges(ranges)
 	return restoreDeps{vault: restic.NewProvider(sender).WithCluster(client), services: services}, nil
+}
+
+// restoreCertificates writes the certificates' Secrets back (spec 034 plan
+// decision 15), with the Secrets service's data: OpenBao's certificate is
+// one the internal CA signs. serendipd isn't running yet, so they're there
+// before the HTTPS reconciler's first pass, and before its setup applies
+// the internal CA's Certificate, which then takes the restored CA for its
+// own. A backup made before spec 034 has none, and the new cluster's CA is
+// used.
+func restoreCertificates(ctx context.Context, certs *certmanager.Provider, host hostFiles, out io.Writer) error {
+	saved, err := host(httpsSecretsFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		fmt.Fprintln(out, "   the backup has no certificates' Secrets (it was made before HTTPS): the new cluster's internal CA is used")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// What was done is said even when a later write fails: the restore is
+	// run again from this step.
+	done, err := certs.RestoreSecrets(ctx, saved)
+	if len(done.Written) > 0 {
+		fmt.Fprintf(out, "   the certificates' Secrets are back: %s\n", strings.Join(done.Written, ", "))
+	}
+	if len(done.Unchanged) > 0 {
+		fmt.Fprintf(out, "   already here as in the backup: %s\n", strings.Join(done.Unchanged, ", "))
+	}
+	if len(done.Reissued) > 0 {
+		fmt.Fprintf(out, "   removed %d certificates another internal CA signed here (%s), for cert-manager to issue again from the restored one\n",
+			len(done.Reissued), strings.Join(done.Reissued, ", "))
+	}
+	if err != nil {
+		return err
+	}
+	if len(done.Written)+len(done.Unchanged) == 0 {
+		fmt.Fprintln(out, "   the backup has no certificates' Secrets: the new cluster's internal CA is used")
+	}
+	return nil
 }
 
 // notFoundStopped takes a service that isn't there for a stopped one.

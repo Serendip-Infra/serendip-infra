@@ -14,9 +14,65 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-24 (spec 033: all 21 tasks done, the PR open; merge on the user's yes)
+Last updated: 2026-12-26 (spec 034: all 22 tasks done, every criterion PASS; PR open, merge on the user's word)
 
 ## Current phase
+
+**Spec 034, HTTPS: all 22 tasks done, every criterion PASS** (epic #75,
+branch `spec-034`, tasks #621–#642). **PR #645 is open** (Yasindu007,
+`Closes #75`); **ask the user before merging it** (as `serendipinfra`,
+merge commit). `specs/034-https/verification.md` has every criterion and
+"T022's reviews"; each task's "Done as" is in `tasks.md`.
+- **What it built:** one HTTPS setting at `/` (own domain, sslip.io address
+  name or `localhost`; internal CA, ACME DNS-01 or an upload), the
+  Certificates capability on cert-manager, the HTTPS reconciler, the
+  gateway's 443 with the console passed through to `serendipd`'s own TLS
+  listener, sign-in at `https://identity.D`, the agent channel over TLS
+  (pinned key, joined agents move, then plain HTTP closes), CLI trust by
+  fingerprint, the wizard's page, the certificates in the platform backup.
+  ADR 0034; RP-301 to RP-339.
+- **T022 (2026-12-26):** `go-reviewer` ×3, `contract-guardian`,
+  `/security-review` ×3 with a false-positive check per finding. Fixed:
+  a partial DNS credential change removed the others; stored DNS
+  credentials followed a changed `acmeDNS` host (security); a revert after
+  a failed sign-in switch reported Ready; a silent resolver used up the
+  reconcile; staged setup material held steps back; a restore kept old
+  gateway addresses; the CLI's `--ca-sha256` against a kept root; the CA
+  route's timeout; and more. **Decided (security review, confirmed at
+  7/10): changing the domain and certificates is an Owner's at `/`**
+  (Contributor's NotActions; a Contributor keeps the check; an Owner's
+  assistant keeps MCP's `https_set` and `certificate_import`, criterion
+  16). The domain says where sign-in sends its codes, so a Contributor
+  choosing one they control could reach an Owner's session. Plan decision
+  13 "As built in T022". A person-only rule was tried and dropped
+  (`contract-guardian`: MCP's two tools would only ever answer 403).
+  Recorded: RP-337 (no name constraints on the internal CA; hardening
+  S13), RP-338, RP-339.
+- **After the merge:** delete `serendip-t034` (kind; kubeconfig
+  `D:\t034\state\kubeconfig`; its `serendipd` isn't running), have the user
+  remove the hosts line `127.0.0.1 t034.test identity.t034.test`, then
+  `docker start serendip-t018-control-plane` and start the dev `serendipd`
+  with `scripts/dev-up.ps1` (stopped since 2026-12-26 for the L480's
+  wizard; its store is at migration 0016, a copy in
+  `~\.serendip-t018\before-0016`). The L480's admin password (it reached a
+  chat in T019) waits for spec 039's supported change, hardening S12
+  (decided 2026-12-26: ThunderID's console isn't reachable on an HTTPS
+  install, and the risk is LAN and Tailscale only). The L480 runs T019's build
+  (`7cb8224`), without T021's HSTS fix or T022's fixes: give it the
+  merged build when convenient.
+- **Next spec: 035, Hardening and console gaps (#76)**, then 039 (pre-GA
+  tightening, epic #643, `docs/hardening-backlog.md`).
+- **`serendip-t034`'s notes, until it's deleted:** never point a
+  fresh-store `serendipd` at it (it would start installing); its last
+  `serendipd` was `D:\t034\serendipd-t018f.exe` (`testdata/t016-bed.sh`
+  starts one with the bed's environment). The HTTPS setting is on
+  (`t034.test`, internal CA `b548fdb4…`), Pebble and BIND run in it, and
+  T017's backup vault `t017-eacbcc` stays in its store.
+- **Task closes** go through `D:\t034\gh\close_task.sh <issue> "<msg>"`;
+  epic bodies through a checked file (`D:\t034\gh\epic75-after.md`), never
+  a pipe.
+- **A policy engine race, found in T014, fixed outside spec 034:** PR #644
+  merged 2026-12-25 (`c0478da`); spec-034 doesn't touch `engine.go`.
 
 **Spec 036 merged** (PR #550, `8aa3ef4`, 2026-12-14, by `serendipinfra`
 with a merge commit; epic #382 and all 16 task issues closed). Specs 031
@@ -27,10 +83,9 @@ the PRD, its place in the order undecided.
 **Spec 038 merged** (PR #598, `76124f4`, 2026-12-22, by `serendipinfra` with
 a merge commit; epic #576 and all 21 task issues closed).
 
-**Spec 033, the Setup wizard: all 21 tasks done, the PR open** (epic #74,
+**Spec 033 merged** (PR #620, `c2c2bed`, 2026-12-24, by `serendipinfra` with a merge commit; epic #74,
 tasks #599–#619, branch `spec-033`). `specs/033-setup-wizard/verification.md`
-has every criterion PASS. Waiting on: CI green on the PR, then the user's
-yes to merge (as `serendipinfra`, a merge commit). What it built: a new store
+has every criterion PASS; epic #74 and all 21 task issues closed. What it built: a new store
 waits for setup behind a one-time code (`<store>.setup-code`), the wizard in
 the console, `serendip setup …` and the API (`/v1/setup*`), the catalogue in
 the provider registry, the first administrator's name and password chosen at
@@ -60,7 +115,11 @@ which has unit tests only. The cloud bed's scripts are in `D:\t017`
 (`deploy.sh`, `tunnels` from `D:\t015\vm`, `bed.sh`, `join-all.sh`,
 `live.sh`; gcloud needs `D:\t032\env.sh`: IPv4 only).
 
-- The dev `serendipd` runs spec 038's T010 build (restarted 2026-12-22 09:50 after T018's kind runs, PID 44060), and its store
+- The dev `serendipd` (spec 038's T010 build) is **stopped**: stopped
+  2026-12-26 with the user's OK so the L480's wizard could use the
+  desktop's port 8088 (it was PID 44060, logging errors while
+  `serendip-t018` is stopped). Start it with `scripts/dev-up.ps1` once
+  `serendip-t018` runs again (after T022). Its store
   is at migration 0016 (a copy from before is in
   `~\.serendip-t018\before-0016`). If `scripts/dev-up.ps1` fails right after the kind container
   started, run it again: it stops if the API server doesn't answer yet.
@@ -93,13 +152,10 @@ compatibility.
 
 Test-bed notes (T028): a webhook receiver (`python -I
 D:/t028/hook/recv.py D:/t028/evidence/webhook.log`, port 8765) for the
-`t028-node-health` rule and the `t028-webhook` channel; `~/t037/cli.sh`
-on the L480 runs the CLI with an API key; `D:\t028\mcp_call.py` calls
-MCP tools; `D:\t028\update*.sh` are the sudo scripts used. The two
+`t028-node-health` rule and the `t028-webhook` channel; `D:\t028\mcp_call.py`
+calls MCP tools; `D:\t028\update*.sh` are the sudo scripts used. The two
 VirtualBox VMs (`serendip-vm1-amd` `.12`, `serendip-vm2-intel` `.31`,
-DHCP reservations) froze twice (Hyper-V underneath). The L480's build
-has T028's F7–F11 fixes; its cluster-init drop-in stays 0600 until `sudo chmod
-644 /etc/rancher/k3s/config.yaml.d/50-serendip-cluster-init.yaml`.
+DHCP reservations) froze twice (Hyper-V underneath).
 
 `gh`'s active account is serendipinfra: switch to Yasindu007 only to
 open a PR (`gh auth switch -u Yasindu007`), then back.
@@ -115,29 +171,32 @@ open a PR (`gh auth switch -u Yasindu007`), then back.
   overwrite `~/.ssh/id_ed25519`). The user will buy 2+ real nodes for the
   final run with the L480 (T028); desktop/Zenbook VMs are the fallback.
   Oracle: no Arm capacity, abandoned.
-- **L480 state (2026-12-24):** runs the preview release's `serendipd`
-  (`preview-20261223-39296bb`, sha256 `c4c52495…`; agent `50fc7493…` from
-  spec 032), alone on a one-member etcd. Its store is at schema 18 (setup
-  `done`, adopted). Spec 038's build and store from before are in
-  `~/old-serendip-2026-12-24-t033/` (T019's scripts in `~/t033`), spec 032's in
-  `~/old-serendip-2026-12-22-t019/`, and older ones in
-  `~/old-serendip-2026-12-20-t018/`. T019's test vault and policy
-  are removed (`~/t019` keeps its script). T018's bed is gone.
-  OpenBao serves TLS; the workload audit is off;
-  the `secretfiles` package is removed (its two CRDs stay); T014's bed
-  (Project t036l) is deleted. Backups: spec 037's binary and the store in
-  `~/old-serendip-2026-12-13-t036/`, earlier ones in
-  `~/old-serendip-2026-12-12/`. T014's scripts and the new CLI are in
-  `~/t036` (`cli.sh` runs it as `t030-verifier`; no test value is left).
-  The agent channel is on (`t037-agent.conf`, `192.168.1.22:8089`), the
-  L480 is the primary Node (`01a268fb-47d7-…`), Traefik is removed. The
-  drop-in `t030-keys.conf` loads `~/t030/service-keys.env`
-  (`t030-verifier`, Owner at `/`; `t030-reader`, Reader on t029); it
-  can go once nothing needs the
-  keys (the user runs it: `sudo`). A run by hand needs a new key actor
-  name (`EverAssigned`). It runs `main`'s console fixes only after a
-  rebuild from `main`.
+- **L480 state (2026-12-26, reinstalled from scratch for spec 034's
+  criterion 1):** a fresh install by `install.sh` of
+  `preview-20261226-7cb8224` (built from spec-034 at `7cb8224` with
+  `--base-url http://127.0.0.1:18099`; the assets in `~/t034/dist`), set up
+  through the wizard: default providers, the packages
+  `openchoreo-observability-plane`, `openchoreo-tracing`,
+  `openchoreo-workflow-plane`, `secretfiles`; HTTPS on
+  `192-168-1-22.sslip.io` (the LAN address) with the internal CA (root
+  SHA-256 `80746411…3772e9ff`, trusted in the desktop's user store);
+  administrator `admin` (password in the Secret
+  `serendip-identity/serendip-identity-admin` and in
+  `D:\t034\t019\work-install\admin-password.txt`); currency set, no backup,
+  no Projects, no agent channel. The old install (adopted, spec 033's
+  release then spec 034's builds, the demo apps, t029, the service keys,
+  `lab.serendipinfra.com` on Let's Encrypt) is gone: its `~/.serendip`
+  (store, OpenBao's keys, binaries) and units are in
+  `~/old-serendip-2026-12-26-t034-reinstall`, its agent's state in
+  `/root/t034-agent-backup-reinstall`; older backups stay in
+  `~/old-serendip-*`. The `lab` and `*.lab` records still name the
+  Tailscale address. `~/.kube/config` is a copy of serendipd's
+  (`/var/lib/serendip/kubeconfig`); K3s's `kubectl` needs `KUBECONFIG` set.
 - **Kind state:** the currency is EUR, with no expenses or budgets.
+- **Drive D: is 93% full** (3.7 GB free on 2026-12-25; a full `go test`
+  filled it and failed). `D:\t033\gocache` holds 8.2 GB of build cache.
+  Run tests with Go's default cache on C: (unset `GOCACHE`/`GOTMPDIR`; C:
+  had 64 GB free).
 - **Drive D: went RAW on 2026-12-05** (fsync and in-page I/O errors),
   and came back after a restart. If it happens again, stop writing to D:
   at once and copy work to C:. Consider checking the drive's health.
@@ -147,7 +206,9 @@ The L480 has the startup sweep since T018.
 
 **Planned order** (the user, 2026-11-24/28): 031 small-3
 (#72), 036 Workload identity (#382), 032 Storage (#73), 038 Serendip's own
-backup (#576), **033 Setup wizard (#74)**, 034 HTTPS (#75), 035 Hardening and console gaps (#76).
+backup (#576), **033 Setup wizard (#74)**, 034 HTTPS (#75), 035 Hardening and console gaps (#76),
+then **039 Pre-GA tightening (#643)** (the user, 2026-12-24: a separate spec
+after 035; its list is `docs/hardening-backlog.md`).
 Spec 036 runs after 031 but keeps the next free number, so the other
 epics keep theirs.
 
@@ -215,24 +276,22 @@ auth login`).
   User `serendip`, key login from the desktop's `~/.ssh/id_ed25519`. Lid
   and sleep disabled, 4 GB swap. `sudo` needs the user's password, so
   **the user runs every root step**.
-- **K3s** v1.36.4+k3s1 with Cilium 1.20.5 (`serendip-agent bootstrap --cni
-  cilium`). Secrets encryption is on. Kubeconfig: `~/.kube/config`.
-- **`serendipd`:** the systemd service `serendipd.service`, running as
-  `serendip`, with its state in `~/.serendip/`. The binary
-  `~/.serendip/bin/serendipd`. It listens
-  on 127.0.0.1:8088. Logs: `journalctl -u serendipd`. See "L480 state"
-  above for the build it runs and the backups.
-  - The AI connection is **disabled**, because its endpoint was a desktop
-    tunnel. The desktop's llama-server, proxy and tunnels are stopped.
-    The CUDA build and the model are kept in `D:\t029`.
-- **On it:** the observability package; `demo` / `development` / `web`
-  / nginx (IDs in `~/.serendip-l480/ids.txt` on the desktop); the seeded
-  t029 Project.
-- **From the desktop:** `ssh -N -L 8088:localhost:8088 -L
-  30080:localhost:30080 serendip@serendip-l480`, then http://localhost:8088
-  (sign in as `admin`; the password is in the Secret
-  `serendip-identity/serendip-identity-admin`, read on the node). The kind
-  `serendip-t018` must be stopped first, because it holds port 30080.
+- **K3s** v1.36.4+k3s1 with Cilium 1.20.5, installed by `install.sh`
+  (`serendip-agent bootstrap --cni cilium`) on 2026-12-26. Kubeconfig:
+  `KUBECONFIG=~/.kube/config` (a copy of serendipd's).
+- **`serendipd`:** install.sh's layout since 2026-12-26: the service
+  `serendipd.service` as `serendip`, the binaries in `/usr/local/bin`, the
+  store and OpenBao's keys in `/var/lib/serendip`, settings in
+  `/etc/serendip/serendipd.env`. The plain console on 127.0.0.1:8088, the
+  TLS one on `:8443` behind the gateway's passthrough. Logs: `journalctl
+  -u serendipd`. See "L480 state" above.
+- **On it:** nothing but the platform and the four packages (no Projects
+  or apps; the AI connection isn't set up).
+- **From the desktop:** **https://192-168-1-22.sslip.io/** at home (the
+  desktop trusts its CA), sign in as `admin`. Elsewhere, over Tailscale:
+  `ssh -N -L 8088:127.0.0.1:8088 serendip@serendip-l480`, then
+  http://localhost:8088 (the desktop's dev `serendipd` holds 8088 when it
+  runs).
 - **Measured costs:** RP-089 and the footprint doc
   (`profiles/edge-1/bench/results/2026-11-29-l480-packages/`).
 - **Anytime (the user):** a better Ethernet cable, optionally a second
@@ -259,8 +318,8 @@ auth login`).
 - **The user does these** (the permission classifier refuses them):
   starting Docker Desktop, editing `.claude/settings*.json`, and
   `dev-up.ps1 -Restart` (the user types `!` first, with no space).
-- **Disk:** C: runs full. If `go test` fails for space, set `GOTMPDIR`
-  and `GOCACHE` under `D:\gotmp`.
+- **Disk:** D: is nearly full now (see above); C: has room. Use Go's
+  default cache on C:.
 
 ## GitHub
 

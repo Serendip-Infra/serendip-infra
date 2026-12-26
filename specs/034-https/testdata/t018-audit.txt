@@ -1,0 +1,753 @@
+# ---- audit rows for the setting and the upload since T018 began (2026-12-26 03:03:43)
+[
+ {
+  "at": "2026-12-25T17:29:07.573507000Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T17:28:53.3234982Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayRe"
+ },
+ {
+  "at": "2026-12-25T17:29:25.484861100Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T17:29:25.3911872Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T18:52:06.989977900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T18:52:06.9262603Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"stat"
+ },
+ {
+  "at": "2026-12-25T18:52:21.171227900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T18:52:06.9262603Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayRe"
+ },
+ {
+  "at": "2026-12-25T18:52:39.092552300Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T18:52:39.0105535Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:13:09.118143700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T18:52:39.0105535Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:28:06.944374100Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T18:52:39.0105535Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:31:07.053532700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T18:52:39.0105535Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:33:07.050798700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T18:52:39.0105535Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:35:09.092349300Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T18:52:39.0105535Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:37:07.054006700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T18:52:39.0105535Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:37:37.050629900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T18:52:39.0105535Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:38:19.698807900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T19:38:19.6581837Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"stat"
+ },
+ {
+  "at": "2026-12-25T19:38:33.889589100Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T19:38:19.6581837Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayRe"
+ },
+ {
+  "at": "2026-12-25T19:38:51.820942500Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:38:51.7346037Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:44:19.963568600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T19:44:19.9094764Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"stat"
+ },
+ {
+  "at": "2026-12-25T19:44:34.139570700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T19:44:19.9094764Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayRe"
+ },
+ {
+  "at": "2026-12-25T19:44:50.017583000Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:44:49.9120845Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T16:39:53.174168Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gatew"
+ },
+ {
+  "at": "2026-12-25T19:46:03.366377300Z",
+  "actor": "person:admin",
+  "interface": "cli (declared)",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"acme\",\"acme\":{\"directory\":\"https://pebble:14000/dir\",\"email\":\"t018@t034.test\",\"dns\":{\"provider\":\"rfc2136\",\"credentialsSecret\":\"serendip-acme-dns\",\"settings\":{\"nameserver\":\"10.96.201.39:53\",\"tsigAlgorithm\":\"HMACSHA256\",\"tsigKeyName\":\"t034-key\"}}}},\"generation\":22,\"credentials\":{\"tsigSecret\":\"\\u003cset\\u003e\"}}"
+ },
+ {
+  "at": "2026-12-25T19:46:03.508834300Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at its latest change yet; serendip-console: cert-manager hasn't looked at its latest change yet\",\"lastTransitionTime\":\"2026-12-25T19:46:03.3669899Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at its latest change yet; serendip-console: cert-manager hasn't looked at its latest change yet\",\"lastTransitionTime\":\"2026-12-25T19:46:03.3669899Z\"},{\"type\":\"ConsoleListening\",\"status\""
+ },
+ {
+  "at": "2026-12-25T19:46:05.550665300Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"; serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"\",\"lastTransitionTime\":\"2026-12-25T19:46:03.3669899Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"; serend"
+ },
+ {
+  "at": "2026-12-25T19:47:20.077992000Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"\",\"lastTransitionTime\":\"2026-12-25T19:46:03.3669899Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-internal-ca\\\"\",\"lastTransitionTime\":\"2026-12-25T19:46:03.3669899Z\"},{\"type\":\"ConsoleListening\",\"status\":\"Unknown\",\"reason\":\"Waiting\",\"message\":\"w"
+ },
+ {
+  "at": "2026-12-25T19:48:20.074285600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T19:49:49.972755900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T19:50:50.062426500Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:01:49.984070500Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:02:50.000542200Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:07:03.570676900Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"acme\",\"acme\":{\"directory\":\"https://pebble:14000/dir\",\"email\":\"t018@t034.test\",\"dns\":{\"provider\":\"rfc2136\",\"credentialsSecret\":\"serendip-acme-dns\",\"settings\":{\"nameserver\":\"10.96.201.39:53\",\"tsigAlgorithm\":\"HMACSHA256\",\"tsigKeyName\":\"t034-key\"}}}},\"generation\":23,\"credentials\":{\"tsigSecret\":\"\\u003cset\\u003e\"}}"
+ },
+ {
+  "at": "2026-12-25T20:07:03.686192400Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:07:20.058451900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:23:05.052676900Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"acme\",\"acme\":{\"directory\":\"https://pebble:14000/dir\",\"email\":\"t018@t034.test\",\"dns\":{\"provider\":\"rfc2136\",\"credentialsSecret\":\"serendip-acme-dns\",\"settings\":{\"nameserver\":\"10.96.201.39:53\",\"tsigAlgorithm\":\"HMACSHA256\",\"tsigKeyName\":\"t034-key\"}}}},\"generation\":24,\"credentials\":{\"tsigSecret\":\"\\u003cset\\u003e\"}}"
+ },
+ {
+  "at": "2026-12-25T20:23:05.156680600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:23:20.016506600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:23:43.434900100Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"acme\",\"acme\":{\"directory\":\"https://pebble:14000/dir\",\"email\":\"t018@t034.test\",\"dns\":{\"provider\":\"rfc2136\",\"credentialsSecret\":\"serendip-acme-dns\",\"settings\":{\"nameserver\":\"10.96.201.39:53\",\"tsigAlgorithm\":\"HMACSHA256\",\"tsigKeyName\":\"t034-key\"}}}},\"generation\":25,\"credentials\":{\"tsigSecret\":\"\\u003cset\\u003e\"}}"
+ },
+ {
+  "at": "2026-12-25T20:23:43.530837400Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:39:05.984079100Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"acme\",\"acme\":{\"directory\":\"https://pebble:14000/dir\",\"email\":\"t018@t034.test\",\"dns\":{\"provider\":\"rfc2136\",\"credentialsSecret\":\"serendip-acme-dns\",\"settings\":{\"nameserver\":\"10.96.201.39:53\",\"tsigAlgorithm\":\"HMACSHA256\",\"tsigKeyName\":\"t034-key\"}}}},\"generation\":26,\"credentials\":{\"tsigSecret\":\"\\u003cset\\u003e\"}}"
+ },
+ {
+  "at": "2026-12-25T20:39:06.083111300Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:39:20.016413800Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:40:20.054661900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:41:20.008196100Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T20:41:42.970622100Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"acme\",\"acme\":{\"directory\":\"https://pebble:14000/dir\",\"email\":\"t018@t034.test\",\"dns\":{\"provider\":\"rfc2136\",\"credentialsSecret\":\"serendip-acme-dns\",\"settings\":{\"nameserver\":\"10.96.201.39:53\",\"tsigAlgorithm\":\"HMACSHA256\",\"tsigKeyName\":\"t034-key\"}}}},\"generation\":27,\"credentials\":{\"tsigSecret\":\"\\u003cset\\u003e\"}}"
+ },
+ {
+  "at": "2026-12-25T20:41:43.089498700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:01:50.037788900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:02:42.967854700Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"acme\",\"acme\":{\"directory\":\"https://pebble:14000/dir\",\"email\":\"t018@t034.test\",\"dns\":{\"provider\":\"rfc2136\",\"credentialsSecret\":\"serendip-acme-dns\",\"settings\":{\"nameserver\":\"10.96.201.39:53\",\"tsigAlgorithm\":\"HMACSHA256\",\"tsigKeyName\":\"t034-key\"}}}},\"generation\":28,\"credentials\":{\"tsigSecret\":\"\\u003cset\\u003e\"}}"
+ },
+ {
+  "at": "2026-12-25T21:02:43.080327600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:14:49.925686500Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:16:11.530631900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T21:16:11.4754941Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"st"
+ },
+ {
+  "at": "2026-12-25T21:16:25.716448600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T21:16:11.4754941Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"Gateway"
+ },
+ {
+  "at": "2026-12-25T21:16:43.633762200Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:16:43.5391645Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T19:48:19.9759077Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:17:09.730861100Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"internalCA\"},\"generation\":29}"
+ },
+ {
+  "at": "2026-12-25T21:17:09.781818500Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at its latest change yet; serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-acme\\\"\",\"lastTransitionTime\":\"2026-12-25T21:17:09.7324187Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at its latest change yet; serendip-console: Issuing certificate as Secret was previously issued by \\\"Issuer.cert-manager.io/serendip-acme\\\"\","
+ },
+ {
+  "at": "2026-12-25T21:17:11.720272500Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:18:51.438262100Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"imported\":{\"secretName\":\"serendip-imported\",\"sha256\":\"d579b6a811240d54f85681dd36936d65fd6f05b4887c890eac1ecb8385c04d31\",\"names\":[\"other.test\",\"*.other.test\"],\"issuer\":\"CN=T018 test CA\",\"notBefore\":\"2026-12-25T21:18:50Z\",\"notAfter\":\"2027-02-23T21:18:50Z\",\"importedBy\":\"person:admin\",\"importedAt\":\"2026-12-25T21:18:51.4185327Z\"}}"
+ },
+ {
+  "at": "2026-12-25T21:18:51.498074700Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"imported\":{\"secretName\":\"serendip-imported\",\"sha256\":\"6f2745ca6d7019d5071b060d0a00b636569f7713c2de6fc8474124a6e0bf9d2a\",\"names\":[\"*.t034.test\"],\"issuer\":\"CN=T018 test CA\",\"notBefore\":\"2026-12-25T21:18:50Z\",\"notAfter\":\"2027-02-23T21:18:50Z\",\"importedBy\":\"person:admin\",\"importedAt\":\"2026-12-25T21:18:51.4842774Z\"}}"
+ },
+ {
+  "at": "2026-12-25T21:18:51.545082400Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:18:51.665227800Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:18:51.732871300Z",
+  "actor": "agent:serendip-mcp/01900000-0000-7000-8000-000000000030",
+  "interface": "mcp (declared)",
+  "kind": "PlatformHTTPS",
+  "after": "{\"imported\":{\"secretName\":\"serendip-imported\",\"sha256\":\"60054c1f47531dfc09532daa82a4f11e4bf8e9fc7c4faac9de856abb298dc26d\",\"names\":[\"t034.test\",\"*.t034.test\"],\"issuer\":\"CN=T018 test CA\",\"notBefore\":\"2026-12-25T21:18:50Z\",\"notAfter\":\"2027-01-04T21:18:50Z\",\"importedBy\":\"agent:serendip-mcp/01900000-0000-7000-8000-000000000030\",\"importedAt\":\"2026-12-25T21:18:51.7128246Z\"}}"
+ },
+ {
+  "at": "2026-12-25T21:18:51.874000700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:19:36.451596600Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"imported\":{\"secretName\":\"serendip-imported\",\"sha256\":\"e4fc626a45a6defe9488a4f4593fb34ffba72ea92042f1390731215788228494\",\"names\":[\"other.test\",\"*.other.test\"],\"issuer\":\"CN=T018 test CA\",\"notBefore\":\"2026-12-25T21:19:35Z\",\"notAfter\":\"2027-02-23T21:19:35Z\",\"importedBy\":\"person:admin\",\"importedAt\":\"2026-12-25T21:19:36.4434139Z\"}}"
+ },
+ {
+  "at": "2026-12-25T21:19:36.545732900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:19:36.840520000Z",
+  "actor": "agent:serendip-mcp/01900000-0000-7000-8000-000000000030",
+  "interface": "mcp (declared)",
+  "kind": "PlatformHTTPS",
+  "after": "{\"imported\":{\"secretName\":\"serendip-imported\",\"sha256\":\"41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca\",\"names\":[\"t034.test\",\"*.t034.test\"],\"issuer\":\"CN=T018 test CA\",\"notBefore\":\"2026-12-25T21:19:35Z\",\"notAfter\":\"2027-01-04T21:19:35Z\",\"importedBy\":\"agent:serendip-mcp/01900000-0000-7000-8000-000000000030\",\"importedAt\":\"2026-12-25T21:19:36.8272786Z\"}}"
+ },
+ {
+  "at": "2026-12-25T21:19:36.945233200Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:20:08.959167800Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"imported\"},\"generation\":35}"
+ },
+ {
+  "at": "2026-12-25T21:20:09.046890600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway hasn't reported Programmed for its current shape yet\",\"lastTransitionTime\":\"2026-12-25T21:20:08.9613065Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the uploaded certificate is served for t034.test and *.t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"GatewayReady\",\"s"
+ },
+ {
+  "at": "2026-12-25T21:20:11.157010000Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:20:11.0487666Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the uploaded certificate is served for t034.test and *.t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:17:11.6002433Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\""
+ },
+ {
+  "at": "2026-12-25T21:21:11.604287700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-imported: the served key pair (sha256 e2592403628e7381) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again\",\"lastTransitionTime\":\"2026-12-25T21:21:11.5854347Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"CertificateNotReady\",\"message\":\"serendip-imported: the served key pair (sha256 e2592403628e7381) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again\",\"lastTransitionTime\":\"2026-12-25T21:21:11.5854347Z\"},{\"type\":\""
+ },
+ {
+  "at": "2026-12-25T21:21:13.619547300Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-imported: the served key pair (sha256 e4fc626a45a6defe) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again\",\"lastTransitionTime\":\"2026-12-25T21:21:11.5854347Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"CertificateNotReady\",\"message\":\"serendip-imported: the served key pair (sha256 e4fc626a45a6defe) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again\",\"lastTransitionTime\":\"2026-12-25T21:21:11.5854347Z\"},{\"type\":\""
+ },
+ {
+  "at": "2026-12-25T21:24:06.006977500Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"imported\":{\"secretName\":\"serendip-imported\",\"sha256\":\"41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca\",\"names\":[\"t034.test\",\"*.t034.test\"],\"issuer\":\"CN=T018 test CA\",\"notBefore\":\"2026-12-25T21:19:35Z\",\"notAfter\":\"2027-01-04T21:19:35Z\",\"importedBy\":\"person:admin\",\"importedAt\":\"2026-12-25T21:24:05.9936624Z\"}}"
+ },
+ {
+  "at": "2026-12-25T21:24:06.106167800Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:24:06.0080401Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the uploaded certificate is served for t034.test and *.t034.test\",\"lastTransitionTime\":\"2026-12-25T21:24:06.0080401Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:24:06.0080401Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\""
+ },
+ {
+  "at": "2026-12-25T21:24:11.622306400Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-imported: the served key pair (sha256 e2592403628e7381) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again\",\"lastTransitionTime\":\"2026-12-25T21:24:11.591814Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"CertificateNotReady\",\"message\":\"serendip-imported: the served key pair (sha256 e2592403628e7381) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again\",\"lastTransitionTime\":\"2026-12-25T21:24:11.591814Z\"},{\"type\":\"Co"
+ },
+ {
+  "at": "2026-12-25T21:25:11.543398200Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-imported: the served key pair (sha256 e4fc626a45a6defe) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again\",\"lastTransitionTime\":\"2026-12-25T21:24:11.591814Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"CertificateNotReady\",\"message\":\"serendip-imported: the served key pair (sha256 e4fc626a45a6defe) isn't the uploaded certificate on record (sha256 41325861fc09e073): upload it again\",\"lastTransitionTime\":\"2026-12-25T21:24:11.591814Z\"},{\"type\":\"Co"
+ },
+ {
+  "at": "2026-12-25T21:25:38.838287600Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"internalCA\"},\"generation\":37}"
+ },
+ {
+  "at": "2026-12-25T21:25:38.892516600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: Issuing certificate as Secret does not exist; serendip-console: cert-manager hasn't looked at it yet\",\"lastTransitionTime\":\"2026-12-25T21:24:11.591814Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: Issuing certificate as Secret does not exist; serendip-console: cert-manager hasn't looked at it yet\",\"lastTransitionTime\":\"2026-12-25T21:24:11.591814Z\"},{\"type\":\"ConsoleListening\",\"status\":\"Unknown\",\"reason\":\"Waiting\",\"message\":\"waits"
+ },
+ {
+  "at": "2026-12-25T21:25:40.974932000Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway hasn't reported Programmed for its current shape yet\",\"lastTransitionTime\":\"2026-12-25T21:24:11.591814Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:25:40.8938892Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:25:40.8938892Z\"},{\"type\":\"GatewayReady\",\"status\":\""
+ },
+ {
+  "at": "2026-12-25T21:25:41.721081200Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:25:41.615204Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:25:40.8938892Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:25:40.8938892Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gate"
+ },
+ {
+  "at": "2026-12-25T21:25:49.118579400Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"imported\":null}"
+ },
+ {
+  "at": "2026-12-25T21:25:49.160865000Z",
+  "actor": "t018-reader",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": ""
+ },
+ {
+  "at": "2026-12-25T21:25:49.164059400Z",
+  "actor": "t018-reader",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": ""
+ },
+ {
+  "at": "2026-12-25T21:25:49.167275500Z",
+  "actor": "t018-reader",
+  "interface": "http",
+  "kind": "ImportedCertificate",
+  "after": ""
+ },
+ {
+  "at": "2026-12-25T21:25:49.171224800Z",
+  "actor": "t018-reader",
+  "interface": "http",
+  "kind": "ImportedCertificate",
+  "after": ""
+ },
+ {
+  "at": "2026-12-25T21:25:49.245576900Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:25:41.615204Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:25:40.8938892Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:25:40.8938892Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gate"
+ },
+ {
+  "at": "2026-12-25T21:26:14.639676500Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"addressName\",\"domain\":\"192-168-56-1.sslip.io\",\"certificateSource\":\"internalCA\"},\"generation\":39}"
+ },
+ {
+  "at": "2026-12-25T21:26:14.682514700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: Fields on existing CertificateRequest resource not up to date: [spec.dnsNames]; serendip-console: cert-manager hasn't looked at its latest change yet\",\"lastTransitionTime\":\"2026-12-25T21:26:14.6412409Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: Fields on existing CertificateRequest resource not up to date: [spec.dnsNames]; serendip-console: cert-manager hasn't looked at its latest change yet\",\"lastTransitionTime\":\"2026-12-25T2"
+ },
+ {
+  "at": "2026-12-25T21:26:16.766768400Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway hasn't reported Programmed for its current shape yet\",\"lastTransitionTime\":\"2026-12-25T21:26:14.6412409Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-168-56-1.sslip.io and *.192-168-56-1.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:16.6846117Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for 192-168-56-1.sslip.io\",\"lastTransitionTime\":\"2026-12-25T21:26:16.6846117"
+ },
+ {
+  "at": "2026-12-25T21:26:20.851774500Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform hasn't taken the DataPlane's change yet\",\"lastTransitionTime\":\"2026-12-25T21:26:14.6412409Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-168-56-1.sslip.io and *.192-168-56-1.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:16.6846117Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for 192-168-56-1.sslip.io\",\"lastTransitionTime\":\"2026-12-25T21:26:16.6846117Z\"}"
+ },
+ {
+  "at": "2026-12-25T21:26:28.935251200Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"IdentityReady\",\"message\":\"moving sign-in to https://identity.192-168-56-1.sslip.io\",\"lastTransitionTime\":\"2026-12-25T21:26:14.6412409Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-168-56-1.sslip.io and *.192-168-56-1.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:16.6846117Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for 192-168-56-1.sslip.io\",\"lastTransitionTime\":\"2026-12-25T21:26:16.6846117Z\"},{\"t"
+ },
+ {
+  "at": "2026-12-25T21:26:37.037835500Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://192-168-56-1.sslip.io/ is served\",\"lastTransitionTime\":\"2026-12-25T21:26:36.9371749Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for 192-168-56-1.sslip.io and *.192-168-56-1.sslip.io are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:16.6846117Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for 192-168-56-1.sslip.io\",\"lastTransitionTime\":\"2026-12-25T21:26:16.6846117Z\"},{\"type\":\"GatewayReady\",\"stat"
+ },
+ {
+  "at": "2026-12-25T21:26:43.848089600Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"internalCA\"},\"generation\":40}"
+ },
+ {
+  "at": "2026-12-25T21:26:43.891804300Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: Fields on existing CertificateRequest resource not up to date: [spec.dnsNames]; serendip-console: cert-manager hasn't looked at its latest change yet\",\"lastTransitionTime\":\"2026-12-25T21:26:43.8491376Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: Fields on existing CertificateRequest resource not up to date: [spec.dnsNames]; serendip-console: cert-manager hasn't looked at its latest change yet\",\"lastTransitionTime\":\"2026-12-25T2"
+ },
+ {
+  "at": "2026-12-25T21:26:45.959843400Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway hasn't reported Programmed for its current shape yet\",\"lastTransitionTime\":\"2026-12-25T21:26:43.8491376Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"GatewayReady\",\"status\":"
+ },
+ {
+  "at": "2026-12-25T21:26:50.067015500Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform hasn't taken the DataPlane's change yet\",\"lastTransitionTime\":\"2026-12-25T21:26:43.8491376Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"GatewayReady\",\"status\":\"Tr"
+ },
+ {
+  "at": "2026-12-25T21:26:58.144257700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"IdentityReady\",\"message\":\"moving sign-in to https://identity.t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:43.8491376Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Ap"
+ },
+ {
+  "at": "2026-12-25T21:27:06.255451600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:27:06.1506212Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:32:11.567538400Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T21:32:11.5170633Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"GatewayReady\",\"st"
+ },
+ {
+  "at": "2026-12-25T21:32:25.741372700Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"AppsReady\",\"message\":\"the application platform capability isn't ready: still being set up, or unavailable\",\"lastTransitionTime\":\"2026-12-25T21:32:11.5170633Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"Gateway"
+ },
+ {
+  "at": "2026-12-25T21:32:43.681494600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:32:43.5919999Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:32:59.794781700Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"imported\":{\"secretName\":\"serendip-imported\",\"sha256\":\"41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca\",\"names\":[\"t034.test\",\"*.t034.test\"],\"issuer\":\"CN=T018 test CA\",\"notBefore\":\"2026-12-25T21:19:35Z\",\"notAfter\":\"2027-01-04T21:19:35Z\",\"importedBy\":\"person:admin\",\"importedAt\":\"2026-12-25T21:32:59.7712938Z\"}}"
+ },
+ {
+  "at": "2026-12-25T21:32:59.897473600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:32:43.5919999Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:33:12.322636100Z",
+  "actor": "person:admin",
+  "interface": "console",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"imported\"},\"generation\":42}"
+ },
+ {
+  "at": "2026-12-25T21:33:12.401382800Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway hasn't reported Programmed for its current shape yet\",\"lastTransitionTime\":\"2026-12-25T21:33:12.324255Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the uploaded certificate is served for t034.test and *.t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"GatewayReady\",\"st"
+ },
+ {
+  "at": "2026-12-25T21:33:14.524327600Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:33:14.4030459Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the uploaded certificate is served for t034.test and *.t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:26:45.8929893Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\""
+ },
+ {
+  "at": "2026-12-25T21:33:33.413416700Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"spec\":{\"domainSource\":\"ownDomain\",\"domain\":\"t034.test\",\"certificateSource\":\"internalCA\"},\"generation\":43}"
+ },
+ {
+  "at": "2026-12-25T21:33:33.467797300Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"CertificatesReady\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at it yet; serendip-console: cert-manager hasn't looked at it yet\",\"lastTransitionTime\":\"2026-12-25T21:33:33.4149949Z\"},{\"type\":\"CertificatesReady\",\"status\":\"False\",\"reason\":\"Issuing\",\"message\":\"serendip-wildcard: cert-manager hasn't looked at it yet; serendip-console: cert-manager hasn't looked at it yet\",\"lastTransitionTime\":\"2026-12-25T21:33:33.4149949Z\"},{\"type\":\"ConsoleListening\",\"status\":\"Unknown\",\"reason\":\"Waiting\",\"message\":\"waits for Certifica"
+ },
+ {
+  "at": "2026-12-25T21:33:35.554083800Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"False\",\"reason\":\"GatewayReady\",\"message\":\"the gateway hasn't reported Programmed for its current shape yet\",\"lastTransitionTime\":\"2026-12-25T21:33:33.4149949Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:33:35.4694231Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:33:35.4694231Z\"},{\"type\":\"GatewayReady\",\"status\":"
+ },
+ {
+  "at": "2026-12-25T21:33:39.672368000Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:33:39.5565675Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:33:35.4694231Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:33:35.4694231Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ },
+ {
+  "at": "2026-12-25T21:33:42.547521700Z",
+  "actor": "person:admin",
+  "interface": "http",
+  "kind": "PlatformHTTPS",
+  "after": "{\"imported\":null}"
+ },
+ {
+  "at": "2026-12-25T21:33:42.670423300Z",
+  "actor": "system:reconciler",
+  "interface": "reconcile",
+  "kind": "PlatformHTTPS",
+  "after": "{\"status\":{\"conditions\":[{\"type\":\"Ready\",\"status\":\"True\",\"reason\":\"Ready\",\"message\":\"https://t034.test/ is served\",\"lastTransitionTime\":\"2026-12-25T21:33:39.5565675Z\"},{\"type\":\"CertificatesReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the certificates for t034.test and *.t034.test are issued\",\"lastTransitionTime\":\"2026-12-25T21:33:35.4694231Z\"},{\"type\":\"ConsoleListening\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the console listens over TLS for t034.test\",\"lastTransitionTime\":\"2026-12-25T21:33:35.4694231Z\"},{\"type\":\"GatewayReady\",\"status\":\"True\",\"reason\":\"Applied\",\"message\":\"the gat"
+ }
+]
+

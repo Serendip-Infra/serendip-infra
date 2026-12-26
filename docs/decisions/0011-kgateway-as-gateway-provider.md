@@ -90,7 +90,9 @@ sources.
      (via `extraPortMappings`) and on K3s.
    - Serving on 80/443 by disabling Traefik is a deliberate later step,
      with its own migration story. (Spec 037 disabled Traefik, for other
-     reasons; serving on 80/443 is still spec 034's. See "Amendment".)
+     reasons; serving on 80/443 is still spec 034's. See "Amendment".
+     Done in spec 034, ADR 0034: with HTTPS on, the Service becomes a
+     LoadBalancer on 80 and 443; with it off, it stays this NodePort.)
 
 ## Consequences
 
@@ -167,7 +169,7 @@ capability's NodePort) and costs memory on every primary
 
 **Unchanged:** the Gateway stays a NodePort (30080). ServiceLB stays
 enabled for other LoadBalancer Services. Serving on 80/443 is spec 034's
-(HTTPS). Serendip doesn't install or manage Traefik; someone who wants
+(HTTPS; done, ADR 0034 and `gateway.md`, "HTTPS"). Serendip doesn't install or manage Traefik; someone who wants
 it back re-enables it by hand, outside Serendip's support
 (`operations.md`). Checked live in spec 037's T001 on K3s v1.36.4: the
 uninstall kept the 8 Gateway API CRDs and the GatewayClass, Gateway and

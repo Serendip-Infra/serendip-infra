@@ -39,3 +39,6 @@ Thumbs.db
 
 # Preview release builds (scripts/release-preview.sh)
 /dist/
+
+# Python bytecode from the spikes' scripts
+__pycache__/

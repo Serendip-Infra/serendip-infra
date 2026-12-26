@@ -1,0 +1,86 @@
+Skip to content
+Serendip
+Overview
+Projects
+Applications
+Secrets
+Volumes
+Incidents
+Approvals
+Costs
+Platform
+Nodes
+Packages
+Settings
+Signed in as admin
+Sign out
+No alerts firing
+
+Single node. Nothing protects this install from a node failure.
+
+Settings
+Notifications
+AI
+Secrets
+Domain and certificates
+Domain and certificates
+Serving
+Console
+https://t034.test/
+Sign-in and apps
+https://identity.t034.test/, https://<app>.t034.test/
+Domain
+Your own domain
+Certificates
+A certificate you upload
+Changed
+now by person:admin
+Steps
+Step	State	Detail
+Certificates	
+Ready	the uploaded certificate is served for t034.test and *.t034.test
+The console over TLS	
+Ready	the console listens over TLS for t034.test
+The gateway	
+Ready	the gateway serves https on 443 and redirects 80
+Apps	
+Ready	apps are served over https under t034.test
+Sign-in	
+Ready	sign-in is at https://identity.t034.test
+Every condition
+Change
+Change the domain or certificates
+
+Make these records at your DNS provider (any one of the addresses will do; for a machine reached over Tailscale, its Tailscale address):
+
+Name	Type	Value
+t034.test	A	192.0.2.10, 192.0.2.11, 192.0.2.12, 192.0.2.13
+t034.test	AAAA	2001:db8::1
+*.t034.test	A	192.0.2.10, 192.0.2.11, 192.0.2.12, 192.0.2.13
+*.t034.test	AAAA	2001:db8::1
+Certificates
+
+What the platform serves, as last observed: renewed automatically, except an uploaded one.
+
+Certificate	For	From	Valid until	Renews	State
+serendip-imported	t034.test, *.t034.test	A certificate you upload CN=T018 test CA	1/5/2027 (in 10 days)	Not renewed: upload a new one	
+Expiring ends 2027-01-04T21:19:35Z, and Serendip doesn't renew an uploaded certificate: upload a new one
+serendip-imported: conditions and fingerprint
+Same request through the API
+Uploaded certificate
+Replace it
+Remove it
+It's the certificates' source: choose another source first.
+Names
+t034.test, *.t034.test
+Issuer
+CN=T018 test CA
+Valid until
+1/5/2027 (in 10 days)
+SHA-256
+41325861fc09e0730ebdf6df74eea5cd841b5d35971a10ecdf179646da3247ca
+Uploaded
+now by person:admin
+In use
+Yes: it serves the domain
+Same request through the API

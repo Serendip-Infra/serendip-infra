@@ -43,6 +43,24 @@ func setSecurityHeaders(h http.Header) {
 	h.Set("X-Frame-Options", "DENY")
 }
 
+// HSTS is the Strict-Transport-Security every answer over the console's
+// TLS listener carries (spec 034 plan decisions 7 and 11): a year, without
+// includeSubDomains (apps under the domain are theirs) or preload. The
+// gateway can't add it, since it passes the console's TLS through
+// unopened.
+const HSTS = "max-age=31536000"
+
+// hstsOverTLS sets HSTS on every answer to a request that came over TLS:
+// the console's TLS listener serves the same handler as the plain one.
+func hstsOverTLS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if overTLS(r) {
+			w.Header().Set("Strict-Transport-Security", HSTS)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // apiHardening wraps the /v1 subtree: no caching of any response, and
 // request bodies capped at MaxBodyBytes.
 func apiHardening(next http.Handler) http.Handler {
@@ -67,6 +85,28 @@ func writeTooLarge(w http.ResponseWriter, r *http.Request) {
 // response (413 for an oversized body, 400 otherwise) and returns false.
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 	return decoded(w, r, json.NewDecoder(r.Body).Decode(v))
+}
+
+// decodeStrict is decodeBody refusing what the body type doesn't hold: a
+// field it doesn't have (a misspelt one, or one the server sets, such as a
+// credentials Secret's name) and anything after the JSON value are a 400,
+// never dropped.
+func decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if !decoded(w, r, dec.Decode(v)) {
+		return false
+	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			writeTooLarge(w, r)
+			return false
+		}
+		WriteProblem(w, http.StatusBadRequest, "malformed request body", "unexpected data after the JSON body", audit.RequestIDFrom(r.Context()))
+		return false
+	}
+	return true
 }
 
 // decodeResourceBody is decodeBody for a resource document. Its metadata
