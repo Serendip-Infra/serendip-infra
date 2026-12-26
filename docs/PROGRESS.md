@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-26 (spec 034: T001–T018 done; T019 next)
+Last updated: 2026-12-26 (spec 034: T001–T018 done; T019 run on the L480, criterion 1 left)
 
 ## Current phase
 
@@ -118,10 +118,35 @@ findings fixed: the 409 for a Secret Serendip didn't store
 (`ErrForeignMaterial`, naming it), a certificate's issuer, the change's
 `clientUpdates`, the CLI's `\u003c` escapes, the console audited as
 `console`, a UI test that raced. RP-330, RP-331.
-**Next: T019** (the L480, `lab.serendipinfra.com`: criteria 1, 2 on Let's
-Encrypt staging then production, 5, 10, 17, 18; the user's DNS records and
-token). T011's "Done as" has notes for T019. Then T020 (Google Cloud: 9,
-17), T021 (docs), T022 (reviews, close).
+**T019 in progress** (the L480, `lab.serendipinfra.com`; checkpoint
+`25f24fb`, evidence `testdata/t019-*`, `t019-live.py` by stage,
+`verification.md` written for it). **PASS:** 2 (Let's Encrypt staging
+through the person's console change, then production through the API, the
+stored token kept), 5, 10 (the agent moved to TLS, plain HTTP closed), 17's
+address-name half, 18 (HTTPS on about +11.6 MiB, RP-335; off +0.95 MiB).
+**Three findings fixed and verified live:** `4c4a1ff` (the gateway takes
+connections on the addresses `D`'s records name, through `externalIPs`;
+Cilium without KPR serves no hostPort; RP-332, replace before K3s 1.40),
+`0dabcd3` (the ACME Issuer named after its directory, so staging→production
+reissues; RP-333) and `2e8fff9` (the check's records leave out the pod
+network's and public addresses; RP-334). Also recorded: Envoy doesn't offer
+X25519MLKEM768 (H2), Envoy sees the node's own address (RP-321).
+**The L480 now:** spec 034's `2e8fff9` build (the previous ones beside it
+as `~/t034/bin/serendipd.prev`; spec 033's release as
+`~/t034/bin/serendipd.release`; part A's store backup in
+`~/old-serendip-2026-12-26-t034`, the agent's in `/root/t034-agent-backup`),
+HTTPS on `lab.serendipinfra.com`, Let's Encrypt production. `~/t034/swap.sh
+<sha256>` (root, by the user) swaps `~/t034/bin/serendipd.next` in.
+**Left in T019:** (a) the user removes the internal CA from the desktop's
+user store (`certutil -user -delstore Root "Serendip internal CA"`; added
+for criterion 17), then re-run `t019-live.py … clients`; (b) **criterion 1**
+(a new install through the wizard): the user hasn't answered whether to
+reinstall the L480 from scratch (K3s uninstalled; its demo apps, Project
+t029 and the observability package go; install.sh served from the desktop
+over Tailscale; wizard with the LAN address name and the internal CA);
+(c) `tasks.md` "Done as", close #639. The admin password reached the chat
+once (the user's editor selection); suggest changing it after T019.
+Then T020 (Google Cloud: 9, 17), T021 (docs), T022 (reviews, close).
 **Never point a fresh-store `serendipd` at the bed's cluster**: it records
 the install as set up before spec 033 and starts installing (T016's
 "Done as"; `testdata/t016-bed.sh`'s wizard mode refuses any cluster but
