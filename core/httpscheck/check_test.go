@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -118,6 +119,10 @@ func TestRun(t *testing.T) {
 				"name/" + domain: {"Passed", "the primary Node"}, "name/identity." + domain: {"Passed", ""}, "name/app." + domain: {"Passed", ""},
 				"acmeDirectory/": {"Passed", ""}, "caa/": {"Passed", "allow letsencrypt.org"},
 				"dnsCredentials/": {"Passed", "whether they may write its records shows at the first issue"}}},
+		{name: "a record naming the Node's public address: a warning, not a failure", spec: acmeSpec(dir.URL + "/directory"),
+			resolver: fakeResolver{addrs: allResolve("2606:4700::6810:1"), caa: allowLE}, dns: fakeDNS{},
+			nodes: append(slices.Clone(node), netip.MustParseAddr("2606:4700::6810:1")), wantOK: true,
+			want: map[string][2]string{"name/" + domain: {"Warning", "2606:4700::6810:1 is a public address"}}},
 		{name: "a missing record", spec: acmeSpec(dir.URL + "/directory"),
 			resolver: fakeResolver{addrs: map[string][]string{domain: {"192.168.1.22"}}, caa: allowLE}, dns: fakeDNS{}, nodes: node,
 			want: map[string][2]string{
@@ -190,6 +195,49 @@ func TestRun(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The records name the Node's private and VPN addresses and leave its
+// public ones out, which the report lists apart; a Node with only public
+// addresses gets those.
+func TestRecords_PublicAddresses(t *testing.T) {
+	addrs := func(ss ...string) []netip.Addr {
+		var out []netip.Addr
+		for _, s := range ss {
+			out = append(out, netip.MustParseAddr(s))
+		}
+		return out
+	}
+	values := func(rs []Record) string {
+		var out []string
+		for _, r := range rs {
+			if r.Name == domain {
+				out = append(out, r.Type+" "+strings.Join(r.Values, "|"))
+			}
+		}
+		return strings.Join(out, "; ")
+	}
+	lan := addrs("192.168.1.22", "2606:4700::6810:1", "100.64.0.53", "fd7a:115c:a1e0::53", "1.1.1.1")
+	if got := values(Records(domain, lan)); got != "A 192.168.1.22|100.64.0.53; AAAA fd7a:115c:a1e0::53" {
+		t.Errorf("records = %q, want the LAN, VPN and unique local addresses only", got)
+	}
+	if got := strings.Join(PublicOnes(lan), ","); got != "2606:4700::6810:1,1.1.1.1" {
+		t.Errorf("PublicOnes = %q", got)
+	}
+	c := Checker{Resolver: fakeResolver{addrs: allResolve("203.0.113.9")}}
+	if ch := c.name(t.Context(), resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: domain}, domain, "the console", lan); ch.Result != Failed ||
+		strings.Contains(ch.Message, "1.1.1.1") || !strings.Contains(ch.Message, "192.168.1.22") {
+		t.Errorf("wrong address: %s %q, want the record's choices without the public ones", ch.Result, ch.Message)
+	}
+	if got := values(Records(domain, addrs("1.1.1.1"))); got != "A 1.1.1.1" {
+		t.Errorf("only a public address: records = %q, want it", got)
+	}
+	for a, want := range map[string]bool{"10.0.0.1": false, "172.16.5.4": false, "100.64.0.1": false, "100.127.255.254": false, "100.128.0.1": true,
+		"192.0.2.53": false, "2001:db8::1": false, "fd00::1": false, "8.8.8.8": true, "::ffff:8.8.8.8": true, "127.0.0.1": false, "fe80::1": false} {
+		if got := Public(netip.MustParseAddr(a)); got != want {
+			t.Errorf("Public(%s) = %v, want %v", a, got, want)
+		}
 	}
 }
 

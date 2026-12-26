@@ -93,7 +93,7 @@ export function HTTPSSettingsPage() {
                 onCancel={() => setEditing(false)}
               />
             ) : (
-              v.options.records && v.options.records.length > 0 && <RecordsTable records={v.options.records} />
+              v.options.records && v.options.records.length > 0 && <RecordsTable records={v.options.records} publicAddresses={v.options.publicAddresses} />
             )}
           </section>
           <Certificates certs={v.status.certificates ?? []} now={now} />

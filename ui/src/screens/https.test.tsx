@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { CheckReport, RecordsTable } from "./HTTPSForm";
 import type { HTTPSView, SetupHTTPSOptions } from "../api/https";
 import type { SetupOptions } from "../api/setup";
 import type { ConditionStatus } from "../api/types";
@@ -488,5 +489,43 @@ describe("the wizard's Domain and certificates page", () => {
     expect(document.body.textContent).not.toContain("cf-wizard-token");
     await click("Change domain and certificates");
     expect(await screen.findByRole("heading", { name: "Domain and certificates" })).toBeTruthy();
+  });
+});
+
+// Spec 034 T019: the records leave the machine's public address out and say so.
+describe("RecordsTable and public addresses", () => {
+  afterEach(cleanup);
+  const rec = (values: string[]) => [{ name: "lab.example.com", type: "A", values }];
+
+  it("names none without a public address", () => {
+    render(<RecordsTable records={rec(["192.168.1.22"])} />);
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("says a public address is left out", () => {
+    render(<RecordsTable records={rec(["192.168.1.22"])} publicAddresses={["2606:4700::6810:1"]} />);
+    const note = screen.getByRole("note");
+    expect(note.textContent).toContain("Public address left out");
+    expect(note.textContent).toContain("2606:4700::6810:1");
+    expect(note.textContent).toContain("reachable from the internet");
+  });
+
+  it("warns when the only addresses are public", () => {
+    render(<RecordsTable records={[...rec(["1.1.1.1"]), { name: "lab.example.com", type: "CAA", values: ['0 issue "letsencrypt.org"'] }]} publicAddresses={["1.1.1.1"]} />);
+    expect(screen.getByRole("note").textContent).toContain("Only public addresses");
+  });
+});
+
+// A report with no failure but a warning says so, not "Every check passed".
+describe("CheckReport's header", () => {
+  afterEach(cleanup);
+  const base = { ok: true, nodeAddresses: ["192.168.1.22"], addressesFrom: "primaryNode" };
+  it("says every check passed when none warns", () => {
+    render(<CheckReport report={{ ...base, checks: [{ name: "name", target: "lab.example.com", result: "Passed", message: "ok" }] }} />);
+    expect(screen.getByRole("status").textContent).toBe("Every check passed");
+  });
+  it("points at the warnings when one warns", () => {
+    render(<CheckReport report={{ ...base, checks: [{ name: "name", target: "lab.example.com", result: "Warning", message: "a public address" }] }} />);
+    expect(screen.getByRole("status").textContent).toBe("No check failed; see the warnings");
   });
 });

@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -132,6 +133,9 @@ type https034 struct {
 	caReads  *atomic.Int32
 	// release lets held lookups go, once.
 	release func()
+	// local, when set, are this machine's addresses; ranges the cluster's.
+	local  []netip.Addr
+	ranges []netip.Prefix
 }
 
 var node034 = netip.MustParseAddr("192.168.1.22")
@@ -163,7 +167,13 @@ func newHTTPSWorld(t *testing.T) *https034 {
 			Checker:         httpscheck.Checker{Resolver: h.resolver, HTTP: client, DNS: dns034{}},
 			AddressNameZone: "sslip.io",
 			ACMEDirectories: []api.ACMEDirectoryOption{{Name: "Test CA", URL: acme.URL + "/dir"}},
-			LocalAddresses:  func() ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("127.0.0.1"), node034}, nil },
+			LocalAddresses: func() ([]netip.Addr, error) {
+				if h.local != nil {
+					return h.local, nil
+				}
+				return []netip.Addr{netip.MustParseAddr("127.0.0.1"), node034}, nil
+			},
+			ClusterRanges: func(context.Context) ([]netip.Prefix, error) { return h.ranges, nil },
 			CA: func(context.Context) ([]byte, error) {
 				h.caReads.Add(1)
 				c, _ := selfSigned034(t, 3650, "Serendip CA")
@@ -508,6 +518,41 @@ func result(r httpscheck.Report, name, target string) httpscheck.Check {
 		}
 	}
 	return httpscheck.Check{}
+}
+
+// The pod network's addresses on the Node are left out of the addresses
+// offered, the address names and the check's; the Node's public addresses
+// are left out of the records and listed apart (spec 034 T019).
+func TestSpec034_ClusterAndPublicAddresses(t *testing.T) {
+	w := newHTTPSWorld(t)
+	pod, public := netip.MustParseAddr("10.42.0.214"), netip.MustParseAddr("2606:4700::6810:1")
+	w.local = []netip.Addr{node034, pod, public}
+	w.ranges = []netip.Prefix{netip.MustParsePrefix("10.42.0.0/16"), netip.MustParsePrefix("10.43.0.0/16"), netip.PrefixFrom(node034, 32)}
+	v := w.view("tok-owner")
+	if slices.Contains(v.Options.Addresses, pod.String()) || !slices.Contains(v.Options.Addresses, node034.String()) || !slices.Contains(v.Options.Addresses, public.String()) {
+		t.Errorf("addresses = %v, want the Node's own and its public one, not the pod network's", v.Options.Addresses)
+	}
+	if slices.Contains(v.Options.AddressNames, "10-42-0-214.sslip.io") || !slices.Contains(v.Options.AddressNames, "192-168-1-22.sslip.io") {
+		t.Errorf("address names = %v", v.Options.AddressNames)
+	}
+	// A public IPv4 address listed first: no name for it while the LAN one is there.
+	w.local = []netip.Addr{netip.MustParseAddr("1.1.1.1"), node034}
+	if v := w.view("tok-owner"); strings.Join(v.Options.AddressNames, ",") != "192-168-1-22.sslip.io" {
+		t.Errorf("address names with a public address first = %v, want the LAN one only", v.Options.AddressNames)
+	}
+	w.local = []netip.Addr{node034, pod, public}
+	r := w.check(w.acmeBody("lab.example.com", map[string]any{"apiToken": dnsToken}))
+	if slices.Contains(r.NodeAddresses, pod.String()) {
+		t.Errorf("the check compared with %v, the pod network's address among them", r.NodeAddresses)
+	}
+	var recs []string
+	for _, rec := range r.Records {
+		recs = append(recs, rec.Name+" "+rec.Type+" "+strings.Join(rec.Values, "|"))
+	}
+	if strings.Join(recs, "; ") != `lab.example.com A 192.168.1.22; *.lab.example.com A 192.168.1.22; lab.example.com CAA 0 issue "letsencrypt.org"` ||
+		strings.Join(r.PublicAddresses, ",") != public.String() {
+		t.Errorf("records = %v, public = %v: want the LAN address only, the public one apart", recs, r.PublicAddresses)
+	}
 }
 
 // The check's answers for a missing record, a wrong address, and a missing

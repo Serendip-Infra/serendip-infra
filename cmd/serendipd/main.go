@@ -392,6 +392,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	if kube != nil {
+		// The pod network's addresses on the Node aren't for a record
+		// (T019 found one offered).
+		https.options.ClusterRanges = kube.clusterRanges
+	}
 	serverOpts = append(serverOpts, api.WithHTTPS(https.options))
 	// The wizard's restore (spec 033 T012): wizardRestored is closed once its
 	// store is in place, and serendipd then stops to start on it.

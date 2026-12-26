@@ -332,12 +332,18 @@ export function CheckReport({ report }: { report: HTTPSCheckReport }) {
   return (
     <section className="rows" aria-label="Check results">
       <p role="status">
-        {report.ok ? <StatusText kind="ok">Every check passed</StatusText> : <StatusText kind="warn">Some checks need attention</StatusText>}
+        {!report.ok ? (
+          <StatusText kind="warn">Some checks need attention</StatusText>
+        ) : report.checks.some((c) => c.result === "Warning") ? (
+          <StatusText kind="warn">No check failed; see the warnings</StatusText>
+        ) : (
+          <StatusText kind="ok">Every check passed</StatusText>
+        )}
       </p>
       <p className="field-hint">
         Compared with {report.addressesFrom === "primaryNode" ? "the primary Node's" : "this machine's"} addresses: {report.nodeAddresses.length > 0 ? report.nodeAddresses.join(", ") : "none known"}.
       </p>
-      {report.records && report.records.length > 0 && <RecordsTable records={report.records} />}
+      {report.records && report.records.length > 0 && <RecordsTable records={report.records} publicAddresses={report.publicAddresses} />}
       <div className="table-wrap">
         <table className="table" aria-label="Checks">
           <thead>
@@ -369,11 +375,23 @@ export function CheckReport({ report }: { report: HTTPSCheckReport }) {
   );
 }
 
-/** RecordsTable: the DNS records the operator makes at their DNS provider. */
-export function RecordsTable({ records }: { records: DNSRecord[] }) {
+/**
+ * RecordsTable: the DNS records the operator makes at their DNS provider. publicAddresses are the
+ * machine's internet addresses: the records leave them out while it has another, and say so.
+ */
+export function RecordsTable({ records, publicAddresses = [] }: { records: DNSRecord[]; publicAddresses?: string[] | undefined }) {
+  const onlyPublic = publicAddresses.length > 0 && records.every((r) => r.type === "CAA" || r.values.every((v) => publicAddresses.includes(v)));
   return (
     <div className="rows">
       <p>Make these records at your DNS provider (any one of the addresses will do; for a machine reached over Tailscale, its Tailscale address):</p>
+      {publicAddresses.length > 0 && (
+        <p role="note">
+          <StatusText kind="warn">{onlyPublic ? "Only public addresses" : "Public address left out"}</StatusText>{" "}
+          {onlyPublic
+            ? `This machine's addresses are public (${publicAddresses.join(", ")}): wherever the network lets connections in, the platform is reachable from the internet. Serendip expects nothing inbound; a VPN address keeps it so.`
+            : `This machine also has a public address (${publicAddresses.join(", ")}). The records leave it out: a record naming it makes the platform reachable from the internet wherever the network lets connections in.`}
+        </p>
+      )}
       <div className="table-wrap">
         <table className="table" aria-label="DNS records to make">
           <thead>

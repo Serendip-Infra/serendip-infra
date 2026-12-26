@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -48,6 +49,12 @@ type HTTPSOptions struct {
 	// LocalAddresses are this machine's addresses, offered when the
 	// primary Node's aren't known; nil is its interfaces'.
 	LocalAddresses func() ([]netip.Addr, error)
+	// ClusterRanges reads the cluster's own address ranges (its pod and
+	// Service ranges; single addresses in it are the Nodes' and stay). The
+	// addresses in a range are the cluster network's interfaces on the
+	// machine, which no other machine reaches, so they're left out of the
+	// addresses a record or an address name may use. Nil leaves none out.
+	ClusterRanges func(context.Context) ([]netip.Prefix, error)
 }
 
 // WithHTTPS gives the HTTPS and certificates routes their parts.
@@ -124,6 +131,9 @@ type HTTPSFormOptions struct {
 	AddressNames []string `json:"addressNames"`
 	// Records are the records to make for the stored own domain.
 	Records []httpscheck.Record `json:"records,omitempty"`
+	// PublicAddresses are the Node's internet addresses, which Records
+	// leave out while it has another (httpscheck.Report's).
+	PublicAddresses []string `json:"publicAddresses,omitempty"`
 }
 
 // DNSProviderView is a DNS provider and its fields, for the form.
@@ -172,7 +182,20 @@ type httpsHandler struct {
 	// 20 s, and the lowest tier is one small machine.
 	checks chan struct{}
 	caKept caCache
+	// ranges keeps the cluster's ranges a minute: every read of the
+	// setting would otherwise ask the cluster twice.
+	rangesMu sync.Mutex
+	ranges   []netip.Prefix
+	rangesAt time.Time
 }
+
+const (
+	// rangesKept is how long the cluster's ranges are kept.
+	rangesKept = time.Minute
+	// rangesTimeout bounds one read of them: the page is most needed when
+	// the cluster is in trouble.
+	rangesTimeout = 5 * time.Second
+)
 
 // maxChecks is how many checks run at once, the API's and setup's.
 const maxChecks = 2
@@ -348,7 +371,9 @@ func (h *httpsHandler) view(ctx context.Context, s resource.HTTPSSetting) HTTPSV
 	addrs, from := h.addresses(ctx)
 	v.Options = formOptions(h.o, addrs, from)
 	if s.Spec.DomainSource == resource.DomainOwn {
-		v.Options.Records = httpscheck.Records(s.Spec.Domain, httpscheck.Usable(addrs))
+		usable := httpscheck.Usable(addrs)
+		v.Options.Records = httpscheck.Records(s.Spec.Domain, usable)
+		v.Options.PublicAddresses = httpscheck.PublicOnes(usable)
 	}
 	return v
 }
@@ -370,8 +395,18 @@ func formOptions(o HTTPSOptions, addrs []netip.Addr, from string) HTTPSFormOptio
 	}
 	for _, a := range usable {
 		out.Addresses = append(out.Addresses, a.String())
-		if o.AddressNameZone == "" || !a.Is4() {
-			continue
+	}
+	// Address names leave public addresses out while another IPv4 address
+	// is left, as records do: the wizard recommends the first.
+	var v4 []netip.Addr
+	for _, a := range usable {
+		if a.Is4() {
+			v4 = append(v4, a)
+		}
+	}
+	for _, a := range httpscheck.ForRecords(v4) {
+		if o.AddressNameZone == "" {
+			break
 		}
 		if name, err := resource.AddressName(a, o.AddressNameZone); err == nil {
 			out.AddressNames = append(out.AddressNames, name)
@@ -400,14 +435,58 @@ func (h *httpsHandler) addresses(ctx context.Context) ([]netip.Addr, string) {
 			}
 		}
 		if len(out) > 0 {
-			return out, addressesPrimaryNode
+			return h.outsideCluster(ctx, out), addressesPrimaryNode
 		}
 	}
 	local, err := h.o.LocalAddresses()
 	if err != nil {
 		log.Printf("api: https: read this machine's addresses: %v", err)
 	}
-	return local, addressesThisMachine
+	return h.outsideCluster(ctx, local), addressesThisMachine
+}
+
+// outsideCluster is addrs without those in the cluster's own ranges (a
+// pod network's interface on the machine, found live on spec 034 T019's
+// node). What could be read of the ranges counts; with none, addrs stay.
+func (h *httpsHandler) outsideCluster(ctx context.Context, addrs []netip.Addr) []netip.Addr {
+	if h.o.ClusterRanges == nil || len(addrs) == 0 {
+		return addrs
+	}
+	h.rangesMu.Lock()
+	ranges, fresh := h.ranges, !h.rangesAt.IsZero() && time.Since(h.rangesAt) <= rangesKept
+	h.rangesMu.Unlock()
+	if !fresh {
+		rctx, cancel := context.WithTimeout(ctx, rangesTimeout)
+		read, err := h.o.ClusterRanges(rctx)
+		cancel()
+		h.rangesMu.Lock()
+		switch {
+		case err == nil:
+			h.ranges, h.rangesAt = read, time.Now()
+		case len(read) > 0:
+			// Part read: added to what was known, so a range whose read
+			// failed this time isn't dropped.
+			log.Printf("api: https: read the cluster's ranges (what was read is added): %v", err)
+			for _, p := range read {
+				if !slices.Contains(h.ranges, p) {
+					h.ranges = append(h.ranges, p)
+				}
+			}
+			h.rangesAt = time.Now()
+		default:
+			log.Printf("api: https: read the cluster's ranges (the last ones are used): %v", err)
+		}
+		ranges = h.ranges
+		h.rangesMu.Unlock()
+	}
+	var out []netip.Addr
+	for _, a := range addrs {
+		a = a.Unmap()
+		if !slices.ContainsFunc(ranges, func(p netip.Prefix) bool { return p.Bits() < p.Addr().BitLen() && p.Contains(a) }) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // interfaceAddresses are this machine's interfaces' addresses.

@@ -348,6 +348,7 @@ purpose), **Closed** (fixed).
 | RP-331 | After a domain change, an app's reported URL can trail the setting's Ready by one resync | Usability | Accepted | Spec 034 T018, 2026-12-26 |
 | RP-332 | The gateway takes connections on the records' addresses through Service `externalIPs`, deprecated in Kubernetes 1.36 | Compatibility | Accepted | Spec 034 T019, 2026-12-26 |
 | RP-333 | An ACME directory change removes the old directory's Issuer while an issue against it may be in flight | Correctness | Watch | Spec 034 T019, 2026-12-26 |
+| RP-334 | The suggested records prefer any address that isn't public, even one no other machine reaches | Usability | Accepted | Spec 034 T019, 2026-12-26 |
 
 ---
 
@@ -8022,3 +8023,24 @@ The text below is the T013 record.
 - **Revisit:** if a stray record or a Challenge stuck on its finalizer is
   seen after a directory change; then remove old Issuers only once no
   Challenge refers to them.
+
+## RP-334 — The suggested records prefer any address that isn't public, even one no other machine reaches
+
+- **Kind:** usability. **Status:** Accepted, 2026-12-26 (spec 034 T019).
+- **What:** T019's check on the L480 offered its public IPv6 address as an
+  AAAA value without a word, and its pod network's address (`cilium_host`)
+  as an A value. Now the cluster's own ranges are left out of the Node's
+  addresses (the API reads them, cached a minute), and the records, the
+  address names and a wrong-address message name only addresses that aren't
+  public (`httpscheck.ForRecords`) while one is left; the public ones are
+  listed apart with a note, and a record naming one is a `Warning`. A
+  public-only machine with another private interface (a container bridge
+  such as `172.17.0.1`, a cloud provider's internal network) is offered that
+  interface, which may be unreachable from where the person works.
+- **Why accepted:** the note under the records names the public address
+  that was left out, so the choice is visible, and the safe default for
+  "nothing inbound" is the private one. Telling a reachable private
+  interface from an unreachable one needs more than the addresses (the
+  interface's name or route), which the agent doesn't report.
+- **Revisit:** if a cloud-VM install is supported: have the agent report
+  each address's interface and leave container bridges out.

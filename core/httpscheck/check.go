@@ -79,7 +79,12 @@ type Report struct {
 	NodeAddresses []string `json:"nodeAddresses"`
 	// Records are the records to make for an own domain.
 	Records []Record `json:"records,omitempty"`
-	Checks  []Check  `json:"checks"`
+	// PublicAddresses are the primary Node's internet addresses (Public).
+	// Records leave them out while it has another, since a record naming
+	// one makes the platform reachable from the internet wherever the
+	// network lets connections in.
+	PublicAddresses []string `json:"publicAddresses,omitempty"`
+	Checks          []Check  `json:"checks"`
 }
 
 // CAA is one CAA record (RFC 8659).
@@ -234,6 +239,7 @@ func (c Checker) Run(ctx context.Context, in Input) Report {
 	console, identity, _ := resource.PlatformNames(d)
 	if in.Spec.DomainSource == resource.DomainOwn {
 		out.Records = Records(d, nodes)
+		out.PublicAddresses = PublicOnes(nodes)
 	}
 
 	var (
@@ -332,7 +338,14 @@ func (c Checker) name(ctx context.Context, spec resource.HTTPSSpec, name, what s
 	if len(elsewhere) > 0 {
 		ch.Result = Failed
 		ch.Message = fmt.Sprintf("%s (%s) resolves to %s, which isn't an address of the primary Node (%s): change the record to one of them.",
-			name, what, strings.Join(elsewhere, ", "), strings.Join(addrStrings(nodes), ", "))
+			name, what, strings.Join(elsewhere, ", "), strings.Join(addrStrings(ForRecords(nodes)), ", "))
+		return ch
+	}
+	if public := PublicOnes(got); len(public) > 0 {
+		ch.Result = Warning
+		ch.Message = fmt.Sprintf("%s (%s) resolves to %s, the primary Node, but %s is a public address: wherever the network lets "+
+			"connections in, the platform is reachable from the internet there. Serendip expects nothing inbound; a private or VPN "+
+			"address keeps it so.", name, what, strings.Join(ch.Addresses, ", "), strings.Join(public, ", "))
 		return ch
 	}
 	ch.Result = Passed
@@ -542,10 +555,11 @@ func (c Checker) imported(rec *resource.ImportedCertificate, d string) Check {
 }
 
 // Records are an own domain's records: D and *.D to one of the primary
-// Node's addresses.
+// Node's addresses, leaving its public ones out while it has another (a
+// machine with only public addresses gets those).
 func Records(d string, nodes []netip.Addr) []Record {
 	var v4, v6 []string
-	for _, a := range nodes {
+	for _, a := range ForRecords(nodes) {
 		if a.Is4() {
 			v4 = append(v4, a.String())
 		} else {
@@ -559,6 +573,51 @@ func Records(d string, nodes []netip.Addr) []Record {
 		}
 		if len(v6) > 0 {
 			out = append(out, Record{Name: name, Type: "AAAA", Values: v6})
+		}
+	}
+	return out
+}
+
+// notPublic are the global unicast ranges that aren't the internet's:
+// shared address space (RFC 6598), which VPN overlays give their machines,
+// and the documentation ranges (RFC 5737, RFC 3849), never routed.
+// net/netip's IsPrivate covers RFC 1918 and unique local addresses.
+var notPublic = []netip.Prefix{
+	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("2001:db8::/32"),
+}
+
+// Public says whether a is an internet address: global unicast, and not
+// private, shared or for documentation.
+func Public(a netip.Addr) bool {
+	a = a.Unmap()
+	if !a.IsGlobalUnicast() || a.IsPrivate() {
+		return false
+	}
+	return !slices.ContainsFunc(notPublic, func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
+// ForRecords are the addresses a record should name: addrs without their
+// Public ones while another is left, or all of addrs. Any address that
+// isn't public is preferred, so a public machine with another interface
+// (a container bridge) is offered that one, with the public one listed
+// apart (Report.PublicAddresses; RP-334).
+func ForRecords(addrs []netip.Addr) []netip.Addr {
+	if pick := slices.DeleteFunc(slices.Clone(addrs), Public); len(pick) > 0 {
+		return pick
+	}
+	return addrs
+}
+
+// PublicOnes are addrs' Public addresses, as strings, in order.
+func PublicOnes(addrs []netip.Addr) []string {
+	var out []string
+	for _, a := range addrs {
+		if Public(a) {
+			out = append(out, a.Unmap().String())
 		}
 	}
 	return out

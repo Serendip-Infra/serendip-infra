@@ -67,6 +67,8 @@ export interface HTTPSFormOptions {
   addressNames: string[];
   /** The records to make for the stored own domain. */
   records?: DNSRecord[];
+  /** The Node's internet addresses, which the records leave out while it has another. */
+  publicAddresses?: string[];
 }
 
 export interface CertificateStatus {
@@ -142,6 +144,8 @@ export interface HTTPSCheckReport {
   ok: boolean;
   nodeAddresses: string[];
   records?: DNSRecord[];
+  /** The Node's internet addresses, which the records leave out while it has another. */
+  publicAddresses?: string[];
   checks: HTTPSCheck[];
   addressesFrom: string;
 }
