@@ -101,6 +101,14 @@ type certManagerAPI struct {
 	events []string
 }
 
+// seen answers the events so far, read under the lock: a request the
+// server still handles after Ensure gave up may append meanwhile.
+func (f *certManagerAPI) seen() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.events)
+}
+
 func (f *certManagerAPI) handler(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -185,7 +193,7 @@ func TestDeployer_Ensure_WaitsForCertManager(t *testing.T) {
 		t.Errorf("last message = %q, want \"\" (the wait is over)", heard[3])
 	}
 	var issuerApplies int
-	for _, e := range f.events {
+	for _, e := range f.seen() {
 		if e == "apply "+selfSignedIssuerPath {
 			issuerApplies++
 		}
@@ -245,7 +253,7 @@ func TestDeployer_Ensure_WaitsForTheIssuedSecret(t *testing.T) {
 		t.Fatalf("Ensure() = %v", err)
 	}
 	gets := 0
-	for _, e := range f.events {
+	for _, e := range f.seen() {
 		if e == "get-secret" {
 			gets++
 		}
@@ -266,7 +274,7 @@ func TestDeployer_Ensure_IssueTimeoutNamesTheCertificate(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Certificate openbao-tls") {
 		t.Errorf("Ensure() = %v, want it to point at the Certificate", err)
 	}
-	for _, e := range f.events {
+	for _, e := range f.seen() {
 		if e == "apply "+statefulSetPath {
 			t.Error("StatefulSet applied without an issued Secret")
 		}
