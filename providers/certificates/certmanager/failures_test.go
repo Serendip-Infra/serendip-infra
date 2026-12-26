@@ -8,6 +8,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
 // putPending puts the captured pending issue in place as the console's,
@@ -126,7 +127,9 @@ func TestAPIFailures(t *testing.T) {
 			p, api := newTestProvider(t)
 			api.put(certificatePath(agent.Name), renamed(t, fixture(t, "certificate-ip"), "t007-ip", agent.Name))
 			api.put(secretPath(agent.Name), renamed(t, fixture(t, "secret-ip"), "t007-ip", agent.Name))
-			api.put(issuerPath(ACMEIssuer), fixture(t, "issuer-acme"))
+			iss := fixture(t, "issuer-acme") // the name from before T019, which EnsureIssuer removes
+			meta(iss)["labels"] = map[string]any{managedBy: kubernetes.FieldManager}
+			api.put(issuerPath(legacyACMEIssuer), iss)
 			api.fail = map[string]int{tt.fail: http.StatusInternalServerError}
 			if err := tt.call(p); err == nil || !strings.Contains(err.Error(), "cert-manager:") {
 				t.Errorf("err = %v, want the failure, from this provider", err)
@@ -143,7 +146,7 @@ func TestEnsureIssuerFailedSwitch(t *testing.T) {
 	if err := p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateInternalCA}); err != nil {
 		t.Fatal(err)
 	}
-	api.fail = map[string]int{"PATCH " + issuerPath(ACMEIssuer): http.StatusInternalServerError}
+	api.fail = map[string]int{"PATCH " + issuerPath(ACMEIssuer(acmeSettings.Directory)): http.StatusInternalServerError}
 	s := acmeSettings
 	if err := p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateACME, ACME: &s}); err == nil {
 		t.Fatal("EnsureIssuer(acme) = nil with the apply failing")

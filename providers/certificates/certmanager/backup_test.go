@@ -219,7 +219,7 @@ func TestRestoreSecrets_ReplacesAnotherCA(t *testing.T) {
 	api.put(secretPath("serendip-agent-channel"), issuedSecret(t, "serendip-agent-channel", theirs))
 	api.put(secretPath("serendip-console"), issuedSecret(t, "serendip-console", ca))
 	acme := issuedSecret(t, "serendip-wildcard", theirs)
-	meta(acme)["annotations"].(map[string]any)[issuerNameAnnotation] = ACMEIssuer
+	meta(acme)["annotations"].(map[string]any)[issuerNameAnnotation] = ACMEIssuer(acmeSettings.Directory)
 	api.put(secretPath("serendip-wildcard"), acme)
 	noCA := issuedSecret(t, "half-issued", theirs)
 	delete(noCA["data"].(map[string]any), "ca.crt")

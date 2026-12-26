@@ -159,7 +159,7 @@ func (p *Provider) Certificate(ctx context.Context, name string) (reconcile.Cert
 	}
 	obs := observe(obj.Metadata.Generation, spec, status)
 	// Only an ACME issue has challenges.
-	if obs.Issuing && spec.IssuerRef["name"] == ACMEIssuer {
+	if obs.Issuing && isACMEIssuer(spec.IssuerRef["name"]) {
 		reason, err := p.challengeReason(ctx, name, status.Revision+1)
 		if err != nil {
 			log.Printf("cert-manager: certificate %s: its challenges can't be read, so no reason is shown: %v", name, err)

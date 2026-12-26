@@ -133,7 +133,7 @@ func TestProvider_Live(t *testing.T) {
 		if err = p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateACME, ACME: settings}); err != nil {
 			t.Fatalf("EnsureIssuer(acme) = %v", err)
 		}
-		obj, gerr := client.Get(ctx, issuerPath(ACMEIssuer))
+		obj, gerr := client.Get(ctx, issuerPath(ACMEIssuer(settings.Directory)))
 		if gerr != nil {
 			t.Fatal(gerr)
 		}
@@ -145,7 +145,7 @@ func TestProvider_Live(t *testing.T) {
 		t.Fatalf("the ACME Issuer's account: %v", err)
 	}
 	issuer, err := p.issuerFor(reconcile.IssuerPlatform)
-	if err != nil || issuer != ACMEIssuer {
+	if err != nil || issuer != ACMEIssuer(settings.Directory) {
 		t.Errorf("IssuerPlatform = %q, %v", issuer, err)
 	}
 	// A wrong directory is reported with cert-manager's reason, for a new

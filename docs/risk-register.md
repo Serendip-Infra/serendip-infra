@@ -347,6 +347,7 @@ purpose), **Closed** (fixed).
 | RP-330 | Fixed DNS credentials take effect at cert-manager's next retry of the challenge | Availability | Accepted | Spec 034 T018, 2026-12-26 |
 | RP-331 | After a domain change, an app's reported URL can trail the setting's Ready by one resync | Usability | Accepted | Spec 034 T018, 2026-12-26 |
 | RP-332 | The gateway takes connections on the records' addresses through Service `externalIPs`, deprecated in Kubernetes 1.36 | Compatibility | Accepted | Spec 034 T019, 2026-12-26 |
+| RP-333 | An ACME directory change removes the old directory's Issuer while an issue against it may be in flight | Correctness | Watch | Spec 034 T019, 2026-12-26 |
 
 ---
 
@@ -7999,3 +8000,25 @@ The text below is the T013 record.
   off): chain portmap in Serendip's Cilium values (the bootstrap linking K3s's
   `portmap` into `/opt/cni/bin` first), or move to kube-proxy replacement, and
   drop the overlay.
+
+## RP-333 — An ACME directory change removes the old directory's Issuer while an issue against it may be in flight
+
+- **Kind:** correctness. **Status:** Watch, 2026-12-26 (spec 034 T019).
+- **What:** since T019 the ACME Issuer is named after its directory, so a
+  directory change (Let's Encrypt staging to production) is a new
+  `issuerRef` and cert-manager issues the Certificates again; before, one
+  name kept staging's certificates served and Ready. `EnsureIssuer` removes
+  the old directory's Issuer in the same pass, before `EnsureCertificate`
+  repoints the Certificates. The served leaf is untouched, so there's no
+  gap. But if an issue against the old directory is still in flight, its
+  Challenge's clean-up may need that Issuer to remove the DNS-01 TXT record
+  (contract-guardian's reading of cert-manager's challenge finalizer, not
+  checked against 1.21.2), so a stray `_acme-challenge` TXT record could stay
+  at the DNS provider.
+- **Why accepted:** a stray TXT record under `_acme-challenge` is harmless
+  (the next issue writes its own), the case needs a directory change during
+  an issue, and keeping the old Issuer until no Challenge names it would
+  need the provider to track Orders across passes.
+- **Revisit:** if a stray record or a Challenge stuck on its finalizer is
+  seen after a directory change; then remove old Issuers only once no
+  Challenge refers to them.

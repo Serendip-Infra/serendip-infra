@@ -61,7 +61,9 @@ ThunderID's issuer change).
 
 - `internalCA`: spec 036's `serendip-internal-ca` CA Issuer in
   `serendip-system`, unchanged (RP-208 stays).
-- `acme`: an ACME Issuer `serendip-acme` with a DNS-01 solver. Fields: the
+- `acme`: an ACME Issuer `serendip-acme-<hash of the directory>` (one name
+  until T019, which found a directory change didn't reissue) with a DNS-01
+  solver. Fields: the
   directory URL (default Let's Encrypt production; staging offered), the
   account email, the DNS provider and its credentials. Providers offered:
   cert-manager 1.21.2's built-in DNS-01 solvers (Cloudflare, Route 53,

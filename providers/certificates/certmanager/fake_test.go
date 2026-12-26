@@ -60,7 +60,7 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(map[string]any{"items": items})
 			return
 		}
-		if strings.HasSuffix(r.URL.Path, "/secrets") { // a list, by one label
+		if strings.HasSuffix(r.URL.Path, "/secrets") || strings.HasSuffix(r.URL.Path, "/issuers") { // a list, by one label
 			key, value, _ := strings.Cut(r.URL.Query().Get("labelSelector"), "=")
 			items := []any{}
 			for p, o := range f.objects {
@@ -217,7 +217,7 @@ func objectOf(t *testing.T, obj map[string]any) kubernetes.Object {
 // fromACME is a captured Certificate pointed at the ACME Issuer: only an
 // ACME issue has challenges to read.
 func fromACME(obj map[string]any) map[string]any {
-	obj["spec"].(map[string]any)["issuerRef"] = map[string]any{"name": ACMEIssuer, "kind": "Issuer"}
+	obj["spec"].(map[string]any)["issuerRef"] = map[string]any{"name": ACMEIssuer(acmeSettings.Directory), "kind": "Issuer"}
 	return obj
 }
 

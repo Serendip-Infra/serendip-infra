@@ -138,10 +138,24 @@ new cluster (`specs/034-https/testdata/t017-live.*`).
   made by hand (T003's, no `serendip.dev/certificate-material` label) is left
   out of the backup.
 
+## Spec 034, T019 (the L480, 2026-12-26)
+
+- cert-manager issues a Certificate again when its `issuerRef` changes,
+  not when the Issuer it names changes. With one ACME Issuer name, a change
+  from Let's Encrypt staging to production re-registered the account at
+  production (`ACMEAccountRegistered`) but kept serving staging's
+  certificates, both Ready, so the setting was Ready in 5 s. The Issuer is
+  now named after its directory (`ACMEIssuer`: `serendip-acme-` and 10 hex
+  digits of its SHA-256), so a new directory is a new `issuerRef`; the
+  others Serendip made (the label `app.kubernetes.io/managed-by=serendip`)
+  are removed, the name from before T019 too. The account key stays one
+  Secret, which registered at both directories.
+
 ## Re-check on an upgrade
 
 The solver field names (the CRD), the Order annotations, the two failure
-shapes (T003), the account kept on a directory change, whether the
+shapes (T003), the account kept on a directory change, a reissue on an
+`issuerRef` change only (T019), whether the
 platform's chart still installs cert-manager, and that a restored Secret is
 still taken as issued (T017: no CertificateRequest for the CA after a
 restore; RP-328).

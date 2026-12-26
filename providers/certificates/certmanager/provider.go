@@ -12,12 +12,15 @@ package certmanager
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -35,8 +38,21 @@ const (
 	// its certificate. The Secrets capability's setup makes both
 	// (providers/secrets/openbao/tls.go); here they're only read.
 	InternalCAIssuer = "serendip-internal-ca"
-	// ACMEIssuer is the ACME source's Issuer.
-	ACMEIssuer = "serendip-acme"
+	// acmeIssuerPrefix begins the ACME source's Issuer's name, which ends
+	// in a hash of its directory (ACMEIssuer). A new directory is a new
+	// Issuer, so the Certificates' issuerRef changes and cert-manager issues
+	// them again from the new CA: it reissues on an issuerRef change, never
+	// on a change to the Issuer it names. With one name, a change from a
+	// staging directory to production kept serving staging's certificates,
+	// Ready (spec 034 T019). The account key stays one Secret
+	// (ACMEAccountSecret): the same key registers at each directory.
+	acmeIssuerPrefix = "serendip-acme-"
+	// acmeIssuerHash is how many hex digits of the directory's SHA-256
+	// end the name.
+	acmeIssuerHash = 10
+	// legacyACMEIssuer is the ACME Issuer's name before T019; EnsureIssuer
+	// removes it where it finds it.
+	legacyACMEIssuer = "serendip-acme"
 	// ACMEAccountSecret holds the ACME account's key, which cert-manager
 	// makes when it first registers. It stays when the source changes, so
 	// going back to ACME reuses the account.
@@ -156,6 +172,26 @@ func firstCertificate(b []byte) (*x509.Certificate, error) {
 
 func secretPath(name string) string {
 	return fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", Namespace, name)
+}
+
+// ACMEIssuer is the ACME source's Issuer for directory.
+func ACMEIssuer(directory string) string {
+	sum := sha256.Sum256([]byte(directory))
+	return acmeIssuerPrefix + hex.EncodeToString(sum[:])[:acmeIssuerHash]
+}
+
+// isACMEIssuer says whether name is an ACME source's Issuer: any
+// directory's, or the name from before T019.
+func isACMEIssuer(name string) bool {
+	if name == legacyACMEIssuer {
+		return true
+	}
+	h, ok := strings.CutPrefix(name, acmeIssuerPrefix)
+	if !ok || len(h) != acmeIssuerHash {
+		return false
+	}
+	_, err := hex.DecodeString(h)
+	return err == nil
 }
 
 func issuerPath(name string) string {

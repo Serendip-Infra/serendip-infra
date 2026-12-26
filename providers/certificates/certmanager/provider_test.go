@@ -14,6 +14,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"math/big"
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
+	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
 )
 
 var ctx = context.Background()
@@ -169,7 +171,7 @@ func TestEnsureIssuerACME(t *testing.T) {
 	if err := p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateACME, ACME: &settings}); err != nil {
 		t.Fatalf("EnsureIssuer() = %v", err)
 	}
-	obj, ok := api.get(issuerPath(ACMEIssuer))
+	obj, ok := api.get(issuerPath(ACMEIssuer(acmeSettings.Directory)))
 	if !ok {
 		t.Fatal("no ACME Issuer applied")
 	}
@@ -198,10 +200,10 @@ func TestEnsureIssuerACME(t *testing.T) {
 
 	// cert-manager's verdict on the current generation counts; an older one doesn't.
 	setReady := func(status string, gen float64) {
-		obj, _ := api.get(issuerPath(ACMEIssuer))
+		obj, _ := api.get(issuerPath(ACMEIssuer(acmeSettings.Directory)))
 		obj["status"] = map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": status,
 			"reason": "ErrRegisterACMEAccount", "message": "Failed to register ACME account: connection refused", "observedGeneration": gen}}}
-		api.put(issuerPath(ACMEIssuer), obj)
+		api.put(issuerPath(ACMEIssuer(acmeSettings.Directory)), obj)
 	}
 	setReady("False", 1)
 	if err := p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateACME, ACME: &settings}); err == nil || !strings.Contains(err.Error(), "ErrRegisterACMEAccount") {
@@ -283,7 +285,7 @@ func TestEnsureIssuerOtherSources(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := api.get(issuerPath(ACMEIssuer)); ok {
+			if _, ok := api.get(issuerPath(ACMEIssuer(acmeSettings.Directory))); ok {
 				t.Error("the ACME Issuer stayed")
 			}
 			if n := api.count("PATCH " + issuerPath(InternalCAIssuer)); n != 0 {
@@ -302,6 +304,100 @@ func TestEnsureIssuerOtherSources(t *testing.T) {
 				t.Errorf("second EnsureIssuer() = %v", err)
 			}
 		})
+	}
+}
+
+// A new directory is a new Issuer, so the Certificates' issuerRef changes
+// and cert-manager issues them again; the old directory's Issuer, and the
+// one from before T019, go. Others Serendip didn't name for ACME stay.
+func TestEnsureIssuerDirectoryChange(t *testing.T) {
+	p, api := newTestProvider(t)
+	labelled := func(name string) map[string]any {
+		return map[string]any{"apiVersion": certManagerAPI, "kind": "Issuer",
+			"metadata": map[string]any{"name": name, "namespace": Namespace, "labels": map[string]any{managedBy: kubernetes.FieldManager}, "generation": 1.0}}
+	}
+	api.put(issuerPath(legacyACMEIssuer), labelled(legacyACMEIssuer))
+	api.put(issuerPath("serendip-other"), labelled("serendip-other"))
+
+	staging, production := acmeSettings, acmeSettings
+	staging.Directory = "https://acme-staging-v02.api.letsencrypt.org/directory"
+	production.Directory = "https://acme-v02.api.letsencrypt.org/directory"
+	first, second := ACMEIssuer(staging.Directory), ACMEIssuer(production.Directory)
+	if first == second || !isACMEIssuer(first) || !isACMEIssuer(second) || len(first) != len(acmeIssuerPrefix)+acmeIssuerHash {
+		t.Fatalf("ACMEIssuer: %q, %q", first, second)
+	}
+	if err := p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateACME, ACME: &staging}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := api.get(issuerPath(legacyACMEIssuer)); ok {
+		t.Error("the Issuer named before T019 stayed")
+	}
+	wildcard := reconcile.CertificateSpec{Name: resource.CertificateWildcard, DNSNames: []string{"*.lab.example.com"}, Issuer: reconcile.IssuerPlatform}
+	if err := p.EnsureCertificate(ctx, wildcard); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateACME, ACME: &production}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := api.get(issuerPath(first)); ok {
+		t.Error("the staging directory's Issuer stayed")
+	}
+	obj, ok := api.get(issuerPath(second))
+	if !ok || obj["spec"].(map[string]any)["acme"].(map[string]any)["server"] != production.Directory {
+		t.Fatalf("production's Issuer: %v, %v", ok, obj)
+	}
+	if ref := obj["spec"].(map[string]any)["acme"].(map[string]any)["privateKeySecretRef"].(map[string]any); ref["name"] != ACMEAccountSecret {
+		t.Errorf("privateKeySecretRef = %v, want the one account key", ref)
+	}
+	if err := p.EnsureCertificate(ctx, wildcard); err != nil {
+		t.Fatal(err)
+	}
+	cert, _ := api.get(certificatePath(resource.CertificateWildcard))
+	if ref := cert["spec"].(map[string]any)["issuerRef"].(map[string]any); ref["name"] != second {
+		t.Errorf("after the directory change, issuerRef = %v, want %s (a changed issuerRef is what makes cert-manager issue again)", ref, second)
+	}
+	if _, ok := api.get(issuerPath("serendip-other")); !ok {
+		t.Error("an Issuer not named for ACME was removed")
+	}
+
+	// Another source: no ACME Issuer stays.
+	api.put(issuerPath(InternalCAIssuer), fixture(t, "issuer-internal-ca"))
+	if err := p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateInternalCA}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := api.get(issuerPath(second)); ok {
+		t.Error("the ACME Issuer stayed after a change to the internal CA")
+	}
+}
+
+// Without cert-manager's Issuer kind (mid-install), there's no ACME Issuer
+// to remove, so a source with none still succeeds; another failure counts.
+func TestEnsureIssuerNoIssuerKind(t *testing.T) {
+	p, api := newTestProvider(t)
+	api.fail = map[string]int{"GET /apis/cert-manager.io/v1/namespaces/" + Namespace + "/issuers": http.StatusNotFound}
+	if err := p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateNone}); err != nil {
+		t.Errorf("EnsureIssuer(none) with no Issuer kind = %v, want nil", err)
+	}
+	api.fail = map[string]int{"GET /apis/cert-manager.io/v1/namespaces/" + Namespace + "/issuers": http.StatusForbidden}
+	if err := p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateNone}); err == nil || !strings.Contains(err.Error(), "list Issuers") {
+		t.Errorf("EnsureIssuer(none) with the list refused = %v, want the failure", err)
+	}
+}
+
+func TestIsACMEIssuer(t *testing.T) {
+	for name, want := range map[string]bool{
+		"serendip-acme":             true,
+		"serendip-acme-0123456789":  true,
+		"serendip-acme-account":     false,
+		"serendip-acme-dns":         false,
+		"serendip-acme-0123456789a": false,
+		"serendip-acme-012345678g":  false,
+		"serendip-internal-ca":      false,
+	} {
+		if got := isACMEIssuer(name); got != want {
+			t.Errorf("isACMEIssuer(%q) = %v, want %v", name, got, want)
+		}
 	}
 }
 
@@ -336,8 +432,8 @@ func TestEnsureCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	obj, _ = api.get(certificatePath(resource.CertificateWildcard))
-	if ref := obj["spec"].(map[string]any)["issuerRef"].(map[string]any); ref["name"] != ACMEIssuer {
-		t.Errorf("wildcard issuerRef = %v, want %s", ref, ACMEIssuer)
+	if ref := obj["spec"].(map[string]any)["issuerRef"].(map[string]any); ref["name"] != ACMEIssuer(acmeSettings.Directory) {
+		t.Errorf("wildcard issuerRef = %v, want %s", ref, ACMEIssuer(acmeSettings.Directory))
 	}
 	if names := obj["spec"].(map[string]any)["dnsNames"]; !reflect.DeepEqual(names, []any{"*.lab.example.com"}) {
 		t.Errorf("dnsNames = %v", names)

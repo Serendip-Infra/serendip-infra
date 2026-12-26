@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/url"
 	"slices"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -137,8 +139,8 @@ func solver(dns resource.ACMEDNS) (map[string]any, error) {
 	return map[string]any{"dns01": map[string]any{d.name: block}}, nil
 }
 
-// acmeIssuer is the ACME source's Issuer.
-func (p *Provider) acmeIssuer(a resource.ACMESettings) (kubernetes.Object, error) {
+// acmeIssuer is the ACME source's Issuer, named name.
+func (p *Provider) acmeIssuer(name string, a resource.ACMESettings) (kubernetes.Object, error) {
 	s, err := solver(a.DNS)
 	if err != nil {
 		return kubernetes.Object{}, err
@@ -156,12 +158,12 @@ func (p *Provider) acmeIssuer(a resource.ACMESettings) (kubernetes.Object, error
 	}
 	spec, err := json.Marshal(map[string]any{"acme": acme})
 	if err != nil {
-		return kubernetes.Object{}, fmt.Errorf("cert-manager: marshal Issuer %s: %w", ACMEIssuer, err)
+		return kubernetes.Object{}, fmt.Errorf("cert-manager: marshal Issuer %s: %w", name, err)
 	}
 	return kubernetes.Object{
 		APIVersion: certManagerAPI,
 		Kind:       "Issuer",
-		Metadata: kubernetes.ObjectMeta{Name: ACMEIssuer, Namespace: Namespace,
+		Metadata: kubernetes.ObjectMeta{Name: name, Namespace: Namespace,
 			Labels: map[string]string{managedBy: kubernetes.FieldManager}},
 		Spec: spec,
 	}, nil
@@ -170,15 +172,16 @@ func (p *Provider) acmeIssuer(a resource.ACMESettings) (kubernetes.Object, error
 // EnsureIssuer makes the issuer for spec's source current:
 //   - internalCA: the Secrets capability's CA Issuer must be Ready. It's
 //     read, never written.
-//   - acme: the Issuer ACMEIssuer, applied. Once cert-manager has looked at
-//     this generation, a Ready=False (the directory unreachable, the
-//     account refused) is an error with cert-manager's reason.
+//   - acme: the Issuer ACMEIssuer(directory), applied. Once cert-manager
+//     has looked at this generation, a Ready=False (the directory
+//     unreachable, the account refused) is an error with cert-manager's
+//     reason.
 //   - imported, or none (localhost): no issuer.
 //
-// The ACME Issuer is removed for every source but acme; its account key
-// stays (ACMEAccountSecret). Until EnsureIssuer succeeds, the platform's
-// issuer is unknown, so a certificate can't be pointed at the issuer of a
-// source being left.
+// Every other ACME Issuer Serendip made (another directory's, or any for
+// another source) is removed; the account key stays (ACMEAccountSecret).
+// Until EnsureIssuer succeeds, the platform's issuer is unknown, so a
+// certificate can't be pointed at the issuer of a source being left.
 func (p *Provider) EnsureIssuer(ctx context.Context, spec reconcile.IssuerSpec) error {
 	p.mu.Lock()
 	p.issuerKnown = false
@@ -192,18 +195,19 @@ func (p *Provider) EnsureIssuer(ctx context.Context, spec reconcile.IssuerSpec) 
 		if err := reconcile.ValidateDNSProvider(p.DNSProviders(), spec.ACME.DNS, nil, spec.ACME.DNS.CredentialsSecret != ""); err != nil {
 			return err
 		}
-		obj, err := p.acmeIssuer(*spec.ACME)
+		name := ACMEIssuer(spec.ACME.Directory)
+		obj, err := p.acmeIssuer(name, *spec.ACME)
 		if err != nil {
 			return err
 		}
-		applied, err := p.client.Apply(ctx, issuerPath(ACMEIssuer), obj, kubernetes.FieldManager)
+		applied, err := p.client.Apply(ctx, issuerPath(name), obj, kubernetes.FieldManager)
 		if err != nil {
-			return fmt.Errorf("cert-manager: apply Issuer %s: %w", ACMEIssuer, err)
+			return fmt.Errorf("cert-manager: apply Issuer %s: %w", name, err)
 		}
 		if err := issuerReady(applied, false); err != nil {
 			return err
 		}
-		issuer = ACMEIssuer
+		issuer = name
 	case resource.CertificateInternalCA:
 		obj, err := p.client.Get(ctx, issuerPath(InternalCAIssuer))
 		if errors.Is(err, kubernetes.ErrNotFound) {
@@ -220,14 +224,34 @@ func (p *Provider) EnsureIssuer(ctx context.Context, spec reconcile.IssuerSpec) 
 	default:
 		return fmt.Errorf("%w: certificate source %q", resource.ErrValidation, spec.Source)
 	}
-	if spec.Source != resource.CertificateACME {
-		if err := p.deleteIfThere(ctx, issuerPath(ACMEIssuer)); err != nil {
-			return fmt.Errorf("cert-manager: remove Issuer %s: %w", ACMEIssuer, err)
-		}
+	if err := p.removeACMEIssuers(ctx, issuer); err != nil {
+		return err
 	}
 	p.mu.Lock()
 	p.platformIssuer, p.issuerKnown = issuer, true
 	p.mu.Unlock()
+	return nil
+}
+
+// removeACMEIssuers removes the ACME Issuers Serendip made but keep. With
+// no Issuer kind yet (cert-manager not installed), there's none to remove.
+func (p *Provider) removeACMEIssuers(ctx context.Context, keep string) error {
+	list, err := p.client.List(ctx, fmt.Sprintf("/apis/cert-manager.io/v1/namespaces/%s/issuers?labelSelector=%s", Namespace,
+		url.QueryEscape(managedBy+"="+kubernetes.FieldManager)))
+	var status *kubernetes.StatusError
+	if errors.As(err, &status) && status.Code == http.StatusNotFound {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("cert-manager: list Issuers: %w", err)
+	}
+	for _, o := range list {
+		if n := o.Metadata.Name; n != keep && isACMEIssuer(n) {
+			if err := p.deleteIfThere(ctx, issuerPath(n)); err != nil {
+				return fmt.Errorf("cert-manager: remove Issuer %s: %w", n, err)
+			}
+		}
+	}
 	return nil
 }
 
