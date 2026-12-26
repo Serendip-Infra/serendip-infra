@@ -221,9 +221,13 @@ with the internal CA (T015's "Done as", for T016 and T021).
     its clockHealth liveness check fails when the Docker Desktop VM's
     wall clock drifts more than 5 min from its monotonic clock. It's a
     test-bed artifact; the L480's cert-manager has no such restarts.
+- **`serendip-t034` stays until T022** (the user, 2026-12-26), in case the
+  close's reviews need a live check on kind; delete it after T022, then
+  start `serendip-t018` again and have the user remove the hosts line
+  `127.0.0.1 t034.test identity.t034.test`.
 - **`serendip-t018` is stopped** while `serendip-t034`'s platform runs (the
   user, 2026-12-24: it was stopped for t034's memory, so it stays stopped
-  until spec 034's kind work, T018, is done and t034 is deleted; it was
+  until t034 is deleted after T022; it was
   briefly started after T004 by mistake). The dev `serendipd` (PID 44060)
   logs errors meanwhile. Afterwards: `docker start
   serendip-t018-control-plane`; kubectl's default context should stay
