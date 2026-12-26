@@ -1,0 +1,646 @@
+# ---- sign-in's discovery document (issuer, endpoints) (2026-12-26 10:16:12)
+{
+ "issuer": "https://identity.lab.serendipinfra.com",
+ "authorization_endpoint": "https://identity.lab.serendipinfra.com/oauth2/authorize",
+ "token_endpoint": "https://identity.lab.serendipinfra.com/oauth2/token",
+ "jwks_uri": "https://identity.lab.serendipinfra.com/oauth2/jwks"
+}
+
+# ---- the console's sign-in through https://lab.serendipinfra.com, as a browser (2026-12-26 10:16:12)
+{
+ "1. GET https://D/auth/login": {
+  "status": 302,
+  "to": "https://identity.lab.serendipinfra.com/oauth2/authorize",
+  "redirect_uri": "https://lab.serendipinfra.com/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. ThunderID's sign-in at https://identity.D": {
+  "back to": "https://lab.serendipinfra.com/auth/callback"
+ },
+ "3. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "Set-Cookie": [
+   "__Host-serendip_login=; Path=<value>; Max-Age=0; HttpOnly; Secure; SameSite=Lax",
+   "__Host-serendip_session=<value>; Path=/; HttpOnly; Secure; SameSite=Strict"
+  ]
+ },
+ "4. GET https://D/v1/session": {
+  "status": 200,
+  "actor": "person:admin",
+  "method": "session",
+  "hsts": "max-age=31536000"
+ },
+ "the session cookie": {
+  "name": "__Host-serendip_session",
+  "secure": true,
+  "path": "/",
+  "domain": "lab.serendipinfra.com",
+  "host-only": true
+ }
+}
+
+# ---- serendip login --server https://lab.serendipinfra.com --no-browser (exit 1, 1 questions) (2026-12-26 10:16:13)
+https://lab.serendipinfra.com signs people in with the identity provider https://identity.lab.serendipinfra.com.
+Signing in sends your sign-in for that account to https://lab.serendipinfra.com. Continue only if you expect that. [y/N]: serendip: sign-in failed: not confirmed: https://lab.serendipinfra.com with identity provider https://identity.lab.serendipinfra.com (add --yes to confirm without asking)
+
+
+# ---- serendip https show, as signed in over https://lab.serendipinfra.com (exit 8) (2026-12-26 10:16:13)
+serendip: not signed in: run serendip login
+
+# ---- sign-in's discovery document (issuer, endpoints) (2026-12-26 10:16:50)
+{
+ "issuer": "https://identity.lab.serendipinfra.com",
+ "authorization_endpoint": "https://identity.lab.serendipinfra.com/oauth2/authorize",
+ "token_endpoint": "https://identity.lab.serendipinfra.com/oauth2/token",
+ "jwks_uri": "https://identity.lab.serendipinfra.com/oauth2/jwks"
+}
+
+# ---- the console's sign-in through https://lab.serendipinfra.com, as a browser (2026-12-26 10:16:50)
+{
+ "1. GET https://D/auth/login": {
+  "status": 302,
+  "to": "https://identity.lab.serendipinfra.com/oauth2/authorize",
+  "redirect_uri": "https://lab.serendipinfra.com/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. ThunderID's sign-in at https://identity.D": {
+  "back to": "https://lab.serendipinfra.com/auth/callback"
+ },
+ "3. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "Set-Cookie": [
+   "__Host-serendip_login=; Path=<value>; Max-Age=0; HttpOnly; Secure; SameSite=Lax",
+   "__Host-serendip_session=<value>; Path=/; HttpOnly; Secure; SameSite=Strict"
+  ]
+ },
+ "4. GET https://D/v1/session": {
+  "status": 200,
+  "actor": "person:admin",
+  "method": "session",
+  "hsts": "max-age=31536000"
+ },
+ "the session cookie": {
+  "name": "__Host-serendip_session",
+  "secure": true,
+  "path": "/",
+  "domain": "lab.serendipinfra.com",
+  "host-only": true
+ }
+}
+
+# ---- serendip login --server https://lab.serendipinfra.com --no-browser (exit 0, 1 questions) (2026-12-26 10:16:52)
+https://lab.serendipinfra.com signs people in with the identity provider https://identity.lab.serendipinfra.com.
+Signing in sends your sign-in for that account to https://lab.serendipinfra.com. Continue only if you expect that. [y/N]: Open this link in a browser, on any device, and sign in:
+
+  https://identity.lab.serendipinfra.com/oauth2/authorize?<query>
+
+The browser then goes to an address starting with http://127.0.0.1:8250/callback that won't load.
+Paste that whole address here: Signed in to https://lab.serendipinfra.com.
+
+
+# ---- serendip https show, as signed in over https://lab.serendipinfra.com (exit 0) (2026-12-26 10:16:52)
+{
+  "spec": {
+    "domainSource": "ownDomain",
+    "domain": "lab.serendipinfra.com",
+    "certificateSource": "acme",
+    "acme": {
+      "directory": "https://acme-v02.api.letsencrypt.org/directory",
+      "email": "<email>",
+      "dns": {
+        "provider": "cloudflare",
+        "credentials": {
+          "apiToken": "<set>"
+        }
+      }
+    }
+  },
+  "generation": 3,
+  "updatedBy": "person:admin",
+  "updatedAt": "2026-12-26T04:33:40.318386956Z",
+  "status": {
+    "conditions": [
+      {
+        "type": "Ready",
+        "status": "True",
+        "reason": "Ready",
+        "message": "https://lab.serendipinfra.com/ is served",
+        "lastTransitionTime": "2026-12-26T04:45:43.508212228Z"
+      },
+      {
+        "type": "CertificatesReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "the certificates for lab.serendipinfra.com and *.lab.serendipinfra.com are issued",
+        "lastTransitionTime": "2026-12-26T04:45:43.508212228Z"
+      },
+      {
+        "type": "ConsoleListening",
+        "status": "True",
+        "reason": "Applied",
+        "message": "the console listens over TLS for lab.serendipinfra.com",
+        "lastTransitionTime": "2026-12-26T04:45:43.508212228Z"
+      },
+      {
+        "type": "GatewayReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "the gateway serves https on 443 and redirects 80; it takes connections on 192.0.2.53 itself",
+        "lastTransitionTime": "2026-12-26T04:45:43.508212228Z"
+      },
+      {
+        "type": "AppsReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "apps are served over https under lab.serendipinfra.com",
+        "lastTransitionTime": "2026-12-26T04:45:43.508212228Z"
+      },
+      {
+        "type": "IdentityReady",
+        "status": "True",
+        "reason": "Applied",
+        "message": "sign-in is at https://identity.lab.serendipinfra.com",
+        "lastTransitionTime": "2026-12-26T04:45:43.508212228Z"
+      },
+      {
+        "type": "SingleNodeEndpoints",
+        "status": "False",
+        "reason": "OneNode",
+        "message": "one Node runs",
+        "lastTransitionTime": "2026-12-26T03:46:17.590792116Z"
+      },
+      {
+        "type": "PublicDNSName",
+        "status": "False",
+        "reason": "OwnName",
+        "message": "lab.serendipinfra.com is a name the operator controls",
+        "lastTransitionTime": "2026-12-26T04:28:13.890657575Z"
+      }
+    ],
+    "observedGeneration": 3,
+    "certificates": [
+      {
+        "name": "serendip-wildcard",
+        "dnsNames": [
+          "*.lab.serendipinfra.com"
+        ],
+        "source": "acme",
+        "sha256": "028d343d7edd51fa0561ca61732132cdbe3b84df9e22f79a907ed4072bdc7945",
+        "issuer": "CN=YE2,O=Let's Encrypt,C=US",
+        "notBefore": "2026-12-26T03:45:39Z",
+        "notAfter": "2027-03-26T03:45:38Z",
+        "renewalTime": "2027-02-24T03:45:38Z",
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "Served",
+            "message": "served",
+            "lastTransitionTime": "2026-12-26T04:44:13.584560467Z"
+          },
+          {
+            "type": "Renewing",
+            "status": "False",
+            "reason": "NotIssuing",
+            "message": "not issuing",
+            "lastTransitionTime": "2026-12-26T04:44:13.584560467Z"
+          },
+          {
+            "type": "RenewalFailed",
+            "status": "False",
+            "reason": "NotFailing",
+            "message": "no failure",
+            "lastTransitionTime": "2026-12-26T04:16:59.109615044Z"
+          },
+          {
+            "type": "Expired",
+            "status": "False",
+            "reason": "InDate",
+            "message": "in date",
+            "lastTransitionTime": "2026-12-26T04:16:59.109615044Z"
+          },
+          {
+            "type": "Expiring",
+            "status": "False",
+            "reason": "InDate",
+            "message": "not near its end",
+            "lastTransitionTime": "2026-12-26T04:16:59.109615044Z"
+          }
+        ]
+      },
+      {
+        "name": "serendip-console",
+        "dnsNames": [
+          "lab.serendipinfra.com"
+        ],
+        "source": "acme",
+        "sha256": "ea4d7e99e25bc5488221ee50cf8d9d0fbc72c911774f677d8a6c5296f198e306",
+        "issuer": "CN=YE2,O=Let's Encrypt,C=US",
+        "notBefore": "2026-12-26T03:46:58Z",
+        "notAfter": "2027-03-26T03:46:57Z",
+        "renewalTime": "2027-02-24T03:46:57Z",
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "Served",
+            "message": "served",
+            "lastTransitionTime": "2026-12-26T04:45:43.508212228Z"
+          },
+          {
+            "type": "Renewing",
+            "status": "False",
+            "reason": "NotIssuing",
+            "message": "not issuing",
+            "lastTransitionTime": "2026-12-26T04:45:43.508212228Z"
+          },
+          {
+            "type": "RenewalFailed",
+            "status": "False",
+            "reason": "NotFailing",
+            "message": "no failure",
+            "lastTransitionTime": "2026-12-26T04:16:59.109615044Z"
+          },
+          {
+            "type": "Expired",
+            "status": "False",
+            "reason": "InDate",
+            "message": "in date",
+            "lastTransitionTime": "2026-12-26T04:16:59.109615044Z"
+          },
+          {
+            "type": "Expiring",
+            "status": "False",
+            "reason": "InDate",
+            "message": "not near its end",
+            "lastTransitionTime": "2026-12-26T04:16:59.109615044Z"
+          }
+        ]
+      },
+      {
+        "name": "serendip-agent-channel",
+        "ipAddresses": [
+          "192.0.2.22"
+        ],
+        "source": "internalCA",
+        "sha256": "1a7ba5280d04603851d3fc618afaca72285e3f54a4c40071553d22b6706471b6",
+        "issuer": "CN=Serendip internal CA",
+        "notBefore": "2026-12-26T03:01:15Z",
+        "notAfter": "2027-03-26T03:01:15Z",
+        "renewalTime": "2027-02-24T03:01:15Z",
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "Served",
+            "message": "served",
+            "lastTransitionTime": "2026-12-26T03:46:17.590792116Z"
+          },
+          {
+            "type": "Renewing",
+            "status": "False",
+            "reason": "NotIssuing",
+            "message": "not issuing",
+            "lastTransitionTime": "2026-12-26T03:46:17.590792116Z"
+          },
+          {
+            "type": "RenewalFailed",
+            "status": "False",
+            "reason": "NotFailing",
+            "message": "no failure",
+            "lastTransitionTime": "2026-12-26T03:46:17.590792116Z"
+          },
+          {
+            "type": "Expired",
+            "status": "False",
+            "reason": "InDate",
+            "message": "in date",
+            "lastTransitionTime": "2026-12-26T03:46:17.590792116Z"
+          },
+          {
+            "type": "Expiring",
+            "status": "False",
+            "reason": "InDate",
+            "message": "not near its end",
+            "lastTransitionTime": "2026-12-26T03:46:17.590792116Z"
+          }
+        ]
+      }
+    ],
+    "issuer": "https://identity.lab.serendipinfra.com",
+    "gatewayAddresses": [
+      "192.0.2.53"
+    ],
+    "gatewayDomain": "lab.serendipinfra.com"
+  },
+  "options": {
+    "combinations": {
+      "addressName": [
+        "internalCA"
+      ],
+      "localhost": [
+        ""
+      ],
+      "ownDomain": [
+        "internalCA",
+        "acme",
+        "imported"
+      ]
+    },
+    "dnsProviders": [
+      {
+        "name": "cloudflare",
+        "title": "Cloudflare",
+        "tested": true,
+        "fields": [
+          {
+            "name": "apiToken",
+            "secret": true,
+            "required": true,
+            "description": "An API token with Zone - DNS - Edit and Zone - Zone - Read on the zone that holds the domain, and no other zone"
+          }
+        ]
+      },
+      {
+        "name": "route53",
+        "title": "Amazon Route 53",
+        "tested": false,
+        "fields": [
+          {
+            "name": "region",
+            "description": "The AWS region, such as us-east-1"
+          },
+          {
+            "name": "hostedZoneID",
+            "description": "The hosted zone's ID; found from the domain when empty"
+          },
+          {
+            "name": "role",
+            "description": "An IAM role's ARN to assume, if the keys are for another account"
+          },
+          {
+            "name": "accessKeyID",
+            "secret": true,
+            "required": true,
+            "description": "An access key ID allowed to change records in the hosted zone"
+          },
+          {
+            "name": "secretAccessKey",
+            "secret": true,
+            "required": true,
+            "description": "The access key's secret"
+          }
+        ]
+      },
+      {
+        "name": "cloudDNS",
+        "title": "Google Cloud DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "project",
+            "required": true,
+            "description": "The Google Cloud project that holds the zone"
+          },
+          {
+            "name": "hostedZoneName",
+            "description": "The managed zone's name; found from the domain when empty"
+          },
+          {
+            "name": "serviceAccountKey",
+            "secret": true,
+            "required": true,
+            "description": "A service account's JSON key with the DNS Administrator role"
+          }
+        ]
+      },
+      {
+        "name": "azureDNS",
+        "title": "Azure DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "subscriptionID",
+            "required": true,
+            "description": "The subscription that holds the zone"
+          },
+          {
+            "name": "resourceGroupName",
+            "required": true,
+            "description": "The zone's resource group"
+          },
+          {
+            "name": "tenantID",
+            "required": true,
+            "description": "The service principal's tenant"
+          },
+          {
+            "name": "clientID",
+            "required": true,
+            "description": "The service principal's application (client) ID"
+          },
+          {
+            "name": "hostedZoneName",
+            "description": "The zone's name; found from the domain when empty"
+          },
+          {
+            "name": "environment",
+            "description": "AzurePublicCloud (the default), AzureChinaCloud, AzureGermanCloud or AzureUSGovernmentCloud"
+          },
+          {
+            "name": "clientSecret",
+            "secret": true,
+            "required": true,
+            "description": "The service principal's client secret, with DNS Zone Contributor on the zone"
+          }
+        ]
+      },
+      {
+        "name": "digitalocean",
+        "title": "DigitalOcean",
+        "tested": false,
+        "fields": [
+          {
+            "name": "token",
+            "secret": true,
+            "required": true,
+            "description": "A personal access token with write access to the domain"
+          }
+        ]
+      },
+      {
+        "name": "akamai",
+        "title": "Akamai Edge DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "serviceConsumerDomain",
+            "required": true,
+            "description": "The API client's host, such as akab-….luna.akamaiapis.net"
+          },
+          {
+            "name": "clientToken",
+            "secret": true,
+            "required": true,
+            "description": "The API client's client token"
+          },
+          {
+            "name": "clientSecret",
+            "secret": true,
+            "required": true,
+            "description": "The API client's client secret"
+          },
+          {
+            "name": "accessToken",
+            "secret": true,
+            "required": true,
+            "description": "The API client's access token"
+          }
+        ]
+      },
+      {
+        "name": "rfc2136",
+        "title": "RFC 2136 (BIND and other DNS servers)",
+        "tested": true,
+        "fields": [
+          {
+            "name": "nameserver",
+            "required": true,
+            "description": "The primary DNS server's address and port, such as 192.0.2.53:53"
+          },
+          {
+            "name": "tsigKeyName",
+            "description": "The TSIG key's name, when updates are signed"
+          },
+          {
+            "name": "tsigAlgorithm",
+            "description": "The TSIG algorithm, such as HMACSHA256"
+          },
+          {
+            "name": "protocol",
+            "description": "TCP or UDP (the default)"
+          },
+          {
+            "name": "tsigSecret",
+            "secret": true,
+            "with": "tsigKeyName",
+            "description": "The TSIG key's secret, base64, as in the server's key file"
+          }
+        ]
+      },
+      {
+        "name": "acmeDNS",
+        "title": "ACME-DNS",
+        "tested": false,
+        "fields": [
+          {
+            "name": "host",
+            "required": true,
+            "description": "The ACME-DNS server's URL"
+          },
+          {
+            "name": "account",
+            "secret": true,
+            "required": true,
+            "description": "The JSON with the accounts registered for the domain"
+          }
+        ]
+      }
+    ],
+    "acmeDirectories": [
+      {
+        "name": "Let's Encrypt",
+        "url": "https://acme-v02.api.letsencrypt.org/directory"
+      },
+      {
+        "name": "Let's Encrypt (staging)",
+        "url": "https://acme-staging-v02.api.letsencrypt.org/directory",
+        "staging": true
+      }
+    ],
+    "addresses": [
+      "192.0.2.22",
+      "2001:db8::22",
+      "192.0.2.53",
+      "2001:db8::7a",
+      "10.42.0.214"
+    ],
+    "addressesFrom": "primaryNode",
+    "addressNames": [
+      "192-0-2-22.sslip.io",
+      "192-0-2-53.sslip.io",
+      "10-42-0-214.sslip.io"
+    ],
+    "records": [
+      {
+        "name": "lab.serendipinfra.com",
+        "type": "A",
+        "values": [
+          "192.0.2.22",
+          "192.0.2.53",
+          "10.42.0.214"
+        ]
+      },
+      {
+        "name": "lab.serendipinfra.com",
+        "type": "AAAA",
+        "values": [
+          "2001:db8::22",
+          "2001:db8::7a"
+        ]
+      },
+      {
+        "name": "*.lab.serendipinfra.com",
+        "type": "A",
+        "values": [
+          "192.0.2.22",
+          "192.0.2.53",
+          "10.42.0.214"
+        ]
+      },
+      {
+        "name": "*.lab.serendipinfra.com",
+        "type": "AAAA",
+        "values": [
+          "2001:db8::22",
+          "2001:db8::7a"
+        ]
+      }
+    ]
+  }
+}
+
+# ---- MCP certificates_list through serendip mcp, as the person signed in to the CLI (2026-12-26 10:16:52)
+{"certificates":[{"name":"serendip-wildcard","dnsNames":["*.lab.serendipinfra.com"],"source":"acme","sha256":"028d343d7edd51fa0561ca61732132cdbe3b84df9e22f79a907ed4072bdc7945","issuer":"CN=YE2,O=Let's Encrypt,C=US","notBefore":"2026-12-26T03:45:39Z","notAfter":"2027-03-26T03:45:38Z","renewalTime":"2027-02-24T03:45:38Z","conditions":[{"type":"Ready","status":"True","reason":"Served","message":"served","lastTransitionTime":"2026-12-26T04:44:13.584560467Z"},{"type":"Renewing","status":"False","reason":"NotIssuing","message":"not issuing","lastTransitionTime":"2026-12-26T04:44:13.584560467Z"},{"type":"RenewalFailed","status":"False","reason":"NotFailing","message":"no failure","lastTransitionTime":"2026-12-26T04:16:59.109615044Z"},{"type":"Expired","status":"False","reason":"InDate","message":"in date","lastTransitionTime":"2026-12-26T04:16:59.109615044Z"},{"type":"Expiring","status":"False","reason":"InDate","message":"not near its end","lastTransitionTime":"2026-12-26T04:16:59.109615044Z"}]},{"name":"serendip-console","dnsNames":["lab.serendipinfra.com"],"source":"acme","sha256":"ea4d7e99e25bc5488221ee50cf8d9d0fbc72c911774f677d8a6c5296f198e306","issuer":"CN=YE2,O=Let's Encrypt,C=US","notBefore":"2026-12-26T03:46:58Z","notAfter":"2027-03-26T03:46:57Z","renewalTime":"2027-02-24T03:46:57Z","conditions":[{"type":"Ready","status":"True","reason":"Served","message":"served","lastTransitionTime":"2026-12-26T04:45:43.508212228Z"},{"type":"Renewing","status":"False","reason":"NotIssuing","message":"not issuing","lastTransitionTime":"2026-12-26T04:45:43.508212228Z"},{"type":"RenewalFailed","status":"False","reason":"NotFailing","message":"no failure","lastTransitionTime":"2026-12-26T04:16:59.109615044Z"},{"type":"Expired","status":"False","reason":"InDate","message":"in date","lastTransitionTime":"2026-12-26T04:16:59.109615044Z"},{"type":"Expiring","status":"False","reason":"InDate","message":"not near its end","lastTransitionTime":"2026-12-26T04:16:59.109615044Z"}]},{"name":"serendip-agent-channel","ipAddresses":["192.0.2.22"],"source":"internalCA","sha256":"1a7ba5280d04603851d3fc618afaca72285e3f54a4c40071553d22b6706471b6","issuer":"CN=Serendip internal CA","notBefore":"2026-12-26T03:01:15Z","notAfter":"2027-03-26T03:01:15Z","renewalTime":"2027-02-24T03:01:15Z","conditions":[{"type":"Ready","status":"True","reason":"Served","message":"served","lastTransitionTime":"2026-12-26T03:46:17.590792116Z"},{"type":"Renewing","status":"False","reason":"NotIssuing","message":"not issuing","lastTransitionTime":"2026-12-26T03:46:17.590792116Z"},{"type":"RenewalFailed","status":"False","reason":"NotFailing","message":"no failure","lastTransitionTime":"2026-12-26T03:46:17.590792116Z"},{"type":"Expired","status":"False","reason":"InDate","message":"in date","lastTransitionTime":"2026-12-26T03:46:17.590792116Z"},{"type":"Expiring","status":"False","reason":"InDate","message":"not near its end","lastTransitionTime":"2026-12-26T03:46:17.590792116Z"}]}],"generation":3,"observ
+
+# ---- ThunderID's clients' redirect URIs (its management API) (2026-12-26 10:16:53)
+{
+ "CONSOLE": {
+  "redirectUris": [
+   "http://identity.localhost:30080/console",
+   "https://identity.lab.serendipinfra.com/console"
+  ],
+  "postLogoutRedirectUris": [
+   "http://identity.localhost:30080/console"
+  ]
+ },
+ "serendip": {
+  "redirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8088/auth/callback",
+   "https://lab.serendipinfra.com/auth/callback"
+  ],
+  "postLogoutRedirectUris": [
+   "http://127.0.0.1:8250/callback",
+   "http://localhost:8088/",
+   "https://lab.serendipinfra.com/"
+  ]
+ }
+}
+

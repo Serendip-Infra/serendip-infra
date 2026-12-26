@@ -1,0 +1,7 @@
+serendipd.release: OK
+serendipd.spec034: OK
+serendip-agent.spec034: OK
+2026-12-26T02:44:47Z 1. what must not change
+2026-12-26T02:44:57Z 2. stopping serendipd, backups to /home/serendip/old-serendip-2026-12-26-t034 and /root/t034-agent-backup
+cp: cannot overwrite non-directory '/root/t034-agent-backup/serendip-agent' with directory '/var/lib/serendip-agent'
+2026-12-26T02:44:57Z ended with 1; serendipd is active, the agent active

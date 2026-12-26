@@ -1,0 +1,198 @@
+# ---- root.sh's log, the agent's node.json before and after (it holds no secret), its state folder (2026-12-26 09:24:40)
+serendipd.release: OK
+serendipd.spec034: OK
+serendip-agent.spec034: OK
+2026-12-26T02:46:03Z 1. what must not change
+2026-12-26T02:46:13Z 2. stopping serendipd, backups to /home/serendip/old-serendip-2026-12-26-t034 and /root/t034-agent-backup
+2026-12-26T02:46:14Z idle run release-1
+2026-12-26T03:01:14Z idle run spec034-1
+2026-12-26T03:16:15Z idle run release-2
+2026-12-26T03:31:16Z idle run spec034-2
+2026-12-26T03:46:17Z 3. spec 034's serendipd and agent
+2026-12-26T03:46:19Z serendipd answers: {"instance":"27602a9b2d1f79958593e267281ec6e8","status":"ok"}
+2026-12-26T03:46:19Z the agent restarted: active
+2026-12-26T03:51:19Z serendipd is active, the agent active
+2026-12-26T03:51:29Z ended with 0; serendipd is active, the agent active
+
+{
+  "nodeId": "01a268fb-47d7-7def-bfbb-f3a7e9532319",
+  "name": "serendip-l480",
+  "server": "http://192.0.2.22:8089"
+}
+
+{
+  "nodeId": "01a268fb-47d7-7def-bfbb-f3a7e9532319",
+  "name": "serendip-l480",
+  "server": "https://192.0.2.22:8089"
+}
+
+total 24
+drwx------  3 root root 4096 Dec 26 03:46 .
+drwxr-xr-x 52 root root 4096 Dec 12 06:40 ..
+drwx------  3 root root 4096 Dec 12 12:07 backups
+-rw-------  1 root root  583 Dec 26 03:46 ca.pem
+-rw-------  1 root root   50 Dec 26 03:46 credential
+-rw-------  1 root root  123 Dec 26 03:46 node.json
+
+
+# ---- the agent's log since its restart (lines about the move) (2026-12-26 09:24:41)
+Dec 26 03:46:19 serendip-l480 serendip-agent[194313]: 2026/12/26 03:46:19 serendip-agent: moved to the agent channel's TLS at https://192.0.2.22:8089, trusting its CA (SHA-256 56dd8b71b9a65748748dd615f7681b2f6bc2d33edba2a863e4c2d801ef5724ae) alone; the credential is unchanged
+
+# ---- serendip node list (exit 0) (2026-12-26 09:24:42)
+ID                                    NAME                STATUS
+01a268fb-47d7-7def-bfbb-f3a7e9532319  serendip-l480       Joined, channel tls
+01a269d9-2744-7230-91f8-e5c737edca51  serendip-vm1-amd    Removed
+01a26a1b-ff97-7c81-bdf9-57d479139f62  serendip-vm1-amd    Removed
+01a26a25-7aa2-7600-8ff9-c504b2369842  serendip-vm2-intel  Removed
+01a26a4b-9e1a-75f4-9dfb-4108b340ccdc  serendip-vm2-intel  Removed
+
+# ---- the Node's status (2026-12-26 09:24:43)
+{
+ "phase": "Joined",
+ "primary": true,
+ "ready": "True",
+ "lastHeartbeat": "2026-12-26T03:51:49.75073249Z",
+ "agentVersion": "dev-4c0c91d",
+ "agentTlsSince": "2026-12-26T03:46:49.713954454Z",
+ "conditions": [
+  {
+   "type": "AgentConnected",
+   "status": "True",
+   "reason": "HeartbeatRecent",
+   "message": "the agent sent a heartbeat in the last 1m30s",
+   "lastTransitionTime": "2026-12-25T17:14:15.639144676Z"
+  },
+  {
+   "type": "Joined",
+   "status": "True",
+   "reason": "Joined",
+   "message": "the cluster shows serendip-l480 Ready as a control-plane member",
+   "lastTransitionTime": "2026-12-12T06:41:01.063306902Z"
+  },
+  {
+   "type": "Healthy",
+   "status": "True",
+   "reason": "Healthy",
+   "message": "the cluster reports it Ready and its agent is connected",
+   "lastTransitionTime": "2026-12-25T17:14:15.639144676Z"
+  },
+  {
+   "type": "Schedulable",
+   "status": "True",
+   "reason": "Schedulable",
+   "message": "new pods may be placed on it",
+   "lastTransitionTime": "2026-12-12T06:41:01.103856761Z"
+  },
+  {
+   "type": "SettingsDrift",
+   "status": "False",
+   "reason": "Reference",
+   "message": "the cluster's settings are read from this machine (the primary)",
+   "lastTransitionTime": "2026-12-12T06:41:01.103856761Z"
+  },
+  {
+   "type": "BundledIngress",
+   "status": "False",
+   "reason": "Absent",
+   "message": "the cluster has no bundled ingress controller",
+   "lastTransitionTime": "2026-12-12T06:51:29.88944246Z"
+  }
+ ]
+}
+
+# ---- the audit row of plain HTTP's closing (audit_log, kind AgentChannel) (2026-12-26 09:24:43)
+[
+ [
+  "2026-12-26T03:46:49.720980692Z",
+  "node:serendip-l480",
+  "agent",
+  "AgentChannel",
+  "{\"plainClosedAt\":\"2026-12-26T03:46:49.720980692Z\",\"plainHTTP\":\"closed\"}"
+ ]
+]
+
+# ---- the channel's certificate (openssl s_client on the L480) (2026-12-26 09:24:44)
+subject=
+issuer=CN=Serendip internal CA
+X509v3 Subject Alternative Name: critical
+    IP Address:192.0.2.22
+
+
+# ---- readiness: the agent channel's entry (2026-12-26 09:24:44)
+[
+ {
+  "agentChannel": {
+   "ready": true,
+   "reason": "Serving",
+   "message": "TLS for 192.0.2.22 (pin sha256//qDfEhKozT7syw8xNXrVpBlp6D/IE2QvcHBvAucyER04=); plain HTTP only for joined agents' own node routes",
+   "since": "2026-12-26T03:46:17.602451991Z"
+  },
+  "application-platform": {
+   "ready": true,
+   "reason": "Ready",
+   "since": "2026-12-26T03:46:52.906743096Z"
+  },
+  "build": {
+   "ready": false,
+   "reason": "NotInstalled",
+   "message": "install the openchoreo-workflow-plane package to use it",
+   "since": "2026-12-26T03:46:17.577061601Z"
+  },
+  "gateway": {
+   "ready": true,
+   "reason": "Ready",
+   "since": "2026-12-26T03:46:29.690367818Z"
+  },
+  "identity": {
+   "ready": true,
+   "reason": "Ready",
+   "since": "2026-12-26T03:46:33.267591164Z"
+  },
+  "inference": {
+   "ready": false,
+   "reason": "noRunner",
+   "message": "tier tooSmall; no runner connected; investigations wait for one, then fail as noRunner; No local model is offered on this hardware (it needs a GPU with 6 GiB free). Use the Claude Code plugin, run `serendip investigate --watch`, or connect an OpenAI-compatible endpoint on your LAN (PUT /v1/ai/connection).",
+   "since": "2026-12-26T03:54:42.185958327Z"
+  },
+  "networking": {
+   "ready": true,
+   "reason": "Ready",
+   "since": "2026-12-26T03:46:17.615759103Z"
+  },
+  "observability": {
+   "ready": true,
+   "reason": "Ready",
+   "message": "logs and metrics are being collected; logs are kept 3 days, metrics 3 days or 2 GiB",
+   "since": "2026-12-26T03:46:47.627148918Z"
+  },
+  "replicatedstorage": {
+   "ready": false,
+   "reason": "NotInstalled",
+   "message": "install the replicatedstorage package to use it",
+   "since": "2026-12-26T03:46:17.577062179Z"
+  },
+  "secretfiles": {
+   "ready": false,
+   "reason": "NotInstalled",
+   "message": "install the secretfiles package to use it",
+   "since": "2026-12-26T03:46:17.577062861Z"
+  },
+  "secrets": {
+   "ready": true,
+   "reason": "Ready",
+   "since": "2026-12-26T03:46:17.68786103Z"
+  },
+  "storage": {
+   "ready": true,
+   "reason": "Ready",
+   "since": "2026-12-26T03:46:17.598288348Z"
+  },
+  "tracing": {
+   "ready": false,
+   "reason": "NotInstalled",
+   "message": "install the openchoreo-tracing package to use it",
+   "since": "2026-12-26T03:46:17.577060886Z"
+  }
+ }
+]
+

@@ -1,9 +1,12 @@
 # Verification: Spec 034, HTTPS
 
-Status after T018: criteria 2 (on a test CA), 3, 4, 6, 7, 8, 11, 12, 13, 15
-and 16 are **PASS** on kind (T018), and 14 passed in T017. T019 (the L480:
-1, 2 on a public CA, 5, 10, 17, 18) and T020 (Google Cloud: 9, 17) follow.
-Six findings were fixed in T018 (listed under criteria 2, 8, 12, 15 and 16).
+Status after T019's run on the L480: criteria 3, 4, 6, 7, 8, 11, 12, 13, 15
+and 16 are **PASS** on kind (T018), 14 passed in T017, and 2 (on Let's
+Encrypt staging and production), 5, 10, 17's address-name half and 18 are
+**PASS** on the L480 (T019). Criterion 1 (a new install through the wizard)
+is still open, and T020 (Google Cloud: 9, 17's more-than-one-Node half)
+follows. Six findings were fixed in T018 (under criteria 2, 8, 12, 15 and
+16) and three in T019 (under criteria 2 and 17, and "T019's findings").
 
 The live runs so far were on:
 
@@ -31,6 +34,20 @@ The live runs so far were on:
   address name resolves to that address and the gateway listens on
   loopback.
 
+- **The L480** (T019): the ThinkPad L480 (i5-8250U, 7.7 GiB, Ubuntu
+  24.04.5), K3s v1.36.4+k3s1 with Cilium 1.20.5 (no kube-proxy
+  replacement), one node, adopted in spec 033 with OpenChoreo, ThunderID,
+  the observability package and demo apps. `serendipd` runs as a systemd
+  service on it (`127.0.0.1:8088`, the agent channel on the LAN address,
+  the TLS listener on `:8443`); the desktop reaches it over Tailscale
+  (`lab.serendipinfra.com` and `*.lab` are A records, made at Cloudflare in
+  T019's preparation, naming the L480's Tailscale address, with a CAA
+  record for `letsencrypt.org`), and the scripts reach `serendipd` through
+  an SSH tunnel to loopback. Part A (`~/t034/root.sh`, run by the person
+  as a systemd unit) measured the idle footprint and upgraded the L480 from
+  spec 033's preview release to spec 034's build; T019's fixes went on as
+  three more builds, each swapped in by the person (`swap.sh`, root).
+
 The evidence files are in `testdata/`: `t018-live.py` and `t018-walk.mjs`
 wrote the `t018-*` files (`t018-live.txt` is the run's log; `t018-NN-*.png`
 are the console in both themes, `t018-text/` their text). Secrets (the
@@ -38,7 +55,10 @@ admin's password, the TSIG key, tokens, keys) never reach them: the scripts
 replace any that would with `<secret>`, and the machine's LAN and Tailscale
 addresses are written as documentation addresses (192.0.2.x, 2001:db8::x).
 `192.168.56.1` is VirtualBox's default host-only address, the same on every
-machine with it. Each task's "Done as" in `tasks.md` has the detail.
+machine with it. T019's files are `t019-*`, written by `t019-live.py` (the
+same rules; the ACME account's email is written `<email>` too), with the
+footprint in `profiles/edge-1/bench/results/2026-12-26-spec034-l480/`. Each
+task's "Done as" in `tasks.md` has the detail.
 
 ## Criteria
 
@@ -126,7 +146,44 @@ machine with it. Each task's "Done as" in `tasks.md` has the detail.
    and CAA "can't be looked up on this machine" because `serendipd` runs on
    Windows here, which has no `/etc/resolv.conf` (it ships for Linux only).
 
-5. **Sign-in over HTTPS:** T019 (the L480); on kind, T012 (`t012-*`).
+   **On Let's Encrypt, the L480 (T019): PASS** (`t019-staging.txt`,
+   `t019-production.txt`). The person changed the setting in the console
+   (Settings › Domain and certificates): own domain `lab.serendipinfra.com`,
+   ACME on Let's Encrypt staging, Cloudflare with their token, after a check
+   that passed (the names resolve to the L480's Tailscale address, the
+   directory answers, CAA allows `letsencrypt.org`, Cloudflare accepted the
+   token). Ready 287 s after the Save: both leaves from `(STAGING)` CAs,
+   each name verified with staging's roots alone and refused by the
+   desktop's trust store. Then production through the API, the stored token
+   kept (no credentials sent): both leaves from Let's Encrypt (`CN=YE2`), and
+   the console, sign-in and an app's name
+   (`https://env-…lab.serendipinfra.com/cmp-…-http`) verified with the
+   desktop's own trust store and loaded (200), and with the L480's (Ubuntu's
+   CA bundle, `curl` result 0).
+
+   Found and fixed in T019 (`0dabcd3`): the first change to production was
+   Ready in 5 s and kept serving staging's certificates. cert-manager
+   re-registered the account at production but issues a Certificate again
+   only when its `issuerRef` changes, and the ACME Issuer had one name. It's
+   now named after its directory (`serendip-acme-` and 10 hex digits of its
+   SHA-256), and the others Serendip made are removed. Live, after the swap
+   to the fix: the Certificates moved to `serendip-acme-5e76d31517`, the old
+   Issuer went, the setting was not Ready while a staging leaf was served,
+   and both production leaves came about 2.5 minutes later (RP-333 watches
+   an issue in flight when the old Issuer goes).
+
+5. **Sign-in over HTTPS: PASS** on the L480 (`t019-signin.txt`); on kind,
+   T012 (`t012-*`). Sign-in's discovery names
+   `https://identity.lab.serendipinfra.com` as issuer. The console's sign-in
+   as a browser, through ThunderID at that issuer, ended with the session
+   cookie `__Host-serendip_session`, `Secure`, host-only, with HSTS. `serendip
+   login --server https://lab.serendipinfra.com` signed in with no CA given
+   and no question to trust one (the one question is spec 021's first-sign-in
+   confirmation of the identity provider), pinned nothing, and `serendip https
+   show` worked; `serendip mcp` answered `certificates_list` as that person.
+   ThunderID's `CONSOLE` and `serendip` clients list
+   `https://lab.serendipinfra.com/auth/callback`, registered by Serendip with
+   no manual step.
 
 6. **Apps over HTTPS: PASS** (`t018-apps.txt`). The Component `hello`
    (nginx, port 80 exposed, deployed by `prep-app`): its reported URL is
@@ -201,7 +258,18 @@ machine with it. Each task's "Done as" in `tasks.md` has the detail.
 
 9. **The agent channel over TLS:** T020 (Google Cloud).
 
-10. **Agents joined before move over:** T019 (the L480).
+10. **Agents joined before move over: PASS** on the L480
+    (`t019-agent.txt`). The L480's agent had joined over plain HTTP
+    (`node.json`: `http://…:8089`). After the upgrade it was restarted once
+    and moved by itself: its log says "moved to the agent channel's TLS at
+    https://…:8089, trusting its CA (SHA-256 56dd8b71…) alone; the credential
+    is unchanged", `node.json` names `https://`, with the same node ID. `serendip
+    node list` shows it "Joined, channel tls", its Node Ready with fresh
+    heartbeats. Once every live Node had used TLS, plain HTTP closed (one
+    `AgentChannel` audit row, `plainHTTP: closed`, as `node:serendip-l480`),
+    and a plain request is refused (403). The channel's certificate is from
+    Serendip's internal CA for the LAN address. (The four other Nodes in the
+    store are `Removed` VMs from spec 031.)
 
 11. **An old install isn't changed by the upgrade: PASS**
     (`testdata/t018-upgrade.py`, `t018-upgrade-*.txt`). A new kind cluster,
@@ -307,6 +375,66 @@ machine with it. Each task's "Done as" in `tasks.md` has the detail.
     `console` (authoritative, set from the credential; the CLI and MCP stay
     `cli (declared)`, `mcp (declared)`).
 
-17. **Honest reporting:** T019, T020.
+17. **Honest reporting:** the address-name half **PASS** on the L480
+    (`t019-address.txt`); the more-than-one-Node half is T020's. Set through
+    the API to the address name `100-80-135-53.sslip.io` (the Tailscale
+    address; written `192-0-2-53` in the files) with Serendip's CA, Ready in
+    36 s: `PublicDNSName` says "… is an address name: it resolves through a
+    public wildcard DNS service, and stops working if the address changes",
+    `serendip https show` the same, and the console's page (copied by the
+    person, who saw it with no warning once the desktop trusted the CA) adds
+    "sslip.io's public DNS answers this name: if it's unreachable, or the
+    machine's address changes, the names stop working. A domain of your own
+    avoids both." With one Node, `SingleNodeEndpoints` is False (`OneNode`).
+    Both names verified with the internal CA alone, and with the desktop's
+    trust store after the person installed it (Windows' TLS and Python);
+    `http://` redirected to `https://`.
 
-18. **Footprint:** T019 (the L480).
+    Found and fixed in T019 (`4c4a1ff`): on the L480 the gateway answered on
+    none of the Tailscale address's names. Cilium without kube-proxy
+    replacement serves no pod `hostPort`, so K3s's ServiceLB pods never got 80
+    and 443, and the LoadBalancer Service was reached only at the Node's
+    InternalIP. Core now finds the primary Node's addresses that `D`'s and
+    `identity.D`'s records name, and the kgateway provider puts them on the
+    gateway's Service as `externalIPs` (RP-332: deprecated in Kubernetes 1.36,
+    to replace before 1.40). Live: the Service lists the Tailscale address and
+    `GatewayReady` says "it takes connections on … itself".
+
+18. **Footprint: PASS**, recorded, with RP-335
+    (`profiles/edge-1/bench/results/2026-12-26-spec034-l480/summary.md`).
+    `serendipd` alone at idle with HTTPS off: spec 034's build +0.95 MiB at
+    the median over the release (43.25 against 42.3 MiB, two interleaved runs
+    each), CPU within 0.05% of a core. With HTTPS on (Let's Encrypt
+    production), ten one-minute samples against ten with it off: what HTTPS
+    adds or changes is about **+11.6 MiB** (cert-manager +8 Mi, kgateway's
+    controller +5 Mi, `serendipd` +2.6 MiB, ServiceLB's pod +2 Mi, ThunderID
+    +2.1 Mi, the gateway's Envoy −7.9 Mi) and about **+0.5% of a core** of
+    CPU. The memory is over 10 MiB, so RP-335 records it. The node used 67 MiB
+    more overall, but the samples are an hour apart and the observability
+    package grows as it ingests.
+
+## T019's findings
+
+Beside the two above, the check's suggested records (`2e8fff9`): on the
+L480 they offered the pod network's address (`cilium_host`'s, `10.42.0.214`)
+as an A value, which no other machine reaches, and the L480's public IPv6
+address as an AAAA value with no word about the internet. The API now leaves
+the cluster's pod and Service ranges out of the Node's addresses, and the
+records, address names and a wrong-address message prefer addresses that
+aren't public; public ones are listed apart with a note, and a record naming
+one is a `Warning` (RP-334). Live (`t019-records.txt`): no `10.42.` address
+offered, the records name the LAN and Tailscale addresses, the public one is
+listed apart, and the check passes.
+
+Also recorded (`t019-tls.txt`, `t019-apps.txt`):
+
+- TLS 1.3 negotiated, 1.2 accepted, 1.1 refused, on the console and sign-in.
+  Offered `X25519MLKEM768` alone (Go 1.24's client; the desktop's OpenSSL
+  3.2.4 predates it), the console (`serendipd`'s own TLS) agreed and sign-in
+  and an app (Envoy's) refused: kgateway 2.4.6's Envoy doesn't offer the
+  post-quantum group by default (hardening backlog H2).
+- The app's access log saw a request from the desktop as `10.42.0.214`, the
+  L480's own pod-network address, also in `X-Forwarded-For`: kube-proxy
+  rewrites the source on the way to Envoy, so RP-321 (one sign-in bucket over
+  the TLS listener) stands.
+- `serendipd`'s TLS listener is on `*:8443` (RP-320 as accepted).

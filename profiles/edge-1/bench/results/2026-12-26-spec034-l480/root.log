@@ -1,0 +1,14 @@
+serendipd.release: OK
+serendipd.spec034: OK
+serendip-agent.spec034: OK
+2026-12-26T02:46:03Z 1. what must not change
+2026-12-26T02:46:13Z 2. stopping serendipd, backups to /home/serendip/old-serendip-2026-12-26-t034 and /root/t034-agent-backup
+2026-12-26T02:46:14Z idle run release-1
+2026-12-26T03:01:14Z idle run spec034-1
+2026-12-26T03:16:15Z idle run release-2
+2026-12-26T03:31:16Z idle run spec034-2
+2026-12-26T03:46:17Z 3. spec 034's serendipd and agent
+2026-12-26T03:46:19Z serendipd answers: {"instance":"27602a9b2d1f79958593e267281ec6e8","status":"ok"}
+2026-12-26T03:46:19Z the agent restarted: active
+2026-12-26T03:51:19Z serendipd is active, the agent active
+2026-12-26T03:51:29Z ended with 0; serendipd is active, the agent active

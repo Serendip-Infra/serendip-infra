@@ -1,0 +1,122 @@
+# off from 2026-12-26T03:55:01Z, serendipd pid 194279, agent pid 194313
+## 03:55:01
+serendip-l480   736m   9%    3655Mi   47%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             5m    25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m    26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    1m    21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                3m    39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       9m    34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m    13Mi    
+Mem:            7707        3325         445           7        4235        4381
+1703628 k3s-server
+44660 serendipd
+14676 serendip-agent
+## 03:56:01
+serendip-l480   693m   8%    3635Mi   47%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             2m    25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m    26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    1m    21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                4m    39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       9m    34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m    14Mi    
+Mem:            7707        3292         477           7        4236        4415
+1670128 k3s-server
+44208 serendipd
+13980 serendip-agent
+## 03:57:02
+serendip-l480   606m   7%    3637Mi   47%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             2m    25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m    26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    2m    21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                3m    39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       9m    34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m    14Mi    
+Mem:            7707        3294         475           7        4237        4413
+1670800 k3s-server
+44112 serendipd
+14056 serendip-agent
+## 03:58:02
+serendip-l480   580m   7%    3642Mi   47%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             2m    25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m    26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    2m    21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                3m    39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       9m    34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m    14Mi    
+Mem:            7707        3292         475           7        4238        4415
+1657248 k3s-server
+44372 serendipd
+14584 serendip-agent
+## 03:59:02
+serendip-l480   584m   7%    3634Mi   47%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             4m    25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m    26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    1m    21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                3m    39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       9m    34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m    14Mi    
+Mem:            7707        3281         486           7        4238        4426
+1657260 k3s-server
+44528 serendipd
+14200 serendip-agent
+## 04:00:03
+serendip-l480   598m   7%    3638Mi   47%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             2m    25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m    26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    1m    21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                4m    39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       9m    34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m    14Mi    
+Mem:            7707        3285         482           7        4239        4422
+1657504 k3s-server
+45392 serendipd
+14144 serendip-agent
+## 04:01:03
+serendip-l480   639m   7%    3703Mi   48%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             4m    25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m    26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    2m    21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                3m    39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       9m    34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m    14Mi    
+Mem:            7707        3361         403           7        4241        4345
+1728516 k3s-server
+43976 serendipd
+14376 serendip-agent
+## 04:02:03
+serendip-l480   606m   7%    3615Mi   46%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             2m    25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m    26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    2m    21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                4m    39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       9m    34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m    14Mi    
+Mem:            7707        3279         488           7        4238        4428
+1650880 k3s-server
+45032 serendipd
+14104 serendip-agent
+## 04:03:04
+serendip-l480   606m   7%    3620Mi   46%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             5m     25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m     26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    2m     21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                3m     39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       9m     34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m     14Mi    
+Mem:            7707        3275         491           7        4239        4431
+1650892 k3s-server
+44596 serendipd
+14244 serendip-agent
+## 04:04:04
+serendip-l480   583m   7%    3626Mi   47%   
+cert-manager                                           cert-manager-75d4bf8d4-x58hh                             3m    25Mi    
+cert-manager                                           cert-manager-cainjector-5df5974dcb-mlhd9                 2m    26Mi    
+cert-manager                                           cert-manager-webhook-67d46bb96c-dwl56                    1m    21Mi    
+kgateway-system                                        kgateway-866d6bf44d-fskzq                                4m    39Mi    
+kgateway-system                                        serendip-external-567696f998-fsb9t                       11m   34Mi    
+serendip-identity                                      thunderid-deployment-6fbfb46db5-k9nmg                    1m    14Mi    
+Mem:            7707        3296         469           7        4240        4410
+1650892 k3s-server
+44448 serendipd
+14284 serendip-agent
+## cpu ticks over 543 s: serendipd 324, agent 34

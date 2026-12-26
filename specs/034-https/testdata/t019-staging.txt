@@ -1,0 +1,112 @@
+# ---- the setting once Ready (2026-12-26 10:03:04)
+{
+ "generation": 2,
+ "spec": {
+  "domainSource": "ownDomain",
+  "domain": "lab.serendipinfra.com",
+  "certificateSource": "acme",
+  "acme": {
+   "directory": "https://acme-staging-v02.api.letsencrypt.org/directory",
+   "email": "<email>",
+   "dns": {
+    "provider": "cloudflare",
+    "credentials": {
+     "apiToken": "<set>"
+    }
+   }
+  }
+ },
+ "conditions": {
+  "Ready": "True Ready: https://lab.serendipinfra.com/ is served",
+  "CertificatesReady": "True Applied: the certificates for lab.serendipinfra.com and *.lab.serendipinfra.com are issued",
+  "ConsoleListening": "True Applied: the console listens over TLS for lab.serendipinfra.com",
+  "GatewayReady": "True Applied: the gateway serves https on 443 and redirects 80; it takes connections on 192.0.2.53 itself",
+  "AppsReady": "True Applied: apps are served over https under lab.serendipinfra.com",
+  "IdentityReady": "True Applied: sign-in is at https://identity.lab.serendipinfra.com",
+  "SingleNodeEndpoints": "False OneNode: one Node runs",
+  "PublicDNSName": "False OwnName: lab.serendipinfra.com is a name the operator controls"
+ },
+ "updatedBy": "person:admin",
+ "updatedAt": "2026-12-26T04:28:13.883471567Z"
+}
+
+# ---- GET /v1/platform/certificates (2026-12-26 10:03:04)
+[
+ {
+  "name": "serendip-wildcard",
+  "dnsNames": [
+   "*.lab.serendipinfra.com"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=(STAGING) Baloney Bulgur YE2,O=Let's Encrypt,C=US",
+  "sha256": "21c50ab10e8082ee17e1526018b70ed591285eb0c7abdcb93ce39c8f9a1d6418",
+  "notBefore": "2026-12-26T03:31:17Z",
+  "notAfter": "2027-02-28T03:31:16Z",
+  "renewalTime": "2027-02-06T19:31:16Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ },
+ {
+  "name": "serendip-console",
+  "dnsNames": [
+   "lab.serendipinfra.com"
+  ],
+  "ipAddresses": null,
+  "source": "acme",
+  "issuer": "CN=(STAGING) Artificial Amaranth YE1,O=Let's Encrypt,C=US",
+  "sha256": "38c41ec6d68e3c3bbf4b0682ae636301b75d3fd135052d48ba45da25afca65ac",
+  "notBefore": "2026-12-26T03:32:36Z",
+  "notAfter": "2027-02-28T03:32:35Z",
+  "renewalTime": "2027-02-06T19:32:35Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ },
+ {
+  "name": "serendip-agent-channel",
+  "dnsNames": null,
+  "ipAddresses": [
+   "192.0.2.22"
+  ],
+  "source": "internalCA",
+  "issuer": "CN=Serendip internal CA",
+  "sha256": "1a7ba5280d04603851d3fc618afaca72285e3f54a4c40071553d22b6706471b6",
+  "notBefore": "2026-12-26T03:01:15Z",
+  "notAfter": "2027-03-26T03:01:15Z",
+  "renewalTime": "2027-02-24T03:01:15Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ }
+]
+
+# ---- https://lab.serendipinfra.com/: with the staging roots alone (2026-12-26 10:03:06)
+{
+ "sha256": "38c41ec6d68e3c3bbf4b0682ae636301b75d3fd135052d48ba45da25afca65ac",
+ "cert": "subject=CN=lab.serendipinfra.com | issuer=CN=(STAGING) Artificial Amaranth YE1,O=Let's Encrypt,C=US | notBefore=Dec 26 03:32:36 2026 GMT | notAfter=Feb 28 03:32:35 2027 GMT | DNS:lab.serendipinfra.com",
+ "tls": "TLSv1.3",
+ "verified": true
+}
+
+# ---- https://identity.lab.serendipinfra.com/: with the staging roots alone (2026-12-26 10:03:06)
+{
+ "sha256": "21c50ab10e8082ee17e1526018b70ed591285eb0c7abdcb93ce39c8f9a1d6418",
+ "cert": "subject=CN=*.lab.serendipinfra.com | issuer=CN=(STAGING) Baloney Bulgur YE2,O=Let's Encrypt,C=US | notBefore=Dec 26 03:31:17 2026 GMT | notAfter=Feb 28 03:31:16 2027 GMT | DNS:*.lab.serendipinfra.com",
+ "tls": "TLSv1.3",
+ "verified": true
+}
+

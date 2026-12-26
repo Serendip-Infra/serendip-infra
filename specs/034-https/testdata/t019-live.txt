@@ -1,0 +1,155 @@
+09:24:36 ==== stage agent
+09:24:40 wrote t019-agent.txt - root.sh's log, the agent's node.json before and after (it holds no secret), its state folder
+09:24:41 PASS the agent was on plain HTTP before (http://192.0.2.22:8089)
+09:24:41 PASS the same Node is on TLS after, with its CA kept (ca.pem) and the same credential file (https://192.0.2.22:8089)
+09:24:41 wrote t019-agent.txt - the agent's log since its restart (lines about the move)
+09:24:42 wrote t019-agent.txt - serendip node list (exit 0)
+09:24:42 PASS serendip node list shows the Node on tls (01a268fb-47d7-7def-bfbb-f3a7e9532319  serendip-l480       Joined, channel tls)
+09:24:43 wrote t019-agent.txt - the Node's status
+09:24:43 PASS the Node records its first TLS use (2026-12-26T03:46:49.713954454Z)
+09:24:43 PASS the Node stays healthy: Joined, Ready, a heartbeat in the last 6 minutes (written on change or every 5) (('Joined', 'True', '2026-12-26T03:51:49.75073249Z'))
+09:24:43 wrote t019-agent.txt - the audit row of plain HTTP's closing (audit_log, kind AgentChannel)
+09:24:43 PASS plain HTTP closed for good, audited once (1)
+09:24:43 PASS the store records the closing (agent_channel) ([['2026-12-26T03:46:49.720980692Z']])
+09:24:44 PASS a plain HTTP request on the channel is refused now (403)
+09:24:44 wrote t019-agent.txt - the channel's certificate (openssl s_client on the L480)
+09:24:44 PASS the channel serves the internal CA's certificate naming its address (subject= | issuer=CN=Serendip internal CA | X509v3 Subject Alternative Name: critical |     IP Address:192.0.2.22 | )
+09:24:44 wrote t019-agent.txt - readiness: the agent channel's entry
+09:24:44 failures: none
+09:47:00 ==== stage address
+09:47:01 wrote t019-address.txt - POST /v1/platform/https/check (no change made)
+09:47:01 wrote t019-address.txt - PUT /v1/platform/https: the address name, the internal CA
+09:47:38 Ready on the address name after 36 s
+09:47:38 wrote t019-address.txt - the setting once Ready (36 s)
+09:47:38 PASS API: PublicDNSName says the name depends on public DNS and the address (192-0-2-53.sslip.io is an address name: it resolves through a public wildcard DNS service, and stops working if the address changes)
+09:47:38 PASS API: one Node, so SingleNodeEndpoints is False ({'type': 'SingleNodeEndpoints', 'status': 'False', 'reason': 'OneNode', 'message': 'one Node runs', 'lastTransitionTime': '2026-12-26T03:46:17.590792116Z'})
+09:47:38 wrote t019-address.txt - serendip https show (exit 0)
+09:47:38 PASS CLI: the same ({
+  "spec": {
+    "domainSource": "addressName",
+    "domain": "192-0-2-53.sslip.io",
+    "certificateSource": "inter)
+09:48:00 ==== stage address-after
+09:48:00 wrote t019-address.txt - the setting's gateway addresses and GatewayReady
+09:48:01 wrote t019-address.txt - the gateway's Service (type, ports, external IPs, load balancer address)
+09:48:01 PASS the gateway's Service takes connections on the record's address (externalIPs) (['192.0.2.53'])
+09:48:01 wrote t019-address.txt - https://192-0-2-53.sslip.io/, verified with the internal CA alone
+09:48:01 PASS 192-0-2-53.sslip.io verified with the internal CA alone
+09:48:02 wrote t019-address.txt - https://identity.192-0-2-53.sslip.io/, verified with the internal CA alone
+09:48:02 PASS identity.192-0-2-53.sslip.io verified with the internal CA alone
+09:48:02 PASS the console answers at https://<address name>/ (HSTS) (200)
+09:48:02 PASS http://<address name>/ redirects to https ((301, 'https://192-0-2-53.sslip.io/'))
+09:48:02 failures: none
+09:52:15 wrote t019-address.txt - criterion 17 in the console: the page's text as the person saw it in their browser over https://<address name>/ with the internal CA trusted (no warning), copied by them
+09:58:06 ==== stage staging
+10:03:04 Ready on staging 287 s after the Save was seen
+10:03:04 wrote t019-staging.txt - the setting once Ready
+10:03:04 PASS the person's change: own domain, ACME on Let's Encrypt staging, Cloudflare, the token kept as <set> ({'domainSource': 'ownDomain', 'domain': 'lab.serendipinfra.com', 'certificateSource': 'acme', 'acme': {'directory': 'https://acme-staging-v02.api.letsencrypt.org/directory', 'email': '<email>', 'dns': {'provider': 'cloudflare', 'credentials': {'apiToken': '<set>'}}}})
+10:03:04 wrote t019-staging.txt - GET /v1/platform/certificates
+10:03:04 PASS both certificates from Let's Encrypt's staging CA (["CN=(STAGING) Baloney Bulgur YE2,O=Let's Encrypt,C=US", "CN=(STAGING) Artificial Amaranth YE1,O=Let's Encrypt,C=US", 'CN=Serendip internal CA'])
+10:03:06 wrote t019-staging.txt - https://lab.serendipinfra.com/: with the staging roots alone
+10:03:06 PASS lab.serendipinfra.com verified with Let's Encrypt's staging roots alone
+10:03:06 PASS lab.serendipinfra.com refused by this machine's trust store (staging isn't trusted) ([SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local )
+10:03:06 wrote t019-staging.txt - https://identity.lab.serendipinfra.com/: with the staging roots alone
+10:03:06 PASS identity.lab.serendipinfra.com verified with Let's Encrypt's staging roots alone
+10:03:06 PASS identity.lab.serendipinfra.com refused by this machine's trust store (staging isn't trusted) ([SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local )
+10:03:06 failures: none
+10:03:40 ==== stage production
+10:03:42 wrote t019-production.txt - POST /v1/platform/https/check (production, no change made)
+10:03:43 wrote t019-production.txt - PUT /v1/platform/https: Let's Encrypt production, no credentials sent (the stored token kept)
+10:03:48 Ready on production after 5 s
+10:03:48 wrote t019-production.txt - the setting once Ready (5 s)
+10:03:48 wrote t019-production.txt - GET /v1/platform/certificates
+10:03:48 FAIL both certificates from Let's Encrypt production (["CN=(STAGING) Baloney Bulgur YE2,O=Let's Encrypt,C=US", "CN=(STAGING) Artificial Amaranth YE1,O=Let's Encrypt,C=US", 'CN=Serendip internal CA'])
+10:03:48 wrote t019-production.txt - https://lab.serendipinfra.com/: this machine's own trust store
+10:03:48 FAIL lab.serendipinfra.com verified with this machine's trust store, no CA installed ([SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1032))
+10:03:48 wrote t019-production.txt - https://identity.lab.serendipinfra.com/: this machine's own trust store
+10:03:48 FAIL identity.lab.serendipinfra.com verified with this machine's trust store, no CA installed ([SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1032))
+10:11:46 ==== stage reissue
+10:11:47 reissue: {'after_s': 1, 'Ready': 'True', 'issuerRef': ['serendip-acme'], 'leaf issuers': ["CN=(STAGING) Baloney Bulgur YE2,O=Let's Encrypt,C=US", "CN=(STAGING) Artificial Amaranth YE1,O=Let's Encrypt,C=US"]}
+10:13:02 ==== stage reissue
+10:13:03 reissue: {'after_s': 1, 'Ready': 'False', 'issuerRef': ['serendip-acme-5e76d31517'], 'leaf issuers': ["CN=(STAGING) Baloney Bulgur YE2,O=Let's Encrypt,C=US", "CN=(STAGING) Artificial Amaranth YE1,O=Let's Encrypt,C=US"]}
+10:14:17 reissue: {'after_s': 76, 'Ready': 'False', 'issuerRef': ['serendip-acme-5e76d31517'], 'leaf issuers': ["CN=YE2,O=Let's Encrypt,C=US", "CN=(STAGING) Artificial Amaranth YE1,O=Let's Encrypt,C=US"]}
+10:15:47 reissue: {'after_s': 166, 'Ready': 'True', 'issuerRef': ['serendip-acme-5e76d31517'], 'leaf issuers': ["CN=YE2,O=Let's Encrypt,C=US", "CN=YE2,O=Let's Encrypt,C=US"]}
+10:15:47 wrote t019-production.txt - the reissue after serendipd's restart with the fix, each change seen (polled every 3 s)
+10:15:47 PASS the Certificates moved to a new Issuer (named after the production directory) (('serendip-acme-5e76d31517',))
+10:15:47 PASS both leaves issued again by Let's Encrypt production (("CN=YE2,O=Let's Encrypt,C=US", "CN=YE2,O=Let's Encrypt,C=US"))
+10:15:47 PASS never Ready while a staging leaf was served under the new Issuer ([])
+10:15:48 wrote t019-production.txt - the Issuers in serendip-system after the reissue
+10:15:48 PASS the Issuer named before the fix is gone (NAME                       SERVER
+serendip-acme-5e76d31517   https://acme-v02.api.letsencrypt.org/directory
+serendip-internal-ca       <none>
+serendip-selfsigned        <none>
+)
+10:15:48 wrote t019-production.txt - https://lab.serendipinfra.com/: this machine's own trust store
+10:15:48 PASS lab.serendipinfra.com verified with this machine's trust store, no CA installed
+10:15:48 wrote t019-production.txt - https://identity.lab.serendipinfra.com/: this machine's own trust store
+10:15:48 PASS identity.lab.serendipinfra.com verified with this machine's trust store, no CA installed
+10:15:48 PASS the console loads (https://lab.serendipinfra.com/), this machine's trust store (200)
+10:15:49 PASS sign-in answers (https://identity.lab.serendipinfra.com/oauth2/jwks), this machine's trust store (200)
+10:15:49 PASS the app loads at its https URL (200 https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http)
+10:15:50 wrote t019-production.txt - the same from the L480 (Ubuntu's CA bundle): status, verify result, URL
+10:15:50 PASS the L480's own curl verifies each name (result 0) (200 0 https://lab.serendipinfra.com/healthz
+200 0 https://identity.lab.serendipinfra.com/oauth2/jwks
+200 0 https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http)
+10:15:50 failures: none
+10:16:11 ==== stage signin
+10:16:12 wrote t019-signin.txt - sign-in's discovery document (issuer, endpoints)
+10:16:12 PASS the issuer is https://identity.<D> (https://identity.lab.serendipinfra.com)
+10:16:12 wrote t019-signin.txt - the console's sign-in through https://lab.serendipinfra.com, as a browser
+10:16:12 PASS console: signed in through the https issuer; the session cookie is __Host-, Secure, host-only, with HSTS ({'name': '__Host-serendip_session', 'secure': True, 'path': '/', 'domain': 'lab.serendipinfra.com', 'host-only': True})
+10:16:13 wrote t019-signin.txt - serendip login --server https://lab.serendipinfra.com --no-browser (exit 1, 1 questions)
+10:16:13 FAIL CLI: signed in through the https issuer, no CA given and no question asked (y if you expect that. [y/N]: serendip: sign-in failed: not confirmed: https://lab.serendipinfra.com with identity provider https://identity.lab.serendipinfra.com (add --yes to confirm without asking)
+)
+10:16:13 wrote t019-signin.txt - serendip https show, as signed in over https://lab.serendipinfra.com (exit 8)
+10:16:13 FAIL CLI: a command over https://<D> works (serendip: not signed in: run serendip login)
+10:16:13 PASS CLI: nothing pinned for a public CA (no file)
+10:16:50 ==== stage signin
+10:16:50 wrote t019-signin.txt - sign-in's discovery document (issuer, endpoints)
+10:16:50 PASS the issuer is https://identity.<D> (https://identity.lab.serendipinfra.com)
+10:16:50 wrote t019-signin.txt - the console's sign-in through https://lab.serendipinfra.com, as a browser
+10:16:50 PASS console: signed in through the https issuer; the session cookie is __Host-, Secure, host-only, with HSTS ({'name': '__Host-serendip_session', 'secure': True, 'path': '/', 'domain': 'lab.serendipinfra.com', 'host-only': True})
+10:16:52 wrote t019-signin.txt - serendip login --server https://lab.serendipinfra.com --no-browser (exit 0, 1 questions)
+10:16:52 PASS CLI: signed in through the https issuer, no CA given and no question to trust one (the one question is spec 021's: confirm the identity provider) (/oauth2/authorize?<query>
+
+The browser then goes to an address starting with http://127.0.0.1:8250/callback that won't load.
+Paste that whole address here: Signed in to https://lab.serendipinfra.com.
+)
+10:16:52 wrote t019-signin.txt - serendip https show, as signed in over https://lab.serendipinfra.com (exit 0)
+10:16:52 PASS CLI: a command over https://<D> works ({
+  "spec": {
+    "domainSource": "ownDomain",
+    "domain": "lab.serendipinfra.com",
+    "certificateSource": "acme",
+ )
+10:16:52 PASS CLI: nothing pinned for a public CA (no file)
+10:16:52 wrote t019-signin.txt - MCP certificates_list through serendip mcp, as the person signed in to the CLI
+10:16:52 PASS MCP: a tool call as the person signed in over https://<D> ({"certificates":[{"name":"serendip-wildcard","dnsNames":["*.lab.serendipinfra.com"],"source":"acme","sha256":"028d343d7e)
+10:16:53 wrote t019-signin.txt - ThunderID's clients' redirect URIs (its management API)
+10:16:53 PASS the console's addresses are registered with ThunderID by Serendip (CONSOLE and serendip clients) (['http://identity.localhost:30080/console', 'https://identity.lab.serendipinfra.com/console', 'http://127.0.0.1:8250/callback', 'http://localhost:8088/auth/callback', 'https://lab.serendipinfra.com/auth/callback'])
+10:16:53 ==== stage apps
+10:16:53 wrote t019-apps.txt - the Deployment nginx-dev's endpoints as Serendip reports them
+10:16:53 PASS the reported URL is https (https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http)
+10:16:53 PASS the app answers at its https URL on 443 with a publicly trusted certificate (200)
+10:16:53 PASS http:// on port 80 redirects to it (301 https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http)
+10:16:54 wrote t019-apps.txt - https: 200, served subject=CN=*.lab.serendipinfra.com | issuer=CN=YE2,O=Let's Encrypt,C=US | notBefore=Dec 26 03:45:39 2026 GMT | notAfter=Mar 26 03:45:38 2027 GMT | DNS:*.lab.serendipinfra.com; http: 301 Location https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http
+10:16:55 wrote t019-apps.txt - the app's access log line for one request from this desktop (over Tailscale): the address it saw, and X-Forwarded-For
+10:16:55 ==== stage tls
+10:17:01 wrote t019-tls.txt - TLS versions and the post-quantum group, from this desktop (openssl OpenSSL 3.2.4 11 Feb 2025 (Library: OpenSSL 3.2.4 11 Feb 2025))
+10:17:01 wrote t019-tls.txt - where serendipd listens (ss on the L480)
+10:17:01 ==== stage audit
+10:17:01 wrote t019-audit.txt - audit rows for the setting and the agent channel since T019 began
+10:17:01 PASS the person's change through the console and ours through the API, each audited with its interface (['console', 'http', 'reconcile'])
+10:17:02 PASS no secret (the admin's password, a token, the service key) in an audit row or serendipd's log ([])
+10:17:02 wrote t019-audit.txt - the DNS token's Secret: its labels and key names (its value is never read)
+10:17:02 PASS the DNS token is a Secret Serendip labelled as its own (app.kubernetes.io/managed-by=serendip serendip.dev/certificate-material=true | keys: apiToken )
+10:17:02 failures: none
+10:18:33 wrote t019-tls.txt - the post-quantum group with Go 1.24.5's TLS client (this desktop's OpenSSL 3.2.4 predates X25519MLKEM768): offering it alone, then Go's default list. Offered alone, a handshake that completes agreed to it. The console is serendipd's own TLS (passed through); identity and the app are Envoy's
+10:42:50 ==== stage records
+10:42:51 wrote t019-records.txt - GET /v1/platform/https: the form's addresses, address names, records and public addresses
+10:42:51 PASS the pod network's address isn't offered (addresses, address names) ((['192.0.2.22', '2001:db8::22', '192.0.2.53', '2001:db8::7a'], ['192-0-2-22.sslip.io', '192-0-2-53.sslip.io']))
+10:42:53 wrote t019-records.txt - POST /v1/platform/https/check (no change made)
+10:42:53 PASS the records name the LAN and Tailscale addresses, not the pod network's (['192.0.2.22', '192.0.2.53', '2001:db8::7a', '192.0.2.22', '192.0.2.53', '2001:db8::7a'])
+10:42:53 PASS the public IPv6 address is left out of the records and listed apart ((['192.0.2.22', '192.0.2.53', '2001:db8::7a', '192.0.2.22', '192.0.2.53', '2001:db8::7a'], ['2001:db8::22']))
+10:42:53 PASS the check passes (the records name the Tailscale address) ([('name', 'Passed'), ('name', 'Passed'), ('name', 'Passed'), ('acmeDirectory', 'Passed'), ('caa', 'Passed'), ('dnsCredentials', 'Passed')])
+10:42:53 failures: none

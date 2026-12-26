@@ -349,6 +349,7 @@ purpose), **Closed** (fixed).
 | RP-332 | The gateway takes connections on the records' addresses through Service `externalIPs`, deprecated in Kubernetes 1.36 | Compatibility | Accepted | Spec 034 T019, 2026-12-26 |
 | RP-333 | An ACME directory change removes the old directory's Issuer while an issue against it may be in flight | Correctness | Watch | Spec 034 T019, 2026-12-26 |
 | RP-334 | The suggested records prefer any address that isn't public, even one no other machine reaches | Usability | Accepted | Spec 034 T019, 2026-12-26 |
+| RP-335 | HTTPS on costs about 11.6 MiB of idle memory on the L480 | Performance | Accepted | Spec 034 T019, 2026-12-26 |
 
 ---
 
@@ -7754,6 +7755,15 @@ The text below is the T013 record.
   `externalTrafficPolicy: Local` or Cilium's load balancer instead of
   ServiceLB), add the PROXY v2 policy on `serendip-console` and parse the
   header on the TLS listener, trusted from the cluster's ranges only.
+- **Read in T019 (2026-12-26):** no real client address arrives. A request
+  from the desktop over Tailscale reached the gateway through the Service's
+  `externalIPs` (RP-332), and the app's access log, and the
+  `X-Forwarded-For` Envoy added, both showed `10.42.0.214`, the L480's own
+  pod-network address (kube-proxy rewrites the source with
+  `externalTrafficPolicy: Cluster`). So the shared bucket stands. The next
+  step is `externalTrafficPolicy: Local` on the gateway's Service (one Node
+  holds Envoy here), then PROXY v2 as above
+  (`specs/034-https/testdata/t019-apps.txt`).
 
 ## RP-322 — The console's key pair is read again every 30 s
 
@@ -8044,3 +8054,25 @@ The text below is the T013 record.
   interface's name or route), which the agent doesn't report.
 - **Revisit:** if a cloud-VM install is supported: have the agent report
   each address's interface and leave container bridges out.
+
+## RP-335 — HTTPS on costs about 11.6 MiB of idle memory on the L480
+
+- **Kind:** performance. **Status:** Accepted, 2026-12-26 (spec 034 T019,
+  criterion 18).
+- **What:** on the L480, ten one-minute samples with HTTPS off and ten with
+  it on (`lab.serendipinfra.com`, Let's Encrypt production) put what HTTPS
+  adds or changes at about +11.6 MiB: cert-manager's controller +8 Mi (it now
+  watches the ACME Issuer, Orders and Challenges), kgateway's controller
+  +5 Mi, `serendipd` +2.6 MiB (the TLS listener, the key pair read every 30 s,
+  RP-322), ServiceLB's pod for the LoadBalancer +2 Mi and ThunderID +2.1 Mi,
+  against the gateway's Envoy −7.9 Mi. CPU is about +0.5% of a core
+  (`serendipd` +0.21%). Spec 034's build with HTTPS off costs +0.95 MiB over
+  the release. `profiles/edge-1/bench/results/2026-12-26-spec034-l480/`.
+- **Why accepted:** each part is something HTTPS needs (issuing and renewing,
+  the TLS listeners, the gateway reachable at the records' addresses), the
+  biggest is cert-manager's own cache, and 11.6 MiB is about 0.15% of the
+  L480's 7.7 GiB. The node used 67 MiB more overall, but the samples are an
+  hour apart and the observability package grows as it ingests, so that part
+  isn't attributed to HTTPS.
+- **Revisit:** on the T470 benchmark, or if cert-manager's memory grows with
+  the number of Orders it keeps.
