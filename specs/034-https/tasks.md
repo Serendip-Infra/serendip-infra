@@ -1322,6 +1322,46 @@ refusal and a comment).
 - **Verify:** each criterion PASS with evidence; footprint recorded, an RP
   entry if over 10 MiB or 1% CPU.
 
+**Done as** (2026-12-26). Criteria 1, 2 (Let's Encrypt staging, then
+production), 5, 10, 17's address-name half and 18 are PASS on the L480 in
+`verification.md`, with evidence in `testdata/t019-*` (`t019-live.py
+<work> <stage>…`, its log `t019-live.txt`) and the footprint in
+`profiles/edge-1/bench/results/2026-12-26-spec034-l480/`.
+- **Part A** (`~/t034/root.sh`, root, by the person): the idle footprint,
+  then the L480 upgraded from spec 033's preview release to this branch;
+  its agent moved to the TLS channel and plain HTTP closed (criterion 10).
+- **The setting** through the API to the Tailscale address's name with the
+  internal CA (17), then through the console to `lab.serendipinfra.com` on
+  Let's Encrypt staging with the person's Cloudflare token, then production
+  through the API with the stored token (2), sign-in, the CLI and MCP over
+  the https issuer (5). The `clients` stage ran again once the person had
+  removed the internal CA from the desktop.
+- **Criterion 1:** the L480 reinstalled from scratch (the person's choice):
+  `t019-reinstall.sh` (teardown and a reboot, then `install.sh` from a
+  preview built from this branch, served on the L480's loopback), the
+  wizard in the desktop's browser with the LAN address's name and the
+  internal CA, the CA trusted by its fingerprint, the console at
+  `https://<name>/` with no tunnel and no warning.
+- **Fixed in this task** (each verified live after the person swapped the
+  build in): `4c4a1ff`, the gateway takes connections on the addresses
+  `D`'s records name (`externalIPs`; Cilium without KPR serves no
+  hostPort; RP-332, to replace before Kubernetes 1.40); `0dabcd3`, the ACME
+  Issuer named after its directory, so staging→production issues again
+  (RP-333); `2e8fff9`, the check's records leave out pod-network and public
+  addresses (RP-334).
+- **The "For T019" notes:** Envoy sees the node's own address, so RP-321
+  stands; `SERENDIP_TLS_ADDR` stays on `*:8443` (RP-320 as accepted); H2:
+  `serendipd` agrees `X25519MLKEM768`, kgateway 2.4.6's Envoy doesn't offer
+  it.
+- **Footprint:** HTTPS on adds about 11.6 MiB and 0.5% of a core (RP-335);
+  spec 034's build with HTTPS off +0.95 MiB.
+
+The L480 is now a fresh install of `preview-20261226-7cb8224` (the four
+optional packages the wizard ticked, HTTPS on the LAN address's name with
+the internal CA, no Projects); the old store, OpenBao's keys and units are
+in `~/old-serendip-2026-12-26-t034-reinstall`, the agent's state in
+`/root/t034-agent-backup-reinstall`.
+
 ## T020: Live check on Google Cloud: joining over TLS
 
 - **Do:** a primary and two VMs: join one with the printed command, show a

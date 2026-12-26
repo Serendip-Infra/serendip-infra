@@ -29,12 +29,25 @@ Stages, in the order they ran:
   tls         hardening H2 (the console's and the gateway's TLS: versions, groups) and RP-320's bind
   audit       every change's audit row (actor, interface, diff); no secret in answers, logs or rows
 
+Criterion 1, after the L480 was reinstalled from scratch (~/t034/reinstall.sh, run by the person as root: teardown and
+a reboot, then the preview built from this branch through install.sh), with its own WORKDIR:
+  install     what the reinstall and install.sh left (the log, the marker, the services, the binaries' SHA-256),
+              serendipd waiting for setup on loopback only, and nothing on the LAN address yet; makes
+              ~/.kube/config the new cluster's for the stage after
+  wizard      after the person's setup wizard in the desktop's browser (through the SSH tunnel install.sh
+              prints): the address name of the LAN address with Serendip's CA, Ready; the console and
+              sign-in at https://<name>/ from this desktop straight over the LAN (no tunnel), verified with
+              the downloaded CA alone, with the desktop's trust store once the person installed it, and
+              with Windows' own TLS; the console's sign-in as a browser. The administrator's password is
+              the one the person chose in the wizard, written by them to WORKDIR/admin-password.txt
+              (T019_USER names the administrator if it isn't "admin").
+
 Test values (the admin's password, tokens, the service key) stay in WORKDIR or memory: evidence holds
 fingerprints, statuses and names only, and `scrub` checks every line written. The Cloudflare token is
 never read here: the person enters it in the console from a file. The machines' LAN and Tailscale
 addresses are written as documentation ones (the address name too).
 """
-import base64, hashlib, json, os, re, secrets, shlex, socket, ssl, subprocess, sys, threading, time
+import base64, contextlib, hashlib, json, os, re, secrets, shlex, socket, ssl, subprocess, sys, threading, time
 import http.cookiejar as cookiejar, urllib.error, urllib.parse, urllib.request
 
 WORK = os.path.abspath(sys.argv[1])
@@ -45,6 +58,10 @@ L480 = "serendip@serendip-l480"
 DOMAIN = "lab.serendipinfra.com"
 TS_ADDR = socket.gethostbyname(DOMAIN)  # the L480's Tailscale address, which lab and *.lab point at (masked in evidence)
 ADDR_NAME = TS_ADDR.replace(".", "-") + ".sslip.io"
+LAN_ADDR = "192.168.1.22"  # the L480's LAN address (a DHCP reservation); criterion 1's address name is made from it
+LAN_NAME = LAN_ADDR.replace(".", "-") + ".sslip.io"
+ADMIN = os.environ.get("T019_USER", "admin")
+STORE = "~/.serendip/serendipd.db"  # the store before the reinstall; install.sh's is /var/lib/serendip/serendip.db
 API = "http://127.0.0.1:18088"
 TID = "http://127.0.0.1:18090"
 CLI = os.environ.get("T019_CLI", r"D:\t034\t019\bin\serendip.exe")
@@ -235,8 +252,9 @@ def http(method, url, body=None, token=None, form=False, op=None, headers=None, 
     return st, b, h
 
 
-def flow(base, authorize_url, op=None, user="admin"):
+def flow(base, authorize_url, op=None, user=None):
     """ThunderID's sign-in steps from an authorize URL; answers the redirect back (with the code)."""
+    user = user or ADMIN
     st, _, h = http("GET", authorize_url, op=op)
     loc = urllib.parse.parse_qs(urllib.parse.urlsplit(h.get("Location") or "").query)
     if "executionId" not in loc:
@@ -823,7 +841,7 @@ def tls():
 
 def store_rows(sql, args=()):
     """Rows from the L480's store, read-only, through ssh."""
-    code = ("import json, os, sqlite3, sys; c = sqlite3.connect('file:' + os.path.expanduser('~/.serendip/serendipd.db') + '?mode=ro', uri=True); "
+    code = ("import json, os, sqlite3, sys; c = sqlite3.connect('file:' + os.path.expanduser(%r) + '?mode=ro', uri=True); " % STORE +
             "print(json.dumps(c.execute(sys.argv[1], json.loads(sys.argv[2])).fetchall()))")
     return json.loads(ssh("python3 -c %s %s %s" % (shlex.quote(code), shlex.quote(sql), shlex.quote(json.dumps(list(args))))).stdout)
 
@@ -845,15 +863,112 @@ def audit():
     check("the DNS token is a Secret Serendip labelled as its own", "serendip" in meta.split("|")[0], meta)
 
 
+def reachable(host, port):
+    try:
+        socket.create_connection((host, port), timeout=5).close()
+        return "connected"
+    except OSError as e:
+        return type(e).__name__
+
+
+def install():
+    """Criterion 1, the machine's part: what the reinstall and install.sh left, before the wizard."""
+    log = ssh("cat ~/t034/reinstall.log").stdout
+    write("install", "the reinstall's log (~/t034/reinstall.sh, run as root by the person: teardown, a reboot, then install.sh)", log)
+    check("the teardown passed every step and rebooted", "done: rebooting in 5 s" in log and "NOT rebooting" not in log)
+    check("install.sh finished, serendipd waiting for setup", "install ended with 0" in log and "is running (notSetUp)" in log)
+    out = ssh("cat /var/lib/serendip/.install; echo; systemctl is-active k3s serendipd; echo; cat /etc/serendip/serendipd.env; echo; "
+              "sha256sum /usr/local/bin/serendipd /usr/local/bin/serendip /usr/local/bin/serendip-agent").stdout
+    listens = sorted(set(ssh("ss -ltnH | awk '{print $4}'").stdout.split()))
+    write("install", "what install.sh left: the marker, the services, the environment file, the binaries' SHA-256", out)
+    write("install", "the L480's TCP listeners (ss -ltn)", listens)
+    sums = dict(reversed(l.split()) for l in ssh("cat ~/t034/dist/SHA256SUMS").stdout.splitlines() if l.strip())
+    for b in ("serendipd", "serendip", "serendip-agent"):
+        check("/usr/local/bin/%s is the preview's" % b, "%s  /usr/local/bin/%s" % (sums.get(b + "-linux-amd64"), b) in out)
+    check("the install marker names the preview, installed", "tag=preview-20261226-7cb8224" in out and "state=installed" in out)
+    check("serendipd listens on 127.0.0.1:8088 alone; nothing on 80, 443 or 8443 yet",
+          "127.0.0.1:8088" in listens and not [a for a in listens if a.rsplit(":", 1)[-1] in ("80", "443", "8443", "8088") and a != "127.0.0.1:8088"], listens)
+    st = json.loads(ssh("curl -s http://127.0.0.1:8088/v1/setup").stdout)
+    write("install", "GET /v1/setup on the L480's loopback", st)
+    check("setup is awaited", st.get("state") == "notSetUp", st.get("state"))
+    seen = {p: reachable(LAN_ADDR, p) for p in (80, 443, 8088, 8443)}
+    write("install", "from this desktop, the L480's LAN address before setup", seen)
+    check("nothing answers on the LAN address before setup", "connected" not in seen.values(), seen)
+    ssh("install -d -m 0700 ~/.kube && install -m 0600 /var/lib/serendip/kubeconfig ~/.kube/config")
+    write("install", "kubectl get nodes -o wide (serendipd's kubeconfig)", kube("get", "nodes", "-o", "wide").stdout)
+
+
+def wizard():
+    """Criterion 1: after the person's setup wizard, the console at https://<address name>/ from this desktop over the LAN."""
+    global DOMAIN
+    DOMAIN = LAN_NAME  # console_signin and thunder_clients read it
+    s = api("GET", "/v1/setup")
+    write("wizard", "GET /v1/setup, signed in: what setup chose", s)
+    check("setup is done", s.get("state") == "done", s.get("state"))
+    v = setting()
+    write("wizard", "the HTTPS setting", {"generation": v["generation"], "spec": v["spec"], "conditions": conditions(v),
+                                          "gatewayAddresses": v["status"].get("gatewayAddresses"), "gatewayDomain": v["status"].get("gatewayDomain")})
+    sp = v["spec"]
+    check("the setting is the LAN address's name with Serendip's CA, as the wizard chose",
+          (sp.get("domainSource"), sp.get("domain"), sp.get("certificateSource")) == ("addressName", LAN_NAME, "internalCA"), sp)
+    check("the setting is Ready", settled(v), conditions(v).get("Ready"))
+    pub = cond(v["status"]["conditions"], "PublicDNSName")
+    check("PublicDNSName says the name depends on public DNS and the address", pub.get("status") == "True" and "address changes" in pub.get("message", ""),
+          pub.get("message"))
+    write("wizard", "the certificates", cert_rows(certificates()))
+    svc = kjson("get", "svc", "-n", "kgateway-system", "serendip-external")
+    write("wizard", "the gateway's Service", {"type": svc["spec"]["type"], "externalIPs": svc["spec"].get("externalIPs"),
+                                              "loadBalancer": svc.get("status", {}).get("loadBalancer")})
+    check("the gateway takes connections on the LAN address", LAN_ADDR in (svc["spec"].get("externalIPs") or []) or
+          LAN_ADDR in json.dumps(svc.get("status", {}).get("loadBalancer")), svc["spec"].get("externalIPs"))
+    ca = internal_ca()
+    der = ssl.PEM_cert_to_DER_cert(open(ca).read())
+    sha256, sha1 = hashlib.sha256(der).hexdigest(), hashlib.sha1(der).hexdigest()
+    store = run("certutil", "-user", "-store", "Root", "Serendip internal CA", ok=False).stdout
+    write("wizard", "the internal CA (SHA-256 %s): this desktop's user trust store (certutil -user -store Root)" % sha256,
+          "\n".join(l for l in store.splitlines() if re.search(r"Serial|Issuer|Subject|NotAfter|Hash|command", l)))
+    check("the desktop trusts this install's CA (the person installed the one the console offered)", sha1 in re.sub(r"\s", "", store).lower(), sha1)
+    addr = socket.gethostbyname(LAN_NAME)
+    check("%s resolves (public DNS) to the L480's LAN address, so the desktop connects to it directly" % LAN_NAME, addr == LAN_ADDR, addr)
+    for n in (LAN_NAME, "identity." + LAN_NAME):
+        a = served(n, cafile=ca)
+        write("wizard", "https://%s/, verified with the downloaded CA alone" % n, a)
+        check("%s verified with the downloaded CA alone" % n, a.get("verified"), a.get("why"))
+        b = served(n, system=True)
+        write("wizard", "https://%s/, verified with this desktop's trust store" % n, b)
+        check("%s verified with this desktop's trust store" % n, b.get("verified"), b.get("why"))
+        r = run(r"C:\Windows\System32\curl.exe", "--ssl-no-revoke", "-sS", "-o", "NUL", "-w", "%{http_code} %{ssl_verify_result}",
+                "https://%s/" % n, ok=False)
+        write("wizard", "Windows' own TLS (curl.exe, Schannel, as Edge and Chrome): https://%s/ (status, verify result; exit %d)" % (n, r.returncode),
+              r.stdout + r.stderr)
+        check("%s: Windows' own TLS accepts it" % n, r.returncode == 0 and r.stdout.split()[:1] != ["000"], (r.stdout + r.stderr)[:160])
+    st, body, h = http("GET", "https://%s/" % LAN_NAME, op=opener(system=True))
+    check("the console's page loads at https://%s/ (HSTS)" % LAN_NAME, st == 200 and "<html" in str(body).lower() and h.get("Strict-Transport-Security"), st)
+    st, _, h = http("GET", "http://%s/" % LAN_NAME)
+    check("http://<name>/ redirects to https", st in (301, 308) and (h.get("Location") or "").startswith("https://" + LAN_NAME), (st, h.get("Location")))
+    disc = http("GET", "https://identity.%s/.well-known/openid-configuration" % LAN_NAME, op=opener(system=True))[1]
+    check("sign-in's issuer is https://identity.<name>", disc.get("issuer") == "https://identity." + LAN_NAME, disc.get("issuer"))
+    steps, ok, _ = console_signin()
+    write("wizard", "the console's sign-in through https://%s, as a browser with this desktop's trust store" % LAN_NAME, steps)
+    check("the console signs in over TLS: the session cookie __Host-, Secure, host-only, with HSTS",
+          ok and steps["4. GET https://D/v1/session"]["hsts"], steps.get("the session cookie"))
+
+
 STAGES = {"agent": agent, "address": address, "address-after": address_after, "staging": staging, "production": production, "reissue": reissue, "records": records, "clients": clients, "signin": signin,
-          "apps": apps, "tls": tls, "audit": audit}
+          "apps": apps, "tls": tls, "audit": audit, "install": install, "wizard": wizard}
 
 if __name__ == "__main__":
     bad = [s for s in sys.argv[2:] if s not in STAGES]
     if bad or len(sys.argv) < 3:
         raise SystemExit("stages: " + " ".join(STAGES))
-    with Tunnel():
-        password()
+    if "wizard" in sys.argv[2:]:
+        STORE = "/var/lib/serendip/serendip.db"
+        if not os.path.exists(PASSWORD_FILE):
+            raise SystemExit("write the administrator's password (the one chosen in the wizard) to " + PASSWORD_FILE)
+    tunnel = any(s != "install" for s in sys.argv[2:])  # install runs before ThunderID exists
+    with Tunnel() if tunnel else contextlib.nullcontext():
+        if tunnel:
+            password()
         for s in sys.argv[2:]:
             say("==== stage", s)
             STAGES[s]()

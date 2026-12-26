@@ -166,3 +166,51 @@ Paste that whole address here: Signed in to https://lab.serendipinfra.com.
 200 0 https://identity.lab.serendipinfra.com/oauth2/jwks
 200 0 https://env-5741cec4b2-openchoreo-control-plane.lab.serendipinfra.com/cmp-be13c5a065-http)
 10:54:06 failures: none
+11:12:57 ==== stage install
+11:12:57 wrote t019-install.txt - the reinstall's log (~/t034/reinstall.sh, run as root by the person: teardown, a reboot, then install.sh)
+11:12:57 PASS the teardown passed every step and rebooted
+11:12:57 PASS install.sh finished, serendipd waiting for setup
+11:12:58 wrote t019-install.txt - what install.sh left: the marker, the services, the environment file, the binaries' SHA-256
+11:12:58 wrote t019-install.txt - the L480's TCP listeners (ss -ltn)
+11:12:58 PASS /usr/local/bin/serendipd is the preview's
+11:12:58 PASS /usr/local/bin/serendip is the preview's
+11:12:58 PASS /usr/local/bin/serendip-agent is the preview's
+11:12:58 PASS the install marker names the preview, installed
+11:12:58 PASS serendipd listens on 127.0.0.1:8088 alone; nothing on 80, 443 or 8443 yet (['*:10250', '*:4244', '*:6443', '*:9963', '*:9965', '0.0.0.0:22', '0.0.0.0:9964', '192.0.2.53%tailscale0:48397', '127.0.0.1:10010', '127.0.0.1:10248', '127.0.0.1:10249', '127.0.0.1:10256', '127.0.0.1:10257', '127.0.0.1:10258', '127.0.0.1:10259', '127.0.0.1:38119', '127.0.0.1:6444', '127.0.0.1:8088', '127.0.0.1:9234', '127.0.0.1:9878', '127.0.0.1:9879', '127.0.0.1:9890', '127.0.0.1:9891', '127.0.0.53%lo:53', '127.0.0.54:53', '192.0.2.22:4240', '[::]:22', '[2001:db8::7a]%tailscale0:47930'])
+11:12:59 wrote t019-install.txt - GET /v1/setup on the L480's loopback
+11:12:59 PASS setup is awaited (notSetUp)
+11:13:07 wrote t019-install.txt - from this desktop, the L480's LAN address before setup
+11:13:07 PASS nothing answers on the LAN address before setup ({80: 'ConnectionRefusedError', 443: 'ConnectionRefusedError', 8088: 'ConnectionRefusedError', 8443: 'ConnectionRefusedError'})
+11:13:10 wrote t019-install.txt - kubectl get nodes -o wide (serendipd's kubeconfig)
+11:13:10 failures: none
+11:34:11 ==== stage wizard
+11:34:12 wrote t019-wizard.txt - GET /v1/setup, signed in: what setup chose
+11:34:12 PASS setup is done (done)
+11:34:13 wrote t019-wizard.txt - the HTTPS setting
+11:34:13 PASS the setting is the LAN address's name with Serendip's CA, as the wizard chose ({'domainSource': 'addressName', 'domain': '192-0-2-22.sslip.io', 'certificateSource': 'internalCA'})
+11:34:13 PASS the setting is Ready (True Ready: https://192-0-2-22.sslip.io/ is served)
+11:34:13 PASS PublicDNSName says the name depends on public DNS and the address (192-0-2-22.sslip.io is an address name: it resolves through a public wildcard DNS service, and stops working if the address changes)
+11:34:13 wrote t019-wizard.txt - the certificates
+11:34:13 wrote t019-wizard.txt - the gateway's Service
+11:34:13 PASS the gateway takes connections on the LAN address (['192.0.2.22'])
+11:34:13 wrote t019-wizard.txt - the internal CA (SHA-256 80746411f09e611f7c61af3c428eed70a532440cd710450fe97c07d03772e9ff): this desktop's user trust store (certutil -user -store Root)
+11:34:13 PASS the desktop trusts this install's CA (the person installed the one the console offered) (536d8271bd27f8800d6ea5b3ec7b60cd08dfe52c)
+11:34:13 PASS 192-0-2-22.sslip.io resolves (public DNS) to the L480's LAN address, so the desktop connects to it directly (192.0.2.22)
+11:34:14 wrote t019-wizard.txt - https://192-0-2-22.sslip.io/, verified with the downloaded CA alone
+11:34:14 PASS 192-0-2-22.sslip.io verified with the downloaded CA alone
+11:34:14 wrote t019-wizard.txt - https://192-0-2-22.sslip.io/, verified with this desktop's trust store
+11:34:14 PASS 192-0-2-22.sslip.io verified with this desktop's trust store
+11:34:14 wrote t019-wizard.txt - Windows' own TLS (curl.exe, Schannel, as Edge and Chrome): https://192-0-2-22.sslip.io/ (status, verify result; exit 0)
+11:34:14 PASS 192-0-2-22.sslip.io: Windows' own TLS accepts it (200 0)
+11:34:14 wrote t019-wizard.txt - https://identity.192-0-2-22.sslip.io/, verified with the downloaded CA alone
+11:34:14 PASS identity.192-0-2-22.sslip.io verified with the downloaded CA alone
+11:34:15 wrote t019-wizard.txt - https://identity.192-0-2-22.sslip.io/, verified with this desktop's trust store
+11:34:15 PASS identity.192-0-2-22.sslip.io verified with this desktop's trust store
+11:34:15 wrote t019-wizard.txt - Windows' own TLS (curl.exe, Schannel, as Edge and Chrome): https://identity.192-0-2-22.sslip.io/ (status, verify result; exit 0)
+11:34:15 PASS identity.192-0-2-22.sslip.io: Windows' own TLS accepts it (404 0)
+11:34:15 PASS the console's page loads at https://192-0-2-22.sslip.io/ (HSTS) (200)
+11:34:15 PASS http://<name>/ redirects to https ((301, 'https://192-0-2-22.sslip.io/'))
+11:34:15 PASS sign-in's issuer is https://identity.<name> (https://identity.192-0-2-22.sslip.io)
+11:34:16 wrote t019-wizard.txt - the console's sign-in through https://192-0-2-22.sslip.io, as a browser with this desktop's trust store
+11:34:16 PASS the console signs in over TLS: the session cookie __Host-, Secure, host-only, with HSTS ({'name': '__Host-serendip_session', 'secure': True, 'path': '/', 'domain': '192-0-2-22.sslip.io', 'host-only': True})
+11:34:16 failures: none

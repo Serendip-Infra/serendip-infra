@@ -1,0 +1,204 @@
+# ---- GET /v1/setup, signed in: what setup chose (2026-12-26 11:34:12)
+{
+ "state": "done",
+ "version": "preview-20261226-7cb8224",
+ "record": {
+  "choices": {
+   "profile": "edge-1",
+   "providers": {
+    "application-platform": "openchoreo",
+    "compute": "k3s",
+    "gateway": "kgateway",
+    "identity": "thunderid",
+    "networking": "cilium",
+    "secrets": "openbao",
+    "storage": "local-path"
+   },
+   "packages": [
+    "openchoreo-observability-plane",
+    "openchoreo-tracing",
+    "openchoreo-workflow-plane",
+    "secretfiles"
+   ],
+   "adminUsername": "admin",
+   "https": {
+    "domainSource": "addressName",
+    "domain": "192-0-2-22.sslip.io",
+    "certificateSource": "internalCA"
+   }
+  },
+  "confirmedAt": "2026-12-26T05:49:54.314003361Z",
+  "confirmedBy": "setup",
+  "installedAt": "2026-12-26T05:52:45.478865767Z",
+  "finishedAt": "2026-12-26T06:03:28.364493093Z",
+  "finishedBy": "person:admin"
+ }
+}
+
+# ---- the HTTPS setting (2026-12-26 11:34:13)
+{
+ "generation": 1,
+ "spec": {
+  "domainSource": "addressName",
+  "domain": "192-0-2-22.sslip.io",
+  "certificateSource": "internalCA"
+ },
+ "conditions": {
+  "Ready": "True Ready: https://192-0-2-22.sslip.io/ is served",
+  "CertificatesReady": "True Applied: the certificates for 192-0-2-22.sslip.io and *.192-0-2-22.sslip.io are issued",
+  "ConsoleListening": "True Applied: the console listens over TLS for 192-0-2-22.sslip.io",
+  "GatewayReady": "True Applied: the gateway serves https on 443 and redirects 80; it takes connections on 192.0.2.22 itself",
+  "AppsReady": "True Applied: apps are served over https under 192-0-2-22.sslip.io",
+  "IdentityReady": "True Applied: sign-in is at https://identity.192-0-2-22.sslip.io",
+  "SingleNodeEndpoints": "False OneNode: one Node runs",
+  "PublicDNSName": "True AddressName: 192-0-2-22.sslip.io is an address name: it resolves through a public wildcard DNS service, and stops working if the address changes"
+ },
+ "gatewayAddresses": [
+  "192.0.2.22"
+ ],
+ "gatewayDomain": "192-0-2-22.sslip.io"
+}
+
+# ---- the certificates (2026-12-26 11:34:13)
+[
+ {
+  "name": "serendip-wildcard",
+  "dnsNames": [
+   "*.192-0-2-22.sslip.io"
+  ],
+  "ipAddresses": null,
+  "source": "internalCA",
+  "issuer": "CN=Serendip internal CA",
+  "sha256": "ce2aaeaa00f1e9c34f9cd5565577e1798ed8d982410401a82e3b5f8acd3240c6",
+  "notBefore": "2026-12-26T05:51:27Z",
+  "notAfter": "2027-03-26T05:51:27Z",
+  "renewalTime": "2027-02-24T05:51:27Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ },
+ {
+  "name": "serendip-console",
+  "dnsNames": [
+   "192-0-2-22.sslip.io"
+  ],
+  "ipAddresses": null,
+  "source": "internalCA",
+  "issuer": "CN=Serendip internal CA",
+  "sha256": "ea65b58428b992a9ae00760e12e19db18467e569af6fdfc394418b9d19923ed8",
+  "notBefore": "2026-12-26T05:51:27Z",
+  "notAfter": "2027-03-26T05:51:27Z",
+  "renewalTime": "2027-02-24T05:51:27Z",
+  "conditions": {
+   "Ready": "True Served",
+   "Renewing": "False NotIssuing",
+   "RenewalFailed": "False NotFailing",
+   "Expired": "False InDate",
+   "Expiring": "False InDate"
+  }
+ }
+]
+
+# ---- the gateway's Service (2026-12-26 11:34:13)
+{
+ "type": "LoadBalancer",
+ "externalIPs": [
+  "192.0.2.22"
+ ],
+ "loadBalancer": {
+  "ingress": [
+   {
+    "ip": "192.0.2.22",
+    "ipMode": "VIP"
+   }
+  ]
+ }
+}
+
+# ---- the internal CA (SHA-256 80746411f09e611f7c61af3c428eed70a532440cd710450fe97c07d03772e9ff): this desktop's user trust store (certutil -user -store Root) (2026-12-26 11:34:13)
+Serial Number: 7d3f79077761dc320b49fd32788c1003ec2fccd9
+Issuer: CN=Serendip internal CA
+ NotAfter: 23-Dec-36 11:21 AM
+Subject: CN=Serendip internal CA
+Root Certificate: Subject matches Issuer
+Cert Hash(sha1): 536d8271bd27f8800d6ea5b3ec7b60cd08dfe52c
+CertUtil: -store command completed successfully.
+
+# ---- https://192-0-2-22.sslip.io/, verified with the downloaded CA alone (2026-12-26 11:34:14)
+{
+ "sha256": "ea65b58428b992a9ae00760e12e19db18467e569af6fdfc394418b9d19923ed8",
+ "cert": "subject= | issuer=CN=Serendip internal CA | notBefore=Dec 26 05:51:27 2026 GMT | notAfter=Mar 26 05:51:27 2027 GMT | DNS:192-0-2-22.sslip.io",
+ "tls": "TLSv1.3",
+ "verified": true
+}
+
+# ---- https://192-0-2-22.sslip.io/, verified with this desktop's trust store (2026-12-26 11:34:14)
+{
+ "sha256": "ea65b58428b992a9ae00760e12e19db18467e569af6fdfc394418b9d19923ed8",
+ "cert": "subject= | issuer=CN=Serendip internal CA | notBefore=Dec 26 05:51:27 2026 GMT | notAfter=Mar 26 05:51:27 2027 GMT | DNS:192-0-2-22.sslip.io",
+ "tls": "TLSv1.3",
+ "verified": true
+}
+
+# ---- Windows' own TLS (curl.exe, Schannel, as Edge and Chrome): https://192-0-2-22.sslip.io/ (status, verify result; exit 0) (2026-12-26 11:34:14)
+200 0
+
+# ---- https://identity.192-0-2-22.sslip.io/, verified with the downloaded CA alone (2026-12-26 11:34:14)
+{
+ "sha256": "ce2aaeaa00f1e9c34f9cd5565577e1798ed8d982410401a82e3b5f8acd3240c6",
+ "cert": "subject= | issuer=CN=Serendip internal CA | notBefore=Dec 26 05:51:27 2026 GMT | notAfter=Mar 26 05:51:27 2027 GMT | DNS:*.192-0-2-22.sslip.io",
+ "tls": "TLSv1.3",
+ "verified": true
+}
+
+# ---- https://identity.192-0-2-22.sslip.io/, verified with this desktop's trust store (2026-12-26 11:34:15)
+{
+ "sha256": "ce2aaeaa00f1e9c34f9cd5565577e1798ed8d982410401a82e3b5f8acd3240c6",
+ "cert": "subject= | issuer=CN=Serendip internal CA | notBefore=Dec 26 05:51:27 2026 GMT | notAfter=Mar 26 05:51:27 2027 GMT | DNS:*.192-0-2-22.sslip.io",
+ "tls": "TLSv1.3",
+ "verified": true
+}
+
+# ---- Windows' own TLS (curl.exe, Schannel, as Edge and Chrome): https://identity.192-0-2-22.sslip.io/ (status, verify result; exit 0) (2026-12-26 11:34:15)
+404 0
+
+# ---- the console's sign-in through https://192-0-2-22.sslip.io, as a browser with this desktop's trust store (2026-12-26 11:34:16)
+{
+ "1. GET https://D/auth/login": {
+  "status": 302,
+  "to": "https://identity.192-0-2-22.sslip.io/oauth2/authorize",
+  "redirect_uri": "https://192-0-2-22.sslip.io/auth/callback",
+  "cookies": [
+   "__Host-serendip_login"
+  ]
+ },
+ "2. ThunderID's sign-in at https://identity.D": {
+  "back to": "https://192-0-2-22.sslip.io/auth/callback"
+ },
+ "3. GET the callback over TLS": {
+  "status": 303,
+  "to": "/applications",
+  "Set-Cookie": [
+   "__Host-serendip_login=; Path=<value>; Max-Age=0; HttpOnly; Secure; SameSite=Lax",
+   "__Host-serendip_session=<value>; Path=/; HttpOnly; Secure; SameSite=Strict"
+  ]
+ },
+ "4. GET https://D/v1/session": {
+  "status": 200,
+  "actor": "person:admin",
+  "method": "session",
+  "hsts": "max-age=31536000"
+ },
+ "the session cookie": {
+  "name": "__Host-serendip_session",
+  "secure": true,
+  "path": "/",
+  "domain": "192-0-2-22.sslip.io",
+  "host-only": true
+ }
+}
+

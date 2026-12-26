@@ -1,11 +1,11 @@
 # Verification: Spec 034, HTTPS
 
 Status after T019's run on the L480: criteria 3, 4, 6, 7, 8, 11, 12, 13, 15
-and 16 are **PASS** on kind (T018), 14 passed in T017, and 2 (on Let's
+and 16 are **PASS** on kind (T018), 14 passed in T017, and 1 (a new install
+through the wizard, on the L480 reinstalled from scratch), 2 (on Let's
 Encrypt staging and production), 5, 10, 17's address-name half and 18 are
-**PASS** on the L480 (T019). Criterion 1 (a new install through the wizard)
-is still open, and T020 (Google Cloud: 9, 17's more-than-one-Node half)
-follows. Six findings were fixed in T018 (under criteria 2, 8, 12, 15 and
+**PASS** on the L480 (T019). T020 (Google Cloud: 9, 17's more-than-one-Node
+half) follows. Six findings were fixed in T018 (under criteria 2, 8, 12, 15 and
 16) and three in T019 (under criteria 2 and 17, and "T019's findings").
 
 The live runs so far were on:
@@ -46,7 +46,9 @@ The live runs so far were on:
   an SSH tunnel to loopback. Part A (`~/t034/root.sh`, run by the person
   as a systemd unit) measured the idle footprint and upgraded the L480 from
   spec 033's preview release to spec 034's build; T019's fixes went on as
-  three more builds, each swapped in by the person (`swap.sh`, root).
+  three more builds, each swapped in by the person (`swap.sh`, root). Last,
+  for criterion 1, the L480 was reinstalled from scratch and set up through
+  the wizard (`t019-reinstall.sh`, `t019-install.txt`, `t019-wizard.txt`).
 
 The evidence files are in `testdata/`: `t018-live.py` and `t018-walk.mjs`
 wrote the `t018-*` files (`t018-live.txt` is the run's log; `t018-NN-*.png`
@@ -62,7 +64,59 @@ task's "Done as" in `tasks.md` has the detail.
 
 ## Criteria
 
-1. **Setup with an address name and Serendip's CA:** T019 (the L480).
+1. **Setup with an address name and Serendip's CA: PASS** on the L480
+   (T019, `t019-install.txt`, `t019-wizard.txt`). The L480 was reinstalled
+   from scratch for it (the person's choice, 2026-12-26), after the rest of
+   T019 had run on it:
+   - **The machine:** `testdata/t019-reinstall.sh`, run as root by the
+     person, stopped the old install, moved its store, OpenBao's keys and
+     the agent's state aside, ran K3s's own uninstaller, checked that none
+     of the paths `install.sh` refuses to run over was left, and rebooted.
+     Then it served a preview built from this branch
+     (`scripts/release-preview.sh --base-url http://127.0.0.1:18099`,
+     `preview-20261226-7cb8224`) on the L480's loopback and ran its
+     `install.sh` (checked against `SHA256SUMS`; it checked each download's
+     SHA-256 itself). Every check passed (Ubuntu 24.04.5, 7707 MiB, the
+     ports free) and it ended 2 minutes later with K3s and Cilium up and
+     `serendipd` waiting for setup on `127.0.0.1:8088` alone; from the
+     desktop, nothing answered on the LAN address (80, 443, 8088, 8443).
+   - **The wizard,** in the desktop's browser through the SSH tunnel
+     `install.sh` prints: the recommended providers and the four optional
+     packages the wizard ticked as fitting (3.8 GiB left for apps), "An
+     address name for this machine (recommended)" with the LAN address's
+     name `192-168-1-22.sslip.io` (written `192-0-2-22`), "Serendip's
+     internal CA (recommended)", the check passing for the console, sign-in
+     and an app's name, administrator `admin` with a chosen password.
+     Confirmed 05:49:54; every required capability ready at 05:52:45;
+     sign-in moved to `https://identity.<name>` at 05:53:36 and the setting
+     Ready by 05:54. The last page showed the CA's SHA-256
+     `80746411…3772e9ff`, the same as the API's and the downloaded `.cer`'s
+     file hash (`Get-FileHash`); the person installed it in the desktop's
+     user store, then finished setup in the console (currency; backup
+     skipped) at 06:03 as `person:admin` (interface `console`).
+   - **With the tunnel closed** (nothing on the desktop's port 8088), from
+     the desktop straight to the LAN address: the setting Ready with the
+     wizard's choices; `PublicDNSName` says the name depends on public DNS
+     and the address; the gateway takes connections on the LAN address;
+     the console and sign-in verified with the downloaded CA alone, with
+     the desktop's trust store, and with Windows' own TLS (Schannel, which
+     Edge and Chrome use: `curl.exe`, verify result 0); the console's page
+     loads with HSTS; `http://` redirects to `https://`; sign-in's issuer is
+     `https://identity.<name>`; the console's sign-in as a browser ends with
+     the `__Host-serendip_session` cookie, Secure and host-only.
+   - **The person's browser** (the desktop's, the tunnel closed:
+     `http://localhost:8088` was refused): `https://192-168-1-22.sslip.io/`
+     and its sign-in page loaded with no warning, and the person signed in.
+     The certificate it showed (copied from the browser's viewer: issued by
+     `Serendip internal CA`, 05:51:27 UTC, 90 days) has the SHA-256
+     `ea65b584…19923ed8`, the console's leaf the script verified.
+
+   Seen on the way, not a finding: the wizard's last page signs the person
+   in through the address they used (`http://localhost:8088`, through the
+   tunnel), and ThunderID adds `showInsecureWarning=true` to its sign-in
+   page for that plain-HTTP redirect URI; the HTTPS console's sign-in gets
+   no such flag. This ThunderID's sign-in page renders nothing for it (no
+   text for it in its bundles).
 
 2. **Setup with your own domain and ACME:** on the test CA **PASS**
    (`t018-acme.txt`; Let's Encrypt staging and production are T019's).

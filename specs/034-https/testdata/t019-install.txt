@@ -1,0 +1,476 @@
+# ---- the reinstall's log (~/t034/reinstall.sh, run as root by the person: teardown, a reboot, then install.sh) (2026-12-26 11:12:57)
+2026-12-26T05:35:03Z ==== teardown
+2026-12-26T05:35:03Z 1. what's there now
+NAME            STATUS   ROLES                AGE   VERSION        INTERNAL-IP    EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
+serendip-l480   Ready    control-plane,etcd   26d   v1.36.4+k3s1   192.0.2.22   <none>        Ubuntu 24.04.5 LTS   6.8.0-155-generic (amd64)   containerd://2.3.4-k3s1.36
+NAME                                                   STATUS   AGE
+cert-manager                                           Active   26d
+cilium-secrets                                         Active   26d
+default                                                Active   26d
+dp-openchoreo-co-app-6795d2962-env-5741cec4-7c830ca1   Active   26d
+kgateway-system                                        Active   26d
+kube-node-lease                                        Active   26d
+kube-public                                            Active   26d
+kube-system                                            Active   26d
+openchoreo-control-plane                               Active   26d
+openchoreo-data-plane                                  Active   26d
+openchoreo-observability-plane                         Active   21d
+serendip-backups                                       Active   3d22h
+serendip-identity                                      Active   26d
+serendip-system                                        Active   26d
+      3 cert-manager
+      1 dp-openchoreo-co-app-6795d2962-env-5741cec4-7c830ca1
+      2 kgateway-system
+      8 kube-system
+      4 openchoreo-control-plane
+      1 openchoreo-data-plane
+     10 openchoreo-observability-plane
+      1 serendip-identity
+      1 serendip-system
+2026-12-26T05:35:03Z 2. stopping serendipd and serendip-agent
+Removed "/etc/systemd/system/multi-user.target.wants/serendipd.service".
+Removed "/etc/systemd/system/multi-user.target.wants/serendip-agent.service".
+2026-12-26T05:35:04Z 3. backups: /home/serendip/old-serendip-2026-12-26-t034-reinstall (the store, OpenBao's keys, the units) and /root/t034-agent-backup-reinstall (the agent's state)
+2026-12-26T05:35:04Z 4. the units and the agent's binary
+2026-12-26T05:35:05Z 5. K3s (k3s-uninstall.sh) and what it leaves of Cilium
++ id -u
++ [ 0 -eq 0 ]
++ K3S_DATA_DIR=/var/lib/rancher/k3s
++ /usr/local/bin/k3s-killall.sh
++ [ -s /etc/systemd/system/k3s.service ]
++ basename /etc/systemd/system/k3s.service
++ systemctl stop k3s.service
++ [ -x /etc/init.d/k3s* ]
++ killtree 1835 1866 1948 3730 3762 3764 3773 3793 3954 4113 4434 4986 5074 5265 5374 5507 5877 5923 5967 6009 6129 6160 6257 6322 77160 198026 198175 199950 200236
++ kill -9 1835 1963 174020 1866 1972 2099 2124 1948 1999 2451 2695 3730 3902 4230 3762 3915 174110 3764 3889 173421 3773 3956 4183 3793 3997 4264 3954 4072 7259 4113 4149 4377 4434 4491 173747 4986 5011 5045 5074 5099 5123 5153 5265 5289 5316 5374 5397 5422 5507 5532 5559 5877 5902 6094 5923 5946 6649 5967 5994 173681 6009 6040 7910 6129 6161 173976 6160 6215 6419 6257 6287 6586 6322 6405 6488 77160 77185 77317 77329 198026 198052 198094 198138 198175 198198 198229 199950 199974 200000 200108 200109 200110 200111 200112 200113 200114 200115 200236 200261 200292 200309
++ do_unmount_and_remove /run/k3s
++ set +x
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/f3fa092f3d7e9095492115d28b39dcc9a3a25e8033142734acf8db7e16330de7/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/f1afc876a1dbf2fec44ee789c3eaf81b2003d44db6d62ce1ad6ee6ad6e5e3899/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/efd7978475ba3c152558178fd75d35760b659f2d3262958ab01e435cd274ba30/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/e7197120539ee39b7dd176ada184cb6ac33ada9fcc370c4c24a5dfa706cfcb08/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/e4ad38e5fdb1675a594bbf35051aa7b48020a15911f5e10d40c524ec115b6697/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/e46b35ad7f8cc172bb394fa5f7a81ad497b749ffdeba9c54642fe3b0eb2849eb/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/e4623be64b0effaf8231df4623e2e842fdc92c7e6861c2b3f7d0e1223658e2ad/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/da495ff824823c694d7353ba08337972764bb061085d30f92e21648cde03a673/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/d8d8f92ecca140d0d5573b9e31dc8b3baa62c67f425815d3e9f9d724f9d2366f/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/d877b3639b0d87e4ce9a492d51bb27ff825dc429d6b4b85657b6baef63c915a1/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/d5fc2ca880e2a8b8ce0ae1f4a6a291a53461e03fbf724ce8acb9ab17194ea80e/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/d0da25808944eabe9d8eb696b9e833ca9b3573c797aa3120894aaf984a8e53f6/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/d03a588f5d0738c8f8674e6f315f0261c2b19235c8448a93c5d597f139efe52e/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/cddaffe2ea26029cd1171b5fb34dcafd4d0d2d8ada46e8d751056fb16b1f7462/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/ca7011e2e0102d4e98566f2a7fa134b7ea2930e0c181fb3659538eb5da1c3ae4/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/becd27bb01f31ca9bd947b858eba603e8e4fae9bd1b5b46186fdcc49c3382dbb/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/bddc32d656b0ff5b94e65bad4a22cd7499600513b6b780eff2572e9b3f5859fb/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/bdc3256f23c5a22777afbfcffbd9f9198437a6ea9c44e45d1698c378b8965033/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/bcc64935e8856eacf005dabd86e51edb05f188ea2798e728e7f248c1c33e4565/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/b054ff4a7be88191e46205c36f9c31e87c243fdcfe663b46d33401e404e2bbf3/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/aab9deaaa4baf04061e1b54bfbb43a4cbef6710e5ff380e08ce661ca06aeddf3/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/aa84688ac83b8f0f70f196c0a2014d207858b796608762be6dfe09ed13814310/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/9d9f13823cc7e79a0f003add0228e51eb4fb67be1a7697809202654b0b3a3944/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/967fd71b7aabbc8672a9c819da5f4bfc3ed5ed44b263059f5abe6fe2d14afc0b/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/93ff74b60f25c219687d0494eb60e959a8fb9df1b6d5a89b41123866cf66b577/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/8b06dc20bbdaf26efb0737d3ac4341761a9bc7dd595872554699089e01cbc142/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/88e158f9a35daed1dad055be6c819390b7009358b828109f57402d32ec355a86/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/87644902acdf9489a5f2da12a49b228af4212e5e260be0855009bc423296406c/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/7a6f42f9ed778d0c190563ea5877ec8729af9df1ccd7969ea59a52bb410ce683/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/71c7ace74a8ea1d859f9865af2156650652061a57694558b7a9df59ac494bba2/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/709738574e4ec6fccb47aa1af746490354603d1ad431be4889d107122b967f36/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/7014964e5ff7f9da73d463a31aefef129bda9d6da94114e118cf6795ba3c2f16/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/6a404ae74c9f12e36ca800f6c06e0609f39434f0003da1ca097579c92a3912b2/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/692d65769c7c599d7e9e5148dfa260350acfe89e8a173c70ac42adb57ff95994/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/62883a758b9bca49e29cad9c0c5aada9518687782794127efda4fa017663156c/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/6163f80a95639e544bd994ff4e655d7e9c5a9d6914b8461b15d8a4e83dcc64a3/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/60f4db8ef2b41d8efbf0e95b3326c03b80004b0e5c1a7f8b3035484b87d94c8b/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/5f16442e9ced14915fec397d1bb78ed1698233858ee0ce912a9ddb3eee833903/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/5923b44b6a5af5254970e1abf7ad89f017b5455ba37274072636b58e98300620/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/533bff12b5d7dfa5a49e1ef4011ad5d60a7a4732af8bc82ad0e4383856495973/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/4f7fb9bfdd7f415aced754f7a7124f76be04bcadc354ea6be85b40810599cfb1/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/47904e1208080d3bef85c936688e0a077514c1ea2d688ff2cee10cc4dbccadf5/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/463a776b0cfe1ff7d02439e699f5abf6f9ea0a80f1613c00d93c3eb63a66f3a5/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/3bc6fb7488deac781ea21130c7e2425cfefa79bb443a2c7e9ca2c8fd289bf511/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/3259cd71dfc4050649074376fe32fae9095c2b5dd461d76d88f0e3b473d61f0f/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/31227bff5a34e990e3820c2cdfcba1479a37ee49f960dbc84b5024e2b77b2785/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/311f495c94d8899b901b491f7212bb2f08e8be39e966fdf7b9703a4be67c12d2/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/2f67d3bace9629b274658b4e47b542e28174fdb6ede4d2b8cd18a5d69633ddc9/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/2e79fbe28d85b1d9ca7caa9666eea29a5332295f5e3a4e3601b419273ffed494/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/251a72071b2c8d1507a074c9be697196b35db3822503d9acd8dda411f62b06d3/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/1d073a005ae7e135532998bb7984c418edd4e625a59135bc6d1e88682ac7880f/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/17954505defd9001ce5ab16a744b567d4c24bc8def1406e8f6c673c0a3a022d6/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/13e63a4e1a4100d8a4bad34311279e09e8fb374ea1b899af7e238372dc9314d6/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/104a45924c889911224d1e512f4344ec5d4299ab927cb4ddb8a740c02ace874d/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/0ea4edc70144ddfb439b7fec7f5843f3d43cf0fac6331ebf3cfc12c9c236b247/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/0beb6d3d7a62cf90e8fe86dca6d1bb68b6ed2ed331158982e09c2e34b1aef6cc/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/0b96638eb1542763f1526a2e43e930e337d91414844bd82429923e652ad13180/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/08d231686b81f5d3e41e89bb41fc7807bccfca4cc8217cfd1ca51c6aa3641182/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/06f10fc872614124155c0031faf95fb81f8c1945b3a3aa153a191524d2dd8174/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.runtime.v2.task/k8s.io/0589c664e509b51921f4fd1a281bf4cc0dd30ee871a107c58bb2ef3f40f0b054/rootfs
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/f1afc876a1dbf2fec44ee789c3eaf81b2003d44db6d62ce1ad6ee6ad6e5e3899/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/e46b35ad7f8cc172bb394fa5f7a81ad497b749ffdeba9c54642fe3b0eb2849eb/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/e4623be64b0effaf8231df4623e2e842fdc92c7e6861c2b3f7d0e1223658e2ad/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/d8d8f92ecca140d0d5573b9e31dc8b3baa62c67f425815d3e9f9d724f9d2366f/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/d0da25808944eabe9d8eb696b9e833ca9b3573c797aa3120894aaf984a8e53f6/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/cddaffe2ea26029cd1171b5fb34dcafd4d0d2d8ada46e8d751056fb16b1f7462/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/ca7011e2e0102d4e98566f2a7fa134b7ea2930e0c181fb3659538eb5da1c3ae4/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/becd27bb01f31ca9bd947b858eba603e8e4fae9bd1b5b46186fdcc49c3382dbb/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/bddc32d656b0ff5b94e65bad4a22cd7499600513b6b780eff2572e9b3f5859fb/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/9d9f13823cc7e79a0f003add0228e51eb4fb67be1a7697809202654b0b3a3944/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/967fd71b7aabbc8672a9c819da5f4bfc3ed5ed44b263059f5abe6fe2d14afc0b/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/8b06dc20bbdaf26efb0737d3ac4341761a9bc7dd595872554699089e01cbc142/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/88e158f9a35daed1dad055be6c819390b7009358b828109f57402d32ec355a86/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/7a6f42f9ed778d0c190563ea5877ec8729af9df1ccd7969ea59a52bb410ce683/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/71c7ace74a8ea1d859f9865af2156650652061a57694558b7a9df59ac494bba2/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/709738574e4ec6fccb47aa1af746490354603d1ad431be4889d107122b967f36/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/7014964e5ff7f9da73d463a31aefef129bda9d6da94114e118cf6795ba3c2f16/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/6163f80a95639e544bd994ff4e655d7e9c5a9d6914b8461b15d8a4e83dcc64a3/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/60f4db8ef2b41d8efbf0e95b3326c03b80004b0e5c1a7f8b3035484b87d94c8b/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/5923b44b6a5af5254970e1abf7ad89f017b5455ba37274072636b58e98300620/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/4f7fb9bfdd7f415aced754f7a7124f76be04bcadc354ea6be85b40810599cfb1/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/3bc6fb7488deac781ea21130c7e2425cfefa79bb443a2c7e9ca2c8fd289bf511/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/2f67d3bace9629b274658b4e47b542e28174fdb6ede4d2b8cd18a5d69633ddc9/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/1d073a005ae7e135532998bb7984c418edd4e625a59135bc6d1e88682ac7880f/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/13e63a4e1a4100d8a4bad34311279e09e8fb374ea1b899af7e238372dc9314d6/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/104a45924c889911224d1e512f4344ec5d4299ab927cb4ddb8a740c02ace874d/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/0beb6d3d7a62cf90e8fe86dca6d1bb68b6ed2ed331158982e09c2e34b1aef6cc/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/06f10fc872614124155c0031faf95fb81f8c1945b3a3aa153a191524d2dd8174/shm
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/k3s/containerd/io.containerd.grpc.v1.cri/sandboxes/0589c664e509b51921f4fd1a281bf4cc0dd30ee871a107c58bb2ef3f40f0b054/shm
++ do_unmount_and_remove /var/lib/kubelet/pods
++ set +x
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/fef703b8-fd2e-41c3-92ad-107324c0cfcf/volumes/kubernetes.io~secret/client-certs
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/fef703b8-fd2e-41c3-92ad-107324c0cfcf/volumes/kubernetes.io~projected/kube-api-access-nffxh
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/fd9b9339-f9b7-434f-b6f5-877ddba7632d/volumes/kubernetes.io~projected/kube-api-access-tlhnc
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/f239d981-3685-4925-a0f1-a60063560c21/volumes/kubernetes.io~projected/kube-api-access-kwznp
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/ec744120-f414-4744-9e93-defba061c63d/volumes/kubernetes.io~secret/cluster-gateway-client-tls
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/ec744120-f414-4744-9e93-defba061c63d/volumes/kubernetes.io~secret/cluster-gateway-ca
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/ec744120-f414-4744-9e93-defba061c63d/volumes/kubernetes.io~secret/cert
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/ec744120-f414-4744-9e93-defba061c63d/volumes/kubernetes.io~projected/kube-api-access-pc22s
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/e261c334-f99a-4b38-a293-e6a9aabe30b2/volumes/kubernetes.io~projected/kube-api-access-jvqdd
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/d92e9298-5567-4dc5-aaf5-ae83a8d2c3d9/volumes/kubernetes.io~projected/kube-api-access-frb4x
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/d066b27e-2df4-4b5f-98d0-a875b71be96f/volumes/kubernetes.io~projected/kube-api-access-rzcc8
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/b50e084f-9945-42de-8033-02f670b584df/volumes/kubernetes.io~projected/kube-api-access-lq7fp
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/b50e084f-9945-42de-8033-02f670b584df/volumes/kubernetes.io~local-volume/pvc-eadd04a3-69fe-4cef-a7b7-1dc8ffe6fa8f
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/b232c7b6-bde2-4109-b8c3-0aa7d60dbc70/volumes/kubernetes.io~projected/kube-api-access-m4z76
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/af8a7e11-b6a3-489b-af6f-d2c9e0c2d74b/volume-subpaths/gate-config-volume/thunderid/5
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/af8a7e11-b6a3-489b-af6f-d2c9e0c2d74b/volume-subpaths/deployment-yaml-volume/thunderid/4
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/af8a7e11-b6a3-489b-af6f-d2c9e0c2d74b/volume-subpaths/console-config-volume/thunderid/6
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/af8a7e11-b6a3-489b-af6f-d2c9e0c2d74b/volumes/kubernetes.io~projected/kube-api-access-kc846
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/af8a7e11-b6a3-489b-af6f-d2c9e0c2d74b/volumes/kubernetes.io~local-volume/pvc-4793dd54-d3cb-41ab-a3bd-861f53c5c4be
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/af8a7e11-b6a3-489b-af6f-d2c9e0c2d74b/volumes/kubernetes.io~local-volume/pvc-43a9cfd7-69d0-42f6-9606-f23bb9b23a4a
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/af8a7e11-b6a3-489b-af6f-d2c9e0c2d74b/volumes/kubernetes.io~local-volume/pvc-30b7db24-49b7-4f18-a804-a2283214e074
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/8f428662-94b8-4519-a6da-3a42df060b29/volumes/kubernetes.io~projected/kube-api-access-4x9h2
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/8ece609b-2760-4a42-bdc4-222e15251531/volumes/kubernetes.io~projected/kube-api-access-62wgk
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/8e538dd4-5848-42dd-909b-1c6a2a843745/volumes/kubernetes.io~secret/server-certs
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/8e538dd4-5848-42dd-909b-1c6a2a843745/volumes/kubernetes.io~secret/internal-client-ca
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/8e538dd4-5848-42dd-909b-1c6a2a843745/volumes/kubernetes.io~projected/kube-api-access-ccr88
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/7d3233cf-7eb7-40d4-8d06-3557954df449/volumes/kubernetes.io~projected/kube-api-access-px6dx
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/64a761b0-117b-4702-a351-aa06e6ce0a5a/volumes/kubernetes.io~secret/client-certs
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/64a761b0-117b-4702-a351-aa06e6ce0a5a/volumes/kubernetes.io~projected/kube-api-access-khnq6
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/5460900a-949e-4406-acee-da60547fc38c/volumes/kubernetes.io~secret/cluster-gateway-client-tls
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/5460900a-949e-4406-acee-da60547fc38c/volumes/kubernetes.io~secret/cluster-gateway-ca
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/5460900a-949e-4406-acee-da60547fc38c/volumes/kubernetes.io~projected/kube-api-access-9phct
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/42f42cdd-fa10-42bf-94a9-1bfd8de01f72/volumes/kubernetes.io~projected/kube-api-access-gctvc
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/34f7d60a-f0ad-47b7-8960-1769f960f596/volumes/kubernetes.io~projected/kube-api-access-qbdzt
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/34f7d60a-f0ad-47b7-8960-1769f960f596/volumes/kubernetes.io~local-volume/pvc-50d9fa7e-5f61-470a-876e-2e65914b77be
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/2d123ff2-e919-40cf-9ed9-84a4979f110c/volumes/kubernetes.io~secret/tls
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/2d123ff2-e919-40cf-9ed9-84a4979f110c/volumes/kubernetes.io~projected/kube-api-access-vn7xr
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/2d123ff2-e919-40cf-9ed9-84a4979f110c/volumes/kubernetes.io~local-volume/pvc-4c366d66-9728-47ff-bd19-f90cece0a1ed
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/2b3f6148-9e62-4d68-bfad-f07e9fae0a48/volumes/kubernetes.io~projected/kube-api-access-q9hbj
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/2b3f6148-9e62-4d68-bfad-f07e9fae0a48/volumes/kubernetes.io~projected/hubble-tls
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/2b3f6148-9e62-4d68-bfad-f07e9fae0a48/volumes/kubernetes.io~projected/clustermesh-secrets
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/1fc838d7-47aa-4bb2-85c4-4063863d9a66/volumes/kubernetes.io~projected/kube-api-access-5sch6
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/1ebceea0-c817-4042-8b08-615f8d8dfe39/volumes/kubernetes.io~projected/kube-api-access-qc6sf
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/1ebceea0-c817-4042-8b08-615f8d8dfe39/volumes/kubernetes.io~local-volume/pvc-55b58c69-199d-4315-8042-43a8a13dc909
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/1ebb35b1-5301-4aef-bd29-26e4e41153f1/volumes/kubernetes.io~projected/kube-api-access-lqrj7
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/1ca8223a-da01-4917-a088-4a6d62768eaa/volumes/kubernetes.io~projected/kube-api-access-w957d
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/150432f2-5149-4583-b215-abaa38ae6631/volumes/kubernetes.io~projected/kube-api-access-s29pw
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/0868b878-b04b-45eb-b8a6-96b046984d4f/volumes/kubernetes.io~projected/kube-api-access-dzk99
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/038150cf-7585-4453-b885-5f40589754d5/volumes/kubernetes.io~projected/kube-api-access-qvzgn
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/01738983-a6ac-4064-93be-35420d89a8ca/volumes/kubernetes.io~projected/xds-token
+sh -c 'umount -f "$0" && rm -rf "$0"' /var/lib/kubelet/pods/01738983-a6ac-4064-93be-35420d89a8ca/volumes/kubernetes.io~downward-api/podinfo
++ do_unmount_and_remove /var/lib/kubelet/plugins
++ set +x
++ do_unmount_and_remove /run/netns/cni-
++ set +x
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-f66a4799-4559-7c2f-72ed-d1228647c589
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-f44e0f1e-95ad-c425-f6a4-cd76d1cf5076
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-ef3b5c33-3605-2944-3b55-810da67444bb
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-eebca958-cc21-3621-d33b-f47b87adcf73
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-d341409e-4fb8-d34f-472f-1a4531705675
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-c8543c77-0c63-663f-da67-e947c2f18fc8
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-c51862f3-1559-f35e-d861-46bec49454cf
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-bd97b267-e657-7a45-2e10-7c6fb202ae6d
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-baff6f95-244c-d3f6-1002-d4e51343571b
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-bafea2af-57ae-d9af-f5b3-15862f1cc517
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-af0eb1c9-177a-38d7-4609-769e9bf2e12d
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-aaf5e2c6-701b-4172-64eb-a03db740529c
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-a9632b09-7cbb-6544-5259-fa4a7868840b
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-a9172180-f418-11e3-5300-865183710ed2
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-96f95b0f-ed69-f108-4b1e-cf753d9ab3cd
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-8477d862-51dc-7fc9-07db-abdc37f3bcb9
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-81e5f88e-dfd3-95d2-5cce-4e9125388440
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-7d19f09b-429e-fe6d-059f-a68207b2386e
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-741543d7-44be-f296-04fa-8c548027ab0b
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-70a6dcaa-405f-56e0-01a3-a723061e4d58
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-46fbc64d-44cc-511b-fa51-303f82be5968
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-2922fe23-a699-edb2-56ff-a2227d1c8b0e
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-1c9dd783-1a90-cfc7-c9db-a2902ab40aa1
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-18063d13-cc74-3a26-e78d-b42a497d11f9
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-0199c2bc-2ec3-3126-1dad-91bbc6c5914f
+sh -c 'umount -f "$0" && rm -rf "$0"' /run/netns/cni-00f685a5-6385-2261-6287-3394b8ec671f
++ ip netns show
++ grep cni-
++ xargs -r -t -n 1 ip netns delete
++ remove_interfaces
++ ip link show
++ grep master cni0
++ read ignore iface ignore
++ ip link delete cni0
+Cannot find device "cni0"
++ ip link delete flannel.1
+Cannot find device "flannel.1"
++ ip link delete flannel-v6.1
+Cannot find device "flannel-v6.1"
++ ip link delete kube-ipvs0
+Cannot find device "kube-ipvs0"
++ ip link delete flannel-wg
+Cannot find device "flannel-wg"
++ ip link delete flannel-wg-v6
+Cannot find device "flannel-wg-v6"
++ command -v tailscale
++ [ -n /usr/bin/tailscale ]
++ tailscale set --advertise-routes=
++ rm -rf /var/lib/cni/
++ iptables-save
++ grep -v KUBE-
++ grep -v CNI-
++ grep -iv flannel
++ iptables-restore
++ ip6tables-save
++ grep -v KUBE-
++ grep -v CNI-
++ grep -iv flannel
++ ip6tables-restore
++ command -v systemctl
+/usr/bin/systemctl
++ systemctl disable k3s
+Removed "/etc/systemd/system/multi-user.target.wants/k3s.service".
++ systemctl reset-failed k3s
+Failed to reset failed state of unit k3s.service: Unit k3s.service not loaded.
++ systemctl daemon-reload
++ command -v rc-update
++ rm -f /etc/systemd/system/k3s.service
++ rm -f /etc/systemd/system/k3s.service.env
++ trap remove_uninstall EXIT
++ [ -L /usr/local/bin/kubectl ]
++ rm -f /usr/local/bin/kubectl
++ [ -L /usr/local/bin/crictl ]
++ rm -f /usr/local/bin/crictl
++ [ -L /usr/local/bin/ctr ]
++ rm -f /usr/local/bin/ctr
++ rm -rf /etc/rancher/k3s
++ rm -rf /run/k3s
++ rm -rf /run/flannel
++ clean_mounted_directory /var/lib/rancher/k3s
++ grep -q  /var/lib/rancher/k3s /proc/mounts
++ rm -rf /var/lib/rancher/k3s
++ return 0
++ rm -rf /var/lib/kubelet
++ rm -f /usr/local/bin/k3s
++ rm -f /usr/local/bin/k3s-killall.sh
++ rpm_ostree_uninstall_cmd=rpm-ostree uninstall --idempotent k3s-selinux
++ [ -r /etc/os-release ]
++ . /etc/os-release
++ PRETTY_NAME=Ubuntu 24.04.5 LTS
++ NAME=Ubuntu
++ VERSION_ID=24.04
++ VERSION=24.04.5 LTS (Noble Numbat)
++ VERSION_CODENAME=noble
++ ID=ubuntu
++ ID_LIKE=debian
++ HOME_URL=https://www.ubuntu.com/
++ SUPPORT_URL=https://help.ubuntu.com/
++ BUG_REPORT_URL=https://bugs.launchpad.net/ubuntu/
++ PRIVACY_POLICY_URL=https://www.ubuntu.com/legal/terms-and-policies/privacy-policy
++ UBUNTU_CODENAME=noble
++ LOGO=ubuntu-logo
++ expr debian : .*suse.*
++ [ 0 != 0 ]
++ [ ubuntu = fedora ]
++ expr debian : .*fedora.*\|.*rhel.*\|.*centos.*
++ [ 0 != 0 ]
++ command -v rpm-ostree
++ command -v zypper
++ command -v yum
++ [ -d /usr/share/selinux ]
++ [ -d /etc/zypp/repos.d ]
++ [ -d /etc/yum.repos.d ]
++ remove_uninstall
++ rm -f /usr/local/bin/k3s-uninstall.sh
+2026-12-26T05:35:11Z 6. nothing install.sh refuses to run over is left
+/etc/rancher:
+total 12
+drwxr-xr-x   3 root root 4096 Dec 26 05:35 .
+drwxr-xr-x 113 root root 4096 Dec 25 06:51 ..
+drwxr-xr-x   2 root root 4096 Nov 28 05:55 node
+
+/var/lib/rancher:
+total 8
+drwx------  2 root root 4096 Dec 26 05:35 .
+drwxr-xr-x 49 root root 4096 Dec 26 05:35 ..
+2026-12-26T05:35:11Z done: rebooting in 5 s
+2026-12-26T05:35:16Z teardown ended with 0
+2026-12-26T05:37:29Z ==== install
+2026-12-26T05:37:29Z 1. the preview's files
+serendip-agent-linux-amd64: OK
+serendipd-linux-amd64: OK
+serendip-linux-amd64: OK
+install.sh: OK
+2026-12-26T05:37:30Z 2. serving them on 127.0.0.1:18099
+127.0.0.1 - - [26/Dec/2026 05:37:31] "GET /SHA256SUMS HTTP/1.1" 200 -
+2026-12-26T05:37:31Z 3. sh install.sh (checked above)
+serendip-install: Serendip preview-20261226-7cb8224
+serendip-install: check root: ok
+serendip-install: check os: ok (Ubuntu 24.04.5 LTS)
+serendip-install: check arch: ok (amd64)
+serendip-install: check memory: ok (7707 MiB)
+serendip-install: check disk: ok (92 GB free on /var/lib)
+serendip-install: check tools: ok (curl)
+serendip-install: check systemd: ok
+serendip-install: check installed: ok (nothing there yet)
+serendip-install: check ports: ok (80, 443, 6443, 8088, 8443 and 10250 free)
+serendip-install: downloading from http://127.0.0.1:18099 and https://get.helm.sh
+127.0.0.1 - - [26/Dec/2026 05:37:31] "GET /serendip-agent-linux-amd64 HTTP/1.1" 200 -
+serendip-install: check checksum: ok (serendip-agent-linux-amd64)
+127.0.0.1 - - [26/Dec/2026 05:37:31] "GET /serendipd-linux-amd64 HTTP/1.1" 200 -
+serendip-install: check checksum: ok (serendipd-linux-amd64)
+127.0.0.1 - - [26/Dec/2026 05:37:31] "GET /serendip-linux-amd64 HTTP/1.1" 200 -
+serendip-install: check checksum: ok (serendip-linux-amd64)
+serendip-install: check checksum: ok (helm-v3.22.2-linux-amd64.tar.gz)
+serendip-install: step 1: the serendip system user, /var/lib/serendip (0700) and the install marker
+serendip-install:   the user serendip is there
+serendip-install: step 2: the binaries in /usr/local/bin, and helm v3.22.2 in /usr/local/lib/serendip/bin (only on serendipd's PATH)
+serendip-install:   installed /usr/local/bin/serendip-agent
+serendip-install:   installed /usr/local/bin/serendipd
+serendip-install:   installed /usr/local/bin/serendip
+serendip-install:   installed /usr/local/lib/serendip/bin/helm
+serendip-install: step 3: K3s, through serendip-agent bootstrap --cni cilium
+bootstrap: waiting up to 10m0s for the node to become Ready
+[INFO]  Using v1.36.4+k3s1 as release
+[INFO]  Downloading hash https://github.com/k3s-io/k3s/releases/download/v1.36.4%2Bk3s1/sha256sum-amd64.txt
+[INFO]  Downloading binary https://github.com/k3s-io/k3s/releases/download/v1.36.4%2Bk3s1/k3s
+[INFO]  Verifying binary download
+[INFO]  Installing k3s to /usr/local/bin/k3s
+[INFO]  Skipping installation of SELinux RPM
+[INFO]  Creating /usr/local/bin/kubectl symlink to k3s
+[INFO]  Creating /usr/local/bin/crictl symlink to k3s
+[INFO]  Creating /usr/local/bin/ctr symlink to k3s
+[INFO]  Creating killall script /usr/local/bin/k3s-killall.sh
+[INFO]  Creating uninstall script /usr/local/bin/k3s-uninstall.sh
+[INFO]  env: Creating environment file /etc/systemd/system/k3s.service.env
+[INFO]  systemd: Creating service file /etc/systemd/system/k3s.service
+[INFO]  systemd: Enabling k3s unit
+Created symlink /etc/systemd/system/multi-user.target.wants/k3s.service → /etc/systemd/system/k3s.service.
+[INFO]  systemd: Starting k3s
+bootstrap: k3s installed and ready
+serendip-install: step 4: /etc/serendip (0700, owned by serendip) and /etc/serendip/serendipd.env (0600)
+serendip-install:   wrote /etc/serendip/serendipd.env
+serendip-install: step 5: the serendipd service (/etc/systemd/system/serendipd.service), enabled and started
+serendip-install:   wrote /etc/systemd/system/serendipd.service
+serendip-install:   started serendipd
+serendip-install: step 6: wait for serendipd to answer, then the address and the setup code
+
+serendip-install: serendipd preview-20261226-7cb8224 is running (notSetUp).
+serendip-install: Open http://localhost:8088/ in a browser on this machine. From another machine,
+serendip-install: tunnel to it first, then open the same address there:
+serendip-install:   ssh -L 8088:127.0.0.1:8088 -L 30080:127.0.0.1:30080 you@192.0.2.22
+serendip-install: The setup code: (left out of this log)
+serendip-install: HTTPS (a domain and its certificates) is chosen in the setup wizard, or later
+serendip-install: under Settings > Domain and certificates. Until then it's plain HTTP on this machine.
+2026-12-26T05:39:26Z 4. after
+active
+active
+NAME            STATUS   ROLES           AGE   VERSION        INTERNAL-IP    EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
+serendip-l480   Ready    control-plane   90s   v1.36.4+k3s1   192.0.2.22   <none>        Ubuntu 24.04.5 LTS   6.8.0-155-generic (amd64)   containerd://2.3.4-k3s1.36
+{"state":"notSetUp","version":"preview-20261226-7cb8224"}
+
+
+Session terminated, killing shell...2026-12-26T05:39:26Z install ended with 0
+ ...killed.
+
+
+# ---- what install.sh left: the marker, the services, the environment file, the binaries' SHA-256 (2026-12-26 11:12:58)
+tag=preview-20261226-7cb8224
+state=installed
+env_sha256=87453964f30063e91bee82a9dc3facec678c03845450fa24e9e29df1870ad0f0
+
+active
+active
+
+# serendipd's environment, written by install.sh (preview-20261226-7cb8224).
+#
+# Change it by hand, then: sudo systemctl restart serendipd
+# Once changed, install.sh leaves it as it is. A restore through the setup
+# wizard writes the backup's settings into it and keeps this machine's own
+# lines (addresses, paths).
+SERENDIP_ADDR=127.0.0.1:8088
+SERENDIP_DB_PATH=/var/lib/serendip/serendip.db
+SERENDIP_KUBECONFIG=/var/lib/serendip/kubeconfig
+SERENDIP_OPENBAO_CREDENTIALS_PATH=/var/lib/serendip/secrets/openbao-init.json
+SERENDIP_SETTINGS_FILE=/etc/serendip/serendipd.env
+
+86530874f12312382cbd4c0abea32ae228871fc971a8fbd9a1a822c7358ae8bb  /usr/local/bin/serendipd
+e24c84588b22d330dc4b51f3c0e04bb8331ca172ac9678472f7517e7755e350f  /usr/local/bin/serendip
+b21fcd8ec1155c655d8e4623145f7a23c930cd6ff2f4f64b53636cd759329848  /usr/local/bin/serendip-agent
+
+
+# ---- the L480's TCP listeners (ss -ltn) (2026-12-26 11:12:58)
+[
+ "*:10250",
+ "*:4244",
+ "*:6443",
+ "*:9963",
+ "*:9965",
+ "0.0.0.0:22",
+ "0.0.0.0:9964",
+ "192.0.2.53%tailscale0:48397",
+ "127.0.0.1:10010",
+ "127.0.0.1:10248",
+ "127.0.0.1:10249",
+ "127.0.0.1:10256",
+ "127.0.0.1:10257",
+ "127.0.0.1:10258",
+ "127.0.0.1:10259",
+ "127.0.0.1:38119",
+ "127.0.0.1:6444",
+ "127.0.0.1:8088",
+ "127.0.0.1:9234",
+ "127.0.0.1:9878",
+ "127.0.0.1:9879",
+ "127.0.0.1:9890",
+ "127.0.0.1:9891",
+ "127.0.0.53%lo:53",
+ "127.0.0.54:53",
+ "192.0.2.22:4240",
+ "[::]:22",
+ "[2001:db8::7a]%tailscale0:47930"
+]
+
+# ---- GET /v1/setup on the L480's loopback (2026-12-26 11:12:59)
+{
+ "state": "notSetUp",
+ "version": "preview-20261226-7cb8224"
+}
+
+# ---- from this desktop, the L480's LAN address before setup (2026-12-26 11:13:07)
+{
+ "80": "ConnectionRefusedError",
+ "443": "ConnectionRefusedError",
+ "8088": "ConnectionRefusedError",
+ "8443": "ConnectionRefusedError"
+}
+
+# ---- kubectl get nodes -o wide (serendipd's kubeconfig) (2026-12-26 11:13:10)
+NAME            STATUS   ROLES           AGE     VERSION        INTERNAL-IP    EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION              CONTAINER-RUNTIME
+serendip-l480   Ready    control-plane   5m11s   v1.36.4+k3s1   192.0.2.22   <none>        Ubuntu 24.04.5 LTS   6.8.0-155-generic (amd64)   containerd://2.3.4-k3s1.36
+
+
