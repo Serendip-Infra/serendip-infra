@@ -241,10 +241,11 @@ records and the token at T019, never pasted into a chat. **The records are
 made** (2026-12-26, checked on Cloudflare's and Google's public resolvers):
 `lab` and `*.lab` A to the L480's Tailscale address (DNS only), CAA `0 issue
 "letsencrypt.org"` on the apex, and H4's no-mail records (`v=spf1 -all`,
-`_dmarc` `v=DMARC1; p=reject`, null MX). Still to confirm with the user:
-the token (Zone:DNS:Edit and Zone:Zone:Read on `serendipinfra.com` only,
-kept in a file on the desktop, entered through the console at T019) and
-two-factor sign-in on the Cloudflare account. The console moves
+`_dmarc` `v=DMARC1; p=reject`, null MX). The token (Zone:DNS:Edit and
+Zone:Zone:Read on `serendipinfra.com` only) is saved in a file on the
+user's desktop (the user enters it through the console at T019; never read
+it into a chat), and two-factor sign-in is on for the Cloudflare account
+(both confirmed by the user, 2026-12-26). The console moves
 to the bare domain (`https://lab.serendipinfra.com/`), passed through to
 `serendipd`; sign-in and apps sit under the wildcard.
 
