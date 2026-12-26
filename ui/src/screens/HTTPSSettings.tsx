@@ -74,7 +74,7 @@ export function HTTPSSettingsPage() {
                 Change
               </h2>
               {!editing && (
-                <Guarded allowed={access.can(actions.write)} label="Change the domain or certificates" reason="Only an Owner or a Contributor at / changes the domain and certificates.">
+                <Guarded allowed={access.can(actions.write)} label="Change the domain or certificates" reason="Only an Owner at / changes the domain and certificates: the domain also says where sign-in sends its codes.">
                   <button type="button" className="button" onClick={() => setEditing(true)}>
                     Change the domain or certificates
                   </button>
@@ -417,13 +417,13 @@ function Uploaded({ v, canImport, canRemove, now, onChanged }: { v: HTTPSView; c
         </h2>
         {!open && (
           <div className="form-actions">
-            <Guarded allowed={canImport} label={imp ? "Replace it" : "Upload a certificate"} reason="Only an Owner or a Contributor at / uploads a certificate.">
+            <Guarded allowed={canImport} label={imp ? "Replace it" : "Upload a certificate"} reason="Only an Owner at / uploads a certificate.">
               <button type="button" className="button" onClick={() => setOpen("upload")}>
                 {imp ? "Replace it" : "Upload a certificate"}
               </button>
             </Guarded>
             {imp && (
-              <Guarded allowed={canRemove && !inUse} label="Remove it" reason={inUse ? "It's the certificates' source: choose another source first." : "Only an Owner or a Contributor at / removes it."}>
+              <Guarded allowed={canRemove && !inUse} label="Remove it" reason={inUse ? "It's the certificates' source: choose another source first." : "Only an Owner at /, signed in as a person, removes it."}>
                 <button type="button" className="button" onClick={() => setOpen("remove")}>
                   Remove it
                 </button>

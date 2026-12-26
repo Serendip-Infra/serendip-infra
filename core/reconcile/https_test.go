@@ -1036,6 +1036,12 @@ func TestHTTPSSettings_RemoveOrphans(t *testing.T) {
 	if !slices.Contains(m.removed, resource.CertificateDNSCredentials) || slices.Contains(m.removed, resource.CertificateImportedKeyPair) {
 		t.Errorf("removed %v; want the credentials only (the key pair has a record)", m.removed)
 	}
+	// A Secret by that name Serendip didn't store isn't its to remove:
+	// nothing to do, not a failure to retry for ever (T022's review).
+	m.err = fmt.Errorf("provider: %w", &reconcile.ForeignMaterialError{Secret: reconcile.SecretRef{Namespace: "serendip-system", Name: resource.CertificateDNSCredentials}})
+	if err := settings.RemoveOrphans(ctx); err != nil {
+		t.Errorf("a foreign Secret: %v, want nothing to do", err)
+	}
 }
 
 // A certificateHealth rule fires while a served certificate failed to

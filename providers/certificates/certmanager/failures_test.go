@@ -119,7 +119,7 @@ func TestAPIFailures(t *testing.T) {
 			return p.EnsureIssuer(ctx, reconcile.IssuerSpec{Source: resource.CertificateImported})
 		}},
 		{name: "store credentials", fail: "PATCH " + secretPath(""), call: func(p *Provider) error {
-			return p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"apiToken": []byte("t")})
+			return p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"apiToken": []byte("t")}, false)
 		}},
 	}
 	for _, tt := range tests {
@@ -159,14 +159,14 @@ func TestEnsureIssuerFailedSwitch(t *testing.T) {
 
 func TestPutDNSCredentialsTrims(t *testing.T) {
 	p, api := newTestProvider(t)
-	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"apiToken": []byte("  cf-token\r\n")}); err != nil {
+	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"apiToken": []byte("  cf-token\r\n")}, false); err != nil {
 		t.Fatal(err)
 	}
 	s, _ := api.get(secretPath("serendip-acme-dns"))
 	if got := s["data"].(map[string]any)["apiToken"]; got != encode("cf-token") {
 		t.Errorf("stored %v, want the token without its whitespace", got)
 	}
-	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"apiToken": []byte(" \n")}); !errors.Is(err, resource.ErrValidation) {
+	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"apiToken": []byte(" \n")}, false); !errors.Is(err, resource.ErrValidation) {
 		t.Errorf("PutDNSCredentials() with an empty value = %v, want a validation error", err)
 	}
 }

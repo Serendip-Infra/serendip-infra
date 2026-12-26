@@ -288,17 +288,21 @@ func PrepareRestoredStore(ctx context.Context, path string, b RestoredBackup) (o
 
 // httpsNotApplied makes the HTTPS setting's conditions unknown: they said
 // how the old cluster served it, and nothing of it is served here until
-// its reconciler runs after the resume (spec 034 T017). The setting itself,
-// and the issuer sign-in last moved to, stay: the reconciler reads them.
+// its reconciler runs after the resume (spec 034 T017). The old machine's
+// addresses the gateway took connections on go too: the reconciler would
+// otherwise keep them through a failed first look (T022's review). The
+// setting itself, and the issuer sign-in last moved to, stay: the
+// reconciler reads them.
 func (p restorePrep) httpsNotApplied() error {
 	s, exists, err := readHTTPS(p.ctx, p.tx)
-	if err != nil || !exists || len(s.Status.Conditions) == 0 {
+	if err != nil || !exists || (len(s.Status.Conditions) == 0 && len(s.Status.GatewayAddresses) == 0 && s.Status.GatewayDomain == "") {
 		return err
 	}
 	before, err := json.Marshal(s.Status)
 	if err != nil {
 		return fmt.Errorf("https: %w", err)
 	}
+	s.Status.GatewayAddresses, s.Status.GatewayDomain = nil, ""
 	for i := range s.Status.Conditions {
 		c := &s.Status.Conditions[i]
 		c.Status, c.Reason, c.LastTransitionTime = resource.ConditionUnknown, resource.ReasonRestoredFrom, p.now

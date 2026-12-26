@@ -183,8 +183,10 @@ platform from the internet waits for spec 035's hardening.
 - **Where:** the wizard's "Domain and certificates" page; afterwards
   Settings › Domain and certificates; `serendip https show`, `check` and
   `set --file setting.json`; `PUT /v1/platform/https`. Changing it takes an
-  Owner or Contributor at `/` (`authorization.md`, "HTTPS and
-  certificates").
+  Owner at `/` (or an Owner's assistant): the domain also says where sign-in
+  sends its codes (`authorization.md`, "HTTPS and certificates"). A
+  Contributor can run the check. Changing the DNS provider's settings
+  needs its credentials again.
 - **Check first.** `serendip https check --file setting.json` (`POST
   /v1/platform/https/check`, which the console runs before saving) changes
   nothing: it looks up `D`, `identity.D` and an app's name and compares them

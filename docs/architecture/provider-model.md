@@ -309,11 +309,16 @@ unneeded; check on a real cluster.
 
 ## Gateway: a fourth narrow interface, and capabilities that cooperate (spec 012)
 
-`GatewayProvider` (`core/reconcile/gateway.go`) has one method:
+`GatewayProvider` (`core/reconcile/gateway.go`) had one method until spec
+034 added a second, for HTTPS (`gateway.md`, "HTTPS"):
 
 ```go
 type GatewayProvider interface {
     EnsureGateway(ctx) (ep GatewayEndpoint, ready bool, reason, message string, err error)
+    // Spec 034: the listeners for D and *.D and Serendip's own routes; the
+    // zero GatewayTLS removes them. The provider keeps it, so a later
+    // EnsureGateway doesn't undo it.
+    EnsureHTTPS(ctx, tls GatewayTLS) (ready bool, reason, message string, err error)
 }
 ```
 

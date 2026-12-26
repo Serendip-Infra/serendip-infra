@@ -702,6 +702,11 @@ func (r *HTTPSReconciler) addressesNote(domain string) string {
 	return "; it takes connections on " + kept + " itself"
 }
 
+// gatewayLookupTimeout bounds gatewayAddresses' look, well inside a
+// reconcile's own bound, so a resolver that doesn't answer leaves time for
+// the gateway, the later steps and the status (T022's review).
+var gatewayLookupTimeout = 3 * time.Second
+
 // gatewayAddresses asks which of the primary Node's addresses domain's
 // records name. A failed answer keeps the last one for the same domain (a
 // resolver's hiccup mustn't take the addresses off the gateway), logged
@@ -710,7 +715,9 @@ func (r *HTTPSReconciler) gatewayAddresses(ctx context.Context, domain string) [
 	if r.o.GatewayAddresses == nil {
 		return nil
 	}
-	got, err := r.o.GatewayAddresses(ctx, domain)
+	lctx, cancel := context.WithTimeout(ctx, gatewayLookupTimeout)
+	defer cancel()
+	got, err := r.o.GatewayAddresses(lctx, domain)
 	if err != nil {
 		if r.addrsDomain != domain {
 			r.addrs, r.addrsDomain = nil, domain

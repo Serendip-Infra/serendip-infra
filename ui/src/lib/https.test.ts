@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { CertificateStatus, HTTPSFormOptions } from "../api/https";
 import type { ConditionStatus } from "../api/types";
 import { certificateTrouble, troubleSentence } from "./certificateBanner";
-import { addressOf, bodyOf, certificateState, draftErrors, draftFrom, httpsConditionKind, loginCommand, pemToDer, setupBodyOf, shownBody, specSummary, withDomainSource } from "./https";
+import { addressOf, bodyOf, certificateState, credentialsChanged, draftErrors, draftFrom, httpsConditionKind, loginCommand, keptCredentials, pemToDer, setupBodyOf, shownBody, specSummary, withDomainSource } from "./https";
 
 // Spec 034 T016: the "Domain and certificates" form's rules and the
 // certificate banner's.
@@ -56,6 +56,24 @@ describe("the HTTPS form's rules", () => {
     expect(bodyOf({ ...d, credentials: { apiToken: "new-token" } }, options, stored).acme?.dns.credentials).toEqual({ apiToken: "new-token" });
     const other = bodyOf({ ...d, provider: "rfc2136", settings: { nameserver: " 10.0.0.53:53 " } }, options, stored);
     expect(other.acme).toEqual({ directory: options.acmeDirectories[1]!.url, dns: { provider: "rfc2136", settings: { nameserver: "10.0.0.53:53" } } });
+  });
+
+  it("asks for the credentials again once the provider's settings change (T022's review)", () => {
+    const stored = {
+      domainSource: "ownDomain" as const,
+      domain: "lab.example.com",
+      certificateSource: "acme" as const,
+      acme: { directory: options.acmeDirectories[1]!.url, dns: { provider: "rfc2136", settings: { nameserver: "10.0.0.53:53", tsigKeyName: "t034" }, credentials: { tsigSecret: "<set>" } } },
+    };
+    const d = draftFrom(stored, options);
+    expect(keptCredentials(d, options, stored)).toEqual({ tsigSecret: "<set>" });
+    expect(credentialsChanged(d, options, stored)).toBe(false);
+    expect(bodyOf({ ...d, settings: { ...d.settings, nameserver: " 10.0.0.53:53 " } }, options, stored).acme?.dns.credentials).toEqual({ tsigSecret: "<set>" });
+    const moved = { ...d, settings: { ...d.settings, nameserver: "203.0.113.53:53" } };
+    expect(keptCredentials(moved, options, stored)).toEqual({});
+    expect(credentialsChanged(moved, options, stored)).toBe(true);
+    expect(bodyOf(moved, options, stored).acme?.dns.credentials).toBeUndefined();
+    expect(draftErrors(moved, options, { stored })["field.tsigSecret"]).toBeTruthy();
   });
 
   it("lower-cases an own domain and leaves localhost bare", () => {

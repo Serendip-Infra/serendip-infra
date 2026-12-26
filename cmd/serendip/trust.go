@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -501,7 +502,15 @@ func ensureTrusted(ctx context.Context, server string, o loginOptions) (*serverT
 	var u *untrusted
 	switch {
 	case err == nil:
-		if o.trust.caSHA256 != "" && (trust.root == nil || fingerprint(trust.root) != normFingerprint(o.trust.caSHA256)) {
+		want := normFingerprint(o.trust.caSHA256)
+		switch {
+		case want == "":
+		case trust.root != nil && fingerprint(trust.root) != want:
+			// The root kept for the server verified it: a script asking for
+			// another mustn't go on trusting this one (T022's review).
+			return nil, fmt.Errorf("the root trusted for %s is SHA-256 %s, not the %s given with --ca-sha256; nothing changed (--reset-trust forgets the one kept)",
+				trust.host, fingerprint(trust.root), want)
+		case trust.root == nil:
 			fmt.Fprintf(o.out, "(%s's certificate verifies with this machine's roots; --ca-sha256 wasn't needed.)\n", trust.host)
 		}
 		return trust, nil
@@ -511,6 +520,10 @@ func ensureTrusted(ctx context.Context, server string, o loginOptions) (*serverT
 		return nil, u
 	case u.presented == nil:
 		return nil, fmt.Errorf("%w. Install the CA that signed it in this machine's trust store, or use the address the platform's certificate names", u)
+	case net.ParseIP(trust.host) != nil:
+		// A kept root verifies a server by its name (Go sends no name for an
+		// address), so trusting one here couldn't work (T022's review).
+		return nil, fmt.Errorf("%w. A root kept by its SHA-256 verifies names only: sign in at the platform's domain, or install the CA in this machine's trust store", u)
 	}
 	root := u.presented
 	fp := fingerprint(root)

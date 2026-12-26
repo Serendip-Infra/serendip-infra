@@ -35,3 +35,11 @@ func SetServingWait(d time.Duration) func() {
 
 // LookupTroubleForTest is lookupTrouble.
 var LookupTroubleForTest = lookupTrouble
+
+// SetGatewayLookupTimeout shortens the gateway's address look. It answers
+// the undo.
+func SetGatewayLookupTimeout(d time.Duration) func() {
+	old := gatewayLookupTimeout
+	gatewayLookupTimeout = d
+	return func() { gatewayLookupTimeout = old }
+}

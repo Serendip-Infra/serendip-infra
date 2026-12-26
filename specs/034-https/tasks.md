@@ -1488,3 +1488,17 @@ history (ADR 0034's context, RP-170's closed title, ADR 0029's note).
 - **Files:** any, `specs/034-https/verification.md`, `docs/PROGRESS.md`.
 - **Verify:** every criterion PASS in `verification.md`; `go test ./...`,
   `go vet`, `vitest run` pass; every task issue closed.
+- **Done as:** the reviews over the whole branch (`go-reviewer` in three
+  parts, `contract-guardian`, `/security-review` in three slices with a
+  false-positive check per finding); every finding fixed with a test, or
+  recorded (`verification.md`, "T022's reviews"). Three blockers (a partial
+  DNS credential change removed the others; a silent resolver used up the
+  reconcile; a revert after a failed sign-in switch reported Ready), two
+  security issues (stored DNS credentials followed a changed `acmeDNS`
+  host; a Contributor choosing the domain could reach an Owner's sign-in,
+  so changing the setting and the certificates is now an Owner's: plan
+  decision 13 "As built in T022"), and the smaller ones listed there.
+  RP-301, RP-312 and RP-323 notes; RP-337 to RP-339; hardening S13.
+  `contract-guardian`'s second pass, over the fixes, blocked once: a
+  person-only rule would have left two MCP tools answering only 403
+  (dropped); its three smaller findings were fixed.

@@ -644,8 +644,11 @@ a separate identity with its own roles.
   with exchange alone, APP-1037). It is declared in a second bootstrap file,
   `71-serendip-mcp-client.yaml`, on fresh installs, and created when missing
   by the operator tool `cmd/serendip-identity-redirects` on existing ones.
-  `serendipd` writes nothing to the identity provider (ADR 0015 stays
-  read-only). Fresh-install bootstrap is not verified yet (RP-022).
+  `serendipd` writes nothing else to the identity provider here (ADR 0015
+  stays read-only for this client). Since spec 034 it does edit the
+  `serendip` and `CONSOLE` clients' redirect URIs: the console's own, and
+  those a change of domain moves sign-in to (RP-323; "The console's address at the identity provider").
+  Fresh-install bootstrap is not verified yet (RP-022).
 - **Not done:** which assistant it is (Claude Code, an IDE) is only a
   declared label; an actor token (`act`) isn't required or relied on.
 

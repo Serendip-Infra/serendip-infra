@@ -83,7 +83,8 @@ type HTTPSChange struct {
 type PreparedHTTPS struct {
 	Spec        resource.HTTPSSpec
 	Credentials map[string][]byte
-	// HasStored says the stored credentials go on being used.
+	// HasStored says the stored credentials go on being used: those
+	// Credentials doesn't replace stay.
 	HasStored bool
 }
 
@@ -122,14 +123,25 @@ func (h *HTTPSSettings) DNSProviders() []DNSProviderInfo {
 // anything: the domain normalised, the spec's rules, the DNS provider's
 // settings and credentials. The credentials Secret is Serendip's to name: a
 // spec may leave it out or name resource.CertificateDNSCredentials. The
-// stored credentials go on being used when c gives none for the provider
-// already stored.
+// stored credentials go on being used while the DNS provider and its
+// settings stay the same: those c doesn't replace stay (sent as
+// resource.SecretSet, or left out). A change of either needs every
+// credential again, so stored ones are never sent to a server a setting
+// newly names (T022's review).
 func (h *HTTPSSettings) Prepare(c HTTPSChange, cur resource.HTTPSSetting) (PreparedHTTPS, error) {
 	spec := c.Spec
 	spec.Domain = resource.NormalizeDomain(spec.Domain)
 	out := PreparedHTTPS{Credentials: map[string][]byte{}}
+	if stored := cur.Spec.ACME; stored != nil && spec.ACME != nil {
+		out.HasStored = stored.DNS.CredentialsSecret != "" && stored.DNS.Provider == spec.ACME.DNS.Provider &&
+			maps.Equal(stored.DNS.Settings, spec.ACME.DNS.Settings)
+	}
 	for k, v := range c.Credentials {
 		if string(v) == resource.SecretSet {
+			if spec.ACME != nil && !out.HasStored {
+				return out, fmt.Errorf("%w: acme.dns.credentials.%s: nothing stored to keep (the DNS provider or its settings changed): give every credential again",
+					resource.ErrValidation, k)
+			}
 			continue
 		}
 		v = bytes.TrimSpace(v)
@@ -145,8 +157,6 @@ func (h *HTTPSSettings) Prepare(c HTTPSChange, cur resource.HTTPSSetting) (Prepa
 			return out, fmt.Errorf("%w: acme.dns.credentialsSecret: Serendip names the credentials Secret (%s); leave it out",
 				resource.ErrValidation, resource.CertificateDNSCredentials)
 		}
-		stored := cur.Spec.ACME
-		out.HasStored = stored != nil && stored.DNS.Provider == a.DNS.Provider && stored.DNS.CredentialsSecret != ""
 		a.DNS.CredentialsSecret = ""
 		if len(out.Credentials) > 0 || out.HasStored {
 			a.DNS.CredentialsSecret = resource.CertificateDNSCredentials
@@ -175,6 +185,42 @@ func (h *HTTPSSettings) Prepare(c HTTPSChange, cur resource.HTTPSSetting) (Prepa
 	return out, nil
 }
 
+// keepFound makes a change that keeps the stored DNS credentials keep
+// ones that exist; the caller holds mu. The spec naming their Secret
+// doesn't say it was written: setup's staged credentials, not written yet,
+// join those p sends and go with them; with none staged and no Secret,
+// p needs every credential, as when nothing was stored (T022's contract
+// review).
+func (h *HTTPSSettings) keepFound(ctx context.Context, p *PreparedHTTPS) error {
+	h.stagedMu.Lock()
+	var staged map[string][]byte
+	if h.staged != nil {
+		staged = h.staged.DNSCredentials
+	}
+	h.stagedMu.Unlock()
+	if len(staged) > 0 {
+		for k, v := range staged {
+			if _, ok := p.Credentials[k]; !ok {
+				p.Credentials[k] = v
+			}
+		}
+		p.HasStored = false
+		return nil
+	}
+	has, err := h.material.HasMaterial(ctx, resource.CertificateDNSCredentials)
+	if err != nil {
+		return opaque("read the DNS credentials", resource.CertificateDNSCredentials, err)
+	}
+	if has {
+		return nil
+	}
+	if err := ValidateDNSProvider(h.dns.DNSProviders(), p.Spec.ACME.DNS, p.CredentialNames(), false); err != nil {
+		return fmt.Errorf("%w (none is stored to keep: give every credential again)", err)
+	}
+	p.HasStored = false
+	return nil
+}
+
 // Put stores c: the new credentials go to their Secret first, then the
 // spec, with the credentials' names for the audit. Everything that can
 // refuse the change (the generation, the spec, the provider's fields) is
@@ -197,7 +243,12 @@ func (h *HTTPSSettings) Put(ctx context.Context, c HTTPSChange) (resource.HTTPSS
 		if h.material == nil {
 			return resource.HTTPSSetting{}, resource.HTTPSSpec{}, fmt.Errorf("%w: the Certificates provider isn't set up to keep the DNS credentials", ErrProviderNotReady)
 		}
-		if err := h.material.PutDNSCredentials(ctx, resource.CertificateDNSCredentials, p.Credentials); err != nil {
+		if p.HasStored {
+			if err := h.keepFound(ctx, &p); err != nil {
+				return resource.HTTPSSetting{}, resource.HTTPSSpec{}, err
+			}
+		}
+		if err := h.material.PutDNSCredentials(ctx, resource.CertificateDNSCredentials, p.Credentials, p.HasStored); err != nil {
 			return resource.HTTPSSetting{}, resource.HTTPSSpec{}, opaque("write the DNS credentials", resource.CertificateDNSCredentials, err)
 		}
 		// Newer than anything setup staged: the reconciler mustn't write
@@ -210,6 +261,7 @@ func (h *HTTPSSettings) Put(ctx context.Context, c HTTPSChange) (resource.HTTPSS
 		return resource.HTTPSSetting{}, resource.HTTPSSpec{}, fmt.Errorf("https: the DNS credentials are written, but the setting wasn't stored: %w", err)
 	}
 	if err == nil {
+		h.dropUnread(p.Spec)
 		h.changed()
 	}
 	return s, cur.Spec, err
@@ -283,7 +335,10 @@ func (h *HTTPSSettings) RemoveImported(ctx context.Context) (resource.HTTPSSetti
 // when no certificate is on record, and the DNS credentials when the
 // stored source doesn't read them. It holds the change lock and reads the
 // setting under it, so a change writing its secret before its record is
-// never undone, and it leaves alone what's staged.
+// never undone, and it leaves alone what's staged. A Secret by either name
+// that Serendip didn't store isn't its to remove: nothing to do (a change
+// that would use it is refused, naming it), so the clean-up isn't retried
+// for ever (T022's review).
 func (h *HTTPSSettings) RemoveOrphans(ctx context.Context) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -302,12 +357,12 @@ func (h *HTTPSSettings) RemoveOrphans(ctx context.Context) error {
 	h.stagedMu.Unlock()
 	var errs []error
 	if s.Imported == nil && len(staged.CertPEM) == 0 {
-		if err := h.material.RemoveSecret(ctx, resource.CertificateImportedKeyPair); err != nil {
+		if err := h.material.RemoveSecret(ctx, resource.CertificateImportedKeyPair); err != nil && !errors.Is(err, ErrForeignMaterial) {
 			errs = append(errs, fmt.Errorf("the uploaded key pair: %w", err))
 		}
 	}
 	if (s.Spec.ACME == nil || s.Spec.ACME.DNS.CredentialsSecret == "") && len(staged.DNSCredentials) == 0 {
-		if err := h.material.RemoveSecret(ctx, resource.CertificateDNSCredentials); err != nil {
+		if err := h.material.RemoveSecret(ctx, resource.CertificateDNSCredentials); err != nil && !errors.Is(err, ErrForeignMaterial) {
 			errs = append(errs, fmt.Errorf("the DNS credentials: %w", err))
 		}
 	}
@@ -423,7 +478,7 @@ func (h *HTTPSSettings) WriteStaged(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("%w: the Certificates provider isn't set up to keep what setup took", ErrProviderNotReady)
 	}
 	if len(m.DNSCredentials) > 0 {
-		if err := h.material.PutDNSCredentials(ctx, resource.CertificateDNSCredentials, m.DNSCredentials); err != nil {
+		if err := h.material.PutDNSCredentials(ctx, resource.CertificateDNSCredentials, m.DNSCredentials, false); err != nil {
 			h.restage(m)
 			return false, err
 		}
@@ -446,6 +501,22 @@ func (h *HTTPSSettings) restage(m StagedMaterial) {
 	if h.staged == nil && !m.empty() {
 		h.staged = &m
 	}
+}
+
+// dropUnread takes out of what's staged what spec, just stored, doesn't
+// read: setup's DNS credentials once the source doesn't name them, and its
+// key pair once the source isn't the uploaded certificate (entered again
+// to go back, as after a restart). Material no setting reads mustn't hold
+// every step back while it can't be written (T022's review).
+func (h *HTTPSSettings) dropUnread(spec resource.HTTPSSpec) {
+	h.dropStaged(func(m *StagedMaterial) {
+		if spec.ACME == nil || spec.ACME.DNS.CredentialsSecret == "" {
+			m.DNSCredentials = nil
+		}
+		if spec.CertificateSource != resource.CertificateImported {
+			m.CertPEM, m.KeyPEM = nil, nil
+		}
+	})
 }
 
 // dropStaged takes out of what's staged what a change has just written

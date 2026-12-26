@@ -24,8 +24,9 @@ import (
 )
 
 // The platform's HTTPS setting (spec 034 plan decisions 1, 4, 12 and 13): one
-// setting at "/", read by a Reader there and changed by a Contributor or an
-// Owner. A change is stored and answered 202; the HTTPS reconciler applies
+// setting at "/", read by a Reader there, checked by a Contributor and
+// changed by an Owner (T022: the domain says where sign-in sends its
+// codes). A change is stored and answered 202; the HTTPS reconciler applies
 // it. Secrets sent with it (the DNS provider's credentials) go to their
 // Secret through reconcile.HTTPSSettings and are answered as
 // resource.SecretSet, never their value. The check changes nothing. The
@@ -208,10 +209,12 @@ type caCache struct {
 	until time.Time
 }
 
-// How long the CA's answer, or its failure, is kept.
+// How long the CA's answer, or its failure, is kept, and how long one read
+// of it may take.
 const (
-	caKeep       = time.Minute
-	caKeepFailed = 10 * time.Second
+	caKeep        = time.Minute
+	caKeepFailed  = 10 * time.Second
+	caReadTimeout = 5 * time.Second
 )
 
 // newHTTPSHandler is the HTTPS routes' handler, with o's gaps filled.
@@ -532,7 +535,12 @@ func (h *httpsHandler) caView(ctx context.Context, reqID string) *CAView {
 	if h.o.CA == nil {
 		return nil
 	}
-	certPEM, err := h.o.CA(ctx)
+	// Its own bound, not the caller's: the read holds the lock every other
+	// caller waits on, and one caller hanging up mustn't make everyone's
+	// answer a failure for caKeepFailed (T022's review).
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), caReadTimeout)
+	defer cancel()
+	certPEM, err := h.o.CA(rctx)
 	if err != nil {
 		log.Printf("api: https: read the internal CA (request %s): %v", reqID, err)
 		return nil

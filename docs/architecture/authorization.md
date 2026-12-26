@@ -726,10 +726,30 @@ code (`operations.md`, "Installing").
 plan decision 13. The platform's HTTPS setting is one setting at `/`, like
 App Service's custom domains and certificates (Azure's
 `Microsoft.Web/sites/hostNameBindings/*` and `Microsoft.Web/certificates/*`).
-A Reader at `/` reads it; an Owner or Contributor changes it (Contributor's
-`*`; nothing in its NotActions). Credentials and keys are written to their
-Secrets and answered as `"<set>"`, never their value; audit rows name the
-credential fields written, as `"<set>"`.
+A Reader at `/` reads it; a Contributor checks a draft; only an Owner
+changes it (spec 034 T022's security review). The domain also says where
+sign-in sends its codes: the identity switch registers
+`https://D/auth/callback` on the public `serendip` client and moves the
+issuer to `https://identity.D`, so whoever chooses `D` could receive an
+Owner's sign-in. So `serendip/platform/https/write` and
+`…/certificates/write` and `/delete` are in Contributor's NotActions, as
+the AI connection is, which says where incident data goes. As for the AI
+connection, an Owner's assistant may change it through MCP with the
+Owner's roles, audited as `agent:serendip-mcp/<sub>` with the Owner as
+sponsor (criterion 16); no agent can hold Owner, so
+another agent only through a custom role an Owner grants. Removing the
+uploaded certificate stays a person's (below). (Azure splits the same way:
+App Service's `hostNameBindings` are a Contributor's, but the redirect
+URIs of an Entra app registration take its owner or an Application
+Administrator.)
+Credentials and keys are written to their Secrets and answered as
+`"<set>"`, never their value; audit rows name the credential fields
+written, as `"<set>"`. Stored DNS credentials are kept only while the DNS
+provider and its settings stay the same: a change of either needs every
+credential again, so a changer can't send the stored ones to a server a
+setting newly names (`acmeDNS`'s `host`, Akamai's
+`serviceConsumerDomain`), as `smtpSecrets` does for a channel's SMTP
+server.
 
 - **Removing the uploaded certificate** is a delete: it records an Approval
   naming the certificate by its SHA-256 (constitution 5; the plan had said
@@ -747,12 +767,12 @@ credential fields written, as `"<set>"`.
 | Route | Action |
 |---|---|
 | `GET /v1/platform/https` | `serendip/platform/https/read` (Reader at `/`) |
-| `PUT /v1/platform/https` | `serendip/platform/https/write`: Owner or Contributor at `/`. 202; the HTTPS reconciler applies it |
+| `PUT /v1/platform/https` | `serendip/platform/https/write`: Owner at `/`. 202; the HTTPS reconciler applies it |
 | `POST /v1/platform/https/check` | `serendip/platform/https/check/action`: Owner or Contributor at `/` |
 | `GET /v1/platform/https/ca` | none |
 | `GET /v1/platform/certificates` | `serendip/platform/certificates/read` (Reader at `/`) |
-| `PUT /v1/platform/certificates/imported` | `serendip/platform/certificates/write`: Owner or Contributor at `/` |
-| `DELETE /v1/platform/certificates/imported` | `serendip/platform/certificates/delete`: Owner or Contributor at `/`, a person only, with an Approval |
+| `PUT /v1/platform/certificates/imported` | `serendip/platform/certificates/write`: Owner at `/` |
+| `DELETE /v1/platform/certificates/imported` | `serendip/platform/certificates/delete`: Owner at `/`, a person only, with an Approval |
 | `POST /v1/setup/https/check` | the setup code only (`setupOnly`), until `installed` |
 
 ## The console

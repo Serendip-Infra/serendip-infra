@@ -800,6 +800,24 @@ evidence in `testdata/t011-*`):
     RP-313; a guarded directory fetch, RP-312). The CLI and MCP operations
     are in `api/catalog` already (the parity test needs every route);
     T015 adds login trust, `https ca` and MCP's import from a path.
+- **As built in T022 (the close's security review):** changing the
+  setting and uploading or removing a certificate are an **Owner's at
+  `/`** (Contributor's NotActions), not "Owner or Contributor" as the table
+  above says. The domain also says where sign-in sends its codes (decision
+  10 registers `https://D`'s callback on the public `serendip` client and
+  moves the issuer to `https://identity.D`), so a Contributor choosing a
+  domain they control could receive an Owner's sign-in. The Azure analogue
+  above holds for the gateway, not for sign-in: Entra's app registrations
+  take their owner or an Application Administrator. The check stays a
+  Contributor's. Changes and uploads stay open to an Owner's assistant
+  through MCP (criterion 16), as the AI connection's are; making them a
+  person's alone (`personOnly`) was tried and dropped, since it would
+  have left `https_set` and `certificate_import` answering only 403.
+  Removal stays a person's (T008). Stored DNS credentials are kept only while the provider
+  and its settings stay the same (`acmeDNS`'s `host` would otherwise send
+  them to a server the changer names); a change of either needs every
+  credential again, and one that keeps them replaces only the credentials
+  it sends (the provider merges them into the Secret).
 - **As built in T015:**
   - **MCP's import** is `serendip mcp`'s own tool, `certificate_import`
     (`catalog.CertificateImportTool`, given through `mcp.Options.Extra`,

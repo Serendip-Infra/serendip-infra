@@ -7,7 +7,10 @@ Criteria 3, 4, 6, 7, 8, 11, 12, 13, 15 and 16 on kind (T018), 14 in T017, 1
 18 on the L480 (T019), and 9 and 17's more-than-one-Node half on Google Cloud
 VMs (T020). Six findings were fixed in T018 (under criteria 2, 8, 12, 15 and
 16), three in T019 (under criteria 2 and 17, and "T019's findings") and one
-in T020 (the console's wording, under criterion 17). T022's reviews follow.
+in T020 (the console's wording, under criterion 17). T022's reviews over
+the whole branch found three defects that broke things, six more that
+should be fixed, and two security issues; all were fixed with tests, and
+what wasn't fixed is recorded ("T022's reviews", at the end).
 
 The live runs so far were on:
 
@@ -500,7 +503,10 @@ task's "Done as" in `tasks.md` has the detail.
     and was refused every change, each 403 naming the missing action
     (`serendip/platform/https/write`, `…/https/check/action`,
     `serendip/platform/certificates/write`, `…/certificates/delete`); a
-    Contributor at `/` is in `TestSpec034_*`. Every change has an audit row
+    Contributor at `/` is in `TestSpec034_*`, which since T022's security
+    review refuses a Contributor's change (the check stays theirs); an
+    Owner's assistant, through MCP, changes the setting and uploads, and is
+    refused the removal ("T022's reviews" below). Every change has an audit row
     with actor, diff and interface, and no secret (the TSIG key, tokens, the
     password, a key's text) is in an audit row or `serendipd`'s log. Found
     and fixed in T018: the console's changes were recorded as `http`, like
@@ -601,3 +607,104 @@ Also recorded (`t019-tls.txt`, `t019-apps.txt`):
   rewrites the source on the way to Envoy, so RP-321 (one sign-in bucket over
   the TLS listener) stands.
 - `serendipd`'s TLS listener is on `*:8443` (RP-320 as accepted).
+
+## T022's reviews
+
+Over the whole branch (`upstream/main...spec-034`, 58 commits, 85 Go source
+files): `go-reviewer` in three parts (core; providers; cmd, api, agent and
+MCP), `contract-guardian` over core and providers, and `/security-review`
+in three slices (TLS, trust and the agent channel; the API, authorization,
+setup, the check and the console; providers, the store, backup and
+restore), each finding then checked on its own for false positives. Fixed,
+each with a test that fails without it:
+
+- **Changing one DNS credential removed the others.** A change that kept
+  the rest as `"<set>"` wrote only the new one, and the provider applies
+  the whole Secret, so Route 53's or Akamai's other keys went and the next
+  renewal failed. Now a change that keeps the provider and its settings
+  replaces only what it sends (`PutDNSCredentials`' `keepOthers`, merged by
+  the provider).
+- **Stored DNS credentials followed a changed setting** (security, MEDIUM,
+  confirmed at 8/10). `acmeDNS`'s `host` says where cert-manager sends the
+  account's username and password, so someone allowed to change the setting
+  but not to read Secrets could send them to a server they run, then get
+  trusted certificates for `D`. Now a change of the provider *or its
+  settings* needs every credential again; `"<set>"` is refused then
+  (RP-301's note). The console asks for them again when the settings move.
+- **Choosing the domain is an Owner's** (security, confirmed
+  at 7/10, below the security review's reporting bar of 8 but fixed). A
+  Contributor at `/` could set a domain they control; the identity switch
+  then registers `https://D/auth/callback` on the public `serendip` client
+  and moves sign-in there, which can hand them an Owner's session. Now
+  `serendip/platform/https/write` and `…/certificates/write` and `/delete`
+  are in Contributor's NotActions; a Contributor keeps the check, and an
+  Owner's assistant keeps changes and uploads through MCP (plan decision
+  13, "As built in T022"; `authorization.md`). Making the writes a
+  person's alone was tried first and dropped after `contract-guardian`
+  saw it would leave MCP's `https_set` and `certificate_import` answering
+  only 403, against criterion 16. The internal CA's lack of name constraints,
+  which the same choice reached, is RP-337 and hardening S13.
+- **After a failed sign-in switch, going back reported Ready while sign-in
+  was broken.** The chart could already serve the new issuer (a helm wait
+  that timed out, or `Use` failing after the upgrade), and asking for the
+  issuer still current took the "nothing to do" path. Now a switch is
+  `unsettled` until it applies, and asking for current again runs a switch
+  back (chart, route, `serendipd`). A failed switch's registered URIs go to
+  the leftovers a tidy removes, so an abandoned domain keeps no redirect
+  (RP-323's note), but never the install's own `<issuer>/console`, which
+  a failed switch back to it registers too; and every edit of the clients
+  takes its turn (`AddRedirects` could put an older copy back over a
+  switch's).
+- **A resolver that didn't answer used up the whole reconcile:** the
+  address look had 10 s inside the engine's 10 s, so the gateway, the later
+  steps and the status never ran. The reconciler now gives it 3 s.
+- **Staged setup material that kept failing to write held every step
+  back,** even after a change to a source that doesn't read it. A change
+  now drops what the stored spec doesn't read.
+- **A restore kept the old machine's gateway addresses,** which a failed
+  first look would have put on the new gateway. Restore preparation clears
+  them.
+- **A foreign Secret by a material name made the clean-up fail for ever**;
+  it's now nothing to remove.
+- **"Keeping" credentials that were never written stored a partial
+  Secret.** The spec naming the credentials Secret doesn't say it exists:
+  setup's credentials may still be staged. A change that keeps the rest
+  now takes them from what's staged, and with neither staged nor stored it
+  needs every credential.
+- **The CLI accepted `--ca-sha256` naming another root** when a root was
+  already kept, and said it "wasn't needed": now refused, naming both, with
+  `--reset-trust` the way out. A server addressed by an IP address is no
+  longer offered trust by fingerprint (a kept root verifies names only).
+- **`GET /v1/platform/https/ca` read the cluster on the caller's context
+  under a lock:** a caller hanging up made everyone's answer a failure for
+  10 s, and a stuck API server held every caller. It reads with its own 5 s
+  bound now.
+- **`run` could replace a state `join` saved meanwhile** with the CA it
+  fetched over plain HTTP; it reads the state again just before saving.
+- Docs that named the old interfaces (`provider-model.md`, `gateway.md`,
+  `application-platform.md`) and `identity.md`'s "writes nothing to the
+  identity provider" are corrected.
+
+Recorded, not fixed: RP-337 (the internal CA has no name constraints;
+hardening S13), RP-338 (a join code an old agent sends over plain HTTP is
+refused unread, so it stays redeemable), RP-339 (replacing the internal CA
+isn't handled). The Certificates capability stays out of the setup
+catalogue on purpose (`capability-model.md`: no choice to make, it comes
+with the application platform). A restart still loses pending redirect
+removals (RP-323, as accepted).
+
+Nothing else rose to a defect: the two console listeners (cookies, Origin,
+`r.TLS` only), plain HTTP on the agent channel (only node routes with a
+node token, encoded paths included), the first-byte sniff, the join
+command's and script's quoting, the agent's and the CLI's trust (no
+`InsecureSkipVerify`), the material label on every Secret write and
+removal, the restore's fixed Secret names, the gateway's listeners (a
+wildcard can't take `D`; app names can't be `identity.D`), parameterized
+SQL, and no secret in a log, answer, event or audit row.
+
+After the fixes: `go vet ./...` clean, `go test ./...` (every package),
+`go test -race` on the identity provider and the agent, `vitest run` and
+`tsc` pass. The live beds weren't run again: each fix has a unit test, and
+on the paths the live runs took (an Owner changing the setting; one-key DNS providers; switches that succeeded; lookups that
+answered) they behave as before. The role table's change is checked route
+by route in `TestSpec034_Roles`.

@@ -644,17 +644,30 @@ func TestMaterial(t *testing.T) {
 	}
 
 	// DNS credentials replace what was stored before.
-	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"accessKeyID": []byte("a"), "secretAccessKey": []byte("b")}); err != nil {
+	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"accessKeyID": []byte("a"), "secretAccessKey": []byte("b")}, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"apiToken": []byte("t")}); err != nil {
+	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"apiToken": []byte("t")}, false); err != nil {
 		t.Fatal(err)
 	}
 	s, _ = api.get(secretPath("serendip-acme-dns"))
 	if d := s["data"].(map[string]any); len(d) != 1 || d["apiToken"] != base64.StdEncoding.EncodeToString([]byte("t")) || s["type"] != secretTypeOpaque {
 		t.Errorf("credentials Secret = %v", s)
 	}
-	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", nil); err == nil {
+	// keepOthers: a key sent replaces its own, and the rest stay (the
+	// whole Secret is applied, so they must be sent with it).
+	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"accessKeyID": []byte("a"), "secretAccessKey": []byte("b")}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", map[string][]byte{"secretAccessKey": []byte(" b2\n")}, true); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = api.get(secretPath("serendip-acme-dns"))
+	if d := s["data"].(map[string]any); len(d) != 2 || d["accessKeyID"] != base64.StdEncoding.EncodeToString([]byte("a")) ||
+		d["secretAccessKey"] != base64.StdEncoding.EncodeToString([]byte("b2")) {
+		t.Errorf("credentials Secret after keepOthers = %v", d)
+	}
+	if err := p.PutDNSCredentials(ctx, "serendip-acme-dns", nil, false); err == nil {
 		t.Error("PutDNSCredentials() with nothing = nil")
 	}
 	// A Secret of another type under the same name isn't replaced.
@@ -668,7 +681,7 @@ func TestMaterial(t *testing.T) {
 	if err := p.PutKeyPair(ctx, "openbao-tls", certPEM, keyPEM); !errors.As(err, &fm) || fm.Secret != (reconcile.SecretRef{Namespace: Namespace, Name: "openbao-tls"}) {
 		t.Errorf("PutKeyPair() over another Secret = %v, want a ForeignMaterialError naming it", err)
 	}
-	if err := p.PutDNSCredentials(ctx, "openbao-tls", map[string][]byte{"apiToken": []byte("t")}); !errors.Is(err, reconcile.ErrForeignMaterial) {
+	if err := p.PutDNSCredentials(ctx, "openbao-tls", map[string][]byte{"apiToken": []byte("t")}, false); !errors.Is(err, reconcile.ErrForeignMaterial) {
 		t.Errorf("PutDNSCredentials() over another Secret = %v, want ErrForeignMaterial", err)
 	}
 	if err := p.RemoveSecret(ctx, "openbao-tls"); err == nil {

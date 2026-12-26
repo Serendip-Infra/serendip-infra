@@ -449,6 +449,158 @@ func TestHTTPS_AFailedSwitchIsReportedThenTriedAgain(t *testing.T) {
 	}
 }
 
+// registered says whether the serendip client has uri under key.
+func (f *fakeThunder) registered(key, uri string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.hasURI(key, uri)
+}
+
+// A switch that fails after the chart moved leaves current behind what's
+// served: asking for current again isn't ready at once, it moves the
+// chart, the route and serendipd back, and the failed target's redirects
+// are removed after (T022's review).
+func TestHTTPS_ARevertAfterAFailedSwitchPutsSignInBack(t *testing.T) {
+	b := newSwitchBed(t, "")
+	b.setUp(installIssuer)
+	b.useErr = errors.New("signing keys: unreachable")
+	b.h.EnsureIdentityHTTPS(t.Context(), testDomain, "")
+	if reason, _ := b.waitIdle(testDomain); reason != ReasonSwitchFailed {
+		t.Fatalf("got %s, want the switch failed", reason)
+	}
+	b.mu.Lock()
+	moved := b.publicURL
+	b.mu.Unlock()
+	if moved != testIssuer || b.h.Current() != installIssuer {
+		t.Fatalf("after the failure: chart %q, current %q", moved, b.h.Current())
+	}
+	if !b.th.registered("redirectUris", "https://"+testDomain+"/auth/callback") {
+		t.Fatal("step 1 didn't register the new domain's callback")
+	}
+
+	// HTTPS off again: the install's issuer, which is current.
+	_, ready, reason, message, _ := b.h.EnsureIdentityHTTPS(t.Context(), "", testIssuer)
+	if ready || reason != ReasonSwitching || !strings.Contains(message, "putting sign-in back") {
+		t.Fatalf("reverting: (%v, %s: %s), want a switch back", ready, reason, message)
+	}
+	if got := b.ensure("", testIssuer); got != installIssuer {
+		t.Fatalf("issuer = %q", got)
+	}
+	b.mu.Lock()
+	chart, upgrades := b.publicURL, b.upgrades
+	b.mu.Unlock()
+	if chart != installIssuer || upgrades != 2 {
+		t.Errorf("chart %q after %d upgrades, want the install's issuer back", chart, upgrades)
+	}
+	if host := b.routeHost(); host != "identity.localhost" {
+		t.Errorf("route host = %q", host)
+	}
+
+	// The failed target's redirects go at the next tidy.
+	b.mu.Lock()
+	b.now = b.now.Add(defaultSwitchRetry)
+	b.mu.Unlock()
+	if _, ready, _, _, _ := b.h.EnsureIdentityHTTPS(t.Context(), "", testIssuer); !ready {
+		t.Fatal("not ready once back")
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for slices.Contains(b.th.consoleRedirects(), testIssuer+"/console") ||
+		b.th.registered("redirectUris", "https://"+testDomain+"/auth/callback") ||
+		b.th.registered("postLogoutRedirectUris", "https://"+testDomain+"/") {
+		if time.Now().After(deadline) {
+			t.Fatalf("CONSOLE %v, serendip %v %v: the abandoned domain's redirects stay", b.th.consoleRedirects(),
+				b.th.uris("redirectUris"), b.th.uris("postLogoutRedirectUris"))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !slices.Contains(b.th.consoleRedirects(), installIssuer+"/console") {
+		t.Errorf("CONSOLE redirects = %v, want the install's kept", b.th.consoleRedirects())
+	}
+}
+
+// A switch back to the install's issuer that fails registered the
+// install's own <issuer>/console in step 1; the tidy after going back to
+// the domain must keep it (T022's contract review).
+func TestHTTPS_AFailedSwitchBackKeepsTheInstallsConsole(t *testing.T) {
+	b := newSwitchBed(t, "")
+	b.setUp(installIssuer)
+	if got := b.ensure(testDomain, ""); got != testIssuer {
+		t.Fatalf("issuer = %q", got)
+	}
+	b.mu.Lock()
+	b.useErr = errors.New("signing keys: unreachable")
+	b.mu.Unlock()
+	b.h.EnsureIdentityHTTPS(t.Context(), "", testIssuer)
+	if reason, _ := b.waitIdle(""); reason != ReasonSwitchFailed {
+		t.Fatalf("got %s, want the switch back failed", reason)
+	}
+	if got := b.ensure(testDomain, ""); got != testIssuer {
+		t.Fatalf("issuer = %q", got)
+	}
+	b.mu.Lock()
+	b.now = b.now.Add(defaultSwitchRetry)
+	b.mu.Unlock()
+	b.ensure(testDomain, "")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		b.h.mu.Lock()
+		done := !b.h.tidying && b.h.leftover.empty()
+		b.h.mu.Unlock()
+		if done {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the tidy never ended")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !slices.Contains(b.th.consoleRedirects(), installIssuer+"/console") {
+		t.Errorf("CONSOLE redirects = %v, want the install's kept", b.th.consoleRedirects())
+	}
+}
+
+// Every edit of the clients is a read and a whole PUT: AddRedirects
+// (from Foundations) waits for a switch's edit, so it can't put back an
+// older copy over what the switch registered.
+func TestHTTPS_EditsOfTheClientsTakeTurns(t *testing.T) {
+	b := newSwitchBed(t, "")
+	b.setUp(installIssuer)
+	hold := make(chan struct{})
+	b.th.mu.Lock()
+	b.th.consolePutHold = hold
+	b.th.mu.Unlock()
+	b.h.EnsureIdentityHTTPS(t.Context(), testDomain, "")
+	// The switch's step 1 holds the edit while CONSOLE's PUT waits.
+	deadline := time.Now().Add(5 * time.Second)
+	for len(b.h.editing) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the switch never began its edit")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	done := make(chan error, 1)
+	go func() {
+		done <- b.h.AddRedirects(t.Context(), installIssuer, Redirects{Callback: []string{"http://localhost:8088/auth/callback"}})
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("AddRedirects ran during the switch's edit (err %v)", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(hold)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := b.ensure(testDomain, ""); got != testIssuer {
+		t.Fatalf("issuer = %q", got)
+	}
+	for _, u := range []string{"https://" + testDomain + "/auth/callback", "http://localhost:8088/auth/callback"} {
+		if !b.th.registered("redirectUris", u) {
+			t.Errorf("serendip client's redirects = %v, want %s", b.th.uris("redirectUris"), u)
+		}
+	}
+}
+
 // A change of setting while a switch runs waits for it, then starts.
 func TestHTTPS_AChangeMidSwitchWaitsForIt(t *testing.T) {
 	b := newSwitchBed(t, "")

@@ -96,7 +96,7 @@ func TestProvider_Live(t *testing.T) {
 			t.Errorf("RemoveSecret() = %v", err)
 		}
 	})
-	if err := p.PutDNSCredentials(ctx, credentials, map[string][]byte{"tsigSecret": []byte("placeholder")}); err != nil {
+	if err := p.PutDNSCredentials(ctx, credentials, map[string][]byte{"tsigSecret": []byte("placeholder")}, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := p.RemoveSecret(ctx, "openbao-tls"); err == nil {
@@ -116,7 +116,7 @@ func TestProvider_Live(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := p.PutDNSCredentials(ctx, credentials, map[string][]byte{"tsigSecret": []byte(strings.TrimSpace(string(tsig)))}); err != nil {
+	if err := p.PutDNSCredentials(ctx, credentials, map[string][]byte{"tsigSecret": []byte(strings.TrimSpace(string(tsig)))}, false); err != nil {
 		t.Fatal(err)
 	}
 	p.WithACMECABundle(testCA)

@@ -84,6 +84,10 @@ type HTTPS struct {
 	// serializes a switch's step 3 with Foundations, so the route and
 	// serendipd's verifier never fall back to an issuer left behind.
 	applying chan struct{}
+	// editing (the same kind) serializes every edit of the clients: each
+	// is a read and a PUT that replaces the document whole, and a switch,
+	// a tidy and AddRedirects (from Foundations) each edit them.
+	editing chan struct{}
 
 	mu sync.Mutex
 	// ctx is the setup step's, which ends with serendipd: switches run
@@ -100,9 +104,14 @@ type HTTPS struct {
 	leftover   Redirects
 	leftoverAt time.Time
 	// tidying is set while the leftovers' removal runs. A switch waits for
-	// it: both rewrite the same clients' documents, which a PUT replaces
-	// whole. So at most one goroutine edits them: a switch or a tidy.
+	// it, so the removal never takes away what the switch adds.
 	tidying bool
+	// unsettled is set from a switch's start until its apply: a switch
+	// that failed may have left the chart on its target, or its URIs
+	// registered, so current and domain no longer say what's served. While
+	// it's set, asking for current again starts a switch back, which puts
+	// the chart, the route and serendipd where current says.
+	unsettled bool
 }
 
 var _ reconcile.IdentityHTTPS = (*HTTPS)(nil)
@@ -130,7 +139,7 @@ func NewHTTPS(deployer *Deployer, o HTTPSOptions) *HTTPS {
 		o.Now = time.Now
 	}
 	return &HTTPS{deployer: deployer, client: deployer.client, o: o, mgmt: managementClient(deployer.client), base: tunnelBase,
-		applying: make(chan struct{}, 1)}
+		applying: make(chan struct{}, 1), editing: make(chan struct{}, 1)}
 }
 
 // SetupIssuer is the issuer identity's setup installs: the install's (or
@@ -223,7 +232,7 @@ func (h *HTTPS) EnsureIdentityHTTPS(_ context.Context, domain, previous string) 
 		// starts this one.
 		return h.current, false, ReasonSwitching, "finishing the move to " + run.target + " first", nil
 	}
-	if h.current == target && h.domain == domain {
+	if h.current == target && h.domain == domain && !h.unsettled {
 		if !h.tidying && !h.leftover.empty() && h.o.Now().Sub(h.leftoverAt) >= h.o.Retry {
 			h.startTidy()
 		}
@@ -236,11 +245,14 @@ func (h *HTTPS) EnsureIdentityHTTPS(_ context.Context, domain, previous string) 
 		return h.current, false, ReasonSwitchFailed, f.err.Error(), nil
 	}
 	what := "moving sign-in to " + target
-	if target == h.current {
+	switch {
+	case target == h.current && domain == h.domain:
+		what = "putting sign-in back at " + target + " after a switch that didn't finish"
+	case target == h.current:
 		what = "moving the console's sign-in from " + orNone(h.domain) + " to " + orNone(domain)
 	}
 	run := &switchRun{target: target, domain: domain, phase: what}
-	h.running, h.failed = run, nil
+	h.running, h.failed, h.unsettled = run, nil, true
 	from, fromDomain, ctx := h.current, h.domain, h.ctx
 	go h.switchTo(ctx, run, from, fromDomain, previous)
 	return h.current, false, ReasonSwitching, what, nil
@@ -275,6 +287,14 @@ func (h *HTTPS) switchTo(ctx context.Context, run *switchRun, from, fromDomain, 
 	h.running = nil
 	if err != nil {
 		h.failed = &switchFailure{target: run.target, domain: run.domain, err: err, at: h.o.Now()}
+		// What it registered for a target that may never be reached: a
+		// tidy removes it once the setting settles, less what's needed
+		// then, so a domain given up leaves no redirect behind. Never the
+		// install's own <issuer>/console, which a switch back to it
+		// registers too.
+		if leftover = h.ours(leftover); !leftover.empty() {
+			h.leftover, h.leftoverAt = merge(h.leftover, leftover), h.o.Now()
+		}
 		log.Printf("thunderid: moving sign-in to %s failed, tried again in %s: %v", run.target, h.o.Retry, err)
 		return
 	}
@@ -288,7 +308,8 @@ func (h *HTTPS) switchTo(ctx context.Context, run *switchRun, from, fromDomain, 
 }
 
 // doSwitch is switchTo's work. It answers what it couldn't remove at the
-// end: the switch has happened, so that's no failure.
+// end: the switch has happened, so that's no failure. A failure after
+// step 1 began answers what step 1 registered, with the error.
 func (h *HTTPS) doSwitch(ctx context.Context, run *switchRun, from, fromDomain, previous string) (Redirects, error) {
 	if h.o.Check != nil {
 		if err := h.o.Check(run.target); err != nil {
@@ -306,33 +327,33 @@ func (h *HTTPS) doSwitch(ctx context.Context, run *switchRun, from, fromDomain, 
 	if !add.empty() {
 		h.setPhase(run, "registering the redirects for "+run.target)
 		if err := h.edit(ctx, []string{from, previous, run.target}, add, Redirects{}); err != nil {
-			return Redirects{}, fmt.Errorf("register the redirects first: %w", err)
+			return add, fmt.Errorf("register the redirects first: %w", err)
 		}
 	}
 	// 2. The chart, unless it has the issuer already (a switch that
 	// failed after it, or only the domain changed).
 	installed, err := h.deployer.InstalledIssuer(ctx)
 	if err != nil {
-		return Redirects{}, err
+		return add, err
 	}
 	if installed != run.target {
 		h.setPhase(run, "giving the identity provider its new issuer, "+run.target+", and waiting for its restart")
 		if err := h.deployer.Ensure(ctx, run.target); err != nil {
-			return Redirects{}, fmt.Errorf("deploy: %w", err)
+			return add, fmt.Errorf("deploy: %w", err)
 		}
 	}
 	if err := CheckReady(ctx, h.client); err != nil {
-		return Redirects{}, err
+		return add, err
 	}
 	// 3. The route and serendipd.
 	h.setPhase(run, "moving the route and serendipd's token checks to "+run.target)
 	if err := h.lock(ctx); err != nil {
-		return Redirects{}, err
+		return add, err
 	}
 	err = h.apply(ctx, run)
 	h.unlock()
 	if err != nil {
-		return Redirects{}, err
+		return add, err
 	}
 	// 4. What the issuer and domain left behind registered.
 	if remove.empty() {
@@ -360,7 +381,7 @@ func (h *HTTPS) apply(ctx context.Context, run *switchRun) error {
 		}
 	}
 	h.mu.Lock()
-	h.current, h.domain = run.target, run.domain
+	h.current, h.domain, h.unsettled = run.target, run.domain, false
 	h.mu.Unlock()
 	return nil
 }
@@ -400,6 +421,21 @@ func (h *HTTPS) needed(issuer, domain string) Redirects {
 	return r
 }
 
+// ours keeps of r what HTTPS may remove: the console's URIs under a
+// domain, and <issuer>/console only for an https issuer that isn't the
+// override (leftBehind's rule).
+func (h *HTTPS) ours(r Redirects) Redirects {
+	var console []string
+	for _, c := range r.Console {
+		issuer := strings.TrimSuffix(c, "/console")
+		if strings.HasPrefix(issuer, httpsIssuerPrefix) && issuer != h.o.Override {
+			console = append(console, c)
+		}
+	}
+	r.Console = console
+	return r
+}
+
 // leftBehind are the URIs a switch from the issuer from and the domain
 // fromDomain registered that the new ones don't use: an https issuer's
 // <issuer>/console, and the console's URIs under the old domain (taken
@@ -422,8 +458,14 @@ func (h *HTTPS) leftBehind(from, fromDomain, target, domain string) Redirects {
 }
 
 // edit signs in under the first of issuers that works and registers add
-// and removes remove.
+// and removes remove, one edit at a time.
 func (h *HTTPS) edit(ctx context.Context, issuers []string, add, remove Redirects) error {
+	select {
+	case h.editing <- struct{}{}:
+	case <-ctx.Done():
+		return fmt.Errorf("thunderid: wait for another edit of the clients: %w", ctx.Err())
+	}
+	defer func() { <-h.editing }()
 	password, err := AdminPassword(ctx, h.client)
 	if err != nil {
 		return err

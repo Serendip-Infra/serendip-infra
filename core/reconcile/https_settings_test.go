@@ -40,9 +40,21 @@ func (f *fakeMaterial) PutKeyPair(_ context.Context, name string, cert, key []by
 	return nil
 }
 
-func (f *fakeMaterial) PutDNSCredentials(_ context.Context, name string, v map[string][]byte) error {
+func (f *fakeMaterial) PutDNSCredentials(_ context.Context, name string, v map[string][]byte, keepOthers bool) error {
 	if f.err != nil {
 		return f.err
+	}
+	// As the provider: the whole Secret is applied, so without keepOthers
+	// a key left out is gone.
+	if stored, ok := f.creds[name]; ok && keepOthers {
+		merged := map[string][]byte{}
+		for k, x := range stored {
+			merged[k] = x
+		}
+		for k, x := range v {
+			merged[k] = x
+		}
+		v = merged
 	}
 	f.creds[name] = v
 	return nil
@@ -74,6 +86,8 @@ func (fakeDNSProviders) DNSProviders() []reconcile.DNSProviderInfo {
 		{Name: "rfc2136", Fields: []reconcile.DNSField{{Name: "nameserver", Required: true}, {Name: "tsigKeyName"},
 			{Name: "tsigSecret", Secret: true, With: "tsigKeyName"}}},
 		{Name: "digitalocean", Fields: []reconcile.DNSField{{Name: "token", Secret: true, Required: true}}},
+		{Name: "route53", Fields: []reconcile.DNSField{{Name: "region"}, {Name: "accessKeyID", Secret: true, Required: true},
+			{Name: "secretAccessKey", Secret: true, Required: true}}},
 	}
 }
 
@@ -369,6 +383,150 @@ func TestHTTPSSettings_Staged(t *testing.T) {
 	}
 	if got := string(m.creds[resource.CertificateDNSCredentials]["apiToken"]); got != "newer" {
 		t.Fatalf("the token is %q, want the change's", got)
+	}
+}
+
+// A change that keeps the DNS provider and its settings replaces only the
+// credentials it sends; a change of the settings needs every credential
+// again, so the stored ones never go to a server a setting newly names
+// (T022's review).
+func TestHTTPSSettings_StoredCredentials(t *testing.T) {
+	ctx := audit.WithActor(context.Background(), "person:admin")
+	h, m, _ := newSettings(t)
+	route53 := func(region string) resource.HTTPSSpec {
+		s := cloudflare("lab.example.com")
+		s.ACME.DNS = resource.ACMEDNS{Provider: "route53", Settings: map[string]string{"region": region}}
+		return s
+	}
+	creds := func() map[string]string {
+		out := map[string]string{}
+		for k, v := range m.creds[resource.CertificateDNSCredentials] {
+			out[k] = string(v)
+		}
+		return out
+	}
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: route53("us-east-1"),
+		Credentials: map[string][]byte{"accessKeyID": []byte("AKIA1"), "secretAccessKey": []byte("s1")}}); err != nil {
+		t.Fatal(err)
+	}
+	// One rotated, the other sent back as stored: both are there after.
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: route53("us-east-1"),
+		Credentials: map[string][]byte{"accessKeyID": []byte(resource.SecretSet), "secretAccessKey": []byte("s2")}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := creds(); !reflect.DeepEqual(got, map[string]string{"accessKeyID": "AKIA1", "secretAccessKey": "s2"}) {
+		t.Fatalf("after rotating one: %v", got)
+	}
+	// The settings change: nothing stored is kept.
+	for name, c := range map[string]map[string][]byte{
+		"one sent back as stored": {"accessKeyID": []byte(resource.SecretSet), "secretAccessKey": []byte("s3")},
+		"none sent":               nil,
+	} {
+		if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: route53("eu-west-1"), Credentials: c}); !errors.Is(err, resource.ErrValidation) {
+			t.Errorf("settings changed, %s: %v, want a validation error", name, err)
+		}
+	}
+	if got := creds(); got["secretAccessKey"] != "s2" {
+		t.Fatalf("a refused change wrote %v", got)
+	}
+	// With every credential again, the Secret holds those alone.
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: route53("eu-west-1"),
+		Credentials: map[string][]byte{"accessKeyID": []byte("AKIA2"), "secretAccessKey": []byte("s4")}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := creds(); !reflect.DeepEqual(got, map[string]string{"accessKeyID": "AKIA2", "secretAccessKey": "s4"}) {
+		t.Fatalf("after the settings changed: %v", got)
+	}
+	// Another provider: its own credentials alone.
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: cloudflare("lab.example.com"), Credentials: map[string][]byte{"apiToken": []byte("cf")}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := creds(); !reflect.DeepEqual(got, map[string]string{"apiToken": "cf"}) {
+		t.Fatalf("after another provider: %v", got)
+	}
+}
+
+// A change that keeps "stored" credentials keeps ones that exist: setup's
+// staged ones not written yet go with it, and with neither staged nor a
+// Secret it needs every credential (T022's contract review).
+func TestHTTPSSettings_KeptCredentialsExist(t *testing.T) {
+	ctx := audit.WithActor(context.Background(), "person:admin")
+	h, m, _ := newSettings(t)
+	spec := cloudflare("lab.example.com")
+	spec.ACME.DNS = resource.ACMEDNS{Provider: "route53", Settings: map[string]string{"region": "us-east-1"}}
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: spec,
+		Credentials: map[string][]byte{"accessKeyID": []byte("AKIA1"), "secretAccessKey": []byte("s1")}}); err != nil {
+		t.Fatal(err)
+	}
+	one := map[string][]byte{"accessKeyID": []byte(resource.SecretSet), "secretAccessKey": []byte("s2")}
+
+	// Staged by setup, not written yet: they go with the change.
+	delete(m.creds, resource.CertificateDNSCredentials)
+	h.Stage(reconcile.StagedMaterial{DNSCredentials: map[string][]byte{"accessKeyID": []byte("AKIA0"), "secretAccessKey": []byte("s0")}})
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: spec, Credentials: one}); err != nil {
+		t.Fatal(err)
+	}
+	got := m.creds[resource.CertificateDNSCredentials]
+	if string(got["accessKeyID"]) != "AKIA0" || string(got["secretAccessKey"]) != "s2" {
+		t.Fatalf("with staged credentials: %q", got)
+	}
+	if staged, ok := h.TakeStaged(); ok && len(staged.DNSCredentials) > 0 {
+		t.Errorf("staged credentials stay after the change wrote them")
+	}
+
+	// Neither staged nor in their Secret: one alone is refused.
+	delete(m.creds, resource.CertificateDNSCredentials)
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: spec, Credentials: one}); !errors.Is(err, resource.ErrValidation) ||
+		!strings.Contains(err.Error(), "give every credential again") {
+		t.Fatalf("nothing stored, one sent: %v", err)
+	}
+	if _, ok := m.creds[resource.CertificateDNSCredentials]; ok {
+		t.Fatal("a refused change wrote the Secret")
+	}
+	// Every credential again is taken.
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: spec,
+		Credentials: map[string][]byte{"accessKeyID": []byte("AKIA3"), "secretAccessKey": []byte("s3")}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Setup's staged material that the stored setting doesn't read is dropped
+// with the change, so a write that keeps failing can't hold every step
+// back (T022's review).
+func TestHTTPSSettings_AChangeDropsStagedMaterialItDoesntRead(t *testing.T) {
+	ctx := audit.WithActor(context.Background(), "person:admin")
+	h, m, st := newSettings(t)
+	cert, key := selfSigned(t, 90, "lab.example.com", "*.lab.example.com")
+	// As setup's confirm leaves it: the upload's record stored, its key
+	// pair staged.
+	rec, err := resource.ParseImportedCertificate(cert, key, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.SecretName = resource.CertificateImportedKeyPair
+	if _, err := st.SetImportedCertificate(ctx, rec, 0); err != nil {
+		t.Fatal(err)
+	}
+	h.Stage(reconcile.StagedMaterial{DNSCredentials: map[string][]byte{"apiToken": []byte("wizard")}, CertPEM: cert, KeyPEM: key})
+	m.err = fmt.Errorf("provider: %w", &reconcile.ForeignMaterialError{Secret: reconcile.SecretRef{Namespace: "ns-x", Name: "serendip-acme-dns"}})
+	if _, err := h.WriteStaged(ctx); err == nil {
+		t.Fatal("the write should fail")
+	}
+	m.err = nil
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainOwn, Domain: "lab.example.com",
+		CertificateSource: resource.CertificateImported}}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := h.TakeStaged()
+	if !ok || len(got.DNSCredentials) != 0 || len(got.CertPEM) == 0 {
+		t.Fatalf("after a change to the uploaded certificate: staged %v (creds %v, cert %d bytes), want the key pair alone", ok, got.DNSCredentials, len(got.CertPEM))
+	}
+	h.Stage(got)
+	if _, _, err := h.Put(ctx, reconcile.HTTPSChange{Spec: resource.HTTPSSpec{DomainSource: resource.DomainLocalhost}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := h.TakeStaged(); ok {
+		t.Fatalf("after HTTPS off: still staged %+v", got)
 	}
 }
 

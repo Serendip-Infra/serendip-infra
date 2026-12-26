@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/httpscheck"
+	"github.com/serendip-infra/serendip-infra/core/identity"
 	"github.com/serendip-infra/serendip-infra/core/policy"
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -53,9 +55,14 @@ func (m *material034) PutKeyPair(_ context.Context, name string, cert, key []byt
 	return nil
 }
 
-func (m *material034) PutDNSCredentials(_ context.Context, name string, v map[string][]byte) error {
+func (m *material034) PutDNSCredentials(_ context.Context, name string, v map[string][]byte, keepOthers bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if stored, ok := m.creds[name]; ok && keepOthers {
+		merged := maps.Clone(stored)
+		maps.Copy(merged, v)
+		v = merged
+	}
 	m.creds[name] = v
 	return nil
 }
@@ -131,6 +138,8 @@ type https034 struct {
 	resolver *resolver034
 	acme     *httptest.Server
 	caReads  *atomic.Int32
+	// caCtx is what the last CA read's context said as it began.
+	caCtx atomic.Value // caRead
 	// release lets held lookups go, once.
 	release func()
 	// local, when set, are this machine's addresses; ranges the cluster's.
@@ -156,6 +165,7 @@ func newHTTPSWorld(t *testing.T) *https034 {
 	var settings *reconcile.HTTPSSettings
 	h.authzWorld = newAuthzWorld(t, func(w *authzWorld) {
 		w.grant("tok-owner", policy.OwnerRoleID, "/")
+		w.grant("tok-admin", policy.OwnerRoleID, "/")
 		w.grant("tok-contrib", policy.ContributorRoleID, "/")
 		w.grant("tok-reader", policy.ReaderRoleID, "/")
 		w.grant("tok-mixed", policy.ContributorRoleID, "projA") // not at "/"
@@ -174,8 +184,10 @@ func newHTTPSWorld(t *testing.T) *https034 {
 				return []netip.Addr{netip.MustParseAddr("127.0.0.1"), node034}, nil
 			},
 			ClusterRanges: func(context.Context) ([]netip.Prefix, error) { return h.ranges, nil },
-			CA: func(context.Context) ([]byte, error) {
+			CA: func(ctx context.Context) ([]byte, error) {
 				h.caReads.Add(1)
+				d, ok := ctx.Deadline()
+				h.caCtx.Store(caRead{err: ctx.Err(), deadline: d, hasDeadline: ok})
 				c, _ := selfSigned034(t, 3650, "Serendip CA")
 				return c, nil
 			},
@@ -252,8 +264,37 @@ func selfSigned034(t *testing.T, days int, names ...string) ([]byte, []byte) {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: k})
 }
 
+// The CA's read has its own bound: a caller that hangs up doesn't cancel
+// it (everyone else waits on it, and its failure would be kept), and it
+// can't hang for ever (T022's review).
+func TestSpec034_CAReadOutlivesTheCaller(t *testing.T) {
+	w := newHTTPSWorld(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	rec := httptest.NewRecorder()
+	w.h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/platform/https/ca", nil).WithContext(ctx))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET ca with the caller gone = %d %s", rec.Code, rec.Body)
+	}
+	got, ok := w.caCtx.Load().(caRead)
+	if !ok || got.err != nil {
+		t.Fatalf("the read's context = %+v (read %v)", got, ok)
+	}
+	if !got.hasDeadline || time.Until(got.deadline) > 5*time.Second {
+		t.Errorf("the read's deadline = %+v; want its own, within 5 s", got)
+	}
+}
+
+type caRead struct {
+	err         error
+	deadline    time.Time
+	hasDeadline bool
+}
+
 // Each role's allow and deny on every route (spec 034 plan decision 13).
 func TestSpec034_Roles(t *testing.T) {
+	people["tok-owner-ai"] = identity.Principal{Subject: "sub-owner", Name: "owner", Via: "serendip-mcp"}
+	t.Cleanup(func() { delete(people, "tok-owner-ai") })
 	w := newHTTPSWorld(t)
 	local := map[string]any{"domainSource": "localhost"}
 	cert, key := selfSigned034(t, 90, "lab.example.com", "*.lab.example.com")
@@ -276,22 +317,43 @@ func TestSpec034_Roles(t *testing.T) {
 	if got := w.do("tok-reader", http.MethodPut, httpsPath, local); !strings.Contains(got.Body.String(), policy.ActionHTTPSWrite) {
 		t.Errorf("a Reader's refusal doesn't name the action: %s", got.Body)
 	}
-	for _, tok := range []string{"tok-owner", "tok-contrib"} {
-		w.expect(tok, http.MethodPut, httpsPath, local, http.StatusAccepted)
-		w.expect(tok, http.MethodPost, httpsCheck, local, http.StatusOK)
-		w.expect(tok, http.MethodPut, importedPath, upload, http.StatusOK)
+	// A Contributor checks a draft, but the domain also says where sign-in
+	// sends its codes: changing it, or the certificates, is an Owner's
+	// (T022's security review).
+	w.expect("tok-contrib", http.MethodPost, httpsCheck, local, http.StatusOK)
+	for _, c := range []struct {
+		method, path string
+		body         any
+		action       string
+	}{
+		{http.MethodPut, httpsPath, local, policy.ActionHTTPSWrite},
+		{http.MethodPut, importedPath, upload, policy.ActionCertificatesWrite},
+		{http.MethodDelete, importedPath, nil, policy.ActionCertificatesDelete},
+	} {
+		if got := w.do("tok-contrib", c.method, c.path, c.body); got.Code != http.StatusForbidden || !strings.Contains(got.Body.String(), c.action) {
+			t.Errorf("a Contributor's %s %s = %d %s, want 403 naming %s", c.method, c.path, got.Code, got.Body, c.action)
+		}
 	}
-	// An agent, even an Owner's, may change the setting but never remove
-	// the uploaded key pair, and can't ask for an approval to.
-	w.expect("tok-agent", http.MethodPut, httpsPath, local, http.StatusAccepted)
-	got := w.do("tok-agent", http.MethodDelete, importedPath, nil)
-	if got.Code != http.StatusForbidden || strings.Contains(got.Body.String(), "approval") && strings.Contains(got.Body.String(), "needs") {
-		t.Errorf("an agent's remove = %d %s, want a plain 403", got.Code, got.Body)
+	w.expect("tok-owner", http.MethodPut, httpsPath, local, http.StatusAccepted)
+	w.expect("tok-owner", http.MethodPost, httpsCheck, local, http.StatusOK)
+	w.expect("tok-owner", http.MethodPut, importedPath, upload, http.StatusOK)
+	// An Owner's assistant (the Owner through MCP) checks, changes the
+	// setting and uploads, as the Owner (criterion 16), and so does an
+	// agent holding an Owner's role; neither removes the uploaded key pair,
+	// nor can ask for an approval to.
+	for _, tok := range []string{"tok-owner-ai", "tok-agent"} {
+		w.expect(tok, http.MethodPost, httpsCheck, local, http.StatusOK)
+		w.expect(tok, http.MethodPut, httpsPath, local, http.StatusAccepted)
+		w.expect(tok, http.MethodPut, importedPath, upload, http.StatusOK)
+		if got := w.do(tok, http.MethodDelete, importedPath, nil); got.Code != http.StatusForbidden ||
+			strings.Contains(got.Body.String(), "approval") && strings.Contains(got.Body.String(), "needs") {
+			t.Errorf("%s's remove = %d %s, want a plain 403", tok, got.Code, got.Body)
+		}
 	}
 	req := map[string]any{"action": map[string]any{"verb": "delete", "target": map[string]any{"kind": "ImportedCertificate", "id": "x"}}, "reason": "tidy"}
 	w.expect("tok-agent", http.MethodPost, "/v1/approvals", req, http.StatusBadRequest)
-	// A Contributor removes it, recorded as an executed Approval.
-	del := w.do("tok-contrib", http.MethodDelete, importedPath, nil)
+	// An Owner removes it, recorded as an executed Approval.
+	del := w.do("tok-owner", http.MethodDelete, importedPath, nil)
 	if del.Code != http.StatusNoContent || del.Header().Get("Serendip-Approval-Id") == "" {
 		t.Fatalf("remove = %d %s (approval %q)", del.Code, del.Body, del.Header().Get("Serendip-Approval-Id"))
 	}
@@ -470,17 +532,17 @@ func TestSpec034_AuditWithoutSecrets(t *testing.T) {
 	// Sent back as read: no change, no row, and nothing for clients to do.
 	same := w.acmeBody("lab.example.com", map[string]any{"apiToken": resource.SecretSet})
 	same["generation"] = 1
-	if got := w.do("tok-contrib", http.MethodPut, httpsPath, same); got.Code != http.StatusAccepted || strings.Contains(got.Body.String(), "clientUpdates") {
+	if got := w.do("tok-admin", http.MethodPut, httpsPath, same); got.Code != http.StatusAccepted || strings.Contains(got.Body.String(), "clientUpdates") {
 		t.Errorf("the same setting again: %d %s", got.Code, got.Body)
 	}
 	// The token again: a change, its own row.
-	w.expect("tok-contrib", http.MethodPut, httpsPath, w.acmeBody("lab.example.com", map[string]any{"apiToken": dnsToken}), http.StatusAccepted)
+	w.expect("tok-admin", http.MethodPut, httpsPath, w.acmeBody("lab.example.com", map[string]any{"apiToken": dnsToken}), http.StatusAccepted)
 	cert, key := selfSigned034(t, 90, "lab.example.com", "*.lab.example.com")
 	w.expect("tok-owner", http.MethodPut, importedPath, map[string]any{"certificate": string(cert), "key": string(key)}, http.StatusOK)
 	w.expect("tok-owner", http.MethodDelete, importedPath, nil, http.StatusNoContent)
 
 	rows := w.auditRows()
-	want := [][2]string{{"person:owner", "https"}, {"person:contrib", "https"}, {"person:owner", "imported-certificate"}, {"person:owner", "imported-certificate"}}
+	want := [][2]string{{"person:owner", "https"}, {"person:admin", "https"}, {"person:owner", "imported-certificate"}, {"person:owner", "imported-certificate"}}
 	if len(rows) != len(want) {
 		t.Fatalf("%d audit rows, want %d: %v", len(rows), len(want), rows)
 	}

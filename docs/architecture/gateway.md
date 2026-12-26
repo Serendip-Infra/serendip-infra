@@ -25,6 +25,7 @@ type GatewayEndpoint struct {
 }
 type GatewayProvider interface {
     EnsureGateway(ctx) (ep GatewayEndpoint, ready bool, reason, message string, err error)
+    EnsureHTTPS(ctx, tls GatewayTLS) (ready bool, reason, message string, err error) // spec 034, "HTTPS" below
 }
 ```
 
@@ -35,7 +36,8 @@ backoff and reported by `GET /v1/readiness`, not a startup failure. On
 success it registers the provider under `"gateway"`, and the resulting
 `GatewayEndpoint` is handed to the application platform's setup step, which
 applies it as `DataPlane/default.spec.gateway.ingress.external = {name,
-namespace, http:{port, host}}` (`EnsureDataPlane`) and passes it to
+namespace, http:{port, host}}` (`openchoreo.DataPlane.Ensure`; since spec 034
+the same object also carries the https block, `EnsureAppsHTTPS`) and passes it to
 `openchoreo.NewProvider`. OpenChoreo then renders each external endpoint's
 HTTPRoute with that Gateway as `parentRef`. Neither provider imports the
 other. The Gateway is configured on the DataPlane, not the Environment,

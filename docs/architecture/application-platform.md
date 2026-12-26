@@ -207,7 +207,8 @@ OpenChoreo's finalizers do the teardown asynchronously.
 
 `ComponentPort.Expose` (default false) maps to a Workload endpoint
 `{type: HTTP, visibility: [external]}`; other ports stay `TCP` as before.
-`EnsureDataPlane` (in `dataplane.go`) applies `DataPlane/default` including
+`openchoreo.DataPlane.Ensure` (in `dataplane.go`; `EnsureDataPlane` before
+spec 034) applies `DataPlane/default` including
 `spec.gateway.ingress.external`, the `GatewayEndpoint` that `cmd/serendipd`
 hands over from the Gateway capability. Since spec 020 this check runs per
 Deployment, in `Deploy`, and publishes `DeploymentStatus.Endpoints`
@@ -1075,7 +1076,8 @@ Each disabled flag turns off a dependency deferred rather than removed:
 
 ### `DataPlane` CR and CA-trust bootstrapping
 
-`EnsureDataPlane` applies `DataPlane/default` in `openchoreo-control-plane`
+`openchoreo.DataPlane.Ensure` (`EnsureDataPlane` before spec 034, which added
+the https block through `EnsureAppsHTTPS`) applies `DataPlane/default` in `openchoreo-control-plane`
 as one object: `spec.clusterAgent.clientCA.secretKeyRef` pointing at
 `cluster-agent-tls` / `ca.crt` in `openchoreo-data-plane`, plus the gateway
 wiring (spec 012). It is built directly with `providers/kubernetes.Client`
@@ -1108,7 +1110,7 @@ startup, against a lazy `ApplicationPlatformProvider` handle that returns
 `ErrProviderNotReady` until setup finishes (spec 014; `reconciliation.md`).
 The platform's setup step runs in the background once the gateway's has
 succeeded, with the gateway's `GatewayEndpoint`: `Deployer.Ensure`, then
-`EnsureDataPlane` and `EnsurePlatformDefaults`, then `CheckReady`. On
+`DataPlane.Ensure` and `EnsurePlatformDefaults`, then `CheckReady`. On
 success it registers `openchoreo.NewProvider(client, gateway)` under
 `"application-platform"` and hands it to the lazy handle; on failure it is
 retried (5s doubling to 2m) and reported by `GET /v1/readiness`. The

@@ -468,8 +468,10 @@ setup code. The console's wizard and `serendip setup …` do the same calls;
 - **`serendip https show`** gives the setting, how far applying it got, the
   DNS records to make and the choices. **`serendip https check --file
   setting.json`** checks a setting and changes nothing; **`serendip https
-  set --file setting.json`** changes it (an Owner or Contributor at `/`).
-  A DNS credential sent back as `"<set>"` keeps the stored one.
+  set --file setting.json`** changes it (an Owner at `/`; a Contributor may
+  run the check). A DNS credential sent back as `"<set>"`
+  keeps the stored one while the DNS provider and its settings stay the
+  same; a change of either needs every credential again.
 - **`serendip https ca [--out FILE]`** prints the platform's own CA and its
   SHA-256, without sign-in.
 - **`serendip certificates list`** shows each served certificate.

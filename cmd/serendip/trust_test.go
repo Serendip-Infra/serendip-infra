@@ -66,9 +66,16 @@ func (ca *testCA) issue(t *testing.T, names ...string) (tls.Certificate, []byte,
 		t.Fatal(err)
 	}
 	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: names[0]}, DNSNames: names,
+		SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: names[0]},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	for _, n := range names {
+		if ip := net.ParseIP(n); ip != nil {
+			tmpl.IPAddresses = append(tmpl.IPAddresses, ip)
+		} else {
+			tmpl.DNSNames = append(tmpl.DNSNames, n)
+		}
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca.cert, &key.PublicKey, ca.key)
 	if err != nil {
@@ -299,12 +306,42 @@ func TestLogin_CASHA256ForScripts(t *testing.T) {
 	if kept := keptRoots(t, w.dir)[tlsHost]; kept.SHA256 != fp {
 		t.Errorf("kept = %+v", kept)
 	}
+	// With a root kept, another SHA-256 is refused, naming both, and the
+	// kept one stays; the same one again is fine (T022's review).
+	if r := w.loginTLS(t, "", "--yes", "--ca-sha256", other); r.code != exitError || !strings.Contains(r.stderr, fp) ||
+		!strings.Contains(r.stderr, other) || !strings.Contains(r.stderr, "--reset-trust") {
+		t.Errorf("another SHA-256 with a root kept: %d %s", r.code, r.stderr)
+	}
+	if kept := keptRoots(t, w.dir)[tlsHost]; kept.SHA256 != fp {
+		t.Errorf("kept after the refusal = %+v", kept)
+	}
+	if r := w.loginTLS(t, "", "--yes", "--ca-sha256", fp); r.code != exitOK || strings.Contains(r.stdout+r.stderr, "wasn't needed") {
+		t.Errorf("the kept SHA-256 again: %d %s %s", r.code, r.stdout, r.stderr)
+	}
 	// Both flags are for an https server.
 	pw := newWorld(t)
 	for _, args := range [][]string{{"--reset-trust"}, {"--ca-sha256", fp}} {
 		if r := pw.cli(nil, "", append([]string{"login", "--yes"}, args...)...); r.code != exitError || !strings.Contains(r.stderr, "for an https server") {
 			t.Errorf("%v against http: %d %s", args, r.code, r.stderr)
 		}
+	}
+}
+
+// A server addressed by an IP address isn't offered trust by fingerprint:
+// a kept root verifies names only (Go sends no name for an address), so it
+// would be kept and then never verify (T022's review).
+func TestLogin_NoTrustOfferedForAnAddress(t *testing.T) {
+	ca := newTestCA(t, "Serendip internal CA")
+	w := newWorldWith(t, nil, api.WithHTTPS(api.HTTPSOptions{CA: func(context.Context) ([]byte, error) { return ca.pem(), nil }}))
+	pair, _, _ := ca.issue(t, "127.0.0.1")
+	srv := serveTLS(t, w.api.Config.Handler, pair)
+	w.server = "https://127.0.0.1:" + portOf(t, srv)
+	r := w.loginTLS(t, "y\n", "--yes")
+	if r.code != exitError || !strings.Contains(r.stderr, "verifies names only") || strings.Contains(r.stdout+r.stderr, "[y/N]") {
+		t.Errorf("an address: %d %s %s", r.code, r.stdout, r.stderr)
+	}
+	if m := keptRoots(t, w.dir); len(m) != 0 {
+		t.Errorf("kept %v", m)
 	}
 }
 

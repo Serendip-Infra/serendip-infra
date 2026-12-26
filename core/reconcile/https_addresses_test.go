@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -70,6 +71,36 @@ func TestRecordAddresses(t *testing.T) {
 
 // The gateway step passes the addresses the records name; a failed answer
 // keeps the last one for the same domain, and gives none for another.
+// A resolver that doesn't answer gets a short bound of its own, inside the
+// reconcile's: the gateway is still applied and the status written with
+// the context alive (T022's review).
+func TestHTTPSReconciler_ASilentResolverLeavesTimeForTheRest(t *testing.T) {
+	defer reconcile.SetGatewayLookupTimeout(50 * time.Millisecond)()
+	w := newHTTPSWorld(t, func(o *reconcile.HTTPSReconcilerOptions) {
+		o.GatewayAddresses = func(ctx context.Context, domain string) ([]string, error) {
+			<-ctx.Done()
+			return nil, &net.DNSError{Name: domain, IsTimeout: true, Err: "i/o timeout"}
+		}
+	})
+	ctx, cancel := context.WithTimeout(w.ctx, 5*time.Second)
+	defer cancel()
+	w.ctx = ctx
+	start := time.Now()
+	w.turnOn()
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("the pass took %s, want the look cut short", took)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the reconcile's context ran out")
+	}
+	if len(w.gateway.asked) == 0 || w.gateway.asked[len(w.gateway.asked)-1] != testDomain+"|serendip-wildcard|192.168.65.254:8443" {
+		t.Errorf("gateway asked %q, want it applied without addresses", w.gateway.asked)
+	}
+	if c := w.cond(resource.HTTPSGatewayReady); !strings.Contains(c.Message, "up timed out") {
+		t.Errorf("GatewayReady = %q, want the timeout said", c.Message)
+	}
+}
+
 func TestHTTPSReconciler_GatewayAddresses(t *testing.T) {
 	answer, fail := []string{"100.64.0.53"}, error(nil)
 	asked := []string{}

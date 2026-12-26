@@ -7,7 +7,7 @@ import { SelectField, TextAreaField, TextField } from "../components/Field";
 import { FormFailure } from "../components/RequestError";
 import { LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
-import { checkKind, domainOf, fieldNeeded, loginCommand, pemToDer, providerFields, sourcesFor, withDomainSource, type HTTPSDraft } from "../lib/https";
+import { checkKind, credentialsChanged, domainOf, fieldNeeded, keptCredentials, loginCommand, pemToDer, providerFields, sourcesFor, withDomainSource, type HTTPSDraft } from "../lib/https";
 
 // The "Domain and certificates" form (spec 034 plan decision 14), shared by
 // the setup wizard's page and Settings › Domain and certificates, with the
@@ -80,7 +80,8 @@ export function HTTPSChoiceForm({
   const [otherDir, setOtherDir] = useState(!knownDirectory && draft.directory !== "");
   const provider = o?.dnsProviders.find((p) => p.name === draft.provider);
   const fields = providerFields(provider);
-  const kept = stored?.acme?.dns.provider === draft.provider ? (stored.acme.dns.credentials ?? {}) : {};
+  const kept = keptCredentials(draft, o, stored);
+  const askAgain = credentialsChanged(draft, o, stored);
   const withDomainRec = recommendedWithDomain?.certificateSource;
 
   return (
@@ -234,7 +235,7 @@ export function HTTPSChoiceForm({
               label={`${f.name}${fieldNeeded(f, draft.settings) ? "" : " (optional)"}`}
               type="password"
               autoComplete="off"
-              hint={`${f.description ?? ""}${kept[f.name] === secretSet ? " Stored: leave it empty to keep it." : ""} Kept in a Kubernetes Secret, never in Serendip's store, and never shown again.`.trim()}
+              hint={`${f.description ?? ""}${kept[f.name] === secretSet ? " Stored: leave it empty to keep it." : askAgain ? " The settings changed, so the stored credentials aren't kept: give them again." : ""} Kept in a Kubernetes Secret, never in Serendip's store, and never shown again.`.trim()}
               value={draft.credentials[f.name] ?? ""}
               onChange={(e) => set({ credentials: { ...draft.credentials, [f.name]: e.target.value } })}
               {...err(`field.${f.name}`)}

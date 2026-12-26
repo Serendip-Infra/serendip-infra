@@ -145,6 +145,34 @@ func TestMove_AnAgentOnHTTPMovesToTLSAndKeepsItsCredential(t *testing.T) {
 	}
 }
 
+// `join` saving its move while run asks for the CA over plain HTTP: join's
+// state stands, never replaced by the one fetched over plain HTTP
+// (agent/CLAUDE.md; T022's review).
+func TestMove_RunYieldsToAMoveJoinSavedMeanwhile(t *testing.T) {
+	p := newMovePlane(t)
+	dir, st, plain := p.joinedOverPlain(t)
+	p.answer = func() (int, any) {
+		joined := agentrun.State{NodeID: "node-7", Name: "worker-1-by-join", Server: p.tls.URL, CA: caOf(p.tls)}
+		if err := agentrun.Save(dir, joined, "snode_secret"); err != nil {
+			t.Error(err)
+		}
+		return http.StatusOK, p.channel(p.tls.URL, caOf(p.tls))
+	}
+	var logged []string
+	m := newMoving(dir, st, "snode_secret", plain, func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)) })
+	m.run(context.Background())
+	got, _, err := agentrun.Load(dir)
+	if err != nil || got.Name != "worker-1-by-join" {
+		t.Fatalf("state = %+v, %v; want join's kept", got, err)
+	}
+	if len(logged) != 1 || !strings.Contains(logged[0], "as `join` saved it") {
+		t.Errorf("logged %q", logged)
+	}
+	if _, err := m.Operations(context.Background(), "node-7"); err != nil {
+		t.Errorf("a call after the move: %v", err)
+	}
+}
+
 // Whatever the answer, the agent moves only after a call over TLS with the
 // CA it was given passed: otherwise it stays on plain HTTP and keeps its
 // state as it was.

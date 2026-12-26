@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -261,8 +260,7 @@ func gatewayAddresses(override string, local func() ([]netip.Addr, error),
 		if err != nil {
 			return nil, fmt.Errorf("read this machine's addresses: %w", err)
 		}
-		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
+		// The reconciler bounds the look (well inside its own reconcile).
 		return reconcile.RecordAddresses(ctx, lookup, mine, domain)
 	}
 }

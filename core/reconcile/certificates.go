@@ -118,11 +118,14 @@ type CertificateProvider interface {
 type CertificateMaterial interface {
 	// PutKeyPair stores an uploaded key pair as name, replacing any.
 	PutKeyPair(ctx context.Context, name string, certPEM, keyPEM []byte) error
-	// PutDNSCredentials stores a DNS provider's credentials as name,
-	// replacing any.
-	PutDNSCredentials(ctx context.Context, name string, values map[string][]byte) error
+	// PutDNSCredentials stores a DNS provider's credentials as name. With
+	// keepOthers the stored ones values doesn't name stay (a change that
+	// keeps the DNS provider and its settings replaces only what it
+	// sends); without it name holds values alone.
+	PutDNSCredentials(ctx context.Context, name string, values map[string][]byte, keepOthers bool) error
 	// RemoveSecret removes what PutKeyPair or PutDNSCredentials stored. A
-	// no-op when it doesn't exist.
+	// no-op when it doesn't exist; a Secret by that name that they didn't
+	// store is left alone and refused (ErrForeignMaterial).
 	RemoveSecret(ctx context.Context, name string) error
 	// HasMaterial says whether PutKeyPair or PutDNSCredentials stored
 	// name: the HTTPS reconciler sees that the DNS credentials are there

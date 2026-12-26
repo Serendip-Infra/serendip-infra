@@ -34,32 +34,47 @@ var moveEvery = 5 * time.Minute
 // at server, trusting caPEM alone: one CA certificate whose SHA-256 is
 // wantSum when that's given. Nothing is saved unless a call over TLS with
 // the credential passed. It answers the new client and state.
-func moveToTLS(ctx context.Context, dir string, st agentrun.State, credential, server string, caPEM []byte, wantSum string) (*client.Agent, agentrun.State, error) {
+//
+// With yield (`run`), a state `join` moved meanwhile stands: it's read
+// again just before saving, and if it's on TLS it's answered instead
+// (joined), so the CA fetched over plain HTTP never replaces the one the
+// install script carried behind the command's key pin (T022's review).
+func moveToTLS(ctx context.Context, dir string, st agentrun.State, credential, server string, caPEM []byte, wantSum string,
+	yield bool) (next *client.Agent, moved agentrun.State, joined bool, err error) {
 	if err := install.CheckServer(server); err != nil {
-		return nil, st, fmt.Errorf("the channel's TLS address: %w", err)
+		return nil, st, false, fmt.Errorf("the channel's TLS address: %w", err)
 	}
 	ca, sum, err := install.CACertificate(caPEM)
 	if err != nil {
-		return nil, st, err
+		return nil, st, false, err
 	}
 	if wantSum != "" && !strings.EqualFold(wantSum, sum) {
-		return nil, st, fmt.Errorf("the channel's CA has SHA-256 %s, not the %s named with it", sum, wantSum)
+		return nil, st, false, fmt.Errorf("the channel's CA has SHA-256 %s, not the %s named with it", sum, wantSum)
 	}
-	next, err := client.NewAgent(server, credential, []byte(ca))
+	next, err = client.NewAgent(server, credential, []byte(ca))
 	if err != nil {
-		return nil, st, err
+		return nil, st, false, err
 	}
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if _, err := next.Operations(cctx, st.NodeID); err != nil {
-		return nil, st, fmt.Errorf("a call over TLS to %s: %w", server, err)
+		return nil, st, false, fmt.Errorf("a call over TLS to %s: %w", server, err)
 	}
-	moved := st
+	if yield {
+		if now, cred, err := agentrun.Load(dir); err == nil && strings.HasPrefix(now.Server, "https://") {
+			agent, err := client.NewAgent(now.Server, cred, now.CA)
+			if err != nil {
+				return nil, st, false, fmt.Errorf("the state `join` moved to TLS: %w", err)
+			}
+			return agent, now, true, nil
+		}
+	}
+	moved = st
 	moved.Server, moved.CA = server, []byte(ca)
 	if err := agentrun.Save(dir, moved, credential); err != nil {
-		return nil, st, fmt.Errorf("the channel answers over TLS, but the state couldn't be kept (the agent stays on plain HTTP): %w", err)
+		return nil, st, false, fmt.Errorf("the channel answers over TLS, but the state couldn't be kept (the agent stays on plain HTTP): %w", err)
 	}
-	return next, moved, nil
+	return next, moved, false, nil
 }
 
 // moving is `run`'s agent channel for an agent that joined over plain
@@ -134,12 +149,17 @@ func (m *moving) try(ctx context.Context) error {
 	}
 	// The answer's SHA-256 came with the CA over the same plain HTTP: it
 	// checks the answer is whole, not who sent it (RP-305).
-	next, st, err := moveToTLS(ctx, m.dir, m.st, m.credential, t.Server, []byte(t.CA), t.CASHA256)
+	next, st, joined, err := moveToTLS(ctx, m.dir, m.st, m.credential, t.Server, []byte(t.CA), t.CASHA256, true)
 	if err != nil {
 		return err
 	}
 	m.st = st
 	m.cur.Store(next)
+	if joined {
+		// next carries the credential `join` saved with it.
+		m.logf("serendip-agent: moved to the agent channel's TLS at %s, as `join` saved it", st.Server)
+		return nil
+	}
 	m.logf("serendip-agent: moved to the agent channel's TLS at %s, trusting its CA (SHA-256 %s) alone; the credential is unchanged",
 		st.Server, t.CASHA256)
 	return nil

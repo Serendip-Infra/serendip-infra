@@ -14,288 +14,65 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-26 (spec 034: T001–T021 done, every criterion PASS; next T022, the close)
+Last updated: 2026-12-26 (spec 034: all 22 tasks done, every criterion PASS; PR open, merge on the user's word)
 
 ## Current phase
 
-**Spec 034, HTTPS: spec, plan and tasks approved 2026-12-24** (epic #75,
-branch `spec-034`, 22 tasks). **Done, the four spikes:** T001
-(`e76d574`: a TLS passthrough for `D` and an HTTPS `*.D` share 443 on
-kgateway 2.4.6; curl's `--pinnedpubkey` refuses before sending), T002
-(`bfd70c9`: OpenChoreo reports `externalURLs.https`, but its route has no
-`sectionName`, so only port 80's `from: Same` keeps apps off plain HTTP;
-the provider must read `https`), T003 (`15adcb4`: ACME through RFC2136 on
-Pebble + BIND; a wrong DNS token leaves a renewal Issuing, never Failed)
-and T004 (`b44475a`: `publicUrl` alone moves ThunderID to https; old
-tokens die everywhere, RP-306 in the register; **the `CONSOLE` client
-keeps its install-time redirect, so the management sign-in breaks after a
-switch**: plan decision 10 has T012 add the new URI first), and T005
-(`3b23532`: ADR 0034, `docs/decisions/0034-https-naming-and-certificates.md`,
-and spec 034's build-vs-adopt rows), and T006 (core: `resource/https.go`,
-`reconcile/certificates.go`, `GatewayTLS`/`EnsureHTTPS` (kgateway answers
-`NotSupported` until T010), `store.HTTPSStore`, migration
-`0019_https.sql`; the plan's interface changes are in decision 6 "As
-built in T006"), and T007 (`6f872ea`: `providers/certificates/certmanager`,
-registered in `serendipd`; fixtures are real objects from the bed; a live
-test, `SERENDIP_CERTS_LIVE=1`, passed there; RP-301, RP-302, RP-311; notes
-for T008, T009 and T018 in its "Done as"), and T008 (the API, RBAC and the
-check: `api/https_handler.go`, `certificates_handler.go`, `setup_https.go`,
-`core/httpscheck`, `core/reconcile/https_settings.go`,
-`cmd/serendipd/https.go`; the removal records an Approval and is a person's
-only; the wizard's secrets are staged in memory; RP-294 fixed, RP-312 to
-RP-315 logged; plan decision 13 "As built in T008"), and T009 (`c18a629`:
-`core/reconcile/https.go` on the engine; applies on a new generation, an
-unfinished pass and every re-ensure, only reads the certificates between
-(RP-316); console listener, apps and identity are core interfaces, nil
-until T010–T012 (`NotSupported`); events logged once per change plus a new
-alert condition `certificateHealth`, since `core/event` carries only store
-events; plan decision 5 "As built in T009"), and T010 (`6be4194`: kgateway's `EnsureHTTPS`, the DataPlane's https;
-RP-317 to RP-319; plan decisions 7 and 8 "As built in T010"), and T011
-(`ffe75a8`: `serendipd`'s console over TLS, `cmd/serendipd/consoletls.go`: one handler
-on both listeners, told apart by the connection; `__Host-` cookies and an
-Origin per listener; the key pair re-read every 30 s; HSTS; served from the
-stored setting at startup; a change that turns HTTPS on is refused while
-`SERENDIP_ADDR` isn't loopback, and startup refuses too; notification links
-follow the console; RP-307, RP-320 to RP-322; hardening H1 decided as
-RP-321, H2 and H3 done; plan decision 11 "As built in T011"), and T012
-(`e81724a`: identity over HTTPS, `providers/identity/thunderid/https.go`: a
-background switch registers both clients' redirect URIs through the
-management API first, then the chart's `publicUrl`, then the route and
-`serendipd` (verifier, both console logins, directory); the previous
-domain's URIs are removed after; setup keeps an https issuer already
-installed; the console over TLS signs in through its own relying party
-(`Console.TLSLogin`); `serendipd` registers the plain console's URIs
-itself (identity.md's manual step is gone); RP-323, RP-324; plan decision
-10 "As built in T012"), and T013 (`a970d07`: the agent channel over TLS,
-`cmd/serendipd/agenttls.go`: `serendip-agent-channel` from the internal CA
-naming `SERENDIP_AGENT_ADDR`'s host, which must now be one (startup refuses
-`0.0.0.0`/`::`/`:port`); one port, the first byte picks TLS or plain; plain
-HTTP serves only `/v1/agent/nodes/…` with a `snode_` token (`api.plainServed`);
-the command pins the key (`curl --insecure --pinnedpubkey`, RP-304); the
-script carries the CA, `join --ca-file --ca-sha256`, the agent keeps
-`ca.pem` and trusts it alone; readiness entry `agentChannel`; plan decision
-9 "As built in T013"), and T014 (`01f1c89`: joined agents move to TLS:
-`GET /v1/agent/nodes/{id}/ca`, a node route; each Node's first TLS use is
-`status.agentTlsSince`; plain HTTP closes for good once every Node with a
-live credential has it (`agent_channel`, migration 0020, audited); the
-agent's move is `cmd/serendip-agent/move.go` (`run` by trust on first use,
-RP-305; `join` re-run with the script's CA); `serendip node list` shows
-`tls`/`plain`; plan decision 9 "As built in T014"), and T015 (`da33620`: `cmd/serendip/trust.go`:
-`serendip login` to `https://D` with the internal CA shows the root's
-SHA-256 once and keeps it in `trusted-roots.json` for `D` and the names
-under it; `--ca-sha256`, `--reset-trust`; a different root later is
-refused by every command, naming both; no `InsecureSkipVerify` anywhere;
-`serendip https ca`; `serendip mcp`'s `certificate_import` takes two
-absolute paths and sends only the parsed pair; RFC 9728's document names
-`https://D` over TLS; RP-326, RP-327; plan decisions 12 and 13 "As built in
-T015"), and T016 (`bd2a2d2`: the console. The wizard's "Domain and
-certificates" page (`Setup.tsx`'s `DomainPage`) and Settings › Domain and
-certificates (`HTTPSSettings.tsx`) share `HTTPSForm.tsx`; certificates
-table, uploaded certificate, the CA as DER/PEM with per-system steps and a
-copyable `serendip login --ca-sha256`, the banner (`lib/certificateBanner.ts`,
-first load 171.4 of 176 KiB gz), `certificateHealth` and
-`platformBackupHealth` rules, the Nodes screen's channel; `install.sh`
-warns on 80/443/8443 in use; the form saves against the generation it
-opened on; 490 UI tests; live walk `testdata/t016-walk.mjs`, 15 pages in
-both themes with the machine's addresses masked (the repo is public);
-the wizard ran on a throwaway kind cluster, deleted after; RP-317 and
-RP-326 notes; plan decision 14 "As built in T016"), and T017 (`421089c`:
-the certificates' Secrets in the platform backup. `https-secrets.json` in
-the host part, format 3, from `certmanager.Provider.SaveSecrets`;
-`serendipd restore` writes them back in its Secrets step, so cert-manager
-takes the restored CA as issued, same certificate byte for byte; an empty
-install's CA, its Certificate and what it signed are removed first. Found
-live and fixed: a restored HTTPS setting said Ready about the old cluster,
-so the restore's store preparation now makes its conditions Unknown
-(`RestoredFrom`). Live on kind twice (`testdata/t017-live.*`): the same CA
-`b548fdb4…` through two restores, both names verified with only the
-source's CA; RP-328, RP-329; plan decision 15 "As built in T017").
-T018 (2026-12-26): the live check on kind. Criteria 2 (on Pebble), 3, 4, 6,
-7, 8, 11, 12, 13, 15 and 16 are PASS in `verification.md` (evidence
-`testdata/t018-*`; scripts `t018-live.py` by stage, `t018-walk.mjs`,
-`t018-upgrade.py` for 11 on its own cluster, `t018-foreign.py`). Six
-findings fixed: the 409 for a Secret Serendip didn't store
-(`ErrForeignMaterial`, naming it), a certificate's issuer, the change's
-`clientUpdates`, the CLI's `\u003c` escapes, the console audited as
-`console`, a UI test that raced. RP-330, RP-331.
-T019 (`85f6675`, 2026-12-26, #639 closed): the L480. Criteria 1, 2 (Let's
-Encrypt staging, then production), 5, 10, 17's address-name half and 18
-PASS (evidence `testdata/t019-*`, `t019-live.py` by stage; "Done as" in
-`tasks.md`). Three findings fixed and verified live: `4c4a1ff` (RP-332:
-`externalIPs`, replace before Kubernetes 1.40), `0dabcd3` (RP-333),
-`2e8fff9` (RP-334); footprint RP-335. Criterion 1 reinstalled the L480
-from scratch (the user's choice; see "L480 state" below).
-T020 (2026-12-26, #640): Google Cloud. Criteria 9 and 17's
-more-than-one-Node half PASS, so **every criterion is PASS** in
-`verification.md` (evidence `testdata/t020-*`; `t020-live.py` by stage,
-`t020-impostor.py`, `t020-walk.mjs`, `t020-vms.sh`, `t020-tunnel.sh`). A
-primary installed by `install.sh` from `preview-20261226-e8c6c42` (built in
-`D:\t033\wt`, now at `e8c6c42`; assets in its `dist/`), set up through the
-CLI on the address name with the internal CA; n2 joined with the printed
-command; an impostor with a look-alike certificate was refused by curl's pin,
-the script's CA and the agent's CA with no request sent and the invitation
-unspent (rerun clean on a fourth VM after harness bugs), then n3 joined with
-the same command; `SingleNodeEndpoints` through API, CLI and console. Fixed:
-the console's one-machine notice repeated its message. Logged: RP-336 (not
-Ready for a minute after a restart). All four VMs deleted (no instance, disk
-or address left).
-T021 (`d0efec2`, #641 closed): the docs. `gateway.md`'s HTTPS section,
-`identity.md`, a new "HTTPS" section in `operations.md` (domain and
-certificates, DNS records, rebinding protection, the CA per system,
-recovery over loopback with an API key), `secrets.md`,
-`deployment-profiles.md`, `capability-model.md`, small-3's ports,
-`GETTING-STARTED.md`; RP-303 and RP-308–310 written, RP-170/179 closed,
-RP-175/208 updated (all 45 RPs spec 034 names have a row and an entry).
-**Found and fixed on the way (`4da2406`):** sign-in at `identity.D` sent
-no HSTS (plan decision 7; T012 had left it out). The route adds it over
-https; applied to `serendip-t034` through the provider's live test and
-checked with curl (`testdata/t021-hsts.txt`). The bed's `serendipd` still
-runs T018's build, which puts the old route back at its next re-ensure
-(24 h from its 03:17 start): T022's build carries the fix. Restarting the
-bed's `serendipd` wasn't done in T021: a new session didn't start it, so
-ask first.
-**Next: T022** (`go-reviewer`, `contract-guardian`, `/security-review`
-over the branch; fix or record; `verification.md`; PROGRESS; epic #75's
-body; then ask before merging the PR).
-**Open from T019:** the L480's admin password reached the chat through the
-editor selection (the old install's too, now gone). It was the T019
-Cloudflare token, which the user rolled at Cloudflare (2026-12-26), so it
-only works as the L480's password now (LAN-only sign-in, nothing on the
-install). Changing it needs ThunderID *and* the Secret
-`serendip-identity/serendip-identity-admin` together, and nothing does
-both: hardening backlog S12 (spec 039). Change the L480's password after
-spec 034 closes. The new Cloudflare token is in the user's desktop file;
-nothing in Serendip holds one now.
-**Never point a fresh-store `serendipd` at the bed's cluster**: it records
-the install as set up before spec 033 and starts installing (T016's
-"Done as"; `testdata/t016-bed.sh`'s wizard mode refuses any cluster but
-its own). T015's for T018: the desktop's hosts file maps `t034.test` and
-`identity.t034.test` to 127.0.0.1 (added by the user, 2026-12-25; remove
-it once `serendip-t034` is deleted). Windows' curl needs `--ssl-no-revoke`
-with the internal CA (T015's "Done as", for T016 and T021).
-- **Before running a T009+ `serendipd` on `serendip-t034`:** with the
-  setting at `localhost`, its first pass removes the ACME Issuer
-  `serendip-acme` and T003's `serendip-wildcard` and `serendip-console`
-  (Certificates and Secrets) from `serendip-system`, and tries
-  `serendip-acme-dns` (refused and logged if it lacks the material label).
-  That's by design. Store the HTTPS setting first, or restore the Issuer
-  from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
-  T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#641 (T001–T021) are
-  closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
-  <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
-  paced), one at a time.
+**Spec 034, HTTPS: all 22 tasks done, every criterion PASS** (epic #75,
+branch `spec-034`, tasks #621–#642). **PR #PRNUM is open** (Yasindu007,
+`Closes #75`); **ask the user before merging it** (as `serendipinfra`,
+merge commit). `specs/034-https/verification.md` has every criterion and
+"T022's reviews"; each task's "Done as" is in `tasks.md`.
+- **What it built:** one HTTPS setting at `/` (own domain, sslip.io address
+  name or `localhost`; internal CA, ACME DNS-01 or an upload), the
+  Certificates capability on cert-manager, the HTTPS reconciler, the
+  gateway's 443 with the console passed through to `serendipd`'s own TLS
+  listener, sign-in at `https://identity.D`, the agent channel over TLS
+  (pinned key, joined agents move, then plain HTTP closes), CLI trust by
+  fingerprint, the wizard's page, the certificates in the platform backup.
+  ADR 0034; RP-301 to RP-339.
+- **T022 (2026-12-26):** `go-reviewer` ×3, `contract-guardian`,
+  `/security-review` ×3 with a false-positive check per finding. Fixed:
+  a partial DNS credential change removed the others; stored DNS
+  credentials followed a changed `acmeDNS` host (security); a revert after
+  a failed sign-in switch reported Ready; a silent resolver used up the
+  reconcile; staged setup material held steps back; a restore kept old
+  gateway addresses; the CLI's `--ca-sha256` against a kept root; the CA
+  route's timeout; and more. **Decided (security review, confirmed at
+  7/10): changing the domain and certificates is an Owner's at `/`**
+  (Contributor's NotActions; a Contributor keeps the check; an Owner's
+  assistant keeps MCP's `https_set` and `certificate_import`, criterion
+  16). The domain says where sign-in sends its codes, so a Contributor
+  choosing one they control could reach an Owner's session. Plan decision
+  13 "As built in T022". A person-only rule was tried and dropped
+  (`contract-guardian`: MCP's two tools would only ever answer 403).
+  Recorded: RP-337 (no name constraints on the internal CA; hardening
+  S13), RP-338, RP-339.
+- **After the merge:** delete `serendip-t034` (kind; kubeconfig
+  `D:\t034\state\kubeconfig`; its `serendipd` isn't running), have the user
+  remove the hosts line `127.0.0.1 t034.test identity.t034.test`, then
+  `docker start serendip-t018-control-plane` and start the dev `serendipd`
+  with `scripts/dev-up.ps1` (stopped since 2026-12-26 for the L480's
+  wizard; its store is at migration 0016, a copy in
+  `~\.serendip-t018\before-0016`). Change the L480's admin password (it
+  reached a chat in T019; it needs ThunderID *and* the Secret
+  `serendip-identity/serendip-identity-admin` together, hardening S12, so
+  do both by hand or wait for spec 039). The L480 runs T019's build
+  (`7cb8224`), without T021's HSTS fix or T022's fixes: give it the
+  merged build when convenient.
+- **Next spec: 035, Hardening and console gaps (#76)**, then 039 (pre-GA
+  tightening, epic #643, `docs/hardening-backlog.md`).
+- **`serendip-t034`'s notes, until it's deleted:** never point a
+  fresh-store `serendipd` at it (it would start installing); its last
+  `serendipd` was `D:\t034\serendipd-t018f.exe` (`testdata/t016-bed.sh`
+  starts one with the bed's environment). The HTTPS setting is on
+  (`t034.test`, internal CA `b548fdb4…`), Pebble and BIND run in it, and
+  T017's backup vault `t017-eacbcc` stays in its store.
+- **Task closes** go through `D:\t034\gh\close_task.sh <issue> "<msg>"`;
+  epic bodies through a checked file (`D:\t034\gh\epic75-after.md`), never
+  a pipe.
 - **A policy engine race, found in T014, fixed outside spec 034:** PR #644
-  merged 2026-12-25 by `serendipinfra` (`c0478da`, merge commit; local
-  `main` and the fork synced, branch deleted). `core/policy`'s refresh
-  cleared its stale mark as a reload began, so a decision during that
-  reload read the index from before a change (a revoked grant could
-  allow); now it counts changes and a decision waits for the reload
-  (RP-325, on spec-034). spec-034 doesn't touch `engine.go`, so its PR
-  merges without a conflict there.
-- **Spec 039, the pre-GA tightening** (epic #643, "v1 GA"): planned after
-  035; its list is `docs/hardening-backlog.md`.
-- **`serendip-t034`** (kind, throwaway, host 80/443 → node 30080/30443;
-  kubeconfig `D:\t034\state\kubeconfig`): cert-manager 1.21.2 (T003's
-  test-only args are gone: the platform's Helm upgrade reset them, so
-  T018 makes `t034.test` resolve through CoreDNS instead), BIND in
-  `t034-dns` (zone `t034.test`, TSIG in `D:\t034\t003\tsig.secret`),
-  Pebble in `cert-manager` (its CA in `D:\t034\t007\pebble-ca.pem`, for
-  `SERENDIP_ACME_CA_FILE`), the Issuer `serendip-acme` in
-  `serendip-system` (T003's, re-applied after T007's live test from
-  `D:\t034\t007\acme-issuer-restore.json`). The full
-  platform is installed (setup state `installed`, 2026-12-24) through a `serendipd` built from this branch
-  (`D:\t034\serendipd.exe`, store `D:\t034\state\serendip.db`, listening
-  127.0.0.1:8098; admin password in `D:\t034\state\admin-password.txt`;
-  setup confirmed with default providers, no packages). Since T017 the
-  bed runs T018's final build, `D:\t034\serendipd-t018f.exe` (started
-  2026-12-26 03:17, with `SERENDIP_API_KEYS="$(cat
-  D:/t034/t018/reader.key):t018-reader"` for T018's Reader), as a
-  background task, logging to
-  `D:\t034\state\serendipd.log`. If it isn't running after a `/clear`,
-  start it again with `bash specs/034-https/testdata/t016-bed.sh
-  'D:\t034\serendipd-t0NN.exe'` (the bed's environment, from
-  `D:\t034\state`), or by hand (from `D:\t034\state`) with
-  `SERENDIP_KUBECONFIG`, `SERENDIP_DB_PATH` (as above),
-  `SERENDIP_ADDR=127.0.0.1:8098`, `SERENDIP_OPENBAO_CREDENTIALS_PATH=
-  D:\t034\state\openbao.json`, `SERENDIP_GATEWAY_NODE_PORT=30080`,
-  `SERENDIP_REENSURE_INTERVAL=24h`, `SERENDIP_GATEWAY_SERVICE=NodePort`,
-  `SERENDIP_CONSOLE_BACKEND_ADDR=192.168.65.254` and
-  `SERENDIP_ACME_CA_FILE=D:\t034\t007\pebble-ca.pem` and
-  `SERENDIP_TLS_ADDR=127.0.0.1:8443` (Docker Desktop delivers the gateway's
-  192.168.65.254:8443 there; no firewall prompt, nothing on the LAN).
-  `testdata/t011-live.py` holds the same list (`bed_env`). Build the next
-  task's binary next to it rather than over it.
-  - **The HTTPS setting is on** (`t034.test`, own domain, internal CA)
-    and every step is ready. Sign-in is at `https://identity.t034.test`
-    (ThunderID's chart has that `publicUrl`; helm revision 20), so tokens
-    from `http://identity.localhost:30080` are refused. The gateway serves
-    443 (`https://t034.test` is the console through passthrough), and
-    port 80 redirects.
-  - `serendip-console` was renewed once by hand (T011's renew stage).
-  - T018 changed the bed: Pebble runs with `PEBBLE_AUTHZREUSE=0` (so every
-    renewal does DNS-01; its restart made a new root, so the Pebble CA in
-    `D:\t034\t007\pebble-ca.pem` may be stale: `t018-live.py` fetches it
-    live), cert-manager's ACME account re-registered, T003's hand-made
-    `serendip-acme-dns` removed (the change to ACME writes its own),
-    CoreDNS forwards `t034.test` to BIND (zone serial 2, an `ns` record).
-    In the store: Project `t018` (dev, web, hello, the Deployment
-    `hello-dev`), the role assignment `t018-reader` (Reader at `/`, an API
-    key), the channel `t018-hook` and rule `t018-certificates`. The setting
-    is back on `t034.test` with the internal CA, Ready, no upload.
-    T018's work files are in `D:\t034\t018` (`facts.json`, the CLI's
-    config under `cli\`); the webhook receiver and the relay are stopped.
-  - From T017, the bed's store keeps the backup vault `t017-eacbcc` and
-    its two Secrets: the vault lists the platform backup made into it, so
-    it can't be removed, and its S3 store (Garage) is gone. The platform
-    backup policy is removed, so nothing runs. The bed's internal CA is
-    `b548fdb4…14656387` (SHA-256 of the root).
-  - Scripted sign-in (no browser): `testdata/t012-live.py` signs in
-    through `https://identity.t034.test` (its `tokens` and `console`
-    stages: a token, and the console as a browser), built on the helpers
-    in `t002-spike.py`, `t004-spike.py` and `t010-live.py`. With the
-    setting at `localhost`, port 80 sign-in works again.
-  - The spikes' field ownership (`t034-spike` on the Gateway and its
-    parameters, `kubectl-patch` on the DataPlane's http block) was
-    released in T010 (RP-319).
-  - T010's first pass at `localhost` removed T003's ACME Issuer and
-    certificates, as designed; restore them from
-    `D:\t034\t007\acme-issuer-restore.json` if a test needs them.
-  - cert-manager's controller restarts about hourly here (11 in 10 h):
-    its clockHealth liveness check fails when the Docker Desktop VM's
-    wall clock drifts more than 5 min from its monotonic clock. It's a
-    test-bed artifact; the L480's cert-manager has no such restarts.
-- **`serendip-t034` stays until T022** (the user, 2026-12-26), in case the
-  close's reviews need a live check on kind; delete it after T022, then
-  start `serendip-t018` again and have the user remove the hosts line
-  `127.0.0.1 t034.test identity.t034.test`.
-- **`serendip-t018` is stopped** while `serendip-t034`'s platform runs (the
-  user, 2026-12-24: it was stopped for t034's memory, so it stays stopped
-  until t034 is deleted after T022; it was
-  briefly started after T004 by mistake). The dev `serendipd` (PID 44060)
-  logs errors meanwhile. Afterwards: `docker start
-  serendip-t018-control-plane`; kubectl's default context should stay
-  `kind-serendip-t018`. Its three crash-looping app pods in
-  `dp-openchoreo-co-app-f833c685a-…` fail from before (about 2,640 restarts
-  over 20 days).
-- **Spec 034's H1–H4** in `docs/hardening-backlog.md` are checked during
-  its tasks (H1: the passthrough puts every browser in one sign-in
-  rate-limit bucket; H4: the user's no-mail DNS records at T019).
-- The user bought
-`serendipinfra.com` (Cloudflare); the L480's records will be `lab` and
-`*.lab` to its Tailscale address `100.80.135.53` (plan "Network safety":
-nothing inbound, 2FA, a zone-scoped token, a CAA record). The user makes the
-records and the token at T019, never pasted into a chat. **The records are
-made** (2026-12-26, checked on Cloudflare's and Google's public resolvers):
-`lab` and `*.lab` A to the L480's Tailscale address (DNS only), CAA `0 issue
-"letsencrypt.org"` on the apex, and H4's no-mail records (`v=spf1 -all`,
-`_dmarc` `v=DMARC1; p=reject`, null MX). The token (Zone:DNS:Edit and
-Zone:Zone:Read on `serendipinfra.com` only) is saved in a file on the
-user's desktop (the user enters it through the console at T019; never read
-it into a chat), and two-factor sign-in is on for the Cloudflare account
-(both confirmed by the user, 2026-12-26). The console moves
-to the bare domain (`https://lab.serendipinfra.com/`), passed through to
-`serendipd`; sign-in and apps sit under the wildcard.
+  merged 2026-12-25 (`c0478da`); spec-034 doesn't touch `engine.go`.
 
 **Spec 036 merged** (PR #550, `8aa3ef4`, 2026-12-14, by `serendipinfra`
 with a merge commit; epic #382 and all 16 task issues closed). Specs 031

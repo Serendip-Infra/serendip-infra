@@ -85,28 +85,60 @@ export function fieldNeeded(f: DNSFieldView, settings: Record<string, string>): 
   return f.required === true || (f.with !== undefined && f.with !== "" && (settings[f.with] ?? "").trim() !== "");
 }
 
+/** The draft's DNS settings as the API takes them: the provider's settings that aren't secret, trimmed, the empty ones left out. */
+function settingsOf(d: HTTPSDraft, o: HTTPSFormOptions | undefined): Record<string, string> {
+  const p = o?.dnsProviders.find((x) => x.name === d.provider);
+  const settings: Record<string, string> = {};
+  for (const f of p?.fields ?? []) {
+    if (f.secret) continue;
+    const v = (d.settings[f.name] ?? "").trim();
+    if (v !== "") settings[f.name] = v;
+  }
+  return settings;
+}
+
+/**
+ * keptCredentials are the stored DNS credentials a change keeps ("<set>"
+ * for each): only while the DNS provider and its settings stay as stored.
+ * The server asks for every credential again otherwise, so stored ones
+ * never go to a server a setting newly names.
+ */
+export function keptCredentials(d: HTTPSDraft, o: HTTPSFormOptions | undefined, stored?: HTTPSSpecBody): Record<string, string> {
+  const s = stored?.acme?.dns;
+  if (!s || s.provider !== d.provider) return {};
+  const now = settingsOf(d, o);
+  const was = s.settings ?? {};
+  const same = Object.keys(now).length === Object.keys(was).length && Object.entries(now).every(([k, v]) => was[k] === v);
+  return same ? (s.credentials ?? {}) : {};
+}
+
+/**
+ * credentialsChanged says the provider's settings moved off the stored ones
+ * while stored credentials were there: the form asks for them again.
+ */
+export function credentialsChanged(d: HTTPSDraft, o: HTTPSFormOptions | undefined, stored?: HTTPSSpecBody): boolean {
+  const s = stored?.acme?.dns;
+  return !!s && s.provider === d.provider && Object.keys(s.credentials ?? {}).length > 0 && Object.keys(keptCredentials(d, o, stored)).length === 0;
+}
+
 /**
  * bodyOf is the draft as the API takes it. stored is the setting's spec as
  * GET answered it: a secret field left empty keeps the stored value
- * ("<set>") while the DNS provider stays the same.
+ * ("<set>") while the DNS provider and its settings stay the same.
  */
 export function bodyOf(d: HTTPSDraft, o: HTTPSFormOptions | undefined, stored?: HTTPSSpecBody): HTTPSSpecBody {
   if (d.domainSource === "localhost") return { domainSource: "localhost" };
   const body: HTTPSSpecBody = { domainSource: d.domainSource, domain: domainOf(d), certificateSource: d.certificateSource };
   if (d.certificateSource !== "acme") return body;
   const p = o?.dnsProviders.find((x) => x.name === d.provider);
-  const settings: Record<string, string> = {};
+  const settings = settingsOf(d, o);
   const credentials: Record<string, string> = {};
-  const kept = stored?.acme?.dns.provider === d.provider ? (stored.acme.dns.credentials ?? {}) : {};
+  const kept = keptCredentials(d, o, stored);
   for (const f of p?.fields ?? []) {
-    if (f.secret) {
-      const typed = d.credentials[f.name] ?? "";
-      if (typed !== "") credentials[f.name] = typed;
-      else if (kept[f.name] === secretSet) credentials[f.name] = secretSet;
-    } else {
-      const v = (d.settings[f.name] ?? "").trim();
-      if (v !== "") settings[f.name] = v;
-    }
+    if (!f.secret) continue;
+    const typed = d.credentials[f.name] ?? "";
+    if (typed !== "") credentials[f.name] = typed;
+    else if (kept[f.name] === secretSet) credentials[f.name] = secretSet;
   }
   body.acme = {
     directory: d.directory.trim(),
@@ -158,7 +190,7 @@ export function draftErrors(d: HTTPSDraft, o: HTTPSFormOptions | undefined, opts
     if (d.email.trim() !== "" && !/^[^\s@]+@[^\s@]+$/.test(d.email.trim())) e.email = "An email address, or empty.";
     const p = o?.dnsProviders.find((x) => x.name === d.provider);
     if (!p) e.provider = "Choose the DNS provider that holds the domain's zone.";
-    const kept = opts.stored?.acme?.dns.provider === d.provider ? (opts.stored.acme.dns.credentials ?? {}) : {};
+    const kept = keptCredentials(d, o, opts.stored);
     for (const f of p?.fields ?? []) {
       if (!fieldNeeded(f, d.settings)) continue;
       const given = f.secret ? (d.credentials[f.name] ?? "") !== "" || kept[f.name] === secretSet : (d.settings[f.name] ?? "").trim() !== "";

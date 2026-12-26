@@ -127,6 +127,7 @@ func newOldCluster(t *testing.T) oldCluster {
 		t.Fatal(err)
 	}
 	if _, err := https.SetHTTPSStatus(ctx, resource.HTTPSStatus{ObservedGeneration: set.Generation, Issuer: "https://identity.t034.test",
+		GatewayAddresses: []string{"192.0.2.10"}, GatewayDomain: "t034.test",
 		Status: resource.Status{Conditions: []resource.Condition{{Type: resource.HTTPSReady, Status: resource.ConditionTrue, Reason: "Ready"},
 			{Type: resource.HTTPSCertificatesReady, Status: resource.ConditionTrue, Reason: "Applied"}}}}); err != nil {
 		t.Fatal(err)
@@ -370,6 +371,10 @@ func TestPrepareRestoredStore_DropsTheOldCluster(t *testing.T) {
 		}
 		if len(h.Status.Conditions) != 2 || h.Spec.Domain != "t034.test" || h.Status.Issuer != "https://identity.t034.test" || h.Status.ObservedGeneration != h.Generation {
 			t.Errorf("setting = %+v", h)
+		}
+		// The old machine's addresses aren't this one's (T022's review).
+		if len(h.Status.GatewayAddresses) != 0 || h.Status.GatewayDomain != "" {
+			t.Errorf("gateway addresses %q for %q kept from the old machine", h.Status.GatewayAddresses, h.Status.GatewayDomain)
 		}
 	})
 	t.Run("approvals unchanged", func(t *testing.T) {

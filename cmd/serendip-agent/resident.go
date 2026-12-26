@@ -116,7 +116,7 @@ func runJoin(args []string) error {
 			// Joined before spec 034 (plan decision 9, T014): the install
 			// script, run again, moves the agent to TLS with the CA it was
 			// handed; the credential stays.
-			_, moved, err := moveToTLS(ctx, *stateDir, st, credential, base, ca, "")
+			_, moved, _, err := moveToTLS(ctx, *stateDir, st, credential, base, ca, "", false)
 			switch {
 			case err == nil:
 				fmt.Printf("join: this machine joined already, as %s (Node %s); its agent now reaches %s over TLS, trusting the CA the install script handed over\n",

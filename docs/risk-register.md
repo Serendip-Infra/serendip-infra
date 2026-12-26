@@ -357,6 +357,9 @@ purpose), **Closed** (fixed).
 | RP-334 | The suggested records prefer any address that isn't public, even one no other machine reaches | Usability | Accepted | Spec 034 T019, 2026-12-26 |
 | RP-335 | HTTPS on costs about 11.6 MiB of idle memory on the L480 | Performance | Accepted | Spec 034 T019, 2026-12-26 |
 | RP-336 | Right after a restart, the HTTPS setting reads not Ready for about a minute | Honesty, noise | Accepted | Spec 034 T020, 2026-12-26 |
+| RP-337 | The internal CA has no name constraints: an Owner's domain choice is what clients trusting it trust | Security | Accepted | Spec 034 T022, 2026-12-26 |
+| RP-338 | A join code an old agent sends over plain HTTP is refused unread, so it stays redeemable | Security | Accepted | Spec 034 T022, 2026-12-26 |
+| RP-339 | Replacing the internal CA isn't handled: the agent channel hands out the old CA until its own certificate is reissued | Correctness | Watch | Spec 034 T022, 2026-12-26 |
 
 ---
 
@@ -7445,6 +7448,14 @@ The text below is the T013 record.
   show `"<set>"` (T008).
 - **Revisit:** with RP-208, if Secrets in `serendip-system` move behind the
   Secrets capability (OpenBao) or the cluster's encryption changes.
+- **T022's security review (2026-12-26):** a change could keep the stored
+  DNS credentials while changing the provider's settings, and `acmeDNS`'s
+  `host` (Akamai's `serviceConsumerDomain`, partly) says where cert-manager
+  sends them: someone allowed to change the setting, but not to read
+  Secrets, could have them sent to a server they run. Fixed: stored
+  credentials are kept only while the provider and its settings stay the
+  same, and a change of either needs every credential again
+  (`HTTPSSettings.Prepare`); writing the setting is now an Owner's, too.
 
 ## RP-302 — The Certificates provider depends on the cert-manager that the application platform installs
 
@@ -7720,6 +7731,12 @@ The text below is the T013 record.
 - **Revisit:** if a role below Contributor ever gets the check, or if
   directories should be limited to a list an Owner keeps. Private (RFC 1918)
   addresses stay allowed: a LAN CA's ACME server is a real use.
+- **T022 (2026-12-26):** changing the setting became an Owner's, but the
+  check stays a Contributor's, so "the callers already change the
+  platform's TLS" no longer holds for a Contributor. The acceptance stands
+  on the rest: a Contributor at `/` already runs apps that make any
+  request from inside the cluster, and the fetch's bounds above keep the
+  answer to "a directory or not".
 
 ## RP-313 — The check looks CAA records up on Linux only
 
@@ -7963,6 +7980,17 @@ The text below is the T013 record.
   puts them back.
 - **Revisit:** if ThunderID offers a role limited to editing applications,
   sign in with that instead of the administrator.
+- **T022's reviews (2026-12-26):** a switch that failed after registering
+  its URIs left them registered even without a restart, and a switch back
+  to the issuer still current reported Ready at once though the chart had
+  moved. Fixed: a failed switch's URIs go to the leftovers a tidy removes
+  (less what's needed then), and until a switch has applied, asking for
+  the current issuer again runs a switch back. A restart still loses
+  pending removals, as above. Every edit of the clients is now one at a
+  time (`AddRedirects` included), and a failed switch back to the
+  install's issuer no longer queues the install's own `<issuer>/console`
+  for removal. Who may choose the domain these URIs follow is an Owner's
+  since T022 (`authorization.md`).
 
 ## RP-324 — Moving sign-in restarts ThunderID, which fails a platform backup copying then
 
@@ -8256,3 +8284,59 @@ The text below is the T013 record.
 - **Revisit:** with RP-036: if people take the flicker for an outage, keep
   the last observed steps with a "not re-checked since the restart" note
   instead of going not Ready.
+
+## RP-337 — The internal CA has no name constraints: an Owner's domain choice is what clients trusting it trust
+
+- **Kind:** security. **Status:** Accepted, 2026-12-26 (spec 034 T022's
+  security review).
+- **What:** the internal CA (RP-208) signs whatever domain the HTTPS
+  setting names, and its root carries no name constraints. Spec 034's
+  console steps ask people to add that root to their machines' and phones'
+  trust stores, so a setting naming someone else's domain (`bank.example`,
+  internal CA) gets a certificate those clients accept for it. With control
+  of their DNS, whoever chose it could stand in for that site to them.
+- **What holds it:** since T022, choosing the domain is an Owner's at `/`
+  (`authorization.md`, "HTTPS and certificates"), or their assistant's
+  through MCP, audited as the assistant with the Owner as sponsor; a
+  Contributor can't. The change is audited and moves the console, so it's
+  seen. Reading the CA's key (RP-208) was already enough to sign any name.
+- **Why not constrained now:** a name constraint ties the root to one
+  domain, so a change of domain (decision 12 supports it, and the address
+  name can change with the LAN address) would need a new root, which every
+  browser, CLI and agent must trust again.
+- **Revisit:** before v1 GA (hardening backlog): a root constrained to the
+  install's domains, re-made only when the domain leaves them; or a
+  constrained intermediate per domain under an unconstrained offline root.
+
+## RP-338 — A join code an old agent sends over plain HTTP is refused unread, so it stays redeemable
+
+- **Kind:** security. **Status:** Accepted, 2026-12-26 (spec 034 T022's
+  security review, below its reporting bar).
+- **What:** since T013 plain HTTP serves only node routes with a node
+  token; `POST /agent/join` over plain HTTP is a 403 read unseen, so the
+  invitation's code isn't spent. If a person runs a pre-034 agent binary by
+  hand with a new code, it crosses the LAN in the clear, and someone
+  watching could redeem it over TLS within the invitation's life. The join
+  would still wait for a person's approval, showing the new machine.
+- **Why accepted:** it takes an old binary run by hand against the printed
+  command's advice, a passive listener on the path and an approval given
+  for a machine that isn't the one that failed. Before spec 034 every code
+  crossed in the clear (RP-170). Spending the code would mean reading a
+  body over plain HTTP, which `plainServed` exists to avoid.
+- **Revisit:** if invitations are used from scripts that may carry an old
+  agent: spend a code seen over plain HTTP (its hash only), or shorten an
+  invitation's life.
+
+## RP-339 — Replacing the internal CA isn't handled: the agent channel hands out the old CA until its own certificate is reissued
+
+- **Kind:** correctness. **Status:** Watch, 2026-12-26 (spec 034 T022's
+  review).
+- **What:** the agent channel re-reads the internal CA only when its own
+  certificate's Secret changes (`cmd/serendipd/agenttls.go`). If the CA's
+  Secret were replaced without the leaf being reissued, install scripts and
+  moving agents would keep getting the old CA until the leaf changes. Both
+  stay consistent with each other meanwhile, so nothing breaks.
+- **Why watch:** nothing replaces the CA today (RP-208: `rotationPolicy:
+  Never`, 10 years); a restore keeps it byte for byte (T017).
+- **Revisit:** with whichever spec adds CA rotation (RP-208, RP-337): watch
+  the CA's Secret too, and reissue every leaf it signed.
