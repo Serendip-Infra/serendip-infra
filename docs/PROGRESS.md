@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-26 (spec 034: T001–T020 done, every criterion PASS; next T021, docs)
+Last updated: 2026-12-26 (spec 034: T001–T021 done, every criterion PASS; next T022, the close)
 
 ## Current phase
 
@@ -139,10 +139,24 @@ the same command; `SingleNodeEndpoints` through API, CLI and console. Fixed:
 the console's one-machine notice repeated its message. Logged: RP-336 (not
 Ready for a minute after a restart). All four VMs deleted (no instance, disk
 or address left).
-**Next: T021** (docs: `gateway.md`, `identity.md`, `operations.md`,
-`secrets.md`, `deployment-profiles.md`, `capability-model.md`; the plan's RP
-entries; RP-170/179 closed, RP-175/208/294 updated), then T022 (reviews,
-close).
+T021 (`d0efec2`, #641 closed): the docs. `gateway.md`'s HTTPS section,
+`identity.md`, a new "HTTPS" section in `operations.md` (domain and
+certificates, DNS records, rebinding protection, the CA per system,
+recovery over loopback with an API key), `secrets.md`,
+`deployment-profiles.md`, `capability-model.md`, small-3's ports,
+`GETTING-STARTED.md`; RP-303 and RP-308–310 written, RP-170/179 closed,
+RP-175/208 updated (all 45 RPs spec 034 names have a row and an entry).
+**Found and fixed on the way (`4da2406`):** sign-in at `identity.D` sent
+no HSTS (plan decision 7; T012 had left it out). The route adds it over
+https; applied to `serendip-t034` through the provider's live test and
+checked with curl (`testdata/t021-hsts.txt`). The bed's `serendipd` still
+runs T018's build, which puts the old route back at its next re-ensure
+(24 h from its 03:17 start): T022's build carries the fix. Restarting the
+bed's `serendipd` wasn't done in T021: a new session didn't start it, so
+ask first.
+**Next: T022** (`go-reviewer`, `contract-guardian`, `/security-review`
+over the branch; fix or record; `verification.md`; PROGRESS; epic #75's
+body; then ask before merging the PR).
 **Open from T019:** the L480's admin password reached the chat through the
 editor selection (the old install's too, now gone). It was the T019
 Cloudflare token, which the user rolled at Cloudflare (2026-12-26), so it
@@ -167,7 +181,7 @@ with the internal CA (T015's "Done as", for T016 and T021).
   That's by design. Store the HTTPS setting first, or restore the Issuer
   from `D:\t034\t007\acme-issuer-restore.json` if a test needs T003's.
   T001's spike objects are in `kgateway-system`, untouched.
-- **Task issues** #621–#642 are linked to #75; #621–#640 (T001–T020) are
+- **Task issues** #621–#642 are linked to #75; #621–#641 (T001–T021) are
   closed and ticked. Close each next task with `D:\t034\gh\close_task.sh
   <issue> "Done in <sha> on spec-034."` (closes, then ticks epic #75;
   paced), one at a time.
