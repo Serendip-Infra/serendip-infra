@@ -30,6 +30,14 @@ type GatewayTLS struct {
 	// Console is where connections for D are passed through to, unopened:
 	// the console's own TLS listener, which holds D's key.
 	Console ConsoleBackend
+	// Addresses are the primary Node's addresses that D's records name
+	// (RecordAddresses), as IP address strings, sorted. The gateway takes
+	// connections for 80 and 443 on each of them itself, whatever the
+	// cluster's load balancer does: a load balancer that relies on host
+	// ports the pod network doesn't serve reaches the Node's own cluster
+	// address only, so a record naming another of its addresses (a VPN's)
+	// reached nothing (spec 034 T019, RP-332). Empty adds none.
+	Addresses []string
 }
 
 // On says whether g turns HTTPS on.

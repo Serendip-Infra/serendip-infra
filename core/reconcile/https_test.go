@@ -112,7 +112,11 @@ func (f *fakeStep) EnsureConsoleTLS(_ context.Context, domain string, ref reconc
 }
 
 func (f *fakeStep) EnsureHTTPS(_ context.Context, tls reconcile.GatewayTLS) (bool, string, string, error) {
-	return f.answer(fmt.Sprintf("%s|%s|%s:%d", tls.Domain, tls.Wildcard.Name, tls.Console.Address, tls.Console.Port))
+	arg := fmt.Sprintf("%s|%s|%s:%d", tls.Domain, tls.Wildcard.Name, tls.Console.Address, tls.Console.Port)
+	if len(tls.Addresses) > 0 {
+		arg += "|" + strings.Join(tls.Addresses, ",")
+	}
+	return f.answer(arg)
 }
 
 func (f *fakeStep) EnsureAppsHTTPS(_ context.Context, domain string) (bool, string, string, error) {

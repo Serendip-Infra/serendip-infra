@@ -395,10 +395,12 @@ func TestEnsureHTTPS_GrantFollowsTheKeyPair(t *testing.T) {
 // A shape that can't be applied is refused before anything is applied.
 func TestEnsureHTTPS_Invalid(t *testing.T) {
 	for name, change := range map[string]func(*reconcile.GatewayTLS){
-		"no key pair":   func(tls *reconcile.GatewayTLS) { tls.Wildcard.Name = "" },
-		"a name":        func(tls *reconcile.GatewayTLS) { tls.Console.Address = "host.docker.internal" },
-		"no port":       func(tls *reconcile.GatewayTLS) { tls.Console.Port = 0 },
-		"too high port": func(tls *reconcile.GatewayTLS) { tls.Console.Port = 70000 },
+		"no key pair":                func(tls *reconcile.GatewayTLS) { tls.Wildcard.Name = "" },
+		"a name":                     func(tls *reconcile.GatewayTLS) { tls.Console.Address = "host.docker.internal" },
+		"no port":                    func(tls *reconcile.GatewayTLS) { tls.Console.Port = 0 },
+		"too high port":              func(tls *reconcile.GatewayTLS) { tls.Console.Port = 70000 },
+		"a loopback gateway address": func(tls *reconcile.GatewayTLS) { tls.Addresses = []string{"127.0.0.1"} },
+		"a name for an address":      func(tls *reconcile.GatewayTLS) { tls.Addresses = []string{"lab.example.test"} },
 	} {
 		api, _, p := httpsProvider(t)
 		tls := onTLS()
@@ -549,4 +551,58 @@ func TestEnsureHTTPS_WaitsForTheLoadBalancer(t *testing.T) {
 	delete(api.objects, servicesPath+"/"+GatewayName)
 	p.WithHTTPSExposure(HTTPSExposure{ServiceType: ServiceNodePort})
 	mustHTTPS(t, p, onTLS())
+}
+
+// The addresses D's records name become the Service's external IPs through
+// kgateway's Service overlay (T019): not ready until kgateway has carried
+// them onto the Service, exactly; HTTPS off takes the overlay away.
+func TestEnsureHTTPS_ExternalAddresses(t *testing.T) {
+	api, _, p := httpsProvider(t)
+	svc := servicesPath + "/" + GatewayName
+	tls := onTLS()
+	tls.Addresses = []string{"100.64.0.53", "192.168.1.22"}
+	ready, reason, message, err := p.EnsureHTTPS(context.Background(), tls)
+	if err != nil || ready || reason != ReasonNotProgrammed || !strings.Contains(message, "doesn't take connections on 100.64.0.53, 192.168.1.22 yet") {
+		t.Fatalf("before kgateway carried them: = (%v, %q, %q, %v)", ready, reason, message, err)
+	}
+	if got := string(api.objects[parametersPath+"/"+GatewayName].Spec); got !=
+		`{"kube":{"service":{"type":"LoadBalancer","ports":[{"port":80,"nodePort":30080},{"port":443,"nodePort":30443}]},`+
+			`"serviceOverlay":{"spec":{"externalIPs":["100.64.0.53","192.168.1.22"]}}}}` {
+		t.Errorf("parameters = %s", got)
+	}
+	// kgateway merges the overlay into its Service (in its own order).
+	o := api.objects[svc]
+	o.Spec = json.RawMessage(`{"type":"LoadBalancer","externalIPs":["192.168.1.22","100.64.0.53"]}`)
+	api.objects[svc] = o
+	mustHTTPS(t, p, tls)
+
+	// The records name one address now: the other must go from the Service too.
+	tls.Addresses = []string{"100.64.0.53"}
+	ready, _, message, _ = p.EnsureHTTPS(context.Background(), tls)
+	if ready || !strings.Contains(message, "doesn't take connections on 100.64.0.53 yet") {
+		t.Errorf("one address fewer, Service not yet changed: ready %v, %q", ready, message)
+	}
+	// No address at all (the records name none of the Node's): the overlay
+	// goes, and the Service must lose its external IPs.
+	tls.Addresses = nil
+	ready, _, message, _ = p.EnsureHTTPS(context.Background(), tls)
+	if ready || !strings.Contains(message, "still takes connections on 100.64.0.53, 192.168.1.22") {
+		t.Errorf("no addresses, Service not yet changed: ready %v, %q", ready, message)
+	}
+	if strings.Contains(string(api.objects[parametersPath+"/"+GatewayName].Spec), "serviceOverlay") {
+		t.Errorf("parameters kept the overlay: %s", api.objects[parametersPath+"/"+GatewayName].Spec)
+	}
+	// HTTPS off: the shape from before HTTPS, with no overlay, and not
+	// ready while the Service still has the external IPs.
+	ready, _, message, _ = p.EnsureHTTPS(context.Background(), reconcile.GatewayTLS{})
+	if ready || !strings.Contains(message, "still takes connections on 100.64.0.53, 192.168.1.22") {
+		t.Errorf("HTTPS off, Service not yet changed: ready %v, %q", ready, message)
+	}
+	o = api.objects[svc]
+	o.Spec = json.RawMessage(`{"type":"NodePort"}`)
+	api.objects[svc] = o
+	mustHTTPS(t, p, reconcile.GatewayTLS{})
+	if got := string(api.objects[parametersPath+"/"+GatewayName].Spec); got != `{"kube":{"service":{"type":"NodePort","ports":[{"port":80,"nodePort":30080}]}}}` {
+		t.Errorf("parameters with HTTPS off = %s", got)
+	}
 }

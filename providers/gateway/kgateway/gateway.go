@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
@@ -125,7 +126,24 @@ type parametersSpec struct {
 			Type  string        `json:"type"`
 			Ports []servicePort `json:"ports"`
 		} `json:"service"`
+		// ServiceOverlay is merged into the Service kgateway makes
+		// (strategic merge): with HTTPS on, the addresses the gateway
+		// takes connections on itself (GatewayTLS.Addresses).
+		ServiceOverlay *serviceOverlay `json:"serviceOverlay,omitempty"`
 	} `json:"kube"`
+}
+
+// serviceOverlay sets the Service's external IPs: kube-proxy (or the pod
+// network's replacement for it) sends connections to each, on the
+// Service's ports, to the gateway's proxy, whatever the cluster's load
+// balancer does. On K3s with Cilium and no kube-proxy replacement,
+// ServiceLB's host ports don't work, so only the Node's InternalIP (the
+// LoadBalancer's address) was reached (spec 034 T019). Deprecated in
+// Kubernetes 1.36 (KEP-5707; RP-332).
+type serviceOverlay struct {
+	Spec struct {
+		ExternalIPs []string `json:"externalIPs"`
+	} `json:"spec"`
 }
 
 type parametersRef struct {
@@ -192,6 +210,10 @@ func (p *Provider) desiredParameters(tls reconcile.GatewayTLS) parametersSpec {
 	if tls.On() {
 		s.Kube.Service.Type = p.exposure.ServiceType
 		s.Kube.Service.Ports = append(s.Kube.Service.Ports, servicePort{Port: tlsPort, NodePort: p.exposure.TLSNodePort})
+		if len(tls.Addresses) > 0 {
+			s.Kube.ServiceOverlay = &serviceOverlay{}
+			s.Kube.ServiceOverlay.Spec.ExternalIPs = slices.Clone(tls.Addresses)
+		}
 	}
 	return s
 }

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/core/graph"
@@ -107,18 +108,19 @@ func plainListenerLoopback(addr string) func() error {
 func registerHTTPS(engine *reconcile.Engine, db *sql.DB, settings *reconcile.HTTPSSettings, kube *kubeWiring,
 	nodes store.Store[resource.NodeSpec, resource.NodeStatus], console reconcile.ConsoleTLS, agentChannel string) {
 	r := reconcile.NewHTTPSReconciler(reconcile.HTTPSReconcilerOptions{
-		Store:          sqlite.NewHTTPS(db),
-		Settings:       settings,
-		Certificates:   kube.certificates,
-		Material:       kube.certificates,
-		Console:        console,
-		Gateway:        kube.gatewayHTTPS,
-		ConsoleBackend: kube.consoleBackend,
-		Apps:           kube.apps,
-		Identity:       kube.identityHTTPS,
-		AgentChannel:   agentChannel,
-		Nodes:          joinedNodes(nodes),
-		Reensure:       kube.plan.reensureEvery,
+		Store:            sqlite.NewHTTPS(db),
+		Settings:         settings,
+		Certificates:     kube.certificates,
+		Material:         kube.certificates,
+		Console:          console,
+		Gateway:          kube.gatewayHTTPS,
+		ConsoleBackend:   kube.consoleBackend,
+		GatewayAddresses: kube.gatewayAddresses,
+		Apps:             kube.apps,
+		Identity:         kube.identityHTTPS,
+		AgentChannel:     agentChannel,
+		Nodes:            joinedNodes(nodes),
+		Reensure:         kube.plan.reensureEvery,
 	})
 	engine.Register(resource.KindHTTPS, r, func(context.Context) ([]graph.ResourceRef, error) {
 		return []graph.ResourceRef{reconcile.HTTPSRef}, nil
@@ -241,6 +243,33 @@ func consoleBackend(nodes func(context.Context) ([]reconcile.ClusterNode, error)
 		return reconcile.ConsoleBackend{}, errors.New("no cluster Node has one of this machine's addresses (serendipd runs outside the cluster, as on kind): " +
 			"set SERENDIP_CONSOLE_BACKEND_ADDR to the address the cluster reaches this machine at")
 	}, nil
+}
+
+// gatewayAddresses answers which of this machine's addresses domain's
+// records name (reconcile.RecordAddresses), for the gateway's Service
+// (spec 034 T019): serendipd runs on the primary Node, so they're the
+// Node's. Nil when serendipd runs outside the cluster (override, which is
+// SERENDIP_CONSOLE_BACKEND_ADDR, is set: kind's node is a container, so
+// this machine's addresses aren't its).
+func gatewayAddresses(override string, local func() ([]netip.Addr, error),
+	lookup func(context.Context, string) ([]netip.Addr, error)) func(context.Context, string) ([]string, error) {
+	if override != "" {
+		return nil
+	}
+	return func(ctx context.Context, domain string) ([]string, error) {
+		mine, err := local()
+		if err != nil {
+			return nil, fmt.Errorf("read this machine's addresses: %w", err)
+		}
+		ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		return reconcile.RecordAddresses(ctx, lookup, mine, domain)
+	}
+}
+
+// systemLookup resolves host through this machine's resolver.
+func systemLookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
 // localAddresses are this machine's interfaces' addresses.

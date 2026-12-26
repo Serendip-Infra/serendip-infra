@@ -32,3 +32,6 @@ func SetServingWait(d time.Duration) func() {
 	servingWait = d
 	return func() { servingWait = old }
 }
+
+// LookupTroubleForTest is lookupTrouble.
+var LookupTroubleForTest = lookupTrouble

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"slices"
+	"strings"
 
 	"github.com/serendip-infra/serendip-infra/core/reconcile"
 	"github.com/serendip-infra/serendip-infra/providers/kubernetes"
@@ -126,6 +128,11 @@ func invalidHTTPS(tls reconcile.GatewayTLS) string {
 	}
 	if _, err := netip.ParseAddr(tls.Console.Address); err != nil {
 		return fmt.Sprintf("the console's address %q isn't an IP address", tls.Console.Address)
+	}
+	for _, a := range tls.Addresses {
+		if ip, err := netip.ParseAddr(a); err != nil || ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+			return fmt.Sprintf("the gateway's address %q isn't one it can take connections on", a)
+		}
 	}
 	return ""
 }
@@ -457,6 +464,10 @@ func (p *Provider) httpsReady(ctx context.Context, tls reconcile.GatewayTLS) (bo
 		}
 	}
 	if !tls.On() {
+		// What HTTPS added to the Service must be gone too.
+		if ok, msg, err := p.externalAddresses(ctx, nil); err != nil || !ok {
+			return false, ReasonNotProgrammed, msg, err
+		}
 		return true, "", "", nil
 	}
 	if p.exposure.ServiceType == ServiceLoadBalancer {
@@ -466,6 +477,9 @@ func (p *Provider) httpsReady(ctx context.Context, tls reconcile.GatewayTLS) (bo
 		if ok, msg, err := p.loadBalanced(ctx); err != nil || !ok {
 			return false, ReasonAddressNotAssigned, msg, err
 		}
+	}
+	if ok, msg, err := p.externalAddresses(ctx, tls.Addresses); err != nil || !ok {
+		return false, ReasonNotProgrammed, msg, err
 	}
 	for _, r := range []struct{ path, what, section string }{
 		{tlsRoutesPath + "/" + consoleName, "the console's route", consoleListener},
@@ -504,6 +518,34 @@ func (p *Provider) loadBalanced(ctx context.Context) (bool, string, error) {
 		return false, "the gateway's Service isn't a LoadBalancer yet", nil
 	case len(st.LoadBalancer.Ingress) == 0:
 		return false, "the gateway's LoadBalancer Service has no address yet: the cluster's load balancer gives it one (on K3s, ServiceLB); a cluster without one exposes the gateway on node ports instead", nil
+	}
+	return true, "", nil
+}
+
+// externalAddresses reads whether kgateway has carried the addresses
+// (GatewayTLS.Addresses) onto the gateway's Service as its external IPs,
+// exactly: an address that's no longer named must be gone too.
+func (p *Provider) externalAddresses(ctx context.Context, want []string) (bool, string, error) {
+	svc, err := p.client.Get(ctx, servicesPath+"/"+GatewayName)
+	if errors.Is(err, kubernetes.ErrNotFound) {
+		if len(want) == 0 {
+			return true, "", nil
+		}
+		return false, "the gateway's Service isn't there yet", nil
+	}
+	if err != nil {
+		return false, "", fmt.Errorf("kgateway: get Service %s: %w", GatewayName, err)
+	}
+	var spec struct {
+		ExternalIPs []string `json:"externalIPs"`
+	}
+	_ = json.Unmarshal(svc.Spec, &spec)
+	got := slices.Sorted(slices.Values(spec.ExternalIPs))
+	if !slices.Equal(got, slices.Sorted(slices.Values(want))) {
+		if len(want) == 0 {
+			return false, fmt.Sprintf("the gateway's Service still takes connections on %s", strings.Join(got, ", ")), nil
+		}
+		return false, fmt.Sprintf("the gateway's Service doesn't take connections on %s yet", strings.Join(want, ", ")), nil
 	}
 	return true, "", nil
 }

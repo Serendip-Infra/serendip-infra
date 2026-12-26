@@ -122,7 +122,11 @@ type kubeWiring struct {
 	// listener, and apps is the application platform's part of HTTPS
 	// (spec 034 T010).
 	consoleBackend func(context.Context) (reconcile.ConsoleBackend, error)
-	apps           reconcile.ApplicationHTTPS
+	// gatewayAddresses are this machine's addresses D's records name, for
+	// the gateway's Service (spec 034 T019); nil when serendipd runs
+	// outside the cluster (SERENDIP_CONSOLE_BACKEND_ADDR set, as on kind).
+	gatewayAddresses func(context.Context, string) ([]string, error)
+	apps             reconcile.ApplicationHTTPS
 	// keyPairs reads a key pair from its Secret, for the console's TLS
 	// listener (spec 034 T011).
 	keyPairs func(context.Context, reconcile.SecretRef) (keyPairSecret, error)
@@ -260,6 +264,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 	if err != nil {
 		return nil, err
 	}
+	gwAddresses := gatewayAddresses(os.Getenv("SERENDIP_CONSOLE_BACKEND_ADDR"), localAddresses, systemLookup)
 	gateway := kgateway.NewProvider(client, envOr("SERENDIP_GATEWAY_HOST", "localhost"), nodePort, openchoreo.GatewayProxyLabels()).
 		WithHTTPSExposure(exposure)
 	// The one DataPlane: the foundations apply it, and the HTTPS
@@ -618,7 +623,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		capTracing:           tracingHandle(registry, tracing, obsplane.NewTracing(client)),
 		capReplicatedStorage: packageHandle[claimMaker](registry, capReplicatedStorage, "longhorn", &storage.replicated, replicatedClaims),
 	})
-	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
+	return &kubeWiring{client: client, deployments: deployments, platform: platform, volumes: volumeReconciler, secretReconciler: secretReconciler, secrets: secrets, secretEnvChanged: enqueueComponentDeployments(workloads, engine.Enqueue), cleaners: cleaners, packages: packages, builds: builds, observability: observability, runtime: runtime, schemas: schemas, platformView: platformView, authn: authn, login: login, tlsLogin: tlsLogin, directory: directory, identityHTTPS: identityHTTPS, plan: plan, adminSubject: thunderid.AdminSubject, firstAdmin: identityDeployer, certificates: certificates, gatewayHTTPS: gatewayHTTPS, consoleBackend: findConsole, gatewayAddresses: gwAddresses, keyPairs: kubeKeyPairs(client), apps: dataPlane, issuer: issuer,
 		clusterRanges: network.clusterRanges(client.ClusterRanges), network: network, tracing: tracing,
 		hardware: hardware, models: chatModels(client), costs: wireCostCollector(db, client, observability, rollupAfter), compute: compute, copies: replicatedClaims}, nil
 }

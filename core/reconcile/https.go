@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -170,6 +171,12 @@ type HTTPSReconcilerOptions struct {
 	// an error or an answer without an address and port is unknown, and
 	// the error's text is the condition's message.
 	ConsoleBackend func(context.Context) (ConsoleBackend, error)
+	// GatewayAddresses answers the primary Node's addresses that domain's
+	// records name (RecordAddresses), for GatewayTLS.Addresses; asked on
+	// each pass that applies with HTTPS on, so a record moved to another
+	// of the Node's addresses is followed at the next re-ensure. A failed
+	// answer keeps the last one for the same domain. Nil adds none.
+	GatewayAddresses func(ctx context.Context, domain string) ([]string, error)
 	// AgentChannel is the agent channel's address (an IP address, or a
 	// name), whose certificate comes from the internal CA whatever the
 	// setting (plan decision 9); "" issues none.
@@ -204,6 +211,13 @@ type HTTPSReconciler struct {
 	// this process, or the stored one: newer than the stored status's
 	// when that status's write failed after a switch.
 	issuer string
+	// addrs is GatewayAddresses' last answer, for addrsDomain, or the
+	// stored status's (addrsSeeded); addrsErr its last failure's text,
+	// logged when it changes and shown in the gateway's condition.
+	addrs       []string
+	addrsDomain string
+	addrsErr    string
+	addrsSeeded bool
 }
 
 // httpsApplied is what the last applying pass did, in this process.
@@ -349,6 +363,9 @@ func (r *HTTPSReconciler) Reconcile(ctx context.Context, _ graph.ResourceRef) er
 	if r.issuer == "" {
 		r.issuer = s.Status.Issuer
 	}
+	if !r.addrsSeeded {
+		r.addrs, r.addrsDomain, r.addrsSeeded = s.Status.GatewayAddresses, s.Status.GatewayDomain, true
+	}
 	apply := wrote || stagedErr != nil || r.due(s, now)
 	var steps map[string]stepResult
 	var certs []resource.CertificateStatus
@@ -388,7 +405,8 @@ func (r *HTTPSReconciler) Reconcile(ctx context.Context, _ graph.ResourceRef) er
 	// A change stored during this pass has a newer generation: this
 	// status is about the older one (ObservedGeneration says so), and
 	// the change's own wake-up runs the next pass.
-	st := resource.HTTPSStatus{ObservedGeneration: s.Generation, Certificates: certs, Issuer: r.issuer}
+	st := resource.HTTPSStatus{ObservedGeneration: s.Generation, Certificates: certs, Issuer: r.issuer,
+		GatewayAddresses: r.addrs, GatewayDomain: r.addrsDomain}
 	st.Conditions = r.conditions(ctx, s, steps, now)
 	same, err := sameHTTPSStatus(st, s.Status)
 	if err != nil {
@@ -632,13 +650,79 @@ func (r *HTTPSReconciler) gateway(ctx context.Context, s resource.HTTPSSetting) 
 		if why != "" {
 			return stepFalse(ReasonHTTPSConsoleBackendUnknown, "where the gateway reaches the console's TLS listener isn't known: "+why)
 		}
-		tls = GatewayTLS{Domain: s.Spec.Domain, Wildcard: r.keyPair(s, resource.CertificateWildcard), Console: backend}
+		tls = GatewayTLS{Domain: s.Spec.Domain, Wildcard: r.keyPair(s, resource.CertificateWildcard), Console: backend,
+			Addresses: r.gatewayAddresses(ctx, s.Spec.Domain)}
+	} else {
+		r.addrs, r.addrsDomain, r.addrsErr = nil, "", ""
 	}
 	if r.o.Gateway == nil {
 		return stepError("gateway", ErrProviderNotReady)
 	}
 	ready, reason, message, err := r.o.Gateway.EnsureHTTPS(ctx, tls)
-	return stepAnswer("gateway", ready, reason, message, err, on, "the gateway serves https on 443 and redirects 80")
+	return stepAnswer("gateway", ready, reason, message, err, on, "the gateway serves https on 443 and redirects 80"+r.addressesNote(s.Spec.Domain))
+}
+
+// lookupTrouble is a failed look's text for the gateway's condition:
+// stable across retries of the same trouble (a resolver's timeout names a
+// new source port each time, which would rewrite the status and its audit
+// on every pass), so a resolver error says only which name and what kind
+// of failure.
+func lookupTrouble(err error) string {
+	var d *net.DNSError
+	if !errors.As(err, &d) {
+		return err.Error()
+	}
+	switch {
+	case d.IsNotFound:
+		return d.Name + " doesn't resolve"
+	case d.IsTimeout:
+		return "looking " + d.Name + " up timed out"
+	}
+	return "looking " + d.Name + " up failed"
+}
+
+// addressesNote says, for the gateway's condition, which addresses it
+// takes connections on itself, or why none: so a record that moved, and a
+// look that keeps failing, show in the status (and its audit) and not
+// only in the log.
+func (r *HTTPSReconciler) addressesNote(domain string) string {
+	if r.o.GatewayAddresses == nil {
+		return ""
+	}
+	kept := "none"
+	if len(r.addrs) > 0 {
+		kept = strings.Join(r.addrs, ", ")
+	}
+	switch {
+	case r.addrsErr != "":
+		return fmt.Sprintf("; the addresses %s's records name couldn't be read (%s), so it keeps %s", domain, r.addrsErr, kept)
+	case len(r.addrs) == 0:
+		return fmt.Sprintf("; %s's records name none of this machine's addresses, so it's reached at its load balancer's addresses only", domain)
+	}
+	return "; it takes connections on " + kept + " itself"
+}
+
+// gatewayAddresses asks which of the primary Node's addresses domain's
+// records name. A failed answer keeps the last one for the same domain (a
+// resolver's hiccup mustn't take the addresses off the gateway), logged
+// when its text changes; for another domain it's none.
+func (r *HTTPSReconciler) gatewayAddresses(ctx context.Context, domain string) []string {
+	if r.o.GatewayAddresses == nil {
+		return nil
+	}
+	got, err := r.o.GatewayAddresses(ctx, domain)
+	if err != nil {
+		if r.addrsDomain != domain {
+			r.addrs, r.addrsDomain = nil, domain
+		}
+		if msg := lookupTrouble(err); msg != r.addrsErr {
+			r.addrsErr = msg
+			log.Printf("serendipd: https: the addresses %s's records name: %v (the gateway keeps %v)", domain, err, r.addrs)
+		}
+		return r.addrs
+	}
+	r.addrs, r.addrsDomain, r.addrsErr = got, domain, ""
+	return got
 }
 
 // consoleBackend asks where the console's TLS listener is; why is set

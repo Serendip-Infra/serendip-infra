@@ -194,6 +194,13 @@ type HTTPSStatus struct {
 	// to sign in to the identity provider under the old issuer (plan
 	// decision 10).
 	Issuer string `json:"issuer,omitempty"`
+	// GatewayAddresses are the addresses the gateway takes connections on
+	// itself: the primary Node's that GatewayDomain's records name, as
+	// the gateway step last found them (spec 034 T019). Kept across a
+	// restart, so a failed look then doesn't take them off the gateway.
+	GatewayAddresses []string `json:"gatewayAddresses,omitempty"`
+	// GatewayDomain is the domain GatewayAddresses were found for.
+	GatewayDomain string `json:"gatewayDomain,omitempty"`
 }
 
 // CertificateStatus is one served certificate as last observed.

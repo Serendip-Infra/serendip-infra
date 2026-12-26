@@ -45,8 +45,17 @@ ADR 0011 records why these versions were chosen.
   port 80 refused connections for 1m24s after Programmed). `EnsureHTTPS`
   also waits for `status.loadBalancer.ingress` (`testdata/t010-k3s.txt`).
   The Gateway's `status.addresses` then lists the address.
+- `spec.kube.serviceOverlay` (v2.4.6's GatewayParameters; its `spec` takes a
+  partial ServiceSpec, strategic-merged into the Service kgateway makes)
+  carries the gateway's own addresses as the Service's `externalIPs` (spec
+  034 T019, RP-332): on K3s with Cilium and no kube-proxy replacement,
+  ServiceLB's host ports don't work. The field was confirmed with `kubectl
+  explain` on the L480; that kgateway carries the list onto the Service, and
+  takes it away again when the overlay goes, is checked live in T019
+  (`specs/034-https/testdata/t019-*`).
 - Re-check on an upgrade: the 443 listeners' coexistence, the conditions'
-  `observedGeneration`, and the proxy's roll on a port change.
+  `observedGeneration`, the proxy's roll on a port change, and the Service
+  overlay's merge.
 
 ## Measured footprint (spec 012 T009, kind, dev machine; not the T470 benchmark)
 

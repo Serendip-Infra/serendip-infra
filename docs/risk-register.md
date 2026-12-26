@@ -344,6 +344,9 @@ purpose), **Closed** (fixed).
 | RP-327 | On the node, the CLI over `http://127.0.0.1:8088` can't sign in through an https issuer from the platform's own CA | Behaviour | Accepted | Spec 034 T015, 2026-12-25 |
 | RP-328 | A restore relies on cert-manager taking the restored internal CA for its own | Compatibility | Accepted | Spec 034 T017, 2026-12-25 |
 | RP-329 | A certificate Secret that can't be used fails every platform backup | Availability | Accepted | Spec 034 T017, 2026-12-25 |
+| RP-330 | Fixed DNS credentials take effect at cert-manager's next retry of the challenge | Availability | Accepted | Spec 034 T018, 2026-12-26 |
+| RP-331 | After a domain change, an app's reported URL can trail the setting's Ready by one resync | Usability | Accepted | Spec 034 T018, 2026-12-26 |
+| RP-332 | The gateway takes connections on the records' addresses through Service `externalIPs`, deprecated in Kubernetes 1.36 | Compatibility | Accepted | Spec 034 T019, 2026-12-26 |
 
 ---
 
@@ -7961,3 +7964,38 @@ The text below is the T013 record.
 - **Revisit:** if a domain change is ever scripted against the reported URL;
   the HTTPS reconciler could then enqueue Deployments once the apps' names
   have moved.
+
+## RP-332 — The gateway takes connections on the records' addresses through Service `externalIPs`, deprecated in Kubernetes 1.36
+
+- **Kind:** compatibility. **Status:** Accepted, 2026-12-26 (spec 034 T019;
+  the user's choice of fix).
+- **What:** on the L480 (K3s with Cilium, the default CNI, and no
+  kube-proxy replacement), a pod's `hostPort` isn't served on any of the
+  node's addresses: Cilium 1.19+ serves host ports only with kube-proxy
+  replacement, and Serendip's values don't chain the portmap plugin. So
+  K3s's ServiceLB pods never received 80 and 443, and the gateway's
+  LoadBalancer Service was reached only at the Node's InternalIP (kube-proxy's
+  rule for the LoadBalancer's address). A domain whose records name another of
+  the Node's addresses, such as its Tailscale address, reached nothing. Fixed
+  in T019: core finds the primary Node's addresses that `D`'s and
+  `identity.D`'s records name (`reconcile.RecordAddresses`, in the setting's
+  status as `gatewayAddresses` and in `GatewayReady`'s message), and the
+  kgateway provider sets them as the gateway Service's `externalIPs` through
+  GatewayParameters' `serviceOverlay`. kube-proxy then sends connections to
+  each, on any interface, to Envoy. Checked first with a throwaway Service on
+  the L480: both addresses answered, from the node and from the desktop.
+- **Why accepted:** `spec.externalIPs` is deprecated (KEP-5707): warnings in
+  1.36, kube-proxy's `AllowServiceExternalIPs` gate off by default around
+  1.40, removed around 1.43 (tentative). Serendip pins K3s at 1.36.4. The
+  alternatives were worse now: portmap chaining needs a `portmap` binary in
+  `/opt/cni/bin` (Cilium installs only `cilium-cni` and `loopback`; K3s keeps
+  its own elsewhere), placed before Cilium writes the chained configuration or
+  every new pod fails to start, a root step on installed clusters, and a change
+  to spec 025's pinned values; kube-proxy replacement means taking K3s's
+  kube-proxy out. A cluster with the `DenyServiceExternalIPs` admission plugin
+  leaves the gateway not ready (`GatewayReady` says the Service doesn't take
+  connections on the addresses).
+- **Revisit:** before moving K3s to 1.40 (or when kube-proxy turns the gate
+  off): chain portmap in Serendip's Cilium values (the bootstrap linking K3s's
+  `portmap` into `/opt/cni/bin` first), or move to kube-proxy replacement, and
+  drop the overlay.
