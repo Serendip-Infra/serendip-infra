@@ -128,14 +128,15 @@ from scratch (the user's choice; see "L480 state" below).
 **Next: T020** (Google Cloud: criteria 9 and 17's more-than-one-Node half;
 GCP is `D:\t032\env.sh`, IAP tunnels), then T021 (docs), T022 (reviews,
 close).
-**Open from T019 (the user):** the L480's admin password reached the chat
-through the editor selection (twice; the old install's too, now gone). It
-starts `cfut_`, Cloudflare's user-token prefix: asked whether it is the
-T019 Cloudflare token (then roll it at Cloudflare). Changing it needs
-ThunderID *and* the Secret `serendip-identity/serendip-identity-admin`
-together (`serendipd` reads the Secret for the directory, the HTTPS switch
-and backups); there's no command for it: proposed for
-`docs/hardening-backlog.md` (spec 039), not yet added.
+**Open from T019:** the L480's admin password reached the chat through the
+editor selection (the old install's too, now gone). It was the T019
+Cloudflare token, which the user rolled at Cloudflare (2026-12-26), so it
+only works as the L480's password now (LAN-only sign-in, nothing on the
+install). Changing it needs ThunderID *and* the Secret
+`serendip-identity/serendip-identity-admin` together, and nothing does
+both: hardening backlog S12 (spec 039). Change the L480's password after
+spec 034 closes. The new Cloudflare token is in the user's desktop file;
+nothing in Serendip holds one now.
 **Never point a fresh-store `serendipd` at the bed's cluster**: it records
 the install as set up before spec 033 and starts installing (T016's
 "Done as"; `testdata/t016-bed.sh`'s wizard mode refuses any cluster but
