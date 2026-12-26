@@ -19,7 +19,7 @@ Last updated: 2026-12-26 (spec 034: all 22 tasks done, every criterion PASS; PR 
 ## Current phase
 
 **Spec 034, HTTPS: all 22 tasks done, every criterion PASS** (epic #75,
-branch `spec-034`, tasks #621–#642). **PR #PRNUM is open** (Yasindu007,
+branch `spec-034`, tasks #621–#642). **PR #645 is open** (Yasindu007,
 `Closes #75`); **ask the user before merging it** (as `serendipinfra`,
 merge commit). `specs/034-https/verification.md` has every criterion and
 "T022's reviews"; each task's "Done as" is in `tasks.md`.
