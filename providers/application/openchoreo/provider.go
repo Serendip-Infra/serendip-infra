@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -295,9 +296,10 @@ type routeParentStatus struct {
 
 // observeReachability reports whether every exposed port has a route that
 // the shared gateway accepted, and the platform has published an invoke URL
-// for it. URLs come from the platform's own report, never assembled here,
-// so status shows exactly the address the route really matches.
-func (p *Provider) observeReachability(ctx context.Context, prbName string, comp resource.Component, binding kubernetes.Object, exposed []string) (reconcile.Reachability, error) {
+// for it. A port with an address of its own (ownAddress) is reported at
+// that one once the gateway takes its route too, and at the platform's
+// until then, which works all along.
+func (p *Provider) observeReachability(ctx context.Context, prbName string, comp resource.Component, binding kubernetes.Object, exposed []string, addresses []reconcile.AppAddress) (reconcile.Reachability, error) {
 	pending := func(format string, args ...any) reconcile.Reachability {
 		return reconcile.Reachability{Reason: reconcile.ReasonPending, Message: fmt.Sprintf(format, args...)}
 	}
@@ -361,37 +363,65 @@ func (p *Provider) observeReachability(ctx context.Context, prbName string, comp
 		}
 	}
 
-	var endpoints []resource.ComponentEndpointStatus
+	reach := reconcile.Reachability{Reachable: true, Reason: reconcile.ReasonServing}
 	for _, port := range exposed {
 		route, ok := byEndpoint[port]
 		if !ok {
 			return pending("route for port %q not rendered yet", port), nil
 		}
-		parent, ok, err := p.gatewayParent(route)
-		if err != nil {
+		if not, err := p.routeServes(route, port); err != nil {
 			return reconcile.Reachability{}, err
-		}
-		if !ok {
-			return pending("route for port %q not yet attached to the gateway", port), nil
-		}
-		for _, typ := range []string{"Accepted", "ResolvedRefs"} {
-			c := findCondition(parent.Conditions, typ)
-			stale := c != nil && c.ObservedGeneration > 0 && c.ObservedGeneration < route.Metadata.Generation
-			if c == nil || c.Status == "Unknown" || stale {
-				return pending("route for port %q: %s not reported yet", port, typ), nil
-			}
-			if c.Status != "True" {
-				return reconcile.Reachability{Reason: reconcile.ReasonRouteRejected,
-					Message: fmt.Sprintf("route for port %q: %s: %s", port, c.Reason, c.Message)}, nil
-			}
+		} else if not != nil {
+			return *not, nil
 		}
 		u := urls[port]
 		if u == "" {
 			return pending("waiting for the external URL of port %q", port), nil
 		}
-		endpoints = append(endpoints, resource.ComponentEndpointStatus{Name: port, URL: u})
+		if i := slices.IndexFunc(addresses, func(a reconcile.AppAddress) bool { return a.Port == port }); i >= 0 {
+			// The platform's address works meanwhile, so nothing that goes
+			// wrong with the app's own ever hides it.
+			own, not, err := p.ownAddress(ctx, prbStatus.Namespace, name, route, u, addresses[i])
+			switch {
+			case err != nil:
+				reach.Unsettled, reach.Message = true, fmt.Sprintf("the address %s of port %q couldn't be made: %v", addresses[i].Label, port, err)
+			case not != nil:
+				reach.Unsettled = reach.Unsettled || not.Reason == reconcile.ReasonPending
+				reach.Message = "the address " + addresses[i].Label + ": " + not.Message
+			default:
+				u = own
+			}
+		}
+		reach.Endpoints = append(reach.Endpoints, resource.ComponentEndpointStatus{Name: port, URL: u})
 	}
-	return reconcile.Reachability{Reachable: true, Reason: reconcile.ReasonServing, Endpoints: endpoints}, nil
+	return reach, nil
+}
+
+// routeServes is nil when the shared gateway has taken route, the way to
+// port, as it is now; otherwise what it's waiting for, or why not.
+func (p *Provider) routeServes(route kubernetes.Object, port string) (*reconcile.Reachability, error) {
+	pending := func(format string, args ...any) *reconcile.Reachability {
+		return &reconcile.Reachability{Reason: reconcile.ReasonPending, Message: fmt.Sprintf(format, args...)}
+	}
+	parent, ok, err := p.gatewayParent(route)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return pending("route for port %q not yet attached to the gateway", port), nil
+	}
+	for _, typ := range []string{"Accepted", "ResolvedRefs"} {
+		c := findCondition(parent.Conditions, typ)
+		stale := c != nil && c.ObservedGeneration > 0 && c.ObservedGeneration < route.Metadata.Generation
+		if c == nil || c.Status == "Unknown" || stale {
+			return pending("route for port %q: %s not reported yet", port, typ), nil
+		}
+		if c.Status != "True" {
+			return &reconcile.Reachability{Reason: reconcile.ReasonRouteRejected,
+				Message: fmt.Sprintf("route for port %q: %s: %s", port, c.Reason, c.Message)}, nil
+		}
+	}
+	return nil, nil
 }
 
 // endpointURL is the platform's structured report of one endpoint

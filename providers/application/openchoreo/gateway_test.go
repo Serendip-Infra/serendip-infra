@@ -154,7 +154,7 @@ func observe(t *testing.T, api *fakeAPI) reconcile.Reachability {
 	t.Helper()
 	p := NewProvider(newTestKubeClient(t, api.handler(t)), testGateway)
 	binding := api.objects[nsItem("releasebindings", releaseBindingName(testCompID))]
-	reach, err := p.observeReachability(context.Background(), projectReleaseBindingName(testAppID), testComp(exposedSpec), binding, exposedPorts(exposedSpec))
+	reach, err := p.observeReachability(context.Background(), projectReleaseBindingName(testAppID), testComp(exposedSpec), binding, exposedPorts(exposedSpec), nil)
 	if err != nil {
 		t.Fatalf("observeReachability() = %v", err)
 	}

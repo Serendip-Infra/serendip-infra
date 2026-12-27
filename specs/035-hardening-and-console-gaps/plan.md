@@ -116,7 +116,7 @@ second model. Partial data says "at least", as today.
 
 ### Activity
 
-**6. Written with each row** (migration `0022_activity.sql`): `verb` (create,
+**6. Written with each row** (migration `0023_activity.sql`): `verb` (create,
 update, delete, action, read, session), `result` (done, refused, needs
 approval), `actor_type` (person, agent, serendip, other) and `status_only`. All
 are set in `writeAudit`, the only insert, from what it already has.
@@ -196,7 +196,7 @@ CertificateSigningRequest and bound to cluster-admin.
 - **Order matters:** protection is applied only after Serendip has asked the
   cluster who it is and got its own name. Otherwise it would lock itself out.
 
-**12. The setting** follows spec 034's pattern: one row (`0023_protection.sql`),
+**12. The setting** follows spec 034's pattern: one row (`0024_protection.sql`),
 a reconciler, conditions, `GET`/`PUT /v1/platform/protection`.
 - `Protected` (enforced, report only, missing, or not available with the reason),
   `Identity`, `PlatformAPIClosed` (the network policy matches at least one pod,
@@ -274,6 +274,30 @@ dependency.
 operation is either called somewhere in `ui/src`, or listed in
 `ui/console-omissions.json` with a reason.
 
+### An address for each app
+
+**21. Serendip adds the route, beside the platform's** (T040). OpenChoreo publishes
+every app of an Environment on one host and tells them apart by a path it strips,
+so a page that asks for `/static/main.js` gets a 404 (RP-342).
+- **Not a change to the component type's template:** a release keeps a copy of its
+  type, so no running app would get it without a new version. Serendip applies one
+  HTTPRoute per open port instead, with the gateway and backend copied from the
+  platform's route.
+- **Clean-up is the cluster's:** the platform's route owns it (`ownerReferences`),
+  so an undeploy, a closed port or a delete takes both.
+- **Scheme, domain and port come from the URL the platform reports,** so changing
+  the domain or turning HTTPS on carries over. One label under `D`, so the wildcard
+  certificate covers it.
+- **The name** is `<app>-<environment>`, then with the Project's name, then with
+  letters of its own; a second open port adds its own name. The store's keys make
+  it one Deployment's alone (migration `0022_app_address.sql`). It always has a
+  hyphen, so it's never `identity`, and never the form of the platform's own hosts.
+- **Shown only once the gateway has taken it.** Until then, or if that fails, the
+  platform's address is shown, which works all along, and the reconciler looks
+  again soon.
+- **It outlives its port's name** (a renamed port keeps it), and is free only once
+  the clean-up has undeployed the app, not when its record goes.
+
 ### Follow-ups
 
 **19.** RP-257 is **accepted for good:** the names are in the cluster only until
@@ -318,7 +342,7 @@ Names may change in the tasks; what they may do doesn't.
 
 ## Files touched
 
-- `core/`: `audit/`, `store/` and `store/sqlite/` (migrations 0021 to 0023),
+- `core/`: `audit/`, `store/` and `store/sqlite/` (migrations 0021 to 0024),
   `application/`, `compute/`, `policy/` (actions, the role, people-only list),
   `resource/` (Environment, protection), `reconcile/protection.go`,
   `terminal/` (new: sessions, limits, checks).
@@ -339,7 +363,7 @@ Names may change in the tasks; what they may do doesn't.
 |---|---|
 | **Serendip locks itself out** (wrong name, a writer nobody knew of) | T024 records every writer first. Protection applies only after the identity check. Break-glass (a) always works |
 | **The rebuild loses a feature** | T001 lists every feature and address before anything moves; T018 and T039 check against it |
-| **The spec is large** (39 tasks) | Every task leaves a working console and passes on its own. The order puts what you see first |
+| **The spec is large** (40 tasks) | Every task leaves a working console and passes on its own. The order puts what you see first |
 | Rebuilding 30-odd screens breaks their tests | Tests ask for roles and names, not layout; each is changed with its screen, never deleted without its replacement |
 | Audit writes get slower or the store grows | Measured in T021 on the L480, with a fallback (decision 7) |
 | A process outlives its terminal | Tested in T030, stated on the page, and a risk entry if it's so |

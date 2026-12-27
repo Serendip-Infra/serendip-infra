@@ -221,6 +221,10 @@ publication rules, the NetworkPolicy/proxy-label finding and the
 `externalURLs` finding are in `gateway.md`; OpenChoreo 1.3.1 reports
 `ReleaseBinding.status.endpoints[].externalURLs.http {scheme,host,port,path}`
 rather than `invokeURL`, so the provider assembles the URL from those parts.
+Since spec 035 T040 it then applies the app's own address, a second route
+beside OpenChoreo's, and reports that one (`gateway.md`, "Exposure and
+addressing"). It isn't in the component type, because a release keeps its
+type's copy and running apps would never get it.
 A Deployment of a Component with nothing exposed makes no extra API calls
 and has no endpoints.
 

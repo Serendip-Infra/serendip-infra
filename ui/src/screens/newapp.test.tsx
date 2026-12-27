@@ -129,7 +129,7 @@ describe("a first app", () => {
     made.deployments[0]!.status = { release: "r1", conditions: [ready("True", "Deployed")], endpoints: [{ name: "http", url: "http://web.test" }] };
     await waitFor(() => expect(within(steps).getAllByRole("listitem").map(text)).toEqual(["Created: done", "Starting: done", "Running: done"]), { timeout: 9_000 });
     expect(screen.getByText("web is running.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe("http://web.test");
+    expect(screen.getByRole("link", { name: "web.test" }).getAttribute("href")).toBe("http://web.test");
   }, 15_000);
 
   it("lets the environments be changed before the Project is made", async () => {

@@ -362,7 +362,8 @@ purpose), **Closed** (fixed).
 | RP-339 | Replacing the internal CA isn't handled: the agent channel hands out the old CA until its own certificate is reissued | Correctness | Watch | Spec 034 T022, 2026-12-26 |
 | RP-340 | Version numbers given to releases from before the upgrade are a best effort, and permanent | Correctness | Accepted | Spec 035 T006, 2026-12-26 |
 | RP-341 | An alert that fires while a delete waits for approval makes that approval fail | Correctness | Watch | Spec 035 T012, 2026-12-26 |
-| RP-342 | A web app that asks for its files from the root opens as a blank page | Correctness | Open | Spec 035 T018, 2026-12-27 |
+| RP-342 | A web app that asks for its files from the root opens as a blank page | Correctness | Closed | Spec 035 T018, 2026-12-27 |
+| RP-343 | An app's address can be guessed from its name | Security | Accepted | Spec 035 T040, 2026-12-27 |
 
 ---
 
@@ -8378,8 +8379,8 @@ The text below is the T013 record.
 
 ## RP-342 — A web app that asks for its files from the root opens as a blank page
 
-- **Kind:** correctness. **Status:** Open, 2026-12-27 (found in spec 035 T018,
-  when the user tried a React sample).
+- **Kind:** correctness. **Status:** Closed, 2026-12-27 (found in spec 035
+  T018, when the user tried a React sample; fixed in T040).
 - **What:** every app in an environment shares one host and is told apart by a
   path (`env-….<domain>/cmp-…-http`), which the gateway strips
   (`providers/application/openchoreo/defaults.go`). A page that names its files
@@ -8387,7 +8388,21 @@ The text below is the T013 record.
   them. The app is healthy, Serendip says "Running", and the page is blank.
 - **Measured:** `webapp-react-nginx` from the user's sample repository: the page
   answers 200, its script and its stylesheet 404. APIs and plain pages work.
-- **Fix, not decided:** a host name of each app's own, one label under the
-  domain so the wildcard certificate still covers it, with the old address kept
-  working. It changes every app's address.
-- **Until then:** the app has to be built to use relative addresses.
+- **Fixed by** an address of each app's own, with the app at its root
+  (`gateway.md`, "Exposure and addressing"). The old address still works, and
+  still shows such an app blank.
+
+## RP-343 — An app's address can be guessed from its name
+
+- **Kind:** security. **Status:** Accepted, 2026-12-27 (spec 035 T040).
+- **What:** an open port was reached under a hash
+  (`env-<hash>-….D/cmp-<hash>-http`); it's now also at
+  `<app>-<environment>.D`, which someone who can reach the gateway can guess.
+  The old form was never a protection, but it did hide an app from guesses.
+- **What limits it:** only ports a person opened have an address; the console
+  says "Open to the internet or your network" where they do. The names aren't in
+  public certificate logs, since the certificate is for `*.D`, and by default
+  only the home network or Tailscale reaches the gateway.
+- **Also:** an address is free once its Deployment is undeployed, and a later app of
+  the same name gets it, with whatever a browser still keeps for that address.
+- **Revisit:** when apps can be put behind sign-in at the gateway.

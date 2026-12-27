@@ -60,6 +60,10 @@ type Reachability struct {
 	Reason    string
 	Message   string
 	Endpoints []resource.ComponentEndpointStatus
+	// Unsettled, with Reachable, says an endpoint is still at the
+	// platform's address because its own isn't served yet; Message says
+	// why.
+	Unsettled bool
 }
 
 // ApplicationPlatformProvider is the capability-shaped interface

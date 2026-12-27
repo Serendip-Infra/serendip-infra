@@ -27,6 +27,7 @@ type fakeDeployments struct {
 	pipelines  []resource.Project
 	envsGone   []string
 	pipesGone  []string
+	extras     reconcile.DeployExtras // the last call's
 }
 
 func (f *fakeDeployments) EnsureEnvironment(context.Context, resource.Environment) error { return nil }
@@ -48,11 +49,12 @@ func (f *fakeDeployments) Releases(context.Context, resource.Component) ([]recon
 func (f *fakeDeployments) CreateRelease(context.Context, resource.Component) (reconcile.Release, error) {
 	return reconcile.Release{}, nil
 }
-func (f *fakeDeployments) Deploy(_ context.Context, _ resource.Application, comp resource.Component, _ resource.Environment, d resource.Deployment, _ reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
+func (f *fakeDeployments) Deploy(_ context.Context, _ resource.Application, comp resource.Component, _ resource.Environment, d resource.Deployment, extras reconcile.DeployExtras) (reconcile.DeploymentObservation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deployed = append(f.deployed, d.Metadata.ID)
 	f.ran = append(f.ran, comp.Spec)
+	f.extras = extras
 	return f.obs, f.err
 }
 func (f *fakeDeployments) Undeploy(_ context.Context, d resource.Deployment) error {

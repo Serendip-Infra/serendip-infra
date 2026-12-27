@@ -61,6 +61,10 @@ type DeploymentReconciler struct {
 	now              func() time.Time
 	// numbers, when set, gives each release that runs its number.
 	numbers ReleaseNumberer
+	// addresses, when set, gives each open port a name of its own
+	// (UseAddresses; spec 035 T040), and projects tells two apart.
+	addresses AddressBook
+	projects  store.Store[resource.ProjectSpec, resource.ProjectStatus]
 }
 
 // ReleaseNumberer gives a release its number within its Component, once
@@ -132,7 +136,7 @@ func (r *DeploymentReconciler) Reconcile(ctx context.Context, ref graph.Resource
 	// costs only the engine's early re-checks of one resync interval
 	// (scheduleEarly's backoff), then rides resync; its record times out
 	// at the deploy deadline (RP-159).
-	converging = converging || (obs.Ready && obs.RolloutPending)
+	converging = converging || (obs.Ready && (obs.RolloutPending || obs.EndpointsPending))
 	err = r.setState(ctx, d, obs)
 	r.trackDelivery(ctx, d, obs)
 	if err == nil {
@@ -279,8 +283,12 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 		withFiles.Files = files.pod
 		pod = &withFiles
 	}
+	addresses, err := r.appAddresses(ctx, run, env, d)
+	if err != nil {
+		return DeploymentObservation{}, err
+	}
 	obs, err := r.provider.Deploy(ctx, app, run, env, d, DeployExtras{SecretEnvVersion: sec.deployVersion, Identity: pod,
-		Volumes: vols.mounts, DetachClaims: vols.claims()})
+		Volumes: vols.mounts, DetachClaims: vols.claims(), Addresses: addresses})
 	if err != nil {
 		vols.resolved = false // what the pods mount isn't known
 	}

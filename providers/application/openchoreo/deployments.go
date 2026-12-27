@@ -435,14 +435,18 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 		return obs, nil
 	}
 	if exposed := exposedPorts(comp.Spec); len(exposed) > 0 {
-		reach, err := p.observeReachability(ctx, prbName, comp, binding, exposed)
+		reach, err := p.observeReachability(ctx, prbName, comp, binding, exposed, extras.Addresses)
 		switch {
 		case err != nil:
 			obs.Message = "running; its endpoints couldn't be read: " + err.Error()
 		case reach.Reachable:
 			obs.Endpoints = reach.Endpoints
+			if reach.Message != "" {
+				obs.Message, obs.EndpointsPending = "running; "+reach.Message, reach.Unsettled
+			}
 		default:
 			obs.Message = "running; endpoints not reachable yet: " + reach.Message
+			obs.EndpointsPending = reach.Reason == reconcile.ReasonPending
 		}
 	}
 	// Running here now: the binding auto-deploy made before spec 020 can go.

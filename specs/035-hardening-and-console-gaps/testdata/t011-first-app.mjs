@@ -77,7 +77,7 @@ try {
   log.running = at();
   log.last = await b.eval(steps);
   await shot("3-running");
-  const address = await b.eval(`[...document.querySelectorAll("main a")].find((a) => a.innerText.trim() === "Open app")?.href ?? ""`);
+  const address = await b.eval(`document.querySelector("main .facts a[target=_blank]")?.href ?? ""`);
   // As a person would: the browser opens it. (Node can't look up *.localhost.)
   let seen = "";
   await b.send("Fetch.disable");

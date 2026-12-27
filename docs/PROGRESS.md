@@ -24,7 +24,7 @@ were approved on 2026-12-26 (the mockup is also a private artifact,
 https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
 (Azure-style resource menus, far less text, costs as charts), is built first;
 its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
-`tasks.md` (39 tasks) were approved the same day. **Done: T001 to T017**
+`tasks.md` (40 tasks with T040) were approved the same day. **Done: T001 to T017**
 (inventory, look, requests, addresses, frame, a Project's overview API, Home
 and Projects, the board, an app's pages, its logs and metrics, creating a
 Project and an app, alerts, incidents and approvals, costs, delivery, secrets, volumes,
@@ -33,8 +33,10 @@ access control, the platform's pages and settings, the setup wizard and sign-in)
 journeys walked by clicks); #664 stays open. **Next: the user tries the console**
 on http://localhost:8088; their changes come first, then T019 (Activity).
 - **From the try so far:** pasted folder links are split (done, `e724457`).
-  **Waiting for the user's decision: RP-342**, web apps under a path open blank;
-  proposed: a host name for each app, before T019.
+  **T040, an address for each app** (`web-development.<domain>`, RP-342), is
+  built and runs on the dev server; open until its HTTPS check on the L480
+  (T038). Proposed next: say when nothing answers on an app's port (the user's
+  app said "running" with a wrong port).
 - **The dev server** runs the new build on the upgraded store. The store and
   program from before: `~/.serendip-t018/before-035/`, to delete at the end.
 - **GitHub:** the task issues are T001 #647 to T039 #685, in order. After each
@@ -43,7 +45,7 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   every page of the dev server with the built console and measures it.
   `testdata/t011-first-app.mjs --dist=` makes a Project and its first app
   through the forms, times it, and deletes them.
-- **Migrations:** 0021 release numbers (T006), 0022 activity, 0023 protection.
+- **Migrations:** 0021 release numbers (T006), 0022 app addresses (T040), 0023 activity, 0024 protection.
 After 035: 039 (pre-GA tightening, epic
 #643, `docs/hardening-backlog.md`; B3, P2, P3, P4 and P12 moved to 035).
 

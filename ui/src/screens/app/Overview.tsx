@@ -28,6 +28,9 @@ import { UpdatedLine } from "../common";
 import { appPath, inEnv, useOverview, useProject } from "./data";
 import { PromoteButton, useReleaseActions, type Named } from "./Releases";
 
+/** An address as people say it: no scheme, and no lone slash. */
+const addressText = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+
 const enc = encodeURIComponent;
 
 /**
@@ -229,7 +232,7 @@ function InEnvironment({ d, comp, page, now }: { d: OverviewDeployment; comp: Co
             <dt>{i === 0 ? "Address" : `Address ${e.name}`}</dt>
             <dd>
               <SafeLink href={e.url}>
-                Open app <Icon name="external" size={14} />
+                {addressText(e.url)} <Icon name="external" size={14} />
               </SafeLink>
             </dd>
           </div>

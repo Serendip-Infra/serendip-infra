@@ -586,7 +586,7 @@ func wireKubernetes(kubeconfigPath string, registry *provider.Registry, db *sql.
 		return ""
 	}
 	cleaners := map[resource.Kind]reconcile.CleanupFunc{
-		resource.KindDeployment:  reconcile.UndeployCleanup(deployments, revoke),
+		resource.KindDeployment:  reconcile.FreeAddresses(sqlite.NewAppAddresses(db), reconcile.UndeployCleanup(deployments, revoke)),
 		resource.KindEnvironment: reconcile.EnvironmentCleanup(deployments),
 		resource.KindProject:     reconcile.PipelineCleanup(deployments),
 		// A restore into it stops first (spec 032).
@@ -825,7 +825,9 @@ func registerKubernetesReconcilers(db *sql.DB, bus event.Bus, engine *reconcile.
 		// Spec 036: secret files need the secret-files package.
 		UseSecretFiles(secretFilesSupport(sqlite.NewStore[resource.ProviderInstanceSpec, resource.ProviderInstanceStatus](db, resource.KindProviderInstance))).
 		UseRestoredImages(restoredImages).UseRestoredReleases(restoredReleases).
-		NumberReleases(sqlite.NewReleaseNumbers(db))
+		NumberReleases(sqlite.NewReleaseNumbers(db)).
+		// Spec 035 T040: each app gets an address of its own.
+		UseAddresses(sqlite.NewAppAddresses(db), projects)
 	if authz != nil {
 		deploymentReconciler.UseIdentity(authz, revoke)
 		// Spec 036: a value that moved without a write through Serendip,

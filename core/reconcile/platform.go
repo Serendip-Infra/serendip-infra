@@ -34,6 +34,10 @@ type DeploymentObservation struct {
 	Reason    string
 	Message   string
 	Endpoints []resource.ComponentEndpointStatus
+	// EndpointsPending is set by the provider when it runs but an address
+	// isn't there yet, or isn't its final one: the reconciler looks again
+	// soon.
+	EndpointsPending bool
 	// Image is the container image Release runs, when the platform says:
 	// the delivery tracker finds the build that made it (spec 030).
 	Image string

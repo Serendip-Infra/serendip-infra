@@ -13,8 +13,9 @@ Code: `core/reconcile/gateway.go` (interface), `providers/gateway/kgateway/`
 
 ## Capability split
 
-Serendip does not write HTTPRoutes. OpenChoreo renders them from Workload
-endpoint visibility. So the Gateway capability's job is narrow: install the
+OpenChoreo renders apps' HTTPRoutes from Workload endpoint visibility, and
+Serendip adds one beside each, the app's own address ("Exposure and
+addressing"). So the Gateway capability's job is narrow: install the
 gateway, own the one shared Gateway, and say where it is.
 
 ```go
@@ -127,7 +128,28 @@ until spec 037 turned it off; below.) So the port overlap is resolved by not con
 need nothing.** The same mechanism works on kind (via `extraPortMappings` of
 the nodePort) and on K3s.
 
-URLs have the form
+**Each app's own address** (spec 035 T040) is what Serendip reports:
+`http://<app>-<environment>.<SERENDIP_GATEWAY_HOST>:<nodePort>/`, for example
+`http://web-development.localhost:30080/`, or `https://web-development.D/`.
+The app is at the root, so a web app that asks for `/static/…` finds it.
+
+- **The name** is taken once per Deployment and open port and kept
+  (`app_address`, `core/reconcile/address.go`): the app and its Environment,
+  then with the Project, then with letters of its own if those are taken. A
+  second open port adds its name (`web-admin-development`), and a renamed
+  port keeps the one it had. It's free again once the Deployment's clean-up
+  has undeployed it.
+- **The route** is `<component>-<port name>-address`, applied by the
+  application provider (`providers/application/openchoreo/address.go`) in
+  the app's namespace. Its gateway and backend are copied from OpenChoreo's
+  route, which owns it, so the garbage collector removes both together.
+- **Scheme, domain and port** come from the URL OpenChoreo reports, so an
+  HTTPS or domain change carries over.
+- **Until the gateway takes the route,** or if it refuses it, OpenChoreo's
+  address is reported: that one works all along.
+
+**The platform's address underneath** still works, and is what every install
+used before. It has the form
 `http://<env>-<org namespace>.<SERENDIP_GATEWAY_HOST>:<nodePort>/<component>-<port name>`,
 for example
 `http://development-openchoreo-control-plane.localhost:30080/cmp-<hash>-http`.
@@ -138,7 +160,7 @@ for example
 - Plain HTTP while the HTTPS setting is `localhost`. With a domain, `D`
   replaces `SERENDIP_GATEWAY_HOST` and everything moves to 443 ("HTTPS",
   below).
-- Serendip reports the URL OpenChoreo itself publishes in
+- The provider reads the URL OpenChoreo itself publishes in
   `ReleaseBinding.status.endpoints[]`. OpenChoreo 1.3.1 fills
   `externalURLs.http {scheme, host, port, path}` rather than `invokeURL`, so
   the provider assembles the URL from those reported parts (default ports
@@ -150,7 +172,8 @@ With a domain chosen (`operations.md`, "HTTPS"), the HTTPS reconciler calls
 the gateway's `EnsureHTTPS` (`providers/gateway/kgateway/https.go`) and the
 application platform's `EnsureAppsHTTPS`
 (`providers/application/openchoreo/dataplane.go`). The names: the console
-and API at `D`, sign-in at `identity.D`, apps at `<env>-<org>.D`. The
+and API at `D`, sign-in at `identity.D`, apps at `<app>-<environment>.D`
+(and, underneath, `<env>-<org>.D`). The
 detail is in spec 034's plan, decisions 7 and 8 ("As built in T010").
 
 - **Listeners on the one Gateway:**
@@ -206,7 +229,8 @@ detail is in spec 034's plan, decisions 7 and 8 ("As built in T010").
   identity's route sets it for `identity.D` (a ResponseHeaderModifier; planned
   for T012, built in T021).
   Apps get none. No `includeSubDomains`, no preload.
-- **Apps' URLs** become `https://<env>-<org>.D/<component>-<port name>`.
+- **Apps' URLs** become `https://<app>-<environment>.D/`, from
+  OpenChoreo's `https://<env>-<org>.D/<component>-<port name>`.
   The DataPlane gets the https block alone (`{listenerName: https, port:
   443, host: D}`; ready once its `status.observedGeneration` catches up),
   and the provider reads `invokeURL`, then `externalURLs.https` with a

@@ -288,6 +288,17 @@ The people, their journeys and the checks for each are in
     **P2** (repeated requests), **P3** (a blank page after an upgrade or a
     crash), **P4** (slow long logs), **P12** (pages that jump while loading).
 
+**G. An address for each app** (added 2026-12-27 at the user's request, after a
+React app opened as a blank page: RP-342)
+
+47. **Every open port has an address of its own,** `web-development.<domain>`, with
+    the app at its root, as Azure App Service, Netlify and Vercel do it. Nothing to
+    set up: it's there when the app runs, over HTTPS when the platform is.
+    - **It's the app's for good.** It never moves to another app while this one
+      exists. If another app has the plain name, the Project's name is added.
+    - **Apps already running get one too,** without a new version.
+    - **Addresses given out before keep working.**
+
 ### Out
 
 - **The rest of `docs/hardening-backlog.md`** (spec 039), as decided on
@@ -304,6 +315,8 @@ The people, their journeys and the checks for each are in
 - **Protecting a cluster from its own administrator**, or Secrets in the cluster
   from one (RP-096).
 - **OpenChoreo's `occ` for administrators.** Still later, off by default.
+- **A domain of the user's own per app** (`shop.example.com` for one app), or
+  choosing the name before the dot: a later spec.
 - **Terminals on nodes, on the platform's own services, or in debug containers;
   file copy and port forwarding.**
 - **Organizations and Teams in the console:** nothing in it uses them yet. They
@@ -432,6 +445,12 @@ will record it. If you disagree, part C comes out and the rest stands.
     and accepts it, its targets are met, and each of its QA lines has a test or a
     recorded check.
 
+34. **(Part G)** The user's React sample, pasted as a folder link, opens and shows
+    its page; two apps of the same name in different Projects get different
+    addresses; an app that ran before the upgrade has a new address and still
+    answers at its old one; deleting an app removes its address; with a domain, the
+    address is HTTPS and its certificate is trusted like the others.
+
 **Overall**
 32. Idle memory and CPU of the control plane before and after, on the L480: over
     10 MiB or 1% CPU more gets a risk entry. The console's first load stays
@@ -471,3 +490,6 @@ Each is my recommendation; say if you want it otherwise.
 11. **Plain words in the console** ("app", "running", "version"), with Serendip's
     own words kept in the CLI, API and technical details. The mockup
     uses these words; the full list comes with the plan.
+12. **Each app has an address of its own** (part G; approved by the user on
+    2026-12-27: "100% i need it"). It's built before Activity, because a web app
+    that opens blank is a bad first experience.

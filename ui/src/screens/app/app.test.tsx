@@ -91,7 +91,7 @@ describe("an app in one environment", () => {
     expect(await screen.findByText("1 of 1 ready")).toBeTruthy();
     expect(screen.getByText("In development")).toBeTruthy();
     expect(screen.getByText("Version", { selector: "dt" }).nextElementSibling!.textContent).toBe("31");
-    expect(screen.getByRole("link", { name: "Open app" }).getAttribute("href")).toBe("http://web.dev.test");
+    expect(screen.getByRole("link", { name: "web.dev.test" }).getAttribute("href")).toBe("http://web.dev.test");
     expect(await enabled("Promote to staging")).toBeTruthy();
     const others = screen.getByRole("table", { name: "Other environments" });
     expect(within(others).getAllByRole("row").slice(1).map((r) => r.textContent)).toEqual([expect.stringMatching(/^stagingRunningVersion 30/), "productionNot deployed"]);

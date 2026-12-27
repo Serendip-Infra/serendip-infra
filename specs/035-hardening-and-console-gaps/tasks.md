@@ -524,11 +524,40 @@ used by Packages and Platform. Same requests as before.
   words whether the code couldn't be fetched or the image couldn't be built. The
   API still takes such a link as it is.
 
+## Part G: An address for each app
+
+### T040: Each app at an address of its own
+
+Added 2026-12-27, before T019 (spec item 47, criterion 34; plan decision 21).
+
+- **Do:** the names and who has them (migration 0022); the route beside the
+  platform's; the address shown on the app's page.
+- **Files:** `core/reconcile/address.go`, `core/store/sqlite/addresses.go`,
+  `providers/application/openchoreo/address.go`, `ui/src/screens/app/Overview.tsx`,
+  `docs/architecture/`.
+- **Verify:** criterion 34 on the dev cluster, and its HTTPS part on the L480
+  (with T038: the dev cluster has no domain); all Go and console tests; a second
+  pass writes nothing.
+
+**Built** (2026-12-27; open until the HTTPS check on the L480):
+- **The user's sample,** built from their folder link, opens at
+  `web-development.localhost:30080` and shows its page: its script and stylesheet
+  answer 200 (404 before). First app to a working page: 28 s, image already there.
+- **The same name twice:** a second `web` in another Project got
+  `web-development-<project>`. Deleting both removed their routes and freed the
+  names.
+- **Apps already running:** all five had a new address within 36 s of the restart,
+  with no new version, and answered as before at both the new and the old one.
+- **`contract-guardian`** found three problems, fixed with tests: a problem with the
+  new route hid the address that worked; renaming a port changed the address; a
+  deleted app's name was free before the app had stopped.
+- The app's page shows the address itself instead of "Open app".
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records
 
-- **Do:** migration 0022 and `writeAudit` (plan decisions 6 and 7); the background
+- **Do:** migration 0023 and `writeAudit` (plan decisions 6 and 7); the background
   fill of old rows.
 - **Files:** `core/audit/`, `core/store/sqlite/`.
 - **Verify:** store tests for each writer the code reading listed; a copy of the dev
@@ -552,7 +581,7 @@ used by Packages and Platform. Same requests as before.
   writes run; the index choice of plan decision 7.
 - **Files:** `cmd/bench-edge1/`, `testdata/t021-*`.
 - **Verify:** on the L480, p95 under 500 ms for each filter, and write p95 no more
-  than 10% slower than before migration 0022. Otherwise the fallback, measured
+  than 10% slower than before migration 0023. Otherwise the fallback, measured
   again.
 
 ### T022: Secret value reads leave an entry [P]
@@ -604,7 +633,7 @@ used by Packages and Platform. Same requests as before.
 
 ### T027: The protection setting
 
-- **Do:** plan decisions 10 and 12: migration 0023, the reconciler, the provider's
+- **Do:** plan decisions 10 and 12: migration 0024, the reconciler, the provider's
   policies, API, CLI, MCP (read), permissions.
 - **Files:** `core/{application,resource,reconcile,policy,store}/`,
   `providers/application/openchoreo/protection.go`, `api/protection_handler.go`,
@@ -704,7 +733,8 @@ used by Packages and Platform. Same requests as before.
 
 ### T038: Live check on the L480
 
-- **Do:** upgrade it to this build; criteria 6, 7–9, 14, 28, 32 and 33 there. **The user
+- **Do:** upgrade it to this build; criteria 6, 7–9, 14, 28, 32 and 33 there, and
+  34 over HTTPS (T040). **The user
   runs the steps that need root.**
 - **Files:** `testdata/t038-*`.
 - **Verify:** each criterion's evidence; memory and CPU against T001's baseline, with
@@ -716,5 +746,5 @@ used by Packages and Platform. Same requests as before.
   accessibility pass over the whole change; fix what they find; **the user walks
   the Must journeys** (criterion 31); `verification.md`; the PR.
 - **Files:** `verification.md`, `docs/PROGRESS.md`.
-- **Verify:** all 33 criteria have a result; the user has accepted the journeys; CI
+- **Verify:** all 34 criteria have a result; the user has accepted the journeys; CI
   passes.
