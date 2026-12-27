@@ -1,13 +1,13 @@
-import { useState, type ReactNode } from "react";
-import { ApiError, apiFetch, apiList, type NetworkError } from "../../api/client";
-import type { Build, BuildPhase, Component, RuntimeEvent } from "../../api/types";
+import { useEffect, useState, type ReactNode } from "react";
+import { ApiError, apiFetch, apiList, isShown, type NetworkError } from "../../api/client";
+import type { Build, BuildPhase, Component, ComponentSource, LogLine, RuntimeEvent } from "../../api/types";
 import { ActionConfirm } from "../../components/ActionConfirm";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { AvailabilityGate } from "../../components/Availability";
 import { KeyValueList } from "../../components/Data";
-import { TextField } from "../../components/Field";
+import { SelectField, TextField } from "../../components/Field";
 import { Guarded } from "../../components/Guarded";
-import { RequestError } from "../../components/RequestError";
+import { FormFailure, RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
 import { SidePanel, WithPanel } from "../../components/SidePanel";
 import { Expand, say } from "../../components/Small";
@@ -18,6 +18,7 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { useNow, usePoll } from "../../hooks/usePoll";
 import { action, readLogs } from "../../lib/permissions";
 import { Link, navigate } from "../../lib/router";
+import { putSpec } from "../../lib/specWrite";
 import { formatAge } from "../../lib/time";
 import { NotFound } from "../common";
 import { EventsTable, Logs } from "./Stream";
@@ -73,7 +74,7 @@ export function AppBuilds({ project, appId, comp, item, page }: { project: strin
     return (
       <>
         <PageHeader title={b.metadata.name} meta={<Link to={base}>All builds</Link>} />
-        <BuildDetail b={b} compId={id} configuration={appPath(project, appId, id, project ? "configuration" : "edit")} canWrite={canWrite} onChanged={builds.refresh} />
+        <BuildDetail b={b} source={comp.spec.source} compId={id} configuration={appPath(project, appId, id, project ? "configuration" : "edit")} canWrite={canWrite} onChanged={builds.refresh} />
       </>
     );
   }
@@ -113,7 +114,7 @@ export function AppBuilds({ project, appId, comp, item, page }: { project: strin
                     <h2 className="section-title mono" translate="no">
                       {current.metadata.name}
                     </h2>
-                    <BuildDetail key={current.metadata.id} b={current} compId={id} configuration={configuration} canWrite={canWrite} onChanged={builds.refresh} />
+                    <BuildDetail key={current.metadata.id} b={current} source={comp.spec.source} compId={id} configuration={configuration} canWrite={canWrite} onChanged={builds.refresh} />
                   </SidePanel>
                 )
               }
@@ -236,8 +237,98 @@ function explainBuildRead(err: ApiError | NetworkError): string | undefined {
   return undefined;
 }
 
-/** Why a build stopped, from the step that failed. What the step itself said is in the log. */
-function WhyFailed({ step, configuration }: { step: string; configuration: string }) {
+/** What the build looked for and didn't find, and the folders that do have a Dockerfile, from its own lines (providers/build). */
+export function missingIn(lines: LogLine[]): { what: string; folders: string[] } | undefined {
+  const said = lines.map((l) => l.line);
+  const file = said.map((l) => /^there's no (.+) in (\S.*)$/.exec(l)).find(Boolean);
+  const folder = said.map((l) => /^there's no folder (.+)$/.exec(l)).find(Boolean);
+  if (!file && !folder) return undefined;
+  const where = file?.[2] === "." ? "the repository's top folder" : file?.[2];
+  return {
+    what: folder ? `There's no folder ${folder[1]} in the repository.` : `There's no ${file![1]} in ${where}.`,
+    folders: said.flatMap((l) => /^found one in: (.+)$/.exec(l)?.[1] ?? []),
+  };
+}
+
+/** Whether a build was of the code the app still points at: an older one's advice isn't about today's. */
+const sameCode = (a: ComponentSource | undefined, b: ComponentSource | undefined) =>
+  !!a && !!b && a.repository === b.repository && (a.branch || "main") === (b.branch || "main") && (a.path || ".") === (b.path || ".") && (a.dockerfile || "Dockerfile") === (b.dockerfile || "Dockerfile");
+
+/** The build looked in the wrong folder: what was missing, and the right one a press away. Saving it starts a build by itself. */
+function WrongFolder({ b, current, compId, missing, configuration, canChange, onChanged }: { b: Build; /** The app still builds what this build did. */ current: boolean; compId: string; missing: { what: string; folders: string[] }; configuration: string; canChange: boolean | undefined; onChanged: () => void }) {
+  const [folder, setFolder] = useState(missing.folders.length === 1 ? missing.folders[0]! : "");
+  const [state, setState] = useState<"asked" | "saving" | "saved" | "stale">("asked");
+  const [failure, setFailure] = useState<ApiError | NetworkError>();
+  const offer = current && canChange && missing.folders.length > 0;
+  async function build() {
+    setState("saving");
+    setFailure(undefined);
+    try {
+      const path = `/v1/components/${enc(compId)}`;
+      const now = await apiFetch<Component>("GET", path);
+      const source = now.spec.source;
+      if (!source || !sameCode(source, b.status.source)) return setState("stale");
+      const spec: Component["spec"] = { ...now.spec, source: { ...source, path: folder } };
+      await putSpec(path, now, spec);
+      setState("saved");
+      say(`Building ${folder}`);
+      onChanged();
+    } catch (err) {
+      if (isShown(err)) setFailure(err);
+      setState("asked");
+    }
+  }
+  return (
+    <>
+      <Notice tone="danger">
+        <p>{missing.what}</p>
+      </Notice>
+      {failure && <FormFailure error={failure} />}
+      {state === "saved" ? (
+        <p role="status">Changed. A new build is starting.</p>
+      ) : state === "stale" ? (
+        <p role="status">Someone changed this app's source meanwhile, so nothing was saved.</p>
+      ) : offer ? (
+        <>
+          <SelectField
+            id="build-folder"
+            label="Folder to build"
+            value={folder}
+            onChange={(e) => setFolder(e.target.value)}
+            options={[...(folder ? [] : [{ value: "", label: "Choose a folder" }]), ...missing.folders.map((f) => ({ value: f, label: f === "." ? "The top folder" : f }))]}
+          />
+          <div className="form-actions">
+            <button type="button" className="button button--primary" disabled={!folder || state === "saving"} onClick={() => void build()}>
+              Build this folder
+            </button>
+          </div>
+        </>
+      ) : (
+        current && (
+          <p>
+            <Link to={configuration}>Set the folder</Link>
+          </p>
+        )
+      )}
+    </>
+  );
+}
+
+/** Why a build stopped, from the step that failed, and from its last lines when they say it plainly. */
+function WhyFailed({ b, current, step, compId, configuration, canLogs, canChange, onChanged }: { b: Build; current: boolean; step: string; compId: string; configuration: string; canLogs: boolean | undefined; canChange: boolean | undefined; onChanged: () => void }) {
+  const id = b.metadata.id;
+  const [missing, setMissing] = useState<ReturnType<typeof missingIn>>();
+  const ask = step !== "checkout" && canLogs === true;
+  useEffect(() => {
+    if (!ask) return;
+    const ctrl = new AbortController();
+    // Without an answer the box says what it always can.
+    apiFetch<{ lines: LogLine[] }>("GET", `/v1/builds/${enc(id)}/logs?tailLines=100`, undefined, ctrl.signal)
+      .then((r) => setMissing(missingIn(r.lines ?? [])))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, [ask, id]);
+  if (missing) return <WrongFolder b={b} current={current} compId={compId} missing={missing} configuration={configuration} canChange={canChange} onChanged={onChanged} />;
   return (
     <Notice tone="danger">
       {step === "checkout" ? (
@@ -254,7 +345,7 @@ function WhyFailed({ step, configuration }: { step: string; configuration: strin
   );
 }
 
-function BuildDetail({ b, compId, configuration, canWrite, onChanged }: { b: Build; compId: string; configuration: string; canWrite: boolean | undefined; onChanged: () => void }) {
+function BuildDetail({ b, source, compId, configuration, canWrite, onChanged }: { b: Build; source: ComponentSource | undefined; compId: string; configuration: string; canWrite: boolean | undefined; onChanged: () => void }) {
   const now = useNow();
   const id = b.metadata.id;
   const access = usePermissions({ kind: "Component", id: compId });
@@ -274,7 +365,7 @@ function BuildDetail({ b, compId, configuration, canWrite, onChanged }: { b: Bui
     <>
       <section className="section" aria-label="Result">
         <PhaseText phase={b.status.phase} />
-        {failed && <WhyFailed step={failed.name} configuration={configuration} />}
+        {failed && <WhyFailed b={b} current={sameCode(source, b.status.source)} step={failed.name} compId={compId} configuration={configuration} canLogs={canLogs} canChange={access.can(action("Component", "write"))} onChanged={onChanged} />}
         <KeyValueList
           items={[
             ["Commit", <span className="mono">{b.status.commit ?? b.spec.commit ?? "The branch's head, read when it starts"}</span>],

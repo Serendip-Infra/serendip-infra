@@ -398,6 +398,11 @@ React app opened as a blank page: RP-342)
     - **Three dots** instead of the word "More", for what's done to the thing on the page. A
       Project's page has none: a "+" after the last environment adds one.
     - **One order of environments everywhere:** the one in Settings.
+56. **A build that looked in the wrong folder says so, and offers the right one** (added
+    2026-12-27, from the user's own failed build of a repository with many apps in it).
+    It names what's missing and where it looked, lists the folders that do have a
+    Dockerfile, and builds the one picked. An older build, of code the app has moved
+    on from, offers nothing.
 
 ## A constitution question to settle
 

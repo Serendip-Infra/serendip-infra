@@ -2,6 +2,11 @@ package openchoreo
 
 import (
 	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -73,6 +78,65 @@ func TestScripts_HaveNoArgoBraces(t *testing.T) {
 		if strings.Contains(s, "{{") || strings.Contains(s, "${") {
 			t.Errorf("%s script has template braces", name)
 		}
+	}
+}
+
+// The console reads these words (ui Builds.tsx): when there's no Dockerfile
+// where it looked, it offers the folders that have one. The script itself
+// runs here, up to where it would build.
+func TestBuildPushScript_SaysWhereTheDockerfilesAre(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("runs the build's shell script")
+	}
+	for name, tt := range map[string]struct {
+		path, dockerfile string
+		want             []string
+	}{
+		"no Dockerfile there": {".", "Dockerfile", []string{"there's no Dockerfile in .", "found one in: api", "found one in: web/app"}},
+		"no such folder":      {"wep", "Dockerfile", []string{"there's no folder wep", "found one in: api", "found one in: web/app"}},
+		// The folder it's found from, not the one it's in.
+		"a Dockerfile elsewhere": {"api", "deploy/Dockerfile", []string{"there's no deploy/Dockerfile in api", "found one in: web"}},
+		"at the top":             {"api", "Top.Dockerfile", []string{"there's no Top.Dockerfile in api", "found one in: ."}},
+		"nowhere":                {".", "Containerfile", []string{"there's no Containerfile in ."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := t.TempDir()
+			for _, f := range []string{
+				"api/Dockerfile", "web/app/Dockerfile", "web/deploy/Dockerfile.old", "Top.Dockerfile",
+				".git/Dockerfile", "with space/Dockerfile", "@scope/Dockerfile", "-n/Dockerfile", "x\n/etc/Dockerfile", "TopxDockerfile",
+			} {
+				write(t, filepath.Join(src, f))
+			}
+			if tt.dockerfile == "deploy/Dockerfile" {
+				write(t, filepath.Join(src, "web/deploy/Dockerfile"))
+			}
+			if err := os.Symlink("/etc", filepath.Join(src, "out")); err != nil {
+				t.Fatal(err)
+			}
+			_, script, ok := strings.Cut(buildPushScript, "SRC=\"$PUSH/$REPO_NAME:$TAG\"\n")
+			if !ok {
+				t.Fatal("the script's start changed")
+			}
+			cmd := exec.Command("sh", "-ec", strings.ReplaceAll(script, "/mnt/vol/src", src))
+			cmd.Env = append(os.Environ(), "APP_PATH="+tt.path, "DOCKERFILE="+tt.dockerfile, "LC_ALL=C")
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Error("the step should fail")
+			}
+			if got := strings.Split(strings.TrimSpace(string(out)), "\n"); !slices.Equal(got, tt.want) {
+				t.Errorf("said %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func write(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 

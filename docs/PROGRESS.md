@@ -24,7 +24,7 @@ were approved on 2026-12-26 (the mockup is also a private artifact,
 https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
 (Azure-style resource menus, far less text, costs as charts), is built first;
 its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
-`tasks.md` (46 tasks with T040 to T046) were approved the same day. **Done: T001 to T017**
+`tasks.md` (47 tasks with T040 to T047) were approved the same day. **Done: T001 to T017**
 (inventory, look, requests, addresses, frame, a Project's overview API, Home
 and Projects, the board, an app's pages, its logs and metrics, creating a
 Project and an app, alerts, incidents and approvals, costs, delivery, secrets, volumes,
@@ -51,8 +51,10 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   `logLines.ts`): not tried live are *Ask AI* and *Roll back* from the answer.
 - **T046, Settings,** is built (item 55): rename in Settings, its tabs (Access control, and an
   app's Configuration, Secrets, Volumes), delete only there, three dots, one order everywhere.
-- **Asked the user:** whether to make `newconsole` again, so its pods get readable names
-  (RP-346). It loses the version and build history. Don't do it without their yes.
+- **T047, the wrong folder,** is built (item 56): a failed build says there's no Dockerfile
+  where it looked, and offers the folders that have one.
+- **The user made `newconsole` again themselves,** with one app, `reactdemo`, so its names in
+  the cluster are readable. Its first build failed for want of a folder (hence T047).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

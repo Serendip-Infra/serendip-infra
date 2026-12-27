@@ -312,6 +312,47 @@ describe("builds tab", () => {
     expect(panel.queryByRole("link", { name: "Open configuration" }) !== null).toBe(fix);
   });
 
+  const lost = (more: string[], source: object = { repository: "https://git.example/shop.git" }) => ({
+    builds: [{ ...running, status: { ...running.status, phase: "Failed", source, steps: [{ name: "build-push", phase: "Failed", message: "main: Error (exit code 1)" }] } }],
+    logs: { lines: ["there's no Dockerfile in .", ...more].map((line) => ({ time: at, instance: "build-push", line })), truncated: false },
+    comp: { ...srcComp, spec: { ...srcComp.spec, source: { repository: "https://git.example/shop.git" } } },
+  });
+  async function openLost(l: ReturnType<typeof lost>, puts: unknown[] = []) {
+    goTo("/applications/app1/components/c1?tab=builds");
+    mockFetch({ ...routes(l.builds), "/v1/components/c1": l.comp, "/v1/builds/b2/logs?tailLines=100": l.logs }, () => owner, (url, init) => {
+      if (init?.method === "PUT") puts.push([url, JSON.parse(String(init.body))]);
+      return readyBuild(url);
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: running.metadata.name }));
+    return within(await screen.findByRole("complementary", { name: `Build ${running.metadata.name}` }));
+  }
+
+  it("names a missing Dockerfile, and builds the folder that's picked", async () => {
+    const puts: Array<[string, { spec: { source: unknown } }]> = [];
+    const panel = await openLost(lost(["found one in: api", "found one in: web/app", "Error: exit status 1"]), puts);
+    expect(await panel.findByText("There's no Dockerfile in the repository's top folder.")).toBeTruthy();
+    const folder = await panel.findByLabelText("Folder to build");
+    expect(within(folder).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a folder", "api", "web/app"]);
+    const go = panel.getByRole("button", { name: "Build this folder" }) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    fireEvent.change(folder, { target: { value: "web/app" } });
+    fireEvent.click(go);
+    expect(await panel.findByText("Changed. A new build is starting.")).toBeTruthy();
+    expect(puts).toHaveLength(1);
+    expect(puts[0]![0]).toBe("/v1/components/c1");
+    expect(puts[0]![1].spec.source).toEqual({ repository: "https://git.example/shop.git", path: "web/app" });
+  });
+
+  it("offers no folder for a build of code the app has moved on from, nor when none was found", async () => {
+    let panel = await openLost(lost(["found one in: api"], { repository: "https://git.example/old.git" }));
+    expect(await panel.findByText("There's no Dockerfile in the repository's top folder.")).toBeTruthy();
+    expect(panel.queryByLabelText("Folder to build")).toBeNull();
+    cleanup();
+    panel = await openLost(lost([]));
+    expect(await panel.findByRole("link", { name: "Set the folder" })).toBeTruthy();
+  });
+
   it("lists runs newest first with their state, commit and duration, and the newest's logs and events", async () => {
     goTo("/applications/app1/components/c1?tab=builds");
     mockFetch(routes([running, old]), () => owner, readyBuild);

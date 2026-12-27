@@ -749,6 +749,23 @@ Added 2026-12-27, before T019 (spec item 55; plan decision 27).
 - **Renamed live:** a throwaway app and its project. Same pod, release and address, which
   answered. The page's address and the path above it followed.
 
+### T047: The wrong folder
+
+Added 2026-12-27, before T019 (spec item 56; plan decision 28).
+
+- **Do:** when there's no Dockerfile where a build looked, say so, and offer the
+  repository's folders that have one.
+- **Files:** `providers/build/openchoreo/workflow.go`, `ui/src/screens/app/Builds.tsx`.
+- **Verify:** provider and console tests; on the dev server, an app made from a repository
+  with many apps and no folder fails, offers them, and builds the one picked.
+
+**Built** (2026-12-27):
+- **Live,** with the user's repository and no folder: "There's no Dockerfile in the
+  repository's top folder.", 26 folders offered, and `webapp-react-nginx` built.
+- **From the review,** before the commit: folders the API would refuse were offered, a
+  Dockerfile setting with a path gave the wrong ones, and a line break in a folder's
+  name could fake one. A test runs the script itself now, on Linux.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records

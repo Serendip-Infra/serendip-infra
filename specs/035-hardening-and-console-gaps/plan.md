@@ -365,6 +365,15 @@ environment at a time: a person may hold three streams.
 - **The tabs** come from `lib/menus.ts` and the frame draws them, so each page and its
   address stay as they are.
 
+**28. The wrong folder** (T047). The build step has the checkout, so it lists the folders:
+nothing new reads repositories. The console reads its fixed words from the log, and
+saves the folder as Configuration does; a changed source already starts a build.
+- The names are the repository's words: safe characters only, 60 at most, shown as text,
+  and nothing happens until someone who may change the app picks one.
+- The builds package installs itself again once, as its workflow changed.
+- **Not done:** checking the folder before the first build. The server doesn't read
+  repositories, and a private one needs its credential.
+
 ### Follow-ups
 
 **19.** RP-257 is **accepted for good:** the names are in the cluster only until
