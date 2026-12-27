@@ -55,6 +55,26 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   where it looked, and offers the folders that have one.
 - **The user made `newconsole` again themselves,** with one app, `reactdemo`, so its names in
   the cluster are readable. Its first build failed for want of a folder (hence T047).
+- **NEXT, before T019: the user's points on builds (2026-12-27),** as T048 (spec item 57,
+  plan decision 29). They tried their own repository,
+  `https://github.com/Yasindu007/WD-D_GP_Goal-14-Life-below-water`, on Netlify and here:
+  1. **A build's log in stages,** like Netlify's deploy log: each stage (Initializing, Building,
+     Deploying, Cleanup, Post-processing there) is a heading with its state that opens and
+     closes, with "Maximize log" for all of it. Theirs: "would make more sense if its
+     catagorized", and "we can still want the full one we can press and get the full output".
+     Ours has two steps, `checkout` and `build-push`; what they print can be split further
+     (fetch, build, push), then the deploy.
+  2. **The list of builds like Netlify's activity:** "Production, building, main@HEAD,
+     4:06 PM", one line each, pressed to open the build's page (a summary, the time it took,
+     then the log). Ours says `auto-build` on every row, which tells nobody anything.
+  3. **A changed repository keeps the old folder.** Their app moved from the samples to their
+     own repository with `webapp-react-nginx` still set, so the build failed: "There's no
+     folder webapp-react-nginx in the repository." The message was right; the form should
+     clear or question the folder when the repository changes.
+  4. **No Dockerfile anywhere.** No folder was offered, so their repository seems to have none
+     (not checked). Netlify serves it as plain files. Here a Dockerfile is required. Say so
+     plainly at least; building without one (plain files, or buildpacks) is a bigger choice:
+     propose it to the user before building it, and see `docs/build-vs-adopt.md`.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.
