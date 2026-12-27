@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { formatRequest } from "../components/ApiEquivalent";
@@ -283,7 +283,7 @@ describe("builds tab", () => {
   const running = {
     metadata: meta("b2", "build-20261023-100500", "Build", [{ kind: "Component", id: "c1" }]),
     spec: {},
-    status: { phase: "Running", started: true, commit, startedAt: at, steps: [{ name: "checkout", phase: "Succeeded" }, { name: "build", phase: "Running" }] },
+    status: { phase: "Running", started: true, commit, startedAt: at, source: { repository: source.repository }, steps: [{ name: "checkout", phase: "Succeeded" }, { name: "build-push", phase: "Running" }] },
   };
   const old = {
     metadata: meta("b1", "build-20261023-090000", "Build", [{ kind: "Component", id: "c1" }]),
@@ -296,36 +296,40 @@ describe("builds tab", () => {
     "/v1/components/c1": srcComp,
     "/v1/components/c1/builds": builds,
     "/v1/builds/b2/events": { events: [{ time: at, type: "Normal", reason: "Started", objectKind: "Pod", objectName: "build-x", message: "Started container" }] },
-    "/v1/builds/b2/logs?tailLines=100": { lines: [{ time: at, instance: "build", line: "STEP 1/3: FROM alpine" }], truncated: false },
   });
+  const line = (instance: string, text: string, time = at) => ({ time, instance, line: text });
+  const ndjson = (items: unknown[]) => new Response(items.map((x) => JSON.stringify(x) + "\n").join(""), { status: 200, headers: { "Content-Type": "application/x-ndjson" } });
+  const newest = [line("checkout", `checked out ${commit}`), line("build-push", "STEP 1/3: FROM alpine")];
+  /** Everything a build's page reads: its lines, live or not, and the app's deploys. */
+  const answers = (lines: unknown[] = newest, records: unknown[] = []) => (url: string) =>
+    url.startsWith("/v1/deliveries?") ? json(200, { records }) : /\/logs\?follow=true/.test(url) ? ndjson([...lines, { end: "ended" }]) : /\/logs\?/.test(url) ? json(200, { lines, truncated: false }) : readyBuild(url);
+  const page = "/projects/p1/applications/app1/components/c1/builds/b2";
+  const press = async (name: RegExp) => fireEvent.click(await screen.findByRole("button", { name }));
 
   it.each([
     ["checkout", "The code couldn't be fetched.", true],
-    ["build-push", "The image couldn't be built. The end of the log says why.", false],
+    ["build-push", "The image couldn't be built. The end of that stage says why.", false],
   ])("says plainly what failed at %s, and where to fix it", async (step, says, fix) => {
-    goTo("/applications/app1/components/c1?tab=builds");
-    mockFetch(routes([{ ...running, status: { ...running.status, phase: "Failed", steps: [{ name: step, phase: "Failed", message: "main: Error (exit code 128)" }] } }]), () => owner, readyBuild);
+    goTo(page);
+    mockFetch(routes([{ ...running, status: { ...running.status, phase: "Failed", steps: [{ name: step, phase: "Failed", message: "main: Error (exit code 128)" }] } }]), () => owner, answers([]));
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: running.metadata.name }));
-    const panel = within(await screen.findByRole("complementary", { name: `Build ${running.metadata.name}` }));
-    expect(panel.getByText(says)).toBeTruthy();
-    expect(panel.queryByRole("link", { name: "Open configuration" }) !== null).toBe(fix);
+    expect(await screen.findByText(says)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Open configuration" }) !== null).toBe(fix);
   });
 
   const lost = (more: string[], source: object = { repository: "https://git.example/shop.git" }) => ({
     builds: [{ ...running, status: { ...running.status, phase: "Failed", source, steps: [{ name: "build-push", phase: "Failed", message: "main: Error (exit code 1)" }] } }],
-    logs: { lines: ["there's no Dockerfile in .", ...more].map((line) => ({ time: at, instance: "build-push", line })), truncated: false },
+    lines: ["there's no Dockerfile in .", ...more].map((l) => line("build-push", l)),
     comp: { ...srcComp, spec: { ...srcComp.spec, source: { repository: "https://git.example/shop.git" } } },
   });
   async function openLost(l: ReturnType<typeof lost>, puts: unknown[] = []) {
-    goTo("/applications/app1/components/c1?tab=builds");
-    mockFetch({ ...routes(l.builds), "/v1/components/c1": l.comp, "/v1/builds/b2/logs?tailLines=100": l.logs }, () => owner, (url, init) => {
+    goTo(page);
+    mockFetch({ ...routes(l.builds), "/v1/components/c1": l.comp }, () => owner, (url, init) => {
       if (init?.method === "PUT") puts.push([url, JSON.parse(String(init.body))]);
-      return readyBuild(url);
+      return answers(l.lines)(url);
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: running.metadata.name }));
-    return within(await screen.findByRole("complementary", { name: `Build ${running.metadata.name}` }));
+    return within(await screen.findByRole("region", { name: "Result" }));
   }
 
   it("names a missing Dockerfile, and builds the folder that's picked", async () => {
@@ -353,79 +357,103 @@ describe("builds tab", () => {
     expect(await panel.findByRole("link", { name: "Set the folder" })).toBeTruthy();
   });
 
-  it("lists runs newest first with their state, commit and duration, and the newest's logs and events", async () => {
-    goTo("/applications/app1/components/c1?tab=builds");
-    mockFetch(routes([running, old]), () => owner, readyBuild);
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: running.metadata.name }));
-    expect(window.location.search).toContain("item=b2");
-    const panel = await screen.findByRole("complementary", { name: `Build ${running.metadata.name}` });
-    expect(await within(panel).findByText("STEP 1/3: FROM alpine")).toBeTruthy();
-    expect(within(panel).getByText("1 of 2")).toBeTruthy();
-    const rows = screen.getAllByRole("row").filter((r) => r.textContent?.includes("build-2026"));
-    expect(rows[0]!.textContent).toContain("Building");
-    expect(rows[0]!.textContent).toContain(commit.slice(0, 12));
-    expect(rows[1]!.textContent).toContain("Succeeded");
-    expect(rows[1]!.textContent).toContain("1 min 20 s");
-    expect(await screen.findByText("Started container")).toBeTruthy();
-    expect(screen.getByText(/auto-build can't reach the repository/)).toBeTruthy();
+  it("says when the repository has no Dockerfile at all", async () => {
+    const panel = await openLost(lost(["there's no Dockerfile anywhere in the repository"]));
+    expect(await panel.findByText("This repository has no Dockerfile, so it can't be built yet.")).toBeTruthy();
+    expect(panel.queryByLabelText("Folder to build")).toBeNull();
   });
 
-  it("reads the logs again when the build's phase changes", async () => {
+  const record = (build: string, environment: string, outcome = "ready") => ({ id: `r-${build}-${environment}`, deployment: "d", component: { id: "c1", name: "web" }, environment, build: { id: build, link: "" }, source: "live", outcome, requestedAt: at, readyAt: at, counted: true });
+
+  it("lists builds newest first: the code, where it went, its state and time", async () => {
+    goTo("/projects/p1/applications/app1/components/c1/builds");
+    const failed = { ...old, metadata: { ...old.metadata, id: "b0" }, status: { ...old.status, phase: "Failed" } };
+    mockFetch(routes([running, old, failed]), () => owner, answers(newest, [record("b1", "e2", "failed"), record("b1", "e1")]));
+    render(<App />);
+    await screen.findByText("development, staging (failed)");
+    const rows = screen.getAllByRole("row").slice(1).map((r) => r.textContent!);
+    // It isn't there yet: development is what takes new versions.
+    expect(rows[0]).toMatch(/^main@aaaaaaaTo developmentBuilding/);
+    expect(rows[1]).toMatch(/^bbbbbbbdevelopment, staging \(failed\)Succeeded.*1 min 20 s$/);
+    expect(rows[2]).toMatch(/^bbbbbbbNot deployedFailed/);
+    expect(screen.getByText(/auto-build can't reach the repository/)).toBeTruthy();
+    await press(/^main@aaaaaaa$/);
+    expect(await screen.findByRole("heading", { name: "Build main@aaaaaaa" })).toBeTruthy();
+  });
+
+  it("shows a running build's stages, the running one open and live, and all lines on request", async () => {
+    goTo(page);
+    mockFetch(routes([running]), () => owner, answers());
+    render(<App />);
+    expect(await screen.findByText("STEP 1/3: FROM alpine")).toBeTruthy();
+    const state = (name: RegExp) => screen.getByRole("button", { name }).getAttribute("aria-expanded");
+    expect(state(/^Fetch the code.*Done$/)).toBe("false");
+    expect(state(/^Build the image.*Running$/)).toBe("true");
+    expect(state(/^Store the image.*Waiting$/)).toBe("false");
+    await press(/^Deploy.*Waiting$/);
+    expect(screen.getByText("It goes to development.")).toBeTruthy();
+    expect(screen.queryByText(`checked out ${commit}`)).toBeNull();
+    await press(/^Fetch the code/);
+    expect(screen.getByText(`checked out ${commit}`)).toBeTruthy();
+    await press(/^Show full log$/);
+    const all = screen.getByRole("log", { name: "Log lines" });
+    expect(all.textContent).toContain("checked out");
+    expect(all.textContent).toContain("STEP 1/3");
+    fireEvent.change(screen.getByLabelText("Find in these lines"), { target: { value: "step" } });
+    expect(screen.getByRole("log", { name: "Log lines" }).textContent).not.toContain("checked out");
+    const follow = calls.find((c) => c.url.includes("/v1/builds/b2/logs?follow=true"))!;
+    expect((follow.init.headers as Record<string, string>)["X-Serendip-Csrf"]).toBe("1");
+  });
+
+  it("follows a build past the server's longest stream without repeating a line", async () => {
+    goTo(page);
+    const b = line("build-push", "line b", "2026-10-23T10:00:01Z");
+    let n = 0;
+    mockFetch(routes([running]), () => owner, (url) => (url.includes("follow=true") ? ndjson(n++ === 0 ? [newest[1], { end: "maxDuration" }] : [newest[1], b, { end: "ended" }]) : answers()(url)));
+    render(<App />);
+    expect(await screen.findByText("line b")).toBeTruthy();
+    expect(screen.getAllByText("STEP 1/3: FROM alpine")).toHaveLength(1);
+  });
+
+  it("reads what the stream didn't bring once the build ends", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      goTo("/projects/p1/applications/app1/components/c1/builds/b2");
+      goTo(page);
       const r: Record<string, unknown> = routes([running]);
-      mockFetch(r, () => owner, readyBuild);
+      mockFetch(r, () => owner, (url) => (/logs\?tail/.test(url) ? json(200, { lines: [...newest, line("build-push", "storing the image"), line("build-push", "the very last line")], truncated: false }) : answers()(url)));
       render(<App />);
       expect(await screen.findByText("STEP 1/3: FROM alpine")).toBeTruthy();
-      r["/v1/components/c1/builds"] = [{ ...running, status: { ...running.status, phase: "Succeeded", finishedAt: at } }];
-      r["/v1/builds/b2/logs?tailLines=100"] = { lines: [{ time: at, instance: "build", line: "pushed the image" }], truncated: false };
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5_500);
-      });
-      expect(await screen.findByText("pushed the image")).toBeTruthy();
+      r["/v1/components/c1/builds"] = [{ ...running, status: { ...running.status, phase: "Failed", finishedAt: at, steps: [{ name: "checkout", phase: "Succeeded" }, { name: "build-push", phase: "Failed" }] } }];
+      await vi.advanceTimersByTimeAsync(6_000);
+      expect(await screen.findByText("the very last line")).toBeTruthy();
+      expect(screen.getByRole("button", { name: /^Store the image.*Failed$/ })).toBeTruthy();
+      await press(/^Build the image.*Done$/);
+      expect(screen.getAllByText("STEP 1/3: FROM alpine")).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  const ndjson = (items: unknown[]) => new Response(items.map((x) => JSON.stringify(x) + "\n").join(""), { status: 200, headers: { "Content-Type": "application/x-ndjson" } });
-  const page = "/projects/p1/applications/app1/components/c1/builds/b2";
-
-  it("follows a build's lines past the server's longest stream without repeating any, and says how it ended", async () => {
-    goTo(page);
-    const a = { time: at, instance: "build", line: "line a" };
-    const b = { time: "2026-10-23T10:00:01Z", instance: "build", line: "line b" };
-    let n = 0;
-    mockFetch(routes([running]), () => owner, (url) => (url.includes("follow=true") ? ndjson(n++ === 0 ? [a, { end: "maxDuration" }] : [a, b, { end: "ended" }]) : readyBuild(url)));
+  it("doesn't say where builds went when the records are cut", async () => {
+    goTo("/projects/p1/applications/app1/components/c1/builds");
+    mockFetch(routes([old]), () => owner, (url) => (url.startsWith("/v1/deliveries?") ? json(200, { records: [], truncated: true }) : answers()(url)));
     render(<App />);
-    fireEvent.click(await enabled("Follow"));
-    expect(await screen.findByText("line b")).toBeTruthy();
-    expect(screen.getAllByText("line a").length).toBe(1);
-    expect(await screen.findByText("The build finished.")).toBeTruthy();
-    const follows = calls.filter((c) => c.url.includes("follow=true"));
-    expect(follows.length).toBe(2);
-    expect(follows[1]!.url).toMatch(/sinceSeconds=\d+/);
-    expect((follows[0]!.init.headers as Record<string, string>)["X-Serendip-Csrf"]).toBe("1");
-    fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
-    expect(await screen.findByText("STEP 1/3: FROM alpine")).toBeTruthy();
-    expect(screen.queryByText("line b")).toBeNull();
+    expect(await screen.findByText("Succeeded")).toBeTruthy();
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/deliveries?"))).toBe(true));
+    expect(screen.queryByText("No deploy recorded")).toBeNull();
   });
 
-  it("keeps the followed lines when the recent-lines read answers late", async () => {
+  it("opens a failed deploy by itself, and says where", async () => {
     goTo(page);
-    let answerRecent!: () => void;
-    const late = new Promise<Response>((resolve) => (answerRecent = () => resolve(json(200, { lines: [], truncated: false }))));
-    mockFetch(routes([running]), () => owner, (url) => (url.includes("follow=true") ? ndjson([{ time: at, instance: "build", line: "streamed" }, { end: "ended" }]) : readyBuild(url)));
-    const mocked = vi.mocked(fetch);
-    const answer = mocked.getMockImplementation()!;
-    mocked.mockImplementation((url, init) => (String(url).endsWith("/logs?tailLines=100") ? late : answer(url, init)));
+    const done = { ...running, status: { ...running.status, phase: "Succeeded", finishedAt: at, steps: [{ name: "checkout", phase: "Succeeded" }, { name: "build-push", phase: "Succeeded" }] } };
+    mockFetch(routes([done]), () => owner, answers([...newest, line("build-push", "storing the image"), line("build-push", "Copying blob")], [record("b2", "e1"), { ...record("b2", "e2", "failed"), readyAt: undefined, failedAt: at }]));
     render(<App />);
-    fireEvent.click(await enabled("Follow"));
-    expect(await screen.findByText("streamed")).toBeTruthy();
-    await act(async () => answerRecent());
-    expect(screen.getByText("streamed")).toBeTruthy();
+    const deploy = await screen.findByRole("button", { name: /^Deploy.*Failed$/ });
+    expect(deploy.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("staging", { selector: "dt" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: /^Build the image.*Done$/ })).toBeTruthy();
+    await press(/^Store the image.*Done$/);
+    expect(screen.getByText("Copying blob")).toBeTruthy();
   });
 
   it("starts a build at a commit with exactly the request it shows, and refuses a short one", async () => {
@@ -449,10 +477,10 @@ describe("builds tab", () => {
 
   it("cancels a running build", async () => {
     goTo("/projects/p1/applications/app1/components/c1/builds?item=b2");
-    mockFetch(routes([running]), () => owner, (url, init) => (init.method === "POST" ? json(200, { ...running, spec: { cancel: true } }) : readyBuild(url)));
+    mockFetch(routes([running]), () => owner, (url, init) => (init.method === "POST" ? json(200, { ...running, spec: { cancel: true } }) : answers()(url)));
     render(<App />);
     fireEvent.click(await enabled("Cancel build"));
-    const confirm = await screen.findByRole("dialog", { name: `Cancel ${running.metadata.name}` });
+    const confirm = await screen.findByRole("dialog", { name: "Cancel this build" });
     fireEvent.click(within(confirm).getByRole("button", { name: "Cancel build" }));
     await waitFor(() => expect(calls.some((c) => c.init.method === "POST" && c.url === "/v1/builds/b2/cancel")).toBe(true));
   });
@@ -460,19 +488,19 @@ describe("builds tab", () => {
   it("says logs expired for an old run, rather than an error", async () => {
     goTo("/projects/p1/applications/app1/components/c1/builds?item=b1");
     mockFetch(routes([old]), () => owner, (url) =>
-      url.startsWith("/v1/builds/b1/") ? json(410, { title: "logs expired", detail: "expired", status: 410 }) : readyBuild(url),
+      url.startsWith("/v1/builds/b1/") ? json(410, { title: "logs expired", detail: "expired", status: 410 }) : answers()(url),
     );
     render(<App />);
     expect((await screen.findAllByText(/Logs expired: a build's logs and events are kept for an hour/)).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("button", { name: "Follow" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show full log" })).toBeNull();
   });
 
   it("shows runs to a Reader but not their logs", async () => {
     goTo("/projects/p1/applications/app1/components/c1/builds?item=b2");
-    mockFetch(routes([running]), () => [{ actions: ["*/read"], notActions: ["serendip/components/logs/read"] }], readyBuild);
+    mockFetch(routes([running]), () => [{ actions: ["*/read"], notActions: ["serendip/components/logs/read"] }], answers());
     render(<App />);
     expect(await screen.findByText(/the Log Reader role/)).toBeTruthy();
-    expect(screen.getAllByText("build-20261023-100500").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /^Fetch the code.*Done$/ })).toBeTruthy();
     expect(calls.some((c) => c.url.includes("/logs"))).toBe(false);
   });
 

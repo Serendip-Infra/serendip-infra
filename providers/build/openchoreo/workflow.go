@@ -74,15 +74,18 @@ echo "checked out $(cat /tmp/commit)"
 // Dockerfile that a symlink in the repository points outside the checkout
 // is refused (RP-040). When there's nothing to build where it looked, it
 // lists the folders that do have one, for the console to offer (spec 035
-// item 56): at most 60, as the last 100 lines are read, and only names a
+// item 56): at most 60, and only names a
 // source's path may have. A name with a line break could fake an entry, so
-// it's left out.
+// it's left out. The console reads two more of its lines: that there's no
+// Dockerfile anywhere, and "storing the image", where its log's next stage
+// starts (item 57).
 const buildPushScript = `mkdir -p /etc/containers
 printf '[storage]\ndriver = "overlay"\nrunroot = "/storage/run"\ngraphroot = "/storage/graph"\n' > /etc/containers/storage.conf
 TAG=$(echo "$COMMIT" | cut -c1-12)
 SRC="$PUSH/$REPO_NAME:$TAG"
 elsewhere() {
   cd /mnt/vol/src
+  [ -n "$(find . -name .git -prune -o -type f -path "*/$DOCKERFILE" -print | head -n 1)" ] || echo "there's no $DOCKERFILE anywhere in the repository" >&2
   find . \( -name .git -o -name '*
 *' \) -prune -o -type f -path "*/$DOCKERFILE" -print | sed "s|/$DOCKERFILE\$||; s|^\./||" | grep -E '^[A-Za-z0-9._/-]+$' | grep -v '^-' | sort | head -n 60 | sed 's/^/found one in: /' >&2
   exit 1
@@ -93,6 +96,7 @@ case "$(pwd -P)/" in /mnt/vol/src/*) ;; *) echo "the build path leaves the repos
 [ -f "$DOCKERFILE" ] || { echo "there's no $DOCKERFILE in $APP_PATH" >&2; elsewhere; }
 case "$(realpath "$DOCKERFILE")" in /mnt/vol/src/*) ;; *) echo "the Dockerfile leaves the repository" >&2; exit 1;; esac
 podman build -t "$SRC" -f "$DOCKERFILE" .
+echo "storing the image"
 podman push --tls-verify=false "$SRC"
 podman inspect "$SRC" | tr -d ' \t\n' | grep -o '"[0-9]*/tcp":{}' | tr -dc '0-9\n' | sort -n | head -n 1 | tr -d '\n' > /tmp/port
 echo -n "$PULL/$REPO_NAME:$TAG" > /tmp/image

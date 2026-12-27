@@ -81,6 +81,13 @@ func TestScripts_HaveNoArgoBraces(t *testing.T) {
 	}
 }
 
+// The console starts its log's "Store the image" at this line.
+func TestBuildPushScript_SaysWhenItStores(t *testing.T) {
+	if !strings.Contains(buildPushScript, "\necho \"storing the image\"\npodman push ") {
+		t.Error("the line before the push changed")
+	}
+}
+
 // The console reads these words (ui Builds.tsx): when there's no Dockerfile
 // where it looked, it offers the folders that have one. The script itself
 // runs here, up to where it would build.
@@ -97,7 +104,7 @@ func TestBuildPushScript_SaysWhereTheDockerfilesAre(t *testing.T) {
 		// The folder it's found from, not the one it's in.
 		"a Dockerfile elsewhere": {"api", "deploy/Dockerfile", []string{"there's no deploy/Dockerfile in api", "found one in: web"}},
 		"at the top":             {"api", "Top.Dockerfile", []string{"there's no Top.Dockerfile in api", "found one in: ."}},
-		"nowhere":                {".", "Containerfile", []string{"there's no Containerfile in ."}},
+		"nowhere":                {".", "Containerfile", []string{"there's no Containerfile in .", "there's no Containerfile anywhere in the repository"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			src := t.TempDir()

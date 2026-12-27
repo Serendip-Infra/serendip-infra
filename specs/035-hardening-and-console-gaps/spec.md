@@ -403,6 +403,18 @@ React app opened as a blank page: RP-342)
     It names what's missing and where it looked, lists the folders that do have a
     Dockerfile, and builds the one picked. An older build, of code the app has moved
     on from, offers nothing.
+57. **Builds read like Netlify's** (added 2026-12-27, from the user's try of their own
+    repository on both).
+    - **The list:** a line each, with the code (`main@7e870ea`), the environments it reached,
+      its state and its time. Pressing one opens its page.
+    - **The log is in stages:** fetch the code, build the image, store it, deploy. Each opens
+      and closes; the one that runs or failed is open by itself, and live. *Show full log*
+      gives every line in one list.
+    - **A changed repository** clears the branch, folder and Dockerfile, which were the other
+      one's. It says what it cleared, and *Put it back* undoes it.
+    - **No Dockerfile anywhere** is said plainly.
+58. **Proposed, not approved: plain sites without a Dockerfile** (plan decision 30).
+    Nothing of it is built.
 
 ## A constitution question to settle
 

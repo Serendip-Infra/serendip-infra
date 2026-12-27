@@ -766,6 +766,27 @@ Added 2026-12-27, before T019 (spec item 56; plan decision 28).
   Dockerfile setting with a path gave the wrong ones, and a line break in a folder's
   name could fake one. A test runs the script itself now, on Linux.
 
+### T048: Builds like Netlify's
+
+Added 2026-12-27, before T019 (spec item 57; plan decision 29).
+
+- **Do:** a build's log in stages with one button for all of it; a list that says where each
+  build went; a changed repository clears the old one's folder; no Dockerfile anywhere is said.
+- **Files:** `providers/build/openchoreo/workflow.go`,
+  `ui/src/screens/app/{Builds,Form}.tsx`, `ui/src/screens/app/buildStages.ts`,
+  `ui/src/lib/componentForm.ts`.
+- **Verify:** provider and console tests; the user's own builds on the dev server show their
+  stages and environments; there, a new build shows all four stages live, and the user's
+  repository without a folder says it has no Dockerfile.
+
+**Built** (2026-12-27), its last check open:
+- **From the review,** before the commit: a build's last lines could be missed as it ended, a cut
+  list of deploys was read as "no deploy", and a failed deploy looked like one that arrived.
+- **Seen on the dev server's data** with the new console: the user's two builds, one that
+  reached development and staging, one failed with its stage open; at 390 px and dark too.
+- **Open until `serendipd` there runs this build:** the split between building and storing,
+  live, and the "no Dockerfile" sentence, since both need the new build script.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records

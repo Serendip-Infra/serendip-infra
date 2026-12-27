@@ -1973,6 +1973,51 @@ legend {
   cursor: not-allowed;
 }
 
+/* ---- A build's stages: a heading each, opened in place (spec 035) ---- */
+.stages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--border);
+}
+
+.stage {
+  border-top: 1px solid var(--border);
+}
+
+.stage-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.stage-head:hover {
+  background: var(--surface-hover);
+}
+
+.stage-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.stage-time {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.stage-body {
+  padding: 0 var(--space-2) var(--space-4);
+}
+
 /* ---- Expand in place: detail that isn't needed at first (spec 035) ---- */
 .expand > summary {
   width: fit-content;

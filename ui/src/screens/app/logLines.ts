@@ -29,6 +29,8 @@ const keyOf = (l: LogLine) => `${l.time}\n${l.instance}\n${l.line}`;
 
 export interface Running {
   lines: LogLine[] | undefined;
+  /** Older ones were left out (a read that isn't live). */
+  truncated?: boolean | undefined;
   /** Why it stopped by itself, or what's missing. */
   note?: string | undefined;
   error?: ApiError | NetworkError | undefined;
@@ -39,7 +41,7 @@ export interface Running {
  * new one. It connects again by itself, asking only for what came since;
  * onStop says it gave up. from is when to start, in ms; skip reads nothing.
  */
-export function useRunningLines(base: string, { allowed, live, from, tail, skip, onStop }: { allowed: boolean; live: boolean; from: number; tail: number; skip: boolean; onStop: () => void }): Running {
+export function useRunningLines(base: string, { allowed, live, from, tail, skip, ended = false, onStop }: { allowed: boolean; live: boolean; from: number; tail: number; skip: boolean; /** Nothing more will be written: one last read gets what the stream didn't. */ ended?: boolean; onStop: () => void }): Running {
   const [state, setState] = useState<Running>({ lines: undefined });
   const newest = useRef(0);
   const known = useRef(new Set<string>());
@@ -55,7 +57,7 @@ export function useRunningLines(base: string, { allowed, live, from, tail, skip,
   useEffect(() => {
     if (!allowed) return;
     if (skip) return setState({ lines: [] });
-    if (!live && newest.current > 0) return; // paused: what's there stays
+    if (!live && !ended && newest.current > 0) return; // paused: what's there stays
     const ctrl = new AbortController();
     let waiting: LogLine[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -64,7 +66,7 @@ export function useRunningLines(base: string, { allowed, live, from, tail, skip,
       timer = undefined;
       const add = waiting;
       waiting = [];
-      if (!ctrl.signal.aborted) setState((s) => ({ lines: [...(s.lines ?? []), ...add].slice(-MAX_LIVE) }));
+      if (!ctrl.signal.aborted) setState((s) => ({ lines: [...(s.lines ?? []), ...add].slice(-MAX_LIVE), truncated: s.truncated }));
     };
     const take = (l: LogLine) => {
       const key = keyOf(l);
@@ -82,9 +84,11 @@ export function useRunningLines(base: string, { allowed, live, from, tail, skip,
     };
     async function run() {
       if (!live) {
-        const r = await apiFetch<{ lines: LogLine[] | null }>("GET", `${base}?${query()}`, undefined, ctrl.signal);
+        const r = await apiFetch<{ lines: LogLine[] | null; truncated?: boolean }>("GET", `${base}?${query()}`, undefined, ctrl.signal);
         (r.lines ?? []).forEach(take);
-        return show();
+        show();
+        if (r.truncated && !ctrl.signal.aborted) setState((s) => ({ ...s, truncated: true }));
+        return;
       }
       for (let quiet = 0; !ctrl.signal.aborted; ) {
         const before = newest.current;
@@ -114,7 +118,7 @@ export function useRunningLines(base: string, { allowed, live, from, tail, skip,
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [base, allowed, live, from, tail, skip]);
+  }, [base, allowed, live, from, tail, skip, ended]);
   return state;
 }
 

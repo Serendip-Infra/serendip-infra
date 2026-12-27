@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Application, Component, Condition } from "../api/types";
-import { emptySource, splitLink, toSource, toSpec, validate, fromSpec, type ComponentFormState } from "./componentForm";
+import { changeRepository, emptySource, splitLink, toSource, toSpec, validate, fromSpec, type ComponentFormState } from "./componentForm";
 import { componentStages } from "./stages";
 import { topologySentence } from "./topology";
 
@@ -155,5 +155,26 @@ describe("a link to a folder in a repository", () => {
     const s = fromSpec("web", { image: "", source: { repository: "https://github.com/org/samples/tree/main/webapp" } });
     expect(s.source).toMatchObject({ repository: "https://github.com/org/samples", branch: "main", path: "webapp" });
     expect(validate({ ...s, source: { ...emptySource, repository: "https://github.com/org/samples/tree/main/../x" } }, { creating: false }).path).toBeTruthy();
+  });
+});
+
+describe("a changed repository", () => {
+  const old = { ...emptySource, repository: "https://github.com/org/samples", branch: "dev", path: "webapp", credentialSecret: "s1", autoBuild: true };
+
+  it("drops the other one's branch and folder, and gives them back with its address", () => {
+    const moved = changeRepository(old, "https://github.com/me/site", undefined);
+    expect(moved.source).toEqual({ ...old, repository: "https://github.com/me/site", branch: "", path: "" });
+    const on = changeRepository(moved.source, "https://github.com/me/site2", moved.dropped);
+    expect(on.dropped).toEqual(old);
+    expect(changeRepository(on.source, old.repository, on.dropped)).toEqual({ source: old, dropped: undefined });
+  });
+
+  it("keeps them for the same repository written another way", () => {
+    expect(changeRepository(old, "https://github.com/org/samples/", undefined)).toEqual({ source: { ...old, repository: "https://github.com/org/samples/" }, dropped: undefined });
+  });
+
+  it("takes a pasted link's own folder, even one of the same name", () => {
+    const got = changeRepository(old, "https://github.com/someone/else/tree/main/webapp", undefined);
+    expect(got).toEqual({ source: { ...old, repository: "https://github.com/someone/else", branch: "main", path: "webapp" }, dropped: undefined });
   });
 });

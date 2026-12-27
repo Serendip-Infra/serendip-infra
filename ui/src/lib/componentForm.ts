@@ -89,6 +89,29 @@ export function splitLink(f: SourceFields): SourceFields {
   return { ...f, repository: repository!, branch: branch!, path, dockerfile };
 }
 
+const sameRepository = (a: string, b: string) => {
+  const plain = (r: string) => r.trim().replace(/\/+$/, "").replace(/\.git$/, "");
+  return plain(a) === plain(b);
+};
+
+/**
+ * The source once its repository is changed to what was typed or pasted.
+ * The branch, folder and Dockerfile were the other repository's, so they go,
+ * unless the new link names its own. dropped is what went, to put back: by a
+ * press, or by itself when the old address returns.
+ */
+export function changeRepository(f: SourceFields, repository: string, dropped: SourceFields | undefined): { source: SourceFields; dropped: SourceFields | undefined } {
+  const typed = { ...f, repository };
+  // A pasted link is split at once; one that's typed, on leaving the field.
+  const split = repository.length > f.repository.length + 1 ? splitLink(typed) : typed;
+  if (split !== typed) return { source: split, dropped: undefined };
+  const at = f.branch.trim() || f.path.trim() || f.dockerfile.trim();
+  if (sameRepository(repository, f.repository)) return { source: typed, dropped };
+  if (at) return { source: { ...typed, branch: "", path: "", dockerfile: "" }, dropped: f };
+  if (dropped && sameRepository(repository, dropped.repository)) return { source: { ...typed, branch: dropped.branch, path: dropped.path, dockerfile: dropped.dockerfile }, dropped: undefined };
+  return { source: typed, dropped };
+}
+
 /** A source as sent: empty fields are left out, so the server's defaults apply. */
 export function toSource(fields: SourceFields): ComponentSource {
   const f = splitLink(fields);

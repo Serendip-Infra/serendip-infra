@@ -374,6 +374,27 @@ saves the folder as Configuration does; a changed source already starts a build.
 - **Not done:** checking the folder before the first build. The server doesn't read
   repositories, and a private one needs its credential.
 
+**29. Builds in stages** (T048). All in the console, from what the API already gives:
+- **Building and storing are one step** on the platform. The script says "storing the image"
+  before its push, and the console divides the lines there. A build from before that, or one
+  whose lines have expired, shows them as one stage.
+- **Where a build went** comes from the delivery records (spec 030), which name the build. A
+  build on its way shows the environments that take new versions. A failed one says "Not
+  deployed", and one without a record says so: none is guessed.
+- **A build is a page,** not a side panel: a log needs the width. Old `?item=` links open it.
+- **Up to 1,000 lines of a step** are read, the server's limit; it says when some are left out.
+- **The lines are the build's own words.** A Dockerfile that prints the same sentence can only
+  confuse its own log.
+
+**30. Plain sites without a Dockerfile: a proposal, waiting for the user** (spec item 58).
+- **Recommended:** a third choice beside "a Dockerfile": *A plain website*. The person names
+  the folder and its home page (the user's own repository has `home.html` and `splash.html`,
+  and no `index.html`). The same build step then uses a Dockerfile of Serendip's own: a small
+  web server image with the files copied in. No new component and no idle cost; hidden files
+  such as `.git` are left out. A failed build with no Dockerfile offers it.
+- **Not recommended now:** buildpacks, which also build Node, Python and others without a
+  Dockerfile. Their builder images are large and slow on a small laptop. After GA, if asked.
+
 ### Follow-ups
 
 **19.** RP-257 is **accepted for good:** the names are in the cluster only until

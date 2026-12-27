@@ -9,7 +9,7 @@ import { Expand, say } from "../../components/Small";
 import { LoadingState, Notice } from "../../components/States";
 import { useOptional } from "../../hooks/useOptional";
 import { usePoll } from "../../hooks/usePoll";
-import { emptySource, fromSpec, isSSH, splitLink, takenBySpec, toSpec, validate, type ComponentFormState, type FormErrors, type SourceFields } from "../../lib/componentForm";
+import { changeRepository, emptySource, fromSpec, isSSH, splitLink, takenBySpec, toSpec, validate, type ComponentFormState, type FormErrors, type SourceFields } from "../../lib/componentForm";
 import { availability } from "../../lib/health";
 import { ownerOf } from "../../lib/pipeline";
 import { Link, navigate } from "../../lib/router";
@@ -302,6 +302,8 @@ export function RepositoryField({ state, errors, update, unchanged = false }: Fi
   const opt = useOptional("build");
   const pkg = availability(opt.readiness);
   const { branch, path } = state.source;
+  // What belonged to the repository that was here before.
+  const [dropped, setDropped] = useState<SourceFields>();
   const from = [...(path.trim() ? [`the folder ${path.trim()}`] : []), ...(branch.trim() ? [`branch ${branch.trim()}`] : [])];
   return (
     <>
@@ -321,14 +323,29 @@ export function RepositoryField({ state, errors, update, unchanged = false }: Fi
         mono
         value={state.source.repository}
         onChange={(e) => {
-          const source = { ...state.source, repository: e.target.value };
-          // A pasted link is split at once; one that's typed, on leaving the field.
-          update({ source: e.target.value.length > state.source.repository.length + 1 ? splitLink(source) : source });
+          const next = changeRepository(state.source, e.target.value, dropped);
+          setDropped(next.dropped);
+          update({ source: next.source });
         }}
         onBlur={() => update({ source: splitLink(state.source) })}
         {...wrong(errors.repository)}
         required
       />
+      {dropped && !branch && !path && !state.source.dockerfile && (
+        <p className="field-hint" role="status">
+          Cleared, as it was the other repository's: {[dropped.path && `folder ${dropped.path}`, dropped.branch && `branch ${dropped.branch}`, dropped.dockerfile].filter(Boolean).join(", ")}.{" "}
+          <button
+            type="button"
+            className="link-button"
+            onClick={() => {
+              setDropped(undefined);
+              update({ source: { ...state.source, branch: dropped.branch, path: dropped.path, dockerfile: dropped.dockerfile } });
+            }}
+          >
+            Put it back
+          </button>
+        </p>
+      )}
     </>
   );
 }
