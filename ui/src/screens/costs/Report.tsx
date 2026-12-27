@@ -11,8 +11,8 @@ import { EmptyState, LoadingState, Notice } from "../../components/States";
 import { StatusText, type StatusKind } from "../../components/Status";
 import { useNow, usePoll } from "../../hooks/usePoll";
 import { money } from "../../lib/money";
-import { withQuery } from "../../lib/oldAddresses";
-import { Link, navigate, useLocation } from "../../lib/router";
+import { Link, useLocation } from "../../lib/router";
+import { showHere as show } from "../../lib/showHere";
 import { UpdatedLine } from "../common";
 
 // What a month cost, wherever it's asked: the platform, a Project, one of its
@@ -41,17 +41,6 @@ function view(p: CostPlace): { scope: string; by: By[] } {
   if (p.environment) return { scope: `Environment/${p.environment}`, by: ["part", "kind"] };
   if (p.project) return { scope: `Project/${p.project}`, by: ["part", "environment", "kind"] };
   return { scope: "/", by: ["part", "kind"] };
-}
-
-/** Changes what the page shows, in its address, so a link or a reload shows the same. "" clears. */
-function show(changes: Record<string, string>) {
-  const q = new URLSearchParams(window.location.search);
-  // An empty env means all of them: without it, the switch's choice is kept.
-  for (const [k, v] of Object.entries(changes)) {
-    if (v || k === "env") q.set(k, v);
-    else q.delete(k);
-  }
-  navigate(withQuery(window.location.pathname, q), { replace: true });
 }
 
 const hours = (v: number) => (v >= 100 ? v.toFixed(0) : v.toFixed(1));

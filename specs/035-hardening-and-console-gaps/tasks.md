@@ -396,6 +396,20 @@ the total, verdict and four largest costs show without scrolling. On real data
 - **Files:** `ui/src/screens/Insights.tsx`.
 - **Verify:** tests with no data, little data and a year of it; the console checks.
 
+**Done as** (2026-12-27): four figures as buttons, the chosen one charted, for
+4 weeks, 12 weeks or a year; the deploys behind it, the other figures and how
+it's worked out are one step away. One page serves a Project and an
+Application, and follows the environment switch. A Project with several
+Applications lists them side by side, each with its weeks as small bars. No
+API change: days and failures are counted by week from what the answer lists,
+and lead time and recovery are one dot per deploy, because spec 030 forbids a
+median of fewer than five and most weeks have fewer (a first version with
+weekly medians was dropped for that). Times use a stepped axis: on real data
+one 27-day deploy pressed the rest flat. When the Project has no promotion
+order, the page asks which environment. **Not built: a platform-wide page.**
+The approved menu and address table have none, and DORA figures of different
+applications are never summed.
+
 ### T015: Secrets, volumes, access control
 
 - **Do:** each inside its Project, app or Environment, and platform-wide; access

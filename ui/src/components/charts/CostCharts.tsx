@@ -1,5 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ChartTable } from "./ChartTable";
+import { barPath } from "./EventChart";
 import { niceScale, TIP_H, TIP_W, tooltip, useWidth } from "./MetricChart";
 
 // The cost charts (spec 030, redrawn in spec 035): plain SVG from the design
@@ -195,12 +196,6 @@ export function PartBars({ label, parts, chosen, onChoose, format }: { label: st
 }
 
 const r = (v: number) => Math.round(v * 10) / 10;
-
-/** A bar from the baseline with its top corners rounded by r. */
-function barPath(x: number, base: number, w: number, h: number, r: number): string {
-  const t = base - h;
-  return `M${x},${base}V${t + r}Q${x},${t} ${x + r},${t}H${x + w - r}Q${x + w},${t} ${x + w},${t + r}V${base}Z`;
-}
 
 /**
  * BudgetMeter shows a month's spend as a bar against its budget, with the

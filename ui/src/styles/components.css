@@ -1365,6 +1365,10 @@ legend {
   stroke-width: 2;
 }
 
+.chart-dot--off {
+  fill-opacity: 0.35;
+}
+
 .chart-crosshair {
   stroke: var(--text-muted);
   stroke-width: 1;
@@ -1419,6 +1423,56 @@ legend {
   font-size: var(--text-lg);
   font-weight: 400;
   letter-spacing: 0;
+}
+
+/* A few figures of equal weight; the pressed one is the chart below. */
+.measures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-2);
+}
+
+.measure {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.measure:hover {
+  background: var(--surface-sunken);
+}
+
+.measure[aria-pressed="true"] {
+  border-color: var(--border-strong);
+  background: var(--surface-sunken);
+}
+
+.measure-label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.measure-value {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Weeks in a table's row. */
+.spark {
+  display: block;
+  width: 120px;
+  height: 20px;
+  margin-block: var(--space-1);
 }
 
 /* What a total is made of, one row each. */

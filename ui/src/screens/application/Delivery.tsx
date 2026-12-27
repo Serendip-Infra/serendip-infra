@@ -1,16 +1,10 @@
-import { PageHeader } from "../../components/Shell";
-import { ApplicationInsights } from "../Insights";
+import { DeliveryReport } from "../Insights";
 import { InApplication } from "./pages";
 
-export function ApplicationDelivery({ project, id }: { project: string; id: string }) {
+export function ApplicationDelivery({ project, id, env }: { project: string; id: string; env: string | undefined }) {
   return (
     <InApplication project={project} id={id}>
-      {() => (
-        <>
-          <PageHeader title="Delivery" />
-          <ApplicationInsights id={id} />
-        </>
-      )}
+      {() => <DeliveryReport project={project} application={id} env={env} />}
     </InApplication>
   );
 }

@@ -25,7 +25,7 @@ const secrets: Entry = { label: "Secrets", icon: "secret", to: "secrets" };
 const volumes: Entry = { label: "Volumes", icon: "disk", to: "volumes" };
 const alerts: Entry = { label: "Alerts", icon: "bell", to: "alerts" };
 const incidents: Entry = { label: "Incidents", icon: "alert", to: "incidents" };
-const delivery: Entry = { label: "Delivery", icon: "delivery", to: "delivery" };
+const delivery: Entry = { label: "Delivery", icon: "delivery", to: "delivery", follows: true };
 const costs: Entry = { label: "Costs", icon: "cost", to: "costs" };
 const settings: Entry = { label: "Settings", icon: "settings", to: "settings" };
 

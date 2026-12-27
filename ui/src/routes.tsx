@@ -11,7 +11,6 @@ import { NotFound } from "./screens/common";
 import { InProject } from "./screens/InProject";
 import { findAccess, findApplication, findOwner, Moved } from "./screens/Moved";
 import { Home } from "./screens/Home";
-import { PageHeader } from "./components/Shell";
 import { ProjectList } from "./screens/Projects";
 import { ProjectOverviewPage } from "./screens/project/Overview";
 
@@ -22,7 +21,7 @@ const AISettingsPage = ai.page((m) => m.AISettingsPage);
 const projectSettings = area(() => import("./screens/project/Settings"));
 const ProjectSettings = projectSettings.page((m) => m.ProjectSettings);
 const insights = area(() => import("./screens/Insights"));
-const ProjectInsights = insights.page((m) => m.ProjectInsights);
+const DeliveryReport = insights.page((m) => m.DeliveryReport);
 const alerts = area(() => import("./screens/alerts/List"));
 const AlertsPage = alerts.page((m) => m.AlertsPage);
 const ProjectAlerts = alerts.page((m) => m.ProjectAlerts);
@@ -150,7 +149,7 @@ export const routes: Route[] = [
   { at: `${app}/logs`, area: appLogs, show: (p, q) => <ApplicationLogs project={p.p!} id={p.a!} env={q.get("env") ?? undefined} /> },
   { at: `${app}/alerts`, area: appAlerts, show: (p) => <ApplicationAlertsPage project={p.p!} id={p.a!} /> },
   { at: `${app}/incidents`, area: incidents, show: (p) => <ApplicationIncidents project={p.p!} id={p.a!} /> },
-  { at: `${app}/delivery`, area: appDelivery, show: (p) => <ApplicationDelivery project={p.p!} id={p.a!} /> },
+  { at: `${app}/delivery`, area: appDelivery, show: (p, q) => <ApplicationDelivery project={p.p!} id={p.a!} env={q.get("env") ?? undefined} /> },
   { at: `${app}/costs`, area: appCosts, show: (p) => <ApplicationCosts project={p.p!} id={p.a!} /> },
   { at: "/projects/:p/alerts", area: alerts, show: (p, q) => <ProjectAlerts project={p.p!} env={q.get("env") ?? undefined} /> },
   { at: "/projects/:p/incidents", area: incidents, show: (p) => <ProjectIncidents project={p.p!} /> },
@@ -162,12 +161,7 @@ export const routes: Route[] = [
   {
     at: "/projects/:p/delivery",
     area: insights,
-    show: (p) => (
-      <>
-        <PageHeader title="Delivery" />
-        <ProjectInsights id={p.p!} />
-      </>
-    ),
+    show: (p, q) => <DeliveryReport project={p.p!} env={q.get("env") ?? undefined} />,
   },
   ...applicationRoutes(app),
   { at: `${app}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Application", id: p.a! }} initial={principalIn(q)} /> },

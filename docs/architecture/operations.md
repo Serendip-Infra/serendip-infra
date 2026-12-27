@@ -1149,7 +1149,11 @@ DORA's metric definitions.
   an app: the month's total against its budget, spend building up, and
   where it goes; choosing a part shows only that. Expenses, machines,
   platform budgets and prices are one step from the platform's page; a
-  Project's budgets are in its Settings. Delivery has its own pages.
+  Project's budgets are in its Settings. Delivery, in a Project and an
+  Application: four figures for 4 weeks, 12 weeks or a year, a chart of the
+  one chosen, and the deploys behind it. It follows the environment switch;
+  with "All environments" it's the last stage. There is no platform-wide
+  page, as figures of different applications are never summed.
 
 ## Nodes (spec 031)
 

@@ -134,6 +134,8 @@ review; "Start empty" is never preselected there.
 | `ChartTable` | "Show as table": the numbers behind a chart. Every chart in `components/charts/` has one. |
 | `SpendChart` | A month's spend (spec 035): building up as a 2 px line with a wash towards the budget (a dashed neutral line) and a dotted line to what's expected, or each day's own bar. The axis covers the whole month. Pointing or the arrow keys read a day. A day with nothing recorded is said so, never drawn as 0, and a budget far above the spend is left to the figures, so it can't press the line flat. |
 | `PartBars` | What a total is made of: one row each, the largest first, on one scale, its amount always written. Choosing one shows only that and the others fade. More than nine are cut at eight, with "Show all". |
+| `EventChart` | What happened over a period (spec 035): a bar for each week's count, or a dot for each thing and how long it took. Nothing is averaged: a dot is one deploy. Times use an axis that steps 1 min, 10 min, 1 h, 1 day, so one slow deploy can't flatten the rest; bars always count from 0. |
+| `Spark` | Weeks as small bars in a table's row, no axis: the number is written beside it. |
 | `BudgetMeter` | A month's spend as one bar on a sunken track, against the budget amount as a solid neutral reference line and the forecast as a dashed one, each named at its line (spec 030). The same facts are written beneath it, "at least" when the data is partial. |
 | Trace waterfall | A trace's spans as table rows (spec 025): name indented by depth (classes `waterfall-depth-N`, never inline style), component, duration, and an SVG bar placed by start time in `--chart-series`, a failed span's in `--danger` with an "Error" status word. Choosing a span lists its attributes. |
 | `AvailabilityGate` | A feature that needs an optional package: the feature once ready, otherwise the section greyed out (sunken surface, muted text) with the package's state, why, and the package's name. Nothing is mocked in its place. |
@@ -181,6 +183,10 @@ then what it's made of.
 - Choosing a part, a split or a period is in the address, and everything on the
   page follows it.
 - How it's worked out, and the numbers as a table, are one step away.
+
+When several figures weigh the same (delivery), they're `.measures`: four at
+most, each a button, and the pressed one is the chart below. A figure with too
+little behind it says so ("None yet", "2 deploys"), never 0% or an average.
 
 ## Writing
 

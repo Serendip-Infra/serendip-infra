@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-27 (spec 034 merged, PR #645; cleaned up; spec 035 T013 done)
+Last updated: 2026-12-27 (spec 034 merged, PR #645; cleaned up; spec 035 T014 done)
 
 ## Current phase
 
@@ -24,11 +24,11 @@ were approved on 2026-12-26 (the mockup is also a private artifact,
 https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
 (Azure-style resource menus, far less text, costs as charts), is built first;
 its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
-`tasks.md` (39 tasks) were approved the same day. **Done: T001 to T013**
+`tasks.md` (39 tasks) were approved the same day. **Done: T001 to T014**
 (inventory, look, requests, addresses, frame, a Project's overview API, Home
 and Projects, the board, an app's pages, its logs and metrics, creating a
-Project and an app, alerts, incidents and approvals); each task's "Done as" note in `tasks.md` says what differs.
-**Next: T014**, delivery as charts. The user
+Project and an app, alerts, incidents and approvals, costs, delivery); each task's "Done as" note in `tasks.md` says what differs.
+**Next: T015**, secrets, volumes and access control. The user
 tries the console at T018, before anything is built on it.
 - **GitHub:** the task issues are T001 #647 to T039 #685, in order. After each
   task: `D:\t035\gh\close_task.sh ISSUE "COMMENT"`, one at a time (it paces itself).
