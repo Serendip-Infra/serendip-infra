@@ -10,7 +10,7 @@ import { say } from "../../components/Small";
 import { usePermissions } from "../../hooks/usePermissions";
 import { cellState } from "../../lib/attention";
 import { action } from "../../lib/permissions";
-import { navigate } from "../../lib/router";
+import { Link, navigate } from "../../lib/router";
 import { goBackTo, runningRef, versionWords } from "../../lib/rollout";
 import { putSpec } from "../../lib/specWrite";
 
@@ -202,5 +202,18 @@ export function PromoteButton({ to, d, main = true, onClick }: { to: Named; d: O
         {label}
       </button>
     </Guarded>
+  );
+}
+
+export const noEarlier = "No earlier version has run here.";
+
+/** For an environment that no other promotes to, in a project with an order. */
+export const notLinked = (env: string) => `Nothing can run here until you choose which environment ${env} promotes from.`;
+
+export function ChooseSource({ project }: { project: string }) {
+  return (
+    <Link className="button" to={`/projects/${encodeURIComponent(project)}/settings`}>
+      Choose in settings
+    </Link>
   );
 }

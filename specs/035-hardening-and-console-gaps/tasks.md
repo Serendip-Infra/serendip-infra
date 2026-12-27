@@ -561,6 +561,14 @@ and nothing said why. Promote now offers to add another environment, and a Proje
 *More* menu does too. Walked by clicks: add production, promote, both run. What a
 person makes shows in the frame at once (0.3 s; it took up to a minute).
 
+**Found next** (2026-12-27): the user added `test` with the old form's "Nothing yet",
+and saw no way to promote to it, nor any rollback.
+- An environment outside the order says so on the app's page and links to Settings.
+- With several environments next, each gets its Promote button; only the first did, and
+  none once that one was up to date. *More* says "It already runs this version."
+- *Roll back* (spec 020) is in *More* on the app's page too, not only once a version has
+  failed. With nothing to go back to, it says so instead of being absent.
+
 ### T041: The right port, or a plain word about it
 
 Added 2026-12-27, before T019 (spec item 48, criterion 35; plan decision 22).

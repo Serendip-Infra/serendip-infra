@@ -27,7 +27,7 @@ import { formatAge } from "../../lib/time";
 import { UpdatedLine } from "../common";
 import { useAddEnvironment } from "../project/AddEnvironment";
 import { appPath, inEnv, useOverview, useProject } from "./data";
-import { PromoteButton, useReleaseActions, type Named } from "./Releases";
+import { ChooseSource, noEarlier, notLinked, PromoteButton, useReleaseActions, type Named } from "./Releases";
 
 /** An address as people say it: no scheme, and no lone slash. */
 const addressText = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -52,15 +52,28 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   const o = overview.data;
   // With one environment there's nothing to choose between.
   const env = chosen ?? (o?.environments.length === 1 ? o.environments[0]!.id : undefined);
-  const canUndeploy = usePermissions(env ? { kind: "Environment", id: env } : { kind: "Component", id }).can(action("Deployment", "delete"));
+  const inHere = usePermissions(env ? { kind: "Environment", id: env } : { kind: "Component", id });
+  const canUndeploy = inHere.can(action("Deployment", "delete"));
+  const canWriteHere = inHere.can(action("Deployment", "write"));
   const here = o?.environments.find((e) => e.id === env);
   const cells = o?.deployments.filter((d) => d.component === id) ?? [];
   const cell = here && cells.find((d) => d.environment === here.id);
   const page = (section: string) => appPath(project, app.metadata.id, id, section);
 
+  const targets = (here ? promotionTargets(pipeline, here.id) : []).flatMap((t) => o!.environments.find((e) => e.id === t) ?? []);
+  const has = (env: Named) => {
+    const there = cells.find((d) => d.environment === env.id);
+    return cell?.release !== undefined && (there?.rollingOut?.release ?? there?.release) === cell.release;
+  };
   const more: MenuItem[] = [
     ...(cell && here
       ? [
+          ...targets.filter(has).map((t) => ({ label: `Promote to ${t.name}`, reason: "It already runs this version." })),
+          {
+            label: "Roll back",
+            onSelect: () => act.open({ kind: "rollback" as const, d: cell, env: here }),
+            reason: goBackTo(cell).length === 0 ? noEarlier : canWriteHere ? undefined : canWriteHere === false ? "Your roles here don't allow changing this deployment." : "Checking your access…",
+          },
           { label: "Settings here", to: page(`deployments/${enc(cell.id)}/configure`) },
           { label: "Restart", reason: "Not available yet." },
           { label: `Remove from ${here.name}`, danger: true, onSelect: () => act.open({ kind: "undeploy" as const, d: cell, env: here, volumes: (comp.spec.volumes?.length ?? 0) > 0 }), reason: canUndeploy === false ? "Your roles here don't allow removing it." : undefined },
@@ -70,16 +83,16 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   ];
   const state = cell && cellState(cell);
   const failing = state?.kind === "error" || state?.kind === "warn";
-  const next = here && promotionTargets(pipeline, here.id).map((t) => o!.environments.find((e) => e.id === t)).find((t): t is Named => t !== undefined);
+  // One environment may lead to several: offer each that doesn't run this version yet.
+  const [next, ...others] = targets.filter((t) => !has(t));
   // Its only environment: there's nowhere to promote to until there's another.
   // Only for someone who may add one: others may just not see the rest.
   const alone = o?.environments.length === 1;
   const add = useAddEnvironment(project, overview.refresh);
-  const atNext = next && cells.find((d) => d.environment === next.id);
   const main =
     cell && here && failing && goBackTo(cell).length > 0 ? (
       <RollBackButton env={here} label={`Roll back${goBackTo(cell)[0]!.version ? ` to version ${goBackTo(cell)[0]!.version}` : ""}`} onClick={() => act.open({ kind: "rollback", d: cell, env: here })} />
-    ) : cell && here && next && state?.kind === "ok" && (atNext?.rollingOut?.release ?? atNext?.release) !== cell.release ? (
+    ) : cell && here && next && state?.kind === "ok" ? (
       <PromoteButton to={next} d={cell} onClick={() => act.open({ kind: "promote", from: cell, fromEnv: here, to: next })} />
     ) : cell && here && alone && state?.kind === "ok" && add.allowed ? (
       <button type="button" className="button button--primary" onClick={() => add.ask(`${here.name} is this project's only environment. Add another to promote ${name} to it.`)}>
@@ -97,9 +110,12 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
             main={main}
             others={
               cell && (
-                <Link className="button" to={page("logs")}>
-                  Logs
-                </Link>
+                <>
+                  {here && state?.kind === "ok" && others.map((t) => <PromoteButton key={t.id} to={t} d={cell} main={false} onClick={() => act.open({ kind: "promote", from: cell, fromEnv: here, to: t })} />)}
+                  <Link className="button" to={page("logs")}>
+                    Logs
+                  </Link>
+                </>
               )
             }
             more={more}
@@ -315,8 +331,17 @@ function NotHere({ o, cells, env, pipeline, open, name }: { o: ProjectOverview; 
   const from = o.environments.find((e) => promotionTargets(pipeline, e.id).includes(env!.id));
   const source = from && cells.find((d) => d.environment === from.id);
   return (
-    <EmptyState title={`Not running in ${env!.name} yet`} action={source && from && <PromoteButton to={env!} d={source} onClick={() => open({ kind: "promote", from: source, fromEnv: from, to: env! })} />}>
-      {source ? "" : from ? `Versions of ${name} come from ${from.name}, and nothing runs there yet.` : "Set the order versions move in, in the Project's settings."}
+    <EmptyState
+      title={`Not running in ${env!.name} yet`}
+      action={
+        source && from ? (
+          <PromoteButton to={env!} d={source} onClick={() => open({ kind: "promote", from: source, fromEnv: from, to: env! })} />
+        ) : from ? undefined : (
+          <ChooseSource project={o.id} />
+        )
+      }
+    >
+      {source ? "" : from ? `Versions of ${name} come from ${from.name}, and nothing runs there yet.` : notLinked(env!.name)}
     </EmptyState>
   );
 }

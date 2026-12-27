@@ -137,6 +137,52 @@ describe("an app in one environment", () => {
     open(`${base}?env=dev`);
     await screen.findByRole("table", { name: "Other environments" });
     expect(screen.queryByRole("button", { name: /Promote/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect((await screen.findByRole("menuitem", { name: /^Promote to staging/ })).textContent).toContain("It already runs this version.");
+  });
+
+  const withOrder = (paths: Array<{ from: string; to: string[] }>) => {
+    const p = { ...project, spec: { pipeline: { paths } } };
+    docs["/v1/projects"] = [p];
+    docs["/v1/projects/p1"] = p;
+  };
+
+  it("offers every environment that comes next", async () => {
+    withOrder([{ from: "dev", to: ["stg", "prod"] }]);
+    open(`${base}?env=dev`);
+    expect(await enabled("Promote to staging")).toBeTruthy();
+    expect(await enabled("Promote to production")).toBeTruthy();
+  });
+
+  it("offers the other one when the first is up to date", async () => {
+    withOrder([{ from: "dev", to: ["stg", "prod"] }]);
+    deployments[1] = deployment("stg", { release: "r31" }, { release: "r31" });
+    open(`${base}?env=dev`);
+    expect(await enabled("Promote to production")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Promote to staging" })).toBeNull();
+  });
+
+  it.each([`${base}?env=prod`, `${base}/deployments`])("says what to do in an environment nothing promotes to (%s)", async (path) => {
+    withOrder([{ from: "dev", to: ["stg"] }]);
+    open(path);
+    expect(await screen.findByText("Nothing can run here until you choose which environment production promotes from.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Choose in settings" }).getAttribute("href")).toMatch(/^\/projects\/p1\/settings(\?env=prod)?$/);
+  });
+
+  it("rolls back a version that works too", async () => {
+    open(`${base}?env=dev`);
+    await enabled("Promote to staging");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Roll back" }));
+    expect(await screen.findByRole("dialog", { name: "Roll back development" })).toBeTruthy();
+  });
+
+  it("says why there's nothing to roll back to", async () => {
+    deployments[0] = deployment("dev", { release: "r31" });
+    open(`${base}?env=dev`);
+    await enabled("Promote to staging");
+    fireEvent.click(screen.getByRole("button", { name: "More" }));
+    expect((await screen.findByRole("menuitem", { name: /^Roll back/ })).textContent).toContain("No earlier version has run here.");
   });
 
   // J2-4

@@ -25,7 +25,7 @@ import { SecretEnvDelivery } from "../SecretEnv";
 import { IdentityState, SecretFilesDelivery } from "../SecretFiles";
 import { VolumeSummary } from "../VolumeFields";
 import { appPath, environmentOf, inEnv, useDeployData, useOverview } from "./data";
-import { PromoteButton, useReleaseActions } from "./Releases";
+import { ChooseSource, noEarlier, notLinked, PromoteButton, useReleaseActions } from "./Releases";
 
 type Row = [string, ReactNode];
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
@@ -163,8 +163,13 @@ function Stage({
     return (
       <>
         {kept}
-        {!acceptsNewRelease(pipeline, id) ? (
-          <p className="field-hint">Nothing runs here yet. Promote a version from {sources.join(" or ") || "the environment before it"}.</p>
+        {!acceptsNewRelease(pipeline, id) && sources.length === 0 ? (
+          <>
+            <p className="field-hint">{notLinked(env.metadata.name)}</p>
+            <ChooseSource project={project.metadata.id} />
+          </>
+        ) : !acceptsNewRelease(pipeline, id) ? (
+          <p className="field-hint">Nothing runs here yet. Promote a version from {sources.join(" or ")}.</p>
         ) : canWrite ? (
           <div className="form-actions">
             <button type="button" className="button button--primary" onClick={() => act.open({ kind: "deploy", env: here })}>
@@ -234,7 +239,7 @@ function Stage({
   const pinned = Boolean(d.spec.release) && acceptsNewRelease(pipeline, id);
   const more: MenuItem[] = [
     { label: "Settings here", to: appPath(project.metadata.id, app.metadata.id, comp.metadata.id, `deployments/${encodeURIComponent(d.metadata.id)}/configure`), reason: noWrite },
-    ...(back.length > 0 ? [{ label: "Roll back", onSelect: () => act.open({ kind: "rollback", d: cell, env: here }), reason: noWrite }] : []),
+    { label: "Roll back", onSelect: () => act.open({ kind: "rollback", d: cell, env: here }), reason: back.length === 0 ? noEarlier : noWrite },
     ...(pinned ? [{ label: "Run the newest version", onSelect: () => act.open({ kind: "latest", d: cell, env: here }), reason: noWrite }] : []),
     { label: "Restart", reason: "Not available yet." },
     { label: `Remove from ${env.metadata.name}`, danger: true, onSelect: () => act.open({ kind: "undeploy", d: cell, env: here, volumes: volumes.length > 0 }), reason: canDelete === false ? "Your roles here don't allow removing it." : undefined },
