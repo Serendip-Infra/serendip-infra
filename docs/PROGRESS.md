@@ -45,10 +45,9 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   when a Project has several; item 49); addresses with names (item 50,
   `ui/src/lib/names.ts`); the frame survives resizing.
 - **Next, in this order, before T019** (the user's answers, 2026-12-27):
-  1. **A clickable mockup of the logs page** (agreed; not made yet): build and app logs
-     together, one filter row (text, level, time or Live), links to lines, and "Why did
-     it fail?" on failures only, read-only, quoting its lines and using the last change,
-     the port and the last version that worked. The real page only after they accept it.
+  1. **The Logs page:** the mockup is made (`specs/035-hardening-and-console-gaps/logs-mockup.html`,
+     private artifact https://claude.ai/artifact/HBNRMsCA3yT5EqJYUGCmkC); the user hasn't
+     accepted it yet. The real page only after that, with its own spec item and task.
   2. **Mark production** wherever an environment shows (proposed; the environment is in
      the path already).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`

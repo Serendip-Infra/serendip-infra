@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logs page mockup</title>
+<meta name="claude:search" content="A clickable mockup of a logs page for an app platform, with sample data. A person watches lines arrive live, filters by text, level, source and time, opens a line and links to it, sees builds and deploys between the lines, and asks why a version failed. Quiet side menu, white work area, light and dark. Also: log viewer, log explorer, console prototype.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--side:light-dark(#eef1f5,#0e1318);--bg:light-dark(#fff,#161c23);--sunk:light-dark(#f5f7f9,#1d242c);--ink:light-dark(#17202b,#e6ebf0);--mut:light-dark(#566273,#9ba8b6);
+--line:light-dark(#e2e6eb,#2a333d);--line2:light-dark(#8a95a3,#66727f);--acc:light-dark(#1f5fbf,#7aa9f7);--acc-ink:light-dark(#fff,#0d1117);--hov:light-dark(#e3e8ee,#1c242d);--sel:light-dark(#dbe7fa,#22344f);
+--ok:light-dark(#1d6b3a,#6cc48d);--bad:light-dark(#b3261e,#ff9c93);--bad-bg:light-dark(#fdeeec,#3a1d1b);--warn:light-dark(#6b4b00,#e9c46a);--warn-bg:light-dark(#fcf3df,#33290f);--series:light-dark(#2a78d6,#3987e5);--shadow:light-dark(#17202b24,#0009)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}*{scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+body{margin:0;background:var(--side);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}h1{font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.01em}h2{font-size:16px;font-weight:600}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:6px}
+button,input,select{font:inherit;color:inherit}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:500;color:var(--ink);white-space:nowrap;transition:background .1s}
+.btn:hover{background:var(--sunk);text-decoration:none}.btn.main{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}.btn.main:hover{filter:brightness(1.08)}.btn.danger{background:var(--bad);border-color:var(--bad);color:light-dark(#fff,#2a0b08)}.btn.quiet{border-color:transparent;background:none}.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select{min-height:40px;padding:0 12px;border:1px solid var(--line2);border-radius:8px;background:var(--bg);width:100%}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);height:100%}
+.side{padding:14px 10px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.side a.n{display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:7px;color:var(--mut)}
+.side a.n:hover{background:var(--hov);color:var(--ink);text-decoration:none}.side a.n[aria-current]{background:var(--bg);color:var(--ink);font-weight:500;box-shadow:0 1px 2px var(--shadow)}
+.side .c{margin-left:auto;font-size:13px;color:var(--bad);font-weight:600}.side .c.q{color:var(--mut)}
+.side hr{border:0;height:14px;margin:0;flex:none}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;padding:4px 10px 12px}.brand svg{color:var(--acc)}
+.side select{min-height:36px;margin-bottom:6px;border-color:var(--line);font-weight:500}.side label{font-size:13px;color:var(--mut);padding:4px 10px 2px}
+.back{font-size:14px;padding:4px 10px 8px;color:var(--mut)}
+.note{margin-top:auto;padding:14px 10px 0;font-size:13px;color:var(--mut)}
+.work{background:var(--bg);margin:10px 10px 10px 0;border-radius:12px;box-shadow:0 1px 3px var(--shadow);display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+.top{display:flex;align-items:center;gap:12px;padding:10px 24px;border-bottom:1px solid var(--line);min-height:54px}.crumb{color:var(--mut);display:flex;gap:7px;flex-wrap:wrap}.crumb a{color:var(--mut)}
+.top .btn{margin-left:auto;min-height:34px;color:var(--mut);font-weight:400}kbd{font:13px "IBM Plex Sans",sans-serif;border:1px solid var(--line);border-radius:5px;padding:0 6px}
+.split{display:grid;grid-template-columns:minmax(0,1fr);min-height:0}.split.open{grid-template-columns:minmax(0,1fr) 400px}
+main{overflow-y:auto;padding:26px 28px 60px;outline:0}.inner{max-width:1080px;margin:0 auto;display:grid;gap:26px}
+.head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.head .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}.sub{color:var(--mut);margin-top:3px}
+.st{display:inline-flex;align-items:center;gap:6px;font-weight:500}.st svg{width:16px;height:16px}.ok{color:var(--ok)}.bad{color:var(--bad)}.mut{color:var(--mut)}.prog{color:var(--acc)}
+.prog svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(1turn)}}
+.scroll{overflow-x:auto}
+
+button.n{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;min-height:34px;padding:0 10px;border-radius:7px;color:var(--mut);width:100%}
+button.n[aria-current]{background:var(--bg);color:var(--ink);font-weight:500;box-shadow:0 1px 2px var(--shadow)}
+main{padding:22px 28px 0;overflow:hidden;display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:14px}
+.head h1{margin-right:auto}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.find{flex:1 1 220px;position:relative}.find input{padding-left:38px;padding-right:40px}.find svg{position:absolute;left:12px;top:11px;color:var(--mut)}.find kbd{position:absolute;right:10px;top:9px;color:var(--mut)}
+.bar select{width:auto;flex:0 1 auto}
+.live[aria-pressed=true]{color:var(--ok);border-color:var(--ok)}.dot{width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.5}.live[aria-pressed=true] .dot{opacity:1;animation:pu 1.6s ease-in-out infinite}@keyframes pu{50%{opacity:.25}}
+.live{min-height:40px}
+.hist{display:grid;gap:4px}.bars{display:flex;align-items:flex-end;gap:2px;height:44px}
+.bars button{all:unset;flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:1px;cursor:pointer;border-radius:2px}
+.bars button:hover,.bars button[aria-pressed=true]{background:var(--sel)}.bars button:focus-visible{outline:2px solid var(--acc)}
+.bars i{display:block;background:var(--line2);opacity:.55;border-radius:2px 2px 0 0}.bars i.e{background:var(--bad);opacity:1}
+.ax{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+.key{display:inline-flex;gap:14px}.key span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--line2);margin-right:6px}.key .e::before{background:var(--bad)}
+.fail{background:var(--bad-bg);border-radius:12px;padding:14px 16px}
+.fail .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.fail .row>div{flex:1 1 280px}.fail b{font-weight:600;color:var(--bad)}
+.q{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;font:13px/1.6 "IBM Plex Mono",monospace;padding:4px 10px;border-radius:6px;background:var(--sunk);margin-bottom:4px;overflow-wrap:anywhere}.q:hover{background:var(--sel)}
+.box{position:relative;min-height:0;margin:0 -28px;border-top:1px solid var(--line)}
+.lines{height:100%;overflow-y:auto;padding:8px 0 20px;font:13px/1.5 "IBM Plex Mono",ui-monospace,monospace}
+.l{all:unset;box-sizing:border-box;display:grid;grid-template-columns:74px auto minmax(0,1fr);gap:12px;width:100%;padding:3px 28px 3px 25px;border-left:3px solid transparent;cursor:pointer}
+.l:hover{background:var(--sunk)}.l:focus-visible{outline:2px solid var(--acc);outline-offset:-2px;border-radius:0}
+.l time{color:var(--mut)}.l .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.l .tag{color:var(--mut);font-family:"IBM Plex Sans",sans-serif}.l>.tag:not(:empty){width:88px}
+.l.w .t{color:var(--warn)}.l.x{background:var(--bad-bg)}.l.x .t{color:var(--bad)}
+.l[aria-expanded=true]{background:var(--sel);border-left-color:var(--acc)}.l[aria-expanded=true] .t{white-space:pre-wrap;overflow-wrap:anywhere}
+.l mark{background:light-dark(#ffe58a,#6b5310);color:inherit;border-radius:2px}
+.more{font-family:"IBM Plex Sans",sans-serif;background:var(--sunk);border-left:3px solid var(--acc);padding:10px 28px 12px 111px;display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;font-size:14px}.more span{color:var(--mut)}.more .btn{min-height:32px;padding:0 10px}
+.ev{font-family:"IBM Plex Sans",sans-serif;font-size:14px;display:flex;align-items:center;gap:10px;padding:10px 28px;margin:6px 0;width:100%;background:var(--sunk);flex-wrap:wrap}
+.ev svg{width:16px;height:16px}.ev time{color:var(--mut)}.ev .btn{min-height:30px;padding:0 10px;margin-left:auto}
+.jump{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);box-shadow:0 4px 14px var(--shadow)}
+.none{padding:48px 28px;font-family:"IBM Plex Sans",sans-serif;font-size:15px;display:grid;gap:12px;justify-items:start}
+.chip{min-height:40px;border-color:var(--acc);color:var(--acc)}
+.pick{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--mut);font-size:14px;white-space:nowrap}.pick select{min-height:34px;width:auto;border-color:var(--line)}
+aside{border-left:1px solid var(--line);overflow-y:auto;padding:22px 22px 30px;display:grid;gap:18px;align-content:start}aside h2{font-size:18px;line-height:1.3}aside h3{font-size:14px;font-weight:500;color:var(--mut);margin-bottom:5px}aside .btn{width:100%;justify-content:center}.shut{width:auto!important;padding:0 10px;min-height:34px;font-size:20px;line-height:1}
+.toast{position:fixed;bottom:24px;right:24px;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;box-shadow:0 4px 14px var(--shadow)}
+.ham{display:none}[hidden]{display:none!important}
+@media(max-width:720px){.app{grid-template-columns:minmax(0,1fr)}.work{margin:0;border-radius:0}.ham{display:inline-flex}.top .btn.ham{margin:0;padding:0 8px}.top{padding:8px 14px}
+.side{position:fixed;inset:0 auto 0 0;width:min(280px,85vw);background:var(--side);z-index:5;transform:translateX(-101%);visibility:hidden;transition:transform .18s}.side.open{transform:none;visibility:visible;box-shadow:0 0 40px var(--shadow)}
+main{padding:16px 16px 0}.box{margin:0 -16px}.l{padding:7px 12px 7px 10px;grid-template-columns:66px minmax(0,1fr);gap:8px}.l .tag{display:none}.more{padding-left:16px}.ev{padding:10px 14px}
+.find{flex-basis:100%}.find kbd{display:none}.bar select{flex:1 1 30%;font-size:16px}.find input{font-size:16px}}
+@media(max-width:1080px){.split.open{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(320px,1fr);overflow-y:auto}.split.open aside{order:-1;border:0;border-bottom:1px solid var(--line)}}
+@media(max-width:720px){.pick{font-size:0;gap:0}.pick select{max-width:150px;font-size:14px}.top .crumb span:nth-child(-n+2){display:none}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<nav class="side" id="side" aria-label="App">
+<div class="brand"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Serendip</div>
+<span class="back">‹ shop</span>
+<label for="env">Environment</label>
+<select id="env"><option value="">All environments</option><option selected>development</option><option>production</option></select>
+<div id="menu" style="display:contents"></div>
+</nav>
+<div class="work">
+<div class="top"><button class="btn quiet ham" id="ham" aria-label="Menu" aria-expanded="false"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="crumb"><span>Projects /</span><span>shop /</span><span>web /</span><span style="color:var(--ink);font-weight:500">Logs</span></div><label class="pick">Sample data: <select id="scen"><option value="fail">a version that fails</option><option value="build">a build that failed</option><option value="ok">everything working</option></select></label></div>
+<div class="split" id="split">
+<main id="main" tabindex="-1">
+<div class="head"><h1>Logs</h1><button class="btn" id="copy">Copy link to this view</button></div>
+<div id="fail"></div>
+<div style="display:grid;gap:12px">
+<div class="bar">
+<div class="find"><svg class="i" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4"/></svg><input id="q" type="search" placeholder="Find in logs" aria-label="Find in logs"><kbd>/</kbd></div>
+<select id="lvl" aria-label="Level"><option value="0">All levels</option><option value="1">Warnings and errors</option><option value="2">Errors only</option></select>
+<select id="src" aria-label="Source"><option value="">App and builds</option><option value="app">App</option><option value="build">Builds</option></select>
+<select id="rng" aria-label="Time"><option value="15">Last 15 minutes</option><option value="60" selected>Last hour</option><option value="180">Last 3 hours</option></select>
+<button class="btn chip" id="span" hidden></button>
+<button class="btn live" id="live" aria-pressed="true"><span class="dot"></span><span>Live</span></button>
+</div>
+<div class="hist"><div class="bars" id="bars" role="group" aria-label="Lines over time. Choose a bar to see only that time"></div><div class="ax"><span id="from"></span><span class="key"><span>Lines</span><span class="e">Errors</span></span><span>now</span></div></div>
+</div>
+<div class="box"><div class="lines" id="lines" aria-label="Log lines"></div><button class="btn main jump" id="jump" hidden></button></div>
+</main>
+<aside id="ans" aria-label="Why it failed" hidden></aside>
+</div>
+</div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+{
+const $=i=>document.getElementById(i), esc=s=>s.replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"), M=60000;
+const I={ok:'<svg class="i ok" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',bad:'<svg class="i bad" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></svg>',up:'<svg class="i" viewBox="0 0 24 24"><path d="M12 20V4M5 11l7-7 7 7"/></svg>'};
+$("menu").innerHTML=["Overview","Access control","","Deployments","Builds","Configuration","Secrets","Volumes","","Logs","Metrics","Traces","Network","Alerts","Costs"].map(n=>n?`<button class="n" ${n=="Logs"?'aria-current="page"':"disabled"}>${n}</button>`:"<hr>").join("");
+const S={scen:"fail",env:"development",q:"",lvl:0,src:"",rng:60,live:true,open:null,span:null,ask:0,built:{}};
+let L=[],id=0,late=0;
+const clock=t=>new Date(t).toLocaleTimeString("en-GB"), hm=t=>clock(t).slice(0,5);
+const paths=["/","/products","/products/42","/cart","/api/stock","/checkout"];
+const inst={3:"web-7d9f-x2k4p",4:"web-5c8b-q9tzn",p:"web-6b7c-m4wds"};
+const add=(t,env,text,lvl=0,ver=3,o={})=>L.push({id:++id,t,env,text,lvl,ver,src:"app",inst:env=="production"?inst.p:inst[ver],...o});
+const req=(t,env,n)=>add(t,env,`GET ${paths[n%6]} 200 in ${8+n*7%60} ms`);
+const build=["Fetching the code from main at 3f9c2ab","Found package.json: a Node.js app","Installing 214 packages","Building the app","Built 38 pages in 11.2 s","Pushing the image"];
+function make(){
+ L=[];id=0;const now=Date.now();
+ for(let i=0;i<170;i++){const t=now-179*M+i*63000+(i*7919%40000);req(t,i%3?"development":"production",i);if(i%23==9)add(t+400,"development","Slow query: products by stock took 1240 ms",1);if(i==61)add(t+300,"production","Payment provider answered 502, trying again",1)}
+ const dep=(at,v,n,ok)=>{const b=ok===false&&S.scen=="build"?build.slice(0,3).concat(["npm error Missing script: \"build\"","npm error To see a list of scripts, run: npm run","The build stopped: command \"npm run build\" exited with 1"]):build;
+  L.push({id:++id,t:at,env:"development",ev:"build",n,ok:b==build,lines:b.length,src:"build",lvl:b==build?0:2});
+  b.forEach((x,i)=>L.push({id:++id,t:at+3000+i*7000,env:"development",text:x,src:"build",n,lvl:b!=build&&i>2?2:0,ver:v}));
+  if(b==build)L.push({id:++id,t:at+70000,env:"development",ev:"deploy",ver:v,src:"app",lvl:0})};
+ dep(now-48*M,3,12);
+ if(S.scen=="build")dep(now-7*M,4,13,false);
+ if(S.scen=="fail"){dep(now-9*M,4,13);
+  for(let k=0;k<4;k++){const t=now-7.6*M+k*105000;add(t,"development","Starting web, version 4",0,4);add(t+400,"development","Reading settings: DB_HOST=db DB_PORT=5433",0,4,{set:k==3});
+   for(let r=1;r<4;r++)add(t+1000+r*2000,"development",`Can't reach the database, try ${r} of 3`,1,4);
+   add(t+9000,"development","Error: connect ECONNREFUSED db:5433\n    at TCPConnectWrap.afterConnect (node:net:1555:16)\n    at connect (/app/src/db.js:18:9)\n    at start (/app/src/server.js:41:3)",2,4,{why:k==3});
+   L.push({id:++id,t:t+9300,env:"development",ev:"stop",ver:4,src:"app",lvl:2})}}
+ L.sort((a,b)=>a.t-b.t)}
+const win=()=>{const b=Date.now();return S.span||[b-S.rng*M,b+1000]};
+const hit=(l,w)=>l.t>=w[0]&&l.t<=w[1]&&(!S.env||l.env==S.env)&&(!S.src||l.src==S.src)&&l.lvl>=S.lvl&&(!S.q||(l.text||"").toLowerCase().includes(S.q));
+const folded=l=>l.src=="build"&&!l.ev&&!S.built[l.n]&&!S.q&&!S.lvl;
+const mark=t=>{const e=esc(t);if(!S.q)return e;const i=t.toLowerCase().indexOf(S.q);return i<0?e:esc(t.slice(0,i))+"<mark>"+esc(t.slice(i,i+S.q.length))+"</mark>"+esc(t.slice(i+S.q.length))};
+function row(l){
+ const tag=S.env?"":`<span class="tag">${l.env}</span>`;
+ if(l.ev=="build")return `<div class="ev">${l.ok?I.ok:I.bad}<time>${clock(l.t)}</time><span>Build ${l.n} ${l.ok?"succeeded in 58 s":"failed after 41 s"}</span><button class="btn" data-b="${l.n}" aria-expanded="${!!S.built[l.n]}">${S.built[l.n]?"Hide":"Show"} ${l.lines} lines</button></div>`;
+ if(l.ev=="deploy")return `<div class="ev">${I.up}<time>${clock(l.t)}</time><span><b>Version ${l.ver}</b> deployed by you</span></div>`;
+ if(l.ev=="stop")return `<div class="ev bad">${I.bad}<time>${clock(l.t)}</time><span>Version ${l.ver} stopped, exit code 1. Starting again.</span></div>`;
+ const o=S.open==l.id,n=l.text.split("\n").length;
+ return `<button class="l ${["","w","x"][l.lvl]}" data-l="${l.id}" aria-expanded="${o}"><time>${clock(l.t)}</time>${tag||"<span class=tag></span>"}<span class="t">${mark(o?l.text:l.text.split("\n")[0])}${n>1&&!o?` <span class="tag">+${n-1} lines</span>`:""}</span></button>`+(o?`<div class="more"><div><span>From</span> ${l.src=="build"?"build "+l.n:"version "+l.ver}</div>${l.inst?`<div><span>Instance</span> ${l.inst}</div>`:""}<div><span>In</span> ${l.env}</div><button class="btn" data-c="line">Copy link to this line</button>${S.q||S.lvl||S.src||S.span?`<button class="btn" data-a="${l.id}">Show the lines around it</button>`:""}</div>`:"")}
+function hist(){
+ const N=innerWidth<720?30:60,b=Date.now(),a=b-S.rng*M,w=(b-a)/N,c=Array.from({length:N},()=>[0,0]);
+ for(const l of L)if(l.text&&hit(l,[a,b]))c[Math.min(N-1,Math.floor((l.t-a)/w))][l.lvl==2?1:0]++;
+ const top=Math.max(4,...c.map(x=>x[0]+x[1]));
+ $("bars").innerHTML=c.map(([n,e],i)=>{const f=a+i*w,s=`${hm(f)}: ${n+e} lines${e?`, ${e} ${e>1?"errors":"error"}`:""}`;return `<button title="${s}" aria-label="${s}" data-f="${f}" data-t="${f+w}" aria-pressed="${!!S.span&&f+w>S.span[0]+1&&f<S.span[1]-1}">${e?`<i class="e" style="height:${e/top*100}%"></i>`:""}<i style="height:${n/top*100}%"></i></button>`}).join("");
+ $("from").textContent=hm(a)}
+const bottom=()=>{const b=$("lines");return b.scrollHeight-b.scrollTop-b.clientHeight<40};
+function draw(to){
+ const box=$("lines"),keep=box.scrollTop,w=win(),r=L.filter(l=>hit(l,w)&&!folded(l));
+ box.innerHTML=r.length?r.slice(-400).map(row).join(""):`<div class="none"><b>No lines match.</b><button class="btn" data-x>Clear the filters</button></div>`;
+ if(to=="end")box.scrollTop=box.scrollHeight;else if(to){const e=box.querySelector(`[data-l="${to}"]`);if(e){box.scrollTop=Math.max(0,e.offsetTop-box.clientHeight/3);e.focus({preventScroll:true})}}else box.scrollTop=keep;
+ $("span").hidden=!S.span;if(S.span)$("span").textContent=`${hm(S.span[0])} to ${hm(S.span[1])}  ×`;
+ $("live").setAttribute("aria-pressed",S.live);$("live").lastElementChild.textContent=S.live?"Live":"Paused";
+ $("jump").hidden=!late;$("jump").textContent=`${late} new ${late==1?"line":"lines"} ↓`;hist()}
+const F={
+ fail:{h:"Version 4 keeps stopping in development.",p:"It stopped 4 times in 8 minutes. Version 3 still answers visitors.",n:41,a:"It calls the database on the wrong port",w:"Version 4 looks for the database at <b style='color:inherit'>db:5433</b>. The app db listens on 5432, so nothing answers.",c:"DB_PORT went from 5432 to 5433 in version 4.",q:l=>l.why||l.set,b:["Open configuration","Roll back to version 3"]},
+ build:{h:"Build 13 failed.",p:"Nothing was deployed. Version 3 keeps running in development.",n:6,a:"The project has no build script",w:"The build runs npm run build, and package.json doesn't have that script any more.",c:"The latest change on main, 3f9c2ab, edited package.json.",q:l=>l.n==13&&/Missing script|exited with/.test(l.text||""),b:["Open build settings","Build again"]}};
+function fail(){
+ const f=S.env!="production"&&F[S.scen],o=!!f&&S.ask==2;$("ans").hidden=!o;$("split").classList.toggle("open",o);if(!f){$("fail").innerHTML="";return}
+ const q=L.filter(f.q);
+ $("fail").innerHTML=`<div class="fail"><div class="row"><div><b>${f.h}</b><p>${f.p}</p></div>${S.ask==0?'<button class="btn" id="why">Why did it fail?</button>':S.ask==1?'<span class="st prog"><svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg>Reading the lines</span>':""}</div></div>`;
+ $("ans").innerHTML=`<div class="row" style="display:flex;gap:10px;align-items:start"><h2 style="flex:1">${f.a}</h2><button class="btn quiet shut" id="hide" aria-label="Close the answer">×</button></div><p>${f.w}</p><div><h3>From these lines</h3>${q.map(l=>`<button class="q" data-g="${l.id}">${clock(l.t)}  ${esc(l.text.split("\n")[0])}</button>`).join("")}</div><div><h3>What changed</h3>${f.c}</div><div><h3>Last that worked</h3>Version 3, deployed 48 minutes ago</div><div style="display:grid;gap:8px"><button class="btn main" data-m>${f.b[0]}</button><button class="btn" data-m>${f.b[1]}</button></div><p class="mut" style="font-size:14px">AI read ${f.n} lines and changed nothing. It can be wrong.</p>`}
+let tt;const toast=s=>{$("toast").textContent=s;$("toast").hidden=false;clearTimeout(tt);tt=setTimeout(()=>$("toast").hidden=true,2600)};
+const all=()=>{S.q="";S.lvl=0;S.src="";S.span=null;$("q").value="";$("lvl").value="0";$("src").value=""};
+const go=i=>{all();const l=L.find(x=>x.id==i);if(l.n)S.built[l.n]=true;S.open=+i;S.live=false;late=0;draw(i)};
+const view=()=>{late=0;S.open=null;draw("end")};
+$("q").oninput=e=>{S.q=e.target.value.trim().toLowerCase();view()};
+$("lvl").onchange=e=>{S.lvl=+e.target.value;view()};$("src").onchange=e=>{S.src=e.target.value;view()};
+$("rng").onchange=e=>{S.rng=+e.target.value;S.span=null;view()};
+$("env").onchange=e=>{S.env=e.target.value;fail();view()};
+$("scen").onchange=e=>{S.scen=e.target.value;S.ask=0;S.built={};all();S.live=true;make();fail();view()};
+$("live").onclick=()=>{S.live=!S.live;if(S.live){S.span=null;view()}else draw()};
+$("span").onclick=()=>{S.span=null;view()};$("jump").onclick=()=>{S.live=true;view()};
+$("copy").onclick=()=>toast("Link copied: it opens these filters and this time");
+$("ham").onclick=()=>$("ham").setAttribute("aria-expanded",$("side").classList.toggle("open"));
+$("main").addEventListener("click",()=>{$("side").classList.remove("open");$("ham").setAttribute("aria-expanded",false)});
+$("bars").onclick=e=>{const b=e.target.closest("button");if(!b)return;const s=[+b.dataset.f,+b.dataset.t];S.span=S.span&&Math.abs(S.span[0]-s[0])<1000?null:s;S.live=!S.span;view()};
+$("split").onclick=e=>{const b=e.target.closest("#fail button,#ans button");if(!b)return;if(b.id=="why"){S.ask=1;fail();setTimeout(()=>{if(S.ask==1){S.ask=2;fail();draw(S.live?"end":0);$("hide").focus({preventScroll:true})}},1300)}else if(b.id=="hide"){S.ask=0;fail();$("why").focus()}else if(b.dataset.g)go(b.dataset.g);else toast("In the console this opens the page, and you confirm there")};
+$("lines").onclick=e=>{const b=e.target.closest("button"),d=b?.dataset;if(!b)return;if(d.l){S.open=S.open==d.l?null:+d.l;if(S.open)S.live=false;draw();$("lines").querySelector(`[data-l="${d.l}"]`)?.focus({preventScroll:true})}else if(d.b){S.built[d.b]=!S.built[d.b];draw()}else if(d.a)go(d.a);else if(d.c)toast("Link copied: it opens this line");else if("x" in d){all();view()}};
+$("lines").onscroll=()=>{if(late&&bottom()){late=0;$("jump").hidden=true}};
+addEventListener("keydown",e=>{if(e.key=="/"&&!/INPUT|SELECT/.test(e.target.tagName)){e.preventDefault();$("q").focus()}
+ if(e.key=="Escape"&&S.open){S.open=null;draw()}
+ if(/^Arrow(Up|Down)$/.test(e.key)&&e.target.dataset?.l){e.preventDefault();const a=[...$("lines").querySelectorAll("[data-l]")];a[a.indexOf(e.target)+(e.key=="ArrowDown"?1:-1)]?.focus()}});
+let n=200;setInterval(()=>{const stay=bottom(),b=L.length;req(Date.now(),n%4?"development":"production",++n);const l=L[b];if(!S.live)return;if(hit(l,win())){if(stay)draw("end");else{late++;draw()}}},1800);
+addEventListener("resize",hist);
+make();fail();draw("end");
+}
+</script>
+</body>
+</html>
