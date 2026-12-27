@@ -799,10 +799,13 @@ Added 2026-12-27, before T019 (spec item 58; plan decision 30).
 - **Verify:** core, provider and console tests; on the dev server, the user's repository runs as
   a plain website, its address opens `home.html` with its styles, and another home page rolls out.
 
-**Built** (2026-12-27), its live check open:
+**Built** (2026-12-27):
 - **Outside the cluster,** the script ran in the real build image on the user's repository: 135
   files; its pages, styles and pictures opened, `.git` was refused.
-- **Open until `serendipd` runs this build:** the Verify's last part.
+- **Live** (`testdata/t049-website.mjs`, a Project of its own, deleted after): the user's
+  repository failed without a Dockerfile, was built from that page's offer, and opened at its
+  address with `home.html` and its styles; `/.git/config` was a 404. Another home page of the
+  same commit made another image, and was served 10 s after its build.
 
 ## Part A: Activity
 

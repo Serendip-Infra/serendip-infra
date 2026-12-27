@@ -57,10 +57,10 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   the cluster are readable. Its first build failed for want of a folder (hence T047).
 - **T048, builds like Netlify's,** is done (item 57, #694), checked live with
   `testdata/t048-builds.mjs`.
-- **T049, a plain website without a Dockerfile,** is built (item 58, plan decision 30, approved by
-  the user): `source.homePage`. **Its live check needs the dev `serendipd` restarted on this build:**
-  the user's repository as a website, opening with `home.html`. Buildpacks wait until after GA.
-- **NEXT:** T049's live check, then T019 (Activity).
+- **T049, a plain website without a Dockerfile,** is done (item 58, #695, plan decision 30, approved
+  by the user): `source.homePage`. Checked live with `testdata/t049-website.mjs` on the user's
+  repository. Buildpacks wait until after GA.
+- **NEXT:** T019 (Activity: what each audit row records; migration 0024, plan decisions 6 and 7).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.
