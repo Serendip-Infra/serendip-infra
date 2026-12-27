@@ -263,7 +263,7 @@ describe("packages: disk", () => {
       "/v1/packages": { packages: [{ provider: "openchoreo-observability-plane", capability: "observability", description: "Stored logs and metrics", available: true, installable: true, requirements, usage: { usedMiB: 412, capacityMiB: 8192, readAt: at } }] },
     });
     render(<App />);
-    const section = (await screen.findByText("Stored logs and metrics")).closest("section")!;
+    const section = (await screen.findByText("Stored logs and metrics.")).closest("section")!;
     expect(within(section).getByText("About 120 MiB a day, kept 3 days, at most 8,192 MiB.")).toBeTruthy();
     expect(within(section).getByText(/^Disk in use: 412 MiB of 8,192 MiB/)).toBeTruthy();
   });

@@ -102,12 +102,13 @@ Open `http://localhost:8088/` and give the code. The console's `/setup`:
    availability, no replicated storage, no VMs).
 2. **Start fresh, or restore** from a platform backup ("Recovering from a
    lost machine", 2a).
-3. **Each required capability** with its recommended provider and why, and
-   the alternatives from the catalogue (`provider-model.md`, "The catalogue
-   and setup"): built ones can be chosen, planned ones are shown as "not
-   available in this version". The CNI and cluster are shown as found.
-4. **Optional packages** with their measured cost and whether they fit;
-   those recommended that fit start ticked (the fit: RP-290).
+3. **Each required capability** with what runs it (`provider-model.md`, "The
+   catalogue and setup"). It's a choice only where this version has more than
+   one built provider; planned ones are listed under "Other choices, not
+   available here". The CNI and cluster are shown as found.
+4. **Optional packages** with their measured cost; those recommended that
+   fit start ticked (the fit: RP-290). What this machine can't run is under
+   "Not for this machine", with the reason.
 5. **The first administrator:** a username (3–32 of `a-z 0-9 . _ -`) and a
    password (12+ characters), or a generated one shown once
    (`identity.md`, "The first administrator").
@@ -1713,7 +1714,7 @@ platform backup, see "Without a platform backup" at the end.
 
 **2a. Through the setup wizard** (spec 033). Open the console's `/setup`,
 give the setup code that `install.sh` printed (or `<store>.setup-code`), and
-choose "Restore from a platform backup". Give the recovery kit: the wizard
+choose "Restore from a backup". Give the recovery kit: the wizard
 shows the backups, the chosen one and, if it can't be restored here, why,
 with the same checks as the command below. It asks for the word `restore`,
 then shows the six steps as they run. The setup state is `restoring` until it

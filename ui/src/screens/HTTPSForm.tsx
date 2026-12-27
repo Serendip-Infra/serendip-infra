@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch, ApiError, isShown, type NetworkError } from "../api/client";
 import type { CAView, DNSRecord, HTTPSCheckReport, HTTPSFormOptions, HTTPSSpecBody, ImportedCertificate } from "../api/https";
 import { secretSet } from "../api/https";
+import { Choice } from "../components/Choice";
 import { KeyValueList } from "../components/Data";
 import { SelectField, TextAreaField, TextField } from "../components/Field";
 import { FormFailure } from "../components/RequestError";
+import { Expand } from "../components/Small";
 import { LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import { checkKind, credentialsChanged, domainOf, fieldNeeded, keptCredentials, loginCommand, pemToDer, providerFields, sourcesFor, withDomainSource, type HTTPSDraft } from "../lib/https";
@@ -33,13 +35,13 @@ const otherDirectory = "other";
 export function switchWords(mode: FormMode, draft: HTTPSDraft, stored: HTTPSSpecBody | undefined): string {
   const domain = domainOf(draft) || "<domain>";
   if (mode === "setup") {
-    return `Sign-in will be at identity.${domain}. Changing the domain later, under Settings › Domain and certificates, restarts every app and the gateway's proxy once, and everyone signs in again.`;
+    return `Sign-in will be at identity.${domain}. Changing the domain later restarts every app once, and everyone signs in again.`;
   }
   const storedDomain = stored && stored.domainSource !== "localhost" ? (stored.domain ?? "").toLowerCase() : "";
   if (storedDomain !== "" && storedDomain === domainOf(draft)) {
-    return `Changing only the certificates restarts no app, and sign-in stays at identity.${domain}: the gateway and the console serve the new certificates once they're issued.`;
+    return `Changing only the certificates restarts no app, and sign-in stays at identity.${domain}.`;
   }
-  return `Turning HTTPS on, or changing the domain, restarts every app and the gateway's proxy once, and moves sign-in to identity.${domain}: everyone signs in again, and tokens from before stop working.`;
+  return `This restarts every app once and moves sign-in to identity.${domain}. Everyone signs in again, and tokens from before stop working.`;
 }
 
 /**
@@ -88,42 +90,22 @@ export function HTTPSChoiceForm({
     <div className="panel form">
       <fieldset className="rows">
         <legend className="section-title">The domain</legend>
-        <div>
-          <label className="checkbox">
-            <input type="radio" name={id("ds")} checked={draft.domainSource === "addressName"} disabled={names.length === 0} onChange={() => setDraft(withDomainSource(draft, "addressName", o))} />
-            <span>An address name for this machine{mode === "setup" && names.length > 0 ? " (recommended)" : ""}</span>
-          </label>
-          <p className="field-hint">
-            {names.length === 0
-              ? `Not offered: no IPv4 address of ${from} is known.`
-              : "A name under sslip.io that resolves to one of the machine's addresses, so nothing needs registering. With Serendip's internal CA only. It depends on sslip.io's public DNS and on the address staying the same."}
-          </p>
-        </div>
-        <div>
-          <label className="checkbox">
-            <input type="radio" name={id("ds")} checked={draft.domainSource === "ownDomain"} onChange={() => setDraft(withDomainSource(draft, "ownDomain", o))} />
-            <span>Your own domain{mode === "setup" && withDomainRec ? " (recommended if you have one)" : ""}</span>
-          </label>
-          <p className="field-hint">A name you control, such as lab.example.com. You make two DNS records for it, pointing at this machine.</p>
-        </div>
-        <div>
-          <label className="checkbox">
-            <input type="radio" name={id("ds")} checked={draft.domainSource === "localhost"} onChange={() => setDraft(withDomainSource(draft, "localhost", o))} />
-            <span>{mode === "setup" ? "Decide later: plain HTTP on this machine" : "Off: plain HTTP on this machine"}</span>
-          </label>
-          <p className="field-hint">
-            {mode === "setup"
-              ? "As before: the console on this machine's port, sign-in and apps on the gateway's port 30080. HTTPS can be set at any time under Settings › Domain and certificates."
-              : "The console on this machine's port, sign-in and apps on the gateway's port 30080. The certificates and the listeners for the domain are removed."}
-          </p>
-        </div>
+        <Choice name={id("ds")} checked={draft.domainSource === "addressName"} disabled={names.length === 0} onChange={() => setDraft(withDomainSource(draft, "addressName", o))} title={`An address name for this machine${mode === "setup" && names.length > 0 ? " (recommended)" : ""}`}>
+          {names.length === 0 ? `Not offered: no IPv4 address of ${from} is known.` : "Works at once, with nothing to register. It depends on sslip.io, a public service, and on this machine's address staying the same."}
+        </Choice>
+        <Choice name={id("ds")} checked={draft.domainSource === "ownDomain"} onChange={() => setDraft(withDomainSource(draft, "ownDomain", o))} title={`Your own domain${mode === "setup" && withDomainRec ? " (recommended if you have one)" : ""}`}>
+          Such as lab.example.com. You make two DNS records for it.
+        </Choice>
+        <Choice name={id("ds")} checked={draft.domainSource === "localhost"} onChange={() => setDraft(withDomainSource(draft, "localhost", o))} title={mode === "setup" ? "Decide later: plain HTTP" : "Off: plain HTTP"}>
+          Not encrypted. The console answers on this machine only, and sign-in and apps on port 30080.
+        </Choice>
       </fieldset>
 
       {draft.domainSource === "addressName" && names.length > 0 && (
         <SelectField
           id={id("address-name")}
           label="Address name"
-          hint={`From ${from}'s addresses. Choose the one the people and machines that use Serendip can reach (a LAN or Tailscale address).`}
+          hint="Choose one that people and machines can reach: a LAN or Tailscale address."
           value={draft.addressName}
           onChange={(e) => set({ addressName: e.target.value })}
           options={names.map((n) => ({ value: n, label: n }))}
@@ -146,37 +128,24 @@ export function HTTPSChoiceForm({
         <fieldset className="rows">
           <legend className="section-title">The certificates</legend>
           {sources.includes("internalCA") && (
-            <div>
-              <label className="checkbox">
-                <input type="radio" name={id("cs")} checked={draft.certificateSource === "internalCA"} onChange={() => set({ certificateSource: "internalCA" })} />
-                <span>Serendip's internal CA{mode === "setup" && draft.domainSource === "addressName" ? " (recommended)" : ""}</span>
-              </label>
-              <p className="field-hint">
-                Works now, with no account anywhere. Each browser and device trusts the CA once, compared by its fingerprint: the download and the steps are{" "}
-                {mode === "setup" ? "on the last page of setup" : "below"}.
-              </p>
-            </div>
+            <Choice name={id("cs")} checked={draft.certificateSource === "internalCA"} onChange={() => set({ certificateSource: "internalCA" })} title={`Serendip's internal CA${mode === "setup" && draft.domainSource === "addressName" ? " (recommended)" : ""}`}>
+              Works now, with no account anywhere. Each browser and device has to trust it once; {mode === "setup" ? "setup's last page" : "this page"} shows how.
+            </Choice>
           )}
           {sources.includes("acme") && (
-            <div>
-              <label className="checkbox">
-                <input type="radio" name={id("cs")} checked={draft.certificateSource === "acme"} onChange={() => set({ certificateSource: "acme", directory: draft.directory || (o?.acmeDirectories[0]?.url ?? "") })} />
-                <span>A public CA by ACME, such as Let's Encrypt{mode === "setup" && withDomainRec === "acme" ? " (recommended)" : ""}</span>
-              </label>
-              <p className="field-hint">Trusted by every browser. The CA checks that you control the domain through DNS records, written by your DNS provider's API with a token you give.</p>
-            </div>
+            <Choice
+              name={id("cs")}
+              checked={draft.certificateSource === "acme"}
+              onChange={() => set({ certificateSource: "acme", directory: draft.directory || (o?.acmeDirectories[0]?.url ?? "") })}
+              title={`A public CA by ACME, such as Let's Encrypt${mode === "setup" && withDomainRec === "acme" ? " (recommended)" : ""}`}
+            >
+              Trusted by every browser. Needs a token for your DNS provider.
+            </Choice>
           )}
           {sources.includes("imported") && (
-            <div>
-              <label className="checkbox">
-                <input type="radio" name={id("cs")} checked={draft.certificateSource === "imported"} disabled={mode === "settings" && !imported} onChange={() => set({ certificateSource: "imported" })} />
-                <span>A certificate you upload</span>
-              </label>
-              <p className="field-hint">
-                One certificate naming both the domain and *.domain, with its key, valid for at least 7 more days. Serendip doesn't renew it.
-                {mode === "settings" && !imported ? " Upload it under “Uploaded certificate” first." : ""}
-              </p>
-            </div>
+            <Choice name={id("cs")} checked={draft.certificateSource === "imported"} disabled={mode === "settings" && !imported} onChange={() => set({ certificateSource: "imported" })} title="A certificate you upload">
+              Serendip doesn't renew it.{mode === "settings" && !imported ? " Upload it under “Uploaded certificate” first." : ""}
+            </Choice>
           )}
           {errors.certificateSource && <p className="field-error">{errors.certificateSource}</p>}
         </fieldset>
@@ -185,13 +154,13 @@ export function HTTPSChoiceForm({
       {draft.domainSource !== "localhost" && draft.certificateSource === "acme" && (
         <fieldset className="rows">
           <legend className="section-title">The ACME CA</legend>
-          <p className="field-hint">
-            Whoever controls the domain's DNS can get certificates for it, so guard that account: two-factor sign-in on it, a token that edits DNS in this one zone only, and a CAA record that lets only this CA issue (for Let's Encrypt, <code>0 issue "letsencrypt.org"</code>). The check warns when there's no CAA record.
-          </p>
+          <Notice>
+            <p>Whoever controls the domain's DNS can get certificates for it. Guard that account with two-factor sign-in, and give a token for this one zone only.</p>
+          </Notice>
           <SelectField
             id={id("directory")}
             label="Directory"
-            hint="Try the staging directory first: its certificates aren't trusted by browsers, and its limits are wider. Let's Encrypt's production allows 5 certificates for the same names a week, so switch once staging works (the switch issues both certificates again)."
+            hint="Try staging first: browsers don't trust its certificates, but production allows only 5 a week for the same names."
             value={otherDir ? otherDirectory : draft.directory}
             onChange={(e) => {
               if (e.target.value === otherDirectory) {
@@ -210,7 +179,7 @@ export function HTTPSChoiceForm({
           <SelectField
             id={id("provider")}
             label="DNS provider"
-            hint="Where the domain's zone is. The CA asks for a TXT record under it; Serendip writes it through the provider's API."
+            hint="Who runs the domain's DNS. Serendip writes one TXT record there for the CA."
             value={draft.provider}
             onChange={(e) => set({ provider: e.target.value })}
             options={[{ value: "", label: "Choose…" }, ...(o?.dnsProviders ?? []).map((p) => ({ value: p.name, label: `${p.title}${p.tested ? "" : " (supported, not tested here)"}` }))]}
@@ -235,7 +204,7 @@ export function HTTPSChoiceForm({
               label={`${f.name}${fieldNeeded(f, draft.settings) ? "" : " (optional)"}`}
               type="password"
               autoComplete="off"
-              hint={`${f.description ?? ""}${kept[f.name] === secretSet ? " Stored: leave it empty to keep it." : askAgain ? " The settings changed, so the stored credentials aren't kept: give them again." : ""} Kept in a Kubernetes Secret, never in Serendip's store, and never shown again.`.trim()}
+              hint={`${f.description ?? ""}${kept[f.name] === secretSet ? " Stored: leave it empty to keep it." : askAgain ? " The settings changed: give it again." : ""} Never shown again.`.trim()}
               value={draft.credentials[f.name] ?? ""}
               onChange={(e) => set({ credentials: { ...draft.credentials, [f.name]: e.target.value } })}
               {...err(`field.${f.name}`)}
@@ -248,11 +217,14 @@ export function HTTPSChoiceForm({
         <UploadFields idPrefix={id("upload")} certificate={draft.certificate} keyPem={draft.key} onChange={(certificate, key) => set({ certificate, key })} errors={errors} />
       )}
 
-      {draft.domainSource !== "localhost" && (
-        <Notice>
-          <p>{switchWords(mode, draft, stored)}</p>
-        </Notice>
-      )}
+      {draft.domainSource !== "localhost" &&
+        (mode === "setup" ? (
+          <p className="field-hint">{switchWords(mode, draft, stored)}</p>
+        ) : (
+          <Notice>
+            <p>{switchWords(mode, draft, stored)}</p>
+          </Notice>
+        ))}
     </div>
   );
 }
@@ -293,7 +265,7 @@ export function UploadFields({
         id={`${idPrefix}-cert`}
         label="Certificate, PEM"
         rows={6}
-        hint="The server's certificate first, then its intermediates. It must name the domain and *.domain."
+        hint="The server's certificate first, then its intermediates."
         value={certificate}
         onChange={(e) => onChange(e.target.value, keyPem)}
         {...(errors.certificate ? { error: errors.certificate } : {})}
@@ -306,7 +278,7 @@ export function UploadFields({
         id={`${idPrefix}-key`}
         label="Private key, PEM"
         rows={4}
-        hint="Sent to serendipd once, kept in a Kubernetes Secret, and never shown or answered again."
+        hint="Sent once, kept in the cluster, never shown again."
         value={keyPem}
         onChange={(e) => onChange(certificate, e.target.value)}
         {...(errors.key ? { error: errors.key } : {})}
@@ -384,13 +356,13 @@ export function RecordsTable({ records, publicAddresses = [] }: { records: DNSRe
   const onlyPublic = publicAddresses.length > 0 && records.every((r) => r.type === "CAA" || r.values.every((v) => publicAddresses.includes(v)));
   return (
     <div className="rows">
-      <p>Make these records at your DNS provider (any one of the addresses will do; for a machine reached over Tailscale, its Tailscale address):</p>
+      <p>Make these at your DNS provider. Any one address will do; over Tailscale, use the Tailscale one.</p>
       {publicAddresses.length > 0 && (
         <p role="note">
           <StatusText kind="warn">{onlyPublic ? "Only public addresses" : "Public address left out"}</StatusText>{" "}
           {onlyPublic
-            ? `This machine's addresses are public (${publicAddresses.join(", ")}): wherever the network lets connections in, the platform is reachable from the internet. Serendip expects nothing inbound; a VPN address keeps it so.`
-            : `This machine also has a public address (${publicAddresses.join(", ")}). The records leave it out: a record naming it makes the platform reachable from the internet wherever the network lets connections in.`}
+            ? `This machine's addresses are public (${publicAddresses.join(", ")}), so the platform can be reachable from the internet. A VPN address avoids that.`
+            : `This machine's public address (${publicAddresses.join(", ")}) isn't in the records: naming it can make the platform reachable from the internet.`}
         </p>
       )}
       <div className="table-wrap">
@@ -494,7 +466,7 @@ export function CATrust({ domain, idPrefix }: { domain: string; idPrefix: string
   const { ca, failure } = useCA();
   const [copied, setCopied] = useState<"login" | "sha" | "failed">();
   if (failure) {
-    if (failure instanceof ApiError && failure.status === 503) return <p>The internal CA isn't available yet: it's made with the platform's certificates. Come back here in a minute.</p>;
+    if (failure instanceof ApiError && failure.status === 503) return <p>The CA isn't ready yet. Come back in a minute.</p>;
     return <FormFailure error={failure} />;
   }
   if (!ca) return <LoadingState what="the internal CA" />;
@@ -515,10 +487,7 @@ export function CATrust({ domain, idPrefix }: { domain: string; idPrefix: string
   }
   return (
     <div className="rows">
-      <p>
-        Browsers, phones and the CLI trust the platform's addresses once they trust this CA. Before you trust it, compare its SHA-256 fingerprint with the one your system shows for the
-        file: it's the same on every page that offers it, and in <span className="mono">serendip https ca</span> on the node.
-      </p>
+      <p>Each browser and device has to trust this CA once. Before you accept it, compare this fingerprint with the one your system shows for the file.</p>
       <KeyValueList items={[["SHA-256 fingerprint", <span key="sha" className="mono" translate="no">{ca.sha256}</span>]]} />
       <div className="form-actions">
         {der && (
@@ -533,10 +502,9 @@ export function CATrust({ domain, idPrefix }: { domain: string; idPrefix: string
           {copied === "sha" ? "Copied" : "Copy fingerprint"}
         </button>
       </div>
-      <p className="field-hint">The .cer file is the certificate itself (DER), so its file hash is the fingerprint above.</p>
       {login && (
         <>
-          <p>The CLI, on any machine, trusts it by the fingerprint at sign-in:</p>
+          <p>For the CLI, sign in with the fingerprint:</p>
           <pre className="text-block mono" translate="no">
             {login}
           </pre>
@@ -557,8 +525,7 @@ export function CATrust({ domain, idPrefix }: { domain: string; idPrefix: string
 function TrustSteps({ idPrefix }: { idPrefix: string }) {
   return (
     <div className="rows" aria-label="Steps to trust the CA" id={`${idPrefix}-steps`}>
-      <details>
-        <summary>Windows (Edge, Chrome)</summary>
+      <Expand title="Windows (Edge, Chrome)">
         <ol>
           <li>Download the CA (.cer).</li>
           <li>
@@ -571,9 +538,8 @@ function TrustSteps({ idPrefix }: { idPrefix: string }) {
           Windows' own curl also needs <span className="mono">--ssl-no-revoke</span> with these certificates, because this CA publishes no revocation list. The serendip CLI doesn't use
           Windows' store: it trusts the CA by its fingerprint at sign-in.
         </p>
-      </details>
-      <details>
-        <summary>macOS (Safari, Chrome)</summary>
+      </Expand>
+      <Expand title="macOS (Safari, Chrome)">
         <ol>
           <li>Download the CA (.cer).</li>
           <li>
@@ -581,9 +547,8 @@ function TrustSteps({ idPrefix }: { idPrefix: string }) {
           </li>
           <li>Double-click the file: Keychain Access adds it to the login keychain. Double-click the certificate there, open Trust, set “When using this certificate” to Always Trust, and close it with your password.</li>
         </ol>
-      </details>
-      <details>
-        <summary>Linux (the system and Chrome)</summary>
+      </Expand>
+      <Expand title="Linux (the system and Chrome)">
         <ol>
           <li>Download it as PEM (.crt).</li>
           <li>
@@ -595,31 +560,28 @@ function TrustSteps({ idPrefix }: { idPrefix: string }) {
           </li>
           <li>Chrome and Chromium: Settings › Privacy and security › Security › Manage certificates, then import it as a trusted authority for websites.</li>
         </ol>
-      </details>
-      <details>
-        <summary>Firefox (every system)</summary>
+      </Expand>
+      <Expand title="Firefox (every system)">
         <ol>
           <li>Firefox keeps its own list. Settings › Privacy & Security › Certificates › View Certificates… › Authorities › Import…, choose the file (.cer or .crt).</li>
           <li>Tick “Trust this CA to identify websites”, compare the SHA-256 fingerprint it shows under View, then OK.</li>
         </ol>
-      </details>
-      <details>
-        <summary>Android</summary>
+      </Expand>
+      <Expand title="Android">
         <ol>
           <li>Download the CA (.cer) on the phone.</li>
           <li>Settings › Security › More security settings › Encryption & credentials › Install a certificate › CA certificate, then Install anyway and choose the file. The path differs a little between makers.</li>
           <li>Compare the fingerprint under Trusted credentials › User, where the certificate's details show its SHA-256.</li>
         </ol>
         <p className="field-hint">Chrome trusts it after this. Other apps trust certificates added by the user only if they choose to.</p>
-      </details>
-      <details>
-        <summary>iPhone and iPad</summary>
+      </Expand>
+      <Expand title="iPhone and iPad">
         <ol>
           <li>Open this page in Safari on the device and download the CA (.cer), then Allow.</li>
           <li>Settings › General › VPN & Device Management › the downloaded profile › Install. Its More Details shows the SHA-256 fingerprint to compare.</li>
           <li>Settings › General › About › Certificate Trust Settings: turn on full trust for it.</li>
         </ol>
-      </details>
+      </Expand>
     </div>
   );
 }

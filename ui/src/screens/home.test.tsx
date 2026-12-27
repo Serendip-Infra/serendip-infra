@@ -78,8 +78,8 @@ describe("Home", () => {
     ]);
   });
 
-  it("names a service that broke, but not one that was never installed", async () => {
-    docs["/v1/readiness"] = { "application-platform": service({ ready: false, reason: "ProviderNotReady", message: "the cluster doesn't answer" }), build: service({ ready: false, reason: "NotInstalled" }) };
+  it("names a service that broke, but not one nobody installed or set up", async () => {
+    docs["/v1/readiness"] = { "application-platform": service({ ready: false, reason: "ProviderNotReady", message: "the cluster doesn't answer" }), build: service({ ready: false, reason: "NotInstalled" }), inference: service({ ready: false, reason: "noRunner", message: "tier tooSmall; no runner connected" }) };
     render(<App />);
     await title("One thing needs you");
     const row = main().getByRole("link", { name: /application platform service isn't ready/ });

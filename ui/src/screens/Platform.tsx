@@ -19,11 +19,12 @@ import { usePermissions } from "../hooks/usePermissions";
 import { usePoll, useNow } from "../hooks/usePoll";
 import { availability, availabilityWords } from "../lib/health";
 import { action } from "../lib/permissions";
-import { navigate } from "../lib/router";
+import { Link, navigate } from "../lib/router";
 import { schemaFields } from "../lib/schemaForm";
+import { packageLine, packageNames, sentence, serviceName } from "../lib/packages";
 import { fileRefresh, intervalShapeOK } from "../lib/secretFiles";
 import { formatAge } from "../lib/time";
-import { capital, spaceText } from "../lib/volumes";
+import { spaceText } from "../lib/volumes";
 import { notAvailableReason, unavailableFor } from "../lib/networking";
 import { Failure, useWrite } from "./common";
 import { NotAvailable } from "./Networking";
@@ -143,7 +144,6 @@ function NotAvailableInline({ why }: { why: string | undefined }) {
 }
 
 /** A service's name as people say it: "container-runtime" is "Container runtime". */
-const serviceName = (capability: string) => packageNames[capability] ?? capital(capability.replaceAll("-", " "));
 
 /** The services Serendip needs, worst first: what Home's "isn't ready" leads to. */
 function Services() {
@@ -172,7 +172,17 @@ function Services() {
               <td>
                 <StatusText kind={availabilityWords[state].kind}>{availabilityWords[state].word}</StatusText>
               </td>
-              <td>{state === "ready" || !r.message ? "" : sentence(r.message)}</td>
+              <td>
+                {state === "notSetUp" ? (
+                  <>
+                    Optional. Connect a model in <Link to="/settings/ai">AI settings</Link>.
+                  </>
+                ) : state === "ready" || !r.message ? (
+                  ""
+                ) : (
+                  sentence(r.message)
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -245,8 +255,6 @@ export function costWords(pkg: Package): { idle: string; peak?: string; source?:
   };
 }
 
-/** An API message as a sentence: capitalised, with a full stop. */
-const sentence = (m: string) => `${m.charAt(0).toUpperCase()}${m.slice(1)}${/[.!?]$/.test(m) ? "" : "."}`;
 
 /**
  * A package that keeps data (spec 023): what it writes to disk, from its
@@ -269,14 +277,6 @@ export function diskWords(pkg: Package, now: Date): { stated?: string; inUse?: s
 const genericRemoval = "What it stored is deleted, and features that need it stop working.";
 
 /** A package's name as people say it; the rest go by their own. */
-const packageNames: Record<string, string> = {
-  build: "Builds from source",
-  observability: "Logs and metrics history",
-  tracing: "Traces",
-  inference: "Local AI model",
-  secretfiles: "Secrets as files",
-  replicatedstorage: "Replicated storage",
-};
 const packageName = (pkg: Package) => packageNames[pkg.capability] ?? pkg.provider;
 
 type Open = { kind: "install"; pkg: Package } | { kind: "remove"; pkg: Package; instance: ProviderInstance } | { kind: "settings"; pkg: Package };
@@ -538,7 +538,7 @@ function PackageRow({
           )}
         </div>
       </div>
-      <p>{pkg.description}</p>
+      <p>{packageLine(pkg.capability, pkg.description)}</p>
       {instance && kind !== "ok" && readiness?.message && <p>{readiness.message}</p>}
       <p className="field-hint">{cost.idle}</p>
       {disk.inUse && <p className="field-hint">Disk in use: {disk.inUse}</p>}
@@ -546,6 +546,7 @@ function PackageRow({
         <KeyValueList
           items={[
             ["Package", <span className="mono">{pkg.provider}</span>],
+            ...(pkg.description && packageLine(pkg.capability, pkg.description) !== sentence(pkg.description) ? [["What it does", sentence(pkg.description)] as [string, string]] : []),
             ...(cost.peak ? [["At its busiest", cost.peak] as [string, string]] : []),
             ...(disk.stated ? [["Disk", disk.stated] as [string, string]] : []),
             ...(pkg.storage ? [["Space", spaceText(pkg.storage)] as [string, string]] : []),

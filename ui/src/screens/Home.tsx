@@ -181,7 +181,7 @@ function Platform({ nodes, backup, readiness, now }: { nodes: NodeResource[] | u
 
 // Optional services (packages, spec 020) say why they aren't ready in their
 // own words: not installed isn't "in progress".
-const packageReasons = new Set(["NotInstalled", "Installing", "InstallFailed", "Unavailable"]);
+const packageReasons = new Set(["NotInstalled", "Installing", "InstallFailed", "Unavailable", "noRunner"]);
 
 function ServiceStatus({ r }: { r: CapabilityReadiness }) {
   if (!r.ready && packageReasons.has(r.reason)) {

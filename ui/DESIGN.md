@@ -153,7 +153,8 @@ review; "Start empty" is never preselected there.
 | `Banner`, `Notice` | Page-wide and inline notices (warn or danger). |
 | `EmptyState`, `LoadingState`, `ErrorState` | Every screen's non-happy states. `LoadingState` is still, empty rows that keep the page's place, and says what loads to screen readers. `ErrorState` shows the request ID. |
 | `Icon` | One set of stroke icons (Lucide, and the menus' own on the same grid), inline SVG, `aria-hidden`. |
-| `SetupFrame` | The setup wizard's page (spec 033): no rail, since nobody is signed in yet, the steps as a list with the current one marked `aria-current="step"`, and a title. Used only by the wizard (`/setup`, loaded on demand); Finish setting up is an ordinary page in the `Shell`. |
+| `SetupFrame` | The setup wizard's page (spec 033): no menu, since nobody is signed in yet, the steps numbered in one line (a phone names only the current one), a done one leading back to it, and a title, which gets the focus on each new step. Used only by the wizard (`/setup`, loaded on demand); Finish setting up is an ordinary page in the `Shell`. |
+| `Choice` | One option as a card: a radio button or a checkbox, its name, a line or two under it. Only for a real choice: one possible answer is a line of text, and what can't be chosen here is listed in an `Expand` with its reason, not greyed out among the rest. |
 
 ### Lists that are gone through
 

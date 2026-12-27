@@ -194,7 +194,7 @@ describe("Settings › Domain and certificates", () => {
     fireEvent.click(within(form).getByRole("radio", { name: /A public CA by ACME/ }));
     fireEvent.change(within(form).getByLabelText("Directory"), { target: { value: "https://acme-staging-v02.api.letsencrypt.org/directory" } });
     // It asks for the DNS account's guards (plan, network safety).
-    expect(within(form).getByText(/two-factor sign-in on it, a token that edits DNS in this one zone only, and a CAA record/)).toBeTruthy();
+    expect(within(form).getByText(/two-factor sign-in, and give a token for this one zone only/)).toBeTruthy();
     // Untested providers say so.
     expect(within(form).getByRole("option", { name: "Amazon Route 53 (supported, not tested here)" })).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("DNS provider"), { target: { value: "cloudflare" } });
@@ -209,7 +209,7 @@ describe("Settings › Domain and certificates", () => {
     expect(within(form).getByText("*.lab.example.com")).toBeTruthy();
     expect(bodyOf("/v1/platform/https/check", "POST").acme.dns.credentials).toEqual({ apiToken: "cf-secret-token" });
     // A new domain says what it restarts and that everyone signs in again.
-    expect(within(form).getByText(/restarts every app and the gateway's proxy once, and moves sign-in to identity.lab.example.com/)).toBeTruthy();
+    expect(within(form).getByText(/restarts every app once and moves sign-in to identity.lab.example.com/)).toBeTruthy();
     fireEvent.click(within(form).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(last("/v1/platform/https", "PUT")).toBeTruthy());
     expect(bodyOf("/v1/platform/https", "PUT")).toEqual({
@@ -253,7 +253,7 @@ describe("Settings › Domain and certificates", () => {
     expect(within(form).queryByText(/restarts every app/)).toBeNull();
     // A new domain does restart them.
     fireEvent.change(within(form).getByLabelText("Domain"), { target: { value: "T035.test" } });
-    expect(within(form).getByText(/restarts every app and the gateway's proxy once, and moves sign-in to identity.t035.test/)).toBeTruthy();
+    expect(within(form).getByText(/restarts every app once and moves sign-in to identity.t035.test/)).toBeTruthy();
   });
 
   it("saves against the generation it opened on: a change saved meanwhile is a conflict, never overwritten", async () => {

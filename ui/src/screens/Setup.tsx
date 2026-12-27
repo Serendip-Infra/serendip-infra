@@ -20,10 +20,12 @@ import {
 } from "../api/setup";
 import type { HTTPSCheckReport, HTTPSSpecRecord, SetupHTTPS } from "../api/https";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
+import { Choice } from "../components/Choice";
 import { KeyValueList } from "../components/Data";
 import { TextAreaField, TextField } from "../components/Field";
 import { FormFailure } from "../components/RequestError";
 import { SetupFrame } from "../components/SetupFrame";
+import { Expand } from "../components/Small";
 import { LoadingState, Notice } from "../components/States";
 import { StatusText } from "../components/Status";
 import {
@@ -42,6 +44,7 @@ import {
   wizardState,
   type FreshPage,
 } from "../lib/setup";
+import { packageLine, packageNames, sentence, serviceName } from "../lib/packages";
 import { addressOf, draftErrors, draftFrom, setupBodyOf, shownBody, specSummary, type HTTPSDraft } from "../lib/https";
 import { CATrust, CheckReport, HTTPSChoiceForm, useCheck } from "./HTTPSForm";
 
@@ -152,10 +155,11 @@ function CodePage({ state, refused, onCode }: { state: SetupState; refused: stri
   return (
     <SetupFrame title={state === "restoring" ? "A restore is waiting" : "Set up Serendip"}>
       <p className="state-body">
-        This Serendip isn't set up yet, so it installs nothing and nobody can sign in. To go on, enter the setup code that <span className="mono">serendipd</span> printed when it started.
-        It's also in the file <span className="mono">serendipd.db.setup-code</span> beside its store (on an install by <span className="mono">install.sh</span>,{" "}
-        <span className="mono">/var/lib/serendip/serendipd.db.setup-code</span>), which only serendipd's user and root can read.
+        Enter the setup code to begin. <span className="mono">serendipd</span> printed it when it started. After <span className="mono">install.sh</span>, this shows it again:
       </p>
+      <pre className="text-block mono" translate="no">
+        sudo cat /var/lib/serendip/serendipd.db.setup-code
+      </pre>
       {refused && <Notice>{refused}</Notice>}
       <form className="panel form" onSubmit={submit} noValidate aria-label="Enter the setup code">
         <TextField
@@ -164,7 +168,7 @@ function CodePage({ state, refused, onCode }: { state: SetupState; refused: stri
           mono
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
-          hint="Letters and digits; hyphens and spaces don't matter."
+          hint="Started serendipd yourself? It's in serendipd.db.setup-code, beside the store."
           {...(wrong ? { error: "That code isn't this install's setup code." } : locked ? { error: `Too many wrong codes: setup is locked${failure.retryAfterSeconds ? ` for ${failure.retryAfterSeconds} seconds` : " for a while"}.` } : {})}
         />
         {failure && !wrong && !locked && <FormFailure error={failure} />}
@@ -190,7 +194,9 @@ const pageTitles: Record<FreshPage, string> = {
   admin: "The first administrator",
   review: "Review",
 };
-const stepNames = freshPages.map((p) => pageTitles[p]);
+/** The pages' names in the steps, short enough for one line. */
+const stepOf: Record<FreshPage, string> = { machine: "Machine", path: "Start", capabilities: "Services", packages: "Packages", domain: "Domain", admin: "Administrator", review: "Review" };
+const stepNames = freshPages.map((p) => stepOf[p]);
 
 function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused: () => void; onInstalling: (https?: HTTPSSpecRecord) => void }) {
   const [options, setOptions] = useState<SetupOptions>();
@@ -239,7 +245,7 @@ function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused:
   const next = () => setPage(freshPages[i + 1] ?? page);
   const back = i > 0 ? () => setPage(freshPages[i - 1] ?? page) : undefined;
   const frame = (body: React.ReactNode) => (
-    <SetupFrame title={pageTitles[page]} steps={stepNames} current={pageTitles[page]}>
+    <SetupFrame title={pageTitles[page]} steps={stepNames} current={stepOf[page]} onStep={(n) => setPage(freshPages[n] ?? page)}>
       {body}
     </SetupFrame>
   );
@@ -283,14 +289,14 @@ function FreshFlow({ code, onRefused, onInstalling }: { code: string; onRefused:
 function Nav({ onNext, onBack, nextLabel = "Next", disabled = false }: { onNext?: (() => void) | undefined; onBack?: (() => void) | undefined; nextLabel?: string; disabled?: boolean }) {
   return (
     <div className="form-actions">
-      {onNext && (
-        <button type="button" className="button button--primary" onClick={onNext} disabled={disabled}>
-          {nextLabel}
-        </button>
-      )}
       {onBack && (
         <button type="button" className="button" onClick={onBack}>
           Back
+        </button>
+      )}
+      {onNext && (
+        <button type="button" className="button button--primary" onClick={onNext} disabled={disabled}>
+          {nextLabel}
         </button>
       )}
     </div>
@@ -301,16 +307,20 @@ function FitLine({ fit }: { fit: SetupFit }) {
   if (fit.allocatableMiB <= 0) return <p>The machines' memory can't be read, so whether it fits isn't known.</p>;
   return (
     <>
-      <KeyValueList
-        items={[
-          ["Memory for workloads", memoryText(fit.allocatableMiB)],
-          ["Serendip's platform", `${memoryText(fit.platformMiB)} idle`],
-          ["Optional packages", fit.packagesMiB > 0 ? `${memoryText(fit.packagesMiB)} idle` : "none chosen"],
-          ["Left for apps", `${memoryText(fit.appsMiB)} (at least ${memoryText(fit.headroomMiB)} is kept)`],
-          ["Fits", fit.fits ? <StatusText key="f" kind="ok">Yes</StatusText> : <StatusText key="f" kind="error">{`No, ${memoryText(fit.shortMiB ?? 0)} short`}</StatusText>],
-        ]}
-      />
-      <p className="field-hint">An estimate from idle figures measured on reference hardware, not a promise: apps' real use can still run the machine out of memory.</p>
+      <p>
+        {fit.fits ? <StatusText kind="ok">{`It fits, with ${memoryText(fit.appsMiB)} left for apps`}</StatusText> : <StatusText kind="error">{`Not enough memory: ${memoryText(fit.shortMiB ?? 0)} short`}</StatusText>}
+      </p>
+      <Expand title="How that's worked out" open={!fit.fits}>
+        <KeyValueList
+          items={[
+            ["Memory to use", memoryText(fit.allocatableMiB)],
+            ["Serendip", `${memoryText(fit.platformMiB)} idle`],
+            ["Optional packages", fit.packagesMiB > 0 ? `${memoryText(fit.packagesMiB)} idle` : "None chosen"],
+            ["Left for apps", `${memoryText(fit.appsMiB)} (at least ${memoryText(fit.headroomMiB)} is kept)`],
+          ]}
+        />
+        <p className="field-hint">An estimate, measured idle on reference hardware. Busy apps can still run the machine out of memory.</p>
+      </Expand>
     </>
   );
 }
@@ -320,7 +330,7 @@ function MachinePage({ o, onNext }: { o: SetupOptions; onNext: () => void }) {
   const nodes = m.nodes ?? [];
   return (
     <>
-      <p className="state-body">What Serendip found on this cluster, read from Kubernetes.</p>
+      <p className="state-body">What Serendip found here.</p>
       {m.nodesError && (
         <Notice tone="danger">
           <p>The machines couldn't be read: {m.nodesError}</p>
@@ -333,10 +343,7 @@ function MachinePage({ o, onNext }: { o: SetupOptions; onNext: () => void }) {
               <tr>
                 <th scope="col">Name</th>
                 <th scope="col">State</th>
-                <th scope="col">CPU</th>
-                <th scope="col">Memory</th>
-                <th scope="col">Disk</th>
-                <th scope="col">System</th>
+                <th scope="col">Hardware</th>
               </tr>
             </thead>
             <tbody>
@@ -347,10 +354,10 @@ function MachinePage({ o, onNext }: { o: SetupOptions; onNext: () => void }) {
                     {n.controlPlane ? " (control plane)" : ""}
                   </td>
                   <td>{n.ready ? <StatusText kind="ok">Ready</StatusText> : <StatusText kind="warn">Not ready</StatusText>}</td>
-                  <td>{n.cpuMillicores > 0 ? `${n.cpuMillicores / 1000} cores` : "unknown"}</td>
-                  <td>{memoryText(n.memoryMiB)}</td>
-                  <td>{n.diskGiB > 0 ? `${n.diskGiB} GiB` : "unknown"}</td>
-                  <td>{[n.os, n.arch, n.kubernetesVersion].filter(Boolean).join(", ") || "unknown"}</td>
+                  <td>
+                    {[n.cpuMillicores > 0 && `${n.cpuMillicores / 1000} cores`, n.memoryMiB > 0 && `${memoryText(n.memoryMiB)} memory`, n.diskGiB > 0 && `${n.diskGiB} GiB disk`].filter(Boolean).join(", ") || "Unknown"}
+                    <span className="cell-detail">{[n.os, n.arch, n.kubernetesVersion].filter(Boolean).join(", ")}</span>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -360,9 +367,9 @@ function MachinePage({ o, onNext }: { o: SetupOptions; onNext: () => void }) {
       {m.profile && (
         <section className="section" aria-labelledby="setup-profile">
           <h2 id="setup-profile" className="section-title">
-            Recommended profile: <span className="mono">{m.profile.name}</span>
+            Best fit: <span className="mono">{m.profile.name}</span>
           </h2>
-          <p>{m.profile.summary}</p>
+          <p>{sentence(m.profile.summary)}</p>
           {(m.notes ?? []).map((n) => (
             <Notice key={n}>
               <p>{n}</p>
@@ -370,7 +377,7 @@ function MachinePage({ o, onNext }: { o: SetupOptions; onNext: () => void }) {
           ))}
           {m.profile.lacks.length > 0 && (
             <>
-              <p>What it doesn't have:</p>
+              <p>What it doesn't give you:</p>
               <ul>
                 {m.profile.lacks.map((l) => (
                   <li key={l}>{l}</li>
@@ -397,15 +404,13 @@ function PathPage({ onFresh, onRestore, onBack }: { onFresh: () => void; onResto
   return (
     <>
       <fieldset className="rows">
-        <legend>How this install starts</legend>
-        <label className="checkbox">
-          <input type="radio" name="setup-path" checked={choice === "fresh"} onChange={() => setChoice("fresh")} />
-          Start fresh: choose the platform's services and its first administrator
-        </label>
-        <label className="checkbox">
-          <input type="radio" name="setup-path" checked={choice === "restore"} onChange={() => setChoice("restore")} />
-          Restore from a platform backup, with its recovery kit
-        </label>
+        <legend className="visually-hidden">How this install starts</legend>
+        <Choice name="setup-path" checked={choice === "fresh"} onChange={() => setChoice("fresh")} title="Start fresh">
+          Choose the services and the first administrator.
+        </Choice>
+        <Choice name="setup-path" checked={choice === "restore"} onChange={() => setChoice("restore")} title="Restore from a backup">
+          Bring back an earlier Serendip. You need its recovery kit.
+        </Choice>
       </fieldset>
       <Nav onNext={choice === "fresh" ? onFresh : onRestore} onBack={onBack} />
     </>
@@ -414,10 +419,15 @@ function PathPage({ onFresh, onRestore, onBack }: { onFresh: () => void; onResto
 
 function availabilityWords(p: { availability: string; reason?: string | undefined }): string {
   if (p.availability === "built") return "";
-  if (p.availability === "planned") return "not available in this version";
-  return p.reason ?? `not available: ${p.availability}`;
+  if (p.availability === "planned") return "Not available in this version.";
+  return sentence(p.reason ?? `not available: ${p.availability}`);
 }
 
+/**
+ * CapabilitiesPage: a service with one possible provider is a line, since
+ * there's nothing to decide; one with several is a choice. What this version
+ * can't run stays listed, folded away.
+ */
 function CapabilitiesPage({
   caps,
   draft,
@@ -431,64 +441,104 @@ function CapabilitiesPage({
   onNext: () => void;
   onBack: (() => void) | undefined;
 }) {
+  const found = caps.filter((c) => c.chosenAt === "bootstrap");
+  const chosen = caps.filter((c) => c.chosenAt !== "bootstrap");
+  const can = (c: SetupCapabilityOption) => c.providers.filter((p) => p.choosable);
+  const choices = chosen.filter((c) => can(c).length > 1);
+  const settled = chosen.filter((c) => can(c).length <= 1);
+  const others = chosen.flatMap((c) => c.providers.filter((p) => !p.choosable).map((p) => ({ c, p })));
+  const name = (c: SetupCapabilityOption) => c.title ?? c.name;
+  const changes = [...new Set(found.map((c) => c.change).filter(Boolean))];
+  const unknown = found.filter((c) => !c.found);
   return (
     <>
-      <p className="state-body">Each service the platform needs, with the one recommended for this machine. A provider added to Serendip later is one more choice here.</p>
-      {caps.map((c) => {
-        const id = `setup-cap-${c.name}`;
-        const title = c.title ?? c.name;
-        if (c.chosenAt === "bootstrap") {
-          return (
-            <section className="section" key={c.name} aria-labelledby={id}>
-              <h2 id={id} className="section-title">
-                {title}
-              </h2>
-              {c.found ? (
-                <p>
-                  Found: <span className="mono">{c.found}</span>
-                  {c.providers.find((p) => p.name === c.found)?.summary ? `, ${c.providers.find((p) => p.name === c.found)?.summary}` : ""}.
-                </p>
+      <p className="state-body">{choices.length > 0 ? "What the platform runs on. The recommended ones suit this machine." : "What the platform runs on. This version has one choice for each, so there's nothing to decide."}</p>
+      {choices.map((c) => (
+        <fieldset className="section rows" key={c.name}>
+          <legend className="section-title">{name(c)}</legend>
+          {can(c).map((p) => (
+            <Choice
+              key={p.name}
+              name={`setup-cap-${c.name}`}
+              checked={draft.providers[c.name] === p.name}
+              onChange={() => setDraft({ ...draft, providers: { ...draft.providers, [c.name]: p.name } })}
+              title={`${p.name}${p.recommended ? " (recommended)" : ""}`}
+            >
+              {p.summary && <span>{sentence(p.summary)} </span>}
+              {p.recommended && c.recommendation && <span>{sentence(c.recommendation)}</span>}
+            </Choice>
+          ))}
+        </fieldset>
+      ))}
+      {settled.length > 0 && (
+        <KeyValueList
+          items={settled.map((c): [string, React.ReactNode] => {
+            const p = can(c)[0];
+            return [
+              name(c),
+              p ? (
+                <span key={c.name}>
+                  <span className="mono">{p.name}</span>
+                  {(p.summary || c.recommendation) && <span className="cell-detail">{sentence(p.summary ?? c.recommendation ?? "")}</span>}
+                </span>
               ) : (
-                <Notice>
-                  <p>
-                    What's in use couldn't be told{c.foundError && c.foundError !== "it couldn't be told" ? `: ${c.foundError}` : ""}. Setup goes on without naming it.
-                  </p>
-                </Notice>
-              )}
-              {c.change && <p className="field-hint">It was {c.change}.</p>}
-            </section>
-          );
-        }
-        return (
-          <fieldset className="section rows" key={c.name}>
-            <legend className="section-title">{title}</legend>
-            {c.providers.map((p) => {
-              const extra = availabilityWords(p);
-              return (
-                <div key={p.name}>
-                  <label className="checkbox">
-                    <input
-                      type="radio"
-                      name={id}
-                      value={p.name}
-                      disabled={!p.choosable}
-                      checked={draft.providers[c.name] === p.name}
-                      onChange={() => setDraft({ ...draft, providers: { ...draft.providers, [c.name]: p.name } })}
-                    />
-                    <span>
-                      <span className="mono">{p.name}</span>
-                      {p.recommended ? " (recommended)" : ""}
-                      {p.summary ? `: ${p.summary}` : ""}
-                    </span>
-                  </label>
-                  {p.recommended && c.recommendation && <p className="field-hint">{c.recommendation}</p>}
-                  {extra && <p className="field-hint">{capitalFirst(extra)}.</p>}
-                </div>
-              );
+                "Nothing available in this version"
+              ),
+            ];
+          })}
+        />
+      )}
+      {found.length > 0 && (
+        <section className="section" aria-labelledby="setup-found">
+          <h2 id="setup-found" className="section-title">
+            Already on this machine
+          </h2>
+          <KeyValueList
+            items={found.map((c): [string, React.ReactNode] => {
+              const summary = c.providers.find((p) => p.name === c.found)?.summary;
+              return [
+                name(c),
+                c.found ? (
+                  <span key={c.name}>
+                    <span className="mono">{c.found}</span>
+                    {summary && <span className="cell-detail">{sentence(summary)}</span>}
+                  </span>
+                ) : (
+                  <StatusText key={c.name} kind="unknown">
+                    Not recognised
+                  </StatusText>
+                ),
+              ];
             })}
-          </fieldset>
-        );
-      })}
+          />
+          {unknown.map((c) => (
+            <p key={c.name} className="field-hint">
+              Serendip couldn't tell which {name(c)} this is{c.foundError && c.foundError !== "it couldn't be told" ? `: ${c.foundError}` : ""}. Setup goes on without naming it.
+            </p>
+          ))}
+          {changes.map((t) => (
+            <p key={t} className="field-hint">
+              {sentence(t!)}
+            </p>
+          ))}
+        </section>
+      )}
+      {others.length > 0 && (
+        <Expand title={`Other choices, not available here (${others.length})`}>
+          <KeyValueList
+            items={others.map(({ c, p }): [string, React.ReactNode] => [
+              p.name,
+              <span key={p.name}>
+                {name(c)}
+                <span className="cell-detail">
+                  {p.summary && `${sentence(p.summary)} `}
+                  <span>{availabilityWords(p)}</span>
+                </span>
+              </span>,
+            ])}
+          />
+        </Expand>
+      )}
       <Nav onNext={onNext} onBack={onBack} />
     </>
   );
@@ -548,38 +598,47 @@ function PackagesPage({
 }) {
   // Only the packages matter here; the admin isn't chosen yet.
   const { review } = useReview(code, { providers: draft.providers, packages: draft.packages, admin: { username: "", generate: true } }, 300);
+  const offered = o.packages.filter((p) => p.fit.tickable || draft.packages.includes(p.name));
+  const notHere = o.packages.filter((p) => !offered.includes(p));
   const toggle = (name: string, on: boolean) => setDraft({ ...draft, packages: on ? [...draft.packages, name] : draft.packages.filter((p) => p !== name) });
   return (
     <>
-      <p className="state-body">
-        Packages add features beyond the platform. Each shows what it uses at idle, measured on reference hardware. Ones that fit and are recommended for this machine start ticked; they can
-        also be installed later, from Packages.
-      </p>
+      <p className="state-body">Extra features. Each uses memory all the time, and can be added later under Packages.</p>
       {o.packages.length === 0 && <p>There are no optional packages in this version.</p>}
       <fieldset className="rows">
-        <legend className="section-title">Packages</legend>
-        {o.packages.map((p) => {
+        <legend className="visually-hidden">Packages</legend>
+        {offered.map((p) => {
           const mib = idleMiB(p);
-          const checked = draft.packages.includes(p.name);
           return (
-            <div key={p.name}>
-              <label className="checkbox">
-                <input type="checkbox" checked={checked} disabled={!p.fit.tickable && !checked} onChange={(e) => toggle(p.name, e.target.checked)} />
-                <span>
-                  <span className="mono">{p.name}</span>
-                  {p.recommended ? " (recommended)" : ""}
-                  {mib !== undefined ? `, ${memoryText(mib)} idle` : ""}
-                </span>
-              </label>
-              {p.description && <p className="field-hint">{p.description}</p>}
-              {!p.fit.tickable && p.fit.reason && <p className="field-hint">Can't be chosen: {p.fit.reason}.</p>}
-            </div>
+            <Choice
+              key={p.name}
+              type="checkbox"
+              checked={draft.packages.includes(p.name)}
+              onChange={(on) => toggle(p.name, on)}
+              title={`${packageNames[p.capability] ?? p.name}${p.recommended ? " (recommended)" : ""}`}
+            >
+              {packageLine(p.capability, p.description)}
+              {mib !== undefined && ` Uses ${memoryText(mib)} idle.`}
+            </Choice>
           );
         })}
       </fieldset>
+      {notHere.length > 0 && (
+        <Expand title={`Not for this machine (${notHere.length})`}>
+          <KeyValueList
+            items={notHere.map((p): [string, React.ReactNode] => [
+              packageNames[p.capability] ?? p.name,
+              <span key={p.name}>
+                {packageLine(p.capability, p.description)}
+                {p.fit.reason && <span className="cell-detail">Can't be chosen: {p.fit.reason.replace(/^package \S+ isn't offered here: /, "")}.</span>}
+              </span>,
+            ])}
+          />
+        </Expand>
+      )}
       <section className="section" aria-labelledby="setup-pkg-fit">
         <h2 id="setup-pkg-fit" className="section-title">
-          Memory with these packages
+          Memory
         </h2>
         {review ? <FitLine fit={review.fit} /> : <FitLine fit={o.fit} />}
       </section>
@@ -623,27 +682,21 @@ function DomainPage({
   if (!h) {
     return (
       <>
-        <p className="state-body">This serendipd offers no HTTPS choice at setup: the install stays on plain HTTP on this machine.</p>
+        <p className="state-body">HTTPS can't be chosen here: this install starts on plain HTTP, on this machine.</p>
         <Nav onNext={onNext} onBack={onBack} />
       </>
     );
   }
   return (
     <>
-      <p className="state-body">
-        How people and machines reach this Serendip: the console at the domain, sign-in at identity.&lt;domain&gt; and apps at names under it, all over HTTPS. Serendip applies it once the
-        platform is installed. It can be changed later, under Settings › Domain and certificates.
-      </p>
+      <p className="state-body">How people reach Serendip and its apps. You can change it later in Settings.</p>
       <HTTPSChoiceForm idPrefix="setup-https" o={h} draft={draft} setDraft={setDraft} mode="setup" recommendedWithDomain={h.recommendedWithDomain} errors={tried ? errors : {}} />
       {choice && (
         <section className="section rows" aria-labelledby="setup-https-check">
           <h2 id="setup-https-check" className="section-title">
             Check
           </h2>
-          <p className="field-hint">
-            Looks the names up from this machine and compares them with its addresses, asks the CA's directory and tries the DNS provider's credentials. It changes nothing; the DNS records
-            to make are shown with the results.
-          </p>
+          <p className="field-hint">Tries the names and the DNS credentials, and shows the DNS records to make. It changes nothing.</p>
           <div className="form-actions">
             <button type="button" className="button" onClick={checking.check} disabled={checking.busy || Object.keys(errors).length > 0}>
               {checking.busy ? "Checking…" : "Check"}
@@ -688,27 +741,23 @@ function AdminPage({
   const pErr = a.generate ? undefined : passwordError(a.password ?? "", again);
   return (
     <>
-      <p className="state-body">The person who signs in first, as the Owner of the whole platform. They can add everyone else after.</p>
+      <p className="state-body">They own the whole platform, and add everyone else.</p>
       <div className="panel form">
         <TextField id="setup-admin-user" label="Username" mono value={a.username} onChange={(e) => set({ username: e.target.value })} hint="3 to 32 characters: lowercase letters, digits, dots, hyphens, underscores." {...(uErr ? { error: uErr } : {})} />
         <fieldset className="rows">
           <legend>Password</legend>
-          <label className="checkbox">
-            <input type="radio" name="setup-admin-pw" checked={!a.generate} onChange={() => set({ generate: false })} />
-            Choose a password
-          </label>
-          <label className="checkbox">
-            <input
-              type="radio"
-              name="setup-admin-pw"
-              checked={a.generate === true}
-              onChange={() => {
-                setAgain("");
-                setDraft({ ...draft, admin: { username: a.username, generate: true } });
-              }}
-            />
-            Let Serendip generate one, shown once when setup starts
-          </label>
+          <Choice name="setup-admin-pw" checked={!a.generate} onChange={() => set({ generate: false })} title="Choose a password" />
+          <Choice
+            name="setup-admin-pw"
+            checked={a.generate === true}
+            onChange={() => {
+              setAgain("");
+              setDraft({ ...draft, admin: { username: a.username, generate: true } });
+            }}
+            title="Let Serendip generate one"
+          >
+            It's shown once, when setup starts.
+          </Choice>
         </fieldset>
         {!a.generate && (
           <>
@@ -778,17 +827,17 @@ function ReviewPage({
   const ch = review.choices;
   return (
     <>
-      <p className="state-body">Nothing is installed until you confirm. Then Serendip installs the platform, which takes a few minutes, and you sign in as the administrator.</p>
+      <p className="state-body">Nothing is installed until you confirm. Installing takes a few minutes.</p>
       <KeyValueList
         items={[
           ["Profile", ch.profile ? <span className="mono">{ch.profile}</span> : "unknown"],
           ...Object.entries(ch.providers ?? {})
             .sort(([a], [b]) => a.localeCompare(b))
             .map(([cap, p]): [string, React.ReactNode] => [title(cap), <span key={cap} className="mono">{p}</span>]),
-          ["Optional packages", ch.packages?.length ? ch.packages.join(", ") : "none"],
+          ["Optional packages", ch.packages?.length ? ch.packages.map((n) => packageNames[o.packages.find((x) => x.name === n)?.capability ?? ""] ?? serviceName(n)).join(", ") : "None"],
           ["Domain and certificates", specSummary(ch.https)],
           ["Administrator", <span key="u" className="mono">{ch.adminUsername || "admin"}</span>],
-          ["Password", review.password === "generated" ? "generated, shown once when setup starts" : "chosen"],
+          ["Password", review.password === "generated" ? "Generated, shown once when setup starts" : "The one you chose"],
         ]}
       />
       <FitLine fit={review.fit} />
@@ -812,11 +861,11 @@ function ReviewPage({
       )}
       {confirmFailure && <FormFailure error={confirmFailure} />}
       <div className="form-actions">
-        <button type="button" className="button button--primary" onClick={confirm} disabled={busy || !review.ok}>
-          {busy ? "Starting…" : "Set up Serendip"}
-        </button>
         <button type="button" className="button" onClick={() => goTo("admin")} disabled={busy}>
           Back
+        </button>
+        <button type="button" className="button button--primary" onClick={confirm} disabled={busy || !review.ok}>
+          {busy ? "Starting…" : "Set up Serendip"}
         </button>
       </div>
       <ApiEquivalent request={request} />
@@ -830,7 +879,7 @@ function GeneratedPassword({ password, username, onSaved }: { password: string; 
   return (
     <SetupFrame title="The administrator's password">
       <Notice>
-        <p>Shown only now. Save it in your password manager before you go on: Serendip doesn't keep it anywhere it can show it again.</p>
+        <p>Shown only now. Save it in your password manager before you go on.</p>
       </Notice>
       <KeyValueList items={[["Username", <span key="u" className="mono">{username}</span>]]} />
       <pre className="text-block mono" translate="no">
@@ -908,10 +957,7 @@ function InstallProgress({ code, onCodeGone, chosen }: { code: string; onCodeGon
   if (view && !wizardState(view.state)) {
     return (
       <SetupFrame title="Serendip is installed">
-        <p className="state-body">
-          Every platform service is ready, and the setup code no longer works. Sign in as the administrator you chose, then finish setting up: the currency for costs, and Serendip's own
-          backup.
-        </p>
+        <p className="state-body">Sign in as the administrator you chose. Two settings are left: the currency, and Serendip's own backup.</p>
         <div>
           <a className="button button--primary" href={signInTo("/setup/finish")}>
             Sign in
@@ -923,9 +969,7 @@ function InstallProgress({ code, onCodeGone, chosen }: { code: string; onCodeGon
               The platform's address
             </h2>
             <p>
-              The console will be at <span className="mono">{addressOf(chosen)}</span>, sign-in at <span className="mono">{`https://identity.${chosen.domain}/`}</span>. They answer once the
-              certificates are issued and the gateway serves them, usually within a few minutes: Settings › Domain and certificates shows each step. The address you're using now keeps
-              working on this machine.
+              The console will be at <span className="mono">{addressOf(chosen)}</span> in a few minutes, once its certificates are ready. This address keeps working on this machine.
             </p>
             {chosen.certificateSource === "internalCA" && chosen.domain && <CATrust domain={chosen.domain} idPrefix="setup-ca" />}
           </section>
@@ -938,8 +982,8 @@ function InstallProgress({ code, onCodeGone, chosen }: { code: string; onCodeGon
   return (
     <SetupFrame title="Installing Serendip">
       <p className="state-body" role="status">
-        Serendip is installing the platform services you chose. This usually takes a few minutes. A service that fails is retried; its reason is shown below
-        {code ? "" : " to whoever holds the setup code"}.
+        {items.length > 0 ? `${items.filter((it) => it.ready).length} of ${items.length} services are ready.` : "Starting."} It usually takes a few minutes. Anything that fails is tried again
+        {code ? "" : "; whoever has the setup code sees why"}.
       </p>
       {failure && <FormFailure error={failure} />}
       {!view ? (
@@ -957,14 +1001,14 @@ function InstallProgress({ code, onCodeGone, chosen }: { code: string; onCodeGon
             <tbody>
               {items.map((it) => (
                 <tr key={`${pkgs.has(it.name) ? "p" : "c"}-${it.name}`}>
-                  <td className="mono">
-                    {it.name}
+                  <td>
+                    {serviceName(it.name)}
                     {pkgs.has(it.name) ? " (package)" : ""}
                   </td>
                   <td>
                     <StatusText kind={progressKind(it)}>{progressWord(it)}</StatusText>
                   </td>
-                  <td>{it.message ?? (it.reason && !it.ready ? <span className="mono">{it.reason}</span> : "")}</td>
+                  <td>{it.message ? sentence(it.message) : it.ready || !it.reason ? "" : it.reason === "Pending" ? "Waiting for its turn." : <span className="mono">{it.reason}</span>}</td>
                 </tr>
               ))}
             </tbody>
@@ -1145,16 +1189,13 @@ function KitPage({
           <p>
             {interrupted.status === "cutShort" ? "A restore was cut short" : "The restore stopped"}
             {interrupted.backup ? ` (backup ${interrupted.backup})` : ""}
-            {interrupted.error ? `: ${interrupted.error}` : "."} Give the recovery kit to go on from where it stopped.
+            {interrupted.error ? `: ${interrupted.error}` : "."} Give the recovery kit to go on.
           </p>
         </Notice>
       )}
-      <p className="state-body">
-        The recovery kit is the text Serendip showed once when its platform backup was set up. It says where the backups are and holds the keys to read them. It's sent to this serendipd
-        only, kept in memory for the restore, and never stored or logged.
-      </p>
+      <p className="state-body">The text Serendip showed once, when its backups were set up. It's used for this restore only, and never stored.</p>
       <form className="panel form" onSubmit={look} noValidate aria-label="Give the recovery kit">
-        <TextAreaField id="setup-kit" label="Recovery kit" rows={8} value={kit} onChange={(e) => setKit(e.target.value)} hint="Paste all of it, exactly as you saved it, or choose the file." />
+        <TextAreaField id="setup-kit" label="Recovery kit" rows={8} value={kit} onChange={(e) => setKit(e.target.value)} hint="All of it, exactly as you saved it." />
         <div className="field">
           <label htmlFor="setup-kit-file">Or the kit's file</label>
           <input id="setup-kit-file" type="file" accept=".txt,text/plain" onChange={(e) => readFile(e.target.files?.[0])} />
@@ -1216,32 +1257,29 @@ function BackupPage({
     <>
       <KeyValueList
         items={[
-          ["Made by the install", <span key="i" className="mono">{look.install}</span>],
           ["Vault", look.vault],
+          ["Made by the install", <span key="i" className="mono">{look.install}</span>],
         ]}
       />
       {look.unfinished && (
         <Notice>
           <p>
-            A restore of backup <span className="mono">{look.unfinished.backup}</span>, started {new Date(look.unfinished.startedAt).toLocaleString()}, was cut short here. Restoring goes on
+            A restore of backup <span className="mono">{look.unfinished.backup}</span>, started {new Date(look.unfinished.startedAt).toLocaleString()}, was cut short here. This goes on
             with it.
           </p>
         </Notice>
       )}
       {look.backups.length === 0 ? (
         <Notice tone="danger">
-          <p>The kit's vault holds no platform backups.</p>
+          <p>The kit's vault has no backups of Serendip.</p>
         </Notice>
       ) : (
         <fieldset className="rows">
-          <legend className="section-title">Platform backups, newest first</legend>
+          <legend className="section-title">Backups, newest first</legend>
           {look.backups.map((b) => (
-            <label className="checkbox" key={b.id}>
-              <input type="radio" name="setup-backup" checked={b.id === backup} disabled={busy} onChange={() => void choose(b.id)} />
-              <span>
-                {new Date(b.madeAt).toLocaleString()} <span className="mono">{b.id}</span>
-              </span>
-            </label>
+            <Choice key={b.id} name="setup-backup" checked={b.id === backup} disabled={busy} onChange={() => void choose(b.id)} title={new Date(b.madeAt).toLocaleString()}>
+              <span className="mono">{b.id}</span>
+            </Choice>
           ))}
           {look.more ? <p className="field-hint">{look.more} older ones aren't listed.</p> : null}
         </fieldset>
@@ -1324,8 +1362,7 @@ function ConfirmRestore({
   return (
     <form className="panel form" onSubmit={start} noValidate aria-label="Confirm the restore">
       <p>
-        Serendip restores the backup made {when}: its store, the Secrets' values, and the people who sign in with their roles. Then serendipd starts again with it, paused, until an Owner
-        reviews the restore and resumes. Apps' volumes come back from their own backups, chosen in that review.
+        This brings back Serendip's settings, secrets, people and roles from {when}. It then waits, paused, until an Owner reviews it. Apps' files come from their own backups, chosen in that review.
       </p>
       <TextField id="setup-restore-word" label="Type restore to confirm" mono value={word} onChange={(e) => setWord(e.target.value)} />
       {failure && <FormFailure error={failure} />}
@@ -1390,10 +1427,7 @@ function RestoreSteps({ code, first, onRefused, onAgain }: { code: string; first
   if (back) {
     return (
       <SetupFrame title="Serendip is restored">
-        <p className="state-body">
-          serendipd started again with the restored store. It's paused: it answers reads and changes nothing until an Owner of the platform signs in, reviews the restore and resumes.
-        </p>
-        <p className="state-body">Sign-in can take a minute or two more, while the platform's services start again.</p>
+        <p className="state-body">It's paused, and changes nothing until an Owner signs in, reviews the restore and resumes it. Sign-in can take a minute or two to come back.</p>
         <div>
           <a className="button button--primary" href={signInTo("/platform/restore")}>
             Sign in
@@ -1426,7 +1460,7 @@ function RestoreSteps({ code, first, onRefused, onAgain }: { code: string; first
         </Notice>
       )}
       {p?.next && <p role="status">{p.next}</p>}
-      {done && <p role="status">Waiting for serendipd to answer again. If systemd doesn't run it, start serendipd again yourself.</p>}
+      {done && <p role="status">Waiting for serendipd to start again. If systemd doesn't run it, start it yourself.</p>}
       {stopped && (
         <div className="form-actions">
           <button type="button" className="button button--primary" onClick={onAgain}>

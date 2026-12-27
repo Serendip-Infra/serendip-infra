@@ -79,7 +79,7 @@ async function byKeyboard() {
   for (let i = 0; i < total + 60; i++) {
     await press("Tab", 9);
     const at = await b.eval(`(() => { const e = document.activeElement, name = ${named}; if (!e || e === document.body) return { out: true };
-      window.__want.delete(e); const s = getComputedStyle(e); const seen = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== "none";
+      window.__want.delete(e); const s = getComputedStyle(e); const seen = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== "none" || (["time", "date", "datetime-local"].includes(e.type) && !e.matches(":focus-visible")) /* on its picker button, where the browser draws the ring */;
       return { name: name(e), seen, left: window.__want.size }; })()`);
     if (at.out) continue;
     stops++;

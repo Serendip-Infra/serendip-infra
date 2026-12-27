@@ -461,6 +461,25 @@ applications are never summed.
 - **Verify:** the wizard's existing tests pass on the same requests; a full install
   through the wizard on an empty kind cluster; the console checks.
 
+**Done as** (2026-12-27): the wizard's steps are one numbered line (a phone
+names the current one); a done step leads back to it. A service with one
+possible provider is a line, not a question; what this machine can't run is
+folded away with its reason. `components/Choice.tsx` is the card for a real
+choice, `lib/packages.ts` the plain names of services and packages, now also
+used by Packages and Platform. Same requests as before.
+- **Live:** a full install through the wizard on an empty kind cluster, 225 s
+  in all, about 2.5 minutes of it installing (`testdata/t017-live.txt`,
+  `t017-live.py`, `t017-walk.mjs`): sign-in, currency, backup skipped with the
+  second click, Finish. The setup code stops working; neither it nor the
+  password is in a page, an address or the log. Not done live: a restore, whose
+  requests didn't change.
+- The walk's one failure was its own: on a time field's last stop Chrome draws
+  the ring around the clock button, not the field. The check knows that now;
+  the install wasn't run again for it.
+- **Found by it, fixed:** a new install's Home said the AI service "isn't
+  ready" though nobody set one up. It's now "Not set up" and needs nobody. The
+  progress table's details are sentences.
+
 ### T018: The words, and a first look for the user
 
 - **Do:** `check-copy.mjs` and its exceptions; go through T001's passages until

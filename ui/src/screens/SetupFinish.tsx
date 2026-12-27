@@ -104,8 +104,8 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
 
   return (
     <>
-      <PageHeader title="Finish setting up" />
-      <p className="state-body">Serendip is installed. Two settings are left, kept in its store: the currency costs are shown in, and Serendip's own backup.</p>
+      <PageHeader title="Finish setting up" meta="Two things are left: the currency, and Serendip's own backup." />
+      
 
       <section className="section" aria-labelledby="finish-currency">
         <h2 id="finish-currency" className="section-title">
@@ -117,21 +117,18 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
       <section className="section" aria-labelledby="finish-backup">
         <div className="pipeline-head">
           <h2 id="finish-backup" className="section-title">
-            Serendip's own backup (recommended)
+            Backup (recommended)
           </h2>
           {backupDone ? <StatusText kind="ok">Set up</StatusText> : skipping === "yes" ? <StatusText kind="warn">Skipped</StatusText> : <StatusText kind="unknown">Not set up</StatusText>}
         </div>
-        <p className="state-body">
-          Backs up what Serendip needs to come back on a new machine: its store, the Secrets' values, the people who sign in and their roles. It needs a backup vault, and a recovery
-          kit you save outside this cluster.
-        </p>
+        <p className="state-body">What brings Serendip back if this machine is lost: its settings, secrets, people and roles.</p>
         {policy.error ? (
-          <RequestError error={policy.error} what="the platform backup policy" />
+          <RequestError error={policy.error} what="the backup schedule" />
         ) : policy.data === undefined ? (
-          <LoadingState what="the platform backup policy" />
+          <LoadingState what="the backup schedule" />
         ) : skipping === "yes" ? (
           <p>
-            Skipped. It can be set up at any time under <Link to="/backup">Backup</Link>.{" "}
+            You can set it up at any time under <Link to="/backup">Backup</Link>.{" "}
             <button type="button" className="link-button" onClick={() => setSkipping("no")}>
               Set it up now instead
             </button>
@@ -141,8 +138,8 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
             {vaults.data && vaults.data.length === 0 && (
               <Notice>
                 <p>
-                  There's no backup vault yet. Add one under <Link to="/volumes/vaults/new">Create backup vault</Link> (its credentials are Secrets, made first through the API or{" "}
-                  <span className="mono">serendip secrets create</span>), then come back here: the banner on every page leads back.
+                  A backup needs somewhere to go: <Link to="/volumes/vaults/new">create a backup vault</Link>, then come back here. Its credentials are Secrets, made first with{" "}
+                  <span className="mono">serendip secrets create</span>.
                 </p>
               </Notice>
             )}
@@ -162,7 +159,7 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
             {!p && !editing && (
               <div className="form-actions">
                 <button type="button" className="button button--primary" onClick={() => setEditing(true)}>
-                  Set up platform backups
+                  Set up backups
                 </button>
               </div>
             )}
@@ -177,8 +174,7 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
             {skipping === "asked" && (
               <Notice tone="danger">
                 <p>
-                  Without it, nothing backs Serendip up. If this machine is lost, its people, roles and Secrets are lost with it, and every app's settings must be made again. Apps'
-                  volumes have their own backups, which don't bring these back.
+                  Without it, nothing backs Serendip up. If this machine is lost, its people, roles and secrets are lost with it. Backups of apps' files don't bring these back.
                 </p>
                 <div className="form-actions">
                   <button type="button" className="button" onClick={() => setSkipping("yes")}>
@@ -194,21 +190,16 @@ function Finish({ https }: { https: HTTPSSpecRecord | undefined }) {
         )}
       </section>
 
-      <section className="section" aria-labelledby="finish-https">
-        <h2 id="finish-https" className="section-title">
-          Domain and certificates
-        </h2>
-        <p>
-          {https ? `Chosen at setup: ${specSummary(https)}.` : "Plain HTTP on this machine for now."} Its steps, its certificates{https?.certificateSource === "internalCA" ? " and the internal CA to trust in browsers" : ""} are
-          under <Link to="/settings/domain">Settings › Domain and certificates</Link>, where HTTPS can be changed at any time. Nothing here is needed to finish.
-        </p>
-      </section>
+      <p className="field-hint">
+        {https ? `Address: ${specSummary(https)}. ` : "This install uses plain HTTP on this machine for now. "}
+        {https?.certificateSource === "internalCA" ? "Your browser needs to trust its CA once: get it" : "Change it at any time"} under <Link to="/settings/domain">Settings, Domain and certificates</Link>.
+      </p>
 
       <section className="section" aria-labelledby="finish-done">
         <h2 id="finish-done" className="section-title">
           Finish
         </h2>
-        {!ready && <p>Set up the backup and save its recovery kit, or skip it, to finish.</p>}
+        {!ready && <p>First set up the backup and save its recovery kit, or skip it.</p>}
         {failure && <FormFailure error={failure} />}
         <div className="form-actions">
           <Guarded allowed={canFinish} label="Finish setup" reason={ownerOnly}>
@@ -266,13 +257,13 @@ function Currency() {
           setCurrency(e.target.value);
           setSaved(false);
         }}
-        hint="Costs and budgets are shown in it, never converted. Optional; it's fixed once any expense or budget exists."
+        hint="Optional. Costs are shown in it, never converted. It can't change once there's an expense or a budget."
         {...(error ? { error } : {})}
       />
       {failure && <FormFailure error={failure} />}
       {saved && <p role="status">Currency saved.</p>}
       <div className="form-actions">
-        <Guarded allowed={canWrite} label="Save currency" reason="Only an Owner at / changes the cost settings.">
+        <Guarded allowed={canWrite} label="Save currency" reason="Only an Owner of the whole platform changes the cost settings.">
           <button className="button" type="submit" disabled={busy || !code || Boolean(error)}>
             Save currency
           </button>

@@ -518,12 +518,12 @@ describe("packages page", () => {
     goTo("/packages");
     mockFetch({ "/v1/session": base["/v1/session"], "/v1/packages": pkgs });
     render(<App />);
-    const measured = (await screen.findByText("A test package")).closest("section")!;
+    const measured = (await screen.findByText("A test package.")).closest("section")!;
     expect(within(measured).getByText("Idle: 46 MiB of memory and 0.02 CPU cores.")).toBeTruthy();
     expect(within(measured).getByText("While a build runs: up to 900 MiB of memory and 1.8 CPU cores.")).toBeTruthy();
     expect(within(measured).getByText(/Measured on simulated T470 .*2026-10-30-spec022-simulated-t470/)).toBeTruthy();
     expect(within(measured).getByText(requirements.note)).toBeTruthy();
-    const unmeasured = screen.getByText("Stored logs; heavy on a 16 GB machine").closest("section")!;
+    const unmeasured = screen.getByText("Stored logs; heavy on a 16 GB machine.").closest("section")!;
     expect(within(unmeasured).getByText(/^Not measured yet/)).toBeTruthy();
     // No number for an unmeasured package: no MiB, no cores, no millicores.
     expect(unmeasured.textContent).not.toMatch(/\d+\s*(MiB|GiB|CPU cores|millicores|m CPU)/);
@@ -536,7 +536,7 @@ describe("packages page", () => {
       init.method === "POST" ? json(201, { metadata: meta("pi1", "test-pkg", "ProviderInstance"), spec: {}, status: {} }) : undefined,
     );
     render(<App />);
-    expect(await screen.findByText("Stored logs; heavy on a 16 GB machine")).toBeTruthy();
+    expect(await screen.findByText("Stored logs; heavy on a 16 GB machine.")).toBeTruthy();
     expect(screen.getByText("Not available in this version of Serendip yet.")).toBeTruthy();
     fireEvent.click(await enabled("Install package: Builds from source"));
     const confirm = await screen.findByRole("dialog", { name: "Install Builds from source" });
@@ -563,7 +563,7 @@ describe("packages page", () => {
     goTo("/packages");
     mockFetch({ "/v1/session": base["/v1/session"], "/v1/packages": pkgs }, () => reader);
     render(<App />);
-    expect(await screen.findByText("A test package")).toBeTruthy();
+    expect(await screen.findByText("A test package.")).toBeTruthy();
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/v1/authorization/permissions"))).toBe(true));
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryAllByRole("button", { name: /^Install package/ }).filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0);
