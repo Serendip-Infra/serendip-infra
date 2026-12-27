@@ -364,6 +364,9 @@ purpose), **Closed** (fixed).
 | RP-341 | An alert that fires while a delete waits for approval makes that approval fail | Correctness | Watch | Spec 035 T012, 2026-12-26 |
 | RP-342 | A web app that asks for its files from the root opens as a blank page | Correctness | Closed | Spec 035 T018, 2026-12-27 |
 | RP-343 | An app's address can be guessed from its name | Security | Accepted | Spec 035 T040, 2026-12-27 |
+| RP-344 | Serendip sends each app one request after a rollout | Correctness | Accepted | Spec 035 T041, 2026-12-27 |
+| RP-345 | OpenChoreo 1.4 renames its API group and template functions | Maintenance | Open | Spec 035, 2026-12-27 |
+| RP-346 | Names in the cluster are hashes a person can't read | Operability | Open | Spec 035, 2026-12-27 |
 
 ---
 
@@ -8406,3 +8409,47 @@ The text below is the T013 record.
 - **Also:** an address is free once its Deployment is undeployed, and a later app of
   the same name gets it, with whatever a browser still keeps for that address.
 - **Revisit:** when apps can be put behind sign-in at the gateway.
+
+## RP-344 — Serendip sends each app one request after a rollout
+
+- **Kind:** correctness. **Status:** Accepted, 2026-12-27 (spec 035 T041).
+- **What:** to say "Nothing answers on port N", Serendip sends `GET /` to each open
+  port of one instance, through the API server. The app sees a request no person made.
+- **What limits it:** one per rollout and per restart of `serendipd`, only ports a
+  person opened, no redirect followed, 4 KB read at most and nothing kept of the
+  answer. While nothing listens it asks again each time the Deployment is looked at.
+- **Cost:** the reconciler waits for the answer, 2 s at most for all of an app's ports,
+  and three times at most when it can't tell.
+- **Can't tell:** an app that opens its port only on `localhost` refuses too, which is
+  right: nobody else can reach it. If the network keeps the API server from the pods,
+  nothing is said. To check on the L480 (Cilium) with T038.
+- **Revisit:** when apps can have health checks of their own.
+
+## RP-345 — OpenChoreo 1.4 renames its API group and template functions
+
+- **Kind:** maintenance. **Status:** Open, 2026-12-27.
+- **What:** OpenChoreo is becoming OpenRiti. A merged change for 1.4 renames
+  `openchoreo.dev` to `openriti.dev` and the `oc_*` template functions to `riti_*`,
+  without aliases or a migration of existing installs
+  (github.com/openchoreo/openchoreo, pull 5912 and issue 5864; read 2026-12-27).
+- **Effect:** none while Serendip pins 1.3.1. An upgrade to 1.4 touches every object
+  the provider writes, and running apps need a way over.
+- **Until then:** stay on 1.3.1 with its matching modules.
+- **Revisit:** when 1.4 is released and says how existing installs move.
+
+## RP-346 — Names in the cluster are hashes a person can't read
+
+- **Kind:** operability. **Status:** Open, 2026-12-27; a change is proposed to the user.
+- **What:** `kubectl get pods` shows `cmp-4139a05fa9-env-1950c11e8b-…` in the namespace
+  `dp-openchoreo-co-app-103153ced-env-1950c11e-…`. Names come from Serendip's IDs
+  (`providers/application/openchoreo/names.go`), since a delete only has the ID.
+- **What can be readable** (OpenChoreo 1.3.1's source, read 2026-12-27): the names
+  Serendip gives its Components, Projects and Environments, and so the pods' and the
+  middle of the namespace. OpenChoreo keeps the `dp-openchoreo-co-` start and the hash
+  at the end, and cuts the Project's part to 13 characters and the Environment's to 12.
+- **What limits it:** all three kinds share one namespace, so two apps called `web`
+  need different names; a Component's and an Environment's name together stay within
+  63 characters; and the names would have to be stored.
+- **Not for apps that run already:** a new name is a new object, in a new namespace, so
+  it would restart them and leave their volumes behind.
+- **Revisit:** when the user has answered. It's easiest before v1 GA.

@@ -238,16 +238,21 @@ describe("a new app", () => {
   });
 
   // J1-3
-  it("may have no port, and then says it has no address", async () => {
+  it("may keep its port inside, and then says it has no address", async () => {
     shop("dev");
     await open(newApp);
     await type("Name", "worker");
     await type("Image", "worker:1");
+    // An app needs a port, so an empty one is asked for.
     await type("Port", "");
-    expect(main().queryByLabelText(/^Open to the internet/)).toBeNull();
+    await press("Create and deploy");
+    expect(main().getByText("Enter a port from 1 to 65535.")).toBeTruthy();
+    expect(sent).toEqual([]);
+    await type("Port", "9000");
+    fireEvent.click(main().getByLabelText(/^Open to the internet/));
     await press("Create and deploy");
     await screen.findByRole("list", { name: "Getting it running" });
-    expect(made.components[0]!.spec).toEqual({ image: "worker:1" });
+    expect(made.components[0]!.spec).toEqual({ image: "worker:1", ports: [{ name: "http", port: 9000 }] });
     made.deployments[0]!.status = { release: "r1", conditions: [ready("True", "Deployed")] };
     expect(await screen.findByText(/It has no address, because no port is open/, undefined, { timeout: 9_000 })).toBeTruthy();
   }, 15_000);
@@ -382,6 +387,21 @@ describe("a new app", () => {
     await press("Create and deploy");
     await waitFor(() => expect(made.components).toHaveLength(1));
     expect(made.components[0]!.spec.source).toEqual({ repository: "https://github.com/org/samples", branch: "main", path: "webapp" });
+  });
+
+  it("reads a repository's port from its image when none is given", async () => {
+    shop("dev");
+    await open(newApp);
+    await type("Start from", "source");
+    expect((main().getByLabelText("Port") as HTMLInputElement).value).toBe("");
+    await type("Start from", "image");
+    expect((main().getByLabelText("Port") as HTMLInputElement).value).toBe("8080");
+    await type("Start from", "source");
+    await type("Name", "web");
+    await type("Repository", "https://github.com/org/web.git");
+    await press("Create and deploy");
+    await waitFor(() => expect(made.components).toHaveLength(1));
+    expect(made.components[0]!.spec).toMatchObject({ ports: [{ name: "http", port: 0, expose: true }] });
   });
 
   it("opens Advanced when what's wrong is in there", async () => {

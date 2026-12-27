@@ -108,7 +108,7 @@ export function toSpec(s: ComponentFormState): ComponentSpec {
   // Exactly one of image and source: a source Component sends image "".
   const spec: ComponentSpec = s.from === "source" ? { image: "", source: toSource(s.source) } : { image: s.image.trim() };
   if (s.ports.length > 0) {
-    spec.ports = s.ports.map((p) => ({ name: p.name.trim(), port: Number(p.port), ...(p.expose ? { expose: true } : {}) }));
+    spec.ports = s.ports.map((p) => ({ name: p.name.trim(), port: Number(p.port.trim()), ...(p.expose ? { expose: true } : {}) }));
   }
   const env = s.env.filter((e) => e.name.trim() !== "");
   if (env.length > 0) spec.env = Object.fromEntries(env.map((e) => [e.name.trim(), e.value]));
@@ -136,7 +136,7 @@ export function fromSpec(name: string, spec: ComponentSpec): ComponentFormState 
           autoBuild: Boolean(spec.source.autoBuild),
         })
       : emptySource,
-    ports: (spec.ports ?? []).map((p) => ({ key: key++, name: p.name, port: String(p.port), expose: Boolean(p.expose) })),
+    ports: (spec.ports ?? []).map((p) => ({ key: key++, name: p.name, port: p.port === 0 ? "" : String(p.port), expose: Boolean(p.expose) })),
     env: Object.entries(spec.env ?? {}).map(([n, v]) => ({ key: key++, name: n, value: v })),
     secretEnv: toRows(spec.secretEnv),
     secretFiles: toFileRows(spec.secretFiles),
@@ -212,6 +212,8 @@ export function validate(s: ComponentFormState, { creating, dependencyEnvs = [] 
     if (!dnsLabel.test(name)) errors[`port-${i}-name`] = "Use a lowercase name like http or metrics.";
     else if (seen.has(name)) errors[`port-${i}-name`] = "Each port needs a different name.";
     seen.add(name);
+    // Empty, on one port of an app built from source: the port its image says.
+    if (s.from === "source" && p.port.trim() === "" && !s.ports.some((x, j) => j < i && x.port.trim() === "")) return;
     const n = Number(p.port);
     if (!Number.isInteger(n) || n < 1 || n > 65535) errors[`port-${i}-port`] = "Enter a port from 1 to 65535.";
   });

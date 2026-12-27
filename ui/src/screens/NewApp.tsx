@@ -57,8 +57,7 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
   const { starts, target, allowed, pick } = useStart(o, env);
 
   const port = state.ports[0]!;
-  // An empty port means nothing connects to it, not a mistake.
-  const app: ComponentFormState = { ...state, from: from === "source" ? "source" : "image", ports: port.port.trim() === "" ? [] : state.ports };
+  const app: ComponentFormState = { ...state, from: from === "source" ? "source" : "image" };
   const name = state.name.trim();
   const check = (): FormErrors => {
     const e = validate(app, { creating: true });
@@ -68,6 +67,12 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
   };
   const errors = submitted ? check() : {};
   const update: Change = (patch) => setState((s) => ({ ...s, ...patch }));
+  // The usual port, until a person has written one: an image's has to be given, a repository's can be read.
+  const start = (to: From) => {
+    setFrom(to);
+    const usual = port.port === "8080" || port.port === "";
+    if (usual) update({ ports: [{ ...port, port: to === "source" ? "" : "8080" }] });
+  };
   const deploys = target !== undefined && allowed !== false;
   const place = o.name ?? "this project";
 
@@ -148,7 +153,7 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
           id="app-from"
           label="Start from"
           value={from}
-          onChange={(e) => setFrom(e.target.value as From)}
+          onChange={(e) => start(e.target.value as From)}
           options={[
             { value: "image", label: "A container image" },
             { value: "source", label: "A Git repository" },
@@ -165,18 +170,16 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
               <TextField
                 id="app-port"
                 label="Port"
-                hint="Where the app listens. Leave it empty if nothing connects to it."
+                hint={from === "source" ? "Leave it empty to use the port its Dockerfile exposes." : "Where the app listens."}
                 inputMode="numeric"
                 value={port.port}
                 onChange={(e) => update({ ports: [{ ...port, port: e.target.value }] })}
                 {...(errors["port-0-port"] ? { error: errors["port-0-port"] } : {})}
               />
-              {port.port.trim() !== "" && (
-                <label className="checkbox">
-                  <input type="checkbox" checked={port.expose} onChange={(e) => update({ ports: [{ ...port, expose: e.target.checked }] })} />
-                  Open to the internet or your network
-                </label>
-              )}
+              <label className="checkbox">
+                <input type="checkbox" checked={port.expose} onChange={(e) => update({ ports: [{ ...port, expose: e.target.checked }] })} />
+                Open to the internet or your network
+              </label>
             </div>
             {choice.field(errors.application)}
             {starts.length > 1 && <SelectField id="app-env" label="Deploy to" value={target!.id} onChange={(e) => pick(e.target.value)} options={starts.map((e) => ({ value: e.id, label: e.name }))} />}

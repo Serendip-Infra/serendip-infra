@@ -30,6 +30,8 @@ export interface Problem {
   crashed: boolean;
   /** Its image can't be had, which waiting won't change. */
   image?: true;
+  /** It runs, but nothing listens on its open port. */
+  port?: true;
 }
 
 /** Reasons whose message Serendip wrote itself, for a person. */
@@ -39,6 +41,7 @@ const platformReasons = new Set(["DeployFailed", "Progressing", "Deployed", ""])
 export function problemOf(d: OverviewDeployment, objects: RuntimeObject[] | undefined): Problem | undefined {
   const { kind } = cellState(d);
   if (kind !== "error" && kind !== "warn" && kind !== "progress") return undefined;
+  if (kind === "error" && d.ready?.status === "True" && d.answering) return { what: d.answering.message ?? "Nothing answers on its port.", crashed: false, port: true };
   const pods = (objects ?? []).filter((o) => o.kind === "Pod");
   const bad = pods.filter((p) => p.health !== "Healthy");
   // The pod that says the most is the one that explains it.

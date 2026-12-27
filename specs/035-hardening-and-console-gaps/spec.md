@@ -193,7 +193,8 @@ The people, their journeys and the checks for each are in
     (Incidents, Alerts, Approvals, Activity); platform (Nodes, Packages, Backup,
     Costs, Templates); settings. Lists across all Projects stay reachable.
 31. **You stay where you are.** The path always reads Project / Application /
-    Component. What's opened or created inside a Project stays in it and never
+    Component; an Application named like its Project is left out of it, on its
+    apps' pages. What's opened or created inside a Project stays in it and never
     asks for the Project again. Moving to another Project takes one step.
 32. **An environment switch at the top of a Project's menu:** all environments, or
     one. It's picked once, kept while moving around, and part of the address.
@@ -298,6 +299,15 @@ React app opened as a blank page: RP-342)
       exists. If another app has the plain name, the Project's name is added.
     - **Apps already running get one too,** without a new version.
     - **Addresses given out before keep working.**
+
+48. **The right port, or a plain word about it** (added 2026-12-27; approved by the
+    user after their app said "Running" on a port nothing listened on).
+    - **An app built from Git needs no port:** left empty, it's the one its image
+      says it listens on, else 8080.
+    - **An app nothing can reach doesn't look fine.** "Nothing answers on port 8080"
+      shows on its page, the board and Home, with the port its image names, when
+      that's another, and a link to change it.
+    - An app without any port isn't offered: the platform can't run one.
 
 ### Out
 
@@ -450,6 +460,9 @@ will record it. If you disagree, part C comes out and the rest stands.
     addresses; an app that ran before the upgrade has a new address and still
     answers at its old one; deleting an app removes its address; with a domain, the
     address is HTTPS and its certificate is trusted like the others.
+35. **(Part G)** The same sample with its port left empty runs on 80 and opens. An
+    app on a wrong port says so within a minute of running and stops saying so when
+    the port is put right. An app that works gets one request per rollout.
 
 **Overall**
 32. Idle memory and CPU of the control plane before and after, on the L480: over

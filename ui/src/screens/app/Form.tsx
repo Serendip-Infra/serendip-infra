@@ -168,7 +168,7 @@ export function Ports({ state, errors, update }: Fields) {
     <fieldset>
       <legend>Ports</legend>
       <div className="rows">
-        {state.ports.length === 0 && <p className="field-hint">No ports, so nothing can connect to it.</p>}
+        {state.ports.length === 0 && <p className="field-hint">Add a port: an app can't run without one.</p>}
         {state.ports.map((p, i) => (
           <div className="row" key={p.key}>
             <TextField
@@ -181,6 +181,7 @@ export function Ports({ state, errors, update }: Fields) {
             <TextField
               id={`port-${p.key}-port`}
               label="Port"
+              {...(state.from === "source" && p.port.trim() === "" ? { hint: "Empty: the port its Dockerfile exposes." } : {})}
               inputMode="numeric"
               value={p.port}
               onChange={(e) => update({ ports: state.ports.map((x) => (x.key === p.key ? { ...x, port: e.target.value } : x)) })}

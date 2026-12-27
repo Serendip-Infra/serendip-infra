@@ -503,3 +503,46 @@ func TestClient_PostRaw(t *testing.T) {
 		t.Errorf("502: err = %v", err)
 	}
 }
+
+func TestClient_PodAnswers(t *testing.T) {
+	status := func(code int, msg string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(code)
+			json.NewEncoder(w).Encode(map[string]any{"kind": "Status", "message": msg})
+		}
+	}
+	for name, tc := range map[string]struct {
+		h           http.HandlerFunc
+		answers, ok bool
+	}{
+		"a page":              {func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("hello")) }, true, true},
+		"its own error":       {func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "connection refused by my database", 503) }, true, true},
+		"its own 404":         {http.NotFound, true, true},
+		"nothing listening":   {status(503, "error trying to reach service: dial tcp 10.0.0.1:8080: connect: connection refused"), false, true},
+		"not reachable":       {status(503, "error trying to reach service: dial tcp 10.0.0.1:8080: i/o timeout"), false, false},
+		"no such pod":         {status(404, "pods \"web\" not found"), false, false},
+		"not allowed to look": {status(403, "forbidden"), false, false},
+	} {
+		c, _ := newTestServerClient(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/api/v1/namespaces/ns/pods/web:8080/proxy/" {
+				t.Errorf("path = %s", r.URL.Path)
+			}
+			tc.h(w, r)
+		})
+		if got, err := c.PodAnswers(context.Background(), "ns", "web", 8080); got != tc.answers || (err == nil) != tc.ok {
+			t.Errorf("%s: %v, %v; want %v", name, got, err, tc.answers)
+		}
+	}
+}
+
+// An app that redirects answers, and never leads this client elsewhere.
+func TestClient_PodAnswers_FollowsNoRedirect(t *testing.T) {
+	calls := 0
+	c, _ := newTestServerClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		http.Redirect(w, r, "/elsewhere", http.StatusFound)
+	})
+	if got, err := c.PodAnswers(context.Background(), "ns", "web", 80); !got || err != nil || calls != 1 {
+		t.Errorf("answers %v, %v after %d requests; want true after 1", got, err, calls)
+	}
+}

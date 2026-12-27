@@ -200,7 +200,7 @@ function InEnvironment({ d, comp, page, now }: { d: OverviewDeployment; comp: Co
           {comp.metadata.name} is running. {(d.endpoints ?? []).length === 0 && "It has no address, because no port is open to your network."}
         </p>
       )}
-      {problem && <ProblemBox d={d} problem={problem} first={first} fix={problem.image && !comp.spec.source ? page("configuration") : undefined} canLogs={access.can(readLogs)} now={now} />}
+      {problem && <ProblemBox d={d} problem={problem} first={first} fix={problem.port ? { to: page("configuration"), label: "Change the port" } : problem.image && !comp.spec.source ? { to: page("configuration"), label: "Change the image" } : undefined} canLogs={access.can(readLogs)} now={now} />}
       {!first && !problem && state.kind === "progress" && d.rollingOut && (
         <p role="status">
           Moving to {versionWords(d.rollingOut)}.{runningRef(d) && state.word === "in progress" && ` ${capital(versionWords(runningRef(d)))} runs until it's ready.`}
@@ -243,7 +243,7 @@ function InEnvironment({ d, comp, page, now }: { d: OverviewDeployment; comp: Co
 }
 
 /** What's wrong, in one sentence; its own last words when it crashed; and what still runs. */
-function ProblemBox({ d, problem, first, fix, canLogs, now }: { d: OverviewDeployment; problem: Problem; /** No version ran here before. */ first: boolean; /** Where its image is changed, when that's what's wrong. */ fix: string | undefined; canLogs: boolean | undefined; now: Date }) {
+function ProblemBox({ d, problem, first, fix, canLogs, now }: { d: OverviewDeployment; problem: Problem; /** No version ran here before. */ first: boolean; /** Where it's put right, when that's known. */ fix: { to: string; label: string } | undefined; canLogs: boolean | undefined; now: Date }) {
   const ask = problem.crashed && canLogs === true;
   const last = usePoll(
     (s) => (ask ? apiFetch<{ lines: LogLine[] }>("GET", `/v1/deployments/${enc(d.id)}/logs?tailLines=5&previous=true`, undefined, s) : Promise.resolve(undefined)),
@@ -251,7 +251,7 @@ function ProblemBox({ d, problem, first, fix, canLogs, now }: { d: OverviewDeplo
     `app-last-words-${d.id}-${ask}`,
   );
   const line = last.data?.lines?.filter((l) => l.line.trim() !== "").at(-1)?.line;
-  const since = d.ready?.lastTransitionTime;
+  const since = (problem.port ? d.answering : d.ready)?.lastTransitionTime;
   return (
     <section className="problem" aria-label="What's wrong">
       <p className="problem-what">
@@ -269,8 +269,8 @@ function ProblemBox({ d, problem, first, fix, canLogs, now }: { d: OverviewDeplo
         )}
       </p>
       {fix && (
-        <Link className="button" to={fix}>
-          Change the image
+        <Link className="button" to={fix.to}>
+          {fix.label}
         </Link>
       )}
     </section>

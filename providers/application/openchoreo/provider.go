@@ -41,6 +41,9 @@ type Provider struct {
 	// rolledOut is, per Deployment, the binding stamp whose rollout was
 	// confirmed (rolloutPending), so a settled one isn't read again.
 	rolledOut map[string]string
+	// answers is, per Deployment, whether its ports were found answering
+	// (silentPorts).
+	answers map[string]answerSeen
 	// now is the failure cache's clock (time.Now; tests set it).
 	now func() time.Time
 }

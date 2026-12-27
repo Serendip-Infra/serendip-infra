@@ -103,6 +103,7 @@ export function AppDeployments({ project, app, comp }: { project: string; app: A
 /** A Deployment as the overview gives it, until the overview has it. Only the numbers are missing. */
 export function asCell(d: Deployment): OverviewDeployment {
   const asked = d.spec.release || d.status.rollingOut;
+  const answering = findCondition(d.status.conditions, "Answering");
   return {
     id: d.metadata.id,
     name: d.metadata.name,
@@ -112,6 +113,7 @@ export function asCell(d: Deployment): OverviewDeployment {
     ...(asked && asked !== d.status.release ? { rollingOut: { release: asked } } : {}),
     history: (d.status.history ?? []).map((release) => ({ release })),
     ready: findCondition(d.status.conditions, "Ready") ?? null,
+    ...(answering ? { answering } : {}),
     ...(d.status.endpoints ? { endpoints: d.status.endpoints } : {}),
   };
 }

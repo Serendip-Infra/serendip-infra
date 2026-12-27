@@ -89,6 +89,7 @@ func (p *Provider) forgetFailure(id string) {
 // forgetRollout drops a Deployment's confirmed rollout (undeployed).
 func (p *Provider) forgetRollout(id string) {
 	p.mu.Lock()
+	delete(p.answers, id)
 	delete(p.rolledOut, id)
 	p.mu.Unlock()
 }
@@ -294,7 +295,8 @@ func podFailures(pod kubernetes.Object) []string {
 // stands, as it did before this check.
 func (p *Provider) rolloutPending(ctx context.Context, d resource.Deployment, env resource.Environment, binding kubernetes.Object, release, stamp string) bool {
 	p.mu.Lock()
-	settled := p.rolledOut[d.Metadata.ID] == stamp
+	was := p.rolledOut[d.Metadata.ID]
+	settled := was == stamp || was == stamp+cantTell
 	p.mu.Unlock()
 	if settled {
 		return false
@@ -305,11 +307,17 @@ func (p *Provider) rolloutPending(ctx context.Context, d resource.Deployment, en
 		if p.rolledOut == nil {
 			p.rolledOut = map[string]string{}
 		}
+		if r == rolloutUnknown {
+			stamp += cantTell
+		}
 		p.rolledOut[d.Metadata.ID] = stamp
 		p.mu.Unlock()
 	}
 	return r == rolloutPending
 }
+
+// cantTell follows the stamp of a rollout settled without being confirmed.
+const cantTell = "?"
 
 // rolloutRead is what readRollout could tell.
 type rolloutRead int

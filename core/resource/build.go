@@ -49,7 +49,10 @@ type BuildStatus struct {
 	// deploy's lead time counts from it. Zero for builds made before.
 	CommittedAt time.Time `json:"committedAt,omitzero"`
 	// Image is the built image's reference, once it's pushed.
-	Image      string      `json:"image,omitempty"`
+	Image string `json:"image,omitempty"`
+	// Port is the port the image says it listens on (its EXPOSE, the lowest
+	// of several); 0 when it doesn't say.
+	Port       int32       `json:"port,omitempty"`
 	StartedAt  time.Time   `json:"startedAt,omitzero"`
 	FinishedAt time.Time   `json:"finishedAt,omitzero"`
 	Steps      []BuildStep `json:"steps,omitempty"`

@@ -24,7 +24,7 @@ were approved on 2026-12-26 (the mockup is also a private artifact,
 https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
 (Azure-style resource menus, far less text, costs as charts), is built first;
 its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
-`tasks.md` (40 tasks with T040) were approved the same day. **Done: T001 to T017**
+`tasks.md` (41 tasks with T040 and T041) were approved the same day. **Done: T001 to T017**
 (inventory, look, requests, addresses, frame, a Project's overview API, Home
 and Projects, the board, an app's pages, its logs and metrics, creating a
 Project and an app, alerts, incidents and approvals, costs, delivery, secrets, volumes,
@@ -35,8 +35,12 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
 - **From the try so far:** pasted folder links are split (done, `e724457`).
   **T040, an address for each app** (`web-development.<domain>`, RP-342), is
   built and runs on the dev server; open until its HTTPS check on the L480
-  (T038). Proposed next: say when nothing answers on an app's port (the user's
-  app said "running" with a wrong port).
+  (T038). **T041, the right port,** is built: a Git app's port can be left empty,
+  and an app nothing can reach says "Nothing answers on port N". Open until the
+  L480 (T038) shows its API server reaches pods. An Application named like its
+  Project is left out of the path.
+- **Waiting for the user's answer:** readable names in the cluster for new apps
+  (RP-346), and the logs page with "Why did it fail?" (both proposed 2026-12-27).
 - **The dev server** runs the new build on the upgraded store. The store and
   program from before: `~/.serendip-t018/before-035/`, to delete at the end.
 - **GitHub:** the task issues are T001 #647 to T039 #685, in order. After each

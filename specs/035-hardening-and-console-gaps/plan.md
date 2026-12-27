@@ -298,6 +298,26 @@ so a page that asks for `/static/main.js` gets a 404 (RP-342).
 - **It outlives its port's name** (a renamed port keeps it), and is free only once
   the clean-up has undeployed the app, not when its record goes.
 
+**22. The port** (T041).
+- **From the image:** the build's last step reads the image's `EXPOSE` (the lowest
+  TCP port of several) into an output, kept on the Build and, as `imagePort`, on the
+  Component. `ComponentPort.port` 0 means that one, for one port of a source
+  Component. Without an `EXPOSE` it's 8080, as on Google Cloud Run.
+- **Whether anything listens:** Kubernetes calls a container without a probe ready
+  once it starts. So after a rollout is confirmed, Serendip sends one `GET /` to each
+  open port of one instance, through the API server, as `kubectl proxy` does. No probe
+  is added to the app: a wrong one would stop an app that works.
+- **Only "connection refused" counts,** and only after 30 s of it. A slow app, a 404
+  or a network that keeps the API server out says nothing. It's a condition of its
+  own (`Answering`), and Ready stays as it is, so nothing is rolled back over it.
+- **Cost:** one request per rollout for an app that works, and one after a restart
+  of `serendipd`. A look takes 2 s at most, for all ports together, and three times at
+  most when nothing can be told.
+- **The running release's own ports** are asked, not the Component's current ones, and
+  only once its rollout is confirmed. "Can't tell" keeps what was said of the same
+  release; after three in a row nothing is claimed, and an app that ever refused is
+  still looked at.
+
 ### Follow-ups
 
 **19.** RP-257 is **accepted for good:** the names are in the cluster only until

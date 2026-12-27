@@ -107,6 +107,16 @@ describe("the menus", () => {
     ]);
   });
 
+  it("leave out an application named like its project, except on its own page", async () => {
+    docs["/v1/applications/a1"] = res("a1", "shop", "Application", ["Project", "p1"]);
+    const crumbs = async () => within(await screen.findByRole("navigation", { name: "Breadcrumb" })).getAllByRole("link").map((a) => a.textContent);
+    go(comp);
+    await waitFor(async () => expect(await crumbs()).toEqual(["Projects", "shop", "api"]));
+    cleanup();
+    go("/projects/p1/applications/a1");
+    await waitFor(async () => expect(await crumbs()).toEqual(["Projects", "shop", "shop"]));
+  });
+
   it("open and close on a small screen", async () => {
     go("/projects");
     const button = await screen.findByRole("button", { name: "Menu" });

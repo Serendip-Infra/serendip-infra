@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // ErrNotFound is returned by Get/Delete when the Kubernetes API
@@ -452,4 +453,35 @@ func (c *Client) Stream(ctx context.Context, path string) (io.ReadCloser, error)
 		return nil, ErrNotFound
 	}
 	return nil, unexpectedStatus(resp)
+}
+
+// PodAnswers says whether anything listens on a pod's port: it sends one
+// GET / through the API server and takes any answer from the pod, whatever
+// its status, as yes. Redirects aren't followed, so an app can't send this
+// client anywhere. An error means it couldn't be told.
+func (c *Client) PodAnswers(ctx context.Context, namespace, pod string, port int32) (bool, error) {
+	path := fmt.Sprintf("/api/v1/namespaces/%s/pods/%s:%d/proxy/", url.PathEscape(namespace), url.PathEscape(pod), port)
+	once := *c.http
+	once.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := (&Client{baseURL: c.baseURL, token: c.token, http: &once}).do(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusServiceUnavailable && resp.StatusCode != http.StatusBadGateway && resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusForbidden {
+		return true, nil
+	}
+	// The API server's own failures are Status objects.
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	var st struct {
+		Kind    string `json:"kind"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(body, &st) != nil || st.Kind != "Status" {
+		return true, nil
+	}
+	if strings.Contains(st.Message, "error trying to reach service") && strings.Contains(st.Message, "connection refused") {
+		return false, nil
+	}
+	return false, &StatusError{Code: resp.StatusCode, Body: st.Message}
 }

@@ -229,13 +229,17 @@ function useNames(p: Place | undefined, thing: Thing | undefined): Names {
   };
 }
 
-/** Projects / shop / storefront / web: always the whole way, each a link (item 31). */
+/**
+ * Projects / shop / storefront / web, each a link (item 31). An application
+ * named like its project, as a project's first one is, says nothing twice.
+ */
 function Path({ place: p, names, thing }: { place: Place; names: Names; thing: Thing | undefined }) {
   const crumbs = [
     { label: "Projects", to: "/projects" },
     { label: names.project || "Project", to: projectPath(p.project) },
   ];
-  if (p.application) crumbs.push({ label: names.application || "Application", to: applicationPath(p.project, p.application) });
+  const twice = p.component && names.project !== "" && names.application === names.project;
+  if (p.application && !twice) crumbs.push({ label: names.application || "Application", to: applicationPath(p.project, p.application) });
   if (p.component) crumbs.push({ label: names.component || "Component", to: componentPath(p.project, p.application!, p.component) });
   if (thing) crumbs.push({ label: names.thing || "Secret", to: thing.base });
   return <Crumbs crumbs={crumbs} atLast={(thing ?? p).section === ""} />;

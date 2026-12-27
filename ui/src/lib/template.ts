@@ -105,7 +105,7 @@ export interface PreviewItem {
 
 function componentDetail(c: Component): string {
   const parts = [c.spec.source ? `built from ${c.spec.source.repository}` : c.spec.image];
-  const ports = (c.spec.ports ?? []).map((p) => `${p.name} ${p.port}${p.expose ? " (exposed)" : ""}`);
+  const ports = (c.spec.ports ?? []).map((p) => `${p.name} ${p.port || "from its image"}${p.expose ? " (exposed)" : ""}`);
   if (ports.length > 0) parts.push(`ports ${ports.join(", ")}`);
   const deps = (c.spec.dependencies ?? []).map((d) => `${d.env} from ${d.component.replace(/^new:Component\//, "")}`);
   if (deps.length > 0) parts.push(`uses ${deps.join(", ")}`);

@@ -38,6 +38,11 @@ type DeploymentObservation struct {
 	// isn't there yet, or isn't its final one: the reconciler looks again
 	// soon.
 	EndpointsPending bool
+	// SilentPort is the first open port of what runs where nothing listens,
+	// or 0. AnswerKnown is false while that isn't settled, and what was
+	// said of the same release stands (spec 035 T041).
+	AnswerKnown bool
+	SilentPort  int32
 	// Image is the container image Release runs, when the platform says:
 	// the delivery tracker finds the build that made it (spec 030).
 	Image string
@@ -79,6 +84,8 @@ type DeploymentObservation struct {
 	// had), the SecretEnvDelivered condition, and the version the platform
 	// holds after the pass.
 	secretEnvResolved bool
+	// imagePort is what the image says it listens on, for the message.
+	imagePort int32
 	// started: the app serves again after a backup, or took too long to.
 	started          bool
 	secretEnv        *resource.Condition

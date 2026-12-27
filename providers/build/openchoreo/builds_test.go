@@ -797,6 +797,25 @@ func TestObserveBuild_FinishedBuildSendsNoDelete(t *testing.T) {
 	}
 }
 
+// Spec 035 T041: the port the image exposes comes with the build; none, or
+// an older workflow's run, is 0.
+func TestObserveBuild_Port(t *testing.T) {
+	for value, want := range map[string]int32{"80": 80, "": 0, "70000": 0, "http": 0} {
+		push := strings.Replace(node(BuildPushStep, "Succeeded", "", ImageOutput, testImage), `"parameters":[`,
+			fmt.Sprintf(`"parameters":[{"name":%q,"value":%q},`, PortOutput, value), 1)
+		e := newBuildsEnv(t)
+		e.api.put(testRunPath, kubernetes.Object{Kind: "WorkflowRun", Status: json.RawMessage(runJSON(condSucceeded, ""))})
+		e.api.put(testWorkflow, kubernetes.Object{Kind: "Workflow", Status: json.RawMessage(argoJSON("Succeeded", "", push))})
+		obs, err := e.b.ObserveBuild(context.Background(), testBuild())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if obs.Port != want || obs.Image != testImage {
+			t.Errorf("%q: port %d, image %q; want %d", value, obs.Port, obs.Image, want)
+		}
+	}
+}
+
 // Spec 030 T015: the checkout step's committer date, with its offset,
 // becomes committedAt in UTC; one that doesn't parse is left out.
 func TestObserveBuild_CommittedAt(t *testing.T) {

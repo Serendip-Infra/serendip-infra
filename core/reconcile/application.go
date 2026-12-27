@@ -231,7 +231,7 @@ func (r *ComponentReconciler) observe(ctx context.Context, comp resource.Compone
 			return ComponentObservation{}, sourceState{}, err
 		}
 	}
-	run, ok := runnable(comp, src.image)
+	run, ok := runnable(comp, src.image, src.port)
 	if !ok {
 		return notDeployed(comp, ReasonWaitingForBuild, src.waiting), src, nil
 	}
@@ -329,7 +329,7 @@ func (r *ComponentReconciler) setState(ctx context.Context, comp resource.Compon
 		endpointsEqual(comp.Status.Endpoints, endpoints) &&
 		optionalConditionUnchanged(comp.Status.Conditions, src.autoBuild, conditionAutoBuild) &&
 		optionalConditionUnchanged(comp.Status.Conditions, src.built, conditionBuilt) &&
-		comp.Status.Image == src.image {
+		comp.Status.Image == src.image && comp.Status.ImagePort == src.port {
 		return nil
 	}
 
@@ -350,7 +350,7 @@ func (r *ComponentReconciler) setState(ctx context.Context, comp resource.Compon
 		comp.Status.Conditions = removeCondition(comp.Status.Conditions, conditionBuilt)
 	}
 	comp.Status.Endpoints = endpoints
-	comp.Status.Image = src.image
+	comp.Status.Image, comp.Status.ImagePort = src.image, src.port
 	_, err := r.components.Update(ctx, comp)
 	return err
 }

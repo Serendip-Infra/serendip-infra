@@ -34,6 +34,8 @@ const (
 	// offset (spec 030 plan decision 15).
 	CommittedOutput = "committed"
 	ImageOutput     = "image"
+	// PortOutput is the lowest TCP port the image exposes, or empty.
+	PortOutput      = "port"
 	GitSecretSuffix = "-git"
 )
 
@@ -81,6 +83,7 @@ case "$(pwd -P)/" in /mnt/vol/src/*) ;; *) echo "the build path leaves the repos
 case "$(realpath "$DOCKERFILE")" in /mnt/vol/src/*) ;; *) echo "the Dockerfile leaves the repository" >&2; exit 1;; esac
 podman build -t "$SRC" -f "$DOCKERFILE" .
 podman push --tls-verify=false "$SRC"
+podman inspect "$SRC" | tr -d ' \t\n' | grep -o '"[0-9]*/tcp":{}' | tr -dc '0-9\n' | sort -n | head -n 1 | tr -d '\n' > /tmp/port
 echo -n "$PULL/$REPO_NAME:$TAG" > /tmp/image
 echo "pushed $SRC"
 `
@@ -171,9 +174,10 @@ func clusterWorkflow() kubernetes.Object {
 			},
 		},
 		"volumes": []any{map[string]any{"name": "storage", "emptyDir": map[string]any{"sizeLimit": "10Gi"}}},
-		"outputs": map[string]any{"parameters": []any{map[string]any{
-			"name": ImageOutput, "valueFrom": map[string]any{"path": "/tmp/image"},
-		}}},
+		"outputs": map[string]any{"parameters": []any{
+			map[string]any{"name": ImageOutput, "valueFrom": map[string]any{"path": "/tmp/image"}},
+			map[string]any{"name": PortOutput, "valueFrom": map[string]any{"path": "/tmp/port", "default": ""}},
+		}},
 	}
 	runTemplate := map[string]any{
 		"apiVersion": "argoproj.io/v1alpha1",

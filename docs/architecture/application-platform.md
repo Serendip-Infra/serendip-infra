@@ -228,6 +228,14 @@ type's copy and running apps would never get it.
 A Deployment of a Component with nothing exposed makes no extra API calls
 and has no endpoints.
 
+**Ports** (spec 035 T041). `ComponentPort.Port` 0, on one port of a Component built
+from source, is the port the built image exposes (`ComponentStatus.imagePort`, from
+the Build), else 8080; providers always get the number. Once a rollout is confirmed,
+the provider sends one `GET /` per open port to an instance through the API server.
+If the connection is refused for 30 s, the Deployment gets the condition `Answering`,
+`False`, `NothingListening`. The condition is absent otherwise, and `Ready` doesn't
+change.
+
 ### Gateway API CRDs prerequisite (real-cluster finding)
 
 OpenChoreo's RenderedRelease controller lists Gateway and HTTPRoute objects in

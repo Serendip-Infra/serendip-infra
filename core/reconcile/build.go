@@ -29,9 +29,11 @@ type BuildObservation struct {
 	// zero when the platform doesn't say.
 	CommittedAt time.Time
 	Image       string
-	StartedAt   time.Time
-	FinishedAt  time.Time
-	Steps       []resource.BuildStep
+	// Port is the port the image says it listens on, 0 when it doesn't.
+	Port       int32
+	StartedAt  time.Time
+	FinishedAt time.Time
+	Steps      []resource.BuildStep
 	// Gone means the platform has no run for the Build: it expired after
 	// finishing, or was never started.
 	Gone bool
@@ -345,6 +347,9 @@ func (r *BuildReconciler) observe(ctx context.Context, b resource.Build, st *bui
 	if obs.Image != "" {
 		st.s.Image = obs.Image
 	}
+	if obs.Port != 0 {
+		st.s.Port = obs.Port
+	}
 	if len(obs.Steps) > 0 {
 		st.s.Steps = obs.Steps
 	}
@@ -433,7 +438,7 @@ func (r *BuildReconciler) write(ctx context.Context, b resource.Build, next reso
 // buildStatusEqual compares two statuses, with times compared as
 // instants and a condition's transition time ignored.
 func buildStatusEqual(a, b resource.BuildStatus) bool {
-	if a.Phase != b.Phase || a.Commit != b.Commit || a.Image != b.Image || a.Started != b.Started ||
+	if a.Phase != b.Phase || a.Commit != b.Commit || a.Image != b.Image || a.Port != b.Port || a.Started != b.Started ||
 		!a.StartedAt.Equal(b.StartedAt) || !a.FinishedAt.Equal(b.FinishedAt) || !a.CommittedAt.Equal(b.CommittedAt) ||
 		(a.Source == nil) != (b.Source == nil) || (a.Source != nil && *a.Source != *b.Source) ||
 		len(a.Steps) != len(b.Steps) || len(a.Conditions) != len(b.Conditions) {

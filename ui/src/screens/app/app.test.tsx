@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { Condition, RuntimeObject } from "../../api/types";
+import { cellState, projectNeeds } from "../../lib/attention";
 import { goBackTo, problemOf } from "../../lib/rollout";
 import { overviewOf } from "../../test-overview";
 
@@ -246,6 +247,27 @@ describe("moving a version on", () => {
     fireEvent.click(await enabled("Roll back", dialog));
     expect(await within(dialog).findByText(/Someone changed this|resource version conflict/)).toBeTruthy();
     expect(sent).toHaveLength(1); // its spec changed too, so it isn't sent again
+  });
+});
+
+describe("an app nothing can reach", () => {
+  const silent = { type: "Answering", status: "False" as const, reason: "NothingListening", message: "Nothing answers on port 8080. The image says it listens on 80.", lastTransitionTime: at };
+  it("says so, and leads to where the port is changed", async () => {
+    deployments[0]!.status.conditions = [ready("True", "Deployed"), silent];
+    open(`${base}?env=dev`);
+    const box = await screen.findByRole("region", { name: "What's wrong" });
+    expect(box.textContent).toContain("Nothing answers on port 8080. The image says it listens on 80.");
+    expect(within(box).getByRole("link", { name: "Change the port" }).getAttribute("href")).toContain(`${base}/configuration`);
+  });
+  it("doesn't count as running elsewhere", () => {
+    const cell = { id: "d", name: "web", component: "web", environment: "dev", release: "r1", ready: ready("True", "Deployed") };
+    expect(cellState(cell)).toMatchObject({ kind: "ok" });
+    expect(cellState({ ...cell, answering: silent })).toEqual({ kind: "error", word: "not answering" });
+    const o = overviewOf(project, envs.slice(0, 1), [app], [comp], [deployment("dev", { conditions: [ready("True", "Deployed"), silent] })], numbers);
+    expect(projectNeeds(o)).toMatchObject([{ kind: "error", title: "web is not answering in development", detail: silent.message }]);
+    expect(problemOf({ ...cell, answering: silent, rollingOut: { release: "r2" } }, undefined)).toBeUndefined();
+    // A new version on its way comes first.
+    expect(cellState({ ...cell, answering: silent, rollingOut: { release: "r2" } })).toMatchObject({ kind: "progress" });
   });
 });
 

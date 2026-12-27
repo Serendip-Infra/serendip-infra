@@ -98,7 +98,10 @@ type overviewDeployment struct {
 	History []overviewRelease `json:"history,omitempty"`
 	// Ready is the Deployment's own condition, as stored; null before the
 	// first reconcile.
-	Ready     *resource.Condition                `json:"ready"`
+	Ready *resource.Condition `json:"ready"`
+	// Answering is there, and False, only when it runs with nothing
+	// listening on an open port.
+	Answering *resource.Condition                `json:"answering,omitempty"`
 	Endpoints []resource.ComponentEndpointStatus `json:"endpoints,omitempty"`
 }
 
@@ -251,8 +254,11 @@ func (h *overviewHandler) overview(ctx context.Context, id string) (projectOverv
 			cell.History = append(cell.History, overviewRelease{r, of[r]})
 		}
 		for i, c := range d.Status.Conditions {
-			if c.Type == "Ready" {
+			switch c.Type {
+			case "Ready":
 				cell.Ready = &d.Status.Conditions[i]
+			case "Answering":
+				cell.Answering = &d.Status.Conditions[i]
 			}
 		}
 		deploySeen[d.Metadata.ID] = true

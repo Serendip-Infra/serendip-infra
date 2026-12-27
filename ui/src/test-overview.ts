@@ -26,6 +26,7 @@ export function overviewOf(project: Doc, envs: Doc[], apps: Doc[], comps: Doc[],
         ...(asked && asked !== d.status.release ? { rollingOut: ref(asked) } : {}),
         history: (d.status.history ?? []).map(ref),
         ready: findCondition(d.status.conditions, "Ready") ?? null,
+        ...(findCondition(d.status.conditions, "Answering") ? { answering: findCondition(d.status.conditions, "Answering")! } : {}),
         ...(d.status.endpoints ? { endpoints: d.status.endpoints } : {}),
       };
     }),

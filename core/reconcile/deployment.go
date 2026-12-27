@@ -234,7 +234,7 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	}
 	// A source Component is released with the image its own reconciler
 	// resolved from its builds; it's Ready only once it has one.
-	run, ok := runnable(comp, comp.Status.Image)
+	run, ok := runnable(comp, comp.Status.Image, comp.Status.ImagePort)
 	if !ok {
 		return DeploymentObservation{Reason: ReasonWaitingForComponent,
 			Message: fmt.Sprintf("waiting for Component %s: it has no built image yet", comp.Metadata.ID)}, nil
@@ -316,6 +316,9 @@ func (r *DeploymentReconciler) run(ctx context.Context, app resource.Application
 	vols = r.settleVolumes(ctx, d, vols, obs)
 	obs = settle(obs)
 	obs.deployed = true
+	if obs.Image == comp.Status.Image { // a pinned release may run another
+		obs.imagePort = comp.Status.ImagePort
+	}
 	if obs.Reason == ReasonNeedsNewRelease {
 		// Only secret variables this Deploy was giving are held back: an
 		// identity alone can make a release too old.
@@ -406,7 +409,8 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	if obs.volumes.resolved {
 		volCond = obs.volumes.cond
 	}
-	if !obs.started && conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release && rollingOut == d.Status.RollingOut &&
+	answerCond := answering(d, obs)
+	if !obs.started && optionalCondUnchanged(d.Status.Conditions, conditionAnswering, answerCond) && conditionUnchanged(d.Status.Conditions, ready) && release == d.Status.Release && rollingOut == d.Status.RollingOut &&
 		optionalCondUnchanged(d.Status.Conditions, conditionVolumesReady, volCond) &&
 		slices.Equal(history, d.Status.History) && endpointsEqual(endpoints, d.Status.Endpoints) &&
 		secretEnvUnchanged(d.Status.Conditions, secretCond) && secretVersion == d.Status.SecretEnvVersion &&
@@ -419,6 +423,7 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionIdentityReady, idCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionSecretFilesDelivered, fileCond)
 	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionVolumesReady, volCond)
+	d.Status.Conditions = setOptionalCond(d.Status.Conditions, conditionAnswering, answerCond)
 	d.Status.SecretEnvVersion = secretVersion
 	if obs.started {
 		d.Status.StartingSince = nil
@@ -435,6 +440,32 @@ func (r *DeploymentReconciler) setState(ctx context.Context, d resource.Deployme
 		return nil
 	}
 	return err
+}
+
+// conditionAnswering is False on a Deployment that runs with nothing
+// listening on an open port, and absent otherwise (spec 035 T041).
+const (
+	conditionAnswering     = "Answering"
+	ReasonNothingListening = "NothingListening"
+)
+
+// answering is d's Answering condition after obs: none while it isn't
+// Ready, which says more. When obs can't tell, it's as it was for the same
+// release, and none for another.
+func answering(d resource.Deployment, obs DeploymentObservation) *resource.Condition {
+	switch {
+	case !obs.Ready:
+		return nil
+	case !obs.AnswerKnown && obs.Release == d.Status.Release:
+		return findCondition(d.Status.Conditions, conditionAnswering)
+	case !obs.AnswerKnown || obs.SilentPort == 0:
+		return nil
+	}
+	msg := fmt.Sprintf("Nothing answers on port %d.", obs.SilentPort)
+	if obs.imagePort != 0 && obs.imagePort != obs.SilentPort {
+		msg += fmt.Sprintf(" The image says it listens on %d.", obs.imagePort)
+	}
+	return &resource.Condition{Type: conditionAnswering, Status: resource.ConditionFalse, Reason: ReasonNothingListening, Message: msg, LastTransitionTime: time.Now()}
 }
 
 func ownerOf(m resource.Metadata, kind resource.Kind) string {

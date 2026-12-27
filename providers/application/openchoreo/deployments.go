@@ -449,6 +449,9 @@ func (p *Provider) Deploy(ctx context.Context, app resource.Application, comp re
 			obs.EndpointsPending = reach.Reason == reconcile.ReasonPending
 		}
 	}
+	var again bool
+	obs.SilentPort, obs.AnswerKnown, again = p.silentPort(ctx, d, project, spec, openPorts(releaseObj), stamp)
+	obs.EndpointsPending = obs.EndpointsPending || again
 	// Running here now: the binding auto-deploy made before spec 020 can go.
 	// Best effort: a failure leaves it for the next pass, and must not make
 	// a running Deployment look failed.

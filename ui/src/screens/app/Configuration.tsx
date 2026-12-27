@@ -80,7 +80,7 @@ function Settings({ comp: c }: { comp: Component }) {
                 ["Newest image", c.status.image ? <Mono>{c.status.image}</Mono> : "None yet: no build has succeeded"],
               ] as Array<[string, ReactNode]>)
             : [["Image", <Mono>{c.spec.image}</Mono>] as [string, ReactNode]]),
-          ...(c.spec.ports ?? []).map((p): [string, ReactNode] => [`Port ${p.name}`, `${p.port}, ${p.expose ? "open to the outside" : "inside the cluster only"}`]),
+          ...(c.spec.ports ?? []).map((p): [string, ReactNode] => [`Port ${p.name}`, `${p.port || `${c.status.imagePort ?? 8080}, from its image`}, ${p.expose ? "open to the outside" : "inside the cluster only"}`]),
           ...Object.entries(c.spec.env ?? {}).map(([k, v]): [string, ReactNode] => [k, <Mono>{v}</Mono>]),
         ]}
       />

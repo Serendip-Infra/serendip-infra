@@ -62,6 +62,7 @@ export type Application = Resource<ApplicationSpec, BaseStatus>;
 
 export interface ComponentPort {
   name: string;
+  /** 0, for one port of an app built from source: the port its image says it listens on. */
   port: number;
   expose?: boolean;
 }
@@ -159,6 +160,8 @@ export interface ComponentStatus extends BaseStatus {
   endpoints?: ComponentEndpoint[];
   /** The built image a source Component runs, once a build has succeeded. */
   image?: string;
+  /** The port that image says it listens on; absent when it doesn't say. */
+  imagePort?: number;
 }
 
 export type Component = Resource<ComponentSpec, ComponentStatus>;
@@ -2105,6 +2108,8 @@ export interface OverviewDeployment {
   /** What ran here before, newest first: what it may go back to. */
   history?: ReleaseRef[];
   ready: Condition | null;
+  /** Only when it runs with nothing listening on an open port. */
+  answering?: Condition;
   endpoints?: ComponentEndpoint[];
 }
 export interface ReleaseRef {

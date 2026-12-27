@@ -132,15 +132,21 @@ export function runState(ready: Condition | null | undefined): { kind: StatusKin
  * An app's state in one environment. A version just asked for is "in
  * progress" even while the one before it still answers.
  */
+const notAnswering = { kind: "error" as const, word: "not answering" };
+
 export function cellState(d: OverviewDeployment): { kind: StatusKind; word: string } {
   if (d.ready === null) return { kind: "progress", word: "requested" };
   const s = runState(d.ready);
+  if (s.kind === "ok" && !d.rollingOut && d.answering?.status === "False") return notAnswering;
   return d.rollingOut && s.kind === "ok" ? { kind: "progress", word: "in progress" } : s;
 }
 
 /** One environment's state in a word: the worst of what's deployed there. */
 export function environmentState(envId: string, deployments: Deployment[]): { kind: StatusKind; word: string } {
-  const all = deployments.filter((d) => ownerOf(d.metadata, "Environment") === envId).map((d) => runState(findCondition(d.status.conditions, "Ready")));
+  const all = deployments.filter((d) => ownerOf(d.metadata, "Environment") === envId).map((d) => {
+    const s = runState(findCondition(d.status.conditions, "Ready"));
+    return s.kind === "ok" && findCondition(d.status.conditions, "Answering")?.status === "False" ? notAnswering : s;
+  });
   for (const kind of ["error", "warn", "progress", "ok"] as const) {
     const found = all.find((s) => s.kind === kind);
     if (found) return found;
@@ -162,7 +168,7 @@ export function projectNeeds(o: ProjectOverview, env?: string): Need[] {
       key: `dep-${d.id}`,
       kind,
       title: `${c.name} is ${word}${env ? "" : ` in ${envName.get(d.environment)}`}`,
-      at: d.ready?.lastTransitionTime,
+      ...(word === notAnswering.word && d.answering ? { detail: d.answering.message ?? "", at: d.answering.lastTransitionTime } : { at: d.ready?.lastTransitionTime }),
       to: `${componentPath(o.id, c.application, c.id)}?env=${encodeURIComponent(d.environment)}`,
       rank: kind === "error" ? 0 : 2,
     });

@@ -553,6 +553,34 @@ Added 2026-12-27, before T019 (spec item 47, criterion 34; plan decision 21).
   deleted app's name was free before the app had stopped.
 - The app's page shows the address itself instead of "Open app".
 
+### T041: The right port, or a plain word about it
+
+Added 2026-12-27, before T019 (spec item 48, criterion 35; plan decision 22).
+
+- **Do:** the port from the image; "Nothing answers on port N"; an Application named
+  like its Project left out of the path (item 31).
+- **Files:** `core/resource/app.go`, `core/reconcile/`, `providers/build/openchoreo/`,
+  `providers/application/openchoreo/answer.go`, `providers/kubernetes/client.go`,
+  `ui/src/screens/NewApp.tsx`, `ui/src/screens/app/`, `ui/src/components/Shell.tsx`.
+- **Verify:** criterion 35 on the dev cluster; all Go and console tests; with T038,
+  that the API server reaches pods on the L480 (Cilium).
+
+**Built** (2026-12-27; open until the L480 shows its API server reaches pods, and that
+a refusal reads the same through K3s's tunnel):
+- **The user's sample with its port left empty:** the build read 80 from the image, and
+  the page opened with its script and stylesheet. 311 s from the form, nearly all of it
+  the build.
+- **An app on a wrong port** ran after 15 s and said "Nothing answers on port 8080" 30 s
+  later, on its page and the board. It wrote nothing more in 40 s. Changing the port to
+  80 cleared it in about 40 s, and so did closing the port.
+- **The user's own app,** still on 8080, says so too. No working app was flagged.
+- **`contract-guardian`** blocked the first version, then passed: the warning stayed
+  after the port was closed; a pinned release was asked on the Component's newer port;
+  "can't tell" counted as an answer; several slow ports could hold the reconciler. All
+  fixed with tests, and its two later points too.
+- **Found on the way:** the form said a port could be left empty when nothing connects,
+  but the platform can't run an app without one. It asks for it now.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records
@@ -734,7 +762,7 @@ Added 2026-12-27, before T019 (spec item 47, criterion 34; plan decision 21).
 ### T038: Live check on the L480
 
 - **Do:** upgrade it to this build; criteria 6, 7–9, 14, 28, 32 and 33 there, and
-  34 over HTTPS (T040). **The user
+  34 over HTTPS (T040) and 35 (T041). **The user
   runs the steps that need root.**
 - **Files:** `testdata/t038-*`.
 - **Verify:** each criterion's evidence; memory and CPU against T001's baseline, with
@@ -746,5 +774,5 @@ Added 2026-12-27, before T019 (spec item 47, criterion 34; plan decision 21).
   accessibility pass over the whole change; fix what they find; **the user walks
   the Must journeys** (criterion 31); `verification.md`; the PR.
 - **Files:** `verification.md`, `docs/PROGRESS.md`.
-- **Verify:** all 34 criteria have a result; the user has accepted the journeys; CI
+- **Verify:** all 35 criteria have a result; the user has accepted the journeys; CI
   passes.
