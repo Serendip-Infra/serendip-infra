@@ -8525,3 +8525,16 @@ The text below is the T013 record.
 - **Workaround:** a new commit; for the pinned environment, deploy the newest version.
 - **Revisit when:** 039, or the first report. Putting the whole source in every tag needs
   the restore to build from the source the old build recorded.
+
+## RP-351 — Every change writes about five more short rows for Activity
+
+- **Kind:** performance. **Status:** Open, 2026-12-27 (measured in spec 035 T021).
+- **What:** each audit row is linked to the scopes it belongs to (`audit_scopes`), about 4.8
+  rows and 0.5 KB per change on the dev store. Nine in ten are for Serendip's own writes.
+  Finding the owners takes a few lookups by key in the same transaction.
+- **Also:** after the upgrade, older rows are filled in beside everything else, 500 at a time.
+  A batch held the dev store for about 90 ms; the L480 will take longer. Until it's done (about
+  20 s for 33,000 rows), older entries are missing from Activity, the newest first to appear.
+- **Why accepted for now:** a page of any scope is then one index read, however long the log.
+- **Revisit when:** T021 measures it with 1,000,000 entries on the L480. The fallback is to
+  link Serendip's status writes to their own resource alone.

@@ -650,7 +650,7 @@ func (m *authzMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.
 		panic(fmt.Sprintf("api: route %q has no authorization rule (api/authz.go routeTable)", pattern))
 	}
 	m.patterns = append(m.patterns, pattern)
-	m.mux.HandleFunc(pattern, m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, setupGateFor(pattern, ru, m.setup, m.a.db, pauseGate(pattern, ru, m.pause, m.a.db, h))))))
+	m.mux.HandleFunc(pattern, asksFor(m.a.nodeGate(pattern, ru, runGate(pattern, ru, m.a.wrap(ru, setupGateFor(pattern, ru, m.setup, m.a.db, pauseGate(pattern, ru, m.pause, m.a.db, h)))))))
 }
 
 // callerKey carries the authenticated caller as the policy sees it.
@@ -713,7 +713,10 @@ func (a *authorizer) wrap(ru rule, h http.HandlerFunc) http.HandlerFunc {
 			if ru.setupOnly {
 				what = "this route needs the setup code (Authorization: Setup <code>)"
 			}
-			a.refuse(w, r, ru, r.PathValue("id"), errors.New(what))
+			on := ru
+			var id string
+			on.kind, id = refusedOn(ru.kind, ru, r)
+			a.refuse(w, r, on, id, errors.New(what))
 			return
 		}
 		if ru.setupOnly {
@@ -790,7 +793,9 @@ func (a *authorizer) wrap(ru rule, h http.HandlerFunc) http.HandlerFunc {
 			if d.Effect == policy.NeedsApproval && ru.allowNeedsApproval {
 				needsApproval = true
 			} else if d.Effect != policy.Allow {
-				a.deny(w, r.WithContext(ctx), ru, c, resourceID, d)
+				on := ru
+				on.kind, resourceID = refusedCheck(ru.kind, resourceID, c, checks)
+				a.deny(w, r.WithContext(ctx), on, c, resourceID, d)
 				return
 			}
 			decisions = append(decisions, d.Describe(c.action, c.scope))
@@ -1182,6 +1187,58 @@ type needsApprovalKey struct{}
 func needsApprovalFrom(ctx context.Context) bool {
 	v, _ := ctx.Value(needsApprovalKey{}).(bool)
 	return v
+}
+
+// asksFor puts what the request asks for on its context, for the audit row
+// if it's refused.
+func asksFor(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var v audit.Verb
+		switch r.Method {
+		case http.MethodDelete:
+			v = audit.VerbDelete
+		case http.MethodPut, http.MethodPatch:
+			v = audit.VerbUpdate
+		}
+		if v != "" {
+			r = r.WithContext(audit.WithRequestVerb(r.Context(), v))
+		}
+		next(w, r)
+	}
+}
+
+// refusedOn is the resource a request refused before its checks was about:
+// the one its rule's kind names, which on a nested route isn't {id}.
+func refusedOn(kind resource.Kind, ru rule, r *http.Request) (resource.Kind, string) {
+	switch ru.target {
+	case targetIncidentComment:
+		return kind, r.PathValue("commentId")
+	case targetInvestigation:
+		return kind, r.PathValue("iid")
+	case targetConversation:
+		return kind, r.PathValue("cid")
+	case targetMessage:
+		return kind, r.PathValue("mid")
+	case targetTemplateVersion:
+		// Named by its number: its ID takes a lookup, the Template doesn't.
+		return resource.KindTemplate, r.PathValue("id")
+	}
+	return kind, r.PathValue("id")
+}
+
+// refusedCheck is the resource a request refused on failed was about. A rule
+// without a kind (an approval request) is about the resource its checks have
+// under id; failed may be another one that it takes along.
+func refusedCheck(kind resource.Kind, id string, failed check, checks []check) (resource.Kind, string) {
+	if kind != "" {
+		return kind, id
+	}
+	for _, c := range checks {
+		if id != "" && c.scope.ID == id {
+			return c.scope.Kind, id
+		}
+	}
+	return failed.scope.Kind, failed.scope.ID
 }
 
 // refusal is a request refused before any permission check, by a rule

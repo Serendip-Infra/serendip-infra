@@ -9,6 +9,7 @@ type subjectKey struct{}
 type policyDecisionKey struct{}
 type sponsorKey struct{}
 type causeKey struct{}
+type requestVerbKey struct{}
 
 // WithPolicyDecision returns a context carrying the authorization decision
 // that allowed the request (spec 017 plan.md decision 8), recorded with
@@ -67,6 +68,19 @@ func WithCause(ctx context.Context, cause string) context.Context {
 func CauseFrom(ctx context.Context) string {
 	cause, _ := ctx.Value(causeKey{}).(string)
 	return cause
+}
+
+// WithRequestVerb returns a context carrying what a request asks for, read
+// back by RequestVerbFrom: a refusal's row has nothing else to tell it by
+// when its decision names no action.
+func WithRequestVerb(ctx context.Context, v Verb) context.Context {
+	return context.WithValue(ctx, requestVerbKey{}, v)
+}
+
+// RequestVerbFrom returns the verb set by WithRequestVerb, or "".
+func RequestVerbFrom(ctx context.Context) Verb {
+	v, _ := ctx.Value(requestVerbKey{}).(Verb)
+	return v
 }
 
 // WithActor returns a context carrying the given actor identity, read

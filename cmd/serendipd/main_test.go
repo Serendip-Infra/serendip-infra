@@ -42,6 +42,8 @@ func TestParseAPIKeys(t *testing.T) {
 		{"k1:person:admin,k2:alice", map[string]string{"k2": "alice"}},
 		// Nor as an agent an agent issuer authenticated.
 		{"k1:agent:am-dev/x,k2:alice", map[string]string{"k2": "alice"}},
+		// Nor as Serendip itself, whose own activity is hidden by default.
+		{"k1:system:alerts,k2:serendipd,k3:node:w1,k4:alice", map[string]string{"k4": "alice"}},
 	}
 	for _, tt := range tests {
 		if got := parseAPIKeys(tt.raw); !reflect.DeepEqual(got, tt.want) {

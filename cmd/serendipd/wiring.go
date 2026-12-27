@@ -1062,6 +1062,21 @@ func backfillDeliveries(ctx context.Context, db *sql.DB) {
 	}
 }
 
+// fillActivity gives audit rows from before spec 035 what the activity log
+// is read by. It runs beside everything else and can stop anywhere: the next
+// start goes on with what's left.
+func fillActivity(ctx context.Context, db *sql.DB) {
+	start := time.Now()
+	n, err := sqlite.FillActivity(ctx, db)
+	switch {
+	case ctx.Err() != nil:
+	case err != nil:
+		log.Printf("serendipd: older activity: %v (%d entries done; the next start goes on)", err, n)
+	case n > 0:
+		log.Printf("serendipd: older activity: %d entries filled in, in %v", n, time.Since(start).Round(time.Millisecond))
+	}
+}
+
 // sweepAssignmentsAtMissingScopes removes the role assignments an earlier
 // delete left at a scope that's gone (bug #549), before the authorizer
 // first reads them. A failure is logged, not fatal: they grant nothing,

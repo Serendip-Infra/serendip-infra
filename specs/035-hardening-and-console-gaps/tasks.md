@@ -818,6 +818,26 @@ Added 2026-12-27, before T019 (spec item 58; plan decision 30).
   store migrates, fills and gives the same counts; stopping the fill halfway and
   starting again loses nothing.
 
+**Done as** (2026-12-27):
+- **Every writer** (creates, updates, deletes and their cascades, refusals, approvals,
+  retention, settings, credentials, notes of outside changes) is one test: what each row
+  says, and where it belongs. The same rows, made to look old, are filled in with a stop
+  after each round and come out identical.
+- **A copy of the dev store** (33,498 rows, 47 days): migrated in 0.09 s; the fill was stopped
+  partway and went on; counts, sizes and times per kind are unchanged. A batch of 500
+  held the store for about 90 ms at most, with 200 ms of rest between.
+- **Two changes to plan decision 7,** noted there: every entry also links to `/`, and a link
+  says whether the write was Serendip's own.
+- **No "done" mark:** a row without a verb is one to fill, so rows an older Serendip writes
+  after a step back are filled in too.
+- **About 4.8 links per entry,** some 0.5 KB. What that costs a write is T021's to measure.
+- **An API key can't be called** `serendipd`, `system:…` or `node:…` any more (skipped at
+  startup, with a warning): it would pass as Serendip's own, which Activity hides by default.
+- **From the review,** before the commit: deletes a person had approved were hidden as
+  Serendip's own; a refused approval request could name one resource's kind with another's ID,
+  as could a refusal on a nested route while paused; a delete refused by a pause was an "action".
+- Conversations with AI get no links, so no page can show them (decision 8).
+
 ### T020: Activity: the reading API, CLI and MCP
 
 - **Do:** the reader on its own connection, the allow-list, who may see what, the

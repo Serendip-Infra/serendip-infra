@@ -162,6 +162,8 @@ modelled identity. Detail and evidence: `specs/015-identity-foundation/`.
 
 1. **Static API keys** (`SERENDIP_API_KEYS`, spec 002) are checked first,
    unchanged. Scripts, the agent and the bench harness keep using them.
+   A key's name can't be `serendipd` or start with `person:`, `agent:`, `system:`
+   or `node:`: such an entry is skipped at startup, with a warning.
 2. **Otherwise the bearer token goes to the Identity capability's
    `identity.Authenticator`.** A valid OIDC **access token** from the
    configured issuer becomes the audit actor `person:<username>`

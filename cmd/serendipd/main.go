@@ -25,6 +25,7 @@ import (
 	"github.com/serendip-infra/serendip-infra/api"
 	"github.com/serendip-infra/serendip-infra/buildinfo"
 	"github.com/serendip-infra/serendip-infra/cmd/serendipd/console"
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/event"
 	"github.com/serendip-infra/serendip-infra/core/graph"
 	"github.com/serendip-infra/serendip-infra/core/identity"
@@ -581,6 +582,10 @@ func run() error {
 		log.Print("serendipd: all capabilities ready")
 	}
 
+	// Older activity is filled in beside everything else (spec 035). It
+	// writes the store, so shutdown waits for it as for the alert loops.
+	alertsDone = bothDone(alertsDone, held(ctx, running, func() { fillActivity(ctx, db) }))
+
 	select {
 	case <-ctx.Done():
 		log.Print("serendipd: shutdown signal received")
@@ -889,11 +894,10 @@ func parseAPIKeys(raw string) map[string]string {
 			log.Printf("serendipd: skipping malformed SERENDIP_API_KEYS entry %q", pair)
 			continue
 		}
-		// "person:" and "agent:" actors name callers the identity provider
-		// or an agent issuer authenticated (core/identity.Actor); an API key
-		// may not claim to be one.
-		if strings.HasPrefix(actor, identity.ActorPrefix) || strings.HasPrefix(actor, identity.AgentActorPrefix) {
-			log.Printf("serendipd: skipping SERENDIP_API_KEYS entry for actor %q: the %q and %q prefixes are reserved for authenticated people and agents", actor, identity.ActorPrefix, identity.AgentActorPrefix)
+		// Names of authenticated people and agents (core/identity.Actor) and
+		// of Serendip itself: an API key may not claim to be one.
+		if audit.ReservedActor(actor) {
+			log.Printf("serendipd: skipping SERENDIP_API_KEYS entry for actor %q: \"serendipd\" and the prefixes \"person:\", \"agent:\", \"system:\" and \"node:\" are reserved", actor)
 			continue
 		}
 		keys[token] = actor

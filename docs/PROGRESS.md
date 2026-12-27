@@ -60,7 +60,11 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
 - **T049, a plain website without a Dockerfile,** is done (item 58, #695, plan decision 30, approved
   by the user): `source.homePage`. Checked live with `testdata/t049-website.mjs` on the user's
   repository. Buildpacks wait until after GA.
-- **NEXT:** T019 (Activity: what each audit row records; migration 0024, plan decisions 6 and 7).
+- **T019, what each audit row records,** is done (#665, migration 0024, RP-351): verb, result, who,
+  owners and scopes (`audit_scopes`) with each row; older rows are filled in after a start
+  (`sqlite.FillActivity`). The dev server doesn't run it yet.
+- **NEXT:** T020 (Activity: the reading API, CLI and MCP; plan decisions 8 and 9). `owner_path` is
+  where reading a deleted resource's entry is decided; `audit_scopes` is what a page reads.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

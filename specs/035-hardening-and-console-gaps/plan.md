@@ -121,10 +121,16 @@ update, delete, action, read, session), `result` (done, refused, needs
 approval), `actor_type` (person, agent, serendip, other) and `status_only`. All
 are set in `writeAudit`, the only insert, from what it already has.
 
-**7. Scope links.** A new table `audit_scopes(scope, at, audit_id)` holds one
+**7. Scope links.** A new table `audit_scopes(scope, own, at, audit_id)` holds one
 short row per ancestor of the changed resource (itself, its owners, its Project).
 A Deployment also links to its Component and Application. A scope's page is then
 one ordered index read, however large the log is.
+- **As built in T019:** every entry also links to `/`, so the platform's page is read
+  the same way. `own` marks Serendip's own business (over 90% of the log), so a page
+  without them never reads past them; with them, it's two ordered reads merged.
+  What a person approved, a refusal and a request that waits for a person aren't `own`,
+  though Serendip wrote them. A moved resource is on both places' pages, so who may read
+  an entry is decided for each entry, never by the page it's on.
 - The owner path is also kept on the row, so a deleted resource's entries stay
   readable at the scope that owned it.
 - **Old rows** are filled in by a background step in batches of 500, with pauses,
