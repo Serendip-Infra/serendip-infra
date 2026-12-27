@@ -39,8 +39,30 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   and an app nothing can reach says "Nothing answers on port N". Open until the
   L480 (T038) shows its API server reaches pods. An Application named like its
   Project is left out of the path.
-- **Waiting for the user's answer:** readable names in the cluster for new apps
-  (RP-346), and the logs page with "Why did it fail?" (both proposed 2026-12-27).
+- **Next, in this order, before T019** (the user's answers, 2026-12-27). None is
+  started; each needs its spec item, plan decision and task (T042 on) first:
+  1. **Readable names in the cluster, new apps only** (RP-346; the user agreed to the
+     name but asked how dev and prod differ). So the pod's name has the environment
+     too: `openritidemo-development-<hash>`, like the web address; the namespace reads
+     `dp-openchoreo-co-newconsole-development-<hash>`. Try it on the dev cluster first.
+     Component and environment names together stay within 63 characters.
+  2. **Readable console addresses** (the user asked): `/projects/newconsole/development`
+     instead of IDs. Names aren't known to be unique (no check found for Projects), so
+     decide that first; links with IDs keep working (`ui/src/lib/oldAddresses.ts`).
+  3. **The environment as a clear level** (the user asked what the industry does; not
+     researched yet, do that first). Proposed: keep Project first with the environment
+     switch (decision 10), show the environment in the path, mark production.
+  4. **A clickable mockup of the logs page** (agreed; not made yet): build and app logs
+     together, one filter row (text, level, time or Live), links to lines, and "Why did
+     it fail?" on failures only, read-only, quoting its lines and using the last change,
+     the port and the last version that worked. The real page only after they accept it.
+- **Answered, not to build now:** the user asked for `development.<project>.<domain>`
+  as an app's address. Recommended to keep `<app>-<environment>.<domain>`: a Project has
+  several apps, and the `*.<domain>` certificate covers one level only. They also asked
+  about separate clusters for dev and prod: OpenChoreo's Environment names its DataPlane
+  (`dataPlaneRef`), but Serendip points every one at `default`; not in any spec yet.
+- **The user's `openritidemo`** still has port 8080 (its image listens on 80), so its
+  address gives "upstream connect error". They change it themselves in Configuration.
 - **The dev server** runs the new build on the upgraded store. The store and
   program from before: `~/.serendip-t018/before-035/`, to delete at the end.
 - **GitHub:** the task issues are T001 #647 to T039 #685, in order. After each
