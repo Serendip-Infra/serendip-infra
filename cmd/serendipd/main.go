@@ -89,6 +89,12 @@ func main() {
 		}
 		return
 	}
+	// Not the server for a command this build doesn't know: its unit runs one
+	// as root before the start.
+	if len(os.Args) > 1 {
+		fmt.Fprintf(os.Stderr, "serendipd: unknown command %q: version, cluster-identity, restore or break-glass; none runs the server\n", os.Args[1])
+		os.Exit(2)
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "serendipd:", err)
 		if errors.Is(err, errRestartAfterRestore) {

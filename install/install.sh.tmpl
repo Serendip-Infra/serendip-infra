@@ -280,7 +280,7 @@ check_ours() {
 	if [ -f "$MARKER" ]; then
 		had=$(marker_get tag)
 		if [ "$had" != "$TAG" ]; then
-			fail installed "this machine has Serendip ${had:-of an unknown release}, installed by this script; this is $TAG, and upgrades aren't supported by the script yet"
+			fail installed "this machine has Serendip ${had:-of an unknown release}, installed by this script; this is $TAG. Moving it to another release, newer or older, is a few steps by hand: see operations.md, \"Moving an install to another release\""
 			return 0
 		fi
 		INSTALLED=1

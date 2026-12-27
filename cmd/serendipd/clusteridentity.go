@@ -139,6 +139,16 @@ func fileOwner(name, path string) (*kubernetes.FileOwner, error) {
 	return &kubernetes.FileOwner{UID: uid, GID: gid}, nil
 }
 
+// noteForeignKubeconfig says so when a restore runs with a kubeconfig that
+// isn't Serendip's own: serendipd would then start with it too.
+func noteForeignKubeconfig(w io.Writer, path string) {
+	cfg, err := kubernetes.LoadConfig(path)
+	if err != nil || kubernetes.NewClusterIdentity(nil, cfg, path).Credential().Own {
+		return // an unreadable one is the restore's to report
+	}
+	fmt.Fprintf(w, "note: %s isn't Serendip's own, so the cluster can't tell its changes from an administrator's. Before serendipd starts, make it one: serendipd cluster-identity ensure --admin-kubeconfig <an administrator's> --kubeconfig <serendipd's>\n", path)
+}
+
 // keepClusterIdentity says once whose credential serendipd runs with, and
 // renews Serendip's own until ctx ends, whatever the install's state. Each
 // certificate gets an audit row once running closes, the one made before

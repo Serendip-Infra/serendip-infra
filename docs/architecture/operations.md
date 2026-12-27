@@ -68,9 +68,45 @@ sudo sh install.sh
 | `/etc/systemd/system/serendipd.service` | The unit: runs as `serendip`, restarts on failure (exit 75 after a restore) |
 | `/var/lib/serendip/serendip.db` | The store |
 | `/var/lib/serendip/serendip.db.setup-code` | The setup code, 0600, until setup ends |
-| `/var/lib/serendip/kubeconfig` | A copy of K3s's, taken at each start (RP-295) |
+| `/var/lib/serendip/kubeconfig` | `serendipd`'s own, in Serendip's name (`provider-model.md`, "Who Serendip is in the cluster"): made or kept as root before each start, which waits up to a minute for K3s to answer. K3s's own is only read |
 | `/var/lib/serendip/secrets/` | OpenBao's keys |
 | `/usr/local/lib/serendip/bin/helm` | The `helm` `serendipd` runs |
+
+### Moving an install to another release
+
+`install.sh` refuses a machine that holds another release of it, so this is
+by hand. The binaries and the service's unit must change **together**: the
+unit runs `serendipd cluster-identity` as root before each start, and a
+`serendipd` from before spec 035 takes that for a start of the server.
+
+1. Download the other release's `install.sh`; `TAG` is its release tag.
+2. Stop, and keep what's there (the copy holds OpenBao's keys):
+   ```sh
+   sudo systemctl stop serendipd
+   sudo cp -a /var/lib/serendip /var/lib/serendip.before-$TAG
+   sudo mkdir -p /usr/local/lib/serendip.before-$TAG
+   sudo mv /usr/local/bin/serendipd /usr/local/bin/serendip /usr/local/bin/serendip-agent \
+     /usr/local/lib/serendip/bin/helm /usr/local/lib/serendip.before-$TAG/
+   ```
+3. Let the script put its own in place. It writes the unit too, and starts
+   `serendipd`; K3s and a changed env file stay as they are:
+   ```sh
+   sudo sed -i "s/^tag=.*/tag=$TAG/" /var/lib/serendip/.install
+   sudo sh install.sh
+   ```
+
+**To a release with spec 035 from one before it,** the first start replaces
+the copy of K3s's kubeconfig with Serendip's own. `journalctl -u serendipd`
+says `in the cluster as serendip:control-plane`.
+
+**Back to a release from before spec 035,** two things first:
+- **It uses the administrator's credential,** which the protection of the
+  platform's objects refuses while it's enforced. `sudo k3s kubectl get
+  validatingadmissionpolicybindings -o yaml` must show no `serendip-platform-…`
+  binding with `Deny`. The older release can't check this itself.
+- **It doesn't know the newer store,** and doesn't refuse it. Between steps 2
+  and 3 put back the copy of `/var/lib/serendip` made before the move
+  forward. What changed since is lost.
 
 ### 2. The setup code
 
@@ -1736,15 +1772,20 @@ then `serendip setup restore status`.
   `restoring`: the wizard says a restore was cut short and asks for the kit
   to go on from the step it reached.
 
-**2b. On the machine, with `serendipd` stopped.** Run it as the user `serendipd` runs as, with the new cluster's kubeconfig
-(on K3s, a copy of `/etc/rancher/k3s/k3s.yaml` readable by that user), its
+**2b. On the machine, with `serendipd` stopped.** Run it as the user `serendipd` runs as, with `serendipd`'s own
+kubeconfig for the new cluster, its
 store's path and the Secrets service's keys' path (the defaults are `serendip.db` in the current
 folder and `/var/lib/serendip/secrets/openbao-init.json`, or
-`SERENDIP_DB_PATH` and `SERENDIP_OPENBAO_CREDENTIALS_PATH` when set):
+`SERENDIP_DB_PATH` and `SERENDIP_OPENBAO_CREDENTIALS_PATH` when set). An
+install made by `install.sh` has that kubeconfig from its first start
+(`/var/lib/serendip/kubeconfig`). Otherwise make it first, as root on K3s; with
+another one the restore works, and says it isn't Serendip's own:
 
 ```
+serendipd cluster-identity ensure --admin-kubeconfig /etc/rancher/k3s/k3s.yaml \
+  --kubeconfig ~/.serendip/kubeconfig --owner <serendipd's user>
 serendipd restore --kit kit.txt \
-  --kubeconfig ~/.kube/config \
+  --kubeconfig ~/.serendip/kubeconfig \
   --db ~/.serendip/serendip.db \
   --credentials ~/.serendip/secrets/openbao-init.json
 ```

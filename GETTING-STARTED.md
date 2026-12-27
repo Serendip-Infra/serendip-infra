@@ -44,7 +44,10 @@ From a terminal instead of a browser: `serendip setup …`
    corepack pnpm -C ui build
    go build -o serendipd ./cmd/serendipd
    ```
-2. Run serendipd with a cluster (`SERENDIP_KUBECONFIG`) and open
+2. Make serendipd a kubeconfig in Serendip's own name, from an
+   administrator's, which is only read:
+   `serendipd cluster-identity ensure --admin-kubeconfig ~/.kube/config --kubeconfig serendip.kubeconfig`.
+   Run serendipd with it (`SERENDIP_KUBECONFIG=serendip.kubeconfig`) and open
    http://localhost:8080 (not 127.0.0.1) in a browser on the same machine.
 3. A new store waits to be set up: open `/setup` and give the code from
    `<store>.setup-code` (the store is `SERENDIP_DB_PATH`). The wizard asks

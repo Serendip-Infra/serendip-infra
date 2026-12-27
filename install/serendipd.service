@@ -14,9 +14,10 @@ EnvironmentFile=/etc/serendip/serendipd.env
 Environment=PATH=/usr/local/lib/serendip/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=HOME=/var/lib/serendip
 WorkingDirectory=/var/lib/serendip
-# K3s's kubeconfig is root's; serendipd reads a copy, taken again at every
-# start (as root: the "+") so a rotated client certificate reaches it.
-ExecStartPre=+/usr/bin/install -m 0600 -o serendip -g serendip /etc/rancher/k3s/k3s.yaml /var/lib/serendip/kubeconfig
+# K3s's kubeconfig is root's and an administrator's. With it (as root: the
+# "+") this makes serendipd a kubeconfig in Serendip's own name, or keeps the
+# good one there is. It waits up to a minute for K3s to answer.
+ExecStartPre=+/usr/local/bin/serendipd cluster-identity ensure --admin-kubeconfig /etc/rancher/k3s/k3s.yaml --kubeconfig /var/lib/serendip/kubeconfig --owner serendip
 ExecStart=/usr/local/bin/serendipd
 # Exit status 75 follows a restore through the wizard: the restored store
 # is in place, and the next start runs on it.

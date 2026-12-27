@@ -14,7 +14,7 @@ with when to revisit each), `docs/build-vs-adopt.md` (what Serendip
 builds, adopts or rejected, and why), `docs/roadmap-after-ga.md` (the
 ordered plan after v1 GA).
 
-Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T025)
+Last updated: 2026-12-28 (spec 034 merged, PR #645; cleaned up; spec 035 done up to T026)
 
 ## Current phase
 
@@ -78,9 +78,12 @@ T041 (#687) are built and stay open until T038's checks on the L480.
   users plus the garbage collector, all nameable; the whole life works while enforcing, on kind. Its clusters are
   deleted; `testdata/t024-life.py` runs it again (a new `serendip-t035` for T025 to T029).
 - **T025, Serendip's own identity,** is done (#671, RP-355): `serendipd cluster-identity ensure`, renewal without a
-  restart, field manager and user agent `serendip`, an Activity entry for each certificate. No install uses it until T026.
+  restart, field manager and user agent `serendip`, an Activity entry for each certificate. Installs use it since T026.
   `testdata/t025-cluster.sh` makes `serendip-t035` on port 30081, so it runs beside `serendip-t018`.
-- **NEXT:** T026 (install, upgrade, restore and `dev-up.ps1` use that identity; the check before going back a version).
+- **T026, install, upgrade, restore and `dev-up.ps1` under Serendip's own name,** is done (#672, RP-295 closed): the unit
+  runs `cluster-identity ensure` before each start; `operations.md`, "Moving an install to another release", was followed both
+  ways. The dev server gets its own name at the next `dev-up.ps1 -Restart` (the user's); `t018.kubeconfig` stays the administrator's.
+- **NEXT:** T027 (the protection setting). Its migration is 0025; make `serendip-t035` again with `testdata/t025-cluster.sh`.
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

@@ -9,7 +9,8 @@
     1. starts the kind node container and waits for its API server;
     2. builds the console (if it isn't built yet, or with -BuildUI) and
        serendipd into <StateDir>\bin;
-    3. starts serendipd in the background with the state dir's settings,
+    3. makes serendipd's own kubeconfig, or keeps it if it's good, then
+       starts serendipd in the background with the state dir's settings,
        logging to <StateDir>\serendipd.log;
     4. waits until the console answers.
 
@@ -17,14 +18,16 @@
   the repo: the kubeconfig, the store, OpenBao's unseal file, API keys.
 
   State dir layout (defaults; dev-up.env can override any of them):
-    kubeconfig        kubeconfig
+    admin kubeconfig  kubeconfig            (an administrator's, only read)
+    serendipd's own   serendip.kubeconfig   (made here, in Serendip's name)
     store             serendipd.db
     OpenBao unseal    openbao-init.json
     API keys          api-keys.env          (lines: name=token; optional)
 
   dev-up.env in the state dir holds KEY=VALUE lines. Relative paths are
-  resolved against the state dir. Keys: Kubeconfig, Db, OpenBaoCredentials,
-  ApiKeysFile, Addr, GatewayNodePort.
+  resolved against the state dir. Keys: Kubeconfig (the administrator's),
+  SerendipKubeconfig, Db, OpenBaoCredentials, ApiKeysFile, Addr,
+  GatewayNodePort.
 
   GatewayNodePort (SERENDIP_GATEWAY_NODE_PORT; default 30080) is the
   gateway's NodePort, and serendipd also advertises it as the host port in
@@ -55,7 +58,8 @@
   Rebuild the console (pnpm -C ui build) even if a build exists.
 
 .PARAMETER NoBuild
-  Don't build: run the existing <StateDir>\bin\serendipd.exe.
+  Don't build: run the existing <StateDir>\bin\serendipd.exe. It must know
+  `cluster-identity` (spec 035 T025 or newer).
 
 .EXAMPLE
   .\scripts\dev-up.ps1
@@ -89,6 +93,7 @@ $StateDir = (Resolve-Path $StateDir).Path
 # --- Settings: defaults, then dev-up.env -----------------------------------
 $cfg = @{
     Kubeconfig         = 'kubeconfig'
+    SerendipKubeconfig = 'serendip.kubeconfig'
     Db                 = 'serendipd.db'
     OpenBaoCredentials = 'openbao-init.json'
     ApiKeysFile        = 'api-keys.env'
@@ -107,6 +112,7 @@ if (Test-Path $envFile) {
 }
 function InState($p) { if ([IO.Path]::IsPathRooted($p)) { $p } else { Join-Path $StateDir $p } }
 $kubeconfig = InState $cfg.Kubeconfig
+$ownKubeconfig = InState $cfg.SerendipKubeconfig
 $db = InState $cfg.Db
 $openbao = InState $cfg.OpenBaoCredentials
 $keysFile = InState $cfg.ApiKeysFile
@@ -155,6 +161,9 @@ if ($published) {
 }
 
 Step 'Waiting for the API server'
+# kubectl says on stderr that the node is still starting, which 'Stop' would
+# turn into the end of this script under Windows PowerShell.
+$ErrorActionPreference = 'Continue'
 $deadline = (Get-Date).AddSeconds(180)
 do {
     $ready = docker exec $node kubectl --kubeconfig=/etc/kubernetes/admin.conf get --raw=/readyz 2>$null
@@ -165,9 +174,7 @@ if ($ready -ne 'ok') { Fail "API server in $node not ready after 180 s" }
 
 # Sign-in needs ThunderID. Don't block on it: serendipd waits for providers
 # itself, and the console reports "not ready" meanwhile.
-# On a new cluster there's none yet, and kubectl says so on stderr, which
-# 'Stop' would turn into the end of this script.
-$ErrorActionPreference = 'Continue'
+# On a new cluster there's none yet, and kubectl says so on stderr too.
 docker exec $node kubectl --kubeconfig=/etc/kubernetes/admin.conf -n serendip-identity `
     wait --for=condition=Available deployment --all --timeout=120s 2>$null | Out-Null
 $ErrorActionPreference = 'Stop'
@@ -199,6 +206,11 @@ if (-not $NoBuild) {
 }
 
 # --- 3. Start serendipd -------------------------------------------------------
+# In Serendip's own name, never the administrator's (spec 035).
+Step "Checking Serendip's own kubeconfig"
+& $bin cluster-identity ensure --admin-kubeconfig $kubeconfig --kubeconfig $ownKubeconfig
+if ($LASTEXITCODE -ne 0) { Fail "couldn't make $ownKubeconfig" }
+
 # API keys: name=token lines -> SERENDIP_API_KEYS "token:name,...".
 $keys = ''
 if (Test-Path $keysFile) {
@@ -208,7 +220,7 @@ if (Test-Path $keysFile) {
 }
 
 $vars = @{
-    SERENDIP_KUBECONFIG               = $kubeconfig
+    SERENDIP_KUBECONFIG               = $ownKubeconfig
     SERENDIP_DB_PATH                  = $db
     SERENDIP_ADDR                     = $addr
     SERENDIP_OPENBAO_CREDENTIALS_PATH = $openbao

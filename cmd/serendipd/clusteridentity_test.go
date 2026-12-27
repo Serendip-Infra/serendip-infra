@@ -113,3 +113,21 @@ func TestClusterIdentityArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestNoteForeignKubeconfig(t *testing.T) {
+	srv := httptest.NewTLSServer(http.NotFoundHandler())
+	defer srv.Close()
+	path := filepath.Join(t.TempDir(), "kubeconfig")
+	for name, noted := range map[string]bool{"admin": true, kubernetes.ClusterUser: false} {
+		writeTestKubeconfig(t, path, srv, name)
+		var out bytes.Buffer
+		noteForeignKubeconfig(&out, path)
+		if got := strings.Contains(out.String(), "cluster-identity ensure"); got != noted {
+			t.Errorf("%s: said %q", name, out.String())
+		}
+	}
+	var out bytes.Buffer
+	if noteForeignKubeconfig(&out, path+"-missing"); out.Len() != 0 {
+		t.Errorf("a missing one: said %q", out.String())
+	}
+}

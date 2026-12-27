@@ -1008,6 +1008,25 @@ and the certificate by hand, `t024-writers-*.txt` are the audit log's answers, w
 - **Verify:** a fresh install, an upgrade from `main`'s build and a restore, each on
   a throwaway cluster, end with Serendip under its own name (criterion 13).
 
+**Done as** (2026-12-28; `testdata/t026-log.txt`, by `t026-bed.sh` and `t026-live.py`): each machine was a
+systemd container with `install.sh`'s own K3s, deleted after.
+- **A fresh install,** waiting for setup and after it, has Serendip under its own name; a restart keeps the certificate.
+- **An upgrade from `main`'s build** (`ca62bc3`) by the steps in `operations.md`, "Moving an install to another
+  release": its app stays Ready and gets a new version. Going back by the same steps works too.
+- **Both restores,** through the setup API that the wizard uses and with `serendipd restore`, resume with the
+  app Ready and Serendip under its own name.
+- **With K3s down** a start takes about a minute, then goes on with the certificate there is. With none yet it
+  fails, and systemd tries again until K3s is back.
+- **`dev-up.ps1`** on `serendip-t035`, its node stopped: made `serendip.kubeconfig` in the state folder and
+  started with it; run again with `-NoBuild`, it kept it. It no longer stops at its first look at a starting node.
+- **Not walked:** the wizard's pages for the restore; the API they call was used.
+- **The check before going back is in the notes, not the script:** the script that would run is
+  the older release's, which can't know it (it refuses to run over another release anyway).
+- **Also:** `serendipd` refuses a command it doesn't know; before, it started the server.
+- **For T028:** objects from before the upgrade still name `Go-http-client` as a field manager. That was Serendip.
+- **For T038:** the L480's `~/.kube/config` is a copy of `serendipd`'s; make it one of K3s's own first, or a
+  person's `kubectl` there is Serendip in the cluster's eyes.
+
 ### T027: The protection setting
 
 - **Do:** plan decisions 10 and 12: migration 0025, the reconciler, the provider's

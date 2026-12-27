@@ -315,7 +315,7 @@ purpose), **Closed** (fixed).
 | RP-292 | The wizard's restore moves the store under a running serendipd | Reliability, security | Accepted | Spec 033 T012, 2026-12-23 |
 | RP-293 | The console keeps the setup code in sessionStorage | Security | Accepted | Spec 033 T014, 2026-12-23 |
 | RP-294 | GET /v1/setup tells anyone which build answers | Security | Fixed | Spec 033 T015, 2026-12-23; fixed in spec 034 T008, 2026-12-24 |
-| RP-295 | serendipd reads a copy of K3s's kubeconfig, taken at each start | Operational | Accepted | Spec 033 T016, 2026-12-23 |
+| RP-295 | serendipd reads a copy of K3s's kubeconfig, taken at each start | Operational | Closed (spec 035 T026) | Spec 033 T016, 2026-12-23 |
 | RP-296 | serendipd's unit is sandboxed: a write outside its folders fails | Operational | Accepted | Spec 033 T016, 2026-12-23 |
 | RP-297 | The one-command install trusts GitHub's HTTPS and the repo's owners, with no signature | Security (supply chain) | Accepted | Spec 033 plan, T020, 2026-12-24 |
 | RP-298 | Root or serendipd's user can set up a new install with the code's file | Security | Accepted | Spec 033 plan, T020, 2026-12-24 |
@@ -7343,9 +7343,10 @@ The text below is the T013 record.
 
 ## RP-295 — serendipd reads a copy of K3s's kubeconfig, taken at each start
 
-- **Kind:** operational. **Status:** Accepted, 2026-12-23 (spec 033 T016,
-  plan decision 13).
-- **What:** K3s writes `/etc/rancher/k3s/k3s.yaml` for root only, and
+- **Kind:** operational. **Status:** Closed (spec 035 T026): the unit makes
+  `serendipd` a certificate of its own, which it renews while it runs
+  (RP-355). It was accepted on 2026-12-23 (spec 033 T016, plan decision 13).
+- **What it was:** K3s writes `/etc/rancher/k3s/k3s.yaml` for root only, and
   `serendipd` runs as `serendip`. The unit copies it to
   `/var/lib/serendip/kubeconfig` (0600) in an `ExecStartPre=+` as root on
   every start. K3s renews its client certificates on its own restart, within
