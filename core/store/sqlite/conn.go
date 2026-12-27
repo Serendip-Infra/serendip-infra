@@ -6,6 +6,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
+	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -34,6 +37,31 @@ func Open(ctx context.Context, path string) (*sql.DB, error) {
 			db.Close()
 			return nil, fmt.Errorf("sqlite: %s: %w", pragma, err)
 		}
+	}
+	return db, nil
+}
+
+// OpenReader opens the database at path for reading only, on a connection of
+// its own: in WAL mode a long read there doesn't hold up writes, nor do they
+// it. The database has to exist, and be migrated.
+func OpenReader(ctx context.Context, path string) (*sql.DB, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: open %s for reading: %w", path, err)
+	}
+	name := filepath.ToSlash(abs)
+	if !strings.HasPrefix(name, "/") {
+		name = "/" + name // a drive letter
+	}
+	dsn := url.URL{Scheme: "file", Path: name, RawQuery: "mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)"}
+	db, err := sql.Open("sqlite", dsn.String())
+	if err != nil {
+		return nil, fmt.Errorf("sqlite: open %s for reading: %w", path, err)
+	}
+	db.SetMaxOpenConns(1)
+	if err := db.PingContext(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("sqlite: open %s for reading: %w", path, err)
 	}
 	return db, nil
 }

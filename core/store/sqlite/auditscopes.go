@@ -81,7 +81,7 @@ func (r *scopeResolver) placesOf(ctx context.Context, rec audit.Record) (places,
 	named := self.Kind != "" && self.ID != ""
 	var up above
 	switch {
-	case named && self.Kind == nodeCredentialKind:
+	case named && self.Kind == audit.KindNodeCredential:
 		// Its row is about the Node it belongs to, by ID.
 		up.owners = []resource.Scope{{Kind: resource.KindNode, ID: self.ID}}
 	case audit.IsSnapshot(rec.Before) || audit.IsSnapshot(rec.After):

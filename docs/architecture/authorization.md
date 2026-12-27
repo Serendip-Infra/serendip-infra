@@ -663,6 +663,23 @@ runs carries `approved: <approval> by <approver or policy>; requested by
 <requester>`. A refused approval decision is `deny: policy: forbidden: …`,
 and a request that waits is `needsApproval: …`.
 
+### Reading it: Activity (spec 035)
+
+`GET /v1/activity` is the log at a scope and under it, like Azure's Activity
+log. It needs no action of its own:
+
+- **Which entries:** those whose resource the caller may read. A deleted
+  resource's are decided at the nearest of its recorded owners that still
+  exists, or at `/`. If its ID was used again, the older entries stay with that
+  owner.
+- **Which scopes are read:** the asked one, for a caller with a role there or
+  above; otherwise only the scopes under it where they have roles. So another
+  Project's entries change nothing, not even a page's length.
+- **What an entry shows:** the fields its kind lists (`core/audit/shown.go`).
+  Any other is named without its value. A resource the caller can't read is
+  hidden wherever an entry names it.
+- **Nothing there** and **not yours** look the same: an empty page, or 404.
+
 ## Bootstrap, lockout and recovery
 
 - **Bootstrap administrator:** on start, the identity provider's bootstrap

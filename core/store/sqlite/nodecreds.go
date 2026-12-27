@@ -25,7 +25,7 @@ const NodeTokenPrefix = "snode_"
 
 // nodeCredentialKind is the audit kind of a credential's issue and
 // revocation. A credential isn't a resource; its rows name the Node.
-const nodeCredentialKind = "NodeCredential"
+const nodeCredentialKind = string(audit.KindNodeCredential)
 
 // ErrNoNodeCredential is returned by ResolveNodeCredential for a token
 // that isn't a live credential: unknown, malformed, revoked, or its Node

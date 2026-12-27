@@ -162,6 +162,11 @@ is hidden until someone lists it, which is the safe way to forget.
 - `GET /v1/secrets/{id}/value` writes its row **before** answering; if that
   fails, it answers 503 and no value.
 - The Incident timeline keeps its own query and shares the new field code.
+- **As built in T020:** with a role at the asked scope or above it, that scope is read;
+  otherwise only the scopes under it where the caller has roles. A resource whose ID was used
+  again is not where the older entries are decided: their recorded owner is, since clients
+  choose some kinds' IDs. A value or a reason that names a resource the caller may not read is
+  hidden. A page looks at 50,000 entries at most, then ends early with a `next`.
 
 ### Protection
 

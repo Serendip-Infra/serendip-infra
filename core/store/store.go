@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/serendip-infra/serendip-infra/core/audit"
 	"github.com/serendip-infra/serendip-infra/core/cost"
 	"github.com/serendip-infra/serendip-infra/core/delivery"
 	"github.com/serendip-infra/serendip-infra/core/resource"
@@ -359,6 +360,20 @@ type DeliveryStore interface {
 	// Purge deletes up to limit records requested before before, oldest
 	// first.
 	Purge(ctx context.Context, before time.Time, limit int) (int, error)
+}
+
+// ActivityReader reads the activity log (spec 035).
+type ActivityReader interface {
+	// Page is one page of entries, newest first.
+	Page(ctx context.Context, q audit.ActivityQuery) (audit.ActivityPage, error)
+	// Entry is one entry, or ErrNotFound.
+	Entry(ctx context.Context, id string) (audit.Entry, error)
+	// PlaceOf is where a scope is decided: itself, or once it's deleted the
+	// nearest of its recorded owners that still exists, or "/".
+	PlaceOf(ctx context.Context, at resource.Scope) (resource.Scope, error)
+	// Pending says whether entries from before an upgrade are still being
+	// prepared.
+	Pending(ctx context.Context) (bool, error)
 }
 
 // DeliveryRecord is a stored record: the measured record plus how it was

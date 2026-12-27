@@ -63,8 +63,10 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
 - **T019, what each audit row records,** is done (#665, migration 0024, RP-351): verb, result, who,
   owners and scopes (`audit_scopes`) with each row; older rows are filled in after a start
   (`sqlite.FillActivity`). The dev server doesn't run it yet.
-- **NEXT:** T020 (Activity: the reading API, CLI and MCP; plan decisions 8 and 9). `owner_path` is
-  where reading a deleted resource's entry is decided; `audit_scopes` is what a page reads.
+- **T020, Activity's reading API, CLI and MCP,** is done (#666, RP-352, RP-353): `GET /v1/activity`,
+  `serendip activity list|get`. What an entry may show is `core/audit/shown.go`; a new kind needs a line there.
+- **NEXT:** T021 (a million entries on the L480: page times, what a write costs, RP-351; which
+  filters need an index), then T022 (the console's pages, and reading a secret's value as an entry).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

@@ -179,5 +179,5 @@ func declaredInterface(r *http.Request) string {
 	if !declaredInterfaces[name] {
 		return ""
 	}
-	return name + " (declared)"
+	return name + audit.DeclaredSuffix
 }

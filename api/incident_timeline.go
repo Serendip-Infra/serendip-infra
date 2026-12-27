@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/serendip-infra/serendip-infra/core/audit"
@@ -108,13 +109,8 @@ type timelineEntry struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// fieldChange names a changed field, with its old and new values when
-// they're plain values (a nested object is named only).
-type fieldChange struct {
-	Field string          `json:"field"`
-	From  json.RawMessage `json:"from,omitempty"`
-	To    json.RawMessage `json:"to,omitempty"`
-}
+// fieldChange names a changed field, with its values where they're shown.
+type fieldChange = audit.FieldChange
 
 // timelineView is GET /v1/incidents/{id}/timeline's answer.
 type timelineView struct {
@@ -217,9 +213,14 @@ func (h *incidentsHandler) buildTimeline(ctx context.Context, inc resource.Incid
 		view.Truncated = view.Truncated || len(rows) >= maxTimelineRows
 		ok := readable[graph.ResourceRef{Kind: ref.Kind, ID: ref.ID}]
 		for _, row := range rows {
-			if e, keep := changeEntry(row, ref, ok); keep {
-				out = append(out, e)
+			e, keep := changeEntry(row, ref, ok)
+			if !keep {
+				continue
 			}
+			if e.Fields, err = visibleChanges(ctx, e.Fields); err != nil {
+				return view, err
+			}
+			out = append(out, e)
 		}
 		if ref.relation == relRelated && ok {
 			view.Related = append(view.Related, resource.Scope{Kind: ref.Kind, ID: ref.ID})
@@ -526,7 +527,6 @@ type resourceDoc struct {
 	Metadata struct {
 		Name string `json:"name"`
 	} `json:"metadata"`
-	Spec   map[string]json.RawMessage `json:"spec"`
 	Status struct {
 		LastSyncedAt *time.Time `json:"lastSyncedAt"`
 	} `json:"status"`
@@ -554,7 +554,7 @@ func changeEntry(row audit.Record, ref timelineRef, readable bool) (timelineEntr
 	e := timelineEntry{At: row.At, Type: tlChange, Relation: ref.relation}
 	switch {
 	case ref.Kind == resource.KindSecret:
-		if before == nil || after == nil || !specEqual(before.Spec, after.Spec) ||
+		if before == nil || after == nil || slices.ContainsFunc(rowFields(row), func(c fieldChange) bool { return c.Field != "name" }) ||
 			after.Status.LastSyncedAt == nil || (before.Status.LastSyncedAt != nil && before.Status.LastSyncedAt.Equal(*after.Status.LastSyncedAt)) {
 			return timelineEntry{}, false
 		}
@@ -564,10 +564,7 @@ func changeEntry(row audit.Record, ref timelineRef, readable bool) (timelineEntr
 	case after == nil && before != nil:
 		e.Change = "deleted"
 	case before != nil && after != nil:
-		e.Fields = specFields(before.Spec, after.Spec)
-		if before.Metadata.Name != after.Metadata.Name {
-			e.Fields = append([]fieldChange{{Field: "name", From: mustJSON(before.Metadata.Name), To: mustJSON(after.Metadata.Name)}}, e.Fields...)
-		}
+		e.Fields = rowFields(row)
 		if len(e.Fields) == 0 {
 			return timelineEntry{}, false // the server's status only
 		}
@@ -592,53 +589,17 @@ func changeEntry(row audit.Record, ref timelineRef, readable bool) (timelineEntr
 	return e, true
 }
 
-func specEqual(a, b map[string]json.RawMessage) bool {
-	return len(specFields(a, b)) == 0
-}
-
-// specFields are the top-level spec fields that differ, with their values
-// when both are plain (a string, number or bool).
-func specFields(a, b map[string]json.RawMessage) []fieldChange {
-	var names []string
-	for k := range a {
-		names = append(names, k)
-	}
-	for k := range b {
-		if _, ok := a[k]; !ok {
-			names = append(names, k)
-		}
-	}
-	slices.Sort(names)
+// rowFields are the spec fields and the name a row changed, as the activity
+// log shows them (audit.Changes), without the "spec." in front.
+func rowFields(row audit.Record) []fieldChange {
 	var out []fieldChange
-	for _, k := range names {
-		x, y := a[k], b[k]
-		if bytes.Equal(compactJSON(x), compactJSON(y)) {
-			continue
+	for _, c := range audit.Changes(row.Kind, row.Before, row.After) {
+		if field, ok := strings.CutPrefix(c.Field, "spec."); ok {
+			c.Field = field
+			out = append(out, c)
+		} else if c.Field == "name" {
+			out = append([]fieldChange{c}, out...)
 		}
-		fc := fieldChange{Field: k}
-		if isPlainJSON(x) && isPlainJSON(y) {
-			fc.From, fc.To = x, y
-		}
-		out = append(out, fc)
 	}
 	return out
-}
-
-func compactJSON(raw json.RawMessage) []byte {
-	var b bytes.Buffer
-	if json.Compact(&b, raw) != nil {
-		return raw
-	}
-	return b.Bytes()
-}
-
-// isPlainJSON: absent, or a string, number or bool.
-func isPlainJSON(raw json.RawMessage) bool {
-	t := bytes.TrimSpace(raw)
-	return len(t) == 0 || (t[0] != '{' && t[0] != '[' && !bytes.Equal(t, []byte("null")))
-}
-
-func mustJSON(v any) json.RawMessage {
-	b, _ := json.Marshal(v)
-	return b
 }

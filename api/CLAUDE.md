@@ -78,6 +78,14 @@
     `filterReadable`). Never add a field about something the caller may not
     read, nor a count of it; a caller who can read nothing gets the same 403
     for a Project that doesn't exist. Each kind is read once.
+  - Activity (spec 035, `activity_handler.go`): an entry's values come only
+    from `audit.Changes`, whose allow-list per kind is `core/audit/shown.go`;
+    never return a row's `before` or `after`. Each entry is decided on its own,
+    at its `Place` with its `ReadAs` kind (`activityReads` for kinds without
+    routes), never by the page it's on; what it names is checked too
+    (`visibleChanges`, `visibleDecision`, `visibleCause`), and `next` is sealed. Someone who can't read a scope or an
+    entry gets what they'd get if it didn't exist: an empty page, or 404. Never
+    add a count. The log is read on its own read-only connection.
   - Nodes, invitations and plans (spec 031, `node_handler.go`): a
     Node's spec and its non-hardware status are the server's
     (`nodeServerFields`). Joins, drains, removes and plan applies are

@@ -375,7 +375,12 @@ func run() error {
 	if channel != nil {
 		serverOpts = append(serverOpts, api.WithAgentChannel(channel))
 	}
-	serverOpts = append(serverOpts, api.WithPolicyEngine(policyEngine), api.WithPause(pause), api.WithSetupGate(setupGate), api.WithSetup(setup.access()))
+	activityDB, err := sqlite.OpenReader(ctx, dbPath)
+	if err != nil {
+		return err
+	}
+	defer activityDB.Close()
+	serverOpts = append(serverOpts, api.WithActivity(sqlite.NewActivity(activityDB)), api.WithPolicyEngine(policyEngine), api.WithPause(pause), api.WithSetupGate(setupGate), api.WithSetup(setup.access()))
 	// Spec 033: what the wizard reads of the machines (T009).
 	var detect func(context.Context) (detectedNetwork, error)
 	if kube != nil {

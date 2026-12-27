@@ -11,6 +11,10 @@ type sponsorKey struct{}
 type causeKey struct{}
 type requestVerbKey struct{}
 
+// DeclaredSuffix ends an interface that the client named itself
+// ("cli (declared)"): it's what the client says, not what was checked.
+const DeclaredSuffix = " (declared)"
+
 // WithPolicyDecision returns a context carrying the authorization decision
 // that allowed the request (spec 017 plan.md decision 8), recorded with
 // every mutation the request makes.

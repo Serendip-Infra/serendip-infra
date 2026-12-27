@@ -8538,3 +8538,28 @@ The text below is the T013 record.
 - **Why accepted for now:** a page of any scope is then one index read, however long the log.
 - **Revisit when:** T021 measures it with 1,000,000 entries on the L480. The fallback is to
   link Serendip's status writes to their own resource alone.
+
+## RP-352 — A page of Activity can be short, and a narrow role sees only its own part
+
+- **Kind:** trade-off. **Status:** Accepted, 2026-12-27 (spec 035 T020).
+- **What:** a page looks at 50,000 entries at most. A filter that matches little gives a short
+  or empty page with a `next`, so a client must go on until there's none. The `next` is sealed
+  with a key each start makes anew, since a page can end at an entry the caller may not read;
+  after a restart, paging starts again (400).
+- **Also:** someone whose only role is on an Environment sees nothing on a Component's page:
+  only scopes with a role on them, or above them, are read. The same entries are on the
+  Environment's own page.
+- **Why accepted:** one request can't hold the reader for long, and nothing about
+  other Projects affects a page.
+- **Revisit when:** T021 measures filters on 1,000,000 entries, or the console's pages (T022)
+  show it to be confusing.
+
+## RP-353 — Activity shows an Approval's reason, and titles and summaries people write
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-27 (spec 035 T020).
+- **What:** these short texts are shown to whoever may read the resource, since an entry is
+  hard to understand without them. Someone could type a password into one.
+- **Kept small by:** a text with something shaped like a well-known token, or an address with a
+  sign-in, is hidden; long ones are cut at 200 characters. Whoever sees one could already
+  read it on the resource itself, while it's there.
+- **Revisit when:** someone does type a secret into one.

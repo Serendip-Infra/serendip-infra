@@ -454,6 +454,8 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 		}
 	case op.Name == "packages_list":
 		printPackages(body, stdout)
+	case op.Name == "activity_list":
+		printActivity(body, stdout, stderr)
 	case op.Name == "joininvitations_create":
 		printInvitation(body, stdout)
 	case op.Name == "backupvaults_create_key":
@@ -473,6 +475,75 @@ func printSuccess(op catalog.Operation, resp response, g globals, stdout, stderr
 	}
 	if op.SecretValue && !g.showValue && op.Hints.ReadOnly {
 		fmt.Fprintln(stderr, "Values hidden; add --show-value to print them.")
+	}
+}
+
+// printActivity prints the activity log, an entry a line; --json and
+// activity get have the rest.
+func printActivity(body []byte, out, errOut io.Writer) {
+	var a struct {
+		Entries []struct {
+			ID         string `json:"id"`
+			At         string `json:"at"`
+			Actor      string `json:"actor"`
+			Interface  string `json:"interface"`
+			Verb       string `json:"verb"`
+			Result     string `json:"result"`
+			StatusOnly bool   `json:"statusOnly"`
+			Resource   struct {
+				Kind string `json:"kind"`
+				ID   string `json:"id"`
+				Name string `json:"name"`
+			} `json:"resource"`
+			Changes []struct {
+				Field string `json:"field"`
+			} `json:"changes"`
+			MoreChanges int `json:"moreChanges"`
+		} `json:"entries"`
+		Next         string `json:"next"`
+		OlderPending bool   `json:"olderPending"`
+	}
+	if json.Unmarshal(body, &a) != nil {
+		printHuman(body, out)
+		return
+	}
+	if len(a.Entries) == 0 {
+		fmt.Fprintln(out, "(none)")
+	} else {
+		tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "ID\tWHEN\tWHO\tTHROUGH\tWHAT\tRESOURCE\tRESULT\tCHANGED")
+		for _, e := range a.Entries {
+			at, _, _ := strings.Cut(e.At, ".")
+			name := e.Resource.Name
+			if name == "" {
+				name = e.Resource.ID
+			}
+			changed := ""
+			if e.StatusOnly {
+				changed = "status only"
+			} else if e.Verb == "update" {
+				var fields []string
+				for _, c := range e.Changes {
+					if !strings.HasPrefix(c.Field, "status.") {
+						fields = append(fields, clean(c.Field))
+					}
+				}
+				shown := min(3, len(fields))
+				if more := len(fields) - shown + e.MoreChanges; more > 0 {
+					fields = append(fields[:shown], fmt.Sprintf("%d more", more))
+				}
+				changed = strings.Join(fields, ", ")
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", clean(e.ID), clean(strings.TrimSuffix(at, "Z")+"Z"), clean(e.Actor), clean(e.Interface),
+				clean(e.Verb), strings.TrimSpace(clean(e.Resource.Kind)+" "+clean(name)), clean(e.Result), changed)
+		}
+		tw.Flush()
+	}
+	if a.OlderPending {
+		fmt.Fprintln(errOut, "Older entries are still being prepared after an upgrade, and are missing until then.")
+	}
+	if a.Next != "" {
+		fmt.Fprintf(errOut, "More results: add --after %s\n", clean(a.Next))
 	}
 }
 

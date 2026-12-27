@@ -753,6 +753,33 @@ func (e *Engine) GrantedAnywhere(ctx context.Context, p Principal, a Action) (bo
 	return false, nil
 }
 
+// AssignedScopes are the scopes p holds a role at, whatever the role: nothing
+// outside them, and what's under them, is p's to read. A run with grants has
+// theirs.
+func (e *Engine) AssignedScopes(ctx context.Context, p Principal) ([]resource.Scope, error) {
+	seen := map[resource.Scope]bool{}
+	if p.Run != nil && len(p.Run.Grants) > 0 {
+		if err := CheckRunGrants(p.Run.Grants); err != nil {
+			return nil, err
+		}
+		for _, g := range p.Run.Grants {
+			seen[g.Scope] = true
+		}
+	} else {
+		if err := e.refresh(ctx); err != nil {
+			return nil, err
+		}
+		e.mu.RLock()
+		for _, a := range e.byID {
+			if appliesTo(a.Spec, p) {
+				seen[a.Spec.Scope] = true
+			}
+		}
+		e.mu.RUnlock()
+	}
+	return slices.SortedFunc(maps.Keys(seen), func(a, b resource.Scope) int { return strings.Compare(a.String(), b.String()) }), nil
+}
+
 // SponsorOf returns the person accountable for agentID: the sponsor its
 // role assignments name (every one names the same sponsor, CheckAssign;
 // were they ever to differ, the lowest assignment ID's wins). ok is false

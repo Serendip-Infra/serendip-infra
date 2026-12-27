@@ -849,6 +849,24 @@ Added 2026-12-27, before T019 (spec item 58; plan decision 30).
   hash) appear in no answer; the dev store's whole activity is searched for its
   known secrets (criterion 5).
 
+**Done as** (2026-12-27):
+- **The allow-list** is `core/audit/shown.go`, one line per kind. Tests read the kinds from
+  `core/resource`, so a new one without a line fails, and so does a path that isn't in its kind.
+- **Criteria 1 to 4** are `api/activity_test.go`; each filter, alone and with every other,
+  at three page sizes and with entries arriving, is `core/store/sqlite/activity_test.go`.
+- **Criterion 5:** 21 planted rows, written as an older Serendip left them, show their secret
+  in no answer. A copy of the dev store was read whole as an Owner: 33,430 entries, none
+  with any of its 71 known sensitive values or anything shaped like a token
+  (`TestActivity_StoreCopy`, run by hand with `SERENDIP_ACTIVITY_STORE`).
+- **Found on the way:** a client can choose an Application's ID, so taking a deleted one's
+  would have shown its old entries; they're decided at their recorded owner instead.
+- **The Incident timeline** uses the same field code: fields have full names there now
+  (`source.branch`), and variables and labels show no values.
+- **From the review,** before the commit: an unreadable entry and a missing one answered 404 in
+  different words; `next` held the position of an entry the caller may not read (sealed now);
+  `cause` named Investigations and chat messages; hidden references could be counted.
+- What a page may miss or cut short is RP-352; the texts people write are RP-353.
+
 ### T021: Activity: a million entries [P]
 
 - **Do:** a benchmark that fills a store and times every filter's first page while

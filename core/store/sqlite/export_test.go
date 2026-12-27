@@ -3,6 +3,8 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+
+	"github.com/serendip-infra/serendip-infra/core/audit"
 )
 
 // ApprovalsSQL exposes ListApprovals' query to tests that pin its plan.
@@ -26,4 +28,9 @@ var FillActivityIn = fillActivity
 // FillActivityOnce fills one batch.
 func FillActivityOnce(ctx context.Context, db *sql.DB, batch int) (int, error) {
 	return fillActivityBatch(ctx, db, batch)
+}
+
+// PageScanning is Page looking at no more than scan entries.
+func (s *Activity) PageScanning(ctx context.Context, q audit.ActivityQuery, scan int) (audit.ActivityPage, error) {
+	return s.page(ctx, q, scan)
 }

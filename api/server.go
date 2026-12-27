@@ -320,7 +320,10 @@ type serverOptions struct {
 	// setupH is the one setup handler, built in NewServer.
 	setupH *setupHandler
 	// policy is a shared policy engine (WithPolicyEngine); nil makes one.
-	policy    *policy.Engine
+	policy *policy.Engine
+	// activity reads the activity log (WithActivity); nil reads it through
+	// the store's own connection.
+	activity  store.ActivityReader
 	directory identity.Directory
 	runtime   reconcile.RuntimeProvider
 	// imagePorts reads an image's ports from its registry (WithImagePorts).
@@ -434,6 +437,12 @@ func WithSecretEnvChanged(f func(ctx context.Context, componentID string)) Serve
 // (spec 036), instead of making its own. The caller stops it.
 func WithPolicyEngine(e *policy.Engine) ServerOption {
 	return func(o *serverOptions) { o.policy = e }
+}
+
+// WithActivity reads the activity log through log, on a connection of its own
+// (spec 035 plan decision 9), so a long read doesn't hold up writes.
+func WithActivity(log store.ActivityReader) ServerOption {
+	return func(o *serverOptions) { o.activity = log }
 }
 
 // WithDirectory lets the authorization routes read the identity provider's
@@ -758,6 +767,10 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	registerInsights(apiMux, db, bus, channelStore)
 	registerCosts(apiMux, db)
 	registerDeliveries(apiMux, db)
+	if opts.activity == nil {
+		opts.activity = sqlite.NewActivity(db)
+	}
+	newActivityHandler(opts.activity, engine).Register(apiMux)
 	registerProjectOverview(apiMux, db)
 	(&imagePortsHandler{read: opts.imagePorts}).Register(apiMux)
 	// The Incident chat card (spec 029 plan decision 16): conversations
