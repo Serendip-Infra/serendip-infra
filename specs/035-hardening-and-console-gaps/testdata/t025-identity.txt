@@ -1,0 +1,40 @@
+/tmp/own/kubeconfig: made the certificate for serendip:control-plane, valid until 2027-12-27T20:58:31Z
+600 t025:t025
+kubeconfig
+/tmp/own/kubeconfig: kept the certificate for serendip:control-plane, valid until 2027-12-27T20:58:31Z
+/tmp/own/kubeconfig: kept the certificate for serendip:control-plane, valid until 2027-12-27T20:58:31Z
+600 t025:t025
+0
+ATTRIBUTE                                           VALUE
+Username                                            serendip:control-plane
+Groups                                              [system:authenticated]
+Extra: authentication.kubernetes.io/credential-id   [X509SHA256=1d0378806b542436dad3661afb7eca394de98e52cf6b91d615e73f8b91cc0721]
+yes
+# without --owner, as root: a new file is the directory owner's, then the file keeps its owner
+/tmp/own/kubeconfig: made the certificate for serendip:control-plane, valid until 2027-12-27T21:07:06Z
+600 t025:t025
+/tmp/own/kubeconfig: kept the certificate for serendip:control-plane, valid until 2027-12-27T21:07:06Z
+600 t025:t025
+# the cluster is down
+serendipd cluster-identity: the cluster doesn't answer, so /tmp/own/kubeconfig stays as it is: give serendip:control-plane its rights: kubernetes: PATCH /apis/rbac.authorization.k8s.io/v1/clusterrolebindings/serendip-control-plane?fieldManager=serendip&force=true: Patch "https://127.0.0.1:1/apis/rbac.authorization.k8s.io/v1/clusterrolebindings/serendip-control-plane?fieldManager=serendip&force=true": dial tcp 127.0.0.1:1: connect: connection refused
+exit 0
+
+# the platform's life, a certificate renewed in it
+requests as serendip:control-plane: 2142 by serendipd, 1580 by the Helm it runs; first 2026-12-27T21:03:32.045458Z, last 2026-12-27T21:23:23.240610Z
+  certificate X509SHA256=024ac0ea38b8...: 938 requests, 2026-12-27T21:14:49.148709Z to 2026-12-27T21:23:23.240610Z
+  certificate X509SHA256=1d0378806b54...: 8 requests, 2026-12-27T21:03:32.045458Z to 2026-12-27T21:03:32.214413Z
+  certificate X509SHA256=5686635451d0...: 905 requests, 2026-12-27T21:09:47.204378Z to 2026-12-27T21:14:49.143266Z
+  certificate X509SHA256=627f0a42870b...: 1648 requests, 2026-12-27T21:03:32.654466Z to 2026-12-27T21:08:37.119355Z
+  certificate X509SHA256=a76b2f6786d8...: 4 requests, 2026-12-27T21:12:06.911685Z to 2026-12-27T21:12:06.946390Z
+  certificate X509SHA256=d251f4528077...: 221 requests, 2026-12-27T21:08:35.902123Z to 2026-12-27T21:09:41.521570Z
+PASS serendipd's user agent is always serendip ({'serendip': 2142})
+PASS every write names a field manager of Serendip's ({'serendip': 924})
+PASS no request of Serendip's or Helm's was refused for its certificate (0 refused)
+PASS more than one certificate was used (6)
+field managers on the cluster's objects: {'kube-apiserver': 248, 'helm': 159, 'kube-controller-manager': 115, 'serendip': 36, 'kubectl-client-side-apply': 32, 'kubelet': 30, 'kubeadm': 27, 'cert-manager-certificates-issuing': 20, 'api-priority-and-fairness-config-producer-v1': 19, 'Helm': 12, 'manager': 11, 'api-priority-and-fairness-config-consumer-v1': 11, 'cert-manager-certificaterequests-approver': 10, 'cert-manager-certificates-request-manager': 10, 'cert-manager-certificates-readiness': 10, 'kube-scheduler': 8, 'cert-manager-issuers': 8, 'cert-manager-certificaterequests-issuer-selfsigned': 6, 'kgateway.dev/kgateway': 5, 'kgateway': 5, 'local-path-provisioner': 4, 'cert-manager-cainjector': 4, 'cert-manager-certificaterequests-issuer-ca': 4, 'cert-manager-certificates-trigger': 4, 'before-first-apply': 3, 'kubectl-create': 3, 'clusterrole-aggregation-controller': 3, 'webhook': 1, 'validatingadmissionpolicy-status': 1, 'cainjector': 1, 'cert-manager-leader-election': 1, 'kubernetes-service-cidr-controller': 1, 'service-cidr-controller': 1}
+PASS no object has a write of Serendip's under another name (36 entries by serendip)
+  activity: 2026-12-27T21:09:44.541809300Z system:cluster-identity action {"certificate":"5686635451d0a5e9a189b0af36b8c1308360c64538ccba2b794cb5b4d643b0f7","validFrom":"2026-12-27T21:04:46Z","validUntil":"2026-12-27T21:19:46Z"}
+  activity: 2026-12-27T21:14:46.272242800Z system:cluster-identity update {"certificate":"024ac0ea38b8f1f7aec695768ae964c1be25bc5c30f92d0334cbabf51bac4eca","validFrom":"2026-12-27T21:09:48Z","validUntil":"2027-12-27T21:09:48Z"}
+PASS Activity has an entry for each certificate of this build
+PASS Serendip's file holds nothing of the administrator's
+failures: none

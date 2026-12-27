@@ -371,6 +371,11 @@ purpose), **Closed** (fixed).
 | RP-348 | An image's name makes Serendip connect to the host it names | Security (low) | Accepted | Spec 035 T041 |
 | RP-349 | The Logs page guesses a line's level, and holds a live stream while it's open | Correctness | Accepted | Spec 035 T045 |
 | RP-350 | Image tags don't say everything a build was made from | Correctness | Open | Spec 035 T049 |
+| RP-351 | Changes write a few more short rows for Activity | Performance | Accepted | Spec 035 T019, T021 |
+| RP-352 | A page of Activity can be short, and a narrow role sees only its own part | Behaviour | Accepted | Spec 035 T020, T021 |
+| RP-353 | Activity shows an Approval's reason, and titles and summaries people write | Security (low) | Accepted | Spec 035 T020 |
+| RP-354 | A new version of the platform can bring a writer the protection doesn't know | Correctness | Accepted | Spec 035 T024 |
+| RP-355 | Serendip's own certificate can't be revoked, and has every right in the cluster | Security | Accepted | Spec 035 T025 |
 
 ---
 
@@ -8583,3 +8588,16 @@ The text below is the T013 record.
 - **Also:** whoever can run a pod as one of the listed service accounts passes as it. That's an
   administrator's right in those Namespaces, like impersonation.
 - **Revisit when:** any platform chart's version changes: run the check again before the pin moves.
+
+## RP-355 — Serendip's own certificate can't be revoked, and has every right in the cluster
+
+- **Kind:** risk. **Status:** Accepted, 2026-12-28 (spec 035 T025).
+- **What:** Kubernetes has no way to revoke a client certificate. Whoever copies Serendip's kubeconfig
+  has its rights until the certificate ends, a year at most, renewed ones included: renewing
+  doesn't end the one before.
+- **Kept small by:** the file is 0600 and Serendip's own user's, like the administrator's copy it
+  replaces. Deleting the ClusterRoleBinding `serendip-control-plane` ends every such certificate's
+  rights at once; it stops Serendip too, until `serendipd cluster-identity ensure` runs again, and
+  that gives the copied one its rights back while it lasts.
+- **Also:** after a theft, only a new cluster CA ends the copied certificate for good.
+- **Revisit when:** Serendip can run with narrower rights than cluster-admin.

@@ -69,6 +69,16 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "cluster-identity" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err := runClusterIdentity(ctx, os.Args[2:], os.Stdout, os.Stderr)
+		stop()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "serendipd cluster-identity:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "restore" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		err := runRestore(ctx, os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
@@ -541,6 +551,9 @@ func run() error {
 		// store, so they stop with ctx before it closes.
 		// Each waits for running: none runs while paused.
 		alertsDone = held(ctx, running, func() { <-alerts.run(ctx) })
+		// Serendip's own credential is kept valid, paused or not set up
+		// included; its audit rows wait for running.
+		alertsDone = bothDone(alertsDone, keepClusterIdentity(ctx, running, db, kube.clusterIdentity))
 		// The networking loop writes audit rows, so it's waited for too.
 		alertsDone = bothDone(alertsDone, kube.network.done)
 		// The cost collector (spec 030) writes the cost tables.

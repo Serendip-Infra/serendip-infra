@@ -43,7 +43,7 @@ def start(paused=False):
         raise SystemExit("started already: PID %s" % facts()["pid"])
     e = {k: v for k, v in os.environ.items() if not k.startswith("SERENDIP_")}
     e.update(SERENDIP_KUBECONFIG=os.path.join(B, "serendip.kubeconfig"), SERENDIP_DB_PATH=DB, SERENDIP_ADDR="127.0.0.1:8098",
-             SERENDIP_OPENBAO_CREDENTIALS_PATH=os.path.join(B, "openbao.json"), SERENDIP_GATEWAY_NODE_PORT="30080", SERENDIP_GATEWAY_SERVICE="NodePort",
+             SERENDIP_OPENBAO_CREDENTIALS_PATH=os.path.join(B, "openbao.json"), SERENDIP_GATEWAY_NODE_PORT=os.environ.get("T024_NODE_PORT", "30080"), SERENDIP_GATEWAY_SERVICE="NodePort",
              SERENDIP_TLS_ADDR="127.0.0.1:8443", SERENDIP_CONSOLE_BACKEND_ADDR="192.168.65.254")
     log = open(SERVERLOG, "a")
     p = subprocess.Popen([os.path.join(B, "bin", "serendipd-t035.exe")], env=e, cwd=B, stdout=log, stderr=log, stdin=subprocess.DEVNULL, creationflags=0x208)

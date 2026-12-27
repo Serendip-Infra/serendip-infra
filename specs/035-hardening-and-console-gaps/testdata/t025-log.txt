@@ -1,0 +1,33 @@
+02:33:37 serendipd started, PID 14624
+02:36:22 PASS installed in 165 s
+02:36:41 PASS create and deploy an app (18 s)
+02:36:41 PASS the app answers at http://development-web-t024-b6e2.localhost:30081/
+02:37:26 PASS a new version is deployed (45 s)
+02:37:42 PASS promote to production (16 s)
+02:38:06 PASS roll back (24 s)
+02:38:21 PASS a configuration change restarts the app with a new pod (there's no Restart in Serendip yet) (12 s)
+02:38:21 failures: none
+02:39:08 PASS install the package secretfiles (46 s)
+02:39:08 PASS Serendip forgets the package secretfiles (0 s)
+02:39:08 PASS remove the package secretfiles: its Helm release is gone (0 s)
+02:39:08 failures: none
+02:39:43 serendipd stopped, PID 14624
+02:39:43 failures: none
+02:39:44 serendipd started, PID 26692
+02:39:44 failures: none
+02:51:16 FAIL a new version is deployed ({'type': 'Ready', 'status': 'True', 'reason': 'Deployed', 'message': 'Ready: ReleaseBinding is ready', 'lastTransitionTime': '2026-12-28T02:38:21.0829938+05:30'})
+02:51:27 PASS delete a Deployment (0 s)
+02:51:27 PASS delete an environment (0 s)
+02:51:27 PASS delete the Project with all in it (0 s)
+02:51:39 PASS its namespaces are gone
+02:51:58 PASS create and deploy an app (18 s)
+02:51:58 PASS the app answers at http://development-web-t024-97ea.localhost:30081/
+02:52:32 PASS a new version is deployed (34 s)
+02:52:46 PASS promote to production (14 s)
+02:53:05 PASS roll back (18 s)
+02:53:21 PASS a configuration change restarts the app with a new pod (there's no Restart in Serendip yet) (14 s)
+02:53:21 PASS delete a Deployment (0 s)
+02:53:21 PASS delete an environment (0 s)
+02:53:21 PASS delete the Project with all in it (0 s)
+02:53:31 PASS its namespaces are gone
+02:53:31 failures: none

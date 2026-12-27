@@ -224,6 +224,9 @@ CertificateSigningRequest and bound to cluster-admin.
 - `dev-up.ps1`, the wizard, the upgrade and restore use the same command.
 - Every request names `serendip` as field manager and user agent. Today creates,
   patches and deletes don't, so the cluster can't tell whose they are.
+- **As built in T025:** Helm, which Serendip runs for charts, keeps its own field manager and
+  user agent (it has no setting for them); its requests are `serendip:control-plane`'s too. So
+  the user says whose a request is, and decision 13's report must take `helm` for Serendip's.
 - **Order matters:** protection is applied only after Serendip has asked the
   cluster who it is and got its own name. Otherwise it would lock itself out.
 

@@ -51,6 +51,7 @@ const kindWords: Record<string, string> = {
   JoinInvitation: "invitation",
   TopologyPlan: "node plan",
   NodeCredential: "credential of node",
+  ClusterCredential: "Serendip's certificate in the cluster",
 };
 
 /** "AlertRule" is "alert rule"; a Component is an app, as everywhere in the console. */

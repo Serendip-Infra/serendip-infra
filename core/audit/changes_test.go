@@ -53,7 +53,7 @@ func TestShownFields_EveryKindHasAList(t *testing.T) {
 	if len(kinds) < 40 {
 		t.Fatalf("found only %d kinds in core/resource", len(kinds))
 	}
-	for _, k := range append(kinds, KindNodeCredential, KindAgentChannel, KindNetworkVisibility) {
+	for _, k := range append(kinds, KindNodeCredential, KindAgentChannel, KindNetworkVisibility, KindClusterCredential) {
 		if _, ok := shownFields[k]; !ok {
 			t.Errorf("%s has no line in shownFields: list the fields its entries may show, or {} for none", k)
 		}
@@ -97,6 +97,11 @@ var docs = map[resource.Kind][]any{
 	KindNodeCredential: {struct {
 		IssuedAt  string `json:"issuedAt"`
 		RevokedAt string `json:"revokedAt"`
+	}{}},
+	KindClusterCredential: {struct {
+		Certificate string `json:"certificate"`
+		ValidFrom   string `json:"validFrom"`
+		ValidUntil  string `json:"validUntil"`
 	}{}},
 }
 

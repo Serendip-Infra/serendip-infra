@@ -980,6 +980,25 @@ and the certificate by hand, `t024-writers-*.txt` are the audit log's answers, w
   failed request; every write on kind carries `serendip` in `managedFields`; the
   file is 0600 and never holds the admin credential.
 
+**Done as** (2026-12-28, on `serendip-t035`; `testdata/t025-identity.txt`):
+- **`serendipd cluster-identity ensure --admin-kubeconfig … --kubeconfig … [--owner …]`**
+  (`cmd/serendipd/clusteridentity.go`, `providers/kubernetes/clusteridentity.go`). It keeps a good
+  certificate, and starts Serendip with one that hasn't ended when the cluster is down or signs no
+  other. `docs/architecture/provider-model.md`, "Who Serendip is in the cluster", has the rules.
+- **Renewal** is `KeepClusterIdentity` in `core/reconcile` (there's no `core/compute`: the Compute
+  capability's interfaces are there). It uses new connections for new requests, because the API
+  server checks a certificate's dates on every request.
+- **Under load:** a test keeps 8 callers going over several four-second certificates, and none is
+  refused. On kind a ten-minute certificate was renewed during an app's life, which went
+  on after the old one had ended.
+- **Added from the review:** an Activity entry for each certificate (`ClusterCredential`), a minute's
+  limit on a renewal, and root without `--owner` leaves the file its owner.
+- **Not `serendip` in `managedFields`:** what Helm writes for Serendip says `helm`. The user is
+  Serendip's all the same; decision 13's report must count it (T028).
+- **Not wired into an install yet:** the service, `dev-up.ps1` and restore still copy the
+  administrator's kubeconfig until T026, and `serendipd` says so in its log.
+- **Accepted:** RP-355 (the certificate can't be revoked).
+
 ### T026: Install, upgrade, restore and dev use Serendip's identity
 
 - **Do:** the service unit, install script, `dev-up.ps1`, restore; the check before

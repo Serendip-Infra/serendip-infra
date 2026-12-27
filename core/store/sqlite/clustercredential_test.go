@@ -1,0 +1,34 @@
+package sqlite_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/serendip-infra/serendip-infra/core/audit"
+	"github.com/serendip-infra/serendip-infra/core/store/sqlite"
+)
+
+// One row for each certificate, however often serendipd starts with it.
+func TestRecordClusterCredential(t *testing.T) {
+	db := openMigrated(t)
+	ctx := audit.WithActor(t.Context(), "system:cluster-identity")
+	at := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	for _, fp := range []string{"aa", "aa", "bb", "bb", "aa"} {
+		if err := sqlite.RecordClusterCredential(ctx, db, fp, at, at.AddDate(1, 0, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := sqlite.AuditRowsFor(ctx, db, string(audit.KindClusterCredential), "platform", time.Time{}, time.Time{}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("%d rows, want 3", len(rows))
+	}
+	if got, want := string(rows[1].After), `{"certificate":"bb","validFrom":"2026-12-28T00:00:00Z","validUntil":"2027-12-28T00:00:00Z"}`; got != want {
+		t.Errorf("after = %s, want %s", got, want)
+	}
+	if rows[0].Before != nil || string(rows[1].Before) != string(rows[0].After) || rows[1].Actor != "system:cluster-identity" {
+		t.Errorf("rows = %+v", rows[:2])
+	}
+}
