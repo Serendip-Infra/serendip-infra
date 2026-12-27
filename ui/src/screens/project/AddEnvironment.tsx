@@ -36,6 +36,11 @@ export function useAddEnvironment(id: string | undefined, onAdded: () => void) {
   };
 }
 
+/** What's wrong with an environment's name, others being the rest of the project's. */
+export function environmentNameError(name: string, others: Environment[]): string | undefined {
+  return dnsLabelError(name, "name") ?? (others.some((e) => e.metadata.name === name) ? `This project already has ${name}.` : undefined);
+}
+
 /** An environment no other promotes to. */
 export const direct = "Nowhere, deploy to it directly";
 
@@ -55,13 +60,13 @@ export function AddEnvironment({ project, envs, canOrder, why, onClose, onAdded 
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<ApiError | NetworkError>();
   const [made, setMade] = useState(false);
-  const nameError = touched ? dnsLabelError(name, "name") : undefined;
+  const nameError = touched ? environmentNameError(name, envs) : undefined;
   const body = { metadata: { name, ownerRefs: [{ kind: "Project", id }] }, spec: {} };
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (dnsLabelError(name, "name")) return;
+    if (environmentNameError(name, envs)) return;
     setBusy(true);
     setFailure(undefined);
     let created: Environment | undefined;

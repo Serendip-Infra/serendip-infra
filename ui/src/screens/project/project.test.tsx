@@ -300,6 +300,37 @@ describe("a Project's settings", () => {
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("renames an environment, even when only its status changed meanwhile", async () => {
+    let puts = 0;
+    answer = (url, method) => (method === "PUT" && url === "/v1/environments/stg" ? (++puts === 1 ? json(409, { title: "resource version conflict", status: 409 }) : json(200, {})) : undefined);
+    const stg = (docs["/v1/environments?ownerId=p1"] as Array<{ metadata: { id: string } }>).find((e) => e.metadata.id === "stg")!;
+    docs["/v1/environments/stg"] = { ...stg, metadata: { ...stg.metadata, resourceVersion: 99 } };
+    open("/projects/p1/settings");
+    const button = await screen.findByRole("button", { name: "Rename staging" });
+    await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "Rename staging" });
+    const field = within(dialog).getByLabelText("Name");
+    fireEvent.change(field, { target: { value: "production" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+    expect(within(dialog).getByText("This project already has production.")).toBeTruthy();
+    expect(puts).toBe(0);
+    fireEvent.change(field, { target: { value: "acceptance" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(puts).toBe(2));
+    expect(calls.filter((c) => c.method === "PUT").at(-1)!.body).toMatchObject({ metadata: { name: "acceptance", resourceVersion: 99 } });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("shows how versions move, as the order is changed", async () => {
+    docs["/v1/projects/p1"] = { metadata: meta("p1", "shop"), spec: { pipeline: { paths: [{ from: "dev", to: ["prod", "stg"] }] } }, status: {} };
+    open("/projects/p1/settings");
+    const routes = async () => within(await screen.findByRole("list", { name: "How versions move" })).getAllByRole("listitem").map((x) => x.textContent);
+    expect((await routes()).sort()).toEqual(["development → production", "development → staging"]);
+    fireEvent.change(screen.getByLabelText("Promote to production from"), { target: { value: "stg" } });
+    expect(await routes()).toEqual(["development → staging → production"]);
+  });
+
   it("deletes the environment you're in from More, not the project", async () => {
     open("/projects/p1?env=dev");
     await title("shop, development");

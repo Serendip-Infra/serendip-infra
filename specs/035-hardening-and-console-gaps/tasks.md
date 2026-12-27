@@ -776,6 +776,15 @@ a refusal reads the same through K3s's tunnel):
     guessed; Enter in the dialog saved the order; the text could be untrue; old orders
     stayed stuck; two quick deletes got past the check.
   - Walked by clicks on the dev server: the order joined in 0.2 s and could be changed.
+- **Renaming one** (2026-12-27, the user asked): Settings and *More*. Everything refers
+  to it by ID, so nothing restarts and apps keep the web address they were given.
+  Settings also shows the order as lines, "development → test → production", as it's
+  changed. Choosing which apps are in an environment needed nothing new: each is
+  promoted, and removed, on its own.
+  - Walked by clicks: one of two apps promoted to test, the order changed, test renamed;
+    the address still answered 200, on the same version.
+  - A new address was ready 14 and 15 s after promoting. Once, right after a restart
+    of `serendipd`, it wasn't after a minute; the cause isn't confirmed. Watch in T038.
 
 ### T036: The console coverage check [P] [A]
 

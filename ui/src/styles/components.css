@@ -599,6 +599,14 @@ a.board-cell:hover {
   }
 }
 
+/* Lines that are a list to a screen reader, without bullets. */
+.plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+}
+
 /* ---- Reconciliation path (signature element) ---- */
 .path {
   list-style: none;

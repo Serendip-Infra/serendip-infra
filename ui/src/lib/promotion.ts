@@ -19,6 +19,18 @@ export function pathsOf(order: Order, before: PromotionPath[] | undefined): Prom
   return [...out].filter(([, to]) => to.length > 0).map(([from, to]) => ({ from, to }));
 }
 
+/** Each way a version moves through an order, first to last: dev, test, prod. Only for an order without a problem. */
+export function routesOf(order: Order): string[][] {
+  const after = (id: string) => Object.keys(order).filter((to) => order[to]!.includes(id));
+  const walk = (id: string): string[][] => {
+    const next = after(id);
+    return next.length === 0 ? [[id]] : next.flatMap(walk).map((rest) => [id, ...rest]);
+  };
+  return Object.keys(order)
+    .filter((id) => order[id]!.length === 0 && after(id).length > 0)
+    .flatMap(walk);
+}
+
 /** What's wrong with an order, or undefined. The server checks it again. */
 export function orderProblem(order: Order, nameOf: (id: string) => string): string | undefined {
   const used = Object.keys(order).filter((id) => order[id]!.length > 0 || Object.values(order).some((f) => f.includes(id)));

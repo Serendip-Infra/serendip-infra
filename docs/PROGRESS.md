@@ -59,7 +59,7 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.
-- **Deleting an environment** (part of T035) is built too: Settings and *More*; the
+- **Deleting and renaming an environment** (part of T035) is built too: Settings and *More*; the
   server joins the promotion order up around it. "Gets versions from" is "Promote from".
 - **Answered, not to build now:** the user asked about separate clusters for dev and prod: OpenChoreo's Environment names its DataPlane
   (`dataPlaneRef`), but Serendip points every one at `default`; not in any spec yet.

@@ -11,11 +11,12 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { usePoll } from "../../hooks/usePoll";
 import { action } from "../../lib/permissions";
 import { orderEnvironments } from "../../lib/pipeline";
-import { orderOf, orderProblem, pathsOf, saveOrder, type Order } from "../../lib/promotion";
+import { orderOf, orderProblem, pathsOf, routesOf, saveOrder, type Order } from "../../lib/promotion";
 import { Budgets } from "../costs/Budgets";
 import { AddEnvironment, direct } from "./AddEnvironment";
 import { DeleteEnvironment, useWhyNotDelete } from "./DeleteEnvironment";
 import { useProjectDelete } from "./DeleteProject";
+import { RenameEnvironment, useWhyNotRename } from "./RenameEnvironment";
 
 const enc = encodeURIComponent;
 
@@ -28,6 +29,7 @@ export function ProjectSettings({ id }: { id: string }) {
   const remove = useProjectDelete(project.data);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<Environment>();
+  const [renaming, setRenaming] = useState<Environment>();
 
   const failed = (project.data === undefined && project.error) || (envs.data === undefined && envs.error);
   if (failed) return <RequestError error={failed} what="project's settings" />;
@@ -53,7 +55,7 @@ export function ProjectSettings({ id }: { id: string }) {
         {envs.data.length === 0 ? (
           <p className="field-hint">None yet. Start with one, such as development.</p>
         ) : (
-          <OrderForm key={project.data.metadata.resourceVersion} project={project.data} envs={envs.data} canSave={canOrder === true} onSaved={refresh} onDelete={setDeleting} />
+          <OrderForm key={project.data.metadata.resourceVersion} project={project.data} envs={envs.data} canSave={canOrder === true} onSaved={refresh} onRename={setRenaming} onDelete={setDeleting} />
         )}
       </section>
       {adding && <AddEnvironment project={project.data} envs={envs.data} canOrder={canOrder === true} onClose={() => setAdding(false)} onAdded={refresh} />}
@@ -74,12 +76,13 @@ export function ProjectSettings({ id }: { id: string }) {
         </div>
       </section>
       {remove.dialog}
+      {renaming && <RenameEnvironment env={renaming} envs={envs.data} onRenamed={refresh} onClose={() => setRenaming(undefined)} />}
       {deleting && <DeleteEnvironment env={deleting} project={project.data} envs={envs.data} onCancel={() => setDeleting(undefined)} />}
     </>
   );
 }
 
-function OrderForm({ project, envs, canSave, onSaved, onDelete }: { project: Project; envs: Environment[]; canSave: boolean; onSaved: () => void; onDelete: (env: Environment) => void }) {
+function OrderForm({ project, envs, canSave, onSaved, onRename, onDelete }: { project: Project; envs: Environment[]; canSave: boolean; onSaved: () => void; onRename: (env: Environment) => void; onDelete: (env: Environment) => void }) {
   const before = orderOf(project.spec.pipeline, envs);
   const [changes, setChanges] = useState<Order>({});
   const [busy, setBusy] = useState(false);
@@ -91,6 +94,7 @@ function OrderForm({ project, envs, canSave, onSaved, onDelete }: { project: Pro
   const ordered = Object.values(order).some((f) => f.length > 0);
   const outside = (id: string) => ordered && order[id]?.length === 0 && !Object.values(order).some((f) => f.includes(id));
   const problem = changed ? orderProblem(order, nameOf) : undefined;
+  const routes = orderProblem(order, nameOf) ? [] : routesOf(order);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -108,6 +112,13 @@ function OrderForm({ project, envs, canSave, onSaved, onDelete }: { project: Pro
 
   return (
     <form className="form" onSubmit={submit} aria-label="Promotion order">
+      {routes.length > 0 && (
+        <ul className="plain-list" aria-label="How versions move">
+          {routes.map((r) => (
+            <li key={r.join()}>{r.map(nameOf).join(" → ")}</li>
+          ))}
+        </ul>
+      )}
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -115,7 +126,7 @@ function OrderForm({ project, envs, canSave, onSaved, onDelete }: { project: Pro
               <th scope="col">Name</th>
               <th scope="col">Promote from</th>
               <th scope="col">
-                <span className="visually-hidden">Delete</span>
+                <span className="visually-hidden">Actions</span>
               </th>
             </tr>
           </thead>
@@ -144,7 +155,7 @@ function OrderForm({ project, envs, canSave, onSaved, onDelete }: { project: Pro
                     {outside(id) && <p className="field-hint">Choose one: until then, nothing can run here.</p>}
                   </td>
                   <td>
-                    <DeleteButton env={env} project={project} onDelete={onDelete} />
+                    <RowActions env={env} project={project} onRename={onRename} onDelete={onDelete} />
                   </td>
                 </tr>
               );
@@ -175,11 +186,17 @@ function OrderForm({ project, envs, canSave, onSaved, onDelete }: { project: Pro
   );
 }
 
-function DeleteButton({ env, project, onDelete }: { env: Environment; project: Project; onDelete: (env: Environment) => void }) {
-  const reason = useWhyNotDelete(env, project);
+function RowActions({ env, project, onRename, onDelete }: { env: Environment; project: Project; onRename: (env: Environment) => void; onDelete: (env: Environment) => void }) {
+  const notRename = useWhyNotRename(env);
+  const notDelete = useWhyNotDelete(env, project);
   return (
-    <button type="button" className="button" aria-label={`Delete ${env.metadata.name}`} disabled={reason !== undefined} title={reason} onClick={() => onDelete(env)}>
-      Delete
-    </button>
+    <div className="form-actions">
+      <button type="button" className="button" aria-label={`Rename ${env.metadata.name}`} disabled={notRename !== undefined} title={notRename} onClick={() => onRename(env)}>
+        Rename
+      </button>
+      <button type="button" className="button" aria-label={`Delete ${env.metadata.name}`} disabled={notDelete !== undefined} title={notDelete} onClick={() => onDelete(env)}>
+        Delete
+      </button>
+    </div>
   );
 }
