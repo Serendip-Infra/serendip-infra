@@ -368,6 +368,7 @@ purpose), **Closed** (fixed).
 | RP-345 | OpenChoreo 1.4 renames its API group and template functions | Maintenance | Open | Spec 035, 2026-12-27 |
 | RP-346 | Names in the cluster are hashes a person can't read | Operability | Open | Spec 035, 2026-12-27 |
 | RP-347 | Repairing an old promotion order can choose its first environment | Behaviour | Accepted | Spec 035, 2026-12-27 |
+| RP-348 | An image's name makes Serendip connect to the host it names | Security (low) | Accepted | Spec 035 T041 |
 
 ---
 
@@ -8464,3 +8465,22 @@ The text below is the T013 record.
 - **Why accepted:** left alone, that order refuses every change and nothing new can be
   deployed. Such a delete is refused now, and the console never offered one before.
 - **Revisit when:** an install from before spec 035 reports it.
+
+## RP-348 — An image's name makes Serendip connect to the host it names
+
+- **Kind:** security (low). **Status:** Accepted, 2026-12-27.
+- **What:** to read an image's port, the control plane asks the registry in its name,
+  which whoever may create an app there chooses (spec 035 item 48).
+- **What limits it:** HTTPS only, no credentials, public addresses only and none of the
+  cluster's (checked on the address actually connected to, redirects and sign-in hosts included), 6 seconds, 4 MiB
+  a document, four at once. The answer is ports, "not found" or "can't be read", never
+  why. Agents don't get it as a tool, though one with an API key and the permission can
+  call it.
+- **What's left:** the cluster's own addresses are refused, public ones too, but another
+  device at home with a public IPv6 address, or the router's own, could be connected to.
+  Only an answer that reads as a registry's gives anything back.
+- **Also:** an image in a private registry, or on a private network, can't be read, so
+  its port is typed in. Docker Hub counts these reads as pulls for its hourly limit.
+- **Why accepted:** the cluster pulls the same name a moment later anyway.
+- **Revisit when:** registry credentials are supported, or installs without internet
+  report the wait.

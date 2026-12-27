@@ -948,6 +948,7 @@ tools.
 | `serendip platform` | `platform_get` | `GET /v1/platform` | The application platform, read-only: where workloads run, and the component types and traits installed with what each allows |
 | `serendip projects create` | — | `POST /v1/projects` | Create a Project |
 | `serendip projects delete <id>` | — | `DELETE /v1/projects/{id}` | Delete a Project. Recorded as an Approval; when it needs a person's decision, ask for one with approvals_request |
+| `serendip projects image-ports <id>` | — | `GET /v1/projects/{id}/imagePorts` | The TCP ports a public container image says it listens on, read from its registry. For whoever may create an app in the Project |
 | `serendip projects get <id>` | — | `GET /v1/projects/{id}` | Get one Project |
 | `serendip projects list` | — | `GET /v1/projects` | List projects the caller may read |
 | `serendip projects overview <id>` | `projects_overview` | `GET /v1/projects/{id}/overview` | What runs where in a Project, in one answer: each Component in each Environment with its version, readiness and address, plus the firing Alerts and open Incidents. Only what the caller may read |

@@ -333,6 +333,37 @@ describe("an app nothing can reach", () => {
     expect(box.textContent).toContain("Nothing answers on port 8080. The image says it listens on 80.");
     expect(within(box).getByRole("link", { name: "Change the port" }).getAttribute("href")).toContain(`${base}/configuration`);
   });
+  it("changes to the port its image names in one press", async () => {
+    deployments[0]!.status.conditions = [ready("True", "Deployed"), { ...silent, message: "Nothing answers on port 8080." }];
+    const withPort = { ...comp, spec: { image: "nginx:1.27", ports: [{ name: "http", port: 8080, expose: true }, { name: "admin", port: 9000 }] } };
+    docs["/v1/components/web"] = withPort;
+    docs["/v1/projects/p1/imagePorts?image=nginx%3A1.27"] = { state: "read", ports: [80] };
+    open(`${base}?env=dev`);
+    fireEvent.click(await enabled("Use port 80"));
+    expect(await screen.findByText("Changed. A new version is on its way.")).toBeTruthy();
+    expect(sent).toEqual([{ method: "PUT", url: "/v1/components/web", body: { ...withPort, spec: { image: "nginx:1.27", ports: [{ name: "http", port: 80, expose: true }, { name: "admin", port: 9000 }] } } }]);
+  });
+  it("saves nothing when the app was changed meanwhile", async () => {
+    deployments[0]!.status.conditions = [ready("True", "Deployed"), silent];
+    const before = { ...comp, spec: { image: "nginx:1.27", ports: [{ name: "http", port: 8080, expose: true }] } };
+    docs["/v1/components/web"] = before;
+    docs["/v1/projects/p1/imagePorts?image=nginx%3A1.27"] = { state: "read", ports: [80] };
+    open(`${base}?env=dev`);
+    const button = await enabled("Use port 80");
+    docs["/v1/components/web"] = { ...before, spec: { ...before.spec, image: "other:1" } };
+    fireEvent.click(button);
+    expect(await screen.findByText(/nothing was saved/)).toBeTruthy();
+    expect(sent).toEqual([]);
+  });
+  it("doesn't offer that for a version that was promoted here", async () => {
+    deployments[1]!.status.conditions = [ready("True", "Deployed"), silent];
+    docs["/v1/components/web"] = { ...comp, spec: { image: "nginx:1.27", ports: [{ name: "http", port: 8080, expose: true }] } };
+    docs["/v1/projects/p1/imagePorts?image=nginx%3A1.27"] = { state: "read", ports: [80] };
+    open(`${base}?env=stg`);
+    expect(await screen.findByRole("link", { name: "Change the port" })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(screen.queryByRole("button", { name: "Use port 80" })).toBeNull();
+  });
   it("doesn't count as running elsewhere", () => {
     const cell = { id: "d", name: "web", component: "web", environment: "dev", release: "r1", ready: ready("True", "Deployed") };
     expect(cellState(cell)).toMatchObject({ kind: "ok" });

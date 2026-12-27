@@ -20,6 +20,8 @@ let sent: ApiRequest[];
 let refuse: (r: ApiRequest) => Response | undefined;
 let perms: (scope: string) => unknown;
 let extra: Record<string, unknown>;
+/** What the images' registries say. */
+let images: Record<string, unknown>;
 const kinds = { projects: "Project", environments: "Environment", applications: "Application", components: "Component", deployments: "Deployment" } as const;
 const of = (list: Doc[], owner: string) => list.filter((d) => d.metadata.ownerRefs.some((o) => o.id === owner));
 
@@ -46,6 +48,10 @@ function answer(url: string, method: string, body: any): Response {
     const comps = apps.flatMap((a) => of(made.components, a.metadata.id));
     return json(200, overviewOf(p, of(made.environments, id!), apps, comps, made.deployments));
   }
+  if (part?.startsWith("imagePorts")) {
+    const image = decodeURIComponent(url.split("image=")[1]!);
+    return json(200, images[image] ?? { state: "unreadable", ports: [] });
+  }
   if (part === "runtime") return json(200, { objects: [] });
   if (list && id && !part) {
     const found = list.find((d) => d.metadata.id === id);
@@ -59,6 +65,7 @@ beforeEach(() => {
   made = { projects: [], environments: [], applications: [], components: [], deployments: [] };
   sent = [];
   extra = {};
+  images = {};
   refuse = () => undefined;
   perms = () => [{ actions: ["*"], dataActions: ["*"] }];
   vi.stubGlobal("scrollTo", () => {});
@@ -417,6 +424,35 @@ describe("a new app", () => {
     await type("Image", "docker.io/library/nginx");
     expect(port()).toBe("9000");
   });
+
+  it("reads the port from the image itself, before anything is deployed", async () => {
+    shop("dev");
+    images = { "org/api:2": { state: "read", ports: [3000] }, "org/two:1": { state: "read", ports: [81, 8443] }, "org/none:1": { state: "read", ports: [] }, "org/gone:1": { state: "notFound", ports: [] } };
+    await open(newApp);
+    const port = () => (main().getByLabelText("Port") as HTMLInputElement).value;
+    await type("Name", "api");
+    await type("Image", "org/api:2");
+    expect((main().getByRole("button", { name: "Reading the image…" }) as HTMLButtonElement).disabled).toBe(true);
+    await waitFor(() => expect(port()).toBe("3000"), { timeout: 3000 });
+    expect(main().getByText("The image says 3000.")).toBeTruthy();
+    await type("Image", "org/two:1");
+    expect(await main().findByText("The image lists 81, 8443.", undefined, { timeout: 3000 })).toBeTruthy();
+    expect(port()).toBe("81");
+    await type("Image", "org/two:1 ");
+    expect(port()).toBe("81");
+    await type("Image", "org/none:1");
+    expect(await main().findByText("The image doesn't say which port it listens on.", undefined, { timeout: 3000 })).toBeTruthy();
+    expect(port()).toBe("");
+    await type("Image", "org/gone:1");
+    expect(await main().findByText("Its registry has no such image or tag.", undefined, { timeout: 3000 })).toBeTruthy();
+    expect(main().getByText("The port the app listens on.")).toBeTruthy();
+    await type("Port", "9000");
+    await type("Image", "org/api:2");
+    await main().findByText("The image says 3000.", undefined, { timeout: 3000 });
+    expect(port()).toBe("9000");
+    await press("Create and deploy");
+    await waitFor(() => expect(made.components[0]?.spec).toMatchObject({ ports: [{ port: 9000 }] }));
+  }, 20_000);
 
   it("asks for an application only under Advanced", async () => {
     shop("dev");

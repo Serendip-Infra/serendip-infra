@@ -323,11 +323,13 @@ type serverOptions struct {
 	policy    *policy.Engine
 	directory identity.Directory
 	runtime   reconcile.RuntimeProvider
-	schemas   reconcile.ConfigSchemaProvider
-	platform  reconcile.PlatformViewProvider
-	packages  reconcile.Catalogue
-	builds    reconcile.BuildProvider
-	obs       reconcile.ObservabilityProvider
+	// imagePorts reads an image's ports from its registry (WithImagePorts).
+	imagePorts ImagePortsFunc
+	schemas    reconcile.ConfigSchemaProvider
+	platform   reconcile.PlatformViewProvider
+	packages   reconcile.Catalogue
+	builds     reconcile.BuildProvider
+	obs        reconcile.ObservabilityProvider
 	// tracing and networkFacts are spec 025's traces and network facts.
 	tracing      reconcile.TracingProvider
 	networkFacts NetworkFactsFunc
@@ -757,6 +759,7 @@ func registerAPI(apiMux Mux, db *sql.DB, bus event.Bus, engine *policy.Engine, a
 	registerCosts(apiMux, db)
 	registerDeliveries(apiMux, db)
 	registerProjectOverview(apiMux, db)
+	(&imagePortsHandler{read: opts.imagePorts}).Register(apiMux)
 	// The Incident chat card (spec 029 plan decision 16): conversations
 	// private to their owner, answered by a runner through the turn hub.
 	msgStore := sqlite.NewStore[resource.IncidentMessageSpec, resource.IncidentMessageStatus](db, resource.KindIncidentMessage).SetBus(bus)

@@ -308,9 +308,13 @@ React app opened as a blank page: RP-342)
     user after their app said "Running" on a port nothing listened on).
     - **An app built from Git needs no port:** left empty, it's the one its image
       says it listens on, else 8080.
+    - **An app from a ready image doesn't need it looked up either** (added 2026-12-27,
+      after the user called changing it afterwards clunky). The form reads it from the
+      image before anything is deployed. When a public registry can't say, it asks.
     - **An app nothing can reach doesn't look fine.** "Nothing answers on port 8080"
       shows on its page, the board and Home, with the port its image names, when
       that's another, and a link to change it.
+    - **When the image names one port, one press changes to it.**
     - An app without any port isn't offered: the platform can't run one.
 
 ### Out

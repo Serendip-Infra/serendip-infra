@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiFetch, apiList, ApiError, isShown, NetworkError } from "../api/client";
 import type { Application, Component, Deployment, Project, ProjectOverview, Template } from "../api/types";
 import { ApiEquivalent, type ApiRequest } from "../components/ApiEquivalent";
@@ -11,7 +11,7 @@ import { usePermissions } from "../hooks/usePermissions";
 import { usePoll } from "../hooks/usePoll";
 import { applicationPath, componentPath, projectPath } from "../lib/addresses";
 import { toSpec, validate, type ComponentFormState, type FormErrors } from "../lib/componentForm";
-import { usualPort } from "../lib/imagePorts";
+import { suggestedPort, useImagePorts, usualPort, type ImagePorts } from "../lib/imagePorts";
 import { action } from "../lib/permissions";
 import { acceptsNewRelease } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
@@ -21,6 +21,18 @@ import { emptyApp, FieldsWrong, FilesAndVolumes, ImageField, RepositoryField, So
 import { useApplicationChoice } from "./application/Choice";
 
 const suggested = (image: string) => String(usualPort(image) ?? "");
+
+/** Where the port in the form comes from, or where to find it. */
+function portHint(image: string, said: ImagePorts | "reading" | undefined, filled: boolean): string {
+  if (!image.trim()) return "Filled in from the image.";
+  const read = typeof said === "object" ? said : undefined;
+  if (read && read.ports.length > 1) return `The image lists ${read.ports.slice(0, 4).join(", ")}.`;
+  if (read && read.ports.length === 1) return `The image says ${read.ports[0]}.`;
+  if (filled) return "The usual one for this image.";
+  if (said === "reading") return "Reading the image…";
+  if (read?.state === "read") return "The image doesn't say which port it listens on.";
+  return read?.state === "unreadable" ? "Couldn't be read from the image, which may be private." : "The port the app listens on.";
+}
 
 type From = "image" | "source" | "template";
 /** What's on the page without opening "Advanced". */
@@ -61,6 +73,13 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
   const { starts, target, allowed, pick } = useStart(o, env);
 
   const port = state.ports[0]!;
+  const said = useImagePorts(o.id, from === "image" ? state.image : undefined);
+  const fill = typed || from !== "image" || !said || said === "reading" ? undefined : suggestedPort(state.image, said);
+  // The image's own word, unless a person has written a port.
+  useEffect(() => {
+    if (fill !== undefined) setState((s) => ({ ...s, ports: [{ ...s.ports[0]!, port: String(fill) }] }));
+  }, [fill]);
+  const waiting = said === "reading" && !typed && port.port === "";
   const app: ComponentFormState = { ...state, from: from === "source" ? "source" : "image" };
   const name = state.name.trim();
   const check = (): FormErrors => {
@@ -71,7 +90,7 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
   };
   const errors = submitted ? check() : {};
   const update: Change = (patch) => setState((s) => ({ ...s, ...patch }));
-  // A known image fills its port in, until a person has written one. A guess for any other would be wrong as often as not.
+  // A known image fills its port in at once, until a person has written one. Any other's is read first.
   const start = (to: From) => {
     setFrom(to);
     if (!typed) update({ ports: [{ ...port, port: to === "image" ? suggested(state.image) : "" }] });
@@ -168,12 +187,12 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
         ) : (
           <>
             <TextField id="comp-name" label="Name" hint="For example web." value={state.name} onChange={(e) => update({ name: e.target.value })} {...(errors.name ? { error: errors.name } : {})} required />
-            {from === "image" ? <ImageField state={app} errors={errors} update={(p) => update(p.image !== undefined && !typed ? { ...p, ports: [{ ...port, port: suggested(p.image) }] } : p)} /> : <RepositoryField state={app} errors={errors} update={update} />}
+            {from === "image" ? <ImageField state={app} errors={errors} missing={typeof said === "object" && said.state === "notFound"} update={(p) => update(p.image !== undefined && !typed && p.image.trim() !== state.image.trim() ? { ...p, ports: [{ ...port, port: suggested(p.image) }] } : p)} /> : <RepositoryField state={app} errors={errors} update={update} />}
             <div className="rows">
               <TextField
                 id="app-port"
                 label="Port"
-                hint={from === "source" ? "Leave it empty to use the port its Dockerfile exposes." : !typed && port.port ? "The usual one for this image." : "The port the app listens on. Its image's page says which."}
+                hint={from === "source" ? "Leave it empty to use the port its Dockerfile exposes." : portHint(state.image, said, !typed && port.port !== "")}
                 inputMode="numeric"
                 value={port.port}
                 onChange={(e) => {
@@ -201,8 +220,8 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
             </Expand>
             {failure && <FormFailure error={failure} />}
             <div className="form-actions">
-              <button className="button button--primary" type="submit" disabled={busy}>
-                {busy ? "Creating…" : deploys ? "Create and deploy" : "Create app"}
+              <button className="button button--primary" type="submit" disabled={busy || waiting}>
+                {waiting ? "Reading the image…" : busy ? "Creating…" : deploys ? "Create and deploy" : "Create app"}
               </button>
               <Link className="button" to={fixed ? applicationPath(o.id, fixed) : projectPath(o.id)}>
                 Cancel

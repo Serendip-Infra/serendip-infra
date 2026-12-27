@@ -317,6 +317,9 @@ so a page that asks for `/static/main.js` gets a 404 (RP-342).
   only once its rollout is confirmed. "Can't tell" keeps what was said of the same
   release; after three in a row nothing is claimed, and an app that ever refused is
   still looked at.
+  **For a ready image** the server asks its registry (OCI distribution, anonymous, HTTPS
+  only), through the alerts' address check, so private addresses and the cluster's own
+  are refused (RP-348). It takes `components/write` at the Project, not read. It isn't an MCP tool.
 
 ### Follow-ups
 

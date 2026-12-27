@@ -310,9 +310,12 @@ func routeTable() map[string]rule {
 		// Filtered part by part by its handler, so someone with a role on one
 		// Environment sees that one (spec 035 plan decision 3).
 		"GET /v1/projects/{id}/overview": {list: true, kind: resource.KindProject},
-		"GET /v1/packages":               {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
-		"GET /v1/packages/{name}":        {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
-		"GET /v1/platform":               {action: policy.Action{Name: policy.ActionPlatformRead}, target: targetRoot},
+		// It makes Serendip ask a registry, so it takes what creating an app
+		// there takes, not a read (spec 035 item 48).
+		"GET /v1/projects/{id}/imagePorts": {action: action(resource.KindComponent, "write"), target: targetResource, kind: resource.KindProject},
+		"GET /v1/packages":                 {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
+		"GET /v1/packages/{name}":          {action: action(resource.KindProviderInstance, "read"), target: targetRoot},
+		"GET /v1/platform":                 {action: policy.Action{Name: policy.ActionPlatformRead}, target: targetRoot},
 		// A package's settings (spec 036) are its ProviderInstance's: written
 		// as installing it is, at "/".
 		"PUT /v1/packages/{name}": {action: action(resource.KindProviderInstance, "write"), target: targetRoot, kind: resource.KindProviderInstance},

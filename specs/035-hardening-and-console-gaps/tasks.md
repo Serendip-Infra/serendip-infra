@@ -611,6 +611,21 @@ a refusal reads the same through K3s's tunnel):
 - **Found on the way:** the form said a port could be left empty when nothing connects,
   but the platform can't run an app without one. It asks for it now.
 
+**Then, from the user's try** (2026-12-27: "why do we have to change the port … it
+deploys then fails"):
+- **The form reads the port from the image** (`core/imageinfo`,
+  `GET /v1/projects/{id}/imagePorts`), signed in to nothing. An image it can't read gets
+  the usual port of a well-known one, or an empty field that says why.
+- **"Use port 80"** on the "Nothing answers" message, where saving also deploys. A
+  promoted version keeps its port, so there it's still a link.
+- **What a typed image name can reach** is limited: RP-348.
+- **On the dev server:** Docker Hub, GitHub's and Quay's registries answered in 0.8 to 3 s;
+  the form filled in 80 for `traefik/whoami`, which then answered 17 s after "Create and
+  deploy"; an app on 8080 answered 13 s after "Use port 80".
+- **`contract-guardian`** blocked the first version: a machine's public address could be
+  connected to, and the button could say "Changed" when nothing was. Fixed with tests, and
+  its four smaller points too.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { apiFetch, apiList } from "../../api/client";
-import type { Application, Component, DependenciesView, Incident, LogLine, OverviewDeployment, ProjectOverview, RuntimeObject } from "../../api/types";
+import { ApiError, apiFetch, apiList, isShown, NetworkError } from "../../api/client";
+import type { Application, Component, DependenciesView, Incident, LogLine, OverviewDeployment, Deployment, ProjectOverview, RuntimeObject } from "../../api/types";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList, SafeLink } from "../../components/Data";
 import { DeleteConfirm } from "../../components/Delete";
@@ -9,7 +9,7 @@ import { Icon } from "../../components/Icon";
 import { Actions, type MenuItem } from "../../components/Menu";
 import { Needs } from "../../components/Needs";
 import { ReconciliationPath } from "../../components/ReconciliationPath";
-import { RequestError } from "../../components/RequestError";
+import { FormFailure, RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
 import { Expand } from "../../components/Small";
 import { EmptyState, LoadingState } from "../../components/States";
@@ -18,9 +18,11 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { useNow, usePoll } from "../../hooks/usePoll";
 import { cellState, type Need } from "../../lib/attention";
 import { incidentName, incidentsOf, isOpen } from "../../lib/incidents";
+import { useImagePorts } from "../../lib/imagePorts";
 import { action, readLogs, readRuntime } from "../../lib/permissions";
 import { acceptsNewRelease, mayPromoteTo, promotionTargets } from "../../lib/pipeline";
 import { Link, navigate } from "../../lib/router";
+import { putSpec } from "../../lib/specWrite";
 import { capital, goBackTo, problemOf, runningRef, versionWords, type Problem } from "../../lib/rollout";
 import { buildFailed, componentStages, firstRunStages } from "../../lib/stages";
 import { formatAge } from "../../lib/time";
@@ -155,7 +157,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
         )
       ) : (
         <>
-          {cell && here ? <InEnvironment key={cell.id} d={cell} comp={comp} page={page} now={now} /> : (here || cells.length === 0) && <NotHere o={o} cells={cells} env={here} pipeline={pipeline} open={act.open} name={name} />}
+          {cell && here ? <InEnvironment key={cell.id} project={project} d={cell} comp={comp} page={page} now={now} /> : (here || cells.length === 0) && <NotHere o={o} cells={cells} env={here} pipeline={pipeline} open={act.open} name={name} />}
           {cells.length > 0 && <Elsewhere o={o} cells={cells} except={here?.id} page={page("")} now={now} />}
           <OpenIncidents comp={comp} project={project} now={now} />
         </>
@@ -200,7 +202,7 @@ function RollBackButton({ env, label, onClick }: { env: Named; label: string; on
 }
 
 /** One environment: the problem first, then the few facts. */
-function InEnvironment({ d, comp, page, now }: { d: OverviewDeployment; comp: Component; page: (section: string) => string; now: Date }) {
+function InEnvironment({ project, d, comp, page, now }: { project: string | undefined; d: OverviewDeployment; comp: Component; page: (section: string) => string; now: Date }) {
   // Nothing of it ran here when this opened: its first way to running is
   // shown, to the end.
   const [first] = useState(!d.release);
@@ -230,7 +232,7 @@ function InEnvironment({ d, comp, page, now }: { d: OverviewDeployment; comp: Co
           {comp.metadata.name} is running. {(d.endpoints ?? []).length === 0 && "It has no address, because no port is open to your network."}
         </p>
       )}
-      {problem && <ProblemBox d={d} problem={problem} first={first} fix={problem.port ? { to: page("configuration"), label: "Change the port" } : problem.image && !comp.spec.source ? { to: page("configuration"), label: "Change the image" } : undefined} canLogs={access.can(readLogs)} now={now} />}
+      {problem && <ProblemBox d={d} problem={problem} first={first} fix={problem.port ? { to: page("configuration"), label: "Change the port" } : problem.image && !comp.spec.source ? { to: page("configuration"), label: "Change the image" } : undefined} canLogs={access.can(readLogs)} now={now}>{problem.port && <PortFix project={project} d={d} comp={comp} />}</ProblemBox>}
       {!first && !problem && state.kind === "progress" && d.rollingOut && (
         <p role="status">
           Moving to {versionWords(d.rollingOut)}.{runningRef(d) && state.word === "in progress" && ` ${capital(versionWords(runningRef(d)))} runs until it's ready.`}
@@ -272,8 +274,58 @@ function InEnvironment({ d, comp, page, now }: { d: OverviewDeployment; comp: Co
   );
 }
 
+/**
+ * One press for the usual cause: the app's only open port isn't the one its
+ * image says. Offered only where saving also deploys: a version that was
+ * promoted here stays as it is.
+ */
+function PortFix({ project, d, comp }: { project: string | undefined; d: OverviewDeployment; comp: Component }) {
+  const id = comp.metadata.id;
+  const [state, setState] = useState<"asked" | "saving" | "saved" | "stale">("asked");
+  const [failure, setFailure] = useState<ApiError | NetworkError>();
+  const allowed = usePermissions({ kind: "Component", id }).can(action("Component", "write"));
+  const said = useImagePorts(project, comp.spec.source ? undefined : comp.spec.image, 0);
+  const deployment = usePoll((s) => apiFetch<Deployment>("GET", `/v1/deployments/${enc(d.id)}`, undefined, s), 30_000, `port-fix-${d.id}`);
+  const right = comp.spec.source ? comp.status.imagePort : typeof said === "object" && said.ports.length === 1 ? said.ports[0] : undefined;
+  const ports = comp.spec.ports ?? [];
+  const open = ports.filter((p) => p.expose);
+  if (state === "stale") return <p role="status">Someone changed this app meanwhile, so nothing was saved.</p>;
+  if (state === "saved") return <p role="status">Changed. A new version is on its way.</p>;
+  if (!right || !allowed || !deployment.data || deployment.data.spec.release || open.length !== 1 || !open[0]!.port || ports.some((p) => p.port === right)) return null;
+  const from = open[0]!;
+  async function change() {
+    setState("saving");
+    setFailure(undefined);
+    try {
+      const now = await apiFetch<Component>("GET", `/v1/components/${enc(id)}`);
+      // Someone may have changed it since this page read it: then what the image said no longer holds.
+      if (now.spec.image !== comp.spec.image || !now.spec.ports?.some((p) => p.name === from.name && p.port === from.port)) {
+        setState("stale");
+        return;
+      }
+      const spec: Component["spec"] = { ...now.spec, ports: (now.spec.ports ?? []).map((p) => (p.name === from.name && p.port === from.port ? { ...p, port: right! } : p)) };
+      await putSpec(`/v1/components/${enc(id)}`, now, spec);
+      setState("saved");
+    } catch (err) {
+      if (isShown(err)) setFailure(err);
+      setState("asked");
+    }
+  }
+  return (
+    <>
+      {failure && <FormFailure error={failure} />}
+      <p>
+        {!comp.spec.source && `Its image says it listens on ${right}. `}This changes it wherever the newest version runs.
+      </p>
+      <button type="button" className="button button--primary" disabled={state === "saving"} onClick={() => void change()}>
+        Use port {right}
+      </button>
+    </>
+  );
+}
+
 /** What's wrong, in one sentence; its own last words when it crashed; and what still runs. */
-function ProblemBox({ d, problem, first, fix, canLogs, now }: { d: OverviewDeployment; problem: Problem; /** No version ran here before. */ first: boolean; /** Where it's put right, when that's known. */ fix: { to: string; label: string } | undefined; canLogs: boolean | undefined; now: Date }) {
+function ProblemBox({ d, problem, first, fix, canLogs, now, children }: { children?: ReactNode; d: OverviewDeployment; problem: Problem; /** No version ran here before. */ first: boolean; /** Where it's put right, when that's known. */ fix: { to: string; label: string } | undefined; canLogs: boolean | undefined; now: Date }) {
   const ask = problem.crashed && canLogs === true;
   const last = usePoll(
     (s) => (ask ? apiFetch<{ lines: LogLine[] }>("GET", `/v1/deployments/${enc(d.id)}/logs?tailLines=5&previous=true`, undefined, s) : Promise.resolve(undefined)),
@@ -298,6 +350,7 @@ function ProblemBox({ d, problem, first, fix, canLogs, now }: { d: OverviewDeplo
           </span>
         )}
       </p>
+      {children}
       {fix && (
         <Link className="button" to={fix.to}>
           {fix.label}

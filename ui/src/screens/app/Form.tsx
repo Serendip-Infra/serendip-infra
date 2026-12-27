@@ -159,8 +159,8 @@ interface Fields {
 /** An error, only when there is one. */
 const wrong = (message: string | undefined) => (message ? { error: message } : {});
 
-export function ImageField({ state, errors, update }: Fields) {
-  return <TextField id="comp-image" label="Image" hint="For example nginx:1.27." mono value={state.image} onChange={(e) => update({ image: e.target.value })} {...wrong(errors.image)} required />;
+export function ImageField({ state, errors, update, missing }: Fields & { /** Its registry has no such image. */ missing?: boolean }) {
+  return <TextField id="comp-image" label="Image" hint="For example nginx:1.27." mono value={state.image} onChange={(e) => update({ image: e.target.value })} {...wrong(errors.image ?? (missing ? "Its registry has no such image or tag." : undefined))} required />;
 }
 
 export function Ports({ state, errors, update }: Fields) {

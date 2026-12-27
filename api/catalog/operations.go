@@ -367,6 +367,11 @@ var operations = func() []Operation {
 			Summary: "What runs where in a Project, in one answer: each Component in each Environment with its version, readiness and address, plus the firing Alerts and open Incidents. Only what the caller may read",
 			Method:  "GET", Path: "/v1/projects/{id}/overview",
 			Params: []Param{id("Project")}, Hints: Hints{ReadOnly: true}},
+		Operation{Name: "projects_image_ports", CLI: []string{"projects", "image-ports"},
+			Summary: "The TCP ports a public container image says it listens on, read from its registry. For whoever may create an app in the Project",
+			Method:  "GET", Path: "/v1/projects/{id}/imagePorts",
+			Params: []Param{id("Project"), {Name: "image", In: InQuery, Required: true, Description: "The image, for example nginx:1.27"}},
+			Hints:  Hints{ReadOnly: true}},
 		Operation{Name: "packages_list", CLI: []string{"packages", "list"}, MCP: true,
 			Summary: "The optional packages this server offers (builds, observability, tracing, the local model, secret files, replicated storage): whether each is available and installable, its measured cost idle and in use (requirements; null means not measured), what removing it loses, what uses it now (users), and for storage how much data fits after replication and what about the nodes is below what's recommended. Install one by creating a ProviderInstance naming it",
 			Method:  "GET", Path: "/v1/packages", Hints: Hints{ReadOnly: true}},
@@ -909,6 +914,7 @@ var excluded = func() map[string]Exclusion {
 		setupCodeNoModel = "it needs the setup code, which never passes through a model (spec 033); an assistant reads the state with setup_get"
 	)
 	e := map[string]Exclusion{
+		"GET /v1/projects/{id}/imagePorts":       {MCP: "it connects to the host an image names, so an agent misled by something it read could send what it knows there"},
 		"/":                                      {CLI: catchAll, MCP: catchAll},
 		"POST /v1/authorization/roleDefinitions": {MCP: agentsNoAccess},
 		"DELETE /v1/authorization/roleDefinitions/{id}":       {MCP: agentsNoAccess},

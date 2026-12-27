@@ -64,8 +64,11 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
 - **Promoting** can follow an order or go between any environments (a Project's Settings).
   A new app's port is filled in only for known images, and its application is under
   Advanced. An app no machine has room for says so.
-- **The dev cluster is nearly full** (94% of its processor reserved): room for about two
-  more apps. `t029`'s crashing apps hold space; ask the user before deleting any project.
+- **A new app's port is read from its image** in the form, and "Use port N" puts a wrong
+  one right (T041's notes, RP-348).
+- **The dev cluster** has 84% of its processor reserved. `t029` is deleted (the user,
+  2026-12-27). Asked: `t014-builds` (holds the Git sign-in `t014-git`), `t023-other` and
+  `devtesr`; don't delete them without a yes.
 - **Answered, not to build now:** the user asked about separate clusters for dev and prod: OpenChoreo's Environment names its DataPlane
   (`dataPlaneRef`), but Serendip points every one at `default`; not in any spec yet.
 - **The user's `openritidemo`** works: they set its port to 80, and it answers at
@@ -350,7 +353,7 @@ auth login`).
 
 - **`serendip-t018`** (kind, kindnet): the main dev cluster, kubectl
   default context `kind-serendip-t018` (the repo's kube-context guard
-  reads it). The spec 029 state is left on it: seed Project t029, INC-7
+  reads it). The spec 029 state is left on it: seed Project t029 (deleted since), INC-7
   resolved, extra role assignments on t029. CPU requests are near full,
   so a rolling update's surge pod can stay Pending. Start it with `docker
   start serendip-t018-control-plane`.
