@@ -17,7 +17,7 @@ import { acceptsNewRelease } from "../lib/pipeline";
 import { Link, navigate } from "../lib/router";
 import { templateTitle } from "../lib/template";
 import { inEnv, useOverview, useProject } from "./app/data";
-import { emptyApp, FieldsWrong, FilesAndVolumes, ImageField, RepositoryField, SourceDetails, SourcePathFields, Variables, type Change } from "./app/Form";
+import { emptyApp, FieldsWrong, FilesAndVolumes, HomePageField, ImageField, RepositoryField, SourceDetails, SourcePathFields, Variables, type Change } from "./app/Form";
 import { useApplicationChoice } from "./application/Choice";
 
 const suggested = (image: string) => String(usualPort(image) ?? "");
@@ -34,7 +34,7 @@ function portHint(image: string, said: ImagePorts | "reading" | undefined, fille
   return read?.state === "unreadable" ? "Couldn't be read from the image, which may be private." : "The port the app listens on.";
 }
 
-type From = "image" | "source" | "template";
+type From = "image" | "source" | "website" | "template";
 /** What's on the page without opening "Advanced". */
 const upFront = new Set(["name", "image", "repository", "port-0-port"]);
 
@@ -80,7 +80,7 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
     if (fill !== undefined) setState((s) => ({ ...s, ports: [{ ...s.ports[0]!, port: String(fill) }] }));
   }, [fill]);
   const waiting = said === "reading" && !typed && port.port === "";
-  const app: ComponentFormState = { ...state, from: from === "source" ? "source" : "image" };
+  const app: ComponentFormState = { ...state, from: from === "template" ? "image" : from };
   const name = state.name.trim();
   const check = (): FormErrors => {
     const e = validate(app, { creating: true });
@@ -93,7 +93,9 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
   // A known image fills its port in at once, until a person has written one. Any other's is read first.
   const start = (to: From) => {
     setFrom(to);
-    if (!typed) update({ ports: [{ ...port, port: to === "image" ? suggested(state.image) : "" }] });
+    // A website's port isn't asked for, so one typed before mustn't stay unseen.
+    if (to === "website") setTyped(false);
+    if (to === "website" || !typed) update({ ports: [{ ...port, port: to === "image" ? suggested(state.image) : "" }] });
   };
   const deploys = target !== undefined && allowed !== false;
   const place = o.name ?? "this project";
@@ -179,6 +181,7 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
           options={[
             { value: "image", label: "A container image" },
             { value: "source", label: "A Git repository" },
+            { value: "website", label: "A plain website in Git" },
             { value: "template", label: "A template" },
           ]}
         />
@@ -188,8 +191,9 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
           <>
             <TextField id="comp-name" label="Name" hint="For example web." value={state.name} onChange={(e) => update({ name: e.target.value })} {...(errors.name ? { error: errors.name } : {})} required />
             {from === "image" ? <ImageField state={app} errors={errors} missing={typeof said === "object" && said.state === "notFound"} update={(p) => update(p.image !== undefined && !typed && p.image.trim() !== state.image.trim() ? { ...p, ports: [{ ...port, port: suggested(p.image) }] } : p)} /> : <RepositoryField state={app} errors={errors} update={update} />}
+            {from === "website" && <HomePageField state={app} errors={errors} update={update} />}
             <div className="rows">
-              <TextField
+              {from !== "website" && <TextField
                 id="app-port"
                 label="Port"
                 hint={from === "source" ? "Leave it empty to use the port its Dockerfile exposes." : portHint(state.image, said, !typed && port.port !== "")}
@@ -200,7 +204,7 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
                   update({ ports: [{ ...port, port: e.target.value }] });
                 }}
                 {...(errors["port-0-port"] ? { error: errors["port-0-port"] } : {})}
-              />
+              />}
               <label className="checkbox">
                 <input type="checkbox" checked={port.expose} onChange={(e) => update({ ports: [{ ...port, expose: e.target.checked }] })} />
                 Open to the internet or your network
@@ -209,7 +213,7 @@ function Form({ o, fixed, env }: { o: ProjectOverview; fixed: string | undefined
             {starts.length > 1 && <SelectField id="app-env" label="Deploy to" value={target!.id} onChange={(e) => pick(e.target.value)} options={starts.map((e) => ({ value: e.id, label: e.name }))} />}
             <Expand key={advanced} title="Advanced" open={advanced > 0}>
               {choice.field(errors.application)}
-              {from === "source" && (
+              {(from === "source" || from === "website") && (
                 <>
                   <SourceDetails state={app} errors={errors} update={update} />
                   <SourcePathFields state={app} errors={errors} update={update} />

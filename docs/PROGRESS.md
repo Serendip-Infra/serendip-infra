@@ -24,7 +24,7 @@ were approved on 2026-12-26 (the mockup is also a private artifact,
 https://claude.ai/artifact/9iUzYxMfy6u288TGrDhSB9). Part F, a console overhaul
 (Azure-style resource menus, far less text, costs as charts), is built first;
 its people, journeys and QA checks are in `user-journeys.md`. `plan.md` and
-`tasks.md` (48 tasks with T040 to T048) were approved the same day. **Done: T001 to T017**
+`tasks.md` (49 tasks with T040 to T049) were approved the same day. **Done: T001 to T017**
 (inventory, look, requests, addresses, frame, a Project's overview API, Home
 and Projects, the board, an app's pages, its logs and metrics, creating a
 Project and an app, alerts, incidents and approvals, costs, delivery, secrets, volumes,
@@ -55,15 +55,12 @@ on http://localhost:8088; their changes come first, then T019 (Activity).
   where it looked, and offers the folders that have one.
 - **The user made `newconsole` again themselves,** with one app, `reactdemo`, so its names in
   the cluster are readable. Its first build failed for want of a folder (hence T047).
-- **T048, builds like Netlify's,** is built (item 57, plan decision 29): a build's log in stages,
-  a list that says where each went, a changed repository clears the old folder, and no Dockerfile
-  is said plainly. **Its last check needs the dev `serendipd` restarted on this build** (the build
-  script changed): a new build shows four stages live, and the user's repository without a folder
-  says it has no Dockerfile. Then close #694.
-- **Waiting for the user: plain sites without a Dockerfile** (plan decision 30, a proposal; don't
-  build it before a yes). Their repository, `Yasindu007/WD-D_GP_Goal-14-Life-below-water`, is plain
-  HTML with no Dockerfile, no `package.json` and no `index.html` (checked 2026-12-27).
-- **NEXT:** T048's last check, the user's answer, then T019 (Activity).
+- **T048, builds like Netlify's,** is done (item 57, #694), checked live with
+  `testdata/t048-builds.mjs`.
+- **T049, a plain website without a Dockerfile,** is built (item 58, plan decision 30, approved by
+  the user): `source.homePage`. **Its live check needs the dev `serendipd` restarted on this build:**
+  the user's repository as a website, opening with `home.html`. Buildpacks wait until after GA.
+- **NEXT:** T049's live check, then T019 (Activity).
 - **Done from the second try:** the address form above (one label: the `*.<domain>`
   certificate covers one level only), and adding an environment from Promote or a
   Project's *More* menu, since the user had one environment and couldn't promote.

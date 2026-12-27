@@ -83,6 +83,8 @@ export interface ComponentSource {
   path?: string;
   /** Relative to path; defaults to Dockerfile. */
   dockerfile?: string;
+  /** A plain website (spec 035 item 58): path's files are served as they are, opening with this page. Instead of dockerfile. */
+  homePage?: string;
   /** The ID of a Secret holding the repository's credential. */
   credentialSecret?: string;
   autoBuild?: boolean;

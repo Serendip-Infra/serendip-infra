@@ -386,14 +386,18 @@ saves the folder as Configuration does; a changed source already starts a build.
 - **The lines are the build's own words.** A Dockerfile that prints the same sentence can only
   confuse its own log.
 
-**30. Plain sites without a Dockerfile: a proposal, waiting for the user** (spec item 58).
-- **Recommended:** a third choice beside "a Dockerfile": *A plain website*. The person names
-  the folder and its home page (the user's own repository has `home.html` and `splash.html`,
-  and no `index.html`). The same build step then uses a Dockerfile of Serendip's own: a small
-  web server image with the files copied in. No new component and no idle cost; hidden files
-  such as `.git` are left out. A failed build with no Dockerfile offers it.
-- **Not recommended now:** buildpacks, which also build Node, Python and others without a
-  Dockerfile. Their builder images are large and slow on a small laptop. After GA, if asked.
+**30. Plain websites** (T049, spec item 58; approved 2026-12-27).
+- **One field,** `source.homePage`: set, the source is a plain website; `dockerfile` can't be
+  given with it. No new kind, route or component, and nothing runs that didn't before.
+- **The same build step** copies the folder beside a Dockerfile of Serendip's own: nginx's
+  unprivileged image (`1.29-alpine`), port 8080, about 5 MiB of memory for the user's site.
+- **Left out:** hidden files (`.well-known` stays) and links, which could name a file outside
+  the folder. A folder that is hidden, or a link to one such as `.git`, is refused. Names reach the server's settings, so they keep the source's plain grammar.
+- **`/` shows the home page;** one in a folder is redirected to, so its own links work.
+  `/team` opens `team.html`.
+- **The image's tag has the folder and page in it,** beside the commit: another home page of the
+  same commit is another image. Tags by commit alone wouldn't roll it out (RP-350).
+- **Buildpacks wait until after GA:** large, slow builder images.
 
 ### Follow-ups
 

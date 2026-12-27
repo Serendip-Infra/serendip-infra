@@ -22,19 +22,21 @@ export interface EnvRow {
   value: string;
 }
 
-/** Where the image comes from: ready-made, or built from Git (spec 022). */
-export type ImageFrom = "image" | "source";
+/** Where the image comes from: ready-made, or built from Git (spec 022), with a Dockerfile or as a plain website (spec 035). */
+export type ImageFrom = "image" | "source" | "website";
 
 export interface SourceFields {
   repository: string;
   branch: string;
   path: string;
   dockerfile: string;
+  /** A plain website's; empty is index.html. */
+  homePage: string;
   credentialSecret: string;
   autoBuild: boolean;
 }
 
-export const emptySource: SourceFields = { repository: "", branch: "", path: "", dockerfile: "", credentialSecret: "", autoBuild: false };
+export const emptySource: SourceFields = { repository: "", branch: "", path: "", dockerfile: "", homePage: "", credentialSecret: "", autoBuild: false };
 
 export interface ComponentFormState {
   name: string;
@@ -96,7 +98,7 @@ const sameRepository = (a: string, b: string) => {
 
 /**
  * The source once its repository is changed to what was typed or pasted.
- * The branch, folder and Dockerfile were the other repository's, so they go,
+ * The branch, folder, Dockerfile and home page were the other repository's, so they go,
  * unless the new link names its own. dropped is what went, to put back: by a
  * press, or by itself when the old address returns.
  */
@@ -105,15 +107,15 @@ export function changeRepository(f: SourceFields, repository: string, dropped: S
   // A pasted link is split at once; one that's typed, on leaving the field.
   const split = repository.length > f.repository.length + 1 ? splitLink(typed) : typed;
   if (split !== typed) return { source: split, dropped: undefined };
-  const at = f.branch.trim() || f.path.trim() || f.dockerfile.trim();
+  const at = f.branch.trim() || f.path.trim() || f.dockerfile.trim() || f.homePage.trim();
   if (sameRepository(repository, f.repository)) return { source: typed, dropped };
-  if (at) return { source: { ...typed, branch: "", path: "", dockerfile: "" }, dropped: f };
-  if (dropped && sameRepository(repository, dropped.repository)) return { source: { ...typed, branch: dropped.branch, path: dropped.path, dockerfile: dropped.dockerfile }, dropped: undefined };
+  if (at) return { source: { ...typed, branch: "", path: "", dockerfile: "", homePage: "" }, dropped: f };
+  if (dropped && sameRepository(repository, dropped.repository)) return { source: { ...typed, branch: dropped.branch, path: dropped.path, dockerfile: dropped.dockerfile, homePage: dropped.homePage }, dropped: undefined };
   return { source: typed, dropped };
 }
 
 /** A source as sent: empty fields are left out, so the server's defaults apply. */
-export function toSource(fields: SourceFields): ComponentSource {
+export function toSource(fields: SourceFields, website = false): ComponentSource {
   const f = splitLink(fields);
   const src: ComponentSource = { repository: f.repository.trim() };
   const branch = f.branch.trim();
@@ -121,7 +123,8 @@ export function toSource(fields: SourceFields): ComponentSource {
   const dockerfile = f.dockerfile.trim();
   if (branch) src.branch = branch;
   if (path) src.path = path;
-  if (dockerfile) src.dockerfile = dockerfile;
+  if (website) src.homePage = f.homePage.trim() || "index.html";
+  else if (dockerfile) src.dockerfile = dockerfile;
   if (f.credentialSecret) src.credentialSecret = f.credentialSecret;
   if (f.autoBuild) src.autoBuild = true;
   return src;
@@ -129,7 +132,7 @@ export function toSource(fields: SourceFields): ComponentSource {
 
 export function toSpec(s: ComponentFormState): ComponentSpec {
   // Exactly one of image and source: a source Component sends image "".
-  const spec: ComponentSpec = s.from === "source" ? { image: "", source: toSource(s.source) } : { image: s.image.trim() };
+  const spec: ComponentSpec = s.from === "image" ? { image: s.image.trim() } : { image: "", source: toSource(s.source, s.from === "website") };
   if (s.ports.length > 0) {
     spec.ports = s.ports.map((p) => ({ name: p.name.trim(), port: Number(p.port.trim()), ...(p.expose ? { expose: true } : {}) }));
   }
@@ -146,7 +149,7 @@ export function fromSpec(name: string, spec: ComponentSpec): ComponentFormState 
   let key = 0;
   return {
     name,
-    from: spec.source ? "source" : "image",
+    from: spec.source?.homePage ? "website" : spec.source ? "source" : "image",
     image: spec.image,
     // A link stored before links were split opens split, and saving keeps that.
     source: spec.source
@@ -155,6 +158,7 @@ export function fromSpec(name: string, spec: ComponentSpec): ComponentFormState 
           branch: spec.source.branch ?? "",
           path: spec.source.path ?? "",
           dockerfile: spec.source.dockerfile ?? "",
+          homePage: spec.source.homePage ?? "",
           credentialSecret: spec.source.credentialSecret ?? "",
           autoBuild: Boolean(spec.source.autoBuild),
         })
@@ -227,7 +231,10 @@ export function validate(s: ComponentFormState, { creating, dependencyEnvs = [] 
     const p = src.path.trim();
     if (p !== "" && !repoPathOK(p, true)) errors.path = "Use a relative path inside the repository, for example services/web.";
     const d = src.dockerfile.trim();
-    if (d !== "" && !repoPathOK(d, false)) errors.dockerfile = "Use a relative path to a file, for example Dockerfile.";
+    const home = src.homePage.trim();
+    if (s.from === "website") {
+      if (home !== "" && (!repoPathOK(home, false) || /(^|\/)\./.test(home))) errors.homePage = "Use a relative path to a page, for example home.html.";
+    } else if (d !== "" && !repoPathOK(d, false)) errors.dockerfile = "Use a relative path to a file, for example Dockerfile.";
   }
   const seen = new Set<string>();
   s.ports.forEach((p, i) => {
@@ -236,7 +243,7 @@ export function validate(s: ComponentFormState, { creating, dependencyEnvs = [] 
     else if (seen.has(name)) errors[`port-${i}-name`] = "Each port needs a different name.";
     seen.add(name);
     // Empty, on one port of an app built from source: the port its image says.
-    if (s.from === "source" && p.port.trim() === "" && !s.ports.some((x, j) => j < i && x.port.trim() === "")) return;
+    if (s.from !== "image" && p.port.trim() === "" && !s.ports.some((x, j) => j < i && x.port.trim() === "")) return;
     const n = Number(p.port);
     if (!Number.isInteger(n) || n < 1 || n > 65535) errors[`port-${i}-port`] = "Enter a port from 1 to 65535.";
   });

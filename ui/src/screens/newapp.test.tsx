@@ -409,6 +409,20 @@ describe("a new app", () => {
     expect(made.components[0]!.spec).toMatchObject({ ports: [{ name: "http", port: 0, expose: true }] });
   });
 
+  it("makes a plain website, without a port typed for something else", async () => {
+    shop("dev");
+    await open(newApp);
+    await type("Port", "3000");
+    await type("Start from", "website");
+    expect(main().queryByLabelText("Port")).toBeNull();
+    await type("Name", "web");
+    await type("Repository", "https://github.com/org/site");
+    await type("Home page (optional)", "home.html");
+    await press("Create and deploy");
+    await waitFor(() => expect(made.components).toHaveLength(1));
+    expect(made.components[0]!.spec).toMatchObject({ image: "", source: { repository: "https://github.com/org/site", homePage: "home.html" }, ports: [{ name: "http", port: 0, expose: true }] });
+  });
+
   it("fills in a known image's port, and never over one a person wrote", async () => {
     shop("dev");
     await open(newApp);

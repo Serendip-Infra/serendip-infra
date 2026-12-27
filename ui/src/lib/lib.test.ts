@@ -158,6 +158,20 @@ describe("a link to a folder in a repository", () => {
   });
 });
 
+describe("a plain website", () => {
+  const site = { ...emptySource, repository: "https://github.com/me/site", dockerfile: "Old.Dockerfile" };
+  const form = (homePage: string): ComponentFormState => ({ ...fromSpec("site", { image: "", source: { repository: site.repository, homePage: "x.html" } }), source: { ...site, homePage } });
+
+  it("sends its home page, and never a Dockerfile", () => {
+    expect(form("").from).toBe("website");
+    expect(toSpec(form("home.html")).source).toEqual({ repository: site.repository, homePage: "home.html" });
+    expect(toSpec(form("")).source).toEqual({ repository: site.repository, homePage: "index.html" });
+    expect(toSpec({ ...form("home.html"), from: "source" }).source).toEqual({ repository: site.repository, dockerfile: "Old.Dockerfile" });
+  });
+
+  it.each([["pages/home.html", false], ["../home.html", true], ["a/.x.html", true], ["", false]])("checks the home page %s", (page, bad) => expect(Boolean(validate(form(page), { creating: false }).homePage)).toBe(bad));
+});
+
 describe("a changed repository", () => {
   const old = { ...emptySource, repository: "https://github.com/org/samples", branch: "dev", path: "webapp", credentialSecret: "s1", autoBuild: true };
 

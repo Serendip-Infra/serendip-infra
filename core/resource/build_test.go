@@ -98,6 +98,12 @@ func TestValidateComponentSource(t *testing.T) {
 		{"a path with a trailing slash", src(func(s *resource.ComponentSource) { s.Path = "services/api/" }), true},
 		{"a . segment", src(func(s *resource.ComponentSource) { s.Path = "a/./b" }), false},
 		{"dockerfile escaping", src(func(s *resource.ComponentSource) { s.Dockerfile = "a/../../x" }), false},
+		{"a plain website", src(func(s *resource.ComponentSource) { s.Path, s.HomePage = "site", "home.html" }), true},
+		{"a home page in a folder", src(func(s *resource.ComponentSource) { s.HomePage = "pages/home.html" }), true},
+		{"a home page and a dockerfile", src(func(s *resource.ComponentSource) { s.HomePage, s.Dockerfile = "home.html", "Dockerfile" }), false},
+		{"a hidden home page", src(func(s *resource.ComponentSource) { s.HomePage = "a/.home.html" }), false},
+		{"a home page escaping", src(func(s *resource.ComponentSource) { s.HomePage = "../home.html" }), false},
+		{"a home page a server would act on", src(func(s *resource.ComponentSource) { s.HomePage = "a;b.html" }), false},
 		{"a credential Secret", src(func(s *resource.ComponentSource) { s.CredentialSecret = "0192f3e4-aaaa" }), true},
 		{"a bad Secret ID", src(func(s *resource.ComponentSource) { s.CredentialSecret = "a/b" }), false},
 	} {
@@ -114,6 +120,13 @@ func TestComponentSourceDefaultsAndSSH(t *testing.T) {
 	got := resource.ComponentSource{Repository: "https://h/o/r"}.WithDefaults()
 	if got.Branch != "main" || got.Path != "." || got.Dockerfile != "Dockerfile" {
 		t.Errorf("WithDefaults() = %+v", got)
+	}
+	site := resource.ComponentSource{Repository: "https://h/o/r", HomePage: "home.html"}
+	if d := site.WithDefaults(); d.Dockerfile != "" {
+		t.Errorf("a plain website got the Dockerfile %q", d.Dockerfile)
+	}
+	if site.SameBuild(resource.ComponentSource{Repository: "https://h/o/r"}) || site.SameBuild(resource.ComponentSource{Repository: "https://h/o/r", HomePage: "index.html"}) {
+		t.Error("another home page is another build")
 	}
 	kept := resource.ComponentSource{Branch: "dev", Path: "app", Dockerfile: "D"}.WithDefaults()
 	if kept.Branch != "dev" || kept.Path != "app" || kept.Dockerfile != "D" {

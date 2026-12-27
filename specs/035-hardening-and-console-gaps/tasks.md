@@ -779,13 +779,30 @@ Added 2026-12-27, before T019 (spec item 57; plan decision 29).
   stages and environments; there, a new build shows all four stages live, and the user's
   repository without a folder says it has no Dockerfile.
 
-**Built** (2026-12-27), its last check open:
+**Built** (2026-12-27):
 - **From the review,** before the commit: a build's last lines could be missed as it ended, a cut
   list of deploys was read as "no deploy", and a failed deploy looked like one that arrived.
-- **Seen on the dev server's data** with the new console: the user's two builds, one that
-  reached development and staging, one failed with its stage open; at 390 px and dark too.
-- **Open until `serendipd` there runs this build:** the split between building and storing,
-  live, and the "no Dockerfile" sentence, since both need the new build script.
+- **Live** (`testdata/t048-builds.mjs`, a Project of its own, deleted after): a sample went
+  through its four stages, deployed after 81 s; the user's repository without a folder said
+  "This repository has no Dockerfile, so it can't be built yet."
+- **Seen** with the user's two builds, at 1366 and 390 px, light and dark.
+
+### T049: A plain website
+
+Added 2026-12-27, before T019 (spec item 58; plan decision 30).
+
+- **Do:** an app from a folder of web pages, without a Dockerfile; offered by a build that
+  found none.
+- **Files:** `core/resource/build.go`, `providers/build/openchoreo/{workflow,builds}.go`,
+  `ui/src/lib/componentForm.ts`, `ui/src/screens/NewApp.tsx`,
+  `ui/src/screens/app/{Form,Builds,Configuration}.tsx`.
+- **Verify:** core, provider and console tests; on the dev server, the user's repository runs as
+  a plain website, its address opens `home.html` with its styles, and another home page rolls out.
+
+**Built** (2026-12-27), its live check open:
+- **Outside the cluster,** the script ran in the real build image on the user's repository: 135
+  files; its pages, styles and pictures opened, `.git` was refused.
+- **Open until `serendipd` runs this build:** the Verify's last part.
 
 ## Part A: Activity
 

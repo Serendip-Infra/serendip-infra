@@ -462,7 +462,8 @@ outlives a 10 s reconcile (RP-045):
 
 - **A Component has exactly one of `image` or `source`**
   (`repository`, `branch` = `main`, `path` = `.`, `dockerfile` =
-  `Dockerfile`, `credentialSecret`, `autoBuild`). Switching is allowed
+  `Dockerfile`, `credentialSecret`, `autoBuild`; or `homePage` in place of
+  `dockerfile`: a plain website, whose files are served as they are). Switching is allowed
   both ways. The values reach a build script, so
   `ValidateComponentSource` holds them to a shell-inert grammar.
 - **A `Build`** is owned by its Component. Spec: `commit` (empty for the

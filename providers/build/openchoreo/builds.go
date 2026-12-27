@@ -151,6 +151,7 @@ func (p *Builds) StartBuild(ctx context.Context, app resource.Application, comp 
 						"url": src.Repository, "branch": src.Branch, "commit": b.Spec.Commit, "path": src.Path,
 					},
 					"dockerfile": src.Dockerfile,
+					"homePage":   src.HomePage,
 					"image":      map[string]any{"repository": imageRepository(comp.Metadata.ID)},
 				},
 			},

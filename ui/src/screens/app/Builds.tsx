@@ -243,7 +243,7 @@ function explainBuildRead(err: ApiError | NetworkError): string | undefined {
 }
 
 /** What the build looked for and didn't find, and the folders that do have a Dockerfile, from its own lines (providers/build). */
-export function missingIn(lines: LogLine[]): { what: string; folders: string[]; /** The file no folder has. */ nowhere?: string | undefined } | undefined {
+export function missingIn(lines: LogLine[]): { what: string; folders: string[]; pages: string[]; /** The folder that was asked for isn't there. */ noFolder: boolean; /** The file no folder has. */ nowhere?: string | undefined } | undefined {
   const said = lines.map((l) => l.line);
   const file = said.map((l) => /^there's no (.+) in (\S.*)$/.exec(l)).find((m) => m && !m[1]!.endsWith(" anywhere"));
   const folder = said.map((l) => /^there's no folder (.+)$/.exec(l)).find(Boolean);
@@ -251,6 +251,8 @@ export function missingIn(lines: LogLine[]): { what: string; folders: string[]; 
   const where = file?.[2] === "." ? "the repository's top folder" : file?.[2];
   return {
     what: folder ? `There's no folder ${folder[1]} in the repository.` : `There's no ${file![1]} in ${where}.`,
+    pages: said.flatMap((l) => /^found a page: (.+)$/.exec(l)?.[1] ?? []),
+    noFolder: Boolean(folder),
     nowhere: said.map((l) => /^there's no (.+) anywhere in the repository$/.exec(l)?.[1]).find(Boolean),
     folders: said.flatMap((l) => /^found one in: (.+)$/.exec(l)?.[1] ?? []),
   };
@@ -258,14 +260,22 @@ export function missingIn(lines: LogLine[]): { what: string; folders: string[]; 
 
 /** Whether a build was of the code the app still points at: an older one's advice isn't about today's. */
 const sameCode = (a: ComponentSource | undefined, b: ComponentSource | undefined) =>
-  !!a && !!b && a.repository === b.repository && (a.branch || "main") === (b.branch || "main") && (a.path || ".") === (b.path || ".") && (a.dockerfile || "Dockerfile") === (b.dockerfile || "Dockerfile");
+  !!a && !!b && a.repository === b.repository && (a.branch || "main") === (b.branch || "main") && (a.path || ".") === (b.path || ".") && (a.dockerfile || "Dockerfile") === (b.dockerfile || "Dockerfile") && (a.homePage ?? "") === (b.homePage ?? "");
+
+/** The same code, served as it is. A folder that isn't there goes: the pages are the top folder's. */
+function plainWebsite({ dockerfile: _, path, ...rest }: ComponentSource, homePage: string, noFolder: boolean): ComponentSource {
+  return { ...rest, ...(path && !noFolder ? { path } : {}), homePage };
+}
 
 /** The build looked in the wrong folder: what was missing, and the right one a press away. Saving it starts a build by itself. */
-function WrongFolder({ b, current, compId, missing, configuration, canChange, onChanged }: { b: Build; /** The app still builds what this build did. */ current: boolean; compId: string; missing: { what: string; folders: string[]; nowhere?: string | undefined }; configuration: string; canChange: boolean | undefined; onChanged: () => void }) {
+function WrongFolder({ b, current, compId, missing, configuration, canChange, onChanged }: { b: Build; /** The app still builds what this build did. */ current: boolean; compId: string; missing: { what: string; folders: string[]; pages: string[]; noFolder: boolean; nowhere?: string | undefined }; configuration: string; canChange: boolean | undefined; onChanged: () => void }) {
   const [folder, setFolder] = useState(missing.folders.length === 1 ? missing.folders[0]! : "");
   const [state, setState] = useState<"asked" | "saving" | "saved" | "stale">("asked");
   const [failure, setFailure] = useState<ApiError | NetworkError>();
+  const [page, setPage] = useState(() => ["index.html", "home.html"].find((p) => missing.pages.includes(p)) ?? (missing.pages.length === 1 ? missing.pages[0]! : ""));
   const offer = current && canChange && missing.folders.length > 0;
+  // Its pages can be served as they are, without a Dockerfile.
+  const website = current && canChange && !offer && missing.pages.length > 0;
   async function build() {
     setState("saving");
     setFailure(undefined);
@@ -274,10 +284,12 @@ function WrongFolder({ b, current, compId, missing, configuration, canChange, on
       const now = await apiFetch<Component>("GET", path);
       const source = now.spec.source;
       if (!source || !sameCode(source, b.status.source)) return setState("stale");
-      const spec: Component["spec"] = { ...now.spec, source: { ...source, path: folder } };
+      const spec: Component["spec"] = { ...now.spec, source: website ? plainWebsite(source, page, missing.noFolder) : { ...source, path: folder } };
+      // One port was chosen for other code: 0 takes the image's own.
+      if (website && spec.ports?.[0] && !spec.ports.some((p) => p.port === 0)) spec.ports = [{ ...spec.ports[0], port: 0 }, ...spec.ports.slice(1)];
       await putSpec(path, now, spec);
       setState("saved");
-      say(`Building ${folder}`);
+      say(website ? "Building the website" : `Building ${folder}`);
       onChanged();
     } catch (err) {
       if (isShown(err)) setFailure(err);
@@ -288,7 +300,7 @@ function WrongFolder({ b, current, compId, missing, configuration, canChange, on
     <>
       <Notice tone="danger">
         <p>{missing.nowhere === "Dockerfile" ? "This repository has no Dockerfile, so it can't be built yet." : missing.nowhere ? `There's no ${missing.nowhere} anywhere in the repository.` : missing.what}</p>
-        {missing.nowhere === "Dockerfile" && <p>A Dockerfile says how to turn the code into an app. Add one to the repository, then build again.</p>}
+        {missing.nowhere === "Dockerfile" && !website && <p>A Dockerfile says how to turn the code into an app. Add one to the repository, then build again.</p>}
       </Notice>
       {failure && <FormFailure error={failure} />}
       {state === "saved" ? (
@@ -307,6 +319,16 @@ function WrongFolder({ b, current, compId, missing, configuration, canChange, on
           <div className="form-actions">
             <button type="button" className="button button--primary" disabled={!folder || state === "saving"} onClick={() => void build()}>
               Build this folder
+            </button>
+          </div>
+        </>
+      ) : website ? (
+        <>
+          <p>It can run as a plain website: every file but hidden ones can be opened.</p>
+          <SelectField id="build-page" label="Home page" value={page} onChange={(e) => setPage(e.target.value)} options={[...(page ? [] : [{ value: "", label: "Choose a page" }]), ...missing.pages.map((p) => ({ value: p, label: p }))]} />
+          <div className="form-actions">
+            <button type="button" className="button button--primary" disabled={!page || state === "saving"} onClick={() => void build()}>
+              Build as a website
             </button>
           </div>
         </>

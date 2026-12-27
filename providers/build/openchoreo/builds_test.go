@@ -149,6 +149,7 @@ func TestStartBuild_PublicCreatesOnlyTheRun(t *testing.T) {
 			Parameters struct {
 				Repository struct{ URL, Branch, Commit, Path string }
 				Dockerfile string
+				HomePage   *string
 				Image      struct{ Repository string }
 			}
 		}
@@ -162,7 +163,7 @@ func TestStartBuild_PublicCreatesOnlyTheRun(t *testing.T) {
 	}
 	repo := w.Parameters.Repository
 	if repo.URL != "https://github.com/org/repo.git" || repo.Branch != "main" || repo.Commit != testCommit || repo.Path != "svc" ||
-		w.Parameters.Dockerfile != "Dockerfile" || w.Parameters.Image.Repository != imageRepository(testCompID) {
+		w.Parameters.Dockerfile != "Dockerfile" || w.Parameters.HomePage == nil || *w.Parameters.HomePage != "" || w.Parameters.Image.Repository != imageRepository(testCompID) {
 		t.Errorf("parameters = %+v", w.Parameters)
 	}
 	if !strings.HasPrefix(w.Parameters.Image.Repository, "serendip/cmp-") {

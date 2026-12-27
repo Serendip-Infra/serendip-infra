@@ -370,6 +370,7 @@ purpose), **Closed** (fixed).
 | RP-347 | Repairing an old promotion order can choose its first environment | Behaviour | Accepted | Spec 035, 2026-12-27 |
 | RP-348 | An image's name makes Serendip connect to the host it names | Security (low) | Accepted | Spec 035 T041 |
 | RP-349 | The Logs page guesses a line's level, and holds a live stream while it's open | Correctness | Accepted | Spec 035 T045 |
+| RP-350 | Image tags don't say everything a build was made from | Correctness | Open | Spec 035 T049 |
 
 ---
 
@@ -8511,3 +8512,16 @@ The text below is the T013 record.
   says so and shows the stored lines. A hidden tab doesn't start another stream.
 - **Why accepted:** the alternative is asking every app to log in one format.
 - **Revisit when:** the log package stores a level or the app's own time.
+
+## RP-350 — Image tags don't say everything a build was made from
+
+- **Kind:** correctness. **Status:** Open, 2026-12-27.
+- **What:** a Dockerfile build's tag is its commit. Another folder or Dockerfile of the same
+  commit makes the same tag, so the new image may not roll out. A plain website's tag has
+  its folder and home page in it, so it isn't affected.
+- **Also:** after a restore, an image that's gone is built again from its commit with the
+  app's source of today. A website whose folder or home page changed since then gets another
+  tag, so an environment pinned to the older version can't start it.
+- **Workaround:** a new commit; for the pinned environment, deploy the newest version.
+- **Revisit when:** 039, or the first report. Putting the whole source in every tag needs
+  the restore to build from the source the old build recorded.

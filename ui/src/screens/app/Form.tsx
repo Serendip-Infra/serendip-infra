@@ -107,11 +107,16 @@ export function AppForm({ project, appId, id }: { project: string | undefined; a
             <input type="radio" name="comp-from" checked={state.from === "source"} onChange={() => update({ from: "source" })} />
             Built from source in Git
           </label>
+          <label className="checkbox">
+            <input type="radio" name="comp-from" checked={state.from === "website"} onChange={() => update({ from: "website" })} />
+            A plain website in Git
+          </label>
           {state.from === "image" ? (
             <ImageField state={state} errors={errors} update={update} />
           ) : (
             <>
-              <RepositoryField state={state} errors={errors} update={update} unchanged={sameSource(existing, state.source)} />
+              <RepositoryField state={state} errors={errors} update={update} unchanged={sameSource(existing, state)} />
+              {state.from === "website" && <HomePageField state={state} errors={errors} update={update} />}
               <SourceDetails state={state} errors={errors} update={update} />
             </>
           )}
@@ -122,7 +127,7 @@ export function AppForm({ project, appId, id }: { project: string | undefined; a
       <Variables state={state} errors={errors} update={update} dependencyEnvs={dependencyEnvs} projectId={projectId} />
 
       <Expand title="Advanced" open={advanced}>
-        {state.from === "source" && <SourcePathFields state={state} errors={errors} update={update} />}
+        {state.from !== "image" && <SourcePathFields state={state} errors={errors} update={update} />}
         <FilesAndVolumes state={state} errors={errors} update={update} projectId={projectId} />
       </Expand>
 
@@ -181,7 +186,7 @@ export function Ports({ state, errors, update }: Fields) {
             <TextField
               id={`port-${p.key}-port`}
               label="Port"
-              {...(state.from === "source" && p.port.trim() === "" ? { hint: "Empty: the port its Dockerfile exposes." } : {})}
+              {...(state.from !== "image" && p.port.trim() === "" ? { hint: state.from === "website" ? "Empty: the port a website uses, 8080." : "Empty: the port its Dockerfile exposes." } : {})}
               inputMode="numeric"
               value={p.port}
               onChange={(e) => update({ ports: state.ports.map((x) => (x.key === p.key ? { ...x, port: e.target.value } : x)) })}
@@ -280,14 +285,14 @@ export function FilesAndVolumes({ state, errors, update, projectId }: Fields & {
 }
 
 /** Whether the form's source is the one stored: the server doesn't recheck it then. */
-function sameSource(c: Component | undefined, f: SourceFields): boolean {
+function sameSource(c: Component | undefined, { source: f, from }: ComponentFormState): boolean {
   const s = c?.spec.source;
   if (!s) return false;
   return (
     s.repository === f.repository.trim() &&
     (s.branch ?? "") === f.branch.trim() &&
     (s.path ?? "") === f.path.trim() &&
-    (s.dockerfile ?? "") === f.dockerfile.trim() &&
+    (from === "website" ? s.homePage === (f.homePage.trim() || "index.html") : !s.homePage && (s.dockerfile ?? "") === f.dockerfile.trim()) &&
     (s.credentialSecret ?? "") === f.credentialSecret &&
     Boolean(s.autoBuild) === f.autoBuild
   );
@@ -331,15 +336,15 @@ export function RepositoryField({ state, errors, update, unchanged = false }: Fi
         {...wrong(errors.repository)}
         required
       />
-      {dropped && !branch && !path && !state.source.dockerfile && (
+      {dropped && !branch && !path && !state.source.dockerfile && !state.source.homePage && (
         <p className="field-hint" role="status">
-          Cleared, as it was the other repository's: {[dropped.path && `folder ${dropped.path}`, dropped.branch && `branch ${dropped.branch}`, dropped.dockerfile].filter(Boolean).join(", ")}.{" "}
+          Cleared, as it was the other repository's: {[dropped.path && `folder ${dropped.path}`, dropped.branch && `branch ${dropped.branch}`, dropped.dockerfile, dropped.homePage && `home page ${dropped.homePage}`].filter(Boolean).join(", ")}.{" "}
           <button
             type="button"
             className="link-button"
             onClick={() => {
               setDropped(undefined);
-              update({ source: { ...state.source, branch: dropped.branch, path: dropped.path, dockerfile: dropped.dockerfile } });
+              update({ source: { ...state.source, branch: dropped.branch, path: dropped.path, dockerfile: dropped.dockerfile, homePage: dropped.homePage } });
             }}
           >
             Put it back
@@ -347,6 +352,21 @@ export function RepositoryField({ state, errors, update, unchanged = false }: Fi
         </p>
       )}
     </>
+  );
+}
+
+/** The page a plain website opens with. Everything beside it is served too, so that's said. */
+export function HomePageField({ state, errors, update }: Fields) {
+  return (
+    <TextField
+      id="src-home"
+      label="Home page (optional)"
+      hint="Empty: index.html. Every file in the folder can be opened, except hidden ones."
+      mono
+      value={state.source.homePage}
+      onChange={(e) => update({ source: { ...state.source, homePage: e.target.value } })}
+      {...wrong(errors.homePage)}
+    />
   );
 }
 
@@ -403,7 +423,7 @@ export function SourcePathFields({ state, errors, update }: Fields) {
         onChange={(e) => onChange({ path: e.target.value })}
         {...(errors.path ? { error: errors.path } : {})}
       />
-      <TextField
+      {state.from === "source" && <TextField
         id="src-dockerfile"
         label="Dockerfile (optional)"
         hint="Relative to the path. Defaults to Dockerfile."
@@ -411,7 +431,7 @@ export function SourcePathFields({ state, errors, update }: Fields) {
         value={source.dockerfile}
         onChange={(e) => onChange({ dockerfile: e.target.value })}
         {...(errors.dockerfile ? { error: errors.dockerfile } : {})}
-      />
+      />}
     </>
   );
 }

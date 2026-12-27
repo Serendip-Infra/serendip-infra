@@ -137,6 +137,93 @@ func TestBuildPushScript_SaysWhereTheDockerfilesAre(t *testing.T) {
 	}
 }
 
+// A plain website is staged beside a Dockerfile of its own: nothing hidden
+// and no link gets in. Runs the script up to where it would build.
+func TestBuildPushScript_PlainWebsite(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("runs the build's shell script")
+	}
+	_, script, ok := strings.Cut(buildPushScript, "SRC=\"$PUSH/$REPO_NAME:$TAG\"\n")
+	script, _, cut := strings.Cut(script, "\npodman build ")
+	if !ok || !cut {
+		t.Fatal("the script's shape changed")
+	}
+	run := func(t *testing.T, path, home string) (string, string, error) {
+		src := t.TempDir()
+		for _, f := range []string{"home.html", "other page.html", ".env", ".git/config", "CSS/a.css", "CSS/.hidden/x", ".well-known/security.txt", "docs/index.html"} {
+			write(t, filepath.Join(src, f))
+		}
+		if err := os.Symlink("/etc/passwd", filepath.Join(src, "linked.html")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(".git", filepath.Join(src, "public")); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-ec", strings.ReplaceAll(script, "/mnt/vol/src", src)+"\necho \"tag $TAG in $(pwd) with $DOCKERFILE\"")
+		cmd.Env = append(os.Environ(), "APP_PATH="+path, "HOME_PAGE="+home, "WEBSITE_IMAGE=server:1", "TAG=abc", "PUSH=r", "REPO_NAME=n", "LC_ALL=C")
+		out, err := cmd.CombinedOutput()
+		return src, string(out), err
+	}
+
+	src, out, err := run(t, ".", "home.html")
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	site := filepath.Join(src, ".git/serendip-site")
+	var got []string
+	if err := filepath.WalkDir(filepath.Join(site, "files"), func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(filepath.Join(site, "files"), p)
+			got = append(got, rel)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{".well-known/security.txt", "CSS/a.css", "docs/index.html", "home.html", "other page.html"}; !slices.Equal(got, want) {
+		t.Errorf("files = %q, want %q", got, want)
+	}
+	conf, _ := os.ReadFile(filepath.Join(site, "site.conf"))
+	if !strings.Contains(string(conf), "location = / { rewrite ^ /home.html last; }") || !strings.Contains(string(conf), "try_files $uri $uri.html $uri/ =404") {
+		t.Errorf("site.conf = %s", conf)
+	}
+	if !strings.Contains(out, "a plain website: 5 files, opening with home.html") || !strings.Contains(out, "in "+site+" with Dockerfile") {
+		t.Errorf("said %s", out)
+	}
+
+	tagOf := func(path, home string) string {
+		_, out, err := run(t, path, home)
+		_, rest, ok := strings.Cut(out, "tag ")
+		if err != nil || !ok {
+			t.Fatalf("%s %s: %v: %s", path, home, err, out)
+		}
+		return strings.Fields(rest)[0]
+	}
+	if a, b := tagOf(".", "home.html"), tagOf(".", "docs/index.html"); a == b || !strings.HasPrefix(a, "abc-") {
+		t.Errorf("tags %q and %q; want one per page, after the commit", a, b)
+	}
+
+	for name, tt := range map[string]struct {
+		path, home string
+		want       []string
+	}{
+		"no such page":   {".", "index.html", []string{"there's no page index.html in .", "found a page: home.html"}},
+		"a linked page":  {".", "linked.html", []string{"there's no page linked.html in .", "found a page: home.html"}},
+		"no such folder": {"web", "index.html", []string{"there's no folder web", "found a page: home.html"}},
+		"the history":    {".git", "config", []string{"a hidden folder isn't served"}},
+		"a link to it":   {"public", "config", []string{"a hidden folder isn't served"}},
+		"no Dockerfile":  {".", "", []string{"there's no Dockerfile in .", "there's no Dockerfile anywhere in the repository", "found a page: home.html"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DOCKERFILE", "Dockerfile")
+			_, out, err := run(t, tt.path, tt.home)
+			if got := strings.Split(strings.TrimSpace(out), "\n"); err == nil || !slices.Equal(got, tt.want) {
+				t.Errorf("said %q (%v), want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
 func write(t *testing.T, path string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

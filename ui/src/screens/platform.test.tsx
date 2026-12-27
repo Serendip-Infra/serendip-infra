@@ -320,7 +320,7 @@ describe("builds tab", () => {
   const lost = (more: string[], source: object = { repository: "https://git.example/shop.git" }) => ({
     builds: [{ ...running, status: { ...running.status, phase: "Failed", source, steps: [{ name: "build-push", phase: "Failed", message: "main: Error (exit code 1)" }] } }],
     lines: ["there's no Dockerfile in .", ...more].map((l) => line("build-push", l)),
-    comp: { ...srcComp, spec: { ...srcComp.spec, source: { repository: "https://git.example/shop.git" } } },
+    comp: { ...srcComp, spec: { ...srcComp.spec, source: { repository: "https://git.example/shop.git" }, ports: [{ name: "http", port: 3000, expose: true }] } },
   });
   async function openLost(l: ReturnType<typeof lost>, puts: unknown[] = []) {
     goTo(page);
@@ -361,6 +361,18 @@ describe("builds tab", () => {
     const panel = await openLost(lost(["there's no Dockerfile anywhere in the repository"]));
     expect(await panel.findByText("This repository has no Dockerfile, so it can't be built yet.")).toBeTruthy();
     expect(panel.queryByLabelText("Folder to build")).toBeNull();
+  });
+
+  it("offers to run a repository of web pages as a plain website", async () => {
+    const puts: Array<[string, { spec: { source: unknown } }]> = [];
+    const panel = await openLost(lost(["there's no Dockerfile anywhere in the repository", "found a page: home.html", "found a page: splash.html"]), puts);
+    const page = (await panel.findByLabelText("Home page")) as HTMLSelectElement;
+    expect(page.value).toBe("home.html");
+    fireEvent.change(page, { target: { value: "splash.html" } });
+    fireEvent.click(panel.getByRole("button", { name: "Build as a website" }));
+    expect(await panel.findByText("Changed. A new build is starting.")).toBeTruthy();
+    expect(puts[0]![1].spec).toMatchObject({ source: { homePage: "splash.html" }, ports: [{ name: "http", port: 0, expose: true }] });
+    expect(puts[0]![1].spec.source).toEqual({ repository: "https://git.example/shop.git", homePage: "splash.html" });
   });
 
   const record = (build: string, environment: string, outcome = "ready") => ({ id: `r-${build}-${environment}`, deployment: "d", component: { id: "c1", name: "web" }, environment, build: { id: build, link: "" }, source: "live", outcome, requestedAt: at, readyAt: at, counted: true });

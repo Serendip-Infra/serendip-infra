@@ -66,7 +66,8 @@ was owned by one Environment; migration 0008 moved existing ones up.
     delete. Detail: `templates.md`.
   - **Since spec 022 it has exactly one of `image` or `source`.**
     `source` is `repository` (HTTPS or SSH), `branch` (default `main`),
-    `path` (default `.`), `dockerfile` (default `Dockerfile`),
+    `path` (default `.`), `dockerfile` (default `Dockerfile`) or
+    `homePage` (a plain website, without a Dockerfile),
     `credentialSecret` (a Secret's ID) and `autoBuild`. Its values reach
     a build script, so `ValidateComponentSource` holds them to a plain,
     shell-inert grammar. It needs the build capability ready.

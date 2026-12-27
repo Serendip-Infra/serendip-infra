@@ -25,6 +25,8 @@ const (
 
 	checkoutImage  = "alpine/git:v2.52.0"
 	buildPushImage = "ghcr.io/openchoreo/podman-runner:v1.2"
+	// websiteImage serves a plain website, as a user without rights, on 8080.
+	websiteImage = "docker.io/nginxinc/nginx-unprivileged:1.29-alpine"
 
 	// The output parameters T006 reads, and the steps carrying them.
 	CheckoutStep  = "checkout"
@@ -79,20 +81,54 @@ echo "checked out $(cat /tmp/commit)"
 // it's left out. The console reads two more of its lines: that there's no
 // Dockerfile anywhere, and "storing the image", where its log's next stage
 // starts (item 57).
+//
+// With a home page it's a plain website (item 58): the folder's files are
+// copied beside a Dockerfile of Serendip's own, without hidden files
+// (.well-known stays) and links, which could name a file outside the
+// folder. Its tag names the folder and page too, so changing them alone
+// makes another image. Without a Dockerfile, or that page, it lists the
+// folder's pages for the console to offer.
 const buildPushScript = `mkdir -p /etc/containers
 printf '[storage]\ndriver = "overlay"\nrunroot = "/storage/run"\ngraphroot = "/storage/graph"\n' > /etc/containers/storage.conf
 TAG=$(echo "$COMMIT" | cut -c1-12)
 SRC="$PUSH/$REPO_NAME:$TAG"
+pages() {
+  cd /mnt/vol/src
+  if [ -d "$APP_PATH" ]; then cd "$APP_PATH"; fi
+  find . -maxdepth 1 -type f \( -name '*.html' -o -name '*.htm' \) -print | sed 's|^\./||' | grep -E '^[A-Za-z0-9_][A-Za-z0-9._-]*$' | sort | head -n 60 | sed 's/^/found a page: /' >&2
+  exit 1
+}
 elsewhere() {
+  if [ -n "$HOME_PAGE" ]; then pages; fi
   cd /mnt/vol/src
   [ -n "$(find . -name .git -prune -o -type f -path "*/$DOCKERFILE" -print | head -n 1)" ] || echo "there's no $DOCKERFILE anywhere in the repository" >&2
   find . \( -name .git -o -name '*
 *' \) -prune -o -type f -path "*/$DOCKERFILE" -print | sed "s|/$DOCKERFILE\$||; s|^\./||" | grep -E '^[A-Za-z0-9._/-]+$' | grep -v '^-' | sort | head -n 60 | sed 's/^/found one in: /' >&2
-  exit 1
+  pages
 }
 [ -d "/mnt/vol/src/$APP_PATH" ] || { echo "there's no folder $APP_PATH" >&2; elsewhere; }
 cd "/mnt/vol/src/$APP_PATH"
 case "$(pwd -P)/" in /mnt/vol/src/*) ;; *) echo "the build path leaves the repository" >&2; exit 1;; esac
+if [ -n "$HOME_PAGE" ]; then
+  case "$(pwd -P)/" in */.*) echo "a hidden folder isn't served" >&2; exit 1;; esac
+  TAG="$TAG-$(printf '%s\n' "$APP_PATH" "$HOME_PAGE" | sha256sum | cut -c1-8)"
+  SRC="$PUSH/$REPO_NAME:$TAG"
+  SITE=/mnt/vol/src/.git/serendip-site
+  rm -rf "$SITE"
+  mkdir -p "$SITE/files"
+  tar -cf - --exclude=./.git . | tar -xf - -C "$SITE/files"
+  find "$SITE/files" -mindepth 1 \( -name '.*' ! -name .well-known -o -type l \) -prune -exec rm -rf {} +
+  chmod -R a+rX "$SITE/files"
+  [ -f "$SITE/files/$HOME_PAGE" ] || { echo "there's no page $HOME_PAGE in $APP_PATH" >&2; pages; }
+  case "$HOME_PAGE" in */*) OPEN="return 302 /$HOME_PAGE" ;; *) OPEN="rewrite ^ /$HOME_PAGE last" ;; esac
+  cd "$SITE"
+  printf '%s\n' 'server {' '  listen 8080;' '  server_tokens off;' '  absolute_redirect off;' '  charset utf-8;' '  gzip on;' \
+    '  gzip_types text/css text/javascript application/javascript application/json image/svg+xml;' '  root /usr/share/nginx/html;' \
+    "  location = / { $OPEN; }" '  location / { try_files $uri $uri.html $uri/ =404; }' '}' > site.conf
+  printf '%s\n' "FROM $WEBSITE_IMAGE" 'COPY site.conf /etc/nginx/conf.d/default.conf' 'COPY files/ /usr/share/nginx/html/' 'EXPOSE 8080' > Dockerfile
+  DOCKERFILE=Dockerfile
+  echo "a plain website: $(find files -type f | wc -l | tr -d ' ') files, opening with $HOME_PAGE"
+fi
 [ -f "$DOCKERFILE" ] || { echo "there's no $DOCKERFILE in $APP_PATH" >&2; elsewhere; }
 case "$(realpath "$DOCKERFILE")" in /mnt/vol/src/*) ;; *) echo "the Dockerfile leaves the repository" >&2; exit 1;; esac
 podman build -t "$SRC" -f "$DOCKERFILE" .
@@ -129,6 +165,7 @@ func clusterWorkflow() kubernetes.Object {
 				},
 			},
 			"dockerfile": str("Dockerfile"),
+			"homePage":   str(""),
 			"image": map[string]any{
 				"type":     "object",
 				"required": []string{"repository"},
@@ -178,6 +215,8 @@ func clusterWorkflow() kubernetes.Object {
 				env("COMMIT", "{{inputs.parameters.commit}}"),
 				env("APP_PATH", "{{workflow.parameters.path}}"),
 				env("DOCKERFILE", "{{workflow.parameters.dockerfile}}"),
+				env("HOME_PAGE", "{{workflow.parameters.home-page}}"),
+				env("WEBSITE_IMAGE", websiteImage),
 				env("PUSH", "{{workflow.parameters.push-registry}}"),
 				env("PULL", "{{workflow.parameters.pull-registry}}"),
 				env("REPO_NAME", "{{workflow.parameters.image-repo}}"),
@@ -210,6 +249,7 @@ func clusterWorkflow() kubernetes.Object {
 				param("commit", "${parameters.repository.commit}"),
 				param("path", "${parameters.repository.path}"),
 				param("dockerfile", "${parameters.dockerfile}"),
+				param("home-page", "${parameters.homePage}"),
 				param("git-secret", "${metadata.workflowRunName}"+GitSecretSuffix),
 				param("push-registry", "${parameters.image.pushRegistry}"),
 				param("pull-registry", "${parameters.image.pullRegistry}"),

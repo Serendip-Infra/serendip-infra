@@ -413,8 +413,13 @@ React app opened as a blank page: RP-342)
     - **A changed repository** clears the branch, folder and Dockerfile, which were the other
       one's. It says what it cleared, and *Put it back* undoes it.
     - **No Dockerfile anywhere** is said plainly.
-58. **Proposed, not approved: plain sites without a Dockerfile** (plan decision 30).
-    Nothing of it is built.
+58. **A plain website needs no Dockerfile** (approved by the user, 2026-12-27; plan decision 30).
+    - **A third choice** where an app is made and in its Configuration: *A plain website in
+      Git*, with its folder and its home page (`index.html` unless named).
+    - **Its files are served as they are.** Hidden files and links are left out, and the form
+      says that everything else in the folder can be opened.
+    - **A failed build without a Dockerfile offers it,** with the web pages it found.
+    - **Not built:** Node, Python and others without a Dockerfile. After GA (the user agreed).
 
 ## A constitution question to settle
 

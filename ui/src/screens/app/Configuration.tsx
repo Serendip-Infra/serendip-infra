@@ -74,7 +74,7 @@ function Settings({ comp: c }: { comp: Component }) {
                 ["Built from", <Mono>{src.repository}</Mono>],
                 ["Branch", <Mono>{src.branch || "main"}</Mono>],
                 ["Path", <Mono>{src.path || "."}</Mono>],
-                ["Dockerfile", <Mono>{src.dockerfile || "Dockerfile"}</Mono>],
+                src.homePage ? ["Plain website, opening with", <Mono>{src.homePage}</Mono>] : ["Dockerfile", <Mono>{src.dockerfile || "Dockerfile"}</Mono>],
                 ["Credential", src.credentialSecret ? <>Secret <Mono>{src.credentialSecret}</Mono></> : "None (a public repository)"],
                 ["Builds each new commit", src.autoBuild ? "Yes" : "No"],
                 ["Newest image", c.status.image ? <Mono>{c.status.image}</Mono> : "None yet: no build has succeeded"],

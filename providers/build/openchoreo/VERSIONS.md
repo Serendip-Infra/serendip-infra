@@ -13,6 +13,7 @@ names files T005 and T006 create.
 | Registry | `registry:2.8.3` (distribution), `hostNetwork`, port 5000 | `registry.go` |
 | Checkout step | `alpine/git:v2.52.0` | `workflow.go` |
 | Build-and-push step | `ghcr.io/openchoreo/podman-runner:v1.2` | `workflow.go` |
+| Plain websites' base image | `docker.io/nginxinc/nginx-unprivileged:1.29-alpine` (nginx 1.29.8 on 2026-12-27), user 101, port 8080 | `workflow.go` |
 | OpenChoreo API group/version | `openchoreo.dev/v1alpha1` (`ClusterWorkflowPlane`, `ClusterWorkflow`, `WorkflowRun`) | `installer.go`, `builds.go` |
 | Argo API group/version | `argoproj.io/v1alpha1` (`Workflow`, read for run phase, steps and outputs) | `builds.go` |
 | Verification cluster | `kindest/node:v1.34.0`, containerd 2.1.3 | n/a |
