@@ -52,7 +52,7 @@ export function ProductionBox({ checked, onChange, disabled }: { checked: boolea
 }
 
 /** An environment no other promotes to. */
-export const direct = "Nowhere, deploy to it directly";
+const direct = "Nowhere, deploy to it directly";
 
 /**
  * AddEnvironment creates an Environment and, when it gets versions from

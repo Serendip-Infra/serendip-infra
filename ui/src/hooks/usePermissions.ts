@@ -12,6 +12,16 @@ export interface Access {
   failed?: boolean;
 }
 
+/** The same at several scopes at once, by ID: for a menu whose entries each need their own. */
+export function usePermissionsAt(scopes: Scope[]): (id: string) => Access["can"] {
+  const params = scopes.map(scopeParam);
+  const perms = usePoll((s) => Promise.all(params.map((p) => apiFetch<PermissionsView>("GET", `/v1/authorization/permissions?scope=${encodeURIComponent(p)}`, undefined, s))), 60_000, `perms-at-${params.join()}`);
+  return (id) => (action, data = false) => {
+    const list = perms.data?.[scopes.findIndex((x) => x.id === id)]?.permissions;
+    return Array.isArray(list) ? allows(list, action, data) : undefined;
+  };
+}
+
 export function usePermissions(scope: Scope): Access {
   const param = scopeParam(scope);
   const perms = usePoll(

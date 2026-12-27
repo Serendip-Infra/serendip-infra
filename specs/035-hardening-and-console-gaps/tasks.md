@@ -680,6 +680,40 @@ Added 2026-12-27, before T019 (spec item 52; plan decision 24).
   reason that could be false, and this spec promised an untick in *New project*.
 - **Environments made before this aren't marked,** also ones called production.
 
+### T044: The order, dragged
+
+Added 2026-12-27, before T019 (spec item 53; plan decision 25).
+
+- **Do:** the environments as a list dragged into order, in Settings and in a dialog from an
+  app's page; one Promote button with a menu.
+- **Files:** `ui/src/components/OrderList.tsx`, `ui/src/lib/promotion.ts`,
+  `ui/src/screens/project/Order.tsx`, `ui/src/screens/app/Releases.tsx`.
+- **Verify:** all console tests; on the dev server, a real mouse drag takes an app that runs
+  only in `test` to production.
+
+**Built** (2026-12-27):
+- **On the dev server,** a throwaway app that ran only in `test`: *Change the order* on its
+  production page, `test` dragged above `production` (its field changed to `test` while
+  held), saved, promoted, and running in production 15 s later. Settings showed the order.
+- **Every move of four orders** (a row, a fork, a fork after the first, a join) gives one
+  the server accepts: a test tries them all.
+- **With no order yet,** *In an order* suggests one, production last.
+- *Nowhere, deploy to it directly* is gone from the list: the first stop says "New versions
+  start here".
+
+### T045: The Logs page
+
+Added 2026-12-27, before T019 (spec item 54; plan decision 26).
+
+- **Do:** the accepted mockup on real data: one list with lines, builds, deploys and stops;
+  live; text, level, source and time; bars that narrow it; a line's own link; the lines
+  around it; *Why did it fail?*, answered by Serendip first and by AI on request.
+- **Files:** `ui/src/screens/app/Logs.tsx`, `ui/src/lib/logs.ts`,
+  `ui/src/components/LogView.tsx`.
+- **Verify:** all console tests; on the dev server, a throwaway app that logs, then fails:
+  its lines, its failure and the answer are found, a copied link opens the same line, and
+  the page stays quick with 2,000 lines, in light and dark and on a phone.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records

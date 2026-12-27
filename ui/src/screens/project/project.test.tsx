@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetShared } from "../../api/shared";
 import { App } from "../../App";
-import { orderProblem, pathsOf } from "../../lib/promotion";
+import { inARow, moveTo, orderProblem, pathsOf, rowsOf, takeFrom, type Order } from "../../lib/promotion";
 
 const at = "2026-12-26T09:00:00Z";
 const meta = (id: string, name: string, owner?: [string, string]) => ({ id, name, ownerRefs: owner ? [{ kind: owner[0], id: owner[1] }] : [], resourceVersion: 3, createdAt: at, updatedAt: at });
@@ -248,28 +248,67 @@ describe("a Project's settings", () => {
     expect(within(form).queryByRole("button", { name: "Add environment" })).toBeNull();
   });
 
-  it("changes the order, refusing one that can't work before sending it", async () => {
+  const froms = () => within(screen.getByRole("list", { name: "Environments" })).getAllByRole("listitem").map((r) => [within(r).queryByRole("combobox"), r] as const).map(([f, r]) => (f ? `${(f as HTMLSelectElement).selectedOptions[0]!.textContent}` : r.textContent!.includes("start here") ? "start" : "none"));
+  const names = () => screen.getAllByRole("button", { name: /^Move / }).map((b) => b.getAttribute("aria-label")!.slice(5));
+
+  it("changes the order with the arrow keys, and each field follows", async () => {
     answer = (_url, method) => (method === "PUT" ? json(200, {}) : undefined);
     open("/projects/p1/settings");
-    const from = (name: string) => screen.getByLabelText(`Promote to ${name} from`);
     await screen.findByRole("form", { name: "Promotion order" });
+    const grip = await screen.findByRole("button", { name: "Move production" });
     expect(screen.queryByRole("button", { name: "Save order" })).toBeNull(); // nothing to save yet
-
-    fireEvent.change(from("development"), { target: { value: "prod" } });
-    expect(screen.getByRole("alert").textContent).toBe("Every environment comes after another. One has to be first.");
-    expect((screen.getByRole("button", { name: "Save order" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-
-    fireEvent.change(from("production"), { target: { value: "dev" } });
+    expect([names(), froms()]).toEqual([["development", "staging", "production"], ["start", "development", "staging"]]);
+    fireEvent.keyDown(grip, { key: "ArrowUp" });
+    expect([names(), froms()]).toEqual([["development", "production", "staging"], ["start", "development", "production"]]);
+    expect(screen.getByText("production: 2 of 3. Versions come from development.")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move production" }));
     fireEvent.click(screen.getByRole("button", { name: "Save order" }));
-    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
-    expect(calls.find((c) => c.method === "PUT")!.body).toMatchObject({ spec: { pipeline: { paths: [{ from: "dev", to: ["stg", "prod"] }] } } });
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ spec: { pipeline: { paths: [{ from: "dev", to: ["prod"] }, { from: "prod", to: ["stg"] }] } } }));
+  });
+
+  it("changes the order by dragging, live, and Escape puts it back", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ height: 60 } as DOMRect);
+    open("/projects/p1/settings");
+    const grip = await screen.findByRole("button", { name: "Move development" });
+    fireEvent.pointerDown(grip, { button: 0, clientY: 100 });
+    fireEvent.pointerMove(window, { clientY: 125 });
+    expect(froms()).toEqual(["start", "development", "staging"]); // not past the next one's middle
+    fireEvent.pointerMove(window, { clientY: 140 });
+    expect(froms()).toEqual(["staging", "start", "development"]); // the rows only look moved until it's dropped
+    fireEvent.pointerUp(window);
+    expect([names(), froms()]).toEqual([["staging", "development", "production"], ["start", "staging", "development"]]);
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Move production" }), { button: 0, clientY: 200 });
+    fireEvent.pointerMove(window, { clientY: 0 });
+    expect(froms()).toEqual(["production", "staging", "start"]);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(names()).toEqual(["staging", "development", "production"]);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(names()).toEqual(["development", "staging", "production"]);
+    expect(screen.queryByRole("button", { name: "Save order" })).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("lets one environment lead to several, by choosing where it takes from", async () => {
+    answer = (_url, method) => (method === "PUT" ? json(200, {}) : undefined);
+    open("/projects/p1/settings");
+    fireEvent.change(await screen.findByLabelText("Promote to production from"), { target: { value: "dev" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save order" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({ spec: { pipeline: { paths: [{ from: "dev", to: ["stg", "prod"] }] } } }));
+  });
+
+  it("only shows the order to someone who may not change it", async () => {
+    onlyRead();
+    open("/projects/p1/settings");
+    expect(await screen.findByText("from staging")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: /^Promote to/ })).toBeNull();
   });
 
   it("says when an environment is outside the order", async () => {
     docs["/v1/projects/p1"] = { metadata: meta("p1", "shop"), spec: { pipeline: { paths: [{ from: "dev", to: ["stg"] }] } }, status: {} };
     open("/projects/p1/settings");
-    expect(await screen.findAllByText("Choose one: until then, nothing can run here.")).toHaveLength(1);
+    expect((await screen.findByLabelText("Promote to production from") as HTMLSelectElement).selectedOptions[0]!.textContent).toBe("Choose one");
   });
 
   it("deletes an environment, saying what goes and where versions go then", async () => {
@@ -339,7 +378,7 @@ describe("a Project's settings", () => {
   it("can let versions move between any environments, and go back to an order", async () => {
     answer = (_url, method) => (method === "PUT" ? json(200, {}) : undefined);
     open("/projects/p1/settings");
-    fireEvent.change(await screen.findByLabelText("Versions move"), { target: { value: "free" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Between any environments" }));
     expect(screen.queryByLabelText("Promote to staging from")).toBeNull();
     expect(screen.getByText("Every environment also takes new versions directly, production too.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save order" }));
@@ -348,20 +387,14 @@ describe("a Project's settings", () => {
     forgetShared();
 
     docs["/v1/projects/p1"] = { metadata: meta("p1", "shop"), spec: {}, status: {} };
+    docs["/v1/environments?ownerId=p1"] = (docs["/v1/environments?ownerId=p1"] as any[]).map((e) => (e.metadata.id === "prod" ? { ...e, spec: { production: true } } : e));
     open("/projects/p1/settings");
-    fireEvent.change(await screen.findByLabelText("Versions move"), { target: { value: "order" } });
-    expect(screen.getByRole("alert").textContent).toBe("Choose what at least one environment promotes from.");
+    await screen.findByText(/Every environment also takes new versions directly/);
+    fireEvent.click(await screen.findByRole("button", { name: "In an order" }));
+    expect(names()).toEqual(["development", "staging", "production"]); // production last
+    expect(froms()).toEqual(["start", "development", "staging"]);
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect((screen.getByLabelText("Versions move") as HTMLSelectElement).value).toBe("free");
-  });
-
-  it("shows how versions move, as the order is changed", async () => {
-    docs["/v1/projects/p1"] = { metadata: meta("p1", "shop"), spec: { pipeline: { paths: [{ from: "dev", to: ["prod", "stg"] }] } }, status: {} };
-    open("/projects/p1/settings");
-    const routes = async () => within(await screen.findByRole("list", { name: "How versions move" })).getAllByRole("listitem").map((x) => x.textContent);
-    expect((await routes()).sort()).toEqual(["development → production", "development → staging"]);
-    fireEvent.change(screen.getByLabelText("Promote to production from"), { target: { value: "stg" } });
-    expect(await routes()).toEqual(["development → staging → production"]);
+    expect(screen.getByRole("button", { name: "Between any environments" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("deletes the environment you're in from More, not the project", async () => {
@@ -394,6 +427,37 @@ describe("a promotion order", () => {
     expect(pathsOf({ b: ["a"], c: ["a"] }, undefined)).toEqual([{ from: "a", to: ["b", "c"] }]);
     expect(pathsOf({ b: ["a"] }, [{ from: "a", to: ["b", "hidden"] }])).toEqual([{ from: "a", to: ["hidden", "b"] }]);
     expect(pathsOf({ a: [], b: [] }, [{ from: "a", to: ["b"] }])).toEqual([]);
+  });
+  const chain = { a: [], b: ["a"], c: ["b"] };
+  const fork = { a: [], b: ["a"], c: ["a"] };
+  it.each([
+    ["the last one up", chain, "c", 1, { a: [], b: ["c"], c: ["a"] }],
+    ["the last one to the top", chain, "c", 0, { a: ["c"], b: ["a"], c: [] }],
+    ["the first one to the end", chain, "a", 2, { a: ["c"], b: [], c: ["b"] }],
+    ["the middle one down", chain, "b", 2, { a: [], b: ["c"], c: ["a"] }],
+    ["one of two between", fork, "c", 1, { a: [], b: ["c"], c: ["a"] }],
+    ["the first of a fork to the end", fork, "a", 2, { a: ["c"], b: [], c: ["b"] }],
+  ])("moves %s", (_what, from, id, to, want) => {
+    const got = moveTo(from, ["a", "b", "c"], id, to);
+    expect(got.order).toEqual(want);
+    expect(got.rows.indexOf(id)).toBe(to);
+    expect(orderProblem(got.order, name)).toBeUndefined();
+  });
+  it("stays an order that works, wherever anything is moved or taken from", () => {
+    const ids = ["a", "b", "c", "d"];
+    const starts: Order[] = [inARow(ids), { a: [], b: ["a"], c: ["a"], d: ["a"] }, { a: [], b: ["a"], c: ["b"], d: ["b"] }, { a: [], b: ["a"], c: ["a"], d: ["b", "c"] }];
+    for (const order of starts)
+      for (const id of ids) {
+        const rows = rowsOf(order, ids);
+        for (let i = 0; i < 4; i++) expect(orderProblem(moveTo(order, rows, id, i).order, name)).toBeUndefined();
+        for (const from of ids.filter((x) => x !== id)) {
+          const got = takeFrom(order, rows, id, from);
+          expect(got.order[id]).toEqual([from]);
+          // The first one can lose its place, but nothing is left without a way to it.
+          expect(orderProblem(got.order, name)).toBeUndefined();
+          expect([...got.rows].sort()).toEqual(ids);
+        }
+      }
   });
   it("has one start, and reaches every environment in it", () => {
     expect(orderProblem({ a: [], b: ["a"], c: ["a"] }, name)).toBeUndefined();

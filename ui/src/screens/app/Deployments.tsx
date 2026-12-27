@@ -25,7 +25,8 @@ import { SecretEnvDelivery } from "../SecretEnv";
 import { IdentityState, SecretFilesDelivery } from "../SecretFiles";
 import { VolumeSummary } from "../VolumeFields";
 import { appPath, environmentOf, inEnv, useDeployData, useOverview } from "./data";
-import { ChooseSource, noEarlier, notLinked, PromoteButton, useReleaseActions } from "./Releases";
+import { useOrderChange } from "../project/Order";
+import { noEarlier, notLinked, PromoteTo, useReleaseActions } from "./Releases";
 
 type Row = [string, ReactNode];
 const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
@@ -42,6 +43,7 @@ export function AppDeployments({ project, app, comp }: { project: string; app: A
   const volumes = usePoll((s) => apiList<Volume>("/v1/volumes", s), 10_000, "deploy-volumes");
   const refresh = () => (data.refresh(), overview.refresh());
   const act = useReleaseActions({ project, comp, overview: overview.data, refresh });
+  const order = useOrderChange(project, refresh);
   const header = <PageHeader title="Deployments" />;
 
   if (!data.data)
@@ -86,6 +88,7 @@ export function AppDeployments({ project, app, comp }: { project: string; app: A
           runs={(e) => deployments.find((x) => environmentOf(x) === e)?.status.release}
           volumes={(volumes.data ?? []).filter((v) => v.spec.component === comp.metadata.id && v.spec.environment === id)}
           act={act}
+          order={order}
         />
       ),
     };
@@ -94,6 +97,7 @@ export function AppDeployments({ project, app, comp }: { project: string; app: A
     <>
       {header}
       {act.dialog}
+      {order.dialog}
       <EnvironmentPipeline label={`Pipeline of ${p.metadata.name}`} stages={stages} />
       <ApiEquivalent request={{ method: "GET", path: "/v1/deployments" }} />
     </>
@@ -129,7 +133,9 @@ function Stage({
   runs,
   volumes,
   act,
+  order,
 }: {
+  order: ReturnType<typeof useOrderChange>;
   app: Application;
   comp: Component;
   env: Environment;
@@ -166,7 +172,13 @@ function Stage({
         {!acceptsNewRelease(pipeline, id) && sources.length === 0 ? (
           <>
             <p className="field-hint">{notLinked(env.metadata.name)}</p>
-            <ChooseSource project={project.metadata.id} />
+            {order.allowed && (
+              <div className="form-actions">
+                <button type="button" className="button" onClick={() => order.ask(notLinked(env.metadata.name))}>
+                  Change the order
+                </button>
+              </div>
+            )}
           </>
         ) : !acceptsNewRelease(pipeline, id) ? (
           <p className="field-hint">Nothing runs here yet. Promote a version from {sources.join(" or ")}.</p>
@@ -256,11 +268,18 @@ function Stage({
       {bad.length > 0 && <KeyValueList items={bad} />}
       <div className="form-actions">
         <Actions
-          main={mayPromoteTo(pipeline, id, envs.map((e) => e.metadata.id)).map((t) => {
-            const to = envs.find((e) => e.metadata.id === t);
-            // What already runs there has nowhere to go.
-            return to && (!cell.release || runs(t) !== cell.release) && <PromoteButton key={t} to={{ id: t, name: to.metadata.name }} d={cell} main={false} onClick={() => act.open({ kind: "promote", from: cell, fromEnv: here, to: { id: t, name: to.metadata.name } })} />;
-          })}
+          main={
+            <PromoteTo
+              // What already runs there has nowhere to go.
+              targets={mayPromoteTo(pipeline, id, envs.map((e) => e.metadata.id)).flatMap((t) => {
+                const to = envs.find((e) => e.metadata.id === t);
+                return to && (!cell.release || runs(t) !== cell.release) ? [{ id: t, name: to.metadata.name, production: to.spec.production }] : [];
+              })}
+              d={cell}
+              main={false}
+              onPick={(to) => act.open({ kind: "promote", from: cell, fromEnv: here, to })}
+            />
+          }
           more={more}
         />
       </div>

@@ -5,12 +5,13 @@ import { ActionConfirm } from "../../components/ActionConfirm";
 import { DeleteConfirm } from "../../components/Delete";
 import { SelectField } from "../../components/Field";
 import { Guarded } from "../../components/Guarded";
+import { More } from "../../components/Menu";
 import { RequestError } from "../../components/RequestError";
 import { say } from "../../components/Small";
-import { usePermissions } from "../../hooks/usePermissions";
+import { usePermissions, usePermissionsAt } from "../../hooks/usePermissions";
 import { cellState } from "../../lib/attention";
 import { action } from "../../lib/permissions";
-import { Link, navigate } from "../../lib/router";
+import { navigate } from "../../lib/router";
 import { goBackTo, runningRef, versionWords } from "../../lib/rollout";
 import { putSpec } from "../../lib/specWrite";
 
@@ -18,6 +19,7 @@ const enc = encodeURIComponent;
 export interface Named {
   id: string;
   name: string;
+  production?: boolean | undefined;
 }
 
 type Open =
@@ -208,12 +210,17 @@ export function PromoteButton({ to, d, main = true, onClick }: { to: Named; d: O
 export const noEarlier = "No earlier version has run here.";
 
 /** For an environment that no other promotes to, in a project with an order. */
-export const notLinked = (env: string) => `Nothing can run here until you choose which environment ${env} promotes from.`;
+export const notLinked = (env: string) => `Nothing can run here until ${env} is in the project's order.`;
 
-export function ChooseSource({ project, label = "Choose in settings" }: { project: string; label?: string }) {
-  return (
-    <Link className="button" to={`/projects/${encodeURIComponent(project)}/settings`}>
-      {label}
-    </Link>
-  );
+/** One Promote button however many places it can go: with several, it asks which. */
+export function PromoteTo({ targets, d, main = true, onPick }: { targets: Named[]; d: OverviewDeployment; main?: boolean; onPick: (to: Named) => void }) {
+  const may = usePermissionsAt(targets.map((t) => ({ kind: "Environment", id: t.id })));
+  if (targets.length === 0) return null;
+  if (targets.length === 1) return <PromoteButton to={targets[0]!} d={d} main={main} onClick={() => onPick(targets[0]!)} />;
+  const waiting = d.release !== undefined && cellState(d).kind === "ok" ? undefined : "It has to be running first.";
+  const reason = (id: string) => {
+    const allowed = may(id)(action("Deployment", "write"));
+    return allowed ? waiting : allowed === undefined ? "Checking your access…" : "Your roles don't allow deploying there.";
+  };
+  return <More text="Promote to" main={main} items={targets.map((t) => ({ label: t.name, production: t.production, onSelect: () => onPick(t), reason: reason(t.id) }))} />;
 }

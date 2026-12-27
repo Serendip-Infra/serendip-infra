@@ -28,8 +28,9 @@ import { buildFailed, componentStages, firstRunStages } from "../../lib/stages";
 import { formatAge } from "../../lib/time";
 import { UpdatedLine } from "../common";
 import { useAddEnvironment } from "../project/AddEnvironment";
+import { useOrderChange } from "../project/Order";
 import { appPath, inEnv, useOverview, useProject } from "./data";
-import { ChooseSource, noEarlier, notLinked, PromoteButton, useReleaseActions, type Named } from "./Releases";
+import { noEarlier, notLinked, PromoteButton, PromoteTo, useReleaseActions, type Named } from "./Releases";
 
 /** An address as people say it: no scheme, and no lone slash. */
 const addressText = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -62,6 +63,8 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   const cell = here && cells.find((d) => d.environment === here.id);
   const page = (section: string) => appPath(project, app.metadata.id, id, section);
 
+  const ordered = (pipeline?.paths ?? []).length > 0;
+  const order = useOrderChange(project, overview.refresh);
   const targets = (here ? mayPromoteTo(pipeline, here.id, o!.environments.map((e) => e.id)) : []).flatMap((t) => o!.environments.find((e) => e.id === t) ?? []);
   const has = (env: Named) => {
     const there = cells.find((d) => d.environment === env.id);
@@ -74,6 +77,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
     ...(cell && here
       ? [
           ...targets.filter(has).map((t) => ({ label: `Promote to ${t.name}`, reason: "It already runs this version." })),
+          ...(ordered && elsewhere.length > 0 && order.allowed ? [{ label: "Change the order", onSelect: () => order.ask(`Now only ${elsewhere.map(({ to, from }) => `${from.map((e) => e.name).join(" or ")} promotes to ${to.name}`).join(", and ")}.`) }] : []),
           ...elsewhere.map(({ to, from }) => ({ label: `Promote to ${to.name}`, reason: `The project's order lets only ${from.map((e) => e.name).join(" or ")} promote there.` })),
           {
             label: "Roll back",
@@ -89,12 +93,9 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   ];
   const state = cell && cellState(cell);
   const failing = state?.kind === "error" || state?.kind === "warn";
-  // One environment may lead to several: offer each that doesn't run this version yet.
-  // Without an order none of them is the next step, so none stands out.
-  const ordered = (pipeline?.paths ?? []).length > 0;
+  // One environment may lead to several: each that doesn't run this version yet.
+  // Without an order none of them is the next step, so the button doesn't stand out.
   const pending = targets.filter((t) => !has(t));
-  const next = ordered ? pending[0] : undefined;
-  const others = ordered ? pending.slice(1) : pending;
   // Its only environment: there's nowhere to promote to until there's another.
   // Only for someone who may add one: others may just not see the rest.
   const alone = o?.environments.length === 1;
@@ -102,8 +103,8 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   const main =
     cell && here && failing && goBackTo(cell).length > 0 ? (
       <RollBackButton env={here} label={`Roll back${goBackTo(cell)[0]!.version ? ` to version ${goBackTo(cell)[0]!.version}` : ""}`} onClick={() => act.open({ kind: "rollback", d: cell, env: here })} />
-    ) : cell && here && next && state?.kind === "ok" ? (
-      <PromoteButton to={next} d={cell} onClick={() => act.open({ kind: "promote", from: cell, fromEnv: here, to: next })} />
+    ) : cell && here && pending.length > 0 && state?.kind === "ok" ? (
+      <PromoteTo targets={pending} d={cell} main={ordered} onPick={(to) => act.open({ kind: "promote", from: cell, fromEnv: here, to })} />
     ) : cell && here && alone && state?.kind === "ok" && add.allowed ? (
       <button type="button" className="button button--primary" onClick={() => add.ask(`${here.name} is this project's only environment. Add another to promote ${name} to it.`)}>
         Promote
@@ -120,12 +121,9 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
             main={main}
             others={
               cell && (
-                <>
-                  {here && state?.kind === "ok" && others.map((t) => <PromoteButton key={t.id} to={t} d={cell} main={false} onClick={() => act.open({ kind: "promote", from: cell, fromEnv: here, to: t })} />)}
-                  <Link className="button" to={page("logs")}>
-                    Logs
-                  </Link>
-                </>
+                <Link className="button" to={page("logs")}>
+                  Logs
+                </Link>
               )
             }
             more={more}
@@ -144,6 +142,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
       />
       {act.dialog}
       {add.dialog}
+      {order.dialog}
       {deleting && (
         <DeleteConfirm
           target={{ kind: "Component", id, name }}
@@ -166,7 +165,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
         )
       ) : (
         <>
-          {cell && here ? <InEnvironment key={cell.id} project={project} d={cell} comp={comp} page={page} now={now} /> : (here || cells.length === 0) && <NotHere o={o} cells={cells} env={here} pipeline={pipeline} open={act.open} name={name} />}
+          {cell && here ? <InEnvironment key={cell.id} project={project} d={cell} comp={comp} page={page} now={now} /> : (here || cells.length === 0) && <NotHere o={o} cells={cells} env={here} pipeline={pipeline} open={act.open} name={name} order={order} />}
           {cells.length > 0 && <Elsewhere o={o} cells={cells} except={here?.id} page={page("")} now={now} />}
           <OpenIncidents comp={comp} project={project} now={now} />
         </>
@@ -370,7 +369,7 @@ function ProblemBox({ d, problem, first, fix, canLogs, now, children }: { childr
 }
 
 /** Nothing of it runs here, or anywhere: how to change that. */
-function NotHere({ o, cells, env, pipeline, open, name }: { o: ProjectOverview; cells: OverviewDeployment[]; env: Named | undefined; pipeline: Parameters<typeof promotionTargets>[0]; open: ReturnType<typeof useReleaseActions>["open"]; name: string }) {
+function NotHere({ o, cells, env, pipeline, open, name, order }: { order: ReturnType<typeof useOrderChange>; o: ProjectOverview; cells: OverviewDeployment[]; env: Named | undefined; pipeline: Parameters<typeof promotionTargets>[0]; open: ReturnType<typeof useReleaseActions>["open"]; name: string }) {
   const first = o.environments.find((e) => acceptsNewRelease(pipeline, e.id));
   const target = env && acceptsNewRelease(pipeline, env.id) ? env : env ? undefined : first;
   const canWrite = usePermissions({ kind: "Environment", id: (target ?? env ?? first)?.id ?? "" }).can(action("Deployment", "write"));
@@ -397,6 +396,12 @@ function NotHere({ o, cells, env, pipeline, open, name }: { o: ProjectOverview; 
       />
     );
   const source = from && cells.find((d) => d.environment === from.id);
+  const why = from ? `${env!.name} gets versions from ${from.name}, and ${name} doesn't run there.` : notLinked(env!.name);
+  const changeOrder = order.allowed && (
+    <button type="button" className="button" onClick={() => order.ask(why)}>
+      Change the order
+    </button>
+  );
   return (
     <EmptyState
       title={`Not running in ${env!.name} yet`}
@@ -404,20 +409,20 @@ function NotHere({ o, cells, env, pipeline, open, name }: { o: ProjectOverview; 
         source && from ? (
           <PromoteButton to={env!} d={source} onClick={() => open({ kind: "promote", from: source, fromEnv: from, to: env! })} />
         ) : from ? (
-          <>
+          <div className="form-actions">
             {acceptsNewRelease(pipeline, from.id) && canFrom && (
               <button type="button" className="button button--primary" onClick={() => open({ kind: "deploy", env: from })}>
                 Deploy to {from.name}
               </button>
             )}
-            {cells.length > 0 && <ChooseSource project={o.id} label="Change the order" />}
-          </>
+            {cells.length > 0 && changeOrder}
+          </div>
         ) : (
-          <ChooseSource project={o.id} />
+          changeOrder
         )
       }
     >
-      {source ? "" : from ? `The project's order brings versions here from ${from.name}, and ${name} doesn't run there.` : notLinked(env!.name)}
+      {source ? "" : why}
     </EmptyState>
   );
 }

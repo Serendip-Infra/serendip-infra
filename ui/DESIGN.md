@@ -142,6 +142,8 @@ review; "Start empty" is never preselected there.
 | `DeleteConfirm` | A `Dialog` that asks before a delete (spec 019): what goes with it, counted by kind and named, with every ID one click away; a note when secrets' values or files are erased, the volumes that were never backed up by name, what calls or uses it; and the DELETE request. When other things or data go too, the name must be typed. The server records the delete as an Approval; the screen then opens it. |
 | `Dialog` | The browser's own modal dialog: focus stays inside, Escape closes it, and focus returns to what opened it. |
 | `Actions`, `More` | A page's action bar and its drop-down. Arrow keys, Home, End and Escape work; an action that can't be used stays listed with its reason; deleting is last and red. |
+| `OrderList` | The order versions move through the environments (spec 035): a list of stops, each dragged by the handle at its end or moved with the arrow keys on it. A stop takes versions from the one above, and its "from" field follows while it's dragged. One environment may lead to several by choosing the same "from". Escape puts it back, and nothing is sent before "Save order". |
+| `PromoteTo` | One Promote button, however many environments come next: with several, it's a menu of them. |
 | `WithPanel`, `SidePanel` | A quick look at one row beside its list, with previous, next, its full page and close (Escape). On a small screen it takes the list's place. The item is in the address (`?item=`). |
 | `Expand` | Detail that isn't needed at first, opened in place. |
 | `.chips` | A short list being put together in a form (a new Project's environments): each a pill with its own remove button, named for what it removes ("Remove development"). |

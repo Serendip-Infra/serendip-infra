@@ -9,7 +9,7 @@ import { PageHeader } from "../components/Shell";
 import { EnvironmentName, say } from "../components/Small";
 import { usePoll } from "../hooks/usePoll";
 import { projectPath } from "../lib/addresses";
-import { pathsOf, saveOrder, type Order } from "../lib/promotion";
+import { inARow, pathsOf, saveOrder } from "../lib/promotion";
 import { Link, navigate } from "../lib/router";
 import { dnsLabelError } from "./common";
 
@@ -19,7 +19,6 @@ const last = "production";
 const specOf = (env: string) => (env === last ? { production: true } : {});
 
 /** Each environment comes after the one before it. */
-const inARow = (ids: string[]): Order => Object.fromEntries(ids.map((id, i) => [id, i === 0 ? [] : [ids[i - 1]!]]));
 
 /**
  * NewProject makes a Project with the environments its apps move through

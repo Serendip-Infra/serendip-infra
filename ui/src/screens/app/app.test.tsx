@@ -150,15 +150,27 @@ describe("an app in one environment", () => {
   it("offers every environment that comes next", async () => {
     withOrder([{ from: "dev", to: ["stg", "prod"] }]);
     open(`${base}?env=dev`);
-    expect(await enabled("Promote to staging")).toBeTruthy();
-    expect(await enabled("Promote to production")).toBeTruthy();
+    fireEvent.click(await enabled("Promote to"));
+    await waitFor(() => expect(screen.getAllByRole("menuitem").map((x) => [x.textContent, x.getAttribute("aria-disabled")])).toEqual([["staging", null], ["production", null]]));
+    fireEvent.click(screen.getByRole("menuitem", { name: "production" }));
+    expect(await screen.findByRole("dialog", { name: "Promote to production" })).toBeTruthy();
+  });
+
+  it("says in the menu where someone's roles don't let them promote", async () => {
+    withOrder([{ from: "dev", to: ["stg", "prod"] }]);
+    perms = (scope) => [{ actions: scope === "Environment/prod" ? ["*/read"] : ["*"] }];
+    open(`${base}?env=dev`);
+    fireEvent.click(await enabled("Promote to"));
+    await waitFor(() => expect(screen.getAllByRole("menuitem").map((x) => x.textContent)).toEqual(["staging", "productionYour roles don't allow deploying there."]));
   });
 
   it("offers any other environment when there's no order", async () => {
     withOrder([]);
     open(`${base}?env=stg`);
-    expect(await enabled("Promote to development")).toBeTruthy();
-    expect((await enabled("Promote to production")).className).toBe("button"); // none is the next step
+    const button = await enabled("Promote to");
+    expect(button.className).toBe("button"); // none is the next step
+    fireEvent.click(button);
+    expect(screen.getAllByRole("menuitem").map((x) => x.textContent!.replace("Checking your access…", ""))).toEqual(["development", "production"]);
   });
 
   it("offers the other one when the first is up to date", async () => {
@@ -172,8 +184,9 @@ describe("an app in one environment", () => {
   it.each([`${base}?env=prod`, `${base}/deployments`])("says what to do in an environment nothing promotes to (%s)", async (path) => {
     withOrder([{ from: "dev", to: ["stg"] }]);
     open(path);
-    expect(await screen.findByText("Nothing can run here until you choose which environment production promotes from.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Choose in settings" }).getAttribute("href")).toMatch(/^\/projects\/p1\/settings(\?env=prod)?$/);
+    expect(await screen.findByText("Nothing can run here until production is in the project's order.")).toBeTruthy();
+    fireEvent.click(await enabled("Change the order"));
+    expect(await screen.findByRole("dialog", { name: "Change the order" })).toBeTruthy();
   });
 
   it("rolls back a version that works too", async () => {
@@ -237,8 +250,13 @@ describe("an app in one environment", () => {
   it("says why an app can't get somewhere from here, and how to change that", async () => {
     deployments = [deployment("dev", { release: "r31", releasedAt: at })];
     open(`${base}?env=prod`);
-    expect(await screen.findByText("The project's order brings versions here from staging, and web doesn't run there.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Change the order" }).getAttribute("href")).toContain("/projects/p1/settings");
+    expect(await screen.findByText("production gets versions from staging, and web doesn't run there.")).toBeTruthy();
+    fireEvent.click(await enabled("Change the order"));
+    const dialog = await screen.findByRole("dialog", { name: "Change the order" });
+    fireEvent.keyDown(within(dialog).getByRole("button", { name: "Move production" }), { key: "ArrowUp" });
+    fireEvent.click(await enabled("Save order", dialog));
+    await waitFor(() => expect(sent.at(-1)).toMatchObject({ method: "PUT", url: "/v1/projects/p1", body: { spec: { pipeline: { paths: [{ from: "dev", to: ["prod"] }, { from: "prod", to: ["stg"] }] } } } }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.queryByRole("button", { name: /^Deploy to/ })).toBeNull();
     cleanup();
     open(`${base}?env=dev`);

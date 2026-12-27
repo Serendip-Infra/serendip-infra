@@ -1,10 +1,14 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "../lib/router";
+import { Icon } from "./Icon";
+import { EnvironmentName } from "./Small";
 
 export interface MenuItem {
   label: string;
   onSelect?: () => void;
   to?: string;
+  /** It names an environment marked as production, which stands out here too. */
+  production?: boolean | undefined;
   /** Deletes: shown in the danger colour, and always last. */
   danger?: boolean;
   /** Why it can't be used now. It stays in the list, so the reason can be read. */
@@ -15,8 +19,8 @@ export interface MenuItem {
  * More is the drop-down for actions used less often. Deleting is always
  * last, whatever order the items come in.
  */
-export function More({ items, of }: { items: MenuItem[]; /** What it's for, when a page has several: read out, not shown. */ of?: string }) {
-  const label = of ? `More for ${of}` : "More";
+export function More({ items, of, text = "More", main = false }: { items: MenuItem[]; /** What it's for, when a page has several: read out, not shown. */ of?: string; /** What the button says, when the menu is one choice and not the rest of the actions. */ text?: string; /** It's the page's main action. */ main?: boolean }) {
+  const label = of ? `${text} for ${of}` : text;
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -53,8 +57,9 @@ export function More({ items, of }: { items: MenuItem[]; /** What it's for, when
   }
   return (
     <div className="menu" ref={root}>
-      <button type="button" className="button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={of && label} onClick={() => setOpen(!open)}>
-        More
+      <button type="button" className={main ? "button button--primary" : "button"} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={of && label} onClick={() => setOpen(!open)}>
+        {text}
+        {text !== "More" && <Icon name="down" size={16} />}
       </button>
       {open && (
         <div className="menu-list" role="menu" id={id} aria-label={label} onKeyDown={keys}>
@@ -80,7 +85,7 @@ export function More({ items, of }: { items: MenuItem[]; /** What it's for, when
                   i.onSelect?.();
                 }}
               >
-                {i.label}
+                <EnvironmentName name={i.label} production={i.production} />
                 {i.reason && <span className="menu-reason">{i.reason}</span>}
               </button>
             );

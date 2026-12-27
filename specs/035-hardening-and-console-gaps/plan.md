@@ -342,6 +342,18 @@ someone does it. The delivery page drops its "may not be production" note for a 
 one. The platform isn't told (OpenChoreo's `isProduction` stays false): what it changes
 there hasn't been looked at.
 
+**25. The order as a list** (T044): moving an environment closes the gap it left, puts it
+after the one above, and puts the one it landed on after it (`ui/src/lib/promotion.ts`), so
+every move gives an order the server accepts. It's still the same `PUT` of the Project's
+`pipeline.paths`; nothing changes in the API. No drag library (ADR 0012): pointer events
+and a transform, with the page's rows left in place until it's dropped.
+
+**26. The Logs page** (T045) uses what the API has: stored lines when the observability
+package is ready (up to 2,000 at a time, older ones on request), the live stream with a
+minute's overlap, and only the live lines without it. Builds come from the app's builds,
+deploys from the delivery records (spec 028), stops from the platform's events. One
+environment at a time: a person may hold three streams.
+
 ### Follow-ups
 
 **19.** RP-257 is **accepted for good:** the names are in the cluster only until

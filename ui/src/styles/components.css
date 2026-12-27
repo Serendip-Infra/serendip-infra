@@ -2189,3 +2189,130 @@ select.input.env-switch--production {
 .chip button:hover {
   color: var(--text);
 }
+
+/* ---- The order of environments: a list of stops, dragged by the handle ---- */
+.order {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 260px) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 60px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+}
+
+.order-row--stop {
+  padding-left: 30px;
+}
+
+/* The stop, and the way to it from the one above. */
+.order-row--stop::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+}
+
+.order-row--joined::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  bottom: calc(50% + 6px);
+  width: 2px;
+  height: calc(100% - 12px);
+  background: var(--border-strong);
+}
+
+.order-row--moving {
+  transition: transform var(--quick);
+}
+
+.order-row--moving::after {
+  visibility: hidden;
+}
+
+.order-row--held {
+  z-index: 2;
+  box-shadow: 0 6px 20px var(--shadow);
+  transition: none;
+}
+
+.order-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.order-from {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+}
+
+.order-actions {
+  display: flex;
+}
+
+.order-grip {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: grab;
+  /* A finger on it drags the row, not the page. */
+  touch-action: none;
+}
+
+.order-grip:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.order-row--held .order-grip {
+  cursor: grabbing;
+}
+
+@media (max-width: 720px) {
+  .order-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    row-gap: 0;
+    padding-block: var(--space-2);
+  }
+
+  .order-name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .order-from {
+    grid-column: 1;
+    grid-row: 2;
+    min-height: 44px;
+  }
+
+  .order-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .order-grip {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

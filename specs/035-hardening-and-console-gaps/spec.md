@@ -343,6 +343,22 @@ React app opened as a blank page: RP-342)
       that name. *Edit* changes it at any time.
     - **It only changes what's shown.** Who may deploy there is decided by roles, and
       protection (Part B) is a switch of its own.
+53. **The order is dragged** (added 2026-12-27; the user asked for it "like in Uber").
+    The environments are a list of stops: dragging one by its handle, or the arrow keys
+    on it, moves it, and it gets versions from the one above.
+    - **The "from" fields follow** while it's dragged. Choosing the same "from" twice
+      lets one environment lead to several.
+    - **Where the order is in the way,** on an app's page, *Change the order* opens the
+      same list there. Nothing is sent before *Save order*.
+    - **One Promote button:** with several places to go, it asks which.
+54. **The Logs page is the accepted mockup** (`logs-mockup.html`, accepted by the user on
+    2026-12-27): one list with the app's lines, its builds, deploys and stops in between;
+    live; found by text, level, source and time; bars over time that narrow it; a line
+    opens in place and has a link of its own; and *Why did it fail?* beside a failure.
+    - **Nothing invented:** a level is read from the line's own words, bars count only
+      lines that were read, and what isn't known is left out.
+    - **AI answers on request.** The first answer is Serendip's own, from what it knows;
+      asking AI opens an incident with an investigation (spec 029), and says so first.
 
 ### Out
 

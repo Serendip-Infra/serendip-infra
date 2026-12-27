@@ -19,16 +19,55 @@ export function pathsOf(order: Order, before: PromotionPath[] | undefined): Prom
   return [...out].filter(([, to]) => to.length > 0).map(([from, to]) => ({ from, to }));
 }
 
-/** Each way a version moves through an order, first to last: dev, test, prod. Only for an order without a problem. */
-export function routesOf(order: Order): string[][] {
-  const after = (id: string) => Object.keys(order).filter((to) => order[to]!.includes(id));
-  const walk = (id: string): string[][] => {
-    const next = after(id);
-    return next.length === 0 ? [[id]] : next.flatMap(walk).map((rest) => [id, ...rest]);
+/** Each environment after the one before it. */
+export const inARow = (ids: string[]): Order => Object.fromEntries(ids.map((id, i) => [id, i === 0 ? [] : [ids[i - 1]!]]));
+
+const after = (order: Order, id: string) => Object.keys(order).filter((to) => order[to]!.includes(id));
+
+/** The environments as a list: each below what it comes after, and those outside the order last. ids settles what the order leaves open. */
+export function rowsOf(order: Order, ids: string[]): string[] {
+  const rows: string[] = [];
+  const add = (id: string) => {
+    if (rows.includes(id)) return;
+    rows.push(id);
+    ids.filter((x) => order[x]?.includes(id)).forEach(add);
   };
-  return Object.keys(order)
-    .filter((id) => order[id]!.length === 0 && after(id).length > 0)
-    .flatMap(walk);
+  ids.filter((id) => !order[id]?.length && after(order, id).length > 0).forEach(add);
+  return [...rows, ...ids.filter((id) => !rows.includes(id))];
+}
+
+/** An order without id: what came after it now comes after what it came after. */
+function without(order: Order, rows: string[], id: string): Order {
+  const from = order[id] ?? [];
+  const next: Order = { ...order, [id]: [] };
+  const children = rows.filter((x) => x !== id && order[x]?.includes(id));
+  // The first one was taken out: the next one down is first now.
+  const first = from.length > 0 ? undefined : children.find((x) => order[x]!.length === 1);
+  for (const x of children) next[x] = x === first ? [] : [...new Set(order[x]!.flatMap((f) => (f === id ? (first ? [first] : from) : [f])))];
+  return next;
+}
+
+/**
+ * Moves id to a place in the list, as dragging it does: it comes after the
+ * one above it, and the one it's put in front of comes after it.
+ */
+export function moveTo(order: Order, rows: string[], id: string, index: number): { order: Order; rows: string[] } {
+  if (rows.indexOf(id) === index) return { order, rows };
+  const rest = rows.filter((x) => x !== id);
+  const next = without(order, rows, id);
+  const above = rest[index - 1];
+  const below = rest[index];
+  if (above !== undefined) next[id] = [above];
+  if (below !== undefined && (above === undefined ? next[below]!.length === 0 : next[below]!.includes(above))) next[below] = [...next[below]!.filter((f) => f !== above), id];
+  return { order: next, rows: [...rest.slice(0, index), id, ...rest.slice(index)] };
+}
+
+/** Makes id come after another one. When that one came after id, id is taken out of its way first. */
+export function takeFrom(order: Order, rows: string[], id: string, from: string): { order: Order; rows: string[] } {
+  const below = new Set([id]);
+  for (const x of rowsOf(order, rows)) if (order[x]?.some((f) => below.has(f))) below.add(x);
+  const next = { ...(below.has(from) ? without(order, rows, id) : order), [id]: [from] };
+  return { order: next, rows: rowsOf(next, rows) };
 }
 
 /** What's wrong with an order, or undefined. The server checks it again. */
