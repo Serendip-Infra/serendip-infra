@@ -44,6 +44,11 @@ rules: `ui/DESIGN.md`. Dependency decisions: ADR 0012.
 - An address is defined once, in `src/routes.tsx`, and built with
   `lib/addresses.ts`. One that changes gets a line in
   `lib/oldAddresses.ts`: sent messages and bookmarks keep working.
+  - Code uses addresses with IDs only. The browser shows names
+    (`/projects/shop/development/apps/web`): `lib/names.ts` translates, in
+    the router. So read the address with `useLocation` or
+    `currentLocation`, never `window.location`. A new section of a Project
+    goes in its `sections`.
 - Only polls share answers (`api/shared.ts`). Read what a form will edit
   with a plain `apiFetch`, which always asks the server.
 

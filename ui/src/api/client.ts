@@ -51,8 +51,14 @@ export function onSessionEnded(fn: SessionEndedListener): () => void {
 export async function apiFetch<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, signal?: AbortSignal, timeoutMs = TIMEOUT_MS): Promise<T> {
   const res = await request(method, path, body, signal, false, timeoutMs);
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  const answer = (await res.json()) as T;
+  if (method === "GET") read(path, answer);
+  return answer;
 }
+
+let read: (path: string, answer: unknown) => void = () => {};
+/** Says who else learns from what's read: the names in addresses (lib/names.ts). */
+export const onRead = (fn: typeof read) => void (read = fn);
 
 /**
  * GETs a document that must be an object holding `key`. Anything else

@@ -437,7 +437,7 @@ describe("a new app", () => {
     expect(main().getByText("The image says 3000.")).toBeTruthy();
     await type("Image", "org/two:1");
     expect(await main().findByText("The image lists 81, 8443.", undefined, { timeout: 3000 })).toBeTruthy();
-    expect(port()).toBe("81");
+    await waitFor(() => expect(port()).toBe("81"));
     await type("Image", "org/two:1 ");
     expect(port()).toBe("81");
     await type("Image", "org/none:1");

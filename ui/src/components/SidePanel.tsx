@@ -1,23 +1,23 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { withQuery } from "../lib/oldAddresses";
-import { Link, navigate } from "../lib/router";
+import { currentLocation, Link, navigate } from "../lib/router";
 import { Icon } from "./Icon";
 
 /** Shows id beside the list being looked at, or closes the panel. It's in the address (?item=), so it can be sent, and Back undoes it. */
 export function openItem(id: string | undefined) {
-  const q = new URLSearchParams(window.location.search);
+  const { path, query: q } = currentLocation();
   if (id) q.set("item", id);
   else q.delete("item");
-  navigate(withQuery(window.location.pathname, q));
+  navigate(withQuery(path, q));
 }
 
 /** Narrows the list by a filter kept in the address, "" for none. The panel closes: its item may not be in the list any more. */
 export function narrow(filter: string, value: string) {
-  const q = new URLSearchParams(window.location.search);
+  const { path, query: q } = currentLocation();
   if (value) q.set(filter, value);
   else q.delete(filter);
   q.delete("item");
-  navigate(withQuery(window.location.pathname, q), { replace: true });
+  navigate(withQuery(path, q), { replace: true });
 }
 
 export interface ItemRow {

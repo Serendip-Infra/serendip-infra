@@ -6,12 +6,13 @@ import type { CertificatesView } from "./api/https";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { RequestError } from "./components/RequestError";
 import { Shell } from "./components/Shell";
-import { Banner, LoadingState } from "./components/States";
+import { Banner, EmptyState, LoadingState } from "./components/States";
 import { usePoll } from "./hooks/usePoll";
-import { Link, useLocation } from "./lib/router";
+import { Link, useLocation, useNames } from "./lib/router";
 import { platformRestorePath, resumedEvent } from "./lib/platformbackup";
 import { certificateTrouble, troubleSentence } from "./lib/certificateBanner";
 import { opens, Routes } from "./routes";
+import { NotFound } from "./screens/common";
 import { SignIn } from "./screens/SignIn";
 import { lazyNamed } from "./lib/lazy";
 import type { SetupStateView } from "./api/setup";
@@ -57,6 +58,7 @@ export function App() {
   // keeping where they were.
   useEffect(() => onSessionEnded(() => setSession((s) => (s.kind === "signedIn" ? { kind: "signedOut", ended: true } : s))), []);
 
+  const names = useNames(session.kind === "signedIn");
   const returnTo = path === "/signin" ? "/" : path + (query.toString() ? `?${query}` : "");
 
   if (setup === undefined) return <LoadingState what="Serendip" />;
@@ -90,10 +92,23 @@ export function App() {
   }
 
   return (
-    <SignedIn path={path} query={query} actor={session.info.actor} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
+    // Until its names are known an address opens nothing, so the frame is the platform's.
+    <SignedIn path={names === "ready" ? path : "/projects"} query={names === "ready" ? query : new URLSearchParams()} actor={session.info.actor} onSignOut={handleSignOut} unfinished={setup?.state === "installed"}>
       <ErrorBoundary at={path}>
         <Suspense fallback={<LoadingState what="the page" />}>
-          <Routes path={path} query={query} />
+          {names === "ready" ? (
+            <Routes path={path} query={query} />
+          ) : names === "looking" ? (
+            <LoadingState what="the page" />
+          ) : names === "unknown" ? (
+            <NotFound />
+          ) : names === "several" ? (
+            <EmptyState title="More than one thing has this name" action={<Link to="/projects">All projects</Link>}>
+              Open it from its project.
+            </EmptyState>
+          ) : (
+            <RequestError error={names.error as ApiError | NetworkError} what="the page" />
+          )}
         </Suspense>
       </ErrorBoundary>
     </SignedIn>
