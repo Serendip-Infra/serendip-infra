@@ -370,6 +370,20 @@ describe("a new app", () => {
     expect(made.components[0]!.spec).toMatchObject({ image: "", source: { repository: "https://github.com/org/web.git", credentialSecret: "s1", autoBuild: true } });
   });
 
+  it("takes a link to a folder, pasted from the browser, and says what it builds", async () => {
+    shop("dev");
+    extra["/v1/readiness"] = { build: { ready: true, reason: "Ready", since: at } };
+    await open(newApp);
+    await type("Start from", "source");
+    await type("Name", "web");
+    await type("Repository", "https://github.com/org/samples/tree/main/webapp");
+    expect((main().getByLabelText("Repository") as HTMLInputElement).value).toBe("https://github.com/org/samples");
+    expect(main().getByText("Builds the folder webapp, branch main.")).toBeTruthy();
+    await press("Create and deploy");
+    await waitFor(() => expect(made.components).toHaveLength(1));
+    expect(made.components[0]!.spec.source).toEqual({ repository: "https://github.com/org/samples", branch: "main", path: "webapp" });
+  });
+
   it("opens Advanced when what's wrong is in there", async () => {
     shop("dev");
     await open(newApp);

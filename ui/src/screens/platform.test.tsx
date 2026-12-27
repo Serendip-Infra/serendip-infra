@@ -403,6 +403,19 @@ describe("builds tab", () => {
     "/v1/builds/b2/logs?tailLines=100": { lines: [{ time: at, instance: "build", line: "STEP 1/3: FROM alpine" }], truncated: false },
   });
 
+  it.each([
+    ["checkout", "The code couldn't be fetched.", true],
+    ["build-push", "The image couldn't be built. The end of the log says why.", false],
+  ])("says plainly what failed at %s, and where to fix it", async (step, says, fix) => {
+    goTo("/applications/app1/components/c1?tab=builds");
+    mockFetch(routes([{ ...running, status: { ...running.status, phase: "Failed", steps: [{ name: step, phase: "Failed", message: "main: Error (exit code 128)" }] } }]), () => owner, readyBuild);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: running.metadata.name }));
+    const panel = within(await screen.findByRole("complementary", { name: `Build ${running.metadata.name}` }));
+    expect(panel.getByText(says)).toBeTruthy();
+    expect(panel.queryByRole("link", { name: "Open configuration" }) !== null).toBe(fix);
+  });
+
   it("lists runs newest first with their state, commit and duration, and the newest's logs and events", async () => {
     goTo("/applications/app1/components/c1?tab=builds");
     mockFetch(routes([running, old]), () => owner, readyBuild);

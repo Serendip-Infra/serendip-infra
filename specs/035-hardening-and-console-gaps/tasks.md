@@ -516,6 +516,14 @@ used by Packages and Platform. Same requests as before.
   first deploy's progress line broke in two on a phone; AI settings gave its
   reason twice, in the API's words.
 
+**From the user's try:**
+- 2026-12-27: a link to a folder on GitHub, pasted as the repository, was saved
+  as it was, and the build failed with "exit code 128". The form now splits such
+  a link into repository, branch and folder and says what it builds (GitHub,
+  GitLab, Bitbucket, Gitea; a stored one opens split). A failed build says in
+  words whether the code couldn't be fetched or the image couldn't be built. The
+  API still takes such a link as it is.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records

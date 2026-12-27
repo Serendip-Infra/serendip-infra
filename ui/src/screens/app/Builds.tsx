@@ -11,7 +11,7 @@ import { RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
 import { SidePanel, WithPanel } from "../../components/SidePanel";
 import { Expand, say } from "../../components/Small";
-import { EmptyState, LoadingState } from "../../components/States";
+import { EmptyState, LoadingState, Notice } from "../../components/States";
 import { findCondition, StatusText, type StatusKind } from "../../components/Status";
 import { useOptional } from "../../hooks/useOptional";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -73,7 +73,7 @@ export function AppBuilds({ project, appId, comp, item, page }: { project: strin
     return (
       <>
         <PageHeader title={b.metadata.name} meta={<Link to={base}>All builds</Link>} />
-        <BuildDetail b={b} compId={id} canWrite={canWrite} onChanged={builds.refresh} />
+        <BuildDetail b={b} compId={id} configuration={appPath(project, appId, id, project ? "configuration" : "edit")} canWrite={canWrite} onChanged={builds.refresh} />
       </>
     );
   }
@@ -113,7 +113,7 @@ export function AppBuilds({ project, appId, comp, item, page }: { project: strin
                     <h2 className="section-title mono" translate="no">
                       {current.metadata.name}
                     </h2>
-                    <BuildDetail key={current.metadata.id} b={current} compId={id} canWrite={canWrite} onChanged={builds.refresh} />
+                    <BuildDetail key={current.metadata.id} b={current} compId={id} configuration={configuration} canWrite={canWrite} onChanged={builds.refresh} />
                   </SidePanel>
                 )
               }
@@ -236,7 +236,25 @@ function explainBuildRead(err: ApiError | NetworkError): string | undefined {
   return undefined;
 }
 
-function BuildDetail({ b, compId, canWrite, onChanged }: { b: Build; compId: string; canWrite: boolean | undefined; onChanged: () => void }) {
+/** Why a build stopped, from the step that failed. What the step itself said is in the log. */
+function WhyFailed({ step, configuration }: { step: string; configuration: string }) {
+  return (
+    <Notice tone="danger">
+      {step === "checkout" ? (
+        <>
+          <p>The code couldn't be fetched.</p>
+          <p>
+            Check the repository's address and branch, and a private one's credential. <Link to={configuration}>Open configuration</Link>
+          </p>
+        </>
+      ) : (
+        <p>The image couldn't be built. The end of the log says why.</p>
+      )}
+    </Notice>
+  );
+}
+
+function BuildDetail({ b, compId, configuration, canWrite, onChanged }: { b: Build; compId: string; configuration: string; canWrite: boolean | undefined; onChanged: () => void }) {
   const now = useNow();
   const id = b.metadata.id;
   const access = usePermissions({ kind: "Component", id: compId });
@@ -249,17 +267,19 @@ function BuildDetail({ b, compId, canWrite, onChanged }: { b: Build; compId: str
     `build-events-${id}-${started}`,
   );
   const steps = b.status.steps ?? [];
+  const failed = steps.find((s) => s.phase === "Failed");
   const eventsExplained = events.error && explainBuildRead(events.error);
 
   return (
     <>
       <section className="section" aria-label="Result">
         <PhaseText phase={b.status.phase} />
+        {failed && <WhyFailed step={failed.name} configuration={configuration} />}
         <KeyValueList
           items={[
             ["Commit", <span className="mono">{b.status.commit ?? b.spec.commit ?? "The branch's head, read when it starts"}</span>],
             ...(b.status.image ? [["Image", <span className="mono">{b.status.image}</span>] as [string, ReactNode]] : []),
-            ...(b.status.source ? [["Built from", <span className="mono">{`${b.status.source.repository} ${b.status.source.branch ?? "main"}`}</span>] as [string, ReactNode]] : []),
+            ...(b.status.source ? [["Built from", <span className="mono">{[b.status.source.repository, b.status.source.path, `branch ${b.status.source.branch || "main"}`].filter((x) => x && x !== ".").join(", ")}</span>] as [string, ReactNode]] : []),
             ["Took", buildDuration(b, now) || "Not started"],
             ...(b.spec.cancel && !done(b) ? [["Cancel", "Asked for; the build stops shortly"] as [string, ReactNode]] : []),
           ]}

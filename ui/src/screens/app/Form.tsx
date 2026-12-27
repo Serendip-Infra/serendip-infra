@@ -9,7 +9,7 @@ import { Expand, say } from "../../components/Small";
 import { LoadingState, Notice } from "../../components/States";
 import { useOptional } from "../../hooks/useOptional";
 import { usePoll } from "../../hooks/usePoll";
-import { emptySource, fromSpec, isSSH, takenBySpec, toSpec, validate, type ComponentFormState, type FormErrors, type SourceFields } from "../../lib/componentForm";
+import { emptySource, fromSpec, isSSH, splitLink, takenBySpec, toSpec, validate, type ComponentFormState, type FormErrors, type SourceFields } from "../../lib/componentForm";
 import { availability } from "../../lib/health";
 import { ownerOf } from "../../lib/pipeline";
 import { Link, navigate } from "../../lib/router";
@@ -300,6 +300,8 @@ function sameSource(c: Component | undefined, f: SourceFields): boolean {
 export function RepositoryField({ state, errors, update, unchanged = false }: Fields & { unchanged?: boolean }) {
   const opt = useOptional("build");
   const pkg = availability(opt.readiness);
+  const { branch, path } = state.source;
+  const from = [...(path.trim() ? [`the folder ${path.trim()}`] : []), ...(branch.trim() ? [`branch ${branch.trim()}`] : [])];
   return (
     <>
       {opt.loaded && pkg !== "ready" && !unchanged && (
@@ -310,10 +312,19 @@ export function RepositoryField({ state, errors, update, unchanged = false }: Fi
       <TextField
         id="src-repository"
         label="Repository"
-        hint="For example https://github.com/org/app.git."
+        hint={
+          from.length > 0
+            ? `Builds ${from.join(", ")}.`
+            : "For example https://github.com/org/app. A link to a folder in it works too."
+        }
         mono
         value={state.source.repository}
-        onChange={(e) => update({ source: { ...state.source, repository: e.target.value } })}
+        onChange={(e) => {
+          const source = { ...state.source, repository: e.target.value };
+          // A pasted link is split at once; one that's typed, on leaving the field.
+          update({ source: e.target.value.length > state.source.repository.length + 1 ? splitLink(source) : source });
+        }}
+        onBlur={() => update({ source: splitLink(state.source) })}
         {...wrong(errors.repository)}
         required
       />

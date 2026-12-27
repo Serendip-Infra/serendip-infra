@@ -53,8 +53,45 @@ export interface ComponentFormState {
 
 export type FormErrors = Partial<Record<string, string>>;
 
+// What a browser's address bar shows for a folder or a file, which isn't an
+// address Git can fetch: GitHub, GitLab (anywhere), Bitbucket, and Gitea or
+// Forgejo (Codeberg).
+const folderLinks = [
+  /^(https:\/\/github\.com\/[^/]+\/[^/]+)\/(tree|blob)\/([^/]+)(?:\/(.*))?$/,
+  /^(https:\/\/[^/]+\/.+?)\/-\/(tree|blob)\/([^/]+)(?:\/(.*))?$/,
+  /^(https:\/\/bitbucket\.org\/[^/]+\/[^/]+)\/(src)\/([^/]+)(?:\/(.*))?$/,
+  /^(https:\/\/[^/]+\/[^/]+\/[^/]+)\/(src)\/branch\/([^/]+)(?:\/(.*))?$/,
+];
+
+/**
+ * A link to a folder, or to a Dockerfile, split into the repository, the
+ * branch and the folder; anything else comes back as it was. A branch with
+ * a slash in its name can't be told from a folder, so the form shows what
+ * it understood.
+ */
+export function splitLink(f: SourceFields): SourceFields {
+  const link = f.repository.trim().replace(/[?#].*$/, "").replace(/\/+$/, "");
+  const m = folderLinks.map((r) => r.exec(link)).find(Boolean);
+  if (!m) return f;
+  const [, repository, kind, branch, rest = ""] = m;
+  let path: string;
+  try {
+    path = decodeURIComponent(rest);
+  } catch {
+    path = rest;
+  }
+  let dockerfile = "";
+  const file = path.split("/").at(-1)!;
+  if (kind === "blob" || (kind === "src" && /^Dockerfile/.test(file))) {
+    path = path.split("/").slice(0, -1).join("/");
+    if (/dockerfile/i.test(file) && file !== "Dockerfile") dockerfile = file;
+  }
+  return { ...f, repository: repository!, branch: branch!, path, dockerfile };
+}
+
 /** A source as sent: empty fields are left out, so the server's defaults apply. */
-export function toSource(f: SourceFields): ComponentSource {
+export function toSource(fields: SourceFields): ComponentSource {
+  const f = splitLink(fields);
   const src: ComponentSource = { repository: f.repository.trim() };
   const branch = f.branch.trim();
   const path = f.path.trim();
@@ -88,15 +125,16 @@ export function fromSpec(name: string, spec: ComponentSpec): ComponentFormState 
     name,
     from: spec.source ? "source" : "image",
     image: spec.image,
+    // A link stored before links were split opens split, and saving keeps that.
     source: spec.source
-      ? {
+      ? splitLink({
           repository: spec.source.repository,
           branch: spec.source.branch ?? "",
           path: spec.source.path ?? "",
           dockerfile: spec.source.dockerfile ?? "",
           credentialSecret: spec.source.credentialSecret ?? "",
           autoBuild: Boolean(spec.source.autoBuild),
-        }
+        })
       : emptySource,
     ports: (spec.ports ?? []).map((p) => ({ key: key++, name: p.name, port: String(p.port), expose: Boolean(p.expose) })),
     env: Object.entries(spec.env ?? {}).map(([n, v]) => ({ key: key++, name: n, value: v })),
@@ -157,14 +195,15 @@ export function validate(s: ComponentFormState, { creating, dependencyEnvs = [] 
   if (s.from === "image") {
     if (s.image.trim() === "") errors.image = "Enter the image to run, for example nginx:1.27.";
   } else {
-    const r = s.source.repository.trim();
+    const src = splitLink(s.source);
+    const r = src.repository.trim();
     if (r === "") errors.repository = "Enter the Git repository's URL, for example https://github.com/org/app.git.";
     else if (!repositoryOK(r)) errors.repository = "Use a plain https:// or SSH URL, with no user name or password in it. A Secret holds those.";
-    const b = s.source.branch.trim();
+    const b = src.branch.trim();
     if (b !== "" && !branchOK(b)) errors.branch = "That isn't a branch name Git allows.";
-    const p = s.source.path.trim();
+    const p = src.path.trim();
     if (p !== "" && !repoPathOK(p, true)) errors.path = "Use a relative path inside the repository, for example services/web.";
-    const d = s.source.dockerfile.trim();
+    const d = src.dockerfile.trim();
     if (d !== "" && !repoPathOK(d, false)) errors.dockerfile = "Use a relative path to a file, for example Dockerfile.";
   }
   const seen = new Set<string>();
