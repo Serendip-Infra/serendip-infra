@@ -76,6 +76,7 @@ const paths = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   open: <path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  dots: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
   grip: <path d="M5 9h14M5 15h14" />,
   down: <path d="M6 9l6 6 6-6" />,
   back: <path d="M19 12H5M11 6l-6 6 6 6" />,

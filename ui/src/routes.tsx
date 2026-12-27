@@ -31,6 +31,7 @@ const alertRules = area(() => import("./screens/Alerts"));
 const PlatformRules = alertRules.page((m) => m.PlatformRules);
 const apps = area(() => import("./screens/application/pages"));
 const ApplicationPage = apps.page((m) => m.ApplicationPage);
+const GroupSettings = apps.page((m) => m.GroupSettings);
 const ApplicationList = apps.page((m) => m.ApplicationList);
 const ProjectApplications = apps.page((m) => m.ProjectApplications);
 const appLogs = area(() => import("./screens/application/Logs"));
@@ -175,10 +176,11 @@ export const routes: Route[] = [
     show: (p, q) => <DeliveryReport project={p.p!} env={q.get("env") ?? undefined} />,
   },
   ...applicationRoutes(app),
+  { at: `${app}/settings`, area: apps, show: (p) => <GroupSettings project={p.p!} id={p.a!} /> },
   { at: `${app}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Application", id: p.a! }} initial={principalIn(q)} /> },
   { at: `${app}/secrets`, area: secrets, show: (p) => <SecretList project={p.p!} application={p.a!} /> },
   { at: `${comp}/access`, area: access, show: (p, q) => <AccessPage scope={{ kind: "Component", id: p.c! }} initial={principalIn(q)} /> },
-  ...(["deployments", "configuration", "secrets", "volumes", "logs", "metrics", "traces", "network", "alerts", "costs"] as const).map(
+  ...(["deployments", "configuration", "secrets", "volumes", "logs", "metrics", "traces", "network", "alerts", "costs", "settings"] as const).map(
     (section): Route => ({ at: `${comp}/${section}`, area: comps, show: (p, q) => <AppPage appId={p.a!} id={p.c!} section={section} env={q.get("env") ?? undefined} item={q.get("item") ?? undefined} /> }),
   ),
 

@@ -11,11 +11,11 @@ export function orderOf(p: Pipeline | undefined, envs: Environment[]): Order {
   return Object.fromEntries(envs.map((e) => [e.metadata.id, (p?.paths ?? []).filter((x) => x.to.includes(e.metadata.id)).map((x) => x.from)]));
 }
 
-/** The pipeline's paths for an order. Paths about environments not in it (that the person can't see) are kept. */
-export function pathsOf(order: Order, before: PromotionPath[] | undefined): PromotionPath[] {
+/** The pipeline's paths for an order, those after the same one as they're listed in rows. Paths about environments not in it (that the person can't see) are kept. */
+export function pathsOf(order: Order, before: PromotionPath[] | undefined, rows = Object.keys(order)): PromotionPath[] {
   const out = new Map<string, string[]>();
   for (const p of before ?? []) out.set(p.from, p.to.filter((to) => !(to in order)));
-  for (const [to, froms] of Object.entries(order)) for (const from of froms) out.set(from, [...(out.get(from) ?? []), to]);
+  for (const to of rows) for (const from of order[to] ?? []) out.set(from, [...(out.get(from) ?? []), to]);
   return [...out].filter(([, to]) => to.length > 0).map(([from, to]) => ({ from, to }));
 }
 
@@ -28,7 +28,8 @@ const after = (order: Order, id: string) => Object.keys(order).filter((to) => or
 export function rowsOf(order: Order, ids: string[]): string[] {
   const rows: string[] = [];
   const add = (id: string) => {
-    if (rows.includes(id)) return;
+    // Not before everything it comes after: the last of those comes back here.
+    if (rows.includes(id) || order[id]?.some((f) => ids.includes(f) && !rows.includes(f))) return;
     rows.push(id);
     ids.filter((x) => order[x]?.includes(id)).forEach(add);
   };

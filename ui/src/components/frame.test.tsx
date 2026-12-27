@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { menus, type MenuKind } from "../lib/menus";
+import { menus, settingsTabs, type MenuKind } from "../lib/menus";
 import { search } from "./QuickMenu";
 
 const res = (id: string, name: string, kind: string, owner?: [string, string], spec: object = {}) => ({
@@ -58,9 +58,13 @@ describe("the menus", () => {
   it("have the order the spec gives, everywhere", () => {
     const words = (k: MenuKind) => menus[k].map((g) => g.map((e) => e.label).join(", "));
     expect(words("platform")).toEqual(["Home, Projects", "Alerts, Incidents, Approvals, Activity", "Nodes, Packages, Backup, Costs, Templates", "Settings"]);
-    expect(words("project")).toEqual(["Overview, Activity, Access control", "Apps, Secrets, Volumes", "Alerts, Incidents, Delivery, Costs", "Settings"]);
-    expect(words("component")).toEqual(["Overview, Activity, Access control", "Deployments, Builds, Configuration, Secrets, Volumes", "Logs, Metrics, Traces, Network, Alerts, Costs", "Terminal, Settings"]);
-    for (const kind of ["project", "application", "component", "secret"] as const) expect(words(kind)[0]).toBe("Overview, Activity, Access control");
+    expect(words("project")).toEqual(["Overview, Activity", "Apps, Secrets, Volumes", "Alerts, Incidents, Delivery, Costs", "Settings"]);
+    expect(words("component")).toEqual(["Overview, Activity", "Deployments, Builds", "Logs, Metrics, Traces, Network, Alerts, Costs", "Terminal, Settings"]);
+    for (const kind of ["project", "application", "component"] as const) expect(words(kind)[0]).toBe("Overview, Activity");
+    // What's rarely changed is under Settings.
+    const tabs = (k: MenuKind) => settingsTabs[k]?.map((e) => e.label).join(", ");
+    expect(tabs("project")).toBe("General, Access control");
+    expect(tabs("component")).toBe("General, Configuration, Secrets, Volumes, Access control");
     for (const kind of Object.keys(menus) as MenuKind[]) expect(menus[kind].at(-1)!.at(-1)!.label).toBe("Settings");
   });
 
@@ -93,6 +97,19 @@ describe("the menus", () => {
     expect(await within(m).findByRole("link", { name: "Logs", current: "page" })).toBeTruthy();
     expect(within(m).queryByRole("link", { name: "Terminal" })).toBeNull();
     expect(await within(m).findByRole("link", { name: "shop" })).toBeTruthy(); // one step back to the Project
+  });
+
+  it("keep Settings current on each of its tabs, and nowhere else", async () => {
+    go(`${comp}/configuration`);
+    const m = await menu();
+    expect(await within(m).findByRole("link", { name: "Settings", current: "page" })).toBeTruthy();
+    const tabs = screen.getByRole("navigation", { name: "Settings" });
+    expect(within(tabs).getByRole("link", { name: "Configuration", current: "page" })).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole("link", { name: "General" }));
+    expect(here()).toBe(`${comp}/settings`);
+    expect(await screen.findByRole("heading", { name: "App settings" })).toBeTruthy();
+    fireEvent.click(within(m).getByRole("link", { name: "Logs" }));
+    await waitFor(() => expect(screen.queryByRole("navigation", { name: "Settings" })).toBeNull());
   });
 
   it("have the whole path above, each step a link", async () => {

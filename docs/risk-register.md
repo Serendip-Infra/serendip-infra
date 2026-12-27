@@ -8465,7 +8465,9 @@ The text below is the T013 record.
   its app and project were named for it. Every app's own paths would still win there.
 - **Giving a name isn't in the audit log,** as with addresses (RP-342): it follows from the
   create, which is.
-- **Revisit when:** someone needs an old app renamed. Deploying it as a new app does it.
+- **Asked for** by the user on 2026-12-27 for their own `newconsole`: making the project again
+  does it, and loses its version and build history.
+- **Revisit when:** an install with real apps needs it. Deploying them as new apps does it.
 
 ## RP-347 — Repairing an old promotion order can choose its first environment
 

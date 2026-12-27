@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetShared } from "../../api/shared";
 import { App } from "../../App";
+import type { Environment } from "../../api/types";
+import { orderEnvironments } from "../../lib/pipeline";
 import { inARow, moveTo, orderProblem, pathsOf, rowsOf, takeFrom, type Order } from "../../lib/promotion";
 
 const at = "2026-12-26T09:00:00Z";
@@ -157,12 +159,10 @@ fireEvent.click(await main().findByRole("button", { name: "Add environment" }));
     expect(await main().findByText(/The platform refused its pipeline/)).toBeTruthy();
   });
 
-  it("adds an environment from More, and the switch has it at once", async () => {
+  it("adds an environment beside the last one, and the switch has it at once", async () => {
     open("/projects/p1");
     await title("shop");
-    fireEvent.click(main().getByRole("button", { name: "More" }));
-    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Add environment" }).getAttribute("aria-disabled")).not.toBe("true"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Add environment" }));
+    fireEvent.click(await main().findByRole("button", { name: "Add environment" }));
     const form = await screen.findByRole("form", { name: "Add environment" });
     fireEvent.change(within(form).getByLabelText(/^Name/), { target: { value: "canary" } });
     const made = { metadata: meta("e4", "canary", ["Project", "p1"]), spec: {}, status: {} };
@@ -180,9 +180,14 @@ fireEvent.click(await main().findByRole("button", { name: "Add environment" }));
     onlyRead();
     open("/projects/p1");
     await title("shop");
-    fireEvent.click(await main().findByRole("button", { name: "More" }));
-    expect(main().getByRole("menuitem", { name: /Delete project/ }).textContent).toContain("Your roles here don't allow");
     expect(main().queryByRole("link", { name: "New app" })).toBeNull();
+    expect(main().queryByRole("button", { name: "Add environment" })).toBeNull();
+    cleanup();
+    open("/projects/p1/settings");
+    expect((await screen.findByRole("button", { name: "Delete project" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Your roles here don't allow deleting this project.")).toBeTruthy();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).readOnly).toBe(true);
+    expect(screen.queryByRole("button", { name: "Save name" })).toBeNull();
   });
 });
 
@@ -397,12 +402,23 @@ describe("a Project's settings", () => {
     expect(screen.getByRole("button", { name: "Between any environments" }).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("deletes the environment you're in from More, not the project", async () => {
-    open("/projects/p1?env=dev");
-    await title("shop, development");
-    fireEvent.click(main().getByRole("button", { name: "More" }));
-    expect(await screen.findByRole("menuitem", { name: "Delete development" })).toBeTruthy();
-    expect(screen.queryByRole("menuitem", { name: "Delete project" })).toBeNull();
+  it("renames the project, on what it is now, and refuses a name that's taken", async () => {
+    docs["/v1/projects"] = [...(docs["/v1/projects"] as object[]), { metadata: meta("p2", "blog"), spec: {}, status: {} }];
+    let refused = 0;
+    answer = (_url, method) => (method !== "PUT" ? undefined : refused++ === 0 ? json(409, { title: "resource version conflict", status: 409 }) : json(200, {}));
+    open("/projects/p1/settings");
+    const field = await screen.findByLabelText("Name");
+    const save = (await screen.findByRole("button", { name: "Save name" })) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: "blog" } });
+    expect(await screen.findByText("There's already a project named blog.")).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    fireEvent.change(field, { target: { value: "store" } });
+    fireEvent.click(save);
+    expect(await screen.findByText("shop is now store")).toBeTruthy();
+    const puts = calls.filter((c) => c.method === "PUT");
+    expect(puts.map((c) => c.url)).toEqual(["/v1/projects/p1", "/v1/projects/p1"]); // its status moved on once
+    expect(puts[1]!.body).toMatchObject({ metadata: { id: "p1", name: "store" }, spec: { pipeline } });
   });
 
   it("deletes only once the name is typed, when other things go too", async () => {
@@ -427,6 +443,14 @@ describe("a promotion order", () => {
     expect(pathsOf({ b: ["a"], c: ["a"] }, undefined)).toEqual([{ from: "a", to: ["b", "c"] }]);
     expect(pathsOf({ b: ["a"] }, [{ from: "a", to: ["b", "hidden"] }])).toEqual([{ from: "a", to: ["hidden", "b"] }]);
     expect(pathsOf({ a: [], b: [] }, [{ from: "a", to: ["b"] }])).toEqual([]);
+  });
+  it("is the same list everywhere, whatever order its steps are written in", () => {
+    const list = ["a", "b", "c"].map((id) => ({ metadata: meta(id, id), spec: {}, status: {} })) as unknown as Environment[];
+    // c was dragged above a, which leads to b: the board said a, b, c.
+    const paths = pathsOf({ a: ["c"], b: ["a"], c: [] }, [{ from: "a", to: ["b"] }], ["c", "a", "b"]);
+    expect(orderEnvironments({ paths }, list).map((x) => x.env.metadata.id)).toEqual(["c", "a", "b"]);
+    // Two after the same one stay as they were put.
+    expect(orderEnvironments({ paths: pathsOf({ a: [], b: ["a"], c: ["a"] }, undefined, ["a", "c", "b"]) }, list).map((x) => x.env.metadata.id)).toEqual(["a", "c", "b"]);
   });
   const chain = { a: [], b: ["a"], c: ["b"] };
   const fork = { a: [], b: ["a"], c: ["a"] };

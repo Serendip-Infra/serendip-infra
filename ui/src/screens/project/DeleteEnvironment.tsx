@@ -1,7 +1,5 @@
-import { useState } from "react";
 import type { Environment, Project } from "../../api/types";
 import { DeleteConfirm } from "../../components/Delete";
-import type { MenuItem } from "../../components/Menu";
 import { usePermissions } from "../../hooks/usePermissions";
 import { action } from "../../lib/permissions";
 import { afterDelete } from "../../lib/pipeline";
@@ -33,15 +31,6 @@ export function DeleteEnvironment({ env, project, envs, onCancel }: { env: Envir
       onCancel={onCancel}
     />
   );
-}
-
-/** Deleting the environment a page shows, from its More menu. */
-export function useEnvironmentDelete(env: Environment | undefined, project: Project | undefined, envs: Environment[]) {
-  const [asking, setAsking] = useState(false);
-  const reason = useWhyNotDelete(env, project);
-  const items: MenuItem[] = env ? [{ label: `Delete ${env.metadata.name}`, danger: true, onSelect: () => setAsking(true), reason }] : [];
-  const dialog = env && asking && <DeleteEnvironment env={env} project={project} envs={envs} onCancel={() => setAsking(false)} />;
-  return { items, dialog };
 }
 
 /** What changes for the other environments. One the person can't see is "another environment". */

@@ -114,7 +114,8 @@ review; "Start empty" is never preselected there.
 | Component | Purpose |
 |---|---|
 | `Shell` | The side menu (Overview, Projects, Applications, Secrets, Volumes, Incidents, Approvals with how many wait for a decision, Costs, Platform, Packages, Settings), skip link, signed-in person, sign-out, the top bar with the alerts bell (firing counts by severity in words, linking to the Alerts page; spec 024), and the banner slot. |
-| `Tabs` | Sections of one page as links (`?tab=`), the current one marked `aria-current="page"`, so a tab can be bookmarked and opened in a new tab. A tab with its own `to` is a sibling page instead (the settings pages: Notifications, AI). |
+| `NameForm`, `DeleteSection` | What Settings starts and ends with (spec 035 item 55): renaming in place, and deleting, in a box of its own. Delete is nowhere else for a Project, a group and an app. |
+| `Tabs` | Sections of one page as links (`?tab=`), the current one marked `aria-current="page"`, so a tab can be bookmarked and opened in a new tab. A tab with its own `to` is a sibling page instead (the settings pages: Notifications, AI). A resource's Settings tabs come from `lib/menus.ts`, drawn by the frame. With `inside` they look like `Segmented`: a choice within a page that's a tab itself. |
 | `PageHeader` | Breadcrumb, title, status, actions, and a meta line ("Updated 12 seconds ago"). |
 | `StatusText`, `ReadyStatus` | The status vocabulary above. |
 | `ReconciliationPath` | The signature element. Stages come from real Conditions only, and each stage's state is spoken to screen readers. |
@@ -143,7 +144,7 @@ review; "Start empty" is never preselected there.
 | `AvailabilityGate` | A feature that needs an optional package: the feature once ready, otherwise the section greyed out (sunken surface, muted text) with the package's state, why, and the package's name. Nothing is mocked in its place. |
 | `DeleteConfirm` | A `Dialog` that asks before a delete (spec 019): what goes with it, counted by kind and named, with every ID one click away; a note when secrets' values or files are erased, the volumes that were never backed up by name, what calls or uses it; and the DELETE request. When other things or data go too, the name must be typed. The server records the delete as an Approval; the screen then opens it. |
 | `Dialog` | The browser's own modal dialog: focus stays inside, Escape closes it, and focus returns to what opened it. |
-| `Actions`, `More` | A page's action bar and its drop-down. Arrow keys, Home, End and Escape work; an action that can't be used stays listed with its reason; deleting is last and red. |
+| `Actions`, `More` | A page's action bar and its drop-down, three dots, for what's done to the thing on the page. What's set up once is in Settings. Arrow keys, Home, End and Escape work; an action that can't be used stays listed with its reason; deleting is last and red. |
 | `OrderList` | The order versions move through the environments (spec 035): a list of stops, each dragged by the handle at its end or moved with the arrow keys on it. A stop takes versions from the one above, and its "from" field follows while it's dragged. One environment may lead to several by choosing the same "from". Escape puts it back, and nothing is sent before "Save order". |
 | `PromoteTo` | One Promote button, however many environments come next: with several, it's a menu of them. |
 | `WithPanel`, `SidePanel` | A quick look at one row beside its list, with previous, next, its full page and close (Escape). On a small screen it takes the list's place. The item is in the address (`?item=`). |

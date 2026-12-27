@@ -387,6 +387,17 @@ React app opened as a blank page: RP-342)
 - **Customizable dashboards, themes of one's own, translations.**
 - **Changing what features do.** Part F moves, trims and restyles; apart from
   part D, the environment switch and board, the first-app flow and the quick menu, it adds no feature.
+55. **Settings holds what's set up once** (added 2026-12-27; the user: "tuck in setting
+    what needs to in settings like vercel or github"). It changes items 29, 30 and 35.
+    - **Rename in place:** a Project's, a group's and an app's Settings start with the name.
+      Nothing restarts, web addresses stay, links with the old name in them stop working
+      once nobody has them open (links with IDs keep working).
+    - **Tabs in Settings:** *Access control*, and for an app also *Configuration*, *Secrets* and
+      *Volumes*. They leave the side menu; their addresses don't change.
+    - **Delete is the last thing in Settings,** apart from the rest, and nowhere else.
+    - **Three dots** instead of the word "More", for what's done to the thing on the page. A
+      Project's page has none: a "+" after the last environment adds one.
+    - **One order of environments everywhere:** the one in Settings.
 
 ## A constitution question to settle
 

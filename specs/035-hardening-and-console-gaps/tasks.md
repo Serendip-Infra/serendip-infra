@@ -729,6 +729,26 @@ Added 2026-12-27, before T019 (spec item 54; plan decision 26).
   account: tests check that nothing is sent before *Ask AI*, and what is sent after.
 - *Roll back* in the answer is the same dialog as on Deployments; it wasn't pressed live.
 
+### T046: Settings, renaming, and one order
+
+Added 2026-12-27, before T019 (spec item 55; plan decision 27).
+
+- **Do:** rename a Project, a group and an app in their Settings; Access control,
+  Configuration, Secrets and Volumes as its tabs; delete only there; three dots for "More";
+  one order of environments on every page.
+- **Files:** `core/resource/deployment.go`, `ui/src/components/Settings.tsx`,
+  `ui/src/screens/app/Settings.tsx`, `ui/src/screens/project/`, `ui/src/lib/menus.ts`,
+  `ui/src/lib/pipeline.ts`, `ui/src/lib/promotion.ts`.
+- **Verify:** all core, API and console tests; on the dev server, the board and Settings of a
+  project whose order is stored from the middle say the same, and an app and its project are
+  renamed while it runs: same pod, same release, same web address.
+
+**Built** (2026-12-27):
+- **The user's own project** showed `development production test` on its board and
+  `test development production` in Settings. Both say the second now, without a change to it.
+- **Renamed live:** a throwaway app and its project. Same pod, release and address, which
+  answered. The page's address and the path above it followed.
+
 ## Part A: Activity
 
 ### T019: Activity: what each audit row records

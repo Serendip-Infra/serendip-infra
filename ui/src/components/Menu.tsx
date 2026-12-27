@@ -16,11 +16,12 @@ export interface MenuItem {
 }
 
 /**
- * More is the drop-down for actions used less often. Deleting is always
+ * More is the drop-down for actions used less often, three dots. Deleting is always
  * last, whatever order the items come in.
  */
 export function More({ items, of, text = "More", main = false }: { items: MenuItem[]; /** What it's for, when a page has several: read out, not shown. */ of?: string; /** What the button says, when the menu is one choice and not the rest of the actions. */ text?: string; /** It's the page's main action. */ main?: boolean }) {
   const label = of ? `${text} for ${of}` : text;
+  const dots = text === "More";
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -57,9 +58,15 @@ export function More({ items, of, text = "More", main = false }: { items: MenuIt
   }
   return (
     <div className="menu" ref={root}>
-      <button type="button" className={main ? "button button--primary" : "button"} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={of && label} onClick={() => setOpen(!open)}>
-        {text}
-        {text !== "More" && <Icon name="down" size={16} />}
+      <button type="button" className={dots ? "button button--dots" : main ? "button button--primary" : "button"} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} {...(dots ? { "aria-label": label, title: "More" } : { "aria-label": of && label })} onClick={() => setOpen(!open)}>
+        {dots ? (
+          <Icon name="dots" size={18} />
+        ) : (
+          <>
+            {text}
+            <Icon name="down" size={16} />
+          </>
+        )}
       </button>
       {open && (
         <div className="menu-list" role="menu" id={id} aria-label={label} onKeyDown={keys}>

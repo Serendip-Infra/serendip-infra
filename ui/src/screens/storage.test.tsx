@@ -183,10 +183,8 @@ describe("volumes on the Component's pages", () => {
       "/v1/components?ownerId=app1": [comp, api],
       "/v1/components/c1/dependencies": { calls: [], calledBy: [{ from: "c2", to: "c1", port: 80, env: "WEB_URL" }] },
     });
-    open("/applications/app1/components/c1");
-    fireEvent.click(await screen.findByRole("button", { name: "More" }));
-    await waitFor(() => expect(screen.getByRole("menuitem", { name: /^Delete app/ }).getAttribute("aria-disabled")).toBeNull());
-    fireEvent.click(screen.getByRole("menuitem", { name: "Delete app" }));
+    open("/projects/p1/applications/app1/components/c1/settings");
+    fireEvent.click(await enabled("Delete app"));
     const panel = await screen.findByRole("dialog", { name: /^Delete [\w ]+ web\?$/ });
     expect(await within(panel).findByText("web-data")).toBeTruthy();
     // J10-1: what no backup can bring back is named. J10-2: so is what calls it.

@@ -354,6 +354,17 @@ minute's overlap, and only the live lines without it. Builds come from the app's
 deploys from the delivery records (spec 028), stops from the platform's events. One
 environment at a time: a person may hold three streams.
 
+**27. Settings and the order** (T046).
+- **The order:** `Pipeline.Environments()` listed them as the paths were written, the
+  console walked the paths in two other ways. All three now walk alike: the first, then
+  each with what it leads to after it, none before all that lead to it. What's stored
+  doesn't change. `Last` (Delivery's default) is the stage the most promotions away, as
+  a branch may now come after it.
+- **Renaming** is the `PUT` the API had, on the resource as it is at that moment. The names
+  in the cluster and in web addresses are given once (decisions 21 and 23), so nothing moves.
+- **The tabs** come from `lib/menus.ts` and the frame draws them, so each page and its
+  address stay as they are.
+
 ### Follow-ups
 
 **19.** RP-257 is **accepted for good:** the names are in the cluster only until

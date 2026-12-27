@@ -2,6 +2,7 @@ import { useState } from "react";
 import { apiFetch, apiList } from "../../api/client";
 import type { Environment, Project } from "../../api/types";
 import { Guarded } from "../../components/Guarded";
+import { DeleteSection, NameForm } from "../../components/Settings";
 import { RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
 import { LoadingState } from "../../components/States";
@@ -9,6 +10,7 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { usePoll } from "../../hooks/usePoll";
 import { action } from "../../lib/permissions";
 import { Budgets } from "../costs/Budgets";
+import { dnsLabelError } from "../common";
 import { AddEnvironment } from "./AddEnvironment";
 import { DeleteEnvironment, useWhyNotDelete } from "./DeleteEnvironment";
 import { useProjectDelete } from "./DeleteProject";
@@ -20,6 +22,7 @@ const enc = encodeURIComponent;
 export function ProjectSettings({ id }: { id: string }) {
   const project = usePoll((s) => apiFetch<Project>("GET", `/v1/projects/${enc(id)}`, undefined, s), 15_000, `settings-project-${id}`);
   const envs = usePoll((s) => apiList<Environment>(`/v1/environments?ownerId=${enc(id)}`, s), 15_000, `settings-envs-${id}`);
+  const all = usePoll((s) => apiList<Project>("/v1/projects", s), 60_000, "overview-projects");
   const access = usePermissions({ kind: "Project", id });
   const canAdd = access.can(action("Environment", "write"));
   const canOrder = access.can(action("Project", "write"));
@@ -37,7 +40,16 @@ export function ProjectSettings({ id }: { id: string }) {
   };
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader title="Project settings" />
+      <NameForm
+        key={project.data.metadata.name}
+        of={project.data}
+        path={`/v1/projects/${enc(id)}`}
+        problem={(name) => dnsLabelError(name, "name") ?? (all.data?.some((p) => p.metadata.id !== id && p.metadata.name === name) ? `There's already a project named ${name}.` : undefined)}
+        hint="Nothing restarts. Apps already running keep their web address."
+        allowed={canOrder}
+        onSaved={refresh}
+      />
       <section className="section" aria-labelledby="settings-envs">
         <div className="section-row">
           <h2 id="settings-envs" className="section-title">
@@ -59,19 +71,9 @@ export function ProjectSettings({ id }: { id: string }) {
 
       <Budgets projectId={id} />
 
-      <section className="section" aria-labelledby="settings-delete">
-        <h2 id="settings-delete" className="section-title">
-          Delete
-        </h2>
-        <p className="field-hint">Everything in the project goes with it.</p>
-        <div className="form-actions">
-          <Guarded allowed={remove.allowed} label="Delete project" reason="Your roles here don't allow deleting this project.">
-            <button type="button" className="button" onClick={remove.ask}>
-              Delete project
-            </button>
-          </Guarded>
-        </div>
-      </section>
+      <DeleteSection what="project" allowed={remove.allowed} reason="Your roles here don't allow deleting this project." onAsk={remove.ask}>
+        Everything in the project goes with it.
+      </DeleteSection>
       {remove.dialog}
       {editing && <EditEnvironment env={editing} envs={envs.data} onSaved={refresh} onClose={() => setEditing(undefined)} />}
       {deleting && <DeleteEnvironment env={deleting} project={project.data} envs={envs.data} onCancel={() => setDeleting(undefined)} />}

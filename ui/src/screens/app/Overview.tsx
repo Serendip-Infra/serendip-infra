@@ -3,7 +3,6 @@ import { ApiError, apiFetch, apiList, isShown, NetworkError } from "../../api/cl
 import type { Application, Component, DependenciesView, Incident, LogLine, OverviewDeployment, Deployment, ProjectOverview, RuntimeObject } from "../../api/types";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { ConditionsTable, KeyValueList, SafeLink } from "../../components/Data";
-import { DeleteConfirm } from "../../components/Delete";
 import { Guarded } from "../../components/Guarded";
 import { Icon } from "../../components/Icon";
 import { Actions, type MenuItem } from "../../components/Menu";
@@ -21,7 +20,7 @@ import { incidentName, incidentsOf, isOpen } from "../../lib/incidents";
 import { useImagePorts } from "../../lib/imagePorts";
 import { action, readLogs, readRuntime } from "../../lib/permissions";
 import { acceptsNewRelease, mayPromoteTo, promotionTargets } from "../../lib/pipeline";
-import { Link, navigate } from "../../lib/router";
+import { Link } from "../../lib/router";
 import { putSpec } from "../../lib/specWrite";
 import { capital, goBackTo, problemOf, runningRef, versionWords, type Problem } from "../../lib/rollout";
 import { buildFailed, componentStages, firstRunStages } from "../../lib/stages";
@@ -31,6 +30,7 @@ import { useAddEnvironment } from "../project/AddEnvironment";
 import { useOrderChange } from "../project/Order";
 import { appPath, inEnv, useOverview, useProject } from "./data";
 import { noEarlier, notLinked, PromoteButton, PromoteTo, useReleaseActions, type Named } from "./Releases";
+import { useAppDelete } from "./Settings";
 import { Running } from "./Stream";
 
 /** An address as people say it: no scheme, and no lone slash. */
@@ -50,9 +50,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
   const overview = useOverview(project);
   const pipeline = useProject(project)?.spec.pipeline;
   const act = useReleaseActions({ project: project ?? "", comp, overview: overview.data, refresh: overview.refresh });
-  const [deleting, setDeleting] = useState(false);
-  const callers = useCallers(app.metadata.id, id);
-  const canDelete = usePermissions({ kind: "Component", id }).can(action("Component", "delete"));
+  const remove = useAppDelete(project, app, comp);
   const o = overview.data;
   // With one environment there's nothing to choose between.
   const env = chosen ?? (o?.environments.length === 1 ? o.environments[0]!.id : undefined);
@@ -90,7 +88,8 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
           { label: `Remove from ${here.name}`, danger: true, onSelect: () => act.open({ kind: "undeploy" as const, d: cell, env: here, volumes: (comp.spec.volumes?.length ?? 0) > 0 }), reason: canUndeploy === false ? "Your roles here don't allow removing it." : undefined },
         ]
       : []),
-    { label: "Delete app", danger: true, onSelect: () => setDeleting(true), reason: canDelete === true ? undefined : canDelete === false ? "Your roles here don't allow deleting this app." : "Checking your access…" },
+    // In a Project that's under its Settings.
+    ...(project ? [] : [{ label: "Delete app", danger: true, onSelect: remove.ask, reason: remove.allowed === true ? undefined : remove.allowed === false ? remove.reason : "Checking your access…" }]),
   ];
   const state = cell && cellState(cell);
   const failing = state?.kind === "error" || state?.kind === "warn";
@@ -144,16 +143,7 @@ export function AppOverview({ project, app, comp, env: chosen, updatedAt }: { pr
       {act.dialog}
       {add.dialog}
       {order.dialog}
-      {deleting && (
-        <DeleteConfirm
-          target={{ kind: "Component", id, name }}
-          cascade
-          noun="app"
-          warning={callers.length > 0 && <p>{`${callers.join(", ")} ${callers.length === 1 ? "calls" : "call"} it, and will stop getting an answer.`}</p>}
-          onDeleted={(approval) => navigate(approval ? `/approvals/${enc(approval)}` : project ? `/projects/${enc(project)}` : `/applications/${enc(app.metadata.id)}`)}
-          onCancel={() => setDeleting(false)}
-        />
-      )}
+      {remove.dialog}
       {!project ? (
         <EmptyState title="Not in a Project" action={<Link to="/projects">Go to projects</Link>}>
           This app has no environments to run in. Apps made in a Project do.
@@ -494,14 +484,6 @@ function OpenIncidents({ comp, project, now }: { comp: Component; project: strin
       <Needs items={items} now={now} atFirst={3} />
     </section>
   );
-}
-
-/** The apps that stop getting an answer once this one is gone. */
-function useCallers(appId: string, id: string): string[] {
-  const deps = usePoll((s) => apiFetch<Partial<DependenciesView>>("GET", `/v1/components/${enc(id)}/dependencies`, undefined, s), 15_000, `deps-${id}`);
-  const calledBy = [...new Set((deps.data?.calledBy ?? []).map((l) => l.from))];
-  const comps = usePoll((s) => (calledBy.length > 0 ? apiList<Component>(`/v1/components?ownerId=${enc(appId)}`, s) : Promise.resolve([])), 30_000, `deps-comps-${appId}-${calledBy.length > 0}`);
-  return calledBy.map((cid) => comps.data?.find((c) => c.metadata.id === cid)?.metadata.name ?? cid);
 }
 
 /** What it calls, and what calls it, in its Application: declared, not observed. Nothing when there's none. */

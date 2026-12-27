@@ -4,7 +4,7 @@ import type { Application, Component, Project } from "../api/types";
 import { usePermissions } from "../hooks/usePermissions";
 import { usePoll } from "../hooks/usePoll";
 import { applicationPath, componentPath, projectPath, type Place } from "../lib/addresses";
-import { entryPath, kindOf, menus, type MenuKind } from "../lib/menus";
+import { entryPath, kindOf, menus, settingsTabs, type MenuKind } from "../lib/menus";
 import { action } from "../lib/permissions";
 import { ownerOf } from "../lib/pipeline";
 import { navigate } from "../lib/router";
@@ -57,8 +57,7 @@ export function QuickMenu({ place, opens, onClose }: { place: Place | undefined;
   const here = usePermissions(place ? { kind: "Project", id: place.project } : {});
 
   const pages = (kind: MenuKind, p: Place | undefined, hint: string): Item[] =>
-    menus[kind]
-      .flat()
+    [...menus[kind].flat(), ...(settingsTabs[kind]?.slice(1) ?? [])]
       .map((e) => ({ label: e.label, hint, to: entryPath(e, p) }))
       .filter((i) => opens(i.to));
   const nameOf = (list: { metadata: { id: string; name: string } }[] | undefined, id: string) => list?.find((x) => x.metadata.id === id)?.metadata.name ?? "";

@@ -5,11 +5,12 @@ import type { AlertSummary, Application, Component, Environment, Project } from 
 import { useAfterWrites, usePoll } from "../hooks/usePoll";
 import { applicationPath, componentPath, placeOf, projectPath, thingOf, type Place, type Thing } from "../lib/addresses";
 import { bellCounts, bellLabel } from "../lib/alerts";
-import { entryPath, isCurrent, kindOf, menus, type Entry } from "../lib/menus";
+import { entryPath, isCurrent, kindOf, menus, settingsTabs, tabOf, type Entry } from "../lib/menus";
 import { Link, useLocation } from "../lib/router";
 import { EnvironmentSwitch, ProjectSwitch } from "./EnvironmentSwitch";
 import { Icon } from "./Icon";
 import { Initials, Toast } from "./Small";
+import { Tabs } from "./Tabs";
 
 const QuickMenu = lazy(() => import("./QuickMenu").then((m) => ({ default: m.QuickMenu })));
 
@@ -89,9 +90,11 @@ export function Shell({
 
   const groups = menus[thing?.kind ?? (place ? kindOf(place) : "platform")].map((g) => g.filter((e) => opens(entryPath(e, place, thing)))).filter((g) => g.length > 0);
   const current = groups.flat().find((e) => isCurrent(e, path, place, thing));
+  // The pages of Settings have each other in reach.
+  const tab = place && !thing ? tabOf(place) : undefined;
   const person = actor?.replace(/^person:/, "") ?? "";
   const firing = bellCounts(alerts).reduce((n, c) => n + c.count, 0);
-  const note = place && !thing && query.get("env") && current && !current.follows && names.envs.length > 1 ? "This page covers all environments." : "";
+  const note = place && !thing && query.get("env") && current && !(tab ?? current).follows && names.envs.length > 1 ? "This page covers all environments." : "";
   const frame = useMemo(() => ({ slot, note }), [slot, note]);
 
   return (
@@ -177,6 +180,7 @@ export function Shell({
         <main id="main" className="main" tabIndex={-1}>
           {banner}
           <div className="content">
+            {place && tab && <Tabs label="Settings" base="" current={tab.to} tabs={settingsTabs[kindOf(place)]!.map((t) => ({ id: t.to, label: t.label, to: entryPath(t, place) }))} />}
             <Frame value={frame}>{children}</Frame>
           </div>
         </main>
@@ -221,9 +225,9 @@ function useNames(p: Place | undefined, thing: Thing | undefined): Names {
   const inside = p !== undefined;
   const projects = usePoll((s) => (inside ? apiList<Project>("/v1/projects", s) : Promise.resolve([])), 60_000, `frame-projects-${inside}`);
   const envs = usePoll((s) => (p ? apiList<Environment>(`/v1/environments?ownerId=${enc(p.project)}`, s) : Promise.resolve([])), 60_000, `frame-envs-${p?.project ?? ""}`);
-  useAfterWrites(projects, envs);
   const app = usePoll((s) => (p?.application ? apiFetch<Application>("GET", `/v1/applications/${enc(p.application)}`, undefined, s) : Promise.resolve(undefined)), 60_000, `frame-app-${p?.application ?? ""}`);
   const comp = usePoll((s) => (p?.component ? apiFetch<Component>("GET", `/v1/components/${enc(p.component)}`, undefined, s) : Promise.resolve(undefined)), 60_000, `frame-comp-${p?.component ?? ""}`);
+  useAfterWrites(projects, envs, app, comp);
   // Outside a Project the page shows its own path.
   const open = p && thing ? `/v1/${thing.kind}s/${enc(thing.id)}` : "";
   const named = usePoll((s) => (open ? apiFetch<{ metadata: { name: string } }>("GET", open, undefined, s) : Promise.resolve(undefined)), 60_000, `frame-thing-${open}`);

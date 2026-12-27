@@ -15,10 +15,11 @@ import { AppDeployments } from "./Deployments";
 import { LogsPage } from "./Logs";
 import { MetricsPage, NeedsPackage, NetworkPage, TracesPage } from "./Observed";
 import { AppOverview } from "./Overview";
+import { AppSettings } from "./Settings";
 
 const enc = encodeURIComponent;
 
-export type Section = "" | "deployments" | "builds" | "configuration" | "secrets" | "volumes" | "logs" | "metrics" | "traces" | "network" | "alerts" | "costs";
+export type Section = "" | "deployments" | "builds" | "configuration" | "secrets" | "volumes" | "logs" | "metrics" | "traces" | "network" | "alerts" | "costs" | "settings";
 
 /** An app's pages: they share the app itself, and each shows one thing. */
 export function AppPage({ appId, id, section = "", env, item, page, deployment }: { appId: string; id: string; section?: Section; env?: string | undefined; item?: string | undefined; page?: string; deployment?: string }) {
@@ -50,6 +51,7 @@ export function AppPage({ appId, id, section = "", env, item, page, deployment }
     if (project && section === "deployments") return <AppDeployments project={project} app={a} comp={c} />;
     if (project && section === "secrets") return <AppSecrets comp={c} />;
     if (project && section === "volumes") return <AppVolumes comp={c} />;
+    if (project && section === "settings") return <AppSettings project={project} app={a} comp={c} onSaved={comp.refresh} />;
     if (project) {
       const at = { project, app: a, comp: c, env, item };
       if (section === "logs") return <LogsPage {...at} />;

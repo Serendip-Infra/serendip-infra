@@ -1,7 +1,6 @@
 import { apiFetch, apiList } from "../../api/client";
 import type { CostAnswer, Environment, OverviewDeployment, Project, ProjectOverview, Volume } from "../../api/types";
 import { Icon } from "../../components/Icon";
-import { Actions } from "../../components/Menu";
 import { Needs } from "../../components/Needs";
 import { RequestError } from "../../components/RequestError";
 import { PageHeader } from "../../components/Shell";
@@ -18,9 +17,6 @@ import { Link } from "../../lib/router";
 import { formatAge } from "../../lib/time";
 import { UpdatedLine } from "../common";
 import { useAddEnvironment } from "./AddEnvironment";
-import { useEnvironmentDelete } from "./DeleteEnvironment";
-import { useProjectDelete } from "./DeleteProject";
-import { useEnvironmentEdit } from "./EditEnvironment";
 
 const enc = encodeURIComponent;
 const inEnv = (path: string, env: string) => `${path}?env=${enc(env)}`;
@@ -37,14 +33,7 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
   const projects = usePoll((s) => apiList<Project>("/v1/projects", s), 60_000, "overview-projects");
   const access = usePermissions({ kind: "Project", id });
   const project = projects.data?.find((p) => p.metadata.id === id);
-  const remove = useProjectDelete(project);
   const add = useAddEnvironment(id, data.refresh);
-  const envList = usePoll((s) => (env ? apiList<Environment>(`/v1/environments?ownerId=${enc(id)}`, s) : Promise.resolve([])), 60_000, `overview-envs-${id}-${env !== undefined}`);
-  const editEnv = useEnvironmentEdit(envList.data?.find((e) => e.metadata.id === env), envList.data ?? [], () => {
-    envList.refresh();
-    data.refresh();
-  });
-  const removeEnv = useEnvironmentDelete(envList.data?.find((e) => e.metadata.id === env), project, envList.data ?? []);
 
   if (data.data === undefined) return data.error ? <RequestError error={data.error} what="project" action={<Link to="/projects">All projects</Link>} /> : <LoadingState what="the project" />;
   const o = data.data;
@@ -63,27 +52,19 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
       Add environment
     </button>
   );
-  const more = [
-    ...(project ? [{ label: "Add environment", onSelect: () => add.ask(), reason: add.allowed ? undefined : add.allowed === false ? "Your roles here don't allow adding environments." : "Checking your access…" }] : []),
-    // With one environment chosen, that's what this page can rename or delete.
-    ...(env ? [...editEnv.items, ...removeEnv.items] : remove.items),
-  ];
   return (
     <>
       <PageHeader
         title={chosen ? `${name}, ${chosen.name}` : name}
         status={unwell && <ReadyStatus conditions={project?.status.conditions} />}
-        actions={<Actions main={envs.length > 0 && o.components.length > 0 && newApp} more={more} />}
+        actions={envs.length > 0 && o.components.length > 0 && newApp}
         meta={
           <>
             {unwell && ready?.message} {data.error && <UpdatedLine at={data.updatedAt} now={now} />}
           </>
         }
       />
-      {remove.dialog}
       {add.dialog}
-      {editEnv.dialog}
-      {removeEnv.dialog}
       <Needs items={projectNeeds(o, chosen?.id)} now={now} />
       {envs.length === 0 ? (
         <EmptyState title="No environments yet" action={addEnv || undefined}>
@@ -94,13 +75,13 @@ export function ProjectOverviewPage({ id, env }: { id: string; env: string | und
       ) : chosen ? (
         <EnvironmentView o={o} env={chosen} now={now} />
       ) : (
-        <Board o={o} now={now} />
+        <Board o={o} now={now} onAdd={add.allowed ? () => add.ask() : undefined} />
       )}
     </>
   );
 }
 
-export function Board({ o, now }: { o: ProjectOverview; now: Date }) {
+export function Board({ o, now, onAdd }: { o: ProjectOverview; now: Date; /** Adds an environment. */ onAdd?: (() => void) | undefined }) {
   const at = new Map(o.deployments.map((d) => [`${d.component} ${d.environment}`, d]));
   const apps = [...o.components].sort((a, b) => a.name.localeCompare(b.name));
   return (
@@ -117,6 +98,13 @@ export function Board({ o, now }: { o: ProjectOverview; now: Date }) {
                 </Link>
               </th>
             ))}
+            {onAdd && (
+              <td className="board-add">
+                <button type="button" className="icon-button" aria-label="Add environment" title="Add environment" onClick={onAdd}>
+                  <Icon name="plus" size={18} />
+                </button>
+              </td>
+            )}
           </tr>
         </thead>
         <tbody>

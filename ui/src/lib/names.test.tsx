@@ -56,10 +56,10 @@ describe("addresses with names", () => {
     expect(await screen.findByRole("heading", { name: "Configuration" })).toBeTruthy();
     expect(await screen.findByRole("option", { name: "development", selected: true })).toBeTruthy();
     expect(bar()).toBe("/projects/shop/development/apps/web/configuration");
-    const menu = within(screen.getByRole("navigation", { name: "Menu" }));
-    fireEvent.click(menu.getByRole("link", { name: "Volumes" }));
+    const tabs = within(screen.getByRole("navigation", { name: "Settings" }));
+    fireEvent.click(tabs.getByRole("link", { name: "Volumes" }));
     expect(bar()).toBe("/projects/shop/development/apps/web/volumes");
-    await waitFor(() => expect(menu.getByRole("link", { name: "Volumes" }).getAttribute("href")).toBe("/projects/shop/development/apps/web/volumes"));
+    await waitFor(() => expect(tabs.getByRole("link", { name: "Volumes" }).getAttribute("href")).toBe("/projects/shop/development/apps/web/volumes"));
     fireEvent.change(screen.getByLabelText("Environment"), { target: { value: "" } });
     expect(bar()).toBe("/projects/shop/apps/web/volumes");
   });

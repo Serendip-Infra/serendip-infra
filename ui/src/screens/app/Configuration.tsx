@@ -35,7 +35,7 @@ export function AppConfiguration({ project, appId, comp, deployment }: { project
   return (
     <>
       <PageHeader title="Configuration" />
-      {places.length > 0 && <Tabs label="Where it applies" base={base} current={deployment ?? "all"} tabs={[{ id: "all", label: "Everywhere", to: base }, ...places]} />}
+      {places.length > 0 && <Tabs inside label="Where it applies" base={base} current={deployment ?? "all"} tabs={[{ id: "all", label: "Everywhere", to: base }, ...places]} />}
       {allowed === undefined && !access.failed ? (
         <LoadingState what="your access" />
       ) : deployment ? (

@@ -28,10 +28,10 @@ export function OrderForm({ project, envs, canSave, onSaved, onCancel, actions }
   const nameOf = (id: string) => envs.find((e) => e.metadata.id === id)?.metadata.name ?? "another environment";
   const free = changed === undefined ? !had : changed === "free";
   const value = changed === "free" || free ? undefined : (changed ?? before);
-  const same = (o: Ordered) => had && ids.every((id) => (o.order[id] ?? []).join() === (saved[id] ?? []).join());
+  const same = (o: Ordered) => had && o.rows.join() === before.rows.join() && ids.every((id) => (o.order[id] ?? []).join() === (saved[id] ?? []).join());
   const dirty = changed !== undefined && (changed === "free" ? had : !same(changed));
   const problem = dirty && value ? orderProblem(value.order, nameOf) : undefined;
-  const paths = (now: PromotionPath[] | undefined) => (value ? pathsOf(value.order, now) : []);
+  const paths = (now: PromotionPath[] | undefined) => (value ? pathsOf(value.order, now, value.rows) : []);
   // With no order yet, one to start from: production last.
   const suggested = [...arranged.filter((e) => !e.spec.production), ...arranged.filter((e) => e.spec.production)].map((e) => e.metadata.id);
 

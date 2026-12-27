@@ -70,7 +70,7 @@ func TestPipeline(t *testing.T) {
 	if got := p.First(); got != "dev" {
 		t.Errorf("First() = %q", got)
 	}
-	if got := p.Environments(); !slices.Equal(got, []string{"dev", "staging", "qa", "prod"}) {
+	if got := p.Environments(); !slices.Equal(got, []string{"dev", "staging", "prod", "qa"}) {
 		t.Errorf("Environments() = %v", got)
 	}
 	for _, tt := range []struct {
@@ -195,6 +195,29 @@ func TestRecordRelease(t *testing.T) {
 	}
 	if len(h) != resource.MaxDeploymentHistory {
 		t.Errorf("history grew to %d", len(h))
+	}
+}
+
+// The order versions move, whatever order the paths are written in.
+func TestPipeline_Environments(t *testing.T) {
+	for name, tt := range map[string]struct {
+		paths []resource.PromotionPath
+		want  []string
+	}{
+		"written from the middle":  {[]resource.PromotionPath{path("dev", "prod"), path("test", "dev")}, []string{"test", "dev", "prod"}},
+		"a skip isn't in the way":  {[]resource.PromotionPath{path("dev", "prod", "stg"), path("stg", "prod")}, []string{"dev", "stg", "prod"}},
+		"a branch stays together":  {[]resource.PromotionPath{path("dev", "a", "b"), path("a", "a2")}, []string{"dev", "a", "a2", "b"}},
+		"a loop still lists all":   {[]resource.PromotionPath{path("a", "b"), path("b", "a")}, []string{"a", "b"}},
+		"a loop after a first one": {[]resource.PromotionPath{path("dev", "a"), path("a", "b"), path("b", "a")}, []string{"dev", "a", "b"}},
+	} {
+		if got := (resource.Pipeline{Paths: tt.paths}).Environments(); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: Environments() = %v, want %v", name, got, tt.want)
+		}
+	}
+	// A stage at the end of a longer way is later than one beside it.
+	p := resource.Pipeline{Paths: []resource.PromotionPath{path("dev", "stg", "qa"), path("stg", "prod")}}
+	if got := p.Last([]string{"dev", "stg", "qa", "prod"}); got != "prod" {
+		t.Errorf("Last() = %q, want prod", got)
 	}
 }
 

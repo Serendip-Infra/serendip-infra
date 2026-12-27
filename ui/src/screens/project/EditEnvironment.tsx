@@ -4,7 +4,6 @@ import type { Environment } from "../../api/types";
 import { ApiEquivalent } from "../../components/ApiEquivalent";
 import { Dialog } from "../../components/Dialog";
 import { TextField } from "../../components/Field";
-import type { MenuItem } from "../../components/Menu";
 import { FormFailure } from "../../components/RequestError";
 import { say } from "../../components/Small";
 import { usePermissions } from "../../hooks/usePermissions";
@@ -15,15 +14,6 @@ import { environmentNameError, ProductionBox } from "./AddEnvironment";
 export function useWhyNotEdit(env: Environment | undefined): string | undefined {
   const allowed = usePermissions(env ? { kind: "Environment", id: env.metadata.id } : {}).can(action("Environment", "write"));
   return allowed ? undefined : allowed === false ? "Your roles don't allow changing this environment." : "Checking your access…";
-}
-
-/** Changing the environment a page shows, from its More menu. */
-export function useEnvironmentEdit(env: Environment | undefined, envs: Environment[], onSaved: () => void) {
-  const [asking, setAsking] = useState(false);
-  const reason = useWhyNotEdit(env);
-  const items: MenuItem[] = env ? [{ label: `Edit ${env.metadata.name}`, onSelect: () => setAsking(true), reason }] : [];
-  const dialog = env && asking && <EditEnvironment env={env} envs={envs} onSaved={onSaved} onClose={() => setAsking(false)} />;
-  return { items, dialog };
 }
 
 /**

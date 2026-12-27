@@ -7,6 +7,7 @@ import { DeleteConfirm } from "../../components/Delete";
 import { Actions } from "../../components/Menu";
 import { Needs } from "../../components/Needs";
 import { RequestError } from "../../components/RequestError";
+import { DeleteSection, NameForm } from "../../components/Settings";
 import { PageHeader } from "../../components/Shell";
 import { Expand } from "../../components/Small";
 import { EmptyState, LoadingState } from "../../components/States";
@@ -21,7 +22,7 @@ import { Link, navigate } from "../../lib/router";
 import { provenance } from "../../lib/template";
 import { formatAge } from "../../lib/time";
 import { useOverview } from "../app/data";
-import { UpdatedLine } from "../common";
+import { dnsLabelError, UpdatedLine } from "../common";
 import { Board } from "../project/Overview";
 
 const enc = encodeURIComponent;
@@ -56,16 +57,56 @@ export function ApplicationPage({ project, id }: { project: string | undefined; 
  * with this one in a single step: a lazy part inside a lazy page would make
  * the first visit wait twice.
  */
-export function InApplication({ project, id, children }: { project: string | undefined; id: string; children: (app: Application, updatedAt: Date | undefined, project: string) => ReactNode }) {
+export function InApplication({ project, id, children }: { project: string | undefined; id: string; children: (app: Application, updatedAt: Date | undefined, project: string, refresh: () => void) => ReactNode }) {
   const app = usePoll((s) => apiFetch<Application>("GET", `/v1/applications/${enc(id)}`, undefined, s), 15_000, `app-${id}`);
   if (app.error) return <RequestError error={app.error} what="group" action={<Link to={project ? projectPath(project) : "/projects"}>{project ? "Back to the project" : "All projects"}</Link>} />;
   if (!app.data) return <LoadingState what="the group" />;
   if (!project) return <WithoutProject app={app.data} />;
-  return <>{children(app.data, app.updatedAt, project)}</>;
+  return <>{children(app.data, app.updatedAt, project, app.refresh)}</>;
 }
 
 /** The apps in an Application. */
 export const useApps = (id: string) => usePoll((s) => apiList<Component>(`/v1/components?ownerId=${enc(id)}`, s), 30_000, `app-comps-${id}`).data;
+
+/** A group's settings: its name, and deleting it. */
+export function GroupSettings({ project, id }: { project: string; id: string }) {
+  return (
+    <InApplication project={project} id={id}>
+      {(app, _updatedAt, inProject, refresh) => <Settings project={inProject} app={app} onSaved={refresh} />}
+    </InApplication>
+  );
+}
+
+function Settings({ project, app, onSaved }: { project: string; app: Application; onSaved: () => void }) {
+  const id = app.metadata.id;
+  const overview = useOverview(project);
+  const canWrite = usePermissions({ kind: "Application", id }).can(action("Application", "write"));
+  const remove = useDelete(app, projectPath(project));
+  const others = overview.data?.applications.filter((a) => a.id !== id) ?? [];
+  return (
+    <>
+      <PageHeader title="Group settings" />
+      <NameForm
+        key={app.metadata.name}
+        of={app}
+        path={`/v1/applications/${enc(id)}`}
+        problem={(name) => dnsLabelError(name, "name") ?? (others.some((a) => a.name === name) ? `This project already has a group named ${name}.` : undefined)}
+        hint="Nothing restarts, and web addresses stay the same."
+        allowed={canWrite}
+        onSaved={() => {
+          onSaved();
+          overview.refresh();
+        }}
+      />
+      <DeleteSection what="group" allowed={remove.allowed} reason={noDelete} onAsk={remove.ask}>
+        Its apps go with it.
+      </DeleteSection>
+      {remove.dialog}
+    </>
+  );
+}
+
+const noDelete = "Your roles here don't allow deleting this group.";
 
 function useDelete(app: Application, after: string) {
   const id = app.metadata.id;
@@ -74,7 +115,9 @@ function useDelete(app: Application, after: string) {
   const allowed = usePermissions({ kind: "Application", id }).can(action("Application", "delete"));
   const [asking, setAsking] = useState(false);
   return {
-    more: [{ label: "Delete group", danger: true, onSelect: () => setAsking(true), reason: allowed === true ? undefined : allowed === false ? "Your roles here don't allow deleting this group." : "Checking your access…" }],
+    allowed,
+    ask: () => setAsking(true),
+    more: [{ label: "Delete group", danger: true, onSelect: () => setAsking(true), reason: allowed === true ? undefined : allowed === false ? noDelete : "Checking your access…" }],
     dialog: asking && (
       <DeleteConfirm target={{ kind: "Application", id, name: app.metadata.name }} cascade onDeleted={(approval) => navigate(approval ? `/approvals/${enc(approval)}` : after)} onCancel={() => setAsking(false)} />
     ),
@@ -86,7 +129,6 @@ function Overview({ project, app, updatedAt }: { project: string; app: Applicati
   const id = app.metadata.id;
   const overview = useOverview(project);
   const canCreate = usePermissions({ kind: "Application", id }).can(action("Component", "write"));
-  const remove = useDelete(app, projectPath(project));
   const o = overview.data && only(overview.data, id);
   const newApp = canCreate && (
     <Link className="button button--primary" to={applicationPath(project, id, "components/new")}>
@@ -95,8 +137,7 @@ function Overview({ project, app, updatedAt }: { project: string; app: Applicati
   );
   return (
     <>
-      <PageHeader title={app.metadata.name} actions={<Actions main={o && o.components.length > 0 && newApp} more={remove.more} />} meta={app.spec.createdFrom && <Link to={`/templates/${enc(app.spec.createdFrom.template)}`}>{provenance(app.spec.createdFrom)}</Link>} />
-      {remove.dialog}
+      <PageHeader title={app.metadata.name} actions={o && o.components.length > 0 && newApp} meta={app.spec.createdFrom && <Link to={`/templates/${enc(app.spec.createdFrom.template)}`}>{provenance(app.spec.createdFrom)}</Link>} />
       {!o ? (
         overview.error ? (
           <RequestError error={overview.error} what="apps" />

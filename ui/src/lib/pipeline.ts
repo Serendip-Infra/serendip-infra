@@ -47,23 +47,21 @@ export function acceptsNewRelease(p: Pipeline | undefined, envId: string): boole
 }
 
 /**
- * The Environments in pipeline order, from the entry outwards (breadth
- * first), then any the pipeline doesn't name, by name. inPipeline is false
- * for those.
+ * The Environments in the order versions move, as the server lists them
+ * (Pipeline.Environments): the first, then each with what it leads to right
+ * after it, and none before all that lead to it. Then any the pipeline
+ * doesn't name, by name. inPipeline is false for those.
  */
 export function orderEnvironments(p: Pipeline | undefined, envs: Environment[]): Array<{ env: Environment; inPipeline: boolean }> {
   const byId = new Map(envs.map((e) => [e.metadata.id, e]));
   const order: string[] = [];
+  const visit = (id: string) => {
+    if (order.includes(id) || paths(p).some((x) => x.to.includes(id) && !order.includes(x.from))) return;
+    order.push(id);
+    promotionTargets(p, id).forEach(visit);
+  };
   const first = entryEnvironment(p);
-  if (first) {
-    const queue = [first];
-    while (queue.length > 0) {
-      const id = queue.shift()!;
-      if (order.includes(id)) continue;
-      order.push(id);
-      queue.push(...promotionTargets(p, id));
-    }
-  }
+  if (first) visit(first);
   const out = order.flatMap((id) => (byId.has(id) ? [{ env: byId.get(id)!, inPipeline: true }] : []));
   const rest = envs.filter((e) => !order.includes(e.metadata.id)).sort((a, b) => a.metadata.name.localeCompare(b.metadata.name));
   return [...out, ...rest.map((env) => ({ env, inPipeline: paths(p).length === 0 }))];
