@@ -650,6 +650,7 @@ Added 2026-12-27, before T019 (spec item 51, criterion 36; plan decision 23).
   `whomami-12d7-development-6b2e-…` and `whomami-12d7-production-08c9-…`, answered at
   both addresses after 15 s, and its page found its pods and logs. Deleting it left
   nothing after 12 s.
+- **Its costs** showed under its name once the hour's first samples were in, 11 minutes on.
 - **Nothing that ran before changed:** 69 objects and pods, compared by UID, generation
   and restarts before and after the upgrade.
 - **`contract-guardian`** passed it with six small points. Fixed: a name stored by a
